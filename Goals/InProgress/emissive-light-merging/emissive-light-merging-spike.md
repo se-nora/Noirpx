@@ -105,4 +105,51 @@ timing bimodality (`lighting-cave-gpu-timing-bimodality`).
 
 ## Result
 
-Written at delivery.
+Numbers, variant rules and the recommendation: PLAN.md "Lighting pass baseline
+(emitter merging spike)".
+
+Lava GPU p50 at or below 8.3 ms (three runs, dev Mac):
+
+| Variant | Lava p50 (range) | At or below 8.3 ms |
+| --- | --- | --- |
+| shipping | 15.72 ms (15.42 to 15.73) | no |
+| block2 | 7.62 ms (7.46 to 7.69) | yes |
+| block4 | 4.73 ms (4.71 to 4.83) | yes |
+| rim-dark | 3.98 ms (3.87 to 4.03) | yes |
+| rim-floor | 3.98 ms, the rim-dark list (3.87 to 4.03) | yes |
+
+Recommended: `block2`.
+
+Pictures, under
+`/Users/nora/Noirpx-worktrees/emissive-light-merging-spike/.goal/light-merge/`
+(scenes `lava`, `pool-30x20`, `stream-fire`; `-diff-x8` is the difference
+against shipping, amplified 8 times):
+
+- `lava-shipping.png`, `lava-block2.png`, `lava-block4.png`,
+  `lava-rim-dark.png`, `lava-rim-floor.png`
+- `lava-block2-diff-x8.png`, `lava-block4-diff-x8.png`,
+  `lava-rim-dark-diff-x8.png`, `lava-rim-floor-diff-x8.png`
+- `pool-30x20-shipping.png`, `pool-30x20-block2.png`, `pool-30x20-block4.png`,
+  `pool-30x20-rim-dark.png`, `pool-30x20-rim-floor.png`
+- `pool-30x20-block2-diff-x8.png`, `pool-30x20-block4-diff-x8.png`,
+  `pool-30x20-rim-dark-diff-x8.png`, `pool-30x20-rim-floor-diff-x8.png`
+- `stream-fire-shipping.png`, `stream-fire-block2.png`,
+  `stream-fire-block4.png`, `stream-fire-rim-dark.png`,
+  `stream-fire-rim-floor.png`
+- `stream-fire-block2-diff-x8.png`, `stream-fire-block4-diff-x8.png`,
+  `stream-fire-rim-dark-diff-x8.png`, `stream-fire-rim-floor-diff-x8.png`
+
+`.goal/` is pruned with the worktree. In any checkout with this goal,
+`NOIRPX_LIGHT_MERGE_PICTURES="$PWD/.goal/light-merge" swift test -c release --scratch-path .build --filter LightingBenchmarkTests/testEmitterMergePictures`
+writes them again.
+
+Unverified: no iPhone measurement; no variant is wired into the app or
+`CaptureComparison`, so nothing was judged in play or in motion (stability
+while liquid flows or the camera moves is not measured); timings come from a
+loaded shared Mac and CPU times are upper bounds; the pictures are the light
+pass of still scenes; the `rim-floor` floor is not in the shipping composite;
+the rim intensity compensation factor was not built.
+
+No showcase scenario: there is no visible change.
+
+Which variant ships: a) `block2`, b) another named variant from the table, or c) none (lava stays above 8.3 ms and `emissive-light-merging` is dropped)?

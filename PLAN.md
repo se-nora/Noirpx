@@ -982,6 +982,109 @@ seeded scenes include the glint: fixture `9c616d47...` (`f358e462...` without
 it) and seeded `fc471e96...` (`efb3b5e3...` without it). The cave, lava, and
 untinted digests are the same as without it.
 
+### Lighting pass baseline (emitter merging spike) (measured 2026-12-14 on agent/emissive-light-merging-spike)
+
+`EmitterLightReduction` shrinks the emitter part of a light list before the
+lighting pass. Only tests and the benchmark call it; the app and
+`CaptureComparison` keep one light per emitting cell. Variants:
+
+- An emitter is a light whose type, colour, radius, intensity, occlusion flag
+  and shadow softness equal a `FixturePixels.emissiveLight` entry (matched by
+  value). Every other light passes through unchanged, in order.
+- `block2`, `block4`: emitters of one kind in one world-anchored k × k block
+  become one light at their centroid, rounded per axis (halves up), with the
+  radius widened by the distance to the farthest member and the intensities
+  summed (preserved per kind to a relative 1e-5, not clamped to 1). Merging
+  ignores walls.
+- `rim-dark`: an emitter is dropped only when all four edge neighbours are
+  same-kind emitters in the list. A neighbour outside the collected area is not
+  in the list, so cells at the visible edge keep their lights.
+- `rim-floor`: the `rim-dark` list, plus a 0.5 self-light floor on emitter
+  texels of the light map (each channel at least 128). The floor is not in the
+  shipping composite (goal `emissive-self-light-readability`), so its cost is
+  listed separately and its difference figures include the brightened emitter
+  texels.
+
+Procedure: three back-to-back release runs of
+
+```
+NOIRPX_BENCHMARK=1 swift test -c release --scratch-path .build --filter LightingBenchmarkTests/testEmitterMergeTimings
+```
+
+on a loaded shared Mac; 1-minute load before and after each was 5.53 and 6.29,
+8.38 and 8.83, 13.99 and 13.19. GPU: 32 rounds in a balanced order (ABDC, BCAD,
+CDBA, DACB over shipping, block2, block4, rim-dark) after 5 warm-up dispatches
+each, one kernel dispatch per command buffer, upload and readback excluded; CPU
+and Metal maps agree within 2/255. CPU pass: median of 5 of
+`LightingPass.lightMap(packedLights:attenuationMask:glintMask:width:height:)`,
+tile-list build included, packing and masks excluded. Merge, floor and list
+build: median of 30. CPU times are upper bounds, and nothing here is iPhone
+evidence.
+
+In the tables, times are in ms and are the median of the three runs. GPU p50 is
+the median of the run p50s with their range, GPU max the largest of the three,
+and the ratio the median (Q1 to Q3) of the 96 per-round variant over shipping
+ratios. Differences are light-map steps of 255 against the shipping list, over
+all texels.
+
+Cave (509 × 318):
+
+| Variant | Lights | Merge | List build | CPU pass | GPU p50 | GPU max | Ratio to shipping | Diff max R/G/B | Diff mean R/G/B | Texels > 2 | Texels > 8 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| shipping | 18 | 0.000 | 0.00 | 50.86 | 3.62 (3.34 to 6.91) | 10.82 | 1.000 | 0/0/0 | 0/0/0 | 0 % | 0 % |
+| block2 | 9 | 0.002 | 0.00 | 40.58 | 3.64 (3.29 to 6.03) | 10.38 | 0.984 (0.943 to 1.017) | 0/0/0 | 0/0/0 | 0 % | 0 % |
+| block4 | 5 | 0.001 | 0.00 | 39.95 | 3.64 (3.33 to 6.83) | 10.28 | 1.001 (0.965 to 1.031) | 0/0/0 | 0/0/0 | 0 % | 0 % |
+| rim-dark | 15 | 0.002 | 0.00 | 38.28 | 3.68 (3.33 to 6.88) | 9.87 | 1.002 (0.964 to 1.042) | 0/0/0 | 0/0/0 | 0 % | 0 % |
+| rim-floor | 15 | 0.002, floor 0.010 | 0.00 | 38.28 | shared with rim-dark | shared | shared | 116/124/111 | 0.001/0.001/0.001 | < 0.01 % | < 0.01 % |
+
+`block2`, `block4` and `rim-dark` leave the cave's light map byte-identical
+because the only emitter that reaches the grid is one isolated magic liquid
+cell, which they keep as it is, while the other 15 (a 5 × 3 patch) lie 45 to 47
+cells below the grid with a reach of 12.
+
+Lava (the same view with a 120 × 24 lava block):
+
+| Variant | Lights | Merge | List build | CPU pass | GPU p50 | GPU max | Ratio to shipping | Diff max R/G/B | Diff mean R/G/B | Texels > 2 | Texels > 8 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| shipping | 2,898 | 0.000 | 0.10 | 79.40 | 15.72 (15.42 to 15.73) | 22.25 | 1.000 | 0/0/0 | 0/0/0 | 0 % | 0 % |
+| block2 | 741 | 0.264 | 0.03 | 60.95 | 7.62 (7.46 to 7.69) | 10.11 | 0.488 (0.444 to 0.535) | 213/116/15 | 0.79/0.99/0.14 | 4.02 % | 3.33 % |
+| block4 | 222 | 0.185 | 0.01 | 50.39 | 4.73 (4.71 to 4.83) | 6.08 | 0.305 (0.274 to 0.326) | 248/171/20 | 1.32/1.52/0.20 | 4.39 % | 3.97 % |
+| rim-dark | 299 | 0.591 | 0.01 | 53.51 | 3.98 (3.87 to 4.03) | 4.47 | 0.255 (0.228 to 0.266) | 252/210/20 | 3.94/3.85/0.37 | 3.57 % | 3.35 % |
+| rim-floor | 299 | 0.566, floor 0.028 | 0.01 | 53.51 | shared with rim-dark | shared | shared | 208/124/122 | 2.89/1.90/2.00 | 3.57 % | 3.35 % |
+
+The shipping list's lava GPU p50 is 15.72 ms here, next to the recorded 13.96 ms
+(before the material tint) and 15.55 ms (with it) above.
+
+**Recommended for `emissive-light-merging`: `block2`.** The whole lava p50 range
+of every variant is at or below 8.3 ms, and `block2` changes the fewest lava
+texels by more than 8/255 (3.33 %, against 3.35 % for the rim variants and
+3.97 % for `block4`) with the smallest mean difference. The lead in that share
+over the rim variants is small, its p50 is only 0.6 ms under the target, and its
+slowest dispatch (10.11 ms) is over it.
+
+The share of changed texels hides where the variants differ, which a 30 × 20
+lava pool in rock (600 shipping lights) shows:
+
+| Variant | Lights | Diff mean R/G/B | Texels > 8 | What the picture shows |
+| --- | --- | --- | --- | --- |
+| block2 | 150 | 4.36/1.71/0.18 | 18.26 % | Close to shipping; a faint wider halo |
+| block4 | 40 | 8.97/2.92/0.26 | 23.85 % | Close to shipping; a wider halo than `block2` |
+| rim-dark | 96 | 16.78/10.95/1.05 | 15.86 % | Much darker, with a near-black hole in the middle |
+| rim-floor | 96 | 13.92/4.20/7.43 | 15.86 % | No hole, but a flat dull red, dimmer and less orange |
+
+The lava scene's pictures show the same pattern. In the lone fire cell and
+one-cell lava stream case, the block variants (10 and 6 lights against 17)
+widen the faint halo slightly, `rim-dark` is identical to shipping (every
+emitter is a rim cell), and `rim-floor` visibly brightens the emitter cells. The
+pictures come from
+
+```
+NOIRPX_LIGHT_MERGE_PICTURES=<dir> swift test -c release --scratch-path .build --filter LightingBenchmarkTests/testEmitterMergePictures
+```
+
+A factor on the rim intensity that compensates the glow of the dropped interior
+lights is not built or measured.
+
 ## Architecture and invariants
 
 ### Simulation

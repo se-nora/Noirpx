@@ -584,10 +584,24 @@ app feeds the simulation through its own input path.
   consumes the pending jump, paint press and cast press. Its `reset()` also
   restores `selectedMaterial` and `castAim`, which the host's per-run reset
   keeps, so wiring it in has to preserve them.
-- **Bindings:** `InputAction` names 18 digital and 3 analog actions, and
-  `BindingStore` only maps them to input identifier strings, encoded as a JSON
-  object keyed by action name. Nothing persists or interprets it, and the shim
-  ignores it.
+- **Bindings:** `InputAction` names 18 digital and 3 analog actions.
+  `BindingStore` holds `keyboard`, `gamepad` and `touch` sections (used for
+  `.macOS`, `.gamepad` and `.iOS`), each a JSON object keyed by action name
+  mapping to input identifier strings; only the adapter reading a string
+  interprets it. Keyboard entries are `key:N`, with N the decimal macOS virtual
+  key code (`key:49` is Space), or `mouse:left` / `mouse:right`. `defaults` use
+  the current macOS keys for the actions that exist; keys with no `InputAction`
+  (F, Q, 1-0, debug and Sanctuary panel keys) are not in the file. Touch and
+  gamepad entries are placeholder names for adapters not yet written; current
+  iOS touch controls do not come from this file. The file is
+  `<Application Support>/Noirpx/bindings.json`, or
+  `<NOIRPX_SAVE_DIR>/bindings.json` when that is set; an empty or relative
+  override fails. Only a missing file yields the defaults, and nothing is
+  written; an unreadable file, malformed JSON, an unknown top-level key, a
+  missing section or an unknown action throws and the file is left as is. An
+  action absent from a present file is unbound. Saving creates parent
+  directories and writes atomically. The app does not read or write the file
+  yet, and the shim ignores bindings.
 
 ## Headless mode (macOS)
 

@@ -697,6 +697,29 @@ final class StreamedRunCodecTests: XCTestCase {
         }
     }
 
+    func testSaveWithDebrisInFlightDropsIt() throws {
+        var camera = StreamedRunCamera()
+        var run = try StreamedRun(seed: Self.seed, start: Self.start) { camera.residency(focus: $0) }
+        let start = run.character.cameraCenter
+        let beside = (12...200).flatMap { distance in
+            [CellPosition(x: start.x - distance, y: start.y), CellPosition(x: start.x + distance, y: start.y),
+             CellPosition(x: start.x, y: start.y - distance)]
+        }
+        let center = try XCTUnwrap(try beside.first { try run.snapshot.material(at: $0) == .solid },
+                                   "rock near the character")
+        XCTAssertTrue(try run.enqueuePaintedBlast(center: center, radius: 6))
+        try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
+        XCTAssertFalse(run.world.simulation.snapshot.debris.isEmpty, "the rock blast throws debris")
+        var decoded = try codec.decode(try codec.encode(run))
+        XCTAssertTrue(decoded.world.simulation.snapshot.debris.isEmpty)
+        var decodedCamera = StreamedRunCamera()
+        let tick = decoded.currentTick
+        for _ in 0..<10 {
+            XCTAssertNoThrow(try decoded.advance(horizontal: 0, jump: false) { decodedCamera.residency(focus: $0) })
+        }
+        XCTAssertEqual(decoded.currentTick, tick + 10)
+    }
+
     // MARK: Helpers
 
     /// A fresh corridor run driven by a fresh camera: no tick, no command,

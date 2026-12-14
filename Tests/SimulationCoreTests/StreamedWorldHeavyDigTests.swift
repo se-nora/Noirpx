@@ -5,7 +5,7 @@ import GamePresentation
 /// The heaviest dig the store's bound is sized for: one paint in each chunk of
 /// a 3-chunk-wide column on every chunk row, top to bottom, with the camera's
 /// priority residency. Every written chunk is kept (1,536) without a revert,
-/// and the run's store saves within the byte bound.
+/// and a run holding that world saves within the byte bound.
 final class StreamedWorldHeavyDigTests: XCTestCase {
     private let seed: UInt64 = 0x5717_EA3D_0000_0021
 
@@ -64,5 +64,24 @@ final class StreamedWorldHeavyDigTests: XCTestCase {
         XCTAssertLessThanOrEqual(world.store.storedPayloadBytes, ModifiedChunkStore.maximumPayloadBytes)
         print("STREAMED-HEAVY-DIG stored=\(world.store.count) kept=\(keptWrittenChunks(world)) "
               + "storedPayloadBytes=\(world.store.storedPayloadBytes) reverted=\(world.stats.revertedModifiedChunks)")
+
+        // No character's camera gives a focus this close to the world's
+        // floor, so the view first moves up to the lowest focus a run holds.
+        let runFocus = StreamedRun.focus(forCameraCenter: focus)
+        while focus != runFocus {
+            let step = min(StreamedWorld.maxFocusStepPerTick, runFocus.y - focus.y)
+            focus = CellPosition(x: focus.x, y: focus.y + step)
+            residency = camera.residency(focus: focus)
+            _ = try world.stream(focus: focus, visible: residency.visible, priorities: residency.priorities)
+        }
+        XCTAssertEqual(world.stats.revertedModifiedChunks, 0)
+        let character = FixtureCharacter(position: CellPosition(x: focus.x - FixtureCharacter.width / 2,
+                                                               y: focus.y - FixtureCharacter.height / 2))
+        let run = try StreamedRun(restoring: .spawnPad, world: world, character: character)
+        let codec = StreamedRunCodec()
+        let bytes = try codec.encode(run)
+        XCTAssertLessThanOrEqual(bytes.count, StreamedRunCodec.maximumEncodedByteCount)
+        XCTAssertEqual(try codec.decode(bytes).world.store, world.store)
+        print("STREAMED-HEAVY-DIG-SAVE stored=\(world.store.count) encodedBytes=\(bytes.count)")
     }
 }

@@ -37,6 +37,9 @@ public struct Simulation {
         var movedStamp: [UInt64]? = nil
         /// Equals `Simulation.dirtyGeneration` while this chunk is already in `dirtyChunks`.
         var dirtyGeneration: UInt64 = 0
+        /// The last tick whose phased pass held this chunk's arrays writable;
+        /// 0 when none did.
+        var phasedWritableTick: UInt64 = 0
 
         /// An empty chunk.
         convenience init() {
@@ -54,6 +57,18 @@ public struct Simulation {
             self.thermalStates = thermalStates
             self.velocityYQ8 = velocityYQ8
             self.travelRemainderQ8 = travelRemainderQ8
+        }
+
+        /// Frees the spare buffers of a chunk that sleeps at the end of
+        /// `tick`. A chunk the phased pass of that tick held writable keeps
+        /// them: asleep beside an awake neighbour, it is still copied every
+        /// tick, and without spares each copy would allocate.
+        func releaseArraySpares(unlessWritableAt tick: UInt64) {
+            guard phasedWritableTick != tick else { return }
+            cells.releaseSpares()
+            thermalStates.releaseSpares()
+            velocityYQ8.releaseSpares()
+            travelRemainderQ8.releaseSpares()
         }
     }
 
@@ -329,6 +344,38 @@ public struct Simulation {
         if let slot = slot(for: position) { return chunks[slot] }
         return overflowChunks[position]
     }
+
+    /// Test-only: a weak view of the live chunk's buffers at `position`.
+    /// Never creates a chunk and never touches uniqueness (weak references only).
+    /// Returns nil when no live chunk exists at `position` (never allocated,
+    /// deallocated, evicted, or outside the world).
+    internal func chunkBuffersForTesting(at position: ChunkPosition) -> ChunkBuffersForTesting? {
+        guard let live = chunk(at: position) else { return nil }
+        func weakly(_ spares: [AnyObject]) -> [WeakObjectReference] {
+            spares.map { WeakObjectReference(object: $0) }
+        }
+        let cellsSpares = weakly(live.cells.spareBuffersForTesting)
+        return ChunkBuffersForTesting(
+            liveCellsIdentity: live.cells.bufferIdentity,
+            cellsSpares: cellsSpares,
+            allSpares: cellsSpares + weakly(live.thermalStates.spareBuffersForTesting)
+                + weakly(live.velocityYQ8.spareBuffersForTesting)
+                + weakly(live.travelRemainderQ8.spareBuffersForTesting),
+            isAwake: live.dirtyRect != nil)
+    }
+
+    internal struct ChunkBuffersForTesting {
+        /// Identity of the live `cells` buffer.
+        let liveCellsIdentity: ObjectIdentifier
+        /// Spare buffers of `cells`, newer first (0...2 entries).
+        let cellsSpares: [WeakObjectReference]
+        /// Spare buffers of all four arrays (0...8 entries).
+        let allSpares: [WeakObjectReference]
+        /// True while the chunk is awake (`dirtyRect != nil`).
+        let isAwake: Bool
+    }
+
+    internal struct WeakObjectReference { weak var object: AnyObject? }
 
     /// Returns the mutable chunk at `position`, creating it lazily when `create`
     /// is true. Never allocates when `create` is false.
@@ -1229,6 +1276,7 @@ public struct Simulation {
             if contents.lastTouchedTick != tick {
                 if contents.actingCellCount == 0 {
                     contents.dirtyRect = nil
+                    contents.releaseArraySpares(unlessWritableAt: tick)
                     let chunkX = worldRect.x.lowerBound + slot % worldRect.width
                     let chunkY = worldRect.y.lowerBound + slot / worldRect.width
                     let chunkPos = ChunkPosition(x: chunkX, y: chunkY)
@@ -1248,6 +1296,7 @@ public struct Simulation {
             if contents.lastTouchedTick != tick {
                 if contents.actingCellCount == 0 {
                     contents.dirtyRect = nil
+                    contents.releaseArraySpares(unlessWritableAt: tick)
                     dirtyChunks.remove(chunk)
                     contents.dirtyGeneration = 0
                 } else if contents.dirtyRect == nil {
@@ -3003,6 +3052,10 @@ extension Simulation {
                     && chunk.velocityYQ8.sharedReadBaseAddress() == entry.velocityYQ8
                     && chunk.travelRemainderQ8.sharedReadBaseAddress() == entry.travelRemainderQ8
             ), "phased chunk arrays moved while the table was live")
+            if entry.access != .readOnly {
+                // `tick` still names the last completed tick here.
+                chunk.phasedWritableTick = tick &+ 1
+            }
             switch entry.access {
             case .provisional:
                 provisionalEntryCount += 1

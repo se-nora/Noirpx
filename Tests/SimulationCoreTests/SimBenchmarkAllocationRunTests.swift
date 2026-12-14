@@ -380,4 +380,32 @@ final class SimBenchmarkAllocationRunTests: XCTestCase {
         XCTAssertFalse(phasedAllocationResultsAgree(measured(one, digest: 7), unavailable(four, atTick: 261)))
         XCTAssertFalse(phasedAllocationResultsAgree(unavailable(one, atTick: 261), measured(four, digest: 7)))
     }
+
+    func testShortSnapshotChurnRunReportsEverySceneAndRetention() throws {
+        let results = try SnapshotChurnBenchmark.run(warmupTicks: 20, countedTicks: 20)
+
+        XCTAssertEqual(results.map { "\($0.scene.rawValue) \($0.retention.rawValue)" },
+                       ["cave app", "cave stress", "streamed app", "streamed stress"])
+        for result in results {
+            XCTAssertEqual(result.ticks, 20)
+            XCTAssertGreaterThanOrEqual(result.dirtyPerTick, 1, result.line)
+            XCTAssertGreaterThanOrEqual(result.allBytes, result.chunkArrayBytes, result.line)
+        }
+    }
+
+    func testOnlyTheAppRetentionLineOfSnapshotChurnIsBudgeted() {
+        func result(_ retention: SnapshotChurnBenchmark.RetentionModel,
+                    chunkArrays: UInt64) -> SnapshotChurnBenchmark.Result {
+            SnapshotChurnBenchmark.Result(scene: .cave, retention: retention, ticks: 10, dirtyChunks: 100,
+                                          chunkArrayAllocations: chunkArrays, chunkArrayBytes: chunkArrays * 4_128,
+                                          allBytes: chunkArrays * 4_128, medianTickNanoseconds: 1)
+        }
+
+        XCTAssertTrue(result(.app, chunkArrays: 40).passes)
+        XCTAssertTrue(result(.app, chunkArrays: 40).line.hasSuffix("verdict=pass"))
+        XCTAssertFalse(result(.app, chunkArrays: 400).passes)
+        XCTAssertTrue(result(.app, chunkArrays: 400).line.hasSuffix("verdict=FAIL"))
+        XCTAssertTrue(result(.stress, chunkArrays: 400).passes)
+        XCTAssertTrue(result(.stress, chunkArrays: 400).line.hasSuffix("budget=none verdict=info"))
+    }
 }

@@ -18,6 +18,7 @@ public struct TickCommandQueue<Command> {
     /// Drains and returns all commands whose `targetTick <= upToTick`, in FIFO order.
     /// Removes the drained commands from the queue.
     public mutating func drain(upToTick: UInt64) -> [Command] {
+        guard hasCommand(dueBy: upToTick) else { return [] }
         var drained: [Command] = []
         var remaining: [(command: Command, targetTick: UInt64)] = []
         remaining.reserveCapacity(storage.count)
@@ -32,6 +33,15 @@ public struct TickCommandQueue<Command> {
         
         storage = remaining
         return drained
+    }
+    
+    /// `drain` runs every tick and must not allocate when nothing is due. A
+    /// plain loop: `contains(where:)` allocates in this unspecialized generic code.
+    private func hasCommand(dueBy tick: UInt64) -> Bool {
+        for entry in storage where entry.targetTick <= tick {
+            return true
+        }
+        return false
     }
     
     /// Returns `true` if the queue is empty.

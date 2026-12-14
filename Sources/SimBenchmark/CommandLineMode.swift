@@ -23,6 +23,10 @@ enum CommandLineMode: Equatable {
     /// `--allocations`: heap allocations per tick for the regular scenes under
     /// scan and phased on one and four workers. Exclusive of every other flag.
     case allocations
+    /// `--snapshot-churn`: chunk-array allocations per tick on the publish path
+    /// of a cave and a streamed scene, checked against the budget. Exclusive of
+    /// every other flag.
+    case snapshotChurn
 
     /// Parses the arguments after the program name. Mode flags may repeat;
     /// `--screenshots` takes the next argument as its directory and may appear
@@ -37,6 +41,7 @@ enum CommandLineMode: Equatable {
         var screenshotsDirectory: String?
         var audioSink = false
         var allocations = false
+        var snapshotChurn = false
         var index = 0
         while index < arguments.count {
             let argument = arguments[index]
@@ -66,10 +71,19 @@ enum CommandLineMode: Equatable {
                 audioSink = true
             case "--allocations":
                 allocations = true
+            case "--snapshot-churn":
+                snapshotChurn = true
             default:
                 return .failure(.unknownArgument(argument))
             }
             index += 1
+        }
+        if snapshotChurn {
+            guard !printsDigests, !motionOnly, !incremental, !phased, !streaming, !streamingPriority,
+                  !audioSink, !allocations, screenshotsDirectory == nil else {
+                return .failure(.snapshotChurnNotExclusive)
+            }
+            return .success(.snapshotChurn)
         }
         if allocations {
             guard !printsDigests, !motionOnly, !incremental, !phased, !streaming, !streamingPriority,
@@ -134,4 +148,6 @@ enum CommandLineUsageError: Error, Equatable {
     case audioSinkRequiresSceneMode
     /// `--allocations` combined with any other flag.
     case allocationsNotExclusive
+    /// `--snapshot-churn` combined with any other flag.
+    case snapshotChurnNotExclusive
 }

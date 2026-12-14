@@ -398,6 +398,43 @@ Patching the default zone's function pointers, DYLD interposing (it needs a C
 target) and `malloc_zone_statistics` (it reports net live blocks, not
 allocations made) were rejected.
 
+Decision (`snapshot-allocation-churn`): published snapshots are still held
+while the next tick writes, so each written chunk array needs a second buffer.
+`COWArray` recycles it on the write side: it keeps at most two replaced buffers
+as spares and writes into one once nothing else references it, else it
+allocates. Every write path goes through that one uniqueness check, so
+`snapshot`, the publish path and their consumers need no change. A
+`ChunkSnapshot` holds `COWArray.ReadOnly`, one reference per array, not the
+three-reference `COWArray`: the full snapshot copies every chunk's values each
+tick, and with the wider values the streamed scene's median tick time is about
+15% higher (a rough figure from alternating `--snapshot-churn` runs on a loaded
+local Mac). Releasing the
+old snapshot before the next write is impossible (the renderer holds tick N
+while N+1 runs); publish-side mirror buffers move the cost to the publish path
+and double the memory of clean chunks; copying only dirty rows needs row
+bookkeeping and still needs whole immutable arrays; a shared pool that
+snapshots return buffers to needs cross-thread synchronization and makes the
+return order depend on wall-clock lifetimes.
+
+Tradeoff: a written chunk can retain two extra buffers per array until it
+sleeps (ownership rules in
+[docs/interfaces/snapshots-digest.md](docs/interfaces/snapshots-digest.md)); a
+reader that holds older publishes than the app does, and each wake of a
+sleeping chunk, allocate again. `SimBenchmark --snapshot-churn`, run by
+`scripts/checks.sh --full`, guards the app retention model.
+
+Measured 2026-12-13 with `SimBenchmark --snapshot-churn` (Release, 240 counted
+ticks, local Mac) without recycling (bbb49d84 plus the guard) and with it.
+`app` retains what the app's threads hold; `stress` adds a lagging main thread.
+These are allocation counts, not tick time or memory footprint.
+
+| Scene | Retention | Chunk array allocations per tick, without / with | Chunk array bytes per tick, without / with | Allocations per dirty chunk, without / with | Bytes per dirty chunk, without / with |
+| --- | --- | --- | --- | --- | --- |
+| cave | app | 32 / 0 | 623,616 / 0 | 4.087 / 0 | 79,653 / 0 |
+| cave | stress | 32 / 4 | 623,616 / 77,952 | 4.087 / 0.511 | 79,653 / 9,957 |
+| streamed | app | 40 / 0 | 779,520 / 0 | 20.000 / 0 | 389,760 / 0 |
+| streamed | stress | 40 / 5 | 779,520 / 97,440 | 20.000 / 2.500 | 389,760 / 48,720 |
+
 ### Device runs (iPhone 16 Pro, iOS 27.3, measured 2026-12-07)
 
 Release build on a physical iPhone; local Mac numbers are not device evidence. The run covers the three dense scenes plus `cave_run` (CaveRun seed 42, 256×128, 600-tick scripted input), each under scan and phased on 1, 2 and 4 workers (WORKERS=0|1|2|4), recording P50/P95 tick time and thermal state before and after each run. The host `--phased` run has no `cave_run`; its sparse scenes are `idle_cave` and `cave_run_512x256`. The rows come from `iOSDeviceTests` ([procedure](docs/device-benchmark-procedure.md)). Its workloads are not the host `--phased` scenes (narrower water and oil, fixed active regions, no following camera in `cave_run`), so do not compare these rows with host rows.

@@ -11,6 +11,23 @@ were skipped. The renderer must retain or copy any storage used by asynchronous
 GPU work until completion; concrete GPU upload buffering and synchronization are
 not implemented.
 
+**Buffer ownership.** A snapshot shares a chunk's array buffers with the live
+world until the simulation writes them. The write then goes to another buffer,
+and the live array keeps the replaced one as a spare: at most two spares per
+array of a written chunk. The simulation writes into a spare again only once
+nothing else references it, neither a snapshot nor an array read from one;
+otherwise it allocates. Snapshots carry no spares, so holding one keeps none of
+them alive.
+
+- Buffers are reused without allocation while readers hold no older publishes
+  than the app does. A reader that holds older ones makes the simulation
+  allocate again: its snapshots stay correct, but the write is not free.
+- A chunk releases its spares when it sleeps. A sleeping chunk that the phased
+  pass still holds writable, because a neighbour is awake, keeps them and
+  releases them at the end of the first tick it is no longer writable. A chunk
+  that alternates between sleep and wake allocates on each wake.
+- Recycling changes no snapshot contents, digest or save format.
+
 ## Incremental snapshots
 
 On steady-state ticks the simulation publishes an `IncrementalSnapshot`

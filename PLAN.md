@@ -1062,7 +1062,12 @@ of every merging variant is at or below 8.3 ms, and `block2` changes the fewest
 lava texels by more than 8/255 (3.33 %, against 3.35 % for the rim variants and
 3.97 % for `block4`) with the smallest mean difference. The lead in that share
 over the rim variants is small, its p50 is only 0.7 ms under the target, and its
-slowest dispatch (10.11 ms) is over it.
+slowest dispatch (10.11 ms) is over it. Against `block2`: on lava it changes more
+texels by more than 2/255 than the rim variants (4.02 % against 3.57 %); on the
+30 × 20 pool below it changes more texels by more than 8/255 (18.26 % against
+15.86 %); and in the stream and lone fire case it changes 5.65 % of texels by
+more than 8/255, where `rim-dark` is identical to shipping. The case for `block2`
+rests on the lava mean difference and on how the pictures look.
 
 The share of changed texels hides where the variants differ, which a 30 × 20
 lava pool in rock (600 shipping lights) shows:
@@ -1083,6 +1088,8 @@ pictures come from
 ```
 NOIRPX_LIGHT_MERGE_PICTURES=<dir> swift test -c release --scratch-path .build --filter LightingBenchmarkTests/testEmitterMergePictures
 ```
+
+where `<dir>` is an absolute path (the test fails on a relative one).
 
 A factor on the rim intensity that compensates the glow of the dropped interior
 lights is not built or measured.

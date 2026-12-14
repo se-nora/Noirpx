@@ -118,7 +118,9 @@ Lava GPU p50 at or below 8.3 ms (three runs, dev Mac):
 | rim-dark | 3.98 ms (3.87 to 4.03) | yes |
 | rim-floor | 3.98 ms, the rim-dark list (3.87 to 4.03) | yes |
 
-Recommended: `block2`.
+Recommended: `block2`. The recommendation rests on the lava mean difference and
+the pictures; `rim-dark` changes fewer texels on the pool and leaves the
+stream/fire scene unchanged, but has a dark hole in thick pools.
 
 Pictures, under
 `/Users/nora/Noirpx-worktrees/emissive-light-merging-spike/.goal/light-merge/`

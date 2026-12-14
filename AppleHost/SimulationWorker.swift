@@ -149,8 +149,9 @@ final class SimulationWorker {
     var onSaveFailed: ((UInt64, Int, Error) -> Void)?
 
     /// Called on the worker thread when a load completes (baseline bundle
-    /// already published to the double buffer). Provides the request id and slot.
-    var onLoadCompleted: ((UInt64, Int) -> Void)?
+    /// already published to the double buffer). Provides the request id, the
+    /// slot and the loaded run's streamed start (nil for a Cave Run).
+    var onLoadCompleted: ((UInt64, Int, StreamedRun.Start?) -> Void)?
 
     /// Called on the worker thread when a load fails.
     /// Provides the request id, the slot index and the error.
@@ -312,6 +313,9 @@ final class SimulationWorker {
     /// The streamed run; nil outside streamed mode. Valid only while the thread is not running.
     internal var streamedRunForTesting: StreamedRun? { streamedRun }
 
+    /// The generation the next published bundle carries. Valid only while the thread is not running.
+    internal var runGenerationForTesting: UInt64 { runGeneration }
+
     /// Writes `bundle` to the front buffer, as a publish would. Valid only
     /// while the thread is not running.
     internal func publishForTesting(_ bundle: SnapshotBundle,
@@ -440,6 +444,20 @@ final class SimulationWorker {
                     applyRunControl { run }
                 }
             case let .saveRun(slot, request):
+                if let run = streamedRun {
+                    // Encoded in full before the store touches the slot; a dead run is refused.
+                    do {
+                        let bytes = try RunSavePreparation.streamedSaveBytes(run: run)
+                        let metadata = SaveSlotMetadataExtraction().metadata(
+                            from: run, slot: slot, date: Date(), fileSize: bytes.count
+                        )
+                        try SaveStore.effectiveShared.save(slot: slot, runBytes: bytes, metadata: metadata)
+                        onSaveCompleted?(request, slot, metadata)
+                    } catch {
+                        onSaveFailed?(request, slot, error)
+                    }
+                    break
+                }
                 guard let run = caveRun, let wc = wandController else {
                     onSaveFailed?(request, slot, RunSaveRefusal.noActiveRun)
                     break
@@ -456,6 +474,21 @@ final class SimulationWorker {
                     onSaveFailed?(request, slot, error)
                 }
             case let .loadRun(slot, bytes, request):
+                if bytes.starts(with: StreamedRunCodec.magic) {
+                    // Decoded in full before anything changes: a refused save
+                    // leaves the current run, sandbox and generation as they were.
+                    do {
+                        let run = try StreamedRunCodec().decode(bytes, workers: caveRunSession.phasedWorkerCount)
+                        endSandbox()
+                        runGeneration &+= 1
+                        installStreamedRun(run, camera: StreamedRunCamera())
+                        onLoadCompleted?(request, slot, run.start)
+                    } catch {
+                        onLoadFailed?(request, slot, error)
+                    }
+                    markRunStartApplied()
+                    break
+                }
                 endSandbox()
                 runGeneration &+= 1
                 do {
@@ -481,7 +514,7 @@ final class SimulationWorker {
                     // Sync session seed from restored run so restart/level flows match.
                     caveRunSession = CaveRunSession(seed: newRun.seed, phasedWorkerCount: caveRunSession.phasedWorkerCount)
                     applyNewRun(&newRun, wandController: wc)
-                    onLoadCompleted?(request, slot)
+                    onLoadCompleted?(request, slot, nil)
                 } catch {
                     onLoadFailed?(request, slot, error)
                 }
@@ -545,45 +578,54 @@ final class SimulationWorker {
             let newRun = try StreamedRun(seed: seed, start: start, workers: caveRunSession.phasedWorkerCount) {
                 camera.residency(focus: $0)
             }
-            caveRun = nil
-            streamedRun = newRun
-            streamedRunCamera = camera
-            resetPaintedBlast()
-            caveRunSession.seed = seed
-            streamedRunFailureLogged = false
-            scheduler.reset()
-            totalSteps = 0
-            lastPublishTimeUs = 0
-            let wand = WandFactory.startingWand(seed: seed)
-            let wc = WandController(
-                wand: wand,
-                manaPool: ManaPool(
-                    maximum: wand.manaMax,
-                    regenerationPerTick: wand.manaRegenPerTick,
-                    startingMana: wand.manaMax
-                ),
-                seed: seed,
-                wandIndex: 0
-            )
-            wandController = wc
-            let bundle = SnapshotBundle.from(
-                streamed: newRun,
-                wandController: wc,
-                activePerks: grantedPerks,
-                tickTimeUs: 0,
-                publishTimeUs: 0,
-                totalSteps: 0,
-                simulatedToWallRatio: scheduler.simulatedToWallRatio,
-                runGeneration: runGeneration
-            )
-            doubleBuffer.write(bundle)
-            onBundlePublished?(bundle)
-            previousSnapshot = nil
+            installStreamedRun(newRun, camera: camera)
         } catch {
             progressCallback?(SimulationProgress(stage: .error, message: error.localizedDescription))
             doubleBuffer.write(.empty)
             onBundlePublished?(.empty)
         }
+    }
+
+    /// Makes `run` the active run (a new start's, or one a load decoded)
+    /// with `camera` as its residency input, and publishes its baseline
+    /// bundle. The session and `restart` keep the run's seed and start. The
+    /// wand is the seed's starting wand: a save does not hold wand state.
+    private func installStreamedRun(_ run: StreamedRun, camera: StreamedRunCamera) {
+        caveRun = nil
+        streamedRun = run
+        streamedRunCamera = camera
+        activeStreamedStart = run.start
+        resetPaintedBlast()
+        caveRunSession.seed = run.seed
+        streamedRunFailureLogged = false
+        scheduler.reset()
+        totalSteps = 0
+        lastPublishTimeUs = 0
+        let wand = WandFactory.startingWand(seed: run.seed)
+        let wc = WandController(
+            wand: wand,
+            manaPool: ManaPool(
+                maximum: wand.manaMax,
+                regenerationPerTick: wand.manaRegenPerTick,
+                startingMana: wand.manaMax
+            ),
+            seed: run.seed,
+            wandIndex: 0
+        )
+        wandController = wc
+        let bundle = SnapshotBundle.from(
+            streamed: run,
+            wandController: wc,
+            activePerks: grantedPerks,
+            tickTimeUs: 0,
+            publishTimeUs: 0,
+            totalSteps: 0,
+            simulatedToWallRatio: scheduler.simulatedToWallRatio,
+            runGeneration: runGeneration
+        )
+        doubleBuffer.write(bundle)
+        onBundlePublished?(bundle)
+        previousSnapshot = nil
     }
 
     /// Forgets the explosion brush's trail and its unconsumed press: neither

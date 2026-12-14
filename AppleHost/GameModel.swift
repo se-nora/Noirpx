@@ -805,9 +805,9 @@ final class GameModel: ObservableObject {
                 self?.handleSaveFailed(request: request, message: message)
             }
         }
-        simulationWorker.onLoadCompleted = { [weak self] request, _ in
+        simulationWorker.onLoadCompleted = { [weak self] request, _, streamedStart in
             Task { @MainActor in
-                self?.handleLoadCompleted(request: request)
+                self?.handleLoadCompleted(request: request, loadedStreamedStart: streamedStart)
             }
         }
         simulationWorker.onLoadFailed = { [weak self] request, slot, error in
@@ -1219,12 +1219,14 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
         refreshMusic()
     }
 
-    /// The worker loaded the run: switch to the loaded run's frames.
+    /// The worker loaded the run: switch to the loaded run's frames. New Run
+    /// keeps the loaded run's kind: `loadedStreamedStart` is the start of a
+    /// loaded streamed run, nil for a Cave Run.
     @MainActor
-    private func handleLoadCompleted(request: UInt64) {
+    private func handleLoadCompleted(request: UInt64, loadedStreamedStart: StreamedRun.Start?) {
         guard requestGate.completeLoad(request) else { return }
         pendingLoadContent = nil
-        activeStreamedStart = nil
+        activeStreamedStart = loadedStreamedStart
         acceptedMusicInput = nil
         beginRunReset()
         progressReducer.dismiss()

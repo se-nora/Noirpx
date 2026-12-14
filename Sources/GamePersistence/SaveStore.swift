@@ -10,8 +10,10 @@ public enum LoadResult: Sendable {
 /// Atomic file-based save store for exactly 3 fixed save slots.
 ///
 /// Each slot stores two files:
-///   slot_N.nrsv        — raw save bytes (from SaveCodec)
-///   slot_N.meta.json   — JSON-encoded SaveSlotMetadata sidecar
+///   slot_N.nrsv        — raw save bytes: a Cave Run from SaveCodec (magic
+///                        NRSV) or a streamed run from StreamedRunCodec (NRSW)
+///   slot_N.meta.json   — JSON-encoded SaveSlotMetadata sidecar, whose
+///                        `runKind` must name the kind the magic does
 ///
 /// Writes use a temp file + atomic replace so a crash mid-write leaves
 /// only a `.tmp`, which is never visible to load() or slotStatuses().
@@ -42,11 +44,36 @@ public struct SaveStore: @unchecked Sendable {
     /// Size in bytes of the NRSV header that precedes the payload.
     static let headerSize = 24
 
-    /// Largest `.nrsv` file the store accepts: the 24-byte header plus the
-    /// codec's 16 MiB payload limit (`SaveCodec.maximumPayloadBytes`, pinned by
-    /// a SimulationCoreTests test because this module cannot import it). Larger
-    /// files are `.corrupted` from their size alone and are never read.
+    static let caveMagic = Array("NRSV".utf8)
+    /// `StreamedRunCodec.magic`, pinned by a SimulationCoreTests test.
+    static let streamedMagic = Array("NRSW".utf8)
+
+    /// Largest Cave Run `.nrsv` file the store accepts: the 24-byte header plus
+    /// the codec's 16 MiB payload limit (`SaveCodec.maximumPayloadBytes`, pinned
+    /// by a SimulationCoreTests test because this module cannot import it).
     public static let maximumDataFileBytes: UInt64 = 24 + 16 * 1024 * 1024
+
+    /// Largest streamed-run data file the store accepts, and so the largest
+    /// file of either kind: `StreamedRunCodec.maximumEncodedByteCount`, pinned
+    /// by a SimulationCoreTests test. A file past this cap, or past the Cave
+    /// cap without NRSW magic, is `.corrupted` from its size (and at most its
+    /// first 4 bytes) and is never read in full.
+    public static let maximumStreamedDataFileBytes: UInt64 = 278_698_109
+
+    /// The data-file size cap of `kind`.
+    static func maximumDataFileBytes(for kind: SaveSlotRunKind) -> UInt64 {
+        switch kind {
+        case .cave: return maximumDataFileBytes
+        case .streamed: return maximumStreamedDataFileBytes
+        }
+    }
+
+    /// The run kind the leading magic bytes name, or nil for any other bytes.
+    static func runKind<Bytes: Collection>(magic bytes: Bytes) -> SaveSlotRunKind? where Bytes.Element == UInt8 {
+        if bytes.starts(with: caveMagic) { return .cave }
+        if bytes.starts(with: streamedMagic) { return .streamed }
+        return nil
+    }
 
     public let savesDirectory: URL
 
@@ -132,8 +159,21 @@ public struct SaveStore: @unchecked Sendable {
 
     /// Atomically saves `runBytes` and `metadata` for `slot` (1...3).
     /// Writes to a `.tmp` then atomically replaces the final file.
+    /// Before anything is written it refuses bytes whose magic is not that of
+    /// `metadata.runKind` (`.corruptedSave`), that are longer than that kind's
+    /// cap (`.oversizedData`), or whose count is not `metadata.fileSize`
+    /// (`.corruptedSave`), so it never writes a file `load` refuses on size.
     public func save(slot: Int, runBytes: [UInt8], metadata: SaveSlotMetadata) throws {
         try validateSlot(slot)
+        guard Self.runKind(magic: runBytes) == metadata.runKind else {
+            throw SaveStoreError.corruptedSave
+        }
+        guard UInt64(runBytes.count) <= Self.maximumDataFileBytes(for: metadata.runKind) else {
+            throw SaveStoreError.oversizedData(runBytes.count)
+        }
+        guard runBytes.count == metadata.fileSize else {
+            throw SaveStoreError.corruptedSave
+        }
         try ensureDirectoryExists()
 
         let dataURL = slotDataURL(slot)
@@ -167,14 +207,23 @@ public struct SaveStore: @unchecked Sendable {
             return .empty
         }
 
-        // Size from a stat so an over-cap file is rejected without being opened.
+        // Size from a stat so an over-cap file is rejected without being read:
+        // past the streamed cap without being opened, and between the two caps
+        // (where only a streamed save fits) after reading its magic alone.
+        let size: UInt64?
         do {
             let attributes = try fileManager.attributesOfItem(atPath: dataURL.path)
-            if let size = (attributes[.size] as? NSNumber)?.uint64Value, size > Self.maximumDataFileBytes {
-                return .corrupted(.corruptedSave)
-            }
+            size = (attributes[.size] as? NSNumber)?.uint64Value
         } catch {
             return .corrupted(.readFailed(error))
+        }
+        if let size {
+            if size > Self.maximumStreamedDataFileBytes {
+                return .corrupted(.corruptedSave)
+            }
+            if size > Self.maximumDataFileBytes, !startsWithStreamedMagic(dataURL) {
+                return .corrupted(.corruptedSave)
+            }
         }
 
         let data: Data
@@ -250,17 +299,22 @@ public struct SaveStore: @unchecked Sendable {
     // MARK: - Shared slot validation
 
     /// Checks one slot's header bytes, size, and sidecar, in the order and with
-    /// the error values `load(slot:)` has always used. `header` is the first
-    /// up-to-24 bytes of the `.nrsv` file with indices starting at 0;
-    /// `fileSize` is the whole file's size. No step traps on any input.
+    /// the error values `load(slot:)` has always used for a Cave Run. `header`
+    /// is the first up-to-24 bytes of the `.nrsv` file with indices starting
+    /// at 0; `fileSize` is the whole file's size. The magic names the run
+    /// kind, which sets the size cap and must match the sidecar's `runKind`.
+    /// No step traps on any input.
     func validate(slot: Int, header: Data, fileSize: UInt64) -> Result<SaveSlotMetadata, SaveStoreError> {
-        // Reject over-cap files from their size alone, before anything else is read.
-        guard fileSize <= Self.maximumDataFileBytes else {
+        // Reject files past the largest cap from their size alone, before anything else is read.
+        guard fileSize <= Self.maximumStreamedDataFileBytes else {
             return .failure(.corruptedSave)
         }
 
-        // Validate magic NRSV (first 4 bytes).
-        guard header.count >= 4, header[0] == 0x4E, header[1] == 0x52, header[2] == 0x53, header[3] == 0x56 else {
+        // The magic (first 4 bytes) names the kind, whose cap applies next.
+        guard let kind = Self.runKind(magic: header) else {
+            return .failure(.corruptedSave)
+        }
+        guard fileSize <= Self.maximumDataFileBytes(for: kind) else {
             return .failure(.corruptedSave)
         }
 
@@ -275,8 +329,11 @@ public struct SaveStore: @unchecked Sendable {
         } catch {
             return .failure(.jsonDecodeFailed(error))
         }
+        guard metadata.runKind == kind else {
+            return .failure(.corruptedSave)
+        }
 
-        // Cross-check format version: header bytes 4-5 vs sidecar formatVersion.
+        // Cross-check format version: header bytes 4-5 (in both formats) vs sidecar formatVersion.
         guard header.count >= 6 else {
             return .failure(.corruptedSave)
         }
@@ -287,13 +344,16 @@ public struct SaveStore: @unchecked Sendable {
 
         // Cross-check declared payload length (header bytes 12-15) vs actual file size.
         // NRSV format: 24-byte header + payload; declared length excludes header.
-        guard header.count >= Self.headerSize else {
-            return .failure(.corruptedSave)
-        }
-        let declaredPayloadLength = UInt32(header[12]) | (UInt32(header[13]) << 8) | (UInt32(header[14]) << 16) | (UInt32(header[15]) << 24)
-        guard fileSize >= UInt64(Self.headerSize),
-              fileSize - UInt64(Self.headerSize) == UInt64(declaredPayloadLength) else {
-            return .failure(.corruptedSave)
+        // NRSW has no length field.
+        if kind == .cave {
+            guard header.count >= Self.headerSize else {
+                return .failure(.corruptedSave)
+            }
+            let declaredPayloadLength = UInt32(header[12]) | (UInt32(header[13]) << 8) | (UInt32(header[14]) << 16) | (UInt32(header[15]) << 24)
+            guard fileSize >= UInt64(Self.headerSize),
+                  fileSize - UInt64(Self.headerSize) == UInt64(declaredPayloadLength) else {
+                return .failure(.corruptedSave)
+            }
         }
 
         // Cross-consistency: metadata sidecar must describe this slot and payload size.
@@ -308,6 +368,15 @@ public struct SaveStore: @unchecked Sendable {
     }
 
     // MARK: - Private helpers
+
+    /// Whether the file at `url` starts with NRSW magic. Reads at most those
+    /// 4 bytes; a file that cannot be opened or read counts as not streamed.
+    private func startsWithStreamedMagic(_ url: URL) -> Bool {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
+        defer { try? handle.close() }
+        guard let magic = try? handle.read(upToCount: Self.streamedMagic.count) else { return false }
+        return Self.runKind(magic: magic) == .streamed
+    }
 
     private func ensureDirectoryExists() throws {
         if !fileManager.fileExists(atPath: savesDirectory.path) {

@@ -166,14 +166,27 @@ enum SlotPickerStyle {
         )
     }
 
-    /// The run-summary lines of an occupied slot: seed, level with biome and
-    /// depth, gold with play time, then `previewLine` when the sidecar has one.
+    /// The run-summary lines of an occupied slot: seed, then for a Cave Run
+    /// level with biome and depth and gold with play time, for a streamed run
+    /// its kind with depth and biome with play time; then `previewLine` when
+    /// the sidecar has one.
     static func summaryLines(_ metadata: SaveSlotMetadata, maxWidth: Int) -> [String] {
-        let lines = [
-            "Seed \(metadata.seed)",
-            "Level \(metadata.level)  \(metadata.biomeName)  Depth \(metadata.depthY)",
-            "Gold \(metadata.runGold)  Time \(HUDLayout.formatPlayTime(metadata.playTimeTicks))",
-        ]
+        let time = HUDLayout.formatPlayTime(metadata.playTimeTicks)
+        let lines: [String]
+        switch metadata.runKind {
+        case .cave:
+            lines = [
+                "Seed \(metadata.seed)",
+                "Level \(metadata.level)  \(metadata.biomeName)  Depth \(metadata.depthY)",
+                "Gold \(metadata.runGold)  Time \(time)",
+            ]
+        case .streamed:
+            lines = [
+                "Seed \(metadata.seed)",
+                "Streamed run  Depth \(metadata.depthY)",
+                "\(metadata.biomeName)  Time \(time)",
+            ]
+        }
         return lines + [previewLine(metadata, maxWidth: maxWidth)].compactMap { $0 }
     }
 

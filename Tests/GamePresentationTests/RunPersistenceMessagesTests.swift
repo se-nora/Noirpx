@@ -44,14 +44,38 @@ final class RunPersistenceMessagesTests: XCTestCase {
         [
             .invalidSlot(9), .writeFailed(Underlying()), .readFailed(Underlying()),
             .jsonEncodeFailed(Underlying()), .jsonDecodeFailed(Underlying()), .missingFile("slot_1.nrsv"),
-            .corruptedSave,
+            .corruptedSave, .oversizedData(300_000_000),
         ]
     }
 
-    private var allRefusals: [RunSaveRefusal] { [.hardcore, .sanctuary, .noActiveRun] }
+    /// One value of every `StreamedRunSaveError` case with its expected
+    /// category. The switch in `testStreamedSampleCoversEveryCase` has no
+    /// `default`, so a new case does not compile until it is listed here.
+    private var allStreamedErrors: [(error: StreamedRunSaveError, category: StreamedSaveErrorCategory)] {
+        [
+            (.truncated(.store), .damagedBytes), (.badMagic, .damagedBytes),
+            (.unknownFormatVersion(1), .otherGameVersion), (.terrainVersionMismatch(9), .otherGameVersion),
+            (.oversizedInput(300_000_000), .damagedBytes), (.trailingBytes(3), .damagedBytes),
+            (.invalidStart, .damagedBytes), (.focusOutsideWorld, .damagedBytes), (.focusMismatch, .damagedBytes),
+            (.simulatedRegionNotResident(chunk), .damagedBytes), (.characterOutOfBounds, .damagedBytes),
+            (.invalidCharacterField(.id), .damagedBytes), (.invalidVitals(.health), .damagedBytes),
+            (.commandCountAboveLimit(70_000), .pendingWork),
+            (.invalidCommand, .damagedBytes), (.commandNotResident(CellPosition(x: 1, y: 2)), .damagedBytes),
+            (.paintStrokeCountAboveLimit(70_000), .pendingWork), (.brushCostAboveLimit(3_000_000), .pendingWork),
+            (.invalidBrush, .pendingWork), (.chunkOutsideWorld(chunk), .damagedBytes),
+            (.duplicateChunk(chunk), .damagedBytes), (.nonCanonicalChunkOrder(chunk), .damagedBytes),
+            (.residentAboveCeiling, .damagedBytes), (.storeBoundMismatch(9), .damagedBytes),
+            (.storedCountAboveBound(9), .damagedBytes), (.invalidRevertedCount, .damagedBytes),
+            (.unknownMaterial(250), .otherGameVersion), (.invalidThermalState(chunk), .damagedBytes),
+            (.invalidMotionState(chunk), .damagedBytes), (.malformedChunk(chunk), .damagedBytes),
+            (.restoreFailed("x"), .damagedBytes),
+        ]
+    }
+
+    private var allRefusals: [RunSaveRefusal] { [.hardcore, .sanctuary, .noActiveRun, .died] }
 
     private var everyError: [any Error] {
-        allSaveErrors + allStoreErrors + allRefusals
+        allSaveErrors + allStoreErrors + allRefusals + allStreamedErrors.map(\.error)
             + [NSError(domain: "Unrelated", code: 19, userInfo: [NSLocalizedDescriptionKey: "The operation couldn\u{2019}t be completed. (x error 19.)"])]
     }
 
@@ -80,10 +104,62 @@ final class RunPersistenceMessagesTests: XCTestCase {
         for error in allStoreErrors {
             switch error {
             case .invalidSlot, .writeFailed, .readFailed, .jsonEncodeFailed, .jsonDecodeFailed,
-                 .missingFile, .corruptedSave:
+                 .missingFile, .corruptedSave, .oversizedData:
                 break
             }
         }
+    }
+
+    func testStreamedSampleCoversEveryCase() {
+        for (error, _) in allStreamedErrors {
+            switch error {
+            case .truncated, .badMagic, .unknownFormatVersion, .terrainVersionMismatch, .oversizedInput,
+                 .trailingBytes, .invalidStart, .focusOutsideWorld, .focusMismatch, .simulatedRegionNotResident,
+                 .characterOutOfBounds, .invalidCharacterField, .invalidVitals, .commandCountAboveLimit,
+                 .invalidCommand,
+                 .commandNotResident, .paintStrokeCountAboveLimit, .brushCostAboveLimit, .invalidBrush,
+                 .chunkOutsideWorld, .duplicateChunk, .nonCanonicalChunkOrder, .residentAboveCeiling,
+                 .storeBoundMismatch, .storedCountAboveBound, .invalidRevertedCount, .unknownMaterial,
+                 .invalidThermalState, .invalidMotionState, .malformedChunk, .restoreFailed:
+                break
+            }
+        }
+    }
+
+    func testStreamedErrorCategories() {
+        for (error, category) in allStreamedErrors {
+            XCTAssertEqual(error.persistenceCategory, category, "\(error)")
+        }
+    }
+
+    func testStreamedLoadGrouping() {
+        let otherVersion = "Slot 2: save is from another game version"
+        let damaged = "Slot 2: save is damaged"
+        XCTAssertEqual(message(.load, StreamedRunSaveError.terrainVersionMismatch(9)), otherVersion)
+        XCTAssertEqual(RunLoadFailureKind(StreamedRunSaveError.terrainVersionMismatch(9)), .notContent)
+        XCTAssertEqual(message(.load, StreamedRunSaveError.invalidStart), damaged)
+        XCTAssertEqual(RunLoadFailureKind(StreamedRunSaveError.invalidStart), .damagedContent)
+        for (error, category) in allStreamedErrors {
+            let expectedText = category == .otherGameVersion ? otherVersion : damaged
+            let expectedKind: RunLoadFailureKind = category == .otherGameVersion ? .notContent : .damagedContent
+            XCTAssertEqual(message(.load, error), expectedText, "\(error)")
+            XCTAssertEqual(RunLoadFailureKind(error), expectedKind, "\(error)")
+        }
+    }
+
+    func testStreamedSaveGrouping() {
+        let busy = "Save failed: resume a moment, then retry"
+        for (error, category) in allStreamedErrors {
+            let text = message(.save, error)
+            if category == .pendingWork {
+                XCTAssertEqual(text, busy, "\(error)")
+            } else {
+                XCTAssertEqual(text, "Save failed: could not write the file", "\(error)")
+            }
+        }
+        XCTAssertEqual(BitmapFont.normalize(busy), busy)
+        XCTAssertTrue(busy.allSatisfy(\.isASCII))
+        XCTAssertLessThanOrEqual(busy.count, 48)
     }
 
     func testEveryMessageIsShortPlainAndFreeOfInternals() {
@@ -117,6 +193,7 @@ final class RunPersistenceMessagesTests: XCTestCase {
         let write = "Save failed: could not write the file"
         XCTAssertEqual(message(.save, SaveStoreError.writeFailed(Underlying())), write)
         XCTAssertEqual(message(.save, SaveStoreError.jsonEncodeFailed(Underlying())), write)
+        XCTAssertEqual(message(.save, SaveStoreError.oversizedData(300_000_000)), write)
         XCTAssertEqual(message(.save, Underlying()), write)
         for refusal in allRefusals {
             XCTAssertEqual(message(.save, refusal), "Save failed: " + refusal.playerText)

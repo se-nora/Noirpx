@@ -57,3 +57,70 @@ structure).
   title Continue row for a streamed save, recorded with `goalq.py visual`.
 - Showcase scenario: exempt (save and load flow; no simulation or rendering
   behaviour changes); the Result says so.
+
+## Result
+
+The three save slots now hold a streamed run as well as a Cave Run. A streamed
+save writes an NRSW format 2 file (`StreamedRunCodec`, which includes the
+character's health, outcome and damage causes) and a sidecar whose `runKind` is
+`streamed`. Cave saves stay byte-identical NRSV, and their sidecar has no
+`runKind`. When a slot is loaded from the title Continue row, its run kind and
+the character's health are restored. Restart and New Run keep the streamed kind
+and start at full health. A damaged file (bad vitals included) or one from
+another terrain version is refused with the existing messages, and the run on
+screen is kept. A format 1 streamed file reads as "save is from another game
+version", is not marked damaged and keeps its files. An unknown `runKind`, or a
+streamed file over its size cap (278,698,109 bytes, the codec's largest
+encoding), lists as corrupted and never starts a run. A save refused because
+queued brush work is over the cost limit shows "Save failed: resume a moment,
+then retry" and keeps the run. A save of a dead streamed run is refused with
+"Save failed: Run has ended" before anything is encoded, so the slot keeps its
+earlier save byte for byte.
+
+Measurement (Release build, AppleHostTests A1, Apple silicon Mac, not iPhone
+evidence): the measured run is only lightly dug (4 cells dug, one chunk
+evicted). Its encoded format 2 save is 11,269 bytes, and one logged run took
+34.4 ms. The test pumps a never-started worker, so this was timed on the test's
+thread, not the app's worker thread. The size and stall time of a
+heavily dug save, including the main-thread file read, are not measured.
+Follow-up: `streamed-save-heavy-dig-cost`.
+
+Known limits (format 2):
+- Projectiles, debris and explosions in flight are not saved.
+- The wand is not saved; a loaded run gets the seed's starting wand back.
+  Follow-up: `streamed-save-wand-state`.
+- The streamed HUD still shows full health, also after loading a hurt run,
+  and a dead character stands frozen. That is the host side of the vitals,
+  owned by `streamed-run-vitals-host`.
+- A dead run cannot be saved. A hand-crafted dead NRSW file still decodes and
+  loads as a dead, frozen run.
+- The explored map, rigid bodies and a checksum are not stored. A damaged
+  payload is caught by structural decoding, not by a checksum.
+- A save while queued brush work is over the cost limit is refused; the
+  player resumes and retries.
+- The slot file is read on the main thread before the worker decodes it. The
+  worst case is the 278,698,109-byte streamed cap; this is recorded, not
+  changed.
+
+Showcase scenario: exempt. Neither the simulation nor any visual rule changes;
+the new slot-row entry is covered by the UI catalog
+(`slot-picker-load-streamed`).
+
+Release screenshots were taken headless with isolated saves and recorded with
+`goalq.py visual` as UNVERIFIED (`build/launch/save-slots-1/`, not committed):
+the empty pause save picker, the title Continue row for the streamed save, the
+streamed world after loading it, and the occupied streamed row in the pause
+save picker. They were taken before the format 2 adaptation and are to be
+retaken.
+
+Unverified:
+- Not driven on screen, covered by host tests only: the load-failure message
+  for a damaged, other-terrain or format 1 streamed save (corrupting the file
+  from the loop's shell is denied), the refused save with queued brush work,
+  and the refused save of a dead run.
+- Dug cells and lost health surviving a load were not shown on screen (host
+  tests only; the HUD does not show streamed health yet).
+- Size and stall time of a heavily dug save, including the main-thread file
+  read: not measured.
+- Physical iPhone: not tested.
+- The full check set, which runs in `merge-goal.sh`.

@@ -77,6 +77,10 @@ enum UICatalog {
                 $0.saveSlotStatuses = saveSlots(withPreview: false)
                 $0.slotPicker = .load
             },
+            menu("slot-picker-load-streamed") {
+                $0.saveSlotStatuses = saveSlotsWithStreamedRun()
+                $0.slotPicker = .load
+            },
             try run("slot-picker-save") { $0.pauseOpen = true; $0.slotPicker = .save },
             try run("overwrite-dialog") {
                 $0.pauseOpen = true
@@ -230,6 +234,19 @@ enum UICatalog {
             wandSummary: withPreview ? "Firebolt +2" : nil
         )
         return [.occupied(metadata), .empty, .corrupted]
+    }
+
+    /// `saveSlots(withPreview: true)` with a streamed run in slot 2: no
+    /// level, gold or preview fields, a depth in cells below the world's top.
+    private static func saveSlotsWithStreamedRun() -> [SaveSlotStatus] {
+        var slots = saveSlots(withPreview: true)
+        guard case .occupied(let cave) = slots[0] else { preconditionFailure("slot 1 of the fixture is occupied") }
+        slots[1] = .occupied(SaveSlotMetadata(
+            slotIndex: 2, seed: 4242, level: 0, biomeName: StreamedWorldGenerator.bandNames[0], depthY: 2_087,
+            runGold: 0, playTimeTicks: 18_000, saveDate: cave.saveDate, formatVersion: StreamedRunCodec.formatVersion,
+            fileSize: 4096, runKind: .streamed
+        ))
+        return slots
     }
 
     private static func craftingGrid() -> CraftingGrid {

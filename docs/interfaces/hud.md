@@ -292,7 +292,11 @@ opens the same picker in save mode, so the player chooses the slot to write.
   wand (`HP 73/100  Firebolt +2`: the first spell in slot order plus `+N`
   others, or `No spells`). When that row is too wide only the spell name is
   shortened with "..."; HP and `+N` stay whole. A save whose sidecar has no
-  preview fields leaves row five blank. Empty cards read "Empty"; corrupted
+  preview fields leaves row five blank. A streamed run's card (sidecar
+  `runKind` "streamed") shows the save date, `Seed S`, `Streamed run  Depth D`
+  and `<band name>  Time T` instead: no level or gold, and no preview row,
+  because its sidecar has no health or wand; VoiceOver reads "Seed S, streamed
+  run, depth D, time T, saved <date>". Empty cards read "Empty"; corrupted
   cards carry a red "Corrupted" badge and a red Delete button in the card's
   bottom right corner (`HUDLayout.slotDeleteButtonRect`, at least the touch
   target tall on the app canvases; it never covers the card centre, and its hit

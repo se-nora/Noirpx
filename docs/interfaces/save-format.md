@@ -91,13 +91,36 @@ A slot file of 4 GiB + 24 bytes or more used to trap in
 `load(slot:)` and now returns `.corrupted(.corruptedSave)`; `slotStatuses()`
 lists it as corrupted.
 
-The data file has a size cap, `SaveStore.maximumDataFileBytes` = 16_777_240
-bytes (the 24-byte header plus `SaveCodec.maximumPayloadBytes`, 16 MiB; a
-`SimulationCore` test pins the relationship, because `GamePersistence` cannot
-import it). A larger file could never decode, so it is `.corrupted(.corruptedSave)`
-from its size alone: the check is the first one in the shared validation, and
-`load(slot:)` reads the size without opening the file. Files under the cap
-validate as before.
+A slot holds either run kind in the same `slot_N.nrsv` file: a Cave Run
+(`SaveCodec`, magic "NRSV") or a streamed run (`StreamedRunCodec`, magic
+"NRSW", see [Streamed run (NRSW)](#streamed-run-nrsw)). The sidecar names the
+kind in its `runKind` key, `"streamed"` for a streamed run; only a streamed
+sidecar writes the key, and a sidecar without it is a Cave Run, so Cave
+sidecars keep their bytes. Any other value fails the sidecar decode
+(`.jsonDecodeFailed`), so the slot is corrupted.
+
+The validation is per kind. The magic names the kind; any other magic is
+`.corruptedSave`. The kind's size cap applies next, then the sidecar's
+`runKind` must equal the kind the magic names, and its `formatVersion` must
+equal header bytes 4-5 (both formats keep the version there). Only a Cave Run
+has a declared payload length (header bytes 12-15) to cross-check; NRSW has
+none, so its size check is the sidecar's `fileSize` alone. `SaveStore.save`
+refuses, before it writes anything, bytes whose magic is not that of
+`metadata.runKind` (`.corruptedSave`), bytes past that kind's cap
+(`.oversizedData(count)`), and a count other than `metadata.fileSize`
+(`.corruptedSave`), so it never writes a slot that `load` refuses.
+
+Each kind has a size cap. A Cave Run's is `SaveStore.maximumDataFileBytes` =
+16_777_240 bytes (the 24-byte header plus `SaveCodec.maximumPayloadBytes`,
+16 MiB); a streamed run's is `SaveStore.maximumStreamedDataFileBytes` =
+278_698_109 bytes (`StreamedRunCodec.maximumEncodedByteCount`). `SimulationCore`
+tests pin both, because `GamePersistence` cannot import the codecs. A file past
+the streamed cap could never decode as either kind, so it is
+`.corrupted(.corruptedSave)` from its size alone: the check is the first one in
+the shared validation, and `load(slot:)` reads the size without opening the
+file. A file between the two caps can only be a streamed run: `load(slot:)`
+reads its first 4 bytes and refuses it unless they are NRSW magic, before it
+reads the rest.
 
 `SaveStore.delete(slot:)` removes `slot_N.nrsv`, then `slot_N.meta.json`, then
 the two leftover `.tmp` files (`slot_N.nrsv.tmp`, `slot_N.meta.json.tmp`), in
@@ -477,8 +500,20 @@ back. It is a separate format with its own magic ("NRSW") and version, so the
 Cave and Beacon codecs ("NRSV") and it reject each other's bytes by magic, and
 its errors are a separate type (`StreamedRunSaveError`, sections
 `StreamedRunSaveSection`) so `SaveError` and its consumers stay as they are.
-No file, slot, UI or host path uses it: Save & Quit in a streamed run
-reports `noActiveRun`.
+The app saves a streamed run to the same three slots as a Cave Run (see the
+per-kind validation in [Ownership and module boundary](#ownership-and-module-boundary)).
+The simulation worker encodes the run in full before the store touches the
+slot, and a load restores it with a fresh camera tracker. A save that meets
+brush or command work the codec cannot hold yet (`StreamedRunSaveError`
+category `pendingWork`) leaves the slot as it was and reports "Save failed:
+resume a moment, then retry"; on load the same errors mean damaged bytes.
+The app never saves a dead run: the worker refuses it before encoding
+(`RunSaveRefusal.died`, "Save failed: Run has ended") and leaves the slot as it
+was, so a dead run never resumes in the app although the codec holds one.
+A format, terrain or material the build does not know reads as "save is from
+another game version", which includes a version-1 file (it has no vitals
+section); such a slot keeps its files and is not marked damaged. Any other
+decode error, `invalidVitals` among them, reads as "save is damaged".
 
 ### Layout
 

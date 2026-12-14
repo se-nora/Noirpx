@@ -102,17 +102,24 @@ the running app cover is in that section's "Verification status" paragraph.
   `noirpx.settings.debug.streamedRun` key: `spawn`, `corridor:<depth>`,
   `gallery:<band>`; anything else is nil; no setter). The button uses that
   start if set, else the spawn pad. `GameModel` holds the active start so New
-  Run keeps the mode, and clears it on the title's New Run, Daily Run, a loaded
-  save and return to the title.
+  Run keeps the mode, and clears it on the title's New Run, Daily Run and
+  return to the title. A loaded save sets it to the loaded run's start (from
+  `onLoadCompleted`'s third argument), or clears it for a Cave Run.
 - **Worker:** holds either a `CaveRun` or a `StreamedRun`, never both.
   `.newStreamedRun(seed:start:)` builds a `StreamedRun`, and `.restart` repeats
-  it until `.newRun` or `.loadRun` starts a Cave Run, both through the same
-  run-start path and loading screen as Cave Run (the recenter runs behind it),
-  with the seed rule of `CaveRunSession` (`.restart(newSeed: false)` reuses the
-  seed, otherwise the seed advances by the golden-ratio constant). A failed
-  start emits error progress and publishes `.empty`, as for Cave Run.
-  `.loadRun` still builds a Cave Run; `.saveRun` is refused with
-  `noActiveRun`, so Save & Quit shows a save error in streamed mode (expected);
+  it until `.newRun` or a Cave Run `.loadRun` starts a Cave Run, both through
+  the same run-start path and loading screen as Cave Run (the recenter runs
+  behind it), with the seed rule of `CaveRunSession` (`.restart(newSeed: false)`
+  reuses the seed, otherwise the seed advances by the golden-ratio constant). A
+  failed start emits error progress and publishes `.empty`, as for Cave Run.
+  `.saveRun` refuses a dead streamed run (`RunSaveRefusal.died`, through
+  `RunSavePreparation.streamedSaveBytes`) and leaves the slot as it was;
+  otherwise it encodes the run with `StreamedRunCodec` in full, then hands the
+  bytes to `SaveStore`. `.loadRun` of NRSW bytes decodes them (vitals
+  included), then
+  installs the run with a fresh `StreamedRunCamera` through the same install
+  step as a new streamed run (a new `runGeneration`, the seed's starting wand,
+  one published bundle). A decode error leaves the current run as it was.
   `.nextLevel`, `.exitSanctuary`, `.purchaseSanctuaryOffer` and `.grantGold`
   do nothing.
   The streamed run is mutated in place (never copied: its chunk table has

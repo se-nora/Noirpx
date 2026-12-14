@@ -52,7 +52,12 @@ final class GameModelTitleScreenTests: XCTestCase {
             saveDate: Date(),
             formatVersion: 1, fileSize: 100
         )
-        try SaveStore(directory: dir).save(slot: slot, runBytes: Array(repeating: 0x4E, count: 100), metadata: metadata)
+        // Written directly: `SaveStore.save` refuses bytes without a save magic.
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try Data(repeating: 0x4E, count: 100).write(to: dir.appendingPathComponent("slot_\(slot).nrsv"))
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        try encoder.encode(metadata).write(to: dir.appendingPathComponent("slot_\(slot).meta.json"))
     }
 
     private func makeModel(savesDirectory: URL? = nil) -> GameModel {

@@ -1,0 +1,596 @@
+import XCTest
+import GamePersistence
+import GamePresentation
+import SimulationCore
+@testable import Noirpx
+
+// `DescentController` is a copy of the one in `StreamedRunHostTests`:
+// private helpers cannot be shared across files.
+
+/// Walks toward the guide corridor's center one row below the character and
+/// falls down it; jumps when a sideways move has been blocked for four ticks.
+private struct DescentController {
+    let generator: StreamedWorldGenerator
+    private var lastX: Int?
+    private var lastHorizontal = 0
+    private var blockedTicks = 0
+
+    init(generator: StreamedWorldGenerator) {
+        self.generator = generator
+    }
+
+    mutating func input(for character: FixtureCharacter) -> (horizontal: Int, jump: Bool) {
+        let position = character.position
+        blockedTicks = lastHorizontal != 0 && position.x == lastX ? blockedTicks + 1 : 0
+        let offset = generator.corridorCenterX(atY: position.y - 1) - FixtureCharacter.width / 2 - position.x
+        let horizontal = abs(offset) <= 1 ? 0 : offset.signum()
+        lastX = position.x
+        lastHorizontal = horizontal
+        return (horizontal, character.grounded && horizontal != 0 && blockedTicks >= 4)
+    }
+}
+
+/// Streamed runs in the three save slots, on never-started workers (every
+/// tick and frame is the test's) with a temporary shared `SaveStore`.
+final class StreamedRunSaveSlotHostTests: XCTestCase {
+    private static let residencySeed: UInt64 = 0x5717_EA3D_0000_0011
+    private static let caveSeed: UInt64 = 4_242
+    private static let pollTimeout: TimeInterval = 60
+    /// The descent that evicts the dug chunk; measured at 27 ticks (printed
+    /// by the test), the cap leaves headroom for residency-radius changes.
+    private static let descentTickCap = 900
+    private static let lockstepTicks = 60
+    /// A full-health character in a lava pocket dies on the 16th tick
+    /// (100,000 thousandths at 6,390 a tick); the cap leaves headroom.
+    private static let lavaDeathTickCap = 60
+    private static let busyMessage = "Save failed: resume a moment, then retry"
+    private static let caveMagic: [UInt8] = [0x4E, 0x52, 0x53, 0x56]
+
+    // MARK: - Helpers
+
+    /// Installs an empty temporary shared save store, removed on teardown.
+    private func installTemporaryStore() {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("noirpx_streamed_slots_\(UUID().uuidString)")
+        SaveStore.setSharedForTesting(SaveStore(directory: directory))
+        addTeardownBlock {
+            SaveStore.setSharedForTesting(nil)
+            try? FileManager.default.removeItem(at: directory)
+        }
+    }
+
+    private func dataURL(_ slot: Int) -> URL {
+        SaveStore.effectiveShared.savesDirectory.appendingPathComponent("slot_\(slot).nrsv")
+    }
+
+    private func sidecarURL(_ slot: Int) -> URL {
+        SaveStore.effectiveShared.savesDirectory.appendingPathComponent("slot_\(slot).meta.json")
+    }
+
+    /// A model on a never-started worker without the streamed-run setting.
+    @MainActor
+    private func makePumpedModel() -> GameModel {
+        installTemporaryStore()
+        return GameModel(settingsStorage: InMemorySettingsStorage(), startsSimulationThread: false)
+    }
+
+    /// One worker tick and one frame at a time until the loading screen is dismissed.
+    @MainActor
+    private func pumpRunStart(_ model: GameModel) {
+        let deadline = Date().addingTimeInterval(Self.pollTimeout)
+        while model.loadingProgress != nil, Date() < deadline {
+            model.simulationWorker.pump(steps: 1)
+            model.update(at: ProcessInfo.processInfo.systemUptime)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
+        XCTAssertNil(model.loadingProgress, "Loading screen never dismissed")
+    }
+
+    /// Pumps `steps` worker ticks and one frame at a time until the model
+    /// settles its pending save or load; returns how it settled.
+    @MainActor
+    private func pumpUntilSettled(_ model: GameModel, steps: Int = 0) -> GameModel.RunRequestEvent? {
+        var settled: GameModel.RunRequestEvent?
+        model.onRunRequestSettled = { settled = $0 }
+        defer { model.onRunRequestSettled = nil }
+        let deadline = Date().addingTimeInterval(Self.pollTimeout)
+        while settled == nil, Date() < deadline {
+            model.simulationWorker.pump(steps: steps)
+            model.update(at: ProcessInfo.processInfo.systemUptime)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
+        model.update(at: ProcessInfo.processInfo.systemUptime)
+        return settled
+    }
+
+    /// Starts a streamed run from the title screen; returns the worker's run.
+    @MainActor
+    private func startStreamedRun(_ model: GameModel) throws -> StreamedRun {
+        model.handleActionTag(.titleStreamedRun)
+        pumpRunStart(model)
+        XCTAssertNotNil(model.currentBundle?.residentChunks)
+        return try XCTUnwrap(model.simulationWorker.streamedRunForTesting)
+    }
+
+    /// A streamed run saved to `slot` without quitting; returns the saved run.
+    @MainActor
+    private func streamedRunSaved(_ model: GameModel, slot: Int) throws -> StreamedRun {
+        let run = try startStreamedRun(model)
+        model.saveRun(slot: slot)
+        XCTAssertEqual(pumpUntilSettled(model), .saveCompleted)
+        return run
+    }
+
+    /// Writes a Cave Run of `seed` advanced by 10 ticks into `slot` of the
+    /// shared store, as the worker does (copy of `writeValidSaveFile`).
+    private func writeCaveSave(seed: UInt64, slot: Int) throws {
+        var run = try CaveRun(seed: seed, width: 256, height: 128, level: 1)
+        for _ in 0..<10 {
+            try run.advance(horizontal: 0, jump: false)
+        }
+        let wand = run.wands[0]
+        let wc = WandController(
+            wand: wand,
+            manaPool: ManaPool(maximum: wand.manaMax, regenerationPerTick: wand.manaRegenPerTick,
+                               startingMana: wand.manaMax),
+            seed: run.seed,
+            wandIndex: 0
+        )
+        let bytes = try SaveCodec().encodeRun(try RunSavePreparation.saveState(run: run, wandController: wc))
+        let metadata = SaveSlotMetadataExtraction().metadata(from: run, slot: slot, date: Date(),
+                                                             fileSize: bytes.count)
+        try SaveStore.effectiveShared.save(slot: slot, runBytes: bytes, metadata: metadata)
+    }
+
+    /// The sidecar of `slot` as a JSON object.
+    private func sidecarObject(_ slot: Int) throws -> [String: Any] {
+        let object = try JSONSerialization.jsonObject(with: Data(contentsOf: sidecarURL(slot)))
+        return try XCTUnwrap(object as? [String: Any])
+    }
+
+    /// Starts a `residencySeed` streamed run at `start` on a never-started worker.
+    private func startResidencyRun(_ worker: SimulationWorker, start: StreamedRun.Start) -> SnapshotBundle {
+        worker.enqueueRunStart(.newStreamedRun(seed: Self.residencySeed, start: start))
+        worker.pump(steps: 0)
+        return worker.readFront()
+    }
+
+    /// One worker tick with `input`; returns the bundle it published.
+    private func step(_ worker: SimulationWorker,
+                      _ input: (horizontal: Int, jump: Bool, heldJump: Bool)) -> SnapshotBundle {
+        worker.writeInput(InputPayload(controls: GameplayInputResult(
+            horizontal: input.horizontal,
+            jump: input.jump,
+            heldJump: input.heldJump
+        )))
+        worker.pump(steps: 1)
+        return worker.readFront()
+    }
+
+    // MARK: - A1: an evicted dig survives save and load
+
+    func testSavedStreamedRunWithEvictedDigResumesLikeUninterrupted() throws {
+        installTemporaryStore()
+        let workerA = SimulationWorker()
+        _ = startResidencyRun(workerA, start: .corridor(depth: 2_048))
+        let startRun = try XCTUnwrap(workerA.streamedRunForTesting)
+
+        // The resident chunk farthest above the focus in its column; four of
+        // its solid cells whose neighbours are solid too, so nothing flows in.
+        let focusChunk = ChunkPosition(cell: startRun.focus)
+        let dugChunk = try XCTUnwrap(startRun.residentChunks.filter { $0.x == focusChunk.x }.max { $0.y < $1.y })
+        var dugCells: [CellPosition] = []
+        for localY in 1..<63 where dugCells.count < 4 {
+            for localX in 1..<63 where dugCells.count < 4 {
+                let cell = CellPosition(x: dugChunk.x * 64 + localX, y: dugChunk.y * 64 + localY)
+                let around = [cell, CellPosition(x: cell.x - 1, y: cell.y), CellPosition(x: cell.x + 1, y: cell.y),
+                              CellPosition(x: cell.x, y: cell.y - 1), CellPosition(x: cell.x, y: cell.y + 1)]
+                if try around.allSatisfy({ try startRun.snapshot.material(at: $0) == .solid }) {
+                    dugCells.append(cell)
+                }
+            }
+        }
+        XCTAssertEqual(dugCells.count, 4, "No four enclosed solid cells in \(dugChunk)")
+        for cell in dugCells {
+            workerA.enqueueCommand(.paint(at: cell, material: .empty), targetTick: 0)
+        }
+        _ = step(workerA, (0, false, false))
+        let dugRun = try XCTUnwrap(workerA.streamedRunForTesting)
+        for cell in dugCells {
+            XCTAssertEqual(try dugRun.snapshot.material(at: cell), .empty, "\(cell) not dug")
+        }
+
+        var driver = DescentController(generator: StreamedWorldGenerator(seed: Self.residencySeed))
+        var descentTicks = 0
+        while try XCTUnwrap(workerA.streamedRunForTesting).residentChunks.contains(dugChunk) {
+            guard descentTicks < Self.descentTickCap else {
+                XCTFail("\(dugChunk) still resident after \(Self.descentTickCap) descent ticks")
+                return
+            }
+            let input = driver.input(for: try XCTUnwrap(workerA.streamedRunForTesting).character)
+            _ = step(workerA, (input.horizontal, input.jump, false))
+            descentTicks += 1
+        }
+        print("StreamedRunSaveSlotHostTests: \(dugChunk) evicted after \(descentTicks) descent ticks")
+        let savedRun = try XCTUnwrap(workerA.streamedRunForTesting)
+        let stored = try XCTUnwrap(savedRun.world.store.chunk(at: dugChunk), "\(dugChunk) not in the store")
+        for cell in dugCells {
+            let local = (cell.y - dugChunk.y * 64) * 64 + (cell.x - dugChunk.x * 64)
+            XCTAssertEqual(stored.cells[local], .empty, "\(cell) not stored as dug")
+        }
+
+        var savedFileSize: Int?
+        workerA.onSaveCompleted = { _, _, metadata in savedFileSize = metadata.fileSize }
+        workerA.onSaveFailed = { _, _, error in XCTFail("Save failed: \(error)") }
+        workerA.enqueueCommand(.saveRun(slot: 1, request: 1), targetTick: 0)
+        let saveStarted = ProcessInfo.processInfo.systemUptime
+        workerA.pump(steps: 0)
+        let saveSeconds = ProcessInfo.processInfo.systemUptime - saveStarted
+        let fileSize = try XCTUnwrap(savedFileSize, "Save never completed")
+        print("StreamedRunSaveSlotHostTests: saved \(fileSize) bytes in "
+              + String(format: "%.1f", saveSeconds * 1_000) + " ms")
+
+        guard case .success(let data, let metadata) = try SaveStore.effectiveShared.load(slot: 1) else {
+            return XCTFail("Slot 1 does not load")
+        }
+        XCTAssertEqual(metadata.runKind, .streamed)
+        XCTAssertEqual(data.count, fileSize)
+        let workerB = SimulationWorker()
+        var loadedStart: StreamedRun.Start?
+        workerB.onLoadCompleted = { _, _, start in loadedStart = start }
+        workerB.onLoadFailed = { _, _, error in XCTFail("Load failed: \(error)") }
+        workerB.enqueueRunStart(.loadRun(slot: 1, bytes: [UInt8](data), request: 1))
+        workerB.pump(steps: 0)
+        XCTAssertEqual(loadedStart, .corridor(depth: 2_048))
+        let loadedRun = try XCTUnwrap(workerB.streamedRunForTesting)
+        XCTAssertEqual(loadedRun.character, savedRun.character)
+        XCTAssertEqual(loadedRun.currentTick, savedRun.currentTick)
+        XCTAssertEqual(loadedRun.world.store, savedRun.world.store)
+        XCTAssertFalse(loadedRun.residentChunks.contains(dugChunk))
+
+        for tick in 0..<Self.lockstepTicks {
+            let input = driver.input(for: try XCTUnwrap(workerA.streamedRunForTesting).character)
+            _ = step(workerA, (input.horizontal, input.jump, false))
+            _ = step(workerB, (input.horizontal, input.jump, false))
+            let runA = try XCTUnwrap(workerA.streamedRunForTesting)
+            let runB = try XCTUnwrap(workerB.streamedRunForTesting)
+            XCTAssertEqual(runB.currentTick, runA.currentTick, "lockstep tick \(tick)")
+            XCTAssertEqual(runB.snapshot.digest, runA.snapshot.digest, "lockstep tick \(tick)")
+            XCTAssertEqual(runB.character, runA.character, "lockstep tick \(tick)")
+        }
+    }
+
+    // MARK: - A2: Restart and New Run keep the loaded run's kind
+
+    @MainActor
+    func testRestartAndNewRunStayStreamedAfterStreamedLoad() throws {
+        let model = makePumpedModel()
+        // Another model writes the save with a non-default start, so only the
+        // loaded save can give `model` that start.
+        let storage = InMemorySettingsStorage()
+        storage.set("corridor:2048", forKey: "noirpx.settings.debug.streamedRun")
+        let writer = GameModel(settingsStorage: storage, startsSimulationThread: false)
+        let run = try startStreamedRun(writer)
+        writer.saveRun(slot: 1, quitOnSuccess: true)
+        XCTAssertEqual(pumpUntilSettled(writer), .saveCompleted)
+        XCTAssertEqual(writer.appScreen, .title)
+
+        try model.loadRun(slot: 1)
+        XCTAssertEqual(pumpUntilSettled(model), .loadCompleted)
+        XCTAssertEqual(model.appScreen, .playing)
+        let loaded = try XCTUnwrap(model.currentBundle)
+        XCTAssertNotNil(loaded.residentChunks)
+        XCTAssertEqual(loaded.seed, run.seed)
+        XCTAssertEqual(loaded.character.position, run.character.position)
+
+        model.restart()
+        pumpRunStart(model)
+        let restarted = try XCTUnwrap(model.currentBundle)
+        XCTAssertNotNil(restarted.residentChunks, "Restart left the streamed world")
+        XCTAssertEqual(restarted.seed, run.seed)
+        XCTAssertEqual(model.simulationWorker.streamedRunForTesting?.start, .corridor(depth: 2_048))
+
+        model.newRun()
+        pumpRunStart(model)
+        XCTAssertNotNil(try XCTUnwrap(model.currentBundle).residentChunks, "New Run left the streamed world")
+        XCTAssertEqual(model.simulationWorker.streamedRunForTesting?.start, .corridor(depth: 2_048))
+    }
+
+    @MainActor
+    func testRestartAndNewRunStayCaveAfterCaveLoad() throws {
+        let model = makePumpedModel()
+        model.startTitleRun(seed: Self.caveSeed)
+        pumpRunStart(model)
+        XCTAssertNil(try XCTUnwrap(model.currentBundle).residentChunks)
+        let caveRun = try XCTUnwrap(model.simulationWorker.caveRunForTesting)
+        let wandController = try XCTUnwrap(model.simulationWorker.wandControllerForTesting)
+        let expected = try SaveCodec().encodeRun(
+            try RunSavePreparation.saveState(run: caveRun, wandController: wandController)
+        )
+        model.saveRun(slot: 1, quitOnSuccess: true)
+        XCTAssertEqual(pumpUntilSettled(model), .saveCompleted)
+        XCTAssertEqual(try Data(contentsOf: dataURL(1)), Data(expected), "Cave save bytes changed")
+        XCTAssertNil(try sidecarObject(1)["runKind"])
+
+        try model.loadRun(slot: 1)
+        XCTAssertEqual(pumpUntilSettled(model), .loadCompleted)
+        let loaded = try XCTUnwrap(model.currentBundle)
+        XCTAssertNil(loaded.residentChunks)
+        XCTAssertEqual(loaded.seed, Self.caveSeed)
+
+        model.restart()
+        pumpRunStart(model)
+        XCTAssertNil(try XCTUnwrap(model.currentBundle).residentChunks, "Restart left the Cave Run")
+
+        model.newRun()
+        pumpRunStart(model)
+        XCTAssertNil(try XCTUnwrap(model.currentBundle).residentChunks, "New Run left the Cave Run")
+    }
+
+    // MARK: - A4: refused loads change nothing
+
+    @MainActor
+    func testDamagedStreamedSaveIsRefusedAndMarkedDamaged() throws {
+        try assertRefusedLoad(message: "Slot 1: save is damaged", marksDamaged: true) { bytes in
+            bytes[32] = 0xFF
+        }
+    }
+
+    @MainActor
+    func testStreamedSaveFromOtherTerrainIsRefusedWithoutDamageMark() throws {
+        try assertRefusedLoad(message: "Slot 1: save is from another game version", marksDamaged: false) { bytes in
+            let terrainVersion = (UInt16(bytes[6]) | UInt16(bytes[7]) << 8) &+ 1
+            bytes[6] = UInt8(terrainVersion & 0xFF)
+            bytes[7] = UInt8(terrainVersion >> 8)
+        }
+    }
+
+    /// A file of format version 1, from before vitals were saved, with a
+    /// sidecar naming that version as the store requires.
+    @MainActor
+    func testStreamedSaveOfFormatOneIsRefusedWithoutDamageMark() throws {
+        try assertRefusedLoad(message: "Slot 1: save is from another game version", marksDamaged: false,
+                              sidecarPatch: { $0["formatVersion"] = 1 }) { bytes in
+            bytes[4] = 1
+            bytes[5] = 0
+        }
+    }
+
+    /// Saves a streamed run to slot 1, patches its data file with `patch`
+    /// and its sidecar with `sidecarPatch`, and loads it: the load fails with
+    /// `message`, both files and the current run stay as they were, and only
+    /// `marksDamaged` lists the slot as corrupted.
+    @MainActor
+    private func assertRefusedLoad(message: String, marksDamaged: Bool,
+                                   sidecarPatch: ((inout [String: Any]) -> Void)? = nil,
+                                   patch: (inout [UInt8]) -> Void) throws {
+        let model = makePumpedModel()
+        _ = try streamedRunSaved(model, slot: 1)
+        var bytes = try [UInt8](Data(contentsOf: dataURL(1)))
+        patch(&bytes)
+        try Data(bytes).write(to: dataURL(1))
+        if let sidecarPatch {
+            var sidecar = try sidecarObject(1)
+            sidecarPatch(&sidecar)
+            try JSONSerialization.data(withJSONObject: sidecar).write(to: sidecarURL(1))
+            model.refreshSaveSlots()
+        }
+        let dataBefore = try Data(contentsOf: dataURL(1))
+        let sidecarBefore = try Data(contentsOf: sidecarURL(1))
+        let worker = model.simulationWorker
+        let runBefore = try XCTUnwrap(worker.streamedRunForTesting)
+        let generationBefore = worker.runGenerationForTesting
+
+        try model.loadRun(slot: 1)
+        XCTAssertEqual(pumpUntilSettled(model), .loadFailed)
+
+        XCTAssertEqual(model.saveError, message)
+        if marksDamaged {
+            XCTAssertEqual(model.saveSlotStatuses[0], .corrupted)
+        } else {
+            XCTAssertNotNil(model.saveSlotStatuses[0].metadata, "Slot 1 not listed as occupied")
+        }
+        XCTAssertEqual(try Data(contentsOf: dataURL(1)), dataBefore)
+        XCTAssertEqual(try Data(contentsOf: sidecarURL(1)), sidecarBefore)
+        let runAfter = try XCTUnwrap(worker.streamedRunForTesting)
+        XCTAssertEqual(runAfter.seed, runBefore.seed)
+        XCTAssertEqual(runAfter.currentTick, runBefore.currentTick)
+        XCTAssertEqual(runAfter.snapshot.digest, runBefore.snapshot.digest)
+        XCTAssertEqual(runAfter.character, runBefore.character)
+        XCTAssertEqual(worker.runGenerationForTesting, generationBefore)
+    }
+
+    // MARK: - A5: an unknown run kind
+
+    @MainActor
+    func testUnknownSidecarRunKindListsCorruptedAndStartsNoRun() throws {
+        let model = makePumpedModel()
+        _ = try streamedRunSaved(model, slot: 1)
+        var sidecar = try sidecarObject(1)
+        XCTAssertEqual(sidecar["runKind"] as? String, "streamed")
+        sidecar["runKind"] = "beacon"
+        try JSONSerialization.data(withJSONObject: sidecar).write(to: sidecarURL(1))
+        let worker = model.simulationWorker
+        let runStartsBefore = worker.runStartsApplied()
+        let generationBefore = worker.runGenerationForTesting
+
+        model.refreshSaveSlots()
+        XCTAssertEqual(model.saveSlotStatuses[0], .corrupted)
+        XCTAssertThrowsError(try model.loadRun(slot: 1))
+        worker.pump(steps: 0)
+        XCTAssertEqual(worker.runStartsApplied(), runStartsBefore)
+        XCTAssertEqual(worker.runGenerationForTesting, generationBefore)
+    }
+
+    // MARK: - A7: a save with queued brush work is refused
+
+    @MainActor
+    func testSaveWithBrushWorkAboveLimitIsRefusedThenSucceeds() throws {
+        let model = makePumpedModel()
+        let run = try startStreamedRun(model)
+        let worker = model.simulationWorker
+        let center = run.character.position
+        let from = CellPosition(x: center.x - 2_048, y: center.y)
+        let to = CellPosition(x: center.x + 2_048, y: center.y)
+        for _ in 0..<3 {
+            worker.enqueueCommand(.paintStroke(from: from, to: to, radius: 128, material: .empty), targetTick: 0)
+        }
+        model.saveRun(slot: 1, quitOnSuccess: true)
+        XCTAssertEqual(pumpUntilSettled(model), .saveFailed)
+
+        XCTAssertEqual(model.saveError, Self.busyMessage)
+        XCTAssertEqual(model.appScreen, .playing, "A refused Save & Quit left the run")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dataURL(1).path))
+        XCTAssertEqual(model.saveSlotStatuses[0], .empty)
+        let refused = try XCTUnwrap(worker.streamedRunForTesting)
+        XCTAssertEqual(refused.currentTick, run.currentTick)
+        XCTAssertEqual(refused.snapshot.digest, run.snapshot.digest)
+        XCTAssertEqual(refused.character, run.character)
+
+        worker.pump(steps: 1)
+        model.saveRun(slot: 1, quitOnSuccess: true)
+        XCTAssertEqual(pumpUntilSettled(model), .saveCompleted)
+        XCTAssertTrue(try Data(contentsOf: dataURL(1)).starts(with: StreamedRunCodec.magic))
+        XCTAssertEqual(model.appScreen, .title)
+    }
+
+    // MARK: - Vitals: a hurt run keeps its health, a dead run is not saved
+
+    /// Paints, for the worker's next tick, lava into the character's 5 × 9 body
+    /// and a solid ring around it (77 cells, as `StreamedRunVitalsTests` does):
+    /// 45 lava cells cost 45 × 142 thousandths a tick.
+    private func paintLavaPocket(_ worker: SimulationWorker, around character: FixtureCharacter) {
+        let origin = character.position
+        for y in (origin.y - 1)...(origin.y + FixtureCharacter.height) {
+            for x in (origin.x - 1)...(origin.x + FixtureCharacter.width) {
+                let cell = CellPosition(x: x, y: y)
+                let material: Material = character.contains(cell) ? .lava : .solid
+                worker.enqueueCommand(.paint(at: cell, material: material), targetTick: 0)
+            }
+        }
+    }
+
+    @MainActor
+    func testHurtStreamedRunKeepsVitalsThroughSaveAndQuitAndRestartHeals() throws {
+        let model = makePumpedModel()
+        let run = try startStreamedRun(model)
+        let worker = model.simulationWorker
+        paintLavaPocket(worker, around: run.character)
+        worker.pump(steps: 1)
+        let hurt = try XCTUnwrap(worker.streamedRunForTesting)
+        XCTAssertEqual(hurt.vitals.healthThousandths, PlayerVitals.baseMaxHealth * 1_000 - 45 * 142)
+        XCTAssertEqual(hurt.vitals.outcome, .playing)
+        XCTAssertEqual(hurt.vitals.lastDamageCause, .lava)
+
+        model.saveRun(slot: 1, quitOnSuccess: true)
+        XCTAssertEqual(pumpUntilSettled(model), .saveCompleted)
+        XCTAssertEqual(model.appScreen, .title)
+
+        try model.loadRun(slot: 1)
+        XCTAssertEqual(pumpUntilSettled(model), .loadCompleted)
+        let loaded = try XCTUnwrap(worker.streamedRunForTesting)
+        XCTAssertEqual(loaded.vitals, hurt.vitals)
+        XCTAssertEqual(loaded.currentTick, hurt.currentTick)
+        XCTAssertEqual(loaded.character, hurt.character)
+        XCTAssertEqual(loaded.stateDigest, hurt.stateDigest)
+
+        model.restart()
+        pumpRunStart(model)
+        let restarted = try XCTUnwrap(worker.streamedRunForTesting)
+        XCTAssertEqual(restarted.vitals.healthThousandths, PlayerVitals.baseMaxHealth * 1_000)
+        XCTAssertEqual(restarted.vitals.outcome, .playing)
+        XCTAssertNil(restarted.vitals.lastDamageCause)
+
+        model.newRun()
+        pumpRunStart(model)
+        let renewed = try XCTUnwrap(worker.streamedRunForTesting)
+        XCTAssertEqual(renewed.vitals.healthThousandths, PlayerVitals.baseMaxHealth * 1_000)
+        XCTAssertEqual(renewed.vitals.outcome, .playing)
+    }
+
+    @MainActor
+    func testDeadStreamedRunSaveIsRefusedAndLeavesSlotUnchanged() throws {
+        let model = makePumpedModel()
+        let run = try streamedRunSaved(model, slot: 1)
+        let dataBefore = try Data(contentsOf: dataURL(1))
+        let sidecarBefore = try Data(contentsOf: sidecarURL(1))
+        let worker = model.simulationWorker
+        paintLavaPocket(worker, around: run.character)
+        for _ in 0..<Self.lavaDeathTickCap where worker.streamedRunForTesting?.vitals.outcome != .died {
+            worker.pump(steps: 1)
+        }
+        let dead = try XCTUnwrap(worker.streamedRunForTesting)
+        XCTAssertEqual(dead.vitals.outcome, .died)
+        XCTAssertEqual(dead.vitals.causeOfDeath, .lava)
+
+        model.saveRun(slot: 1, quitOnSuccess: true)
+        XCTAssertEqual(pumpUntilSettled(model), .saveFailed)
+        XCTAssertEqual(model.saveError, "Save failed: Run has ended")
+        XCTAssertEqual(model.appScreen, .playing, "A refused Save & Quit left the run")
+        XCTAssertEqual(try Data(contentsOf: dataURL(1)), dataBefore)
+        XCTAssertEqual(try Data(contentsOf: sidecarURL(1)), sidecarBefore)
+        XCTAssertNotNil(model.saveSlotStatuses[0].metadata, "Slot 1 lost its earlier save")
+
+        model.saveRun(slot: 2)
+        XCTAssertEqual(pumpUntilSettled(model), .saveFailed)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dataURL(2).path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: sidecarURL(2).path))
+        XCTAssertEqual(worker.streamedRunForTesting?.vitals.outcome, .died)
+    }
+
+    // MARK: - R8: Continue across run kinds
+
+    @MainActor
+    func testContinueCaveSlotDuringStreamedRunThenSaveWritesNRSV() throws {
+        let model = makePumpedModel()
+        try writeCaveSave(seed: Self.caveSeed, slot: 2)
+        _ = try startStreamedRun(model)
+
+        try model.loadRun(slot: 2)
+        XCTAssertEqual(pumpUntilSettled(model), .loadCompleted)
+        let loaded = try XCTUnwrap(model.currentBundle)
+        XCTAssertNil(loaded.residentChunks)
+        XCTAssertEqual(loaded.seed, Self.caveSeed)
+
+        model.saveRun(slot: 3)
+        XCTAssertEqual(pumpUntilSettled(model), .saveCompleted)
+        XCTAssertTrue(try Data(contentsOf: dataURL(3)).starts(with: Self.caveMagic))
+        XCTAssertNil(try sidecarObject(3)["runKind"])
+        guard case .success(_, let metadata) = try SaveStore.effectiveShared.load(slot: 3) else {
+            return XCTFail("Slot 3 does not load")
+        }
+        XCTAssertEqual(metadata.runKind, .cave)
+
+        model.restart()
+        pumpRunStart(model)
+        XCTAssertNil(try XCTUnwrap(model.currentBundle).residentChunks, "Restart left the loaded Cave Run")
+    }
+
+    @MainActor
+    func testContinueStreamedSlotDuringCaveRunThenSaveWritesNRSW() throws {
+        let model = makePumpedModel()
+        let run = try startStreamedRun(model)
+        model.saveRun(slot: 2, quitOnSuccess: true)
+        XCTAssertEqual(pumpUntilSettled(model), .saveCompleted)
+        XCTAssertEqual(model.appScreen, .title)
+        model.startTitleRun(seed: Self.caveSeed)
+        pumpRunStart(model)
+        XCTAssertNil(try XCTUnwrap(model.currentBundle).residentChunks)
+
+        try model.loadRun(slot: 2)
+        XCTAssertEqual(pumpUntilSettled(model), .loadCompleted)
+        let loaded = try XCTUnwrap(model.currentBundle)
+        XCTAssertNotNil(loaded.residentChunks)
+        XCTAssertEqual(loaded.seed, run.seed)
+        XCTAssertEqual(loaded.character.position, run.character.position)
+
+        model.saveRun(slot: 3)
+        XCTAssertEqual(pumpUntilSettled(model), .saveCompleted)
+        XCTAssertTrue(try Data(contentsOf: dataURL(3)).starts(with: StreamedRunCodec.magic))
+        XCTAssertEqual(try sidecarObject(3)["runKind"] as? String, "streamed")
+        guard case .success(_, let metadata) = try SaveStore.effectiveShared.load(slot: 3) else {
+            return XCTFail("Slot 3 does not load")
+        }
+        XCTAssertEqual(metadata.runKind, .streamed)
+    }
+}

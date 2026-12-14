@@ -1,7 +1,7 @@
 ---
 id: input-snapshot-contract
 title: Define InputSnapshot and related types
-status: todo
+status: inprogress
 priority: 40
 complexity: 4
 track: core

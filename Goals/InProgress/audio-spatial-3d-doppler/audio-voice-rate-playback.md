@@ -1,7 +1,7 @@
 ---
 id: audio-voice-rate-playback
 title: Play a pooled voice at a given pitch rate
-status: todo
+status: inprogress
 priority: 28
 complexity: 5
 track: noita

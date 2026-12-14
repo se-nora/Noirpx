@@ -174,12 +174,14 @@ final class StreamedRunTests: XCTestCase {
     func testBiomeNameFollowsTheCharacterAcrossBoundaryOne() throws {
         var camera = StreamedRunCamera()
         var run = try StreamedRun(seed: Self.seed, start: .corridor(depth: 4_000)) { camera.residency(focus: $0) }
+        run.testSetHealth(100_000) // measures streaming, not survival
         var controller = DescentController(generator: run.world.generator)
         XCTAssertEqual(run.biomeName, "Mossy Surface")
         while run.biomeName == "Mossy Surface", run.currentTick < 1_200 {
             let input = controller.input(for: run.character)
             try run.advance(horizontal: input.horizontal, jump: input.jump) { camera.residency(focus: $0) }
         }
+        XCTAssertEqual(run.vitals.outcome, .playing)
         XCTAssertEqual(run.biomeName, "Collapsed Mine",
                        "tick \(run.currentTick), depth \(-1 - run.character.cameraCenter.y)")
         XCTAssertEqual(run.world.generator.band(at: run.character.cameraCenter), 1)
@@ -194,6 +196,7 @@ final class StreamedRunTests: XCTestCase {
     func testDescentCrossesThreeGenerationChunks() throws {
         var camera = StreamedRunCamera()
         var run = try StreamedRun(seed: Self.seed) { camera.residency(focus: $0) }
+        run.testSetHealth(100_000) // measures streaming, not survival
         var controller = DescentController(generator: run.world.generator)
         var generationRows: Set<Int> = [run.character.position.y >> 9]
         var reachedAt: Int?
@@ -213,11 +216,13 @@ final class StreamedRunTests: XCTestCase {
         }
         XCTAssertNotNil(reachedAt, "depth 1,600 within 2,400 ticks; reached \(-1 - run.character.position.y)")
         XCTAssertGreaterThanOrEqual(generationRows.count, 4, "crosses three generation-chunk boundaries")
+        XCTAssertEqual(run.vitals.outcome, .playing)
     }
 
     func testGalleryWalk() throws {
         var camera = StreamedRunCamera()
         var run = try StreamedRun(seed: Self.seed, start: .gallery(band: 0)) { camera.residency(focus: $0) }
+        run.testSetHealth(100_000) // measures streaming, not survival
         var controller = GalleryController(direction: 1)
         let startX = run.character.position.x
         var reachedAt: Int?
@@ -236,6 +241,7 @@ final class StreamedRunTests: XCTestCase {
             }
         }
         XCTAssertNotNil(reachedAt, "700 cells right within 1,400 ticks; reached \(run.character.position.x - startX)")
+        XCTAssertEqual(run.vitals.outcome, .playing)
     }
 
     /// Smoke test: random walking, jumping and levitating never moves the
@@ -243,6 +249,7 @@ final class StreamedRunTests: XCTestCase {
     func testFocusStepNeverExceedsDeclaredSpeed() throws {
         var camera = StreamedRunCamera()
         var run = try StreamedRun(seed: Self.seed, start: .corridor(depth: 1_000)) { camera.residency(focus: $0) }
+        run.testSetHealth(100_000) // measures streaming, not survival
         var random = DeterministicShuffler(seed: 0x00AD_0E25)
         var center = run.character.cameraCenter
         var focus = run.focus
@@ -260,6 +267,7 @@ final class StreamedRunTests: XCTestCase {
             center = nextCenter
             focus = nextFocus
         }
+        XCTAssertEqual(run.vitals.outcome, .playing)
     }
 
     /// The character's fastest moves, on hand-built terrain: a 3-cell step-up
@@ -389,6 +397,7 @@ final class StreamedRunTests: XCTestCase {
     func testCastChangesOnlyResidentChunks() throws {
         var camera = StreamedRunCamera()
         var run = try StreamedRun(seed: Self.seed, start: .corridor(depth: 2_000)) { camera.residency(focus: $0) }
+        run.testSetHealth(100_000) // measures streaming, not survival
         let blueprint = try XCTUnwrap(RecipeRegistry.blueprintById["firebolt"])
         let beyondKeep = StreamedRunCamera.visibleChunks(focus: run.focus).x.upperBound
             + StreamedWorld.priorityKeepGap + 1
@@ -416,6 +425,7 @@ final class StreamedRunTests: XCTestCase {
                           "tick \(run.currentTick): \(fullKeys.subtracting(run.residentChunks)) not resident")
         }
         XCTAssertGreaterThan(casts, 0)
+        XCTAssertEqual(run.vitals.outcome, .playing)
     }
 
     // MARK: - Store and residency mask
@@ -426,6 +436,7 @@ final class StreamedRunTests: XCTestCase {
     func testStoreRoundTripThroughSession() throws {
         var camera = StreamedRunCamera()
         var run = try StreamedRun(seed: Self.seed, start: .gallery(band: 0)) { camera.residency(focus: $0) }
+        run.testSetHealth(100_000) // measures streaming, not survival
         let generator = run.world.generator
         var settleTicks = 0
         while !run.character.grounded, settleTicks < 60 {
@@ -508,6 +519,7 @@ final class StreamedRunTests: XCTestCase {
         let generated = generator.simulationChunkContent(at: q)
         XCTAssertTrue(regenerated.cells == generated.cells && regenerated.thermalStates == generated.thermalStates,
                       "chunk Q equals its generated content")
+        XCTAssertEqual(run.vitals.outcome, .playing)
     }
 
     /// A resident chunk emptied by paints leaves the published chunks but

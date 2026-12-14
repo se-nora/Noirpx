@@ -482,9 +482,9 @@ reports `noActiveRun`.
 
 ### Layout
 
-Little-endian, version 1:
+Little-endian, version 2:
 
-1. **header** (8 B): magic `4E 52 53 57`, `formatVersion` u16 = 1,
+1. **header** (8 B): magic `4E 52 53 57`, `formatVersion` u16 = 2,
    `StreamedWorldGenerator.terrainVersion` u16 = 1.
 2. **run** (37 B): seed u64, completed tick u64, random state u64, start tag
    u8 (0 spawn pad with parameter 0, 1 corridor with its depth, 2 gallery with
@@ -493,23 +493,29 @@ Little-endian, version 1:
    i32, vertical remainder i32, last landing impact velocity i32, fall start
    flag u8 and y i32 (0 when absent), landed this tick u8, last landing fall
    distance i32, levitation energy i32.
-4. **commands**: count u32, then per queued command in queue order x i32, y
+4. **vitals** (7 B): health in thousandths u32, outcome u8 (0 playing, 1
+   died), cause of death u8 and last damage cause u8. A cause is
+   `PlayerVitals.DamageCause.saveCode`, the code table the canonical run
+   format also writes (0 none, 1 contact, 2 explosion, 3 fire, 4 lava, 5
+   acid, 6 fall damage, 7 fell below limit, 8 falling ice, 9 creature
+   projectile, 10 poison).
+5. **commands**: count u32, then per queued command in queue order x i32, y
    i32, material u8, spell flag u8. Every queued command is for the next tick,
    so the tick is implied (saved tick + 1).
-5. **brush** (the next tick's brush work): stroke count u32, then per queued
+6. **brush** (the next tick's brush work): stroke count u32, then per queued
    stroke in queue order from x, from y, to x, to y i32, radius u8 and
    material u8 (18 B); then a blast flag u8 and, when it is 1, center x and y
    i32 and radius u8. A stroke's clip and character body and the blast's
    power are not written: the decoder rebuilds them by replaying the strokes
    and the blast through `StreamedRun.enqueuePaintStroke` and
    `enqueuePaintedBlast`.
-6. **resident**: count u32, then per resident chunk in strictly ascending
+7. **resident**: count u32, then per resident chunk in strictly ascending
    (y, x) order x i32, y i32, external-write flag u8 and kind u8: 0 means
    "the generated chunk", 1 means content follows. The encoder writes content
    when the chunk is flagged (even if its cells equal generation) or when its
    normalized content differs from `simulationChunkContent` in any plane; an
    emptied chunk is all-empty content.
-7. **store**: bound u32, reverted count u64, count u32, then per stored chunk
+8. **store**: bound u32, reverted count u64, count u32, then per stored chunk
    in storage order (oldest first) x i32, y i32 and content.
 
 Content: 4,096 material bytes, then the non-zero thermal states (count u16;
@@ -530,18 +536,20 @@ its limit and the remaining bytes before anything is allocated).
 | Check | Limit | Error |
 |---|---|---|
 | Workers | `1...SimulationSchedule.maximumWorkerCount` contains `decode(_:workers:)`'s `workers`, checked before any byte | `SimulationError.invalidWorkerCount` |
-| Input length | `maximumEncodedByteCount` = 278,698,102 (every section at its limit) | `oversizedInput` |
+| Input length | `maximumEncodedByteCount` = 278,698,109 (every section at its limit) | `oversizedInput` |
 | Any read past the end | | `truncated(section)` |
-| Magic, version, terrain | NRSW, 1, `terrainVersion` | `badMagic`, `unknownFormatVersion`, `terrainVersionMismatch` |
+| Magic, version, terrain | NRSW, 2, `terrainVersion` | `badMagic`, `unknownFormatVersion`, `terrainVersionMismatch` |
 | Start | known tag, start position computable | `invalidStart` |
 | Focus | inside `StreamedWorld.worldCells`; equal to `StreamedRun.focus(forCameraCenter:)` of the character | `focusOutsideWorld`, `focusMismatch` |
 | Character body | every cell of the 5 × 9 body within `Simulation.coordinateBounds` (±1,000,000) | `characterOutOfBounds` |
 | Character fields | bools 0/1; velocity −12…12; remainder −3…3; impact 0…12; fall distance 0…2 × coordinate limit; levitation 0…max; fall start only while airborne, within coordinate bounds | `invalidCharacterField(field)` |
+| Vitals | outcome 0/1 and known cause codes; health 0…100,000; causes among the run's (`StreamedRun.damageCauses`: lava, acid, fire, fall damage); died exactly at health 0; a cause of death only when dead, equal to the last damage cause; a last damage cause exactly when below full health | `invalidVitals(field)` |
 | Commands | count ≤ 65,536; spell flag 0/1; saved tick below `UInt64.max`; cell in a resident chunk | `commandCountAboveLimit`, `invalidCommand`, `commandNotResident` |
 | Brush strokes | count ≤ 65,536; radius 1…128; both ends within `Simulation.coordinateBounds`; span ≤ 4,096 cells per axis; known material | `paintStrokeCountAboveLimit`, `invalidBrush`, `unknownMaterial` |
 | Brush cost | summed `brushCost` = (\|dx\| + 2r − 1)(\|dy\| + 2r − 1) of the strokes ≤ 2,097,152 | `brushCostAboveLimit(cost)` |
 | Blast | flag 0/1; radius 1…128; center within `Simulation.coordinateBounds`; center in a resident chunk | `invalidBrush`, `commandNotResident` |
 | Brush tick | no stroke or blast when the saved tick is `UInt64.max` | `invalidBrush` |
+| Dead run | no queued command, stroke or blast | `invalidVitals(.queuedWrites)` |
 | Resident set | count ≤ 1,024 and within the shipped ceilings (16 generation chunks, 4,194,304 cells); inside `worldChunks`; strictly ascending; the whole simulated window of the focus resident | `residentAboveCeiling`, `chunkOutsideWorld`, `duplicateChunk`, `nonCanonicalChunkOrder`, `simulatedRegionNotResident` |
 | Resident entry | flag 0/1, kind 0/1, a flagged chunk has content | `malformedChunk` |
 | Content | known materials; indices strictly increasing below 4,096; thermal and motion entries only on occupied cells, non-zero, burning 0/1, motion within the material's profile | `unknownMaterial`, `malformedChunk`, `invalidThermalState`, `invalidMotionState` |
@@ -566,7 +574,10 @@ The encoder also throws for state the save does not hold:
 not rebuild (work for a tick other than the next, a stroke whose clip is not
 the simulated region or whose body is not the character's, a blast at another
 power or origin), and `invalidCharacterField(.id)` or `(.perks)` for a
-character id other than 1 or perks other than the defaults.
+character id other than 1 or perks other than the defaults. The vitals checks
+hold every state the run's damage rules reach (a dead run's writers refuse
+every write, so it never queues one); the encoder throws `invalidVitals` for
+any other, such as health set past the maximum by a test hook.
 
 Decode holds the input for the whole parse: the worst case is the 278.7 MB
 input plus the 152 MiB store it rebuilds.
@@ -578,8 +589,8 @@ input plus the 152 MiB store it rebuilds.
   one; the queued commands; the next tick's brush strokes and painted blast;
   the character's position, grounded, vertical velocity and remainder,
   landing impact velocity, fall start, landed-this-tick, landing fall distance
-  and levitation energy; the store's chunks, storage order, bound and reverted
-  count.
+  and levitation energy; the vitals (health, outcome, cause of death and last
+  damage cause); the store's chunks, storage order, bound and reverted count.
 - **Derived on restore:** the generator, the spawn (from the start), a fresh
   pre-generator, the shipped install budget and ceilings; the simulation's
   world rect, phased schedule on the worker count the caller passes to
@@ -587,7 +598,8 @@ input plus the 152 MiB store it rebuilds.
   and dirty rects (every restored chunk starts fully dirty); each stroke's
   clip and character body and the blast's power, rebuilt by the brush API;
   the published snapshot and an empty last step report; character id 1 and
-  default perks. The residency inputs are not run state: the caller's camera
+  default perks; the world's `ownerBodyCells` (the character's body), which
+  the next step sets before the world ticks. The residency inputs are not run state: the caller's camera
   supplies them on every step after the restore as before it.
 - **Dropped:** in-flight projectiles, debris, rigid bodies, entity commands,
   last-explosion and blast-flash state, projectile paths, audio playback,
@@ -610,13 +622,15 @@ step changes nothing.
 A run saved between steps while none of the dropped state listed above is live,
 decoded on any worker count and advanced with the same inputs and a fresh
 camera, matches the run that was never saved: equal per-step installs,
-evictions and digest, and equal final digest, character, focus, resident set,
-store and encoding (`StreamedRunSaveResumeTests/testResumeMatchesUninterruptedRun`:
+evictions, digest, vitals and `stateDigest`, and equal final digest,
+character, focus, resident set, store and encoding
+(`StreamedRunSaveResumeTests/testResumeMatchesUninterruptedRun`:
 one worker uninterrupted, four after the decode, saved while a chunk is
 stored, a flagged and an unflagged-but-changed chunk are resident, priority
 installs are pending, the character is airborne with spent levitation, and a
-paint, a brush stroke and a painted blast are queued). Lost state is only the
-dropped list above.
+paint, a brush stroke and a painted blast are queued). A hurt run and a dead
+run resume the same way (`StreamedRunVitalsTests/testDamagedLivingRunRoundTrips`,
+`testDeadRunResumes`). Lost state is only the dropped list above.
 
 The decoder requires the simulated window, not the whole priority residency.
 A save of a run whose priority steps the Visibility guarantee covers (see

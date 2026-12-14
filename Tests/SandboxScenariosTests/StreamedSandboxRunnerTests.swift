@@ -47,6 +47,23 @@ final class StreamedSandboxRunnerTests: XCTestCase {
         XCTAssertNotEqual(first.run.character.position, spawn, "the held move walks the character")
     }
 
+    /// Every streamed showcase but the fall death ends its time box alive and
+    /// unhurt: none of them shows damage.
+    func testOtherStreamedShowcasesEndAliveAtFullHealth() throws {
+        let scenarios = SandboxCatalog.all.filter {
+            $0.runKind == .streamed && $0.id != SandboxScenario.streamedFallDeath.id
+        }
+        XCTAssertGreaterThanOrEqual(scenarios.count, 3)
+        for scenario in scenarios {
+            var runner = try StreamedSandboxRunner(scenario: scenario, residency: StreamedRunCamera())
+            while !runner.isFinished {
+                try runner.step()
+            }
+            XCTAssertEqual(runner.run.vitals.outcome, .playing, scenario.id)
+            XCTAssertEqual(runner.run.vitals.healthThousandths, PlayerVitals.baseMaxHealth * 1000, scenario.id)
+        }
+    }
+
     func testStreamedRejectsPaintCastAndCastWand() {
         let rejected: [SandboxAction] = [
             .paint(.sand, SandboxRect(x: 0, y: -10, width: 1, height: 1)),

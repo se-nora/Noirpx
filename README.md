@@ -144,11 +144,13 @@ scripts/open-app.sh DerivedData/mac/Build/Products/Debug/Noirpx.app --craft-anyw
 ```
 
 To walk the 16,384 × 32,768-cell streamed world instead of Cave Run (the
-character only, no health or creatures; Save & Quit reports a save error),
-choose **Streamed Run** on the title screen; it starts on the spawn pad. The
-HUD shows `Depth <n>`, the cells below the world's top, and **M** (MAP on
-touch) opens a map of the explored world with the start and the character
-marked; the map is cleared on every run start. This path is experimental. To start elsewhere, launch
+character only, no creatures; contact and fall damage apply and can kill, but
+the HUD still shows full health and a dead character stands frozen; Save &
+Quit reports a save error), choose **Streamed Run** on the title screen; it
+starts on the spawn pad. The HUD shows `Depth <n>`, the cells below the
+world's top, and **M** (MAP on touch) opens a map of the explored world with
+the start and the character marked; the map is cleared on every run start.
+This path is experimental. To start elsewhere, launch
 with the `noirpx.settings.debug.streamedRun` key set to `spawn`,
 `corridor:<depth>` (80...32000) or `gallery:<band>` (0...7), which makes New Run
 and Streamed Run use that start.
@@ -323,8 +325,8 @@ The step runs in two parts: `build-for-testing` builds the app and the test
 bundle, then `test-without-building` runs the tests under
 `scripts/hosted-test-watchdog.py`, so the watchdog's clock never covers
 compilation. The watchdog passes xcodebuild's output and exit code through
-unchanged and disarms at the first `Test Suite '…' started at` or
-`Test Case '…' started.` line. Time the command is queued for a loop slot (the
+unchanged, and its first-test bound ends at the first `Test Suite '…' started at`
+or `Test Case '…' started.` line. Time the command is queued for a loop slot (the
 slot shim touches `NOIRPX_SLOT_WAIT_MARK`) restarts the bound. When no test has
 started within 1200 s
 (`FIRST_TEST_BOUND_SECONDS`: five times the slowest measured healthy start,
@@ -364,10 +366,24 @@ established, which is not proof that one is ruled out.
 After exit 124, look on the console for a pending privacy prompt, compare the
 console user and watchdog user in the `session:` line, and open the result
 bundle. Exit 124 is a bug to find, not a run to repeat unchanged.
+
+For the whole run the watchdog also holds the test host under a memory ceiling,
+so a leak cannot take the machine down. About every 2 s it reads the host's
+physical footprint (which includes compressed and swapped memory, unlike
+resident size). Past 6 GiB (`MEMORY_LIMIT_MB`) it kills the host, stops the run
+without a grace period and exits 125 with an
+`error: test host memory limit exceeded` message that names the footprint, the
+limit, the host pid, the last output line and the last test started. A probe
+that fails never stops a run; when no footprint can be read at all, one
+`warning:` line says the ceiling is not enforced. `--report FILE` records the
+highest footprint seen as `peak_footprint_bytes`. Exit 125 is a leak to find,
+not a limit to raise.
+
 `scripts/test-hosted-test-watchdog.sh` (a step of `--quick` and `--full`)
 drives the watchdog with a fake `xcodebuild` (passing, late, failing and
-never-connecting runs, a SIGTERM, a closed stdout) and checks that every
-hosted `xcodebuild test` in `scripts/checks.sh` runs under it.
+never-connecting runs, a SIGTERM, a closed stdout, a host over and one under
+the memory ceiling, one that cannot be measured) and checks that every hosted
+`xcodebuild test` in `scripts/checks.sh` runs under it.
 
 ### Save folder
 

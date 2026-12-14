@@ -513,10 +513,11 @@ between cache hits and tick generation changes.
 ## Streamed run in the app
 
 `StreamedRun` (`SimulationCore`, `Session/StreamedRun.swift`) is the session
-the app uses to walk the streamed world. It owns a `StreamedWorld` and a
-`FixtureCharacter` and nothing else: no health, gold, creatures, perks, flask,
-hazards, level exit or save slot. Cave Run stays the default; the streamed run is
-opt-in through the entry key below.
+the app uses to walk the streamed world. It owns a `StreamedWorld`, a
+`FixtureCharacter` and the character's `PlayerVitals` (health, outcome and
+damage causes under Cave Run's contact and fall rules) and nothing else: no
+gold, creatures, perks, flask, statuses, level exit or save slot. Cave Run
+stays the default; the streamed run is opt-in through the entry key below.
 
 ```swift
 typealias StreamedRun.Residency = (visible: ChunkRegion, priorities: [ChunkPosition: ChunkPriority])
@@ -529,8 +530,8 @@ mutating func enqueuePaintStroke(from: CellPosition, to: CellPosition, radius: I
 mutating func enqueuePaintedBlast(center: CellPosition, radius: Int) throws -> Bool
 mutating func castSpell(blueprint: ProjectileBlueprint, origin: CellPosition, toward: CellPosition) -> UInt64
 static func focus(forCameraCenter center: CellPosition) -> CellPosition
-// state: seed, start, spawn, world, character, snapshot, lastReport,
-// currentTick, focus, residentChunks, incrementalSnapshot, biomeName
+// state: seed, start, spawn, world, character, snapshot, lastReport, vitals,
+// stateDigest, currentTick, focus, residentChunks, incrementalSnapshot, biomeName
 
 protocol StreamedRunResidencySource: Sendable {
     mutating func residency(focus: CellPosition) -> StreamedRun.Residency
@@ -544,6 +545,8 @@ mutating func residency(focus: CellPosition) -> StreamedRun.Residency
 ```
 
 `biomeName` is the roster name of the band the character's center lies in.
+`stateDigest` folds the snapshot digest, the health in thousandths and the
+outcome (0 playing, 1 died), one FNV-1a word each from 0: what a replay pins.
 
 **Start modes.** `StreamedRun.Start` is `.spawnPad` (default),
 `.corridor(depth:)` (80...32,000) or `.gallery(band:)` (0..<8); an out-of-range
@@ -559,18 +562,28 @@ start focus and runs the priority `recenter`, so every in-world `.critical` and
 before any tick (up to 17 × 17 = 289 chunks). `recenter` is only ever called
 there, never mid-run.
 
-**Tick order: character, camera, world.** `advance` moves the character against
-the previous step's snapshot, asks `residency` for the focus of the new camera
-center, calls `StreamedWorld.advance(focus:visible:priorities:)` with the
-result, and only then commits the character and the new snapshot. Cave Run
-does the opposite (it ticks the material world, then moves the character),
-because it has no focus. The streamed world needs the post-move camera center
-to pick the next focus, so the character must move first; the character still
-reads a complete snapshot, the one the last step published. The step is
-transactional: a throw leaves the run unchanged, and `residency` is not called
-when the character's move throws. Per-tick displacement is at most 1 cell
-across and 6 cells up or down (a 3-cell step-up plus a 3-cell velocity step),
-within `maxFocusStepPerTick` (8).
+**Tick order: character, camera, world, vitals.** `advance` moves the
+character against the previous step's snapshot, asks `residency` for the focus
+of the new camera center, calls `StreamedWorld.advance(focus:visible:priorities:)`
+with the result, and only then commits the character and the new snapshot.
+Cave Run does the opposite (it ticks the material world, then moves the
+character), because it has no focus. The streamed world needs the post-move
+camera center to pick the next focus, so the character must move first; the
+character still reads a complete snapshot, the one the last step published.
+The character's body becomes the world's `ownerBodyCells` before the world
+ticks. After the commit a living character takes Cave Run's material contact
+damage on the new state (lava 142 and acid 236 thousandths per body cell once
+lava, acid and fire together reach 2 cells; fire a flat 33 per tick from one
+cell), then fall damage for a landing this tick (`PlayerVitals`). Only
+resident cells hurt: a cell in a chunk that is not resident reads as empty,
+whatever the generator or the store holds there. Cave Run's burning and poison
+statuses have no streamed counterpart. A dead character no longer moves;
+`residency` is still called once per step and the world keeps ticking and
+streaming around the last focus. The step is transactional: a throw leaves
+the run, its vitals and `ownerBodyCells` unchanged, and `residency` is not
+called when the character's move throws. Per-tick displacement is at most 1
+cell across and 6 cells up or down (a 3-cell step-up plus a 3-cell velocity
+step), within `maxFocusStepPerTick` (8).
 
 **Residency is a closure.** The world receives two plain values, the visible
 `ChunkRegion` and the priority map, so `SimulationCore` imports no
@@ -629,13 +642,13 @@ character's body, the Cave Run rule) and changes nothing; `castSpell` returns 0
 when the origin is not resident. A paint is enqueued for the next tick, as are
 brush strokes (clipped to the simulated region, blocking material skipping the
 character's body) and painted blasts (`false` for a non-resident centre or a
-tick that already has one). The
+tick that already has one). Once the character is dead every writer refuses:
+`paint` and `enqueuePaintedBlast` return false, `castSpell` returns 0 and a
+stroke queues nothing. The
 run never drains the dirty or removed sets: the next tick clears them, and the
-host reads `incrementalSnapshot` from the run after each step. `ownerBodyCells`
-stays empty: Cave Run sets it to the character's body each tick so a shot with
-an owner (player or creature) passes through the player's body, and a streamed
-run does not, so a projectile crossing the character's body is gated
-differently from Cave Run.
+host reads `incrementalSnapshot` from the run after each step. As in Cave Run,
+`ownerBodyCells` is the character's body each tick, so a shot with an owner
+(player or creature) passes through it unless it has friendly fire.
 
 **Residency mask.** The host's `SnapshotBundle.residentChunks` is
 `Set<ChunkPosition>?`: the chunks the world holds as resident (at most 361),
@@ -689,9 +702,11 @@ the title, and never saved. Layout and drawing are in
   in memory, see [save format](save-format.md)), and this is expected. Loading
   a save in streamed mode
   starts a Cave Run.
-- No health, damage, hazards or creatures; the HUD shows neutral values (full
-  health, level 1). The explored map has no points of interest, biome
-  lines, scrolling or zoom, and resets with every run.
+- No creatures. The core run takes contact and fall damage and can die, but
+  the HUD still shows neutral values (full health, level 1), and a dead
+  character stands frozen while the world keeps ticking. The explored map has
+  no points of interest, biome lines, scrolling or zoom, and resets with every
+  run.
 - The view is modelled as a 509 × 509 square, not the drawable: a window that
   is shorter or narrower than the square holds chunks it never shows.
 - No prefetch of `.low` chunks: nothing installs beyond gap 4, whatever the
@@ -711,14 +726,16 @@ world installs `.critical` and `.high` chunks, which depend on the gap to the
 visible region alone, and skips the other two.
 `StreamedRunReplayTests/testTwoRunsMatchFinalState` runs a 400-tick scripted
 descent (a 20-cell sand stroke at tick 10, jumps at ticks 30, 31, 90, 200 and
-333) twice on one worker and once on each other count of
-`phasedReplayWorkerCounts` (2 and 4) in one process, each with a fresh camera,
-requires equal final digest, character, resident set and store, and pins the
-digest (`GoldenDigests`: `expectedStreamedRunGolden` = `0x78d06712ac2b54ac`;
-generator v2, load/keep gaps 4/5, priority cap 8, simulated radius 4, phased
-schedule, workers-independent, digest v20, 509 × 509 view focus clamp through
-`StreamedRunCamera`); `scripts/replay-gate.sh` cross-checks it as a fifth
-absolute entry.
+333) at 100,000 HP, so a lethal guide-corridor landing cannot freeze the
+character partway while vitals are still applied, twice on one worker and once
+on each other count of `phasedReplayWorkerCounts` (2 and 4) in one process,
+each with a fresh camera, requires equal final state digest, vitals,
+character, resident set and store, and pins the state digest
+(`GoldenDigests`: `expectedStreamedRunGolden` = `0x8016cd4918036b9c`; state
+digest (snapshot, health, outcome), generator v2, load/keep gaps 4/5,
+priority cap 8, simulated radius 4, phased schedule, workers-independent,
+digest v20, 509 × 509 view focus clamp through `StreamedRunCamera`);
+`scripts/replay-gate.sh` cross-checks it as a fifth absolute entry.
 
 **Verification status.** Tests cover the core (`StreamedRun`, the replay
 golden), the planner and `UnloadedChunkFill` pixel math, the viewport, the

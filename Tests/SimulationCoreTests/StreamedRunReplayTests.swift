@@ -27,6 +27,10 @@ final class StreamedRunReplayTests: XCTestCase {
         -> (run: StreamedRun, painted: Int, maxUnitsPerPhase: Int) {
         var camera = StreamedRunCamera()
         var run = try StreamedRun(seed: seed, workers: workers) { camera.residency(focus: $0) }
+        // The replay pins streaming while moving: a lethal guide-corridor
+        // landing would freeze the character partway. Vitals are still applied
+        // and digested.
+        run.testSetHealth(100_000)
         var controller = DescentController(generator: run.world.generator)
         var painted = 0
         var maxUnitsPerPhase = 0
@@ -71,6 +75,9 @@ final class StreamedRunReplayTests: XCTestCase {
         let second = try Self.scriptedRun()
         XCTAssertEqual(first.painted, 20)
         XCTAssertEqual(first.run.currentTick, UInt64(Self.ticks))
+        XCTAssertEqual(first.run.vitals.outcome, .playing)
+        XCTAssertEqual(first.run.vitals, second.run.vitals)
+        XCTAssertEqual(first.run.stateDigest, second.run.stateDigest)
         XCTAssertEqual(first.run.snapshot.digest, second.run.snapshot.digest)
         XCTAssertEqual(first.run.character, second.run.character)
         XCTAssertEqual(first.run.residentChunks, second.run.residentChunks)
@@ -82,20 +89,22 @@ final class StreamedRunReplayTests: XCTestCase {
             XCTAssertEqual(other.run.world.simulation.phasedContactCapacities.count, workers)
             XCTAssertGreaterThanOrEqual(other.maxUnitsPerPhase, 2, "workers \(workers): no phase had two units")
             XCTAssertEqual(other.painted, first.painted, "workers \(workers)")
-            XCTAssertEqual(other.run.snapshot.digest, first.run.snapshot.digest, "workers \(workers)")
+            XCTAssertEqual(other.run.stateDigest, first.run.stateDigest, "workers \(workers)")
+            XCTAssertEqual(other.run.vitals, first.run.vitals, "workers \(workers)")
             XCTAssertEqual(other.run.character, first.run.character, "workers \(workers)")
             XCTAssertEqual(other.run.world.residentChunks, first.run.world.residentChunks, "workers \(workers)")
             XCTAssertEqual(other.run.world.store, first.run.world.store, "workers \(workers)")
             XCTAssertEqual(other.run.focus, first.run.focus, "workers \(workers)")
         }
 
-        // Generator v2, load/keep gaps 4/5, priority cap 8, simulated radius
+        // State digest (snapshot + health + outcome), 100,000 HP script;
+        // generator v2, load/keep gaps 4/5, priority cap 8, simulated radius
         // 4, `.phased`, workers-independent, digest v20, focus clamped for a
         // 509 × 509 view through `StreamedRunCamera` (FixtureViewport +
         // ViewportTracker bands).
-        let expectedStreamedRunGolden: UInt64 = 0x78d06712ac2b54ac
-        XCTAssertEqual(first.run.snapshot.digest, expectedStreamedRunGolden,
-                       String(format: "digest 0x%016llx", first.run.snapshot.digest))
+        let expectedStreamedRunGolden: UInt64 = 0x8016cd4918036b9c
+        XCTAssertEqual(first.run.stateDigest, expectedStreamedRunGolden,
+                       String(format: "state digest 0x%016llx", first.run.stateDigest))
     }
 
     func testDifferentSeedOrInputDiffers() throws {

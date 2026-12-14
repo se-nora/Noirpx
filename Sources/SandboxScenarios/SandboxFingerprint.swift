@@ -57,14 +57,19 @@ extension SandboxRunner {
 
 extension StreamedSandboxRunner {
     /// 16 hex digits identifying the run's current state: FNV-1a over the
-    /// last step's `SimulationSnapshot.digest`, the character position, and
-    /// the world tick.
+    /// last step's `SimulationSnapshot.digest`, the character position, the
+    /// world tick, the health in thousandths, and the outcome.
     public var fingerprint: String {
         var hash = FingerprintHash()
         hash.append(run.snapshot.digest)
         hash.append(signed: run.character.position.x)
         hash.append(signed: run.character.position.y)
         hash.append(signed: Int(run.currentTick))
+        hash.append(signed: run.vitals.healthThousandths)
+        switch run.vitals.outcome {
+        case .playing: hash.append(0)
+        case .died: hash.append(1)
+        }
         return hash.hex
     }
 }

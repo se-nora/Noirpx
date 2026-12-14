@@ -136,7 +136,9 @@ the running app cover is in that section's "Verification status" paragraph.
   neutral Cave Run-only values (full health, level 1, no creatures, perks,
   flask contents, gold or kills, outcome `.playing`). `biomeName` is the run's
   own: the roster name of the band the character is in (`StreamedRun.biomeName`).
-  `residentChunks` is nil for Cave Run.
+  `residentChunks` is nil for Cave Run. The core run underneath takes contact
+  and fall damage and can die (`StreamedRun.vitals`), after which it refuses
+  writes and its character stands still; the bundle does not publish this.
 - **Camera and input:** `FixtureViewport` clamps against `worldBounds`
   (negative y, floor division throughout); the clamp is the one the focus uses.
 - **Renderer:** `MetalRenderer` passes `bundle.residentChunks` to

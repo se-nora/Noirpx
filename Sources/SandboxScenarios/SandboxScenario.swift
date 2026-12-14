@@ -56,7 +56,7 @@ public struct SandboxScenario: Equatable, Sendable {
     /// Scripted inputs; ticks are 0-based and must lie inside the time box.
     public let inputs: [SandboxInput]
     /// Whether rendered videos add the player's current whole-number health to
-    /// the caption. Always false for a streamed run, which has no health.
+    /// the caption.
     public let showsPlayerHealth: Bool
     /// `#fileID` of the declaring file (`SandboxScenarios/<Name>.swift`), used
     /// to find the scenarios a change added or modified.
@@ -88,7 +88,8 @@ public struct SandboxScenario: Equatable, Sendable {
     public init(id: String, title: String, summary: String,
                 durationTicks: Int, durationRationale: String,
                 seed: UInt64, start: StreamedRun.Start, cameraLongEdgeCells: Int,
-                inputs: [SandboxInput], sourceFile: String = #fileID) {
+                inputs: [SandboxInput], showsPlayerHealth: Bool = false,
+                sourceFile: String = #fileID) {
         self.id = id
         self.title = title
         self.summary = summary
@@ -97,7 +98,7 @@ public struct SandboxScenario: Equatable, Sendable {
         self.seed = seed
         world = .streamed(SandboxStreamedWorld(start: start, cameraLongEdgeCells: cameraLongEdgeCells))
         self.inputs = inputs
-        showsPlayerHealth = false
+        self.showsPlayerHealth = showsPlayerHealth
         self.sourceFile = sourceFile
     }
 

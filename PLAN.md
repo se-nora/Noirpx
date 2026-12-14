@@ -78,8 +78,9 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
   `SimBenchmark --streaming` and `--streaming-priority`, and in the app
   through the opt-in `StreamedRun` session (launch argument
   `-noirpx.settings.debug.streamedRun spawn`; Cave Run stays the default; a
-  depth readout and an explored map, but no health, creatures, hazards or save
-  yet). It is wired into the app
+  depth readout and an explored map; contact and fall damage can kill but the
+  app does not show health or death yet, and there are no creatures or save).
+  It is wired into the app
   behind that launch argument; core, planner and viewport behaviour is
   verified by tests. The headless Release app shows deep starts
   (`corridor:2048`, `gallery:0`) with the camera following a walk, and a
@@ -115,7 +116,7 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
 | Descent and run structure | One shaft, per-level regeneration, restart/new run | Levels and biomes (`biome-descent`), eight-biome roster (`biome-roster-expansion`), optional branches and secrets (`cave-side-areas`), one continuous world per run (`world-continuous-descent`), safe zone and shop (`sanctuary`), perks (`perks`), death summary (`run-summary`), persistence of runs (not yet queued) |
 | Survival kit | Move and jump; falling ends the run | Health and status effects (`player-health`), levitation (`levitation`), flasks (`flasks`) |
 | Presentation | Flat colors, unclamped camera, no audio | Per-cell texture and camera bounds (`pixel-look`), glow and darkness (`lighting-glow`), audio engine landed (0.74.0); generated sound effects, music, spatial mix, ambience beds and volume settings in place |
-| Scale and performance | 1024 × 512 fully resident world in the app; 16,384 × 32,768 streamed world (`StreamedWorld`), started from the title screen's Streamed Run button or the launch argument `-noirpx.settings.debug.streamedRun`, with a depth readout, an explored-world map, camera-priority residency and chunk pre-generation on background workers | Benchmark (`sim-benchmark-harness`), allocation-free tick (`sim-hot-loop-allocations`), dirty rects (`sim-dirty-rects`), incremental snapshots (`snapshot-incremental`), multithreading (`sim-parallel-chunks`), larger resident baseline (`world-scale-baseline`), vitals for the streamed run (`world-streaming-run-vitals`), modified-chunk persistence (`world-streaming-modified-chunk-persistence`), explored-world map (`world-map-discovery`) |
+| Scale and performance | 1024 × 512 fully resident world in the app; 16,384 × 32,768 streamed world (`StreamedWorld`), started from the title screen's Streamed Run button or the launch argument `-noirpx.settings.debug.streamedRun`, with a depth readout, an explored-world map, Cave Run's contact and fall damage, camera-priority residency and chunk pre-generation on background workers | Benchmark (`sim-benchmark-harness`), allocation-free tick (`sim-hot-loop-allocations`), dirty rects (`sim-dirty-rects`), incremental snapshots (`snapshot-incremental`), multithreading (`sim-parallel-chunks`), larger resident baseline (`world-scale-baseline`), health HUD and death presentation for the streamed run (`streamed-run-vitals-host`), modified-chunk persistence (`world-streaming-modified-chunk-persistence`), explored-world map (`world-map-discovery`) |
 
 ### World scale: Noita versus Noirpx
 
@@ -138,11 +139,12 @@ about 61% of the base map) and keeps at most 17 × 17 (focus steps) or 19 × 19
 memory or tick cost. The app starts it from the title screen's Streamed Run
 button (or the launch argument `-noirpx.settings.debug.streamedRun`) through
 the opt-in `StreamedRun`, which uses priority steps and so holds at most
-19 × 19 chunks, with a depth readout and an explored map but no health or
-creatures. Closing the gap in play also requires a continuous run
-(`world-continuous-descent`), vitals (`world-streaming-run-vitals`), and
-content per biome (`biome-roster-expansion`, `cave-side-areas`,
-`biome-creature-rosters`, `world-streaming-creatures`).
+19 × 19 chunks, with a depth readout, an explored map and Cave Run's contact
+and fall damage but no creatures. Closing the gap in play also requires a
+continuous run (`world-continuous-descent`), health and death in the app
+(`streamed-run-vitals-host`), and content per biome
+(`biome-roster-expansion`, `cave-side-areas`, `biome-creature-rosters`,
+`world-streaming-creatures`).
 
 Decisions for the streamed run in the app:
 
@@ -175,11 +177,14 @@ Decisions for the streamed run in the app:
   character after; the streamed world needs the post-move camera center to
   choose its focus, so the order differs by design (a throw leaves the run
   unchanged).
-- **`ownerBodyCells` stays empty.** Cave Run sets it to the character's body so
-  a shot with an owner (player or creature) passes through the player's body;
-  the streamed run leaves it empty, so projectiles cross the character's body
-  differently. Accepted until the streamed run has health and damage
-  (`world-streaming-run-vitals`).
+- **Vitals after the world tick, on resident cells only.** The streamed run
+  keeps Cave Run's contact and fall rules in a shared `PlayerVitals` and
+  applies them after the world tick, to the committed state; a cell in a chunk
+  that is not resident never hurts, so the generator and the store are never
+  read for damage. The character's body is the world's `ownerBodyCells` each
+  tick, as in Cave Run, so owned shots pass through it. Cave Run's statuses
+  (burning, poison) stay Cave Run only. A dead character stops moving and the
+  writers refuse while the world keeps ticking.
 - **Residency mask is nil for Cave Run.** `SnapshotBundle.residentChunks` is
   `Set<ChunkPosition>?`; nil keeps the renderer's atlas plan identical to Cave
   Run's. With a mask the renderer retains only held, resident, unremoved chunks
@@ -214,7 +219,7 @@ Decisions for the streamed run in the app:
   errors rather than extending the Cave/Beacon codec, so neither format's
   bytes or errors change with the other; it saves the resident set, changed
   and flagged chunk content, queued commands and brush work, the character
-  and the modified chunk store, and drops in-flight entities. Worker count
+  and its vitals, and the modified chunk store, and drops in-flight entities. Worker count
   and camera are not saved: results do not depend on the worker count, and
   residency follows the focus sequence, so a save resumes on any worker
   count with a fresh camera and matches the uninterrupted run. The store is
@@ -1411,7 +1416,8 @@ scenarios instead.
 - **End-state fingerprints.** `SandboxRunner.fingerprint` is 16 hex digits
   over `CaveRun.sessionDigest` plus the player, run counters, and projectiles;
   `StreamedSandboxRunner.fingerprint` is 16 hex digits over the last step's
-  snapshot digest, the character position, and the world tick.
+  snapshot digest, the character position, the world tick, the health, and
+  the outcome.
   `SandboxScenario.endStateFingerprint(streamedResidency:)` plays the scenario
   to the end of its
   time box on the runner of its run kind and returns that runner's value.

@@ -3,49 +3,24 @@
 /// or when the character falls below the fall limit. Health starts at `maxHealth`
 /// (`CaveRun.baseMaxHealth` hit points; 1 in hardcore).
 public struct CaveRun {
-    public enum Outcome: Equatable, Sendable, CaseIterable {
-        case playing
-        case died
-    }
-
-    /// Cause of the player's death, set at the tick the outcome transitions to .died.
-    public enum DamageCause: String, Equatable, Sendable, CaseIterable {
-        case contact        // creature contact damage
-        case explosion      // explosion damage
-        case fire           // standing in fire
-        case lava           // standing in lava
-        case acid           // standing in acid
-        case fallDamage     // fall damage on landing
-        case fellBelowLimit // fell below the fall limit
-        case fallingIce     // biome hazard: falling ice
-        case creatureProjectile // creature-fired projectile
-        case poison         // poisoned status damage
-
-        public var displayName: String {
-            switch self {
-            case .contact: return "crawler contact"
-            case .explosion: return "explosion"
-            case .fire: return "fire"
-            case .lava: return "lava"
-            case .acid: return "acid"
-            case .fallDamage: return "fall"
-            case .fellBelowLimit: return "fell too far"
-            case .fallingIce: return "falling ice"
-            case .creatureProjectile: return "creature shot"
-            case .poison: return "poison"
-            }
-        }
-    }
+    public typealias Outcome = PlayerVitals.Outcome
+    public typealias DamageCause = PlayerVitals.DamageCause
 
     public var seed: UInt64
     public let size: CaveWorldSize
     public var world: CaveWorld
     public internal(set) var character: FixtureCharacter
-    public private(set) var outcome: Outcome = .playing
+    /// Health, outcome and damage causes. Damage and death go through
+    /// `changeVitals`, which adds the run's hurt and death sounds.
+    var vitals = PlayerVitals()
+    public private(set) var outcome: Outcome {
+        get { vitals.outcome }
+        set { vitals.outcome = newValue }
+    }
     public private(set) var simulation: Simulation
 
     /// Base player hit-point pool for a new run, before perks.
-    public static let baseMaxHealth = 100
+    public static let baseMaxHealth = PlayerVitals.baseMaxHealth
     /// Hit points the max-health perk adds.
     public static let maxHealthPerkBonus = 30
     /// Hit points of max health the blood money perk takes.
@@ -61,13 +36,7 @@ public struct CaveRun {
     static let explosionHitPointsPerRadiusCell = 6
     /// Most hit points one blast removes.
     static let maxExplosionHitPoints = 45
-    /// Lava, acid and fire cells in the body, together, before lava and acid hurt.
-    static let minDamagingCells = 2
-    /// Per touching body cell and tick.
-    static let lavaThousandthsPerCell = 142
-    static let acidThousandthsPerCell = 236
-    /// Per tick, however many fire cells touch.
-    static let fireThousandthsPerTick = 33
+    // Contact rates and the fall curve are `PlayerVitals` rules.
     /// Ticks a body touching fire or lava burns the player for.
     static let materialBurningTicks = 180
     /// Burning potency (HP per second) from fire or lava contact.
@@ -98,14 +67,17 @@ public struct CaveRun {
     public let maxHealth: Int = CaveRun.baseMaxHealth
     /// Player health in thousandths of a hit point, so damage below 1 HP
     /// accumulates exactly. The run ends exactly when it reaches 0.
-    public internal(set) var healthThousandths: Int = CaveRun.baseMaxHealth * 1000
+    public internal(set) var healthThousandths: Int {
+        get { vitals.healthThousandths }
+        set { vitals.healthThousandths = newValue }
+    }
     /// Status effects on the player. They count down once per tick outside the
     /// sanctuary and do not follow the player to another level.
     public internal(set) var playerStatuses = StatusSlots()
     /// Whole hit points shown to the player.
-    public var health: Int { CaveRun.displayHealth(thousandths: healthThousandths) }
+    public var health: Int { vitals.health }
     /// Rounds up, so a living player never shows 0.
-    static func displayHealth(thousandths: Int) -> Int { (thousandths + 999) / 1000 }
+    static func displayHealth(thousandths: Int) -> Int { PlayerVitals.displayHealth(thousandths: thousandths) }
     /// Gold collected this run (picked up from gold cells and creature drops).
     public private(set) var runGold: Int = 0
     /// Creatures killed this run (alive → dead transitions).
@@ -115,9 +87,15 @@ public struct CaveRun {
     /// time and may then lie "before" tick 0: compare only with wrapping arithmetic (`playTimeTicks`).
     public private(set) var runStartTick: UInt64 = 0
     /// Cause of death, set when outcome transitions to .died.
-    public private(set) var causeOfDeath: DamageCause? = nil
+    public private(set) var causeOfDeath: DamageCause? {
+        get { vitals.causeOfDeath }
+        set { vitals.causeOfDeath = newValue }
+    }
     /// Most recent damage source applied this run; set at each damage-application site.
-    public private(set) var lastDamageCause: DamageCause? = nil
+    public private(set) var lastDamageCause: DamageCause? {
+        get { vitals.lastDamageCause }
+        set { vitals.lastDamageCause = newValue }
+    }
     /// The player's inventory flask. Session state only (like `runGold`): it is
     /// applied through ordinary enqueued material commands, so it is not part of
     /// the simulation snapshot digest.
@@ -308,7 +286,7 @@ public struct CaveRun {
         self.level = level
         self.modifiers = modifiers
         if modifiers.contains(.hardcore) {
-            self.healthThousandths = 1000
+            self.vitals = PlayerVitals(healthThousandths: 1000)
         }
 
         // Mix seed by level for deterministic per-level generation.
@@ -914,13 +892,6 @@ public struct CaveRun {
         return digest
     }
 
-    /// FNV-1a 64-bit: xor then multiply by prime, modulo 2^64.
-    private func fnv1aAppendWord(_ hash: UInt64, _ word: UInt64) -> UInt64 {
-        var h = hash ^ word
-        h &*= 0x100000001b3
-        return h
-    }
-
     /// Horizontal offsets from the dead creature's center for drop k of a death.
     private static let dropOffsets = [0, 1, -1, 2]
 
@@ -1168,17 +1139,12 @@ public struct CaveRun {
         //    run that survives them is burning or poisoned. The fire immunity
         //    perk blocks all of it. A wet player on ice is frozen whatever the perk.
         if !character.perkFireImmunity {
-            let cells = CaveRun.hazardCellCounts(origin: character.position) {
+            let cells = PlayerVitals.hazardCellCounts(origin: character.position) {
                 simulation.materialForGameplay(at: $0)
             }
-            let damaging = cells.lava + cells.acid + cells.fire >= CaveRun.minDamagingCells
-            if damaging {
-                damagePlayer(thousandths: cells.lava * CaveRun.lavaThousandthsPerCell, cause: .lava)
-                damagePlayer(thousandths: cells.acid * CaveRun.acidThousandthsPerCell, cause: .acid)
-            }
-            if cells.fire > 0 {
-                damagePlayer(thousandths: CaveRun.fireThousandthsPerTick, cause: .fire)
-            }
+            let damaging = PlayerVitals.contactIsDamaging(cells)
+            let scale = damageScale
+            changeVitals { $0.applyMaterialContact(cells, scale: scale) }
             if outcome != .playing { return }
             if cells.fire > 0 {
                 applyPlayerStatus(StatusEffect(status: .burning, remainingTicks: CaveRun.materialBurningTicks,
@@ -1205,11 +1171,10 @@ public struct CaveRun {
 
         // 6. Fall damage on the character's landing event, for the distance
         //    accumulated above the safe landing speed.
-        if character.landedThisTick {
-            let fallDamage = CaveRun.fallDamage(fallDistanceCells: character.lastLandingFallDistance)
-            damagePlayer(thousandths: fallDamage * 1000, cause: .fallDamage)
-            if outcome != .playing { return }
-        }
+        let landedCharacter = character
+        let scale = damageScale
+        changeVitals { $0.applyLanding(of: landedCharacter, scale: scale) }
+        if outcome != .playing { return }
 
         // 7. Fall-limit breach — instant death
         if character.position.y <= fallLimit {
@@ -1485,28 +1450,34 @@ public struct CaveRun {
     /// keep their own immunity checks.
     mutating func damagePlayer(thousandths: Int, cause: DamageCause) {
         guard thousandths > 0, outcome == .playing else { return }
-        if pendingPlayerAudio.shownHealthBeforeDamage == nil {
-            pendingPlayerAudio.shownHealthBeforeDamage = health
-        }
-        var amount = thousandths
-        if activePerks.contains(.glassCannon) {
-            let (tripled, overflowed) = thousandths.multipliedReportingOverflow(by: 3)
-            amount = overflowed ? Int.max : tripled / 2 + tripled % 2
-        }
-        healthThousandths = max(healthThousandths - amount, 0)
-        lastDamageCause = cause
-        if healthThousandths == 0 {
-            killPlayer(cause: cause)
-        }
+        let scale = damageScale
+        changeVitals { $0.damage(thousandths: thousandths, cause: cause, scale: scale) }
+    }
+
+    /// Glass cannon raises every damage amount the player takes by half.
+    private var damageScale: PlayerVitals.DamageScale {
+        activePerks.contains(.glassCannon) ? .halfAgain : .normal
     }
 
     /// Ends the run with `cause`; the first cause is final.
     mutating func killPlayer(cause: DamageCause) {
-        guard outcome == .playing else { return }
-        lastDamageCause = cause
-        causeOfDeath = cause
-        outcome = .died
-        simulation.emitPlayerDeathAudio(position: character.cameraCenter)
+        changeVitals { $0.kill(cause: cause) }
+    }
+
+    /// The only path by which the player is damaged or killed: applies `change`
+    /// to the vitals, then the run's side effects. The tick's first health loss
+    /// records the shown health for the hurt sound; a death plays the death sound.
+    private mutating func changeVitals(_ change: (inout PlayerVitals) -> Void) {
+        let shownBefore = health
+        let thousandthsBefore = vitals.healthThousandths
+        let wasPlaying = outcome == .playing
+        change(&vitals)
+        if vitals.healthThousandths < thousandthsBefore, pendingPlayerAudio.shownHealthBeforeDamage == nil {
+            pendingPlayerAudio.shownHealthBeforeDamage = shownBefore
+        }
+        if wasPlaying, outcome == .died {
+            simulation.emitPlayerDeathAudio(position: character.cameraCenter)
+        }
     }
 
     /// Applies or refreshes a status on the player (`StatusSlots.apply`); the
@@ -1621,44 +1592,20 @@ public struct CaveRun {
         return .invalidOffer
     }
 
-    /// Longest fall, in cells, that does no damage. A flat jump (velocity 12
-    /// quarter-cells/tick, gravity 1/tick) rises sum(12...1) / 4 = 19.5 cells, so
-    /// landing from a jump on flat ground stays below this; the margin also
-    /// covers short drops off ledges.
-    static let safeFallCells = 24
-    /// Cells fallen beyond `safeFallCells` per hit point.
-    static let fallCellsPerHitPoint = 5
-    /// Falls longer than this are very high: every further cell also costs
-    /// `veryHighFallHitPointsPerCell`, so a fall that fits in a 512-cell level
-    /// can still kill (a full `baseMaxHealth` pool at 254 cells).
-    static let veryHighFallCells = 200
-    static let veryHighFallHitPointsPerCell = 1
+    /// Longest fall, in cells, that does no damage (`PlayerVitals.safeFallCells`).
+    static let safeFallCells = PlayerVitals.safeFallCells
 
     /// Fall damage in hit points for `fallDistanceCells` accumulated cells
-    /// (`FixtureCharacter.lastLandingFallDistance`). Pure so the curve is
-    /// unit-testable. Impact velocity is not used.
+    /// (`PlayerVitals.fallDamage`).
     static func fallDamage(fallDistanceCells: Int) -> Int {
-        max(0, fallDistanceCells - safeFallCells) / fallCellsPerHitPoint
-            + max(0, fallDistanceCells - veryHighFallCells) * veryHighFallHitPointsPerCell
+        PlayerVitals.fallDamage(fallDistanceCells: fallDistanceCells)
     }
 
-    /// Counts the lava, acid and fire cells in the body rectangle at `origin`.
-    /// `ChimeWarden.Hazard` has its own shield rule; the two are not unified.
+    /// Counts the lava, acid and fire cells in the body rectangle at `origin`
+    /// (`PlayerVitals.hazardCellCounts`).
     static func hazardCellCounts(origin: CellPosition,
                                  materialAt: (CellPosition) -> Material) -> (lava: Int, acid: Int, fire: Int) {
-        var counts = (lava: 0, acid: 0, fire: 0)
-        for y in origin.y..<(origin.y + FixtureCharacter.height) {
-            for x in origin.x..<(origin.x + FixtureCharacter.width) {
-                guard Simulation.coordinateBounds.contains(x), Simulation.coordinateBounds.contains(y) else { continue }
-                switch materialAt(CellPosition(x: x, y: y)) {
-                case .lava: counts.lava += 1
-                case .acid: counts.acid += 1
-                case .fire: counts.fire += 1
-                default: break
-                }
-            }
-        }
-        return counts
+        PlayerVitals.hazardCellCounts(origin: origin, materialAt: materialAt)
     }
 
     /// Whether any cell of the row just under the body at `origin` is ice.
@@ -2047,7 +1994,7 @@ public struct CaveRun {
         self.size = size
         self.world = world
         self.character = character
-        self.outcome = outcome
+        self.vitals.outcome = outcome
         self.simulation = simulation
         self.fallLimit = fallLimit
         self.creatures = creatures

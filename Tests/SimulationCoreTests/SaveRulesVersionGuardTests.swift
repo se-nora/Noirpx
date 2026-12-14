@@ -18,9 +18,11 @@ import XCTest
 /// ~654-655). Persisted string IDs (spell `blueprintId`, modifier-queue ids,
 /// `biomeName`) are a known gap: they are not pinned here.
 ///
-/// `CaveRun.DamageCause` is persisted only by the canonical run format, so a code
-/// appended there ships with a format version bump, which rejects older saves,
-/// instead of a rules bump.
+/// `CaveRun.DamageCause` (`PlayerVitals.DamageCause`) is persisted by the
+/// canonical run format and by the streamed run format (NRSW), both through
+/// `PlayerVitals.DamageCause.saveCode`, so a code appended there ships with a
+/// format version bump of both, which rejects older saves, instead of a rules
+/// bump.
 final class SaveRulesVersionGuardTests: XCTestCase {
 
     /// `SaveCodec.rulesVersion` the pinned tables below were last checked against.

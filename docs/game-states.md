@@ -13,9 +13,11 @@ settings never start a run by themselves.
 - **Cave Run** (New Run, then a seed; or Daily Run): the real game, with
   health, creatures, wands and a map. Falling far kills.
 - **Streamed Run**: an experimental, much larger world. Walking, casting and
-  painting (materials and the Explosion brush) work; there are no creatures or
-  health. The HUD shows the depth below the world's top, and `m` opens a map of
-  what has been seen, with the start and the character marked.
+  painting (materials and the Explosion brush) work; there are no creatures.
+  Fire, lava, acid and long falls can kill, but the HUD still shows full
+  health, and a dead character just stands frozen. The HUD shows the depth
+  below the world's top, and `m` opens a map of what has been seen, with the
+  start and the character marked.
 - **Sandbox**: scripted showcase scenes that play by themselves; input does not
   affect them.
 

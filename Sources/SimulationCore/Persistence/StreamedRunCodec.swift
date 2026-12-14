@@ -2,23 +2,26 @@
 /// ("NRSW"), separate from the Cave and Beacon formats ("NRSV"): each rejects
 /// the other's bytes by magic.
 ///
-/// Little-endian layout, version 1:
+/// Little-endian layout, version 2:
 /// 1. header (8 B): magic, format version u16, terrain version u16;
 /// 2. run (37 B): seed, tick and random state u64, start tag u8 and
 ///    parameter i32, focus x and y i32;
 /// 3. character (35 B): position, grounded, vertical velocity and remainder,
 ///    landing impact velocity, fall start (flag and y), landed this tick,
 ///    landing fall distance, levitation energy;
-/// 4. commands: count u32, then x i32, y i32, material u8, spell flag u8 per
+/// 4. vitals (7 B): health in thousandths u32, outcome u8 (0 playing, 1
+///    died), cause of death u8 and last damage cause u8 (the causes'
+///    `saveCode`, 0 for none);
+/// 5. commands: count u32, then x i32, y i32, material u8, spell flag u8 per
 ///    queued command (all for the next tick), in queue order;
-/// 5. brush (the next tick's brush work): stroke count u32, then from x and
+/// 6. brush (the next tick's brush work): stroke count u32, then from x and
 ///    y, to x and y i32, radius u8 and material u8 per stroke, in queue
 ///    order; then a blast flag u8 and, when 1, center x and y i32 and radius
 ///    u8;
-/// 6. resident: count u32, then per resident chunk in ascending (y, x) order
+/// 7. resident: count u32, then per resident chunk in ascending (y, x) order
 ///    x i32, y i32, external-write flag u8 and kind u8 (0: the generated
 ///    chunk; 1: content follows);
-/// 7. store: bound u32, reverted count u64, count u32, then x i32, y i32 and
+/// 8. store: bound u32, reverted count u64, count u32, then x i32, y i32 and
 ///    content per stored chunk, oldest first.
 ///
 /// Content: materials[4,096] u8, then the non-zero thermal states (count u16;
@@ -36,10 +39,12 @@
 /// In-flight projectiles, debris and rigid bodies are not saved, and the
 /// encoder refuses a run with a queued explosion; entity ids restart at 1
 /// after a restore. The character's id and perks are not saved: the encoder
-/// refuses values other than the defaults a restore gives.
+/// refuses values other than the defaults a restore gives. Vitals are saved
+/// only as the run's damage rules leave them (`StreamedRunSaveLimits`
+/// `.validateVitals`), and a dead run holds no queued writes.
 public struct StreamedRunCodec: Sendable {
     public static let magic: [UInt8] = [0x4E, 0x52, 0x53, 0x57] // NRSW
-    public static let formatVersion: UInt16 = 1
+    public static let formatVersion: UInt16 = 2
     /// Most queued commands a save holds. Painting has no per-tick cap, so the
     /// encoder refuses a run past it.
     public static let maximumCommandCount = 65_536
@@ -47,6 +52,7 @@ public struct StreamedRunCodec: Sendable {
     static let headerByteCount = 8
     static let runByteCount = 37
     static let characterByteCount = 35
+    static let vitalsByteCount = 7
     static let commandByteCount = 10
     static let strokeByteCount = 18
     static let blastByteCount = 9
@@ -60,8 +66,9 @@ public struct StreamedRunCodec: Sendable {
     /// Content with a thermal and a motion entry for every cell (90,116).
     public static let maximumChunkContentBytes = SimulationGrid.cellCount
         * (1 + thermalEntryByteCount + motionEntryByteCount) + 4
-    /// The longest save: every section at its limit (278,698,102).
+    /// The longest save: every section at its limit (278,698,109).
     public static let maximumEncodedByteCount = headerByteCount + runByteCount + characterByteCount
+        + vitalsByteCount
         + (4 + maximumCommandCount * commandByteCount)
         + (4 + StreamedRunSaveLimits.maximumPaintStrokeCount * strokeByteCount + 1 + blastByteCount)
         + (4 + StreamedWorld.maxResidentSimulationChunks * (residentEntryByteCount + maximumChunkContentBytes))
@@ -77,7 +84,8 @@ public struct StreamedRunCodec: Sendable {
     /// work above its limits), and `invalidBrush` or `invalidCharacterField`
     /// for state the save does not hold (a queued explosion, brush work the
     /// run's brush API would not rebuild, a character id or perk other than
-    /// the default).
+    /// the default), and `invalidVitals` for vitals the run's rules cannot
+    /// reach or a dead run with queued writes.
     public func encode(_ run: StreamedRun) throws -> [UInt8] {
         try encodeWithSectionOffsets(run).bytes
     }
@@ -90,11 +98,13 @@ public struct StreamedRunCodec: Sendable {
         let focus = run.focus
         let tick = world.currentTick
         let character = run.character
+        let vitals = run.vitals
 
         try StreamedRunSaveLimits.validateStart(run.start, generator: world.generator)
         try StreamedRunSaveLimits.validateFocusInWorld(focus)
         try StreamedRunSaveLimits.validateCharacter(character)
         try StreamedRunSaveLimits.validateFocus(focus, character: character)
+        try StreamedRunSaveLimits.validateVitals(vitals)
         let residentPositions = simulation.residentChunks.sorted { ($0.y, $0.x) < ($1.y, $1.x) }
         let resident = try StreamedRunSaveLimits.validateResident(residentPositions, focus: focus)
         let commands = simulation.pendingCommands
@@ -102,6 +112,9 @@ public struct StreamedRunCodec: Sendable {
         let brush = try Self.brushWork(of: run)
         try StreamedRunSaveLimits.validateBrush(strokes: brush.strokes, blast: brush.blast, tick: tick,
                                                 resident: resident)
+        try StreamedRunSaveLimits.validateQueuedWrites(
+            outcome: vitals.outcome,
+            hasQueuedWrites: !commands.isEmpty || !brush.strokes.isEmpty || brush.blast != nil)
         var residentEntries: [(position: ChunkPosition, externallyModified: Bool, content: ChunkSnapshot?)] = []
         residentEntries.reserveCapacity(residentPositions.count)
         for position in residentPositions {
@@ -155,6 +168,12 @@ public struct StreamedRunCodec: Sendable {
         encoder.writeU8(character.landedThisTick ? 1 : 0)
         encoder.writeI32(Int32(character.lastLandingFallDistance))
         encoder.writeI32(Int32(character.levitationEnergy))
+
+        offsets[.vitals] = encoder.bytes.count
+        encoder.writeU32(UInt32(vitals.healthThousandths))
+        encoder.writeU8(vitals.outcome.saveCode)
+        encoder.writeDamageCauseCode(vitals.causeOfDeath)
+        encoder.writeDamageCauseCode(vitals.lastDamageCause)
 
         offsets[.commands] = encoder.bytes.count
         encoder.writeU32(UInt32(commands.count))
@@ -350,6 +369,10 @@ public struct StreamedRunCodec: Sendable {
         try StreamedRunSaveLimits.validateCharacter(character)
         try StreamedRunSaveLimits.validateFocus(focus, character: character)
 
+        reader.section = .vitals
+        let vitals = try reader.readVitals()
+        try StreamedRunSaveLimits.validateVitals(vitals)
+
         reader.section = .commands
         let commandCount = Int(try reader.u32())
         try StreamedRunSaveLimits.validateCommandCount(commandCount)
@@ -387,6 +410,9 @@ public struct StreamedRunCodec: Sendable {
             blast = (center, radius)
         }
         try StreamedRunSaveLimits.validateBrushTick(tick, hasBrushWork: !strokes.isEmpty || blast != nil)
+        try StreamedRunSaveLimits.validateQueuedWrites(
+            outcome: vitals.outcome,
+            hasQueuedWrites: !commands.isEmpty || !strokes.isEmpty || blast != nil)
 
         reader.section = .resident
         let residentCount = Int(try reader.u32())
@@ -436,7 +462,7 @@ public struct StreamedRunCodec: Sendable {
         do {
             let world = try StreamedWorld(restoringSeed: seed, workers: workers, tick: tick, randomState: randomState,
                                           resident: residentEntries, commands: commands, store: store, focus: focus)
-            var run = try StreamedRun(restoring: start, world: world, character: character)
+            var run = try StreamedRun(restoring: start, world: world, character: character, vitals: vitals)
             for stroke in strokes {
                 try run.enqueuePaintStroke(from: stroke.from, to: stroke.to, radius: stroke.radius,
                                            material: stroke.material)

@@ -104,7 +104,9 @@ enum ScenarioRender {
             }
             var pixels = upscaleNearest(cells, fromWidth: viewport.columns, fromHeight: viewport.rows,
                                         toWidth: width, toHeight: height)
-            DisplayListRaster.composite(onto: &pixels, captionList(title: scenario.title, width: width, height: height))
+            let caption = captionList(title: captionTitle(scenario, health: run.vitals.health),
+                                      width: width, height: height)
+            DisplayListRaster.composite(onto: &pixels, caption)
             HeadlessHUD.composite(state: readoutState(character: run.character.position, canvas: canvas,
                                                       topInset: topInset),
                                   canvas: canvas, ui: readout, onto: &pixels, width: width, height: height)

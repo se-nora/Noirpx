@@ -14,7 +14,8 @@ final class PerkExpansionTests: XCTestCase {
 
     /// A flat floor with the player standing on it and nothing else.
     private func flatRun(perks: [PerkType] = [], height: Int = 40,
-                         extraCells: [CellPosition: Material] = [:]) throws -> CaveRun {
+                         extraCells: [CellPosition: Material] = [:],
+                         playerStart: CellPosition? = nil) throws -> CaveRun {
         var cells = extraCells
         for x in 0...95 {
             for y in 0...10 {
@@ -22,7 +23,7 @@ final class PerkExpansionTests: XCTestCase {
             }
         }
         var run = try CaveRun.authored(seed: 1, width: 96, height: height,
-                                       cells: cells, playerPosition: player)
+                                       cells: cells, playerPosition: playerStart ?? player)
         select(perks, in: &run)
         return run
     }
@@ -353,6 +354,97 @@ final class PerkExpansionTests: XCTestCase {
         run.damagePlayer(thousandths: .max, cause: .fire)
         XCTAssertEqual(run.healthThousandths, 0)
         XCTAssertEqual(run.outcome, .died)
+    }
+
+    /// One tick standing in `material` at `positions`, without and with glass
+    /// cannon. Asserts the body holds exactly `cells` after the simulation step
+    /// and returns the health lost to contact and the same tick's status damage.
+    private func contactLoss(_ material: Material, at positions: [CellPosition], walls: [CellPosition] = [],
+                             cells: (lava: Int, acid: Int, fire: Int)) throws -> (control: Int, glass: Int) {
+        var painted = Dictionary(uniqueKeysWithValues: positions.map { ($0, material) })
+        for wall in walls {
+            painted[wall] = .solid
+        }
+        var losses: [Int] = []
+        for perks in [[PerkType](), [.glassCannon]] {
+            var run = try flatRun(perks: perks, extraCells: painted)
+            try run.advance(horizontal: 0, jump: false)
+            let found = PlayerVitals.hazardCellCounts(origin: run.character.position) {
+                run.simulation.materialForGameplay(at: $0)
+            }
+            XCTAssertEqual(found.lava, cells.lava)
+            XCTAssertEqual(found.acid, cells.acid)
+            XCTAssertEqual(found.fire, cells.fire)
+            losses.append(100_000 - run.healthThousandths)
+        }
+        return (losses[0], losses[1])
+    }
+
+    /// Two cells on the floor inside the body, shut in so a liquid cannot leave
+    /// it or throw fire. Neither x is a multiple of four, so acid corrodes nothing.
+    private var pocketCells: [CellPosition] {
+        [1, 2].map { CellPosition(x: player.x + $0, y: player.y) }
+    }
+
+    private var pocketWalls: [CellPosition] {
+        [CellPosition(x: player.x, y: player.y), CellPosition(x: player.x + 3, y: player.y)]
+            + (0...3).map { CellPosition(x: player.x + $0, y: player.y + 1) }
+    }
+
+    func testGlassCannonRaisesTwoLavaCellsFrom284To426() throws {
+        let loss = try contactLoss(.lava, at: pocketCells, walls: pocketWalls,
+                                   cells: (lava: 2, acid: 0, fire: 0))
+        // Contact 284 and burning 83; with the perk 426 and 125.
+        XCTAssertEqual(loss.control, 284 + 83)
+        XCTAssertEqual(loss.glass, 426 + 125)
+    }
+
+    func testGlassCannonScalesAcidContactAndPoisonSeparately() throws {
+        let loss = try contactLoss(.acid, at: pocketCells, walls: pocketWalls,
+                                   cells: (lava: 0, acid: 2, fire: 0))
+        XCTAssertEqual(loss.control, 472 + 50)
+        XCTAssertEqual(loss.glass, 708 + 75)
+    }
+
+    func testGlassCannonScalesFireContactAndBurningSeparately() throws {
+        let body = (0..<FixtureCharacter.height).flatMap { dy in
+            (0..<FixtureCharacter.width).map { CellPosition(x: player.x + $0, y: player.y + dy) }
+        }
+        let loss = try contactLoss(.fire, at: body, cells: (lava: 0, acid: 0, fire: body.count))
+        XCTAssertEqual(loss.control, 33 + 83)
+        // Each amount rounds up on its own: 50 + 125, not half again of 116 (174).
+        XCTAssertEqual(loss.glass, 50 + 125)
+    }
+
+    func testGlassCannonRaisesA34CellLandingFrom2000To3000() throws {
+        for (perks, cost) in [([PerkType](), 2_000), ([.glassCannon], 3_000)] {
+            var run = try flatRun(perks: perks, height: 64, playerStart: CellPosition(x: 40, y: 47))
+            for _ in 0..<200 where !run.character.landedThisTick {
+                try run.advance(horizontal: 0, jump: false)
+            }
+            XCTAssertEqual(run.character.lastLandingFallDistance, 34)
+            XCTAssertEqual(run.healthThousandths, 100_000 - cost)
+            XCTAssertEqual(run.lastDamageCause, .fallDamage)
+        }
+    }
+
+    func testFellBelowLimitIgnoresGlassCannon() throws {
+        let generator = CaveWorldGenerator(seed: 42, width: 128, height: 64)
+        let world = generator.generate()
+        var simulation = Simulation(seed: 42)
+        try generator.stamp(into: &simulation, tick: 1)
+        try simulation.advance()
+        let fallLimit = world.extents.minY - 4
+        var run = CaveRun(seed: 42, size: CaveWorldSize(width: 128, height: 64), world: world,
+                          character: FixtureCharacter(position: CellPosition(x: world.spawn.x, y: fallLimit)),
+                          outcome: .playing, simulation: simulation, fallLimit: fallLimit)
+        select([.glassCannon], in: &run)
+
+        try run.advance(horizontal: 0, jump: false)
+
+        XCTAssertEqual(run.outcome, .died)
+        XCTAssertEqual(run.causeOfDeath, .fellBelowLimit)
+        XCTAssertEqual(run.healthThousandths, 100_000)
     }
 
     private typealias ShotPath = (projectileId: UInt64, cells: [CellPosition], damageType: DamageType,

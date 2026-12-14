@@ -24,6 +24,9 @@ but not yet readable.
 
 ## Scope
 
+- Owner decision (2026-12-14): build candidate (a), setting `column`
+  (the ambient takes the tint of the water above each cell). Candidates (b),
+  (c) and (d) are not built.
 - Ship the candidate that `light-tint-perceptibility-spike` recommends in
   PLAN.md "Light tint perceptibility candidates": one of (a) ambient under a
   translucent material takes its tint, (c) a hue shift in the composite, or

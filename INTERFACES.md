@@ -29,7 +29,8 @@ This file is an index. Each contract lives in one subsystem document under
   layout, validation limits, and compatibility policy.
 - [Cave world and Cave Run](docs/interfaces/cave-world-and-cave-run.md) - cave
   world generation, authored worlds, the deterministic Cave Run session, and
-  creature death outputs (remains, loot tables, pickups).
+  creature death outputs (remains, loot tables, pickups), and the creature
+  pathfinder.
 - [Character](docs/interfaces/character.md) - `FixtureCharacter` physics shared
   by Beacon Run and Cave Run.
 - [Rigid bodies](docs/interfaces/rigid-bodies.md) - rigid body entities with

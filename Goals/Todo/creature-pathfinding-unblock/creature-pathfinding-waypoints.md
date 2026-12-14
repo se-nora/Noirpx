@@ -84,3 +84,15 @@ A pathfinder alone doesn't move creatures. This second slice integrates the path
 ## Blocked Items
 
 None. Depends on `creature-pathfinding-core` (this pass) and `creature-roster-breadth` (roster entries define spawn placement for path targets). `host-sim-thread-infra` already merged.
+
+## Inherited from creature-pathfinding-core
+
+The text above predates the delivered core; where they differ, this holds. Correct it before dispatch.
+
+- Waypoints are 8-cell tile centers, not chunk corners. The sources are in `Sources/SimulationCore/Session/`; there is no `AI/` folder.
+- The core caps nodes per tick (default 250), not pathfinds per tick. It reuses a finished result for 8 ticks per requester and goal tile.
+- Tile classes are cached for up to 127 ticks and the cache key holds no world tick, so a follower checks the cells ahead for new walls and hazards and falls back to stepping.
+- Keep a goal tile fixed at least as long as its search, or bound one requester's share of the budget; otherwise one long search can starve the queue.
+- Decide whether creatures follow partial (`searching`) paths, and how a resumed save stays deterministic with an empty pathfinder.
+- A cheaper first read of a tile (per tile or chunk, or invalidation from changed chunks) would let the cap rise and the cache lifetime drop. Measure with `PathfinderTests/testSlowTierTimingOnGeneratedCave`.
+- First visible change of the pair: it needs a showcase scenario.

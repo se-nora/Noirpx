@@ -1014,3 +1014,100 @@ warden entity; the player always takes 1 damage per tick from any hazard.
 because swimmers still use the ground stepper and die on a liquid floor. Slimeskimmers
 therefore do not spawn until a swim stepper exists. Floors within the spawn descent are
 preferred; deeper floors are used only when those run out.
+
+### Creature pathfinding
+
+`Pathfinder` (`Sources/SimulationCore/Session/`) is a capped, resumable,
+deterministic A* over a coarse tile grid. It reads terrain only through
+`materialAt: (CellPosition) -> Material`, never writes it, and uses no
+randomness or clock. No creature calls it yet.
+
+#### Grid and classification
+
+- A node is a tile of 8 x 8 cells. The caller supplies the region (origin and
+  size in cells, all multiples of 8), so it can cover a Cave Run world or a
+  window of a streamed one. Cells outside the region are never read.
+- A tile with fewer than 24 cells that do not `blocksCharacter` is a wall.
+  Otherwise its class is the worst class among those open cells: open (empty,
+  steam), liquid (water, oil, blood, slime, magic liquid), damaging (lava,
+  acid, fire). `PathTerrainClass` maps every material through one exhaustive
+  switch. Why: one stray blocking cell must neither close nor price a tile.
+- A straight tunnel at least 5 cells wide always stays passable (3 when tile
+  aligned). A wall at least 11 cells thick always reads as a wall; a thinner or
+  misaligned one may read as passable.
+- Tiles are classified when a search first touches them and cached for 64 to
+  127 ticks (about 1 to 2 s at 60 ticks per second), 64 plus the low six bits
+  of the tile index. Lifetimes come from those bits (the column, on a
+  128-tile-wide grid), so they differ by column.
+  Why: the closure offers no change feed, and world reads dominate a step's
+  cost. With 50 requesters on the 1024 x 512 cave at the default cap, this
+  lifetime reads about 2,300 cells per tick after warm-up, against about
+  13,700 at 8 to 15 ticks. A tile that is dug open, filled, or flooded by
+  liquid, lava, acid or fire keeps its old class for up to 127 ticks, so a path
+  can run into a new wall or hazard for that long. A follower must treat a path
+  as advice and fall back to stepping when the next cell is solid or harmful.
+  For a new tunnel, searches read it within about 2 s; a requester's path shows
+  it once its next search finishes, which takes longer with a full queue.
+
+#### Costs and search
+
+- Eight neighbours, orthogonal 1000 and diagonal 1414, times the cost of the
+  tile entered: open 1, liquid 3, damaging 10. A diagonal step needs both
+  orthogonal tiles passable. The movement mode selects the cost table; every
+  mode shares one table.
+- The start tile is always the origin, and the goal tile is entered even when
+  it is a wall (cost 1), so a target standing on a floor that fills most of its
+  tile is still reachable. A goal enclosed by wall tiles is unreachable.
+- A route costing more than the request's cost limit is no path.
+- Ties go to the lower tile index; the first tile to reach a node keeps it.
+
+#### Request, result and ticks
+
+- Call `step(tick:requests:materialAt:)` once per tick with every live
+  requester. Ticks increase and requester ids are unique within a batch.
+  Results come back ascending by requester id; submission order has no effect.
+- `PathResult.status` is `searching`, `found` or `unreachable`. The path is
+  tile centers, start tile first. While `searching` it runs to the expanded
+  tile nearest the goal, and is nil when nothing is expanded yet. A start or
+  goal outside the region is `unreachable` with no expansion.
+- A step expands at most `maxSearchNodesPerTick` nodes (default 250) over all
+  requesters. Unfinished searches are served in the order the requester started
+  waiting, then by id, and continue on later ticks. The default is small because
+  first reads of a tile dominate the slowest ticks: while searches spread into
+  unread tiles, each expansion classifies new tiles at 64 cell reads of about
+  36 ns through `Simulation`, a cost that grows with the cap and that the
+  cache lifetime does not touch. Measured on a loaded Mac (not iPhone
+  evidence), 50 requesters on the 1024 x 512 cave over 200 ticks: p95 640-806
+  us at load averages 10-32 and 823-908 us at 30-39, p50 110-165 us, worst
+  tick 1.0-1.6 ms. Cap 300 measures p95 745-910 us and cap
+  1024 about 1.3 ms. Within the 200 ticks 42 of the 50 requesters find a path
+  at 250, 28 at 200 and all 50 at 300. The cap can rise once a first read is
+  cheaper (a faster cell read or a per-tile read contract) or counts against
+  the step's budget.
+- An unfinished search continues while the goal tile is unchanged, even if the
+  start cell moves. A changed goal tile restarts it, keeping the requester's
+  place in the queue.
+- A finished result is returned unchanged, including its old start tile, for
+  the same goal tile for 8 ticks from the tick it finished; then it is searched
+  again.
+- Cost limit and movement mode are those of the request that started the
+  search. A caller wanting new ones must change the goal tile or wait out the
+  window.
+- A requester missing from a batch loses its search and cached result.
+
+#### Persistence and limits
+
+- Unfinished searches, cached results, tile classes and their ticks, and
+  waiting ticks are in no save, snapshot or digest. Replay from tick 0 rebuilds
+  them identically; a save resumed mid-run starts with an empty pathfinder. A
+  caller that moves creatures from these results must either save the state or
+  tolerate a cold pathfinder, and state which, to stay deterministic across
+  save and resume.
+- Starvation risk: if the goal tile of the search at the head of the queue
+  changes every k ticks and that search needs more than k times the node budget,
+  it restarts before it finishes, forever, and those behind it wait. At the
+  default, 8 ticks cover 2000 nodes of the 8192 tiles in a 1024 x 512 region, so
+  a follower that moves goals must keep each goal tile fixed long enough for its
+  longest search, or raise the budget.
+- A passable tile's center may be solid and a body may not fit the tile, so a
+  follower needs a fallback when it cannot follow a path.

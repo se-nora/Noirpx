@@ -23,9 +23,7 @@ Controls are listed in the [README](../README.md#playing-cave-run).
 
 ## Reach a state
 
-Build the Release app first ([README](../README.md#headless-mode)). If the
-app exits with `Library not loaded`, a test run left a test build in that
-folder: build Release again.
+Build the Release app first ([README](../README.md#headless-mode)).
 
 ```sh
 scripts/noirpx-headless states

@@ -51,7 +51,7 @@ import time
 
 # Measured on 2026-12-08, Apple M3 (Mac15,12, 16 GB): --report
 # first_test_seconds, spawn of test-without-building to first Test Suite/Case
-# started line, after `build-for-testing` into DerivedData/mac-release.
+# started line, after `build-for-testing` into DerivedData/mac-release-testable.
 # Runs: 1 (first launch after this worktree's first, cold Release build)
 # 22.207 s, 2 (warm) 9.692 s, 3 (while scripts/run-unit-tests.py -c release ran
 # in the same worktree) 13.716 s. Bound = max(1200, 5 x slowest), rounded up to

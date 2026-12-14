@@ -190,9 +190,11 @@ wall time for either tier:
 `scripts/checks.sh <worktree> --quick|--full|--ios` runs the same checks for a
 goal worktree, reusing that worktree's `.build` directory (SwiftPM's default
 scratch path), `DerivedData/mac` and `DerivedData/ios-simulator` (the Debug app
-builds above) and, for `--full`, `DerivedData/mac-release`, so a second run
-with no source change is incremental. Each step prints its start time and
-elapsed seconds. Concurrent runs in one worktree are not supported (they would
+builds above) and, for `--full`, `DerivedData/mac-release-testable` (the
+testable Release build the host tests run against) and `DerivedData/mac-release`
+(the plain Release app the headless smoke test drives), so a second run with no
+source change is incremental. Each step prints its start time and elapsed
+seconds. Concurrent runs in one worktree are not supported (they would
 share the `.build` lock); different worktrees build independently. Checks
 build the macOS app with `build-for-testing` (adding `AppleHostTests`) into
 the directory the day-to-day `build` above uses: never run a day-to-day build
@@ -298,12 +300,15 @@ are set by the step), the script self-tests, all of `AppleHostTests`, the audio
 origin check of the Release bundle, the replay cross-check, the phased replay
 gate under ThreadSanitizer, the headless smoke test and the repository gates.
 It ends with the executed and skipped counts. The host tests run against a
-Release build (`ENABLE_TESTABILITY=YES`, into `DerivedData/mac-release`): the
-app's Metal shaders compile only at run time, and a Release-only break is the
-one a Debug run misses. `iOSDeviceTests` (physical iPhone) is the only suite
-outside the gate. `--quick` is the faster check for work in progress;
-`merge-goal.sh` runs `--full` for `--checks quick` and `--checks full` alike
-(`--checks none` is for docs-only deliveries).
+Release build (`ENABLE_TESTABILITY=YES`, into
+`DerivedData/mac-release-testable`): the app's Metal shaders compile only at run
+time, and a Release-only break is the one a Debug run misses. The headless smoke
+test drives a plain Release build in `DerivedData/mac-release`; the two have
+separate folders because a build of one kind leaves modules the other cannot
+reuse. `iOSDeviceTests` (physical iPhone) is the only suite outside the gate.
+`--quick` is the faster check for work in progress; `merge-goal.sh` runs
+`--full` for `--checks quick` and `--checks full` alike (`--checks none` is for
+docs-only deliveries).
 
 The gate fails closed (`scripts/check-test-inventory.py`, self-test
 `scripts/test-check-test-inventory.sh`): a test file that belongs to no target
@@ -326,8 +331,9 @@ started within 1200 s
 22 s, raised to a 1200 s floor), it records the test host's state, sends
 xcodebuild SIGINT so it can finish its result bundle, kills xcodebuild's
 process tree 15 s later together with the test host (found by its executable
-path in this worktree's `DerivedData/mac-release`, because testmanagerd, not
-xcodebuild, launches it), and exits 124 with a message that starts:
+path in this worktree's `DerivedData/mac-release-testable`, because
+testmanagerd, not xcodebuild, launches it), and exits 124 with a message that
+starts:
 
 ```text
 error: test host never connected: no test started within 120s (elapsed <seconds>s); stopped xcodebuild and its test host
@@ -464,9 +470,9 @@ commands, and save screenshots and video, so an unattended agent can drive it
 and keep visual proof. It uses in-memory settings, plays no audio, and saves
 under `<out>/saves`; your saves and preferences are not touched. Build the
 Release app first (`-configuration Release -derivedDataPath
-DerivedData/mac-release`; build again after a test run into that folder, which
-leaves an app that cannot launch on its own), then either run a command file or
-keep a session:
+DerivedData/mac-release`; `scripts/checks.sh <worktree> --full` also builds this
+plain app there, so do not build it while `--full` runs in that worktree), then
+either run a command file or keep a session:
 
 ```sh
 APP=DerivedData/mac-release/Build/Products/Release/Noirpx.app/Contents/MacOS/Noirpx

@@ -5,16 +5,19 @@
 #
 # Builds reuse this worktree's own directories: .build (SwiftPM's default
 # scratch path), DerivedData/mac and DerivedData/ios-simulator (the Debug app
-# builds README.md uses day to day) and DerivedData/mac-release (--full's
-# hosted tests), so a second run with no source change is incremental. .build/
-# and DerivedData/ are git-ignored and unique per worktree, so separate
-# worktrees can run checks concurrently; never run two checks at once in one
-# worktree (they would contend on the shared .build lock). Checks build the
-# macOS app with build-for-testing (adding AppleHostTests) where README.md's
-# day-to-day command uses build, into the same directory: never run a
-# day-to-day build in a worktree while its checks run (the two contend for the
-# build database and one fails), and relaunch an app running from
-# DerivedData/mac after checks, whose build replaces its bundle.
+# builds README.md uses day to day), DerivedData/mac-release-testable (--full's
+# testable Release build, for the hosted tests) and DerivedData/mac-release
+# (--full's plain Release build of the app, for the headless smoke test), so a
+# second run with no source change is incremental. .build/ and DerivedData/ are
+# git-ignored and unique per worktree, so separate worktrees can run checks
+# concurrently; never run two checks at once in one worktree (they would contend
+# on the shared .build lock). Checks build the macOS app with build-for-testing
+# (adding AppleHostTests) where README.md's day-to-day command uses build, into
+# the same directory: never run a day-to-day build in a worktree while its
+# checks run (the two contend for the build database and one fails), and
+# relaunch an app running from DerivedData/mac after checks, whose build
+# replaces its bundle. Likewise, never build the Release app into
+# DerivedData/mac-release while --full runs in that worktree.
 #
 # The unit tests run through scripts/run-unit-tests.py, which runs the XCTest
 # cases in batches on one process per worker slot (scheduled from the
@@ -284,14 +287,14 @@ case "$mode" in
         build_tool "hosted tests macOS Release build" \
         xcodebuild -project Noirpx.xcodeproj -scheme Noirpx \
         -configuration Release -destination 'platform=macOS,arch=arm64' \
-        -derivedDataPath DerivedData/mac-release CODE_SIGNING_ALLOWED=NO \
+        -derivedDataPath DerivedData/mac-release-testable CODE_SIGNING_ALLOWED=NO \
         ENABLE_TESTABILITY=YES build-for-testing
     run_step "hosted tests macOS Release (all AppleHostTests)" \
         python3 scripts/hosted-test-watchdog.py --host-executable \
-        "$PWD/DerivedData/mac-release/Build/Products/Release/Noirpx.app/Contents/MacOS/Noirpx" -- \
+        "$PWD/DerivedData/mac-release-testable/Build/Products/Release/Noirpx.app/Contents/MacOS/Noirpx" -- \
         xcodebuild -project Noirpx.xcodeproj -scheme Noirpx \
         -configuration Release -destination 'platform=macOS,arch=arm64' \
-        -derivedDataPath DerivedData/mac-release CODE_SIGNING_ALLOWED=NO \
+        -derivedDataPath DerivedData/mac-release-testable CODE_SIGNING_ALLOWED=NO \
         ENABLE_TESTABILITY=YES test-without-building \
         -only-testing:AppleHostTests \
         -parallel-testing-enabled NO \
@@ -301,9 +304,12 @@ case "$mode" in
     # ThreadSanitizer (its own scratch path .build/tsan).
     run_step "phased replay gate, ThreadSanitizer" \
         build_tool phased-replay-gate sh scripts/phased-replay-gate.sh "$wt" --tsan
-    # The smoke test drives the Release app through its headless mode. The
-    # test-host build above cannot be launched on its own (no rpath to the
-    # embedded frameworks), so it gets a plain Release build.
+    # The smoke test drives a plain Release build in DerivedData/mac-release
+    # through the app's headless mode. That folder is kept apart from the
+    # testable build in DerivedData/mac-release-testable because a build of one
+    # kind leaves modules the other cannot reuse ("module built without
+    # '-enable-testing'"); the test host cannot launch on its own anyway (no
+    # rpath to the embedded frameworks).
     run_step "headless smoke app build" \
         build_tool "headless smoke app build" \
         xcodebuild -project Noirpx.xcodeproj -scheme Noirpx \

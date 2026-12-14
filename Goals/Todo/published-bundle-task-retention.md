@@ -1,7 +1,7 @@
 ---
 id: published-bundle-task-retention
 title: Queued publish tasks stop holding every bundle and the model
-status: inprogress
+status: todo
 priority: 1
 complexity: 3
 track: perf

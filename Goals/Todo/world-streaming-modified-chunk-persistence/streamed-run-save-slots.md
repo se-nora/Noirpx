@@ -47,6 +47,11 @@ structure).
   still loads a Cave Run with unchanged bytes; a streamed slot with a corrupt
   payload and one with another terrain version each give the load-failure
   state and keep the file.
+- A test: Save & Quit while the queued brush strokes exceed their cost limit
+  (the encoder refuses the save) either retries on the next tick or shows the
+  player a failure message and keeps the run; the run is never lost silently.
+- The Result records the known limit: projectiles, debris and explosions in
+  flight are not saved.
 - `HUDRender --catalog <dir>` renders the new slot-row entry.
 - Release screenshots of the pause slot screen in a streamed run and of the
   title Continue row for a streamed save, recorded with `goalq.py visual`.

@@ -1,10 +1,12 @@
 /// InputAdapters — platform-agnostic input contracts and adapters.
 ///
-/// Placeholder entry point for the module skeleton. Real types
-/// (`InputSnapshot`, `InputAdapter`, adapters) land in follow-up goals:
-/// `input-snapshot-contract`, `keyboard-mouse-adapter`, `touch-adapter`,
-/// `gamepad-adapter-stub`.
+/// - `InputSnapshot`: the input of one simulation tick, with the one-shot
+///   values it carries (`FluidAction`, `CraftingAction`, `RunControlRequest`).
+/// - `InputAction`, `BindingStore`: actions and the inputs bound to them.
+/// - `InputAdapter`, `InputAdapterFactory`: the adapter protocol and registry.
+///   Adapters are main-actor bound; the snapshot is `Sendable`.
+/// - `ShimInputAdapter`: transitional adapter over GamePresentation's
+///   `GameplayInput` and `HeldInput`.
 ///
-/// This file intentionally contains no type declarations and no imports —
-/// it exists solely so the SwiftPM target has at least one source file
-/// (SwiftPM requires a non-empty source directory).
+/// Nothing consumes the snapshot yet: the app feeds the simulation through its
+/// own input path.

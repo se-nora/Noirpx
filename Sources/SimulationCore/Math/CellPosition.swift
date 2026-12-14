@@ -1,4 +1,4 @@
-public struct CellPosition: Hashable, Sendable {
+public struct CellPosition: Hashable, Sendable, Codable {
     public let x: Int
     public let y: Int
 

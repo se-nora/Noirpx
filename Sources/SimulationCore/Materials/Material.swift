@@ -1,5 +1,5 @@
 /// Stable material identifiers used by the simulation and its snapshots.
-public enum Material: UInt8, CaseIterable, Sendable {
+public enum Material: UInt8, CaseIterable, Sendable, Codable {
     case empty = 0
     case solid = 1
     case sand = 2

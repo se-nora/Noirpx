@@ -73,9 +73,9 @@ the world keeps ticking. The character's body cells are the streamed world's
 The state digest and streamed fingerprints include health and outcome. The
 `StreamedRun` golden is re-pinned (its script runs at 100,000 HP, so it never
 covers death). Fingerprints moved for that reason only:
-`guide-corridor-descent` 0e0cfc6955eec433 -> d8f811f07080028b,
-`streamed-band-boundary` cc24687ff04517b5 -> d08b6d1369cadb5d,
-`streamed-lava-band` 91d54c59cf055316 -> 84d8fefd1cb29c26.
+`guide-corridor-descent` e6e33e134b33b624 -> 87773b28ed16d124,
+`streamed-band-boundary` fd4314a20ea2e808 -> 9e5d0e36209bb0e8,
+`streamed-lava-band` f91a5a66cc463f27 -> b8b00429c40d6b9f.
 
 A showcase was added despite the exemption above, because the repository rule
 requires one for a simulation change: `streamed-fall-death` (seed 351, corridor

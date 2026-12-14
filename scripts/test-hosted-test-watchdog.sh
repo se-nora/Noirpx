@@ -6,11 +6,11 @@
 # exit 124 and the named message, leaving no process behind (the fake's
 # child, grandchild and detached fake test host included); a SIGTERM of the
 # watchdog cleans up the same way. A fake test host that dirties more memory
-# than --memory-limit-mb after its test started is stopped with exit 125, one
-# under the limit passes through with the command's own code, and a run whose
-# host cannot be measured gets one warning and is left alone. It also checks
-# that every hosted `xcodebuild test` in scripts/checks.sh runs under the
-# watchdog.
+# than --memory-limit-mb, before or after its first test started, is stopped
+# with exit 125, one under the limit passes through with the command's own
+# code, and a run whose host cannot be measured gets one warning and is left
+# alone. It also checks that every hosted `xcodebuild test` in
+# scripts/checks.sh runs under the watchdog.
 #
 # usage: scripts/test-hosted-test-watchdog.sh
 set -eu
@@ -94,16 +94,16 @@ case "$FAKE_MODE" in
     python3 "$work/detach.py" "$work/host.pid" "$host" "$host" 3600
     wait
     ;;
-  memory-over|memory-under)
+  memory-over|memory-before-test|memory-under)
     # The fake host is perl under the host's path as argv[0]; it writes one
     # distinct megabyte at a time, so every page is dirty. It exits on its own
     # after 60 s, so a failing case leaves nothing holding memory.
-    echo "Test Case '-[F.T testLeak]' started."
+    [ "$FAKE_MODE" = memory-before-test ] || echo "Test Case '-[F.T testLeak]' started."
     megabytes=100
     [ "$FAKE_MODE" = memory-under ] || megabytes=300
     python3 "$work/detach.py" "$work/host.pid" /usr/bin/perl "$work/Fake.app/Contents/MacOS/Noirpx" \
         -e 'my @held; push @held, chr(65 + $_ % 26) x 1048576 for 1 .. $ARGV[0]; sleep 60' "$megabytes"
-    if [ "$FAKE_MODE" = memory-over ]; then
+    if [ "$FAKE_MODE" != memory-under ]; then
         echo "fake: app log line"
         "$work/bin/sleeper" 30
         exit 0
@@ -343,6 +343,22 @@ awk -F= '$1 == "peak_footprint_bytes" { found = 1; if (!($2 + 0 > 100 * 1048576)
     "$work/report-memory-over" || fail memory-over "report peak is not above the limit"
 no_survivors memory-over
 echo "ok   memory-over"
+
+rm -f "$work/host.pid"
+expect_rc memory-before-test 125 --memory-limit-mb 100 --first-test-bound 60
+[ -f "$work/host.pid" ] || fail memory-before-test "the fake test host never started"
+host_pid="$(cat "$work/host.pid")"
+for pattern in \
+    "^error: test host memory limit exceeded: host pid $host_pid physical footprint [0-9]+ MB, limit 100 MB; " \
+    "^  last output: fake: app log line$" \
+    "^  last test started: \(none\)$"; do
+    grep -Eq "$pattern" "$work/stderr-memory-before-test" || fail memory-before-test "no match for '$pattern'"
+done
+grep -q '^outcome=memory-limit$' "$work/report-memory-before-test" || fail memory-before-test "report outcome"
+grep -q '^first_test_seconds=none$' "$work/report-memory-before-test" \
+    || fail memory-before-test "a test is reported as started"
+no_survivors memory-before-test
+echo "ok   memory-before-test"
 
 rm -f "$work/host.pid"
 expect_rc memory-under 7 --memory-limit-mb 500

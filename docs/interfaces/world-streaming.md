@@ -731,7 +731,7 @@ character partway while vitals are still applied, twice on one worker and once
 on each other count of `phasedReplayWorkerCounts` (2 and 4) in one process,
 each with a fresh camera, requires equal final state digest, vitals,
 character, resident set and store, and pins the state digest
-(`GoldenDigests`: `expectedStreamedRunGolden` = `0xcd9be56153d41366`; state
+(`GoldenDigests`: `expectedStreamedRunGolden` = `0x8016cd4918036b9c`; state
 digest (snapshot, health, outcome), generator v2, load/keep gaps 4/5,
 priority cap 8, simulated radius 4, phased schedule, workers-independent,
 digest v20, 509 × 509 view focus clamp through `StreamedRunCamera`);

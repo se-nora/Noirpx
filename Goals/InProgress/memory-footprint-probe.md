@@ -1,7 +1,7 @@
 ---
 id: memory-footprint-probe
 title: Headless sessions report the app's own physical footprint
-status: todo
+status: inprogress
 priority: 2
 complexity: 4
 track: infra

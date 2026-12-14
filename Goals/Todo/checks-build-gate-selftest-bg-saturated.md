@@ -2,7 +2,7 @@
 id: checks-build-gate-selftest-bg-saturated
 title: Make the build gate self-test pass at background priority under CPU saturation
 status: todo
-priority: 25
+priority: 5
 complexity: 5
 track: infra
 depends: []

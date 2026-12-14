@@ -53,4 +53,38 @@ costs a whole checks run; stable gates are part of the verification pillar.
 
 ## Result
 
-Written at delivery.
+`scripts/checks.sh --full` now gives its two Release builds separate derived
+data. The testable build (`ENABLE_TESTABILITY=YES`, `build-for-testing`) and
+the hosted AppleHostTests run use `DerivedData/mac-release-testable`, and the
+watchdog finds the test host there. The plain shipping Release app for the
+bundle audio origin check and the headless smoke test stays in
+`DerivedData/mac-release`. The layout is mirrored on purpose: the folder
+everything else uses for the plain app (README headless section,
+`scripts/headless-smoke.sh`, `scripts/noirpx-headless`, docs/game-states.md)
+keeps its path, so only the build used by `--full` alone moved. A plain build
+no longer leaves non-testable modules where the next testable build fails, and
+the headless app no longer needs a rebuild after a test run (the
+"Library not loaded" workaround is gone from docs/game-states.md). The build
+gate self-test's fake `xcodebuild` now finds Release builds by configuration
+and records each build's folder and testability. Case R2 checks the layout and
+fails against main's checks.sh.
+
+Runs of `scripts/checks.sh <worktree> --full` on a8310e5d in one worktree:
+- run 1: exit 1 in the run-unit-tests self-test, case `blocked` (its 20 s wall
+  limit stopped the Swift Testing pass at 0 s CPU). That script is unchanged
+  on this branch, and the run never reached either Release build. The
+  self-test alone then passed.
+- run 2: exit 0 (2903 unit, 539 hosted, 3 skipped; 1723 s).
+- run 3: exit 0 (same counts; 1646 s). This is the second run over run 2's
+  plain build, which is when the old layout failed.
+
+`sh scripts/test-checks-build-gate.sh`: exit 0. `grep -rn "mac-release" scripts
+README.md docs`: every path matches its build. Code review, test and QA passed.
+
+Unverified: the original second-run compiler failure was not reproduced on
+main; no merge-goal.sh rerun after main moves had happened at acceptance. The
+README and checks.sh comment say neither kind of build can reuse the other's
+modules, but only testable-after-plain is shown to fail that way. The flaky
+`blocked` case is tracked in `run-unit-tests-selftest-blocked-flake`. The loop
+skill's `references/project-contract.md` builds its own Release app; its path
+still matches the plain app in `DerivedData/mac-release`.

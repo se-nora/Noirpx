@@ -4,7 +4,140 @@
 import Darwin
 import XCTest
 
+#if DEBUG
+private let buildConfiguration = "debug"
+#else
+private let buildConfiguration = "release"
+#endif
+
+private enum WorkMeterError: Error, CustomStringConvertible {
+    case rusageFailed(status: Int32, errno: Int32)
+    case timebaseFailed(kern: kern_return_t)
+    case threadClockZero
+    case counterWentBackwards(String)
+    case pauseWithoutResume
+
+    var description: String {
+        switch self {
+        case let .rusageFailed(status, errno):
+            return "proc_pid_rusage failed with status \(status), errno \(errno)"
+        case let .timebaseFailed(kern):
+            return "mach_timebase_info failed with \(kern)"
+        case .threadClockZero:
+            return "clock_gettime_nsec_np returned 0"
+        case let .counterWentBackwards(counter):
+            return "the \(counter) counter went backwards"
+        case .pauseWithoutResume:
+            return "WorkMeter paused without a matching resume"
+        }
+    }
+}
+
+/// Cumulative counters of this process, all threads.
+private struct ProcessCounters {
+    let cpuMachUnits: UInt64
+    let instructions: UInt64
+}
+
+private func readProcessCounters() throws -> ProcessCounters {
+    var info = rusage_info_v6()
+    let status = withUnsafeMutablePointer(to: &info) {
+        $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) {
+            proc_pid_rusage(getpid(), RUSAGE_INFO_V6, $0)
+        }
+    }
+    guard status == 0 else { throw WorkMeterError.rusageFailed(status: status, errno: errno) }
+    return ProcessCounters(
+        cpuMachUnits: info.ri_user_time + info.ri_system_time,
+        instructions: info.ri_instructions)
+}
+
+/// Sums instructions retired, process CPU time and thread CPU time over the
+/// segments between `resume` and `pause`.
+private final class WorkMeter {
+    private(set) var instructions: UInt64 = 0
+    private(set) var processCPUMachUnits: UInt64 = 0
+    private(set) var threadCPUNanos: UInt64 = 0
+    private let timebase: mach_timebase_info_data_t
+    private var start: (counters: ProcessCounters, threadNanos: UInt64)?
+
+    init() throws {
+        var info = mach_timebase_info_data_t()
+        let status = mach_timebase_info(&info)
+        guard status == KERN_SUCCESS else { throw WorkMeterError.timebaseFailed(kern: status) }
+        timebase = info
+    }
+
+    var processCPUNanos: Double {
+        Double(processCPUMachUnits) * Double(timebase.numer) / Double(timebase.denom)
+    }
+
+    func resume() throws {
+        let counters = try readProcessCounters()
+        start = (counters, try readThreadNanos())
+    }
+
+    func pause() throws {
+        let threadNanos = try readThreadNanos()
+        let counters = try readProcessCounters()
+        guard let start else { throw WorkMeterError.pauseWithoutResume }
+        threadCPUNanos += try delta(from: start.threadNanos, to: threadNanos, "thread CPU")
+        processCPUMachUnits += try delta(
+            from: start.counters.cpuMachUnits, to: counters.cpuMachUnits, "process CPU")
+        instructions += try delta(
+            from: start.counters.instructions, to: counters.instructions, "instructions")
+        self.start = nil
+    }
+
+    private func readThreadNanos() throws -> UInt64 {
+        let nanos = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        guard nanos != 0 else { throw WorkMeterError.threadClockZero }
+        return nanos
+    }
+
+    private func delta(from start: UInt64, to end: UInt64, _ counter: String) throws -> UInt64 {
+        guard end >= start else { throw WorkMeterError.counterWentBackwards(counter) }
+        return end - start
+    }
+}
+
+/// Upper limit on the instructions retired by the timed ticks of one scene.
+private struct InstructionBound {
+    static let headroom: UInt64 = 2
+    let scene: String
+    /// Release-build count the limit is derived from.
+    let basis: UInt64
+    var limit: UInt64 { basis * Self.headroom }
+}
+
+private let instructionBasisToolchain =
+    "Apple Swift 6.4.2 (swiftlang-6.4.2.1.9), arm64-apple-macosx27.2"
+
+/// Runs both 10 000-tick tests and prints their counts.
+private let instructionReprintCommand =
+    "NOIRPX_SLOW_TESTS=1 swift test -c release --scratch-path .build --filter 'HeadlessWatchdogTests/testTenThousandTicks'"
+
 final class HeadlessWatchdogTests: XCTestCase {
+    /// Instructions retired by ticks 2...10 000 of the fire-over-oil run,
+    /// without the checkpoint reads.
+    ///
+    /// Basis: 264 151 785 420, measured in release (`swift test -c release`)
+    /// on the tree of goal watchdog-cpu-bound-change, with Apple Swift 6.4.2
+    /// (swiftlang-6.4.2.1.9), arm64-apple-macosx27.2, on Apple silicon with 4
+    /// performance and 4 efficiency CPUs.
+    private static let fireOverOilInstructions = InstructionBound(
+        scene: "FireOverOil", basis: 264_151_785_420)
+
+    /// Instructions retired by advances 1...10 000 of the idle cave, after
+    /// world generation and without the checkpoint reads.
+    ///
+    /// Basis: 53 452 284 938, measured in release (`swift test -c release`)
+    /// on the tree of goal watchdog-cpu-bound-change, with Apple Swift 6.4.2
+    /// (swiftlang-6.4.2.1.9), arm64-apple-macosx27.2, on Apple silicon with 4
+    /// performance and 4 efficiency CPUs.
+    private static let idleCaveInstructions = InstructionBound(
+        scene: "IdleCave", basis: 53_452_284_938)
+
     /// Returns CPU time for the current thread. Uses CLOCK_THREAD_CPUTIME_ID
     /// (not CLOCK_PROCESS_CPUTIME_ID) because we measure per-tick CPU cost on
     /// the calling thread, which avoids noise from other threads and matches
@@ -37,11 +170,13 @@ final class HeadlessWatchdogTests: XCTestCase {
     /// - Parameters:
     ///   - totalTicks: Number of ticks to advance after the initial tick-1 setup.
     ///   - checkpoints: Tick numbers (1-indexed, inclusive) at which to capture counts.
+    ///   - meter: Counts the timed ticks only, not tick 1 or the checkpoint reads.
     /// - Returns: Array of `CheckpointResult` for each checkpoint in order, plus
     ///   the max per-tick CPU (ms) and total CPU (ms) for the timed range.
     private func runFireOverOilScene(
         totalTicks: Int,
-        checkpoints: Set<Int>
+        checkpoints: Set<Int>,
+        meter: WorkMeter? = nil
     ) throws -> (results: [CheckpointResult], maxTickMs: Double, totalMs: Double) {
         var sim = Simulation(seed: 1003)
         let xRange = -25...24
@@ -65,6 +200,7 @@ final class HeadlessWatchdogTests: XCTestCase {
         var totalNs: UInt64 = 0
 
         // Ticks 2..totalTicks are timed; tick 1 is setup.
+        try meter?.resume()
         for tick in 2...totalTicks {
             let tickStart = threadCpuTimeNanos()
             try sim.advance(activeChunks: activeChunks)
@@ -74,6 +210,7 @@ final class HeadlessWatchdogTests: XCTestCase {
             totalNs += tickNs
 
             if checkpoints.contains(tick) {
+                try meter?.pause()
                 let snap = sim.snapshot
                 var occupied = 0
                 var oil = 0
@@ -87,8 +224,10 @@ final class HeadlessWatchdogTests: XCTestCase {
                 }
                 results.append(CheckpointResult(
                     tick: tick, occupied: occupied, oil: oil, fire: fire, tickMs: tickMs))
+                try meter?.resume()
             }
         }
+        try meter?.pause()
 
         let totalMs = Double(totalNs) / 1_000_000.0
         return (results, maxTickMs, totalMs)
@@ -115,17 +254,20 @@ final class HeadlessWatchdogTests: XCTestCase {
     /// - Parameters:
     ///   - totalTicks: Number of ticks to advance.
     ///   - checkpoints: Tick numbers (1-indexed, number of advances) at which to capture state.
+    ///   - meter: Counts the advances only, not world generation or the checkpoint reads.
     /// - Returns: Array of `IdleCaveCheckpoint` for each checkpoint, plus
     ///   the max per-tick CPU (ms) and total CPU (ms).
     private func runIdleCaveScene(
         totalTicks: Int,
-        checkpoints: Set<Int>
+        checkpoints: Set<Int>,
+        meter: WorkMeter? = nil
     ) throws -> (results: [IdleCaveCheckpoint], maxTickMs: Double, totalMs: Double) {
         var run = try CaveRun(seed: 1, width: 256, height: 128)
         var results: [IdleCaveCheckpoint] = []
         var maxTickMs: Double = 0
         var totalNs: UInt64 = 0
 
+        try meter?.resume()
         for tick in 1...totalTicks {
             let tickStart = threadCpuTimeNanos()
             try run.advance(horizontal: 0, jump: false)
@@ -135,18 +277,58 @@ final class HeadlessWatchdogTests: XCTestCase {
             totalNs += tickNs
 
             if checkpoints.contains(tick) {
+                try meter?.pause()
                 results.append(IdleCaveCheckpoint(
                     tick: tick,
                     outcome: run.outcome,
                     currentTick: run.currentTick,
                     tickMs: tickMs))
+                try meter?.resume()
             }
 
             if run.outcome != .playing { break }
         }
+        try meter?.pause()
 
         let totalMs = Double(totalNs) / 1_000_000.0
         return (results, maxTickMs, totalMs)
+    }
+
+    // MARK: - Instruction Bound
+
+    /// Fails when `count` is zero, and in release builds when it exceeds `bound`.
+    private func assertInstructions(
+        _ count: UInt64,
+        within bound: InstructionBound,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        if count == 0 {
+            XCTFail(
+                "\(bound.scene): proc_pid_rusage reported 0 instructions retired; this host has no usable instruction counter and the watchdog has no CPU-time fallback",
+                file: file, line: line)
+            return
+        }
+        #if DEBUG
+        print("\(bound.scene): instruction bound not asserted: it is calibrated in release, this is a debug build (count \(count))")
+        #else
+        XCTAssertLessThanOrEqual(
+            count, bound.limit,
+            "\(bound.scene): \(count) instructions retired, limit \(bound.limit), basis \(bound.basis) (\(instructionBasisToolchain)). Reprint the counts with: \(instructionReprintCommand). See docs/fire-oil-watchdog-baseline.md (Bound).",
+            file: file, line: line)
+        #endif
+    }
+
+    /// One line with the figures of a metered 10 000-tick run.
+    private func instructionSummary(
+        _ meter: WorkMeter,
+        bound: InstructionBound,
+        maxTickMs: Double,
+        totalMs: Double
+    ) -> String {
+        let processOverThread = String(
+            format: "%.4f", meter.processCPUNanos / Double(meter.threadCPUNanos))
+        return "\(bound.scene): config=\(buildConfiguration) instructions=\(meter.instructions) bound=\(bound.limit) threadCPU=\(totalMs) ms processOverThread=\(processOverThread) maxTick=\(maxTickMs) ms"
     }
 
     // MARK: - Tests
@@ -187,22 +369,28 @@ final class HeadlessWatchdogTests: XCTestCase {
         print("IdleCaveShort: outcome=\(final.outcome) tick=\(final.currentTick) maxTick=\(maxTickMs) ms total=\(totalMs) ms")
     }
 
-    /// Slow-tier 10,000-tick idle-cave run. Validates long-run stability
-    /// and prints average/max tick CPU. Checkpoints at advances 1000, 5000, 10000.
-    /// Retains the original 45 s total-CPU assertion unchanged.
+    /// Slow-tier 10,000-tick idle-cave run. Validates long-run stability at
+    /// advances 1000, 5000 and 10000 and bounds the instructions retired by
+    /// the advances. CPU time is printed, not asserted.
     func testTenThousandTicksIdleCaveCompletes() throws {
         try skipUnlessSlowTier()
 
-        let (_, _, totalMs) = try runIdleCaveScene(
+        let meter = try WorkMeter()
+        let (results, maxTickMs, totalMs) = try runIdleCaveScene(
             totalTicks: 10_000,
-            checkpoints: [1_000, 5_000, 10_000]
+            checkpoints: [1_000, 5_000, 10_000],
+            meter: meter
         )
 
-        // Print summary matching original baseline format.
-        print("IdleCave: \(totalMs) ms (avg \(totalMs / 10_000.0) ms/tick)")
+        XCTAssertEqual(results.map(\.tick), [1_000, 5_000, 10_000], "all 3 checkpoints captured")
+        for r in results {
+            XCTAssertEqual(r.outcome, .playing, "advance \(r.tick): outcome")
+            XCTAssertEqual(r.currentTick, UInt64(r.tick + 1), "advance \(r.tick): currentTick")
+        }
 
-        // 45 s total-CPU bound (same as original test).
-        XCTAssertLessThan(totalMs, 45_000, "10,000 ticks should complete in < 45 s")
+        let bound = Self.idleCaveInstructions
+        print(instructionSummary(meter, bound: bound, maxTickMs: maxTickMs, totalMs: totalMs))
+        assertInstructions(meter.instructions, within: bound)
     }
 
     /// Short default-tier sanity run: 100 ticks of fire-over-oil.
@@ -233,9 +421,8 @@ final class HeadlessWatchdogTests: XCTestCase {
     }
 
     /// Slow-tier 10,000-tick fire-over-oil run. Validates long-run stability
-    /// and prints average/max tick CPU. Checkpoints at ticks 50, 100, and
-    /// every 1000th tick. Retains the 45 s total-CPU assertion for baseline
-    /// compatibility (the original test divided 9,999 timed samples by 10,000.0).
+    /// at ticks 50, 100 and every 1000th tick and bounds the instructions
+    /// retired by ticks 2...10000. CPU time is printed, not asserted.
     func testTenThousandTicksFireOverOilCompletes() throws {
         try skipUnlessSlowTier()
 
@@ -244,10 +431,14 @@ final class HeadlessWatchdogTests: XCTestCase {
             checkpoints.insert(t)
         }
 
+        let meter = try WorkMeter()
         let (results, maxTickMs, totalMs) = try runFireOverOilScene(
             totalTicks: 10_000,
-            checkpoints: checkpoints
+            checkpoints: checkpoints,
+            meter: meter
         )
+
+        XCTAssertEqual(results.map(\.tick), checkpoints.sorted(), "all 12 checkpoints captured")
 
         // All checkpoints should show 1600 oil, 0 fire, 1600 occupied.
         for r in results {
@@ -256,10 +447,8 @@ final class HeadlessWatchdogTests: XCTestCase {
             XCTAssertEqual(r.fire, 0, "tick \(r.tick): fire count")
         }
 
-        // Print summary matching original baseline format (avg = totalMs / 10_000.0).
-        print("FireOverOil: \(totalMs) ms (avg \(totalMs / 10_000.0) ms/tick) maxTick=\(maxTickMs) ms")
-
-        // 45 s total-CPU bound (same as original test).
-        XCTAssertLessThan(totalMs, 45_000, "10,000 ticks should complete in < 45 s")
+        let bound = Self.fireOverOilInstructions
+        print(instructionSummary(meter, bound: bound, maxTickMs: maxTickMs, totalMs: totalMs))
+        assertInstructions(meter.instructions, within: bound)
     }
 }

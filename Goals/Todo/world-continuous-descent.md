@@ -4,7 +4,7 @@ title: One continuous world per run
 status: todo
 priority: 2
 complexity: 10
-runner: opencode
+runner: claude
 track: noita
 depends: [world-streaming, world-scale-baseline, biome-roster-expansion, world-streaming-run-vitals, world-streaming-creatures, world-streaming-biome-content, world-streaming-modified-chunk-persistence]
 blocked-by: []

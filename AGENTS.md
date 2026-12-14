@@ -128,8 +128,11 @@ and anything left only in `.goal/` is pruned with the worktree.
   amplified difference images. Motion that matters to the choice: synced
   video. Non-visual options: the measured tables or charts side by side.
 - States the measured figures, the recommendation and what was not verified.
-- `## Result` names the page's path and ends with the question, listing the
-  choices.
+- `overview*.png` beside the page: labelled stills of every option side by
+  side, readable on a phone. The merge report sends them over Telegram with the
+  question.
+- `## Result` names the page's path and ends with the question as its own last
+  paragraph, listing the choices.
 
 Start from `docs/comparisons/emissive-light-merging-spike/index.html`.
 

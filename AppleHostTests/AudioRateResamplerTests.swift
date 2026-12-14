@@ -172,7 +172,7 @@ final class AudioRateResamplerTests: XCTestCase {
         XCTAssertEqual(counts.resampled, 1)
     }
 
-    func testRealDrainSchedulesDopplerShiftedEventAtUnitRate() throws {
+    func testRealDrainResamplesDopplerShiftedEvent() throws {
         let engine = AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()), engineStartMode: .real)
         engine.waitForPreloadForTesting()
         engine.configureGraphIfNeededForTesting()
@@ -195,7 +195,8 @@ final class AudioRateResamplerTests: XCTestCase {
 
         let counts = engine.playbackBufferCountsForTesting
         XCTAssertEqual(counts.requested, 1)
-        XCTAssertEqual(counts.resampled, 0)
+        XCTAssertEqual(counts.resampled, 1)
+        XCTAssertEqual(engine.recentPlaybackRatesForTesting, [items[0].rate])
     }
 
     // MARK: - Performance

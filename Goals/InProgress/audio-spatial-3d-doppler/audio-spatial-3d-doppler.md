@@ -72,3 +72,32 @@ sound-design decision outside this goal.
 - No `Sources/SimulationCore` change; digest and rules versions unchanged.
 - No showcase scenario: the change is audio only and scenario MP4s carry no
   sound. Say so in `## Result`.
+
+## Result
+
+The pitch each positional sound computes from its Doppler shift is now the
+pitch that plays. In live playback the audio drain passes each sound's rate to
+the voice: a sound at exactly normal pitch plays its decoded take unchanged,
+and any other rate plays a resampled copy. In the silent test mode the drained
+rate shows up in `MixerTrace.rate`. The deterministic renderer still renders
+every sound at normal pitch (`audio-deterministic-doppler`). The spatial audio
+section of `docs/interfaces/host-and-input.md` now describes Doppler. No
+simulation code changed. New tests cover an explosion approaching at 20 cells
+per tick (rate 1.5), receding (0.75), the ambient bed and no-listener cases
+(1.0), and a live-playback check that only shifted sounds are resampled. The
+one older test that expected unshifted playback was updated.
+
+There is no showcase scenario: the change is audio only, and scenario videos
+carry no sound.
+
+Not verified: nobody has listened to the result, so the pitch shift and the pan
+and loudness of sounds are unheard. The shift is mostly a few percent, so it is
+subtle on purpose; the player's own casts carry the projectile's velocity and
+may sound slightly off pitch. The app launched with sound and stayed up for 13
+seconds, but no sound was triggered in that run, and logs and crash reports
+were not read. The iOS build was not run by this pass. The cost of resampling
+many shifted sounds at once was not measured, on Mac or iPhone.
+
+Leftover, older than this goal: when a voice is stolen, the old buffer's
+completion handler frees the slot the new sound is using. Slowed sounds play
+longer, which widens that window.

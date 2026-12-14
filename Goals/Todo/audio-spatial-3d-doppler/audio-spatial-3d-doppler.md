@@ -8,6 +8,7 @@ track: noita
 depends: [audio-doppler-mix3d, audio-voice-rate-playback]
 blocked-by: []
 areas: [audio, host]
+runner: claude
 group: audio-spatial-3d-doppler
 ---
 

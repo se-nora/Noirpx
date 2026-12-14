@@ -2,7 +2,7 @@
 id: run-unit-tests-selftest-blocked-flake
 title: Make the run-unit-tests self-test's blocked case stop only the blocked test
 status: todo
-priority: 20
+priority: 5
 complexity: 4
 track: infra
 depends: []

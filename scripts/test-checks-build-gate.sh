@@ -5,11 +5,13 @@
 # on a signal with its whole process tree gone, that an in-time build is not
 # disturbed, and that only a warning the legitimate baseline lacks leaves
 # <build>.gate-failed. --full's Release app builds and the xcodebuild cleans of
-# an invalidated build run under the same limit. A run with NOIRPX_SLOT_WRAPPER
-# set takes the slot once, before its first step. Each case runs in its own copy
-# of the throwaway worktree. The seven that mostly wait (T2, T3, R1, R2, C1, I,
-# M3) run at once and the others one after another beside them, so that at most
-# eight run together; their output is printed in case order once all have ended.
+# an invalidated build run under the same limit. --full's testable and plain
+# Release builds use separate derived data, and only the testable one is built
+# with ENABLE_TESTABILITY=YES. A run with NOIRPX_SLOT_WRAPPER set takes the slot
+# once, before its first step. Each case runs in its own copy of the throwaway
+# worktree. The seven that mostly wait (T2, T3, R1, R2, C1, I, M3) run at once
+# and the others one after another beside them, so that at most eight run
+# together; their output is printed in case order once all have ended.
 # Takes about 22 s.
 #
 # usage: scripts/test-checks-build-gate.sh
@@ -128,8 +130,9 @@ git -C "$template" checkout -q -b topic
 ln -s /bin/sleep "$top/shared/bin/fake-sleeper"
 cat > "$top/shared/bin/xcodebuild" <<'EOF'
 #!/bin/sh
-# Fake xcodebuild and swift: records the call, then plays the mode that
-# FAKE_MAC, FAKE_IOS or FAKE_SWIFT names.
+# Fake xcodebuild and swift: records the call (and in `derived` its derived
+# data path and testability), then plays the mode that FAKE_MAC, FAKE_IOS or
+# FAKE_SWIFT names.
 work="$FAKE_WORK"
 tool="$(basename "$0")"
 mark="${NOIRPX_SLOT_WAIT_MARK:-}"
@@ -137,13 +140,18 @@ shown=unset
 [ -z "$mark" ] || shown="$(basename "$mark" | cut -c1-10)"
 case "$tool" in
   xcodebuild)
-    what=mac; mode="${FAKE_MAC:-quiet}"; release=0; action=""
+    what=mac; mode="${FAKE_MAC:-quiet}"; release=0; action=""; derived=""; previous=""; testability=plain
     for arg in "$@"; do
+        case "$previous" in
+          -configuration) [ "$arg" != Release ] || release=1 ;;
+          -derivedDataPath) derived="$arg" ;;
+        esac
         case "$arg" in
           *'iOS Simulator'*) what=ios; mode="${FAKE_IOS:-quiet}" ;;
-          DerivedData/mac-release) release=1 ;;
+          ENABLE_TESTABILITY=YES) testability=testable ;;
           clean|build|build-for-testing|test-without-building) action="$arg" ;;
         esac
+        previous="$arg"
     done
     case "$release:$action" in
       1:build-for-testing) what=release-tests; mode="${FAKE_RELEASE_TESTS:-quiet}" ;;
@@ -161,6 +169,7 @@ case "$tool" in
     ;;
 esac
 echo "$tool $what mark=$shown" >> "$work/calls"
+echo "$what ${derived:-none} $testability" >> "$work/derived"
 case "$mode" in
   clean) ;;
   quiet) echo 'Build succeeded' ;;
@@ -333,6 +342,7 @@ want() {
 lacks() { ! grep -qs -- "$1" "$2"; }
 has() { grep -qsF -- "$1" "$2"; }
 called() { grep -qsxF -- "$1" "$work/calls"; }
+built_in() { grep -qsxF -- "$1" "$work/derived"; }
 rc_of() { cat "$logs/$1.log.rc" 2>/dev/null || echo none; }
 no_marker() { [ -z "$(find "$logs" -name '*.gate-failed' 2>/dev/null)" ]; }
 
@@ -399,6 +409,14 @@ case_R2() {
             [ "$(rc_of hosted-tests-macOS-Release-build)" = 0 ]
         want "the hosted tests did not run under a heavy slot mark" \
             called 'xcodebuild release-host-tests mark=host-slot-'
+        want "the app was not built plain (no testability) in DerivedData/mac-release" \
+            built_in 'release-app DerivedData/mac-release plain'
+        want "the build is not testable in DerivedData/mac-release-testable" \
+            built_in 'release-tests DerivedData/mac-release-testable testable'
+        want "the hosted tests did not run testable from DerivedData/mac-release-testable" \
+            built_in 'release-host-tests DerivedData/mac-release-testable testable'
+        want "a testable build went into DerivedData/mac-release" \
+            lacks ' DerivedData/mac-release testable$' "$work/derived"
     fi
     gone
     finish

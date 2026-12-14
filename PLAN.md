@@ -1312,6 +1312,123 @@ now.** It looks acceptable to the owner and has more headroom under 8.3 ms than
   a renderer mutation. This ensures a single simulation owner, deterministic
   tick order, and that the renderer itself never mutates state.
 
+### Light tint perceptibility candidates
+
+Submerged sand's light is bluer than the dry bed's by a factor of about 1.1,
+which reads as darker olive-brown rather than blue. This section measures, in
+the CPU composite, which candidate change raises the difference in colour
+between dry and submerged sand, after matching their lightness, past a
+just-noticeable threshold. Passing it does not mean the sand reads blue (see
+the recommendation). None of them ships: each is modelled in
+`Tests/SandboxScenariosTests/LightTintPerceptibilityTests.swift`
+(`swift test -c release --filter LightTintPerceptibilityTests`).
+
+**Method.** The CPU composite stands in for the app. The layouts are
+`light-through-liquids` with sand or rock (`solid`) beds, the pool 5, 11 or 15
+cells deep, run for 120 ticks; the patches are 8 cells of the dry bed (x 8 to
+15) and of the submerged bed (x 64 to 71) on row 13. Patch values are the
+composite bytes over 255. The dry patch is their linear-light mean. The
+submerged patch is matched in lightness by finding the scale `s` with
+`mean Y(decode(s × e)) = Y_dry` over its encoded pixels `e`, which inverts the
+composite's multiply in encoded space, and then taking its linear mean. Both go
+to sRGB D65 Lab and are compared with CIEDE2000. Scaling linear luminance
+instead is rejected: because of the sRGB offset and linear toe it leaves a hue
+residue in a patch the composite only darkened. On a sand patch darkened by
+0.26 it scores 2.621, against 0.536 for the encoded-space match, which is byte
+rounding (`LIGHT_TINT_METHOD_CHECK`). `da` and `db` are submerged minus dry
+after matching: negative `db` is less yellow (bluer), negative `da` greener.
+`gain` is the submerged over the dry blue/red light factor. Each row has a
+control with the same setting and water `T = (1, 1, 1)` (depth dimming kept,
+absorption removed), which measures the noise from byte rounding and from the
+two beds' palette mix.
+
+**Threshold.** A difference of 2.3. A setting reaches it when the sand bed under
+11 cells has `dE00 >= 2.3` and `control dE00 <= 1.15`.
+
+**Candidates.** Ambient is 0.15 except in (d); `F` is the light factor per
+channel, `clamp(ambient × A + light, 0, 1)`, with `A = 1` except in (a).
+
+- **(a) column:** `A` is the product of `T` over every cell above the sample up
+  to the world top (water (0.981, 0.989, 1.000)). It is hue only, with no depth
+  dimming.
+- **(c) light-chroma gain:** with `m` the mean of the three `F`, each becomes
+  `clamp(m + k × (F - m), 0, 1)`, for k of 2, 4 and 8. It is the identity for
+  neutral light, so its control differs from the baseline control only by
+  rounding.
+- **(d) ambient level:** 0.25, 0.35 or 0.50.
+- **(b) stronger water T:** `σR = -ln(r) / 15` and `σG` keeps the shipped ratio
+  of green to red absorption (about 0.5766), `σB = 0`, so red over blue
+  transmits `r` at 15 cells. r = 0.75 is the shipped water.
+
+Each depth column holds `dE00 / da / db / gain / control dE00 / sat`, where
+`sat` is 1 when a composite clamp binds at any sample. The last column says, by
+construction, whether a scene without translucent material stays byte-identical.
+
+| setting | receiver | depth 5 | depth 11 | depth 15 | identical without translucent |
+|---|---|---|---|---|---|
+| baseline ambient=0.15 | sand | 1.381 / -1.396 / -2.015 / 1.0743 / 0.178 / 0 | 1.815 / -1.799 / -2.673 / 1.0989 / 0.090 / 0 | 2.055 / -2.230 / -2.399 / 1.0950 / 0.192 / 0 | yes |
+| baseline ambient=0.15 | rock | 1.203 / -0.019 / -1.555 / 1.0579 / 0.054 / 0 | 1.972 / +0.319 / -2.542 / 1.0860 / 0.180 / 0 | 2.005 / +0.370 / -2.569 / 1.0850 / 0.068 / 0 | yes |
+| (a) column | sand | 2.510 / -2.666 / -3.025 / 1.1197 / 0.178 / 0 | 5.192 / -4.976 / -6.659 / 1.2656 / 0.090 / 0 | 6.906 / -6.371 / -8.662 / 1.3534 / 0.192 / 0 | yes |
+| (a) column | rock | 2.228 / -0.030 / -2.950 / 1.1138 / 0.054 / 0 | 5.056 / +0.899 / -7.042 / 1.2648 / 0.180 / 0 | 6.512 / +1.443 / -9.352 / 1.3624 / 0.068 / 0 | yes |
+| (c) k=2 | sand | 3.294 / -3.403 / -4.044 / 1.1610 / 0.178 / 0 | 4.267 / -4.057 / -5.840 / 1.2273 / 0.090 / 0 | 3.899 / -3.721 / -5.414 / 1.2075 / 0.192 / 0 | no |
+| (c) k=2 | rock | 2.816 / +0.417 / -3.722 / 1.1315 / 0.054 / 0 | 3.896 / +0.778 / -5.222 / 1.1828 / 0.180 / 0 | 4.209 / +1.057 / -5.582 / 1.1889 / 0.068 / 0 | no |
+| (c) k=4 | sand | 6.876 / -6.489 / -8.317 / 1.3439 / 0.178 / 0 | 9.743 / -8.358 / -12.045 / 1.5077 / 0.090 / 0 | 8.898 / -7.700 / -11.226 / 1.4658 / 0.192 / 0 | no |
+| (c) k=4 | rock | 5.375 / +1.228 / -7.443 / 1.2700 / 0.054 / 0 | 7.412 / +1.834 / -10.869 / 1.4311 / 0.180 / 0 | 7.320 / +2.074 / -10.571 / 1.4000 / 0.068 / 0 | no |
+| (c) k=8 | sand | 15.457 / -12.730 / -17.525 / 1.8316 / 0.178 / 0 | 21.064 / -15.442 / -25.823 / 2.3448 / 0.090 / 0 | 19.639 / -14.216 / -24.073 / 2.1892 / 0.192 / 0 | no |
+| (c) k=8 | rock | 9.072 / +2.276 / -14.066 / 1.6287 / 0.054 / 0 | 11.976 / +4.591 / -20.349 / 2.0405 / 0.180 / 0 | 12.562 / +6.239 / -21.421 / 1.9718 / 0.068 / 0 | no |
+| (d) ambient=0.25 | sand | 1.233 / -1.406 / -1.710 / 1.0581 / 0.210 / 0 | 1.689 / -1.943 / -2.208 / 1.0771 / 0.198 / 0 | 1.467 / -1.655 / -2.062 / 1.0698 / 0.152 / 0 | no |
+| (d) ambient=0.25 | rock | 1.001 / -0.229 / -1.252 / 1.0464 / 0.246 / 0 | 1.335 / -0.228 / -1.727 / 1.0626 / 0.231 / 0 | 1.434 / +0.116 / -1.926 / 1.0587 / 0.278 / 0 | no |
+| (d) ambient=0.35 | sand | 1.142 / -1.395 / -1.558 / 1.0486 / 0.024 / 0 | 1.103 / -1.216 / -1.947 / 1.0561 / 0.042 / 0 | 1.082 / -1.271 / -1.673 / 1.0504 / 0.100 / 0 | no |
+| (d) ambient=0.35 | rock | 0.932 / -0.082 / -1.265 / 1.0377 / 0.118 / 0 | 1.097 / -0.060 / -1.504 / 1.0440 / 0.174 / 0 | 1.222 / +0.325 / -1.600 / 1.0372 / 0.332 / 0 | no |
+| (d) ambient=0.50 | sand | 1.073 / -1.412 / -1.452 / 1.0401 / 0.024 / 0 | 1.049 / -1.341 / -1.614 / 1.0433 / 0.034 / 0 | 0.796 / -0.960 / -1.464 / 1.0373 / 0.051 / 0 | no |
+| (d) ambient=0.50 | rock | 0.948 / +0.082 / -1.346 / 1.0310 / 0.180 / 0 | 1.137 / +0.164 / -1.607 / 1.0360 / 0.225 / 0 | 1.049 / +0.172 / -1.473 / 1.0323 / 0.289 / 0 | no |
+| (b) RB15=0.75 | sand | 1.381 / -1.396 / -2.015 / 1.0743 / 0.178 / 0 | 1.815 / -1.799 / -2.673 / 1.0989 / 0.090 / 0 | 2.055 / -2.230 / -2.399 / 1.0950 / 0.192 / 0 | yes |
+| (b) RB15=0.75 | rock | 1.203 / -0.019 / -1.555 / 1.0579 / 0.054 / 0 | 1.972 / +0.319 / -2.542 / 1.0860 / 0.180 / 0 | 2.005 / +0.370 / -2.569 / 1.0850 / 0.068 / 0 | yes |
+| (b) RB15=0.60 | sand | 2.420 / -2.375 / -3.494 / 1.1307 / 0.178 / 0 | 3.020 / -2.747 / -4.713 / 1.1733 / 0.090 / 0 | 2.781 / -2.640 / -4.147 / 1.1542 / 0.192 / 0 | yes |
+| (b) RB15=0.60 | rock | 2.255 / -0.104 / -2.980 / 1.1180 / 0.054 / 0 | 3.967 / +1.029 / -5.205 / 1.1719 / 0.180 / 0 | 3.446 / +0.737 / -4.540 / 1.1541 / 0.068 / 0 | yes |
+| (b) RB15=0.45 | sand | 4.228 / -4.165 / -5.437 / 1.2143 / 0.178 / 0 | 4.869 / -4.287 / -7.199 / 1.2728 / 0.090 / 0 | 3.866 / -3.284 / -6.241 / 1.2280 / 0.192 / 0 | yes |
+| (b) RB15=0.45 | rock | 3.804 / +0.530 / -5.168 / 1.1902 / 0.054 / 0 | 5.405 / +1.728 / -7.196 / 1.2347 / 0.180 / 0 | 4.888 / +1.525 / -6.425 / 1.2080 / 0.068 / 0 | yes |
+| (b) RB15=0.30 | sand | 6.042 / -5.316 / -8.449 / 1.3289 / 0.178 / 0 | 5.859 / -4.203 / -9.939 / 1.3612 / 0.090 / 0 | 4.596 / -2.998 / -8.593 / 1.2985 / 0.192 / 0 | yes |
+| (b) RB15=0.30 | rock | 5.560 / +1.093 / -7.818 / 1.2946 / 0.054 / 0 | 7.042 / +2.401 / -9.814 / 1.3383 / 0.180 / 0 | 6.352 / +2.306 / -8.523 / 1.2760 / 0.068 / 0 | yes |
+
+| layout | water path (cells) | shadow | spill |
+|---|---|---|---|
+| sand, depth 5 | 6.60 | 0 | 0 |
+| sand, depth 11 | 14.52 | 0 | 0 |
+| sand, depth 15 | 19.79 | 0 | 0 |
+| rock, depth 5 | 6.60 | 0 | 0 |
+| rock, depth 11 | 14.52 | 0 | 0 |
+| rock, depth 15 | 19.79 | 0 | 0 |
+
+**Recommendation:** `baseline_dE00=1.815; recommend candidate=a setting=column`.
+The baseline does not reach the threshold under 11 cells (`dE00` 1.815, `db`
+-2.673). Tinting the ambient by the column above does (5.192, `db` -6.659,
+`da` -4.976: bluer and greener than the dry bed), and it leaves scenes without
+translucent material identical. How far up the column counts when something
+opaque lies above the water is not measured: the pool has open air over it.
+Judged by eye on the lightness-matched sand patches at 11 cells, (a) reads
+olive and (c) at k=8 grey-green, and no option looks plainly blue, even where
+`dE00` passes 2.3. At the composite's real brightness (a) is hard to tell from
+shipping. (c) at k=4 and 8 also deepens the water's own blue and turns the wall
+at the pool's right edge orange-brown.
+
+**Limits of the measurement.**
+
+- The CPU composite is a proxy, unverified in the app for any candidate: the
+  app measures a gain of 1.064 where the CPU composite gives 1.099, and the
+  drawable's colour space and display adaptation are not modelled.
+- 2.3 is the just-noticeable difference of CIE76. CIEDE2000 values are often
+  smaller for the same pair, so the threshold is on the strict side.
+- Lightness matching removes the darkening on purpose. The submerged bed is far
+  darker than the dry one (baseline L* 18.43 against 51.02 under 11 cells; 16.58
+  with (a)), and how readable a hue is at that lightness is not measured.
+- `dE00` has no direction; `da` and `db` carry it.
+- Depth is vertical. The player's light crosses the pool diagonally, so the
+  path through water is longer (table above).
+- Under (b), (c) and (d), `dE00` does not always grow with depth. The likely
+  cause, not measured, is that less of the player's light arrives, so the
+  neutral ambient makes up more of what lights the bed.
+
 ### Platform and lifecycle
 
 - Keyboard/mouse and touch map to shared gameplay commands. Design for safe

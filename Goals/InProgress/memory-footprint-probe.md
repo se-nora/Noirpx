@@ -73,7 +73,8 @@ probe change (its build reports v0.309.0).
 
 Input, the same in each run (view 2686x1534): `key q`, `ui`,
 `click-tag selectMaterial:3` (water, else `selectMaterial:2`, sand), `key q`
-(a fresh streamed save lists neither until one stroke pair has painted sand),
+(a fresh streamed save lists neither until one stroke pair has painted sand and
+a `wait 1000` has passed),
 then every 10 s `drag 269 307 806 307 1500`, `wait 1000`,
 `drag 1880 307 2417 307 1500`.
 

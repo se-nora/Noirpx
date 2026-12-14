@@ -301,8 +301,8 @@ public struct Simulation {
     /// Entity commands queued by tick (spawn, remove, applyImpulse).
     /// Applied in command phase after material commands, before material pass.
     var entityCommands: [UInt64: [RigidBodyCommand]] = [:]
-    /// Brush work queued by tick, applied once. It is transient input: not
-    /// saved, digested or replayed, and outside the spell command budget.
+    /// Brush work queued by tick, applied once. Not digested or replayed, and
+    /// outside the spell command budget; NRSW saves the next tick's brush work.
     var paintStrokes: [UInt64: [PaintStroke]] = [:]
     /// At most one painted blast per tick.
     var paintedBlasts: [UInt64: ExplosionInput] = [:]
@@ -3105,6 +3105,19 @@ extension Simulation {
         streamedResidency = StreamedResidency(worldRect: worldRect)
     }
 
+    /// A residency-gated simulation restored from a streamed run save: the
+    /// phased schedule on `workers` workers, nothing resident or queued yet,
+    /// `tick` completed ticks and the random state `randomState`. The caller
+    /// installs the resident chunks and queues the commands and brush work.
+    /// - Throws: `SimulationError.invalidWorkerCount` unless
+    ///   `1...SimulationSchedule.maximumWorkerCount` contains `workers`.
+    init(restoringStreamedSeed seed: UInt64, worldRect: ChunkRegion, workers: Int, tick: UInt64,
+         randomState: UInt64) throws {
+        try self.init(seed: seed, streamingWorldRect: worldRect, workers: workers)
+        self.tick = tick
+        self.randomState = randomState
+    }
+
     var isResidencyGated: Bool { streamedResidency != nil }
 
     var residentChunks: Set<ChunkPosition> { streamedResidency?.resident ?? [] }
@@ -3161,14 +3174,20 @@ extension Simulation {
         guard streamedResidency!.resident.contains(position) else {
             throw StreamedWorldError.chunkNotResident(position)
         }
-        var content: ChunkSnapshot?
-        if let live = chunk(at: position) {
-            content = ChunkSnapshot(position: position, cells: live.cells, thermalStates: live.thermalStates,
-                                    velocityYQ8: live.velocityYQ8, travelRemainderQ8: live.travelRemainderQ8)
+        let content = residentChunkContent(at: position)
+        if content != nil {
             deallocateChunk(at: position)
         }
         let externallyModified = streamedResidency!.markEvicted(position)
         return RemovedChunk(position: position, content: content, externallyModified: externallyModified)
+    }
+
+    /// The content of the chunk at `position`, sharing its buffers; nil when
+    /// no chunk is allocated there (all cells empty).
+    func residentChunkContent(at position: ChunkPosition) -> ChunkSnapshot? {
+        guard let live = chunk(at: position) else { return nil }
+        return ChunkSnapshot(position: position, cells: live.cells, thermalStates: live.thermalStates,
+                             velocityYQ8: live.velocityYQ8, travelRemainderQ8: live.travelRemainderQ8)
     }
 
     /// Acting cells of the allocated chunks in `region`, or of all chunks

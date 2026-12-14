@@ -41,6 +41,13 @@ rectangle with shared lattice values and is bit-equal to it;
 `simulationChunkContent(at:)` returns one 64 × 64 chunk with each material's
 initial thermal state and zero motion.
 
+`StreamedWorldGenerator.terrainVersion` (1) names the terrain this output
+belongs to. `StreamedWorldGeneratorFingerprintTests` pins an FNV-1a
+fingerprint over every plane (materials, thermal states, velocities,
+remainders) of eight sampled chunks for two seeds next to it: any change to
+`simulationChunkContent(at:)` output bumps the version and re-pins the
+fingerprints in the same change.
+
 Layers, in priority order per cell:
 
 1. **Border:** rock within 8 cells of any world edge.
@@ -508,7 +515,7 @@ between cache hits and tick generation changes.
 `StreamedRun` (`SimulationCore`, `Session/StreamedRun.swift`) is the session
 the app uses to walk the streamed world. It owns a `StreamedWorld` and a
 `FixtureCharacter` and nothing else: no health, gold, creatures, perks, flask,
-hazards, level exit or save. Cave Run stays the default; the streamed run is
+hazards, level exit or save slot. Cave Run stays the default; the streamed run is
 opt-in through the entry key below.
 
 ```swift
@@ -677,8 +684,10 @@ the title, and never saved. Layout and drawing are in
 [hud.md](hud.md#explored-world-map).
 
 **Known limits.**
-- Streamed-mode Save & Quit reports a save error (`noActiveRun`): the streamed
-  run has no save, and this is expected. Loading a save in streamed mode
+- Streamed-mode Save & Quit reports a save error (`noActiveRun`): no file,
+  slot or host path saves a streamed run (`StreamedRunCodec` encodes one only
+  in memory, see [save format](save-format.md)), and this is expected. Loading
+  a save in streamed mode
   starts a Cave Run.
 - No health, damage, hazards or creatures; the HUD shows neutral values (full
   health, level 1). The explored map has no points of interest, biome
@@ -740,7 +749,7 @@ whenever the material pass is not running, so a new writer is covered without
 listing it. Material-pass changes (falling, flowing, reactions) never set it.
 
 On eviction an externally written chunk moves to `ModifiedChunkStore` (in
-memory, unbounded; disk persistence is `world-streaming-modified-chunk-persistence`);
+memory; disk persistence is `world-streaming-modified-chunk-persistence`);
 an emptied one is stored as all-empty content. Stored content is normalized:
 empty cells carry no thermal or motion state. The simulation's writers already
 keep empty cells clear, so normalization is defensive. On return a stored
@@ -749,6 +758,30 @@ state and motion exactly. Every other evicted chunk is dropped and
 regenerates: material moved only by the simulation (sand that settled, a
 pocket that drained) reverts, and mass that physics moved into such a chunk is
 lost. Both are accepted inconsistencies of a big world.
+
+**Bound.** The store keeps its positions in storage order (`order`, oldest
+first; a chunk that returns and is evicted again counts as new) and holds at
+most `bound` chunks, `ModifiedChunkStore.shippedBound` = 2,048 in every
+shipped world. A stored chunk's buffers take `bytesPerStoredChunk` = 4,096 ×
+(1 material + 10 thermal + 4 velocity + 4 remainder bytes) = 77,824 bytes, so a
+full store holds `maximumPayloadBytes` = 159,383,552 bytes (152 MiB) of cell
+data; `storedPayloadBytes` is the current figure, counted from buffer strides,
+not process memory. The bound fits the heaviest planned dig: a 3-chunk-wide
+shaft painted on every chunk row of the full depth under priority residency
+keeps all 1,536 written chunks, stored or resident, and forgets none
+(`StreamedWorldHeavyDigTests`).
+
+**Revert.** The last store change of every step (`apply`, after its
+evictions and installs, before the focus moves) runs
+`revertOverflow(focusChunk:)`: while the store holds more than `bound`
+chunks, it forgets the stored chunk with the greatest Chebyshev chunk distance
+from the new focus chunk, the earliest stored on a tie. Running after the
+installs means a step that stores one chunk and reinstalls another at a full
+store forgets nothing. A forgotten chunk is gone: when it returns it
+regenerates, unflagged, like a chunk no writer touched. The order is
+deterministic: storage order and distances only, no set or dictionary order.
+`Stats.revertedModifiedChunks` reports the store's `revertedCount`, the
+chunks forgotten so far (saturating at `Int.max`).
 
 ## Creatures
 

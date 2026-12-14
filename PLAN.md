@@ -209,6 +209,22 @@ Decisions for the streamed run in the app:
   than 6 × 6 blocks per drawn cell anyway, so finer storage would not show.
   It holds no materials or POIs and is not saved; the cost is that it cannot
   show what was there, only that it was seen.
+- **Streamed saves are a separate, bounded format.** `StreamedRunCodec`
+  ("NRSW", `docs/interfaces/save-format.md`) has its own magic, version and
+  errors rather than extending the Cave/Beacon codec, so neither format's
+  bytes or errors change with the other; it saves the resident set, changed
+  and flagged chunk content, queued commands and brush work, the character
+  and the modified chunk store, and drops in-flight entities. Worker count
+  and camera are not saved: results do not depend on the worker count, and
+  residency follows the focus sequence, so a save resumes on any worker
+  count with a fresh camera and matches the uninterrupted run. The store is
+  bounded at 2,048
+  chunks (152 MiB of cell buffers, 159,383,552 bytes): past the bound, the
+  last store change of a step forgets the stored chunk farthest from the
+  focus (earliest stored on a tie), which then regenerates. The owner prefers
+  a big world over exact replayability, and the heaviest planned dig (1,536
+  chunks) stays under the bound. Whether 152 MiB of store plus the run fits
+  iPhone memory is unproven until measured on device.
 
 Infrastructure goals that unblock parallel work come first: a warm-build check
 script (`checks-warm-builds`), a fast default test tier (`test-suite-speed`),

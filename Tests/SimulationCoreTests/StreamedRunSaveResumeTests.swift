@@ -1,0 +1,364 @@
+import XCTest
+import GamePresentation
+@testable import SimulationCore
+
+/// Resuming a streamed run from its save ("NRSW"): a run saved mid-walk,
+/// decoded and advanced matches the run that was never saved, and a store at
+/// the shipped bound encodes within the byte bound.
+final class StreamedRunSaveResumeTests: XCTestCase {
+    /// The `StreamedRunTests` fixture seed: its band-0 gallery is walkable
+    /// far enough right to evict the start chunk and back left again.
+    private static let seed: UInt64 = StreamedRunTests.seed
+    /// Ticks both runs advance after the save point: the queued paint, the
+    /// brush work and chunk(R)'s install from the store land in the first
+    /// ticks.
+    private static let resumeTicks = 600
+    /// Most ticks each leg of the route may take.
+    private static let legTickLimit = 2_000
+    private static let strokeRadius = 2
+    private static let strokeLength = 8
+    private static let blastRadius = 4
+
+    private let codec = StreamedRunCodec()
+
+    /// The camera residency of a run, remembering the last input it gave.
+    private struct CameraDriver {
+        private var camera = StreamedRunCamera()
+        private(set) var last: StreamedRun.Residency?
+
+        mutating func residency(focus: CellPosition) -> StreamedRun.Residency {
+            let residency = camera.residency(focus: focus)
+            last = residency
+            return residency
+        }
+    }
+
+    /// The S7 script: paint P under the gallery ceiling and R one chunk left
+    /// of the focus, walk right until P is evicted, walk left until P comes
+    /// back from the store, then keep walking left with the jump held until
+    /// the save point holds every kind of saved state at once. At the save
+    /// point a paint, a brush stroke and a painted blast are queued. The run
+    /// decoded on four workers with a fresh camera and the uninterrupted run
+    /// on one worker then advance with the same inputs and end equal.
+    ///
+    /// R sits one chunk (not six) left of the start focus: the gallery
+    /// descends on the walk right, and the climb back is beyond 600 ticks.
+    /// Its column comes within the load gap of the view on the very crossing
+    /// that leaves priority installs pending, after the rows below it, so
+    /// chunk(R) is still stored when the run is saved and comes back from
+    /// the store a few ticks after resume.
+    func testResumeMatchesUninterruptedRun() throws {
+        var driver = CameraDriver()
+        var run = try StreamedRun(seed: Self.seed, start: .gallery(band: 0), workers: 1) {
+            driver.residency(focus: $0)
+        }
+        var settleTicks = 0
+        while !run.character.grounded, settleTicks < 60 {
+            try run.advance(horizontal: 0, jump: false) { driver.residency(focus: $0) }
+            settleTicks += 1
+        }
+        XCTAssertTrue(run.character.grounded, "the gallery start lands within 60 ticks")
+
+        let p = try XCTUnwrap(try enclosedRock(in: run, above: run.character),
+                              "a rock ceiling within 200 rows above the gallery floor")
+        let pChunk = ChunkPosition(cell: p)
+        XCTAssertTrue(try run.paint(.sand, at: p))
+        let focusChunk = ChunkPosition(cell: run.focus)
+        let rChunk = ChunkPosition(x: focusChunk.x - 1, y: focusChunk.y)
+        XCTAssertTrue(run.residentChunks.contains(rChunk))
+        let size = SimulationGrid.chunkSize
+        let r = CellPosition(x: rChunk.x * size + size / 2, y: rChunk.y * size + size / 2)
+        let rMaterial: Material = try run.snapshot.material(at: r) == .empty ? .solid : .empty
+        XCTAssertTrue(try run.paint(rMaterial, at: r))
+        try run.advance(horizontal: 0, jump: false) { driver.residency(focus: $0) }
+        XCTAssertEqual(try run.snapshot.material(at: p), .sand)
+        XCTAssertEqual(try run.snapshot.material(at: r), rMaterial)
+
+        var right = GalleryController(direction: 1)
+        var pEvicted = false
+        for _ in 0..<Self.legTickLimit {
+            let input = right.input(for: run.character)
+            let report = try run.advance(horizontal: input.horizontal, jump: input.jump, heldJump: input.heldJump) {
+                driver.residency(focus: $0)
+            }
+            if report.evicted.contains(pChunk) {
+                pEvicted = true
+                break
+            }
+        }
+        XCTAssertTrue(pEvicted, "the walk right evicts chunk(P)")
+        XCTAssertNotNil(run.world.store.chunk(at: pChunk))
+        XCTAssertNotNil(run.world.store.chunk(at: rChunk), "chunk(R) was evicted into the store before chunk(P)")
+
+        var left = GalleryController(direction: -1)
+        var pBack = false
+        for _ in 0..<Self.legTickLimit {
+            let input = left.input(for: run.character)
+            let report = try run.advance(horizontal: input.horizontal, jump: input.jump, heldJump: input.heldJump) {
+                driver.residency(focus: $0)
+            }
+            if report.installedFromStore.contains(pChunk) {
+                pBack = true
+                break
+            }
+        }
+        XCTAssertTrue(pBack, "the walk left reinstalls chunk(P) from the store")
+
+        // The save point: the first tick that holds a stored chunk, a flagged
+        // resident chunk, an unflagged resident chunk differing from its
+        // generated content, pending priority installs, and an airborne
+        // character that has spent levitation.
+        var unflaggedChanged: ChunkPosition?
+        for _ in 0..<Self.legTickLimit {
+            let input = left.input(for: run.character)
+            try run.advance(horizontal: input.horizontal, jump: input.jump || run.character.grounded,
+                            heldJump: true) { driver.residency(focus: $0) }
+            guard run.world.store.chunk(at: rChunk) != nil,
+                  run.residentChunks.contains(pChunk), run.world.isExternallyModified(pChunk),
+                  priorityInstallsPending(run, driver.last),
+                  !run.character.grounded,
+                  run.character.levitationEnergy < FixtureCharacter.maxLevitationEnergy else { continue }
+            unflaggedChanged = unflaggedResidentChunkDifferingFromGeneration(in: run)
+            if unflaggedChanged != nil { break }
+        }
+        let changed = try XCTUnwrap(unflaggedChanged,
+                                    "the walk left reaches the save point within \(Self.legTickLimit) ticks")
+
+        // The edits queued at the save point, on disjoint cells.
+        let q = try XCTUnwrap(try enclosedRock(in: run, above: run.character),
+                              "a rock ceiling within 200 rows above the character at the save point")
+        let qChunk = ChunkPosition(cell: q)
+        XCTAssertTrue(try run.paint(.sand, at: q))
+        let body = run.character.bodyRect
+        let simulatedRegion = try XCTUnwrap(run.world.simulatedRegion)
+        let stroke = try XCTUnwrap(try emptyStroke(in: run, avoiding: [q], body: body, region: simulatedRegion),
+                                   "an empty row segment beside the character in the simulated window")
+        try run.enqueuePaintStroke(from: stroke.first!, to: stroke.last!, radius: Self.strokeRadius,
+                                   material: .solid)
+        let blastCenter = try XCTUnwrap(try solidBlastCenter(in: run, avoiding: [q] + stroke, body: body,
+                                                             region: simulatedRegion),
+                                        "a rock cell under the character in the simulated window")
+        XCTAssertTrue(try run.enqueuePaintedBlast(center: blastCenter, radius: Self.blastRadius))
+
+        // Every condition at the save point, asserted together.
+        XCTAssertNotNil(run.world.store.chunk(at: rChunk), "a stored chunk: chunk(R)")
+        XCTAssertTrue(run.residentChunks.contains(pChunk) && run.world.isExternallyModified(pChunk),
+                      "a flagged resident chunk: chunk(P)")
+        XCTAssertTrue(run.residentChunks.contains(changed) && !run.world.isExternallyModified(changed),
+                      "an unflagged resident chunk differing from generation")
+        XCTAssertTrue(priorityInstallsPending(run, driver.last), "priority installs are pending")
+        XCTAssertFalse(run.character.grounded)
+        XCTAssertLessThan(run.character.levitationEnergy, FixtureCharacter.maxLevitationEnergy)
+        XCTAssertEqual(run.world.simulation.pendingCommands.count, 1, "a queued paint")
+        XCTAssertTrue(run.world.simulation.hasPendingBrushWork, "a queued stroke and blast")
+        let simulated = StreamedWorld.chunkWindow(around: run.focus, radius: StreamedWorld.simulatedRadius)
+        XCTAssertTrue(simulated.positions.allSatisfy { run.residentChunks.contains($0) },
+                      "the simulated window is resident while priority installs are pending")
+
+        let bytes = try codec.encode(run)
+        var uninterrupted = run
+        var restored = try codec.decode(bytes, workers: 4)
+        XCTAssertEqual(uninterrupted.workerCount, 1)
+        XCTAssertEqual(restored.workerCount, 4)
+        XCTAssertEqual(try codec.encode(restored), bytes, "the decoded run encodes to the saved bytes")
+        XCTAssertEqual(restored.snapshot.digest, uninterrupted.snapshot.digest)
+        XCTAssertEqual(restored.world.simulation.pendingCommands, uninterrupted.world.simulation.pendingCommands)
+
+        var restoredDriver = CameraDriver()
+        var rReinstalled = false
+        for tick in 1...Self.resumeTicks {
+            let input = left.input(for: uninterrupted.character)
+            let jump = input.jump || uninterrupted.character.grounded
+            let expected = try uninterrupted.advance(horizontal: input.horizontal, jump: jump, heldJump: true) {
+                driver.residency(focus: $0)
+            }
+            let report = try restored.advance(horizontal: input.horizontal, jump: jump, heldJump: true) {
+                restoredDriver.residency(focus: $0)
+            }
+            XCTAssertEqual(report.installed, expected.installed, "tick \(tick)")
+            XCTAssertEqual(report.installedFromStore, expected.installedFromStore, "tick \(tick)")
+            XCTAssertEqual(report.evicted, expected.evicted, "tick \(tick)")
+            XCTAssertEqual(report.stored, expected.stored, "tick \(tick)")
+            XCTAssertEqual(restored.snapshot.digest, uninterrupted.snapshot.digest, "tick \(tick)")
+            if tick == 1 {
+                XCTAssertTrue(restored.world.simulation.pendingCommands.isEmpty)
+                XCTAssertFalse(restored.world.simulation.hasPendingBrushWork)
+                XCTAssertEqual(try restored.snapshot.material(at: q), .sand, "the queued paint applies after resume")
+                XCTAssertTrue(restored.world.isExternallyModified(qChunk))
+                for cell in stroke {
+                    XCTAssertEqual(try restored.snapshot.material(at: cell), .solid, "the stroke applies at \(cell)")
+                }
+                XCTAssertNotEqual(try restored.snapshot.material(at: blastCenter), .solid,
+                                  "the painted blast applies after resume")
+            }
+            if report.installedFromStore.contains(rChunk) {
+                rReinstalled = true
+                XCTAssertEqual(try restored.snapshot.material(at: r), rMaterial)
+            }
+        }
+        XCTAssertTrue(rReinstalled, "chunk(R) reinstalls from the store after resume")
+
+        XCTAssertEqual(restored.snapshot.digest, uninterrupted.snapshot.digest,
+                       String(format: "digest 0x%016llx vs 0x%016llx",
+                              restored.snapshot.digest, uninterrupted.snapshot.digest))
+        XCTAssertEqual(restored.character, uninterrupted.character)
+        XCTAssertEqual(restored.world.focus, uninterrupted.world.focus)
+        XCTAssertEqual(restored.residentChunks, uninterrupted.residentChunks)
+        XCTAssertEqual(restored.world.store, uninterrupted.world.store)
+        XCTAssertEqual(try codec.encode(restored), try codec.encode(uninterrupted))
+    }
+
+    /// 2,048 stored chunks of far generated content with one painted cell
+    /// each: the store payload stays within `maximumPayloadBytes` and the
+    /// run round-trips. Prints the measured size and Release timings.
+    func testStoreAtShippedBoundEncodesWithinByteBound() throws {
+        XCTAssertEqual(StreamedRunCodec.maximumEncodedByteCount, 278_698_102)
+        var camera = StreamedRunCamera()
+        let fresh = try StreamedRun(seed: Self.seed) { camera.residency(focus: $0) }
+        let generator = fresh.world.generator
+        let columns = StreamedWorld.worldChunks.x.count
+        let stored: [ChunkSnapshot] = (0..<ModifiedChunkStore.shippedBound).map { index in
+            let position = ChunkPosition(x: index % columns, y: StreamedWorld.worldChunks.y.lowerBound + index / columns)
+            let generated = generator.simulationChunkContent(at: position)
+            var cells = generated.cells
+            cells[0] = cells[0] == .sand ? .water : .sand
+            return ChunkSnapshot(position: position, cells: cells, thermalStates: generated.thermalStates,
+                                 velocityYQ8: generated.velocityYQ8, travelRemainderQ8: generated.travelRemainderQ8)
+        }
+        let store = ModifiedChunkStore(bound: ModifiedChunkStore.shippedBound, ordered: stored, revertedCount: 0)
+        XCTAssertEqual(store.count, ModifiedChunkStore.shippedBound)
+        XCTAssertLessThanOrEqual(store.storedPayloadBytes, ModifiedChunkStore.maximumPayloadBytes)
+        XCTAssertTrue(Set(store.order).isDisjoint(with: fresh.residentChunks), "every stored chunk is far")
+
+        let simulation = fresh.world.simulation
+        let resident = fresh.residentChunks.sorted { ($0.y, $0.x) < ($1.y, $1.x) }
+            .map { (position: $0, externallyModified: false, content: simulation.residentChunkContent(at: $0)) }
+        let world = try StreamedWorld(restoringSeed: fresh.seed, workers: 1, tick: fresh.currentTick,
+                                      randomState: simulation.currentRandomState, resident: resident,
+                                      commands: [], store: store, focus: fresh.focus)
+        let run = try StreamedRun(restoring: fresh.start, world: world, character: fresh.character)
+
+        let clock = ContinuousClock()
+        var bytes: [UInt8] = []
+        let encodeDuration = try clock.measure { bytes = try codec.encode(run) }
+        var decoded: StreamedRun?
+        let decodeDuration = try clock.measure { decoded = try codec.decode(bytes) }
+        let restored = try XCTUnwrap(decoded)
+        XCTAssertEqual(restored.world.store, store)
+        XCTAssertEqual(restored.snapshot.digest, run.snapshot.digest)
+        XCTAssertEqual(try codec.encode(restored), bytes)
+        XCTAssertLessThanOrEqual(bytes.count, StreamedRunCodec.maximumEncodedByteCount)
+
+        func milliseconds(_ duration: Duration) -> Int {
+            Int(duration.components.seconds) * 1_000 + Int(duration.components.attoseconds / 1_000_000_000_000_000)
+        }
+        print("STREAMED-SAVE-BOUND chunks=\(store.count) payloadBytes=\(store.storedPayloadBytes) "
+              + "encodedBytes=\(bytes.count) encodeMs=\(milliseconds(encodeDuration)) "
+              + "decodeMs=\(milliseconds(decodeDuration))")
+    }
+
+    // MARK: Helpers
+
+    /// Whether an in-world `.critical` or `.high` chunk of `residency` within
+    /// `StreamedWorld.priorityLoadGap` of its visible range is not resident.
+    private func priorityInstallsPending(_ run: StreamedRun, _ residency: StreamedRun.Residency?) -> Bool {
+        guard let residency else { return false }
+        return residency.priorities.contains { position, priority in
+            (priority == .critical || priority == .high) && StreamedWorld.worldChunks.contains(position)
+                && !run.residentChunks.contains(position)
+                && StreamedWorld.chunkGap(position, to: residency.visible) <= StreamedWorld.priorityLoadGap
+        }
+    }
+
+    /// The lowest rock cell in `character`'s centre column, within 200 rows
+    /// above its head, whose eight neighbours are rock, so sand painted there
+    /// cannot move.
+    private func enclosedRock(in run: StreamedRun, above character: FixtureCharacter) throws -> CellPosition? {
+        let column = character.position.x + FixtureCharacter.width / 2
+        func isEnclosedRock(_ cell: CellPosition) throws -> Bool {
+            for dy in -1...1 {
+                for dx in -1...1 {
+                    if try run.snapshot.material(at: CellPosition(x: cell.x + dx, y: cell.y + dy)) != .solid {
+                        return false
+                    }
+                }
+            }
+            return true
+        }
+        let top = character.position.y + FixtureCharacter.height
+        for y in top..<(top + 200) {
+            let cell = CellPosition(x: column, y: y)
+            if try isEnclosedRock(cell) { return cell }
+        }
+        return nil
+    }
+
+    /// Cells of a horizontal stroke centerline right of the character (the
+    /// side the run walks away from) whose cells within the stroke radius
+    /// are all empty, at least 20 cells from `cells` and the body.
+    private func emptyStroke(in run: StreamedRun, avoiding cells: [CellPosition], body: SimulationCore.CellRect,
+                             region: ChunkRegion) throws -> [CellPosition]? {
+        let reach = Self.strokeRadius
+        for dx in stride(from: 24, through: 160, by: 8) {
+            for dy in [0, 8, 16, -8, 24, 32] {
+                let line = (0...Self.strokeLength).map { CellPosition(x: body.maxX + dx + $0, y: body.minY + dy) }
+                guard line.allSatisfy({ region.contains(ChunkPosition(cell: $0)) }),
+                      line.allSatisfy({ cell in gap(cell, body) >= 20 && cells.allSatisfy { gap(cell, $0) >= 20 } })
+                else { continue }
+                var empty = true
+                for cell in line {
+                    for y in (cell.y - reach)...(cell.y + reach) {
+                        for x in (cell.x - reach)...(cell.x + reach) {
+                            if try run.snapshot.material(at: CellPosition(x: x, y: y)) != .empty {
+                                empty = false
+                            }
+                        }
+                    }
+                }
+                if empty { return line }
+            }
+        }
+        return nil
+    }
+
+    /// A rock cell below the character whose blast radius plus two keeps
+    /// clear of `cells`, the stroke radius around them and the body.
+    private func solidBlastCenter(in run: StreamedRun, avoiding cells: [CellPosition], body: SimulationCore.CellRect,
+                                  region: ChunkRegion) throws -> CellPosition? {
+        let clearance = Self.blastRadius + 2
+        for dx in [0, -16, 16, -32, 32] {
+            for depth in 1...160 {
+                let cell = CellPosition(x: body.minX + dx, y: body.minY - depth)
+                guard region.contains(ChunkPosition(cell: cell)),
+                      gap(cell, body) >= clearance,
+                      cells.allSatisfy({ gap(cell, $0) >= clearance + Self.strokeRadius }),
+                      try run.snapshot.material(at: cell) == .solid else { continue }
+                return cell
+            }
+        }
+        return nil
+    }
+
+    /// Chebyshev distance between `cell` and `rect` (0 inside it).
+    private func gap(_ cell: CellPosition, _ rect: SimulationCore.CellRect) -> Int {
+        max(max(rect.minX - cell.x, cell.x - rect.maxX, 0), max(rect.minY - cell.y, cell.y - rect.maxY, 0))
+    }
+
+    private func gap(_ cell: CellPosition, _ other: CellPosition) -> Int {
+        max(abs(cell.x - other.x), abs(cell.y - other.y))
+    }
+
+    /// A resident chunk with no external write whose content differs from
+    /// its generated content in some plane, by the encoder's comparison.
+    private func unflaggedResidentChunkDifferingFromGeneration(in run: StreamedRun) -> ChunkPosition? {
+        let world = run.world
+        let ordered = run.residentChunks.sorted { ($0.y, $0.x) < ($1.y, $1.x) }
+        return ordered.first { position in
+            guard !world.isExternallyModified(position) else { return false }
+            let content = StreamedResidency.normalized(world.simulation.residentChunkContent(at: position)
+                ?? ChunkSnapshot(position: position,
+                                 cells: [Material](repeating: .empty, count: SimulationGrid.cellCount)))
+            return content != world.generator.simulationChunkContent(at: position)
+        }
+    }
+}

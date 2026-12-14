@@ -2,7 +2,7 @@
 id: streamed-descent-budget-load-flake
 title: The streamed-descent P95 tick budgets hold on a busy machine
 status: todo
-priority: 30
+priority: 8
 complexity: 5
 track: tooling
 depends: []

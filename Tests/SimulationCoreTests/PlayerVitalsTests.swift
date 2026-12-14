@@ -118,6 +118,35 @@ final class PlayerVitalsTests: XCTestCase {
         XCTAssertEqual(vitals.lastDamageCause, .lava)
     }
 
+    func testDamageScaleHalfAgainRoundsUpAndSaturates() {
+        XCTAssertEqual(PlayerVitals.DamageScale.halfAgain.scaled(1000), 1500)
+        XCTAssertEqual(PlayerVitals.DamageScale.halfAgain.scaled(1), 2)
+        XCTAssertEqual(PlayerVitals.DamageScale.halfAgain.scaled(.max), .max)
+    }
+
+    func testDamageScaleNormalIsIdentity() {
+        for thousandths in [0, 1, 1000, Int.max] {
+            XCTAssertEqual(PlayerVitals.DamageScale.normal.scaled(thousandths), thousandths)
+        }
+    }
+
+    func testZeroAmountWithHalfAgainChangesNothing() {
+        var vitals = PlayerVitals()
+        vitals.damage(thousandths: 0, cause: .fire, scale: .halfAgain)
+        vitals.applyFall(distanceCells: 24, scale: .halfAgain)
+        XCTAssertNil(vitals.lastDamageCause)
+        XCTAssertEqual(vitals, PlayerVitals())
+    }
+
+    func testKillTakesNoScaleAndCostsNoHealth() {
+        var vitals = PlayerVitals()
+        vitals.damage(thousandths: 1000, cause: .fire, scale: .halfAgain)
+        vitals.kill(cause: .fellBelowLimit)
+        XCTAssertEqual(vitals.healthThousandths, full - 1500)
+        XCTAssertEqual(vitals.outcome, .died)
+        XCTAssertEqual(vitals.causeOfDeath, .fellBelowLimit)
+    }
+
     func testCaveRunSpellingsAreTheVitalsTypes() {
         let outcome: PlayerVitals.Outcome = CaveRun.Outcome.died
         let cause: PlayerVitals.DamageCause = CaveRun.DamageCause.fallDamage

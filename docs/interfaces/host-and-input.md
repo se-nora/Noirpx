@@ -537,6 +537,54 @@ engine restart. A missing or unreadable bed logs and is silent;
 
 `AudioEngine(engineStartMode: .deterministic, deterministicSamplesPerTick: 735)` is a hardware-free test mode that renders the same event sequence to the same bytes, so replays can be compared with `memcmp` instead of by ear. It never activates an audio session, configures the node graph or starts `AVAudioEngine`; takes are preloaded inside `init`, takes are picked by the same seeded picker as in `.real`, and an event whose sound is not loaded is dropped in `play()` as in `.real`, so the rendered set equals the played set. `drainPending()` mixes every event that passes the retrigger cooldown into one mono float32 44.1 kHz buffer: the sample offset is `(event tick - firstTick) * deterministicSamplesPerTick`, where `firstTick` is the tick of the first event ever mixed, so how `audioQueue` batches the drains cannot change the output, and each event adds its channel-0 samples times its effective volume. An event whose tick precedes `firstTick` is a precondition failure, because it would need a negative offset. The buffer doubles its capacity when an event ends past it and never wraps or drops. Excluded from the samples: ambient beds and stops (reported only), pan (reported only), and voice allocation and stealing (every event that passes the cooldown is mixed in full). The pending cap of 256 does not apply in this mode, because which events survive the overflow drop depends on drain timing; pending grows without bound, which a test-only mode accepts. `renderDeterministicBuffer()` drains on `audioQueue` and returns a copy whose `frameLength` is the last written frame, or `nil` in any other mode. `AudioRouter.deterministicSink` receives `(soundID, volume, pan, eventTick, dopplerShift)` for every mixed event and every ambient bed or stop; `dopplerShift` is the neutral pitch multiplier `1.0`. Identity holds for one CPU architecture and Swift toolchain, not across them.
 
+### Input snapshot contract (not wired)
+
+The `InputAdapters` target (SimulationCore and GamePresentation only) describes
+the input of one simulation tick as an `InputSnapshot`. Nothing consumes it: the
+app feeds the simulation through its own input path.
+
+- **Held fields** describe the state at the tick: `horizontal`, `heldJump`,
+  `paintHeld`, `paintCell`, `castHeld`, `castAim`, `brushRadius`,
+  `selectedMaterial` and `explosionBrushSelected`.
+- **One-shot fields** describe events since the previous tick and apply once:
+  `jump`, `paintPressed`, `paintPressCell`, `castPressed`, `paintClicks`,
+  `paintStrokes`, `fluidActions`, `wandSlotDelta`, `craftingActions` and
+  `runControl`. `clearOneShots()` resets exactly these, for a snapshot reused
+  by a later tick.
+- **`horizontal`** counts as held, but an accessibility
+  `activate(.left)`/`activate(.right)` pulse lasts one tick and
+  `clearOneShots()` leaves it in place, so reusing a snapshot across catch-up
+  ticks repeats the nudge.
+- **Order** is kept within each array only. No order is defined across
+  `paintClicks`, `paintStrokes`, `fluidActions` and `craftingActions` (the
+  host's `SimulationCommand` queue is one FIFO across them), so a consumer
+  fixes one apply order.
+- **Range checks:** the initializers clamp `horizontal` to -1...1 and a brush
+  radius to 1...`InputSnapshot.maxBrushRadius`. Property assignment and
+  decoding do not validate, and `wandSlotDelta` is unbounded. A radius of 0 or
+  200 trips the precondition of `Simulation.enqueuePaintStroke`, so consumers
+  clamp.
+- **JSON:** synthesized `Codable`. Keys are property names and nil optionals
+  are omitted. `CellPosition` is `{"x":…,"y":…}`, `Material` is its raw number,
+  and a `FluidAction`, `CraftingAction` or `RunControlRequest` is an object
+  keyed by its case name. An unknown material or case name fails to decode.
+- **Not carried:** wand edit commit and discard, save and load, sandbox
+  playback, streamed-run start, the headless gold grant and the clock reset.
+  `CraftingAction.tryCraft` has no spell or request id.
+- **Adapters:** `InputAdapter` implementations are main-actor bound, where raw
+  input arrives; only the `Sendable` snapshot is meant to cross to another
+  thread. `InputAdapterFactory` builds one by ID and returns nil for an unknown
+  ID.
+- **Shim:** `ShimInputAdapter` (ID `shim`) is transitional. Its caller mutates
+  a `GameplayInput`, a `HeldInput`, the aim and the selections, and each tick
+  consumes the pending jump, paint press and cast press. Its `reset()` also
+  restores `selectedMaterial` and `castAim`, which the host's per-run reset
+  keeps, so wiring it in has to preserve them.
+- **Bindings:** `InputAction` names 18 digital and 3 analog actions, and
+  `BindingStore` only maps them to input identifier strings, encoded as a JSON
+  object keyed by action name. Nothing persists or interprets it, and the shim
+  ignores it.
+
 ## Headless mode (macOS)
 
 `Noirpx --headless --out <dir> [--size WxH] [--scale 1-4]

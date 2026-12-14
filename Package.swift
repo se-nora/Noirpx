@@ -41,7 +41,8 @@ let package = Package(
                 swiftSettings: optimizedInDebug + warningsAsErrors),
         .target(name: "GamePersistence", dependencies: [], swiftSettings: warningsAsErrors),
         .target(name: "SandboxScenarios", dependencies: ["SimulationCore"], swiftSettings: warningsAsErrors),
-        .target(name: "InputAdapters", dependencies: ["SimulationCore"], swiftSettings: warningsAsErrors),
+        .target(name: "InputAdapters", dependencies: ["SimulationCore", "GamePresentation"],
+                swiftSettings: warningsAsErrors),
         .executableTarget(name: "CaptureComparison", dependencies: ["SimulationCore", "GamePresentation", "SandboxScenarios"],
                           swiftSettings: warningsAsErrors),
         .executableTarget(name: "HUDRender", dependencies: ["SimulationCore", "GamePresentation", "GamePersistence"],
@@ -60,6 +61,8 @@ let package = Package(
         .testTarget(name: "GamePersistenceTests", dependencies: ["GamePersistence"], swiftSettings: warningsAsErrors),
         .testTarget(name: "SandboxScenariosTests",
                     dependencies: ["SandboxScenarios", "SimulationCore", "GamePresentation", "CaptureComparison"],
+                    swiftSettings: warningsAsErrors),
+        .testTarget(name: "InputAdaptersTests", dependencies: ["InputAdapters", "SimulationCore", "GamePresentation"],
                     swiftSettings: warningsAsErrors),
     ]
 )

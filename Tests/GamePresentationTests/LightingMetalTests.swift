@@ -1426,13 +1426,13 @@ final class LightingBenchmarkTests: XCTestCase {
     }
 
     /// 1, 5, and 15 minute load averages, as `uptime` prints them.
-    private static func loadAverage() -> String {
+    static func loadAverage() -> String {
         var loads = [Double](repeating: 0, count: 3)
         guard getloadavg(&loads, 3) == 3 else { return "unavailable" }
         return loads.map { String(format: "%.2f", $0) }.joined(separator: "/")
     }
 
-    private static func median(warmups: Int, runs: Int, _ body: () -> Void) -> Double {
+    static func median(warmups: Int, runs: Int, _ body: () -> Void) -> Double {
         for _ in 0..<warmups { body() }
         var samples: [Double] = []
         for _ in 0..<runs {
@@ -1443,7 +1443,7 @@ final class LightingBenchmarkTests: XCTestCase {
         return samples.sorted()[samples.count / 2]
     }
 
-    private static func format(_ value: Double) -> String {
+    static func format(_ value: Double) -> String {
         String(format: "%.2f", value)
     }
 }

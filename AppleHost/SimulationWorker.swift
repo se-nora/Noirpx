@@ -161,10 +161,10 @@ final class SimulationWorker {
     /// (playback holds at that tick). Provides the scenario id and error text.
     var onSandboxFailed: ((_ scenarioId: String, _ message: String) -> Void)?
 
-    /// Called on the worker thread immediately after a bundle is published to
-    /// the double buffer. Provides the published bundle. Use this to capture
-    /// camera events at the publication boundary (before the bundle can be
-    /// overwritten by the next tick). The callback runs on the worker thread.
+    /// Called immediately after a bundle is published to the double buffer.
+    /// Runs synchronously, in publish order, on the publishing thread (the
+    /// worker thread, or the caller of `pump(steps:)` in tests). Copy out what
+    /// you need; keep nothing of the bundle after the call.
     var onBundlePublished: ((_ bundle: SnapshotBundle) -> Void)?
 
     /// Called on the worker thread when a `.tryCraft` command settles:

@@ -145,6 +145,10 @@ public struct SnapshotBundle: Sendable {
     /// Scenario playback state; `nil` outside sandbox mode.
     public let sandbox: SandboxPlaybackState?
 
+    /// Test seam: nil in every bundle the host builds. A test sets it on a copy
+    /// and watches it through a weak reference to see how long that copy lives.
+    var lifetimeProbeForTesting: (AnyObject & Sendable)? = nil
+
     public init(
         snapshot: SimulationSnapshot,
         character: FixtureCharacter,

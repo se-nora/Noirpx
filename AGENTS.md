@@ -114,6 +114,25 @@ pure refactor/performance passes are exempt.
   files conflict; never pick a side.
 - If no scenario fits, say why in the goal's `## Result`.
 
+## Spike comparison pages
+
+A spike that ends in a choice for the project owner ships an interactive
+comparison page in its own delivery, at
+`docs/comparisons/<goal-id>/index.html`. Without it the owner cannot decide,
+and anything left only in `.goal/` is pruned with the worktree.
+
+- Self-contained: opens from `file://`, its media beside it at relative paths,
+  lossless images, no build step.
+- Every option against the shipping behaviour. Visual options: swipe A/B,
+  blink, all options together, synced zoom and pan, brightness boost and
+  amplified difference images. Motion that matters to the choice: synced
+  video. Non-visual options: the measured tables or charts side by side.
+- States the measured figures, the recommendation and what was not verified.
+- `## Result` names the page's path and ends with the question, listing the
+  choices.
+
+Start from `docs/comparisons/emissive-light-merging-spike/index.html`.
+
 ## UI screen catalog
 
 A new HUD/menu screen or state adds an entry in

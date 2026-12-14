@@ -6,7 +6,7 @@ priority: 35
 complexity: 6
 track: perf
 depends: [emissive-light-merging-spike]
-blocked-by: [nora-decision-emissive-merge-visual-tolerance]
+blocked-by: []
 areas: [rendering]
 group: emissive-light-merging
 runner: claude
@@ -30,25 +30,14 @@ figure again in the same session as the merged one.
 
 ## Scope
 
-### Waiting for the project owner
+### Merge variant
 
-Merging is lossy: it changes the light map, so it changes the picture. Which
-change is acceptable is the project owner's call and cannot be derived from
-the principles. `emissive-light-merging-spike` produces the evidence (GPU
-time, light-map difference and side-by-side pictures per merge variant) and
-records it in PLAN.md.
+The project owner chose `block4` on 2026-12-14, for now: emitters of one kind
+in one world-anchored 4 x 4 block become one light, as
+`EmitterLightReduction` builds it. Comparison:
+`docs/comparisons/emissive-light-merging-spike/index.html`.
 
-Exact question, to be answered once the spike has merged:
-
-- **M1, merge variant.** Looking at the spike's pictures and its table: which
-  variant ships? a) the variant the spike recommends, b) another named variant
-  from its table, c) none; the lava scene stays above the lighting target and
-  this goal is dropped.
-
-Without an answer the refinement pass leaves this goal blocked; it does not
-pick a variant on its own.
-
-### Design once answered
+### Design
 
 - The chosen reduction step runs inside the one gate every light list passes
   through, `LightingPass.packedLights(from:camera:width:height:)`
@@ -68,14 +57,13 @@ pick a variant on its own.
   reverting to one light per cell is a one-line change.
 
 Non-goals: emitter intensity or radius tuning, the self-light floor of
-`emissive-self-light-readability` (unless the owner's answer picks a variant
-that needs it, in which case that goal lands first), kernel changes.
+`emissive-self-light-readability` (`block4` does not need it), kernel changes.
 
 ## Acceptance
 
-Holds for whichever variant the owner picks; `<variant>` is that variant and
-`<bounds>` are the maximum and mean light-map differences the spike recorded
-for it.
+`<variant>` is `block4` and `<bounds>` are the light-map differences the spike
+recorded for it: lava maximum 248/171/20 and mean 1.32/1.52/0.20 (R/G/B), cave
+zero.
 
 - `NOIRPX_BENCHMARK=1 swift test -c release --filter LightingBenchmarkTests`,
   run once with the per-sample cluster output of
@@ -83,8 +71,6 @@ for it.
   interleaved in one session, 1-minute load recorded: the lava scene GPU
   kernel p50 of the merged list is at most 8.3 ms, and the shipping figure of
   the same session is written next to it in PLAN.md "Lighting pass baseline".
-  If the spike's table shows no variant reaching 8.3 ms, the answer to M1 is
-  option c and this goal is dropped instead.
 - A test pins the light-map difference of the merged list against per-cell
   lights at no more than `<bounds>` (maximum and mean per channel) on the cave
   and lava scenes.
@@ -103,11 +89,3 @@ for it.
   frame read from the MP4 by the tester). `Tests/ScenarioFingerprints` stay
   unchanged (the merge is presentation only).
 - `scripts/checks.sh --full` passes.
-
-## Blocked
-
-Waiting for the project owner, after `emissive-light-merging-spike` has
-merged and its pictures exist. Question M1 (the scope section above): which
-variant ships, a) the variant the spike recommends, b) another named variant
-from its table, or c) none (the lava scene stays above 8.3 ms and this goal is
-dropped)? Pick one letter, or name the variant.

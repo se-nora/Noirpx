@@ -19,6 +19,9 @@ public enum StreamedRunSaveError: Error, Equatable, Sendable {
     /// A body cell lies outside `Simulation.coordinateBounds`.
     case characterOutOfBounds
     case invalidCharacterField(StreamedRunCharacterField)
+    /// Vitals the run's rules cannot reach (`StreamedRunSaveLimits.validateVitals`),
+    /// an unknown outcome or cause code, or a dead run with queued writes.
+    case invalidVitals(StreamedRunVitalsField)
     case commandCountAboveLimit(Int)
     case invalidCommand
     /// A queued command or the painted blast's center is not resident.

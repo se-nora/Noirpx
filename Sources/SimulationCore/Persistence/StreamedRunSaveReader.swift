@@ -69,6 +69,32 @@ struct StreamedRunSaveReader {
         }
     }
 
+    /// The vitals section: health u32 (thousandths), outcome u8, cause of
+    /// death u8 and last damage cause u8, causes by `saveCode` with 0 for
+    /// none. Throws `invalidVitals` for an unknown outcome or cause code;
+    /// `StreamedRunSaveLimits.validateVitals` checks the values.
+    mutating func readVitals() throws -> PlayerVitals {
+        let health = try u32()
+        let outcomeCode = try u8()
+        let causeOfDeathCode = try u8()
+        let lastDamageCauseCode = try u8()
+        guard let outcome = PlayerVitals.Outcome(saveCode: outcomeCode) else {
+            throw StreamedRunSaveError.invalidVitals(.outcome)
+        }
+        func cause(_ code: UInt8, _ field: StreamedRunVitalsField) throws -> PlayerVitals.DamageCause? {
+            guard code != 0 else { return nil }
+            guard let cause = PlayerVitals.DamageCause(saveCode: code) else {
+                throw StreamedRunSaveError.invalidVitals(field)
+            }
+            return cause
+        }
+        var vitals = PlayerVitals(healthThousandths: Int(health))
+        vitals.outcome = outcome
+        vitals.causeOfDeath = try cause(causeOfDeathCode, .causeOfDeath)
+        vitals.lastDamageCause = try cause(lastDamageCauseCode, .lastDamageCause)
+        return vitals
+    }
+
     mutating func material() throws -> Material {
         let raw = try u8()
         guard let material = Material(rawValue: raw) else { throw StreamedRunSaveError.unknownMaterial(raw) }

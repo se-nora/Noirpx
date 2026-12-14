@@ -58,6 +58,38 @@ enum StreamedRunSaveLimits {
         guard restored == character else { throw StreamedRunSaveError.invalidCharacterField(.perks) }
     }
 
+    /// Vitals a streamed run reaches: health within `0...baseMaxHealth`
+    /// (thousandths); both causes among `StreamedRun.damageCauses`; dead
+    /// exactly at 0 health; no cause of death while playing; once dead, the
+    /// cause of death set and equal to the last damage cause; a last damage
+    /// cause exactly when health is below the maximum.
+    static func validateVitals(_ vitals: PlayerVitals) throws {
+        let maximum = PlayerVitals.baseMaxHealth * 1000
+        let health = vitals.healthThousandths
+        let causes = StreamedRun.damageCauses
+        let died = vitals.outcome == .died
+        let checks: [(Bool, StreamedRunVitalsField)] = [
+            ((0...maximum).contains(health), .health),
+            (vitals.causeOfDeath.map(causes.contains) ?? true, .causeOfDeath),
+            (vitals.lastDamageCause.map(causes.contains) ?? true, .lastDamageCause),
+            (died == (health == 0), .outcome),
+            (died || vitals.causeOfDeath == nil, .causeOfDeath),
+            (!died || (vitals.causeOfDeath != nil && vitals.causeOfDeath == vitals.lastDamageCause), .causeOfDeath),
+            ((vitals.lastDamageCause == nil) == (health == maximum), .lastDamageCause),
+        ]
+        for (valid, field) in checks where !valid {
+            throw StreamedRunSaveError.invalidVitals(field)
+        }
+    }
+
+    /// A dead run's writers refuse every write, so it holds no queued
+    /// command, stroke or blast.
+    static func validateQueuedWrites(outcome: PlayerVitals.Outcome, hasQueuedWrites: Bool) throws {
+        guard outcome == .playing || !hasQueuedWrites else {
+            throw StreamedRunSaveError.invalidVitals(.queuedWrites)
+        }
+    }
+
     static func validateCommandCount(_ count: Int) throws {
         guard count <= StreamedRunCodec.maximumCommandCount else {
             throw StreamedRunSaveError.commandCountAboveLimit(count)

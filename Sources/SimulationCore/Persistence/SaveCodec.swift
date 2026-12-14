@@ -2634,35 +2634,22 @@ public struct SaveCodec: Sendable {
     // MARK: - Helper functions for CaveRun types
 
     private func outcomeCodeCaveRun(_ outcome: CaveRun.Outcome) -> UInt8 {
-        switch outcome {
-        case .playing: return 0
-        case .died: return 1
-        }
+        outcome.saveCode
     }
 
     private func outcomeFromCodeCaveRun(_ code: UInt8) throws -> CaveRun.Outcome {
-        switch code {
-        case 0: return .playing
-        case 1: return .died
-        default: throw SaveError.invalidGameplayField(.outcome)
+        guard let outcome = CaveRun.Outcome(saveCode: code) else {
+            throw SaveError.invalidGameplayField(.outcome)
         }
+        return outcome
     }
 
     private func damageCauseFromCodeCaveRun(_ code: UInt8) throws -> CaveRun.DamageCause? {
-        switch code {
-        case 0: return nil
-        case 1: return .contact
-        case 2: return .explosion
-        case 3: return .fire
-        case 4: return .lava
-        case 5: return .acid
-        case 6: return .fallDamage
-        case 7: return .fellBelowLimit
-        case 8: return .fallingIce
-        case 9: return .creatureProjectile
-        case 10: return .poison
-        default: throw SaveError.invalidGameplayField(.damageSource)
+        guard code != 0 else { return nil }
+        guard let cause = CaveRun.DamageCause(saveCode: code) else {
+            throw SaveError.invalidGameplayField(.damageSource)
         }
+        return cause
     }
 
     private func damageSourceCodeCreature(_ source: Creature.DamageSource?) -> UInt8 {
@@ -2774,24 +2761,7 @@ public struct SaveCodec: Sendable {
         // MARK: - v4 enum writers
 
         func writeDamageCauseCode(_ cause: CaveRun.DamageCause?) {
-            if let cause = cause {
-                let code: UInt8
-                switch cause {
-                case .contact: code = 1
-                case .explosion: code = 2
-                case .fire: code = 3
-                case .lava: code = 4
-                case .acid: code = 5
-                case .fallDamage: code = 6
-                case .fellBelowLimit: code = 7
-                case .fallingIce: code = 8
-                case .creatureProjectile: code = 9
-                case .poison: code = 10
-                }
-                writeU8(code)
-            } else {
-                writeU8(0)
-            }
+            writeU8(cause?.saveCode ?? 0)
         }
 
         func writeDamageSourceCode(_ source: Creature.DamageSource?) {

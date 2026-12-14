@@ -219,7 +219,7 @@ Decisions for the streamed run in the app:
   errors rather than extending the Cave/Beacon codec, so neither format's
   bytes or errors change with the other; it saves the resident set, changed
   and flagged chunk content, queued commands and brush work, the character
-  and the modified chunk store, and drops in-flight entities. Worker count
+  and its vitals, and the modified chunk store, and drops in-flight entities. Worker count
   and camera are not saved: results do not depend on the worker count, and
   residency follows the focus sequence, so a save resumes on any worker
   count with a fresh camera and matches the uninterrupted run. The store is

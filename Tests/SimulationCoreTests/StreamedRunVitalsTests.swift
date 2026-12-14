@@ -9,6 +9,7 @@ import GamePresentation
 /// `StreamedRunCamera`.
 final class StreamedRunVitalsTests: XCTestCase {
     private let seed = StreamedRunTests.seed
+    private let codec = StreamedRunCodec()
 
     /// Lava, acid and fire cells in the body, read as contact damage reads them.
     private func hazardCells(of run: StreamedRun) -> (lava: Int, acid: Int, fire: Int) {
@@ -403,6 +404,65 @@ final class StreamedRunVitalsTests: XCTestCase {
         XCTAssertEqual(tried.world.store, idle.world.store)
         XCTAssertTrue(tried.snapshot.projectiles.isEmpty)
         XCTAssertNotEqual(living.snapshot.digest, untouched.snapshot.digest)
+    }
+
+    // MARK: - Save and resume
+
+    /// A hurt, living run saves its vitals and, decoded and streamed through a
+    /// fresh camera, ticks on exactly as the run it came from.
+    func testDamagedLivingRunRoundTrips() throws {
+        var camera = StreamedRunCamera()
+        var run = try makeLandedRun(camera: &camera)
+        XCTAssertEqual(run.vitals.outcome, .playing)
+        XCTAssertEqual(run.vitals.healthThousandths, 98_000)
+        XCTAssertEqual(run.vitals.lastDamageCause, .fallDamage)
+        XCTAssertNil(run.vitals.causeOfDeath)
+
+        let bytes = try codec.encode(run)
+        var decoded = try codec.decode(bytes)
+        XCTAssertEqual(try codec.encode(decoded), bytes)
+        XCTAssertEqual(decoded.vitals, run.vitals)
+
+        var decodedCamera = StreamedRunCamera()
+        for tick in 1...60 {
+            try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
+            try decoded.advance(horizontal: 0, jump: false) { decodedCamera.residency(focus: $0) }
+            XCTAssertEqual(decoded.vitals, run.vitals, "tick \(tick)")
+            XCTAssertEqual(decoded.stateDigest, run.stateDigest, "tick \(tick)")
+        }
+    }
+
+    func testDeadRunRoundTrips() throws {
+        var camera = StreamedRunCamera()
+        let run = try makeLandedRun(hitPoints: 1, camera: &camera)
+        XCTAssertEqual(run.vitals.outcome, .died)
+
+        let bytes = try codec.encode(run)
+        let decoded = try codec.decode(bytes)
+        XCTAssertEqual(try codec.encode(decoded), bytes)
+        XCTAssertEqual(decoded.vitals, run.vitals)
+        XCTAssertEqual(decoded.stateDigest, run.stateDigest)
+        XCTAssertEqual(decoded.character, run.character)
+    }
+
+    /// A restored dead run stays dead: it keeps ticking as the saved run does,
+    /// at zero health with the same cause of death.
+    func testDeadRunResumes() throws {
+        var camera = StreamedRunCamera()
+        var run = try makeLandedRun(hitPoints: 1, camera: &camera)
+        let cause = try XCTUnwrap(run.vitals.causeOfDeath)
+        var decoded = try codec.decode(try codec.encode(run))
+
+        var decodedCamera = StreamedRunCamera()
+        for tick in 1...60 {
+            try run.advance(horizontal: 1, jump: true, heldJump: true) { camera.residency(focus: $0) }
+            try decoded.advance(horizontal: 1, jump: true, heldJump: true) { decodedCamera.residency(focus: $0) }
+            XCTAssertEqual(decoded.stateDigest, run.stateDigest, "tick \(tick)")
+        }
+        XCTAssertEqual(decoded.vitals.outcome, .died)
+        XCTAssertEqual(decoded.vitals.healthThousandths, 0)
+        XCTAssertEqual(decoded.vitals.causeOfDeath, cause)
+        XCTAssertEqual(decoded.character, run.character)
     }
 
     // MARK: - Step atomicity and the owner body

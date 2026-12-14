@@ -53,6 +53,9 @@ public struct StreamedRun {
     public static let corridorStartDepths = 80...32_000
     /// Column of a `.gallery` start's left body cell.
     public static let galleryStartX = 9_214
+    /// Every cause a run's damage rules record: material contact (lava,
+    /// acid, fire) and landings. A save holds no other.
+    static let damageCauses: [PlayerVitals.DamageCause] = [.lava, .acid, .fire, .fallDamage]
 
     /// Floor row of the spawn room (-73: one below its deepest carved row).
     static let spawnFloorY = -2 - StreamedWorldGenerator.spawnRoomDepth.upperBound
@@ -133,7 +136,9 @@ public struct StreamedRun {
 
     /// A run restored from a streamed run save: `world`, `character` and
     /// `vitals` as saved, the spawn recomputed from `start`, and an empty last
-    /// report with the world's stats. No tick runs.
+    /// report with the world's stats. No tick runs. The world's
+    /// `ownerBodyCells` are not restored: the next step sets them before the
+    /// world ticks.
     init(restoring start: Start, world: StreamedWorld, character: FixtureCharacter, vitals: PlayerVitals) throws {
         seed = world.generator.seed
         self.start = start

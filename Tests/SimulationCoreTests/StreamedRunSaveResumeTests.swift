@@ -154,6 +154,7 @@ final class StreamedRunSaveResumeTests: XCTestCase {
         let simulated = StreamedWorld.chunkWindow(around: run.focus, radius: StreamedWorld.simulatedRadius)
         XCTAssertTrue(simulated.positions.allSatisfy { run.residentChunks.contains($0) },
                       "the simulated window is resident while priority installs are pending")
+        XCTAssertEqual(run.vitals.outcome, .playing, "the run is alive at the save point")
 
         let bytes = try codec.encode(run)
         var uninterrupted = run
@@ -162,6 +163,7 @@ final class StreamedRunSaveResumeTests: XCTestCase {
         XCTAssertEqual(restored.workerCount, 4)
         XCTAssertEqual(try codec.encode(restored), bytes, "the decoded run encodes to the saved bytes")
         XCTAssertEqual(restored.snapshot.digest, uninterrupted.snapshot.digest)
+        XCTAssertEqual(restored.vitals, uninterrupted.vitals)
         XCTAssertEqual(restored.world.simulation.pendingCommands, uninterrupted.world.simulation.pendingCommands)
 
         var restoredDriver = CameraDriver()
@@ -180,6 +182,8 @@ final class StreamedRunSaveResumeTests: XCTestCase {
             XCTAssertEqual(report.evicted, expected.evicted, "tick \(tick)")
             XCTAssertEqual(report.stored, expected.stored, "tick \(tick)")
             XCTAssertEqual(restored.snapshot.digest, uninterrupted.snapshot.digest, "tick \(tick)")
+            XCTAssertEqual(restored.vitals, uninterrupted.vitals, "tick \(tick)")
+            XCTAssertEqual(restored.stateDigest, uninterrupted.stateDigest, "tick \(tick)")
             if tick == 1 {
                 XCTAssertTrue(restored.world.simulation.pendingCommands.isEmpty)
                 XCTAssertFalse(restored.world.simulation.hasPendingBrushWork)
@@ -212,7 +216,7 @@ final class StreamedRunSaveResumeTests: XCTestCase {
     /// each: the store payload stays within `maximumPayloadBytes` and the
     /// run round-trips. Prints the measured size and Release timings.
     func testStoreAtShippedBoundEncodesWithinByteBound() throws {
-        XCTAssertEqual(StreamedRunCodec.maximumEncodedByteCount, 278_698_102)
+        XCTAssertEqual(StreamedRunCodec.maximumEncodedByteCount, 278_698_109)
         var camera = StreamedRunCamera()
         let fresh = try StreamedRun(seed: Self.seed) { camera.residency(focus: $0) }
         let generator = fresh.world.generator

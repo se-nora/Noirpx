@@ -8,7 +8,7 @@ import GamePresentation
 final class StreamedRunCodecTests: XCTestCase {
     private static let seed: UInt64 = 0x5717_EA3D_0000_00B2
     private static let start = StreamedRun.Start.corridor(depth: 2_000)
-    private static let sections: [StreamedRunSaveSection] = [.header, .run, .character, .commands, .brush,
+    private static let sections: [StreamedRunSaveSection] = [.header, .run, .character, .vitals, .commands, .brush,
                                                              .resident, .store]
     private typealias Encoded = (bytes: [UInt8], offsets: [StreamedRunSaveSection: Int])
     private typealias ResidentEntry = (position: ChunkPosition, externallyModified: Bool, content: ChunkSnapshot?)
@@ -70,7 +70,7 @@ final class StreamedRunCodecTests: XCTestCase {
 
     func testMaximumEncodedByteCountValue() {
         XCTAssertEqual(StreamedRunCodec.maximumChunkContentBytes, 90_116)
-        XCTAssertEqual(StreamedRunCodec.maximumEncodedByteCount, 278_698_102)
+        XCTAssertEqual(StreamedRunCodec.maximumEncodedByteCount, 278_698_109)
     }
 
     func testDecodeValidatesWorkerCountFirst() throws {
@@ -89,9 +89,15 @@ final class StreamedRunCodecTests: XCTestCase {
 
     // MARK: Header and envelope
 
+    /// Version 1 saves (no vitals section) are rejected, not migrated.
     func testRejectsUnknownFormatVersion() throws {
         let encoded = try baseEncoding()
-        assertDecodeThrows(patched(encoded, .header, at: 4, u16(2)), .unknownFormatVersion(2))
+        XCTAssertEqual(Array(encoded.bytes[4..<6]), u16(2))
+        assertDecodeThrows(patched(encoded, .header, at: 4, u16(1)), .unknownFormatVersion(1))
+        var versionOne = replacing(encoded, .vitals, with: [])
+        versionOne.replaceSubrange(4..<6, with: u16(1))
+        assertDecodeThrows(versionOne, .unknownFormatVersion(1), "a version 1 layout")
+        assertDecodeThrows(patched(encoded, .header, at: 4, u16(3)), .unknownFormatVersion(3))
     }
 
     func testRejectsOtherTerrainVersion() throws {
@@ -444,6 +450,68 @@ final class StreamedRunCodecTests: XCTestCase {
         renumbered.id = 2
         assertEncodeThrows(try restoredRun(character: renumbered), .invalidCharacterField(.id))
         XCTAssertNoThrow(try codec.encode(restoredRun(character: base)))
+    }
+
+    // MARK: Vitals
+
+    func testVitalsSectionLayout() throws {
+        let encoded = try baseEncoding()
+        XCTAssertEqual(encoded.offsets[.commands]! - encoded.offsets[.vitals]!, StreamedRunCodec.vitalsByteCount)
+        XCTAssertEqual(Array(encoded.bytes[sectionRange(.vitals, in: encoded)]), u32(100_000) + [0, 0, 0])
+    }
+
+    func testRejectsInvalidVitals() throws {
+        let encoded = try baseEncoding()
+        let cases: [(offset: Int, bytes: [UInt8], field: StreamedRunVitalsField, message: String)] = [
+            (0, u32(100_001), .health, "health above the maximum"),
+            (4, [2], .outcome, "outcome code 2"),
+            (4, [1], .outcome, "died with health left"),
+            (0, u32(0), .outcome, "playing at zero health"),
+            (5, [PlayerVitals.DamageCause.lava.saveCode], .causeOfDeath, "playing with a cause of death"),
+            (0, u32(0) + [1, 4, 5], .causeOfDeath, "died of lava, last hurt by acid"),
+            (0, u32(0) + [1, 0, 4], .causeOfDeath, "died without a cause"),
+            (5, [PlayerVitals.DamageCause.poison.saveCode], .causeOfDeath, "poison, not a streamed run cause"),
+            (6, [PlayerVitals.DamageCause.poison.saveCode], .lastDamageCause, "poison, not a streamed run cause"),
+            (5, [11], .causeOfDeath, "unknown cause code 11"),
+            (6, [11], .lastDamageCause, "unknown cause code 11"),
+            (6, [PlayerVitals.DamageCause.lava.saveCode], .lastDamageCause, "full health with a damage cause"),
+            (0, u32(98_000), .lastDamageCause, "below full health without a damage cause"),
+        ]
+        for entry in cases {
+            assertDecodeThrows(patched(encoded, .vitals, at: entry.offset, entry.bytes),
+                               .invalidVitals(entry.field), entry.message)
+        }
+    }
+
+    /// A dead run's writers refuse every write, so a save of one holds no
+    /// queued command, stroke or blast.
+    func testRejectsDeadRunWithQueuedWrites() throws {
+        let encoded = try baseEncoding()
+        let center = try baseCameraCenter()
+        let dead = u32(0) + [1, 4, 4]
+        let vitals = encoded.offsets[.vitals]!
+        let deadRun = patch(encoded.bytes, at: vitals, dead)
+        XCTAssertEqual(try codec.decode(deadRun).vitals.outcome, .died)
+
+        let queued: [(bytes: [UInt8], message: String)] = [
+            (replacing(encoded, .commands, with: u32(1) + commandBytes(center)), "a queued command"),
+            (replacing(encoded, .brush, with: u32(1) + strokeBytes(center, center, radius: 1) + [0]),
+             "a queued stroke"),
+            (replacing(encoded, .brush, with: u32(0) + blastBytes(center, radius: 1)), "a queued blast"),
+        ]
+        for entry in queued {
+            XCTAssertNoThrow(try codec.decode(entry.bytes), "\(entry.message) in a living run")
+            assertDecodeThrows(patch(entry.bytes, at: vitals, dead), .invalidVitals(.queuedWrites), entry.message)
+        }
+    }
+
+    func testEncodeRefusesUnreachableVitals() throws {
+        var overfull = try freshRun()
+        overfull.testSetHealth(100_000)
+        assertEncodeThrows(overfull, .invalidVitals(.health))
+        var unexplained = try freshRun()
+        unexplained.testSetHealth(50)
+        assertEncodeThrows(unexplained, .invalidVitals(.lastDamageCause), "hurt without a damage cause")
     }
 
     // MARK: Commands

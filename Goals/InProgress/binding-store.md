@@ -81,11 +81,13 @@ Create `Sources/InputAdapters/BindingStore.swift`:
 
 `BindingStore` now holds separate keyboard, gamepad and touch sections with
 built-in defaults and per-platform lookup, and loads and saves
-`Application Support/Noirpx/bindings.json` (`NOIRPX_SAVE_DIR` overrides the
-directory). Only a missing file gives the defaults; an unreadable or malformed
-file, a missing section, or an unknown key or action is an error and the file is
-left as it is. The three named sections replace the single `bindings` property
-shown under Scope, following the file format given there.
+`Application Support/Noirpx/bindings.json` (`NOIRPX_SAVE_DIR`, which must be an
+absolute path, overrides the directory). Only a missing file gives the defaults,
+and loading never writes; an unreadable or malformed file, a missing or unknown
+section, or an unknown action name is an error and the file is left as it is.
+The binding strings themselves are not checked; each adapter interprets its own.
+The three named sections replace the single `bindings` property shown under
+Scope, following the file format given there.
 
 The app does not read or write the file yet, so no control changes. No showcase
 scenario: nothing visible or behavioral changes. The keyboard-mouse adapter goal

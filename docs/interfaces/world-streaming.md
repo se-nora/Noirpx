@@ -469,7 +469,12 @@ under the lock, and the cache drops its reference when the tick takes it, so
 the install copies no cells. The tick never waits for a worker.
 
 **Install.** For each planned install: the modified-chunk store first, else
-the cached chunk, else generation on the tick.
+the cached chunk, else generation on the tick. A worker generates a chunk
+together with its creature spawn plan
+(`StreamedWorldGenerator.creatureSpawns(in:)`): when the plan rolls a kind,
+the plan's terrain window (the chunk and a 4-cell margin) also yields the
+chunk's cells, so the terrain is generated once. A chunk installed from the
+cache hands its plan to the world, which keeps it until the chunk is evicted.
 
 **Requests.** After a step, the request list holds, most wanted first, the
 chunks that are not resident, not stored and inside the world:
@@ -498,8 +503,8 @@ the workers. A cached chunk that leaves the request list is dropped, and a
 worker result that is no longer requested is discarded. One chunk is 4,096
 cells of 19 bytes (material 1, thermal state 10, velocity 4, travel remainder
 4), 77,824 bytes, so the cache holds at most 4,980,736 bytes (4.75 MiB) of
-chunk content, plus up to 2 chunks in flight. This is outside the residency
-ceilings.
+chunk content, plus up to 2 chunks in flight and each chunk's plan of at most
+2 spawns. This is outside the residency ceilings.
 
 **Shutdown.** Copies of a `StreamedWorld` (and of a `StreamedRun`) share one
 pregenerator, which only affects each other's hit rate. Releasing the last copy
@@ -507,8 +512,8 @@ shuts it down: the cache empties, and a worker that is generating finishes that
 one chunk, discards it and exits.
 
 **Determinism.** Plans, evictions and install order never read the
-pregenerator, and a chunk's content is a pure function of the seed and its
-position. The store is read first and a stored chunk is never requested.
+pregenerator, and a chunk's content and creature spawn plan are pure functions
+of the seed and its position. The store is read first and a stored chunk is never requested.
 Workers draw no random numbers and write nothing to the simulation. So random
 state, dirty and removed sets, step reports, snapshots and digests are equal
 with pre-generation on or off, whatever the workers' timing; only the split
@@ -977,9 +982,14 @@ streaming benchmarks time the creature step inside the tick; on the local Mac
 under other agents' load (not iPhone evidence) they meet at most 7 live
 creatures, and `--streaming` moved from tick P95 366 µs, P99 394 µs without
 creatures to P95 440 µs, P99 545 µs with them, inside the 8 ms budget.
-Populating a chunk generates its plan window (`creatureSpawns(in:)`) on the
-tick thread, so a tick that brings several chunks into the simulated region
-pays that generation once per chunk.
+Populating a chunk reads its plan from the world, which keeps each resident
+chunk's plan until the chunk is evicted. A chunk installed from the
+[pre-generation cache](#background-pre-generation) brings the plan its worker
+made from the same terrain window as its content, so populating it generates
+nothing on the tick thread. Any other chunk generates its plan window
+(`creatureSpawns(in:)`) on the tick thread the first time it is populated, so
+a tick that brings several such chunks into the simulated region pays that
+generation once per chunk.
 
 ## Determinism
 

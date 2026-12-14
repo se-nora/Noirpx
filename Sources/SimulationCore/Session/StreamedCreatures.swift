@@ -4,7 +4,8 @@
 /// Each step evicts the creatures whose anchor (the chunk of the body's
 /// lower-left cell) is no longer simulated and the dead past their death
 /// pose, populates every simulated resident chunk that is not yet populated
-/// from `StreamedWorldGenerator.creatureSpawns(in:)`, steps the creatures,
+/// from its plan (`StreamedWorld.creatureSpawns(in:)`, the generator's plan
+/// kept while the chunk is resident), steps the creatures,
 /// records the deaths and evicts the creatures the step carried out of the
 /// simulated chunks. A planned creature is identified by its chunk and plan
 /// index: eviction forgets it, so it returns when its chunk is populated
@@ -114,7 +115,7 @@ public struct StreamedCreatures {
         // Populate every newly simulated chunk from the plan.
         let heldIdentities = Set(identities.values)
         for chunk in eligibleList where !populatedChunks.contains(chunk) {
-            for (index, spawn) in world.generator.creatureSpawns(in: chunk).enumerated() {
+            for (index, spawn) in world.creatureSpawns(in: chunk).enumerated() {
                 let identity = SpawnIdentity(chunk: chunk, index: index)
                 guard !killedSet.contains(identity), !heldIdentities.contains(identity) else { continue }
                 if let id = CreatureTick.requestSpawn(kind: spawn.kind, at: spawn.cell, creatures: &creatures,

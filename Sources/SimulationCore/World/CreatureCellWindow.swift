@@ -18,4 +18,19 @@ struct CreatureCellWindow {
         precondition(rect.contains(CellPosition(x: x, y: y)), "(\(x), \(y)) outside the creature cell window")
         return cells[(y - rect.minY) * (rect.maxX - rect.minX + 1) + (x - rect.minX)]
     }
+
+    /// The chunk's own cells, row-major from the lowest row: the window
+    /// without its margin.
+    var chunkCells: [Material] {
+        let size = SimulationGrid.chunkSize
+        let margin = StreamedWorldGenerator.creatureRuleMargin
+        let width = rect.maxX - rect.minX + 1
+        var chunk: [Material] = []
+        chunk.reserveCapacity(size * size)
+        for row in margin..<(margin + size) {
+            let start = row * width + margin
+            chunk.append(contentsOf: cells[start..<(start + size)])
+        }
+        return chunk
+    }
 }

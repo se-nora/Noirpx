@@ -7,15 +7,22 @@ import Foundation
 /// chunks it expects to install soon (`Core.update(requests:)`), and each
 /// install that does not come from the store first takes a cached chunk
 /// (`Core.take(_:)`). Workers generate requested chunks with the world's pure
-/// generator into a cache bounded by `capacity`, counting cached and in-flight
-/// chunks; a result whose chunk is no longer requested is discarded. The tick
-/// never waits for a worker: a chunk that is not cached is generated on the
-/// tick, with the same content.
+/// generator, each with its creature spawn plan, into a cache bounded by
+/// `capacity`, counting cached and in-flight chunks; a result whose chunk is
+/// no longer requested is discarded. The tick never waits for a worker: a
+/// chunk that is not cached is generated on the tick, with the same content.
 ///
 /// Workers capture only `core`. Releasing the last reference to the
 /// pregenerator shuts the core down; a worker then finishes at most the chunk
 /// it is generating, discards it and exits.
 final class ChunkPregenerator: Sendable {
+    /// A pre-generated chunk: `StreamedWorldGenerator.simulationChunkContent(at:)`
+    /// and `creatureSpawns(in:)`, from one generation of its terrain.
+    struct Generated {
+        let content: ChunkSnapshot
+        let creatureSpawns: [StreamedCreatureSpawn]
+    }
+
     /// What the workers did since the core was made.
     struct Counters: Equatable {
         /// Worker results inserted into the cache.
@@ -37,7 +44,7 @@ final class ChunkPregenerator: Sendable {
         let maxWorkers: Int
         private let generator: StreamedWorldGenerator
         private let condition = NSCondition()
-        private var cache: [ChunkPosition: ChunkSnapshot] = [:]
+        private var cache: [ChunkPosition: Generated] = [:]
         /// Requested chunks neither cached nor in flight, in request order.
         private var pending: [ChunkPosition] = []
         private var requested: Set<ChunkPosition> = []
@@ -64,7 +71,7 @@ final class ChunkPregenerator: Sendable {
         // MARK: Tick thread
 
         /// Removes and returns the cached chunk at `position`, if any.
-        func take(_ position: ChunkPosition) -> ChunkSnapshot? {
+        func take(_ position: ChunkPosition) -> Generated? {
             locked { cache.removeValue(forKey: position) }
         }
 
@@ -74,7 +81,7 @@ final class ChunkPregenerator: Sendable {
         func update(requests: [ChunkPosition]) {
             let kept = Array(requests.prefix(capacity))
             let keptSet = Set(kept)
-            var dropped: [ChunkSnapshot] = []
+            var dropped: [Generated] = []
             condition.lock()
             guard !isShutDown else {
                 condition.unlock()
@@ -143,11 +150,12 @@ final class ChunkPregenerator: Sendable {
                 }
                 parkedWorkers -= 1
                 condition.unlock()
-                let content = generator.simulationChunkContent(at: position)
+                let pair = generator.simulationChunkContentAndCreatureSpawns(at: position)
+                let generated = Generated(content: pair.content, creatureSpawns: pair.creatureSpawns)
                 condition.lock()
                 inFlight.remove(position)
                 if !isShutDown, requested.contains(position), cache[position] == nil {
-                    cache[position] = content
+                    cache[position] = generated
                     tally.workerGenerations += 1
                     tally.peakCachedChunks = max(tally.peakCachedChunks, cache.count)
                 } else {

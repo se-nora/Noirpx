@@ -190,6 +190,9 @@ public struct StreamedWorld {
     private var tickGeneratedChunks = 0
     private var cacheHits = 0
     private var lastStepTickGenerated: [ChunkPosition] = []
+    /// Creature spawn plans of resident chunks: from the pre-generation cache
+    /// at install, or from the first `creatureSpawns(in:)`; dropped at eviction.
+    private var creatureSpawnPlans: [ChunkPosition: [StreamedCreatureSpawn]] = [:]
     /// Per-axis sign (-1, 0 or 1) of the last focus movement on that axis;
     /// (0, 0) after a jump. Pre-generation reaches ahead on its non-zero axes.
     private var travelDirection = (x: 0, y: 0)
@@ -328,6 +331,22 @@ public struct StreamedWorld {
     mutating func discardQueuedWrites() {
         simulation.discardQueuedWrites()
     }
+
+    /// `generator.creatureSpawns(in: chunk)`, kept while `chunk` stays
+    /// resident: a chunk installed from the pre-generation cache brings the
+    /// plan its worker made with it, so the tick does not generate its
+    /// terrain again.
+    mutating func creatureSpawns(in chunk: ChunkPosition) -> [StreamedCreatureSpawn] {
+        if let plan = creatureSpawnPlans[chunk] { return plan }
+        let plan = generator.creatureSpawns(in: chunk)
+        if isResident(chunk) {
+            creatureSpawnPlans[chunk] = plan
+        }
+        return plan
+    }
+
+    /// Chunks holding a kept creature spawn plan.
+    var creatureSpawnPlanChunks: Set<ChunkPosition> { Set(creatureSpawnPlans.keys) }
 
     public var stats: Stats {
         let resident = simulation.residentChunks
@@ -732,6 +751,7 @@ public struct StreamedWorld {
             } catch {
                 preconditionFailure("planned eviction of \(position) failed: \(error)")
             }
+            creatureSpawnPlans[position] = nil
             guard removed.externallyModified else { continue }
             let content = removed.content ?? ChunkSnapshot(
                 position: position, cells: [Material](repeating: .empty, count: SimulationGrid.cellCount))
@@ -745,8 +765,9 @@ public struct StreamedWorld {
                 if let content = store.remove(at: position) {
                     try simulation.installResidentChunk(content, externallyModified: true)
                     fromStore.append(position)
-                } else if let content = pregenerator?.core.take(position) {
-                    try simulation.installResidentChunk(content, externallyModified: false)
+                } else if let generated = pregenerator?.core.take(position) {
+                    try simulation.installResidentChunk(generated.content, externallyModified: false)
+                    creatureSpawnPlans[position] = generated.creatureSpawns
                     cacheHits += 1
                 } else {
                     try simulation.installResidentChunk(generator.simulationChunkContent(at: position),

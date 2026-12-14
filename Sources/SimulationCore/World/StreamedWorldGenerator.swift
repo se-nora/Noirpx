@@ -29,6 +29,13 @@ public struct StreamedWorldGenerator: Sendable {
     /// Display name of each band: its roster biome's name.
     public static let bandNames = palettes.map(\.name)
 
+    /// Version of the generated terrain. Any change to the output of
+    /// `simulationChunkContent(at:)` bumps it and re-pins
+    /// `StreamedWorldGeneratorFingerprintTests`. Streamed run saves
+    /// (`StreamedRunCodec`) record it and reject another version, because
+    /// they store only the chunks that differ from generation.
+    public static let terrainVersion: UInt16 = 1
+
     // World geometry in cells; depth = -1 - y.
     static let worldWidth = 16_384
     static let worldHeight = 32_768

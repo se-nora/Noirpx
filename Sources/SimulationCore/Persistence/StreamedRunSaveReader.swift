@@ -1,0 +1,135 @@
+/// Little-endian reader over the input of one `StreamedRunCodec` decode.
+/// Every read throws `truncated(section)` when the bytes end first.
+struct StreamedRunSaveReader {
+    let input: [UInt8]
+    private(set) var offset = 0
+    var section: StreamedRunSaveSection = .header
+
+    init(bytes: [UInt8]) {
+        input = bytes
+    }
+
+    var remaining: Int { input.count - offset }
+
+    /// Throws unless `count` entries of at least `byteCount` bytes each fit
+    /// in the remaining input; called before allocating for them.
+    func require(count: Int, byteCount: Int) throws {
+        let (total, overflow) = count.multipliedReportingOverflow(by: byteCount)
+        guard !overflow, total <= remaining else { throw StreamedRunSaveError.truncated(section) }
+    }
+
+    mutating func bytes(count: Int) throws -> ArraySlice<UInt8> {
+        try require(count: count, byteCount: 1)
+        defer { offset += count }
+        return input[offset..<offset + count]
+    }
+
+    mutating func u8() throws -> UInt8 {
+        try require(count: 1, byteCount: 1)
+        defer { offset += 1 }
+        return input[offset]
+    }
+
+    mutating func u16() throws -> UInt16 {
+        try require(count: 2, byteCount: 1)
+        defer { offset += 2 }
+        return UInt16(input[offset]) | UInt16(input[offset + 1]) << 8
+    }
+
+    mutating func u32() throws -> UInt32 {
+        try require(count: 4, byteCount: 1)
+        defer { offset += 4 }
+        var value: UInt32 = 0
+        for byte in 0..<4 {
+            value |= UInt32(input[offset + byte]) << (8 * byte)
+        }
+        return value
+    }
+
+    mutating func u64() throws -> UInt64 {
+        try require(count: 8, byteCount: 1)
+        defer { offset += 8 }
+        var value: UInt64 = 0
+        for byte in 0..<8 {
+            value |= UInt64(input[offset + byte]) << (8 * byte)
+        }
+        return value
+    }
+
+    mutating func i32() throws -> Int {
+        Int(Int32(bitPattern: try u32()))
+    }
+
+    /// A 0/1 byte; any other value throws `error`.
+    mutating func bool(orThrow error: StreamedRunSaveError) throws -> Bool {
+        switch try u8() {
+        case 0: return false
+        case 1: return true
+        default: throw error
+        }
+    }
+
+    mutating func material() throws -> Material {
+        let raw = try u8()
+        guard let material = Material(rawValue: raw) else { throw StreamedRunSaveError.unknownMaterial(raw) }
+        return material
+    }
+
+    /// One chunk's content: dense materials, then the sparse thermal and
+    /// motion entries, which must be non-zero, on occupied cells and in
+    /// strictly increasing index order.
+    mutating func content(at position: ChunkPosition) throws -> ChunkSnapshot {
+        let cellCount = SimulationGrid.cellCount
+        try require(count: StreamedRunCodec.minimumChunkContentBytes, byteCount: 1)
+        var cells = [Material](repeating: .empty, count: cellCount)
+        for index in 0..<cellCount {
+            let raw = input[offset + index]
+            guard let material = Material(rawValue: raw) else { throw StreamedRunSaveError.unknownMaterial(raw) }
+            cells[index] = material
+        }
+        offset += cellCount
+
+        let thermalCount = Int(try u16())
+        guard thermalCount <= cellCount else { throw StreamedRunSaveError.malformedChunk(position) }
+        try require(count: thermalCount, byteCount: StreamedRunCodec.thermalEntryByteCount)
+        var thermalStates = [ThermalCellState](repeating: .zero, count: cellCount)
+        var previous = -1
+        for _ in 0..<thermalCount {
+            let index = Int(try u16())
+            guard index > previous, index < cellCount else { throw StreamedRunSaveError.malformedChunk(position) }
+            previous = index
+            let heat = try u16()
+            let isBurning = try bool(orThrow: .invalidThermalState(position))
+            let state = ThermalCellState(heat: heat, isBurning: isBurning, burnElapsed: try u16(),
+                                         fireElapsed: try u16(), steamDragPhase: try u16())
+            guard state != .zero, cells[index] != .empty else {
+                throw StreamedRunSaveError.invalidThermalState(position)
+            }
+            thermalStates[index] = state
+        }
+
+        let motionCount = Int(try u16())
+        guard motionCount <= cellCount else { throw StreamedRunSaveError.malformedChunk(position) }
+        try require(count: motionCount, byteCount: StreamedRunCodec.motionEntryByteCount)
+        var velocities = [Int32](repeating: 0, count: cellCount)
+        var remainders = [Int32](repeating: 0, count: cellCount)
+        previous = -1
+        for _ in 0..<motionCount {
+            let index = Int(try u16())
+            guard index > previous, index < cellCount else { throw StreamedRunSaveError.malformedChunk(position) }
+            previous = index
+            let velocity = Int32(bitPattern: try u32())
+            let remainder = Int32(bitPattern: try u32())
+            guard velocity != 0 || remainder != 0, cells[index] != .empty else {
+                throw StreamedRunSaveError.invalidMotionState(position)
+            }
+            velocities[index] = velocity
+            remainders[index] = remainder
+        }
+
+        let content = ChunkSnapshot(position: position, cells: cells, thermalStates: thermalStates,
+                                    velocityYQ8: velocities, travelRemainderQ8: remainders)
+        try StreamedRunSaveLimits.validateChunkContent(content)
+        return content
+    }
+}

@@ -1,0 +1,454 @@
+/// Versioned, fail-closed in-memory save encoding of a `StreamedRun`
+/// ("NRSW"), separate from the Cave and Beacon formats ("NRSV"): each rejects
+/// the other's bytes by magic.
+///
+/// Little-endian layout, version 1:
+/// 1. header (8 B): magic, format version u16, terrain version u16;
+/// 2. run (37 B): seed, tick and random state u64, start tag u8 and
+///    parameter i32, focus x and y i32;
+/// 3. character (35 B): position, grounded, vertical velocity and remainder,
+///    landing impact velocity, fall start (flag and y), landed this tick,
+///    landing fall distance, levitation energy;
+/// 4. commands: count u32, then x i32, y i32, material u8, spell flag u8 per
+///    queued command (all for the next tick), in queue order;
+/// 5. brush (the next tick's brush work): stroke count u32, then from x and
+///    y, to x and y i32, radius u8 and material u8 per stroke, in queue
+///    order; then a blast flag u8 and, when 1, center x and y i32 and radius
+///    u8;
+/// 6. resident: count u32, then per resident chunk in ascending (y, x) order
+///    x i32, y i32, external-write flag u8 and kind u8 (0: the generated
+///    chunk; 1: content follows);
+/// 7. store: bound u32, reverted count u64, count u32, then x i32, y i32 and
+///    content per stored chunk, oldest first.
+///
+/// Content: materials[4,096] u8, then the non-zero thermal states (count u16;
+/// index u16, heat u16, burning u8, burn and fire elapsed u16, steam drag
+/// phase u16) and the non-zero motion states (count u16; index u16, velocity
+/// i32, remainder i32), each by strictly increasing index.
+///
+/// Encoding is pure. Every decode limit is at least as wide as a live run
+/// reaches, or the encoder applies it too: both run the checks of
+/// `StreamedRunSaveLimits`, so whatever encodes decodes to an equal run.
+/// Decoding builds nothing until every byte has been read and checked.
+/// A stroke's clip and character body and a blast's power are derived again
+/// by the run's brush API, which the decoder replays the brush work through;
+/// the encoder refuses brush work that API would not rebuild.
+/// In-flight projectiles, debris and rigid bodies are not saved, and the
+/// encoder refuses a run with a queued explosion; entity ids restart at 1
+/// after a restore. The character's id and perks are not saved: the encoder
+/// refuses values other than the defaults a restore gives.
+public struct StreamedRunCodec: Sendable {
+    public static let magic: [UInt8] = [0x4E, 0x52, 0x53, 0x57] // NRSW
+    public static let formatVersion: UInt16 = 1
+    /// Most queued commands a save holds. Painting has no per-tick cap, so the
+    /// encoder refuses a run past it.
+    public static let maximumCommandCount = 65_536
+
+    static let headerByteCount = 8
+    static let runByteCount = 37
+    static let characterByteCount = 35
+    static let commandByteCount = 10
+    static let strokeByteCount = 18
+    static let blastByteCount = 9
+    static let residentEntryByteCount = 10
+    static let storeHeaderByteCount = 16
+    static let storeEntryByteCount = 8
+    static let thermalEntryByteCount = 11
+    static let motionEntryByteCount = 10
+    /// Content with no thermal or motion entry.
+    static let minimumChunkContentBytes = SimulationGrid.cellCount + 4
+    /// Content with a thermal and a motion entry for every cell (90,116).
+    public static let maximumChunkContentBytes = SimulationGrid.cellCount
+        * (1 + thermalEntryByteCount + motionEntryByteCount) + 4
+    /// The longest save: every section at its limit (278,698,102).
+    public static let maximumEncodedByteCount = headerByteCount + runByteCount + characterByteCount
+        + (4 + maximumCommandCount * commandByteCount)
+        + (4 + StreamedRunSaveLimits.maximumPaintStrokeCount * strokeByteCount + 1 + blastByteCount)
+        + (4 + StreamedWorld.maxResidentSimulationChunks * (residentEntryByteCount + maximumChunkContentBytes))
+        + (storeHeaderByteCount + ModifiedChunkStore.shippedBound * (storeEntryByteCount + maximumChunkContentBytes))
+
+    public init() {}
+
+    // MARK: Encoding
+
+    /// Encodes `run`. Throws the error decoding would throw when the run
+    /// breaks a save limit (a command count above `maximumCommandCount`, an
+    /// invalid motion state, a store bound other than the shipped one, brush
+    /// work above its limits), and `invalidBrush` or `invalidCharacterField`
+    /// for state the save does not hold (a queued explosion, brush work the
+    /// run's brush API would not rebuild, a character id or perk other than
+    /// the default).
+    public func encode(_ run: StreamedRun) throws -> [UInt8] {
+        try encodeWithSectionOffsets(run).bytes
+    }
+
+    /// `encode(_:)` with the byte offset where each section starts.
+    func encodeWithSectionOffsets(_ run: StreamedRun) throws
+        -> (bytes: [UInt8], offsets: [StreamedRunSaveSection: Int]) {
+        let world = run.world
+        let simulation = world.simulation
+        let focus = run.focus
+        let tick = world.currentTick
+        let character = run.character
+
+        try StreamedRunSaveLimits.validateStart(run.start, generator: world.generator)
+        try StreamedRunSaveLimits.validateFocusInWorld(focus)
+        try StreamedRunSaveLimits.validateCharacter(character)
+        try StreamedRunSaveLimits.validateFocus(focus, character: character)
+        let residentPositions = simulation.residentChunks.sorted { ($0.y, $0.x) < ($1.y, $1.x) }
+        let resident = try StreamedRunSaveLimits.validateResident(residentPositions, focus: focus)
+        let commands = simulation.pendingCommands
+        try StreamedRunSaveLimits.validateCommands(commands, tick: tick, resident: resident)
+        let brush = try Self.brushWork(of: run)
+        try StreamedRunSaveLimits.validateBrush(strokes: brush.strokes, blast: brush.blast, tick: tick,
+                                                resident: resident)
+        var residentEntries: [(position: ChunkPosition, externallyModified: Bool, content: ChunkSnapshot?)] = []
+        residentEntries.reserveCapacity(residentPositions.count)
+        for position in residentPositions {
+            let externallyModified = world.isExternallyModified(position)
+            let content = StreamedResidency.normalized(simulation.residentChunkContent(at: position)
+                ?? ChunkSnapshot(position: position,
+                                 cells: [Material](repeating: .empty, count: SimulationGrid.cellCount)))
+            try StreamedRunSaveLimits.validateChunkContent(content)
+            let differs = externallyModified || content != world.generator.simulationChunkContent(at: position)
+            residentEntries.append((position, externallyModified, differs ? content : nil))
+        }
+        let store = world.store
+        try StreamedRunSaveLimits.validateStore(store.order, bound: store.bound, resident: resident)
+        var stored: [ChunkSnapshot] = []
+        stored.reserveCapacity(store.order.count)
+        for position in store.order {
+            guard let content = store.chunk(at: position) else {
+                throw StreamedRunSaveError.malformedChunk(position)
+            }
+            try StreamedRunSaveLimits.validateChunkContent(content)
+            stored.append(content)
+        }
+
+        let encoder = SaveCodec.Encoder()
+        var offsets: [StreamedRunSaveSection: Int] = [:]
+
+        offsets[.header] = encoder.bytes.count
+        encoder.bytes.append(contentsOf: Self.magic)
+        encoder.writeU16(Self.formatVersion)
+        encoder.writeU16(StreamedWorldGenerator.terrainVersion)
+
+        offsets[.run] = encoder.bytes.count
+        encoder.writeU64(run.seed)
+        encoder.writeU64(tick)
+        encoder.writeU64(simulation.currentRandomState)
+        let (startTag, startParameter) = Self.startCode(run.start)
+        encoder.writeU8(startTag)
+        encoder.writeI32(Int32(startParameter))
+        encoder.writeI32(Int32(focus.x))
+        encoder.writeI32(Int32(focus.y))
+
+        offsets[.character] = encoder.bytes.count
+        encoder.writeI32(Int32(character.position.x))
+        encoder.writeI32(Int32(character.position.y))
+        encoder.writeU8(character.grounded ? 1 : 0)
+        encoder.writeI32(Int32(character.verticalVelocity))
+        encoder.writeI32(Int32(character.verticalRemainder))
+        encoder.writeI32(Int32(character.lastLandingImpactVelocity))
+        encoder.writeU8(character.fallStartY == nil ? 0 : 1)
+        encoder.writeI32(Int32(character.fallStartY ?? 0))
+        encoder.writeU8(character.landedThisTick ? 1 : 0)
+        encoder.writeI32(Int32(character.lastLandingFallDistance))
+        encoder.writeI32(Int32(character.levitationEnergy))
+
+        offsets[.commands] = encoder.bytes.count
+        encoder.writeU32(UInt32(commands.count))
+        for command in commands {
+            encoder.writeI32(Int32(command.position.x))
+            encoder.writeI32(Int32(command.position.y))
+            encoder.writeU8(command.material.rawValue)
+            encoder.writeU8(command.isSpellCommand ? 1 : 0)
+        }
+
+        offsets[.brush] = encoder.bytes.count
+        encoder.writeU32(UInt32(brush.strokes.count))
+        for stroke in brush.strokes {
+            encoder.writeI32(Int32(stroke.from.x))
+            encoder.writeI32(Int32(stroke.from.y))
+            encoder.writeI32(Int32(stroke.to.x))
+            encoder.writeI32(Int32(stroke.to.y))
+            encoder.writeU8(UInt8(stroke.radius))
+            encoder.writeU8(stroke.material.rawValue)
+        }
+        if let blast = brush.blast {
+            encoder.writeU8(1)
+            encoder.writeI32(Int32(blast.center.x))
+            encoder.writeI32(Int32(blast.center.y))
+            encoder.writeU8(UInt8(blast.radius))
+        } else {
+            encoder.writeU8(0)
+        }
+
+        offsets[.resident] = encoder.bytes.count
+        encoder.writeU32(UInt32(residentEntries.count))
+        for entry in residentEntries {
+            encoder.writeI32(Int32(entry.position.x))
+            encoder.writeI32(Int32(entry.position.y))
+            encoder.writeU8(entry.externallyModified ? 1 : 0)
+            if let content = entry.content {
+                encoder.writeU8(1)
+                Self.writeContent(content, to: encoder)
+            } else {
+                encoder.writeU8(0)
+            }
+        }
+
+        offsets[.store] = encoder.bytes.count
+        encoder.writeU32(UInt32(store.bound))
+        encoder.writeU64(UInt64(store.revertedCount))
+        encoder.writeU32(UInt32(stored.count))
+        for content in stored {
+            encoder.writeI32(Int32(content.position.x))
+            encoder.writeI32(Int32(content.position.y))
+            Self.writeContent(content, to: encoder)
+        }
+        return (encoder.bytes, offsets)
+    }
+
+    /// The run's queued brush work, all for the next tick and as the run's
+    /// brush API queues it: strokes clipped to the simulated region with the
+    /// character's body, a blast at the painted power. Throws `invalidBrush`
+    /// for anything else and for a queued explosion.
+    private static func brushWork(of run: StreamedRun) throws
+        -> (strokes: [PaintStroke], blast: (center: CellPosition, radius: Int)?) {
+        let world = run.world
+        let simulation = world.simulation
+        guard simulation.pendingExplosions.isEmpty else { throw StreamedRunSaveError.invalidBrush }
+        guard simulation.hasPendingBrushWork else { return ([], nil) }
+        let (nextTick, overflow) = world.currentTick.addingReportingOverflow(1)
+        guard !overflow, let region = world.simulatedRegion,
+              simulation.paintStrokes.keys.allSatisfy({ $0 == nextTick }),
+              simulation.paintedBlasts.keys.allSatisfy({ $0 == nextTick }) else {
+            throw StreamedRunSaveError.invalidBrush
+        }
+        let strokes = simulation.paintStrokes[nextTick] ?? []
+        let body = run.character.bodyRect
+        guard simulation.paintStrokes[nextTick]?.isEmpty != true,
+              strokes.allSatisfy({ $0.clip == region && $0.characterBody == body }) else {
+            throw StreamedRunSaveError.invalidBrush
+        }
+        guard let blast = simulation.paintedBlasts[nextTick] else { return (strokes, nil) }
+        guard blast.blastOrigin == blast.center, blast.power == paintedBlastPower(radius: blast.radius) else {
+            throw StreamedRunSaveError.invalidBrush
+        }
+        return (strokes, (blast.center, blast.radius))
+    }
+
+    private static func startCode(_ start: StreamedRun.Start) -> (tag: UInt8, parameter: Int) {
+        switch start {
+        case .spawnPad: return (0, 0)
+        case .corridor(let depth): return (1, depth)
+        case .gallery(let band): return (2, band)
+        }
+    }
+
+    /// Writes validated, normalized content.
+    private static func writeContent(_ content: ChunkSnapshot, to encoder: SaveCodec.Encoder) {
+        let cells = content.cells
+        let thermalStates = content.thermalStates
+        let velocities = content.velocityYQ8
+        let remainders = content.travelRemainderQ8
+        encoder.bytes.append(contentsOf: cells.map(\.rawValue))
+        let thermalIndices = thermalStates.indices.filter { thermalStates[$0] != .zero }
+        encoder.writeU16(UInt16(thermalIndices.count))
+        for index in thermalIndices {
+            let state = thermalStates[index]
+            encoder.writeU16(UInt16(index))
+            encoder.writeU16(state.heat)
+            encoder.writeU8(state.isBurning ? 1 : 0)
+            encoder.writeU16(state.burnElapsed)
+            encoder.writeU16(state.fireElapsed)
+            encoder.writeU16(state.steamDragPhase)
+        }
+        let motionIndices = velocities.indices.filter { velocities[$0] != 0 || remainders[$0] != 0 }
+        encoder.writeU16(UInt16(motionIndices.count))
+        for index in motionIndices {
+            encoder.writeU16(UInt16(index))
+            encoder.writeI32(velocities[index])
+            encoder.writeI32(remainders[index])
+        }
+    }
+
+    // MARK: Decoding
+
+    /// Decodes a run saved by `encode(_:)` whose material pass runs on
+    /// `workers` workers; results do not depend on it. Throws
+    /// `SimulationError.invalidWorkerCount` unless
+    /// `1...SimulationSchedule.maximumWorkerCount` contains `workers`, before
+    /// reading anything, and a `StreamedRunSaveError` for any malformed
+    /// input, before anything is built.
+    public func decode(_ bytes: [UInt8], workers: Int = 1) throws -> StreamedRun {
+        try decode(bytes, maximumByteCount: Self.maximumEncodedByteCount, workers: workers)
+    }
+
+    /// `decode(_:workers:)` refusing input longer than `maximumByteCount`.
+    func decode(_ bytes: [UInt8], maximumByteCount: Int, workers: Int) throws -> StreamedRun {
+        _ = try SimulationSchedule.phased(workers: workers)
+        guard bytes.count <= maximumByteCount else {
+            throw StreamedRunSaveError.oversizedInput(bytes.count)
+        }
+        var reader = StreamedRunSaveReader(bytes: bytes)
+
+        reader.section = .header
+        guard try reader.bytes(count: Self.magic.count).elementsEqual(Self.magic) else {
+            throw StreamedRunSaveError.badMagic
+        }
+        let formatVersion = try reader.u16()
+        guard formatVersion == Self.formatVersion else {
+            throw StreamedRunSaveError.unknownFormatVersion(formatVersion)
+        }
+        let terrainVersion = try reader.u16()
+        guard terrainVersion == StreamedWorldGenerator.terrainVersion else {
+            throw StreamedRunSaveError.terrainVersionMismatch(terrainVersion)
+        }
+
+        reader.section = .run
+        let seed = try reader.u64()
+        let tick = try reader.u64()
+        let randomState = try reader.u64()
+        let startTag = try reader.u8()
+        let startParameter = try reader.i32()
+        let start: StreamedRun.Start
+        switch startTag {
+        case 0:
+            guard startParameter == 0 else { throw StreamedRunSaveError.invalidStart }
+            start = .spawnPad
+        case 1: start = .corridor(depth: startParameter)
+        case 2: start = .gallery(band: startParameter)
+        default: throw StreamedRunSaveError.invalidStart
+        }
+        try StreamedRunSaveLimits.validateStart(start, generator: StreamedWorldGenerator(seed: seed))
+        let focus = CellPosition(x: try reader.i32(), y: try reader.i32())
+        try StreamedRunSaveLimits.validateFocusInWorld(focus)
+
+        reader.section = .character
+        let position = CellPosition(x: try reader.i32(), y: try reader.i32())
+        let grounded = try reader.bool(orThrow: .invalidCharacterField(.grounded))
+        let verticalVelocity = try reader.i32()
+        let verticalRemainder = try reader.i32()
+        let landingImpactVelocity = try reader.i32()
+        let hasFallStart = try reader.bool(orThrow: .invalidCharacterField(.fallStart))
+        let fallStartY = try reader.i32()
+        guard hasFallStart || fallStartY == 0 else {
+            throw StreamedRunSaveError.invalidCharacterField(.fallStart)
+        }
+        let landedThisTick = try reader.bool(orThrow: .invalidCharacterField(.landedThisTick))
+        let landingFallDistance = try reader.i32()
+        let levitationEnergy = try reader.i32()
+        let character = FixtureCharacter(position: position, grounded: grounded,
+                                         verticalVelocity: verticalVelocity, verticalRemainder: verticalRemainder,
+                                         lastLandingImpactVelocity: landingImpactVelocity,
+                                         levitationEnergy: levitationEnergy,
+                                         fallStartY: hasFallStart ? fallStartY : nil,
+                                         landedThisTick: landedThisTick,
+                                         lastLandingFallDistance: landingFallDistance)
+        try StreamedRunSaveLimits.validateCharacter(character)
+        try StreamedRunSaveLimits.validateFocus(focus, character: character)
+
+        reader.section = .commands
+        let commandCount = Int(try reader.u32())
+        try StreamedRunSaveLimits.validateCommandCount(commandCount)
+        try reader.require(count: commandCount, byteCount: Self.commandByteCount)
+        var commands: [SimulationCommand] = []
+        commands.reserveCapacity(commandCount)
+        for _ in 0..<commandCount {
+            let position = CellPosition(x: try reader.i32(), y: try reader.i32())
+            let material = try reader.material()
+            let isSpellCommand = try reader.bool(orThrow: .invalidCommand)
+            commands.append(SimulationCommand(tick: tick &+ 1, position: position, material: material,
+                                              isSpellCommand: isSpellCommand))
+        }
+
+        reader.section = .brush
+        let strokeCount = Int(try reader.u32())
+        try StreamedRunSaveLimits.validateBrushCount(strokeCount)
+        try reader.require(count: strokeCount, byteCount: Self.strokeByteCount)
+        var strokes: [PaintStroke] = []
+        strokes.reserveCapacity(strokeCount)
+        var brushCost = 0
+        for _ in 0..<strokeCount {
+            let from = CellPosition(x: try reader.i32(), y: try reader.i32())
+            let to = CellPosition(x: try reader.i32(), y: try reader.i32())
+            let radius = Int(try reader.u8())
+            let stroke = PaintStroke(from: from, to: to, radius: radius, material: try reader.material())
+            try StreamedRunSaveLimits.validateStroke(stroke, cost: &brushCost)
+            strokes.append(stroke)
+        }
+        var blast: (center: CellPosition, radius: Int)?
+        if try reader.bool(orThrow: .invalidBrush) {
+            let center = CellPosition(x: try reader.i32(), y: try reader.i32())
+            let radius = Int(try reader.u8())
+            try StreamedRunSaveLimits.validateBlast(center: center, radius: radius)
+            blast = (center, radius)
+        }
+        try StreamedRunSaveLimits.validateBrushTick(tick, hasBrushWork: !strokes.isEmpty || blast != nil)
+
+        reader.section = .resident
+        let residentCount = Int(try reader.u32())
+        try StreamedRunSaveLimits.validateResidentCount(residentCount)
+        try reader.require(count: residentCount, byteCount: Self.residentEntryByteCount)
+        var residentEntries: [(position: ChunkPosition, externallyModified: Bool, content: ChunkSnapshot?)] = []
+        residentEntries.reserveCapacity(residentCount)
+        for _ in 0..<residentCount {
+            let position = ChunkPosition(x: try reader.i32(), y: try reader.i32())
+            let externallyModified = try reader.bool(orThrow: .malformedChunk(position))
+            switch try reader.u8() {
+            case 0:
+                // Flagged chunks are always written with their content.
+                guard !externallyModified else { throw StreamedRunSaveError.malformedChunk(position) }
+                residentEntries.append((position, false, nil))
+            case 1:
+                residentEntries.append((position, externallyModified, try reader.content(at: position)))
+            default:
+                throw StreamedRunSaveError.malformedChunk(position)
+            }
+        }
+        let resident = try StreamedRunSaveLimits.validateResident(residentEntries.map(\.position), focus: focus)
+        try StreamedRunSaveLimits.validateCommands(commands, tick: tick, resident: resident)
+        if let blast {
+            try StreamedRunSaveLimits.validateBlastResident(blast.center, resident: resident)
+        }
+
+        reader.section = .store
+        let bound = Int(try reader.u32())
+        try StreamedRunSaveLimits.validateStoreBound(bound)
+        let revertedCountBits = try reader.u64()
+        guard revertedCountBits <= UInt64(Int64.max) else { throw StreamedRunSaveError.invalidRevertedCount }
+        let storedCount = Int(try reader.u32())
+        try StreamedRunSaveLimits.validateStoredCount(storedCount, bound: bound)
+        try reader.require(count: storedCount, byteCount: Self.storeEntryByteCount + Self.minimumChunkContentBytes)
+        var stored: [ChunkSnapshot] = []
+        stored.reserveCapacity(storedCount)
+        for _ in 0..<storedCount {
+            let position = ChunkPosition(x: try reader.i32(), y: try reader.i32())
+            stored.append(try reader.content(at: position))
+        }
+        try StreamedRunSaveLimits.validateStore(stored.map(\.position), bound: bound, resident: resident)
+
+        guard reader.remaining == 0 else { throw StreamedRunSaveError.trailingBytes(reader.remaining) }
+
+        let store = ModifiedChunkStore(bound: bound, ordered: stored, revertedCount: Int(revertedCountBits))
+        do {
+            let world = try StreamedWorld(restoringSeed: seed, workers: workers, tick: tick, randomState: randomState,
+                                          resident: residentEntries, commands: commands, store: store, focus: focus)
+            var run = try StreamedRun(restoring: start, world: world, character: character)
+            for stroke in strokes {
+                try run.enqueuePaintStroke(from: stroke.from, to: stroke.to, radius: stroke.radius,
+                                           material: stroke.material)
+            }
+            if let blast {
+                guard try run.enqueuePaintedBlast(center: blast.center, radius: blast.radius) else {
+                    throw StreamedRunSaveError.invalidBrush
+                }
+            }
+            return run
+        } catch {
+            throw StreamedRunSaveError.restoreFailed(String(describing: error))
+        }
+    }
+}

@@ -55,8 +55,8 @@ extension PaintStroke {
     }
 }
 
-/// Brush work queued by tick. Transient like `entityCommands`: not saved,
-/// digested or replayed, and not counted toward `maxSpellCommandsPerTick`.
+/// Brush work queued by tick. Not digested or replayed, and not counted
+/// toward `maxSpellCommandsPerTick`; NRSW saves the next tick's brush work.
 extension Simulation {
     /// Whether a stroke or a painted blast is still queued.
     public var hasPendingBrushWork: Bool {

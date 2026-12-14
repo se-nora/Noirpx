@@ -109,6 +109,20 @@ public struct StreamedRun {
         self.world = world
     }
 
+    /// A run restored from a streamed run save: `world` and `character` as
+    /// saved, the spawn recomputed from `start`, and an empty last report
+    /// with the world's stats. No tick runs.
+    init(restoring start: Start, world: StreamedWorld, character: FixtureCharacter) throws {
+        seed = world.generator.seed
+        self.start = start
+        spawn = try Self.startPosition(start, generator: world.generator)
+        self.world = world
+        self.character = character
+        snapshot = world.snapshot
+        lastReport = StreamedWorld.StepReport(installed: [], installedFromStore: [], evicted: [], stored: [],
+                                              stats: world.stats)
+    }
+
     /// The character's start cell for `start`, from the generator alone.
     ///
     /// `.spawnPad`: the five-cell-wide floor stretch of the spawn room (row

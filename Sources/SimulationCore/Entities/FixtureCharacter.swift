@@ -40,12 +40,12 @@ public struct FixtureCharacter: Equatable, Sendable {
     /// false when `advance` started and is true when it ends, whatever caused it
     /// (a vertical collision, a sideways move onto a surface, or material moving
     /// under the character). This is the single landing event consumers read.
-    /// Runtime-only, not saved.
+    /// Not in Cave saves; streamed run saves (`StreamedRunCodec`) keep it.
     public private(set) var landedThisTick = false
     /// Cells from `fallStartY` down to the landing cell on the most recent
     /// landing: the distance fallen since the character was last airborne at or
     /// below `safeLandingSpeed` (at most about a cell for a braked landing).
-    /// Runtime-only, not saved.
+    /// Not in Cave saves; streamed run saves (`StreamedRunCodec`) keep it.
     public private(set) var lastLandingFallDistance = 0
 
     /// Current levitation energy in ticks (0...maxLevitationEnergy). Drains
@@ -111,9 +111,11 @@ public struct FixtureCharacter: Equatable, Sendable {
     }
 
     /// Internal restoring initializer for save decoding.
-    /// fallStartY is the saved fall origin; nil while grounded.
+    /// fallStartY is the saved fall origin; nil while grounded. Cave saves
+    /// leave the landing event at its defaults; streamed run saves restore it.
     init(position: CellPosition, grounded: Bool, verticalVelocity: Int, verticalRemainder: Int, lastLandingImpactVelocity: Int = 0,
-         levitationEnergy: Int = FixtureCharacter.maxLevitationEnergy, fallStartY: Int? = nil) {
+         levitationEnergy: Int = FixtureCharacter.maxLevitationEnergy, fallStartY: Int? = nil,
+         landedThisTick: Bool = false, lastLandingFallDistance: Int = 0) {
         self.position = position
         self.grounded = grounded
         self.verticalVelocity = verticalVelocity
@@ -121,6 +123,8 @@ public struct FixtureCharacter: Equatable, Sendable {
         self.lastLandingImpactVelocity = lastLandingImpactVelocity
         self.levitationEnergy = levitationEnergy
         self.fallStartY = fallStartY
+        self.landedThisTick = landedThisTick
+        self.lastLandingFallDistance = lastLandingFallDistance
     }
 
     /// Advances after the material tick. Jump is a one-tick press, not a held state.

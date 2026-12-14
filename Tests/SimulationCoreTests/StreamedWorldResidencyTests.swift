@@ -16,7 +16,8 @@ final class StreamedWorldResidencyTests: XCTestCase {
         let world = try StreamedWorld(seed: seed)
         XCTAssertEqual(world.stats, StreamedWorld.Stats(
             residentGenerationChunks: 0, residentSimulationChunks: 0, allocatedSimulationChunks: 0,
-            residentCells: 0, storedModifiedChunks: 0, installBacklog: 0, actingCellsInSimulatedRegion: 0))
+            residentCells: 0, storedModifiedChunks: 0, revertedModifiedChunks: 0, installBacklog: 0,
+            actingCellsInSimulatedRegion: 0))
         XCTAssertTrue(world.snapshot.chunks.fullKeys.isEmpty)
         XCTAssertTrue(world.residentChunks.isEmpty)
         XCTAssertNil(world.focus)
@@ -638,5 +639,85 @@ final class StreamedWorldResidencyTests: XCTestCase {
         let clean = StreamedWorldGenerator(seed: 1).simulationChunkContent(at: position)
         XCTAssertEqual(StreamedResidency.normalized(clean).cellsBuffer.bufferIdentity, clean.cellsBuffer.bufferIdentity,
                       "normal content passes through sharing its buffers")
+    }
+
+    // MARK: - Store bound
+
+    private func ceilings(storedChunks: Int) -> StreamedWorld.Ceilings {
+        StreamedWorld.Ceilings(generationChunks: StreamedWorld.maxResidentGenerationChunks,
+                               simulationChunks: StreamedWorld.maxResidentSimulationChunks,
+                               cells: StreamedWorld.maxResidentCells, storedChunks: storedChunks)
+    }
+
+    private func centerCell(_ chunk: ChunkPosition) -> CellPosition {
+        CellPosition(x: chunk.x * 64 + 32, y: chunk.y * 64 + 32)
+    }
+
+    /// Queues for the next tick a paint of `cell` with a material other than its own.
+    private func paintDifferently(_ world: inout StreamedWorld, at cell: CellPosition) throws {
+        let material: Material = world.simulation.material(at: cell) == .solid ? .empty : .solid
+        try world.enqueue(SimulationCommand(tick: world.currentTick + 1, position: cell, material: material))
+    }
+
+    /// A step at a full store that stores one chunk and installs another
+    /// from the store reverts nothing: the revert runs after the installs.
+    func testRevertRunsAfterInstalls() throws {
+        var world = try StreamedWorld(seed: seed, installBudgetPerTick: StreamedWorld.maxInstallsPerTick,
+                                      ceilings: ceilings(storedChunks: 1), workers: 1)
+        let homeChunk = ChunkPosition(cell: home)
+        let farawayChunk = ChunkPosition(cell: faraway)
+        let returning = ChunkPosition(x: homeChunk.x - 3, y: homeChunk.y)
+        let leaving = ChunkPosition(x: farawayChunk.x + 3, y: farawayChunk.y)
+        _ = try world.recenter(on: home)
+        try paintDifferently(&world, at: centerCell(returning))
+        _ = try world.advance(focus: home)
+        let away = try world.recenter(on: faraway)
+        XCTAssertEqual(away.stored, [returning])
+        try paintDifferently(&world, at: centerCell(leaving))
+        _ = try world.advance(focus: faraway)
+        XCTAssertEqual(world.store.count, world.store.bound, "the store is full before the step")
+
+        let back = try world.recenter(on: home)
+        XCTAssertEqual(back.stored, [leaving])
+        XCTAssertEqual(back.installedFromStore, [returning])
+        XCTAssertEqual(back.stats.revertedModifiedChunks, 0, "the install made room before the revert ran")
+        XCTAssertEqual(world.store.order, [leaving])
+        XCTAssertTrue(world.simulation.isExternallyModified(returning))
+    }
+
+    /// An eviction past the bound forgets the stored chunk farthest from the
+    /// focus; it returns regenerated and unflagged, and the stats count it.
+    func testOverflowingEvictionRevertsAndReinstallRegenerates() throws {
+        var world = try StreamedWorld(seed: seed, installBudgetPerTick: StreamedWorld.maxInstallsPerTick,
+                                      ceilings: ceilings(storedChunks: 1), workers: 1)
+        let homeChunk = ChunkPosition(cell: home)
+        let farawayChunk = ChunkPosition(cell: faraway)
+        // Stored first in (y, x) eviction order, and nearer to the faraway focus.
+        let kept = ChunkPosition(x: homeChunk.x, y: homeChunk.y - 3)
+        let reverted = ChunkPosition(x: homeChunk.x, y: homeChunk.y + 3)
+        XCTAssertGreaterThan(abs(reverted.y - farawayChunk.y), abs(kept.y - farawayChunk.y))
+        XCTAssertGreaterThan(abs(reverted.y - farawayChunk.y), abs(reverted.x - farawayChunk.x))
+        _ = try world.recenter(on: home)
+        let generated = world.generator.simulationChunkContent(at: reverted)
+        try paintDifferently(&world, at: centerCell(kept))
+        try paintDifferently(&world, at: centerCell(reverted))
+        _ = try world.advance(focus: home)
+        XCTAssertNotEqual(published(world, reverted).cells, generated.cells, "the paint changed the chunk")
+
+        let away = try world.recenter(on: faraway)
+        XCTAssertEqual(away.stored, [kept, reverted])
+        XCTAssertEqual(away.stats.storedModifiedChunks, 1)
+        XCTAssertEqual(away.stats.revertedModifiedChunks, 1)
+        XCTAssertEqual(world.store.order, [kept])
+        XCTAssertNil(world.store.chunk(at: reverted))
+
+        let back = try world.recenter(on: home)
+        XCTAssertEqual(back.installedFromStore, [kept])
+        XCTAssertTrue(back.installed.contains(reverted))
+        XCTAssertTrue(world.simulation.isExternallyModified(kept))
+        XCTAssertFalse(world.simulation.isExternallyModified(reverted), "a reverted chunk installs unflagged")
+        assertSameContent(published(world, reverted), generated, "reverted chunk vs generation")
+        XCTAssertEqual(back.stats.revertedModifiedChunks, 1)
+        XCTAssertEqual(world.store.count, 0)
     }
 }

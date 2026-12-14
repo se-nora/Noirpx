@@ -8,7 +8,8 @@
 /// the focus are simulated, chunks up to `keepRadius` stay resident but
 /// frozen, and chunks beyond it are evicted. An evicted chunk that an external
 /// write touched moves to the `store` and returns from it; any other evicted
-/// chunk regenerates.
+/// chunk regenerates. Past the store's bound, the stored chunk farthest from
+/// the focus is forgotten and regenerates too.
 ///
 /// Priority steps (the overloads taking `visible` and `priorities`) instead
 /// install the camera's `.critical`, then `.high`, chunks within
@@ -84,6 +85,9 @@ public struct StreamedWorld {
         /// Resident simulation chunks × 4,096.
         public let residentCells: Int
         public let storedModifiedChunks: Int
+        /// Stored chunks forgotten over the store's bound so far
+        /// (`ModifiedChunkStore.revertedCount`).
+        public let revertedModifiedChunks: Int
         /// Wanted chunks (within `wantedRadius`) not resident yet. The focus
         /// window's backlog; not a drain signal for priority steps.
         public let installBacklog: Int
@@ -126,16 +130,42 @@ public struct StreamedWorld {
         public let discardedGenerations: Int
     }
 
-    /// Residency ceilings a plan must respect; the shipped values are the
-    /// public constants, and tests lower them to reach `ceilingExceeded`.
+    /// Residency ceilings a plan must respect and the modified-chunk store's
+    /// bound; the shipped values are the public constants, and tests lower
+    /// them to reach `ceilingExceeded` or a revert.
     struct Ceilings: Equatable {
         var generationChunks: Int
         var simulationChunks: Int
         var cells: Int
+        var storedChunks: Int = ModifiedChunkStore.shippedBound
 
         static let shipped = Ceilings(generationChunks: StreamedWorld.maxResidentGenerationChunks,
                                       simulationChunks: StreamedWorld.maxResidentSimulationChunks,
-                                      cells: StreamedWorld.maxResidentCells)
+                                      cells: StreamedWorld.maxResidentCells,
+                                      storedChunks: ModifiedChunkStore.shippedBound)
+    }
+
+    /// What a resident set occupies, in the units of the residency ceilings.
+    private struct Footprint {
+        let generationChunks: Int
+        let simulationChunks: Int
+        let cells: Int
+
+        init(_ resident: some Collection<ChunkPosition>) {
+            var generation = Set<ChunkPosition>()
+            for position in resident {
+                generation.insert(StreamedWorld.generationChunk(of: position))
+            }
+            generationChunks = generation.count
+            simulationChunks = resident.count
+            cells = resident.count * SimulationGrid.cellCount
+        }
+
+        func fits(_ ceilings: Ceilings) -> Bool {
+            generationChunks <= ceilings.generationChunks
+                && simulationChunks <= ceilings.simulationChunks
+                && cells <= ceilings.cells
+        }
     }
 
     /// The validated changes of one streaming step.
@@ -149,7 +179,7 @@ public struct StreamedWorld {
     public let installBudgetPerTick: Int
     let ceilings: Ceilings
     internal private(set) var simulation: Simulation
-    public private(set) var store = ModifiedChunkStore()
+    public private(set) var store: ModifiedChunkStore
     /// The focus cell of the last step; nil until the first `recenter` or `stream`.
     public private(set) var focus: CellPosition?
     /// Background pre-generation; nil when disabled. Copies of the world
@@ -188,6 +218,7 @@ public struct StreamedWorld {
         generator = StreamedWorldGenerator(seed: seed)
         self.installBudgetPerTick = installBudgetPerTick
         self.ceilings = ceilings
+        store = ModifiedChunkStore(bound: ceilings.storedChunks)
         pregenerator = pregeneration
             ? ChunkPregenerator(generator: generator, capacity: pregenerationCapacity,
                                 maxWorkers: Self.pregenerationWorkerCount)
@@ -200,6 +231,37 @@ public struct StreamedWorld {
             preconditionFailure("streamed simulation is always phased")
         }
         return count
+    }
+
+    /// A world restored from a streamed run save, built as
+    /// `init(seed:workers:)` builds one (shipped ceilings and install budget,
+    /// phased pass on `workers` workers, fresh pre-generation): after `tick`
+    /// completed ticks with random state `randomState`, installs `resident`
+    /// in order (`content` nil installs the generated chunk), queues
+    /// `commands` in order and takes `store` and `focus` as they are. The
+    /// caller validated residency, the store's bound and the focus.
+    /// - Throws: `SimulationError.invalidWorkerCount` unless
+    ///   `1...SimulationSchedule.maximumWorkerCount` contains `workers`; an
+    ///   install or enqueue error as is.
+    init(restoringSeed seed: UInt64, workers: Int, tick: UInt64, randomState: UInt64,
+         resident: [(position: ChunkPosition, externallyModified: Bool, content: ChunkSnapshot?)],
+         commands: [SimulationCommand], store: ModifiedChunkStore, focus: CellPosition) throws {
+        simulation = try Simulation(restoringStreamedSeed: seed, worldRect: Self.worldChunks, workers: workers,
+                                    tick: tick, randomState: randomState)
+        generator = StreamedWorldGenerator(seed: seed)
+        installBudgetPerTick = Self.maxInstallsPerTick
+        ceilings = .shipped
+        pregenerator = ChunkPregenerator(generator: generator, capacity: Self.maxPregeneratedChunks,
+                                         maxWorkers: Self.pregenerationWorkerCount)
+        self.store = store
+        self.focus = focus
+        for entry in resident {
+            try simulation.installResidentChunk(entry.content ?? generator.simulationChunkContent(at: entry.position),
+                                                externallyModified: entry.externallyModified)
+        }
+        for command in commands {
+            try enqueue(command)
+        }
     }
 
     // MARK: Queries
@@ -243,12 +305,13 @@ public struct StreamedWorld {
 
     public func isResident(_ chunk: ChunkPosition) -> Bool { simulation.isResident(chunk) }
 
+    /// Whether an external write touched the resident `chunk` since it was
+    /// installed, or it was installed from the store.
+    func isExternallyModified(_ chunk: ChunkPosition) -> Bool { simulation.isExternallyModified(chunk) }
+
     public var stats: Stats {
         let resident = simulation.residentChunks
-        var generationChunks = Set<ChunkPosition>()
-        for position in resident {
-            generationChunks.insert(Self.generationChunk(of: position))
-        }
+        let footprint = Footprint(resident)
         var backlog = 0
         if let focus {
             let wanted = Self.chunkWindow(around: focus, radius: Self.wantedRadius)
@@ -258,11 +321,12 @@ public struct StreamedWorld {
                 }
             }
         }
-        return Stats(residentGenerationChunks: generationChunks.count,
-                     residentSimulationChunks: resident.count,
+        return Stats(residentGenerationChunks: footprint.generationChunks,
+                     residentSimulationChunks: footprint.simulationChunks,
                      allocatedSimulationChunks: simulation.allocatedChunkCount,
-                     residentCells: resident.count * SimulationGrid.cellCount,
+                     residentCells: footprint.cells,
                      storedModifiedChunks: store.count,
+                     revertedModifiedChunks: store.revertedCount,
                      installBacklog: backlog,
                      actingCellsInSimulatedRegion: simulatedRegion.map { simulation.actingCellCount(in: $0) } ?? 0)
     }
@@ -472,6 +536,12 @@ public struct StreamedWorld {
         ChunkPosition(x: position.x >> 3, y: position.y >> 3)
     }
 
+    /// Whether the distinct chunks `resident` stay within the generation-chunk,
+    /// simulation-chunk and cell ceilings: the rule every plan passes.
+    static func fitsCeilings(_ resident: some Collection<ChunkPosition>, _ ceilings: Ceilings) -> Bool {
+        Footprint(resident).fits(ceilings)
+    }
+
     private static func distance(_ position: ChunkPosition, _ center: ChunkPosition) -> Int {
         max(abs(position.x - center.x), abs(position.y - center.y))
     }
@@ -608,27 +678,21 @@ public struct StreamedWorld {
     /// ceiling. Mutates nothing.
     private func checkedPlan(focus: CellPosition, evictions: [ChunkPosition],
                              installs: [ChunkPosition]) throws -> Plan {
-        let resident = simulation.residentChunks
-        let evicted = Set(evictions)
-        var generationChunks = Set<ChunkPosition>()
-        for position in resident where !evicted.contains(position) {
-            generationChunks.insert(Self.generationChunk(of: position))
-        }
-        for position in installs {
-            generationChunks.insert(Self.generationChunk(of: position))
-        }
-        let simulationChunks = resident.count - evictions.count + installs.count
-        let cells = simulationChunks * SimulationGrid.cellCount
-        guard generationChunks.count <= ceilings.generationChunks,
-              simulationChunks <= ceilings.simulationChunks,
-              cells <= ceilings.cells else {
+        // Evictions are resident and installs are not, so the planned set
+        // holds resident - evictions + installs chunks.
+        var planned = simulation.residentChunks
+        planned.subtract(evictions)
+        planned.formUnion(installs)
+        guard Self.fitsCeilings(planned, ceilings) else {
+            let footprint = Footprint(planned)
             let current = stats
             throw StreamedWorldError.ceilingExceeded(Stats(
-                residentGenerationChunks: generationChunks.count,
-                residentSimulationChunks: simulationChunks,
+                residentGenerationChunks: footprint.generationChunks,
+                residentSimulationChunks: footprint.simulationChunks,
                 allocatedSimulationChunks: current.allocatedSimulationChunks,
-                residentCells: cells,
+                residentCells: footprint.cells,
                 storedModifiedChunks: current.storedModifiedChunks,
+                revertedModifiedChunks: current.revertedModifiedChunks,
                 installBacklog: current.installBacklog,
                 actingCellsInSimulatedRegion: current.actingCellsInSimulatedRegion))
         }
@@ -674,6 +738,9 @@ public struct StreamedWorld {
                 preconditionFailure("planned install of \(position) failed: \(error)")
             }
         }
+        // After the installs, so a chunk installed from the store this step
+        // makes room before anything is forgotten.
+        store.revertOverflow(focusChunk: ChunkPosition(cell: plan.focus))
         focus = plan.focus
         return StepReport(installed: plan.installs, installedFromStore: fromStore,
                           evicted: plan.evictions, stored: stored, stats: stats)

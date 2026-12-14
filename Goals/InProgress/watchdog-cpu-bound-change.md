@@ -74,4 +74,44 @@ Showcase: exempt (tests only).
 
 ## Result
 
-Written at delivery.
+The two 10 000-tick watchdog tests no longer bound thread CPU time. Each one
+bounds the instructions retired by its timed ticks at 2 x its release basis
+(Apple Swift 6.4.2). The bound is asserted in release only. Debug prints why it
+is skipped and keeps the work checks. A counter that errors or reads zero fails
+the test. Only the test file and `docs/fire-oil-watchdog-baseline.md` changed.
+
+Release counts at default priority (shell priority 31), both tests passing:
+
+| Scene | Instructions | Basis | Thread CPU | Max tick |
+|---|---|---|---|---|
+| Fire over oil | 264281007281 (+0.049 %) | 264151785420 | 16859.7 ms | 5.69 ms |
+| Idle cave | 53601118182 (+0.278 %) | 53452284938 | 3475.8 ms | 0.80 ms |
+
+Process over thread CPU time was 1.0000. A run before the rebase onto the
+current `main` counted 263912717588 and 53391126522. With the bound set below
+the count, both tests failed on the bound only.
+
+Unverified:
+
+- Pass under `taskpolicy -b`: not executed, because loop permissions deny
+  `taskpolicy`. So the first acceptance item is only half met. QA rejected for
+  this reason alone; the Product Owner accepted it under the 2026-11-24 owner
+  direction. The only evidence is indirect: a probe on `6fdbe3c2` (other tree,
+  other harness, one run each) where instructions agreed within 0.24 % across
+  default, parallel-suite and background priority. Manual check from the
+  repository root:
+  `NOIRPX_SLOW_TESTS=1 taskpolicy -b swift test -c release --scratch-path .build --filter 'HeadlessWatchdogTests/testTenThousandTicks'`.
+  Pass means 2 tests pass, both summary lines say `config=release`, and each
+  count is within 1 % of the table above.
+- The debug skip branch with the slow tier enabled, and the zero-count and
+  counter-error failure paths, never ran.
+- The bases are about 18 % (fire) and 5 % (idle) below the `6fdbe3c2` probe
+  counts; the baseline doc says so.
+- One Apple-silicon Mac only. The stated 4 + 4 core count was not checked, and
+  the runs held no heavy slot.
+
+Deviation: the assertion message names a bare `swift test` as the reprint
+command, not `scripts/run-unit-tests.py`, which prints nothing for passing
+batches.
+
+Showcase: exempt (tests only).

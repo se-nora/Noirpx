@@ -198,7 +198,8 @@ final class HeadlessSession {
                           "width": Double(element.rect.width), "height": Double(element.rect.height)]]
             }]
         case .clickTag(let tag):
-            guard let element = clickableElements().first(where: { $0.tag.jsonString == tag }) else {
+            let elements = clickableElements()
+            guard let element = elements.first(where: { Self.name(tag, matches: $0.tag) }) else {
                 throw CommandFailure(message: "no clickable element with tag \(tag) on screen")
             }
             try await click(element.center, .left)
@@ -361,13 +362,30 @@ final class HeadlessSession {
             .compactMap { region in
                 let x = region.rect.x + region.rect.width / 2
                 let y = region.rect.y + region.rect.height / 2
-                guard renderer.hitTest(x: x, y: y, view: view) == region.tag else { return nil }
+                guard let hit = renderer.hitTest(x: x, y: y, view: view),
+                      Self.control(of: hit) == Self.control(of: region.tag) else { return nil }
                 let rect = CGRect(x: Double(region.rect.x) * scale, y: Double(region.rect.y) * scale,
                                   width: Double(region.rect.width) * scale,
                                   height: Double(region.rect.height) * scale)
                 return HeadlessElement(tag: region.tag, rect: rect,
                                        center: CGPoint(x: Double(x) * scale, y: Double(y) * scale))
             }
+    }
+
+    /// `tag` with a slider's progress normalised, so two tags for one control
+    /// compare equal whatever value or position each was made at.
+    private static func control(of tag: DisplayActionTag) -> DisplayActionTag {
+        tag.sliderTag(atListX: 0) ?? tag
+    }
+
+    /// Whether `click-tag name` means `tag`. A slider's progress follows its
+    /// value, so a slider is also named by its case and track geometry alone.
+    private static func name(_ name: String, matches tag: DisplayActionTag) -> Bool {
+        if name == tag.jsonString { return true }
+        // Only slider names are parsed: `from(json:)` traps on some malformed tags.
+        guard tag.isSliderDrag, name.hasPrefix("adjust"),
+              let named = DisplayActionTag.from(json: name) else { return false }
+        return control(of: named) == control(of: tag)
     }
 
     private var pointerValue: Any {

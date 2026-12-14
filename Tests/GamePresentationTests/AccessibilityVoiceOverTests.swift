@@ -87,9 +87,9 @@ final class AccessibilityVoiceOverTests: XCTestCase {
             .pauseNewRun,
             .pauseQuitMenu,
             .settingsTab(.audio),
-            .setMasterVolume(0.5),
-            .setSfxVolume(0.5),
-            .setMusicVolume(0.5),
+            .adjustMasterVolume(trackX: 100, trackY: 200, trackW: 300, trackH: 8, thumbSize: 24, progress: 50),
+            .adjustSfxVolume(trackX: 100, trackY: 250, trackW: 300, trackH: 8, thumbSize: 24, progress: 75),
+            .adjustMusicVolume(trackX: 100, trackY: 300, trackW: 300, trackH: 8, thumbSize: 24, progress: 25),
             .settingsToggleMute,
             .setTextScale(1.0),
             .setReducedMotion(false),
@@ -205,12 +205,10 @@ final class AccessibilityVoiceOverTests: XCTestCase {
                 XCTAssertEqual(value, m == state.colorblindMode ? "Selected" : nil, "Value for setColorblindMode(\(m))")
             case .setTextScale(let v):
                 XCTAssertEqual(value, "\(Int(v * 100))%", "Value for setTextScale(\(v))")
-            case .setMasterVolume(let v):
-                XCTAssertEqual(value, "\(Int(v * 100))%", "Value for setMasterVolume(\(v))")
-            case .setSfxVolume(let v):
-                XCTAssertEqual(value, "\(Int(v * 100))%", "Value for setSfxVolume(\(v))")
-            case .setMusicVolume(let v):
-                XCTAssertEqual(value, "\(Int(v * 100))%", "Value for setMusicVolume(\(v))")
+            case .adjustMasterVolume(_, _, _, _, _, let progress),
+                 .adjustSfxVolume(_, _, _, _, _, let progress),
+                 .adjustMusicVolume(_, _, _, _, _, let progress):
+                XCTAssertEqual(value, "\(progress)%", "Value for \(tag.jsonString)")
             case .settingsToggleMute:
                 XCTAssertEqual(value, state.isMuted ? "On" : "Off", "Value for settingsToggleMute")
             case .wandSlot(let i):

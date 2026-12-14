@@ -81,10 +81,11 @@ public struct HitRectRegistry: Sendable {
 
     /// Hit-test against all registered regions. Returns the tag of the
     /// topmost region containing the point, or nil if none.
+    /// For slider drag tags, recomputes progress from the hit position within the track.
     public func hitTest(x: Int, y: Int) -> DisplayActionTag? {
         for (rect, tag) in regions.reversed() {
             if rect.contains(x: x, y: y) {
-                return tag
+                return tag.sliderTag(atListX: x) ?? tag
             }
         }
         return nil

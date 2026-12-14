@@ -123,15 +123,17 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
 
     // Settings screen actions
     case settingsTab(SettingsTab)
-    case setMasterVolume(Float)
-    case setSfxVolume(Float)
-    case setMusicVolume(Float)
     case settingsToggleMute
     case setTextScale(Float)
     case setReducedMotion(Bool)
     case setHighContrast(Bool)
     case setColorblindMode(String)
     case settingsClose
+
+    // Slider drag actions (track geometry + computed progress 0...100)
+    case adjustMasterVolume(trackX: Int, trackY: Int, trackW: Int, trackH: Int, thumbSize: Int, progress: Int)
+    case adjustSfxVolume(trackX: Int, trackY: Int, trackW: Int, trackH: Int, thumbSize: Int, progress: Int)
+    case adjustMusicVolume(trackX: Int, trackY: Int, trackW: Int, trackH: Int, thumbSize: Int, progress: Int)
 
     // Title screen actions
     case titleNewRun
@@ -212,15 +214,18 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         case .pauseNewRun: return "pauseNewRun"
         case .pauseQuitMenu: return "pauseQuitMenu"
         case .settingsTab(let t): return "settingsTab:\(t.label.lowercased())"
-        case .setMasterVolume(let v): return "setMasterVolume:\(Int(v * 100))"
-        case .setSfxVolume(let v): return "setSfxVolume:\(Int(v * 100))"
-        case .setMusicVolume(let v): return "setMusicVolume:\(Int(v * 100))"
         case .settingsToggleMute: return "settingsToggleMute"
         case .setTextScale(let v): return "setTextScale:\(Int(v * 100))"
         case .setReducedMotion(let b): return "setReducedMotion:\(b ? 1 : 0)"
         case .setHighContrast(let b): return "setHighContrast:\(b ? 1 : 0)"
         case .setColorblindMode(let m): return "setColorblindMode:\(m)"
         case .settingsClose: return "settingsClose"
+        case .adjustMasterVolume(let trackX, let trackY, let trackW, let trackH, let thumbSize, let progress):
+            return "adjustMasterVolume:\(trackX),\(trackY),\(trackW),\(trackH),\(thumbSize),\(progress)"
+        case .adjustSfxVolume(let trackX, let trackY, let trackW, let trackH, let thumbSize, let progress):
+            return "adjustSfxVolume:\(trackX),\(trackY),\(trackW),\(trackH),\(thumbSize),\(progress)"
+        case .adjustMusicVolume(let trackX, let trackY, let trackW, let trackH, let thumbSize, let progress):
+            return "adjustMusicVolume:\(trackX),\(trackY),\(trackW),\(trackH),\(thumbSize),\(progress)"
         case .titleNewRun: return "titleNewRun"
         case .titleDailyRun: return "titleDailyRun"
         case .titleStreamedRun: return "titleStreamedRun"
@@ -259,6 +264,57 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         }
     }
 
+    /// Computes slider progress (0...100) from listX within track bounds.
+    /// Used by hit-test sites to recompute progress from click/drag position.
+    /// Thumb center snaps to cursor: delta = listX - trackX - thumbSize/2
+    /// Progress = round(delta * 100 / (trackW - thumbSize)), clamped to 0...100.
+    public static func computeSliderProgress(listX: Int, trackX: Int, trackW: Int, thumbSize: Int) -> Int {
+        if trackW <= thumbSize { return 0 }
+        let delta = listX - trackX - thumbSize / 2
+        let denom = trackW - thumbSize
+        let progress = (delta * 100 + denom / 2) / denom  // rounding division
+        return max(0, min(100, progress))
+    }
+
+    /// Returns true for the three slider drag cases (adjustMaster/Sfx/MusicVolume).
+    /// Used by platform input views to bypass drag guards for slider interactions.
+    public var isSliderDrag: Bool {
+        switch self {
+        case .adjustMasterVolume, .adjustSfxVolume, .adjustMusicVolume:
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// The same slider with its progress recomputed for `listX`; nil for other tags.
+    /// A track no wider than its thumb has no travel, so the progress stays.
+    public func sliderTag(atListX listX: Int) -> DisplayActionTag? {
+        func progress(_ trackX: Int, _ trackW: Int, _ thumbSize: Int, _ current: Int) -> Int {
+            guard trackW > thumbSize else { return current }
+            return Self.computeSliderProgress(listX: listX, trackX: trackX, trackW: trackW, thumbSize: thumbSize)
+        }
+        switch self {
+        case let .adjustMasterVolume(trackX, trackY, trackW, trackH, thumbSize, current):
+            return .adjustMasterVolume(trackX: trackX, trackY: trackY, trackW: trackW, trackH: trackH, thumbSize: thumbSize, progress: progress(trackX, trackW, thumbSize, current))
+        case let .adjustSfxVolume(trackX, trackY, trackW, trackH, thumbSize, current):
+            return .adjustSfxVolume(trackX: trackX, trackY: trackY, trackW: trackW, trackH: trackH, thumbSize: thumbSize, progress: progress(trackX, trackW, thumbSize, current))
+        case let .adjustMusicVolume(trackX, trackY, trackW, trackH, thumbSize, current):
+            return .adjustMusicVolume(trackX: trackX, trackY: trackY, trackW: trackW, trackH: trackH, thumbSize: thumbSize, progress: progress(trackX, trackW, thumbSize, current))
+        default:
+            return nil
+        }
+    }
+
+    /// A slider tag from its six comma-separated numbers; nil if malformed.
+    private static func parseSlider(_ make: (Int, Int, Int, Int, Int, Int) -> DisplayActionTag,
+                                    numbers suffix: String) -> DisplayActionTag? {
+        let parts = suffix.split(separator: ",")
+        let numbers = parts.compactMap { Int($0) }
+        guard parts.count == 6, numbers.count == 6 else { return nil }
+        return make(numbers[0], numbers[1], numbers[2], numbers[3], numbers[4], numbers[5])
+    }
+
     public static func from(json: String) -> DisplayActionTag? {
         if let colon = json.firstIndex(of: ":") {
             let prefix = String(json[..<colon])
@@ -273,10 +329,7 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
             case "removeWandSpell": return .removeWandSpell(Int(suffix)!)
             case "settingsTab":
                 return SettingsTab(label: suffix).map { .settingsTab($0) }
-            case "setMasterVolume": return .setMasterVolume(Float(Int(suffix)!) / 100.0)
             case "setTextScale": return .setTextScale(Float(Int(suffix)!) / 100.0)
-            case "setSfxVolume": return .setSfxVolume(Float(Int(suffix)!) / 100.0)
-            case "setMusicVolume": return .setMusicVolume(Float(Int(suffix)!) / 100.0)
             case "setReducedMotion":
                 let b = Int(suffix)! != 0
                 return .setReducedMotion(b)
@@ -285,6 +338,12 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
                 return .setHighContrast(b)
             case "setColorblindMode":
                 return .setColorblindMode(suffix)
+            case "adjustMasterVolume":
+                return parseSlider(DisplayActionTag.adjustMasterVolume, numbers: suffix)
+            case "adjustSfxVolume":
+                return parseSlider(DisplayActionTag.adjustSfxVolume, numbers: suffix)
+            case "adjustMusicVolume":
+                return parseSlider(DisplayActionTag.adjustMusicVolume, numbers: suffix)
             case "titleModifierToggle":
                 return .titleModifierToggle(RunModifiers(rawValue: UInt16(suffix)!))
             case "deathToTitle":
@@ -407,10 +466,11 @@ public struct DisplayList: Equatable, Sendable {
     }
 
     /// Hit-test against all hitRegions. Returns the tag of the topmost (last-appended) region containing the point.
+    /// For slider drag tags, recomputes progress from the hit position within the track.
     public func hitTest(x: Int, y: Int) -> DisplayActionTag? {
         for item in items.reversed() {
             if case .hitRegion(let rect, let tag) = item, rect.contains(x: x, y: y) {
-                return tag
+                return tag.sliderTag(atListX: x) ?? tag
             }
         }
         return nil

@@ -81,11 +81,16 @@ final class SettingsScreenTests: XCTestCase {
             XCTAssertTrue(hitRegions.contains(tag), "tab hit region for \(tag.jsonString) present")
         }
 
-        // Audio tab content: Master/SFX/Music sliders + Mute toggle
-        let volumeTags: [DisplayActionTag] = [.setMasterVolume(0), .setSfxVolume(0), .setMusicVolume(0), .settingsToggleMute]
-        for tag in volumeTags {
-            XCTAssertTrue(hitRegions.contains(tag), "audio control hit region for \(tag.jsonString) present")
-        }
+        // Audio tab content: Master/SFX/Music sliders + Mute toggle (using new adjust*Volume tags)
+        let volumeHitRegions = hitRegions.filter { $0.isSliderDrag || $0 == .settingsToggleMute }
+        let hasMaster = volumeHitRegions.contains { $0.jsonString.hasPrefix("adjustMasterVolume:") }
+        let hasSfx = volumeHitRegions.contains { $0.jsonString.hasPrefix("adjustSfxVolume:") }
+        let hasMusic = volumeHitRegions.contains { $0.jsonString.hasPrefix("adjustMusicVolume:") }
+        let hasMute = volumeHitRegions.contains { $0 == .settingsToggleMute }
+        XCTAssertTrue(hasMaster, "master slider hit region with adjustMasterVolume tag present")
+        XCTAssertTrue(hasSfx, "sfx slider hit region with adjustSfxVolume tag present")
+        XCTAssertTrue(hasMusic, "music slider hit region with adjustMusicVolume tag present")
+        XCTAssertTrue(hasMute, "mute toggle hit region present")
 
         // Stub tabs present (labeled stub text lines) - tab labels exist in tab bar
         let stubLabels = ["Graphics", "Controls", "Accessibility"]
@@ -104,19 +109,34 @@ final class SettingsScreenTests: XCTestCase {
         let height = 270
         let list = HUDLayout.settingsScreen(width: width, height: height, state: baseState())
 
-        // Volume action tags should appear as hit regions
-        let volumeTags: [DisplayActionTag] = [.setMasterVolume(0), .setSfxVolume(0), .setMusicVolume(0)]
+        // Volume action tags should appear as hit regions with new adjust*Volume tags
         let hitRegions = list.items.compactMap { item -> (DisplayRect, DisplayActionTag)? in
             if case .hitRegion(let rect, let tag) = item { return (rect, tag) }; return nil
         }
-        let volumeHitRegions = hitRegions.filter { volumeTags.contains($0.1) }
-        XCTAssertEqual(volumeHitRegions.count, 3, "3 slider hit regions present")
 
-        // Each slider hit region's hitTest returns its tag at center
-        for (rect, tag) in volumeHitRegions {
+        // Check for new adjust*Volume tags (geometry + progress)
+        let masterHit = hitRegions.first { $0.1.isSliderDrag && $0.1.jsonString.hasPrefix("adjustMasterVolume:") }
+        let sfxHit = hitRegions.first { $0.1.isSliderDrag && $0.1.jsonString.hasPrefix("adjustSfxVolume:") }
+        let musicHit = hitRegions.first { $0.1.isSliderDrag && $0.1.jsonString.hasPrefix("adjustMusicVolume:") }
+        XCTAssertNotNil(masterHit, "master slider hit region present")
+        XCTAssertNotNil(sfxHit, "sfx slider hit region present")
+        XCTAssertNotNil(musicHit, "music slider hit region present")
+
+        // Each slider hit region's hitTest returns adjusted tag with recomputed progress at center
+        for (rect, tag) in [masterHit, sfxHit, musicHit].compactMap({ $0 }) {
             let cx = rect.x + rect.width / 2
             let cy = rect.y + rect.height / 2
-            XCTAssertEqual(list.hitTest(x: cx, y: cy), tag, "hitTest at center of \(tag.jsonString)")
+            let hitTag = list.hitTest(x: cx, y: cy)
+            XCTAssertNotNil(hitTag, "hitTest returns tag at center of \(tag.jsonString)")
+            XCTAssertTrue(hitTag!.isSliderDrag, "hitTest returns slider drag tag")
+            // Progress should be ~50% at center (thumb center at track center)
+            if case .adjustMasterVolume(_, _, _, _, _, let progress) = hitTag! {
+                XCTAssertEqual(progress, 50, "master progress at center = 50%")
+            } else if case .adjustSfxVolume(_, _, _, _, _, let progress) = hitTag! {
+                XCTAssertEqual(progress, 50, "sfx progress at center = 50%")
+            } else if case .adjustMusicVolume(_, _, _, _, _, let progress) = hitTag! {
+                XCTAssertEqual(progress, 50, "music progress at center = 50%")
+            }
         }
 
         // Mute toggle hit region present
@@ -206,7 +226,6 @@ final class SettingsScreenTests: XCTestCase {
     func testSettingsActionTagJSONRoundTrip() {
         let tags: [DisplayActionTag] = [
             .settingsTab(.audio), .settingsTab(.graphics), .settingsTab(.controls), .settingsTab(.accessibility),
-            .setMasterVolume(0.5), .setSfxVolume(0.25), .setMusicVolume(0.75),
             .settingsToggleMute, .settingsClose,
         ]
         for tag in tags {
@@ -232,5 +251,36 @@ final class SettingsScreenTests: XCTestCase {
         XCTAssertTrue(empty.items.isEmpty, "width=0 returns empty list")
         let empty2 = HUDLayout.settingsScreen(width: 480, height: 0, state: baseState())
         XCTAssertTrue(empty2.items.isEmpty, "height=0 returns empty list")
+    }
+
+    // MARK: - Slider drag tag JSON round-trip
+
+    func testSliderDragTagsJSONRoundTrip() {
+        // Test that new adjust*Volume tags round-trip through jsonString / from(json:)
+        let master = DisplayActionTag.adjustMasterVolume(trackX: 100, trackY: 200, trackW: 300, trackH: 8, thumbSize: 24, progress: 50)
+        let sfx = DisplayActionTag.adjustSfxVolume(trackX: 100, trackY: 250, trackW: 300, trackH: 8, thumbSize: 24, progress: 75)
+        let music = DisplayActionTag.adjustMusicVolume(trackX: 100, trackY: 300, trackW: 300, trackH: 8, thumbSize: 24, progress: 25)
+
+        let masterJSON = master.jsonString
+        let sfxJSON = sfx.jsonString
+        let musicJSON = music.jsonString
+
+        XCTAssertEqual(masterJSON, "adjustMasterVolume:100,200,300,8,24,50")
+        XCTAssertEqual(sfxJSON, "adjustSfxVolume:100,250,300,8,24,75")
+        XCTAssertEqual(musicJSON, "adjustMusicVolume:100,300,300,8,24,25")
+
+        // Parse back
+        let parsedMaster = DisplayActionTag.from(json: masterJSON)
+        let parsedSfx = DisplayActionTag.from(json: sfxJSON)
+        let parsedMusic = DisplayActionTag.from(json: musicJSON)
+
+        XCTAssertEqual(parsedMaster, master)
+        XCTAssertEqual(parsedSfx, sfx)
+        XCTAssertEqual(parsedMusic, music)
+
+        // Invalid JSON returns nil
+        XCTAssertNil(DisplayActionTag.from(json: "adjustMasterVolume:100,200,300,8")) // missing fields
+        XCTAssertNil(DisplayActionTag.from(json: "adjustMasterVolume:abc,200,300,8,24,50")) // non-int
+        XCTAssertNil(DisplayActionTag.from(json: "invalid:100,200,300,8,24,50")) // unknown prefix
     }
 }

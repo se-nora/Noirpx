@@ -1,6 +1,7 @@
 #if os(macOS)
 import AppKit
 import GamePersistence
+import GamePresentation
 import Metal
 import XCTest
 @testable import Noirpx
@@ -184,6 +185,223 @@ final class HeadlessHostTests: XCTestCase {
                 XCTAssertEqual(hit?.jsonString, tag, "\(screen): \(tag)")
             }
         }
+    }
+
+    /// Opens Settings and returns the Master, SFX and Music slider regions, in
+    /// capture pixels (view points at scale 1).
+    private func openVolumeSliders() async throws -> [HeadlessElement] {
+        try await startOnTitle()
+        await run("click-tag titleSettings")
+        return try volumeSliders()
+    }
+
+    private func volumeSliders() throws -> [HeadlessElement] {
+        let sliders = session.clickableElements().filter { $0.tag.isSliderDrag }
+        XCTAssertEqual(sliders.count, 3)
+        return try XCTUnwrap(sliders.count == 3 ? sliders : nil)
+    }
+
+    private var volumes: [Float] {
+        [host.model.masterVolume, host.model.sfxVolume, host.model.musicVolume]
+    }
+
+    func testClickingASliderSetsItsVolumeFromThePosition() async throws {
+        let sliders = try await openVolumeSliders()
+        for (index, slider) in sliders.enumerated() {
+            let geometry: (trackW: Int, thumbSize: Int)
+            switch slider.tag {
+            case let .adjustMasterVolume(_, _, trackW, _, thumbSize, _),
+                 let .adjustSfxVolume(_, _, trackW, _, thumbSize, _),
+                 let .adjustMusicVolume(_, _, trackW, _, thumbSize, _):
+                geometry = (trackW, thumbSize)
+            default:
+                return XCTFail("not a slider: \(slider.tag.jsonString)")
+            }
+            let pointsPerPixel = slider.rect.width / Double(geometry.trackW)
+            for percent in [0, 25, 50, 75, 100] {
+                var expected = volumes
+                expected[index] = Float(percent) / 100
+                let travel = Double(geometry.thumbSize / 2)
+                    + Double(percent) / 100 * Double(geometry.trackW - geometry.thumbSize)
+                let x = slider.rect.minX + travel * pointsPerPixel
+                host.mouseDown(x: x, y: slider.center.y)
+                host.mouseUp(x: x, y: slider.center.y)
+                await host.step(frames: 1)
+                for (actual, wanted) in zip(volumes, expected) {
+                    XCTAssertEqual(actual, wanted, accuracy: 0.02, "slider \(index) at \(percent)%")
+                }
+            }
+        }
+    }
+
+    func testASliderDragDrivesOnlyThatSliderWhereverItGoes() async throws {
+        let sliders = try await openVolumeSliders()
+        let mute = try XCTUnwrap(session.clickableElements().first { $0.tag == .settingsToggleMute })
+        let untouched = Array(volumes.dropFirst())
+        let muted = host.model.isMuted
+
+        host.mouseDown(x: sliders[0].center.x, y: sliders[0].center.y)
+        XCTAssertEqual(host.model.masterVolume, 0.5, accuracy: 0.02)
+        func drag(x: Double, y: Double) async -> Float {
+            host.mouseDrag(x: x, y: y)
+            await host.step(frames: 1)
+            XCTAssertEqual(Array(volumes.dropFirst()), untouched)
+            XCTAssertEqual(host.model.isMuted, muted)
+            return host.model.masterVolume
+        }
+
+        let overSfxStart = await drag(x: sliders[1].rect.minX, y: sliders[1].center.y)
+        XCTAssertEqual(overSfxStart, 0)
+        let overSfxEnd = await drag(x: sliders[1].rect.maxX, y: sliders[1].center.y)
+        XCTAssertEqual(overSfxEnd, 1)
+        let onOwnRow = await drag(x: mute.center.x, y: sliders[0].center.y)
+        _ = await drag(x: sliders[0].rect.maxX, y: sliders[0].center.y)
+        let overMute = await drag(x: mute.center.x, y: mute.center.y)
+        XCTAssertEqual(overMute, onOwnRow, "only x drives a captured slider")
+        let pastLeftEdge = await drag(x: -500, y: -500)
+        XCTAssertEqual(pastLeftEdge, 0)
+        let farRight = Double(HeadlessOptions.defaultWidth + 500)
+        let pastRightEdge = await drag(x: farRight, y: Double(HeadlessOptions.defaultHeight + 500))
+        XCTAssertEqual(pastRightEdge, 1)
+        host.mouseUp(x: mute.center.x, y: mute.center.y)
+        XCTAssertEqual(host.model.masterVolume, 1)
+        XCTAssertEqual(host.model.isMuted, muted)
+    }
+
+    func testSlidersStayClickableByNameAtAnyVolume() async throws {
+        let namesAtFullVolume = try await openVolumeSliders().map(\.tag.jsonString)
+        for percent in [0, 20, 53] {
+            host.model.masterVolume = Float(percent) / 100
+            host.model.sfxVolume = Float(percent) / 100
+            host.model.musicVolume = Float(percent) / 100
+            await host.step(frames: HeadlessSession.settleFrames)
+            for slider in try volumeSliders() {
+                XCTAssertTrue(slider.tag.jsonString.hasSuffix(",\(percent)"), slider.tag.jsonString)
+            }
+        }
+        for name in namesAtFullVolume {
+            await run("click-tag \(name)")
+        }
+        for volume in volumes {
+            XCTAssertEqual(volume, 0.5, accuracy: 0.02)
+        }
+    }
+
+    /// A tag's JSON without a slider's trailing percentage, which the hit
+    /// position sets and so differs from the drawn value away from that spot.
+    private func withoutSliderPercent(_ tag: String) -> String {
+        guard tag.hasPrefix("adjust"), let comma = tag.lastIndex(of: ",") else { return tag }
+        return String(tag[..<comma])
+    }
+
+    func testAudioTabRectsRoundTripThroughHitTestAwayFromHalfVolume() async throws {
+        try await startOnTitle()
+        await run("click-tag titleSettings")
+        host.model.masterVolume = 0.1
+        host.model.sfxVolume = 0.8
+        host.model.musicVolume = 0.95
+        await host.step(frames: HeadlessSession.settleFrames)
+
+        let reply = await run("ui")
+        let elements = try XCTUnwrap(reply.fields["elements"] as? [[String: Any]])
+        var sliderPercents: [String] = []
+        for element in elements {
+            let tag = try XCTUnwrap(element["tag"] as? String)
+            let rect = try XCTUnwrap(element["rect"] as? [String: Any])
+            let x = try XCTUnwrap(rect["x"] as? Double), y = try XCTUnwrap(rect["y"] as? Double)
+            let width = try XCTUnwrap(rect["width"] as? Double)
+            let height = try XCTUnwrap(rect["height"] as? Double)
+            // Scale 1, so capture pixels are the view's points.
+            let hit = try XCTUnwrap(host.renderer.hitTest(x: Int(x + width / 2), y: Int(y + height / 2),
+                                                          view: host.view), tag)
+            XCTAssertEqual(withoutSliderPercent(hit.jsonString), withoutSliderPercent(tag))
+            if hit.isSliderDrag {
+                sliderPercents.append(String(tag.split(separator: ",").last ?? ""))
+            }
+        }
+        XCTAssertEqual(sliderPercents, ["10", "80", "95"], "each slider is listed with its own value")
+    }
+
+    func testDraggingTheSfxAndMusicSlidersDrivesOnlyThatSlider() async throws {
+        try await startOnTitle()
+        await run("click-tag titleSettings")
+        host.model.masterVolume = 0.3
+        host.model.sfxVolume = 0.3
+        host.model.musicVolume = 0.3
+        await host.step(frames: HeadlessSession.settleFrames)
+        let sliders = try volumeSliders()
+        let mute = try XCTUnwrap(session.clickableElements().first { $0.tag == .settingsToggleMute })
+        let muted = host.model.isMuted
+
+        for index in [1, 2] {
+            var expected = volumes
+            func assertVolumes(_ percent: Float, _ step: String) {
+                expected[index] = percent
+                for (actual, wanted) in zip(volumes, expected) {
+                    XCTAssertEqual(actual, wanted, accuracy: 0.02, "slider \(index): \(step)")
+                }
+                XCTAssertEqual(host.model.isMuted, muted, "slider \(index): \(step)")
+            }
+            let slider = sliders[index]
+            host.mouseDown(x: slider.center.x, y: slider.center.y)
+            assertVolumes(0.5, "press")
+            host.mouseDrag(x: -500, y: sliders[0].center.y)
+            await host.step(frames: 1)
+            assertVolumes(0, "past the left edge, over the Master row")
+            host.mouseDrag(x: Double(HeadlessOptions.defaultWidth + 500), y: mute.center.y)
+            await host.step(frames: 1)
+            assertVolumes(1, "past the right edge, over the mute row")
+            host.mouseDrag(x: slider.center.x, y: mute.center.y)
+            await host.step(frames: 1)
+            assertVolumes(0.5, "back over the middle of the track")
+            host.mouseUp(x: mute.center.x, y: mute.center.y)
+            await host.step(frames: 1)
+            assertVolumes(0.5, "release over mute")
+        }
+    }
+
+    func testASliderDragFromThePauseMenuSettingsNeverPaints() async throws {
+        try await startOnTitle()
+        for line in ["click-tag titleNewRun", "click-tag titleSeedDigit:4", "click-tag titleSeedDigit:2",
+                     "click-tag titleSeedStart", "until loaded timeout=120000", "key escape",
+                     "click-tag pauseSettings"] {
+            await run(line)
+        }
+        XCTAssertEqual(host.model.appScreen, .settings)
+        let master = try volumeSliders()[0]
+        // Left of the settings panel's controls, where the run shows the world.
+        let worldX = Double(HeadlessOptions.defaultWidth) * 0.05
+        let worldY = Double(HeadlessOptions.defaultHeight) * 0.5
+
+        var paintCalls = 0
+        // SwiftUI reassigns the callbacks on a view update, so spy anew right
+        // before each synchronous event.
+        func spyOnPaint() {
+            host.view.onPaintStroke = { _, _ in paintCalls += 1 }
+            host.view.onPaintHeld = { _, _ in paintCalls += 1 }
+        }
+        spyOnPaint()
+        host.mouseDown(x: master.center.x, y: master.center.y)
+        for (x, percent) in [(worldX, Float(0)), (Double(HeadlessOptions.defaultWidth) - worldX, 1), (worldX, 0)] {
+            spyOnPaint()
+            host.mouseDrag(x: x, y: worldY)
+            XCTAssertEqual(host.model.masterVolume, percent, accuracy: 0.02, "the drag stays on the slider")
+            await host.step(frames: 1)
+        }
+        spyOnPaint()
+        host.mouseUp(x: worldX, y: worldY)
+        XCTAssertEqual(paintCalls, 0)
+        XCTAssertEqual(host.model.appScreen, .settings, "releasing over the scrim closes nothing")
+
+        // The same spies do see a press on the world once the run is resumed.
+        host.model.closeSettings()
+        await run("key escape")
+        XCTAssertEqual(host.model.appScreen, .playing)
+        spyOnPaint()
+        host.mouseDown(x: worldX, y: worldY)
+        spyOnPaint()
+        host.mouseUp(x: worldX, y: worldY)
+        XCTAssertGreaterThan(paintCalls, 0)
     }
 
     func testCaptureRecordsItsFrameAndNeverOverwrites() async throws {

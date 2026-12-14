@@ -62,11 +62,11 @@ public enum HUDAccessibility {
         case .pauseNewRun: return "New Run"
         case .pauseQuitMenu: return "Quit to Menu"
         case .settingsTab(let tab): return "\(tab.label) settings"
-        case .setMasterVolume(let v): return "Master volume \(Int(v * 100)) percent"
-        case .setSfxVolume(let v): return "Sound effects volume \(Int(v * 100)) percent"
-        case .setMusicVolume(let v): return "Music volume \(Int(v * 100)) percent"
         case .settingsToggleMute: return "Toggle mute"
         case .setTextScale(let v): return "Text scale \(Int(v * 100)) percent"
+        case .adjustMasterVolume: return "Master volume"
+        case .adjustSfxVolume: return "Sound effects volume"
+        case .adjustMusicVolume: return "Music volume"
         case .setReducedMotion(_): return "Reduced motion"
         case .setHighContrast(_): return "High contrast"
         case .setColorblindMode(let m): return "Colorblind mode: \(colorblindModeName(m))"
@@ -148,9 +148,9 @@ public enum HUDAccessibility {
         case .pauseNewRun: return "Starts a new run"
         case .pauseQuitMenu: return "Quits to main menu"
         case .settingsTab(let tab): return "Opens \(tab.label.lowercased()) settings"
-        case .setMasterVolume(_): return "Adjusts master volume"
-        case .setSfxVolume(_): return "Adjusts sound effects volume"
-        case .setMusicVolume(_): return "Adjusts music volume"
+        case .adjustMasterVolume: return "Adjusts master volume"
+        case .adjustSfxVolume: return "Adjusts sound effects volume"
+        case .adjustMusicVolume: return "Adjusts music volume"
         case .settingsToggleMute: return "Toggles mute"
         case .setTextScale(_): return "Adjusts text scale"
         case .setReducedMotion(_): return "Toggles reduced motion"
@@ -224,12 +224,12 @@ public enum HUDAccessibility {
             return state.colorblindMode == m ? "Selected" : nil
         case .setTextScale(let v):
             return "\(Int(v * 100))%"
-        case .setMasterVolume(let v):
-            return "\(Int(v * 100))%"
-        case .setSfxVolume(let v):
-            return "\(Int(v * 100))%"
-        case .setMusicVolume(let v):
-            return "\(Int(v * 100))%"
+        case .adjustMasterVolume(_, _, _, _, _, let progress):
+            return "\(progress)%"
+        case .adjustSfxVolume(_, _, _, _, _, let progress):
+            return "\(progress)%"
+        case .adjustMusicVolume(_, _, _, _, _, let progress):
+            return "\(progress)%"
         case .settingsToggleMute:
             return state.isMuted ? "On" : "Off"
         case .wandSlot(let i):

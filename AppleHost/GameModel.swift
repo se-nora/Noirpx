@@ -1981,12 +1981,12 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
             returnToTitle()
         case .settingsTab(let tab):
             settingsTab = tab
-        case .setMasterVolume(let v):
-            masterVolume = v
-        case .setSfxVolume(let v):
-            sfxVolume = v
-        case .setMusicVolume(let v):
-            musicVolume = v
+        case .adjustMasterVolume(_, _, _, _, _, let progress):
+            masterVolume = max(0, min(1, Float(progress) / 100.0))
+        case .adjustSfxVolume(_, _, _, _, _, let progress):
+            sfxVolume = max(0, min(1, Float(progress) / 100.0))
+        case .adjustMusicVolume(_, _, _, _, _, let progress):
+            musicVolume = max(0, min(1, Float(progress) / 100.0))
         case .settingsToggleMute:
             isMuted.toggle()
         case .setTextScale(let v):

@@ -283,20 +283,36 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             // Hit-test against the registry and placement of the HUD that is on
             // screen now (populated by the last draw), so clicks land on what
             // the player sees.
-            guard let gameUI = gameUI, let placement = lastHUDPlacement,
-                  view.bounds.width > 0, view.bounds.height > 0,
-                  placement.rect.width > 0, placement.rect.height > 0 else { return nil }
-            // View points → drawable pixels → display-list pixels.
-            let drawableX = Double(x) * Double(view.drawableSize.width) / Double(view.bounds.width)
-            let drawableY = Double(y) * Double(view.drawableSize.height) / Double(view.bounds.height)
-            let localX = drawableX - Double(placement.rect.minX)
-            let localY = drawableY - Double(placement.rect.minY)
-            guard localX >= 0, localY >= 0,
-                  localX < Double(placement.rect.width), localY < Double(placement.rect.height) else { return nil }
-            let listX = Int(localX * Double(placement.listWidth) / Double(placement.rect.width))
-            let listY = Int(localY * Double(placement.listHeight) / Double(placement.rect.height))
-            return gameUI.hitTest(x: listX, y: listY)
+            guard let gameUI = gameUI, let point = hudListPoint(x: x, y: y, view: view),
+                  point.isInsideHUD else { return nil }
+            return gameUI.hitTest(x: point.x, y: point.y)
         }
+    }
+
+    /// The pressed slider with its progress at view x, also beyond the HUD's
+    /// edges; nil if `pressed` is not a slider. Drives a captured slider drag.
+    public func sliderDrag(_ pressed: DisplayActionTag, toX x: Int, view: MTKView) -> DisplayActionTag? {
+        MainActor.assumeIsolated {
+            guard let point = hudListPoint(x: x, y: 0, view: view) else { return nil }
+            return pressed.sliderTag(atListX: point.x)
+        }
+    }
+
+    /// View points → drawable pixels → display-list pixels of the HUD on screen.
+    @MainActor
+    private func hudListPoint(x: Int, y: Int, view: MTKView) -> (x: Int, y: Int, isInsideHUD: Bool)? {
+        guard let placement = lastHUDPlacement,
+              view.bounds.width > 0, view.bounds.height > 0,
+              placement.rect.width > 0, placement.rect.height > 0 else { return nil }
+        let drawableX = Double(x) * Double(view.drawableSize.width) / Double(view.bounds.width)
+        let drawableY = Double(y) * Double(view.drawableSize.height) / Double(view.bounds.height)
+        let localX = drawableX - Double(placement.rect.minX)
+        let localY = drawableY - Double(placement.rect.minY)
+        let isInsideHUD = localX >= 0 && localY >= 0
+            && localX < Double(placement.rect.width) && localY < Double(placement.rect.height)
+        return (x: Int(localX * Double(placement.listWidth) / Double(placement.rect.width)),
+                y: Int(localY * Double(placement.listHeight) / Double(placement.rect.height)),
+                isInsideHUD: isInsideHUD)
     }
 
     /// Hit regions registered during the last HUD display-list build, mapped

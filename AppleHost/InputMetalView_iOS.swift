@@ -173,6 +173,14 @@ final class InputMetalView: MTKView, InputMetalViewProtocol, UIGestureRecognizer
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        // A touch that began on a slider captures it: only x drives it.
+        for touch in touches {
+            guard let pressed = hudTouches[ObjectIdentifier(touch)], pressed.isSliderDrag else { continue }
+            let x = Int(touch.location(in: self).x - bounds.minX)
+            if let tag = (delegate as? MetalRenderer)?.sliderDrag(pressed, toX: x, view: self) {
+                onActionTag?(tag)
+            }
+        }
         guard let touch = activeTouch, touches.contains(touch) else { return }
         for sample in event?.coalescedTouches(for: touch) ?? [touch] {
             paint(sample)

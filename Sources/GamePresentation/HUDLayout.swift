@@ -165,7 +165,9 @@ public enum HUDLayout {
 
     /// Slider track, fill up to `fillProgress`, and thumb at `thumbProgress`
     /// (both 0...1), centered in the row at `y`.
-    private static func settingsSlider(into list: inout DisplayList, x: Int, y: Int, width: Int, fillProgress: Float, thumbProgress: Float, metrics: SettingsMetrics) {
+    /// Returns the track geometry and thumb size for building track-only hit regions.
+    @discardableResult
+    private static func settingsSlider(into list: inout DisplayList, x: Int, y: Int, width: Int, fillProgress: Float, thumbProgress: Float, metrics: SettingsMetrics) -> (trackX: Int, trackY: Int, trackW: Int, trackH: Int, thumbSize: Int) {
         let trackHeight = 8
         let trackY = y + (metrics.rowHeight - trackHeight) / 2
         let trackRect = DisplayRect(x: x, y: trackY, width: width, height: trackHeight)
@@ -180,6 +182,8 @@ public enum HUDLayout {
         let thumbRect = DisplayRect(x: thumbX, y: y + (metrics.rowHeight - thumbSize) / 2, width: thumbSize, height: thumbSize)
         list.append(.roundRect(rect: thumbRect, color: .rgba(240, 240, 240, 255), cornerRadius: 4))
         list.append(.strokeRect(rect: thumbRect, color: .rgba(160, 160, 160, 255), lineWidth: 1))
+
+        return (trackX: x, trackY: trackY, trackW: width, trackH: trackHeight, thumbSize: thumbSize)
     }
 
     private static func settingsValue(_ text: String, into list: inout DisplayList, x: Int, y: Int, metrics: SettingsMetrics) {
@@ -188,24 +192,24 @@ public enum HUDLayout {
 
     /// Audio tab: Master/SFX/Music sliders + Mute toggle. Returns the content bottom.
     private static func audioTabContent(into list: inout DisplayList, x: Int, y: Int, width: Int, state: DisplayListState, metrics: SettingsMetrics) -> Int {
-        let rows: [(String, Float, DisplayActionTag)] = [
-            ("Master", state.masterVolume, .setMasterVolume(0)),
-            ("SFX", state.sfxVolume, .setSfxVolume(0)),
-            ("Music", state.musicVolume, .setMusicVolume(0)),
+        let rows: [(label: String, volume: Float, tag: (Int, Int, Int, Int, Int, Int) -> DisplayActionTag)] = [
+            ("Master", state.masterVolume, DisplayActionTag.adjustMasterVolume),
+            ("SFX", state.sfxVolume, DisplayActionTag.adjustSfxVolume),
+            ("Music", state.musicVolume, DisplayActionTag.adjustMusicVolume),
         ]
-        let columns = SettingsColumns(x: x, width: width, labels: rows.map { $0.0 })
+        let columns = SettingsColumns(x: x, width: width, labels: rows.map { $0.label })
         let trackW = max(0, columns.controlWidth - 8 - BitmapFont.textWidth("100%"))
 
         var rowY = y
         for (label, volume, tag) in rows {
+            // Rounded, not truncated: Float(53) / 100 * 100 is just under 53.
+            let percent = Int((volume * 100).rounded())
             let controlY = settingsLabel(label, into: &list, y: rowY, columns: columns, metrics: metrics)
-            settingsSlider(into: &list, x: columns.controlX, y: controlY, width: trackW, fillProgress: volume, thumbProgress: volume, metrics: metrics)
-            settingsValue("\(Int(volume * 100))%", into: &list, x: columns.controlX + trackW + 8, y: controlY, metrics: metrics)
-
-            // Hit region over entire row
-            let rowBottom = controlY + metrics.rowHeight
-            list.append(.hitRegion(rect: DisplayRect(x: x, y: rowY, width: width, height: rowBottom - rowY), actionTag: tag))
-            rowY = rowBottom + metrics.rowGap
+            let geometry = settingsSlider(into: &list, x: columns.controlX, y: controlY, width: trackW, fillProgress: volume, thumbProgress: volume, metrics: metrics)
+            settingsValue("\(percent)%", into: &list, x: columns.controlX + trackW + 8, y: controlY, metrics: metrics)
+            let trackRect = DisplayRect(x: geometry.trackX, y: controlY, width: geometry.trackW, height: metrics.rowHeight)
+            list.append(.hitRegion(rect: trackRect, actionTag: tag(geometry.trackX, geometry.trackY, geometry.trackW, geometry.trackH, geometry.thumbSize, percent)))
+            rowY = controlY + metrics.rowHeight + metrics.rowGap
         }
 
         let muteLabel = state.isMuted ? "Muted" : "Unmuted"
@@ -267,7 +271,7 @@ public enum HUDLayout {
         let trackW = max(0, columns.controlWidth - 8 - BitmapFont.textWidth("0.00x"))
         // Fill and thumb sit at the center of the current step
         let progress = (Float(currentStep) + 0.5) / Float(steps.count)
-        settingsSlider(into: &list, x: columns.controlX, y: controlY, width: trackW, fillProgress: progress, thumbProgress: progress, metrics: metrics)
+        _ = settingsSlider(into: &list, x: columns.controlX, y: controlY, width: trackW, fillProgress: progress, thumbProgress: progress, metrics: metrics)
         settingsValue(String(format: "%.2fx", steps[currentStep]), into: &list, x: columns.controlX + trackW + 8, y: controlY, metrics: metrics)
 
         // Segmented hit regions, one per step, each covering 1/5 of the track

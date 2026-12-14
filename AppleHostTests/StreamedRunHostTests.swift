@@ -136,6 +136,7 @@ final class StreamedRunHostTests: XCTestCase {
         // Run state and bounds of the streamed world (negative y).
         XCTAssertEqual(bundle.snapshot.digest, run.snapshot.digest)
         XCTAssertEqual(bundle.character, run.character)
+        XCTAssertEqual(bundle.creatures.map(\.id), run.creatures.map(\.id))
         XCTAssertEqual(bundle.tick, run.currentTick)
         XCTAssertEqual(bundle.seed, Self.seed)
         XCTAssertEqual(bundle.worldBounds, FixtureViewport.CellRange(x: 0...16_383, y: -32_768...(-1)))
@@ -155,7 +156,6 @@ final class StreamedRunHostTests: XCTestCase {
         XCTAssertEqual(bundle.health, CaveRun.baseMaxHealth)
         XCTAssertEqual(bundle.maxHealth, CaveRun.baseMaxHealth)
         XCTAssertEqual(bundle.level, 1)
-        XCTAssertTrue(bundle.creatures.isEmpty)
         XCTAssertTrue(bundle.activePerks.isEmpty)
         XCTAssertEqual(bundle.flask, Flask())
         XCTAssertEqual(bundle.runGold, 0)
@@ -194,6 +194,23 @@ final class StreamedRunHostTests: XCTestCase {
         }
         XCTAssertEqual(bundle(of: try galleryRun(band: 0)).biomeName, "Mossy Surface")
         XCTAssertEqual(bundle(of: try galleryRun(band: 7)).biomeName, "Crystal Lab")
+    }
+
+    /// The spawn pad of the SwiftPM `StreamedRunTests.seed` has planned
+    /// creatures in its simulated chunks: the bundle and its render frame
+    /// carry the run's creatures.
+    func testStreamedBundlePublishesTheRunsCreatures() throws {
+        var camera = StreamedRunCamera()
+        var run = try StreamedRun(seed: 0x5717_EA3D_0000_0011) { camera.residency(focus: $0) }
+        for _ in 0..<3 {
+            try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
+        }
+        XCTAssertFalse(run.creatures.isEmpty, "planned spawns near the spawn pad")
+        let bundle = bundle(of: run)
+        XCTAssertEqual(bundle.creatures.map(\.id), run.creatures.map(\.id))
+        XCTAssertEqual(bundle.creatures.map(\.position), run.creatures.map(\.position))
+        let frame = try XCTUnwrap(bundle.renderFrame)
+        XCTAssertEqual(frame.creatures.map(\.id), run.creatures.filter(\.alive).map(\.id))
     }
 
     /// From a corridor start above boundary 1 the character falls down the

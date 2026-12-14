@@ -77,6 +77,9 @@ final class HeadlessStateRouteTests: XCTestCase {
                 XCTAssertTrue(tags.contains(.titleSeedRandom))
                 XCTAssertFalse(tags.contains(.titleDailyRun), "title buttons stay clickable under the seed keypad")
             }
+            if route.name == "streamed-creature" {
+                XCTAssertFalse(try XCTUnwrap(host.model.currentBundle).creatures.isEmpty, "the run has creatures")
+            }
             if route.name == "sanctuary" {
                 // Its screen is `playing`, as for a run that never got there.
                 XCTAssertTrue(session.clickableElements().map(\.tag).contains(.exitSanctuary))

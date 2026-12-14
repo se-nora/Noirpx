@@ -57,7 +57,9 @@ also stayed under 2 GB: **the headless proxy does not reproduce the 84 GB
 symptom**, so these runs do not show whether that symptom is fixed.
 `Goals/Todo/published-bundle-task-retention.md` on `main` records the likely
 cause, measured with `footprint` on a release build (37 GB current, 135 GB
-peak); the fields added here can serve its footprint acceptance.
+peak). Its acceptance also names these 7-minute runs staying under 2 GB: they
+already do without that fix, so passing them alone would not show the fix
+works; its hosted bounded-bundle test has to carry that proof.
 
 Measured 2026-12-14, `--seconds 420 --interval 10`, 43 samples per run, every
 sample `screen=playing` with an advancing tick. Bytes, current / lifetime peak.
@@ -81,7 +83,10 @@ then every 10 s `drag 269 307 806 307 1500`, `wait 1000`,
 Limits: one run per row under varying load, so the current and baseline numbers
 are not a comparison; the two streamed rows are different worlds (new seed per
 start); the input is a thin brush line, not a stress test, and how much a timed
-drag paints depends on load. Not verified: windowed play, iOS or devices,
-agreement with the macOS `footprint` tool.
+drag paints depends on load. Both strokes added visible material in the cave
+runs and the baseline streamed run; in the current streamed run only the right
+stroke did. The captures show material added, not that it kept moving for the
+whole 7 minutes. Not verified: windowed play, iOS or devices, agreement with
+the macOS `footprint` tool.
 
 Showcase scenario: none, this is observability only.

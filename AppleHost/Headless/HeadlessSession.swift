@@ -21,6 +21,36 @@ struct HeadlessReply {
     var json: String { HeadlessSession.json(fields) }
 }
 
+/// What a published bundle says about a `dig-to-exit` that began on `start`.
+/// A bundle of another run generation is a different run: it counts as the
+/// exit only when that run is in the sanctuary, or on a later level (a world
+/// without a sanctuary goes straight there); otherwise the run was replaced.
+struct DigToExitWatch {
+    enum Verdict: Equatable {
+        case falling
+        case arrived
+        case died(String)
+        case replaced
+    }
+
+    private let runGeneration: UInt64
+    private let level: Int
+
+    init(start: SnapshotBundle) {
+        runGeneration = start.runGeneration
+        level = start.level
+    }
+
+    func verdict(_ bundle: SnapshotBundle) -> Verdict {
+        guard bundle.outcome == .playing else {
+            return .died(bundle.causeOfDeath?.rawValue ?? "unknown")
+        }
+        guard bundle.runGeneration != runGeneration else { return .falling }
+        if case .inSanctuary = bundle.sanctuaryState { return .arrived }
+        return bundle.level > level ? .arrived : .replaced
+    }
+}
+
 /// One clickable HUD region, in capture pixels.
 struct HeadlessElement {
     let tag: DisplayActionTag
@@ -210,10 +240,7 @@ final class HeadlessSession {
         case .state:
             return try state()
         case .digToExit:
-            guard host.model.digToExit() else {
-                throw CommandFailure(message: "dig-to-exit needs a cave run being played")
-            }
-            await settle()
+            return try await digToExit()
         case .grantGold(let amount):
             guard host.model.grantHeadlessGold(amount) else {
                 throw CommandFailure(message: "grant-gold needs a Cave Run in the sanctuary")
@@ -277,6 +304,44 @@ final class HeadlessSession {
                                      status: 4)
             }
             await step()
+        }
+    }
+
+    /// Asks the worker to clear a shaft under the character, then runs frames
+    /// until the run reaches the sanctuary (or the next level in a world without
+    /// one). Fails on death, a replaced run, or the `until` time limit.
+    private func digToExit() async throws -> [String: Any] {
+        let model = host.model
+        guard let start = model.currentBundle, model.digToExit() else {
+            throw CommandFailure(message: "dig-to-exit needs a cave run being played")
+        }
+        let watch = DigToExitWatch(start: start)
+        let timeoutMilliseconds = HeadlessCommand.defaultUntilTimeoutMilliseconds
+        let started = ProcessInfo.processInfo.systemUptime
+        while true {
+            await step()
+            guard !quitRequested else { return [:] }
+            if let message = model.errorMessage {
+                throw CommandFailure(message: "the run did not load: \(message)")
+            }
+            if let bundle = model.currentBundle {
+                switch watch.verdict(bundle) {
+                case .falling:
+                    break
+                case .arrived:
+                    let elapsed = Int((ProcessInfo.processInfo.systemUptime - started) * 1000)
+                    await settle()
+                    return ["elapsedMs": elapsed]
+                case .died(let cause):
+                    throw CommandFailure(message: "dig-to-exit: the character died (\(cause))")
+                case .replaced:
+                    throw CommandFailure(message: "dig-to-exit: the run was replaced before the exit")
+                }
+            }
+            let elapsed = Int((ProcessInfo.processInfo.systemUptime - started) * 1000)
+            guard elapsed < timeoutMilliseconds else {
+                throw CommandFailure(message: "dig-to-exit timed out after \(timeoutMilliseconds) ms", status: 4)
+            }
         }
     }
 

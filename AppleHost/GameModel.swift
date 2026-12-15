@@ -1387,42 +1387,21 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
     }
 
     #if os(macOS)
-    /// Headless `dig-to-exit` only: clears a shaft under the character down past the
-    /// cave's exit band. The deepest cells go first, in one batch per tick that the
-    /// core does not truncate, so the floor goes last and the character falls once,
-    /// latching completion in mid-air without landing damage. A new run started before
-    /// the queued batches apply would receive them (headless scripts only).
+    /// Headless `dig-to-exit` only: asks the worker to clear under the character
+    /// every tick until it latches the exit band (`SimulationCommand.clearExitShaft`).
+    /// The worker clears from where the character is on each tick, so the character
+    /// falls through the band and latches completion in mid-air, however far the
+    /// worker runs ahead of this frame. The request is for this frame's run: a run
+    /// started before the worker reads it drops it.
     /// - Returns: false when no cave run is being played above the band.
     func digToExit() -> Bool {
         guard appScreen == .playing, errorMessage == nil, let bundle = currentBundle,
+              bundle.outcome == .playing,
               case .notInSanctuary = bundle.sanctuaryState, !bundle.isLevelComplete,
               bundle.runWorldKind == .cave, let bounds = bundle.worldBounds else { return false }
-        let body = bundle.character.position
         let bandTop = bounds.y.lowerBound + bundle.worldSize.height / CaveRun.completionBandFraction
-        guard body.y > bandTop else { return false }
-        let columns = (body.x - 1)...(body.x + FixtureCharacter.width)
-        let cells = (bandTop - 16..<body.y).flatMap { y in columns.map { CellPosition(x: $0, y: y) } }
-        let batchSize = Simulation.maxSpellCommandsPerTick
-        let shaft = stride(from: 0, to: cells.count, by: batchSize).map {
-            cells[$0..<min($0 + batchSize, cells.count)]
-        }
-        // The shaft keeps filling with what it cuts through, and the character would
-        // overtake that and land on it above the exit band. So the rows from just under
-        // the band to 16 above it are cleared again, one batch per tick from the first
-        // tick of the fall. The last of these batches is queued no later than the next
-        // level, so none of them paints the next world.
-        let refillRows = (bandTop - 4)..<(bandTop - 4 + batchSize / columns.count)
-        let refill = ArraySlice(cells.filter { refillRows.contains($0.y) })
-        let refills = Array(repeating: refill, count: (body.y - bandTop) / 3 + 3)
-        // The worker can be some ticks past the last bundle; batches due in the past
-        // would all land on one tick and be truncated.
-        let firstTick = nextTargetTick + 30
-        for (offset, batch) in (shaft + refills).enumerated() {
-            for cell in batch {
-                simulationWorker.enqueueCommand(.paint(at: cell, material: .empty),
-                                                targetTick: firstTick + UInt64(offset))
-            }
-        }
+        guard bundle.character.position.y > bandTop else { return false }
+        simulationWorker.enqueueCommand(.clearExitShaft(runGeneration: bundle.runGeneration), targetTick: 0)
         return true
     }
 

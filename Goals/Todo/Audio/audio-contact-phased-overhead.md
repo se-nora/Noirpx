@@ -1,7 +1,7 @@
 ---
 id: audio-contact-phased-overhead
 title: Bound the cost of the audio contact sink on the phased schedule
-status: inprogress
+status: todo
 priority: 11
 complexity: 4
 track: perf

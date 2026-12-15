@@ -504,8 +504,14 @@ final class StreamedRunSaveSlotHostTests: XCTestCase {
     @MainActor
     func testHurtStreamedRunKeepsVitalsThroughSaveAndQuitAndRestartHeals() throws {
         let model = makePumpedModel()
-        let run = try startStreamedRun(model)
+        _ = try startStreamedRun(model)
+        // The title action draws a random seed, and some seeds plan no
+        // creature around the spawn pad; `residencySeed` plans some.
+        model.newRun(seed: Self.residencySeed)
+        pumpRunStart(model)
         let worker = model.simulationWorker
+        let run = try XCTUnwrap(worker.streamedRunForTesting)
+        XCTAssertEqual(run.seed, Self.residencySeed)
         paintLavaPocket(worker, around: run.character)
         worker.pump(steps: 1)
         let hurt = try XCTUnwrap(worker.streamedRunForTesting)

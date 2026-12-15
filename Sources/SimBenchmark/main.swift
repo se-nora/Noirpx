@@ -16,14 +16,16 @@
 /// streamed world's descent and traverse (StreamingBenchmark.swift).
 /// Pass --streaming-priority alone to drive the streamed world's descent with
 /// priority-driven residency (StreamingPriorityBenchmark.swift).
-/// Pass --allocations alone to count heap allocations per tick for the regular
-/// scenes under scan and phased on one and four workers (AllocationBenchmark.swift).
+/// Pass --allocations, optionally with --audio-sink, to count heap allocations
+/// per tick for the regular scenes under scan and phased on one and four
+/// workers (AllocationBenchmark.swift).
 /// Pass --snapshot-churn alone to check chunk-array allocations per tick on the
 /// publish path against their budget; exits 1 when a scene is over it
 /// (SnapshotChurnBenchmark.swift).
 ///
 /// Usage: SimBenchmark [--digest] [--motion-10k] [--audio-sink] | --incremental | --phased [--audio-sink]
-///        | --streaming [--screenshots <dir>] | --streaming-priority | --allocations | --snapshot-churn
+///        | --streaming [--screenshots <dir>] | --streaming-priority | --allocations [--audio-sink]
+///        | --snapshot-churn
 //
 // The simulation core stays independent of clocks; this harness owns the
 // wall-clock timing used only for benchmark reporting.
@@ -145,22 +147,25 @@ func printUsage() {
     let stderr = FileHandle.standardError
     let msg = """
 Usage: SimBenchmark [--digest] [--motion-10k] [--audio-sink] | --incremental | --phased [--audio-sink]
-                    | --streaming [--screenshots <dir>] | --streaming-priority | --allocations | --snapshot-churn
+                    | --streaming [--screenshots <dir>] | --streaming-priority | --allocations [--audio-sink]
+                    | --snapshot-churn
   --digest  Also print each scene's final snapshot digest (16 hex chars)
   --motion-10k   Run only the warmed 10,000-cell material-motion workload
-  --audio-sink   Count each scene's audio events and append AUDIO_EVENTS=<n> to its SCENE line (scene and --phased modes)
+  --audio-sink   Count each scene's audio events and append AUDIO_EVENTS=<n> to its SCENE line (scene, --phased and --allocations modes)
   --incremental   Print incremental-snapshot JSON lines for sand_avalanche and cave_run (exclusive)
   --phased   Time the three dense scenes, idle_cave and cave_run_512x256 under scan, phased on 1, 2 and 4 workers; each run line carries its final ACTING_CELLS=<n> (combines only with --audio-sink)
   --streaming   Drive the streamed world's descent and traverse against its budget (exclusive)
   --screenshots <dir>   With --streaming, also write PNG views of the live snapshot into <dir>
   --streaming-priority   Drive the streamed world's descent with priority-driven residency (exclusive)
-  --allocations   Count heap allocations per tick for the regular scenes under scan, phased on 1 and 4 workers (exclusive)
+  --allocations   Count heap allocations per tick for the regular scenes under scan, phased on 1 and 4 workers (combines only with --audio-sink)
   --snapshot-churn   Check chunk-array allocations per tick on the publish path of a cave and a streamed scene against the budget (exclusive)
 """
     stderr.write(msg.data(using: .utf8)!)
 }
 
-/// Counts the audio events a scene plays, for `--audio-sink`.
+/// Counts the audio events a scene plays, for `--audio-sink`. `play` makes no
+/// heap allocation (pinned by a test), so `--allocations --audio-sink` counts
+/// only the simulation's own sink cost.
 final class CountingAudioPlayback: AudioPlayback, @unchecked Sendable {
     private let lock = NSLock()
     private var count: UInt64 = 0
@@ -203,8 +208,8 @@ func main() throws {
     case .success(.streamingPriority):
         try runStreamingPriorityMode()
         return
-    case .success(.allocations):
-        try runAllocationsMode()
+    case .success(.allocations(let audioSink)):
+        try runAllocationsMode(audioSink: audioSink)
         return
     case .success(.snapshotChurn):
         try runSnapshotChurnMode()

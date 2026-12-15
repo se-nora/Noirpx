@@ -168,6 +168,67 @@ final class SimBenchmarkAllocationRunTests: XCTestCase {
                              + "ALLOCS_PER_TICK_MEAN=2.33 ALLOCS_PER_TICK_MAX=4 DIGEST=00000000000000ab")
     }
 
+    func testLineFormatAppendsAudioEventsOnlyWithSink() throws {
+        let scan = AllocationBenchmarkRun(sceneName: "cave_run", schedule: .scan, uncountedTicks: 60,
+                                          perTickCounts: [1, 2, 4], digest: 0xab, audioEvents: 7)
+        XCTAssertEqual(scan.line, "SCENE=cave_run MODE=scan WORKERS=0 UNCOUNTED_TICKS=60 TICKS=3 "
+                           + "ALLOCS_PER_TICK_MEAN=2.33 ALLOCS_PER_TICK_MAX=4 DIGEST=00000000000000ab"
+                           + " AUDIO_EVENTS=7")
+        let phased = AllocationBenchmarkRun(sceneName: "sand_avalanche", schedule: try .phased(workers: 4),
+                                            uncountedTicks: 61, perTickCounts: [1, 2, 4], digest: 0xab,
+                                            audioEvents: 7)
+        XCTAssertEqual(phased.line, "SCENE=sand_avalanche MODE=phased WORKERS=4 UNCOUNTED_TICKS=61 TICKS=3 "
+                             + "ALLOCS_PER_TICK_MEAN=2.33 ALLOCS_PER_TICK_MAX=4 DIGEST=00000000000000ab"
+                             + " AUDIO_EVENTS=7")
+        let withoutSink = AllocationBenchmarkRun(sceneName: "cave_run", schedule: .scan, uncountedTicks: 60,
+                                                 perTickCounts: [1, 2, 4], digest: 0xab)
+        XCTAssertFalse(withoutSink.line.contains("AUDIO_EVENTS"), withoutSink.line)
+    }
+
+    /// `play` must not allocate, or `--allocations --audio-sink` would charge
+    /// the counting sink's own allocations to the simulation.
+    func testCountingAudioPlaybackPlayDoesNotAllocate() throws {
+        let meter = try AllocationMeter()
+        defer { meter.remove() }
+        let counting = CountingAudioPlayback()
+        let sink: any AudioPlayback = counting
+        let event = AudioEvent.materialContact(material: .water, secondaryMaterial: .sand,
+                                               position: CellPosition(x: 3, y: 4), intensity: 90, tick: 12)
+
+        let count = try meter.count {
+            var played = 0
+            while played < 1_000 {
+                sink.play(event)
+                played += 1
+            }
+        }
+
+        XCTAssertLessThanOrEqual(count.total, Self.backgroundAllocationSlack)
+        XCTAssertEqual(counting.eventCount, 1_000)
+    }
+
+    /// The sink only listens: the digest is the sink-off run's, and the run
+    /// reports the events it played. 120 scripted ticks are the smallest of
+    /// the candidate tick counts (120, 300, 600) and already give idle_cave
+    /// more than zero events on four workers.
+    func testAudioSinkLeavesDigestAndCountsEvents() throws {
+        let meter = try AllocationMeter()
+        defer { meter.remove() }
+        let schedule = try SimulationSchedule.phased(workers: 4)
+
+        let withoutSink = try runAllocationScene(try IdleCaveScene(schedule: schedule), schedule: schedule,
+                                                 meter: meter, scriptedTicks: 120, uncountedScriptedTicks: 20)
+        let audioPlayback = CountingAudioPlayback()
+        let withSink = try runAllocationScene(try IdleCaveScene(schedule: schedule), schedule: schedule,
+                                              meter: meter, scriptedTicks: 120, uncountedScriptedTicks: 20,
+                                              audioPlayback: audioPlayback)
+
+        XCTAssertEqual(withSink.digest, withoutSink.digest)
+        XCTAssertNil(withoutSink.audioEvents)
+        XCTAssertEqual(withSink.audioEvents, audioPlayback.eventCount)
+        XCTAssertGreaterThan(withSink.audioEvents ?? 0, 0)
+    }
+
     func testDigestMatchesRunScene() throws {
         let meter = try AllocationMeter()
         defer { meter.remove() }
@@ -373,12 +434,34 @@ final class SimBenchmarkAllocationRunTests: XCTestCase {
             .unavailable(sceneName: "cave_run_1024x512", schedule: schedule, atTick: atTick)
         }
 
-        XCTAssertTrue(phasedAllocationResultsAgree(measured(one, digest: 7), measured(four, digest: 7)))
-        XCTAssertFalse(phasedAllocationResultsAgree(measured(one, digest: 7), measured(four, digest: 8)))
-        XCTAssertTrue(phasedAllocationResultsAgree(unavailable(one, atTick: 261), unavailable(four, atTick: 261)))
-        XCTAssertFalse(phasedAllocationResultsAgree(unavailable(one, atTick: 261), unavailable(four, atTick: 262)))
-        XCTAssertFalse(phasedAllocationResultsAgree(measured(one, digest: 7), unavailable(four, atTick: 261)))
-        XCTAssertFalse(phasedAllocationResultsAgree(unavailable(one, atTick: 261), measured(four, digest: 7)))
+        XCTAssertNil(phasedAllocationDisagreement(measured(one, digest: 7), measured(four, digest: 7)))
+        XCTAssertEqual(phasedAllocationDisagreement(measured(one, digest: 7), measured(four, digest: 8)), "digest")
+        XCTAssertNil(phasedAllocationDisagreement(unavailable(one, atTick: 261), unavailable(four, atTick: 261)))
+        XCTAssertEqual(phasedAllocationDisagreement(unavailable(one, atTick: 261), unavailable(four, atTick: 262)),
+                       "unavailable tick")
+        XCTAssertEqual(phasedAllocationDisagreement(measured(one, digest: 7), unavailable(four, atTick: 261)),
+                       "availability")
+        XCTAssertEqual(phasedAllocationDisagreement(unavailable(one, atTick: 261), measured(four, digest: 7)),
+                       "availability")
+    }
+
+    func testPhasedAgreementRequiresEqualAudioEvents() throws {
+        let one = try SimulationSchedule.phased(workers: 1)
+        let four = try SimulationSchedule.phased(workers: 4)
+        func measured(_ schedule: SimulationSchedule, digest: UInt64, audioEvents: UInt64?) -> AllocationBenchmarkResult {
+            .measured(AllocationBenchmarkRun(sceneName: "fire_oil_burn", schedule: schedule, uncountedTicks: 60,
+                                             perTickCounts: [1], digest: digest, audioEvents: audioEvents))
+        }
+
+        XCTAssertEqual(phasedAllocationDisagreement(measured(one, digest: 7, audioEvents: 3),
+                                                    measured(four, digest: 7, audioEvents: 4)), "audioEvents")
+        XCTAssertNil(phasedAllocationDisagreement(measured(one, digest: 7, audioEvents: 3),
+                                                  measured(four, digest: 7, audioEvents: 3)))
+        XCTAssertNil(phasedAllocationDisagreement(measured(one, digest: 7, audioEvents: nil),
+                                                  measured(four, digest: 7, audioEvents: nil)))
+        XCTAssertEqual(phasedAllocationDisagreement(measured(one, digest: 7, audioEvents: 3),
+                                                    measured(four, digest: 8, audioEvents: 4)),
+                       "digest and audioEvents")
     }
 
     func testShortSnapshotChurnRunReportsEverySceneAndRetention() throws {

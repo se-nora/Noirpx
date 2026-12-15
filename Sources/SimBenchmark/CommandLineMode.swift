@@ -21,8 +21,10 @@ enum CommandLineMode: Equatable {
     /// residency. Exclusive of every other flag.
     case streamingPriority
     /// `--allocations`: heap allocations per tick for the regular scenes under
-    /// scan and phased on one and four workers. Exclusive of every other flag.
-    case allocations
+    /// scan and phased on one and four workers. Combines only with
+    /// `--audio-sink`, which attaches a counting sink to every run and appends
+    /// `AUDIO_EVENTS=<n>` to each measured line.
+    case allocations(audioSink: Bool)
     /// `--snapshot-churn`: chunk-array allocations per tick on the publish path
     /// of a cave and a streamed scene, checked against the budget. Exclusive of
     /// every other flag.
@@ -87,10 +89,10 @@ enum CommandLineMode: Equatable {
         }
         if allocations {
             guard !printsDigests, !motionOnly, !incremental, !phased, !streaming, !streamingPriority,
-                  !audioSink, screenshotsDirectory == nil else {
+                  screenshotsDirectory == nil else {
                 return .failure(.allocationsNotExclusive)
             }
-            return .success(.allocations)
+            return .success(.allocations(audioSink: audioSink))
         }
         if audioSink && (incremental || streaming || streamingPriority) {
             return .failure(.audioSinkRequiresSceneMode)
@@ -146,7 +148,7 @@ enum CommandLineUsageError: Error, Equatable {
     /// `--audio-sink` combined with a mode that times no scenes (`--incremental`,
     /// `--streaming`, `--streaming-priority`).
     case audioSinkRequiresSceneMode
-    /// `--allocations` combined with any other flag.
+    /// `--allocations` combined with any flag other than `--audio-sink`.
     case allocationsNotExclusive
     /// `--snapshot-churn` combined with any other flag.
     case snapshotChurnNotExclusive

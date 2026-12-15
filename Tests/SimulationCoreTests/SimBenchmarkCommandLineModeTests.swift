@@ -123,15 +123,38 @@ final class SimBenchmarkCommandLineModeTests: XCTestCase {
     }
 
     func testAllocationsAloneParses() {
-        XCTAssertEqual(CommandLineMode.parse(arguments: ["--allocations"]), .success(.allocations))
-        XCTAssertEqual(CommandLineMode.parse(arguments: ["--allocations", "--allocations"]), .success(.allocations))
+        XCTAssertEqual(CommandLineMode.parse(arguments: ["--allocations"]), .success(.allocations(audioSink: false)))
+        XCTAssertEqual(CommandLineMode.parse(arguments: ["--allocations", "--allocations"]),
+                       .success(.allocations(audioSink: false)))
     }
 
+    func testAllocationsAcceptsAudioSinkInEitherOrder() {
+        for arguments in [["--allocations", "--audio-sink"], ["--audio-sink", "--allocations"],
+                          ["--allocations", "--audio-sink", "--audio-sink"]] {
+            XCTAssertEqual(CommandLineMode.parse(arguments: arguments), .success(.allocations(audioSink: true)),
+                           "arguments \(arguments)")
+        }
+    }
+
+    /// Every flag except `--audio-sink`, which `--allocations` accepts.
+    private static let flagsRejectedByAllocations = [
+        ["--digest"], ["--motion-10k"], ["--incremental"], ["--phased"], ["--streaming"],
+        ["--streaming-priority"], ["--screenshots", "d"],
+    ]
+
     func testAllocationsCombinedWithAnyOtherFlagIsRejected() {
-        let others = [["--digest"], ["--motion-10k"], ["--incremental"], ["--phased"], ["--streaming"],
-                      ["--streaming-priority"], ["--audio-sink"], ["--screenshots", "d"]]
-        for other in others {
+        XCTAssertEqual(Self.flagsRejectedByAllocations.count, 7)
+        for other in Self.flagsRejectedByAllocations {
             for arguments in [["--allocations"] + other, other + ["--allocations"]] {
+                XCTAssertEqual(CommandLineMode.parse(arguments: arguments), .failure(.allocationsNotExclusive),
+                               "arguments \(arguments)")
+            }
+        }
+    }
+
+    func testAllocationsWithAudioSinkStillRejectsOtherFlags() {
+        for other in Self.flagsRejectedByAllocations {
+            for arguments in [["--allocations", "--audio-sink"] + other, other + ["--audio-sink", "--allocations"]] {
                 XCTAssertEqual(CommandLineMode.parse(arguments: arguments), .failure(.allocationsNotExclusive),
                                "arguments \(arguments)")
             }
@@ -153,5 +176,7 @@ final class SimBenchmarkCommandLineModeTests: XCTestCase {
                                "arguments \(arguments)")
             }
         }
+        XCTAssertEqual(CommandLineMode.parse(arguments: ["--snapshot-churn", "--allocations", "--audio-sink"]),
+                       .failure(.snapshotChurnNotExclusive))
     }
 }

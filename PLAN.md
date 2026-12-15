@@ -1729,6 +1729,15 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
 
 ## Consequential decisions
 
+- **Movement input boundary:** `InputAdapters` depends on `SimulationCore`
+  (Package.swift), so a core signature taking `InputSnapshot` would be a
+  dependency cycle and would bind the core to host input types. The core takes
+  its own `CharacterInput` (`CaveRun.advance(input:activeChunks:)`) and
+  `InputSnapshot.characterInput` bridges to it. The
+  `advance(horizontal:jump:heldJump:activeChunks:)` forwarder stays instead of
+  migrating about 575 call sites, and gives identical state. Way back: migrate
+  the call sites and delete the forwarder in one later goal. See
+  [character input](docs/interfaces/cave-world-and-cave-run.md#character-input).
 - **Creature pathfinding grid:** A* runs on 8-cell tiles, and a tile is a wall
   below 24 open cells, so a stray rock cell does not close it and a 5-cell
   tunnel stays open. Tile classes are cached for 64 to 127 ticks (1 to 2 s),

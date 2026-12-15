@@ -764,7 +764,7 @@ public struct CaveRun {
     /// Terminal outcomes freeze further input and paint.
     /// When in sanctuary (sanctuaryState == .inSanctuary), biome hazards do not advance,
     /// the creature pass and pickups are skipped, and the exit-band completion check is not evaluated.
-    public mutating func advance(horizontal: Int, jump: Bool, heldJump: Bool = false, activeChunks: ChunkRegion? = nil) throws {
+    public mutating func advance(input: CharacterInput, activeChunks: ChunkRegion? = nil) throws {
         guard outcome == .playing else { return }
 
         // Latch: once levelComplete is true, do no further work — no gold, no simulation,
@@ -802,7 +802,7 @@ public struct CaveRun {
 
         // 3. Character physics on the completed snapshot. FixtureCharacter.advance
         //    owns the single landing event (landedThisTick, lastLandingFallDistance).
-        try character.advance(snapshot: simulation.snapshot, horizontal: horizontal, jump: jump, heldJump: heldJump)
+        try character.advance(snapshot: simulation.snapshot, horizontal: input.horizontal, jump: input.jump, heldJump: input.heldJump)
 
         // 3b. Enqueue character contact impulse to rigid bodies (applies next tick)
         let nextTick = simulation.currentTick + 1
@@ -881,6 +881,11 @@ public struct CaveRun {
                 levelComplete = true
             }
         }
+    }
+
+    /// Equivalent to advance(input: CharacterInput(horizontal:jump:heldJump:), activeChunks:).
+    public mutating func advance(horizontal: Int, jump: Bool, heldJump: Bool = false, activeChunks: ChunkRegion? = nil) throws {
+        try advance(input: CharacterInput(horizontal: horizontal, jump: jump, heldJump: heldJump), activeChunks: activeChunks)
     }
 
     /// Advances to the next level. Requires `levelComplete == true`.

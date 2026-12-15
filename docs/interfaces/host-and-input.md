@@ -591,6 +591,13 @@ app feeds the simulation through its own input path.
   decoding do not validate, and `wandSlotDelta` is unbounded. A radius of 0 or
   200 trips the precondition of `Simulation.enqueuePaintStroke`, so consumers
   clamp.
+- **Movement bridge:** `InputSnapshot.characterInput` (`InputAdapters`)
+  converts `horizontal`, `jump` and `heldJump` to the core's
+  [`CharacterInput`](cave-world-and-cave-run.md#character-input), the input of
+  `CaveRun.advance(input:activeChunks:)`. It clamps `horizontal` to -1...1
+  even when the raw field was assigned after init or decoded. The app does not
+  consume `characterInput` until `simulation-worker-input` lands; the contract
+  stays not wired.
 - **JSON:** synthesized `Codable`. Keys are property names and nil optionals
   are omitted. `CellPosition` is `{"x":…,"y":…}`, `Material` is its raw number,
   and a `FluidAction`, `CraftingAction` or `RunControlRequest` is an object

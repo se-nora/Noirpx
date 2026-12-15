@@ -402,6 +402,9 @@ public struct CaveRun {
     /// The creature pass gives the player bite, then explosion, then
     /// creature-shot damage (see "Health and damage").
     /// Latch guard: if levelComplete is true, returns immediately (no damage, no death).
+    public mutating func advance(input: CharacterInput, activeChunks: ChunkRegion? = nil) throws
+
+    /// Equivalent to advance(input: CharacterInput(horizontal:jump:heldJump:), activeChunks:).
     public mutating func advance(horizontal: Int, jump: Bool, heldJump: Bool = false,
                                  activeChunks: ChunkRegion? = nil) throws
 
@@ -421,6 +424,26 @@ public struct CaveRun {
     public mutating func enqueuePaintedBlast(center: CellPosition, radius: Int) throws -> Bool
 }
 ```
+
+### Character input
+
+```swift
+public struct CharacterInput: Equatable, Sendable {
+    public let horizontal: Int
+    public let jump: Bool
+    public let heldJump: Bool
+    public init(horizontal: Int = 0, jump: Bool = false, heldJump: Bool = false)
+}
+```
+
+`CharacterInput` is the character's movement input for one tick, the values
+`FixtureCharacter.advance` reads. The initializer clamps `horizontal` to
+-1...1 (-1 left, 0 none, 1 right); the properties are immutable, so no
+assignment bypasses the clamp. `jump` is a one-tick press; `heldJump` is the
+held state that drives levitation. The core defines the type because host
+input types (`InputSnapshot` in `InputAdapters`) depend on `SimulationCore`;
+`InputSnapshot.characterInput` bridges to it (see
+[Host and input](host-and-input.md)).
 
 ### World and spawn
 
@@ -477,7 +500,8 @@ showcase scenarios (`SandboxRunner`) use it.
 
 ### Tick order and outcome checks
 
-Each `advance(horizontal:jump:heldJump:activeChunks:)` call returns at once
+Each `advance(input:activeChunks:)` call (and its
+`advance(horizontal:jump:heldJump:activeChunks:)` forwarder) returns at once
 when `outcome != .playing` and otherwise executes in this exact order (steps 4
 and 5 run only when `sanctuaryState == .notInSanctuary`; in the sanctuary the
 tick ends after step 7):
@@ -493,7 +517,8 @@ tick ends after step 7):
    post-material snapshot; hazards that landed are removed.
 5. **Biome hazard damage**: every hazard that hit the body this tick damages
    the player, summed into one `.fallingIce` loss; death returns here.
-6. **Character advance**: `character.advance(snapshot: horizontal: jump: heldJump:)` on
+6. **Character advance**: `character.advance(snapshot: horizontal: jump: heldJump:)`
+   with the `input` fields on
    the completed snapshot, then the character contact impulse is enqueued for
    rigid bodies. `FixtureCharacter.advance` emits one landing event
    per landing: `landedThisTick` is true on the tick whose stored `grounded`
@@ -784,6 +809,12 @@ it; the app's Cave Run controller keeps `.none`.
 - Same seed + same per-tick `horizontal`/`jump` inputs + same `activeChunks`
   sequence → identical `outcome`, `character.position`, `healthThousandths`,
   `lastLandingImpactVelocity`, creatures, and simulation digest at every tick.
+- Both `advance` entry points give the same state for the same per-tick
+  `horizontal`, `jump` and `heldJump`: the forwarder builds the
+  `CharacterInput` and calls `advance(input:activeChunks:)`, and the clamp
+  changes no outcome because the character reads only the sign of
+  `horizontal`. Recorded replays and saves stay valid with no migration or
+  digest version bump.
 - The `simulation` field exposes the full `Simulation` for snapshot and digest
   access. `sessionDigest` is the replay digest of the session: FNV-1a 64 over
   the snapshot digest, `healthThousandths` and the creature count, then per

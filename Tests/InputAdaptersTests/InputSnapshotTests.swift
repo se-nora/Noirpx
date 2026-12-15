@@ -187,4 +187,22 @@ final class InputSnapshotTests: XCTestCase {
         case .purchaseSanctuaryOffer: 4
         }
     }
+
+    func testCharacterInput_mapsMovementFields() {
+        let snapshot = InputSnapshot(horizontal: -1, heldJump: true, jump: true)
+        XCTAssertEqual(snapshot.characterInput, CharacterInput(horizontal: -1, jump: true, heldJump: true))
+        XCTAssertEqual(InputSnapshot(horizontal: 1).characterInput, CharacterInput(horizontal: 1))
+        XCTAssertEqual(InputSnapshot.empty.characterInput, CharacterInput())
+    }
+
+    func testCharacterInput_clampsHorizontalAssignedAfterInit() {
+        var snapshot = InputSnapshot.empty
+        snapshot.horizontal = 5
+        XCTAssertEqual(snapshot.horizontal, 5)
+        XCTAssertEqual(snapshot.characterInput.horizontal, 1)
+        snapshot.horizontal = -9
+        XCTAssertEqual(snapshot.characterInput.horizontal, -1)
+        snapshot.horizontal = Int8.min
+        XCTAssertEqual(snapshot.characterInput.horizontal, -1)
+    }
 }

@@ -18,7 +18,7 @@ group: input-controls-core
 
 ## Scope
 
-Modify `AppleHost/SimulationWorker.swift`:
+Modify `AppleHost/SimulationWorker.swift` (add `import InputAdapters`):
 
 1. **Update `writeInput`**:
    - Change signature from `writeInput(_ payload: InputPayload)` to `writeInput(_ snapshot: InputSnapshot)`
@@ -27,13 +27,12 @@ Modify `AppleHost/SimulationWorker.swift`:
 2. **Update `advanceRun`**:
    - Read snapshot: `let snapshot = inputSlot.read()`
    - Consume transient: `let payload = inputSlot.consumeTransient()` (returns snapshot with one-shots cleared)
-   - Extract fields for `CaveRun.advance`:
+   - Take the movement fields through the bridge, which clamps `horizontal`:
      ```swift
-     let horizontal = Int(snapshot.horizontal)  // −1, 0, 1
-     let jump = snapshot.jump
-     let heldJump = snapshot.heldJump
+     let movement = snapshot.characterInput  // CharacterInput
      ```
-   - Call `run.advance(input: snapshot, activeChunks: activeChunks)` (new signature)
+   - Cave run: call `run.advance(input: movement, activeChunks: activeChunks)`
+   - Streamed run: call `StreamedRun.advance(horizontal: movement.horizontal, jump: movement.jump, heldJump: movement.heldJump, residency:)`
    - Process non-movement commands from `payload`:
      - `paintClicks` → send to world as paint commands
      - `fluidActions` → send to world as fluid actions
@@ -49,8 +48,7 @@ Modify `AppleHost/SimulationWorker.swift`:
 
 - `SimulationWorker` compiles with new `InputSnapshot` types
 - `writeInput(_: InputSnapshot)` stores snapshot in `InputSlot`
-- `advanceRun()` extracts `horizontal`, `jump`, `heldJump` correctly
-- `horizontal = Int(snapshot.horizontal)` maps −1→−1, 0→0, 1→1
+- `advanceRun()` forwards `snapshot.characterInput` (to `CaveRun.advance(input:activeChunks:)`, and its fields to `StreamedRun.advance`) and never converts or clamps `horizontal` itself
 - Non-movement commands still processed (paint, fluid, wand, crafting, run control)
 - Unit test: Mock `InputAdapter` → verify `writeInput` → `advanceRun` extracts correct fields
 - No regression in tick time (p95 < 8ms)

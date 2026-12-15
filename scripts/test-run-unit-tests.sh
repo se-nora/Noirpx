@@ -5,8 +5,10 @@
 # exits nonzero with no failed test, and a failing Swift Testing test, and that
 # a passing test printing thousands of lines is not misread as a crash. A hung
 # test (looping XCTest, class setUp or Swift Testing test: CPU limit; blocked
-# test: wall limit) must be stopped and named with exit 124, and neither that nor a SIGTERM of the runner may leave a process behind,
-# a test's own child process included. --filter runs only the matching tests.
+# test: wall limit) must be stopped and named, the running test and not one its
+# batch finished, with exit 124, and neither that nor a SIGTERM of the runner may
+# leave a process behind, a test's own child process included. --filter runs only
+# the matching tests.
 # With NOIRPX_SLOT_WRAPPER set the runner takes one heavy slot, arguments and
 # exit status unchanged.
 # The process-table cases (they run first) check that the runner's kill_trees and
@@ -460,9 +462,16 @@ no_survivors hang-setup
 expect swift-testing-hang 124 "TIMEOUT \(CPU limit of 5s\): Swift Testing pass, unfinished: swiftTestingCase"
 no_survivors swift-testing-hang
 
-# A test that is blocked uses no CPU; only the wall limit stops it.
-args="--test-cpu-limit 5 --test-wall-limit 20"
-expect blocked 124 "TIMEOUT \(wall-clock limit of 20s\): test FixtureTests.DeltaTests/testBlocks"
+# A test that is blocked uses no CPU; only the wall limit stops it. Only the
+# blocked test and one that passes before it in its batch run, so the timeout
+# must name the running test, not the one that finished. Nothing else may run
+# under the 20 s limit: a Swift Testing pass or another batch starts its clock
+# earlier, and a Swift Testing pass once went 20 s without progress. The filter
+# matches no Swift Testing test, so no such pass runs.
+args="--filter AlphaTests/testOne|DeltaTests/testBlocks --test-cpu-limit 5 --test-wall-limit 20"
+expect blocked 124 'TIMEOUT \(wall-clock limit of 20s\): test FixtureTests\.DeltaTests/testBlocks$' \
+    "Test Case '-\[FixtureTests.AlphaTests testOne\]' passed" \
+    "built and listed 2 XCTest and 0 Swift Testing tests"
 no_survivors blocked
 # Waiting longer than the CPU limit is not a hang while no CPU is used.
 args="--test-cpu-limit 2"

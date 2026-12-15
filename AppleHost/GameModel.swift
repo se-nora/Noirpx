@@ -446,6 +446,11 @@ final class GameModel: ObservableObject {
             // Depth from world spawn (worldSpawnY - character Y). Character Y increases downward.
             let depth = bundle.worldSpawnY - bundle.character.position.y
             let playTime = RunRequestGate.playTimeTicks(tick: bundle.tick, runStartTick: bundle.runStartTick)
+            // Player status visual flags from bundle.playerStatuses
+            let playerBurning = bundle.playerStatuses[.burning] != nil
+            let playerPoisoned = bundle.playerStatuses[.poisoned] != nil
+            let playerFrozen = bundle.playerStatuses[.frozen] != nil
+            let playerStunned = bundle.playerStatuses[.stunned] != nil
 
             return DisplayListState(
                 version: versionString,
@@ -530,7 +535,11 @@ final class GameModel: ObservableObject {
                 colorblindMode: settingsStore.colorblindMode,
                 viewportWidth: hudCanvasWidth ?? 0,
                 viewportHeight: hudCanvasHeight ?? 0,
-                safeAreaInsets: hudSafeAreaInsets
+                safeAreaInsets: hudSafeAreaInsets,
+                playerBurning: playerBurning,
+                playerPoisoned: playerPoisoned,
+                playerFrozen: playerFrozen,
+                playerStunned: playerStunned
             )
         } else {
             // No active run and not on title/settings (e.g., during early init).

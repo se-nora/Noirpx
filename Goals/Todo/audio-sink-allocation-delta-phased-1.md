@@ -30,8 +30,8 @@ phased worker the sink-on mean is not equal to the sink-off mean on five scenes
 
 `sand_avalanche`, `water_oil_pool`, `idle_cave` and `idle_cave_512x256` show
 +0.00 at one worker. The deltas are small (0.01 to 0.07 per tick, under 1 in
-80,000 of the mean), but a sink that allocates only when events are emitted
-should add exactly zero at one worker, where no scheduling noise exists.
+80,000 of the mean), but a sink whose `play` does not allocate should add
+exactly zero at one worker, where no scheduling noise exists.
 
 Hypothesis, unverified: `fireCadence = fireCadence.filter` runs every 10 ticks
 and rebuilds the dictionary, and `fireCadence[bucket]` grows in
@@ -45,8 +45,10 @@ lines 140-154). Neither has been profiled against these rows.
 - Remove or reserve the allocation without changing which contacts are emitted
   or their order.
 
-Non-goals: new event kinds, host changes, timing work (the timing measurement is
-a separate rerun of `scripts/measure-audio-sink-cost.py pair`).
+Non-goals: new event kinds, host changes, timing work (the sink's cost in
+instructions retired is the goal `audio-sink-cost-instructions-per-scene`; the
+wall-clock timing is a separate rerun of
+`scripts/measure-audio-sink-cost.py pair`).
 
 ## Acceptance
 

@@ -90,7 +90,9 @@ interleaved `--phased` / `--phased --audio-sink` pairs), `timing-summary` and
 - `swift run -c release --scratch-path .build SimBenchmark --allocations` and
   the same with `--audio-sink`, one after the other, stdout only to
   `.goal/alloc/tree-off.txt` and `.goal/alloc/tree-on.txt`; both exit 0, 27
-  measured rows each (no `UNAVAILABLE`), `UNCOUNTED_TICKS=61 TICKS=540`.
+  measured rows each (no `UNAVAILABLE`), `TICKS=540` after 60 to 70 uncounted
+  ticks, depending on the scene (61 for the three dense scenes, 70 for the
+  idle_cave scenes, 60 for the cave_run scenes).
 - `rulesVersion` (`SaveCodec.rulesVersion`) is 22 at fef8921d^ and 25 on this
   tree; `git diff --shortstat fef8921d^ HEAD -- Sources/SimulationCore` reports
   93 files changed. A byte-equal parent row is therefore not expected.
@@ -179,8 +181,9 @@ are equal on all 27 rows. Examples: `sand_avalanche` phased-1 69997.81 against
 `python3 scripts/measure-audio-sink-cost.py pair --out .goal/timing` waited
 1200 s for the 1-minute load to fall below 2.0 and exited 3 with `UNRESOLVED
 load=25.92/20.53/17.10 waited=1200s`. 81 samples 15 s apart (18:51:57 to
-19:11:57): 1-minute load min 6.80, median 17.07, max 29.91. The load came from
-other worktrees' builds and tests; this session ran at low priority. No pair was
+19:11:57): 1-minute load min 6.80, median 17.07, max 29.91. The cause of the load
+was not verified (`load-samples.tsv` records only load averages); this session
+ran at low priority. No pair was
 recorded, so `sand_avalanche`, `water_oil_pool` and `fire_oil_burn` have no
 plain P95 spread, no median per-pair P95 difference and no PRI value. Process
 CPU time is not separable per scene (`/usr/bin/time -l` reports one figure for a
@@ -191,8 +194,10 @@ gate)`. No scene is `resolved > 0.2 ms: optimize`, so Scope item 3 was not
 triggered and no optimization was made. Rerun on an idle machine:
 `python3 scripts/measure-audio-sink-cost.py pair --out .goal/timing` (up to five
 pairs, stop at the first exit 3), then `python3
-scripts/measure-audio-sink-cost.py timing-summary --out .goal/timing`. There is
-no follow-up goal for the unresolved timing.
+scripts/measure-audio-sink-cost.py timing-summary --out .goal/timing`. The
+follow-up goal `audio-sink-cost-instructions-per-scene` (`Goals/Todo/`) measures
+the sink's cost in instructions retired, because wall-clock timing could not be
+resolved under load.
 
 ### Acceptance
 

@@ -12,7 +12,9 @@
 # alone. kill_trees, which scripts/build-limit.py loads, kills a grandchild in
 # its own process group when each process-table read takes 6 s, and when a
 # later read never ends it returns within about KILL_TREES_SECONDS with the stopped
-# tree and the root's process group killed. It also checks that every hosted
+# tree and the root's process group killed. The host probes (ps, stat, id) return
+# within their timeouts with their timeout reading, and leave nothing alive, when
+# a probe's child holds the output pipe. It also checks that every hosted
 # `xcodebuild test` in scripts/checks.sh runs under the watchdog.
 #
 # usage: scripts/test-hosted-test-watchdog.sh
@@ -502,6 +504,187 @@ echo "ok   kill-trees-slow-then-stuck ($(cat "$work/stdout-kill-trees-slow-then-
 
 kill_case kill-trees-missing-ps "$work/empty-dir"
 echo "ok   kill-trees-missing-ps ($(cat "$work/stdout-kill-trees-missing-ps"))"
+
+# The host probes (ps, stat, id) against a tool whose child holds the output
+# pipe: each shim starts a background sleeper (its command line names $work) that
+# inherits the pipe, records its pid in $work/pipe-hold-pids, then hangs (ps) or
+# exits (stat, id). Every other call is the real tool.
+mkdir -p "$work/pipe-hold"
+cat > "$work/pipe-hold/ps" <<'EOF'
+#!/bin/sh
+case "$*" in
+  *args=*)
+    "$FAKE_WORK/bin/sleeper" 3600 &
+    echo "ps $!" >> "$FAKE_WORK/pipe-hold-pids"
+    exec "$FAKE_WORK/bin/sleeper" 3600
+    ;;
+esac
+exec /bin/ps "$@"
+EOF
+cat > "$work/pipe-hold/stat" <<'EOF'
+#!/bin/sh
+if [ "$*" = "-f%Su /dev/console" ]; then
+    "$FAKE_WORK/bin/sleeper" 3600 &
+    echo "stat $!" >> "$FAKE_WORK/pipe-hold-pids"
+    exit 0
+fi
+exec /usr/bin/stat "$@"
+EOF
+cat > "$work/pipe-hold/id" <<'EOF'
+#!/bin/sh
+if [ "$*" = "-un" ]; then
+    "$FAKE_WORK/bin/sleeper" 3600 &
+    echo "id $!" >> "$FAKE_WORK/pipe-hold-pids"
+    exit 0
+fi
+exec /usr/bin/id "$@"
+EOF
+chmod +x "$work/pipe-hold/ps" "$work/pipe-hold/stat" "$work/pipe-hold/id"
+
+# probe-case.py CASE WATCHDOG WORK HOST: calls the watchdog's host probes with
+# the pipe-holding shims first on PATH. Each call must end with its timeout
+# reading within its timeouts plus a loose slack, must have reached the shims
+# it was meant to, and must leave none of their pipe holders alive. It uses only
+# names the watchdog had before run_bounded, so a probe that keeps its pipe
+# holder alive fails it by behavior.
+cat > "$work/probe-case.py" <<'EOF'
+import importlib.util, os, signal, subprocess, sys, time
+
+sys.dont_write_bytecode = True
+case, helper, work, host = sys.argv[1:5]
+spec = importlib.util.spec_from_file_location("hosted_test_watchdog", helper)
+watchdog = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(watchdog)
+pid_file = os.path.join(work, "pipe-hold-pids")
+slack = watchdog.KILL_PS_REAP_SECONDS + 2
+holders = []
+
+
+def gone(pid):
+    for _ in range(50):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        time.sleep(0.1)
+    return False
+
+
+def timed(call, timeouts, tools):
+    """(result, seconds) of call(), once the shims in `tools` ran in that order,
+    it took about sum(timeouts) s and every pipe holder is gone."""
+    try:
+        os.remove(pid_file)
+    except FileNotFoundError:
+        pass
+    start = time.monotonic()
+    try:
+        result = call()
+    except Exception as error:
+        result = error
+    elapsed = time.monotonic() - start
+    entries = []
+    try:
+        with open(pid_file) as recorded:
+            entries = [(line.split()[0], int(line.split()[1])) for line in recorded if line.strip()]
+    except FileNotFoundError:
+        pass
+    holders.extend(pid for _, pid in entries)
+    if [tool for tool, _ in entries] != tools:
+        raise SystemExit("shim never ran: recorded %r, expected tools %r" % (entries, tools))
+    low, high = sum(timeouts) - 0.1, sum(timeouts) + slack * len(timeouts)
+    if not low <= elapsed <= high:
+        raise SystemExit("took %.2f s, expected %.1f to %.1f s" % (elapsed, low, high))
+    for tool, pid in entries:
+        if not gone(pid):
+            raise SystemExit("pipe holder %d of the %s shim survived the probe" % (pid, tool))
+    return result, elapsed
+
+
+def overshoot(elapsed, timeouts):
+    return "%.2f s, timeout %s s, overshoot %.2f s, bound +%d s" % (
+        elapsed, "+".join(map(str, timeouts)), elapsed - sum(timeouts), slack * len(timeouts))
+
+
+try:
+    if case == "probe-pipe-hold-host-table":
+        result, elapsed = timed(lambda: watchdog.host_table(host), [2], ["ps"])
+        if not isinstance(result, subprocess.TimeoutExpired) or result.timeout != watchdog.PROBE_TIMEOUT_SECONDS:
+            raise SystemExit("host_table gave %r, expected TimeoutExpired after %d s"
+                             % (result, watchdog.PROBE_TIMEOUT_SECONDS))
+        print("host_table: TimeoutExpired in %s" % overshoot(elapsed, [2]))
+    elif case == "probe-pipe-hold-host-processes":
+        result, elapsed = timed(lambda: watchdog.host_processes(host), [2, 5], ["ps", "ps"])
+        if isinstance(result, Exception):
+            raise SystemExit("host_processes raised %r" % result)
+        if result != (set(), "ps timed out after 5s"):
+            raise SystemExit("host_processes gave %r" % (result,))
+        print("host_processes: %r in %s" % (result[1], overshoot(elapsed, [2, 5])))
+    elif case == "probe-pipe-hold-output":
+        said = []
+        for tool, command in (("stat", ["stat", "-f%Su", "/dev/console"]), ("id", ["id", "-un"])):
+            result, elapsed = timed(lambda: watchdog.probe_output(command), [2], [tool])
+            want = "unavailable (%s timed out after 2s)" % tool
+            if result != want:
+                raise SystemExit("probe_output(%s) gave %r, expected %r" % (command, result, want))
+            said.append("%s: %r in %s" % (tool, result, overshoot(elapsed, [2])))
+        print("; ".join(said))
+    elif case == "probe-pipe-hold-evidence":
+        result, elapsed = timed(lambda: watchdog.gather_evidence(host), [2, 2, 2], ["ps", "stat", "id"])
+        want = {"host": "unavailable (ps timed out after 2s)",
+                "console_user": "unavailable (stat timed out after 2s)",
+                "watchdog_user": "unavailable (id timed out after 2s)"}
+        if result != want:
+            raise SystemExit("gather_evidence gave %r, expected %r" % (result, want))
+        print("gather_evidence: three timeout readings in %s" % overshoot(elapsed, [2, 2, 2]))
+    else:
+        raise SystemExit("unknown case %s" % case)
+finally:
+    for pid in holders:
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except OSError:
+            pass
+EOF
+
+# probe_case <case>: runs the driver with the shims on PATH under a hard outer
+# bound, so a probe that never returns fails the self-test instead of hanging it.
+probe_bound=40
+probe_case() {
+    rm -f "$work/rc-$1"
+    ( rc=0
+      env FAKE_WORK="$work" PATH="$work/pipe-hold:$PATH" "$python_bin" "$work/probe-case.py" \
+          "$1" "$helper" "$work" "$host" > "$work/stdout-$1" 2> "$work/stderr-$1" || rc=$?
+      echo "$rc" > "$work/rc-$1" ) &
+    job=$!
+    waited=0
+    until [ -f "$work/rc-$1" ]; do
+        if [ "$waited" -ge $((probe_bound * 10)) ]; then
+            pkill -9 -f "$work" || true; wait "$job" || true
+            fail "$1" "still running after ${probe_bound}s: a probe outlived its timeout"
+        fi
+        sleep 0.1; waited=$((waited + 1))
+    done
+    wait "$job"
+    rc="$(cat "$work/rc-$1")"
+    if [ "$rc" -ne 0 ]; then
+        pkill -9 -f "$work" || true
+        fail "$1" "exit $rc"
+    fi
+    no_survivors "$1"
+}
+
+probe_case probe-pipe-hold-host-table
+echo "ok   probe-pipe-hold-host-table ($(cat "$work/stdout-probe-pipe-hold-host-table"))"
+
+probe_case probe-pipe-hold-host-processes
+echo "ok   probe-pipe-hold-host-processes ($(cat "$work/stdout-probe-pipe-hold-host-processes"))"
+
+probe_case probe-pipe-hold-output
+echo "ok   probe-pipe-hold-output ($(cat "$work/stdout-probe-pipe-hold-output"))"
+
+probe_case probe-pipe-hold-evidence
+echo "ok   probe-pipe-hold-evidence ($(cat "$work/stdout-probe-pipe-hold-evidence"))"
 
 rm -f "$work/host.pid"
 (run never --first-test-bound 600) > "$work/stdout-signal" 2> "$work/stderr-signal" &

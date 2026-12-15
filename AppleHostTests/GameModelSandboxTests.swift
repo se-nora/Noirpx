@@ -107,7 +107,7 @@ final class GameModelSandboxTests: XCTestCase {
 
     /// Runs the main run loop until `condition` holds or `timeout` passes
     /// (worker callbacks reach the model through main-actor tasks).
-    private func spin(timeout: TimeInterval = 2, until condition: () -> Bool) {
+    private func spin(timeout: TimeInterval = hostTestHangLimit, until condition: () -> Bool) {
         let deadline = Date().addingTimeInterval(timeout)
         while !condition(), Date() < deadline {
             RunLoop.main.run(until: Date().addingTimeInterval(0.01))

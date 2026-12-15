@@ -43,7 +43,7 @@ final class AudioEngineTests: XCTestCase {
 
     // Wait until the sink has processed all pending items.
     // Polls the sink collector count until it reaches expectedCount.
-    private func drainExpectation(on engine: AudioEngine, sink: SinkCollector, expectedCount: Int, timeout: TimeInterval = 1.0) async throws {
+    private func drainExpectation(on engine: AudioEngine, sink: SinkCollector, expectedCount: Int, timeout: TimeInterval = hostTestHangLimit) async throws {
         let start = CFAbsoluteTimeGetCurrent()
         while CFAbsoluteTimeGetCurrent() - start < timeout {
             // Drain runs on engine's audioQueue; give it time to process.
@@ -217,7 +217,18 @@ final class AudioEngineTests: XCTestCase {
             // A fresh 16x16 bucket and tick each time: no retrigger cooldown.
             engine.play(.explosion(center: CellPosition(x: Int(tick), y: 0), power: 50, velocity: nil, tick: tick))
         }
+        // Timing assertion: a short settle is a fixed timing window, not a hang guard.
         func settle(_ seconds: Double) { RunLoop.current.run(until: Date().addingTimeInterval(seconds)) }
+        /// Highest peak once `meter` is heard, or whatever was measured at the hang limit.
+        func awaitSignal(_ meter: PeakMeter) -> Float {
+            var peak = meter.take()
+            let deadline = Date().addingTimeInterval(hostTestHangLimit)
+            while peak <= 0.01, Date() < deadline {
+                Thread.sleep(forTimeInterval: 0.01)
+                peak = max(peak, meter.take())
+            }
+            return peak
+        }
 
         engine.setMusicCue(MusicCue(key: "biome/surface/explore_a",
                                     baseAsset: "music-surface-base", layerAsset: "music-surface-layer1"))
@@ -225,24 +236,25 @@ final class AudioEngineTests: XCTestCase {
         for _ in 0..<4 { playEffect() }
         engine.drainPendingForTesting()
         try XCTSkipUnless(engine.isEngineRunningForTesting, "no audio output device")
-        settle(1.5)
-        XCTAssertGreaterThan(music.take(), 0.01, "music before the interruption")
-        XCTAssertGreaterThan(effects.take(), 0.01, "effects before the interruption")
+        // The interruption begins once audio is first heard, not after a fixed 1.5 s.
+        XCTAssertGreaterThan(awaitSignal(music), 0.01, "music before the interruption")
+        XCTAssertGreaterThan(awaitSignal(effects), 0.01, "effects before the interruption")
 
         engine.handleInterruptionBegan()
-        settle(0.2)
+        settle(0.2) // simulated interruption length
         engine.handleInterruptionEnded(shouldResume: true)
-        settle(0.5)
+        settle(0.5) // discard window around the resume transition
         _ = music.take()
-        settle(0.5)
-        XCTAssertGreaterThan(music.take(), 0.01, "music after resume")
+        XCTAssertGreaterThan(awaitSignal(music), 0.01, "music after resume")
 
         for index in 0..<6 {
             _ = effects.take()
             playEffect()
             engine.drainPendingForTesting()
+            // Each effect keeps its original 1 s window so the previous effect's tail
+            // has decayed as before; awaitSignal only extends a late start under load.
             settle(1.0)
-            XCTAssertGreaterThan(effects.take(), 0.01, "effect \(index) after resume")
+            XCTAssertGreaterThan(awaitSignal(effects), 0.01, "effect \(index) after resume")
         }
     }
 }

@@ -172,7 +172,7 @@ final class AudioCreatureVocalTests: XCTestCase {
 
     // MARK: - Helpers
 
-    private func drainExpectation(on engine: AudioEngine, sink: SinkCollector, expectedCount: Int, timeout: TimeInterval = 1.0) async throws {
+    private func drainExpectation(on engine: AudioEngine, sink: SinkCollector, expectedCount: Int, timeout: TimeInterval = hostTestHangLimit) async throws {
         let start = CFAbsoluteTimeGetCurrent()
         while CFAbsoluteTimeGetCurrent() - start < timeout {
             try await Task.sleep(nanoseconds: 5_000_000)

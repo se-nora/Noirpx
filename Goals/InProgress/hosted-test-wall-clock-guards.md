@@ -55,4 +55,57 @@ All in `AppleHostTests/`.
 
 ## Result
 
-Written at delivery.
+Merge summary: all hang-guard waits in `AppleHostTests/` now use one shared
+600 s limit, `hostTestHangLimit` in `AppleHostTests/HostTestWaits.swift`
+(registered in `Noirpx.xcodeproj/project.pbxproj`). Helper defaults
+(`pumpUntilLoaded`, `drainExpectation`, `spin`, `poll`) take the limit, both
+private `pollTimeout` constants and a dead `AudioEngineMixerTests.drainExpectation`
+are gone, literal `timeout: 600` and the 15/20/30/60/120 s loading loops use the
+constant, five `GameModelTitleScreenTests` counter loops became deadline loops,
+the `MetalRendererTests` viewport sleep and `HeadlessHostTests`
+`until loaded timeout=` use the limit/poll, and `AudioEngineTests`
+`testMusicAndEffectsAreAudibleAfterResume` waits for the signal with a local
+`awaitSignal` (the interruption now starts when audio is first heard instead of
+after a fixed 1.5 s). 12 short waits that assert a timing keep their short value
+and carry a `Timing assertion:` comment (`LightingFrameRingTests`,
+`MetalRendererTests`, `AudioEngineMixerTests`, `MusicStreamTests`,
+`AudioEngineTests`). No showcase: tests-only.
+
+Acceptance 1: `grep -rnE "addingTimeInterval|timeIntervalSinceNow|timeout:|\.wait\(timeout|deadline" AppleHostTests`
+returns 86 lines; 46 do not mention the limit, each is a 10 ms RunLoop pause
+inside a loop whose deadline is built from the limit, a helper default or
+parameter that defaults to it, or a commented timing assertion.
+`grep "timeout: 600"` and `grep pollTimeout` are empty. Dispositions are in the
+worktree's `.goal/final-hits.txt` (scratch).
+
+Acceptance 2: with the limit lowered to 3 s (local, reverted; diff identical to
+the reviewed state afterwards) four never-firing waits failed:
+`CraftingDeliveryTests.swift:51` "XCTAssertNil failed ... Loading screen never
+dismissed" (4.4 s); `SandboxWorkerTests.swift:502` "Asynchronous wait failed:
+Exceeded timeout of 3 seconds, with unfulfilled expectations: "stop() returns""
+(3.0 s); `DrainBatchingTests.swift:35` "XCTAssertEqual failed: ("timedOut") is not
+equal to ("success")" (3.0 s); `GameModelMusicTests.swift:284` "Exceeded timeout
+of 3 seconds ... "load completed"" (5.9 s). At default priority 22
+representative hosted tests, one per helper family, passed: "Executed 22 tests,
+with 0 failures" (22.9 s, none skipped).
+`NOIRPX_WARNING_GATE=1 scripts/checks.sh <worktree> --quick` exit 0, warning
+gate PASS.
+
+Unverified:
+
+- Acceptance 3 was not run: `yes`, `sysctl` and `taskpolicy -b` were denied in
+  the unattended runner. The background-priority evidence is the merge gate's
+  full hosted run. Command for the owner, with one `yes > /dev/null` per core
+  alongside: `taskpolicy -b python3 scripts/hosted-test-watchdog.py --host-executable <DerivedData/mac-release-testable>/Build/Products/Release/Noirpx.app/Contents/MacOS/Noirpx -- xcodebuild -project Noirpx.xcodeproj -scheme Noirpx -configuration Release -destination 'platform=macOS,arch=arm64' -derivedDataPath DerivedData/mac-release-testable CODE_SIGNING_ALLOWED=NO ENABLE_TESTABILITY=YES test-without-building -parallel-testing-enabled NO -test-timeouts-enabled YES -default-test-execution-time-allowance 1800`.
+- The full hosted suite at default priority was not run by the agents (22 tests
+  were); the merge gate runs all.
+- The short timing-assertion waits were not observed under load.
+- Tests chaining several 600 s guards could exceed the 1800 s per-test
+  allowance, only when an event really never fires (accepted).
+- Still short, out of scope: `until ... timeout=` guards in
+  `scripts/headless-states/*.script` (`HeadlessStateRouteTests`), the
+  `MetalRendererTests` camera-settle loop (200 iterations of 20 ms) and the
+  `PlayerStatusFlagsProductionTests` pump loops (follow-up goals added).
+
+Follow-ups added as Todo goals: `headless-route-wait-hang-limit`,
+`hosted-bounded-loop-waits`.

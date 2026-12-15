@@ -41,19 +41,6 @@ final class AudioEngineMixerTests: XCTestCase {
         AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()), engineStartMode: .skipped)
     }
 
-    private func drainExpectation(on engine: AudioEngine, sink: TraceCollector, expectedCount: Int, timeout: TimeInterval = 1.0) async throws {
-        let start = CFAbsoluteTimeGetCurrent()
-        while CFAbsoluteTimeGetCurrent() - start < timeout {
-            try await Task.sleep(nanoseconds: 5_000_000) // 5 ms
-            if sink.count >= expectedCount { return }
-        }
-        throw TestError.drainTimeout
-    }
-
-    private enum TestError: Error {
-        case drainTimeout
-    }
-
     // MARK: - Graph connectivity (.real mode)
 
     func testGraphConnectivityRealMode() throws {
@@ -271,6 +258,7 @@ final class AudioEngineMixerTests: XCTestCase {
         engine.play(.explosion(center: center, power: 50, velocity: nil, tick: 1))
 
         // Real mode must NOT emit MixerTrace (zero per-event allocation on hot path).
+        // Timing assertion: nothing reaches the sink within 200 ms.
         Thread.sleep(forTimeInterval: 0.2)
         XCTAssertEqual(captured.count, 0, ".real mode must not emit MixerTrace")
     }

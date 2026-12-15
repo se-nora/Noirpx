@@ -68,7 +68,7 @@ final class GameModelMusicTests: XCTestCase {
 
     /// Pumps `update(at:)` and the main run loop until the loading screen is
     /// dismissed. Only the loading track may play while it is up.
-    private func pumpUntilLoaded(_ model: GameModel, _ engine: AudioEngine, timeout: TimeInterval = 20) {
+    private func pumpUntilLoaded(_ model: GameModel, _ engine: AudioEngine, timeout: TimeInterval = hostTestHangLimit) {
         let deadline = Date().addingTimeInterval(timeout)
         while model.loadingProgress != nil, Date() < deadline {
             model.update(at: ProcessInfo.processInfo.systemUptime)
@@ -262,7 +262,7 @@ final class GameModelMusicTests: XCTestCase {
         model.onRunRequestSettled = { if $0 == .saveCompleted { saved.fulfill() } }
         model.saveRun(slot: 1)
         model.simulationWorker.pump(steps: 0)
-        await fulfillment(of: [saved], timeout: 600)
+        await fulfillment(of: [saved], timeout: hostTestHangLimit)
         model.returnToTitle()
 
         model.startTitleRun(seed: Self.alternateSeed)
@@ -281,7 +281,7 @@ final class GameModelMusicTests: XCTestCase {
         XCTAssertEqual(Array(log(engine).dropFirst(count)), [])
 
         model.simulationWorker.pump(steps: 0)
-        await fulfillment(of: [loaded], timeout: 600)
+        await fulfillment(of: [loaded], timeout: hostTestHangLimit)
         model.onRunRequestSettled = nil
         XCTAssertEqual(model.appScreen, .playing)
         XCTAssertEqual(Array(log(engine).dropFirst(count)), [])

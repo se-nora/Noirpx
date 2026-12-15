@@ -35,7 +35,6 @@ private struct DescentController {
 final class StreamedRunSaveSlotHostTests: XCTestCase {
     private static let residencySeed: UInt64 = 0x5717_EA3D_0000_0011
     private static let caveSeed: UInt64 = 4_242
-    private static let pollTimeout: TimeInterval = 60
     /// The descent that evicts the dug chunk; measured at 27 ticks (printed
     /// by the test), the cap leaves headroom for residency-radius changes.
     private static let descentTickCap = 900
@@ -77,7 +76,7 @@ final class StreamedRunSaveSlotHostTests: XCTestCase {
     /// One worker tick and one frame at a time until the loading screen is dismissed.
     @MainActor
     private func pumpRunStart(_ model: GameModel) {
-        let deadline = Date().addingTimeInterval(Self.pollTimeout)
+        let deadline = Date().addingTimeInterval(hostTestHangLimit)
         while model.loadingProgress != nil, Date() < deadline {
             model.simulationWorker.pump(steps: 1)
             model.update(at: ProcessInfo.processInfo.systemUptime)
@@ -93,7 +92,7 @@ final class StreamedRunSaveSlotHostTests: XCTestCase {
         var settled: GameModel.RunRequestEvent?
         model.onRunRequestSettled = { settled = $0 }
         defer { model.onRunRequestSettled = nil }
-        let deadline = Date().addingTimeInterval(Self.pollTimeout)
+        let deadline = Date().addingTimeInterval(hostTestHangLimit)
         while settled == nil, Date() < deadline {
             model.simulationWorker.pump(steps: steps)
             model.update(at: ProcessInfo.processInfo.systemUptime)

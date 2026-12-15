@@ -484,7 +484,7 @@ final class AudioEngineMusicLayersTests: XCTestCase {
         engine.setMusicCue(titleA)
         engine.setMusicCue(titleB)
 
-        let deadline = Date().addingTimeInterval(10)
+        let deadline = Date().addingTimeInterval(hostTestHangLimit)
         while engine.crossfadeState().targetKey != nil && Date() < deadline {
             Thread.sleep(forTimeInterval: 0.05)
         }

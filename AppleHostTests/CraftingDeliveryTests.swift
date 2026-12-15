@@ -44,7 +44,7 @@ final class CraftingDeliveryTests: XCTestCase {
     }
 
     private func pumpUntilLoaded(_ model: GameModel) {
-        let deadline = Date().addingTimeInterval(30)
+        let deadline = Date().addingTimeInterval(hostTestHangLimit)
         while model.loadingProgress != nil, Date() < deadline {
             pump(model, frames: 1)
         }

@@ -58,6 +58,9 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
     /// Tag hit by the current left-button press when it landed on the HUD;
     /// while set, the drag never paints the world.
     private var hudPressTag: DisplayActionTag?
+    /// Set while the current right-button press began on the HUD; that press
+    /// never aims or casts, wherever it is dragged or released.
+    private var hudOwnsRightPress = false
     /// Material shortcut key codes (US layout): 1–9, 0.
     private static let materialShortcutKeys: [UInt16: Character] = [
         18: "1", 19: "2", 20: "3", 21: "4", 23: "5", 22: "6", 26: "7", 28: "8", 25: "9", 29: "0",
@@ -83,6 +86,7 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
         keyMonitor = nil
         resignObserver = nil
         keys.removeAll()
+        hudOwnsRightPress = false
         onKeyboard?(GameplayControls())
         guard let window else { return }
         let observer = NotificationCenter.default.addObserver(
@@ -91,6 +95,7 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
             // Delivered on `queue: .main`.
             MainActor.assumeIsolated {
                 self?.keys.removeAll()
+                self?.hudOwnsRightPress = false
                 self?.onKeyboard?(GameplayControls())
                 self?.onInputReset?()
             }
@@ -356,15 +361,25 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
     }
 
     override func rightMouseDown(with event: NSEvent) {
+        if hudTag(for: event) != nil {
+            hudOwnsRightPress = true
+            return
+        }
+        hudOwnsRightPress = false
         aim(event)
         onCastHeld?(true)
     }
 
     override func rightMouseDragged(with event: NSEvent) {
+        guard !hudOwnsRightPress else { return }
         aim(event)
     }
 
     override func rightMouseUp(with event: NSEvent) {
+        if hudOwnsRightPress {
+            hudOwnsRightPress = false
+            return
+        }
         onCastHeld?(false)
     }
 

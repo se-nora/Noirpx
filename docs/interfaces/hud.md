@@ -41,12 +41,14 @@ without a window and identical on macOS and iOS.
 
 Interactive items register `hitRegion` items with a `DisplayActionTag`.
 `MetalRenderer.hitTest` maps a view point to canvas pixels and returns the tag
-of the last region containing it (topmost wins). A press on a HUD region is
-dispatched to `GameModel.handleActionTag` and never reaches the world (paint,
-aim, cast); a press elsewhere goes to the world.
+of the last region containing it (topmost wins). A left press or touch on a HUD
+region is dispatched to `GameModel.handleActionTag`; no press on a HUD region
+reaches the world (paint, aim, cast), and a press elsewhere goes to the world.
 
-- **Press / release**: a mouse button or touch that begins on a HUD region
-  dispatches its tag on press. Releasing it over a different region dispatches
+- **Press / release**: a left mouse press or touch that begins on a HUD region
+  dispatches its tag on press. A right mouse press that begins on a HUD region
+  dispatches nothing, and its drag and release never aim or cast. Releasing a
+  left press or touch over a different region dispatches
   `DisplayActionTag.releaseAction(pressed:released:)`, which is non-nil only
   for a wand slot dragged onto a wand drop target, so a wand edit works as
   tap-tap or drag-and-drop.

@@ -181,8 +181,9 @@ the running app cover is in that section's "Verification status" paragraph.
   the blast due this tick, if any. Cursor movement while held updates `paintCell`
   via `mouseDragged`/`touchesMoved`, and each drag segment is also enqueued as
   its own `.paintStroke`. The cave clips strokes to `activeChunks`.
-- **Wand cast (hold, macOS right button):** `rightMouseDown` sets `castHeld=true`;
-  each tick, if `castHeld && !isCasting`, `startCasting()` is attempted (gated by
+- **Wand cast (hold, macOS right button):** `rightMouseDown` sets `castHeld=true`
+  (unless it lands on a HUD region, which consumes it together with its drag and
+  up); each tick, if `castHeld && !isCasting`, `startCasting()` is attempted (gated by
   cooldown/mana via `WandController.tryStartCast()`). While `isCasting`, the
   existing per-tick ray advancement runs. When the ray completes and the button is
   still held, the next tick attempts a new cast. `rightMouseUp` sets

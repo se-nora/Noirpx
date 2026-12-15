@@ -56,7 +56,13 @@ public enum CraftingLayout {
                 let slot = state.craftingGrid.slot(at: index)
                 if let slot, slot.material != .empty, slot.count > 0 {
                     let matRect = DisplayRect(x: slotX + 2, y: slotY + 2, width: slotSize - 4, height: slotSize - 4)
-                    list.append(.fillRect(rect: matRect, color: .material(slot.material)))
+                    let matColor = DisplayColor.material(slot.material)
+                    list.append(.fillRect(rect: matRect, color: matColor))
+                    // Conditional one-pixel outline for low-contrast swatches against slot background (40,40,40)
+                    let panelColor = DisplayColor.rgba(40, 40, 40, 255)
+                    if let outline = DisplayColor.materialSwatchOutline(fill: matColor, against: panelColor) {
+                        list.append(.strokeRect(rect: matRect, color: outline, lineWidth: 1))
+                    }
                     // Count text
                     let countText = "\(slot.count)"
                     let countRect = DisplayRect(x: slotX + slotSize - 2 - BitmapFont.textWidth(countText), y: slotY + slotSize - 2 - fs, width: BitmapFont.textWidth(countText), height: fs)

@@ -86,6 +86,16 @@ heavily dug save, including the main-thread file read, are not measured.
 Follow-up: `streamed-save-heavy-dig-cost`.
 
 Known limits (format 2):
+- Creatures are not saved. A loaded run rebuilds them from the spawn plan, so
+  killed creatures return, wounded ones are whole, and one can reappear right
+  beside the player.
+- "Resumes like an uninterrupted run" is checked on the simulation snapshot
+  digest (`snapshot.digest`, what the spec names), not on `stateDigest`, which
+  also covers the creature population. Chunk stores, character, tick and vitals
+  are compared and match.
+- A save replaces the data file before the sidecar. A failure between the two
+  loses the slot's earlier save and lists the slot as corrupted. The write order
+  is unchanged from before this goal.
 - Projectiles, debris and explosions in flight are not saved.
 - The wand is not saved; a loaded run gets the seed's starting wand back.
   Follow-up: `streamed-save-wand-state`.
@@ -106,12 +116,14 @@ Showcase scenario: exempt. Neither the simulation nor any visual rule changes;
 the new slot-row entry is covered by the UI catalog
 (`slot-picker-load-streamed`).
 
-Release screenshots were taken headless with isolated saves and recorded with
-`goalq.py visual` as UNVERIFIED (`build/launch/save-slots-1/`, not committed):
-the empty pause save picker, the title Continue row for the streamed save, the
-streamed world after loading it, and the occupied streamed row in the pause
-save picker. They were taken before the format 2 adaptation and are to be
-retaken.
+Release screenshots of the current code were taken headless with isolated saves
+(`build/launch/save-slots-2/`, not committed): pause menu in a streamed run,
+empty pause save picker, title screen after Save & Quit, Continue picker with
+the streamed row (depth 71), and the run after loading it (same position, depth
+and tick as before the save). The check is recorded as UNVERIFIED because
+re-rendering the UI catalog picture was denied by the loop's permissions; the
+last render of `slot-picker-load-streamed` predates the rebase, the HUD sources
+are unchanged since, and `UICatalogTests` passes.
 
 Unverified:
 - Not driven on screen, covered by host tests only: the load-failure message

@@ -639,11 +639,13 @@ run resume the same way (`StreamedRunVitalsTests/testDamagedLivingRunRoundTrips`
 `testDeadRunResumes`). Lost state is only the dropped list above.
 
 The creature population counts as live once any creature has spawned or the
-simulated region holds a planned spawn. For any other run, the restore keeps
-the saved state exactly (vitals, character, snapshot digest, encoding) and
-rebuilds creatures from the plan
+simulated region holds a planned spawn. Once a creature has spawned, the
+restore still keeps vitals, character, snapshot digest and encoding, and
+rebuilds creatures from the plan; `stateDigest` differs, as it includes the
+population
 (`StreamedCreaturesTests/testCreatureDamagedRunRoundTrips`,
-`testRestoreDropsCreaturesAndRepopulatesFromPlan`).
+`testRestoreDropsCreaturesAndRepopulatesFromPlan`). Before any creature has
+spawned, the restore keeps the saved state exactly, `stateDigest` included.
 
 The decoder requires the simulated window, not the whole priority residency.
 A save of a run whose priority steps the Visibility guarantee covers (see

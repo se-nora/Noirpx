@@ -14,9 +14,9 @@ settings never start a run by themselves.
   health, creatures, wands and a map. Falling far kills.
 - **Streamed Run**: an experimental, much larger world. Walking, casting and
   painting (materials and the Explosion brush) work; creatures spawn near the
-  character as the world streams in, and bite, shoot and explode. Creatures,
-  fire, lava, acid and long falls can kill, but the HUD still shows full
-  health, and a dead character just stands frozen. The HUD shows the depth
+  character as the world streams in, and bite. Creatures, fire, lava, acid and
+  long falls can kill, but the HUD still shows full health, and a dead
+  character just stands frozen. The HUD shows the depth
   below the world's top, and `m` opens a map of what has been seen, with the
   start and the character marked.
 - **Sandbox**: scripted showcase scenes that play by themselves; input does not

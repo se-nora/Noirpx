@@ -363,6 +363,74 @@ final class StreamedCreaturesTests: XCTestCase {
         XCTAssertNoThrow(try codec.encode(run))
     }
 
+    /// Deliberate tradeoff: only creature-caused blasts damage the streamed
+    /// player. A painted blast (the Explosion brush) whose disk reaches the
+    /// body goes off and costs no health.
+    func testPaintedBlastDoesNotDamageStreamedCharacter() throws {
+        var camera = StreamedRunCamera()
+        var run = try makePadRun(hitPoints: 100, camera: &camera)
+        // No creature may bite or queue a blast of its own.
+        run.testDisableCreatures()
+        let radius = 4
+        let center = CellPosition(x: run.character.position.x + FixtureCharacter.width + 2,
+                                  y: run.character.position.y + 4)
+        XCTAssertTrue(CreatureTick.blastReachesBody(center: center, radius: radius,
+                                                    characterPosition: run.character.position),
+                      "a creature blast of this shape would hurt")
+        // A wall cell on the far side of the disk shows the blast went off.
+        let marker = CellPosition(x: center.x + 2, y: center.y)
+        XCTAssertTrue(try run.paint(.solid, at: marker))
+        try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
+        XCTAssertEqual(run.world.simulation.material(at: marker), .solid)
+
+        XCTAssertTrue(try run.enqueuePaintedBlast(center: center, radius: radius))
+        try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
+        XCTAssertNotEqual(run.world.simulation.material(at: marker), .solid, "the blast went off")
+        for _ in 0..<3 {
+            XCTAssertEqual(run.vitals.healthThousandths, 100_000)
+            XCTAssertNil(run.vitals.lastDamageCause)
+            XCTAssertEqual(run.vitals.outcome, .playing)
+            try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
+        }
+    }
+
+    /// Once the character is dead the run's creatures stay where they are,
+    /// while the same creatures of a living twin move on.
+    func testCreaturesStayFrozenAfterCharacterDies() throws {
+        var camera = StreamedRunCamera()
+        var run = try makePadRun(hitPoints: 100_000, camera: &camera)
+        let id = run.testAddCreature(kind: .crawler, position: rightOfCharacter(run, gap: 14))
+        XCTAssertNotEqual(id, 0)
+        try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
+
+        var living = run
+        var livingCamera = camera
+        let origin = run.character.position
+        for y in (origin.y - 1)...(origin.y + FixtureCharacter.height) {
+            for x in (origin.x - 1)...(origin.x + FixtureCharacter.width) {
+                let cell = CellPosition(x: x, y: y)
+                XCTAssertTrue(try run.paint(run.character.contains(cell) ? .lava : .solid, at: cell), "\(cell)")
+            }
+        }
+        run.testSetHealth(1)
+        try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
+        XCTAssertEqual(run.vitals.outcome, .died)
+        try living.advance(horizontal: 0, jump: false) { livingCamera.residency(focus: $0) }
+
+        func positions(_ run: StreamedRun) -> [UInt64: CellPosition] {
+            Dictionary(uniqueKeysWithValues: run.creatures.map { ($0.id, $0.position) })
+        }
+        let frozen = positions(run)
+        let livingAtDeath = positions(living)
+        XCTAssertNotNil(frozen[id])
+        for tick in 1...30 {
+            try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
+            try living.advance(horizontal: 0, jump: false) { livingCamera.residency(focus: $0) }
+            XCTAssertEqual(positions(run), frozen, "tick \(tick) after death")
+        }
+        XCTAssertNotEqual(positions(living)[id], livingAtDeath[id], "the living twin's crawler moves")
+    }
+
     // MARK: - Death drops queued writes
 
     /// A bite that kills drops the remains the same step queued; a living

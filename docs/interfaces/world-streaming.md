@@ -978,11 +978,18 @@ next id, identities, killed record, death ticks, queued blasts) into
 
 **Budget.** Assuming creatures get 1,000 µs of the 8 ms tick, the bound of
 162 creatures leaves about 6.2 µs per creature per tick (an estimate). Both
-streaming benchmarks time the creature step inside the tick; on the local Mac
-under other agents' load (not iPhone evidence) they meet at most 7 live
-creatures, and `--streaming` moved from tick P95 366 µs, P99 394 µs without
-creatures to P95 440 µs, P99 545 µs with them, inside the 8 ms budget.
-Populating a chunk reads its plan from the world, which keeps each resident
+streaming benchmarks time the creature step inside the tick. The figures below
+are from the local Mac under other agents' load (not iPhone evidence), one run
+each; both benchmarks pass and meet at most 7 live creatures. `--streaming`
+measures tick P95 366 µs, P99 394 µs without creatures (1-minute load average
+5.8) and P95 555 µs, P99 746 µs with them (7.6), inside the 8 ms budget, with
+acting cells peaking at 92 of 256 and memory growing 22 MiB (limit 128); the
+52% P95 difference is not confirmed by a repeat run. `--streaming-priority`
+measures tick P95/P99 266/542 µs without creatures and 173/217 µs with them
+with background pre-generation on (cache hit rate 91.7% and 99.5%), and
+1199/2056 µs and 619/723 µs with it off. Its load average is 5.4 without
+creatures and 16 to 17 with them, so differences below 2x there are not
+meaningful. Populating a chunk reads its plan from the world, which keeps each resident
 chunk's plan until the chunk is evicted. A chunk installed from the
 [pre-generation cache](#background-pre-generation) brings the plan its worker
 made from the same terrain window as its content, so populating it generates

@@ -5,6 +5,25 @@ import SimulationCore
 public enum AccessibilityTraits: Equatable, Sendable {
     case button
     case staticText
+    /// A volume slider; carries the slider tag the element currently shows.
+    case adjustable(DisplayActionTag)
+}
+
+/// One VoiceOver increment or decrement of an adjustable element.
+public enum AccessibilityAdjustment: Equatable, Sendable {
+    case increment
+    case decrement
+}
+
+/// What a platform overlay does to bring its elements in line with new specs.
+public enum AccessibilityReconciliation: Equatable, Sendable {
+    /// The specs are equal; nothing to touch.
+    case unchanged
+    /// Same elements in the same order; refresh their values in place so
+    /// the focused element keeps VoiceOver focus.
+    case updateInPlace
+    /// The element structure changed; build the elements again.
+    case rebuild
 }
 
 /// Specification for a single accessibility element, derived from hit regions.
@@ -24,12 +43,66 @@ public struct AccessibilityElementSpec: Equatable, Sendable {
     }
 }
 
+extension AccessibilityElementSpec {
+    /// This slider moved one step; nil unless it is an adjustable slider.
+    /// `tag` is the action to dispatch. At 0 or 100 the step stays put and
+    /// still returns the tag, because dispatching it again changes nothing.
+    public func adjusted(_ adjustment: AccessibilityAdjustment) -> (spec: AccessibilityElementSpec, tag: DisplayActionTag)? {
+        guard case .adjustable(let current) = traits, let progress = current.sliderProgress else { return nil }
+        let step = HUDAccessibility.sliderStepPercent
+        let target = max(0, min(100, progress + (adjustment == .increment ? step : -step)))
+        guard let tag = current.sliderTag(progress: target) else { return nil }
+        let spec = AccessibilityElementSpec(
+            rect: rect,
+            label: label,
+            hint: hint,
+            traits: .adjustable(tag),
+            value: HUDAccessibility.sliderValue(progress: target)
+        )
+        return (spec, tag)
+    }
+
+    /// Whether `other` describes the same platform element: same frame, label
+    /// and kind. A slider's progress, and every spec's hint and value, may
+    /// differ; those refresh in place.
+    public func isSameElement(as other: AccessibilityElementSpec) -> Bool {
+        guard rect == other.rect, label == other.label else { return false }
+        switch (traits, other.traits) {
+        case (.button, .button), (.staticText, .staticText):
+            return true
+        case let (.adjustable(a), .adjustable(b)):
+            return a.sliderTag(progress: 0) == b.sliderTag(progress: 0)
+        case (.button, _), (.staticText, _), (.adjustable, _):
+            return false
+        }
+    }
+}
+
 /// Pure accessibility mappings for the HUD. Platform-independent; no UIKit/SwiftUI imports.
 public enum HUDAccessibility {
 
     /// Single source of truth for effective reduce motion: system OR user preference.
     public static func effectiveReduceMotion(system: Bool, preference: Bool) -> Bool {
         system || preference
+    }
+
+    /// Percentage points one VoiceOver increment or decrement moves a slider.
+    public static let sliderStepPercent = 10
+
+    /// The value text of a volume slider at `progress`.
+    public static func sliderValue(progress: Int) -> String {
+        "\(progress)%"
+    }
+
+    /// How to bring platform elements built from `old` (nil when none exist
+    /// yet) in line with `new`.
+    public static func reconcile(old: [AccessibilityElementSpec]?, new: [AccessibilityElementSpec]) -> AccessibilityReconciliation {
+        guard let old else { return .rebuild }
+        if old == new { return .unchanged }
+        if old.count == new.count, zip(old, new).allSatisfy({ $0.isSameElement(as: $1) }) {
+            return .updateInPlace
+        }
+        return .rebuild
     }
 
     // MARK: - Label / Hint / Value Mapping (exhaustive on DisplayActionTag — NO default)
@@ -225,11 +298,11 @@ public enum HUDAccessibility {
         case .setTextScale(let v):
             return "\(Int(v * 100))%"
         case .adjustMasterVolume(_, _, _, _, _, let progress):
-            return "\(progress)%"
+            return sliderValue(progress: progress)
         case .adjustSfxVolume(_, _, _, _, _, let progress):
-            return "\(progress)%"
+            return sliderValue(progress: progress)
         case .adjustMusicVolume(_, _, _, _, _, let progress):
-            return "\(progress)%"
+            return sliderValue(progress: progress)
         case .settingsToggleMute:
             return state.isMuted ? "On" : "Off"
         case .wandSlot(let i):
@@ -312,7 +385,7 @@ public enum HUDAccessibility {
                     rect: region.rect,
                     label: label,
                     hint: hint,
-                    traits: .button,
+                    traits: tag.isSliderDrag ? .adjustable(tag) : .button,
                     value: value
                 )
             }

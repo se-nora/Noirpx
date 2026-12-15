@@ -43,8 +43,8 @@ first_test_seconds, exit_seconds, exit_code, outcome, host, console_user,
 watchdog_user, peak_footprint_bytes) at every exit after the arguments are
 parsed.
 
-process_tree and kill_trees are copied from scripts/run-unit-tests.py rather
-than imported, so neither script depends on the other's internals.
+process_tree and kill_trees are a bounded variant of scripts/run-unit-tests.py's
+(see kill_trees); neither script imports the other.
 """
 
 import argparse
@@ -83,6 +83,14 @@ STOP_GRACE_SECONDS = 15
 KILL_WAIT_SECONDS = 5
 PROBE_TIMEOUT_SECONDS = 2
 KILL_PS_TIMEOUT_SECONDS = 5
+# Whole-call bound for kill_trees, all its process-table reads together. The
+# loop reads the table at least twice (the scan that stops the tree, then an
+# empty rescan). Each read must finish by the deadline minus KILL_PS_REAP_SECONDS,
+# so two 6 s reads (12 s) fit with 2 s to spare; a busy host has taken over 5 s
+# for one read.
+KILL_TREES_SECONDS = 15
+# Time kept inside that budget to SIGKILL and reap a ps that has not finished.
+KILL_PS_REAP_SECONDS = 1
 PUMP_JOIN_SECONDS = 5
 POLL_SECONDS = 0.2
 LAST_LINE_LIMIT = 200
@@ -236,10 +244,38 @@ def send(pid, number):
         pass  # already gone
 
 
-def process_tree(roots):
-    """The pids of the roots' process groups and all their descendants."""
-    table = subprocess.run(["ps", "-axo", "pid=,ppid=,pgid="], stdout=subprocess.PIPE,
-                           text=True, check=True, timeout=KILL_PS_TIMEOUT_SECONDS).stdout
+def process_tree(roots, deadline):
+    """The pids of the roots' process groups and all their descendants. The
+    process table is read until `deadline` (a time.monotonic() value), less
+    KILL_PS_REAP_SECONDS kept to kill the reader; a read that has not finished
+    raises subprocess.TimeoutExpired and one that fails raises
+    CalledProcessError. The reader runs in its own session so a timeout kills
+    its whole process group: subprocess.run would kill only the child and
+    leave a child of it holding the pipe."""
+    command = ["ps", "-axo", "pid=,ppid=,pgid="]
+    if deadline - time.monotonic() <= KILL_PS_REAP_SECONDS:
+        raise subprocess.TimeoutExpired(command, 0)
+    reader = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                              text=True, start_new_session=True)
+    try:
+        table, _ = reader.communicate(
+            timeout=max(0.0, deadline - time.monotonic() - KILL_PS_REAP_SECONDS))
+    finally:
+        if reader.returncode is None:
+            try:
+                os.killpg(reader.pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
+            try:
+                reader.wait(timeout=KILL_PS_REAP_SECONDS)
+            except subprocess.TimeoutExpired:
+                pass
+            try:
+                reader.stdout.close()
+            except OSError:
+                pass
+    if reader.returncode != 0:
+        raise subprocess.CalledProcessError(reader.returncode, command)
     rows = []
     for line in table.splitlines():
         pid, parent, group = line.split()
@@ -255,13 +291,17 @@ def process_tree(roots):
 # scripts/build-limit.py imports this; keep it bounded and never raising.
 def kill_trees(roots):
     """SIGKILL every process under the roots. Each process is stopped first,
-    so none forks or reparents unseen. If the process table cannot be read,
-    the already stopped processes and the roots' process groups are killed
-    instead; this never raises."""
+    so none forks or reparents unseen; the tree stays stopped while the table
+    is read again, which is harmless. All the reads together take at most
+    KILL_TREES_SECONDS. If the process table cannot be read (a read fails or
+    the deadline passes), the already stopped processes and the roots' process
+    groups are killed instead, so a descendant in its own process group that
+    no earlier read saw survives; this never raises."""
+    deadline = time.monotonic() + KILL_TREES_SECONDS
     stopped = set()
     while True:
         try:
-            found = process_tree(roots) - stopped
+            found = process_tree(roots, deadline) - stopped
         except (OSError, subprocess.SubprocessError, ValueError):
             for pid in stopped:
                 send(pid, signal.SIGKILL)

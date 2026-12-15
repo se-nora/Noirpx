@@ -340,7 +340,7 @@ testmanagerd, not xcodebuild, launches it), and exits 124 with a message that
 starts:
 
 ```text
-error: test host never connected: no test started within 120s (elapsed <seconds>s); stopped xcodebuild and its test host
+error: test host never connected: no test started within 1200s (elapsed <seconds>s); stopped xcodebuild and its test host
   last output: <last non-empty output line>
   host: pid <pid> stat <state> etime <elapsed>
   session: console user <user>, watchdog user <user>
@@ -351,10 +351,11 @@ The `host:` line reads `no host process launched` when no test host process
 was found, and a probe that fails reads `unavailable (<reason>)`. Without the
 watchdog this hang ("The test runner hung before establishing connection")
 ends after about 350 s with xcodebuild's exit 65; with it, a hang costs about
-146 s when `ps` answers promptly (the 120 s bound, up to 6 s of probes, the 15 s
-grace and 5 s for the kill), and longer when it does not: each process-tree
-`ps` pass may take up to 5 s, the host lookup up to 7 s (a 2 s attempt, then a
-5 s retry), and draining xcodebuild's output up to 5 s more.
+1226 s when `ps` answers promptly (the 1200 s bound, up to 6 s of probes, the
+15 s grace and 5 s for the kill), and longer when it does not: killing the
+process tree up to 15 s (all its `ps` reads together), the host lookup up to
+7 s (a 2 s attempt, then a 5 s retry), and draining xcodebuild's output up to
+5 s more.
 
 The likely cause, not proven, is a modal macOS privacy (TCC) prompt that
 blocks the test host at launch because app code touches a protected folder
@@ -384,7 +385,9 @@ not a limit to raise.
 `scripts/test-hosted-test-watchdog.sh` (a step of `--quick` and `--full`)
 drives the watchdog with a fake `xcodebuild` (passing, late, failing and
 never-connecting runs, a SIGTERM, a closed stdout, a host over and one under
-the memory ceiling, one that cannot be measured) and checks that every hosted
+the memory ceiling, one that cannot be measured), calls `kill_trees` directly
+(not through the fake `xcodebuild`) on a process tree whose `ps` is slow, answers
+once and then never, or is missing from `PATH`, and checks that every hosted
 `xcodebuild test` in `scripts/checks.sh` runs under it.
 
 ### Save folder

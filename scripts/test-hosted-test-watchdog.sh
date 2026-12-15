@@ -9,8 +9,11 @@
 # than --memory-limit-mb, before or after its first test started, is stopped
 # with exit 125, one under the limit passes through with the command's own
 # code, and a run whose host cannot be measured gets one warning and is left
-# alone. It also checks that every hosted `xcodebuild test` in
-# scripts/checks.sh runs under the watchdog.
+# alone. kill_trees, which scripts/build-limit.py loads, kills a grandchild in
+# its own process group when each process-table read takes 6 s, and when a
+# later read never ends it returns within about KILL_TREES_SECONDS with the stopped
+# tree and the root's process group killed. It also checks that every hosted
+# `xcodebuild test` in scripts/checks.sh runs under the watchdog.
 #
 # usage: scripts/test-hosted-test-watchdog.sh
 set -eu
@@ -313,6 +316,192 @@ if grep -q "host not checked\|survivors:" "$work/stderr-never-ps-slow"; then
 fi
 no_survivors never-ps-slow
 echo "ok   never-ps-slow"
+
+# kill_trees, which scripts/build-limit.py loads, against a process table that
+# is slow or unreadable. Each shim delays only the table read
+# (`ps -axo pid=,ppid=,pgid=`) and is the real ps otherwise; $work/bin/ps stays
+# untouched.
+mkdir -p "$work/ps-slow" "$work/ps-slow-then-stuck" "$work/empty-dir"
+cat > "$work/ps-slow/ps" <<'EOF'
+#!/bin/sh
+if [ "$*" = "-axo pid=,ppid=,pgid=" ]; then
+    echo $$ >> "$FAKE_WORK/ps-slow-calls"
+    "$FAKE_WORK/bin/sleeper" 6
+fi
+exec /bin/ps "$@"
+EOF
+# The first read takes 6 s and answers; every later one never does, and leaves
+# a child holding the output pipe open.
+cat > "$work/ps-slow-then-stuck/ps" <<'EOF'
+#!/bin/sh
+if [ "$*" = "-axo pid=,ppid=,pgid=" ]; then
+    echo $$ >> "$FAKE_WORK/ps-slow-then-stuck-calls"
+    if [ $(wc -l < "$FAKE_WORK/ps-slow-then-stuck-calls") -eq 1 ]; then
+        "$FAKE_WORK/bin/sleeper" 6
+    else
+        "$FAKE_WORK/bin/sleeper" 3600 &
+        exec "$FAKE_WORK/bin/sleeper" 3600
+    fi
+fi
+exec /bin/ps "$@"
+EOF
+chmod +x "$work/ps-slow/ps" "$work/ps-slow-then-stuck/ps"
+
+# kill-trees-case.py CASE WATCHDOG WORK: builds a root (own session), its child
+# (the root's group) and a grandchild in a group of its own, all running the
+# work directory's sleeper, calls kill_trees({root}) and checks the outcome.
+cat > "$work/kill-trees-case.py" <<'EOF'
+import importlib.util, os, select, signal, sys, time
+
+sys.dont_write_bytecode = True
+case, helper, work = sys.argv[1:4]
+spec = importlib.util.spec_from_file_location("hosted_test_watchdog", helper)
+watchdog = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(watchdog)
+sleeper = os.path.join(work, "bin", "sleeper")
+
+read_end, write_end = os.pipe()
+root = os.fork()
+if root == 0:
+    try:
+        os.close(read_end)
+        os.setsid()
+        if os.fork() == 0:
+            if os.fork() == 0:
+                os.setpgid(0, 0)
+                os.write(write_end, b"grandchild %d\n" % os.getpid())
+                os.execv(sleeper, [sleeper, "3600"])
+            os.write(write_end, b"child %d\n" % os.getpid())
+            os.execv(sleeper, [sleeper, "3600"])
+        os.execv(sleeper, [sleeper, "3600"])
+    finally:
+        os._exit(1)
+os.close(write_end)
+pids = {}
+try:
+    data = b""
+    give_up = time.monotonic() + 10
+    while True:
+        left = give_up - time.monotonic()
+        if left <= 0 or not select.select([read_end], [], [], left)[0]:
+            raise SystemExit("tree did not start")
+        chunk = os.read(read_end, 4096)
+        if not chunk:
+            break
+        data += chunk
+    for line in data.decode().splitlines():
+        name, pid = line.split()
+        pids[name] = int(pid)
+    child, grandchild = pids.get("child"), pids.get("grandchild")
+    if child is None or grandchild is None:
+        raise SystemExit("tree did not start")
+    if os.getpgid(child) != root or os.getpgid(grandchild) != grandchild:
+        raise SystemExit("tree not as intended")
+
+    def gone(pid):
+        for _ in range(50):
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return True
+            time.sleep(0.1)
+        return False
+
+    def group_gone(group):
+        for _ in range(50):
+            try:
+                os.killpg(group, 0)
+            except ProcessLookupError:
+                return True
+            time.sleep(0.1)
+        return False
+
+    started = time.monotonic()
+    try:
+        result = watchdog.kill_trees({root})
+    except BaseException as error:
+        raise SystemExit("kill_trees raised %r" % error)
+    elapsed = time.monotonic() - started
+
+    for _ in range(50):
+        if os.waitpid(root, os.WNOHANG)[0] == root:
+            break
+        time.sleep(0.1)
+    else:
+        raise SystemExit("root not killed")
+
+    if case == "kill-trees-slow-ps":
+        if not {root, child, grandchild} <= result:
+            raise SystemExit("result %r lacks part of the tree" % sorted(result))
+        if not gone(child):
+            raise SystemExit("child %d survived" % child)
+        if not gone(grandchild):
+            raise SystemExit("grandchild %d survived (own process group)" % grandchild)
+        print("tree killed in %.1f s" % elapsed)
+    elif case == "kill-trees-slow-then-stuck":
+        bound = watchdog.KILL_TREES_SECONDS
+        low = bound - watchdog.KILL_PS_REAP_SECONDS - 1
+        if elapsed < low:
+            raise SystemExit("did not wait for the table: %.1f s, expected at least %d s" % (elapsed, low))
+        if elapsed > bound + 3:
+            raise SystemExit("took %.1f s, bound %d s" % (elapsed, bound))
+        if root not in result:
+            raise SystemExit("root %d not in result %r" % (root, sorted(result)))
+        if not group_gone(root):
+            raise SystemExit("root's process group survived")
+        if not gone(child):
+            raise SystemExit("child %d survived" % child)
+        if not gone(grandchild):
+            raise SystemExit("grandchild %d survived (stopped by the first read)" % grandchild)
+        print("returned in %.1f s, bound %d s" % (elapsed, bound))
+    elif case == "kill-trees-missing-ps":
+        # The table cannot be read, so the grandchild in its own process group
+        # is never seen: the stated limit of the fallback. The finally below
+        # kills it.
+        if elapsed >= 5:
+            raise SystemExit("took %.1f s without a process table" % elapsed)
+        if root not in result:
+            raise SystemExit("root %d not in result %r" % (root, sorted(result)))
+        if not group_gone(root):
+            raise SystemExit("root's process group survived")
+        print("fell back in %.1f s" % elapsed)
+    else:
+        raise SystemExit("unknown case %s" % case)
+finally:
+    for pid in [root] + list(pids.values()):
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except OSError:
+            pass
+    try:
+        os.waitpid(root, os.WNOHANG)
+    except ChildProcessError:
+        pass
+EOF
+
+python_bin="$(command -v python3)"
+kill_case() {  # kill_case <case> <PATH for the case>
+    rc=0
+    env FAKE_WORK="$work" PATH="$2" "$python_bin" "$work/kill-trees-case.py" "$1" "$helper" "$work" \
+        > "$work/stdout-$1" 2> "$work/stderr-$1" || rc=$?
+    if [ "$rc" -ne 0 ]; then
+        pkill -9 -f "$work" || true
+        fail "$1" "exit $rc"
+    fi
+    no_survivors "$1"
+}
+
+kill_case kill-trees-slow-ps "$work/ps-slow:$PATH"
+[ -s "$work/ps-slow-calls" ] || fail kill-trees-slow-ps "the slow ps shim was never called"
+echo "ok   kill-trees-slow-ps ($(cat "$work/stdout-kill-trees-slow-ps"))"
+
+kill_case kill-trees-slow-then-stuck "$work/ps-slow-then-stuck:$PATH"
+[ "$(wc -l < "$work/ps-slow-then-stuck-calls" 2> /dev/null || echo 0)" -ge 2 ] \
+    || fail kill-trees-slow-then-stuck "expected at least 2 table reads through the shim"
+echo "ok   kill-trees-slow-then-stuck ($(cat "$work/stdout-kill-trees-slow-then-stuck"))"
+
+kill_case kill-trees-missing-ps "$work/empty-dir"
+echo "ok   kill-trees-missing-ps ($(cat "$work/stdout-kill-trees-missing-ps"))"
 
 rm -f "$work/host.pid"
 (run never --first-test-bound 600) > "$work/stdout-signal" 2> "$work/stderr-signal" &

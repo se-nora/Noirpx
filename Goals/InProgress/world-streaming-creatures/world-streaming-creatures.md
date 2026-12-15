@@ -65,8 +65,15 @@ Verified on this branch:
   `STREAMING_RESULT PASS`, `PEAK_LIVE=7/162`, `KILLED=0`. Machine load was
   about 24, so its timings are not performance evidence.
 
-QA skipped: docs only, no area or path that requires QA, and the review
-(APPROVE) plus the test run (PASS) give command results for each criterion.
+One test-only fix came with delivery: the first full check run failed on a
+host test from `main` (`testHurtStreamedRunKeepsVitals...`, no creatures near
+spawn). The title action draws a random seed and some seeds plan none, so the
+test now restarts on a fixed seed. Reviewed (APPROVE); the focused class run
+passed 13 of 13. The failing random seed was not logged, so the failure was
+not reproduced.
+
+QA skipped: no area or path that requires QA, and the reviews (APPROVE) plus
+the test runs (PASS) give command results for each criterion.
 
 Open follow-ups:
 - `streamed-creature-offscreen-population` (Planning)

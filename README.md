@@ -275,7 +275,10 @@ throwaway package.
 
 A hung test stops the run: the runner kills every test process it started,
 including the ones SwiftPM puts in their own process groups, prints `TIMEOUT`
-with the test (or batch, or build) that was running, and exits 124. The main
+with the test (or batch, or build) that was running, and exits 124. The kill
+reads the process table for at most 15 s; if `ps` hangs or fails, it kills the
+processes already stopped and each child's process group, and a failed CPU
+sample leaves only the wall-clock limit until a sample succeeds. The main
 limit is CPU time one test has used (`--test-cpu-limit`, 900 s), because load
 from parallel builds stretches wall time several times over but CPU time far
 less: with 48 of the heaviest tests on 8 cores at once, the slowest one took

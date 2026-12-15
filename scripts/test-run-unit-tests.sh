@@ -9,12 +9,33 @@
 # a test's own child process included. --filter runs only the matching tests.
 # With NOIRPX_SLOT_WRAPPER set the runner takes one heavy slot, arguments and
 # exit status unchanged.
+# The process-table cases (they run first) check that the runner's kill_trees and
+# CPU sample return within their bounds, and still stop what they can, when `ps`
+# is stuck, slow, failing, prints garbage or is missing; a shim `ps` on PATH
+# stands in for it. With --process-table-cases RUNNER only those cases run, against
+# the runner file RUNNER (any version of run-unit-tests.py), exit 0 if all pass.
 #
-# usage: scripts/test-run-unit-tests.sh
+# usage: scripts/test-run-unit-tests.sh [--process-table-cases RUNNER]
 set -eu
 # The cases below must not queue for, or inherit, a real slot.
 unset NOIRPX_SLOT_SELF NOIRPX_SLOT_WAIT_MARK NOIRPX_HEAVY_SLOT_HELD
 export NOIRPX_SLOT_WRAPPER=
+
+usage() {
+    echo "usage: scripts/test-run-unit-tests.sh [--process-table-cases RUNNER]" >&2
+    exit 2
+}
+only_process_table=0
+case $# in
+    0) ;;
+    2)
+        [ "$1" = --process-table-cases ] || usage
+        [ -f "$2" ] || { echo "error: no runner file $2" >&2; exit 2; }
+        only_process_table=1
+        table_runner="$2"
+        ;;
+    *) usage ;;
+esac
 
 runner="$(cd "$(dirname "$0")" && pwd)/run-unit-tests.py"
 work="$(mktemp -d "${TMPDIR:-/tmp}/run-unit-tests-selftest.XXXXXX")"
@@ -22,6 +43,304 @@ work="$(cd "$work" && pwd)"
 case $work in *[!A-Za-z0-9/._-]*) echo "FAIL: work dir $work has pgrep regex characters"; exit 1;; esac
 child="$work/hang-child"
 trap 'rm -rf "$work"' EXIT
+
+# kill_trees and the CPU sample against a process table that is stuck, slow,
+# failing, garbled or missing. Each shim `ps` acts only on the runner's table
+# read (`ps -axo pid=,ppid=,pgid=,time=`), records the pid that read ran as in
+# `ps-<case>/ps.calls`, and is the real ps otherwise.
+if [ "$only_process_table" = 1 ]; then
+    runner="$(cd "$(dirname "$table_runner")" && pwd)/$(basename "$table_runner")"
+fi
+python_bin="$(command -v python3)"
+mkdir -p "$work/bin" "$work/empty-dir"
+ln -s /bin/sleep "$work/bin/sleeper"
+
+make_shim() {  # make_shim <case>; the shell for the table read comes on stdin
+    mkdir -p "$work/ps-$1"
+    {
+        echo '#!/bin/sh'
+        echo 'if [ "$*" = "-axo pid=,ppid=,pgid=,time=" ]; then'
+        echo '    echo $$ >> "$0.calls"'
+        sed 's/^/    /'
+        echo 'fi'
+        echo 'exec /bin/ps "$@"'
+    } > "$work/ps-$1/ps"
+    chmod +x "$work/ps-$1/ps"
+}
+# The read never answers and leaves a child holding the output pipe open.
+for stuck in kill-trees-stuck-ps cpu-sample-stuck-ps; do
+    make_shim "$stuck" <<'EOF'
+"$FAKE_WORK/bin/sleeper" 3600 &
+exec "$FAKE_WORK/bin/sleeper" 3600
+EOF
+done
+# The first read takes 6 s and answers; every later one never does.
+make_shim kill-trees-slow-then-stuck <<'EOF'
+if [ $(wc -l < "$0.calls") -eq 1 ]; then
+    "$FAKE_WORK/bin/sleeper" 6
+else
+    "$FAKE_WORK/bin/sleeper" 3600 &
+    exec "$FAKE_WORK/bin/sleeper" 3600
+fi
+EOF
+# Every read takes 6 s and answers.
+make_shim kill-trees-slow-ps <<'EOF'
+"$FAKE_WORK/bin/sleeper" 6
+EOF
+for failing in kill-trees-failing-ps cpu-sample-failing-ps; do
+    make_shim "$failing" <<'EOF'
+exit 1
+EOF
+done
+make_shim kill-trees-garbage-ps <<'EOF'
+printf '1 1 1 0:00.00\ngarbage row\n'
+exit 0
+EOF
+
+# bounded.py LIMIT CMD...: runs CMD in a session of its own, with the output the
+# shell gave it (files, so a process that outlives CMD cannot hold up the
+# reader), and kills that whole process group when CMD has not returned within
+# LIMIT seconds (exit 124); otherwise exits with CMD's status.
+cat > "$work/bounded.py" <<'EOF'
+import os, signal, subprocess, sys
+
+sys.dont_write_bytecode = True
+limit = float(sys.argv[1])
+child = subprocess.Popen(sys.argv[2:], stdin=subprocess.DEVNULL, start_new_session=True)
+try:
+    sys.exit(child.wait(timeout=limit))
+except subprocess.TimeoutExpired:
+    try:
+        os.killpg(child.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    child.wait()
+    sys.exit(124)
+EOF
+
+# process-table-case.py CASE RUNNER WORK: loads RUNNER (run-unit-tests.py guards
+# its main, so loading runs nothing) and runs one case against it.
+#  kill-trees-*: builds a root (session of its own), its child (the root's
+#    group) and a grandchild in a group of its own, all running the work
+#    directory's sleeper, and times kill_trees({root}).
+#  cpu-sample-*: runs run_limited with a CPU limit over a child that outlives
+#    the first CPU sample.
+cat > "$work/process-table-case.py" <<'EOF'
+import contextlib, importlib.util, io, os, select, signal, sys, time
+
+sys.dont_write_bytecode = True
+case, runner, work = sys.argv[1:4]
+spec = importlib.util.spec_from_file_location("run_unit_tests", runner)
+rut = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(rut)
+sleeper = os.path.join(work, "bin", "sleeper")
+
+
+def gone(pid):
+    for _ in range(50):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        time.sleep(0.1)
+    return False
+
+
+def group_gone(group):
+    for _ in range(50):
+        try:
+            os.killpg(group, 0)
+        except ProcessLookupError:
+            return True
+        time.sleep(0.1)
+    return False
+
+
+def shim_reads():
+    """Pids the shim ps ran as for the runner's table reads; each ran in a group of its own."""
+    try:
+        with open(os.path.join(work, "ps-" + case, "ps.calls")) as handle:
+            return [int(line) for line in handle.read().split()]
+    except FileNotFoundError:
+        return []
+
+
+def check_shim(minimum_reads, readers_gone=True):
+    reads = shim_reads()
+    if len(reads) < minimum_reads:
+        raise SystemExit("expected at least %d table reads through the shim, saw %d" % (minimum_reads, len(reads)))
+    for pid in reads if readers_gone else []:
+        if not group_gone(pid):
+            raise SystemExit("the table reader's process group %d survived" % pid)
+
+
+# case: (reads through the shim, waits for the stuck read, longest time,
+# grandchild killed, readers' groups killed). The grandchild, in a group of its
+# own, is killed only when a read saw it; with the table stuck, failing or
+# missing none did, the stated limit of the fallback, and the finally below kills
+# it. A reader that ends by itself (slow-ps) needs no kill.
+KILL_TREES = {
+    "kill-trees-stuck-ps": (1, True, 20, False, True),
+    "kill-trees-slow-then-stuck": (2, True, 20, True, True),
+    "kill-trees-slow-ps": (2, False, 20, True, False),
+    "kill-trees-missing-ps": (0, False, 5, False, False),
+    "kill-trees-failing-ps": (1, False, 5, False, True),
+    "kill-trees-garbage-ps": (1, False, 5, False, True),
+}
+
+
+def kill_trees_case():
+    reads, waits, longest, grandchild_dies, readers = KILL_TREES[case]
+    read_end, write_end = os.pipe()
+    root = os.fork()
+    if root == 0:
+        try:
+            os.close(read_end)
+            os.setsid()
+            if os.fork() == 0:
+                if os.fork() == 0:
+                    os.setpgid(0, 0)
+                    os.write(write_end, b"grandchild %d\n" % os.getpid())
+                    os.execv(sleeper, [sleeper, "3600"])
+                os.write(write_end, b"child %d\n" % os.getpid())
+                os.execv(sleeper, [sleeper, "3600"])
+            os.execv(sleeper, [sleeper, "3600"])
+        finally:
+            os._exit(1)
+    os.close(write_end)
+    pids = {}
+    try:
+        data = b""
+        give_up = time.monotonic() + 10
+        while True:
+            left = give_up - time.monotonic()
+            if left <= 0 or not select.select([read_end], [], [], left)[0]:
+                raise SystemExit("tree did not start")
+            chunk = os.read(read_end, 4096)
+            if not chunk:
+                break
+            data += chunk
+        for line in data.decode().splitlines():
+            name, pid = line.split()
+            pids[name] = int(pid)
+        child, grandchild = pids.get("child"), pids.get("grandchild")
+        if child is None or grandchild is None:
+            raise SystemExit("tree did not start")
+        if os.getpgid(child) != root or os.getpgid(grandchild) != grandchild:
+            raise SystemExit("tree not as intended")
+
+        started = time.monotonic()
+        try:
+            rut.kill_trees({root})
+        except BaseException as exc:
+            raise SystemExit("kill_trees raised %r" % exc)
+        elapsed = time.monotonic() - started
+
+        for _ in range(50):
+            if os.waitpid(root, os.WNOHANG)[0] == root:
+                break
+            time.sleep(0.1)
+        else:
+            raise SystemExit("root not killed")
+        low = rut.KILL_TREES_SECONDS - rut.KILL_PS_REAP_SECONDS - 1 if waits else 0
+        if elapsed < low or elapsed > longest:
+            raise SystemExit("took %.1f s, expected %d to %d s" % (elapsed, low, longest))
+        if not group_gone(root):
+            raise SystemExit("root's process group survived")
+        if not gone(child):
+            raise SystemExit("child %d survived" % child)
+        if grandchild_dies and not gone(grandchild):
+            raise SystemExit("grandchild %d survived (own process group)" % grandchild)
+        check_shim(reads, readers)
+        print("returned in %.1f s" % elapsed)
+    finally:
+        for pid in [root] + list(pids.values()):
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except OSError:
+                pass
+        try:
+            os.waitpid(root, os.WNOHANG)
+        except ChildProcessError:
+            pass
+
+
+# case: longest time. The child sleeps 12 s, so the first sample, after
+# CPU_SAMPLE_SECONDS, runs while it is alive.
+CPU_SAMPLE = {"cpu-sample-stuck-ps": 29, "cpu-sample-failing-ps": 19}
+
+
+def cpu_sample_case():
+    longest = CPU_SAMPLE[case]
+    captured = io.StringIO()
+    started = time.monotonic()
+    try:
+        with contextlib.redirect_stdout(captured):
+            result = rut.run_limited([sleeper, "12"], work, lambda *_: "cpu-sample fixture",
+                                     wall_limit=60, cpu_limit=1)
+    except BaseException as exc:
+        raise SystemExit("run_limited raised %r" % exc)
+    elapsed = time.monotonic() - started
+    if result.returncode != 0:
+        raise SystemExit("run_limited returned exit %r" % result.returncode)
+    notes = [line for line in captured.getvalue().splitlines() if line.startswith("note: CPU sample failed")]
+    if len(notes) != 1:
+        raise SystemExit("expected one 'note: CPU sample failed' line, saw %r" % captured.getvalue())
+    if elapsed > longest:
+        raise SystemExit("took %.1f s, expected at most %d s" % (elapsed, longest))
+    check_shim(1)
+    print("returned in %.1f s" % elapsed)
+
+
+if case in KILL_TREES:
+    kill_trees_case()
+elif case in CPU_SAMPLE:
+    cpu_sample_case()
+else:
+    raise SystemExit("unknown case %s" % case)
+EOF
+
+failures=0
+process_table_case() {  # process_table_case <case> <PATH for the case>
+    rc=0
+    env FAKE_WORK="$work" PATH="$2" "$python_bin" "$work/bounded.py" 60 "$python_bin" \
+        "$work/process-table-case.py" "$1" "$runner" "$work" > "$work/case-$1.txt" 2>&1 || rc=$?
+    sleep 1
+    reason=""
+    if [ "$rc" = 124 ]; then
+        reason="no return within 60 s"
+    elif [ "$rc" != 0 ]; then
+        reason="exit $rc"
+    elif pgrep -fl "$work" > "$work/survivors-$1.txt"; then
+        reason="processes survived: $(cat "$work/survivors-$1.txt")"
+    fi
+    if [ -n "$reason" ]; then
+        pkill -9 -f "$work" || true
+        echo "FAIL $1: $reason"
+        cat "$work/case-$1.txt"
+        failures=$((failures + 1))
+    else
+        echo "ok   $1 ($(tail -n 1 "$work/case-$1.txt"))"
+    fi
+}
+
+process_table_case kill-trees-stuck-ps "$work/ps-kill-trees-stuck-ps:$PATH"
+process_table_case kill-trees-slow-then-stuck "$work/ps-kill-trees-slow-then-stuck:$PATH"
+process_table_case kill-trees-slow-ps "$work/ps-kill-trees-slow-ps:$PATH"
+process_table_case kill-trees-missing-ps "$work/empty-dir"
+process_table_case kill-trees-failing-ps "$work/ps-kill-trees-failing-ps:$PATH"
+process_table_case kill-trees-garbage-ps "$work/ps-kill-trees-garbage-ps:$PATH"
+process_table_case cpu-sample-stuck-ps "$work/ps-cpu-sample-stuck-ps:$PATH"
+process_table_case cpu-sample-failing-ps "$work/ps-cpu-sample-failing-ps:$PATH"
+if [ "$failures" -ne 0 ]; then
+    echo "FAIL: $failures process-table case(s) failed"
+    exit 1
+fi
+if [ "$only_process_table" = 1 ]; then
+    echo "all process-table cases passed"
+    exit 0
+fi
+
 pkg="$work/Fixture"
 mkdir -p "$pkg/Sources/Fixture" "$pkg/Tests/FixtureTests"
 

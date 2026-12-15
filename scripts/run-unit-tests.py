@@ -59,6 +59,17 @@ $HOME; with neither, or with NOIRPX_SLOT_WRAPPER set to nothing, the run does no
 queue. It so holds a machine-wide heavy slot before any timer or limit starts. The
 wrapper must exec its command (the pid marks the re-executed run); under a
 caller that already holds a slot it execs at once.
+
+process_tree and kill_trees follow scripts/hosted-test-watchdog.py's bounded
+versions and constants, but the runner keeps its own copy: it also reads the
+`time=` column for the CPU limit, and that script's self-test shims match its
+three-column read. Neither script imports the other. The kill reads the process
+table for at most KILL_TREES_SECONDS in all; when ps hangs or fails it kills the
+processes already stopped and each child's process group, so a descendant in a
+group of its own that no read saw survives. A CPU sample whose read fails or
+passes CPU_SAMPLE_PS_SECONDS is skipped, with one `note:` line per run_limited
+call (one build, batch or Swift Testing pass); until a sample succeeds only the
+wall-clock limit applies.
 """
 import argparse
 import concurrent.futures
@@ -81,6 +92,18 @@ BUILD_LIMIT = 3600
 TIMEOUT_EXIT = 124
 POLL_SECONDS = 0.5
 CPU_SAMPLE_SECONDS = 5    # most batches end before the first sample
+# Whole-call bound for kill_trees, all its process-table reads together. The
+# loop reads the table at least twice (the scan that stops the tree, then an
+# empty rescan). Each read must finish by the deadline minus KILL_PS_REAP_SECONDS,
+# so two 6 s reads (12 s) fit with 2 s to spare; a busy host has taken over 5 s
+# for one read.
+KILL_TREES_SECONDS = 15
+# Time kept inside that budget to SIGKILL and reap a ps that has not finished.
+KILL_PS_REAP_SECONDS = 1
+# Bound for one CPU-sample read of the process table (run_limited); a busy
+# host has taken over 5 s for one read. A read that fails or passes it skips
+# that sample.
+CPU_SAMPLE_PS_SECONDS = 10
 
 XCTEST_ID = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\.([A-Za-z_][A-Za-z0-9_.]*)/([A-Za-z_][A-Za-z0-9_]*)$")
 # Swift Testing ids end in a parameter list; a global @Test function has no
@@ -122,10 +145,38 @@ def cpu_seconds(text):
     return seconds
 
 
-def process_tree(roots):
-    """{pid: CPU seconds} for the roots' process groups and all descendants."""
-    table = subprocess.run(["ps", "-axo", "pid=,ppid=,pgid=,time="], stdout=subprocess.PIPE,
-                           text=True, check=True).stdout
+def process_tree(roots, deadline):
+    """{pid: CPU seconds} for the roots' process groups and all descendants.
+    The process table is read until `deadline` (a time.monotonic() value), less
+    KILL_PS_REAP_SECONDS kept to kill the reader; a read that has not finished
+    raises subprocess.TimeoutExpired and one that fails raises
+    CalledProcessError. The reader runs in its own session so a timeout kills
+    its whole process group: subprocess.run would kill only the child and
+    leave a child of it holding the pipe."""
+    command = ["ps", "-axo", "pid=,ppid=,pgid=,time="]
+    if deadline - time.monotonic() <= KILL_PS_REAP_SECONDS:
+        raise subprocess.TimeoutExpired(command, 0)
+    reader = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                              text=True, start_new_session=True)
+    try:
+        table, _ = reader.communicate(
+            timeout=max(0.0, deadline - time.monotonic() - KILL_PS_REAP_SECONDS))
+    finally:
+        if reader.returncode is None:
+            try:
+                os.killpg(reader.pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
+            try:
+                reader.wait(timeout=KILL_PS_REAP_SECONDS)
+            except subprocess.TimeoutExpired:
+                pass
+            try:
+                reader.stdout.close()
+            except OSError:
+                pass
+    if reader.returncode != 0:
+        raise subprocess.CalledProcessError(reader.returncode, command)
     rows = []
     for line in table.splitlines():
         pid, parent, group, used = line.split()
@@ -141,10 +192,27 @@ def process_tree(roots):
 def kill_trees(roots):
     """SIGKILL every process under the roots. Killing the roots' process groups
     is not enough: `swift test` starts its test processes in groups of their
-    own. Each process is stopped first, so none forks or reparents unseen."""
+    own. Each process is stopped first, so none forks or reparents unseen; the
+    tree stays stopped while the table is read again, which is harmless. All
+    the reads together take at most KILL_TREES_SECONDS. If the process table
+    cannot be read (a read fails or the deadline passes), the already stopped
+    processes and the roots' process groups are killed instead, so a descendant
+    in its own process group that no earlier read saw survives; this never
+    raises."""
+    deadline = time.monotonic() + KILL_TREES_SECONDS
     stopped = set()
     while True:
-        found = set(process_tree(roots)) - stopped
+        try:
+            found = set(process_tree(roots, deadline)) - stopped
+        except (OSError, subprocess.SubprocessError, ValueError):
+            for pid in stopped:
+                send(pid, signal.SIGKILL)
+            for root in roots:
+                try:
+                    os.killpg(root, signal.SIGKILL)
+                except (ProcessLookupError, PermissionError):
+                    pass
+            return
         if not found:
             break
         for pid in found:
@@ -208,6 +276,7 @@ def run_limited(args, cwd, describe, wall_limit, cpu_limit=None, progress=None,
         since = time.monotonic()
         next_sample = since + CPU_SAMPLE_SECONDS
         cpu_before, cpu_used = None, 0.0
+        sample_failed = False
         offset, partial = 0, b""
         queued_at = os.fstat(wait_mark.fileno()).st_mtime
         while True:
@@ -232,10 +301,17 @@ def run_limited(args, cwd, describe, wall_limit, cpu_limit=None, progress=None,
                     cpu_before, cpu_used = None, 0.0
             if cpu_limit and now >= next_sample:
                 next_sample = now + min(CPU_SAMPLE_SECONDS, cpu_limit)
-                total = sum(process_tree({child.pid}).values())
-                if cpu_before is None:
-                    cpu_before = total
-                cpu_used = total - cpu_before
+                try:
+                    total = sum(process_tree({child.pid}, now + CPU_SAMPLE_PS_SECONDS).values())
+                except (OSError, subprocess.SubprocessError, ValueError) as error:
+                    if not sample_failed:
+                        sample_failed = True
+                        log("note: CPU sample failed (%s); the CPU limit is not checked until a "
+                            "sample succeeds, the wall-clock limit still applies" % error)
+                else:
+                    if cpu_before is None:
+                        cpu_before = total
+                    cpu_used = total - cpu_before
             if cpu_limit and cpu_used >= cpu_limit:
                 reason = "CPU limit of %ds" % cpu_limit
             elif now - since >= wall_limit:

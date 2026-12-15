@@ -78,15 +78,10 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
   `SimBenchmark --streaming` and `--streaming-priority`, and in the app
   through the opt-in `StreamedRun` session (launch argument
   `-noirpx.settings.debug.streamedRun spawn`; Cave Run stays the default; a
-<<<<<<< HEAD
   depth readout and an explored map; the planned creatures live in the
   simulated region, and creature, contact and fall damage can kill, but the
-  app does not show health or death yet, and there is no save).
-=======
-  depth readout and an explored map; contact and fall damage can kill but the
-  app does not show health or death yet, there are no creatures, and Save &
-  Quit saves the run and its health to a slot).
->>>>>>> 671caa09c (streamed-run-save-slots: Save & Quit and Continue for a streamed run)
+  app does not show health or death yet; Save & Quit saves the run and its
+  health to a slot, not its creatures).
   It is wired into the app
   behind that launch argument; core, planner and viewport behaviour is
   verified by tests. The headless Release app shows deep starts
@@ -208,8 +203,9 @@ Decisions for the streamed run in the app:
 - **A streamed run saves to the Cave Run's slots.** One slot file holds either
   kind, told apart by magic (NRSV, NRSW) and the sidecar's `runKind`, so the
   picker, Continue and the store need no second slot set. The save keeps the
-  character's vitals and leaves out the wand state, the explored map and
-  entities in flight. A save meeting queued work the codec cannot hold is
+  character's vitals and leaves out the creatures (a loaded run rebuilds them
+  from the spawn plan), the wand state, the explored map and entities in
+  flight. A save meeting queued work the codec cannot hold is
   refused and retried by the player. A dead run's save is refused too, so a
   dead run never resumes and the slot keeps its earlier save.
 - **Replay claim is narrow.** Same seed, start and inputs on the same build,

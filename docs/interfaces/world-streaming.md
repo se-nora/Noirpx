@@ -523,21 +523,14 @@ between cache hits and tick generation changes.
 
 `StreamedRun` (`SimulationCore`, `Session/StreamedRun.swift`) is the session
 the app uses to walk the streamed world. It owns a `StreamedWorld`, a
-<<<<<<< HEAD
 `FixtureCharacter`, the character's `PlayerVitals` (health, outcome and
 damage causes under Cave Run's contact and fall rules, plus creature bites,
 blasts and shots) and the planned [creatures](#creatures) of the simulated
 chunks (`creaturePopulation`, published as `creatures`), and nothing else: no
-gold, perks, flask, statuses, level exit or save slot. Cave Run stays the
-default; the streamed run is opt-in through the entry key below.
-=======
-`FixtureCharacter` and the character's `PlayerVitals` (health, outcome and
-damage causes under Cave Run's contact and fall rules) and nothing else: no
-gold, creatures, perks, flask, statuses or level exit. It saves to the same
-three slots as a Cave Run ([save format](save-format.md), "Streamed run
-(NRSW)"). Cave Run stays the default; the streamed run is opt-in through the
+gold, perks, flask, statuses or level exit. It saves to the same three slots as
+a Cave Run ([save format](save-format.md), "Streamed run (NRSW)"), without its
+creatures. Cave Run stays the default; the streamed run is opt-in through the
 entry key below.
->>>>>>> 671caa09c (streamed-run-save-slots: Save & Quit and Continue for a streamed run)
 
 ```swift
 typealias StreamedRun.Residency = (visible: ChunkRegion, priorities: [ChunkPosition: ChunkPriority])
@@ -717,40 +710,29 @@ the title, and never saved. Layout and drawing are in
 [hud.md](hud.md#explored-world-map).
 
 **Known limits.**
-<<<<<<< HEAD
-- Streamed-mode Save & Quit reports a save error (`noActiveRun`): no file,
-  slot or host path saves a streamed run (`StreamedRunCodec` encodes one only
-  in memory, see [save format](save-format.md)), and this is expected. Loading
-  a save in streamed mode
-  starts a Cave Run.
-- The core run takes creature, contact and fall damage and can die, but the
-  HUD still shows neutral values (full health, level 1), and a dead character
-  stands frozen while the world keeps ticking and its creatures freeze. The
-  explored map has no points of interest, biome lines, scrolling or zoom, and
-  resets with every run.
-=======
 - Save & Quit writes the streamed run to the chosen slot as NRSW
   ([save format](save-format.md), "Streamed run (NRSW)"), its vitals
   included. Continue or Load of that slot resumes it, and Restart and New Run
   then stay streamed and start at full health; loading a Cave Run slot starts
-  a Cave Run whatever mode was running. A save does not hold the wand state
-  (the run resumes with the seed's starting wand), the explored map, or
-  projectiles, debris and explosions in flight.
+  a Cave Run whatever mode was running. A save does not hold the creatures,
+  the wand state (the run resumes with the seed's starting wand), the explored
+  map, or projectiles, debris and explosions in flight: a loaded run rebuilds
+  its creatures from the plan, so killed creatures return and damaged ones are
+  whole again.
 - Save & Quit of a dead run is refused with "Save failed: Run has ended" and
   leaves the slot unchanged, so a dead run never resumes.
 - A save made while brush strokes or commands wait for the next tick that the
-  codec cannot hold yet (a queued explosion among them) is refused with
-  "Save failed: resume a moment, then retry" and leaves the slot unchanged;
-  the work clears within a few ticks.
+  codec cannot hold yet (a queued explosion among them, a creature's blast
+  included) is refused with "Save failed: resume a moment, then retry" and
+  leaves the slot unchanged; the work clears within a few ticks.
 - The slot file is read on the main thread before the worker decodes it; a
   streamed save can be up to 278,698,109 bytes, so the worst-case read stalls
   the main thread.
-- No creatures. The core run takes contact and fall damage and can die, but
-  the HUD still shows neutral values (full health, level 1), also after
-  loading a hurt run, and a dead character stands frozen while the world keeps
-  ticking. The explored map has no points of interest, biome lines, scrolling
-  or zoom, and resets with every run.
->>>>>>> 671caa09c (streamed-run-save-slots: Save & Quit and Continue for a streamed run)
+- The core run takes creature, contact and fall damage and can die, but the
+  HUD still shows neutral values (full health, level 1), also after loading a
+  hurt run, and a dead character stands frozen while the world keeps ticking
+  and its creatures freeze. The explored map has no points of interest, biome
+  lines, scrolling or zoom, and resets with every run.
 - The view is modelled as a 509 × 509 square, not the drawable: a window that
   is shorter or narrower than the square holds chunks it never shows.
 - Explosions of creature projectiles are drained inside `Simulation`'s tick,

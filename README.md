@@ -147,8 +147,8 @@ To walk the 16,384 × 32,768-cell streamed world instead of Cave Run (the
 character and the planned creatures near it; creature, contact and fall
 damage apply and can kill, but
 the HUD still shows full health and a dead character stands frozen; Save &
-Quit saves the run and its health to a slot, without its wand state or
-explored map, and refuses once the character is dead), choose **Streamed Run**
+Quit saves the run and its health to a slot, without its creatures, wand state
+or explored map, and refuses once the character is dead), choose **Streamed Run**
 on the title screen; it starts on the spawn pad. The HUD shows `Depth <n>`, the
 cells below the world's top, and **M** (MAP on touch) opens a map of the
 explored world with the start and the character marked; the map is cleared on

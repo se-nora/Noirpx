@@ -492,7 +492,20 @@ final class StreamedRunSaveSlotHostTests: XCTestCase {
         XCTAssertEqual(loaded.vitals, hurt.vitals)
         XCTAssertEqual(loaded.currentTick, hurt.currentTick)
         XCTAssertEqual(loaded.character, hurt.character)
-        XCTAssertEqual(loaded.stateDigest, hurt.stateDigest)
+        // A save drops the creature population (save-format.md, "Resume
+        // claim"), so `stateDigest`, which includes it, differs; the snapshot
+        // digest does not.
+        XCTAssertEqual(loaded.snapshot.digest, hurt.snapshot.digest)
+        XCTAssertFalse(hurt.creatures.isEmpty, "the spawn room's simulated chunks have planned creatures")
+        XCTAssertTrue(loaded.creatures.isEmpty)
+        XCTAssertEqual(worker.readFront().creatures.count, 0, "the baseline bundle, as a new run's")
+
+        // The first step repopulates the same chunks from the plan and publishes them.
+        worker.pump(steps: 1)
+        let repopulated = try XCTUnwrap(worker.streamedRunForTesting)
+        XCTAssertEqual(repopulated.creatures.map(\.id), hurt.creatures.map(\.id))
+        XCTAssertEqual(repopulated.creatures.map(\.kind), hurt.creatures.map(\.kind))
+        XCTAssertEqual(worker.readFront().creatures.map(\.id), repopulated.creatures.map(\.id))
 
         model.restart()
         pumpRunStart(model)

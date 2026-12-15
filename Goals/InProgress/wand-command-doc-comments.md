@@ -1,7 +1,7 @@
 ---
 id: wand-command-doc-comments
 title: Wand command doc comments name the run as the wand's owner
-status: todo
+status: inprogress
 priority: 80
 complexity: 1
 track: infra

@@ -12,7 +12,10 @@
 # worktree. The seven that mostly wait (T2, T3, R1, R2, C1, I, M3) run at once
 # and the others one after another beside them, so that at most eight run
 # together; their output is printed in case order once all have ended.
-# Takes about 22 s.
+# A wait of the harness that reaches its bound measures how slow the host is
+# then and waits up to that many times longer. The limits under test do not
+# change, so a very slow host can still fail a case on one of them. Takes about
+# 25 s on a lightly loaded host.
 #
 # usage: scripts/test-checks-build-gate.sh
 set -eu
@@ -268,52 +271,108 @@ bad() {
     [ ! -f "$work/out" ] || tail -n 5 "$work/out" | sed 's/^/    | /' >&2
 }
 
+# The slow-host rule of the harness's own waits (await, hung, gone). A wait that
+# reaches its bound measures how slow the host is at that moment and, only if
+# that factor is higher than the one it has used, extends the bound to its base
+# times the factor. pace_unit_ms is the slowest probe round measured on an idle
+# host; pace_cap keeps the longest wait below the fake sleeper's 3600 s.
+pace_unit_ms=150
+pace_cap=29
+
+# Times three rounds of process starts and prints the factor and the slowest
+# round's milliseconds. A start that takes 10 s reads as the cap.
+pace_py='import math, subprocess, sys, time
+unit, cap = int(sys.argv[1]), int(sys.argv[2])
+null = subprocess.DEVNULL
+worst = 0.0
+try:
+    for _ in range(3):
+        started = time.monotonic()
+        for command in (["sh", "-c", ":"], ["git", "--version"], ["python3", "-S", "-c", ""]):
+            subprocess.run(command, stdin=null, stdout=null, stderr=null, timeout=10)
+        worst = max(worst, time.monotonic() - started)
+except subprocess.TimeoutExpired:
+    print(cap, 10000)
+    sys.exit()
+ms = math.ceil(worst * 1000)
+print(min(cap, max(1, math.ceil(ms / unit))), ms)'
+
+# Set pace_next and pace_ms; fail without a usable reading.
+pace_probe() {
+    pace_reading="$(python3 -S -c "$pace_py" "$pace_unit_ms" "$pace_cap")" || return 1
+    case "$pace_reading" in
+      *[!0-9\ ]*|*' '*' '*) return 1 ;;
+      ?*' '?*) ;;
+      *) return 1 ;;
+    esac
+    pace_next="${pace_reading% *}"
+    pace_ms="${pace_reading#* }"
+    [ "$pace_next" -ge 1 ] && [ "$pace_next" -le "$pace_cap" ]
+}
+
+# pace_wait <base seconds> <poll tenths> <command...>: poll until the command
+# succeeds; fail when the bound is reached and may not be extended. Polls are
+# <poll tenths> of a second apart, or the factor's tenths when that is longer.
+# Call it only under if, ! or ||.
+pace_wait() {
+    pace_base="$1"; pace_tick="$2"; shift 2
+    pace_factor=1
+    pace_bound="$pace_base"
+    pace_from="$(date +%s)"
+    until "$@"; do
+        if [ "$(date +%s)" -ge "$((pace_from + pace_bound))" ]; then
+            pace_probe && [ "$pace_next" -gt "$pace_factor" ] || return 1
+            pace_factor="$pace_next"
+            pace_bound=$((pace_base * pace_factor))
+            echo "$case_name: slow host: waiting up to ${pace_bound}s (slowdown factor $pace_factor, probe $pace_ms ms)" >&2
+            [ "$pace_factor" -le "$(cat "$work/pace" 2>/dev/null || echo 1)" ] ||
+                echo "$pace_factor" > "$work/pace"
+        fi
+        tenths=$((pace_factor > pace_tick ? pace_factor : pace_tick))
+        sleep "$((tenths / 10)).$((tenths % 10))"
+    done
+}
+
+# What a timeout adds to its text after a wait that was extended.
+pace_text() { [ "$pace_factor" -le 1 ] || echo " at slowdown factor $pace_factor"; }
+
 # await <seconds>: wait for checks.sh to exit; past the bound, record that and
 # kill everything.
 await() {
-    deadline=$(($(date +%s) + $1))
-    while [ ! -s "$work/rc" ]; do
-        if [ "$(date +%s)" -ge "$deadline" ]; then
-            bad "checks.sh not stopped within ${1}s"
-            kill_recorded
-            return 1
-        fi
-        sleep 0.1
-    done
+    if ! pace_wait "$1" 1 [ -s "$work/rc" ]; then
+        bad "checks.sh not stopped within ${pace_bound}s$(pace_text)"
+        kill_recorded
+        return 1
+    fi
 }
 
 # hung: wait until the hang fake has recorded its processes and what it printed
 # is in the build log.
+hang_seen() {
+    [ -s "$work/pids" ] && grep -qs 'fake: compiled before hang' "$logs/mac-debug.log"
+}
 hung() {
-    deadline=$(($(date +%s) + 30))
-    until [ -s "$work/pids" ] && grep -qs 'fake: compiled before hang' "$logs/mac-debug.log"; do
-        if [ "$(date +%s)" -ge "$deadline" ]; then
-            bad "the fake never hung"
-            return 1
-        fi
-        sleep 0.1
-    done
+    if ! pace_wait 30 1 hang_seen; then
+        bad "the fake never hung$(pace_text)"
+        return 1
+    fi
 }
 
 # gone [seconds]: the hang fake's three processes ended.
+none_alive() {
+    alive=""
+    for pid in $gone_pids; do
+        ! kill -0 "$pid" 2>/dev/null || alive="$alive $pid"
+    done
+    [ -z "$alive" ]
+}
 gone() {
     if [ ! -s "$work/pids" ] || [ "$(wc -l < "$work/pids")" -ne 3 ]; then
         bad "fake never recorded its processes"
         return
     fi
-    deadline=$(($(date +%s) + ${1:-10}))
-    while :; do
-        alive=""
-        for pid in $(cat "$work/pids"); do
-            ! kill -0 "$pid" 2>/dev/null || alive="$alive $pid"
-        done
-        [ -n "$alive" ] || return 0
-        if [ "$(date +%s)" -ge "$deadline" ]; then
-            bad "processes still alive:$alive"
-            return
-        fi
-        sleep 0.2
-    done
+    gone_pids="$(cat "$work/pids")"
+    pace_wait "${1:-10}" 2 none_alive || bad "processes still alive:$alive$(pace_text)"
 }
 
 # A case's own copy of the throwaway worktree, beside the shared fakes.
@@ -537,12 +596,15 @@ staying() { [ -d "$work" ] && [ ! -e "$work/stop" ]; }
 
 # M3's reader: wait until the fake has printed everything, then stay away long
 # enough to outlast build-limit.py's 5 s idle drain bound. If checks.sh takes
-# more than 30 s to finish the flood, M3 passes without testing the drain.
+# more than 30 s to finish the flood, M3 does not test the drain and notes that
+# without failing.
 stall() {
     deadline=$(($(date +%s) + 30))
     while staying && [ ! -e "$work/flooded" ] && [ "$(date +%s)" -lt "$deadline" ]; do
         sleep 0.1
     done
+    [ -e "$work/flooded" ] || ! staying ||
+        echo "$case_name: note: the flood did not finish within 30s; the drain was not tested" >&2
     resume=$(($(date +%s) + 8)) # whole seconds: at least 7 s from here
     while staying && [ "$(date +%s)" -lt "$resume" ]; do sleep 0.1; done
 }
@@ -721,6 +783,12 @@ for dir in "$top"/[0-9][0-9]; do
             tee -a "$top/failures" >&2
     fi
 done
+
+pace_max=1
+for file in "$top"/*/pace; do
+    [ ! -f "$file" ] || [ "$(cat "$file")" -le "$pace_max" ] || pace_max="$(cat "$file")"
+done
+echo "test-checks-build-gate: slowdown factor $pace_max (cap $pace_cap, unit $pace_unit_ms ms)"
 
 reported=1
 if [ -s "$top/failures" ]; then

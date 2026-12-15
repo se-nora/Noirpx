@@ -1,7 +1,7 @@
 ---
 id: world-streaming-creatures
 title: Creatures in the streamed world
-status: todo
+status: inprogress
 priority: 5
 complexity: 2
 track: noita

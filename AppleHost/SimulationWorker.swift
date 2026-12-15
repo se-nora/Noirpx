@@ -311,7 +311,10 @@ final class SimulationWorker {
     }
 
     /// The streamed run; nil outside streamed mode. Valid only while the thread is not running.
-    internal var streamedRunForTesting: StreamedRun? { streamedRun }
+    internal var streamedRunForTesting: StreamedRun? {
+        get { streamedRun }
+        set { streamedRun = newValue }
+    }
 
     /// The generation the next published bundle carries. Valid only while the thread is not running.
     internal var runGenerationForTesting: UInt64 { runGeneration }
@@ -868,7 +871,8 @@ final class SimulationWorker {
     /// `advanceRun` for the streamed run: wand, commands, casts and held
     /// paint, then one step, publishing the bundle. Mutates `streamedRun` in
     /// place. A throwing step leaves the run and its camera unchanged, is
-    /// logged once per run and publishes nothing.
+    /// logged once per run and publishes nothing. A dead run neither steps
+    /// nor publishes; commands still apply.
     private func advanceStreamedRun() {
         var payload = inputSlot.consumeTransient()
         let controls = payload.controls
@@ -900,6 +904,9 @@ final class SimulationWorker {
 
         // Run control may have replaced or ended the streamed run.
         guard let character = streamedRun?.character else { return }
+        // A dead streamed run holds its died bundle: no tick, step or publish
+        // until Restart/New Run.
+        guard streamedRun?.vitals.outcome == .playing else { return }
 
         if let aim = payload.castAim, !pendingCasts.isEmpty {
             let origin = CellPosition(

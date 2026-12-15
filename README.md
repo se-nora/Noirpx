@@ -145,8 +145,9 @@ scripts/open-app.sh DerivedData/mac/Build/Products/Debug/Noirpx.app --craft-anyw
 
 To walk the 16,384 × 32,768-cell streamed world instead of Cave Run (the
 character and the planned creatures near it; creature, contact and fall
-damage apply and can kill, but
-the HUD still shows full health and a dead character stands frozen; Save &
+damage apply, the HUD shows the health, and a death opens the death screen
+with the depth and the cause (its summary shows Level 1, Gold 0 and Kills 0,
+which streamed runs do not track); Save &
 Quit saves the run and its health to a slot, without its creatures, wand state
 or explored map, and refuses once the character is dead), choose **Streamed Run**
 on the title screen; it starts on the spawn pad. The HUD shows `Depth <n>`, the
@@ -517,14 +518,16 @@ start one (`click-tag titleStreamedRun`, `until loaded`).
 Commands, one per line (`#` starts a comment line):
 
 ```text
-size W H | frames N | wait MS | until screen=<name>|loaded [timeout=MS]
+size W H | frames N | wait MS | until screen=<name>|loaded|hurt [timeout=MS]
 move X Y | click X Y [right] | down X Y [right] | up X Y [right]
 drag X1 Y1 X2 Y2 MS [right] | key NAME [hold=MS] | keydown NAME | keyup NAME
 type TEXT | ui | click-tag TAG | state | dig-to-exit
 capture NAME | record start NAME | record stop | quit
 ```
 
-`state` also replies with `footprintBytes` and `footprintPeakBytes`, the app
+`until hurt` waits for a run on screen whose health is below its maximum.
+`state` also replies with `health` (a run's health, else null), and
+`footprintBytes` and `footprintPeakBytes`, the app
 process's physical memory footprint now and at its highest.
 `python3 scripts/footprint-run.py cave-run|streamed-run --out <new dir>` drives
 one of those states for `--seconds` (default 420), painting water or sand on
@@ -532,7 +535,9 @@ the left and right of the screen (a spawn showing neither is first painted with
 sand, the default brush), and samples the footprint every `--interval`
 seconds (default and maximum 30) into `footprint.jsonl` and
 `footprint-summary.json`, against a 2 GB limit that is reported, not enforced.
-It fails if the app leaves the run, stops ticking or answering, or changes seed.
+It fails if the app leaves the run, stops ticking or answering, or changes seed;
+a streamed run fails when its character dies, because the death screen replaces
+`playing`.
 To protect the machine, a sample above 16 GB (`--ceiling-bytes`) stops the run
 as failed. `--app` picks another binary.
 

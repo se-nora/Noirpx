@@ -29,6 +29,7 @@ public enum SandboxCatalog {
         .perkGlassCannonMeleeImmunity,
         .streamedFallDeath,
         .streamedCreatureEncounter,
+        .streamedFallThenHazard,
     ]
 
     /// The scenarios the app's sandbox screen plays, in catalog order: its

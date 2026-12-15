@@ -44,6 +44,8 @@ enum HeadlessCondition: Equatable {
     case screen(AppScreen)
     /// A run is being played and its first frame has replaced the loading screen.
     case loaded
+    /// A run is on screen and its character has lost health.
+    case hurt
 }
 
 /// One line of the headless control grammar, shared by `--script` and
@@ -181,12 +183,13 @@ enum HeadlessCommand: Equatable {
                 timeout = try integer(String(words[1].dropFirst("timeout=".count)), millisecondsRange, "timeout")
                 words.removeLast()
             }
-            try expect(1, "until screen=<name>|loaded [timeout=MS]")
+            try expect(1, "until screen=<name>|loaded|hurt [timeout=MS]")
             if words[0] == "loaded" { return .until(.loaded, timeoutMilliseconds: timeout) }
+            if words[0] == "hurt" { return .until(.hurt, timeoutMilliseconds: timeout) }
             guard words[0].hasPrefix("screen="),
                   let screen = AppScreen(rawValue: String(words[0].dropFirst("screen=".count))) else {
                 let names = AppScreen.allCases.map(\.rawValue).joined(separator: "|")
-                throw ParseError("until needs loaded or screen=\(names): \(words[0])")
+                throw ParseError("until needs loaded, hurt or screen=\(names): \(words[0])")
             }
             return .until(.screen(screen), timeoutMilliseconds: timeout)
         case "move":

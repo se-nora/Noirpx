@@ -576,7 +576,7 @@ final class StreamedRunSaveSlotHostTests: XCTestCase {
         model.saveRun(slot: 1, quitOnSuccess: true)
         XCTAssertEqual(pumpUntilSettled(model), .saveFailed)
         XCTAssertEqual(model.saveError, "Save failed: Run has ended")
-        XCTAssertEqual(model.appScreen, .playing, "A refused Save & Quit left the run")
+        XCTAssertEqual(model.appScreen, .died, "A refused save leaves the death screen")
         XCTAssertEqual(try Data(contentsOf: dataURL(1)), dataBefore)
         XCTAssertEqual(try Data(contentsOf: sidecarURL(1)), sidecarBefore)
         XCTAssertNotNil(model.saveSlotStatuses[0].metadata, "Slot 1 lost its earlier save")

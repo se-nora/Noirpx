@@ -150,13 +150,16 @@ the running app cover is in that section's "Verification status" paragraph.
   incremental snapshot and `residentChunks` from the run, `worldBounds` with
   `StreamedWorld.worldCells` (negative y), `worldSize` 16,384 × 32,768,
   `worldSpawnY` -1, `worldSpawn` the character's start, `cellsToExit` nil,
-  `creatures` the run's (`StreamedRun.creatures`), and neutral Cave Run-only
-  values (full health, level 1, no perks, flask contents, gold or kills,
-  outcome `.playing`). `biomeName` is the run's
+  `creatures` the run's (`StreamedRun.creatures`), the run's vitals
+  (`health`, `outcome` and `causeOfDeath` from `StreamedRun.vitals`, `maxHealth`
+  `PlayerVitals.baseMaxHealth`), and neutral Cave Run-only
+  values (level 1, no perks, flask contents, gold or kills). `biomeName` is the run's
   own: the roster name of the band the character is in (`StreamedRun.biomeName`).
   `residentChunks` is nil for Cave Run. The core run underneath takes
-  creature, contact and fall damage and can die (`StreamedRun.vitals`), after which it refuses
-  writes and its character stands still; the bundle does not publish this.
+  creature, contact and fall damage and can die (`StreamedRun.vitals`), after
+  which it refuses writes and its character stands still. The worker then
+  neither steps nor publishes, so the died bundle stays until Restart or New
+  Run; commands still apply.
 - **Camera and input:** `FixtureViewport` clamps against `worldBounds`
   (negative y, floor division throughout); the clamp is the one the focus uses.
 - **Renderer:** `MetalRenderer` passes `bundle.residentChunks` to

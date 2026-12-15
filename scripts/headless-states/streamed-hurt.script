@@ -1,0 +1,11 @@
+# screen: playing
+# shows: streamed run of seed 2 in the depth 2048 shaft after its first landing, a 136-cell fall at tick 52 that leaves health 78 (no other loss through tick 900), with the health bar below full
+# args: --streamed-run corridor:2048
+click-tag titleNewRun
+click-tag titleSeedDigit:2
+click-tag titleSeedStart
+until loaded timeout=120000
+until hurt timeout=30000
+wait 500
+state
+capture streamed-hurt

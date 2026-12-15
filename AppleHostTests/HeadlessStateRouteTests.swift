@@ -80,6 +80,16 @@ final class HeadlessStateRouteTests: XCTestCase {
             if route.name == "streamed-creature" {
                 XCTAssertFalse(try XCTUnwrap(host.model.currentBundle).creatures.isEmpty, "the run has creatures")
             }
+            if route.name == "streamed-hurt" {
+                XCTAssertTrue((1...99).contains(try XCTUnwrap(state["health"] as? Int)), "hurt, alive: \(state)")
+            }
+            if route.name == "streamed-map" {
+                XCTAssertGreaterThanOrEqual(try XCTUnwrap(state["health"] as? Int), 20, "blasts leave it alive: \(state)")
+            }
+            if route.name == "streamed-died" {
+                XCTAssertEqual(state["health"] as? Int, 0, route.name)
+                XCTAssertEqual(host.model.currentBundle?.causeOfDeath, .fallDamage, route.name)
+            }
             if route.name == "sanctuary" {
                 // Its screen is `playing`, as for a run that never got there.
                 XCTAssertTrue(session.clickableElements().map(\.tag).contains(.exitSanctuary))

@@ -1,7 +1,7 @@
 import XCTest
 import GamePersistence
 import GamePresentation
-import SimulationCore
+@testable import SimulationCore
 @testable import Noirpx
 
 // The two controllers below are copies of the SwiftPM `StreamedRunTests`
@@ -96,12 +96,13 @@ final class StreamedRunHostTests: XCTestCase {
         )
     }
 
-    func testStreamedBundleCarriesMaskBoundsAndNeutralFields() throws {
+    func testStreamedBundleCarriesMaskBoundsAndCaveOnlyNeutralFields() throws {
         var camera = StreamedRunCamera()
         var run = try StreamedRun(seed: Self.seed) { camera.residency(focus: $0) }
         for _ in 0..<3 {
             try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
         }
+        run.testSetHealth(37)
         let wandController = makeWandController(seed: Self.seed)
         let bundle = SnapshotBundle.from(
             streamed: run,
@@ -152,17 +153,19 @@ final class StreamedRunHostTests: XCTestCase {
         // The spawn pad lies in band 0.
         XCTAssertEqual(bundle.biomeName, "Mossy Surface")
 
+        // The run's vitals.
+        XCTAssertEqual(bundle.health, 37)
+        XCTAssertEqual(bundle.maxHealth, 100)
+        XCTAssertEqual(bundle.outcome, .playing)
+        XCTAssertNil(bundle.causeOfDeath)
+
         // Neutral Cave Run-only fields.
-        XCTAssertEqual(bundle.health, CaveRun.baseMaxHealth)
-        XCTAssertEqual(bundle.maxHealth, CaveRun.baseMaxHealth)
         XCTAssertEqual(bundle.level, 1)
         XCTAssertTrue(bundle.activePerks.isEmpty)
         XCTAssertEqual(bundle.flask, Flask())
         XCTAssertEqual(bundle.runGold, 0)
         XCTAssertEqual(bundle.runKills, 0)
         XCTAssertEqual(bundle.sanctuaryState, .notInSanctuary)
-        XCTAssertEqual(bundle.outcome, .playing)
-        XCTAssertNil(bundle.causeOfDeath)
         XCTAssertFalse(bundle.isLevelComplete)
         XCTAssertEqual(bundle.runStartTick, 0)
         XCTAssertEqual(bundle.runModifiers, .none)
@@ -763,6 +766,16 @@ final class StreamedRunHostTests: XCTestCase {
         return worker.readFront()
     }
 
+    /// Gives `worker`'s streamed run 100,000 hit points, more than any fall
+    /// of a scripted descent costs, so the run keeps ticking.
+    private func keepAlive(_ worker: SimulationWorker) {
+        guard var run = worker.streamedRunForTesting else {
+            return XCTFail("no streamed run to keep alive")
+        }
+        run.testSetHealth(100_000)
+        worker.streamedRunForTesting = run
+    }
+
     /// One worker tick with `input`; returns the bundle it published.
     private func step(_ worker: SimulationWorker,
                       _ input: (horizontal: Int, jump: Bool, heldJump: Bool)) -> SnapshotBundle {
@@ -797,6 +810,8 @@ final class StreamedRunHostTests: XCTestCase {
         for script in ResidencyScript.allCases {
             let worker = SimulationWorker()
             let baseline = startResidencyRun(worker, start: script.start)
+            // Measures streaming, not survival: the descent's falls would kill.
+            keepAlive(worker)
             XCTAssertEqual(baseline.seed, Self.residencySeed, "\(script)")
             XCTAssertEqual(baseline.tick, 0, "\(script)")
             var peak = try XCTUnwrap(baseline.residentChunks, "\(script)").count
@@ -843,6 +858,8 @@ final class StreamedRunHostTests: XCTestCase {
         XCTAssertTrue(still.allSatisfy { $0 == still.last }, "focus moved in the last 31 ticks: \(Array(still))")
 
         let second = startResidencyRun(worker, start: .spawnPad)
+        // Measures streaming, not survival: a death would stop the descent.
+        keepAlive(worker)
         XCTAssertEqual(second.tick, 0)
         let focus = Self.focus(of: worker.readFront())
 
@@ -871,6 +888,8 @@ final class StreamedRunHostTests: XCTestCase {
         // Outcome: the second run descends exactly as the same run on a fresh worker.
         let fresh = SimulationWorker()
         let freshStart = startResidencyRun(fresh, start: .spawnPad)
+        // Measures streaming, not survival: a death would stop the descent.
+        keepAlive(fresh)
         XCTAssertEqual(freshStart.snapshot.digest, second.snapshot.digest)
         let reused = descend(worker, from: second, ticks: 150)
         let reference = descend(fresh, from: freshStart, ticks: 150)
@@ -910,5 +929,181 @@ final class StreamedRunHostTests: XCTestCase {
             worker.pump(steps: 0)
             baseline = worker.readFront()
         }
+    }
+
+    // MARK: - Worker vitals
+
+    /// Paints, for the worker's next tick, lava into the character's 5 × 9 body
+    /// and a solid ring around it (77 cells, as `StreamedRunVitalsTests` does):
+    /// 45 lava cells cost 45 × 142 thousandths a tick.
+    private func paintLavaPocket(_ worker: SimulationWorker, around character: FixtureCharacter) {
+        let origin = character.position
+        for y in (origin.y - 1)...(origin.y + FixtureCharacter.height) {
+            for x in (origin.x - 1)...(origin.x + FixtureCharacter.width) {
+                let cell = CellPosition(x: x, y: y)
+                let material: Material = character.contains(cell) ? .lava : .solid
+                worker.enqueueCommand(.paint(at: cell, material: material), targetTick: 0)
+            }
+        }
+    }
+
+    /// Paints, for the worker's next tick, the shaft of `StreamedRunVitalsTests`
+    /// under `spawn`: solid walls at `spawn.x - 3` and `spawn.x + width + 2`,
+    /// empty inside, and an 11-cell solid slab `slabDepth` rows down.
+    private func paintSlabShaft(_ worker: SimulationWorker, spawn: CellPosition, slabDepth: Int) {
+        let slabY = spawn.y - slabDepth
+        let left = spawn.x - 3
+        let right = spawn.x + FixtureCharacter.width + 2
+        for y in slabY..<spawn.y {
+            for x in left...right {
+                let wall = y == slabY || x == left || x == right
+                worker.enqueueCommand(.paint(at: CellPosition(x: x, y: y), material: wall ? .solid : .empty),
+                                      targetTick: 0)
+            }
+        }
+    }
+
+    /// Starts a `residencySeed` spawn-pad run on a never-started worker at
+    /// 1 hit point, without creatures, with a lava pocket painted around the
+    /// character: the first step kills it. Returns the baseline bundle.
+    private func startDoomedRun(_ worker: SimulationWorker) throws -> SnapshotBundle {
+        let baseline = startResidencyRun(worker, start: .spawnPad)
+        var run = try XCTUnwrap(worker.streamedRunForTesting)
+        run.testSetHealth(1)
+        run.testDisableCreatures()
+        worker.streamedRunForTesting = run
+        paintLavaPocket(worker, around: run.character)
+        return baseline
+    }
+
+    /// The worker publishes the run's vitals: a 34-cell fall onto a painted
+    /// slab costs 2 hit points, a tick in lava 6.39 more, and the lava then
+    /// kills with its cause.
+    func testWorkerPublishesFallThenLavaDamage() throws {
+        let worker = SimulationWorker()
+        _ = startResidencyRun(worker, start: .corridor(depth: 1_000))
+        var run = try XCTUnwrap(worker.streamedRunForTesting)
+        run.testDisableCreatures()
+        worker.streamedRunForTesting = run
+        paintSlabShaft(worker, spawn: run.spawn, slabDepth: 37)
+        for _ in 0..<120 where !worker.readFront().character.landedThisTick {
+            worker.pump(steps: 1)
+        }
+        let landed = worker.readFront()
+        XCTAssertTrue(landed.character.landedThisTick, "lands within 120 ticks")
+        XCTAssertEqual(landed.character.lastLandingFallDistance, 34, "slab depth 37 - 3")
+        XCTAssertGreaterThan(34, PlayerVitals.safeFallCells)
+        XCTAssertEqual(PlayerVitals.fallDamage(fallDistanceCells: 34), 2)
+        XCTAssertEqual(landed.health, 100 - PlayerVitals.fallDamage(fallDistanceCells: 34))
+        XCTAssertEqual(landed.maxHealth, 100)
+        XCTAssertEqual(landed.outcome, .playing)
+        XCTAssertNil(landed.causeOfDeath)
+
+        // 98,000 - 45 × 142 = 91,610 thousandths, shown rounded up.
+        paintLavaPocket(worker, around: landed.character)
+        worker.pump(steps: 1)
+        let burnt = worker.readFront()
+        XCTAssertEqual(burnt.tick, landed.tick + 1)
+        XCTAssertEqual(burnt.health, 92)
+        XCTAssertEqual(burnt.outcome, .playing)
+
+        for _ in 0..<20 where worker.readFront().outcome != .died {
+            worker.pump(steps: 1)
+        }
+        let dead = worker.readFront()
+        XCTAssertEqual(dead.outcome, .died, "lava kills within 20 ticks")
+        XCTAssertEqual(dead.health, 0)
+        XCTAssertEqual(dead.causeOfDeath, .lava)
+    }
+
+    /// A dead streamed run publishes its died bundle once and then holds it:
+    /// later steps neither tick the run nor count steps nor publish.
+    func testDeadStreamedRunPublishesDiedOnceAndHolds() throws {
+        let worker = SimulationWorker()
+        _ = try startDoomedRun(worker)
+        var diedPublishes = 0
+        let production = worker.onBundlePublished
+        worker.onBundlePublished = { bundle in
+            if bundle.outcome == .died { diedPublishes += 1 }
+            production?(bundle)
+        }
+
+        worker.pump(steps: 1)
+        let died = worker.readFront()
+        XCTAssertEqual(died.outcome, .died)
+        XCTAssertEqual(died.causeOfDeath, .lava)
+        XCTAssertEqual(died.health, 0)
+        XCTAssertNotNil(died.renderFrame)
+        let deadTick = try XCTUnwrap(worker.streamedRunForTesting).currentTick
+
+        for _ in 0..<30 {
+            worker.pump(steps: 1)
+        }
+        let held = worker.readFront()
+        XCTAssertEqual(diedPublishes, 1)
+        XCTAssertEqual(held.tick, died.tick)
+        XCTAssertEqual(held.totalSteps, died.totalSteps)
+        XCTAssertEqual(held.character.position, died.character.position)
+        XCTAssertEqual(worker.streamedRunForTesting?.currentTick, deadTick)
+    }
+
+    /// Restart from a dead streamed run publishes the new run's full vitals,
+    /// and the new run ticks on the next step.
+    func testRestartFromDeadStreamedRunPublishesFreshVitals() throws {
+        let worker = SimulationWorker()
+        _ = try startDoomedRun(worker)
+        worker.pump(steps: 1)
+        XCTAssertEqual(worker.readFront().outcome, .died)
+
+        worker.enqueueRunStart(.restart(newSeed: false))
+        worker.pump(steps: 0)
+        let baseline = worker.readFront()
+        let restarted = try XCTUnwrap(worker.streamedRunForTesting)
+        XCTAssertEqual(baseline.health, 100)
+        XCTAssertEqual(baseline.maxHealth, 100)
+        XCTAssertEqual(baseline.outcome, .playing)
+        XCTAssertNil(baseline.causeOfDeath)
+        XCTAssertEqual(baseline.character.position, restarted.spawn)
+        XCTAssertEqual(baseline.totalSteps, 0)
+        XCTAssertEqual(baseline.seed, Self.residencySeed)
+
+        worker.pump(steps: 1)
+        let first = worker.readFront()
+        XCTAssertEqual(first.tick, 1)
+        XCTAssertEqual(first.totalSteps, 1)
+    }
+
+    /// A streamed death switches the model to the death screen, which shows
+    /// the streamed depth (`-1 - y`) and the cause; the run then stands still.
+    @MainActor
+    func testStreamedDeathShowsDeathScreenWithStreamedDepthAndCause() throws {
+        let model = makePumpedModel(streamedStart: "corridor:600")
+        model.startTitleRun(seed: Self.seed)
+        pumpRunStart(model)
+        let worker = model.simulationWorker
+        var run = try XCTUnwrap(worker.streamedRunForTesting)
+        run.testSetHealth(1)
+        run.testDisableCreatures()
+        worker.streamedRunForTesting = run
+        paintLavaPocket(worker, around: run.character)
+
+        for _ in 0..<5 where model.appScreen != .died {
+            worker.pump(steps: 1)
+            model.update(at: ProcessInfo.processInfo.systemUptime)
+        }
+        XCTAssertEqual(model.appScreen, .died)
+        let bundle = try XCTUnwrap(model.currentBundle)
+        let state = try XCTUnwrap(model.displayState)
+        XCTAssertEqual(state.worldKind, .streamed)
+        XCTAssertEqual(state.depth, -1 - bundle.character.position.y)
+        XCTAssertEqual(state.causeOfDeath, "lava")
+        XCTAssertEqual(state.health, 0)
+        XCTAssertEqual(state.level, 1)
+        XCTAssertEqual(state.runGold, 0)
+        XCTAssertEqual(state.kills, 0)
+
+        worker.pump(steps: 1)
+        model.update(at: ProcessInfo.processInfo.systemUptime)
+        XCTAssertEqual(model.currentBundle?.tick, bundle.tick)
     }
 }

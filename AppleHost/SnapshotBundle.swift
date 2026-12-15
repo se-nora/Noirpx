@@ -463,10 +463,13 @@ public struct SnapshotBundle: Sendable {
 
     /// Builds a bundle from a `StreamedRun`: its snapshot, character,
     /// creatures, incremental snapshot and residency mask, the streamed
-    /// world's bounds, and neutral values for the Cave Run-only fields (full
-    /// health, level 1, no flask contents, gold or kills). `activePerks` are
-    /// the launch-granted ones. Does not drain the
-    /// run's dirty/removed sets; the next tick clears them.
+    /// world's bounds, and its vitals (health out of
+    /// `PlayerVitals.baseMaxHealth`, outcome and cause of death). The outcome
+    /// and cause are assigned as they are, without a switch:
+    /// `CaveRun.Outcome` and `CaveRun.DamageCause` are the `PlayerVitals`
+    /// types. Only the Cave Run-only fields stay neutral (level 1, no flask
+    /// contents, gold or kills). `activePerks` are the launch-granted ones.
+    /// Does not drain the run's dirty/removed sets; the next tick clears them.
     public static func from(
         streamed run: StreamedRun,
         wandController: WandController,
@@ -498,8 +501,8 @@ public struct SnapshotBundle: Sendable {
             character: run.character,
             creatures: run.creatures,
             flask: Flask(),
-            health: CaveRun.baseMaxHealth,
-            maxHealth: CaveRun.baseMaxHealth,
+            health: run.vitals.health,
+            maxHealth: PlayerVitals.baseMaxHealth,
             levitationEnergy: run.character.levitationEnergy,
             runGold: 0,
             runKills: 0,
@@ -519,8 +522,8 @@ public struct SnapshotBundle: Sendable {
             isLevelComplete: false,
             tick: run.currentTick,
             runStartTick: 0,
-            outcome: .playing,
-            causeOfDeath: nil,
+            outcome: run.vitals.outcome,
+            causeOfDeath: run.vitals.causeOfDeath,
             worldBounds: FixtureViewport.CellRange(x: cells.minX...cells.maxX, y: cells.minY...cells.maxY),
             worldSize: (cells.maxX - cells.minX + 1, cells.maxY - cells.minY + 1),
             worldSpawnY: cells.maxY,

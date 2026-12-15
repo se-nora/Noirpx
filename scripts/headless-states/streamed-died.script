@@ -1,0 +1,11 @@
+# screen: died
+# shows: RUN ENDED - DIED summary of a streamed run (seed 351, depth 1000 shaft) after a 1215-cell fall that kills on landing at tick 412, cause fall damage, with depth, Level 1, Gold 0 and Kills 0
+# args: --streamed-run corridor:1000
+click-tag titleNewRun
+click-tag titleSeedDigit:3
+click-tag titleSeedDigit:5
+click-tag titleSeedDigit:1
+click-tag titleSeedStart
+until loaded timeout=120000
+until screen=died timeout=60000
+capture streamed-died

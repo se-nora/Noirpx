@@ -49,3 +49,25 @@ Cave Run. Serves PLAN.md pillar 5 (Player survival kit).
   inside its `durationTicks`; the MP4 rendered with
   `CaptureComparison --scenario <id> --out .goal/showcase/<id>.mp4` is in the
   QA evidence by absolute path.
+
+## Result
+
+A streamed run now shows its real health and death in the app. `SnapshotBundle.from(streamed:)` publishes the run's health, outcome and cause of death (level, flask, gold and kills stay neutral). `SimulationWorker.advanceStreamedRun` publishes the died bundle once and then holds it until Restart or New Run. The death screen shows the streamed depth (-1 - y) and the cause. Headless gained a `health` state field, `until hurt`, and the routes `streamed-hurt` and `streamed-died`; `streamed-corridor` and `streamed-map` were re-seeded so they survive. Docs, README and the game-states list are updated. A new showcase scenario `streamed-fall-then-hazard` (fall at tick 185, creature bite at tick 358, alive at 90 HP, 388 ticks) is in the catalog with a test and a fingerprint.
+
+Evidence: code review APPROVE; host tests 46/46; package filter 313 passed; `checks.sh --quick` green with the warning gate at zero; Release headless screenshots of the hurt HUD (health 78) and the death screen (Depth 2217, Cause: fall, health 0) recorded with goalq visual; red-first run on HEAD with only the test setter added: 19 of 38 host tests fail. QA: pass with caveats. PO: accept.
+
+Deviations and notes:
+- The showcase's second hit is a creature bite, not lava, acid or fire. A probe of about 960 candidate seeds and windows found no generated-world fall followed by such a hazard pocket, and `StreamedSandboxRunner` rejects `.paint`. Environmental hazard damage is covered by the host test with real lava.
+- No UICatalog entry: the health bar is shared with Cave Run and `streamed-hud` already covers the Depth line.
+- The red check on a separate main checkout could not be run (editing the redcheck worktree was denied); the red-first run above on HEAD is the substitute.
+
+Unverified: the showcase MP4 was rendered but not viewed (ffprobe denied); no physical-device evidence; nobody clicked Restart or New Run in the running app after a streamed death (worker and model tests cover it); `--full` checks run in merge-goal.sh.
+
+Follow-ups:
+- Support `.paint` in `StreamedSandboxRunner` and add a streamed showcase with an environmental hazard after a fall.
+- The streamed death screen's biome label comes from the spawn band (`SnapshotBundle.swift` biomeName), which is wrong for deep deaths.
+- `sessionBestDepth` and `sessionBestLevel` now take streamed depth and are shared with Cave Run (GameModel.swift:1775-1781); decide whether to separate them.
+- `runDeathCaptured` is never reset on Restart (predates this goal).
+- `streamed-run`, `streamed-gallery` and `explosion-brush` use random seeds, so a creature bite could kill within about 2 s; pin their seeds.
+- PLAN.md lines 121 and 149 still list the streamed health HUD and death as planned.
+- The `until hurt` doc says "a run is on screen" but the code needs appScreen == .playing.

@@ -728,11 +728,13 @@ the title, and never saved. Layout and drawing are in
 - The slot file is read on the main thread before the worker decodes it; a
   streamed save can be up to 278,698,109 bytes, so the worst-case read stalls
   the main thread.
-- The core run takes creature, contact and fall damage and can die, but the
-  HUD still shows neutral values (full health, level 1), also after loading a
-  hurt run, and a dead character stands frozen while the world keeps ticking
-  and its creatures freeze. The explored map has no points of interest, biome
-  lines, scrolling or zoom, and resets with every run.
+- The core run takes creature, contact and fall damage and can die. The HUD
+  and the published bundle carry its health, also after loading a hurt run,
+  and a death opens the death screen with the depth and the cause; the run
+  then publishes nothing more until Restart or New Run. The Cave Run-only
+  values stay neutral (level 1, gold 0, kills 0), so the death summary shows
+  those. The explored map has no points of interest, biome lines, scrolling
+  or zoom, and resets with every run.
 - The view is modelled as a 509 × 509 square, not the drawable: a window that
   is shorter or narrower than the square holds chunks it never shows.
 - Explosions of creature projectiles are drained inside `Simulation`'s tick,

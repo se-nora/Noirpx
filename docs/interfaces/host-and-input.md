@@ -54,6 +54,16 @@ Blocking material paint inside the character body is rejected by `CaveRun.paint`
   Input mapping uses this render viewport through `InputViewport.cell(...)`. The
   simulation viewport (with `worldBounds`) remains separate and drives
   `activeChunks` (300 cells per edge) independently of render viewport scale.
+- **Entity interpolation:** In a run, `MetalRenderer` passes the camera's frame
+  pair and alpha (`CameraController.entityInterpolation(for:)`) to
+  `RenderGraph.execute(previousFrame:interpolationAlpha:)`, which draws matched
+  creatures (id and kind) and projectiles (id and blueprint) that fraction of
+  the way from the previous to the current tick, rounded half away from zero
+  and in Q8 for projectiles, while spawned entities, jumps of more than 32 cells
+  per axis, stale frames, and scenario playback draw at the frame's own tick and
+  removed entities are not drawn. Every other layer input, including the player
+  sprite, debris, particles, and lights, stays at the current tick (PLAN.md,
+  "Rendering and scheduling").
 - **Explosion camera events:** Render frames carry `CameraEvent(kind: .explosion(radius:center:))` for explosions created on that tick (radius = half the larger side of the flash bounding box, minimum 1.0 cell). The host captures events at the bundle publication boundary and delivers them to `CameraController` in tick order, including events from frames that were never rendered (see `MetalRenderer` implementation).
 - **Default world size:** 256 × 128 cells. Minimum playable: 128 × 64.
 - **Input mapping (CaveRun mode):**

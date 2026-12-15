@@ -594,68 +594,141 @@ final class LevelCompleteTransitionTests: XCTestCase {
         finishLevel(model)
         assertInSanctuary(model, level: 2)
         XCTAssertFalse(model.digToExit())
-        XCTAssertFalse(model.simulationWorker.drainTestCommands(upToTick: .max).contains {
-            if case .paint = $0 { return true }
-            return false
-        })
+        XCTAssertEqual(digWork(in: takeCommands(model)), [])
     }
 
     func testDigToExitLeavesNoPaintForLevelTwo() throws {
         let model = makeModel()
         startRun(model)
         XCTAssertTrue(model.digToExit())
+        try assertReachesSanctuary(model, "seed \(Self.seed) from the spawn")
+    }
+
+    /// Main-thread stalls around a dig: none, just past one second of ticks, and
+    /// long enough for any fall from the spawn to finish within it.
+    private static let stalls = [0, 40, 200]
+    /// The app-sized viewport the headless route runs with; it decides the
+    /// active chunks the worker simulates.
+    private static let appViewport = FixtureViewport(drawableWidth: 1343, drawableHeight: 767)
+
+    /// The exit band's top row: completion latches once the body's bottom row
+    /// reaches it.
+    private func bandTop(of bundle: SnapshotBundle) throws -> Int {
+        let bounds = try XCTUnwrap(bundle.worldBounds)
+        return bounds.y.lowerBound + bundle.worldSize.height / CaveRun.completionBandFraction
+    }
+
+    /// The main thread stalls `ticks` ticks: the worker runs on and publishes, no
+    /// frame update runs, and the main thread still holds the frame it saw last.
+    private func stall(_ model: GameModel, ticks: Int,
+                       file: StaticString = #filePath, line: UInt = #line) throws {
+        let seen = try XCTUnwrap(model.currentBundle, file: file, line: line)
+        model.simulationWorker.pump(steps: ticks)
+        XCTAssertEqual(model.currentBundle?.totalSteps, seen.totalSteps + UInt64(ticks),
+                       "the worker ran on", file: file, line: line)
+        model.simulationWorker.publishForTesting(seen)
+        XCTAssertEqual(model.currentBundle?.totalSteps, seen.totalSteps, file: file, line: line)
+    }
+
+    /// Digs as the headless route does on a main thread that stalls `ticks` ticks
+    /// on both sides of the dig: the dig reads a frame that many ticks behind the
+    /// worker, and the worker runs that many more before the next frame update.
+    private func digStalled(_ model: GameModel, stall ticks: Int, _ cell: String,
+                            file: StaticString = #filePath, line: UInt = #line) throws {
+        try stall(model, ticks: ticks, file: file, line: line)
+        XCTAssertTrue(model.digToExit(), cell, file: file, line: line)
+        model.simulationWorker.pump(steps: ticks)
+    }
+
+    /// Steps until the sanctuary, an end of the run or 2000 ticks, then checks the
+    /// character reached the sanctuary alive and unhurt, with nothing queued to
+    /// paint the sanctuary or level 2. `cell` names the case in failure messages.
+    private func assertReachesSanctuary(_ model: GameModel, _ cell: String,
+                                        file: StaticString = #filePath, line: UInt = #line) throws {
+        let start = try XCTUnwrap(model.currentBundle, file: file, line: line)
+        let band = try bandTop(of: start)
+        var lowestHealth = start.health
         for _ in 0..<2000 {
             if case .inSanctuary = model.sanctuaryState { break }
+            if model.currentBundle?.outcome != .playing { break }
             step(model, 1)
+            if case .notInSanctuary = model.sanctuaryState, let health = model.currentBundle?.health {
+                lowestHealth = min(lowestHealth, health)
+            }
         }
-        assertInSanctuary(model, level: 2)
+        let end = try XCTUnwrap(model.currentBundle, file: file, line: line)
+        guard case .inSanctuary(let level, _, _) = model.sanctuaryState else {
+            let outcome = end.outcome == .playing
+                ? "never reached the sanctuary within 2000 ticks"
+                : "ended \(end.outcome), cause \(end.causeOfDeath.map { "\($0)" } ?? "none")"
+            XCTFail("\(cell): \(outcome) at \(end.character.position) (band top \(band)),"
+                    + " grounded \(end.character.grounded), health \(end.health)/\(end.maxHealth),"
+                    + " lowest \(lowestHealth)", file: file, line: line)
+            return
+        }
+        XCTAssertEqual(level, 2, cell, file: file, line: line)
+        XCTAssertEqual(model.appScreen, .playing, cell, file: file, line: line)
+        XCTAssertNil(end.causeOfDeath, cell, file: file, line: line)
+        XCTAssertEqual(lowestHealth, start.health, "\(cell): hurt on the way down", file: file, line: line)
+        XCTAssertEqual(digWork(in: takeCommands(model)), [], "\(cell): queued in the sanctuary",
+                       file: file, line: line)
+        XCTAssertEqual(model.simulationWorker.caveRunForTesting?.simulation.hasPendingBrushWork, false,
+                       "\(cell): brush work queued in the sanctuary", file: file, line: line)
+        XCTAssertNil(model.simulationWorker.exitShaftGenerationForTesting, "\(cell): the exit shaft job outlived the level",
+                     file: file, line: line)
 
         model.handleActionTag(.exitSanctuary)
         step(model, 0)
-        XCTAssertEqual(model.currentBundle?.level, 2)
-        XCTAssertFalse(model.simulationWorker.drainTestCommands(upToTick: .max).contains {
-            if case .paint = $0 { return true }
-            return false
-        })
+        XCTAssertEqual(model.currentBundle?.level, 2, cell, file: file, line: line)
+        XCTAssertEqual(digWork(in: takeCommands(model)), [], "\(cell): queued for level 2", file: file, line: line)
+    }
+
+    /// The paints and exit-shaft requests among `commands`.
+    private func digWork(in commands: [Noirpx.SimulationCommand]) -> [Noirpx.SimulationCommand] {
+        commands.filter {
+            switch $0 {
+            case .paint, .clearExitShaft: return true
+            default: return false
+            }
+        }
     }
 
     /// The headless route digs after a wall-clock wait, so on a loaded machine it
     /// digs early in the run, while loose ice still pours into the shaft (seed 42
-    /// with an app-sized viewport). The dig must reach the sanctuary alive from any
-    /// run tick, with nothing left queued to paint the sanctuary or the next level.
+    /// with an app-sized viewport), and its main thread can stall around the dig.
+    /// The dig must reach the sanctuary alive from any run tick and stall, with
+    /// nothing left queued to paint the sanctuary or the next level.
     func testDigToExitReachesTheSanctuaryWhateverTickItDigsOn() throws {
         for digTick in [0, 40, 70, 80, 200] {
-            let model = makeModel()
-            model.startTitleRun(seed: 42)
-            step(model, 0)
-            model.setViewport(try XCTUnwrap(FixtureViewport(drawableWidth: 1343, drawableHeight: 767)))
-            step(model, digTick)
-            XCTAssertTrue(model.digToExit(), "dig tick \(digTick)")
-            for _ in 0..<2000 {
-                if case .inSanctuary = model.sanctuaryState { break }
-                if model.currentBundle?.outcome != .playing { break }
-                step(model, 1)
+            for stallTicks in Self.stalls {
+                let cell = "seed 42 dig tick \(digTick) stall \(stallTicks)"
+                let model = makeModel()
+                model.startTitleRun(seed: 42)
+                step(model, 0)
+                model.setViewport(try XCTUnwrap(Self.appViewport))
+                step(model, digTick)
+                try digStalled(model, stall: stallTicks, cell)
+                try assertReachesSanctuary(model, cell)
             }
-            XCTAssertNil(model.currentBundle?.causeOfDeath, "dig tick \(digTick)")
-            assertInSanctuary(model, level: 2)
-            XCTAssertFalse(model.simulationWorker.drainTestCommands(upToTick: .max).contains {
-                if case .paint = $0 { return true }
-                return false
-            }, "dig tick \(digTick)")
         }
     }
 
-    /// Lowers the character onto a solid floor on the exit band's top row, in
-    /// drops too short to hurt, so it stands one cell above the band.
-    private func standOneCellAboveTheBand(_ model: GameModel) throws {
-        let start = try XCTUnwrap(model.currentBundle)
-        let bounds = try XCTUnwrap(start.worldBounds)
-        let bandTop = bounds.y.lowerBound + start.worldSize.height / CaveRun.completionBandFraction
+    /// Lowers the character onto a solid floor `height - 1` rows above the exit
+    /// band's top row, in drops too short to hurt, so it stands `height` cells
+    /// above the band. Returns false, after a failure, when it does not get there.
+    private func stand(_ model: GameModel, cellsAboveTheBand height: Int, _ cell: String,
+                       file: StaticString = #filePath, line: UInt = #line) throws -> Bool {
+        let band = try bandTop(of: try XCTUnwrap(model.currentBundle, file: file, line: line))
         for _ in 0..<100 {
-            let character = try XCTUnwrap(model.currentBundle).character
+            let character = try XCTUnwrap(model.currentBundle, file: file, line: line).character
             let position = character.position
-            if position.y == bandTop + 1, character.grounded { return }
-            let floor = max(bandTop, position.y - 17)
+            if position.y == band + height, character.grounded { return true }
+            guard position.y > band + height - 1 else {
+                XCTFail("\(cell): the character is at \(position), under \(height) above the band top \(band)",
+                        file: file, line: line)
+                return false
+            }
+            let floor = max(band + height - 1, position.y - 17)
             for x in (position.x - 1)...(position.x + FixtureCharacter.width) {
                 model.simulationWorker.enqueueCommand(
                     .paint(at: CellPosition(x: x, y: floor), material: .solid), targetTick: 0)
@@ -666,26 +739,129 @@ final class LevelCompleteTransitionTests: XCTestCase {
             }
             step(model, 40)
         }
-        XCTFail("the character never stood one cell above the exit band")
+        XCTFail("\(cell): the character never stood \(height) cells above the exit band", file: file, line: line)
+        return false
     }
 
-    /// The shortest fall latches within a few ticks, so a refill batch too many
-    /// is still queued when the next level restarts the tick count, and would
-    /// clear cells in the sanctuary.
-    func testDigToExitFromOneCellAboveTheBandLeavesNoPaintQueued() throws {
+    /// The dig reaches the sanctuary from any fall height, the shortest of which
+    /// latches within a tick or two, whatever the main thread's stall around it.
+    func testDigToExitFromEveryHeightAboveTheBand() throws {
+        for height in [1, 2, 3, 4, 5, 8, 13, 20, 40] {
+            for stallTicks in Self.stalls {
+                let cell = "seed \(Self.seed) height \(height) stall \(stallTicks)"
+                let model = makeModel()
+                startRun(model)
+                model.setViewport(try XCTUnwrap(Self.appViewport))
+                guard try stand(model, cellsAboveTheBand: height, cell) else { continue }
+                try digStalled(model, stall: stallTicks, cell)
+                try assertReachesSanctuary(model, cell)
+            }
+        }
+    }
+
+    /// Checks the worker runs of `model` and `reference` are in the same state:
+    /// character, and world, vitals and creatures by the session digest.
+    private func assertSameRun(_ model: GameModel, as reference: GameModel, _ cell: String,
+                               file: StaticString = #filePath, line: UInt = #line) throws {
+        let run = try XCTUnwrap(model.simulationWorker.caveRunForTesting, cell, file: file, line: line)
+        let expected = try XCTUnwrap(reference.simulationWorker.caveRunForTesting, cell, file: file, line: line)
+        XCTAssertEqual(run.character.position, expected.character.position, cell, file: file, line: line)
+        XCTAssertEqual(run.character.grounded, expected.character.grounded, cell, file: file, line: line)
+        XCTAssertEqual(run.sessionDigest, expected.sessionDigest, "\(cell): the runs differ", file: file, line: line)
+    }
+
+    /// The exit-shaft job belongs to the run it was asked for. A restart drained
+    /// before the request, a restart mid-fall or a stale request leaves the run as
+    /// one never dug in, and the job ends for good once the exit latches.
+    func testExitShaftEndsWithItsRunGeneration() throws {
+        // The restart drains first, so the request names a replaced run.
+        let restartedFirst = makeModel()
+        let restartedOnly = makeModel()
+        for model in [restartedFirst, restartedOnly] {
+            startRun(model)
+            _ = model.simulationWorker.enqueueRunStart(.restart(newSeed: false))
+        }
+        XCTAssertTrue(restartedFirst.digToExit())
+        for model in [restartedFirst, restartedOnly] {
+            model.simulationWorker.pump(steps: 1)
+        }
+        XCTAssertNil(restartedFirst.simulationWorker.exitShaftGenerationForTesting)
+        XCTAssertEqual(restartedFirst.simulationWorker.caveRunForTesting?.simulation.hasPendingBrushWork, false)
+        for model in [restartedFirst, restartedOnly] {
+            model.simulationWorker.pump(steps: 60)
+        }
+        XCTAssertEqual(restartedFirst.simulationWorker.caveRunForTesting?.character.grounded, true)
+        try assertSameRun(restartedFirst, as: restartedOnly, "restart before the request")
+
+        // A restart once the character has started to fall ends the job.
+        let restartedMidFall = makeModel()
+        let restartedLater = makeModel()
+        for model in [restartedMidFall, restartedLater] {
+            startRun(model)
+        }
+        XCTAssertTrue(restartedMidFall.digToExit())
+        let worker = restartedMidFall.simulationWorker
+        for model in [restartedMidFall, restartedLater] {
+            model.simulationWorker.pump(steps: 1)
+        }
+        XCTAssertEqual(worker.exitShaftGenerationForTesting, worker.runGenerationForTesting)
+        for model in [restartedMidFall, restartedLater] {
+            _ = model.simulationWorker.enqueueRunStart(.restart(newSeed: false))
+            model.simulationWorker.pump(steps: 60)
+        }
+        XCTAssertNil(worker.exitShaftGenerationForTesting)
+        try assertSameRun(restartedMidFall, as: restartedLater, "restart mid-fall")
+
+        // A request for an earlier generation starts nothing.
+        let stale = makeModel()
+        let unasked = makeModel()
+        for model in [stale, unasked] {
+            startRun(model)
+        }
+        stale.simulationWorker.enqueueCommand(
+            .clearExitShaft(runGeneration: stale.simulationWorker.runGenerationForTesting &- 1), targetTick: 0)
+        for model in [stale, unasked] {
+            model.simulationWorker.pump(steps: 1)
+        }
+        XCTAssertNil(stale.simulationWorker.exitShaftGenerationForTesting)
+        try assertSameRun(stale, as: unasked, "stale request")
+
+        // Arrival ends the job, and level 2 stays untouched.
+        let arrived = makeModel()
+        startRun(arrived)
+        XCTAssertTrue(arrived.digToExit())
+        try assertReachesSanctuary(arrived, "seed \(Self.seed) arrival")
+        step(arrived, 5)
+        XCTAssertNil(arrived.simulationWorker.exitShaftGenerationForTesting)
+        XCTAssertEqual(arrived.currentBundle?.level, 2)
+        XCTAssertEqual(digWork(in: takeCommands(arrived)), [])
+    }
+
+    /// Only the headless dig asks for an exit shaft: no sanctuary panel key or
+    /// display action sends one.
+    func testExitShaftClearHasNoPlayerPath() throws {
         let model = makeModel()
         startRun(model)
-        try standOneCellAboveTheBand(model)
-        XCTAssertTrue(model.digToExit())
-        for _ in 0..<2000 {
-            if case .inSanctuary = model.sanctuaryState { break }
-            if model.currentBundle?.outcome != .playing { break }
-            step(model, 1)
-        }
-        XCTAssertNil(model.currentBundle?.causeOfDeath)
+        try reachLatch(model)
+        finishLevel(model)
         assertInSanctuary(model, level: 2)
-        XCTAssertFalse(model.simulationWorker.drainTestCommands(upToTick: .max).contains {
-            if case .paint = $0 { return true }
+        _ = takeCommands(model)
+
+        let keys: [SanctuaryPanelKey] = [.continueRun, .editWand] + (0..<6).map { .buy(row: $0) }
+        for key in keys {
+            _ = model.handleSanctuaryPanelKey(key, fire: true)
+            model.discardWandEdit()
+        }
+        let spellCount = try shopInventory(model).spellOffers.count
+        var tags: [DisplayActionTag] = (0..<spellCount).map { .buySanctuarySpell($0) }
+        tags += [.buySanctuaryWand, .enterWandEdit, .discardWandEdit, .exitSanctuary]
+        for tag in tags {
+            model.handleActionTag(tag)
+        }
+        let commands = takeCommands(model)
+        XCTAssertTrue(commands.contains(.exitSanctuary))
+        XCTAssertFalse(commands.contains {
+            if case .clearExitShaft = $0 { return true }
             return false
         })
     }

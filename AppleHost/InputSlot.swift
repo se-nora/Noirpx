@@ -159,6 +159,12 @@ enum SimulationCommand: Sendable, Equatable {
     /// Add gold to a run in the sanctuary. Headless tooling only
     /// (`GameModel.grantHeadlessGold`): no key, tag or UI path sends it.
     case grantGold(Int)
+    /// Clear the way under the character down to the exit band of the run
+    /// `runGeneration`. Headless tooling only: `GameModel.digToExit()` (macOS)
+    /// is its one sender. Not behind `#if os(macOS)`, like `.grantGold`; no iOS
+    /// sender. The worker clears the window under the character each tick until
+    /// the run leaves the playing state, latches the exit, or is replaced.
+    case clearExitShaft(runGeneration: UInt64)
     /// Reset the simulation clock / telemetry baseline.
     case resetClock
     /// Put a crafted spell in the wand. `request` is echoed to the worker's

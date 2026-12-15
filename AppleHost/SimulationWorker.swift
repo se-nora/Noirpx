@@ -67,6 +67,9 @@ final class SimulationWorker {
     /// Bumped on every run start and published in each bundle, so the renderer
     /// can tell apart runs with equal seed and level.
     private var runGeneration: UInt64 = 0
+    /// Run generation of the headless exit-shaft job (`.clearExitShaft`); nil
+    /// when no job runs. `enqueueExitShaft` ends it.
+    private var exitShaftGeneration: UInt64?
 
     /// Audio playback injected from the host. Set once before `start()` from
     /// the main thread; thereafter read only on the worker thread when creating
@@ -98,6 +101,14 @@ final class SimulationWorker {
     /// Worker count of the phased schedule every Cave Run of the app host
     /// runs on: 2 on a machine with 2 or more active cores, otherwise 1.
     static let hostPhasedWorkerCount = ProcessInfo.processInfo.activeProcessorCount >= 2 ? 2 : 1
+
+    /// Rows the exit-shaft job empties under the character's body each tick, from
+    /// the row under its feet down. `FixtureCharacter.advance` caps the fall at 12
+    /// quarter-cells, 3 cells, a tick and tests the row under the body before each
+    /// one-cell step (rows `y - 1` to `y - 3`), then the row under where it stops
+    /// for `grounded` (at most `y - 4`). The next tick's rows start at most 3 rows
+    /// lower, so the rows of consecutive ticks leave no gap.
+    static let exitShaftRowsPerTick = 4
 
     /// - Parameter phasedWorkerCount: Worker count of the phased schedule of
     ///   every Cave Run this worker builds or restores; tests pass their own.
@@ -319,6 +330,9 @@ final class SimulationWorker {
     /// The generation the next published bundle carries. Valid only while the thread is not running.
     internal var runGenerationForTesting: UInt64 { runGeneration }
 
+    /// Run generation of the exit-shaft job; nil when none runs. Valid only while the thread is not running.
+    internal var exitShaftGenerationForTesting: UInt64? { exitShaftGeneration }
+
     /// Writes `bundle` to the front buffer, as a publish would. Valid only
     /// while the thread is not running.
     internal func publishForTesting(_ bundle: SnapshotBundle,
@@ -391,7 +405,8 @@ final class SimulationWorker {
 
     /// Drains and processes commands due at or before `upToTick`.
     /// Run-control commands (restart/newRun/nextLevel/exitSanctuary, sanctuary
-    /// purchase and gold grant) have targetTick=0 and are applied immediately. Other commands apply when targetTick == upToTick.
+    /// purchase, gold grant and exit-shaft request) have targetTick=0 and are
+    /// applied immediately. Other commands apply when targetTick == upToTick.
     private func drainAndProcessCommands(upToTick: UInt64) {
         let commands = inputSlot.drainCommands(upToTick: upToTick)
         // if !commands.isEmpty { NSLog("[Worker] draining %d commands, upToTick=%llu", commands.count, upToTick) }
@@ -524,6 +539,9 @@ final class SimulationWorker {
                 markRunStartApplied()
             case let .tryCraft(spell, request):
                 onCraftSettled?(request, deliverCraft(spell))
+            case .clearExitShaft(let generation):
+                // A request for a run already replaced starts nothing.
+                exitShaftGeneration = caveRun != nil && generation == runGeneration ? generation : nil
             default:
                 // Regular commands require existing caveRun
                 if var run = caveRun {
@@ -809,6 +827,7 @@ final class SimulationWorker {
         case nil:
             break
         }
+        enqueueExitShaft(into: &run)
 
         // Tick the simulation
         let tickStartUs = nowUs()
@@ -820,6 +839,7 @@ final class SimulationWorker {
                 activeChunks: activeChunks
             )
         } catch {
+            exitShaftGeneration = nil
             let errorBundle = SnapshotBundle.from(
                 &run,
                 wandController: wandController ?? WandController(),
@@ -866,6 +886,32 @@ final class SimulationWorker {
         onBundlePublished?(bundle)
 
         caveRun = run
+    }
+
+    /// The exit-shaft job's work for the coming tick: empties the
+    /// `exitShaftRowsPerTick` rows under the character's body and one column
+    /// either side, which powder falling in from a wall reaches first. The
+    /// strokes apply at the start of the tick, before its material step and the
+    /// character's move. Ends the job instead once its run is replaced, over, or
+    /// latched at the exit band, so nothing is cleared in the next level.
+    private func enqueueExitShaft(into run: inout CaveRun) {
+        guard let generation = exitShaftGeneration else { return }
+        guard generation == runGeneration, run.outcome == .playing, run.exitBoundaryRow != nil else {
+            exitShaftGeneration = nil
+            return
+        }
+        let body = run.character.position
+        let left = body.x - 1
+        let right = body.x + FixtureCharacter.width
+        do {
+            for row in (body.y - Self.exitShaftRowsPerTick)..<body.y {
+                try run.enqueuePaintStroke(from: CellPosition(x: left, y: row), to: CellPosition(x: right, y: row),
+                                           radius: 1, material: .empty, clip: nil)
+            }
+        } catch {
+            NSLog("[SimulationWorker] exit shaft stopped: %@", String(describing: error))
+            exitShaftGeneration = nil
+        }
     }
 
     /// `advanceRun` for the streamed run: wand, commands, casts and held
@@ -1150,7 +1196,7 @@ final class SimulationWorker {
 
         case .restart, .newRun, .newStreamedRun, .nextLevel, .exitSanctuary, .purchaseSanctuaryOffer, .grantGold,
              .saveRun, .loadRun,
-             .startSandbox, .endSandbox, .tryCraft:
+             .startSandbox, .endSandbox, .tryCraft, .clearExitShaft:
             // Handled in drainAndProcessCommands; should not reach here.
             break
         }

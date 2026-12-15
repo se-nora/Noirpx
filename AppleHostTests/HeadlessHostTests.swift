@@ -3,6 +3,7 @@ import AppKit
 import GamePersistence
 import GamePresentation
 import Metal
+import SimulationCore
 import XCTest
 @testable import Noirpx
 
@@ -424,6 +425,59 @@ final class HeadlessHostTests: XCTestCase {
         let message = try XCTUnwrap(reply.fields["error"] as? String)
         XCTAssertTrue(message.contains("memory footprint"), message)
         XCTAssertTrue(message.contains("TASK_VM_INFO"), message)
+    }
+
+    /// `SnapshotBundle.empty` with the fields `DigToExitWatch` reads set.
+    private func watchedBundle(generation: UInt64, level: Int = 1,
+                               sanctuaryState: SanctuaryState = .notInSanctuary,
+                               outcome: CaveRun.Outcome = .playing,
+                               causeOfDeath: CaveRun.DamageCause? = nil) -> SnapshotBundle {
+        let empty = SnapshotBundle.empty
+        return SnapshotBundle(
+            snapshot: empty.snapshot, character: empty.character, creatures: [], flask: empty.flask,
+            health: empty.health, maxHealth: empty.maxHealth, levitationEnergy: empty.levitationEnergy,
+            runGold: 0, runKills: 0, level: level, biomeName: empty.biomeName,
+            sanctuaryState: sanctuaryState, activePerks: [], activeWand: empty.activeWand,
+            secondaryWand: nil, mana: 0, maxMana: 0, isCasting: false, isLevelComplete: false,
+            tick: 0, outcome: outcome, causeOfDeath: causeOfDeath, worldBounds: nil, worldSize: (0, 0),
+            worldSpawnY: 0, worldSpawn: empty.worldSpawn,
+            tickTimeUs: 0, publishTimeUs: 0, totalSteps: 0, simulatedToWallRatio: 1,
+            seed: 0, runModifiers: .none, renderFrame: nil, runGeneration: generation)
+    }
+
+    func testDigToExitWatchVerdicts() {
+        let start = watchedBundle(generation: 3)
+        let watch = DigToExitWatch(start: start)
+        let shop = SanctuaryShopInventory(spellOffers: [], wandOffer: nil, generationSeed: 7)
+
+        XCTAssertEqual(watch.verdict(start), .falling)
+        XCTAssertEqual(watch.verdict(watchedBundle(generation: 3, level: 2)), .falling,
+                       "the same generation is the same run, whatever else it shows")
+        XCTAssertEqual(watch.verdict(watchedBundle(generation: 4)), .replaced,
+                       "a restart: a new generation, level 1, playing, not in the sanctuary")
+        XCTAssertEqual(watch.verdict(watchedBundle(
+            generation: 4, level: 1, sanctuaryState: .inSanctuary(level: 2, shopInventory: shop, enteredAtTick: 9))),
+            .arrived)
+        XCTAssertEqual(watch.verdict(watchedBundle(generation: 4, level: 2)), .arrived,
+                       "a world without a sanctuary goes straight to the next level")
+        XCTAssertEqual(watch.verdict(watchedBundle(generation: 3, outcome: .died, causeOfDeath: .fallDamage)),
+                       .died("fallDamage"))
+        XCTAssertEqual(watch.verdict(watchedBundle(generation: 4, outcome: .died, causeOfDeath: .lava)),
+                       .died("lava"), "a death is never read as a replaced run or an arrival")
+        XCTAssertEqual(watch.verdict(watchedBundle(generation: 3, outcome: .died)), .died("unknown"))
+    }
+
+    func testDigToExitBlocksUntilTheSanctuary() async throws {
+        try await startRun()
+        XCTAssertEqual(host.model.sanctuaryState, .notInSanctuary)
+        let reply = await run("dig-to-exit")
+        XCTAssertNotNil(reply.fields["elapsedMs"] as? Int)
+        guard case .inSanctuary = host.model.sanctuaryState else {
+            return XCTFail("dig-to-exit returned outside the sanctuary: \(host.model.sanctuaryState)")
+        }
+        let state = await run("state")
+        XCTAssertEqual(state.fields["screen"] as? String, "playing")
+        XCTAssertEqual(state.fields["health"] as? Int, host.model.currentBundle?.maxHealth)
     }
 
     func testCaptureRecordsItsFrameAndNeverOverwrites() async throws {

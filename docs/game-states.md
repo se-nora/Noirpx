@@ -56,8 +56,11 @@ there; `HeadlessStateRouteTests` fails if a route stops working or an
   (`CAVE RUN`, `STREAMED RUN`), position and depth.
 - The sanctuary is `screen=playing` with the sanctuary panel (gold, one row per
   offer, Edit Wand and Continue), reached by descending to the cave's exit band.
-  `goto sanctuary` gets there: its `dig-to-exit` command (headless only) clears
-  a shaft under the character, who falls to the band. The panel's tags are
+  `goto sanctuary` gets there: its `dig-to-exit` command (headless only) has the
+  worker clear a shaft under the character every simulation tick until it falls
+  into the exit band, and returns once the run is in the sanctuary (or on the
+  next level in worlds without one); it fails if the character dies, the run is
+  replaced, or after 60 s. The panel's tags are
   `buySanctuarySpell:<i>`, `buySanctuaryWand`, `enterWandEdit` and
   `exitSanctuary`; its keys are `return` (Continue), `e` (Edit Wand) and
   `g h j k l u` (buy offer rows 1-6). `grant-gold N` (headless only) adds gold

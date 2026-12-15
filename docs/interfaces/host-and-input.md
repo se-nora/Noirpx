@@ -78,7 +78,13 @@ Blocking material paint inside the character body is rejected by `CaveRun.paint`
   controller built from the run's first wand. `.grantGold` is headless tooling
   only: `GameModel.grantHeadlessGold(_:)` (macOS) is its one sender, and it
   returns false unless the app is playing a Cave Run that is in the sanctuary,
-  with no error showing.
+  with no error showing. `.clearExitShaft(runGeneration:)` is headless tooling
+  too: `GameModel.digToExit()` (macOS) is its one sender, and it returns false
+  unless a Cave Run is being played above the exit band. The worker drops the
+  command when its generation is not the current run's; otherwise it clears a
+  4-row by 7-column window under the character on every tick until the run
+  latches the exit band, dies, or is replaced, so the character falls through
+  the band whatever the tick it was sent on.
 - **Sanctuary panel keys (macOS):** after its other keys, the view's key monitor
   offers a key to `onPanelKey` as a `SanctuaryPanelKey` (Return, E, and one
   letter per shop row). Movement keys and Command, Control or Option chords are
@@ -130,8 +136,8 @@ the running app cover is in that section's "Verification status" paragraph.
   installs the run with a fresh `StreamedRunCamera` through the same install
   step as a new streamed run (a new `runGeneration`, the seed's starting wand,
   one published bundle). A decode error leaves the current run as it was.
-  `.nextLevel`, `.exitSanctuary`, `.purchaseSanctuaryOffer` and `.grantGold`
-  do nothing.
+  `.nextLevel`, `.exitSanctuary`, `.purchaseSanctuaryOffer`, `.grantGold` and
+  `.clearExitShaft` do nothing.
   The streamed run is mutated in place (never copied: its chunk table has
   131,072 slots). Beside it the worker owns the run's `StreamedRunCamera`,
   fresh at every streamed run start: its viewport history belongs to one run.
@@ -681,9 +687,12 @@ process's physical footprint in bytes: `footprintBytes` now and
 `task_info(TASK_VM_INFO)`, so Metal and every other charge to the process
 count). When the footprint cannot be read, `state` fails instead of omitting
 the fields. `dig-to-exit`
-paints a shaft of empty cells under a Cave Run's character down past the exit
-band, over the next ticks, and fails outside a played Cave Run; it exists to
-reach the sanctuary without aiming drags. `grant-gold N` (1...1000000, headless
+has the worker clear a shaft under a Cave Run's character on every simulation
+tick until it falls into the exit band, and returns (`elapsedMs`) once the run
+is in the sanctuary, or on the next level in a world without one. It fails
+outside a played Cave Run, if the character dies, if the run is replaced, and
+after 60 s (status 4); it exists to reach the sanctuary without aiming drags.
+`grant-gold N` (1...1000000, headless
 only) adds gold to the run in the sanctuary and fails anywhere else.
 
 `key`, `keydown` and `keyup` take these names: `a d w r n c v b t f q m`,

@@ -7,6 +7,6 @@ click-tag titleSeedStart
 until loaded timeout=120000
 wait 1500
 dig-to-exit
-# 10 s at 60 frames/s: the digging, the fall and the next level.
-frames 600
+# how: dig-to-exit returns once the run is in the sanctuary; 60 frames let the panel draw.
+frames 60
 capture sanctuary

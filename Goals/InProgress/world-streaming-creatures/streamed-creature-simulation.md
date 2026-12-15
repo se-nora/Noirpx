@@ -70,3 +70,38 @@ stands in when that chunk leaves. A killed spawn stays dead for the run.
   asserts the encounter happens inside its `durationTicks`; the MP4 rendered
   with `CaptureComparison --scenario <id> --out .goal/showcase/<id>.mp4` is in
   the QA evidence by absolute path.
+
+## Result
+
+The streamed run now simulates and draws creatures. Planned spawns become
+creatures when their chunk enters the simulated region, leave with it, and
+killed spawns stay dead for the run (capped record). Creatures hurt the
+character through the shared vitals rules and can be killed. Creature stepping
+is shared with the Cave Run, whose digests are unchanged.
+
+New showcase scenario `streamed-creature-encounter`. Re-recorded fingerprints:
+`guide-corridor-descent`, `streamed-band-boundary`, `streamed-fall-death`,
+`streamed-lava-band`.
+
+`SimBenchmark`, local Mac only, one run each, tick p95/p99 in microseconds
+before and after: `--streaming` 366/394 and 555/746; `--streaming-priority`
+with pre-generation 266/542 and 173/217, without it 1199/2056 and 619/723.
+All runs passed their limits. Machine load differed between runs, so these show
+neither a speedup nor a slowdown.
+
+Limits for the player:
+
+- The app shows no health loss yet, and a creature can leave the character
+  frozen with no death screen (`streamed-run-vitals-host`).
+- A creature can appear inside the view at the edge of the simulated region.
+- Kills and creature state are not saved. A save is refused for the one tick a
+  creature blast is queued.
+
+Unverified:
+
+- iPhone performance and touch.
+- Cost near the 162 live-creature cap (benchmarks reached 7).
+- Creature movement in the running app (one still capture, judged by eye).
+- Frames of the final encounter video (an earlier render shows the bite).
+- Creature shot damage in the streamed run, and codec round trips for causes
+  other than contact.

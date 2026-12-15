@@ -263,6 +263,9 @@ final class HeadlessSession {
                 if !met, let message = model.errorMessage {
                     throw CommandFailure(message: "the run did not load: \(message)")
                 }
+            case .hurt:
+                met = model.appScreen == .playing
+                    && model.currentBundle.map { $0.health < $0.maxHealth } == true
             }
             let elapsed = Int((ProcessInfo.processInfo.systemUptime - started) * 1000)
             if met {
@@ -415,6 +418,7 @@ final class HeadlessSession {
             "position": run.map {
                 ["x": $0.character.position.x, "y": $0.character.position.y] as Any
             } ?? NSNull(),
+            "health": run.map { $0.health as Any } ?? NSNull(),
             "loading": model.loadingProgress.map { $0.stage.rawValue as Any } ?? NSNull(),
             "errorMessage": model.errorMessage ?? NSNull(),
             "seed": model.currentBundle.map { String($0.seed) as Any } ?? NSNull(),

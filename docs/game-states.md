@@ -15,8 +15,9 @@ settings never start a run by themselves.
 - **Streamed Run**: an experimental, much larger world. Walking, casting and
   painting (materials and the Explosion brush) work; creatures spawn near the
   character as the world streams in, and bite. Creatures, fire, lava, acid and
-  long falls can kill, but the HUD still shows full health, and a dead
-  character just stands frozen. The HUD shows the depth
+  long falls hurt and can kill: the HUD shows the health, and a death opens
+  the death screen with the depth and the cause (its summary shows Level 1,
+  Gold 0, Kills 0, which streamed runs do not track). The HUD shows the depth
   below the world's top, and `m` opens a map of what has been seen, with the
   start and the character marked.
 - **Sandbox**: scripted showcase scenes that play by themselves; input does not
@@ -46,8 +47,8 @@ there; `HeadlessStateRouteTests` fails if a route stops working or an
 
 - `send ... state` gives `screen`: `title`, `playing`, `paused`, `settings`,
   `died`, `sandboxList` or `sandbox`. In a run (`playing`, `paused`, `died`) it
-  also gives `world` (`cave` or `streamed`) and `position` (`x`, `y`; falling
-  lowers `y`). Take numbers from here, not from pixels in a capture.
+  also gives `world` (`cave` or `streamed`), `position` (`x`, `y`; falling
+  lowers `y`) and `health` (0 once dead). Take numbers from here, not from pixels in a capture.
   `footprintBytes` and `footprintPeakBytes` are the app's memory footprint.
 - The seed keypad also reports `title`; its `seedEntry` is not null.
 - `playing` covers cave, daily and streamed runs, and the map, inventory and
@@ -92,6 +93,15 @@ streamed-creature` starts the band 0 gallery of seed 2 through the seed keypad,
 with a creature in view of the character. `goto
 explosion-brush` picks the Explosion brush in a streamed run and blasts the
 spawn chamber's walls at a small and a large radius. `goto streamed-map` starts
-in a gallery, blasts the floor six times with the Explosion brush at radius 96
-(the character drops several hundred cells or more; walking along a gallery stops
-at a climb in many seeds) and opens the streamed map.
+the gallery of seed 7 through the seed keypad, blasts the floor twice with the
+Explosion brush at radius 96 (the character drops about 290 cells and loses
+about half its health; walking along a gallery stops at a climb in many seeds)
+and opens the streamed map. `goto streamed-hurt` starts seed 2 in the depth
+2048 corridor and waits until the character has landed hurt (a 136-cell fall,
+health 78); `goto streamed-died` starts seed 351 in the depth 1000 corridor,
+whose character dies of the fall at tick 412, and ends on the death screen.
+`goto streamed-corridor` is seed 28 in the depth 2048 corridor after its
+landing. A streamed run with a random seed can die before you act on it: a
+fall of about 250 cells or more, or a creature, ends it, and `state` then
+reports `screen` `died` and `health` 0. `until hurt` waits for a run whose
+health is below its maximum.

@@ -47,12 +47,13 @@ final class StreamedSandboxRunnerTests: XCTestCase {
         XCTAssertNotEqual(first.run.character.position, spawn, "the held move walks the character")
     }
 
-    /// Every streamed showcase but the fall death ends its time box alive and
-    /// unhurt: none of them shows damage.
+    /// Every streamed showcase but the fall death, the creature encounter and
+    /// the fall-then-hazard ends its time box alive and unhurt.
     func testOtherStreamedShowcasesEndAliveAtFullHealth() throws {
         let scenarios = SandboxCatalog.all.filter {
             $0.runKind == .streamed && $0.id != SandboxScenario.streamedFallDeath.id
                 && $0.id != SandboxScenario.streamedCreatureEncounter.id
+                && $0.id != SandboxScenario.streamedFallThenHazard.id
         }
         XCTAssertGreaterThanOrEqual(scenarios.count, 3)
         for scenario in scenarios {

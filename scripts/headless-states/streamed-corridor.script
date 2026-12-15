@@ -1,8 +1,12 @@
 # screen: playing
-# shows: streamed world deep in a vertical shaft, debug panel bottom right
+# shows: streamed run of seed 28 in the depth 2048 shaft after its first landing (a 112-cell fall at tick 44 that leaves health 83, no other loss through tick 900), debug panel bottom right
 # args: --streamed-run corridor:2048
-click-tag titleStreamedRun
+click-tag titleNewRun
+click-tag titleSeedDigit:2
+click-tag titleSeedDigit:8
+click-tag titleSeedStart
 until loaded timeout=120000
-wait 1500
+until hurt timeout=30000
+wait 500
 key ^
 capture streamed-corridor

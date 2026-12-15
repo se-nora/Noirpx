@@ -44,7 +44,9 @@ watchdog_user, peak_footprint_bytes) at every exit after the arguments are
 parsed.
 
 process_tree and kill_trees are a bounded variant of scripts/run-unit-tests.py's
-(see kill_trees); neither script imports the other.
+(see kill_trees); neither script imports the other. Every host probe (ps, stat,
+id) goes through run_bounded: its own session, and its whole process group is
+killed on its timeout.
 """
 
 import argparse
@@ -89,7 +91,8 @@ KILL_PS_TIMEOUT_SECONDS = 5
 # so two 6 s reads (12 s) fit with 2 s to spare; a busy host has taken over 5 s
 # for one read.
 KILL_TREES_SECONDS = 15
-# Time kept inside that budget to SIGKILL and reap a ps that has not finished.
+# Time kept to SIGKILL and reap a probe (ps, stat, id) that has not finished:
+# inside kill_trees' budget, and after run_bounded's timeout.
 KILL_PS_REAP_SECONDS = 1
 PUMP_JOIN_SECONDS = 5
 POLL_SECONDS = 0.2
@@ -288,6 +291,41 @@ def process_tree(roots, deadline):
         found |= more
 
 
+def run_bounded(command, timeout, stderr=subprocess.DEVNULL, check=False):
+    """subprocess.run(command, stdout=PIPE, stderr=stderr, text=True,
+    errors="replace", timeout=timeout, check=check), but the command runs in
+    its own session with stdin closed and a timeout SIGKILLs its whole process
+    group: a child of the command holding the output pipe neither outlives the
+    call nor keeps it past timeout + KILL_PS_REAP_SECONDS. Raises
+    TimeoutExpired, CalledProcessError (check=True) and the OSError of a
+    command that cannot start, as subprocess.run does. The probe no longer
+    receives the watchdog's terminal signals; its timeout bounds it."""
+    probe = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                             stderr=stderr, text=True, errors="replace",
+                             start_new_session=True)
+    try:
+        output, errors = probe.communicate(timeout=timeout)
+    finally:
+        if probe.returncode is None:
+            try:
+                os.killpg(probe.pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
+            try:
+                probe.wait(timeout=KILL_PS_REAP_SECONDS)
+            except subprocess.TimeoutExpired:
+                pass
+        for stream in (probe.stdout, probe.stderr):
+            if stream is not None:  # stderr is None when it is DEVNULL
+                try:
+                    stream.close()
+                except OSError:
+                    pass
+    if check and probe.returncode != 0:
+        raise subprocess.CalledProcessError(probe.returncode, command, output, errors)
+    return subprocess.CompletedProcess(command, probe.returncode, output, errors)
+
+
 # scripts/build-limit.py imports this; keep it bounded and never raising.
 def kill_trees(roots):
     """SIGKILL every process under the roots. Each process is stopped first,
@@ -326,9 +364,8 @@ def host_table(host_path, timeout=PROBE_TIMEOUT_SECONDS, columns=("stat=", "etim
     line starts with the host executable (or its real path) followed by a space
     or its end. One ps call, so the evidence probe stays within its timeout."""
     paths = {host_path, os.path.realpath(host_path)}
-    table = subprocess.run(["ps", "-axww", "-o", ",".join(("pid=", "uid=") + columns + ("args=",))],
-                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
-                           errors="replace", check=True, timeout=timeout).stdout
+    table = run_bounded(["ps", "-axww", "-o", ",".join(("pid=", "uid=") + columns + ("args=",))],
+                        timeout, check=True).stdout
     found = {}
     for line in table.splitlines():
         fields = line.split(None, 2 + len(columns))
@@ -359,8 +396,7 @@ def host_processes(host_path):
 
 def probe_output(command):
     try:
-        completed = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                   text=True, errors="replace", timeout=PROBE_TIMEOUT_SECONDS)
+        completed = run_bounded(command, PROBE_TIMEOUT_SECONDS, stderr=subprocess.PIPE)
     except subprocess.TimeoutExpired:
         return "unavailable (%s timed out after %ds)" % (command[0], PROBE_TIMEOUT_SECONDS)
     except OSError as error:

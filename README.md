@@ -391,7 +391,9 @@ drives the watchdog with a fake `xcodebuild` (passing, late, failing and
 never-connecting runs, a SIGTERM, a closed stdout, a host over and one under
 the memory ceiling, one that cannot be measured), calls `kill_trees` directly
 (not through the fake `xcodebuild`) on a process tree whose `ps` is slow, answers
-once and then never, or is missing from `PATH`, and checks that every hosted
+once and then never, or is missing from `PATH`, and calls the host probes (`host_table`,
+`host_processes`, `probe_output`, `gather_evidence`) against a `ps`, `stat` and
+`id` whose child holds the output pipe, and checks that every hosted
 `xcodebuild test` in `scripts/checks.sh` runs under it.
 
 ### Save folder

@@ -1,7 +1,7 @@
 ---
 id: hud-right-click-does-not-cast
 title: A right-click on a HUD control never casts into the world
-status: todo
+status: inprogress
 priority: 5
 track: noita
 depends: []

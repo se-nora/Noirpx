@@ -78,6 +78,14 @@ public struct DisplayListState: Equatable, Sendable {
     /// Cells left down to the cave's exit; nil where there is no exit to reach
     /// (sanctuary, streamed and sandbox runs, menus).
     public let cellsToExit: Int?
+    /// True when the player has the burning status active.
+    public let playerBurning: Bool
+    /// True when the player has the poisoned status active.
+    public let playerPoisoned: Bool
+    /// True when the player has the frozen status active.
+    public let playerFrozen: Bool
+    /// True when the player has the stunned status active.
+    public let playerStunned: Bool
     public let outcome: DisplayOutcome?
     /// True once the run is over and the death summary is on screen.
     public var runEnded: Bool { outcome == .died }
@@ -301,7 +309,11 @@ public struct DisplayListState: Equatable, Sendable {
         viewportHeight: Int = 0,
         safeAreaInsets: HUDInsets = .zero,
         sandboxList: SandboxListDisplay? = nil,
-        sandboxPlayback: SandboxPlaybackDisplay? = nil
+        sandboxPlayback: SandboxPlaybackDisplay? = nil,
+        playerBurning: Bool = false,
+        playerPoisoned: Bool = false,
+        playerFrozen: Bool = false,
+        playerStunned: Bool = false
     ) {
         self.version = version
         self.worldKind = worldKind
@@ -313,6 +325,10 @@ public struct DisplayListState: Equatable, Sendable {
         self.tick = tick
         self.depth = depth
         self.cellsToExit = cellsToExit
+        self.playerBurning = playerBurning
+        self.playerPoisoned = playerPoisoned
+        self.playerFrozen = playerFrozen
+        self.playerStunned = playerStunned
         self.level = level
         self.biomeName = biomeName
         self.outcome = outcome
@@ -392,6 +408,10 @@ public struct DisplayListState: Equatable, Sendable {
         worldWidth: 0,
         worldHeight: 0,
         tick: 0,
-        selectedMaterial: .sand
+        selectedMaterial: .sand,
+        playerBurning: false,
+        playerPoisoned: false,
+        playerFrozen: false,
+        playerStunned: false
     )
 }

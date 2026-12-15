@@ -149,6 +149,9 @@ public struct SnapshotBundle: Sendable {
     /// and watches it through a weak reference to see how long that copy lives.
     var lifetimeProbeForTesting: (AnyObject & Sendable)? = nil
 
+    /// Player status effects (burning, poisoned, frozen, stunned, etc.).
+    public let playerStatuses: StatusSlots
+
     public init(
         snapshot: SimulationSnapshot,
         character: FixtureCharacter,
@@ -189,7 +192,8 @@ public struct SnapshotBundle: Sendable {
         incrementalSnapshot: IncrementalSnapshot? = nil,
         residentChunks: Set<ChunkPosition>? = nil,
         runGeneration: UInt64 = 0,
-        sandbox: SandboxPlaybackState? = nil
+        sandbox: SandboxPlaybackState? = nil,
+        playerStatuses: StatusSlots = StatusSlots()
     ) {
         self.snapshot = snapshot
         self.character = character
@@ -231,6 +235,7 @@ public struct SnapshotBundle: Sendable {
         self.residentChunks = residentChunks
         self.runGeneration = runGeneration
         self.sandbox = sandbox
+        self.playerStatuses = playerStatuses
     }
 
     /// Creates an empty bundle for initialization (no active run).
@@ -279,7 +284,9 @@ public struct SnapshotBundle: Sendable {
             seed: 0,
             runModifiers: .none,
             renderFrame: nil,
-            incrementalSnapshot: nil
+            incrementalSnapshot: nil,
+            sandbox: nil,
+            playerStatuses: StatusSlots()
         )
     }
 
@@ -369,7 +376,8 @@ public struct SnapshotBundle: Sendable {
             renderFrame: renderFrame,
             incrementalSnapshot: incremental,
             runGeneration: runGeneration,
-            sandbox: sandbox
+            sandbox: sandbox,
+            playerStatuses: run.playerStatuses
         )
     }
 
@@ -447,7 +455,9 @@ public struct SnapshotBundle: Sendable {
             seed: run.seed,
             runModifiers: run.modifiers,
             renderFrame: renderFrame,
-            incrementalSnapshot: incrementalSnapshot
+            incrementalSnapshot: incrementalSnapshot,
+            sandbox: nil,
+            playerStatuses: run.playerStatuses
         )
     }
 
@@ -524,7 +534,9 @@ public struct SnapshotBundle: Sendable {
             renderFrame: renderFrame,
             incrementalSnapshot: run.incrementalSnapshot,
             residentChunks: run.residentChunks,
-            runGeneration: runGeneration
+            runGeneration: runGeneration,
+            sandbox: nil,
+            playerStatuses: StatusSlots()
         )
     }
 }

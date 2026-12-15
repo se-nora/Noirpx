@@ -10,7 +10,7 @@ import SimulationCore
 /// Usage: HUDRender --ref <sha> --out <png> [--seed N] [--tick N] [--width W] [--height H] [--material M] [--json <path>] [--map] [--inventory] [--picker] [--debug]
 struct HUDRender {
     /// What `buildState` varies; the defaults are the single-image mode's.
-    struct RunScene {
+    internal struct RunScene {
         var seed: UInt64 = 42
         var tick: UInt64 = 0
         var material: Material = .sand
@@ -254,7 +254,7 @@ struct HUDRender {
 
     /// The state of a run screen: a fresh cave run for `scene`'s seed, advanced
     /// without input, with the panels and overlays `scene` asks for.
-    static func buildState(_ scene: RunScene, canvas: HUDCanvas) throws -> DisplayListState {
+    internal static func buildState(_ scene: RunScene, canvas: HUDCanvas) throws -> DisplayListState {
         // Create CaveRun which sets up world + simulation + character
         var run = try CaveRun(seed: scene.seed, width: 256, height: 128)
 
@@ -263,6 +263,16 @@ struct HUDRender {
             try run.advance(horizontal: 0, jump: false)
         }
 
+        // Delegate to the internal seam which contains all mapping logic
+        return try buildState(from: run, scene: scene, canvas: canvas)
+    }
+
+    /// Builds a `DisplayListState` from a pre-configured `CaveRun`. This is a
+    /// test seam that allows tests to inject a run with specific statuses and
+    /// state, while still exercising the production mapping logic.
+    /// The `scene` parameter configures display options (panels, overlays, etc.)
+    /// but the run's simulation state is used as-is.
+    internal static func buildState(from run: CaveRun, scene: RunScene, canvas: HUDCanvas) throws -> DisplayListState {
         // Map CaveRun.Outcome to DisplayOutcome
         let displayOutcome: DisplayOutcome?
         switch run.outcome {
@@ -312,9 +322,6 @@ struct HUDRender {
         }
         let streamedFlask = Flask()
 
-        // Build DisplayListState from CaveRun
-        let position = scene.streamed ? streamedPosition : run.character.position
-        let wand = run.wands.first ?? Wand()
         // Materials present in the generated world stand in for the player's
         // discovered set (the app's `MaterialDiscovery` scans the world the same way).
         var discovered = Set<Material>()
@@ -329,6 +336,9 @@ struct HUDRender {
                            enteredAtTick: scene.tick)
             : nil
         let died = scene.died
+
+        let position = scene.streamed ? streamedPosition : run.character.position
+        let wand = run.wands.first ?? Wand()
 
         return DisplayListState(
             version: scene.version,
@@ -394,7 +404,12 @@ struct HUDRender {
             slotPicker: scene.slotPicker,
             slotConfirmation: scene.slotConfirmation,
             viewportWidth: canvas.width,
-            viewportHeight: canvas.height
+            viewportHeight: canvas.height,
+            safeAreaInsets: .zero,
+            playerBurning: run.playerStatuses[.burning] != nil,
+            playerPoisoned: run.playerStatuses[.poisoned] != nil,
+            playerFrozen: run.playerStatuses[.frozen] != nil,
+            playerStunned: run.playerStatuses[.stunned] != nil
         )
     }
 

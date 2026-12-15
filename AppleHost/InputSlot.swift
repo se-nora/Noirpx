@@ -179,7 +179,8 @@ enum SimulationCommand: Sendable, Equatable {
     /// Commit the wand edit buffer (held by `GameModel`). In a `CaveRun` the
     /// run owns the wand: the buffer is committed to its active wand, which
     /// refuses an empty wand list or a slot-count mismatch, and the worker
-    /// mirrors the slots into its `WandController` only if the run applied it.
+    /// mirrors the slots and selected slot into its `WandController` only if the
+    /// run applied it.
     /// In a streamed run the buffer replaces the worker's `WandController`
     /// slots when the slot counts match; otherwise it is dropped.
     case commitWandEdit(buffer: [Spell?])

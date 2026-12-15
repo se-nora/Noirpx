@@ -91,8 +91,8 @@ Known limits (format 2):
   beside the player.
 - "Resumes like an uninterrupted run" is checked on the simulation snapshot
   digest (`snapshot.digest`, what the spec names), not on `stateDigest`, which
-  also covers the creature population. Chunk stores, character, tick and vitals
-  are compared and match.
+  also covers the creature population. Chunk stores match at load; character,
+  tick and vitals match at load and over the following 60 ticks.
 - A save replaces the data file before the sidecar. A failure between the two
   loses the slot's earlier save and lists the slot as corrupted. The write order
   is unchanged from before this goal.
@@ -119,8 +119,9 @@ the new slot-row entry is covered by the UI catalog
 Release screenshots of the current code were taken headless with isolated saves
 (`build/launch/save-slots-2/`, not committed): pause menu in a streamed run,
 empty pause save picker, title screen after Save & Quit, Continue picker with
-the streamed row (depth 71), and the run after loading it (same position, depth
-and tick as before the save). The check is recorded as UNVERIFIED because
+the streamed row (depth 71), and the run after loading it (same position and
+depth; saved at tick 125 and continuing from there, the capture shows tick
+336). The check is recorded as UNVERIFIED because
 re-rendering the UI catalog picture was denied by the loop's permissions; the
 last render of `slot-picker-load-streamed` predates the rebase, the HUD sources
 are unchanged since, and `UICatalogTests` passes.

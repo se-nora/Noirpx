@@ -1,7 +1,7 @@
 ---
 id: streamed-run-vitals-host
 title: Show streamed-run health and death in the app
-status: todo
+status: inprogress
 priority: 16
 complexity: 4
 track: noita

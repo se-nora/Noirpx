@@ -385,11 +385,26 @@ final class CaveRunTests: XCTestCase {
     }
 
     /// Cross-seed scenario under `.phased(workers:)`: walk then fall, 120 ticks at 256×128,
-    /// seed 1 only. Two seeds on three worker counts exceed the 3 s default-tier cap, and
-    /// `testOneAndFourWorkersAgreeEveryTickOnScriptedCaveRun` covers seed 42 at this size.
+    /// seed 1 only. A second seed on three worker counts exceeds the 3 s default-tier cap.
+    /// Seed 42 at this size is covered, pinned, by the slow-tier
+    /// `testCrossSeed42_256x128PhasedSlow`; `testOneAndFourWorkersAgreeEveryTickOnScriptedCaveRun`
+    /// additionally checks seed 42 at workers 1 and 4, unpinned.
     func testPhasedReplayCrossSeed_256x128() throws {
         try assertPhasedReplayAgrees(key: "CaveRunTests/testPhasedReplayCrossSeed_256x128") { schedule in
             try scriptedCaveRun(seed: 1, width: 256, height: 128, ticks: 120, schedule: schedule,
+                                recordDigests: true) { $0 <= 7 ? -1 : 0 }.replayTrace
+        }
+    }
+
+    /// Slow-tier counterpart of `testPhasedReplayCrossSeed_256x128` for seed 42: walk then
+    /// fall, 120 ticks at 256×128 under workers 1, 2 and 4. Deliberately named outside the
+    /// `/testPhasedReplay` filter: scripts/phased-replay-gate.sh requires exactly 8 passed
+    /// tests and zero skipped, and a slow-tier skip would fail it. Pinned in `phasedTable`;
+    /// runs when `NOIRPX_SLOW_TESTS=1` (`scripts/checks.sh --full`).
+    func testCrossSeed42_256x128PhasedSlow() throws {
+        try skipUnlessSlowTier()
+        try assertPhasedReplayAgrees(key: "CaveRunTests/testCrossSeed42_256x128PhasedSlow") { schedule in
+            try scriptedCaveRun(seed: 42, width: 256, height: 128, ticks: 120, schedule: schedule,
                                 recordDigests: true) { $0 <= 7 ? -1 : 0 }.replayTrace
         }
     }

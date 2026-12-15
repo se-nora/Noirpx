@@ -14,7 +14,7 @@
 #                                                    let expectedPriorityGolden: UInt64 = 0x...
 #   StreamedRunReplayTests/testTwoRunsMatchFinalState -> named constant
 #                                                    let expectedStreamedRunGolden: UInt64 = 0x...
-# phasedTable lines are copied verbatim from the current $OUT (exactly 8, else exit 1).
+# phasedTable lines are copied verbatim from the current $OUT (exactly 9, else exit 1).
 #
 # Re-running with no source change produces a byte-identical file
 # (sorted keys, no timestamps, deterministic formatting).
@@ -61,10 +61,10 @@ priority_val=$(extract_literal "Tests/SimulationCoreTests/StreamedWorldPriorityR
 run_val=$(extract_literal "Tests/SimulationCoreTests/StreamedRunReplayTests.swift" \
   'let expectedStreamedRunGolden:\s*UInt64\s*=\s*0x[0-9a-fA-F_]+' '0x[0-9a-fA-F_]+') || exit 1
 
-PHASED_PATTERN='^        "[A-Za-z]+Tests/testPhasedReplay[A-Za-z0-9_]+": 0x[0-9a-f]{16},$'
+PHASED_PATTERN='^        "[A-Za-z]+Tests/test[A-Za-z0-9_]*[Pp]hased[A-Za-z0-9_]*": 0x[0-9a-f]{16},$'
 [ -f "$OUT" ] || { echo "error: $OUT not found; phasedTable lines are carried from it" >&2; exit 1; }
 phased_count=$(grep -cE "$PHASED_PATTERN" "$OUT" || true)
-[ "$phased_count" = 8 ] || { echo "error: expected exactly 8 phasedTable lines in $OUT, found ${phased_count:-0}" >&2; exit 1; }
+[ "$phased_count" = 9 ] || { echo "error: expected exactly 9 phasedTable lines in $OUT, found ${phased_count:-0}" >&2; exit 1; }
 
 cat > "$TMP" <<EOF
 // Golden replay digests for the deterministic-replay CI gate.
@@ -99,8 +99,9 @@ EOF
 cat >> "$TMP" <<'EOF'
 
     /// Phased-schedule replay trace digests (`assertPhasedReplayAgrees`): the
-    /// eight replay-gate scenarios under `.phased(workers:)`, identical for
-    /// workers 1, 2 and 4. The phased tests assert against this table directly,
+    /// nine phased scenarios under `.phased(workers:)`, identical for
+    /// workers 1, 2 and 4. Eight are replay-gate scenarios (default tier); one
+    /// is slow-tier. The phased tests assert against this table directly,
     /// so it is the only copy of these values; after an intentional phased rule
     /// change, re-pin each value from the observed digest the failing test
     /// prints. scripts/regenerate-golden-digests.sh carries these lines through.

@@ -65,4 +65,37 @@ Showcase: exempt (tests only).
 
 ## Result
 
-Written at delivery.
+Seed 42 at 256x128 is now replayed under phased workers 1, 2 and 4 by the
+slow-tier test `testCrossSeed42_256x128PhasedSlow`
+(`Tests/SimulationCoreTests/CaveRunTests.swift`), pinned in
+`GoldenDigests.phasedTable` (`0x39ae7918de5c1317`, 121 rows, identical for all
+three worker counts). Tests only; no engine change.
+
+- Slow tier, not folded into `testPhasedReplayCrossSeed_256x128`: measured in
+  Release on a lightly loaded machine, seed 1 takes 1.04 s and seed 42 0.64 s
+  (about 1.7 s together, so both would fit 3 s unloaded). Seed 1 alone has
+  measured 2.0 to 2.5 s under load, so a second seed in the default tier has no
+  headroom on loaded background runs. The new test's name sits outside the
+  `/testPhasedReplay` filter because `scripts/phased-replay-gate.sh` requires
+  exactly 8 passed and 0 skipped (still 8 tests, 24 trace lines). It runs under
+  `NOIRPX_SLOW_TESTS=1` (`checks.sh --full`, i.e. this delivery).
+- Measured time of the added test: 0.639 s (Release, slow tier); skipped in the
+  default tier.
+- `scripts/regenerate-golden-digests.sh`: expected `phasedTable` count 8 to 9,
+  pattern widened to carry the new key, and a stale comment line fixed so the
+  script is idempotent (on main it dropped " + creature population" from
+  `GoldenDigests.swift` line 19). Run twice: `GoldenDigests.swift`
+  byte-identical.
+- Tamper check (not committed): pin changed to `...1318` made the test fail
+  with observed `0x39ae7918de5c1317`.
+- Checks: `checks.sh --quick` exit 0 (3172 passed, 46 skipped, 0 warnings),
+  `phased-replay-gate.sh` 8 tests / 24 lines, `replay-gate.sh` all 8 passed.
+- Showcase: exempt (tests only). QA skipped: tests-only, area tests-infra.
+
+Unverified: the pin inside the whole slow-tier suite (first run is the
+delivery's `--checks full`); seed 1 and 42 together in one test under merge-time
+load (extrapolated); seed 42 is not in the ThreadSanitizer gate (outside its
+filter by design). `.build/noirpx-test-timings.tsv` lists many default-tier
+tests above 3 s that this goal did not touch; whether those are real overruns
+was not established. The comment on `testPhasedReplayCrossSeed_256x128` says a
+second seed "exceeds" 3 s, which is only true under load.

@@ -9,6 +9,8 @@
 # "phased-replay ... workers N rows R trace 0x..." line per worker count.
 # Passes only if the 8 tests passed, all 24 trace lines were printed, and no
 # test failed or was skipped; exits 1 otherwise (fail-closed).
+# The slow-tier seed-42 test (testCrossSeed42_256x128PhasedSlow) is deliberately
+# outside the filter, so the counts stay 8 tests / 24 lines.
 # --tsan mode: runs the same tests plus PhasedScheduleTests,
 # PhasedScheduleBoundaryTests and StreamedPregenerationTests under
 # ThreadSanitizer (--sanitize=thread) in the separate scratch path .build/tsan,

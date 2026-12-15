@@ -1,7 +1,7 @@
 ---
 id: headless-dig-to-exit-timing-independent
 title: The headless sanctuary route reaches the sanctuary whatever the machine load
-status: todo
+status: inprogress
 priority: 6
 complexity: 6
 track: tooling

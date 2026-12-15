@@ -37,6 +37,10 @@ public protocol RenderPass: Sendable {
 public struct RenderContext: @unchecked Sendable {
     public let viewport: FixtureViewport
     public let frameIndex: UInt64
+    /// Where this display frame sits between the previous tick (0) and the
+    /// current tick (1); 1 draws everything at the current tick. Clamped to
+    /// 0...1. `RenderGraph.execute` has already applied it to creature and
+    /// projectile positions, so passes need not read it.
     public let interpolationAlpha: Float
     /// The Metal device (nil in headless mode). Typed as Any? so GamePresentation
     /// does not need to import Metal.
@@ -49,7 +53,7 @@ public struct RenderContext: @unchecked Sendable {
     public init(
         viewport: FixtureViewport,
         frameIndex: UInt64,
-        interpolationAlpha: Float = 0,
+        interpolationAlpha: Float = 1,
         device: Any? = nil,
         camera: RenderCamera? = nil,
         snapshot: SimulationSnapshot? = nil
@@ -80,8 +84,8 @@ public struct LayerOutput: Sendable {
 
 /// Ordered render graph. Executes passes in order.
 ///
-/// Immutable: `execute` is a pure function of (passes, frame, viewport, camera, snapshot)
-/// and returns only layer outputs. The final composite is produced by the static
+/// Immutable: `execute` is a pure function of (passes, frame, viewport, camera, snapshot,
+/// previous frame, interpolation alpha) and returns only layer outputs. The final composite is produced by the static
 /// `composite(_:viewport:frame:camera:lighting:)` function, which the caller invokes
 /// explicitly. No mutable stored state, safe for concurrent use.
 public final class RenderGraph: Sendable {
@@ -94,17 +98,24 @@ public final class RenderGraph: Sendable {
     /// Executes all passes in order and returns individual layer outputs.
     /// Does not composite; call `composite(_:viewport:frame:camera:lighting:)` on the result.
     /// Set `includeLighting` to false when the host generates the light layer on GPU.
+    /// With `previousFrame`, creatures and projectiles are drawn `interpolationAlpha`
+    /// of the way from their previous to their current tick positions
+    /// (`EntityInterpolation.blend`); every other input comes from `frame`. No
+    /// previous frame or an alpha of 1 draws `frame` exactly.
     public func execute(
         frame: RenderFrame,
         viewport: FixtureViewport,
         camera: RenderCamera? = nil,
         snapshot: SimulationSnapshot? = nil,
-        includeLighting: Bool = true
+        includeLighting: Bool = true,
+        previousFrame: RenderFrame? = nil,
+        interpolationAlpha: Float = 1
     ) -> [LayerOutput] {
+        let drawnFrame = EntityInterpolation.blend(previous: previousFrame, current: frame, alpha: interpolationAlpha)
         let context = RenderContext(
             viewport: viewport,
             frameIndex: frame.tick,
-            interpolationAlpha: 0,
+            interpolationAlpha: EntityInterpolation.clampedAlpha(interpolationAlpha),
             device: nil,
             camera: camera,
             snapshot: snapshot
@@ -118,7 +129,7 @@ public final class RenderGraph: Sendable {
                     drawCalls: frame.lightSources.count
                 )
             } else {
-                output = pass.execute(context: context, frame: frame)
+                output = pass.execute(context: context, frame: drawnFrame)
             }
             outputs.append(output)
         }

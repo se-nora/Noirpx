@@ -77,6 +77,15 @@ public struct CameraController: Sendable {
         return renderCamera
     }
 
+    /// The previous frame and alpha the last `advance` positioned the camera with, for drawing
+    /// `frame`'s creatures and projectiles in step with it. `(nil, 1)` (draw at `frame`'s own
+    /// positions) before any advance, with no previous frame, or when `frame.tick` is not the
+    /// current frame's tick.
+    public func entityInterpolation(for frame: RenderFrame) -> (previous: RenderFrame?, alpha: Float) {
+        guard let currentFrame, currentFrame.tick == frame.tick, let previousFrame else { return (nil, 1) }
+        return (previousFrame, lastAlpha)
+    }
+
     /// Adds the trauma of one tick's events without touching the interpolation pair, so events
     /// of a tick that was never rendered can be delivered on their own. A tick at or before
     /// the last processed one is ignored.

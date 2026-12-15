@@ -690,6 +690,84 @@ final class MetalRendererTests: XCTestCase {
                        "another model kept the old camera state")
     }
 
+    /// Creatures and projectiles are drawn with the frame pair and alpha the follow camera
+    /// moved with; a stale frame and scenario playback draw at the frame's own tick.
+    func testEntitiesUseTheCameraAlpha() async throws {
+        let device = try XCTUnwrap(MTLCreateSystemDefaultDevice(), "No Metal device")
+        var updatedModel: GameModel?
+        let renderer = MetalRenderer(
+            device: device,
+            onError: { _ in },
+            onViewport: { _ in },
+            onRasterizeTime: { _ in },
+            onLightMapTime: { _ in },
+            onFrameTime: { _ in },
+            onUpdate: { updatedModel?.update(at: $0) }
+        )
+        let interval = FixedTickScheduler().interval
+        var now = 100_000.0
+        renderer.frameClock = { now }
+        let view = makeView(device: device)
+
+        let model = GameModel(settingsStorage: InMemorySettingsStorage(), startsSimulationThread: false)
+        model.startTitleRun(seed: 42)
+        model.simulationWorker.pump(steps: 0)
+        model.update(at: 0)
+        XCTAssertNil(model.loadingProgress)
+        let base = try XCTUnwrap(model.currentBundle)
+        let frame = try XCTUnwrap(base.renderFrame)
+        let first = frame.camera.targetCenter
+        let second = first + SIMD2<Float>(40, 0)
+        renderer.setGameModel(model, seed: 1)
+        model.simulationWorker.publishForTesting(base, publishedAt: now)
+        renderer.draw(in: view)
+        var seam = try XCTUnwrap(renderer.entityInterpolationForTesting)
+        XCTAssertNil(seam.previousTick, "the first frame has no previous frame")
+        XCTAssertEqual(seam.alpha, 1)
+
+        now += interval
+        model.simulationWorker.publishForTesting(
+            Self.withCamera(base, tick: frame.tick + 1, targetCenter: second), publishedAt: now)
+        now += 0.5 * interval
+        renderer.draw(in: view)
+        seam = try XCTUnwrap(renderer.entityInterpolationForTesting)
+        XCTAssertEqual(seam.previousTick, frame.tick)
+        XCTAssertGreaterThan(seam.alpha, 0)
+        XCTAssertLessThan(seam.alpha, 1)
+        let followCamera = try XCTUnwrap(renderer.followCameraForTesting)
+        XCTAssertEqual(followCamera.position, first + (second - first) * seam.alpha)
+
+        model.simulationWorker.publishForTesting(base, publishedAt: now)
+        renderer.draw(in: view)
+        seam = try XCTUnwrap(renderer.entityInterpolationForTesting)
+        XCTAssertNil(seam.previousTick, "an older tick drew with a previous frame")
+        XCTAssertEqual(seam.alpha, 1)
+
+        now += interval
+        model.simulationWorker.publishForTesting(
+            Self.withCamera(base, tick: frame.tick + 2, targetCenter: second + SIMD2<Float>(10, 0)), publishedAt: now)
+        now += 0.5 * interval
+        renderer.draw(in: view)
+        seam = try XCTUnwrap(renderer.entityInterpolationForTesting)
+        XCTAssertEqual(seam.previousTick, frame.tick + 1, "the next tick pairs with the last newer one")
+
+        let sandboxModel = GameModel(settingsStorage: InMemorySettingsStorage(), startsSimulationThread: false)
+        let index = try XCTUnwrap(sandboxModel.sandboxCatalog.firstIndex { $0.durationTicks > 5 })
+        updatedModel = sandboxModel
+        renderer.setGameModel(sandboxModel, seed: 1)
+        sandboxModel.handleActionTag(.titleSandbox)
+        sandboxModel.handleActionTag(.sandboxScenario(index))
+        XCTAssertEqual(sandboxModel.appScreen, .sandbox)
+        sandboxModel.simulationWorker.pump(steps: 0)
+        renderer.draw(in: view)
+        sandboxModel.simulationWorker.pump(steps: 1)
+        renderer.draw(in: view)
+        seam = try XCTUnwrap(renderer.entityInterpolationForTesting)
+        XCTAssertTrue(try XCTUnwrap(renderer.atlasSyncForTesting).isSandbox)
+        XCTAssertNil(seam.previousTick, "scenario playback interpolated entities")
+        XCTAssertEqual(seam.alpha, 1)
+    }
+
     /// `bundle` with its render frame replaced by one of `tick` carrying this camera data.
     private static func withCamera(_ bundle: SnapshotBundle, tick: UInt64, targetCenter: SIMD2<Float>,
                                    events: [CameraEvent] = []) -> SnapshotBundle {

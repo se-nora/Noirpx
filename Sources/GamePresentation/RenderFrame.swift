@@ -10,7 +10,7 @@ public struct RenderFrame: Equatable, Sendable {
     public let materialDirtyRects: [CellRect]
 
     /// Creatures to render this frame.
-    public let creatures: [RenderCreature]
+    public internal(set) var creatures: [RenderCreature]
 
     /// Active particle emitters (explosions, blood, magic, environmental).
     public let particleEmitters: [RenderParticleEmitter]
@@ -26,7 +26,7 @@ public struct RenderFrame: Equatable, Sendable {
     public let tick: UInt64
 
     /// Projectiles for this frame (from snapshot.projectiles).
-    public let projectiles: [ProjectileSnapshot]
+    public internal(set) var projectiles: [ProjectileSnapshot]
 
     /// Debris particles for this frame (from snapshot.debris).
     public let debris: [DebrisParticleSnapshot]
@@ -83,7 +83,7 @@ public struct RenderCreature: Equatable, Sendable {
     /// Stable ID (from Creature.id).
     public let id: UInt64
     /// World position (lower-left cell of body).
-    public let position: CellPosition
+    public internal(set) var position: CellPosition
     /// Creature kind (maps to species catalog for size, palette).
     public let kind: Creature.Kind
     /// Velocity in cells per tick (x = horizontal movement, y = vertical).
@@ -272,6 +272,24 @@ extension RenderFrame {
     /// no ambient source: no ambient light, unlit cells composite black.
     public var ambientLevel: Float {
         lightSources.reduce(0) { $1.type.isAmbient ? $0 + $1.intensity * $1.color.max() : $0 }
+    }
+
+    /// This frame with creatures and projectiles replaced. Copies self, so every
+    /// other field, including ones added later, is kept.
+    func replacingEntities(creatures: [RenderCreature], projectiles: [ProjectileSnapshot]) -> RenderFrame {
+        var copy = self
+        copy.creatures = creatures
+        copy.projectiles = projectiles
+        return copy
+    }
+}
+
+extension RenderCreature {
+    /// This creature drawn at `position`; every other field is kept.
+    func moved(to position: CellPosition) -> RenderCreature {
+        var copy = self
+        copy.position = position
+        return copy
     }
 }
 

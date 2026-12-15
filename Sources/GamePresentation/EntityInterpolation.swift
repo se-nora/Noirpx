@@ -1,0 +1,94 @@
+import Foundation
+import SimulationCore
+
+/// Draw positions of creatures and projectiles between two published ticks.
+/// Alpha: 0 = previous tick, 1 = current tick; clamped to 0...1, NaN reads as 1.
+///
+/// Pure: the drawn frame is a function of (previous, current, alpha) only. It
+/// equals `current` except for the positions of creatures and projectiles that
+/// also appear in `previous`; facing, animation, hit flash and every other field
+/// come from `current`. An entity only in `previous` is not drawn.
+enum EntityInterpolation {
+    /// Largest per-axis movement (cells) between the paired ticks that still
+    /// interpolates; a larger jump draws at the current position. Above one
+    /// tick's travel (speed-up doubles projectile speed, and the pair can span
+    /// skipped ticks) and within `ViewportTracker.teleportCells`. Ids restart
+    /// with a new level, so a reused id of the same kind within this distance
+    /// can glide for at most one tick interval.
+    static let teleportCells = 32
+
+    /// The frame to draw: `current` with matched creatures and projectiles
+    /// moved toward their `previous` positions by `1 - alpha`. Returns `current`
+    /// itself with no previous frame, a previous frame that is not older, or an
+    /// alpha of 1.
+    static func blend(previous: RenderFrame?, current: RenderFrame, alpha: Float) -> RenderFrame {
+        let alpha = clampedAlpha(alpha)
+        guard let previous, previous.tick < current.tick, alpha < 1 else { return current }
+
+        let previousCreatures = Dictionary(
+            previous.creatures.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let previousProjectiles = Dictionary(
+            previous.projectiles.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+
+        let creatures = current.creatures.map { creature -> RenderCreature in
+            guard let before = previousCreatures[creature.id], before.kind == creature.kind,
+                  let position = blendedCell(from: before.position, to: creature.position, alpha: alpha)
+            else { return creature }
+            return creature.moved(to: position)
+        }
+        let projectiles = current.projectiles.map { projectile -> ProjectileSnapshot in
+            guard let before = previousProjectiles[projectile.id], before.blueprintId == projectile.blueprintId,
+                  let position = blendedPoint(from: before.position, to: projectile.position, alpha: alpha)
+            else { return projectile }
+            // Every parameter is spelled out (the initializer has no defaults), so a
+            // new ProjectileSnapshot field breaks this build instead of being dropped.
+            return ProjectileSnapshot(
+                id: projectile.id,
+                blueprintId: projectile.blueprintId,
+                position: position,
+                velocity: projectile.velocity,
+                gravityFactor: projectile.gravityFactor,
+                maxSpeed: projectile.maxSpeed,
+                lifetimeTicks: projectile.lifetimeTicks,
+                age: projectile.age,
+                hasImpacted: projectile.hasImpacted
+            )
+        }
+        return current.replacingEntities(creatures: creatures, projectiles: projectiles)
+    }
+
+    /// `alpha` clamped to 0...1; NaN reads as 1 (draw at the current tick).
+    static func clampedAlpha(_ alpha: Float) -> Float {
+        alpha.isNaN ? 1 : min(1, max(0, alpha))
+    }
+
+    /// `delta * alpha` rounded half away from zero, with `alpha` clamped: 0 at
+    /// alpha 0, `delta` at alpha 1, monotonic in alpha and symmetric in sign.
+    static func offset(delta: Int, alpha: Float) -> Int {
+        // Double(Float alpha) * delta is exact for |delta| < 2^29, so ties round away from zero deterministically.
+        Int((Double(delta) * Double(clampedAlpha(alpha))).rounded(.toNearestOrAwayFromZero))
+    }
+
+    /// The cell `alpha` of the way from `from` to `to`; nil when either axis
+    /// moved more than `teleportCells` or the difference overflows.
+    static func blendedCell(from: CellPosition, to: CellPosition, alpha: Float) -> CellPosition? {
+        let (dx, overflowX) = to.x.subtractingReportingOverflow(from.x)
+        let (dy, overflowY) = to.y.subtractingReportingOverflow(from.y)
+        guard !overflowX, !overflowY,
+              dx.magnitude <= UInt(teleportCells), dy.magnitude <= UInt(teleportCells) else { return nil }
+        return CellPosition(x: from.x + offset(delta: dx, alpha: alpha), y: from.y + offset(delta: dy, alpha: alpha))
+    }
+
+    /// The Q8 point `alpha` of the way from `from` to `to`, per raw axis; nil when
+    /// either axis moved more than `teleportCells` cells.
+    static func blendedPoint(from: FixedPoint, to: FixedPoint, alpha: Float) -> FixedPoint? {
+        let limit = teleportCells * 256
+        let dx = Int(to.x) - Int(from.x)
+        let dy = Int(to.y) - Int(from.y)
+        guard abs(dx) <= limit, abs(dy) <= limit else { return nil }
+        return FixedPoint(
+            x: Int32(Int(from.x) + offset(delta: dx, alpha: alpha)),
+            y: Int32(Int(from.y) + offset(delta: dy, alpha: alpha))
+        )
+    }
+}

@@ -123,6 +123,9 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     /// the follow camera of the last run frame.
     var frameClock: () -> Double = { ProcessInfo.processInfo.systemUptime }
     private(set) var followCameraForTesting: RenderCamera?
+    /// Test seam: the previous frame's tick and the alpha the last frame drew creatures and
+    /// projectiles with; `(nil, 1)` draws them at the current tick's positions.
+    private(set) var entityInterpolationForTesting: (previousTick: UInt64?, alpha: Float)?
     /// Last simulation frame tick that was delivered to CameraController.
     private var lastDeliveredFrameTick: UInt64 = 0
     /// Last observed run generation; resets delivery state when it changes.
@@ -444,11 +447,14 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
 
         // Camera: a run follows the player through CameraController's interpolation;
         // scenario playback keeps the scenario's fixed framing (no follow, shake or zoom).
+        // Creatures and projectiles use the frame pair and alpha the camera moved with.
         let renderCamera: RenderCamera?
         let renderViewportCenter: CellPosition
+        let entityInterpolation: (previous: RenderFrame?, alpha: Float)
         if let sandbox = bundle.sandbox {
             renderCamera = nil
             renderViewportCenter = sandbox.cameraCenter
+            entityInterpolation = (nil, 1)
         } else {
             guard var cameraController = cameraController else { return }
 
@@ -471,6 +477,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             )
             self.cameraController = cameraController
             followCameraForTesting = followCamera
+            entityInterpolation = cameraController.entityInterpolation(for: renderFrame)
             lastDeliveredFrameTick = renderFrame.tick
             renderCamera = followCamera
             renderViewportCenter = CellPosition(
@@ -478,6 +485,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
                 y: Int(followCamera.position.y.rounded())
             )
         }
+        entityInterpolationForTesting = (entityInterpolation.previous?.tick, entityInterpolation.alpha)
 
         // Use the camera for both rendering and input, clamping it to the world
         // bounds so edge cells stay aligned with the visible chunks.
@@ -693,7 +701,9 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             viewport: viewport,
             camera: camera,
             snapshot: bundle.snapshot,
-            includeLighting: false
+            includeLighting: false,
+            previousFrame: entityInterpolation.previous,
+            interpolationAlpha: entityInterpolation.alpha
         )
         let lightStart = ProcessInfo.processInfo.systemUptime
 

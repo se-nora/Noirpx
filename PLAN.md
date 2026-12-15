@@ -1229,6 +1229,23 @@ now.** It looks acceptable to the owner and has more headroom under 8.3 ms than
   display frequency cannot change tick results.
 - UI, lighting, effects, and audio consume game state; they are not sources
   of physics.
+- **Entity interpolation:** creatures and projectiles are drawn between the
+  two newest ticks with the frame pair and alpha the follow camera moved with
+  (`CameraController.entityInterpolation(for:)`; alpha 0 is the previous tick,
+  1 the current one). `RenderGraph.execute(previousFrame:interpolationAlpha:)`
+  blends once before the passes (`EntityInterpolation.blend`, a pure function
+  of the pair and alpha): no previous frame or an alpha of 1 draws the current
+  frame byte for byte. A creature matches its previous self by id and kind, a
+  projectile by id and blueprint; a spawned entity draws at its current
+  position and a removed one is not drawn. A jump of more than
+  `teleportCells` (32) on either axis between the paired ticks draws at the
+  current position; ids restart with a new level, so a reused id of the same
+  kind within that distance can glide for at most one tick interval. Offsets
+  round half away from zero; projectiles blend in Q8 before `.cell()`, so a
+  sprite and its hit flash land on whole cells. A frame older than the
+  camera's current one and scenario playback draw at their own tick
+  positions. Everything else in the frame (facing, animation, hit flash,
+  lights, debris, blast flash) comes from the current tick.
 - **Lighting model:** light falls on the world rather than glowing in the air.
   The composite multiplies the scene by `clamp(ambient + light, 0, 1)`
   (ambient `RenderLightSource.defaultAmbientLevel`, 0.15, carried by the
@@ -1754,6 +1771,12 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
 
 - Physical device access, signing, and display settings for the selected
   M4 MacBook Air and iPhone 16 Pro remain to be confirmed.
+- Only creatures and projectiles are drawn between ticks. The player sprite
+  (drawn in the material layer at the current tick's `camera.targetCenter`),
+  terrain, debris, particles, the projectile spawn point, and emitter lights
+  (emberwings, magic, explosions) stay at the current tick, so creatures and
+  projectiles move relative to them by up to one tick of travel while the
+  camera lags; interpolating them is a follow-up.
 - Chunk size, cell layout and snapshot buffering still need measurement in
   the app; full snapshots and per-frame texture rebuilds will not scale to a
   Noita-sized world. Streaming is measured by `SimBenchmark --streaming` and

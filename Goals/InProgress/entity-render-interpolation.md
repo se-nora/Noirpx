@@ -36,3 +36,15 @@ Out of scope: particles (particle-age-across-ticks), sub-cell camera scrolling.
 - `scripts/checks.sh <worktree> --full` passes.
 
 ## Result
+
+Creatures and projectiles are now drawn between the previous and current tick positions, using the same frame pair and alpha the camera uses on that display frame. Creature and projectile draw positions follow the camera's alpha; alpha 1 or no previous frame gives today's output byte for byte. Presentation only: no simulation, save, digest or scenario fingerprint change.
+
+How: `RenderGraph.execute` takes `previousFrame` and `interpolationAlpha` and blends the frame once through the new `EntityInterpolation.blend` before the passes run; `CameraController.entityInterpolation(for:)` hands `MetalRenderer` the camera's own pair and alpha. Entities match by id plus kind (creatures) or blueprint (projectiles); a spawned entity draws at its current cell, a removed one draws nothing, and a jump of more than 32 cells per axis draws at the current position. Offsets round half away from zero; projectiles blend in Q8 fixed point.
+
+Evidence: 18 EntityInterpolation tests pass (creature and projectile at alpha 0 to 1, spawn, removal, teleport, rounding, camera edge cases, pass-level oracle against the unblended passes, pre-change tripwire hashes); 101 existing render suites pass unmodified; hosted `MetalRendererTests` (15 tests, including `testEntitiesUseTheCameraAlpha`) pass; `scripts/checks.sh --quick` passed with zero new warnings; `--full` is run by merge-goal.sh at delivery. Filmstrips of the creature, projectile, spawn and removal cases (alpha 0, .25, .5, .75, 1) come from `testFilmstripCases` when `NOIRPX_INTERPOLATION_FILMSTRIP=<abs dir>` is set; they are scratch evidence in `.goal/filmstrip/`, not committed.
+
+Unverified: the visual check is recorded UNVERIFIED. A still capture of a live run (one creature, no ghost) cannot show in-between motion, no projectile was driven live, and no 120 Hz display or iPhone measurement was made. Between-tick motion is shown only by the test filmstrips and the host seam test.
+
+Known limitation: the player sprite (drawn in the material layer from the current tick's camera target), terrain, debris, particles, the projectile spawn point and the lights of emberwings and emitters stay at tick N, so creatures and projectiles glide relative to them. Follow-ups: interpolate the player sprite, projectile spawn point, debris and emitter lights, and give sandbox playback an interpolation path.
+
+Showcase: no scenario added. Scenario playback samples at tick boundaries with no camera or alpha, so no time-boxed scenario can show between-tick drawing; the filmstrip PNGs stand in.

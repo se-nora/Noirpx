@@ -1,7 +1,7 @@
 ---
 id: simulation-copy-shared-state
 title: A copied run does not share simulation state with its original
-status: inprogress
+status: todo
 priority: 30
 complexity: 6
 track: noita

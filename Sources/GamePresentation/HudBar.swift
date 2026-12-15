@@ -14,8 +14,9 @@ import SimulationCore
 /// (`state.depth`) in a streamed run. The frame covers the labels and that line. The bar is display-only and registers no hit regions, so
 /// clicks and taps over it reach the world (paint, aim, cast). Sizes scale via
 /// the ScaledFrameProvider; label text is drawn at native `BitmapFont` size.
-/// Drawn whenever the in-game HUD is: no panel toggle hides it. Scenario
-/// playback (`state.sandboxPlayback`) has no player meters, so it draws nothing.
+/// Drawn whenever the in-game HUD is: no panel toggle hides it, but menu
+/// screens (see `isInGameHudContext`) hide it. Scenario playback
+/// (`state.sandboxPlayback`) has no player meters, so it draws nothing.
 public struct HudBar: UIComponent, Sendable {
     public let id: String = "hudBar"
 
@@ -54,12 +55,22 @@ public struct HudBar: UIComponent, Sendable {
         readoutLabel(state: state) == nil ? 0 : provider.scaled(readoutGap) + BitmapFont.glyphHeight
     }
 
+    /// Whether `state` shows the in-game HUD rather than a full-screen menu.
+    /// Title, seed entry, settings (also when opened from pause, where
+    /// `pauseOpen` stays true), the slot picker and the sandbox list each own
+    /// the screen, so the vitals stay hidden. The pause overlay alone and the
+    /// death summary keep them.
+    static func isInGameHudContext(state: DisplayListState) -> Bool {
+        !(state.titleScreen || state.seedEntryOpen || state.settingsOpen
+            || state.slotPicker != nil || state.sandboxList != nil)
+    }
+
     public mutating func render(into list: inout DisplayList, state: DisplayListState) {
         renderScaled(into: &list, state: state, provider: ScaledFrameProvider(scale: 1, outerPadding: 8, fontSize: 12, lineHeight: 14))
     }
 
     public mutating func renderScaled(into list: inout DisplayList, state: DisplayListState, provider: ScaledFrameProvider) {
-        guard state.sandboxPlayback == nil else {
+        guard state.sandboxPlayback == nil, Self.isInGameHudContext(state: state) else {
             frame = ComponentFrame(origin: .zero, size: .zero)
             return
         }

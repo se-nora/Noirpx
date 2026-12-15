@@ -84,7 +84,10 @@ all of them closed. Once the run has ended (`runEnded`) the in-game
 components are hidden under the death summary, so their hit regions never
 catch clicks through it.
 
-- **`HudBar`**: top-right inside the safe area, always drawn while playing.
+- **`HudBar`**: top-right inside the safe area, drawn on the in-game HUD.
+  The title, seed entry, settings (including when opened from pause), the
+  slot picker and the sandbox list hide it; the pause overlay alone and the
+  death summary keep it.
   HP (health), MP (the active wand's current mana, `manaPool`), LV
   (levitation energy) and FL (flask fill) rows with a label left of each
   bar, and flask material swatches under them. Current mana lives here

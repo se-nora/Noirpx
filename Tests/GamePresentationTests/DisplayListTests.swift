@@ -521,12 +521,63 @@ final class GameUITests: XCTestCase {
         XCTAssertEqual(list.height, 450)
     }
 
+    /// The display list HudBar alone draws for `state`.
+    private func hudBarList(_ state: DisplayListState) -> DisplayList {
+        var ui = GameUI(outputHeight: 450, outerPadding: 8, fontSize: 12, lineHeight: 14)
+        ui.addChild(HudBar())
+        return ui.displayList(state: state)
+    }
+
+    /// The vitals labels HudBar draws for `state`, in draw order.
+    private func vitalsLabels(_ state: DisplayListState) -> [String] {
+        hudBarList(state).items.compactMap { item in
+            guard case .text(_, let runs, _) = item, let text = runs.first?.text,
+                  ["HP", "MP", "LV", "FL"].contains(text) else { return nil }
+            return text
+        }
+    }
+
+    /// Menu screens own the whole screen, so the vitals stay hidden on each,
+    /// including settings opened from pause (pauseOpen and settingsOpen both
+    /// true). The pause overlay alone and the death summary keep them.
+    func testMenuScreensHideVitalsBars() {
+        let menus: [(String, DisplayListState)] = [
+            ("title", makeDisplayState(outcome: nil, titleScreen: true)),
+            ("seed entry", makeDisplayState(outcome: nil, seedEntryOpen: true)),
+            ("settings from title", makeDisplayState(outcome: nil, settingsOpen: true)),
+            ("settings from pause", makeDisplayState(pauseOpen: true, settingsOpen: true)),
+            ("load picker", makeDisplayState(outcome: nil, slotPicker: .load)),
+            ("save picker from pause", makeDisplayState(pauseOpen: true, slotPicker: .save)),
+            ("sandbox list", makeDisplayState(outcome: nil, sandboxList: SandboxListDisplay(titles: ["Scenario"]))),
+        ]
+        for (name, state) in menus {
+            XCTAssertEqual(vitalsLabels(state), [], "\(name): no vitals on a menu screen")
+            XCTAssertTrue(hudBarList(state).items.isEmpty, "\(name): no bars or swatches on a menu screen")
+        }
+
+        let inGame: [(String, DisplayListState)] = [
+            ("playing", makeDisplayState()),
+            ("pause overlay", makeDisplayState(pauseOpen: true)),
+            ("death summary", makeDisplayState(outcome: .died, health: 0)),
+        ]
+        for (name, state) in inGame {
+            XCTAssertEqual(vitalsLabels(state), ["HP", "MP", "LV", "FL"], "\(name): vitals draw")
+        }
+    }
+
     private func makeDisplayState(
+        outcome: DisplayOutcome? = .playing,
         health: Int? = 3,
         maxHealth: Int? = 3,
         energy: Int? = 5,
         maxEnergy: Int? = 10,
-        flaskCapacity: Int = 20
+        flaskCapacity: Int = 20,
+        pauseOpen: Bool = false,
+        titleScreen: Bool = false,
+        seedEntryOpen: Bool = false,
+        settingsOpen: Bool = false,
+        slotPicker: SlotPickerMode? = nil,
+        sandboxList: SandboxListDisplay? = nil
     ) -> DisplayListState {
         let flaskContents: [Material: Int] = flaskCapacity > 0 ? [.water: flaskCapacity] : [:]
 
@@ -537,7 +588,7 @@ final class GameUITests: XCTestCase {
             worldWidth: 800,
             worldHeight: 450,
             tick: 100,
-            outcome: .playing,
+            outcome: outcome,
             health: health,
             maxHealth: maxHealth,
             energy: energy,
@@ -546,7 +597,13 @@ final class GameUITests: XCTestCase {
             flaskCapacity: flaskCapacity,
             selectedMaterial: .sand,
             wand: Wand(),
-            manaPool: ManaPool()
+            manaPool: ManaPool(),
+            pauseOpen: pauseOpen,
+            titleScreen: titleScreen,
+            slotPicker: slotPicker,
+            seedEntryOpen: seedEntryOpen,
+            settingsOpen: settingsOpen,
+            sandboxList: sandboxList
         )
     }
 }

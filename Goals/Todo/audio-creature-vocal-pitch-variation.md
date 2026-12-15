@@ -1,7 +1,7 @@
 ---
 id: audio-creature-vocal-pitch-variation
 title: Deterministic pitch variation for creature vocals
-status: inprogress
+status: todo
 priority: 32
 complexity: 3
 track: noita

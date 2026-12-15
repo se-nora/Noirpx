@@ -1,7 +1,7 @@
 ---
 id: caverun-advance-signature
 title: Change CaveRun.advance signature to take InputSnapshot
-status: todo
+status: inprogress
 priority: 44
 complexity: 4
 track: core

@@ -287,23 +287,47 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         }
     }
 
-    /// The same slider with its progress recomputed for `listX`; nil for other tags.
-    /// A track no wider than its thumb has no travel, so the progress stays.
-    public func sliderTag(atListX listX: Int) -> DisplayActionTag? {
-        func progress(_ trackX: Int, _ trackW: Int, _ thumbSize: Int, _ current: Int) -> Int {
-            guard trackW > thumbSize else { return current }
-            return Self.computeSliderProgress(listX: listX, trackX: trackX, trackW: trackW, thumbSize: thumbSize)
-        }
+    /// A slider's current progress (0...100); nil for other tags.
+    public var sliderProgress: Int? {
         switch self {
-        case let .adjustMasterVolume(trackX, trackY, trackW, trackH, thumbSize, current):
-            return .adjustMasterVolume(trackX: trackX, trackY: trackY, trackW: trackW, trackH: trackH, thumbSize: thumbSize, progress: progress(trackX, trackW, thumbSize, current))
-        case let .adjustSfxVolume(trackX, trackY, trackW, trackH, thumbSize, current):
-            return .adjustSfxVolume(trackX: trackX, trackY: trackY, trackW: trackW, trackH: trackH, thumbSize: thumbSize, progress: progress(trackX, trackW, thumbSize, current))
-        case let .adjustMusicVolume(trackX, trackY, trackW, trackH, thumbSize, current):
-            return .adjustMusicVolume(trackX: trackX, trackY: trackY, trackW: trackW, trackH: trackH, thumbSize: thumbSize, progress: progress(trackX, trackW, thumbSize, current))
+        case let .adjustMasterVolume(_, _, _, _, _, progress),
+             let .adjustSfxVolume(_, _, _, _, _, progress),
+             let .adjustMusicVolume(_, _, _, _, _, progress):
+            return progress
         default:
             return nil
         }
+    }
+
+    /// The same slider case and geometry with the progress `next` returns for
+    /// its track and current progress; nil for other tags. The only place that
+    /// rebuilds a slider case.
+    private func replacingSliderProgress(_ next: (_ trackX: Int, _ trackW: Int, _ thumbSize: Int, _ current: Int) -> Int) -> DisplayActionTag? {
+        switch self {
+        case let .adjustMasterVolume(trackX, trackY, trackW, trackH, thumbSize, current):
+            return .adjustMasterVolume(trackX: trackX, trackY: trackY, trackW: trackW, trackH: trackH, thumbSize: thumbSize, progress: next(trackX, trackW, thumbSize, current))
+        case let .adjustSfxVolume(trackX, trackY, trackW, trackH, thumbSize, current):
+            return .adjustSfxVolume(trackX: trackX, trackY: trackY, trackW: trackW, trackH: trackH, thumbSize: thumbSize, progress: next(trackX, trackW, thumbSize, current))
+        case let .adjustMusicVolume(trackX, trackY, trackW, trackH, thumbSize, current):
+            return .adjustMusicVolume(trackX: trackX, trackY: trackY, trackW: trackW, trackH: trackH, thumbSize: thumbSize, progress: next(trackX, trackW, thumbSize, current))
+        default:
+            return nil
+        }
+    }
+
+    /// The same slider with its progress recomputed for `listX`; nil for other tags.
+    /// A track no wider than its thumb has no travel, so the progress stays.
+    public func sliderTag(atListX listX: Int) -> DisplayActionTag? {
+        replacingSliderProgress { trackX, trackW, thumbSize, current in
+            guard trackW > thumbSize else { return current }
+            return Self.computeSliderProgress(listX: listX, trackX: trackX, trackW: trackW, thumbSize: thumbSize)
+        }
+    }
+
+    /// The same slider set to `progress`, clamped to 0...100; nil for other tags.
+    public func sliderTag(progress: Int) -> DisplayActionTag? {
+        let clamped = max(0, min(100, progress))
+        return replacingSliderProgress { _, _, _, _ in clamped }
     }
 
     /// A slider tag from its six comma-separated numbers; nil if malformed.

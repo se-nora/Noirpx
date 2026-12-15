@@ -17,6 +17,7 @@
 		A100000000000000000E0F01 /* MemoryFootprint.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000000000000000E0F01 /* MemoryFootprint.swift */; };
 		A10000000000000000000001 /* NoirpxApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000001 /* NoirpxApp.swift */; };
 		A1000000000000000000000C /* MetalAccessibilityOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000050 /* MetalAccessibilityOverlay.swift */; };
+		A1000000000000000000A5B1 /* SliderAccessibility_macOS.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000A5B1 /* SliderAccessibility_macOS.swift */; };
 		A10000000000000000000004 /* GameModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000003 /* GameModel.swift */; };
 		A10000000000000000000005 /* HostView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000004 /* HostView.swift */; };
 		A10000000000000000000006 /* MetalSurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000005 /* MetalSurface.swift */; };
@@ -71,6 +72,7 @@
 		A2000000000000000000D002 /* GameModelPanelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameModelPanelTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000052 /* GameModelTitleScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameModelTitleScreenTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000050 /* MetalAccessibilityOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalAccessibilityOverlay.swift; sourceTree = "<group>"; };
+		A2000000000000000000A5B1 /* SliderAccessibility_macOS.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SliderAccessibility_macOS.swift; sourceTree = "<group>"; };
 		A10000000000000000000041 /* ChunkAtlasTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000003d /* ChunkAtlasTests.swift */; };
 		A10000000000000000000029 /* SpatialAudioEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000028 /* SpatialAudioEngineTests.swift */; };
 		A1000000000000000000AC01 /* AudioEngineOcclusionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000AC01 /* AudioEngineOcclusionTests.swift */; };
@@ -133,6 +135,7 @@
 		A100000000000000000E00F2 /* SaveFolderIsolationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000000000000000E00F2 /* SaveFolderIsolationTests.swift */; };
 		A1000000000000000000005C /* AudioAssetContentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000005C /* AudioAssetContentTests.swift */; };
 		A20000000000000000000061 /* InputMetalViewAcceptsFirstMouseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000062 /* InputMetalViewAcceptsFirstMouseTests.swift */; };
+		A1000000000000000000A5B2 /* SliderAccessibilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000A5B2 /* SliderAccessibilityTests.swift */; };
 		A20000000000000000000063 /* StreamedRunHostTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000064 /* StreamedRunHostTests.swift */; };
 		A1000000000000000000F005 /* StreamedRunSaveSlotHostTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000F005 /* StreamedRunSaveSlotHostTests.swift */; };
 		A10000000000000000000F01 /* DevicePhasedBenchmarkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000F01 /* DevicePhasedBenchmarkTests.swift */; };
@@ -263,6 +266,7 @@
 		A200000000000000000E00F2 /* SaveFolderIsolationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SaveFolderIsolationTests.swift; sourceTree = "<group>"; };
 		A2000000000000000000005C /* AudioAssetContentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioAssetContentTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000062 /* InputMetalViewAcceptsFirstMouseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputMetalViewAcceptsFirstMouseTests.swift; sourceTree = "<group>"; };
+		A2000000000000000000A5B2 /* SliderAccessibilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SliderAccessibilityTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000064 /* StreamedRunHostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamedRunHostTests.swift; sourceTree = "<group>"; };
 		A2000000000000000000F005 /* StreamedRunSaveSlotHostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamedRunSaveSlotHostTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000F01 /* DevicePhasedBenchmarkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iOSDeviceTests/DevicePhasedBenchmarkTests.swift; sourceTree = "<group>"; };
@@ -367,6 +371,7 @@
 				A20000000000000000000009 /* MetalRenderer.swift */,
 				A200000000000000000F0201 /* LightingFrameRing.swift */,
 				A20000000000000000000050 /* MetalAccessibilityOverlay.swift */,
+				A2000000000000000000A5B1 /* SliderAccessibility_macOS.swift */,
 				A2000000000000000000000C /* DoubleBuffer.swift */,
 				A2000000000000000000000E /* SnapshotBundle.swift */,
 				A20000000000000000000010 /* InputSlot.swift */,
@@ -458,6 +463,7 @@
 			A2000000000000000000D002 /* GameModelPanelTests.swift */,
 			A20000000000000000000052 /* GameModelTitleScreenTests.swift */,
 			A20000000000000000000062 /* InputMetalViewAcceptsFirstMouseTests.swift */,
+			A2000000000000000000A5B2 /* SliderAccessibilityTests.swift */,
 				A20000000000000000000055 /* InstanceLabelTests.swift */,
 				A20000000000000000000057 /* InputSlotTests.swift */,
 				A200000000000000000E00F3 /* PaintStrokeWorkerTests.swift */,
@@ -693,6 +699,7 @@
 				A1000000000000000000000A /* MetalRenderer.swift in Sources */,
 				A100000000000000000F0201 /* LightingFrameRing.swift in Sources */,
 				A1000000000000000000000C /* MetalAccessibilityOverlay.swift in Sources */,
+				A1000000000000000000A5B1 /* SliderAccessibility_macOS.swift in Sources */,
 				A1000000000000000000000B /* DoubleBuffer.swift in Sources */,
 				A1000000000000000000000D /* SnapshotBundle.swift in Sources */,
 				A1000000000000000000000F /* InputSlot.swift in Sources */,
@@ -763,6 +770,7 @@
 				A2000000000000000000D001 /* GameModelPanelTests.swift in Sources */,
 				A20000000000000000000051 /* GameModelTitleScreenTests.swift in Sources */,
 				A20000000000000000000061 /* InputMetalViewAcceptsFirstMouseTests.swift in Sources */,
+				A1000000000000000000A5B2 /* SliderAccessibilityTests.swift in Sources */,
 				A20000000000000000000056 /* InstanceLabelTests.swift in Sources */,
 				A20000000000000000000058 /* InputSlotTests.swift in Sources */,
 				A100000000000000000E00F3 /* PaintStrokeWorkerTests.swift in Sources */,

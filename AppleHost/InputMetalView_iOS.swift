@@ -95,7 +95,12 @@ final class InputMetalView: MTKView, InputMetalViewProtocol, UIGestureRecognizer
             accessibilityOverlay.invalidate()
         }
         let specs = HUDAccessibility.elementSpecs(for: renderer.lastHitRegions(in: self), state: state)
-        if let elements = accessibilityOverlay.update(specs: specs, in: self) {
+        let dispatch: (DisplayActionTag) -> Bool = { [weak self] tag in
+            guard let handler = self?.onActionTag else { return false }
+            handler(tag)
+            return true
+        }
+        if let elements = accessibilityOverlay.update(specs: specs, in: self, dispatch: dispatch) {
             accessibilityElements = elements
         }
         isAccessibilityElement = false

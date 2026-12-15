@@ -38,3 +38,38 @@ its middle, so a VoiceOver user cannot choose a volume on iOS or macOS.
 - Non-slider HUD controls keep their current accessibility role, shown by the existing
   `AccessibilityVoiceOverTests` passing unmodified.
 - `## Result` says no showcase scenario fits (Settings screen).
+
+## Result
+
+The Master, SFX and Music sliders are now adjustable for VoiceOver. A pure step
+(`AccessibilityElementSpec.adjusted`, +/-10 points, clamped 0..100) turns the slider's
+`.adjustable(tag)` trait into the next `adjust*Volume` action tag; the "N%" value text
+has one formatter. A shared `reconcile` and a generic `AccessibilityElementSet` decide
+between unchanged, update in place and rebuild, so both hosts keep elements stable
+and apply the full new spec. iOS: `.adjustable` with `accessibilityIncrement` and
+`accessibilityDecrement`. macOS: slider-role `NSAccessibilityElement`s exposed as
+children of the game view, with increment and decrement. Non-slider controls keep
+their button role. A stepped spec is applied only after the action tag dispatch
+succeeded.
+
+Evidence: 91 focused XCTests (step logic, `AccessibilityVoiceOverTests` unmodified,
+slider hit tests); 8 macOS host tests (`SliderAccessibilityTests`: slider role, +10 then
+-10 on only the chosen slider's model volume, value "60%" then "50%", clamps, fail-closed
+dispatch, frame formula); iOS Simulator build succeeded; `checks.sh --quick` passed with
+the warning gates clean; headless Release capture of the Settings Audio tab looks
+unchanged.
+
+No showcase scenario fits (Settings screen, accessibility only, no visible or
+simulation change).
+
+Unverified: runtime VoiceOver on iOS and macOS; focus retention on in-place updates on
+iOS; macOS group traversal and real-screen element frames (tests cover only the frame
+formula); a before/after pixel comparison against main (the diff touches no rendering
+code).
+
+Minor residuals: macOS refresh maps all slider hit regions every frame; the macOS group
+has no label; the 95%, 5% and 50% step tests do not assert the spec count themselves;
+the iOS overlay is not reset when the display state is nil (existing); the macOS element
+frame refreshes only when the spec changes (window-resize edge case). Follow-up
+candidates: macOS accessibility for the remaining HUD controls, keyboard or gamepad
+slider control.

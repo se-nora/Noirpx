@@ -60,7 +60,14 @@ aim, cast); a press elsewhere goes to the world.
 - **`handleActionTag` is exhaustive**: every tag has an explicit case, with no
   default. Tags with no current emitter are explicit no-ops.
 - **Accessibility**: `HUDAccessibility` gives every tag a label and hint (and a
-  value where it has state, such as the world map "Open" / "Closed").
+  value where it has state, such as the world map "Open" / "Closed"). A slider
+  spec is adjustable: VoiceOver increment and decrement step it 10 points,
+  clamped to 0...100, through the same `adjust*Volume` tags, and its value
+  reads "N%". A spec list that keeps every element's identity (frame, label,
+  kind; for a slider its case and geometry) updates the existing elements in
+  place, so VoiceOver focus stays. iOS exposes every control as an element;
+  macOS exposes only the sliders, as `NSAccessibilityElement` slider children of
+  the Metal view. Runtime VoiceOver behavior is unverified on both platforms.
 
 ## In-game components
 

@@ -39,6 +39,9 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
     var onPourFluid: (() -> Void)?
     var onThrowFlask: (() -> Void)?
     var onBrushRadiusStep: ((Int) -> Void)?
+    /// The model whose state labels the slider accessibility elements.
+    weak var accessibilityModel: GameModel?
+    private let sliderAccessibility = SliderAccessibilityOverlay()
 
     init(frame frameRect: CGRect) {
         super.init(frame: frameRect, device: MTLCreateSystemDefaultDevice())
@@ -270,6 +273,38 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
         aim(event)
     }
 
+    // MARK: - Accessibility (volume sliders only)
+
+    /// Brings the slider accessibility children in line with the HUD last drawn.
+    func refreshAccessibility() {
+        let regions = (delegate as? MetalRenderer)?.lastHitRegions(in: self) ?? []
+        refreshSliderAccessibility(regions: regions, state: { [weak self] in self?.accessibilityModel?.displayState })
+    }
+
+    /// `refreshAccessibility` with the hit regions and state supplied by the caller.
+    func refreshSliderAccessibility(regions: [HitRegion], state: () -> DisplayListState?) {
+        // `onActionTag` is reassigned on every SwiftUI update, so it is read at
+        // call time; without a handler the step is not taken.
+        let dispatch: (DisplayActionTag) -> Bool = { [weak self] tag in
+            guard let handler = self?.onActionTag else { return false }
+            handler(tag)
+            return true
+        }
+        sliderAccessibility.refresh(regions: regions, state: state, in: self, dispatch: dispatch)
+    }
+
+    override func accessibilityChildren() -> [Any]? {
+        sliderAccessibility.elements
+    }
+
+    override func isAccessibilityElement() -> Bool {
+        !sliderAccessibility.elements.isEmpty
+    }
+
+    override func accessibilityRole() -> NSAccessibility.Role? {
+        .group
+    }
+
     /// The HUD action tag under `event`, from the Metal HUD component tree.
     private func hudTag(for event: NSEvent) -> DisplayActionTag? {
         guard let renderer = delegate as? MetalRenderer else { return nil }
@@ -450,6 +485,7 @@ extension MetalSurface: NSViewRepresentable {
         view.onBrushRadiusStep = onBrushRadiusStep
         view.onActionTag = onActionTag
         view.onPauseToggle = onPauseToggle
+        view.accessibilityModel = gameModel
         view.cameraCenter = gameModel.character?.cameraCenter ?? CellPosition(x: 0, y: 0)
         view.worldBounds = worldBounds
     }

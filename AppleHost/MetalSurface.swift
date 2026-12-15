@@ -107,6 +107,12 @@ struct MetalSurface {
             inputView.onActionTag = onActionTag
             inputView.onPauseToggle = onPauseToggle
             inputView.onEscape = { [weak gameModel] in gameModel?.handleEscape() }
+            if let macInputView = view as? InputMetalView {
+                macInputView.accessibilityModel = gameModel
+                coordinator.onDisplayStateDrawn = { [weak macInputView] in
+                    macInputView?.refreshAccessibility()
+                }
+            }
         }
         #else
         if let inputView = view as? InputMetalViewProtocol {

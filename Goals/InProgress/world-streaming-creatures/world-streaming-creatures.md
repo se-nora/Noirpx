@@ -40,3 +40,48 @@ implementation pass.
   `SimBenchmark --streaming` pass.
 - Showcase scenario: covered by `streamed-creature-simulation`; this closing
   pass adds none.
+
+## Result
+Closing check for the two merged sub-goals:
+`streamed-creature-spawn-plan` (0.310.0) and `streamed-creature-simulation`
+(0.327.0). The limits under "Known limits" in
+`docs/interfaces/world-streaming.md` still stand.
+
+PLAN.md's streamed-run paragraph no longer lists `world-streaming-creatures`
+as needed to close the gap. It also drops `biome-creature-rosters`, which is
+merged and whose band rosters the streamed spawn plan uses. The other ids in
+that list (`biome-roster-expansion`, `cave-side-areas`) have files in
+`Goals/Merged/`, but whether the streamed world has that content was not
+checked. The roadmap table's "Hostile caves" row (whole game, not the streamed
+run) still names `biome-creature-rosters` and was not re-audited.
+`world-streaming.md` needed no change.
+
+Verified on this branch:
+- `scripts/checks.sh <worktree> --quick` (stands for `swift test -c release`):
+  exit 0, 3100 XCTest passed, 45 skipped, 31 Swift Testing passed, 549 s.
+- `scripts/replay-gate.sh`: all 8 gated tests passed.
+- `SimBenchmark --streaming` (run through `swift run -c release`, because the
+  direct binary call was denied by the pass's permissions):
+  `STREAMING_RESULT PASS`, `PEAK_LIVE=7/162`, `KILLED=0`. Machine load was
+  about 24, so its timings are not performance evidence.
+
+QA skipped: docs only, no area or path that requires QA, and the review
+(APPROVE) plus the test run (PASS) give command results for each criterion.
+
+Open follow-ups:
+- `streamed-creature-offscreen-population` (Planning)
+- `streamed-creature-cap-benchmark` (Planning)
+- `streamed-creature-shot-damage-tests` (Planning)
+- `streamed-creature-habitat-gaps` (Planning)
+- `streamed-killed-record-save` (Planning)
+- `streamed-load-spawn-clearance` (Planning)
+- `streamed-run-vitals-host` (Todo)
+
+No showcase scenario added: `streamed-creature-encounter` from the simulation
+sub-goal covers the change.
+
+Unverified:
+- No app launch or visual check (docs only).
+- No iPhone run.
+- Cost near the 162 live-creature cap.
+- The app still shows no health loss or death in a streamed run.

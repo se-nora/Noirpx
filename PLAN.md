@@ -147,8 +147,7 @@ stepped by Cave Run's creature step, a kill remembered) and Cave Run's
 creature, contact and fall damage. Closing the gap in play also requires a
 continuous run (`world-continuous-descent`), health and death in the app
 (`streamed-run-vitals-host`), and content per biome
-(`biome-roster-expansion`, `cave-side-areas`, `biome-creature-rosters`,
-`world-streaming-creatures`).
+(`biome-roster-expansion`, `cave-side-areas`).
 
 Decisions for the streamed run in the app:
 

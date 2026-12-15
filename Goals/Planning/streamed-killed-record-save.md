@@ -5,7 +5,7 @@ status: planning
 priority: 38
 complexity: 5
 track: noita
-depends: [streamed-creature-simulation]
+depends: [streamed-creature-simulation, streamed-run-save-slots]
 blocked-by: []
 areas: [persistence, streaming, entities]
 group: world-streaming-creatures

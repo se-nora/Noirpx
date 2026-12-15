@@ -88,7 +88,8 @@ Follow-up: `streamed-save-heavy-dig-cost`.
 Known limits (format 2):
 - Creatures are not saved. A loaded run rebuilds them from the spawn plan, so
   killed creatures return, wounded ones are whole, and one can reappear right
-  beside the player.
+  beside the player. Follow-ups: `streamed-killed-record-save`,
+  `streamed-load-spawn-clearance`.
 - "Resumes like an uninterrupted run" is checked on the simulation snapshot
   digest (`snapshot.digest`, what the spec names), not on `stateDigest`, which
   also covers the creature population. Chunk stores match at load; character,

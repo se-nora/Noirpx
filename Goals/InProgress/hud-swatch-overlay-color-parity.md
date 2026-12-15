@@ -1,7 +1,7 @@
 ---
 id: hud-swatch-overlay-color-parity
 title: HUD material swatches show the world's material colour from one source
-status: todo
+status: inprogress
 priority: 40
 complexity: 2
 track: noita

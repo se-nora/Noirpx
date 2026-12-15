@@ -1,7 +1,7 @@
 ---
 id: menu-vitals-hidden
 title: Hide the in-game vitals bars on menu screens
-status: todo
+status: inprogress
 priority: 34
 track: noita
 depends: []

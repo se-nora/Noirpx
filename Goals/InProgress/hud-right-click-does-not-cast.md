@@ -36,3 +36,39 @@ control still casts. The same click goes to two different places depending on th
 - Existing host tests pass unmodified.
 - `## Result` says whether a showcase scenario fits; expected: none, because it is an
   input-routing change with no simulation effect.
+
+## Result
+
+A macOS right press that begins on a HUD region (checked with `hudTag(for:)`) is now
+consumed by the HUD: it neither aims nor casts, activates no control, and its drag and
+release are swallowed too, wherever they end. A right press that begins on the world still
+aims and casts, including when it is released over the HUD. `AppleHost/InputMetalView_macOS.swift`
+holds the press owner in `hudOwnsRightPress` (reset when the view moves to a window and
+when the window resigns key); the left-button path is unchanged. `docs/interfaces/hud.md`
+and `docs/interfaces/host-and-input.md` describe the rule.
+
+Evidence: three new host tests in `AppleHostTests/HeadlessHostTests.swift` (126 added
+lines, none removed, existing tests unmodified). RED ON MAIN:
+`python3 scripts/hosted-test-watchdog.py ... xcodebuild ... test-without-building
+-only-testing:AppleHostTests/HeadlessHostTests/<the 3 tests>` on a detached main worktree
+with only the new test file copied in -> `HeadlessHostTests.swift:493: error:
+testARightClickOnAHudControlDuringARunNeverCastsButOnTheWorldItDoes : XCTAssertEqual
+failed: ("[true, false]") is not equal to ("[]")` (`Executed 3 tests, with 6 failures`).
+With the fix: hosted `AppleHostTests/HeadlessHostTests` + `InputMetalViewAcceptsFirstMouseTests`
+-> `Executed 19 tests, with 0 failures`; `NOIRPX_WARNING_GATE=1 scripts/checks.sh
+<worktree> --quick` -> exit 0. Visual check PASS (headless Release): a right-click on the
+Erase swatch leaves Sand selected with no cast readout, a held world right press shows the
+`cd7` cast readout, a right-click on the Master slider leaves it at 100%.
+
+Showcase scenario: none fits. This is an input-routing change with no simulation effect,
+so there is nothing for a time-boxed scenario to show.
+
+iOS: no follow-up goal. The iOS input view has no right button and hit-tests the HUD
+first, so it cannot cast from a HUD touch; this was read from the code, not run.
+
+Not verified: real AppKit right-button, trackpad two-finger click and control-click events
+(the tests and the visual check drive synthesized view calls); the `hudOwnsRightPress`
+resets on window move and key resign have no test; the Settings screenshot cannot show a
+volume change (Master was already 100%) and the no-volume-change assertion also held on
+main, so the Settings test guards "casts nothing"; the cast in the visual check is seen as
+a cooldown readout, not a projectile; no iOS build and no physical device.

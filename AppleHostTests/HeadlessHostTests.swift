@@ -439,5 +439,131 @@ final class HeadlessHostTests: XCTestCase {
         XCTAssertEqual(captures.map { $0["file"] as? String }, ["title.png"])
         XCTAssertEqual(captures.first?["appScreen"] as? String, "title")
     }
+
+    private final class InputSpy {
+        var cast: [Bool] = []
+        var aims = 0
+        var tags: [DisplayActionTag] = []
+    }
+
+    /// SwiftUI reassigns the callbacks on a view update, so install the spy
+    /// anew right before each synchronous event.
+    private func install(_ spy: InputSpy) {
+        host.view.onCastHeld = { spy.cast.append($0) }
+        host.view.onAim = { _ in spy.aims += 1 }
+        host.view.onActionTag = { spy.tags.append($0) }
+    }
+
+    private func startRun() async throws {
+        try await startOnTitle()
+        for line in ["click-tag titleNewRun", "click-tag titleSeedDigit:4", "click-tag titleSeedDigit:2",
+                     "click-tag titleSeedStart", "until loaded timeout=120000"] {
+            await run(line)
+        }
+        XCTAssertEqual(host.model.appScreen, .playing)
+    }
+
+    /// A run with the material picker open: the Erase control's centre, and a
+    /// point left of the picker where the run shows the world.
+    private func openPickerOnARun() async throws -> (erase: CGPoint, world: CGPoint) {
+        try await startRun()
+        await run("key q")
+        await host.step(frames: HeadlessSession.settleFrames)
+        XCTAssertTrue(host.model.materialPickerOpen)
+        XCTAssertNotEqual(host.model.selectedMaterial, .empty, "a left click on Erase would change it")
+        let erase = try XCTUnwrap(session.clickableElements().first { $0.tag == .selectErase })
+        let world = CGPoint(x: Double(HeadlessOptions.defaultWidth) * 0.05,
+                            y: Double(HeadlessOptions.defaultHeight) * 0.5)
+        XCTAssertNil(host.renderer.hitTest(x: Int(world.x), y: Int(world.y), view: host.view))
+        return (erase.center, world)
+    }
+
+    func testARightClickOnAHudControlDuringARunNeverCastsButOnTheWorldItDoes() async throws {
+        let (erase, world) = try await openPickerOnARun()
+        let screen = host.model.appScreen
+        let material = host.model.selectedMaterial
+        let explosion = host.model.explosionBrushSelected
+        let before = volumes
+
+        let onHud = InputSpy()
+        install(onHud)
+        host.mouseDown(.right, x: erase.x, y: erase.y)
+        install(onHud)
+        host.mouseUp(.right, x: erase.x, y: erase.y)
+        XCTAssertEqual(onHud.cast, [])
+        XCTAssertEqual(onHud.aims, 0)
+        XCTAssertEqual(onHud.tags, [])
+        XCTAssertEqual(host.model.appScreen, screen)
+        XCTAssertEqual(host.model.selectedMaterial, material)
+        XCTAssertTrue(host.model.materialPickerOpen)
+        XCTAssertEqual(host.model.explosionBrushSelected, explosion)
+        XCTAssertEqual(volumes, before)
+
+        let onWorld = InputSpy()
+        install(onWorld)
+        host.mouseDown(.right, x: world.x, y: world.y)
+        install(onWorld)
+        host.mouseUp(.right, x: world.x, y: world.y)
+        XCTAssertEqual(onWorld.cast, [true, false])
+        XCTAssertEqual(onWorld.aims, 1)
+        XCTAssertEqual(onWorld.tags, [])
+    }
+
+    func testARightPressBelongsToWhereItBeganWhereverItIsReleased() async throws {
+        let (erase, world) = try await openPickerOnARun()
+        let material = host.model.selectedMaterial
+
+        let fromHud = InputSpy()
+        install(fromHud)
+        host.mouseDown(.right, x: erase.x, y: erase.y)
+        install(fromHud)
+        host.mouseDrag(.right, x: world.x, y: world.y)
+        install(fromHud)
+        host.mouseUp(.right, x: world.x, y: world.y)
+        XCTAssertEqual(fromHud.cast, [])
+        XCTAssertEqual(fromHud.aims, 0)
+        XCTAssertEqual(fromHud.tags, [])
+
+        let fromWorld = InputSpy()
+        install(fromWorld)
+        host.mouseDown(.right, x: world.x, y: world.y)
+        install(fromWorld)
+        host.mouseDrag(.right, x: erase.x, y: erase.y)
+        install(fromWorld)
+        host.mouseUp(.right, x: erase.x, y: erase.y)
+        XCTAssertEqual(fromWorld.cast, [true, false], "release over the HUD still ends the cast")
+        XCTAssertEqual(fromWorld.aims, 2)
+        XCTAssertEqual(fromWorld.tags, [])
+        XCTAssertEqual(host.model.selectedMaterial, material)
+    }
+
+    func testARightDragOnAPauseMenuSettingsSliderChangesNoVolumeAndNeverCasts() async throws {
+        try await startRun()
+        for line in ["key escape", "click-tag pauseSettings"] {
+            await run(line)
+        }
+        XCTAssertEqual(host.model.appScreen, .settings)
+        let master = try volumeSliders()[0]
+        let before = volumes
+        let muted = host.model.isMuted
+
+        let spy = InputSpy()
+        install(spy)
+        host.mouseDown(.right, x: master.center.x, y: master.center.y)
+        for x in [master.rect.maxX, master.rect.minX] {
+            await host.step(frames: 1)
+            install(spy)
+            host.mouseDrag(.right, x: x, y: master.center.y)
+        }
+        await host.step(frames: 1)
+        install(spy)
+        host.mouseUp(.right, x: master.center.x, y: master.center.y)
+        XCTAssertEqual(volumes, before)
+        XCTAssertEqual(host.model.isMuted, muted)
+        XCTAssertEqual(spy.cast, [])
+        XCTAssertEqual(spy.aims, 0)
+        XCTAssertEqual(spy.tags, [])
+        XCTAssertEqual(host.model.appScreen, .settings)
+    }
 }
 #endif

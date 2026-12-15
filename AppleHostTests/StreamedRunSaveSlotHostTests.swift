@@ -247,6 +247,9 @@ final class StreamedRunSaveSlotHostTests: XCTestCase {
         XCTAssertEqual(loadedRun.currentTick, savedRun.currentTick)
         XCTAssertEqual(loadedRun.world.store, savedRun.world.store)
         XCTAssertFalse(loadedRun.residentChunks.contains(dugChunk))
+        let published = workerB.readFront()
+        XCTAssertEqual(published.character, savedRun.character)
+        XCTAssertEqual(published.tick, savedRun.currentTick)
 
         for tick in 0..<Self.lockstepTicks {
             let input = driver.input(for: try XCTUnwrap(workerA.streamedRunForTesting).character)
@@ -257,7 +260,35 @@ final class StreamedRunSaveSlotHostTests: XCTestCase {
             XCTAssertEqual(runB.currentTick, runA.currentTick, "lockstep tick \(tick)")
             XCTAssertEqual(runB.snapshot.digest, runA.snapshot.digest, "lockstep tick \(tick)")
             XCTAssertEqual(runB.character, runA.character, "lockstep tick \(tick)")
+            XCTAssertEqual(runB.vitals, runA.vitals, "lockstep tick \(tick)")
         }
+    }
+
+    // MARK: - The player's path: pause Save & Quit, then title Continue
+
+    @MainActor
+    func testPauseSaveQuitThenTitleContinueResumesStreamedRun() throws {
+        let model = makePumpedModel()
+        _ = try startStreamedRun(model)
+        model.simulationWorker.pump(steps: 5)
+        let saved = try XCTUnwrap(model.simulationWorker.streamedRunForTesting)
+
+        model.handleActionTag(.pauseGame)
+        model.handleActionTag(.pauseSaveQuit)
+        model.handleActionTag(.slotPickerSelect(1))
+        XCTAssertEqual(pumpUntilSettled(model), .saveCompleted)
+        XCTAssertEqual(model.appScreen, .title)
+        XCTAssertEqual(model.saveSlotStatuses[0].metadata?.runKind, .streamed)
+
+        model.handleActionTag(.titleContinue)
+        model.handleActionTag(.slotPickerSelect(1))
+        XCTAssertEqual(pumpUntilSettled(model), .loadCompleted)
+        XCTAssertEqual(model.appScreen, .playing)
+        let loaded = try XCTUnwrap(model.currentBundle)
+        XCTAssertNotNil(loaded.residentChunks)
+        XCTAssertEqual(loaded.seed, saved.seed)
+        XCTAssertEqual(loaded.tick, saved.currentTick)
+        XCTAssertEqual(loaded.character, saved.character)
     }
 
     // MARK: - A2: Restart and New Run keep the loaded run's kind

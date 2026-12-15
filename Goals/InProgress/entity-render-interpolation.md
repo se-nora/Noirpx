@@ -1,7 +1,7 @@
 ---
 id: entity-render-interpolation
 title: Draw creatures and projectiles between tick positions
-status: todo
+status: inprogress
 priority: 38
 complexity: 6
 track: noita

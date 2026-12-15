@@ -238,7 +238,15 @@ public enum HUDAccessibility {
             guard n >= 1, n <= state.saveSlotStatuses.count else { return nil }
             switch state.saveSlotStatuses[n - 1] {
             case .occupied(let metadata):
-                let summary = "Seed \(metadata.seed), level \(metadata.level), saved \(SlotPickerStyle.dateText(metadata.saveDate))"
+                let saved = "saved \(SlotPickerStyle.dateText(metadata.saveDate))"
+                let summary: String
+                switch metadata.runKind {
+                case .cave:
+                    summary = "Seed \(metadata.seed), level \(metadata.level), \(saved)"
+                case .streamed:
+                    let time = HUDLayout.formatPlayTime(metadata.playTimeTicks)
+                    summary = "Seed \(metadata.seed), streamed run, depth \(metadata.depthY), time \(time), \(saved)"
+                }
                 return ([summary] + SlotPickerStyle.previewParts(metadata)).joined(separator: ", ")
             case .empty:
                 return state.slotPicker == .save ? "Empty" : nil

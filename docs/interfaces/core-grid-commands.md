@@ -170,7 +170,7 @@ run serially and identically under both schedules.
   (default `.scan`).
 
 Why: the scan order is what Cave Run digests and saves depend on, so it
-stays the core default; the app host runs the phased schedule with the host worker count (2 workers on machines with 2+ active cores, otherwise 1). The streamed world has no saves,
+stays the core default; the app host runs the phased schedule with the host worker count (2 workers on machines with 2+ active cores, otherwise 1). The streamed world has no scan-order saves or goldens to preserve,
 so it is always phased and its goldens hold for every worker count. Elsewhere the phased schedule is
 opt-in, so a dense material pass can use several cores while staying
 reproducible for every worker count, measured by `SimBenchmark --phased`.

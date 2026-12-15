@@ -283,6 +283,7 @@ final class RunPersistenceFlowTests: XCTestCase {
             (.hardcore, "Hardcore runs cannot be saved"),
             (.sanctuary, "Cannot save inside a sanctuary"),
             (.noActiveRun, "No run to save"),
+            (.died, "Run has ended"),
         ]
         for (refusal, message) in expected {
             XCTAssertEqual(refusal.errorDescription, message)

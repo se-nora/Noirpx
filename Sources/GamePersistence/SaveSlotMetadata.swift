@@ -1,5 +1,12 @@
 import Foundation
 
+/// Which run a slot holds; the data file's magic names the same kind (NRSV
+/// for a Cave Run, NRSW for a streamed run).
+public enum SaveSlotRunKind: String, Codable, Sendable, Equatable {
+    case cave
+    case streamed
+}
+
 public struct SaveSlotMetadata: Codable, Equatable, Sendable {
     public var slotIndex: Int
     public var seed: UInt64
@@ -17,6 +24,9 @@ public struct SaveSlotMetadata: Codable, Equatable, Sendable {
     public var maxHealth: Int?
     /// Active wand in a few words, e.g. "Firebolt +2".
     public var wandSummary: String?
+    /// The run kind. A sidecar without the key is a Cave Run, and only
+    /// `.streamed` writes the key, so Cave sidecars keep their bytes.
+    public let runKind: SaveSlotRunKind
 
     public init(
         slotIndex: Int,
@@ -31,7 +41,8 @@ public struct SaveSlotMetadata: Codable, Equatable, Sendable {
         fileSize: Int,
         health: Int? = nil,
         maxHealth: Int? = nil,
-        wandSummary: String? = nil
+        wandSummary: String? = nil,
+        runKind: SaveSlotRunKind = .cave
     ) {
         self.slotIndex = slotIndex
         self.seed = seed
@@ -46,11 +57,12 @@ public struct SaveSlotMetadata: Codable, Equatable, Sendable {
         self.health = health
         self.maxHealth = maxHealth
         self.wandSummary = wandSummary
+        self.runKind = runKind
     }
 
     private enum CodingKeys: String, CodingKey {
         case slotIndex, seed, level, biomeName, depthY, runGold, playTimeTicks, saveDate, formatVersion, fileSize
-        case health, maxHealth, wandSummary
+        case health, maxHealth, wandSummary, runKind
     }
 
     public init(from decoder: Decoder) throws {
@@ -72,6 +84,7 @@ public struct SaveSlotMetadata: Codable, Equatable, Sendable {
         health = try container.decodeIfPresent(Int.self, forKey: .health)
         maxHealth = try container.decodeIfPresent(Int.self, forKey: .maxHealth)
         wandSummary = try container.decodeIfPresent(String.self, forKey: .wandSummary)
+        runKind = try container.decodeIfPresent(SaveSlotRunKind.self, forKey: .runKind) ?? .cave
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -89,5 +102,8 @@ public struct SaveSlotMetadata: Codable, Equatable, Sendable {
         try container.encodeIfPresent(health, forKey: .health)
         try container.encodeIfPresent(maxHealth, forKey: .maxHealth)
         try container.encodeIfPresent(wandSummary, forKey: .wandSummary)
+        if runKind != .cave {
+            try container.encode(runKind, forKey: .runKind)
+        }
     }
 }

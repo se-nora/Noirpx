@@ -8,6 +8,8 @@ public enum RunSaveRefusal: Error, LocalizedError, Equatable, Sendable {
     case hardcore
     case sanctuary
     case noActiveRun
+    /// The character is dead; a save would resume a run that has ended.
+    case died
 
     /// The refusal as a player reads it.
     public var playerText: String {
@@ -15,6 +17,7 @@ public enum RunSaveRefusal: Error, LocalizedError, Equatable, Sendable {
         case .hardcore: return "Hardcore runs cannot be saved"
         case .sanctuary: return "Cannot save inside a sanctuary"
         case .noActiveRun: return "No run to save"
+        case .died: return "Run has ended"
         }
     }
 
@@ -59,6 +62,13 @@ public enum RunSavePreparation {
             throw RunSaveRefusal.sanctuary
         }
     }
+
+    /// Encodes a live streamed run. A dead run throws `.died` before encoding,
+    /// so it never reaches a slot; codec errors pass through.
+    public static func streamedSaveBytes(run: StreamedRun) throws -> [UInt8] {
+        guard run.vitals.outcome == .playing else { throw RunSaveRefusal.died }
+        return try StreamedRunCodec().encode(run)
+    }
 }
 
 /// What a failed load says about the slot file it came from.
@@ -70,6 +80,14 @@ public enum RunLoadFailureKind: Equatable, Sendable {
     case notContent
 
     public init(_ error: any Error) {
+        if let streamedError = error as? StreamedRunSaveError {
+            // On load, pending-work refusals mean the bytes are bad.
+            switch streamedError.persistenceCategory {
+            case .otherGameVersion: self = .notContent
+            case .damagedBytes, .pendingWork: self = .damagedContent
+            }
+            return
+        }
         guard let saveError = error as? SaveError else {
             self = .notContent
             return
@@ -93,6 +111,37 @@ public enum RunLoadFailureKind: Equatable, Sendable {
              .flaskTotalCountOutOfRange, .wandNextSlotIndexOutOfRange, .wandActiveSlotIndexOutOfRange,
              .biomeHazardSizeOutOfRange, .excessiveEmptyChunks, .invalidPickup, .duplicatePickupIds:
             self = .damagedContent
+        }
+    }
+}
+
+/// What a `StreamedRunCodec` refusal says to a player.
+public enum StreamedSaveErrorCategory: Equatable, Sendable {
+    /// An intact save another build wrote: a format, terrain or material it
+    /// does not know.
+    case otherGameVersion
+    /// Bytes that cannot be restored into a run.
+    case damagedBytes
+    /// Brush or command work queued for the next tick that a save cannot
+    /// hold yet (a queued explosion among it); only a save meets it from a
+    /// live run, and it clears within a few ticks.
+    case pendingWork
+}
+
+extension StreamedRunSaveError {
+    /// The refusal's category. No `default`: a new case must be classified here.
+    public var persistenceCategory: StreamedSaveErrorCategory {
+        switch self {
+        case .unknownFormatVersion, .terrainVersionMismatch, .unknownMaterial:
+            return .otherGameVersion
+        case .invalidBrush, .brushCostAboveLimit, .paintStrokeCountAboveLimit, .commandCountAboveLimit:
+            return .pendingWork
+        case .truncated, .badMagic, .oversizedInput, .trailingBytes, .invalidStart, .focusOutsideWorld,
+             .focusMismatch, .simulatedRegionNotResident, .characterOutOfBounds, .invalidCharacterField,
+             .invalidVitals, .invalidCommand, .commandNotResident, .chunkOutsideWorld, .duplicateChunk,
+             .nonCanonicalChunkOrder, .residentAboveCeiling, .storeBoundMismatch, .storedCountAboveBound,
+             .invalidRevertedCount, .invalidThermalState, .invalidMotionState, .malformedChunk, .restoreFailed:
+            return .damagedBytes
         }
     }
 }

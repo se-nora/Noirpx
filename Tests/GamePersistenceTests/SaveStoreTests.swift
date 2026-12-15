@@ -339,16 +339,20 @@ final class SaveStoreTests: XCTestCase {
         let (store, dir) = makeStore()
         defer { cleanup(dir) }
 
-        // Save valid data for slot 1, but metadata says fileSize != actual
+        // Save valid data for slot 1, then make the sidecar's fileSize disagree
+        // (save refuses a mismatched fileSize, so the sidecar is written directly).
         let payload: [UInt8] = [0xAA, 0xBB]
         let bytes = makeNRSVData(payload: payload, formatVersion: 4)
         let metadata = SaveSlotMetadata(
             slotIndex: 1,
             seed: 1, level: 1, biomeName: "x",
             depthY: 0, runGold: 0, playTimeTicks: 0, saveDate: Date(),
-            formatVersion: 4, fileSize: bytes.count + 999  // MISMATCH: fileSize != actual data.count
+            formatVersion: 4, fileSize: bytes.count
         )
         try store.save(slot: 1, runBytes: Array(bytes), metadata: metadata)
+        var mismatched = metadata
+        mismatched.fileSize = bytes.count + 999  // MISMATCH: fileSize != actual data.count
+        try writeSidecar(store, slot: 1, mismatched)
 
         let result = try store.load(slot: 1)
         switch result {
@@ -877,5 +881,201 @@ final class SaveStoreTests: XCTestCase {
             return XCTFail("expected success at exactly the cap")
         }
         XCTAssertEqual(UInt64(data.count), SaveStore.maximumDataFileBytes)
+    }
+
+    // MARK: - Run kind: streamed (NRSW) slots
+
+    /// An NRSW header (magic, format version 1, terrain version 0) followed by
+    /// `payload`; the store reads no further than the format version.
+    private func makeNRSWData(payload: [UInt8]) -> Data {
+        Data([0x4E, 0x52, 0x53, 0x57, 1, 0, 0, 0] + payload)
+    }
+
+    private func streamedMetadata(slot: Int, fileSize: Int) -> SaveSlotMetadata {
+        SaveSlotMetadata(
+            slotIndex: slot, seed: 9, level: 0, biomeName: "Fungal Depths",
+            depthY: 2_048, runGold: 0, playTimeTicks: 900, saveDate: fixtureDate,
+            formatVersion: 1, fileSize: fileSize, runKind: .streamed
+        )
+    }
+
+    /// Writes slot `slot` as a sparse NRSW file of exactly `fileSize` bytes (its
+    /// header, then zeros) with a streamed sidecar declaring that size.
+    private func makeStreamedSparseSlot(_ store: SaveStore, slot: Int, fileSize: UInt64) throws {
+        try FileManager.default.createDirectory(at: store.savesDirectory, withIntermediateDirectories: true)
+        try makeNRSWData(payload: []).write(to: store.slotDataURL(slot), options: .atomic)
+        let handle = try FileHandle(forWritingTo: store.slotDataURL(slot))
+        try handle.truncate(atOffset: fileSize)
+        try handle.close()
+        try writeSidecar(store, slot: slot, streamedMetadata(slot: slot, fileSize: Int(fileSize)))
+    }
+
+    private func sidecarFields(_ store: SaveStore, slot: Int) throws -> [String: Any] {
+        let sidecar = try Data(contentsOf: store.slotMetaURL(slot))
+        return try XCTUnwrap(JSONSerialization.jsonObject(with: sidecar) as? [String: Any])
+    }
+
+    func testStreamedSidecarRoundTripsRunKindAndDepth() throws {
+        let (store, dir) = makeStore()
+        defer { cleanup(dir) }
+        let bytes = makeNRSWData(payload: [0xAA, 0xBB, 0xCC])
+        let metadata = streamedMetadata(slot: 2, fileSize: bytes.count)
+        try store.save(slot: 2, runBytes: Array(bytes), metadata: metadata)
+
+        XCTAssertEqual(try sidecarFields(store, slot: 2)["runKind"] as? String, "streamed")
+        XCTAssertEqual(store.slotStatuses()[1], .occupied(metadata))
+        guard case .success(let loaded, let loadedMetadata) = try store.load(slot: 2) else {
+            return XCTFail("expected .success from load")
+        }
+        XCTAssertEqual(loaded, bytes)
+        XCTAssertEqual(loadedMetadata, metadata)
+        XCTAssertEqual(loadedMetadata.runKind, .streamed)
+        XCTAssertEqual(loadedMetadata.depthY, 2_048)
+    }
+
+    func testSidecarWithoutRunKindDecodesAsCave() throws {
+        let sidecar = """
+            {"slotIndex":1,"seed":"7","level":2,"biomeName":"caves","depthY":7,"runGold":30,\
+            "playTimeTicks":600,"saveDate":"2025-12-06T05:46:40Z","formatVersion":4,"fileSize":27}
+            """
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let metadata = try decoder.decode(SaveSlotMetadata.self, from: Data(sidecar.utf8))
+        XCTAssertEqual(metadata.runKind, .cave)
+    }
+
+    func testCaveSidecarHasNoRunKindKey() throws {
+        let (store, dir) = makeStore()
+        defer { cleanup(dir) }
+        let metadata = try saveValid(store, slot: 1)
+        XCTAssertEqual(metadata.runKind, .cave)
+        XCTAssertNil(try sidecarFields(store, slot: 1)["runKind"])
+        let encoded = try JSONEncoder().encode(metadata)
+        XCTAssertFalse(String(decoding: encoded, as: UTF8.self).contains("runKind"))
+    }
+
+    func testUnknownRunKindIsCorrupted() throws {
+        let (store, dir) = makeStore()
+        defer { cleanup(dir) }
+        try saveValid(store, slot: 1)
+        var fields = try sidecarFields(store, slot: 1)
+        fields["runKind"] = "beacon"
+        try JSONSerialization.data(withJSONObject: fields).write(to: store.slotMetaURL(1), options: .atomic)
+
+        XCTAssertEqual(store.slotStatuses()[0], .corrupted)
+        guard case .corrupted(.jsonDecodeFailed) = try store.load(slot: 1) else {
+            return XCTFail("expected corrupted(.jsonDecodeFailed) from load")
+        }
+    }
+
+    func testStreamedFilePastTheCaveCapIsOccupiedAndLoads() throws {
+        let (store, dir) = makeStore()
+        defer { cleanup(dir) }
+        let fileSize = SaveStore.maximumDataFileBytes + 1
+        try makeStreamedSparseSlot(store, slot: 3, fileSize: fileSize)
+
+        XCTAssertEqual(store.slotStatuses()[2], .occupied(streamedMetadata(slot: 3, fileSize: Int(fileSize))))
+        guard case .success(let data, let metadata) = try store.load(slot: 3) else {
+            return XCTFail("expected success for a streamed file past the Cave cap")
+        }
+        XCTAssertEqual(UInt64(data.count), fileSize)
+        XCTAssertEqual(metadata.runKind, .streamed)
+    }
+
+    func testCaveFilePastTheCaveCapIsCorruptedWithoutFullRead() throws {
+        let (store, dir) = makeStore()
+        defer { cleanup(dir) }
+        try makeSelfConsistentSparseSlot(store, slot: 2, fileSize: SaveStore.maximumDataFileBytes + 1)
+
+        XCTAssertEqual(store.slotStatuses()[1], .corrupted)
+        guard case .corrupted(.corruptedSave) = try store.load(slot: 2) else {
+            return XCTFail("expected corrupted(.corruptedSave) from load")
+        }
+    }
+
+    func testStreamedFilePastTheStreamedCapNeverReportsReadFailed() throws {
+        let (store, dir) = makeStore()
+        defer { cleanup(dir) }
+        try makeStreamedSparseSlot(store, slot: 1, fileSize: SaveStore.maximumStreamedDataFileBytes + 1)
+
+        XCTAssertEqual(store.slotStatuses()[0], .corrupted)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: store.slotDataURL(1).path)
+        defer {
+            try? FileManager.default.setAttributes(
+                [.posixPermissions: 0o644], ofItemAtPath: store.slotDataURL(1).path
+            )
+        }
+        guard case .corrupted(.corruptedSave) = try store.load(slot: 1) else {
+            return XCTFail("expected corrupted(.corruptedSave), never .readFailed")
+        }
+    }
+
+    func testRunKindMagicMismatchIsCorrupted() throws {
+        let (store, dir) = makeStore()
+        defer { cleanup(dir) }
+        // NRSV bytes with a streamed sidecar.
+        let cave = try saveValid(store, slot: 1)
+        try writeSidecar(store, slot: 1, streamedMetadata(slot: 1, fileSize: cave.fileSize))
+        // NRSW bytes with a Cave sidecar.
+        let bytes = makeNRSWData(payload: [0xAA])
+        try store.save(slot: 2, runBytes: Array(bytes), metadata: streamedMetadata(slot: 2, fileSize: bytes.count))
+        try writeSidecar(store, slot: 2, SaveSlotMetadata(
+            slotIndex: 2, seed: 9, level: 0, biomeName: "x", depthY: 0, runGold: 0, playTimeTicks: 0,
+            saveDate: fixtureDate, formatVersion: 1, fileSize: bytes.count
+        ))
+
+        XCTAssertEqual(store.slotStatuses(), [.corrupted, .corrupted, .empty])
+        for slot in 1...2 {
+            guard case .corrupted(.corruptedSave) = try store.load(slot: slot) else {
+                return XCTFail("expected corrupted(.corruptedSave) from load of slot \(slot)")
+            }
+        }
+    }
+
+    func testSaveAcceptsStreamedBytesPastTheCaveCap() throws {
+        let (store, dir) = makeStore()
+        defer { cleanup(dir) }
+        let bytes = makeNRSWData(payload: [UInt8](repeating: 0, count: Int(SaveStore.maximumDataFileBytes)))
+        try store.save(slot: 1, runBytes: Array(bytes), metadata: streamedMetadata(slot: 1, fileSize: bytes.count))
+        guard case .occupied = store.slotStatuses()[0] else {
+            return XCTFail("expected occupied")
+        }
+    }
+
+    func testRefusedSaveLeavesSlotFilesByteIdentical() throws {
+        let (store, dir) = makeStore()
+        defer { cleanup(dir) }
+        let existing = try saveValid(store, slot: 1)
+        let before = try slotBytes(store, slot: 1)
+
+        let overCap = Array(makeNRSVData(payload: [UInt8](repeating: 0, count: 16 * 1024 * 1024 + 1)))
+        XCTAssertEqual(UInt64(overCap.count), SaveStore.maximumDataFileBytes + 1)
+        var overCapMetadata = existing
+        overCapMetadata.fileSize = overCap.count
+        XCTAssertThrowsError(try store.save(slot: 1, runBytes: overCap, metadata: overCapMetadata)) { error in
+            guard case SaveStoreError.oversizedData(overCap.count) = error else {
+                return XCTFail("expected .oversizedData, got \(error)")
+            }
+        }
+
+        let streamedBytes = Array(makeNRSWData(payload: [0xAA, 0xBB, 0xCC]))
+        let refused: [(name: String, bytes: [UInt8], metadata: SaveSlotMetadata)] = [
+            ("NRSW bytes, Cave sidecar", streamedBytes, existing),
+            ("NRSV bytes, streamed sidecar", Array(makeNRSVData(payload: [0xAA])),
+             streamedMetadata(slot: 1, fileSize: 25)),
+            ("unknown magic", [UInt8](repeating: 0x4E, count: existing.fileSize), existing),
+            ("fileSize mismatch", streamedBytes, streamedMetadata(slot: 1, fileSize: streamedBytes.count + 1)),
+        ]
+        for (name, bytes, metadata) in refused {
+            XCTAssertThrowsError(try store.save(slot: 1, runBytes: bytes, metadata: metadata), name) { error in
+                guard case SaveStoreError.corruptedSave = error else {
+                    return XCTFail("\(name): expected .corruptedSave, got \(error)")
+                }
+            }
+        }
+
+        XCTAssertEqual(try slotBytes(store, slot: 1), before)
+        XCTAssertFalse(exists(store.slotTmpURL(1)))
+        XCTAssertFalse(exists(store.slotMetaTmpURL(1)))
     }
 }

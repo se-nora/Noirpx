@@ -798,9 +798,10 @@ displacement. The flag is set at the simulation's single dirty-marking point
 whenever the material pass is not running, so a new writer is covered without
 listing it. Material-pass changes (falling, flowing, reactions) never set it.
 
-On eviction an externally written chunk moves to `ModifiedChunkStore` (in
-memory; disk persistence is `world-streaming-modified-chunk-persistence`);
-an emptied one is stored as all-empty content. Stored content is normalized:
+On eviction an externally written chunk moves to `ModifiedChunkStore`, bounded
+at `shippedBound` chunks (see **Bound** below); a streamed run's save holds the
+store ([save format](save-format.md), "Streamed run (NRSW)"). An emptied
+chunk is stored as all-empty content. Stored content is normalized:
 empty cells carry no thermal or motion state. The simulation's writers already
 keep empty cells clear, so normalization is defensive. On return a stored
 chunk moves out of the store and installs flagged, restoring cells, thermal

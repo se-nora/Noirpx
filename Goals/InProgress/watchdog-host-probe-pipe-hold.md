@@ -1,7 +1,7 @@
 ---
 id: watchdog-host-probe-pipe-hold
 title: The hosted-test watchdog's host probes return within their timeout when a child holds the pipe
-status: todo
+status: inprogress
 priority: 5
 complexity: 3
 track: infra

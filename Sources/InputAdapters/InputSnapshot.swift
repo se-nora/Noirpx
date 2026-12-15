@@ -121,3 +121,12 @@ public struct InputSnapshot: Sendable, Equatable, Codable {
         runControl = nil
     }
 }
+
+extension InputSnapshot {
+    /// The movement fields the core's `CaveRun.advance(input:activeChunks:)`
+    /// reads. `CharacterInput` clamps `horizontal` to -1...1, so a raw value
+    /// assigned after initialization or decoded maps to the same range.
+    public var characterInput: CharacterInput {
+        CharacterInput(horizontal: Int(horizontal), jump: jump, heldJump: heldJump)
+    }
+}

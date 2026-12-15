@@ -59,6 +59,8 @@ final class StreamingPriorityBenchmarkTests: XCTestCase {
         result.peakSimulationChunks = 304
         result.peakResidentCells = 304 * 4_096
         result.peakActingCells = StreamedWorld.maxActingCellsInSimulatedRegion
+        result.creatures.peakLive = 12
+        result.creatures.ticksWithCreatures = 4_000
         result.rssAfterFillMiB = 50
         result.rssEndMiB = 50 + StreamingBenchmark.memoryGrowthLimitMiB
         return result
@@ -79,12 +81,13 @@ final class StreamingPriorityBenchmarkTests: XCTestCase {
                 "EVICTIONS=1100 STORED=0",
             "STREAMING_PRIORITY_PEAKS GEN_CHUNKS=9/16 SIM_CHUNKS=304/1024 RESIDENT_CELLS=1245184/4194304 " +
                 "ACTING_CELLS=256/256",
+            "STREAMING_PRIORITY_CREATURES PEAK_LIVE=12/162 TICKS_WITH_CREATURES=4000 KILLED=0",
             "STREAMING_PRIORITY_VISIBILITY MISSING_VISIBLE_TICKS=0 MISSING_SIMULATED_TICKS=0 BEYOND_KEEP_AT_END=0",
             "STREAMING_PRIORITY_MEMORY RSS_AFTER_FILL_MIB=50 RSS_END_MIB=178 GROWTH_MIB=128 LIMIT_MIB=128",
             "STREAMING_PRIORITY_LOAD LOADAVG_1M=",
             "STREAMING_PRIORITY_RESULT PASS",
         ]
-        XCTAssertEqual(lines.count, 11)
+        XCTAssertEqual(lines.count, 12)
         XCTAssertEqual(lines.count, prefixes.count)
         for (line, prefix) in zip(lines, prefixes) {
             XCTAssertTrue(line.hasPrefix(prefix), "\(line) does not start with \(prefix)")
@@ -122,6 +125,8 @@ final class StreamingPriorityBenchmarkTests: XCTestCase {
             ("CEILING", { $0.peakSimulationChunks = StreamedWorld.maxResidentSimulationChunks + 1 }),
             ("CEILING", { $0.peakResidentCells = StreamedWorld.maxResidentCells + 1 }),
             ("ACTING_CEILING", { $0.peakActingCells = StreamedWorld.maxActingCellsInSimulatedRegion + 1 }),
+            ("NO_CREATURES", { $0.creatures.peakLive = 0 }),
+            ("CREATURE_CEILING", { $0.creatures.peakLive = StreamedCreatures.maxLiveCreatures + 1 }),
             ("MEMORY", { $0.rssEndMiB = $0.rssAfterFillMiB + StreamingBenchmark.memoryGrowthLimitMiB + 1 }),
             ("VISIBLE_MISSING", { $0.missingVisibleTicks = 1 }),
             ("SIMULATED_MISSING", { $0.missingSimulatedTicks = 1 }),
@@ -152,6 +157,7 @@ final class StreamingPriorityBenchmarkTests: XCTestCase {
         XCTAssertGreaterThan(result.evictions, 0)
         XCTAssertEqual(result.viewColumns, 509)
         XCTAssertEqual(result.viewRows, 286)
+        XCTAssertGreaterThan(result.creatures.peakLive, 0, "the creature step runs inside the timed tick")
         // Nothing is stored on this path, so every install was generated on
         // the tick or taken from the cache, however the workers were timed.
         XCTAssertTrue(result.pregeneration)

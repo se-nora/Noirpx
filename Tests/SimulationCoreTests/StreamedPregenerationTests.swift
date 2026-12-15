@@ -252,6 +252,42 @@ final class StreamedPregenerationTests: XCTestCase {
         XCTAssertTrue(core.waitUntilIdle(deadline: Support.deadline()))
     }
 
+    /// Every chunk installed from the cache keeps the worker's creature spawn
+    /// plan, equal to the generator's, until it is evicted; tick-generated
+    /// chunks keep none until asked.
+    func testCacheInstallsKeepCreatureSpawnPlansUntilEviction() throws {
+        let generator = StreamedWorldGenerator(seed: Support.seed)
+        let start = CellPosition(x: 4_032, y: -3_000)
+        var steps = [Step(call: .recenter(start))]
+        for index in 1...68 {
+            steps.append(Step(call: .advance(CellPosition(x: start.x + 8 * index, y: start.y))))
+        }
+        steps.append(Step(call: .recenter(Support.home)))
+        var world = try StreamedWorld(seed: Support.seed)
+        let core = try XCTUnwrap(world.pregenerator?.core)
+        var driver = Support.Driver()
+        var expected: Set<ChunkPosition> = []
+        var cacheInstalls = 0
+        var nonEmptyPlans = 0
+        for (index, step) in steps.enumerated() {
+            let report = try driver.perform(step, on: &world)
+            let fromCache = Set(report.installed).subtracting(report.installedFromStore)
+                .subtracting(world.pregenerationStats.lastStepTickGenerated)
+            cacheInstalls += fromCache.count
+            expected = expected.union(fromCache).intersection(world.residentChunks)
+            XCTAssertEqual(world.creatureSpawnPlanChunks, expected, "step \(index)")
+            for chunk in fromCache {
+                let plan = world.creatureSpawns(in: chunk)
+                XCTAssertEqual(plan, generator.creatureSpawns(in: chunk), "step \(index), chunk \(chunk)")
+                if !plan.isEmpty { nonEmptyPlans += 1 }
+            }
+            XCTAssertTrue(core.waitUntilIdle(deadline: Support.deadline()), "step \(index)")
+        }
+        XCTAssertGreaterThan(cacheInstalls, 0)
+        XCTAssertGreaterThan(nonEmptyPlans, 0)
+        XCTAssertTrue(world.creatureSpawnPlanChunks.isSubset(of: world.residentChunks))
+    }
+
     func testCacheByteCostMatchesDocumentedBound() {
         let chunk = ChunkSnapshot(position: ChunkPosition(x: 0, y: -1),
                                   cells: [Material](repeating: .empty, count: SimulationGrid.cellCount))

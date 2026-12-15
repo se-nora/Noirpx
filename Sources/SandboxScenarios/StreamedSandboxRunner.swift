@@ -4,9 +4,11 @@ import SimulationCore
 /// (`SandboxRunner` plays a Cave Run one).
 ///
 /// Per tick, in declaration order, the tick's actions apply: `move` sets the
-/// held direction, `jump` jumps this tick, `levitate` sets the held jump. Then
-/// the streamed run advances once: the character moves, the world ticks and
-/// streams the chunks the runner's residency source ranks for the new focus.
+/// held direction, `jump` jumps this tick, `levitate` sets the held jump,
+/// `cast` fires the spell from the character's body center toward its aim
+/// while the character lives. Then the streamed run advances once: the
+/// character moves, the world ticks and streams the chunks the runner's
+/// residency source ranks for the new focus, and the creatures step.
 /// Callers pass a fresh GamePresentation `StreamedRunCamera`, the residency
 /// the app's streamed run uses. The runner has no randomness of its own; the
 /// world generator's seed is the only source.
@@ -45,8 +47,9 @@ public struct StreamedSandboxRunner {
 
     /// Applies this tick's scripted actions and advances one tick.
     /// - Throws: `SandboxError.alreadyFinished` past the time box;
+    ///   `SandboxError.castFailed` when a cast spawns no projectile;
     ///   `SandboxError.actionNotSupportedInStreamedRun` for an action other
-    ///   than `move`, `jump` or `levitate`.
+    ///   than `move`, `jump`, `levitate` or `cast`.
     public mutating func step() throws {
         guard !isFinished else { throw SandboxError.alreadyFinished }
         var jump = false
@@ -58,7 +61,14 @@ public struct StreamedSandboxRunner {
                 jump = true
             case .levitate(let held):
                 heldJump = held
-            case .cast, .castWand, .paint, .paintedBlast:
+            case .cast(let spell, let aim):
+                guard run.vitals.outcome == .playing else { continue }
+                guard let blueprint = RecipeRegistry.blueprintById[spell] else {
+                    throw SandboxError.spellNotCastable(spell)
+                }
+                let id = run.castSpell(blueprint: blueprint, origin: run.character.cameraCenter, toward: aim)
+                guard id != 0 else { throw SandboxError.castFailed(tick: tick, spell: spell) }
+            case .castWand, .paint, .paintedBlast:
                 throw SandboxError.actionNotSupportedInStreamedRun(tick: tick)
             }
         }

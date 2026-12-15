@@ -10,7 +10,8 @@ import GamePresentation
 /// The script starts on the spawn pad, follows `DescentController` for 400
 /// ticks, paints a 20-cell sand stroke in the spawn room on tick 10 and
 /// presses jump on fixed ticks. Two workers-1 runs and every count of
-/// `phasedReplayWorkerCounts` must end in the same state.
+/// `phasedReplayWorkerCounts` must end in the same state, with creatures
+/// living along the way and the same number living on every tick.
 final class StreamedRunReplayTests: XCTestCase {
     /// The `StreamedRunTests` fixture seed: its spawn room has a pad.
     static let seed: UInt64 = StreamedRunTests.seed
@@ -71,8 +72,12 @@ final class StreamedRunReplayTests: XCTestCase {
     }
 
     func testTwoRunsMatchFinalState() throws {
-        let first = try Self.scriptedRun()
+        var firstLiveCreatures: [Int] = []
+        let first = try Self.scriptedRun { _, run in
+            firstLiveCreatures.append(run.creatures.count(where: \.alive))
+        }
         let second = try Self.scriptedRun()
+        XCTAssertGreaterThan(firstLiveCreatures.max() ?? 0, 0, "creatures live during the script")
         XCTAssertEqual(first.painted, 20)
         XCTAssertEqual(first.run.currentTick, UInt64(Self.ticks))
         XCTAssertEqual(first.run.vitals.outcome, .playing)
@@ -84,7 +89,11 @@ final class StreamedRunReplayTests: XCTestCase {
         XCTAssertEqual(first.run.world.store, second.run.world.store)
         XCTAssertEqual(first.run.focus, second.run.focus)
         for workers in phasedReplayWorkerCounts {
-            let other = try workers == 1 ? first : Self.scriptedRun(workers: workers)
+            var liveCreatures = workers == 1 ? firstLiveCreatures : []
+            let other = try workers == 1 ? first : Self.scriptedRun(workers: workers) { _, run in
+                liveCreatures.append(run.creatures.count(where: \.alive))
+            }
+            XCTAssertEqual(liveCreatures, firstLiveCreatures, "workers \(workers): live creatures per tick")
             XCTAssertEqual(other.run.workerCount, workers)
             XCTAssertEqual(other.run.world.simulation.phasedContactCapacities.count, workers)
             XCTAssertGreaterThanOrEqual(other.maxUnitsPerPhase, 2, "workers \(workers): no phase had two units")
@@ -97,12 +106,12 @@ final class StreamedRunReplayTests: XCTestCase {
             XCTAssertEqual(other.run.focus, first.run.focus, "workers \(workers)")
         }
 
-        // State digest (snapshot + health + outcome), 100,000 HP script;
-        // generator v2, load/keep gaps 4/5, priority cap 8, simulated radius
-        // 4, `.phased`, workers-independent, digest v20, focus clamped for a
-        // 509 × 509 view through `StreamedRunCamera` (FixtureViewport +
-        // ViewportTracker bands).
-        let expectedStreamedRunGolden: UInt64 = 0x8016cd4918036b9c
+        // State digest (snapshot + health + outcome + creature population),
+        // 100,000 HP script; generator v2, load/keep gaps 4/5, priority cap
+        // 8, simulated radius 4, `.phased`, workers-independent, digest v20,
+        // focus clamped for a 509 × 509 view through `StreamedRunCamera`
+        // (FixtureViewport + ViewportTracker bands).
+        let expectedStreamedRunGolden: UInt64 = 0xf2788e28736ee007
         XCTAssertEqual(first.run.stateDigest, expectedStreamedRunGolden,
                        String(format: "state digest 0x%016llx", first.run.stateDigest))
     }

@@ -144,7 +144,8 @@ scripts/open-app.sh DerivedData/mac/Build/Products/Debug/Noirpx.app --craft-anyw
 ```
 
 To walk the 16,384 × 32,768-cell streamed world instead of Cave Run (the
-character only, no creatures; contact and fall damage apply and can kill, but
+character and the planned creatures near it; creature, contact and fall
+damage apply and can kill, but
 the HUD still shows full health and a dead character stands frozen; Save &
 Quit reports a save error), choose **Streamed Run** on the title screen; it
 starts on the spawn pad. The HUD shows `Depth <n>`, the cells below the
@@ -704,10 +705,12 @@ the snapshot churn guard:
 
 `--streaming` is exclusive too. It drives the 16,384 × 32,768-cell streamed
 world (`StreamedWorld`) along a full descent of the guide corridor and a
-full-width traverse at the declared camera speed, and prints its tick, publish
-proxy, generation, residency-peak, acting-cell, memory, load and per-band
-reaction-growth lines and a `STREAMING_RESULT PASS|FAIL` line; it exits 1 when
-the run misses its budget or a ceiling, or leaves a band's growth unmeasured.
+full-width traverse at the declared camera speed, stepping the planned
+creatures of the simulated region inside each timed tick as the streamed run
+does, and prints its tick, publish proxy, generation, residency-peak,
+acting-cell, creature, memory, load and per-band reaction-growth lines and a
+`STREAMING_RESULT PASS|FAIL` line; it exits 1 when the run misses its budget or
+a ceiling, meets no live creature, or leaves a band's growth unmeasured.
 `--screenshots <dir>` (only with `--streaming`) also writes ten PNG views of
 the live resident snapshot into the directory. The line format and the failure
 reasons are in
@@ -722,15 +725,16 @@ reasons are in
 included. It drives the same world down the same 4,096-tick descent with
 priority-driven residency: a 509 × 286-cell camera gives the visible chunk
 range and the `ViewportTracker` priority map, and `StreamedWorld` installs and
-evicts by them instead of by distance from the focus. It runs the descent twice,
-with background chunk pre-generation on and then off, and each run prints its
-tick, generation (chunks generated on the tick, their time re-timed after each
-tick on the tick thread as an estimate, and the cache hit rate), camera-step,
-residency, ceiling, visibility, memory and load lines and a
+evicts by them instead of by distance from the focus; the planned creatures
+step inside each timed tick. It runs the descent twice, with background chunk
+pre-generation on and then off, and each run prints its tick, generation
+(chunks generated on the tick, their time re-timed after each tick on the tick
+thread as an estimate, and the cache hit rate), camera-step, residency,
+ceiling, creature, visibility, memory and load lines and a
 `STREAMING_PRIORITY_RESULT PASS|FAIL` line. Only the first run's memory growth
 is independent, because peak RSS never decreases. It exits 1 when either run
-misses its budget, a ceiling, visibility of the visible or simulated chunks, or
-when residency grows. The line format and the failure reasons are in
+misses its budget, a ceiling, visibility of the visible or simulated chunks,
+meets no live creature, or when residency grows. The line format and the failure reasons are in
 [docs/interfaces/world-streaming.md](docs/interfaces/world-streaming.md):
 
 ```sh

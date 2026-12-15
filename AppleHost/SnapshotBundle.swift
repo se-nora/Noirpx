@@ -452,10 +452,10 @@ public struct SnapshotBundle: Sendable {
     }
 
     /// Builds a bundle from a `StreamedRun`: its snapshot, character,
-    /// incremental snapshot and residency mask, the streamed world's bounds,
-    /// and neutral values for the Cave Run-only fields (full health, level 1,
-    /// no creatures, flask contents, gold or kills). `activePerks` are the
-    /// launch-granted ones. Does not drain the
+    /// creatures, incremental snapshot and residency mask, the streamed
+    /// world's bounds, and neutral values for the Cave Run-only fields (full
+    /// health, level 1, no flask contents, gold or kills). `activePerks` are
+    /// the launch-granted ones. Does not drain the
     /// run's dirty/removed sets; the next tick clears them.
     public static func from(
         streamed run: StreamedRun,
@@ -475,7 +475,7 @@ public struct SnapshotBundle: Sendable {
             snapshot: snapshot,
             previousSnapshot: nil,
             character: run.character,
-            creatures: [],
+            creatures: run.creatures,
             blastFlash: snapshot.blastFlash,
             projectileSnapshots: snapshot.projectiles,
             debrisSnapshots: snapshot.debris,
@@ -486,7 +486,7 @@ public struct SnapshotBundle: Sendable {
         return SnapshotBundle(
             snapshot: snapshot,
             character: run.character,
-            creatures: [],
+            creatures: run.creatures,
             flask: Flask(),
             health: CaveRun.baseMaxHealth,
             maxHealth: CaveRun.baseMaxHealth,

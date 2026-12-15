@@ -543,7 +543,7 @@ its limit and the remaining bytes before anything is allocated).
 | Focus | inside `StreamedWorld.worldCells`; equal to `StreamedRun.focus(forCameraCenter:)` of the character | `focusOutsideWorld`, `focusMismatch` |
 | Character body | every cell of the 5 × 9 body within `Simulation.coordinateBounds` (±1,000,000) | `characterOutOfBounds` |
 | Character fields | bools 0/1; velocity −12…12; remainder −3…3; impact 0…12; fall distance 0…2 × coordinate limit; levitation 0…max; fall start only while airborne, within coordinate bounds | `invalidCharacterField(field)` |
-| Vitals | outcome 0/1 and known cause codes; health 0…100,000; causes among the run's (`StreamedRun.damageCauses`: lava, acid, fire, fall damage); died exactly at health 0; a cause of death only when dead, equal to the last damage cause; a last damage cause exactly when below full health | `invalidVitals(field)` |
+| Vitals | outcome 0/1 and known cause codes; health 0…100,000; causes among the run's (`StreamedRun.damageCauses`: lava, acid, fire, fall damage, contact, explosion, creature projectile); died exactly at health 0; a cause of death only when dead, equal to the last damage cause; a last damage cause exactly when below full health | `invalidVitals(field)` |
 | Commands | count ≤ 65,536; spell flag 0/1; saved tick below `UInt64.max`; cell in a resident chunk | `commandCountAboveLimit`, `invalidCommand`, `commandNotResident` |
 | Brush strokes | count ≤ 65,536; radius 1…128; both ends within `Simulation.coordinateBounds`; span ≤ 4,096 cells per axis; known material | `paintStrokeCountAboveLimit`, `invalidBrush`, `unknownMaterial` |
 | Brush cost | summed `brushCost` = (\|dx\| + 2r − 1)(\|dy\| + 2r − 1) of the strokes ≤ 2,097,152 | `brushCostAboveLimit(cost)` |
@@ -570,7 +570,8 @@ decoder refuses: more than 65,536 queued commands or strokes (painting has no
 per-tick cap), a stroke span or summed brush cost above its limit, a motion
 state outside its profile, and a store whose bound is not the shipped one.
 The encoder also throws for state the save does not hold:
-`invalidBrush` for a queued explosion and for brush work the brush API would
+`invalidBrush` for a queued explosion (including a creature blast, for the
+one tick it is queued) and for brush work the brush API would
 not rebuild (work for a tick other than the next, a stroke whose clip is not
 the simulated region or whose body is not the character's, a blast at another
 power or origin), and `invalidCharacterField(.id)` or `(.perks)` for a
@@ -599,12 +600,17 @@ input plus the 152 MiB store it rebuilds.
   clip and character body and the blast's power, rebuilt by the brush API;
   the published snapshot and an empty last step report; character id 1 and
   default perks; the world's `ownerBodyCells` (the character's body), which
-  the next step sets before the world ticks. The residency inputs are not run state: the caller's camera
+  the next step sets before the world ticks; an empty creature population:
+  the first step populates every eligible chunk from the plan, so kills
+  made before the save return. The residency inputs are not run state: the caller's camera
   supplies them on every step after the restore as before it.
 - **Dropped:** in-flight projectiles, debris, rigid bodies, entity commands,
   last-explosion and blast-flash state, projectile paths, audio playback,
   contact candidates, fire cadence and scheduling scratch (per-chunk touched
-  and moved stamps). Saving with a projectile in flight succeeds and the
+  and moved stamps); the creature population (`StreamedCreatures`: creatures,
+  next creature id, spawn identities, killed record, populated chunks, death
+  ticks and creature tick counters). A successful encode never holds a
+  queued creature blast, since a queued explosion is refused. Saving with a projectile in flight succeeds and the
   restored run has none
   (`StreamedRunCodecTests/testSaveWithProjectileInFlightDropsIt`). Entity ids
   restart at 1, so `castSpell` returns different ids after a resume; ids enter
@@ -631,6 +637,15 @@ installs are pending, the character is airborne with spent levitation, and a
 paint, a brush stroke and a painted blast are queued). A hurt run and a dead
 run resume the same way (`StreamedRunVitalsTests/testDamagedLivingRunRoundTrips`,
 `testDeadRunResumes`). Lost state is only the dropped list above.
+
+The creature population counts as live once any creature has spawned or the
+simulated region holds a planned spawn. Once a creature has spawned, the
+restore still keeps vitals, character, snapshot digest and encoding, and
+rebuilds creatures from the plan; `stateDigest` differs, as it includes the
+population
+(`StreamedCreaturesTests/testCreatureDamagedRunRoundTrips`,
+`testRestoreDropsCreaturesAndRepopulatesFromPlan`). Before any creature has
+spawned, the restore keeps the saved state exactly, `stateDigest` included.
 
 The decoder requires the simulated window, not the whole priority residency.
 A save of a run whose priority steps the Visibility guarantee covers (see

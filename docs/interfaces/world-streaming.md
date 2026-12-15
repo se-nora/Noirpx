@@ -375,11 +375,13 @@ with a 509 × 286-cell camera (1,920 × 1,080 drawable) through
 It runs the descent twice, each on a fresh world: first with
 [pre-generation](#background-pre-generation) on, then with it off.
 The initial fill is a priority `recenter`; each timed tick is
-`advance(focus:visible:priorities:)` (plan, simulation and apply). The camera
+`advance(focus:visible:priorities:)` (plan, simulation and apply) followed by
+the [creature](#creatures) step of a `StreamedCreatures` against a character
+standing at the focus (`stepCreatures: true`). The camera
 step, which covers the viewport, the keep rectangle and the tracker update, is
 timed separately. Both streaming benchmarks run the phased
 schedule at the host worker count (2 with 2 or more active cores, else 1),
-printed as `WORKERS`. Each run prints these 11 lines, so the output is 22
+printed as `WORKERS`. Each run prints these 12 lines, so the output is 24
 lines:
 
 ```text
@@ -390,6 +392,7 @@ STREAMING_PRIORITY_GENERATION PREGEN=ON|OFF TICK_GEN_CHUNKS=<n> TICK_GEN_TOTAL_U
 STREAMING_PRIORITY_STEP P50_US=<us> P95_US=<us> MAX_US=<us> TRACKER_REGION_MAX=<chunks>
 STREAMING_PRIORITY_RESIDENCY PEAK=<n> FIRST10PCT_PEAK=<n> FINAL=<n> SLACK=34 INSTALLS=<n> EVICTIONS=<n> STORED=<n>
 STREAMING_PRIORITY_PEAKS GEN_CHUNKS=<n>/16 SIM_CHUNKS=<n>/1024 RESIDENT_CELLS=<n>/4194304 ACTING_CELLS=<n>/256
+STREAMING_PRIORITY_CREATURES PEAK_LIVE=<n>/162 TICKS_WITH_CREATURES=<n> KILLED=<n>
 STREAMING_PRIORITY_VISIBILITY MISSING_VISIBLE_TICKS=<n> MISSING_SIMULATED_TICKS=<n> BEYOND_KEEP_AT_END=<n>
 STREAMING_PRIORITY_MEMORY RSS_AFTER_FILL_MIB=<n> RSS_END_MIB=<n> GROWTH_MIB=<n> LIMIT_MIB=128
 STREAMING_PRIORITY_LOAD LOADAVG_1M=<x> LOADAVG_5M=<x> LOADAVG_15M=<x>
@@ -417,9 +420,10 @@ a frame rate, so the workers get less time between ticks than in a paced host,
 and the hit rate here is expected to understate a paced one.
 
 Each run is judged on its own, and the process exits 1 when either run fails. A
-run fails with a reason on any of: p95 tick above
-8,000 µs (`P95`), a residency ceiling exceeded (`CEILING`), an acting-cell peak
-above the 256-cell budget (`ACTING_CEILING`), RSS growth above
+run fails with a reason on any of: p95 tick above 8,000 µs (`P95`), a residency
+ceiling exceeded (`CEILING`), an acting-cell peak above the 256-cell budget
+(`ACTING_CEILING`), no live creature on any tick (`NO_CREATURES`), more live
+creatures than `maxLiveCreatures` = 162 (`CREATURE_CEILING`), RSS growth above
 128 MiB after the fill (`MEMORY`), a visible in-world chunk not resident after
 a tick (`VISIBLE_MISSING`), a simulated chunk not resident after a tick
 (`SIMULATED_MISSING`), a resident chunk beyond the keep gap of the last visible
@@ -465,7 +469,12 @@ under the lock, and the cache drops its reference when the tick takes it, so
 the install copies no cells. The tick never waits for a worker.
 
 **Install.** For each planned install: the modified-chunk store first, else
-the cached chunk, else generation on the tick.
+the cached chunk, else generation on the tick. A worker generates a chunk
+together with its creature spawn plan
+(`StreamedWorldGenerator.creatureSpawns(in:)`): when the plan rolls a kind,
+the plan's terrain window (the chunk and a 4-cell margin) also yields the
+chunk's cells, so the terrain is generated once. A chunk installed from the
+cache hands its plan to the world, which keeps it until the chunk is evicted.
 
 **Requests.** After a step, the request list holds, most wanted first, the
 chunks that are not resident, not stored and inside the world:
@@ -494,8 +503,8 @@ the workers. A cached chunk that leaves the request list is dropped, and a
 worker result that is no longer requested is discarded. One chunk is 4,096
 cells of 19 bytes (material 1, thermal state 10, velocity 4, travel remainder
 4), 77,824 bytes, so the cache holds at most 4,980,736 bytes (4.75 MiB) of
-chunk content, plus up to 2 chunks in flight. This is outside the residency
-ceilings.
+chunk content, plus up to 2 chunks in flight and each chunk's plan of at most
+2 spawns. This is outside the residency ceilings.
 
 **Shutdown.** Copies of a `StreamedWorld` (and of a `StreamedRun`) share one
 pregenerator, which only affects each other's hit rate. Releasing the last copy
@@ -503,8 +512,8 @@ shuts it down: the cache empties, and a worker that is generating finishes that
 one chunk, discards it and exits.
 
 **Determinism.** Plans, evictions and install order never read the
-pregenerator, and a chunk's content is a pure function of the seed and its
-position. The store is read first and a stored chunk is never requested.
+pregenerator, and a chunk's content and creature spawn plan are pure functions
+of the seed and its position. The store is read first and a stored chunk is never requested.
 Workers draw no random numbers and write nothing to the simulation. So random
 state, dirty and removed sets, step reports, snapshots and digests are equal
 with pre-generation on or off, whatever the workers' timing; only the split
@@ -514,10 +523,12 @@ between cache hits and tick generation changes.
 
 `StreamedRun` (`SimulationCore`, `Session/StreamedRun.swift`) is the session
 the app uses to walk the streamed world. It owns a `StreamedWorld`, a
-`FixtureCharacter` and the character's `PlayerVitals` (health, outcome and
-damage causes under Cave Run's contact and fall rules) and nothing else: no
-gold, creatures, perks, flask, statuses, level exit or save slot. Cave Run
-stays the default; the streamed run is opt-in through the entry key below.
+`FixtureCharacter`, the character's `PlayerVitals` (health, outcome and
+damage causes under Cave Run's contact and fall rules, plus creature bites,
+blasts and shots) and the planned [creatures](#creatures) of the simulated
+chunks (`creaturePopulation`, published as `creatures`), and nothing else: no
+gold, perks, flask, statuses, level exit or save slot. Cave Run stays the
+default; the streamed run is opt-in through the entry key below.
 
 ```swift
 typealias StreamedRun.Residency = (visible: ChunkRegion, priorities: [ChunkPosition: ChunkPriority])
@@ -702,13 +713,20 @@ the title, and never saved. Layout and drawing are in
   in memory, see [save format](save-format.md)), and this is expected. Loading
   a save in streamed mode
   starts a Cave Run.
-- No creatures. The core run takes contact and fall damage and can die, but
-  the HUD still shows neutral values (full health, level 1), and a dead
-  character stands frozen while the world keeps ticking. The explored map has
-  no points of interest, biome lines, scrolling or zoom, and resets with every
-  run.
+- The core run takes creature, contact and fall damage and can die, but the
+  HUD still shows neutral values (full health, level 1), and a dead character
+  stands frozen while the world keeps ticking and its creatures freeze. The
+  explored map has no points of interest, biome lines, scrolling or zoom, and
+  resets with every run.
 - The view is modelled as a 509 × 509 square, not the drawable: a window that
   is shorter or narrower than the square holds chunks it never shows.
+- Explosions of creature projectiles are drained inside `Simulation`'s tick,
+  never reach the creature step's queued blasts and so never hurt the streamed
+  player; a direct hit still counts as `.creatureProjectile` damage. No
+  rostered kind shoots, so no run meets this yet.
+- Planned creatures appear and vanish at the simulated region's edge, 4 or
+  more chunks from the focus chunk and often inside the view (see
+  [Creatures](#creatures)).
 - No prefetch of `.low` chunks: nothing installs beyond gap 4, whatever the
   camera's motion.
 - The start fills up to 289 chunks in one unbudgeted `recenter` behind the
@@ -731,9 +749,9 @@ character partway while vitals are still applied, twice on one worker and once
 on each other count of `phasedReplayWorkerCounts` (2 and 4) in one process,
 each with a fresh camera, requires equal final state digest, vitals,
 character, resident set and store, and pins the state digest
-(`GoldenDigests`: `expectedStreamedRunGolden` = `0x8016cd4918036b9c`; state
-digest (snapshot, health, outcome), generator v2, load/keep gaps 4/5,
-priority cap 8, simulated radius 4, phased schedule, workers-independent,
+(`GoldenDigests`: `expectedStreamedRunGolden` = `0xf2788e28736ee007`; state
+digest (snapshot, health, outcome, creature population), generator v2,
+load/keep gaps 4/5, priority cap 8, simulated radius 4, phased schedule, workers-independent,
 digest v20, 509 × 509 view focus clamp through `StreamedRunCamera`);
 `scripts/replay-gate.sh` cross-checks it as a fifth absolute entry.
 
@@ -885,14 +903,100 @@ chunk generation, 73 µs P50 in the PLAN.md baselines) and scans at most 4,096
 sites per rolled slot: about 100 to 200 µs. At the roll rates above, a call
 averaged over the bands takes under 10 µs.
 
-**Budget (estimated, unmeasured).** Assuming creatures get 1,000 µs of the
-8 ms tick, the bound of 162 creatures in the simulated region leaves about
-6.2 µs per creature per tick.
-
 **Generated terrain only.** The plan reads the generator, never the resident
 world: a chunk the simulation changed, or one restored from
-`ModifiedChunkStore`, keeps the list of its generated terrain. `StreamedRun`
-does not place planned creatures.
+`ModifiedChunkStore`, keeps the list of its generated terrain. A planned spawn
+is placed where the plan puts it, whatever the cells there are now, as Cave
+Run's `requestSpawn` places one: a spawn on painted lava dies in its first step
+and is recorded as killed like any other death.
+
+### Lifecycle
+
+`StreamedCreatures` (`Session/StreamedCreatures.swift`) holds the creatures of
+a streamed run; `StreamedRun` keeps one as `creaturePopulation` and publishes
+its list, in ascending id order, as `creatures`. A chunk is eligible when it
+is resident and inside the simulated region (radius 4, 9 × 9 chunks). A
+creature belongs to the chunk of its anchor, the bottom-left cell of its body.
+After each world step, `advance(world:character:stepCreatures:)`:
+
+1. **Evicts** the creatures whose anchor chunk is not eligible and the dead
+   listed for `deathRetentionTicks` = 6 ticks, the renderer's death animation.
+   Eviction is not a kill: it forgets the creature's id, health, position and
+   worm excavation total.
+2. **Populates** every eligible chunk not populated since it last became
+   eligible, in ascending (y, x) order, from `creatureSpawns(in:)` in plan
+   index order, through `CreatureTick.requestSpawn` bounded by `worldCells`. A
+   spawn is skipped while its identity is killed or held by a listed creature,
+   so a creature that wandered out of its home chunk is never duplicated. A
+   spawn the live cap refuses stays absent until its chunk is populated again.
+3. **Steps** the creatures with `CreatureTick.advance`, the step Cave Run uses,
+   while the character is playing. When the character is dead the creatures
+   freeze; eviction and population still run.
+4. **Records** each death: the creature stays listed for its death pose, and
+   a planned one's identity joins the killed record.
+5. **Evicts** the creatures the step carried out of the eligible chunks.
+
+**Caps.** At most `maxLiveCreatures` = 162 creatures live at once (9 × 9
+chunks × 2 slots); a split that would exceed it is refused as in Cave Run.
+The killed record keeps at most `maxKilledSpawns` = 512 identities (more than
+three simulated regions of spawns), forgetting the oldest first; a forgotten
+kill returns the next time its chunk is populated. Split children have no
+identity: they are never recorded and never return. Ids grow by `&+= 1`.
+
+**Terrain reads.** The creature step reads and writes the world through
+`StreamedCreatureCells`: a cell of a non-resident chunk reads as
+`.sanctuaryWall` and refuses writes, so a body that straddles the residency
+edge meets a wall there, and remains, excavation and blasts only change
+resident chunks.
+
+**Player damage.** `advance` returns the step's bites (`.contact`) and creature
+shots (`.creatureProjectile`), and the blasts that reach the character's body.
+Only blasts the previous creature step queued count: each explosion event of
+this tick that matches a queued blast's centre, radius and power deals
+min(45, 6 × radius) HP (`.explosion`), so painted blasts and the Explosion
+brush never hurt the streamed player. `StreamedRun.advance` runs the
+character move, the world step, this lifecycle, then bite, blast and shot
+damage, then material contact and landing. When the character dies on that
+tick, the writes the creature step queued are discarded, so the remains of a
+creature killed on the player's death tick are lost.
+
+**Edge pop-in.** A chunk is populated when it enters the simulated region, so
+a planned creature appears 4 or more chunks (256 cells) from the focus chunk,
+often inside the 509-cell view, and a creature carried out of the region
+vanishes the same way.
+
+**Restore.** `StreamedRun(restoring:)` starts with an empty population; the
+first step populates every eligible chunk from the plan, so kills made before
+the save return ([save format](save-format.md)).
+
+**Determinism.** Population order is (chunk y, chunk x, plan index), creatures
+step in id order, ids are monotonic and the step draws no random numbers; the
+creature pass runs single-threaded after the world step, so it does not depend
+on the worker count. `appendCreatureDigest` folds the population (creatures,
+next id, identities, killed record, death ticks, queued blasts) into
+`StreamedRun.stateDigest` and the streamed sandbox fingerprint.
+
+**Budget.** Assuming creatures get 1,000 µs of the 8 ms tick, the bound of
+162 creatures leaves about 6.2 µs per creature per tick (an estimate). Both
+streaming benchmarks time the creature step inside the tick. The figures below
+are from the local Mac under other agents' load (not iPhone evidence), one run
+each; both benchmarks pass and meet at most 7 live creatures. `--streaming`
+measures tick P95 366 µs, P99 394 µs without creatures (1-minute load average
+5.8) and P95 555 µs, P99 746 µs with them (7.6), inside the 8 ms budget, with
+acting cells peaking at 92 of 256 and memory growing 22 MiB (limit 128); the
+52% P95 difference is not confirmed by a repeat run. `--streaming-priority`
+measures tick P95/P99 266/542 µs without creatures and 173/217 µs with them
+with background pre-generation on (cache hit rate 91.7% and 99.5%), and
+1199/2056 µs and 619/723 µs with it off. Its load average is 5.4 without
+creatures and 16 to 17 with them, so differences below 2x there are not
+meaningful. Populating a chunk reads its plan from the world, which keeps each resident
+chunk's plan until the chunk is evicted. A chunk installed from the
+[pre-generation cache](#background-pre-generation) brings the plan its worker
+made from the same terrain window as its content, so populating it generates
+nothing on the tick thread. Any other chunk generates its plan window
+(`creatureSpawns(in:)`) on the tick thread the first time it is populated, so
+a tick that brings several such chunks into the simulated region pays that
+generation once per chunk.
 
 ## Determinism
 
@@ -978,8 +1082,9 @@ bottom row in steps of 8 (4,096 ticks), a climb to y = -32,256, a move to the
 left edge, and a full-width traverse to x = 16,383 (2,048 ticks). The world
 runs with [pre-generation](#background-pre-generation) off, so every install
 on the path is generated on the tick. Each timed
-tick is `advance(focus:)` (streaming step plus `Simulation.advance`); the
-snapshot is timed separately as the publish proxy; chunk generation is
+tick is `advance(focus:)` (streaming step plus `Simulation.advance`) followed
+by the [creature](#creatures) step of a `StreamedCreatures` against a character
+standing at the focus (`stepCreatures: true`); the snapshot is timed separately as the publish proxy; chunk generation is
 re-timed per generated chunk after the run, as the fastest of three
 generations, so the generation figures measure generation rather than the
 scheduling noise of a loaded machine (tick times include generation as it
@@ -995,6 +1100,7 @@ STREAMING_DESCENT FIRST10PCT_P95_TICK_US=<us> LAST10PCT_P95_TICK_US=<us>
 STREAMING_PUBLISH_PROXY P50_US=<us> P95_US=<us>
 STREAMING_GENERATION CHUNKS=<n> P50_US=<us> P95_US=<us> MAX_US=<us>
 STREAMING_PEAKS GEN_CHUNKS=<n>/16 SIM_CHUNKS=<n>/1024 ALLOCATED_CHUNKS=<n>/1024 RESIDENT_CELLS=<n>/4194304 ACTING_CELLS=<peak>/<budget> ACTING_CELLS_P95=<n>
+STREAMING_CREATURES PEAK_LIVE=<n>/162 TICKS_WITH_CREATURES=<n> KILLED=<n>
 STREAMING_MEMORY RSS_AFTER_FILL_MIB=<n> RSS_END_MIB=<n> GROWTH_MIB=<n> LIMIT_MIB=128
 STREAMING_LOAD LOADAVG_1M=<x> LOADAVG_5M=<x> LOADAVG_15M=<x>
 STREAMING_SCREENSHOT LABEL=<band0..band7|e|d> CENTER=<x>,<y> DEPTH=<d> MATERIALS=<distinct incl. empty> CROSSES_512=<none|x|y|xy> PATH=<abs path|none>
@@ -1019,12 +1125,17 @@ boundary), the region's depths, and the live and generated counts at that
 tick.
 
 `TOTAL` counts every tick, including the climb and the move to the left edge;
-`DESCENT` and `TRAVERSE` count the two sweeps. The `FIRST10PCT_` and
+`DESCENT` and `TRAVERSE` count the two sweeps. In both streaming benchmarks
+`PEAK_LIVE` is the most creatures alive after one tick, `TICKS_WITH_CREATURES`
+the ticks with at least one alive and `KILLED` the distinct creatures seen
+dead (each stays listed through its 6-tick death pose). The `FIRST10PCT_` and
 `LAST10PCT_` values are the p95 over the first and last 410 descent ticks.
 The run exits 1 with a reason on any of: p95 tick above 8,000 µs (`P95`),
 generation p95 above 500 µs (`GENERATION_P95`), a residency ceiling exceeded
-(`CEILING`), an acting-cell peak above the budget (`ACTING_CEILING`), RSS
-growth above 128 MiB after the fill (`MEMORY`), a capture point not reached or,
+(`CEILING`), an acting-cell peak above the budget (`ACTING_CEILING`), no live
+creature on any tick (`NO_CREATURES`), more live creatures than 162
+(`CREATURE_CEILING`), RSS growth above 128 MiB after the fill (`MEMORY`), a
+capture point not reached or,
 with a directory, not written (`SCREENSHOT_MISSING`), no capture with at
 least 3 materials (`MATERIAL_VARIETY`), or a band without a sample tick or
 with a zero generated peak (`GROWTH_UNMEASURED`).

@@ -54,6 +54,30 @@ extension StreamedWorldGenerator {
     /// The creatures planned for `chunk`, in slot order; empty outside
     /// `StreamedWorld.worldChunks`.
     public func creatureSpawns(in chunk: ChunkPosition) -> [StreamedCreatureSpawn] {
+        let rolled = creatureSpawnRolls(in: chunk)
+        guard !rolled.isEmpty else { return [] }
+        return creatureSpawns(in: chunk, rolled: rolled, cells: CreatureCellWindow(generator: self, chunk: chunk))
+    }
+
+    /// `simulationChunkContent(at:)` and `creatureSpawns(in:)` of one chunk,
+    /// generating its terrain once: when a slot rolls a kind, the chunk's cells
+    /// come from the spawn plan's cell window.
+    func simulationChunkContentAndCreatureSpawns(
+        at position: ChunkPosition
+    ) -> (content: ChunkSnapshot, creatureSpawns: [StreamedCreatureSpawn]) {
+        let rolled = creatureSpawnRolls(in: position)
+        guard !rolled.isEmpty else { return (simulationChunkContent(at: position), []) }
+        let cells = CreatureCellWindow(generator: self, chunk: position)
+        return (simulationChunkContent(at: position, cells: cells.chunkCells),
+                creatureSpawns(in: position, rolled: rolled, cells: cells))
+    }
+
+    /// The slots of `chunk` that roll a kind, in slot order, each with its
+    /// anchor's band and its random stream after the roll; empty outside
+    /// `StreamedWorld.worldChunks`. Reads no terrain.
+    private func creatureSpawnRolls(
+        in chunk: ChunkPosition
+    ) -> [(entry: CreatureRosterSlot, band: Int, random: SplitMix64)] {
         guard StreamedWorld.worldChunks.contains(chunk) else { return [] }
         let size = SimulationGrid.chunkSize
         var rolled: [(entry: CreatureRosterSlot, band: Int, random: SplitMix64)] = []
@@ -73,8 +97,13 @@ extension StreamedWorldGenerator {
                 }
             }
         }
-        guard !rolled.isEmpty else { return [] }
-        let cells = CreatureCellWindow(generator: self, chunk: chunk)
+        return rolled
+    }
+
+    /// The spawns of `chunk` for its `rolled` slots, placed on `cells`.
+    private func creatureSpawns(in chunk: ChunkPosition,
+                                rolled: [(entry: CreatureRosterSlot, band: Int, random: SplitMix64)],
+                                cells: CreatureCellWindow) -> [StreamedCreatureSpawn] {
         let exclusion = StartExclusion(generator: self, chunk: chunk)
         var spawns: [StreamedCreatureSpawn] = []
         for var slot in rolled {

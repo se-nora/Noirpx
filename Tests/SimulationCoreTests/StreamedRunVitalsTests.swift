@@ -62,6 +62,8 @@ final class StreamedRunVitalsTests: XCTestCase {
                                camera: inout StreamedRunCamera) throws -> StreamedRun {
         var run = try StreamedRun(seed: seed, start: .corridor(depth: 1_000)) { camera.residency(focus: $0) }
         run.testSetHealth(hitPoints)
+        // A save drops creatures, so the exact-resume fixtures run without them.
+        run.testDisableCreatures()
         let slabY = run.spawn.y - slabDepth
         let left = run.spawn.x - 3
         let right = run.spawn.x + FixtureCharacter.width + 2
@@ -420,6 +422,7 @@ final class StreamedRunVitalsTests: XCTestCase {
 
         let bytes = try codec.encode(run)
         var decoded = try codec.decode(bytes)
+        decoded.testDisableCreatures()
         XCTAssertEqual(try codec.encode(decoded), bytes)
         XCTAssertEqual(decoded.vitals, run.vitals)
 
@@ -452,6 +455,7 @@ final class StreamedRunVitalsTests: XCTestCase {
         var run = try makeLandedRun(hitPoints: 1, camera: &camera)
         let cause = try XCTUnwrap(run.vitals.causeOfDeath)
         var decoded = try codec.decode(try codec.encode(run))
+        decoded.testDisableCreatures()
 
         var decodedCamera = StreamedRunCamera()
         for tick in 1...60 {

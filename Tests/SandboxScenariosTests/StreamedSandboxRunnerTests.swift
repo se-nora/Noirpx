@@ -52,6 +52,7 @@ final class StreamedSandboxRunnerTests: XCTestCase {
     func testOtherStreamedShowcasesEndAliveAtFullHealth() throws {
         let scenarios = SandboxCatalog.all.filter {
             $0.runKind == .streamed && $0.id != SandboxScenario.streamedFallDeath.id
+                && $0.id != SandboxScenario.streamedCreatureEncounter.id
         }
         XCTAssertGreaterThanOrEqual(scenarios.count, 3)
         for scenario in scenarios {
@@ -64,17 +65,42 @@ final class StreamedSandboxRunnerTests: XCTestCase {
         }
     }
 
-    func testStreamedRejectsPaintCastAndCastWand() {
+    func testStreamedRejectsPaintAndCastWand() {
         let rejected: [SandboxAction] = [
             .paint(.sand, SandboxRect(x: 0, y: -10, width: 1, height: 1)),
             .paintedBlast(center: CellPosition(x: 0, y: -10), radius: 2),
-            .cast(spell: "firebolt", aim: CellPosition(x: 0, y: -10)),
             .castWand(aim: CellPosition(x: 0, y: -10)),
         ]
         for action in rejected {
             let inputs = [SandboxInput(tick: 0, action: .move(1)), SandboxInput(tick: 3, action: action)]
             assertRejects(StreamedSandboxFixture.scenario(inputs: inputs), .actionNotSupportedInStreamedRun(tick: 3))
         }
+    }
+
+    /// A streamed cast needs a spell that flies, aimed inside the streamed
+    /// world; it has no loadout to check against.
+    func testStreamedCastValidatesAimAndSpell() throws {
+        func scenario(_ action: SandboxAction) -> SandboxScenario {
+            StreamedSandboxFixture.scenario(inputs: [SandboxInput(tick: 3, action: action)])
+        }
+        let inside = CellPosition(x: 0, y: -10)
+        assertRejects(scenario(.cast(spell: "firebolt", aim: CellPosition(x: -1, y: -10))), .aimOutsideWorld(tick: 3))
+        assertRejects(scenario(.cast(spell: "firebolt", aim: CellPosition(x: 0, y: 0))), .aimOutsideWorld(tick: 3))
+        assertRejects(scenario(.cast(spell: "no-such-spell", aim: inside)), .spellNotCastable("no-such-spell"))
+        assertRejects(scenario(.cast(spell: "trigger", aim: inside)), .spellNotCastable("trigger"))
+        XCTAssertNoThrow(try scenario(.cast(spell: "firebolt", aim: inside)).validate())
+    }
+
+    /// A cast fires the spell from the character's body center: the next
+    /// step's snapshot holds the player's projectile.
+    func testStreamedCastSpawnsAPlayerProjectile() throws {
+        let aim = CellPosition(x: StreamedWorld.worldCells.maxX, y: -60)
+        let scenario = StreamedSandboxFixture.scenario(inputs: [SandboxInput(tick: 1, action: .cast(spell: "firebolt", aim: aim))])
+        var runner = try StreamedSandboxRunner(scenario: scenario, residency: StreamedRunCamera())
+        try runner.step()
+        XCTAssertTrue(runner.run.snapshot.projectiles.isEmpty)
+        try runner.step()
+        XCTAssertEqual(runner.run.snapshot.projectiles.map(\.blueprintId), ["firebolt"])
     }
 
     func testStreamedRejectsInvalidStart() throws {

@@ -132,12 +132,13 @@ the running app cover is in that section's "Verification status" paragraph.
 - **Bundle:** `SnapshotBundle.from(streamed:)` fills the snapshot, character,
   incremental snapshot and `residentChunks` from the run, `worldBounds` with
   `StreamedWorld.worldCells` (negative y), `worldSize` 16,384 × 32,768,
-  `worldSpawnY` -1, `worldSpawn` the character's start, `cellsToExit` nil, and
-  neutral Cave Run-only values (full health, level 1, no creatures, perks,
-  flask contents, gold or kills, outcome `.playing`). `biomeName` is the run's
+  `worldSpawnY` -1, `worldSpawn` the character's start, `cellsToExit` nil,
+  `creatures` the run's (`StreamedRun.creatures`), and neutral Cave Run-only
+  values (full health, level 1, no perks, flask contents, gold or kills,
+  outcome `.playing`). `biomeName` is the run's
   own: the roster name of the band the character is in (`StreamedRun.biomeName`).
-  `residentChunks` is nil for Cave Run. The core run underneath takes contact
-  and fall damage and can die (`StreamedRun.vitals`), after which it refuses
+  `residentChunks` is nil for Cave Run. The core run underneath takes
+  creature, contact and fall damage and can die (`StreamedRun.vitals`), after which it refuses
   writes and its character stands still; the bundle does not publish this.
 - **Camera and input:** `FixtureViewport` clamps against `worldBounds`
   (negative y, floor division throughout); the clamp is the one the focus uses.
@@ -481,7 +482,7 @@ not play until `audio-contact-emitters` lands.
 
 **Event contract.** `AudioEvent.creatureHurt` and `.creatureDeath` carry
 `kind: Creature.Kind`. `Simulation.emitCreatureHurtAudio` /
-`emitCreatureDeathAudio` emit them from `CaveRun.advanceCreatures` at 3 hurt
+`emitCreatureDeathAudio` emit them from `CreatureTick.advance` at 3 hurt
 sites (material hazard, projectile, explosion) and 1 death site. Parent death
 audio fires at `wasAlive && !creature.alive`, before split-on-death children
 spawn. After the tick's last step `CaveRun` emits the player's summed gold once,

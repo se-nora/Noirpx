@@ -58,7 +58,8 @@ extension SandboxRunner {
 extension StreamedSandboxRunner {
     /// 16 hex digits identifying the run's current state: FNV-1a over the
     /// last step's `SimulationSnapshot.digest`, the character position, the
-    /// world tick, the health in thousandths, and the outcome.
+    /// world tick, the health in thousandths, the outcome, and the creature
+    /// population's digest (`StreamedCreatures.appendCreatureDigest` from 0).
     public var fingerprint: String {
         var hash = FingerprintHash()
         hash.append(run.snapshot.digest)
@@ -70,6 +71,7 @@ extension StreamedSandboxRunner {
         case .playing: hash.append(0)
         case .died: hash.append(1)
         }
+        hash.append(run.creaturePopulation.appendCreatureDigest(0))
         return hash.hex
     }
 }

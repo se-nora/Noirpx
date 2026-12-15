@@ -316,6 +316,34 @@ final class StreamedCreatureSpawnPlanTests: XCTestCase {
         }
     }
 
+    /// The pre-generation workers' one-pass content and plan equal the
+    /// separate ones, for chunks with and without spawns, the world's
+    /// corners and a chunk outside the world.
+    func testContentAndPlanFromOneGenerationEqualTheSeparateOnes() {
+        let generator = Generator(seed: seed)
+        let worldChunks = StreamedWorld.worldChunks
+        var chunks = [
+            ChunkPosition(x: worldChunks.x.lowerBound, y: worldChunks.y.upperBound),
+            ChunkPosition(x: worldChunks.x.upperBound, y: worldChunks.y.upperBound),
+            ChunkPosition(x: worldChunks.x.lowerBound, y: worldChunks.y.lowerBound),
+            ChunkPosition(x: worldChunks.x.upperBound, y: worldChunks.y.lowerBound),
+            ChunkPosition(x: worldChunks.x.upperBound + 1, y: worldChunks.y.upperBound),
+        ]
+        for band in 0..<Generator.bandCount {
+            chunks.append(contentsOf: sweepChunks(band: band).prefix(32))
+        }
+        var withSpawns = 0
+        for chunk in chunks {
+            let combined = generator.simulationChunkContentAndCreatureSpawns(at: chunk)
+            let spawns = generator.creatureSpawns(in: chunk)
+            XCTAssertEqual(combined.content, generator.simulationChunkContent(at: chunk), "content of chunk \(chunk)")
+            XCTAssertEqual(combined.creatureSpawns, spawns, "plan of chunk \(chunk)")
+            if !spawns.isEmpty { withSpawns += 1 }
+        }
+        XCTAssertGreaterThan(withSpawns, 0)
+        XCTAssertLessThan(withSpawns, chunks.count)
+    }
+
     /// Over the first 1,024 band-0 sweep chunks both seeds spawn and their
     /// lists differ in at least one chunk.
     func testDifferentSeedsGiveDifferentLists() {

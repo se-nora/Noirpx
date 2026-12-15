@@ -256,9 +256,16 @@ public struct StreamedWorldGenerator: Sendable {
     /// `initialThermalState(mode: .deterministic)`, and zero motion.
     public func simulationChunkContent(at position: ChunkPosition) -> ChunkSnapshot {
         let size = SimulationGrid.chunkSize
-        let cells = materials(in: CellRect(minX: position.x * size, minY: position.y * size,
-                                           maxX: position.x * size + size - 1,
-                                           maxY: position.y * size + size - 1))
+        return simulationChunkContent(at: position,
+                                      cells: materials(in: CellRect(minX: position.x * size, minY: position.y * size,
+                                                                    maxX: position.x * size + size - 1,
+                                                                    maxY: position.y * size + size - 1)))
+    }
+
+    /// The simulation chunk at `position` from its generated `cells`
+    /// (row-major from the lowest row).
+    func simulationChunkContent(at position: ChunkPosition, cells: [Material]) -> ChunkSnapshot {
+        precondition(cells.count == SimulationGrid.cellCount, "a chunk holds \(SimulationGrid.cellCount) cells")
         // Initial thermal state per material, looked up once per material.
         var initialThermal = [ThermalCellState?](repeating: nil, count: Int(UInt8.max) + 1)
         var thermalStates = [ThermalCellState](repeating: .zero, count: cells.count)

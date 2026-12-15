@@ -1,15 +1,19 @@
-/// A run in the streamed world: a `StreamedWorld`, a `FixtureCharacter` and
-/// the character's `PlayerVitals`, nothing else (no gold, creatures, perks,
-/// flask, statuses or save).
+/// A run in the streamed world: a `StreamedWorld`, a `FixtureCharacter`, the
+/// character's `PlayerVitals` and the world's `StreamedCreatures`, nothing
+/// else (no gold, perks, flask or statuses).
 ///
 /// Each tick the character moves against the previous step's snapshot, then
 /// the world ticks and streams by the camera's chunk priorities around the
-/// new focus, then Cave Run's contact and fall damage rules apply to the
-/// character on the new state. Only resident cells hurt. Once the character
-/// is dead it no longer moves and the writers refuse every write, while the
-/// world keeps ticking and streaming around the last focus. The focus is the
-/// character's camera center clamped as `FixtureViewport` clamps a
-/// `viewEdgeCells` × `viewEdgeCells` view inside `StreamedWorld.worldCells`.
+/// new focus, then the creature population is evicted, populated and
+/// stepped, then a living character takes the creatures' bites, blasts and
+/// shots, then Cave Run's contact and fall damage rules apply to the
+/// character on the new state. Only resident cells hurt. A character that
+/// died this tick leaves no queued write behind. Once the character is dead
+/// it no longer moves, the writers refuse every write and the creatures
+/// freeze, while the world keeps ticking and streaming around the last
+/// focus. The focus is the character's camera center clamped as
+/// `FixtureViewport` clamps a `viewEdgeCells` × `viewEdgeCells` view inside
+/// `StreamedWorld.worldCells`.
 /// The clamp never moves the focus faster than the camera center, and the
 /// character moves at most 1 cell across and 6 cells up or down per tick (a
 /// 3-cell step-up plus a 3-cell velocity step), within
@@ -54,8 +58,11 @@ public struct StreamedRun {
     /// Column of a `.gallery` start's left body cell.
     public static let galleryStartX = 9_214
     /// Every cause a run's damage rules record: material contact (lava,
-    /// acid, fire) and landings. A save holds no other.
-    static let damageCauses: [PlayerVitals.DamageCause] = [.lava, .acid, .fire, .fallDamage]
+    /// acid, fire), landings, and creature bites, blasts and shots. A save
+    /// holds no other.
+    static let damageCauses: [PlayerVitals.DamageCause] = [
+        .lava, .acid, .fire, .fallDamage, .contact, .explosion, .creatureProjectile,
+    ]
 
     /// Floor row of the spawn room (-73: one below its deepest carved row).
     static let spawnFloorY = -2 - StreamedWorldGenerator.spawnRoomDepth.upperBound
@@ -76,12 +83,19 @@ public struct StreamedRun {
     /// The character's health, outcome and damage causes, under Cave Run's
     /// contact and fall rules.
     public private(set) var vitals = PlayerVitals()
+    /// The creatures of the simulated chunks. A save drops them; a restored
+    /// run repopulates them from the spawn plan on its first step.
+    public private(set) var creaturePopulation = StreamedCreatures()
+
+    /// The listed creatures, in ascending id order.
+    public var creatures: [Creature] { creaturePopulation.creatures }
 
     public var currentTick: UInt64 { world.currentTick }
 
     /// FNV-1a, one word per value from 0, over the snapshot digest, the health
-    /// in thousandths and the outcome (0 playing, 1 died): what a replay of
-    /// the run pins.
+    /// in thousandths, the outcome (0 playing, 1 died), then the creature
+    /// population's words (`StreamedCreatures.appendCreatureDigest`): what a
+    /// replay of the run pins.
     public var stateDigest: UInt64 {
         var hash = fnv1aAppendWord(0, snapshot.digest)
         hash = fnv1aAppendWord(hash, UInt64(vitals.healthThousandths))
@@ -90,7 +104,8 @@ public struct StreamedRun {
         case .playing: outcomeCode = 0
         case .died: outcomeCode = 1
         }
-        return fnv1aAppendWord(hash, outcomeCode)
+        hash = fnv1aAppendWord(hash, outcomeCode)
+        return creaturePopulation.appendCreatureDigest(hash)
     }
 
     /// The world's focus: the clamped camera center of the last step.
@@ -219,10 +234,12 @@ public struct StreamedRun {
     /// One tick: the character moves against the previous snapshot (not once
     /// dead), its body becomes the world's `ownerBodyCells`, the world ticks
     /// and streams by `residency` of the focus of the new camera center, then
-    /// a living character takes material contact damage, then fall damage for
-    /// a landing this tick. `residency` is called once, after the character's
-    /// move (also once dead), and not at all when that move throws. Throws
-    /// before any change.
+    /// the creature population steps (frozen once dead), then a living
+    /// character takes bite, blast and creature shot damage, material contact
+    /// damage, then fall damage for a landing this tick. When the character
+    /// is dead after that, every queued write is dropped. `residency` is
+    /// called once, after the character's move (also once dead), and not at
+    /// all when that move throws. Throws before any change.
     @discardableResult
     public mutating func advance(horizontal: Int, jump: Bool, heldJump: Bool = false,
                                  residency: (CellPosition) -> Residency) throws -> StreamedWorld.StepReport {
@@ -244,10 +261,23 @@ public struct StreamedRun {
         character = next
         snapshot = world.snapshot
         lastReport = report
+        let damage = creaturePopulation.advance(world: &world, character: character,
+                                                stepCreatures: vitals.outcome == .playing)
+        if vitals.outcome == .playing {
+            vitals.damage(thousandths: damage.bite, cause: .contact)
+            vitals.damage(thousandths: damage.blast, cause: .explosion)
+            vitals.damage(thousandths: damage.shot, cause: .creatureProjectile)
+        }
         if vitals.outcome == .playing {
             let cells = PlayerVitals.hazardCellCounts(origin: character.position) { contactMaterial(at: $0) }
             vitals.applyMaterialContact(cells)
             vitals.applyLanding(of: character)
+        }
+        // Only the creature step has queued writes now: the player's writers
+        // target the tick the world just ran.
+        if vitals.outcome == .died {
+            world.discardQueuedWrites()
+            creaturePopulation.discardPendingBlasts()
         }
         return report
     }
@@ -320,5 +350,28 @@ public struct StreamedRun {
     /// Test helper: sets character health directly, in whole hit points.
     mutating func testSetHealth(_ hitPoints: Int) {
         vitals.healthThousandths = hitPoints * 1000
+    }
+
+    /// Test helper: spawns a creature with no planned identity
+    /// (`StreamedCreatures.testAdd`). Returns its id, or 0 when refused.
+    @discardableResult
+    mutating func testAddCreature(kind: Creature.Kind, position: CellPosition) -> UInt64 {
+        creaturePopulation.testAdd(kind: kind, position: position, character: character)
+    }
+
+    /// Test helper: moves the listed creature `id` to `position`.
+    mutating func testMoveCreature(id: UInt64, to position: CellPosition) {
+        creaturePopulation.testMove(id: id, to: position)
+    }
+
+    /// Test helper: kills the listed creature `id`; the next step records it.
+    mutating func testKillCreature(id: UInt64) {
+        creaturePopulation.testKill(id: id)
+    }
+
+    /// Test helper: a population that spawns nothing, for fixtures whose
+    /// exact resume needs no live creature (a save drops creatures).
+    mutating func testDisableCreatures() {
+        creaturePopulation = StreamedCreatures(maxLive: 0, maxKilled: 1)
     }
 }

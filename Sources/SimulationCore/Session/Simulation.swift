@@ -280,7 +280,7 @@ public struct Simulation {
     /// The player's body cells, set by Cave Run and StreamedRun before each
     /// tick's projectile pass. A shot with an owner (player or creature) passes
     /// through them unless it has friendlyFire; a world shot does not.
-    /// CaveRun.advanceCreatures tests creature-owned paths against them for
+    /// CreatureTick.advance tests creature-owned paths against them for
     /// player damage. Empty means no pass-through and no player hits.
     public var ownerBodyCells: Set<CellPosition> = []
     /// Active projectiles in the simulation. Advanced after material/explosion pass each tick.
@@ -750,6 +750,14 @@ public struct Simulation {
         }
         try SimulationGrid.validate(command.position)
         commands[command.tick, default: []].append(command)
+    }
+
+    /// Drops every queued command and explosion: a streamed run whose player
+    /// died this tick keeps no write its creature step queued.
+    mutating func discardQueuedWrites() {
+        commands.removeAll()
+        pendingExplosions.removeAll()
+        explosionQueueHead = 0
     }
 
     /// Game rules may remove sand after physics, before publishing the completed game tick.
@@ -1640,7 +1648,7 @@ public struct Simulation {
     }
 
     /// Hook: emits a creature hurt audio event.
-    /// Called from CaveRun.advanceCreatures when a creature takes damage (wired by `audio-creature`).
+    /// Called from CreatureTick.advance when a creature takes damage (wired by `audio-creature`).
     /// `velocity` is the creature's current velocity (cells/tick), clamped to Int8 range.
     /// `kind` is the creature's species kind for per-species vocal resolution.
     public mutating func emitCreatureHurtAudio(creatureId: UInt64, position: CellPosition, damage: Int, velocity: CellVelocity, kind: Creature.Kind) {
@@ -1648,7 +1656,7 @@ public struct Simulation {
     }
 
     /// Hook: emits a creature death audio event.
-    /// Called from CaveRun.advanceCreatures when a creature dies (wired by `audio-creature`).
+    /// Called from CreatureTick.advance when a creature dies (wired by `audio-creature`).
     /// `velocity` is the creature's velocity at death (cells/tick), clamped to Int8 range.
     /// `kind` is the creature's species kind for per-species vocal resolution.
     public mutating func emitCreatureDeathAudio(creatureId: UInt64, position: CellPosition, velocity: CellVelocity, kind: Creature.Kind) {
@@ -1685,7 +1693,7 @@ public struct Simulation {
     }
 
     /// Emits a spell hit audio event.
-    /// Called from `CaveRun.advanceCreatures` when a projectile damages a creature.
+    /// Called from `CreatureTick.advance` when a projectile damages a creature.
     public mutating func emitSpellHitAudio(position: CellPosition) {
         audioPlayback?.play(.spellHit(position: position, tick: self.tick))
     }

@@ -1,0 +1,260 @@
+/// The creatures of a streamed run: the generator's spawn plan, populated
+/// into the simulated chunks and stepped with `CreatureTick`.
+///
+/// Each step evicts the creatures whose anchor (the chunk of the body's
+/// lower-left cell) is no longer simulated and the dead past their death
+/// pose, populates every simulated resident chunk that is not yet populated
+/// from its plan (`StreamedWorld.creatureSpawns(in:)`, the generator's plan
+/// kept while the chunk is resident), steps the creatures,
+/// records the deaths and evicts the creatures the step carried out of the
+/// simulated chunks. A planned creature is identified by its chunk and plan
+/// index: eviction forgets it, so it returns when its chunk is populated
+/// again, while a killed one stays away until the killed record forgets it.
+/// Split children have no identity and never return. Uses no RNG and no
+/// dictionary order.
+public struct StreamedCreatures {
+    /// A planned creature: its chunk and its index in the chunk's plan.
+    /// Ordered by chunk row, chunk column, then index.
+    public struct SpawnIdentity: Hashable, Comparable, Sendable {
+        public let chunk: ChunkPosition
+        public let index: Int
+
+        public init(chunk: ChunkPosition, index: Int) {
+            self.chunk = chunk
+            self.index = index
+        }
+
+        public static func < (lhs: SpawnIdentity, rhs: SpawnIdentity) -> Bool {
+            (lhs.chunk.y, lhs.chunk.x, lhs.index) < (rhs.chunk.y, rhs.chunk.x, rhs.index)
+        }
+    }
+
+    /// The player damage of one step, in thousandths of a hit point.
+    public struct Damage: Equatable, Sendable {
+        public var bite = 0
+        public var blast = 0
+        public var shot = 0
+    }
+
+    /// Most living creatures: 9 × 9 simulated chunks ×
+    /// `StreamedWorldGenerator.maxCreatureSpawnsPerChunk`.
+    public static let maxLiveCreatures = 162
+    /// Most killed spawns remembered; more than three full simulated regions
+    /// of spawns.
+    public static let maxKilledSpawns = 512
+    /// Ticks a dead creature stays listed: the renderer's death animation.
+    static let deathRetentionTicks: UInt64 = 6
+
+    let maxLive: Int
+    let maxKilled: Int
+
+    /// Listed creatures, in ascending id order.
+    public private(set) var creatures: [Creature] = []
+    /// The planned identity of each listed planned creature, by id.
+    private var identities: [UInt64: SpawnIdentity] = [:]
+    /// Killed spawns, oldest first.
+    private(set) var killed: [SpawnIdentity] = []
+    private var killedSet: Set<SpawnIdentity> = []
+    /// Chunks populated since they last became simulated.
+    private(set) var populatedChunks: Set<ChunkPosition> = []
+    /// The tick each recorded dead creature died, by id.
+    private var deathTicks: [UInt64: UInt64] = [:]
+    private var tickState = CreatureTick.State(nextCreatureId: 1, playerHitProjectileIds: [],
+                                               wormExcavationTotals: [:], globalExcavatedCells: 0)
+    /// Creature blasts the previous step queued on the simulation.
+    private var pendingBlasts: [ExplosionInput] = []
+
+    public init() {
+        self.init(maxLive: Self.maxLiveCreatures, maxKilled: Self.maxKilledSpawns)
+    }
+
+    init(maxLive: Int, maxKilled: Int) {
+        precondition(maxLive >= 0, "maxLive must not be negative")
+        precondition(maxKilled >= 1, "maxKilled must be at least 1")
+        self.maxLive = maxLive
+        self.maxKilled = maxKilled
+    }
+
+    /// Id the next spawned creature gets.
+    var nextCreatureId: UInt64 { tickState.nextCreatureId }
+
+    /// Creature blasts queued on the simulation for its next tick.
+    var queuedBlastCount: Int { pendingBlasts.count }
+
+    func identity(of id: UInt64) -> SpawnIdentity? { identities[id] }
+
+    func isKilled(_ identity: SpawnIdentity) -> Bool { killedSet.contains(identity) }
+
+    /// The chunks a step populates and keeps creatures in: the world's
+    /// simulated region's resident chunks, in ascending (y, x) order.
+    static func eligibleChunks(of world: StreamedWorld) -> [ChunkPosition] {
+        guard let region = world.simulatedRegion else { return [] }
+        return region.positions.filter { world.isResident($0) }
+    }
+
+    /// One creature step after the world's tick: evict, populate, step the
+    /// creatures (only when `stepCreatures`), record deaths, evict again.
+    /// Returns the bites and shots of the step and the blasts of the world's
+    /// tick that the previous step queued and that reach `character`.
+    public mutating func advance(world: inout StreamedWorld, character: FixtureCharacter,
+                                 stepCreatures: Bool) -> Damage {
+        let tick = world.currentTick
+        let eligibleList = Self.eligibleChunks(of: world)
+        let eligible = Set(eligibleList)
+
+        // Evict creatures outside the simulated chunks and the dead past
+        // their death pose. Eviction is not a kill.
+        let recordedDeathTicks = deathTicks
+        removeCreatures { creature in
+            if !eligible.contains(ChunkPosition(cell: creature.position)) { return true }
+            guard let deathTick = recordedDeathTicks[creature.id] else { return false }
+            return tick &- deathTick >= Self.deathRetentionTicks
+        }
+        populatedChunks.formIntersection(eligible)
+
+        // Populate every newly simulated chunk from the plan.
+        let heldIdentities = Set(identities.values)
+        for chunk in eligibleList where !populatedChunks.contains(chunk) {
+            for (index, spawn) in world.creatureSpawns(in: chunk).enumerated() {
+                let identity = SpawnIdentity(chunk: chunk, index: index)
+                guard !killedSet.contains(identity), !heldIdentities.contains(identity) else { continue }
+                if let id = CreatureTick.requestSpawn(kind: spawn.kind, at: spawn.cell, creatures: &creatures,
+                                                      nextCreatureId: &tickState.nextCreatureId,
+                                                      character: character, bounds: StreamedWorld.worldCells,
+                                                      maxAlive: maxLive) {
+                    identities[id] = identity
+                }
+            }
+            populatedChunks.insert(chunk)
+        }
+
+        guard stepCreatures else { return Damage() }
+
+        let cells = StreamedWorld.worldCells
+        let rules = CreatureTick.Rules(glassCannon: false, maxAlive: maxLive, maxGlobalExcavations: .max)
+        let outcome = world.withSimulation { simulation in
+            CreatureTick.advance(creatures: &creatures, state: &tickState, simulation: &simulation,
+                                 cells: StreamedCreatureCells(), rules: rules, character: character,
+                                 bounds: cells.minX...cells.maxX, extents: cells, tick: tick)
+        }
+
+        for dead in outcome.deaths {
+            deathTicks[dead.id] = tick
+            guard let identity = identities[dead.id], !killedSet.contains(identity) else { continue }
+            while killed.count >= maxKilled {
+                killedSet.remove(killed.removeFirst())
+            }
+            killed.append(identity)
+            killedSet.insert(identity)
+        }
+
+        removeCreatures { !eligible.contains(ChunkPosition(cell: $0.position)) }
+
+        // Only the blasts the previous step queued hurt the player.
+        var damage = Damage(bite: outcome.biteThousandths, blast: 0, shot: outcome.shotThousandths)
+        world.withSimulation { simulation in
+            var unmatched = pendingBlasts
+            for event in simulation.explosionDamageEvents {
+                guard let index = unmatched.firstIndex(where: {
+                    $0.center == event.center && $0.radius == event.radius && $0.power == event.power
+                }) else { continue }
+                unmatched.remove(at: index)
+                guard CreatureTick.blastReachesBody(center: event.center, radius: event.radius,
+                                                    characterPosition: character.position) else { continue }
+                damage.blast += min(CaveRun.maxExplosionHitPoints,
+                                    CaveRun.explosionHitPointsPerRadiusCell * event.radius) * 1000
+            }
+            simulation.explosionDamageEvents.removeAll(keepingCapacity: true)
+            simulation.lastExplosionDamage = nil
+            simulation.lastProjectilePaths.removeAll(keepingCapacity: true)
+        }
+        pendingBlasts = outcome.queuedExplosions
+        return damage
+    }
+
+    /// Forgets the creature blasts the simulation's queue no longer holds.
+    mutating func discardPendingBlasts() {
+        pendingBlasts.removeAll()
+    }
+
+    /// Folds the population into an FNV-1a 64 digest (`fnv1aAppendWord`):
+    /// `CreatureTick.appendCreatures` over the listed creatures, then the
+    /// next creature id, the identity count and (id, chunk x, chunk y, plan
+    /// index) per identity in ascending id, the killed count and (chunk x,
+    /// chunk y, plan index) per killed spawn oldest first, the death tick
+    /// count and (id, tick) per entry in ascending id, then the queued blast
+    /// count and (center x, center y, radius, power) per blast. Signed values
+    /// are hashed via their two's-complement bit pattern.
+    public func appendCreatureDigest(_ hash: UInt64) -> UInt64 {
+        func signed(_ value: Int) -> UInt64 { UInt64(bitPattern: Int64(value)) }
+        var digest = CreatureTick.appendCreatures(hash, creatures)
+        digest = fnv1aAppendWord(digest, tickState.nextCreatureId)
+        digest = fnv1aAppendWord(digest, UInt64(identities.count))
+        for id in identities.keys.sorted() {
+            guard let identity = identities[id] else { continue }
+            digest = fnv1aAppendWord(digest, id)
+            digest = fnv1aAppendWord(digest, signed(identity.chunk.x))
+            digest = fnv1aAppendWord(digest, signed(identity.chunk.y))
+            digest = fnv1aAppendWord(digest, signed(identity.index))
+        }
+        digest = fnv1aAppendWord(digest, UInt64(killed.count))
+        for identity in killed {
+            digest = fnv1aAppendWord(digest, signed(identity.chunk.x))
+            digest = fnv1aAppendWord(digest, signed(identity.chunk.y))
+            digest = fnv1aAppendWord(digest, signed(identity.index))
+        }
+        digest = fnv1aAppendWord(digest, UInt64(deathTicks.count))
+        for id in deathTicks.keys.sorted() {
+            guard let deathTick = deathTicks[id] else { continue }
+            digest = fnv1aAppendWord(digest, id)
+            digest = fnv1aAppendWord(digest, deathTick)
+        }
+        digest = fnv1aAppendWord(digest, UInt64(pendingBlasts.count))
+        for blast in pendingBlasts {
+            digest = fnv1aAppendWord(digest, signed(blast.center.x))
+            digest = fnv1aAppendWord(digest, signed(blast.center.y))
+            digest = fnv1aAppendWord(digest, signed(blast.radius))
+            digest = fnv1aAppendWord(digest, signed(blast.power))
+        }
+        return digest
+    }
+
+    /// Removes the listed creatures `shouldRemove` picks with their identity,
+    /// death tick and excavation total.
+    private mutating func removeCreatures(where shouldRemove: (Creature) -> Bool) {
+        var kept: [Creature] = []
+        kept.reserveCapacity(creatures.count)
+        for creature in creatures {
+            guard shouldRemove(creature) else {
+                kept.append(creature)
+                continue
+            }
+            identities[creature.id] = nil
+            deathTicks[creature.id] = nil
+            tickState.wormExcavationTotals[creature.id] = nil
+        }
+        creatures = kept
+    }
+
+    /// Test helper: spawns a creature with no planned identity through the
+    /// run's spawn rules. Returns its id, or 0 when the spawn is refused.
+    mutating func testAdd(kind: Creature.Kind, position: CellPosition, character: FixtureCharacter) -> UInt64 {
+        CreatureTick.requestSpawn(kind: kind, at: position, creatures: &creatures,
+                                  nextCreatureId: &tickState.nextCreatureId, character: character,
+                                  bounds: StreamedWorld.worldCells, maxAlive: maxLive) ?? 0
+    }
+
+    /// Test helper: moves the listed creature `id` to `position`.
+    mutating func testMove(id: UInt64, to position: CellPosition) {
+        guard let index = creatures.firstIndex(where: { $0.id == id }) else { return }
+        creatures[index].position = position
+    }
+
+    /// Test helper: kills the listed creature `id`; the next creature step
+    /// records the death.
+    mutating func testKill(id: UInt64) {
+        guard let index = creatures.firstIndex(where: { $0.id == id }) else { return }
+        creatures[index].health = 0
+        creatures[index].remove()
+    }
+}

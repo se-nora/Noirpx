@@ -1,7 +1,7 @@
 ---
 id: kill-trees-slow-process-table
 title: A build's whole process tree is killed when the process table is slow to read
-status: todo
+status: inprogress
 priority: 5
 complexity: 4
 track: infra

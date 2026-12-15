@@ -1,7 +1,7 @@
 ---
 id: run-unit-tests-bounded-kill-trees
 title: The unit-test runner's abort path kills its process tree without hanging or raising
-status: todo
+status: inprogress
 priority: 5
 complexity: 3
 track: infra

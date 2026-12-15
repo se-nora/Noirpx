@@ -1,7 +1,7 @@
 ---
 id: accessible-adjustable-volume-sliders
 title: Make the volume sliders adjustable with VoiceOver
-status: todo
+status: inprogress
 priority: 3
 track: noita
 depends: []

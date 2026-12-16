@@ -1,7 +1,7 @@
 ---
 id: streamed-map-local-view
 title: The streamed map shows explored terrain at a readable scale
-status: todo
+status: inprogress
 priority: 7
 complexity: 6
 track: noita

@@ -173,7 +173,8 @@ catch clicks through it.
   the pick. The source pick lives in `GameModel`.
 - **`WorldMap`** (`M`, `MAP`): the explored world map (below) while
   `worldMapOpen` is set. A canvas-wide `.toggleWorldMap` region under the map
-  closes it on any click or tap, so the map never paints the world.
+  closes it on any click or tap, so the map never paints the world; the
+  streamed map's view button (`.toggleWorldMapView`) sits above that region.
 - **`TouchControls`**: on-screen controls, shown only on a touch
   device (iOS) while a run is playing (`DisplayListState.touchControls`).
   Corner-anchored inside the safe area: pause (`II`) and map (`MAP`) top-left,
@@ -279,13 +280,31 @@ consumes the key down, so no `^` is left pending to compose with the next key.
   (`StreamedWorldMap.visibleCells`), reading the published bundle only. A new
   `runGeneration` (every Restart and New Run, even with the same seed and
   start) starts an empty map, a Cave Run bundle or leaving the run drops it,
-  and it is never saved. The overlay draws the whole world fitted to the
-  canvas (to the space between the touch control rows on touch): fog, one
-  fill per horizontal run of explored drawn cells (each drawn cell covers at
-  least 6 × 6 blocks, so a fully explored map emits at most 33,000 display
-  items, about the Cave Run map's scale), a spawn marker (orange) and the character marker (green, outlined,
-  drawn last), each 5 × 5 canvas pixels, and a legend of only Explored, Spawn
-  and You. No POIs, biome lines, scrolling or zoom.
+  and it is never saved.
+- **Streamed map views** (`StreamedWorldMapView`): the map opens on `local`,
+  because the whole world fitted to a canvas draws the area around the
+  character only a few pixels wide. A button switches to `world` and back
+  (`DisplayActionTag.toggleWorldMapView` to `GameModel.toggleWorldMapView()`;
+  no key); its label names the view a press switches to (`WORLD`, `LOCAL`).
+  The choice survives closing the map within a run; every run start (New Run,
+  Restart, a load, a scenario) returns to `local`.
+  - `local`: one block per drawn cell of a whole number of canvas pixels (the
+    first of 4, 3, 2, 1 that fits a window of 32 × 60 blocks), in a window of
+    at most 256 × 192 blocks centred on the character and shifted to stay
+    inside the world. The legend and button sit right of the map in a
+    landscape space, below it in a portrait one. The spawn marker is drawn
+    only when the spawn is inside the window.
+  - `world`: the whole world, each drawn cell covering at least 6 × 6 blocks.
+- **Streamed map drawing**: inside the left, right and bottom safe-area edges
+  and, on touch, between the control rows (`WorldMapComponent.streamedMapFit`):
+  fog, one fill per horizontal run of explored drawn cells (either view emits
+  at most 33,000 display items on any canvas, about the Cave Run map's scale),
+  a spawn marker (orange) and the character marker (green, outlined, drawn
+  last), each 5 × 5 canvas pixels, the view button (at least a touch control's
+  size), and a legend of only Explored, Spawn and You. The button is drawn only
+  when both views fit beside it, so no view lacks a way back; otherwise the
+  stored choice is ignored and the map shows the local view if it fits without
+  the button, else the world view. No POIs, biome lines, scrolling or zoom.
 
 ## Slot picker
 

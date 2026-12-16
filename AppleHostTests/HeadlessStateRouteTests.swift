@@ -90,8 +90,10 @@ final class HeadlessStateRouteTests: XCTestCase {
             if route.name == "streamed-hurt" {
                 XCTAssertTrue((1...99).contains(try XCTUnwrap(state["health"] as? Int)), "hurt, alive: \(state)")
             }
-            if route.name == "streamed-map" {
+            if route.name == "streamed-map" || route.name == "streamed-map-local" {
                 XCTAssertGreaterThanOrEqual(try XCTUnwrap(state["health"] as? Int), 20, "blasts leave it alive: \(state)")
+                XCTAssertTrue(host.model.showWorldMap, "\(route.name): the map is open")
+                XCTAssertEqual(host.model.worldMapView, route.name == "streamed-map" ? .world : .local, route.name)
             }
             if route.name == "streamed-sanctuary" {
                 XCTAssertGreaterThan(try XCTUnwrap(state["health"] as? Int), 0, "alive below the room: \(state)")

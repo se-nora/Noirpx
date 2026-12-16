@@ -172,6 +172,7 @@ public enum HUDAccessibility {
         case .sandboxToTitle: return "Return to Title"
         case .deathToTitle: return "Return to Title"
         case .toggleWorldMap: return "World Map"
+        case .toggleWorldMapView: return "Map View"
         case .toggleInventory: return "Inventory"
         case .toggleMaterialPicker: return "Material Picker"
         case .toggleDebugPanel: return "Debug Panel"
@@ -258,6 +259,7 @@ public enum HUDAccessibility {
         case .sandboxToTitle: return "Leaves the scenario for the title screen"
         case .deathToTitle: return "Returns to the title screen"
         case .toggleWorldMap: return "Shows or hides the explored world map"
+        case .toggleWorldMapView: return "Switches the map between the area around you and the whole world"
         case .toggleInventory: return "Opens or closes the inventory"
         case .toggleMaterialPicker: return "Opens or closes the material picker"
         case .toggleDebugPanel: return "Opens or closes the debug panel"
@@ -351,6 +353,8 @@ public enum HUDAccessibility {
             return nil
         case .toggleWorldMap:
             return state.worldMapOpen ? "Open" : "Closed"
+        case .toggleWorldMapView:
+            return state.streamedWorldMapView == .local ? "Local" : "Whole world"
         case .toggleInventory:
             return state.inventoryOpen ? "Open" : "Closed"
         case .toggleMaterialPicker:

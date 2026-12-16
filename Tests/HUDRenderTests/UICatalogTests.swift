@@ -73,8 +73,32 @@ final class UICatalogTests: XCTestCase {
         XCTAssertFalse(texts(hud).contains { $0.hasPrefix("Exit") })
         XCTAssertFalse(drawsExplored(hud))
 
-        let map = try items("streamed-map")
-        XCTAssertTrue(togglesMap(map))
-        XCTAssertTrue(drawsExplored(map))
+        func togglesView(_ items: [DisplayItem]) -> Bool {
+            items.contains { item in
+                guard case .hitRegion(_, let tag) = item else { return false }
+                return tag == .toggleWorldMapView
+            }
+        }
+        // The 5x5 marker, not the 8x8 legend swatch of the same colour.
+        func drawsSpawnMarker(_ items: [DisplayItem]) -> Bool {
+            items.contains { item in
+                guard case .fillRect(let rect, let color) = item else { return false }
+                return color == StreamedWorldMapOverlay.spawnColor && rect.width == 5 && rect.height == 5
+            }
+        }
+
+        let world = try items("streamed-map")
+        XCTAssertTrue(togglesMap(world))
+        XCTAssertTrue(drawsExplored(world))
+        XCTAssertTrue(togglesView(world))
+        XCTAssertTrue(texts(world).contains("LOCAL"), "\(texts(world))")
+        XCTAssertTrue(drawsSpawnMarker(world))
+
+        let local = try items("streamed-map-local")
+        XCTAssertTrue(togglesMap(local))
+        XCTAssertTrue(drawsExplored(local))
+        XCTAssertTrue(togglesView(local))
+        XCTAssertTrue(texts(local).contains("WORLD"), "\(texts(local))")
+        XCTAssertFalse(drawsSpawnMarker(local), "the spawn is far above the local window")
     }
 }

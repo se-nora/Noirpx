@@ -561,8 +561,8 @@ final class StandardHUDTests: XCTestCase {
     }
 
     func testInGameActionTagJSONRoundTrip() {
-        let tags: [DisplayActionTag] = [.toggleWorldMap, .toggleInventory, .toggleMaterialPicker,
-                                        .toggleDebugPanel, .cycleMaterial, .pauseGame]
+        let tags: [DisplayActionTag] = [.toggleWorldMap, .toggleWorldMapView, .toggleInventory,
+                                        .toggleMaterialPicker, .toggleDebugPanel, .cycleMaterial, .pauseGame]
             + GameplayControl.allCases.map { .touchControl($0) }
         for tag in tags {
             XCTAssertEqual(DisplayActionTag.from(json: tag.jsonString), tag, tag.jsonString)

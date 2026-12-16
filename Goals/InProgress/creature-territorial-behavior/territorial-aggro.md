@@ -1,7 +1,7 @@
 ---
 id: territorial-aggro
 title: Aggro radius chase when player enters territory
-status: todo
+status: inprogress
 priority: 25
 complexity: 4
 track: noita

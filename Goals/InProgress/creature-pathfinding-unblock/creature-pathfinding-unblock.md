@@ -32,8 +32,8 @@ runner: claude, opencode
 - [x] 50 concurrent pathfinds/tick < 1ms p95 (Release) (50 requests per tick under a shared node cap, see Result)
 - [x] Deterministic: same world + same spawns = identical paths
 - [x] Old `creature-ai-pathfinding` goal → Dropped
-- [x] `swift test --parallel -c release` passes
-- [x] Xcode macOS Debug build succeeds
+- [x] `swift test --parallel -c release` passes (by the delivery gate)
+- [x] Xcode macOS Debug build succeeds (by the delivery gate)
 
 ## Result
 
@@ -41,12 +41,14 @@ Creature pathfinding shipped in the two sub-goals, core (0.324.0) and waypoint
 following (0.348.0). This delivery changes goal files only. Creature patrol was
 not built.
 
-- **Patrol: not met.** No patrol behaviour exists in the game; the follower
+- **Patrol: not met.** No creature patrols between waypoints; the follower
   runs only in `.chase`. `ChimeWarden` is not a `Creature`, belongs to Beacon
   Run and walks its own horizontal patrol, so it is not wired to the
   pathfinder. `territorial-patrol` owns creature patrol on the follower.
 - **Chase: met in a narrowed form.** Hand-aligned layout, water crossed,
-  one-cell steps, lava and solid rejected. Chasing a moving player is untested
+  one-cell steps, lava and solid rejected. No test has a chaser going around
+  a liquid: a dry route beating a lava one is shown for the pathfinder only.
+  Chasing a moving player is untested
   (`creature-chase-moving-target`), and how often paths engage in generated
   caves is unmeasured (`creature-pathing-generated-caves`).
 - **Timing:** `PathfinderTests/testSlowTierTimingOnGeneratedCave`, Release,

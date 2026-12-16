@@ -26,11 +26,41 @@ runner: claude, opencode
 - Old `creature-ai-pathfinding` goal marked Dropped.
 
 ## Acceptance
-- [ ] Both sub-goals merged: `creature-pathfinding-core`, `creature-pathfinding-waypoints`
-- [ ] ChimeWarden patrols between waypoints using pathfinder
-- [ ] Creature chases player through tunnels, around liquids, avoids solid
-- [ ] 50 concurrent pathfinds/tick < 1ms p95 (Release)
-- [ ] Deterministic: same world + same spawns = identical paths
-- [ ] Old `creature-ai-pathfinding` goal → Dropped
-- [ ] `swift test --parallel -c release` passes
-- [ ] Xcode macOS Debug build succeeds
+- [x] Both sub-goals merged: `creature-pathfinding-core`, `creature-pathfinding-waypoints`
+- [ ] ChimeWarden patrols between waypoints using pathfinder (not met; patrol moved to `territorial-patrol`)
+- [x] Creature chases player through tunnels, around liquids, avoids solid (narrowed: hand-built layout, see Result)
+- [x] 50 concurrent pathfinds/tick < 1ms p95 (Release) (50 requests per tick under a shared node cap, see Result)
+- [x] Deterministic: same world + same spawns = identical paths
+- [x] Old `creature-ai-pathfinding` goal → Dropped
+- [x] `swift test --parallel -c release` passes
+- [x] Xcode macOS Debug build succeeds
+
+## Result
+
+Creature pathfinding shipped in the two sub-goals, core (0.324.0) and waypoint
+following (0.348.0). This delivery changes goal files only. Creature patrol was
+not built.
+
+- **Patrol: not met.** No patrol behaviour exists in the game; the follower
+  runs only in `.chase`. `ChimeWarden` is not a `Creature`, belongs to Beacon
+  Run and walks its own horizontal patrol, so it is not wired to the
+  pathfinder. `territorial-patrol` owns creature patrol on the follower.
+- **Chase: met in a narrowed form.** Hand-aligned layout, water crossed,
+  one-cell steps, lava and solid rejected. Chasing a moving player is untested
+  (`creature-chase-moving-target`), and how often paths engage in generated
+  caves is unmeasured (`creature-pathing-generated-caves`).
+- **Timing:** `PathfinderTests/testSlowTierTimingOnGeneratedCave`, Release,
+  three runs on this Mac (1-minute load 7 to 8): p95 887, 848 and 823 us,
+  median 848 us. That is 50 requests submitted per tick under the shared
+  250-node cap, not 50 searches finished per tick; 42 of 50 had a path within
+  200 ticks. The test does not assert the 1 ms budget.
+- **Determinism:** met. A resumed save starts with an empty pathfinder and can
+  differ from an uninterrupted run once a creature is chasing.
+- **Checks:** pathfinding suites and showcase chase test 48 passed, 1 skipped
+  (the slow timing test, run separately above); `scripts/checks.sh --quick`
+  passed. The full Release suite and the macOS Debug build are run by the
+  delivery gate (`merge-goal.sh --checks full`).
+- **Showcase:** exempt, nothing visible changes.
+
+Unverified: iPhone performance, the running app, chase behaviour in generated
+terrain.

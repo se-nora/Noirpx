@@ -79,9 +79,10 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
   through the opt-in `StreamedRun` session (launch argument
   `-noirpx.settings.debug.streamedRun spawn`; Cave Run stays the default; a
   depth readout and an explored map; the planned creatures live in the
-  simulated region, and creature, contact and fall damage can kill, but the
-  app does not show health or death yet; Save & Quit saves the run and its
-  health to a slot, not its creatures).
+  simulated region, and creature, contact and fall damage can kill; the HUD
+  shows the health and a death opens the death screen with the depth and the
+  cause; Save & Quit saves the run and its health to a slot, not its
+  creatures).
   It is wired into the app
   behind that launch argument; core, planner and viewport behaviour is
   verified by tests. The headless Release app shows deep starts
@@ -116,9 +117,9 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
 | Spellcraft | Recipes, mana, cooldown, crafting grid, instant ray-cast | Projectiles (`projectile-entities`), wand stats and modifiers (`wand-stats`), terrain-shaping spells (`digging-spells`) |
 | Hostile caves | One scripted Beacon Run enemy | Creature framework and cave enemies (`creatures`), per-biome rosters (`biome-creature-rosters`), gold drops (`gold-pickups`) |
 | Descent and run structure | One shaft, per-level regeneration, restart/new run | Levels and biomes (`biome-descent`), eight-biome roster (`biome-roster-expansion`), optional branches and secrets (`cave-side-areas`), one continuous world per run (`world-continuous-descent`), safe zone and shop (`sanctuary`), perks (`perks`), death summary (`run-summary`), persistence of runs (streamed-run save in place: `streamed-world-save-codec`, `streamed-run-save-slots`; sanctuary saves in `sanctuary-run-save`, wand state in `streamed-save-wand-state`; autosave is not yet queued) |
-| Survival kit | Move and jump; falling ends the run | Health and status effects (`player-health`), levitation (`levitation`), flasks (`flasks`) |
+| Survival kit | Move, jump and levitation (held jump, 180 ticks of energy, recharged on the ground); 100 health lost to creature bites, blasts and shots, fire, lava and acid contact, falls over 24 cells and falling ice in the Frozen Vault (level 5), plus burning (fire, lava) and poison (acid) damage over time; a blast stuns, without stopping movement or casting; a flask that collects and pours liquids. The streamed run has health, levitation, the death screen and the contact, creature and fall damage, but no statuses, falling ice or flask | Statuses that stop movement and casting, getting wet, statuses in the HUD (`player-status-effects`), damage types that trigger statuses (`player-typed-damage`) |
 | Presentation | Flat colors, unclamped camera, no audio | Per-cell texture and camera bounds (`pixel-look`), glow and darkness (`lighting-glow`), audio engine landed (0.74.0); generated sound effects, music, spatial mix, ambience beds and volume settings in place |
-| Scale and performance | 1024 × 512 fully resident world in the app; 16,384 × 32,768 streamed world (`StreamedWorld`), started from the title screen's Streamed Run button or the launch argument `-noirpx.settings.debug.streamedRun`, with a depth readout, an explored-world map, Cave Run's contact and fall damage, camera-priority residency and chunk pre-generation on background workers | Benchmark (`sim-benchmark-harness`), allocation-free tick (`sim-hot-loop-allocations`), dirty rects (`sim-dirty-rects`), incremental snapshots (`snapshot-incremental`), multithreading (`sim-parallel-chunks`), larger resident baseline (`world-scale-baseline`), health HUD and death presentation for the streamed run (`streamed-run-vitals-host`), explored-world map (`world-map-discovery`), streamed-save cost on a heavily dug world (`streamed-save-heavy-dig-cost`) |
+| Scale and performance | 1024 × 512 fully resident world in the app; 16,384 × 32,768 streamed world (`StreamedWorld`), started from the title screen's Streamed Run button or the launch argument `-noirpx.settings.debug.streamedRun`, with a depth readout, an explored-world map, Cave Run's contact and fall damage with the health bar and death screen, camera-priority residency and chunk pre-generation on background workers | Benchmark (`sim-benchmark-harness`), allocation-free tick (`sim-hot-loop-allocations`), dirty rects (`sim-dirty-rects`), incremental snapshots (`snapshot-incremental`), multithreading (`sim-parallel-chunks`), larger resident baseline (`world-scale-baseline`), explored-world map (`world-map-discovery`), streamed-save cost on a heavily dug world (`streamed-save-heavy-dig-cost`) |
 
 ### World scale: Noita versus Noirpx
 
@@ -144,9 +145,9 @@ the opt-in `StreamedRun`, which uses priority steps and so holds at most
 19 × 19 chunks, with a depth readout, an explored map, the generator's
 planned creatures (populated as their chunks enter the simulated region,
 stepped by Cave Run's creature step, a kill remembered) and Cave Run's
-creature, contact and fall damage. Closing the gap in play also requires a
-continuous run (`world-continuous-descent`), health and death in the app
-(`streamed-run-vitals-host`), and content per biome
+creature, contact and fall damage, shown in the health bar and ending in the
+death screen. Closing the gap in play also requires a continuous run
+(`world-continuous-descent`) and content per biome
 (`biome-roster-expansion`, `cave-side-areas`).
 
 Decisions for the streamed run in the app:

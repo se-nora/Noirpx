@@ -1,0 +1,36 @@
+# screen: playing
+# shows: streamed map of seed 7 in its local view, the blocks around the character, after two explosion brush blasts at radius 96 dropped the character about 290 cells from its gallery start (health 100 to about 50), start (orange) above the character (green), WORLD button
+# args: --streamed-run gallery:0
+click-tag titleNewRun
+click-tag titleSeedDigit:7
+click-tag titleSeedStart
+until loaded
+wait 1500
+state
+key q
+click-tag selectExplosion
+key =
+key =
+key =
+key =
+key =
+key =
+key =
+key =
+key =
+key =
+key =
+key =
+key =
+key =
+key =
+key =
+key =
+key q
+click 1338 1000
+wait 2500
+click 1338 1000
+wait 2500
+state
+key m
+capture streamed-map-local

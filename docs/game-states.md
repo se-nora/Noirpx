@@ -98,11 +98,13 @@ corridor:<depth>` (80...32000) or `gallery:<band>` (0...7). `goto
 streamed-creature` starts the band 0 gallery of seed 2 through the seed keypad,
 with a creature in view of the character. `goto
 explosion-brush` picks the Explosion brush in a streamed run and blasts the
-spawn chamber's walls at a small and a large radius. `goto streamed-map` starts
-the gallery of seed 7 through the seed keypad, blasts the floor twice with the
-Explosion brush at radius 96 (the character drops about 290 cells and loses
-about half its health; walking along a gallery stops at a climb in many seeds)
-and opens the streamed map. `goto streamed-hurt` starts seed 2 in the depth
+spawn chamber's walls at a small and a large radius. `goto streamed-map-local`
+starts the gallery of seed 7 through the seed keypad, blasts the floor twice
+with the Explosion brush at radius 96 (the character drops about 290 cells and
+loses about half its health; walking along a gallery stops at a climb in many
+seeds) and opens the streamed map, which shows the area around the character.
+`goto streamed-map` does the same and then presses the map's view button to
+show the whole world. `goto streamed-hurt` starts seed 2 in the depth
 2048 corridor and waits until the character has landed hurt (a 136-cell fall,
 health 78); `goto streamed-died` starts seed 351 in the depth 1000 corridor,
 whose character dies of the fall at tick 412, and ends on the death screen.

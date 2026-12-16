@@ -135,9 +135,19 @@ enum UICatalog {
             },
             try run("exit-readout") { $0.showExitReadout = true },
             // A streamed run 2,399 cells down: the biome and Depth lines, then
-            // its map; then the HUD inside the first sanctuary room.
+            // its map in the world and local views; then the HUD inside the
+            // first sanctuary room.
             try run("streamed-hud") { $0.streamed = true },
-            try run("streamed-map") { $0.streamed = true; $0.includeStreamedMap = true },
+            try run("streamed-map") {
+                $0.streamed = true
+                $0.includeStreamedMap = true
+                $0.streamedMapView = .world
+            },
+            try run("streamed-map-local") {
+                $0.streamed = true
+                $0.includeStreamedMap = true
+                $0.streamedMapView = .local
+            },
             try run("streamed-sanctuary-hud") { $0.streamed = true; $0.streamedSanctuary = true },
             // During play: in a sanctuary, or anywhere with the craftAnywhere perk.
             try run("crafting") { $0.craftingGrid = craftingGrid() },

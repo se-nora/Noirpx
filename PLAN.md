@@ -222,9 +222,9 @@ Decisions for the streamed run in the app:
   `WorldMap` would take about 36 MiB; sparse tiles would save memory only
   until a long run had crossed most of them, and need a growth policy. The
   fixed bitset has a known worst case (`retainedByteCap` 524,288 bounds it),
-  no chunk cache, O(1) reveal per word, and the overlay draws it at no finer
-  than 6 × 6 blocks per drawn cell anyway, so finer storage would not show.
-  It holds no materials or POIs and is not saved; the cost is that it cannot
+  no chunk cache and O(1) reveal per word, and it is fine enough for the
+  overlay's closest view, which draws one block per 4 × 4 canvas pixels. It
+  holds no materials or POIs and is not saved; the cost is that it cannot
   show what was there, only that it was seen.
 - **Streamed saves are a separate, bounded format.** `StreamedRunCodec`
   ("NRSW", `docs/interfaces/save-format.md`) has its own magic, version and

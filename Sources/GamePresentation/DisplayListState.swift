@@ -153,6 +153,8 @@ public struct DisplayListState: Equatable, Sendable {
 
     // In-game panels: each opens and closes on its own trigger.
     public let worldMapOpen: Bool
+    /// What a streamed run's map shows.
+    public let streamedWorldMapView: StreamedWorldMapView
     public let inventoryOpen: Bool
     public let materialPickerOpen: Bool
     public let debugPanelOpen: Bool
@@ -280,6 +282,7 @@ public struct DisplayListState: Equatable, Sendable {
         errorMessage: String? = nil,
         statusError: String? = nil,
         worldMapOpen: Bool = false,
+        streamedWorldMapView: StreamedWorldMapView = .local,
         inventoryOpen: Bool = false,
         materialPickerOpen: Bool = false,
         debugPanelOpen: Bool = false,
@@ -369,6 +372,7 @@ public struct DisplayListState: Equatable, Sendable {
         self.errorMessage = errorMessage
         self.statusError = statusError
         self.worldMapOpen = worldMapOpen
+        self.streamedWorldMapView = streamedWorldMapView
         self.inventoryOpen = inventoryOpen
         self.materialPickerOpen = materialPickerOpen
         self.debugPanelOpen = debugPanelOpen

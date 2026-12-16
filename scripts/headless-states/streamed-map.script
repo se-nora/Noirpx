@@ -1,5 +1,5 @@
 # screen: playing
-# shows: streamed world map of seed 7 after two explosion brush blasts at radius 96 dropped the character about 290 cells from its gallery start (health 100 to about 50), start (orange) just above the character (green)
+# shows: streamed map of seed 7 switched to the whole world after two explosion brush blasts at radius 96 dropped the character about 290 cells from its gallery start (health 100 to about 50), start (orange) just above the character (green), LOCAL button
 # args: --streamed-run gallery:0
 click-tag titleNewRun
 click-tag titleSeedDigit:7
@@ -33,4 +33,5 @@ click 1338 1000
 wait 2500
 state
 key m
+click-tag toggleWorldMapView
 capture streamed-map

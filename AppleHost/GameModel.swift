@@ -269,6 +269,9 @@ final class GameModel: ObservableObject {
 
     /// World map overlay state (presentation-only, never affects digest).
     @Published var showWorldMap: Bool = false
+    /// What a streamed run's map shows. Closing the map keeps it; every run
+    /// start returns to the local view.
+    @Published private(set) var worldMapView: StreamedWorldMapView = .local
     /// In-game panels, each opened and closed by its own trigger while a run
     /// is played, all closed when a run starts: the inventory (Tab, `INV`),
     /// the material picker (Q, `PAL`), and the debug panel (`^`).
@@ -506,6 +509,7 @@ final class GameModel: ObservableObject {
                 errorMessage: errorMessage,
                 statusError: saveError,
                 worldMapOpen: showWorldMap && loadingProgress == nil,
+                streamedWorldMapView: worldMapView,
                 inventoryOpen: inventoryOpen,
                 materialPickerOpen: materialPickerOpen,
                 debugPanelOpen: debugPanelOpen,
@@ -986,6 +990,13 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
         showWorldMap.toggle()
     }
 
+    /// Switches an open streamed map between the area around the character and
+    /// the whole world (the map's view button).
+    func toggleWorldMapView() {
+        guard showWorldMap, streamedWorldMap != nil else { return }
+        worldMapView = worldMapView == .local ? .world : .local
+    }
+
     /// Records how many world chunks the renderer drew this frame (debug panel).
     func recordRenderedChunks(_ count: Int) {
         renderedChunks = count
@@ -1054,6 +1065,7 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
         slotConfirmation = nil
         closeSeedEntry()
         showWorldMap = false
+        worldMapView = .local
         showCraftingGrid = false
         pendingCraft = nil
         inventoryOpen = false
@@ -2038,6 +2050,8 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
         // In-game HUD (GameUI.standard in-game components)
         case .toggleWorldMap:
             toggleWorldMap()
+        case .toggleWorldMapView:
+            toggleWorldMapView()
         case .toggleInventory:
             toggleInventory()
         case .toggleMaterialPicker:

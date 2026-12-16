@@ -43,9 +43,9 @@ private func append(_ items: [DisplayItem], to list: inout DisplayList) -> Compo
 /// Full-canvas explored world map while the map is open: the cave's
 /// `WorldMapOverlay`, or a streamed run's `StreamedWorldMapOverlay`.
 /// The backdrop registers a canvas-wide `.toggleWorldMap` region, so a click
-/// or tap anywhere on the map closes it instead of painting the world. With
-/// touch controls, the streamed map fits between the top-left button rows and
-/// the bottom row, since those buttons (MAP among them) draw over it.
+/// or tap anywhere on the map closes it instead of painting the world; the
+/// streamed map's view toggle sits above that region. The streamed map fits
+/// `streamedMapFit`.
 public struct WorldMapComponent: UIComponent {
     public let id: String = "worldMap"
     public var frame: ComponentFrame = ComponentFrame()
@@ -60,21 +60,35 @@ public struct WorldMapComponent: UIComponent {
         if let map = state.worldMap {
             items = WorldMapOverlay.makeItems(map: map, screenRect: screen, playerWorldPos: state.position)
         } else if let map = state.streamedWorldMap {
-            var fit = screen
-            if state.touchControls {
-                let top = TouchControlsComponent.topLeftBottom(state: state, provider: provider)
-                    + provider.scaled(TouchControlsComponent.gap)
-                let bottom = list.height - provider.scaled(state.safeAreaInsets.bottom)
-                    - TouchControlsComponent.bottomReserve(state: state, provider: provider)
-                fit = DisplayRect(x: 0, y: top, width: list.width, height: bottom - top)
-            }
-            items = StreamedWorldMapOverlay.makeItems(map: map, screenRect: screen,
-                                                      character: state.position, fitRect: fit)
+            items = StreamedWorldMapOverlay.makeItems(
+                map: map, screenRect: screen, character: state.position, view: state.streamedWorldMapView,
+                toggleSide: TouchControlsComponent.buttonSide(state: state, provider: provider),
+                fitRect: Self.streamedMapFit(state: state, provider: provider,
+                                             width: list.width, height: list.height))
         } else {
             return
         }
         items.insert(.hitRegion(rect: screen, actionTag: .toggleWorldMap), at: 1)
         frame = append(items, to: &list)
+    }
+
+    /// Where the streamed map and its controls go on a `width` x `height`
+    /// canvas: inside the left, right and bottom safe-area edges, and with
+    /// touch controls between the top-left button rows and the bottom row,
+    /// since those buttons (MAP among them) draw over the map.
+    static func streamedMapFit(state: DisplayListState, provider: ScaledFrameProvider,
+                               width: Int, height: Int) -> DisplayRect {
+        let safe = state.safeAreaInsets
+        let left = provider.scaled(safe.left)
+        let right = provider.scaled(safe.right)
+        var top = 0
+        var bottom = height - provider.scaled(safe.bottom)
+        if state.touchControls {
+            top = TouchControlsComponent.topLeftBottom(state: state, provider: provider)
+                + provider.scaled(TouchControlsComponent.gap)
+            bottom -= TouchControlsComponent.bottomReserve(state: state, provider: provider)
+        }
+        return DisplayRect(x: left, y: top, width: width - left - right, height: bottom - top)
     }
 }
 

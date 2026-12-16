@@ -574,6 +574,31 @@ struct WorldMapTests {
         #expect(listNoMap.items.count > 0)
     }
 
+    @Test("The cave map draws no view toggle", arguments: [false, true])
+    func caveMapHasNoViewToggle(touchControls: Bool) {
+        let extents = CaveWorldExtents(minX: -512, maxX: 511, minY: -256, maxY: 255)
+        let state = DisplayListState(
+            version: "0.44.0",
+            worldKind: .cave,
+            seed: 42,
+            worldWidth: 1024,
+            worldHeight: 512,
+            position: CellPosition(x: 0, y: 0),
+            tick: 1,
+            outcome: .playing,
+            selectedMaterial: .sand,
+            worldMap: WorldMap(extents: extents, blockSize: 4),
+            worldMapOpen: true,
+            touchControls: touchControls,
+            viewportWidth: 480,
+            viewportHeight: 270
+        )
+
+        let tags = standardHUDList(width: 480, height: 270, state: state).actionTags()
+        #expect(tags.contains(.toggleWorldMap), "the cave map is open")
+        #expect(!tags.contains(.toggleWorldMapView))
+    }
+
     @Test("Incremental update matches full-rebuild baseline")
     func incrementalUpdateMatchesBaseline() {
         let extents = CaveWorldExtents(minX: 0, maxX: 127, minY: 0, maxY: 63)

@@ -53,6 +53,8 @@ struct HUDRender {
         /// Opens the streamed world map, explored from the spawn down to the
         /// character.
         var includeStreamedMap = false
+        /// What the streamed map shows.
+        var streamedMapView: StreamedWorldMapView = .local
         /// A streamed scene's character stands on the hall floor of the first
         /// sanctuary room instead of at `streamedPosition`.
         var streamedSanctuary = false
@@ -393,6 +395,7 @@ struct HUDRender {
             renderedChunks: scene.openDebug ? scene.renderedChunks : nil,
             statusError: scene.statusError,
             worldMapOpen: scene.includeMap || scene.includeStreamedMap,
+            streamedWorldMapView: scene.streamedMapView,
             inventoryOpen: scene.openInventory,
             materialPickerOpen: scene.openPicker,
             debugPanelOpen: scene.openDebug,

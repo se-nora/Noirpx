@@ -532,6 +532,36 @@ final class StreamedRunHostTests: XCTestCase {
     }
 
     @MainActor
+    func testMapViewToggleKeepsMapOpenAndResetsPerRun() throws {
+        let model = makePumpedModel(streamedStart: "spawn")
+        model.setViewport(try Self.landscapeViewport())
+        model.startTitleRun(seed: Self.seed)
+        pumpRunStart(model)
+        XCTAssertEqual(model.worldMapView, .local)
+
+        model.handleActionTag(.toggleWorldMap)
+        model.handleActionTag(.toggleWorldMapView)
+        XCTAssertTrue(model.showWorldMap, "the view button leaves the map open")
+        XCTAssertEqual(model.displayState?.streamedWorldMapView, .world)
+
+        model.handleActionTag(.toggleWorldMap)
+        XCTAssertFalse(model.showWorldMap)
+        model.handleActionTag(.toggleWorldMap)
+        XCTAssertEqual(model.displayState?.streamedWorldMapView, .world, "the run keeps the choice")
+
+        model.restart()
+        pumpRunStart(model)
+        XCTAssertEqual(model.worldMapView, .local, "Restart")
+
+        model.handleActionTag(.toggleWorldMap)
+        model.handleActionTag(.toggleWorldMapView)
+        XCTAssertEqual(model.worldMapView, .world)
+        model.newRun()
+        pumpRunStart(model)
+        XCTAssertEqual(model.worldMapView, .local, "New Run")
+    }
+
+    @MainActor
     func testRestartSameSeedClearsMap() throws {
         let model = makePumpedModel(streamedStart: "spawn")
         let wide = try Self.landscapeViewport()

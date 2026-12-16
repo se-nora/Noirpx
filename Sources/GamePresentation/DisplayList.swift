@@ -201,6 +201,7 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
     // In-game panels and controls (world map, inventory, material picker,
     // debug panel, touch controls)
     case toggleWorldMap               // opens / closes the explored world map
+    case toggleWorldMapView           // streamed map: around the character / whole world
     case toggleInventory              // opens / closes the inventory (closes the map first)
     case toggleMaterialPicker         // opens / closes the material picker
     case toggleDebugPanel             // opens / closes the debug panel
@@ -280,6 +281,7 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         case .sandboxToTitle: return "sandboxToTitle"
         case .deathToTitle: return "deathToTitle"
         case .toggleWorldMap: return "toggleWorldMap"
+        case .toggleWorldMapView: return "toggleWorldMapView"
         case .toggleInventory: return "toggleInventory"
         case .toggleMaterialPicker: return "toggleMaterialPicker"
         case .toggleDebugPanel: return "toggleDebugPanel"
@@ -452,6 +454,7 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         case "sandboxToTitle": return .sandboxToTitle
         case "deathToTitle": return .deathToTitle
         case "toggleWorldMap": return .toggleWorldMap
+        case "toggleWorldMapView": return .toggleWorldMapView
         case "toggleInventory": return .toggleInventory
         case "toggleMaterialPicker": return .toggleMaterialPicker
         case "toggleDebugPanel": return .toggleDebugPanel

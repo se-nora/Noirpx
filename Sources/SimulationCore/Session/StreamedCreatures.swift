@@ -42,6 +42,8 @@ public struct StreamedCreatures {
     /// Most killed spawns remembered; more than three full simulated regions
     /// of spawns.
     public static let maxKilledSpawns = 512
+    /// Most creatures one territory lists as members.
+    public static let maxTerritoryMembers = 4
     /// Ticks a dead creature stays listed: the renderer's death animation.
     static let deathRetentionTicks: UInt64 = 6
 
@@ -52,6 +54,9 @@ public struct StreamedCreatures {
     public private(set) var creatures: [Creature] = []
     /// The planned identity of each listed planned creature, by id.
     private var identities: [UInt64: SpawnIdentity] = [:]
+    /// The territory of each listed creature that joined one, by id. Joined
+    /// only at spawn, in `populate`.
+    private var territoryMemberships: [UInt64: TerritoryComponent] = [:]
     /// Killed spawns, oldest first.
     private(set) var killed: [SpawnIdentity] = []
     private var killedSet: Set<SpawnIdentity> = []
@@ -85,6 +90,15 @@ public struct StreamedCreatures {
 
     func isKilled(_ identity: SpawnIdentity) -> Bool { killedSet.contains(identity) }
 
+    func territory(of id: UInt64) -> TerritoryComponent? { territoryMemberships[id] }
+
+    /// Ids of the creatures that belong to a territory, ascending.
+    var territoryMemberIds: [UInt64] { territoryMemberships.keys.sorted() }
+
+    func territoryMemberCount(center: ChunkPosition) -> Int {
+        territoryMemberships.values.reduce(0) { $0 + ($1.center == center ? 1 : 0) }
+    }
+
     /// The chunks a step populates and keeps creatures in: the world's
     /// simulated region's resident chunks, in ascending (y, x) order.
     static func eligibleChunks(of world: StreamedWorld) -> [ChunkPosition] {
@@ -114,18 +128,16 @@ public struct StreamedCreatures {
 
         // Populate every newly simulated chunk from the plan.
         let heldIdentities = Set(identities.values)
+        var territories: TerritoryGenerator?
         for chunk in eligibleList where !populatedChunks.contains(chunk) {
-            for (index, spawn) in world.creatureSpawns(in: chunk).enumerated() {
-                let identity = SpawnIdentity(chunk: chunk, index: index)
-                guard !killedSet.contains(identity), !heldIdentities.contains(identity) else { continue }
-                if let id = CreatureTick.requestSpawn(kind: spawn.kind, at: spawn.cell, creatures: &creatures,
-                                                      nextCreatureId: &tickState.nextCreatureId,
-                                                      character: character, bounds: StreamedWorld.worldCells,
-                                                      maxAlive: maxLive) {
-                    identities[id] = identity
-                }
+            let plan = world.creatureSpawns(in: chunk)
+            var territory: TerritoryComponent?
+            if !plan.isEmpty {
+                let generator = territories ?? TerritoryGenerator(generator: world.generator)
+                territories = generator
+                territory = generator.territory(containing: chunk)
             }
-            populatedChunks.insert(chunk)
+            populate(chunk, plan: plan, territory: territory, held: heldIdentities, character: character)
         }
 
         guard stepCreatures else { return Damage() }
@@ -172,6 +184,30 @@ public struct StreamedCreatures {
         return damage
     }
 
+    /// Spawns `chunk`'s `plan` in plan index order, skipping killed and `held`
+    /// identities, and marks the chunk populated. Each new creature joins
+    /// `territory`, the one holding `chunk`, while it has a place.
+    mutating func populate(_ chunk: ChunkPosition, plan: [StreamedCreatureSpawn], territory: TerritoryComponent?,
+                           held: Set<SpawnIdentity>, character: FixtureCharacter) {
+        precondition(territory?.contains(chunk) ?? true, "the territory must hold the populated chunk")
+        var members = territory.map { territoryMemberCount(center: $0.center) } ?? 0
+        for (index, spawn) in plan.enumerated() {
+            let identity = SpawnIdentity(chunk: chunk, index: index)
+            guard !killedSet.contains(identity), !held.contains(identity) else { continue }
+            if let id = CreatureTick.requestSpawn(kind: spawn.kind, at: spawn.cell, creatures: &creatures,
+                                                  nextCreatureId: &tickState.nextCreatureId,
+                                                  character: character, bounds: StreamedWorld.worldCells,
+                                                  maxAlive: maxLive) {
+                identities[id] = identity
+                if let territory, members < Self.maxTerritoryMembers {
+                    territoryMemberships[id] = territory
+                    members += 1
+                }
+            }
+        }
+        populatedChunks.insert(chunk)
+    }
+
     /// Forgets the creature blasts the simulation's queue no longer holds.
     mutating func discardPendingBlasts() {
         pendingBlasts.removeAll()
@@ -184,7 +220,9 @@ public struct StreamedCreatures {
     /// chunk y, plan index) per killed spawn oldest first, the death tick
     /// count and (id, tick) per entry in ascending id, then the queued blast
     /// count and (center x, center y, radius, power) per blast. Signed values
-    /// are hashed via their two's-complement bit pattern.
+    /// are hashed via their two's-complement bit pattern. Territory memberships
+    /// are left out while nothing reads them; the first behavior that reads
+    /// them must fold them in and re-record the fingerprints.
     public func appendCreatureDigest(_ hash: UInt64) -> UInt64 {
         func signed(_ value: Int) -> UInt64 { UInt64(bitPattern: Int64(value)) }
         var digest = CreatureTick.appendCreatures(hash, creatures)
@@ -220,7 +258,7 @@ public struct StreamedCreatures {
     }
 
     /// Removes the listed creatures `shouldRemove` picks with their identity,
-    /// death tick and excavation total.
+    /// territory membership, death tick and excavation total.
     private mutating func removeCreatures(where shouldRemove: (Creature) -> Bool) {
         var kept: [Creature] = []
         kept.reserveCapacity(creatures.count)
@@ -230,6 +268,7 @@ public struct StreamedCreatures {
                 continue
             }
             identities[creature.id] = nil
+            territoryMemberships[creature.id] = nil
             deathTicks[creature.id] = nil
             tickState.wormExcavationTotals[creature.id] = nil
         }

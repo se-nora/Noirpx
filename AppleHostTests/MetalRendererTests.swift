@@ -101,6 +101,9 @@ final class MetalRendererTests: XCTestCase {
         rasterizations = 0
         renderer.draw(in: view)
 
+        // The frame counters fire inside draw, but renderer errors arrive
+        // through the main queue (command-buffer failures only after the GPU
+        // finishes), so `errors` needs this wait to mean anything.
         try await Task.sleep(nanoseconds: 1_000_000_000)
         XCTAssertEqual(litFrames, 1, "settings from the title drew the abandoned run")
         XCTAssertEqual(rasterizations, 1, "settings from the title drew no HUD-only frame")
@@ -1018,6 +1021,7 @@ final class MetalRendererTests: XCTestCase {
             model.simulationWorker.pump(steps: 1)
         }
         XCTAssertNil(model.loadingProgress, "Streamed run never left loading screen")
+        XCTAssertNotNil(model.currentBundle?.residentChunks, "the started run is not streamed")
 
         // Pump several ticks to reach steady-state publication
         model.simulationWorker.pump(steps: 5)

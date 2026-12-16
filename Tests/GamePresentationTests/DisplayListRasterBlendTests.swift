@@ -160,6 +160,61 @@ final class DisplayListRasterBlendTests: XCTestCase {
         }
     }
 
+    func testTranslucentTextBlendsEachGlyphPixelOnceOverAnExistingPixel() {
+        func text(_ color: DisplayColor) -> DisplayList {
+            list(14, 18, [
+                .text(rect: DisplayRect(x: 1, y: 0, width: 12, height: 18),
+                      runs: [DisplayTextRun(text: "H", color: color, scale: 2)],
+                      baselineFromTop: 16),
+            ])
+        }
+        let glyph = covered(DisplayListRaster.overlay(text(.white)), width: 14, height: 18, background: [0, 0, 0, 0])
+        let pixels = DisplayListRaster.rasterize(text(Self.translucentRed), background: Self.opaqueBackdrop)
+        XCTAssertFalse(glyph.isEmpty)
+        XCTAssertEqual(covered(pixels, width: 14, height: 18, background: bytes(Self.opaqueBackdrop)), glyph)
+        for point in glyph {
+            XCTAssertEqual(pixel(pixels, x: point.x, y: point.y, width: 14), [228, 50, 25, 255], "at \(point)")
+        }
+    }
+
+    /// The erase brush swatch is a fill of (255,255,255,60); material
+    /// swatches are either opaque or, for `.empty`, clear.
+    func testTranslucentSwatchBlendsOnceOverAnExistingPixel() {
+        let swatch = DisplayItem.fillRect(rect: DisplayRect(x: 2, y: 2, width: 4, height: 4),
+                                          color: .rgba(255, 255, 255, 60))
+        // (255 * 60 + dst * 195 + 127) / 255 per channel.
+        let opaque = DisplayListRaster.rasterize(list(8, 8, [swatch]), background: Self.opaqueBackdrop)
+        XCTAssertEqual(pixel(opaque, x: 3, y: 3, width: 8), [213, 136, 98, 255])
+        // Over a (0,0,0,190) panel on the transparent canvas.
+        let panel = DisplayListRaster.overlay(list(8, 8, [
+            .fillRect(rect: DisplayRect(x: 0, y: 0, width: 8, height: 8), color: .rgba(0, 0, 0, 190)),
+            swatch,
+        ]))
+        XCTAssertEqual(pixel(panel, x: 3, y: 3, width: 8), [75, 75, 75, 205])
+        XCTAssertEqual(pixel(panel, x: 1, y: 3, width: 8), [0, 0, 0, 190])
+    }
+
+    // MARK: - Degenerate sizes
+
+    func testZeroOrNegativeSizesDrawNothing() {
+        let sizes = [(0, 6), (6, 0), (0, 0), (-3, 6), (6, -3), (-3, -3)]
+        for (w, h) in sizes {
+            let rect = DisplayRect(x: 6, y: 6, width: w, height: h)
+            for color in [DisplayColor.white, Self.translucentRed] {
+                let shapes: [(String, DisplayItem)] = [
+                    ("fill", .fillRect(rect: rect, color: color)),
+                    ("stroke", .strokeRect(rect: rect, color: color, lineWidth: 2)),
+                    ("round", .roundRect(rect: rect, color: color, cornerRadius: 4)),
+                ]
+                for (name, shape) in shapes {
+                    let pixels = DisplayListRaster.overlay(list(16, 16, [shape]))
+                    XCTAssertEqual(covered(pixels, width: 16, height: 16, background: [0, 0, 0, 0]), [],
+                                   "\(name) \(w)x\(h) alpha \(color.a)")
+                }
+            }
+        }
+    }
+
     // MARK: - Opaque coverage
 
     func testOpaqueRoundRectsMatchTheQuarterCirclePredicate() {
@@ -226,6 +281,34 @@ final class DisplayListRasterBlendTests: XCTestCase {
         expectedSet.formUnion(expected(DisplayRect(x: 12, y: 12, width: 2, height: 2), width: 16, height: 16) { _, _ in true })
         XCTAssertEqual(covered(pixels, width: 16, height: 16, background: [0, 0, 0, 0]), expectedSet)
         XCTAssertEqual(pixel(pixels, x: 4, y: 3, width: 16), bytes(Self.translucentRed))
+    }
+
+    func testTranslucentOutlineAndRoundRectUnderAClipBlendOnce() {
+        let rect = DisplayRect(x: 2, y: 2, width: 10, height: 10)
+        let clip = DisplayRect(x: 4, y: 0, width: 6, height: 9)
+        let shapes: [(String, DisplayItem, (Int, Int) -> Bool)] = [
+            ("outline", .strokeRect(rect: rect, color: Self.translucentRed, lineWidth: 2),
+             strokeCovers(w: 10, h: 10, lineWidth: 2)),
+            ("round rect", .roundRect(rect: rect, color: Self.translucentRed, cornerRadius: 4),
+             roundRectCovers(w: 10, h: 10, r: 4)),
+        ]
+        for (name, shape, covers) in shapes {
+            let clipped = list(16, 16, [.clip(rect: clip), shape, .clip(rect: nil)])
+            let inside = expected(rect, width: 16, height: 16, covers: covers)
+                .filter { clip.contains(x: $0.x, y: $0.y) }
+            XCTAssertFalse(inside.isEmpty, name)
+            let transparent = DisplayListRaster.overlay(clipped)
+            let opaque = DisplayListRaster.rasterize(clipped, background: Self.opaqueBackdrop)
+            XCTAssertEqual(covered(transparent, width: 16, height: 16, background: [0, 0, 0, 0]), inside, name)
+            XCTAssertEqual(covered(opaque, width: 16, height: 16, background: bytes(Self.opaqueBackdrop)),
+                           inside, name)
+            for point in inside {
+                XCTAssertEqual(pixel(transparent, x: point.x, y: point.y, width: 16), [255, 0, 0, 128],
+                               "\(name) over transparent at \(point)")
+                XCTAssertEqual(pixel(opaque, x: point.x, y: point.y, width: 16), [228, 50, 25, 255],
+                               "\(name) over opaque at \(point)")
+            }
+        }
     }
 
     func testRoundRectRadiusIsClampedToHalfTheRect() {

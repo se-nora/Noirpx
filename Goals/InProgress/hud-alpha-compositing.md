@@ -91,7 +91,12 @@ Translucent HUD fills now blend over what is beneath them instead of turning
 opaque. `DisplayListRaster` blends every primitive exactly once per pixel with
 straight-alpha source-over (integer math, alpha 0 is a no-op) inside the
 effective clip; round rects and strokes are drawn as spans, so no pixel is hit
-twice, and the radius is clamped to half the shorter side. The loading screen
+twice. Two geometry changes are intended: the corner radius is clamped to half
+the shorter side, and a negative origin is now intersected with the canvas
+instead of shifting the shape. Degenerate outlines and rects changed too, for
+opaque colours as well: an outline or round rect of zero width or height now
+draws nothing, and an outline whose line is wider than the rect no longer
+spills outside it. The loading screen
 (`LoadingScreen.pixels`) and the HUD-only path rasterize over opaque black, and
 `GameModel.showsRunWorld` sends title, sandbox list and settings opened from
 them to the HUD-only path, so a quit run's stale frame never shows through a

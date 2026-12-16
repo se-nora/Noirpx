@@ -1,8 +1,12 @@
 /// CaptureComparison - Headless video frame capture for Noirpx simulation.
-/// Outputs raw RGBA frames to stdout for ffmpeg consumption.
+/// The legacy capture renders the scripted beacon or cave run with the code
+/// compiled into this binary and streams raw RGBA frames to stdout. It runs no
+/// git command: --ref selects this mode and is otherwise ignored, and
+/// --worktree only names the checkout whose Noirpx.xcodeproj supplies the HUD
+/// version label.
 ///
-/// Usage: CaptureComparison --ref <git-ref> --seed <uint64> --ticks <int> --fps <int> --width <int> --height <int> [--worktree <path>] [--world-type beacon|cave] [--hud] [--out <path>] [--info]
-///        CaptureComparison --list-scenarios | --scenario <id> --out <path.mp4> [--width <even>] [--height <even>]
+/// Usage: CaptureComparison --ref <git-ref> [--seed <uint64>] [--ticks <int>] [--fps <int>] [--width <int>] [--height <int>] [--worktree <path>] [--world-type beacon|cave] [--hud] [--info]
+///        CaptureComparison --list-scenarios | --scenario <id> --out <path.mp4> [--width <even>] [--height <even>] | --record-fingerprints <dir>
 
 import Foundation
 import SimulationCore
@@ -14,16 +18,13 @@ enum WorldType: String {
 }
 
 struct Args {
-    let ref: String
     let seed: UInt64
     let ticks: Int
-    let fps: Int
     let width: Int
     let height: Int
     let worktreePath: String
     let worldType: WorldType
     let hudEnabled: Bool
-    let outPath: String?
 }
 
 struct ParsedArgs {
@@ -31,57 +32,60 @@ struct ParsedArgs {
     let showInfo: Bool
 }
 
-func parseArgs() -> ParsedArgs? {
+enum LegacyArgumentError: Error, CustomStringConvertible {
+    case missingRef
+    case unknownOption(String)
+    case missingValue(String)
+
+    var description: String {
+        switch self {
+        case .missingRef: return "--ref <git-ref> is required"
+        case .unknownOption(let option): return "unknown option: \(option)"
+        case .missingValue(let option): return "\(option) needs a value"
+        }
+    }
+}
+
+func parseArgs() throws -> ParsedArgs {
     let args = CommandLine.arguments.dropFirst()
-    var ref: String?
+    var sawRef = false
     var seed: UInt64 = 42
     var ticks: Int = 300
-    var fps: Int = 30
     var width: Int = 800
     var height: Int = 450
     var worktreePath: String = FileManager.default.currentDirectoryPath
     var worldType: WorldType = .beacon
     var hudEnabled = false
     var showInfo = false
-    var outPath: String?
 
     var i = args.startIndex
+
+    /// The argument after `option`; advances past it.
+    func value(for option: String) throws -> String {
+        i += 1
+        guard i < args.endIndex else { throw LegacyArgumentError.missingValue(option) }
+        return args[i]
+    }
+
     while i < args.endIndex {
         let arg = args[i]
         switch arg {
-        case "--ref": i += 1; ref = args[i]
-        case "--seed": i += 1; seed = UInt64(args[i]) ?? 42
-        case "--ticks": i += 1; ticks = Int(args[i]) ?? 300
-        case "--fps": i += 1; fps = Int(args[i]) ?? 30
-        case "--width": i += 1; width = Int(args[i]) ?? 800
-        case "--height": i += 1; height = Int(args[i]) ?? 450
-        case "--worktree": i += 1; worktreePath = args[i]
-        case "--world-type": i += 1; worldType = WorldType(rawValue: args[i]) ?? .beacon
+        case "--ref": _ = try value(for: arg); sawRef = true
+        case "--seed": seed = try UInt64(value(for: arg)) ?? 42
+        case "--ticks": ticks = try Int(value(for: arg)) ?? 300
+        case "--fps": _ = try value(for: arg)
+        case "--width": width = try Int(value(for: arg)) ?? 800
+        case "--height": height = try Int(value(for: arg)) ?? 450
+        case "--worktree": worktreePath = try value(for: arg)
+        case "--world-type": worldType = try WorldType(rawValue: value(for: arg)) ?? .beacon
         case "--hud": hudEnabled = true
         case "--info": showInfo = true
-        case "--out": i += 1; outPath = args[i]
-        default: break
+        default: throw LegacyArgumentError.unknownOption(arg)
         }
         i += 1
     }
-    guard let ref else { return nil }
-    return ParsedArgs(args: Args(ref: ref, seed: seed, ticks: ticks, fps: fps, width: width, height: height, worktreePath: worktreePath, worldType: worldType, hudEnabled: hudEnabled, outPath: outPath), showInfo: showInfo)
-}
-
-func runGit(_ args: [String], at path: String) throws -> String {
-    let process = Process()
-    process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
-    process.arguments = args
-    process.currentDirectoryURL = URL(fileURLWithPath: path)
-    let pipe = Pipe()
-    process.standardOutput = pipe
-    try process.run()
-    process.waitUntilExit()
-    let data = pipe.fileHandleForReading.readDataToEndOfFile()
-    guard process.terminationStatus == 0 else {
-        throw NSError(domain: "git", code: Int(process.terminationStatus), userInfo: [NSLocalizedDescriptionKey: "git \(args) failed"])
-    }
-    return String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    guard sawRef else { throw LegacyArgumentError.missingRef }
+    return ParsedArgs(args: Args(seed: seed, ticks: ticks, width: width, height: height, worktreePath: worktreePath, worldType: worldType, hudEnabled: hudEnabled), showInfo: showInfo)
 }
 
 /// Maps a `BeaconRun` outcome onto the display list outcome enum.
@@ -441,31 +445,17 @@ struct CaveCapture {
 
 // MARK: - Common
 
-func writeFramesToStdout(_ frames: [[UInt8]]) {
+/// Streams the captured frames to stdout as raw RGBA.
+func writeFramesToStdout(_ frames: [[UInt8]]) throws {
+    guard !frames.isEmpty else {
+        throw NSError(domain: "capture", code: 4,
+                      userInfo: [NSLocalizedDescriptionKey: "No frames captured"])
+    }
     let stdout = FileHandle.standardOutput
     for frame in frames {
         frame.withUnsafeBytes { buffer in
             try? stdout.write(contentsOf: buffer)
         }
-    }
-}
-
-/// Emits captured frames. With `--out <path.png>`, writes the first frame as a
-/// PNG for a visual HUD spot-check. With `--out <path.mp4>`, encodes all frames
-/// to an MP4 via ffmpeg at `fps`. Otherwise streams raw RGBA frames to stdout.
-func emitFrames(_ frames: [[UInt8]], width: Int, height: Int, fps: Int, outPath: String?) throws {
-    guard let first = frames.first else {
-        throw NSError(domain: "capture", code: 4,
-                      userInfo: [NSLocalizedDescriptionKey: "No frames captured"])
-    }
-    if let outPath {
-        if outPath.lowercased().hasSuffix(".mp4") {
-            try encodeMP4(frames: frames, width: width, height: height, fps: fps, outputPath: outPath)
-            return
-        }
-        try PNGWriter.write(first, width: width, height: height, to: outPath)
-    } else {
-        writeFramesToStdout(frames)
     }
 }
 
@@ -495,33 +485,6 @@ func upscaleNearest(_ pixels: [UInt8], fromWidth: Int, fromHeight: Int,
     return out
 }
 
-/// Encodes RGBA frames to MP4 via ffmpeg: writes temp PNGs, encodes, cleans up.
-private func encodeMP4(frames: [[UInt8]], width: Int, height: Int, fps: Int, outputPath: String) throws {
-    guard let ffmpeg = findExecutable("ffmpeg") else {
-        throw NSError(domain: "capture", code: 5,
-                      userInfo: [NSLocalizedDescriptionKey: "ffmpeg not found in PATH. Install ffmpeg to enable MP4 output."])
-    }
-    let tmpDir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("CaptureComparison-\(ProcessInfo.processInfo.globallyUniqueString)")
-    try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true, attributes: nil)
-    defer { try? FileManager.default.removeItem(at: tmpDir) }
-    for (idx, frame) in frames.enumerated() {
-        let path = tmpDir.appendingPathComponent(String(format: "frame_%05d.png", idx + 1)).path
-        try PNGWriter.write(frame, width: width, height: height, to: path)
-    }
-    let pattern = tmpDir.appendingPathComponent("frame_%05d.png").path
-    let args = [
-        "-y",
-        "-framerate", String(fps),
-        "-i", pattern,
-        "-vf", "scale=\(width):\(height)",
-        "-c:v", "libx264",
-        "-pix_fmt", "yuv420p",
-        "-crf", "23",
-        outputPath,
-    ]
-    try runProcess(ffmpeg, args)
-}
-
 /// Locate an executable on PATH via /usr/bin/which.
 func findExecutable(_ name: String) -> String? {
     let process = Process()
@@ -540,44 +503,20 @@ func findExecutable(_ name: String) -> String? {
     }
 }
 
-/// Run an executable, throwing on non-zero exit with captured stderr.
-private func runProcess(_ executable: String, _ args: [String]) throws {
-    let process = Process()
-    process.executableURL = URL(fileURLWithPath: executable)
-    process.arguments = args
-    let pipe = Pipe()
-    process.standardOutput = pipe
-    process.standardError = pipe
-    do {
-        try process.run()
-    } catch {
-        throw NSError(domain: "capture", code: 6,
-                      userInfo: [NSLocalizedDescriptionKey: "Failed to launch \(executable): \(error)"])
-    }
-    process.waitUntilExit()
-    guard process.terminationStatus == 0 else {
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        let output = String(data: data, encoding: .utf8) ?? "unknown error"
-        throw NSError(domain: "capture", code: Int(process.terminationStatus),
-                      userInfo: [NSLocalizedDescriptionKey: "\(executable) failed: \(output)"])
-    }
-}
-
 func printUsage() {
     let stderr = FileHandle.standardError
     let msg = """
-Usage: CaptureComparison --ref <git-ref> --seed <uint64> --ticks <int> --fps <int> --width <int> --height <int> [--worktree <path>] [--world-type beacon|cave] [--hud] [--out <path>] [--info]
-       CaptureComparison --list-scenarios | --scenario <id> --out <path.mp4> [--width <even>] [--height <even>]
-  --ref           Git ref to checkout (branch, tag, commit)
+Usage: CaptureComparison --ref <git-ref> [--seed <uint64>] [--ticks <int>] [--fps <int>] [--width <int>] [--height <int>] [--worktree <path>] [--world-type beacon|cave] [--hud] [--info]
+       CaptureComparison --list-scenarios | --scenario <id> --out <path.mp4> [--width <even>] [--height <even>] | --record-fingerprints <dir>
+  --ref           Required; selects this capture mode. Ignored otherwise: no git command runs; the binary renders the code it was built from
   --seed          Simulation seed (default: 42)
   --ticks         Ticks to simulate (default: 300)
-  --fps           Output video FPS (default: 30)
+  --fps           Accepted and ignored (raw output carries no frame rate)
   --width         Video width (default: 800)
   --height        Video height (default: 450)
-  --worktree      Path to git worktree (default: current directory)
+  --worktree      Directory whose Noirpx.xcodeproj supplies the --hud version label (default: current directory)
   --world-type    World type: beacon or cave (default: beacon)
   --hud           Draw the app's HUD (GameUI.standard) onto every captured frame (default: off)
-  --out           Write output to <path>: .png = first frame, .mp4 = full video at --fps, else raw RGBA to stdout
   --info          Print viewport info and exit
 """
     stderr.write(msg.data(using: .utf8)!)
@@ -604,15 +543,16 @@ func main() throws {
         try command.execute()
         return
     }
-    guard let parsed = parseArgs() else {
+    let parsed: ParsedArgs
+    do {
+        parsed = try parseArgs()
+    } catch {
+        printError("\(error)")
         printUsage()
         exit(1)
     }
     let args = parsed.args
     let showInfo = parsed.showInfo
-
-    // Check out the ref in the worktree
-    _ = try runGit(["checkout", "-q", args.ref], at: args.worktreePath)
 
     let version = loadVersion(at: args.worktreePath)
 
@@ -628,7 +568,7 @@ func main() throws {
         }
         var mutableCapture = capture
         let frames = try mutableCapture.runAuto(ticks: args.ticks)
-        try emitFrames(frames, width: args.width, height: args.height, fps: args.fps, outPath: args.outPath)
+        try writeFramesToStdout(frames)
 
     case .cave:
         let capture = try CaveCapture(width: args.width, height: args.height, seed: args.seed,
@@ -641,7 +581,7 @@ func main() throws {
         }
         var mutableCapture = capture
         let frames = try mutableCapture.runAuto(ticks: args.ticks)
-        try emitFrames(frames, width: args.width, height: args.height, fps: args.fps, outPath: args.outPath)
+        try writeFramesToStdout(frames)
     }
 }
 

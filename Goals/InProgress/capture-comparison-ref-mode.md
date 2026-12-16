@@ -79,4 +79,20 @@ Showcase: exempt (tooling only; scenario renders are unchanged).
 
 ## Result
 
-Written at delivery.
+`CaptureComparison --ref` no longer runs `git checkout`, so it cannot switch the
+branch of the worktree it starts in. The unused `--out` output of that path is
+gone, and an unknown option or a missing value now prints usage and exits 1.
+The merge report's before/after world video keeps working: with its arguments,
+the `--info` output and raw frames are byte-identical before and after (`cave
+--hud` and `beacon`). Scenario list and render are unchanged.
+
+QA skipped: tooling only (area capture-tools, no app or rendering path), and
+code review plus tests give command results for every acceptance criterion.
+Showcase: exempt (tooling only).
+
+Not verified: the merge report script was not run end to end (its argument set
+and output bytes were compared); no app launch, as app sources are unchanged.
+
+Removing the whole path waits on one question, recorded in
+`capture-comparison-ref-retire`: should merge reports keep sending the
+before/after world video?

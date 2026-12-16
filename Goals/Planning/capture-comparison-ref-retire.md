@@ -27,7 +27,9 @@ before/after world video? Do not refine this goal before the answer.
   `noirpx-notify` (its script and `SKILL.md`, and the stub in
   `noirpx-loop-v2/scripts/test-telegram-status.sh`; these live outside this
   repository), then remove the path with its options, drivers and docs.
-- If it is wanted: drop this goal.
+- If it is wanted: keep the path, and only make an unparseable option value
+  (`--seed`, `--ticks`, `--width`, `--height`, `--world-type`) an error with
+  usage and exit 1; today each silently falls back to a default.
 
 ## Acceptance
 

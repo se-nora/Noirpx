@@ -1,7 +1,7 @@
 ---
 id: explosion-power-tuning
 title: Retune bomb radius and power after the round blast shape
-status: todo
+status: inprogress
 priority: 22
 complexity: 5
 track: noita

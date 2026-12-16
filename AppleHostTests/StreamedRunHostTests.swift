@@ -278,14 +278,12 @@ final class StreamedRunHostTests: XCTestCase {
 
     // MARK: - Worker and entry setting
 
-    /// Generous poll limit: run starts generate worlds in Debug test builds.
-    private static let pollTimeout: TimeInterval = 60
     private static let streamedBounds = FixtureViewport.CellRange(x: 0...16_383, y: -32_768...(-1))
     private static let settingKey = "noirpx.settings.debug.streamedRun"
 
-    /// Polls `condition` every 10 ms until it holds or `pollTimeout` elapses.
+    /// Polls `condition` every 10 ms until it holds or `hostTestHangLimit` elapses.
     private func poll(_ condition: () -> Bool) -> Bool {
-        let deadline = Date().addingTimeInterval(Self.pollTimeout)
+        let deadline = Date().addingTimeInterval(hostTestHangLimit)
         while Date() < deadline {
             if condition() { return true }
             Thread.sleep(forTimeInterval: 0.01)
@@ -378,10 +376,10 @@ final class StreamedRunHostTests: XCTestCase {
     }
 
     /// Pumps `update(at:)` and the main run loop until the loading screen is
-    /// dismissed or `pollTimeout` elapses.
+    /// dismissed or `hostTestHangLimit` elapses.
     @MainActor
     private func pumpUntilLoaded(_ model: GameModel) {
-        let deadline = Date().addingTimeInterval(Self.pollTimeout)
+        let deadline = Date().addingTimeInterval(hostTestHangLimit)
         while model.loadingProgress != nil, Date() < deadline {
             model.update(at: ProcessInfo.processInfo.systemUptime)
             RunLoop.main.run(until: Date().addingTimeInterval(0.01))
@@ -468,7 +466,7 @@ final class StreamedRunHostTests: XCTestCase {
     /// One worker tick and one frame at a time until the loading screen is dismissed.
     @MainActor
     private func pumpRunStart(_ model: GameModel) {
-        let deadline = Date().addingTimeInterval(Self.pollTimeout)
+        let deadline = Date().addingTimeInterval(hostTestHangLimit)
         while model.loadingProgress != nil, Date() < deadline {
             model.simulationWorker.pump(steps: 1)
             model.update(at: ProcessInfo.processInfo.systemUptime)

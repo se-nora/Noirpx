@@ -36,7 +36,7 @@ final class SpatialAudioEngineTests: XCTestCase {
     // Wait until the sink has processed all expected items.
     // Polls BOTH pendingCount == 0 AND collector count >= expected to avoid
     // the race where drainPending clears pending before invoking the sink.
-    private func drainExpectation(on engine: AudioEngine, collector: SinkCollector, expected: Int, timeout: TimeInterval = 2.0) async throws {
+    private func drainExpectation(on engine: AudioEngine, collector: SinkCollector, expected: Int, timeout: TimeInterval = hostTestHangLimit) async throws {
         let start = CFAbsoluteTimeGetCurrent()
         while CFAbsoluteTimeGetCurrent() - start < timeout {
             try await Task.sleep(nanoseconds: 5_000_000) // 5 ms

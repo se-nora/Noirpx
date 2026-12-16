@@ -95,22 +95,22 @@ final class LightingFrameRingTests: XCTestCase {
         }
     }
 
-    /// Waits up to 5 s until no frame of `gate` is in flight.
+    /// Waits until no frame of `gate` is in flight.
     private func idle(_ gate: FrameInFlightGate, file: StaticString = #filePath, line: UInt = #line) async throws {
-        let deadline = Date(timeIntervalSinceNow: 5)
+        let deadline = Date(timeIntervalSinceNow: hostTestHangLimit)
         while gate.inFlightCount > 0 {
             guard Date() < deadline else {
-                XCTFail("\(gate.inFlightCount) frames still in flight after 5 s", file: file, line: line)
+                XCTFail("\(gate.inFlightCount) frames still in flight after \(Int(hostTestHangLimit)) s", file: file, line: line)
                 return
             }
             try await Task.sleep(nanoseconds: 10_000_000)
         }
     }
 
-    /// Waits up to 5 s until `recorder` holds `count` errors; they arrive
+    /// Waits until `recorder` holds `count` errors; they arrive
     /// through the main queue.
     private func awaitErrors(_ recorder: Recorder, count: Int) async throws {
-        let deadline = Date(timeIntervalSinceNow: 5)
+        let deadline = Date(timeIntervalSinceNow: hostTestHangLimit)
         while recorder.errors.count < count, Date() < deadline {
             try await Task.sleep(nanoseconds: 10_000_000)
         }
@@ -216,6 +216,7 @@ final class LightingFrameRingTests: XCTestCase {
         XCTAssertEqual(renderer.lightingRing.resourceCreationCount, created, "A steady frame created a resource")
         XCTAssertEqual(recorder.litFrames, 123)
         try await idle(renderer.frameGate)
+        // Timing assertion: no GPU error within 1 s after the ring is idle.
         try await Task.sleep(nanoseconds: 1_000_000_000)
         XCTAssertEqual(recorder.errors, [])
         XCTAssertEqual(renderer.lightingRing.slotReusedWhileBusyCount, 0)
@@ -269,6 +270,7 @@ final class LightingFrameRingTests: XCTestCase {
         XCTAssertEqual(ring.resourceCreationCount, created, "A steady frame created a resource")
         XCTAssertEqual(recorder.litFrames, 39)
         try await idle(renderer.frameGate)
+        // Timing assertion: no GPU error within 1 s after the ring is idle.
         try await Task.sleep(nanoseconds: 1_000_000_000)
         XCTAssertEqual(recorder.errors, [])
         XCTAssertEqual(ring.slotReusedWhileBusyCount, 0)
@@ -297,6 +299,8 @@ final class LightingFrameRingTests: XCTestCase {
         XCTAssertEqual(renderer.frameGate.inFlightCount, 3, label)
         if hudOnly { showTitle(model) }
 
+        // Timing assertion: the event signals after 0.3 s, so the fourth frame must
+        // block at least 0.25 s; load only lengthens the block.
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.3) { event.signaledValue = 1 }
         let start = ProcessInfo.processInfo.systemUptime
         renderer.draw(in: view)
@@ -474,7 +478,7 @@ final class LightingFrameRingTests: XCTestCase {
         XCTAssertNotNil(gate, "The gate went away with frames in flight")
 
         event.signaledValue = 1
-        let deadline = Date(timeIntervalSinceNow: 5)
+        let deadline = Date(timeIntervalSinceNow: hostTestHangLimit)
         while gate != nil, Date() < deadline {
             try await Task.sleep(nanoseconds: 10_000_000)
         }

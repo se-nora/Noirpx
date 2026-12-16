@@ -578,14 +578,12 @@ final class GameModelTitleScreenTests: XCTestCase {
 
         // Wait for load to complete (worker processes loadRun command)
         var loadCompleted = false
-        for _ in 0..<100 {
+        let deadline = Date().addingTimeInterval(hostTestHangLimit)
+        while !loadCompleted, Date() < deadline {
             try? await Task.sleep(nanoseconds: 50_000_000)
-            if model.appScreen == .playing {
-                loadCompleted = true
-                break
-            }
+            loadCompleted = model.appScreen == .playing
         }
-        XCTAssertTrue(loadCompleted, "Load should complete and transition to .playing within 5 seconds")
+        XCTAssertTrue(loadCompleted, "Load should complete and transition to .playing")
         XCTAssertNil(model.saveError)
         XCTAssertNil(model.slotPicker)
     }
@@ -607,12 +605,10 @@ final class GameModelTitleScreenTests: XCTestCase {
 
         // Wait for run to start
         var runStarted = false
-        for _ in 0..<50 {
+        let deadline = Date().addingTimeInterval(hostTestHangLimit)
+        while !runStarted, Date() < deadline {
             try? await Task.sleep(nanoseconds: 50_000_000)
-            if model.appScreen == .playing {
-                runStarted = true
-                break
-            }
+            runStarted = model.appScreen == .playing
         }
         XCTAssertTrue(runStarted)
 
@@ -647,12 +643,10 @@ final class GameModelTitleScreenTests: XCTestCase {
 
         // Wait for run to start
         var runStarted = false
-        for _ in 0..<50 {
+        let deadline = Date().addingTimeInterval(hostTestHangLimit)
+        while !runStarted, Date() < deadline {
             try? await Task.sleep(nanoseconds: 50_000_000)
-            if model.appScreen == .playing {
-                runStarted = true
-                break
-            }
+            runStarted = model.appScreen == .playing
         }
         XCTAssertTrue(runStarted)
 
@@ -770,12 +764,10 @@ final class GameModelTitleScreenTests: XCTestCase {
 
         // Wait for run to start
         var runStarted = false
-        for _ in 0..<50 {
+        let deadline = Date().addingTimeInterval(hostTestHangLimit)
+        while !runStarted, Date() < deadline {
             try? await Task.sleep(nanoseconds: 50_000_000)
-            if model.appScreen == .playing {
-                runStarted = true
-                break
-            }
+            runStarted = model.appScreen == .playing
         }
         XCTAssertTrue(runStarted)
 
@@ -804,7 +796,7 @@ final class GameModelTitleScreenTests: XCTestCase {
     /// Pumps `update(at:)` and the main run loop until the loading screen is
     /// dismissed or `timeout` elapses. Asserts that the screen is never
     /// dismissed by a bundle from a different run than `expectedSeed`.
-    private func pumpUntilLoaded(_ model: GameModel, expectedSeed: UInt64, timeout: TimeInterval = 20) {
+    private func pumpUntilLoaded(_ model: GameModel, expectedSeed: UInt64, timeout: TimeInterval = hostTestHangLimit) {
         let deadline = Date().addingTimeInterval(timeout)
         while model.loadingProgress != nil, Date() < deadline {
             model.update(at: ProcessInfo.processInfo.systemUptime)
@@ -874,7 +866,7 @@ final class GameModelTitleScreenTests: XCTestCase {
 
         // Wait for the run to load and verify seed entry stays closed in displayState
         // newRun() without a seed generates a random seed, so we just wait for loading to complete
-        let deadline = Date().addingTimeInterval(20)
+        let deadline = Date().addingTimeInterval(hostTestHangLimit)
         while model.loadingProgress != nil, Date() < deadline {
             model.update(at: ProcessInfo.processInfo.systemUptime)
             RunLoop.main.run(until: Date().addingTimeInterval(0.01))
@@ -955,12 +947,10 @@ final class GameModelTitleScreenTests: XCTestCase {
 
         // Wait for run to start
         var runStarted = false
-        for _ in 0..<50 {
+        let deadline = Date().addingTimeInterval(hostTestHangLimit)
+        while !runStarted, Date() < deadline {
             try? await Task.sleep(nanoseconds: 50_000_000)
-            if model.appScreen == .playing {
-                runStarted = true
-                break
-            }
+            runStarted = model.appScreen == .playing
         }
         XCTAssertTrue(runStarted)
 
@@ -1062,7 +1052,7 @@ final class GameModelTitleScreenTests: XCTestCase {
         XCTAssertEqual(model.appScreen, .title)
         XCTAssertNil(model.loadingProgress)
 
-        await fulfillment(of: [loaded], timeout: 600)
+        await fulfillment(of: [loaded], timeout: hostTestHangLimit)
         model.onRunRequestSettled = nil
         XCTAssertEqual(model.appScreen, .playing)
         model.update(at: ProcessInfo.processInfo.systemUptime)
@@ -1258,9 +1248,9 @@ final class RunLoadTransitionTests: XCTestCase {
         }
     }
 
-    /// Pumps until the loading screen is dismissed (30 s limit).
+    /// Pumps until the loading screen is dismissed.
     private func pumpUntilLoaded(_ model: GameModel, seed: UInt64) {
-        let deadline = Date().addingTimeInterval(30)
+        let deadline = Date().addingTimeInterval(hostTestHangLimit)
         while model.loadingProgress != nil, Date() < deadline {
             pumpFrames(model, 1)
         }
@@ -1297,7 +1287,7 @@ final class RunLoadTransitionTests: XCTestCase {
     }
 
     private func waitFor(_ expectation: XCTestExpectation, _ model: GameModel) async {
-        await fulfillment(of: [expectation], timeout: 600)
+        await fulfillment(of: [expectation], timeout: hostTestHangLimit)
         model.onRunRequestSettled = nil
     }
 
@@ -1801,7 +1791,7 @@ final class RunLoadTransitionTests: XCTestCase {
         XCTAssertNil(model.slotConfirmation)
         model.handleEscape()
         XCTAssertEqual(model.slotPicker, .save, "Escape is ignored while the save is pending")
-        await fulfillment(of: [first], timeout: 600)
+        await fulfillment(of: [first], timeout: hostTestHangLimit)
         pumpFrames(model, 10)
         model.onRunRequestSettled = nil
 
@@ -2358,7 +2348,7 @@ final class RunLoadTransitionTests: XCTestCase {
         let model = GameModel(settingsStorage: InMemorySettingsStorage(), startsSimulationThread: false)
         SaveStore.setSharedForTesting(SaveStore(directory: dir))
         model.startTitleRun(seed: 202)
-        let deadline = Date().addingTimeInterval(30)
+        let deadline = Date().addingTimeInterval(hostTestHangLimit)
         while model.loadingProgress != nil, Date() < deadline {
             model.simulationWorker.pump(steps: 1)
             pumpFrames(model, 1)
@@ -2379,7 +2369,7 @@ final class RunLoadTransitionTests: XCTestCase {
         try model.loadRun(slot: 1)
         model.simulationWorker.pump(steps: 0)
         model.simulationWorker.pump(steps: 0)
-        await fulfillment(of: [saved, failed], timeout: 600)
+        await fulfillment(of: [saved, failed], timeout: hostTestHangLimit)
         model.onRunRequestSettled = nil
 
         XCTAssertNotEqual(try fileData(dir, "slot_1.nrsv"), damaged)

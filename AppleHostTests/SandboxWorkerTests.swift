@@ -500,6 +500,6 @@ final class SandboxWorkerTests: XCTestCase {
             worker.stop()
             returned.fulfill()
         }
-        wait(for: [returned], timeout: 5)
+        wait(for: [returned], timeout: hostTestHangLimit)
     }
 }

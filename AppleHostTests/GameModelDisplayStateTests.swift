@@ -47,7 +47,7 @@ final class GameModelDisplayStateTests: XCTestCase {
 
     /// Pumps the simulation worker and model until `loadingProgress == nil` and a
     /// non-empty bundle with the expected seed arrives, or timeout.
-    private func pumpUntilLoaded(_ model: GameModel, expectedSeed: UInt64, timeout: TimeInterval = 30) {
+    private func pumpUntilLoaded(_ model: GameModel, expectedSeed: UInt64, timeout: TimeInterval = hostTestHangLimit) {
         let deadline = Date().addingTimeInterval(timeout)
         while model.loadingProgress != nil, Date() < deadline {
             model.simulationWorker.pump(steps: 1)
@@ -190,7 +190,7 @@ final class GameModelDisplayStateTests: XCTestCase {
         model.openSandboxList()
         model.startSandbox(index: 0)
         XCTAssertEqual(model.appScreen, .sandbox)
-        let deadline = Date().addingTimeInterval(30)
+        let deadline = Date().addingTimeInterval(hostTestHangLimit)
         while model.loadingProgress != nil, Date() < deadline {
             model.simulationWorker.pump(steps: 1)
             pumpFrames(model, 1)

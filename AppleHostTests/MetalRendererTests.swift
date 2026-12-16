@@ -28,7 +28,7 @@ final class MetalRendererTests: XCTestCase {
         // `onUpdate` to `update(at:)`): only `update` sees the run's first frame
         // and dismisses the loading screen. Without it, `draw(in:)` correctly
         // keeps drawing the loading screen and never reaches the lighting pass.
-        let deadline = Date(timeIntervalSinceNow: 60)
+        let deadline = Date(timeIntervalSinceNow: hostTestHangLimit)
         while gameModel.loadingProgress != nil || gameModel.currentBundle?.renderFrame == nil,
               Date() < deadline {
             gameModel.update(at: ProcessInfo.processInfo.systemUptime)
@@ -55,6 +55,7 @@ final class MetalRendererTests: XCTestCase {
 
         // Errors arrive through the main queue, command-buffer failures only
         // after the GPU finishes the frame.
+        // Timing assertion: no renderer error within 1 s after the draw.
         try await Task.sleep(nanoseconds: 1_000_000_000)
         XCTAssertEqual(litFrames, 1, "The frame did not reach the lighting pass")
         XCTAssertEqual(errors, [])
@@ -171,6 +172,7 @@ final class MetalRendererTests: XCTestCase {
         XCTAssertFalse(renderer.atlasForTesting === atlas, "Restart kept the previous run's atlas")
 
         // Viewport and error callbacks arrive through the main queue.
+        // Timing assertion: no viewport or error callback within 1 s.
         try await Task.sleep(nanoseconds: 1_000_000_000)
         XCTAssertEqual(viewportCalls, 0, "Scenario framing reached the viewport callback")
         XCTAssertEqual(errors, [])
@@ -362,6 +364,7 @@ final class MetalRendererTests: XCTestCase {
         XCTAssertFalse(near(gapPixel, markerColor), "gap \(gapPixel) shows the marker colour")
 
         // Error callbacks arrive through the main queue.
+        // Timing assertion: no renderer error within 1 s.
         try await Task.sleep(nanoseconds: 1_000_000_000)
         XCTAssertEqual(errors, [])
     }
@@ -502,6 +505,7 @@ final class MetalRendererTests: XCTestCase {
         let paused = try await drawAndCheckDashes()
         XCTAssertTrue(paused.contains { $0 > 32 }, "the HUD covers no dash")
 
+        // Timing assertion: no renderer error within 1 s.
         try await Task.sleep(nanoseconds: 1_000_000_000)
         XCTAssertEqual(errors, [])
     }
@@ -537,13 +541,14 @@ final class MetalRendererTests: XCTestCase {
             renderer.draw(in: view)
             XCTAssertNotNil(model.currentBundle?.sandbox)
         }
+        // Timing assertion: no viewport callback within 300 ms (viewportCalls == 0).
         try await Task.sleep(nanoseconds: 300_000_000)
         XCTAssertEqual(viewportCalls, 0, "Scenario frames reached the viewport callback")
 
         // Leave the sandbox and start a normal run; its first drawn frame reports the size.
         model.handleActionTag(.sandboxToTitle)
         model.newRun(seed: 42)
-        let deadline = Date(timeIntervalSinceNow: 120)
+        let deadline = Date(timeIntervalSinceNow: hostTestHangLimit)
         while (model.loadingProgress != nil || model.currentBundle?.sandbox != nil
                || model.currentBundle?.renderFrame == nil), Date() < deadline {
             model.simulationWorker.pump(steps: 1)
@@ -551,7 +556,15 @@ final class MetalRendererTests: XCTestCase {
         }
         XCTAssertNil(model.loadingProgress, "The run never left the loading screen")
         renderer.draw(in: view)
-        try await Task.sleep(nanoseconds: 500_000_000)
+        let viewportDeadline = Date(timeIntervalSinceNow: hostTestHangLimit)
+        while viewportCalls < 1, Date() < viewportDeadline {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        // onViewport is delivered through one main.async (MetalRenderer.swift),
+        // so a main-queue hop after the first call flushes any duplicate report.
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
         XCTAssertEqual(viewportCalls, 1, "The first normal frame after the sandbox did not report the viewport")
     }
 
@@ -659,6 +672,8 @@ final class MetalRendererTests: XCTestCase {
         let explosion = CameraEvent(kind: .explosion(radius: 1000, center: first), tick: frame.tick + 1)
         model.simulationWorker.onBundlePublished?(
             Self.withCamera(base, tick: frame.tick + 1, targetCenter: first, events: [explosion]))
+        // Timing assertion: a 100 ms yield only lets the publish settle; the due
+        // time is the injected `now`, not the wall clock.
         try await Task.sleep(nanoseconds: 100_000_000)
         renderer.draw(in: view)
         XCTAssertEqual(renderer.followCameraForTesting?.position, first, "the event is not due yet")
@@ -939,7 +954,7 @@ final class MetalRendererTests: XCTestCase {
         model.simulationWorker.pump(steps: 0)
         
         // Wait for loading to complete
-        let deadline = Date(timeIntervalSinceNow: 15)
+        let deadline = Date(timeIntervalSinceNow: hostTestHangLimit)
         while model.loadingProgress != nil && Date() < deadline {
             model.update(at: ProcessInfo.processInfo.systemUptime)
             model.simulationWorker.pump(steps: 1)

@@ -33,7 +33,7 @@ final class DrainBatchingTests: XCTestCase {
         }
 
         playBurst(engine, count: 1, row: 1, tick: 0)
-        XCTAssertEqual(audioQueueBusy.wait(timeout: .now() + 5), .success)
+        XCTAssertEqual(audioQueueBusy.wait(timeout: .now() + hostTestHangLimit), .success)
         playBurst(engine, count: 100, row: 0, tick: 1)
         release.signal()
         engine.audioQueue.sync {} // waits for the drain play() scheduled, without draining itself

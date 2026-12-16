@@ -53,7 +53,7 @@ private final class OfflineLoop {
     }
 
     private func waitForSegments(_ expected: Int) {
-        let deadline = Date().addingTimeInterval(2)
+        let deadline = Date().addingTimeInterval(hostTestHangLimit)
         while scheduledSegmentCount < expected {
             guard Date() < deadline else {
                 XCTFail("only \(scheduledSegmentCount) of \(expected) segments scheduled")
@@ -82,6 +82,7 @@ final class MusicStreamTests: XCTestCase {
         loop.stop()
         let count = loop.scheduledSegmentCount
         _ = try loop.render(2000)
+        // Timing assertion: stop schedules no further segment within 100 ms.
         Thread.sleep(forTimeInterval: 0.1)
         XCTAssertEqual(loop.scheduledSegmentCount, count)
     }

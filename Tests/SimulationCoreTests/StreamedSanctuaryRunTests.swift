@@ -216,7 +216,8 @@ final class StreamedSanctuaryRunTests: XCTestCase {
 
     /// From room 1's hall: a sand stroke and an erase stroke across the hall
     /// and through both side walls, a paint into the ceiling and a blast of
-    /// radius 96 at the room's center leave every shell cell in place.
+    /// radius 96 at the room's center, which damages a solid patch in the
+    /// hall, leave every shell cell in place.
     func testShellSurvivesWrites() throws {
         let room = Self.room(0)
         var camera = StreamedRunCamera()
@@ -274,11 +275,22 @@ final class StreamedSanctuaryRunTests: XCTestCase {
         assertShell("paint")
 
         let center = CellPosition(x: room.centerX, y: -1 - room.crossingDepth)
+        let patch = (center.y - 2...center.y + 2).flatMap { y in
+            (center.x + 32...center.x + 40).map { CellPosition(x: $0, y: y) }
+        }
+        try run.enqueuePaintStroke(from: CellPosition(x: center.x + 32, y: center.y),
+                                   to: CellPosition(x: center.x + 40, y: center.y), radius: 4, material: .solid)
+        try advance()
+        XCTAssertTrue(patch.allSatisfy { run.world.simulation.material(at: $0) == .solid },
+                      "the stroke wrote a solid patch in the hall")
+
         let queued = try run.enqueuePaintedBlast(center: center, radius: 96)
         XCTAssertTrue(queued)
         for _ in 0..<4 {
             try advance()
         }
+        XCTAssertTrue(patch.contains { run.world.simulation.material(at: $0) != .solid },
+                      "the blast damaged the solid patch")
         assertShell("blast")
     }
 }

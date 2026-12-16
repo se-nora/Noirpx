@@ -267,7 +267,7 @@ final class StreamedRunSaveResumeTests: XCTestCase {
 
     /// A run healed in room 1 and hurt again is saved and resumed: the used
     /// room's bit and the health come back, and ten ticks in the same room
-    /// do not heal again.
+    /// do not heal again and leave it equal to the run that was never saved.
     func testUsedSanctuaryBitSurvivesSaveAndResume() throws {
         let room = StreamedWorldGenerator(seed: Self.seed).sanctuaries[0]
         var camera = StreamedRunCamera()
@@ -287,9 +287,12 @@ final class StreamedRunSaveResumeTests: XCTestCase {
         XCTAssertEqual(try codec.encode(restored), bytes)
         XCTAssertEqual(restored.usedSanctuaries, 0b1)
         XCTAssertEqual(restored.vitals, run.vitals)
+        var uninterrupted = run
         var restoredCamera = StreamedRunCamera()
-        for _ in 0..<10 {
+        for tick in 1...10 {
+            try uninterrupted.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
             try restored.advance(horizontal: 0, jump: false) { restoredCamera.residency(focus: $0) }
+            XCTAssertEqual(restored.stateDigest, uninterrupted.stateDigest, "tick \(tick)")
         }
         XCTAssertEqual(restored.sanctuaryIndex, 0)
         XCTAssertEqual(restored.vitals.health, 40)

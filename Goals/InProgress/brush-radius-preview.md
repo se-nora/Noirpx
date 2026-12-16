@@ -1,7 +1,7 @@
 ---
 id: brush-radius-preview
 title: Show the brush radius at the cursor
-status: todo
+status: inprogress
 priority: 14
 complexity: 4
 track: noita

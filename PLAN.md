@@ -1807,6 +1807,17 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   whose goal tile changes every 8 ticks can hold back the requesters behind it,
   and 42 of 50 requesters find a path within 200 ticks. See
   [creature pathfinding](docs/interfaces/cave-world-and-cave-run.md#creature-pathfinding).
+- **Chase paths are advice, and session-only:** in a Cave Run, chasing ground
+  walkers follow a found path and fall back to their stepper whenever it offers
+  no legal move, instead of replacing the steppers. A path move adds only a hop
+  of one row, so higher climbs and shafts still stall (a jump and fall model is
+  the way to lift that). Path state and the pathfinder are not saved: saving
+  search queues and tile caches would tie the save layout to the search's
+  internals for a state that rebuilds within seconds, so a restore starts cold
+  and matches a run that reset its pathing at the save tick. Because creature
+  movement changed, the save rules version moved with it. Rollback: leave
+  `CaveRun.creaturePathing` nil; no save data depends on it. See
+  [chase pathing](docs/interfaces/cave-world-and-cave-run.md#chase-pathing-in-a-cave-run).
 - **Explosion camera shake radius formula (goal `explosion-camera-shake`, 2026-12-09):** The shake radius is computed from the blast flash bounding box as half the larger side, minimum 1.0 cell. No additional scale factor is applied. The raw radius is passed to CameraController, which applies its own trauma formula. If the radius formula changes, update `RenderFrameBuilder.computeExplosionCameraEvent` and re-verify with `CameraInterpolationTests.testExplosionTraumaFalloff`.
 - **Streamed world bands and pocket palette:** the streamed world stacks one
   band per `CaveBiomeRoster` biome, in roster order, with hard boundaries and

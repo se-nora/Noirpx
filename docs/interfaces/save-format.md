@@ -325,11 +325,14 @@ whole file; it is a test oracle, not an integrity guarantee.
 Same-device, same-build resume is guaranteed for the deterministic mode: for
 the same save bytes, same per-tick inputs, and same `activeChunks` region, the
 decoded run re-encodes to identical bytes, has an equal snapshot and digest at
-the resume tick, and matches an unsaved control for every following tick. The
-simulation uses integer-only arithmetic, but cross-device determinism remains
-unverified in this project and must not be relied on for saves, transfer between
-devices, or networking. A saved session is not a replay log; it records no input
-history.
+the resume tick, and the decoded simulation matches an unsaved control for every
+following tick. A CaveRun restored from a save matches an unsaved control that
+called `resetCreaturePathing()` at the save tick. Two restores of the same save
+are identical. A run that kept its path state can differ once a creature is
+chasing. The simulation uses integer-only arithmetic, but cross-device
+determinism remains unverified in this project and must not be relied on for
+saves, transfer between devices, or networking. A saved session is not a replay
+log; it records no input history.
 
 ### Public API
 

@@ -533,8 +533,9 @@ tick ends after step 7):
 7. **Sanctuary early return**: in the sanctuary the tick ends; the creature
    pass, pickups, material damage, player statuses, fall damage, fall limit and
    completion steps below do not run.
-8. **Creature pass** (`advanceCreatures()`): spawns, AI, movement, hazards,
-   and projectile, explosion and bite damage. The creature step itself is
+8. **Creature pass** (`advanceCreatures()`): path search (see
+   [Chase pathing in a Cave Run](#chase-pathing-in-a-cave-run)), spawns, AI,
+   movement, hazards, and projectile, explosion and bite damage. The creature step itself is
    `CreatureTick.advance`, which reads cells through `CaveCreatureCells`;
    `CaveRun` adds loot, kills and the player's damage. It runs with no creatures too,
    because a blast or a shot can outlive every creature. Deaths of this tick
@@ -849,6 +850,10 @@ leaves it `nil` for dead ones, so a restored creature cannot drop a second
 flask. The material palette and `carriedParts` are not saved: a restored run
 starts with both empty.
 
+Creature path state is not saved either: a restored run starts with an empty
+pathfinder and no creature holding a path or goal (see
+[Chase pathing in a Cave Run](#chase-pathing-in-a-cave-run)).
+
 ### Sanctuary (Safe Zone Between Levels)
 
 After completing a cave level, the run enters a **sanctuary** — a safe zone
@@ -1054,7 +1059,9 @@ preferred; deeper floors are used only when those run out.
 `Pathfinder` (`Sources/SimulationCore/Session/`) is a capped, resumable,
 deterministic A* over a coarse tile grid. It reads terrain only through
 `materialAt: (CellPosition) -> Material`, never writes it, and uses no
-randomness or clock. No creature calls it yet.
+randomness or clock. A `CaveRun` uses it to lead chasing ground walkers (see
+[Chase pathing in a Cave Run](#chase-pathing-in-a-cave-run)); streamed runs do
+not.
 
 #### Grid and classification
 
@@ -1136,7 +1143,7 @@ randomness or clock. No creature calls it yet.
   them identically; a save resumed mid-run starts with an empty pathfinder. A
   caller that moves creatures from these results must either save the state or
   tolerate a cold pathfinder, and state which, to stay deterministic across
-  save and resume.
+  save and resume. `CaveRun` tolerates a cold pathfinder.
 - Starvation risk: if the goal tile of the search at the head of the queue
   changes every k ticks and that search needs more than k times the node budget,
   it restarts before it finishes, forever, and those behind it wait. At the
@@ -1145,3 +1152,42 @@ randomness or clock. No creature calls it yet.
   longest search, or raise the budget.
 - A passable tile's center may be solid and a body may not fit the tile, so a
   follower needs a fallback when it cannot follow a path.
+
+#### Chase pathing in a Cave Run
+
+A living creature in state `chase` whose species has movement mode `.ground`
+and is not a stationary turret follows waypoint paths, so it gets around a wall
+by a tunnel, a flooded one included. Every other creature, state and run moves
+by its movement stepper alone, and so does a path follower without a usable
+path.
+
+- **Path search.** The run owns one pathfinder over the world extents rounded
+  outward to tiles; cells outside the extents read as `.sanctuaryWall`. It is
+  stepped once per tick at the start of the creature pass, from the positions
+  and states at the end of the previous tick. It reads terrain through the same
+  cell reader as the creature pass and never writes it.
+- **Request.** The goal is the player's centre column at the foot row, with
+  `.ground` costs and a cost limit of 24,000. The follower holds its goal: the
+  player's position replaces it only after a finished search, and then every 8
+  ticks, or at once when it is more than 16 cells (Chebyshev) away. A goal that
+  changed under a running search would restart it.
+- **Adopting a result.** Only a `found` path is followed. The search has no
+  gravity, so a path with a waypoint more than 12 rows from its start row is
+  treated as `unreachable`, which drops the current path.
+- **Following.** `Creature.currentPath` holds the tile centers and the held
+  goal. The follower starts at the second waypoint, walks to the tile column of
+  each intermediate one and then to the goal itself, and hands over to its
+  stepper when it is in the goal's tile column on the goal's row. It moves only
+  on its movement ticks, one cell along the floor, or by a hop onto a floor one
+  row higher or lower, up to its body width in columns. A hop crosses only
+  clear cells, and no move puts the body or the floor row on a damaging cell.
+- **Stall.** With no legal move toward its target, including a target directly
+  above or below, the follower drops the path, moves by its stepper and sends no
+  request for 16 ticks. This covers walls and hazards that appear after a tile
+  was classified, and climbs higher than one row.
+- **Session only.** The pathfinder, `currentPath` and `pathGoal` are in no
+  save, snapshot, digest or `Creature` equality. `CaveRun.restore`,
+  `loadCaveRun(from:)` and entering the sanctuary start them cold, as
+  `resetCreaturePathing()` does: a cold pathfinder is tolerated, not saved. A
+  restored run therefore matches an unsaved run that reset its pathing at the
+  save tick; see [save format](save-format.md).

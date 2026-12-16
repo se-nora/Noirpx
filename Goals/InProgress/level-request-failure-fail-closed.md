@@ -1,7 +1,7 @@
 ---
 id: level-request-failure-fail-closed
 title: A failed next-level build shows an error instead of retrying
-status: todo
+status: inprogress
 priority: 7
 complexity: 3
 track: infra

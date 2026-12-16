@@ -321,8 +321,8 @@ final class HudBarLayoutTests: XCTestCase {
     }
 
     func testStreamedReadoutFitsEveryBandAndSanctuary() throws {
-        let destinations: [(width: Int, height: Int, topInset: Int)] = [
-            (1280, 720, 0), (1179, 2556, 59), (2556, 1179, 0),
+        let destinations: [(width: Int, height: Int, topInset: Int, rightInset: Int)] = [
+            (1280, 720, 0, 0), (1179, 2556, 59, 0), (2556, 1179, 0, 0), (2556, 1179, 0, 59),
         ]
         let places = StreamedWorldGenerator.bandNames.map { (name: $0, inSanctuary: false) }
             + [(name: "Sanctuary", inSanctuary: true)]
@@ -330,7 +330,7 @@ final class HudBarLayoutTests: XCTestCase {
         for destination in destinations {
             let canvas = try XCTUnwrap(HUDCanvas(destinationWidth: destination.width,
                                                  destinationHeight: destination.height))
-            let insets = HUDInsets(top: destination.topInset)
+            let insets = HUDInsets(top: destination.topInset, right: destination.rightInset)
             let provider = ScaledFrameProvider(scale: 1, outerPadding: outerPadding, fontSize: 12, lineHeight: 14)
             for place in places {
                 let state = DisplayListState(
@@ -363,7 +363,7 @@ final class HudBarLayoutTests: XCTestCase {
                 for rect in readouts {
                     XCTAssertGreaterThanOrEqual(rect.x, 0, context)
                     XCTAssertGreaterThanOrEqual(rect.y, insets.top, context)
-                    XCTAssertLessThanOrEqual(rect.x + rect.width, canvas.width, context)
+                    XCTAssertLessThanOrEqual(rect.x + rect.width, canvas.width - insets.right, context)
                     XCTAssertLessThanOrEqual(rect.y + rect.height, canvas.height, context)
                     XCTAssertFalse(bars.contains { Self.intersects($0, rect) }, context)
                 }

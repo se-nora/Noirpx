@@ -435,11 +435,11 @@ final class FixturePixelsChunkTests: XCTestCase {
         let rock = try XCTUnwrap(FixturePixels.palettePointers[Int(Material.solid.rawValue)])
         let sanctuary = FixturePixels.sanctuaryWallPalette
         for shell in sanctuary {
-            for index in sanctuary.indices {
+            for stone in rock {
                 let difference = [0, 8, 16].reduce(0) { total, shift in
-                    total + abs(Int((shell >> shift) & 0xff) - Int((rock[index] >> shift) & 0xff))
+                    total + abs(Int((shell >> shift) & 0xff) - Int((stone >> shift) & 0xff))
                 }
-                XCTAssertGreaterThanOrEqual(difference, 48, "\(shell) against rock \(rock[index])")
+                XCTAssertGreaterThanOrEqual(difference, 48, "\(shell) against rock \(stone)")
             }
         }
     }

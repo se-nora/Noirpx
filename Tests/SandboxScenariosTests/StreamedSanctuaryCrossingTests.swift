@@ -66,6 +66,9 @@ final class StreamedSanctuaryCrossingTests: XCTestCase {
         XCTAssertEqual(landings, [hallLandingTick, undercroftLandingTick])
         XCTAssertEqual(exited, exitTick)
         XCTAssertNil(runner.run.sanctuaryIndex)
+        XCTAssertEqual(runner.run.biomeName, StreamedWorldGenerator.bandNames[1])
+        // The time box ends 42 ticks after the exit.
+        XCTAssertEqual(scenario.durationTicks, exitTick + 42)
     }
 
     /// At every captured frame each chunk the follow camera shows is resident,

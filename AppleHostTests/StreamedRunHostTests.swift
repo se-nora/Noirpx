@@ -653,6 +653,33 @@ final class StreamedRunHostTests: XCTestCase {
         XCTAssertEqual(StreamedWorldMap.depth(forWorldY: -32_768), 32_767)
     }
 
+    /// A streamed frame's sanctuary flag reaches the HUD: a start at room 1's
+    /// crossing depth stands in its hall and reads "Sanctuary"; a start above
+    /// the room reads the biome name.
+    @MainActor
+    func testHudReadoutNamesTheSanctuaryOnlyInsideIt() throws {
+        let crossing = StreamedWorldGenerator(seed: Self.seed).sanctuaries[0].crossingDepth
+        for (startDepth, inSanctuary) in [(crossing, true), (600, false)] {
+            let model = makePumpedModel(streamedStart: "corridor:\(startDepth)")
+            model.startTitleRun(seed: Self.seed)
+            pumpRunStart(model)
+            model.updateHUDCanvas(width: 480, height: 270, safeAreaInsets: .zero)
+            let bundle = try XCTUnwrap(model.currentBundle)
+            XCTAssertEqual(bundle.inStreamedSanctuary, inSanctuary, "start \(startDepth)")
+            let state = try XCTUnwrap(model.displayState)
+            XCTAssertEqual(state.inStreamedSanctuary, inSanctuary, "start \(startDepth)")
+
+            let canvas = try XCTUnwrap(HUDCanvas(destinationWidth: 1_920, destinationHeight: 1_080))
+            var ui = GameUI.standard(canvas: canvas)
+            let texts = ui.displayList(state: state).items.compactMap { item -> String? in
+                if case .text(_, let runs, _) = item { return runs.map(\.text).joined() }
+                return nil
+            }
+            XCTAssertEqual(texts.contains("Sanctuary"), inSanctuary, "start \(startDepth): \(texts)")
+            XCTAssertEqual(texts.contains("Mossy Surface"), !inSanctuary, "start \(startDepth): \(texts)")
+        }
+    }
+
     /// `bundle` carrying scenario playback state, as a sandbox frame does.
     private static func withSandbox(_ bundle: SnapshotBundle) -> SnapshotBundle {
         SnapshotBundle(

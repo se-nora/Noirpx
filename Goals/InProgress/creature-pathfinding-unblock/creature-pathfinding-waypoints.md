@@ -1,7 +1,7 @@
 ---
 id: creature-pathfinding-waypoints
 title: Creature waypoint following and path replan integration
-status: todo
+status: inprogress
 priority: 31
 complexity: 7
 track: noita

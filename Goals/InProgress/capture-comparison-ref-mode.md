@@ -1,6 +1,6 @@
 ---
 id: capture-comparison-ref-mode
-title: Retire CaptureComparison's legacy --ref capture path
+title: Stop CaptureComparison --ref from checking out a git ref
 status: inprogress
 priority: 60
 track: infra
@@ -13,65 +13,69 @@ complexity: 4
 
 ## Why
 
-`CaptureComparison` has two paths. `--scenario <id>` and `--list-scenarios`
-render a catalog scenario and are what the loop, `scripts/showcase-videos.sh`
-and AGENTS.md use. The legacy path (`--ref <git-ref> [--worktree <dir>]`, in
+`CaptureComparison`'s `--ref <git-ref> [--worktree <dir>]` path (in
 `Sources/CaptureComparison/main.swift`) runs `git checkout -q <ref>` in the
 given directory, by default the current one, and then renders with the code
 compiled into the running binary. The ref therefore does not select what is
-rendered; only the HUD version label read from the checked-out tree follows
-it. The checkout switches the branch of the worktree the tool is started in,
-which breaks the one-branch-per-worktree rule and can move a goal's worktree
-off its branch. The path's subprocess helper also waits for exit before
-reading the pipe, so a large output blocks it. Nothing calls the path: the
-real app is recorded with `Noirpx --headless`, and a scenario at another ref is
-rendered by building that ref in its own worktree.
+rendered. The checkout switches the branch of the worktree the tool is started
+in, which breaks the one-branch-per-worktree rule.
 
-Decision taken here: retire the path instead of repairing it. A correct
-`--ref` would have to build another checkout, which is what a worktree plus
-`--scenario` already does. If the project owner wants the mode kept, the
-alternative is a repair goal that builds the ref in a temporary worktree; this
-goal is then dropped.
+The path has one caller outside this repository: the loop's merge report
+(`noirpx-notify/scripts/notify-merged-goal.sh`, `capture()`) builds the tool at
+each commit and calls
+`--ref <sha> --worktree <capture-build> --seed --fps --width --height --world-type [--hud] --ticks [--info]`,
+reading raw RGBA frames from stdout, to make the before/after world video the
+project owner receives. It checks the commit out itself, so the tool's own
+checkout is redundant. Removing the checkout ends the hazard and keeps the
+video. Retiring the whole path is a separate decision, recorded in
+`capture-comparison-ref-retire`.
 
 ## Scope
 
-- `Sources/CaptureComparison/main.swift`: remove the legacy path with its
-  options (`--ref`, `--worktree`, `--world-type` and the other legacy-only
-  options), the git checkout, the legacy capture drivers and frame emitters,
-  and every helper only they use. Keep what `ScenarioCommand.swift` and
-  `ScenarioRender.swift` use from this file (`upscaleNearest`,
-  `findExecutable`). Running the tool without `--scenario` or
-  `--list-scenarios` prints usage and exits non-zero.
-- `Sources/CaptureComparison/ScenarioCommand.swift`: the parse result no longer
-  has a "not a scenario command" outcome and the scenario-with-ref error goes
-  away; an unknown option such as `--ref` is an explicit error.
-- `Tests/SandboxScenariosTests/ScenarioCaptureTests.swift`: the legacy-parse
-  and scenario-with-ref cases are replaced by a case pinning that `--ref` is
-  rejected.
-- `Package.swift`: drop target dependencies only the legacy path needed.
-- Docs: README.md (CaptureComparison section), PLAN.md (the two
-  CaptureComparison mentions) and `docs/interfaces/hud.md` describe the tool
-  as scenario-only. Cutover grep per the hard-cutover rule for `--ref`,
-  `--worktree`, `--world-type` and every removed symbol across Sources, Tests,
-  scripts, docs and Goals (Merged goals are history).
+- `Sources/CaptureComparison/main.swift`:
+  - Remove `runGit` and the checkout.
+  - Remove the legacy `--out` output, which no caller uses: the PNG and MP4
+    branches of `emitFrames`, `encodeMP4` and `runProcess`.
+  - `--ref` stays accepted and still selects this path, but has no effect.
+    `--worktree` only supplies the version label.
+  - An unknown option on this path, including `--out`, prints usage and exits
+    non-zero.
+  - Update the header comment and usage text.
+- Tests in `Tests/SandboxScenariosTests`: run the executable against a temporary
+  git repository; pin that `--ref` leaves HEAD and branch unchanged and that
+  `--out` is rejected.
+- `README.md`: drop the checkout and scratch-worktree warning; state that
+  `--ref` has no effect and is kept because the merge report passes it; drop the
+  legacy MP4 output sentence. Correct any statement in PLAN.md or
+  `docs/interfaces/hud.md` that this change makes false.
 
-Non-goals: `--scenario` output, encoding and options; `Noirpx --headless`;
-`HUDRender`; `scripts/showcase-videos.sh`.
+Non-goals: removing `--ref`, `--worktree`, `--world-type`, `--hud`, `--info`,
+stdout streaming, `BeaconCapture` or `CaveCapture`; any edit outside the
+repository; `--scenario`, `--list-scenarios` and `--record-fingerprints`
+behaviour; the app; `HUDRender`.
 
 Showcase: exempt (tooling only; scenario renders are unchanged).
 
 ## Acceptance
 
-- `.build/release/CaptureComparison --ref main --out x.mp4` exits non-zero with
-  a usage message and leaves `git status` and the current branch unchanged.
-- `.build/release/CaptureComparison --list-scenarios` prints the same list as
-  before; `--scenario <id> --out .goal/showcase/<id>.mp4` for one catalog
-  scenario produces a video with the same frame count and resolution as
-  before the change.
-- `sh scripts/test-showcase-videos.sh` passes.
-- `grep -rn "runGit\|--worktree\|--world-type" Sources Tests scripts README.md PLAN.md docs`
-  returns no hit that refers to CaptureComparison.
-- `main.swift` contains no `Process` launch of `git`.
+- With a scratch clone on a branch,
+  `--ref <different commit> --worktree <clone> --ticks 1 --info` exits 0 and the
+  clone's branch, HEAD and `git status` are unchanged.
+- With the caller's argument set, `--info` output and the raw frame stream are
+  byte-identical before and after (`cmp`), for both `cave --hud` and `beacon`.
+  The baseline binary is run only against a throwaway clone, because it checks
+  out.
+- `--ref main --out x.mp4` exits non-zero with usage and writes no file.
+- `grep -nE 'runGit|/usr/bin/git|encodeMP4|emitFrames|runProcess' Sources/CaptureComparison/main.swift`
+  returns nothing.
+- `main.swift` keeps its path and still contains `case cave` and `--hud` (the
+  merge report greps the file for both).
+- `--list-scenarios` output is identical before and after; one scenario render
+  has the same frame count and resolution.
+- README no longer says the tool runs `git checkout`, and states the `--ref`
+  behaviour above.
+- The new tests, `sh scripts/test-showcase-videos.sh` and
+  `scripts/checks.sh <worktree> --quick` pass with no new warnings.
 
 ## Result
 

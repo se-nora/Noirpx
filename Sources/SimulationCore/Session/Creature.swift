@@ -496,6 +496,8 @@ extension Creature {
             hold.stalled = false
         }
         guard worldTick >= hold.pausedUntilTick else {
+            // Not asking drops any running search: the next request takes a new goal.
+            hold.searching = false
             pathGoal = hold
             return nil
         }

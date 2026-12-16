@@ -1163,7 +1163,8 @@ path.
 
 - **Path search.** The run owns one pathfinder over the world extents rounded
   outward to tiles; cells outside the extents read as `.sanctuaryWall`. It is
-  stepped once per tick at the start of the creature pass, from the positions
+  stepped once per tick in the creature pass, after the tick's projectile and
+  explosion hits are gathered and before any creature moves, from the positions
   and states at the end of the previous tick. It reads terrain through the same
   cell reader as the creature pass and never writes it.
 - **Request.** The goal is the player's centre column at the foot row, with
@@ -1183,7 +1184,9 @@ path.
   clear cells, and no move puts the body or the floor row on a damaging cell.
 - **Stall.** With no legal move toward its target, including a target directly
   above or below, the follower drops the path, moves by its stepper and sends no
-  request for 16 ticks. This covers walls and hazards that appear after a tile
+  request for 16 ticks, which drops any running search; the first request after
+  the pause takes the player's position as a new goal. This covers walls and
+  hazards that appear after a tile
   was classified, and climbs higher than one row.
 - **Session only.** The pathfinder, `currentPath` and `pathGoal` are in no
   save, snapshot, digest or `Creature` equality. `CaveRun.restore`,

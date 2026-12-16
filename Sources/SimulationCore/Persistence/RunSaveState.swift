@@ -92,6 +92,23 @@ public struct RunSaveState: Equatable, Sendable {
         }
     }
 
+    /// Fails closed on creature ids no live run can hold: every id is unique
+    /// and below `nextCreatureId`, so no later spawn or split reuses one.
+    /// Shared by `SaveCodec.decodeRun` and `CaveRun.restore`.
+    static func validateCreatureIds(_ ids: [UInt64], nextCreatureId: UInt64) throws {
+        var seen: Set<UInt64> = []
+        var duplicates: Set<UInt64> = []
+        for id in ids where !seen.insert(id).inserted {
+            duplicates.insert(id)
+        }
+        guard duplicates.isEmpty else {
+            throw SaveError.duplicateCreatureIds(ids: duplicates.sorted())
+        }
+        guard ids.allSatisfy({ $0 < nextCreatureId }) else {
+            throw SaveError.invalidGameplayField(.nextCreatureId)
+        }
+    }
+
     /// Seed used for world generation and global RNG.
     public let seed: UInt64
     /// Completed simulation tick count.

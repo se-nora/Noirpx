@@ -236,6 +236,28 @@ final class CreaturePathfindingTests: XCTestCase {
         XCTAssertNotNil(creature.requestPath(to: goal, worldTick: 36))
     }
 
+    func testPauseDropsRunningSearch() {
+        var cells = flatFloor()
+        let goal = cell(80, 16)
+        let moved = cell(70, 16)
+        var creature = chaser(at: cell(50, 16))
+        give(&creature, path: [cell(52, 20), cell(84, 20)], goal: goal)
+        _ = creature.requestPath(to: goal, worldTick: 9)
+        creature.receivePath(result(.searching))
+        XCTAssertEqual(creature.pathGoal?.searching, true)
+        XCTAssertEqual(creature.advanceAlongPath(bounds: bounds, materialAt: { cells[$0] ?? .empty }),
+                       cell(51, 16))
+        creature.position = cell(51, 16)
+
+        fill(&cells, x: 55...55, y: 16...18)
+        XCTAssertNil(creature.advanceAlongPath(bounds: bounds, materialAt: { cells[$0] ?? .empty }))
+        XCTAssertEqual(creature.pathGoal?.stalled, true)
+        XCTAssertNil(creature.requestPath(to: goal, worldTick: 20))
+        XCTAssertEqual(creature.pathGoal?.searching, false, "the pause drops the running search")
+        XCTAssertEqual(creature.requestPath(to: moved, worldTick: 36)?.goal, moved,
+                       "the first request after the pause takes a new goal")
+    }
+
     func testGoalHeldWhileSearching() {
         let cells = flatFloor()
         var pathfinder = Pathfinder(origin: cell(0, 0), cellWidth: 128, cellHeight: 64,
@@ -261,6 +283,25 @@ final class CreaturePathfindingTests: XCTestCase {
 
         XCTAssertEqual(creature.requestPath(to: moved, worldTick: tick + 1)?.goal, moved)
         XCTAssertEqual(creature.pathGoal?.lastPathRequestTick, tick + 1)
+    }
+
+    func testNegativeRegionRoundsOutwardToWholeTiles() throws {
+        // Rounded toward zero, the grid would start at (-8, -16) and leave the
+        // creature outside it.
+        let region = CellRect(minX: -13, minY: -21, maxX: 29, maxY: -3)
+        var pathing = CreaturePathing(region: region)
+        var cells = Cells()
+        fill(&cells, x: -13...29, y: -21...(-21))
+        let target = cell(20, -20)
+        var creatures = [chaser(at: cell(-12, -20))]
+        var tick: UInt64 = 0
+        while creatures[0].currentPath == nil, tick < 20 {
+            tick += 1
+            pathing.step(tick: tick, creatures: &creatures, target: target, materialAt: { cells[$0] ?? .empty })
+        }
+        let path = try XCTUnwrap(creatures[0].currentPath, "\(creatures[0])")
+        XCTAssertEqual(path.goal, target)
+        XCTAssertEqual(path.waypoints, [-12, -4, 4, 12, 20].map { cell($0, -20) })
     }
 
     // MARK: - Run wiring
@@ -585,5 +626,55 @@ final class CreaturePathfindingTests: XCTestCase {
             XCTAssertEqual(first.sessionDigest, control.sessionDigest, "tick \(tick)")
         }
         XCTAssertNotEqual(first.creatures[0].position, saved, "the restored creature never moved")
+    }
+
+    /// Asserts the first creature holds a path within 4 ticks, well before the
+    /// tick count passes the old search's last tick, and moves within 16.
+    private func assertGetsAndFollowsPath(_ run: inout CaveRun, creaturePass: Bool = false,
+                                          file: StaticString = #filePath, line: UInt = #line) throws {
+        let start = run.creatures[0].position
+        var pathTick: Int?
+        for tick in 1...16 {
+            try run.advance(horizontal: 0, jump: false)
+            if creaturePass { run.advanceCreatures() }
+            if pathTick == nil, run.creatures[0].currentPath != nil { pathTick = tick }
+            if pathTick != nil, run.creatures[0].position != start { break }
+        }
+        XCTAssertLessThanOrEqual(pathTick ?? .max, 4, "\(run.creatures[0])", file: file, line: line)
+        XCTAssertNotEqual(run.creatures[0].position, start, "the creature never moved", file: file, line: line)
+    }
+
+    func testPathingRestartsInSanctuaryWorld() throws {
+        var run = try tunnelRun()
+        for _ in 0..<40 { try run.advance(horizontal: 0, jump: false) }
+        XCTAssertGreaterThanOrEqual(run.creaturePathing?.lastSteppedTick ?? 0, 40)
+        run.enterSanctuary(unlockedSpellIds: [])
+        let player = run.character.position
+        let x = player.x - 12
+        let floor = try XCTUnwrap((0..<player.y + 4).reversed().first {
+            run.simulation.materialForGameplay(at: cell(x, $0)) != .empty
+        })
+        XCTAssertNotNil(run.addCreature(kind: .crawler, at: cell(x, floor + 1)))
+        run.testMutateCreature(at: 0) { $0.state = .chase }
+        // A sanctuary skips the creature pass: run it over the restarted ticks.
+        try assertGetsAndFollowsPath(&run, creaturePass: true)
+    }
+
+    @available(*, deprecated)
+    func testPathingRestartsAfterLegacyLoad() throws {
+        var run = try runHoldingPath()
+        let bytes = try run.encodedCaveRun()
+        let saved = run.creatures[0]
+        for _ in 0..<30 { try run.advance(horizontal: 0, jump: false) }
+        run.character = try run.loadCaveRun(from: bytes)
+        XCTAssertNil(run.creatures[0].currentPath)
+        // Back where the save left it, with no path: only a new search gives one.
+        run.testMutateCreature(at: 0) {
+            $0.position = saved.position
+            $0.state = .chase
+            $0.currentPath = nil
+            $0.pathGoal = nil
+        }
+        try assertGetsAndFollowsPath(&run)
     }
 }

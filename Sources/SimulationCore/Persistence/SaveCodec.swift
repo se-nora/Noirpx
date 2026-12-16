@@ -2453,6 +2453,7 @@ public struct SaveCodec: Sendable {
                 velocityY: velocityY
             ))
         }
+        try RunSaveState.validateCreatureIds(creatures.map(\.id), nextCreatureId: nextCreatureId)
 
         // ---- Biome Hazards ----
         let hazardCount = Int(try payloadU32())

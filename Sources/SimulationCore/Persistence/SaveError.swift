@@ -28,6 +28,8 @@ public enum SaveField: Equatable, Sendable {
     case playerStatus, playerStatusSource
     // Pickup allocator validation field
     case nextPickupId
+    /// A saved creature id is not below the creature allocator.
+    case nextCreatureId
 }
 
 /// Saved pickup fields whose decoded values can violate the run's invariants.

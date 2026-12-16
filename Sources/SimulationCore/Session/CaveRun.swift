@@ -1924,6 +1924,8 @@ public struct CaveRun {
             }
             throw SaveError.duplicateCreatureIds(ids: Array(Set(duplicates)).sorted())
         }
+        // Creature ids: the path search needs them unique.
+        try RunSaveState.validateCreatureIds(state.creatures.map(\.id), nextCreatureId: state.nextCreatureId)
 
         // Validate world metadata against generator output.
         // Match `CaveRun.init`'s per-level seed mixing: level 1 uses the raw seed,

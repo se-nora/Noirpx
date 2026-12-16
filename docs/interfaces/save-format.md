@@ -252,7 +252,7 @@ public enum SaveField: Equatable, Sendable {
     case runSeed, courseRange, coursePosition, characterPosition, characterMotion
     case wardenPosition, wardenDirection, wardenPhase, outcome, collected
     case health, facing, pulseCooldown, damageCooldown, damageSource
-    case ventCooling, pulseFlash, nextPickupId
+    case ventCooling, pulseFlash, nextPickupId, nextCreatureId
 }
 
 public enum SavePickupField: Equatable, Sendable {
@@ -429,7 +429,13 @@ creature record holds an i32 `bitePauseRemaining` after
 segmented bodies hold no damage value: bite and shot damage come from the
 species catalog. The creature shots that have already hit the player and the
 hurt-sound spacing are not saved (projectiles are not saved either), so both
-start clean after a restore.
+start clean after a restore. Creature ids are unique and below the saved u64
+`nextCreatureId`, as the run's allocator hands them out: `decodeRun` and
+`CaveRun.restore` reject a repeated id with `SaveError.duplicateCreatureIds`
+and an id at or above `nextCreatureId` with
+`SaveError.invalidGameplayField(.nextCreatureId)`, so no restored or later
+spawned creature shares an id with another (the chase path search needs them
+distinct).
 
 The character block ends with the fall origin: a u8 presence flag and an i32
 cell Y (`fallStartY`; 0 when absent). It is present only while airborne, so a

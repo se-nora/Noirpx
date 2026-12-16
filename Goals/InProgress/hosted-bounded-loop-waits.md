@@ -1,7 +1,7 @@
 ---
 id: hosted-bounded-loop-waits
 title: Hosted test wait loops bounded by time, not by iteration count
-status: todo
+status: inprogress
 priority: 5
 complexity: 3
 track: tooling

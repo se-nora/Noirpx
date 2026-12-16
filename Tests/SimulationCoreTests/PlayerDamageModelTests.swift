@@ -364,7 +364,9 @@ final class PlayerDamageModelTests: XCTestCase {
         // Every center is within one radius of the body, so each blast counts.
         let blasts = blastTicks.first?.count ?? 0
         XCTAssertGreaterThanOrEqual(blasts, 3, "bomb and at least two chained blasts: \(blastTicks)")
-        XCTAssertEqual(Set(health), [100_000, 100_000 - blasts * 18_000], "\(blastTicks)")
+        XCTAssertEqual(min(45, 6 * bomb.explosionRadius), 24)
+        let bombDamage = min(45, 6 * bomb.explosionRadius) * 1000
+        XCTAssertEqual(Set(health), [100_000, 100_000 - bombDamage - (blasts - 1) * 18_000], "\(blastTicks)")
     }
 
     // MARK: - Falling ice and falls

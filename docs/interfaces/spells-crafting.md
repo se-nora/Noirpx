@@ -369,7 +369,7 @@ Explosive projectiles (`bomb`, `gunpowder_blast`):
 2. Detonates on fuse expiry — when `lifetimeTicks == 0` without prior impact, enqueues `ExplosionInput` at current position.
 3. Explosions drain `pendingExplosions` within the same tick, chained bounded by `maxChainDepth = 8` — gunpowder cells trigger chain explosions.
 4. Gunpowder cells destroyed by explosion trigger further explosions (chaining).
-5. `ExplosionInput` carries `radius` and `power` from the blueprint.
+5. `ExplosionInput` carries `radius` and `power` from the blueprint: 4 and 140 for both `bomb` and `gunpowder_blast`.
 
 ## Crafting Gating
 

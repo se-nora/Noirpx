@@ -1217,7 +1217,9 @@ emitter and are the same as without it.
   power falls to 50% at the rim, a surviving cell absorbs 50% of its hardness
   from the power behind it, an indestructible cell stops it, and rock that
   holds but receives half its hardness crumbles to sand, so walls give cover
-  and craters have loose rims instead of square holes. A blast claims only the
+  and the rock at a crater's rim turns to sand that falls into it. `bomb` and
+  `gunpowder_blast` use radius 4 and power 140, `suicidegrub` radius 4 and
+  power 130, strong enough to dig both sand and rock. A blast claims only the
   cells it destroys or crumbles, so overlapping blasts in one tick do not
   depend on queue order for a cell the first one merely reaches (open-rock
   craters stay symmetric). Accepted limits: the

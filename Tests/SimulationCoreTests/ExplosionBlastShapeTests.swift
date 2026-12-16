@@ -389,17 +389,17 @@ final class ExplosionBlastShapeTests: XCTestCase {
 
     /// A bomb that hits a one-cell-thick sanctuary-wall floor explodes from
     /// the cell in front of it: rock beyond the wall is untouched, rock beside
-    /// the impact crumbles (distance squared 4 receives 78), and the explosion
+    /// the impact crumbles (distance squared 16 receives 70), and the explosion
     /// is still reported at the wall cell it hit.
     func testBombIntoOneThickWallCratersNearSideOnly() throws {
         var sim = Simulation(seed: 1)
         fill(&sim, .solid, x: 0...31, y: 0...9)
         fill(&sim, .sanctuaryWall, x: 0...31, y: 10...10)
-        sim.set(.solid, at: p(14, 11), thermal: .zero)
-        sim.set(.solid, at: p(18, 11), thermal: .zero)
+        sim.set(.solid, at: p(12, 11), thermal: .zero)
+        sim.set(.solid, at: p(20, 11), thermal: .zero)
         let bomb = try XCTUnwrap(RecipeRegistry.blueprintById["bomb"])
-        XCTAssertEqual(bomb.explosionRadius, 3)
-        XCTAssertEqual(bomb.explosionPower, 100)
+        XCTAssertEqual(bomb.explosionRadius, 4)
+        XCTAssertEqual(bomb.explosionPower, 140)
         let before = materials(sim, x: 0...31, y: 0...9)
 
         XCTAssertNotEqual(sim.spawnProjectile(blueprint: bomb, origin: p(16, 14), target: p(16, 10)), 0)
@@ -411,8 +411,8 @@ final class ExplosionBlastShapeTests: XCTestCase {
         XCTAssertTrue(sim.snapshot.projectiles.isEmpty, "the bomb lands within 60 ticks")
 
         XCTAssertEqual(changedCells(before, sim), [], "nothing beyond the wall changes")
-        XCTAssertEqual(sim.material(at: p(14, 11)), .sand)
-        XCTAssertEqual(sim.material(at: p(18, 11)), .sand)
+        XCTAssertEqual(sim.material(at: p(12, 11)), .sand)
+        XCTAssertEqual(sim.material(at: p(20, 11)), .sand)
         XCTAssertEqual(sim.lastExplosionDamage?.center, p(16, 10))
     }
 
@@ -459,8 +459,8 @@ final class ExplosionBlastShapeTests: XCTestCase {
 
     // MARK: - Evidence
 
-    /// Prints destroyed and crumbled counts of a bomb-sized blast (radius 3,
-    /// power 100) in uniform sand and uniform rock over twenty ticks.
+    /// Prints destroyed and crumbled counts of a blast of radius 3, power 100
+    /// (gunpowder chain size) in uniform sand and uniform rock over twenty ticks.
     func testReportsBombCounts() {
         for material in [Material.sand, .solid] {
             var destroyedTotal = 0

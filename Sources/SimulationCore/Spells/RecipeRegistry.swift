@@ -256,8 +256,8 @@ public extension RecipeRegistry {
                     footprint: SpellFootprint(id: "bomb_impact", cells: []),
                     gravityFactor: 192,
                     speed: 256,
-                    explosionRadius: 3,
-                    explosionPower: 100
+                    explosionRadius: 4,
+                    explosionPower: 140
                 )
             ),
 
@@ -277,8 +277,8 @@ public extension RecipeRegistry {
                     footprint: SpellFootprint(id: "gunpowder_blast_impact", cells: []),
                     gravityFactor: 192,
                     speed: 256,
-                    explosionRadius: 3,
-                    explosionPower: 100
+                    explosionRadius: 4,
+                    explosionPower: 140
                 )
             ),
 

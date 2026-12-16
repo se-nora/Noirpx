@@ -188,6 +188,9 @@ public struct CaveRun {
     public private(set) var creatures: [Creature] = []
     /// Next creature ID to assign. Starts at 1.
     internal private(set) var nextCreatureId: UInt64 = 1
+    /// Path search for chasing ground creatures. Session-only: a restored run
+    /// starts with a new one.
+    var creaturePathing: CreaturePathing?
 
     /// Loot lying in the world, in spawn (id) order. Not in the snapshot, its
     /// digest or `sessionDigest`; run saves carry it in array order.
@@ -381,6 +384,7 @@ public struct CaveRun {
             spreadDegrees: 0
         )
         self.wands = [wandA, wandB]
+        creaturePathing = CreaturePathing(region: worldCells)
     }
 
     /// The active wand (index 0). Used by GameModel/HUD.
@@ -530,7 +534,10 @@ public struct CaveRun {
         var state = CreatureTick.State(nextCreatureId: nextCreatureId,
                                        playerHitProjectileIds: playerHitProjectileIds,
                                        wormExcavationTotals: wormExcavationTotals,
-                                       globalExcavatedCells: globalExcavatedCells)
+                                       globalExcavatedCells: globalExcavatedCells,
+                                       pathing: creaturePathing)
+        // Moved, not copied: a second owner would copy the search arrays every tick.
+        creaturePathing = nil
         let rules = CreatureTick.Rules(glassCannon: activePerks.contains(.glassCannon),
                                        maxAlive: maxAliveCreatures,
                                        maxGlobalExcavations: maxGlobalExcavations)
@@ -543,6 +550,7 @@ public struct CaveRun {
         playerHitProjectileIds = state.playerHitProjectileIds
         wormExcavationTotals = state.wormExcavationTotals
         globalExcavatedCells = state.globalExcavatedCells
+        creaturePathing = state.pathing
         runKills += creatureOutcome.kills
         spawnDeathLoot(creatureOutcome.deaths, deathTick: tick)
 
@@ -580,6 +588,16 @@ public struct CaveRun {
         simulation.explosionDamageEvents.removeAll(keepingCapacity: true)
         simulation.lastExplosionDamage = nil
         simulation.lastProjectilePaths.removeAll(keepingCapacity: true)
+    }
+
+    /// Drops the path search and every creature's path and held goal: exactly
+    /// the state a restore produces.
+    mutating func resetCreaturePathing() {
+        creaturePathing = CreaturePathing(region: worldCells)
+        for index in creatures.indices {
+            creatures[index].currentPath = nil
+            creatures[index].pathGoal = nil
+        }
     }
 
     /// The world's cells, which bound creature bodies and death remains.
@@ -967,6 +985,8 @@ public struct CaveRun {
         // Update world, simulation, character for sanctuary.
         world = sanctuaryWorld
         simulation = Simulation(seed: seed, schedule: simulation.schedule)
+        // The tick count restarts, and the path search only runs forwards.
+        resetCreaturePathing()
         character = FixtureCharacter(position: sanctuaryWorld.spawn)
         fallLimit = sanctuaryWorld.extents.minY - 4 // safety margin below sanctuary room
         biomeName = "sanctuary"
@@ -1668,6 +1688,7 @@ public struct CaveRun {
         let worldCellCount = size.width * size.height
         let initialNonEmptyCount = worldCellCount - world.materialCounts[.empty, default: 0]
         self.maxGlobalExcavations = max(0, initialNonEmptyCount - worldCellCount / 2)
+        creaturePathing = CreaturePathing(region: worldCells)
     }
 
     /// Authored world x 0..<width, y 0..<height. Non-empty cells are stamped as
@@ -1769,6 +1790,8 @@ public struct CaveRun {
     public mutating func loadCaveRun(from bytes: [UInt8]) throws -> FixtureCharacter {
         let state = try SaveCodec().decodeRun(bytes)
         try simulation.loadRunSaveState(state)
+        // The tick may move backwards, and paths belong to the replaced cells.
+        resetCreaturePathing()
         seed = state.seed
         character = FixtureCharacter(
             position: state.characterPosition,

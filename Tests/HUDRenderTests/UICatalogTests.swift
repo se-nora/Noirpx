@@ -35,6 +35,20 @@ final class UICatalogTests: XCTestCase {
         }
     }
 
+    func testWandAssemblyEntryDrawsAPanelReadyToAssemble() throws {
+        let canvas = try UICatalog.canvas().canvas
+        let entry = try XCTUnwrap(UICatalog.entries().first { $0.name == "sanctuary-wand-assembly" })
+        guard case .hud(let state) = entry.content else { return XCTFail("not a HUD entry") }
+        var ui = GameUI.standard(canvas: canvas)
+        let tags = ui.displayList(state: state).items.compactMap { item -> DisplayActionTag? in
+            guard case .hitRegion(_, let tag) = item else { return nil }
+            return tag
+        }
+        XCTAssertTrue(tags.contains(.confirmWandAssembly), "\(tags)")
+        XCTAssertTrue(tags.contains(.cancelWandAssembly), "\(tags)")
+        XCTAssertFalse(tags.contains(.exitSanctuary), "the sanctuary panel gives way")
+    }
+
     func testStreamedEntriesShowDepthAndMap() throws {
         let canvas = try UICatalog.canvas().canvas
         let entries = try UICatalog.entries()

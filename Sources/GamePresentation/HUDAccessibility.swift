@@ -128,6 +128,10 @@ public enum HUDAccessibility {
         case .commitWandEdit: return "Commit wand edit"
         case .discardWandEdit: return "Discard wand edit"
         case .enterWandEdit: return "Enter wand edit"
+        case .openWandAssembly: return "Assemble wand…"
+        case .cycleWandAssemblyPart(let type): return "Next \(type.label.lowercased()) part"
+        case .confirmWandAssembly: return "Assemble wand"
+        case .cancelWandAssembly: return "Cancel wand assembly"
         case .pauseResume: return "Resume"
         case .pauseSettings: return "Settings"
         case .pauseSaveQuit: return "Save and Quit"
@@ -215,6 +219,10 @@ public enum HUDAccessibility {
         case .commitWandEdit: return "Saves wand changes"
         case .discardWandEdit: return "Discards wand changes"
         case .enterWandEdit: return "Opens wand edit mode"
+        case .openWandAssembly: return "Opens the wand assembly panel"
+        case .cycleWandAssemblyPart(let type): return "Chooses the next carried \(type.label.lowercased()) part"
+        case .confirmWandAssembly: return "Replaces your wand with one made from the chosen parts"
+        case .cancelWandAssembly: return "Closes the panel and changes nothing"
         case .pauseResume: return "Resumes the game"
         case .pauseSettings: return "Opens settings"
         case .pauseSaveQuit: return "Opens the slot list to save and quit"
@@ -309,6 +317,10 @@ public enum HUDAccessibility {
             return state.isMuted ? "On" : "Off"
         case .wandSlot(let i):
             return i == state.wand.activeSlotIndex ? "Active" : nil
+        case .cycleWandAssemblyPart(let type):
+            guard let selector = state.wandAssembly?.selectors.first(where: { $0.type == type }) else { return nil }
+            guard let part = selector.part else { return "None carried" }
+            return "Tier \(part.tier + 1), \(selector.position) of \(selector.count)"
         case .slotPickerSelect(let n):
             guard n >= 1, n <= state.saveSlotStatuses.count else { return nil }
             switch state.saveSlotStatuses[n - 1] {
@@ -333,6 +345,7 @@ public enum HUDAccessibility {
              .craftingSlot(_), .clearCraftingSlot(_),
              .wandDropTarget(_), .removeWandSpell(_),
              .commitWandEdit, .discardWandEdit, .enterWandEdit,
+             .openWandAssembly, .confirmWandAssembly, .cancelWandAssembly,
              .pauseResume, .pauseSettings, .pauseSaveQuit,
              .pauseRestart, .pauseNewRun, .pauseQuitMenu,
              .settingsTab(_),

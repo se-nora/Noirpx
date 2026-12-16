@@ -154,6 +154,15 @@ final class GameModel: ObservableObject {
     /// Wand edit mode state (sanctuary only).
     @Published var wandEditMode: Bool = false
 
+    /// The wand assembly panel while open: the run it was opened on and the
+    /// chosen part ids.
+    struct WandAssemblyOpen: Equatable {
+        let runGeneration: UInt64
+        var selection: [WandPartType: String]
+    }
+
+    @Published private(set) var wandAssembly: WandAssemblyOpen?
+
     /// Whether on-screen touch controls apply (iOS); macOS plays on the keyboard.
     private var usesTouchControls: Bool {
 #if os(macOS)
@@ -551,6 +560,7 @@ final class GameModel: ObservableObject {
                 wandEditMode: wandEditMode,
                 wandEditBuffer: wandEditBuffer,
                 wandEditSourceSlot: wandEditSourceSlot,
+                wandAssembly: wandAssemblyDisplay(for: bundle),
                 pauseOpen: isPaused,
                 titleScreen: false,
                 versionString: versionString,
@@ -1233,7 +1243,56 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
         if wandEditMode {
             discardWandEdit()
         }
+        wandAssembly = nil
         simulationWorker.enqueueCommand(.exitSanctuary, targetTick: 0)
+    }
+
+    // MARK: - Wand assembly
+
+    /// Whether `open` belongs to the run of `bundle`, still in its sanctuary.
+    private func isCurrent(_ open: WandAssemblyOpen, in bundle: SnapshotBundle) -> Bool {
+        open.runGeneration == bundle.runGeneration
+            && CraftingGating.isAllowedInSanctuary(bundle.sanctuaryState)
+    }
+
+    private func wandAssemblyDisplay(for bundle: SnapshotBundle) -> WandAssemblyDisplay? {
+        guard let open = wandAssembly, isCurrent(open, in: bundle) else { return nil }
+        return WandAssemblyDisplay(carried: bundle.carriedParts, selection: open.selection,
+                                   currentWand: bundle.activeWand, baseSeed: bundle.seed,
+                                   fasterManaRegen: bundle.activePerks.contains(.fasterManaRegen))
+    }
+
+    /// The assembly panel's content while it is on screen; nil when it is closed
+    /// or covered, so its tags and Escape then do nothing to it.
+    private var shownWandAssembly: WandAssemblyDisplay? {
+        guard let state = displayState, WandAssemblyPanelComponent.isShown(for: state) else { return nil }
+        return state.wandAssembly
+    }
+
+    private func openWandAssembly() {
+        guard pendingCraft == nil, !wandEditMode, isSanctuaryWandEditAllowed,
+              let bundle = currentBundle else { return }
+        wandAssembly = WandAssemblyOpen(runGeneration: bundle.runGeneration,
+                                        selection: WandAssembly.defaultSelection(carried: bundle.carriedParts))
+    }
+
+    private func cycleWandAssemblyPart(_ type: WandPartType) {
+        guard let display = shownWandAssembly, let bundle = currentBundle else { return }
+        wandAssembly?.selection = WandAssembly.cycled(display.selection, type: type, carried: bundle.carriedParts)
+    }
+
+    /// Asks the worker to assemble the previewed parts and closes the panel.
+    private func confirmWandAssembly() {
+        guard let display = shownWandAssembly, case .ready(let plan) = display.preview else { return }
+        let ids = plan.consumedPartIds
+        simulationWorker.enqueueCommand(.assembleWand(coreId: ids[0], gripId: ids[1], emitterId: ids[2]),
+                                        targetTick: 0)
+        wandAssembly = nil
+    }
+
+    private func cancelWandAssembly() {
+        guard shownWandAssembly != nil else { return }
+        wandAssembly = nil
     }
 
     // MARK: - Save / load / delete
@@ -1479,6 +1538,15 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
         simulationWorker.enqueueCommand(.grantGold(amount), targetTick: 0)
         return true
     }
+
+    /// Headless `grant-wand-parts` only: carries wand parts in the sanctuary.
+    /// - Returns: false when no cave run is being played in a sanctuary.
+    func grantHeadlessWandParts() -> Bool {
+        guard appScreen == .playing, errorMessage == nil, let bundle = currentBundle,
+              bundle.runWorldKind == .cave, case .inSanctuary = bundle.sanctuaryState else { return false }
+        simulationWorker.enqueueCommand(.grantWandParts, targetTick: 0)
+        return true
+    }
     #endif
 
     func setCastAim(_ position: CellPosition?) {
@@ -1569,7 +1637,7 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
     /// Enter wand edit mode: capture current wand slots into the edit buffer.
     func enterWandEdit() {
         // Not while a craft is unanswered: the buffer would miss its spell.
-        guard pendingCraft == nil, isSanctuaryWandEditAllowed else { return }
+        guard pendingCraft == nil, wandAssembly == nil, isSanctuaryWandEditAllowed else { return }
         wandEditMode = true
         wandEditBuffer = activeWand.slots
         wandEditSourceSlot = nil
@@ -1797,6 +1865,10 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
         // Leaving the sanctuary or dying closes the crafting panel.
         if showCraftingGrid && !isCraftingAllowed {
             showCraftingGrid = false
+        }
+        // So does leaving the sanctuary or its run for the wand assembly panel.
+        if let open = wandAssembly, !isCurrent(open, in: bundle) {
+            wandAssembly = nil
         }
         activeWand = bundle.activeWand
         secondaryWand = bundle.secondaryWand
@@ -2145,6 +2217,16 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
         case .exitSanctuary:
             exitSanctuary()
 
+        // Wand assembly panel
+        case .openWandAssembly:
+            openWandAssembly()
+        case .cycleWandAssemblyPart(let type):
+            cycleWandAssemblyPart(type)
+        case .confirmWandAssembly:
+            confirmWandAssembly()
+        case .cancelWandAssembly:
+            cancelWandAssembly()
+
         // Brush selection
         case .selectMaterial(let material):
             if materialDiscovery.selectable.contains(material) { selectedMaterial = material }
@@ -2299,13 +2381,16 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
     /// Handles Escape key press: leaves the sandbox list or playback for the
     /// title screen; steps back out of the slot picker (dialog, then picker;
     /// ignored while a Save & Quit is pending), else dismisses seed entry if
-    /// open, otherwise toggles pause when in gameplay (playing or paused).
+    /// open, else closes the wand assembly panel while it is on screen,
+    /// otherwise toggles pause when in gameplay (playing or paused).
     func handleEscape() {
         if appScreen.isSandbox { leaveSandbox(); return }
         if slotPicker != nil || slotConfirmation != nil {
             applySlotPicker(slotPickerAction(for: .slotPickerClose))
         } else if seedEntryOpen {
             dismissSeedEntry()
+        } else if shownWandAssembly != nil {
+            wandAssembly = nil
         } else if appScreen == .playing || appScreen == .paused {
             togglePause()
         }

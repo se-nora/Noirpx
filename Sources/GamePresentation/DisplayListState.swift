@@ -230,6 +230,9 @@ public struct DisplayListState: Equatable, Sendable {
     /// Slot picked as the move source in wand edit (tap a slot, then tap or
     /// release on the destination); nil when none is picked.
     public let wandEditSourceSlot: Int?
+    /// Content of the wand assembly panel, drawn by
+    /// `WandAssemblyPanelComponent`; nil when it is not open.
+    public let wandAssembly: WandAssemblyDisplay?
 
     // Sandbox (see `SandboxScreens.swift`)
     /// The scenario list screen, drawn by `SandboxListComponent`; nil when it is not shown.
@@ -296,6 +299,7 @@ public struct DisplayListState: Equatable, Sendable {
         wandEditMode: Bool = false,
         wandEditBuffer: [Spell?] = [],
         wandEditSourceSlot: Int? = nil,
+        wandAssembly: WandAssemblyDisplay? = nil,
         pauseOpen: Bool = false,
         titleScreen: Bool = false,
         versionString: String = "",
@@ -387,6 +391,7 @@ public struct DisplayListState: Equatable, Sendable {
         self.wandEditMode = wandEditMode
         self.wandEditBuffer = wandEditBuffer
         self.wandEditSourceSlot = wandEditSourceSlot
+        self.wandAssembly = wandAssembly
         self.pauseOpen = pauseOpen
         self.settingsOpen = settingsOpen
         self.settingsTab = settingsTab

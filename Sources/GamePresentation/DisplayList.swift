@@ -138,6 +138,12 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
     case discardWandEdit          // discard uncommitted edits
     case enterWandEdit            // enter wand edit mode from sanctuary UI
 
+    // Wand assembly panel actions (sanctuary)
+    case openWandAssembly
+    case cycleWandAssemblyPart(WandPartType) // chooses the next carried part of this type
+    case confirmWandAssembly
+    case cancelWandAssembly
+
     // Pause overlay actions
     case pauseResume
     case pauseSettings
@@ -233,6 +239,10 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         case .commitWandEdit: return "commitWandEdit"
         case .discardWandEdit: return "discardWandEdit"
         case .enterWandEdit: return "enterWandEdit"
+        case .openWandAssembly: return "openWandAssembly"
+        case .cycleWandAssemblyPart(let type): return "cycleWandAssemblyPart:\(type.label.lowercased())"
+        case .confirmWandAssembly: return "confirmWandAssembly"
+        case .cancelWandAssembly: return "cancelWandAssembly"
         case .pauseResume: return "pauseResume"
         case .pauseSettings: return "pauseSettings"
         case .pauseSaveQuit: return "pauseSaveQuit"
@@ -378,6 +388,8 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
             case "wandSlot": return .wandSlot(Int(suffix)!)
             case "wandDropTarget": return .wandDropTarget(Int(suffix)!)
             case "removeWandSpell": return .removeWandSpell(Int(suffix)!)
+            case "cycleWandAssemblyPart":
+                return WandPartType(label: suffix).map { .cycleWandAssemblyPart($0) }
             case "settingsTab":
                 return SettingsTab(label: suffix).map { .settingsTab($0) }
             case "setTextScale": return .setTextScale(Float(Int(suffix)!) / 100.0)
@@ -423,6 +435,9 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         case "commitWandEdit": return .commitWandEdit
         case "discardWandEdit": return .discardWandEdit
         case "enterWandEdit": return .enterWandEdit
+        case "openWandAssembly": return .openWandAssembly
+        case "confirmWandAssembly": return .confirmWandAssembly
+        case "cancelWandAssembly": return .cancelWandAssembly
         case "pauseResume": return .pauseResume
         case "pauseSettings": return .pauseSettings
         case "pauseSaveQuit": return .pauseSaveQuit

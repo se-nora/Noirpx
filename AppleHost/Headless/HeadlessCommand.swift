@@ -13,7 +13,7 @@ struct HeadlessKey: Equatable {
         let printable: [(String, UInt16)] = [
             ("a", 0), ("d", 2), ("w", 13), ("r", 15), ("n", 45), ("c", 8), ("v", 9), ("b", 11),
             ("t", 17), ("f", 3), ("q", 12), ("m", 46),
-            ("e", 14), ("g", 5), ("h", 4), ("j", 38), ("k", 40), ("l", 37), ("u", 32),
+            ("e", 14), ("g", 5), ("h", 4), ("j", 38), ("k", 40), ("l", 37), ("u", 32), ("p", 35),
             ("1", 18), ("2", 19), ("3", 20), ("4", 21), ("5", 23), ("6", 22), ("7", 26), ("8", 28),
             ("9", 25), ("0", 29),
             ("[", 33), ("]", 30), ("-", 27), ("=", 24), ("^", 50),
@@ -76,6 +76,8 @@ enum HeadlessCommand: Equatable {
     case digToExit
     /// Adds gold to the run in the sanctuary.
     case grantGold(Int)
+    /// Carries the headless wand parts in the sanctuary.
+    case grantWandParts
     case capture(name: String)
     case recordStart(name: String)
     case recordStop
@@ -255,6 +257,9 @@ enum HeadlessCommand: Equatable {
         case "grant-gold":
             try expect(1, "grant-gold N")
             return .grantGold(try integer(words[0], grantGoldRange, "N"))
+        case "grant-wand-parts":
+            try expect(0, "grant-wand-parts")
+            return .grantWandParts
         case "capture":
             try expect(1, "capture NAME")
             return .capture(name: try stem(words[0]))

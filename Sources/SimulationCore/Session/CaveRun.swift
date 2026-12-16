@@ -447,6 +447,35 @@ public struct CaveRun {
         return .applied
     }
 
+    /// Replaces the active wand with one assembled from three carried parts and
+    /// uses those parts up, under the rules of `WandAssembly.plan` seeded with
+    /// this run's `seed`. Only in a sanctuary; the other wands are untouched.
+    public mutating func assembleWand(coreId: String, gripId: String, emitterId: String) -> WandAssemblyResult {
+        guard case .inSanctuary = sanctuaryState else { return .refused(.notInSanctuary) }
+        guard !wands.isEmpty else { return .refused(.noActiveWand) }
+        switch WandAssembly.plan(carried: carriedParts,
+                                 coreId: coreId,
+                                 gripId: gripId,
+                                 emitterId: emitterId,
+                                 currentWand: wands[0],
+                                 baseSeed: seed,
+                                 fasterManaRegen: activePerks.contains(.fasterManaRegen)) {
+        case .failure(let refusal):
+            return .refused(refusal)
+        case .success(let plan):
+            wands[0] = plan.wand
+            for id in plan.consumedPartIds {
+                if let index = carriedParts.firstIndex(where: { $0.partId == id }) {
+                    carriedParts.remove(at: index)
+                }
+            }
+            if !baseWandManaRegen.isEmpty {
+                baseWandManaRegen[0] = plan.baseManaRegen
+            }
+            return .assembled
+        }
+    }
+
     /// Spawns deterministic creature spawns into the cave run. Uses the final
     /// stamped world (`world.cells`) for validation so spawns never lose their
     /// floor to the spawn-template carve.
@@ -1261,6 +1290,26 @@ public struct CaveRun {
         precondition(amount > 0)
         let (total, overflowed) = runGold.addingReportingOverflow(amount)
         runGold = overflowed ? Int.max : total
+    }
+
+    /// Two parts of each type, as handed out by `grantHeadlessWandParts`.
+    public static let headlessWandPartGrant: [WandPart] = [
+        WandPart(partType: .core, tier: 0, partId: "grant-core-a"),
+        WandPart(partType: .core, tier: 2, partId: "grant-core-b"),
+        WandPart(partType: .grip, tier: 1, partId: "grant-grip-a"),
+        WandPart(partType: .grip, tier: 1, partId: "grant-grip-b"),
+        WandPart(partType: .emitter, tier: 0, partId: "grant-emitter-a"),
+        WandPart(partType: .emitter, tier: 2, partId: "grant-emitter-b"),
+    ]
+
+    /// Carries each `headlessWandPartGrant` part whose id is not carried yet, up
+    /// to `maxCarriedParts`. Headless tooling only: no player path grants parts.
+    public mutating func grantHeadlessWandParts() {
+        for part in CaveRun.headlessWandPartGrant where carriedParts.count < CaveRun.maxCarriedParts {
+            if !carriedParts.contains(where: { $0.partId == part.partId }) {
+                carriedParts.append(part)
+            }
+        }
     }
 
     /// Core-owned purchase API for sanctuary shop offers.

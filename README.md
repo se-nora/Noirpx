@@ -32,7 +32,7 @@ the same seed, New Run advances the seed deterministically.
 | F | Cycle the selected material |
 | [ / ] | Cycle wand slot |
 | C | Toggle the spell crafting grid (in a sanctuary, or during play with the craft-anywhere perk) |
-| Return / E / G H J K L U | Sanctuary panel: Continue / Edit Wand / buy offer rows 1-6 |
+| Return / E / P / G H J K L U | Sanctuary panel: Continue / Edit Wand / Assemble Wand (Escape closes it) / buy offer rows 1-6 |
 | M | Toggle the explored-world map overlay |
 | R / N | Restart (same seed) / New Run |
 | Tab | Open or close the inventory (closes the map first) |

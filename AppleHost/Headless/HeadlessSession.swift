@@ -246,6 +246,11 @@ final class HeadlessSession {
                 throw CommandFailure(message: "grant-gold needs a Cave Run in the sanctuary")
             }
             await settle()
+        case .grantWandParts:
+            guard host.model.grantHeadlessWandParts() else {
+                throw CommandFailure(message: "grant-wand-parts needs a Cave Run in the sanctuary")
+            }
+            await settle()
         case .capture(let name):
             return try await capture(name)
         case .recordStart(let name):

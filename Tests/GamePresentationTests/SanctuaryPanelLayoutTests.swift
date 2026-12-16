@@ -46,10 +46,10 @@ final class SanctuaryPanelLayoutTests: XCTestCase {
 
     private let fullShopTags: [DisplayActionTag] = [
         .buySanctuarySpell(0), .buySanctuarySpell(1), .buySanctuarySpell(2), .buySanctuarySpell(3),
-        .buySanctuarySpell(4), .buySanctuaryWand, .enterWandEdit, .exitSanctuary,
+        .buySanctuarySpell(4), .buySanctuaryWand, .openWandAssembly, .enterWandEdit, .exitSanctuary,
     ]
 
-    private let keys: [SanctuaryPanelKey] = [.continueRun, .editWand] + (0..<6).map { .buy(row: $0) }
+    private let keys: [SanctuaryPanelKey] = [.continueRun, .editWand, .assembleWand] + (0..<6).map { .buy(row: $0) }
 
     private let longHoverLabel = String(repeating: "Molten obsidian slag ", count: 8)
     private let provider = ScaledFrameProvider(scale: 1, outerPadding: 8, fontSize: 12, lineHeight: 14)
@@ -264,7 +264,7 @@ final class SanctuaryPanelLayoutTests: XCTestCase {
             let drawn = panel(state(screen, runGold: 30))
             XCTAssertEqual(actionRegions(drawn.items).map(\.tag),
                            [.buySanctuarySpell(0), .buySanctuarySpell(1), .buySanctuarySpell(2),
-                            .enterWandEdit, .exitSanctuary], screen.name)
+                            .openWandAssembly, .enterWandEdit, .exitSanctuary], screen.name)
             let colors = Dictionary(texts(drawn.items).map { ($0.text, $0.color) }, uniquingKeysWith: { first, _ in first })
             XCTAssertEqual(colors["30 gold"], HUDPanelStyle.text, screen.name)
             XCTAssertEqual(colors["40 gold"], HUDPanelStyle.dim, screen.name)
@@ -272,13 +272,14 @@ final class SanctuaryPanelLayoutTests: XCTestCase {
         }
     }
 
-    func testEmptyShopSaysSoldOutAndKeepsBothButtons() throws {
+    func testEmptyShopSaysSoldOutAndKeepsTheButtons() throws {
         let empty = SanctuaryShopInventory(spellOffers: [], wandOffer: nil, generationSeed: 42)
         for screen in try screens() {
             let drawn = panel(state(screen, shop: empty))
             XCTAssertTrue(texts(drawn.items).contains { $0.text == "Sold out" && $0.color == HUDPanelStyle.dim },
                           screen.name)
-            XCTAssertEqual(actionRegions(drawn.items).map(\.tag), [.enterWandEdit, .exitSanctuary], screen.name)
+            XCTAssertEqual(actionRegions(drawn.items).map(\.tag),
+                           [.openWandAssembly, .enterWandEdit, .exitSanctuary], screen.name)
         }
     }
 
@@ -286,10 +287,12 @@ final class SanctuaryPanelLayoutTests: XCTestCase {
         for screen in try screens() {
             let keyboard = texts(panel(state(screen)).items).map(\.text)
             XCTAssertTrue(keyboard.contains("[G] \(longestBlueprints[0].name)"), screen.name)
+            XCTAssertTrue(keyboard.contains("[P] Assemble Wand"), screen.name)
             XCTAssertTrue(keyboard.contains("[E] Edit Wand"), screen.name)
             XCTAssertTrue(keyboard.contains("[Return] Continue"), screen.name)
             let touch = texts(panel(state(screen, touchControls: true)).items).map(\.text)
             XCTAssertTrue(touch.contains(longestBlueprints[0].name), screen.name)
+            XCTAssertTrue(touch.contains("Assemble Wand"), screen.name)
             XCTAssertTrue(touch.contains("Edit Wand"), screen.name)
             XCTAssertTrue(touch.contains("Continue"), screen.name)
         }
@@ -314,11 +317,12 @@ final class SanctuaryPanelLayoutTests: XCTestCase {
             SanctuaryPanelComponent.actionTag(for: key, state: state(screen, shop: shop, runGold: gold))
         }
         XCTAssertEqual(keys.map { tag($0, gold: 1000) },
-                       [.exitSanctuary, .enterWandEdit, .buySanctuarySpell(0), .buySanctuarySpell(1),
-                        .buySanctuarySpell(2), .buySanctuarySpell(3), .buySanctuarySpell(4), .buySanctuaryWand])
+                       [.exitSanctuary, .enterWandEdit, .openWandAssembly, .buySanctuarySpell(0),
+                        .buySanctuarySpell(1), .buySanctuarySpell(2), .buySanctuarySpell(3),
+                        .buySanctuarySpell(4), .buySanctuaryWand])
         XCTAssertEqual(keys.map { tag($0, gold: 30) },
-                       [.exitSanctuary, .enterWandEdit, .buySanctuarySpell(0), .buySanctuarySpell(1),
-                        .buySanctuarySpell(2), nil, nil, nil])
+                       [.exitSanctuary, .enterWandEdit, .openWandAssembly, .buySanctuarySpell(0),
+                        .buySanctuarySpell(1), .buySanctuarySpell(2), nil, nil, nil])
         var oneSpell = fullShop
         oneSpell.spellOffers = Array(oneSpell.spellOffers.prefix(1))
         oneSpell.wandOffer = nil
@@ -326,9 +330,9 @@ final class SanctuaryPanelLayoutTests: XCTestCase {
     }
 
     func testPanelKeysFromCharacters() {
-        let characters: [Character] = ["\r", "e", "g", "h", "j", "k", "l", "u"]
+        let characters: [Character] = ["\r", "e", "p", "g", "h", "j", "k", "l", "u"]
         XCTAssertEqual(characters.map { SanctuaryPanelKey(character: $0) }, keys)
-        XCTAssertEqual(keys.map(\.label), ["Return", "E", "G", "H", "J", "K", "L", "U"])
+        XCTAssertEqual(keys.map(\.label), ["Return", "E", "P", "G", "H", "J", "K", "L", "U"])
         for character in "0123456789wasd" {
             XCTAssertNil(SanctuaryPanelKey(character: character), "\(character)")
         }

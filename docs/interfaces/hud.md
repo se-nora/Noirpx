@@ -22,7 +22,8 @@ without a window and identical on macOS and iOS.
 - **Tree**: `GameUI.standard` lays out its children at scale 1 on the canvas,
   in draw order: `HudBar`, `WandSlotStrip`, `HoverLabel`, `InventoryPanel`,
   `MaterialPicker`, `DebugPanel`, `WandEditPanel`, `WorldMap`, `TouchControls`,
-  `SanctuaryPanel`, `SandboxPlayback`, then the screens `TitleScreen`, `SeedEntry`,
+  `SanctuaryPanel`, `WandAssemblyPanel`, `SandboxPlayback`, then the screens
+  `TitleScreen`, `SeedEntry`,
   `SandboxList`, `DeathSummary`, `CraftingPanel`, `PauseOverlay`,
   `SlotPicker`, `SlotConfirmDialog`, `SettingsScreen`. The brush outline
   (`BrushOutline`) is drawn beneath all of them. Later children draw over
@@ -487,14 +488,15 @@ worker side.
 `SanctuaryPanelComponent` is the sanctuary's shop and way out. It shows only
 while the player is playing in a sanctuary (`inSanctuary`, run not ended, no
 sandbox playback) with no title, pause, settings, slot or crafting screen, no
-inventory, material picker, debug panel or world map, and no wand edit open
-over the game. Wand edit therefore replaces it, and it comes back when wand
-edit closes.
+inventory, material picker, debug panel or world map, and no wand edit or wand
+assembly open over the game. Either one therefore replaces it, and it comes
+back when that closes.
 
 - **Layout**: centred at the bottom of the safe area, above the touch button
   row and the hover-label pill. Top to bottom: `Gold <runGold>`, one row per
-  offer (the spells in shop order, then `Wand (N slots)`), then `Edit Wand` and
-  `Continue` buttons. An empty shop shows `Sold out`. Rows and buttons are as
+  offer (the spells in shop order, then `Wand (N slots)`), then `Assemble Wand`,
+  `Edit Wand` and `Continue` buttons, side by side or wrapped into rows when the
+  screen is too narrow for one. An empty shop shows `Sold out`. Rows and buttons are as
   tall as a touch button; a title too wide for its column is cut and ended with
   `..`. Offers take one column, or two when one would reach above the safe
   area (a phone in landscape): the left column holds the first half of the rows,
@@ -505,15 +507,46 @@ edit closes.
 - **Clicks**: the panel backing is a `.hudPanel` hit region, so a click on the
   panel never reaches the world. Rows send
   `DisplayActionTag.buySanctuarySpell(index)` (`"buySanctuarySpell:0"`) or
-  `.buySanctuaryWand`, the buttons `.enterWandEdit` and `.exitSanctuary`;
-  `GameModel` buys the offer (`purchaseSanctuaryOffer`), opens wand edit, or
-  leaves the sanctuary.
-- **Keys** (`SanctuaryPanelKey`): `Return` Continue, `E` Edit Wand, and `G`,
-  `H`, `J`, `K`, `L`, `U` buy the first six rows from the top; a row past those
+  `.buySanctuaryWand`, the buttons `.openWandAssembly`, `.enterWandEdit` and
+  `.exitSanctuary`; `GameModel` buys the offer (`purchaseSanctuaryOffer`), opens
+  wand assembly or wand edit, or leaves the sanctuary.
+- **Keys** (`SanctuaryPanelKey`): `Return` Continue, `E` Edit Wand, `P`
+  Assemble Wand, and `G`, `H`, `J`, `K`, `L`, `U` buy the first six rows from the top; a row past those
   has no key and is click-only. The panel prints each key beside its row or
   button, except with touch controls. `actionTag(for:state:)` gives the tag a
   key stands for, nil when the panel is hidden or the row is missing or
   unaffordable.
+
+## Wand assembly panel
+
+`WandAssemblyPanelComponent` builds a new active wand from carried wand parts
+([assembly rules](spells-crafting.md)). It takes the sanctuary panel's place at
+the bottom of the safe area and shows while `DisplayListState.wandAssembly` is
+set and the sanctuary is uncovered (the sanctuary panel's conditions).
+
+- **Content** (`WandAssemblyDisplay`): the title `Assemble Wand`; one selector
+  row per part type, such as `Core  Tier 3  (2/3)`, or a dim
+  `Grip  none carried`; a `Stat / Now / New` table of Capacity, Cast delay,
+  Recharge, Mana max, Mana regen and Spread; one message line; the `Assemble`
+  and `Cancel` buttons. `New` reads `-` unless the chosen parts make a wand.
+  The message is `Replaces your wand; uses up these 3 parts`,
+  `Missing: grip, emitter`, `Too many spells: remove N in Edit Wand` or
+  `These parts cannot be assembled`.
+- **Layout**: two columns (selectors and buttons, then stats and message) when
+  both fit the safe width, else one. Column widths depend on the carried part
+  counts, not on the chosen part, so cycling never moves a selector.
+- **Clicks**: the panel backing is a `.hudPanel` hit region. A selector with a
+  part sends `.cycleWandAssemblyPart(type)`
+  (`"cycleWandAssemblyPart:core"`, `grip`, `emitter`), which chooses the next
+  carried part of that type. `Assemble` is a hit region only when the chosen
+  parts make a wand and sends `.confirmWandAssembly`; `Cancel` sends
+  `.cancelWandAssembly`.
+- **Host**: `.openWandAssembly` chooses the highest tier of each type, the
+  earliest carried on a tie. Confirm and cycle act only while the panel is
+  shown. Confirm closes the panel and sends the chosen ids to the worker.
+  Cancel, Escape (while the panel is shown), leaving the sanctuary
+  (`.exitSanctuary`; the Continue button and its key are not on screen while the
+  panel is) and a new run close it without changing the wand or the parts.
 
 ## Headless renderers
 

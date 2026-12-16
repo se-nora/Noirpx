@@ -64,3 +64,10 @@ The codec must encode `WandPart.SaveState` in full, including `tier` and the `Wa
   part ids.
 - The rules version is already past the "15" in Scope; take a fresh one.
 - Flip the test that pins a restored run to an empty `carriedParts`.
+
+## Note from wand-sanctuary-assemble-ui
+
+Assembly does not record the installed parts on a wand, so there is nothing for
+`WandSaveState.partIds` to read yet: add that record here. Save enough to
+rebuild each installed part, not only its id; `wand-part-swap-installed` hands a
+replaced part back to the carried parts.

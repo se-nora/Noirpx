@@ -45,6 +45,7 @@
 		A10000000000000000000D07 /* LevelCompleteTransitionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000D07 /* LevelCompleteTransitionTests.swift */; };
 		A10000000000000000000D08 /* PublishedBundleRetentionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000D08 /* PublishedBundleRetentionTests.swift */; };
 		A10000000000000000000D09 /* LevelBuildFailureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000D09 /* LevelBuildFailureTests.swift */; };
+		A10000000000000000000D0A /* WandAssemblyHostTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000D0A /* WandAssemblyHostTests.swift */; };
 		A10000000000000000000012 /* AudioRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000016 /* AudioRouter.swift */; };
 		A10000000000000000000042 /* AudioVoicePool.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000042 /* AudioVoicePool.swift */; };
 		A10000000000000000000043 /* VoiceAllocatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000043 /* VoiceAllocatorTests.swift */; };
@@ -222,6 +223,7 @@
 		A20000000000000000000D08 /* PublishedBundleRetentionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PublishedBundleRetentionTests.swift; sourceTree = "<group>"; };
 		A2000000000000000000F004 /* AudioEngineDopplerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioEngineDopplerTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000D09 /* LevelBuildFailureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LevelBuildFailureTests.swift; sourceTree = "<group>"; };
+		A20000000000000000000D0A /* WandAssemblyHostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WandAssemblyHostTests.swift; sourceTree = "<group>"; };
 
 		A2000000000000000000B001 /* music-surface-base.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = AppleHost/Resources/Audio/music-surface-base.m4a; sourceTree = "<group>"; };
 		A2000000000000000000B002 /* music-surface-layer1.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = AppleHost/Resources/Audio/music-surface-layer1.m4a; sourceTree = "<group>"; };
@@ -455,6 +457,7 @@
 				A20000000000000000000D08 /* PublishedBundleRetentionTests.swift */,
 				A2000000000000000000F004 /* AudioEngineDopplerTests.swift */,
 				A20000000000000000000D09 /* LevelBuildFailureTests.swift */,
+				A20000000000000000000D0A /* WandAssemblyHostTests.swift */,
 				A20000000000000000000043 /* VoiceAllocatorTests.swift */,
 				A20000000000000000000047 /* AudioRateResamplerTests.swift */,
 				A20000000000000000000045 /* SettingsStoreTests.swift */,
@@ -766,6 +769,7 @@
 				A10000000000000000000D08 /* PublishedBundleRetentionTests.swift in Sources */,
 				A1000000000000000000F004 /* AudioEngineDopplerTests.swift in Sources */,
 				A10000000000000000000D09 /* LevelBuildFailureTests.swift in Sources */,
+				A10000000000000000000D0A /* WandAssemblyHostTests.swift in Sources */,
 				A10000000000000000000041 /* ChunkAtlasTests.swift in Sources */,
 				A10000000000000000000045 /* SettingsStoreTests.swift in Sources */,
 				A1000000000000000000005A /* MetalRendererTests.swift in Sources */,

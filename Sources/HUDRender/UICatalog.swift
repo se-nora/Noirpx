@@ -52,14 +52,14 @@ enum UICatalog {
             return Entry(name: name, content: .hud(menuState(scene, canvas: canvas)))
         }
         /// A screen over a run.
-        func run(_ name: String, _ configure: (inout HUDRender.RunScene) -> Void) throws -> Entry {
+        func run(_ name: String, _ configure: (inout HUDRender.RunScene) throws -> Void) throws -> Entry {
             var scene = HUDRender.RunScene()
             scene.version = versionString
             scene.versionString = versionString
             scene.showRunDetails = true
             scene.minimumTouchTarget = minimumTouchTarget
             scene.saveSlotStatuses = slots
-            configure(&scene)
+            try configure(&scene)
             return Entry(name: name, content: .hud(try HUDRender.buildState(scene, canvas: canvas)))
         }
 
@@ -138,6 +138,13 @@ enum UICatalog {
                 $0.shop = shop
                 // The second-lowest price, so affordable and dimmed rows both show.
                 $0.gold = shop.allOffers.map(\.price).sorted().dropFirst().first
+            },
+            try run("sanctuary-wand-assembly") {
+                $0.inSanctuary = true
+                // The Now column lists the wand the scene's run starts with.
+                let wand = try CaveRun(seed: $0.seed, width: 256, height: 128).wands[0]
+                $0.wandAssembly = WandAssemblyDisplay(carried: CaveRun.headlessWandPartGrant, selection: [:],
+                                                      currentWand: wand, baseSeed: $0.seed, fasterManaRegen: false)
             },
             try run("exit-readout") { $0.showExitReadout = true },
             // A streamed run 2,399 cells down: the biome and Depth lines, then

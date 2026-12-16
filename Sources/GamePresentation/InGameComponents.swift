@@ -504,6 +504,24 @@ enum HUDPanelStyle {
     static let selectedRow = DisplayColor.rgba(80, 52, 0, 255)
     static let next = DisplayColor.rgba(0, 200, 255, 255)
     static let error = DisplayColor.rgba(255, 140, 0, 255)
+
+    /// Background and border of a panel with clickable content. The panel
+    /// swallows clicks; regions appended after these win the hit test.
+    static func backing(_ rect: DisplayRect) -> [DisplayItem] {
+        [
+            .roundRect(rect: rect, color: background, cornerRadius: cornerRadius),
+            .strokeRect(rect: rect, color: border, lineWidth: 1),
+            .hitRegion(rect: rect, actionTag: .hudPanel),
+        ]
+    }
+
+    /// One line of panel text, centred vertically in `height` from `y`.
+    static func textItem(_ string: String, x: Int, y: Int, height: Int,
+                         color: DisplayColor, bold: Bool = false) -> DisplayItem {
+        .text(rect: DisplayRect(x: x, y: y, width: BitmapFont.textWidth(string), height: height),
+              runs: [DisplayTextRun(text: string, color: color, bold: bold)],
+              baselineFromTop: BitmapFont.centeredBaseline(inHeight: height))
+    }
 }
 
 /// One row of a text panel.

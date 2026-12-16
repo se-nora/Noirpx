@@ -414,8 +414,8 @@ final class SimulationWorker {
 
     /// Drains and processes commands due at or before `upToTick`.
     /// Run-control commands (restart/newRun/nextLevel/exitSanctuary, sanctuary
-    /// purchase, gold grant and exit-shaft request) have targetTick=0 and are
-    /// applied immediately. Other commands apply when targetTick == upToTick.
+    /// purchase and wand assembly, gold and wand part grants, and exit-shaft
+    /// request) have targetTick=0 and are applied immediately. Other commands apply when targetTick == upToTick.
     private func drainAndProcessCommands(upToTick: UInt64) {
         let commands = inputSlot.drainCommands(upToTick: upToTick)
         // if !commands.isEmpty { NSLog("[Worker] draining %d commands, upToTick=%llu", commands.count, upToTick) }
@@ -468,6 +468,17 @@ final class SimulationWorker {
             case .purchaseSanctuaryOffer(let offerId):
                 if var run = caveRun, case .inSanctuary = run.sanctuaryState {
                     _ = run.purchaseSanctuaryOffer(offerId)
+                    applyRunControl { run }
+                }
+            case let .assembleWand(coreId, gripId, emitterId):
+                // Applying the run rebuilds the wand controller: idle, full mana.
+                if var run = caveRun, case .inSanctuary = run.sanctuaryState,
+                   run.assembleWand(coreId: coreId, gripId: gripId, emitterId: emitterId) == .assembled {
+                    applyRunControl { run }
+                }
+            case .grantWandParts:
+                if var run = caveRun, case .inSanctuary = run.sanctuaryState {
+                    run.grantHeadlessWandParts()
                     applyRunControl { run }
                 }
             case .grantGold(let amount):
@@ -1137,8 +1148,8 @@ final class SimulationWorker {
     /// Applies a world-mutating command to the run. Called on the worker thread
     /// before each tick's `advance`. Commands are applied in FIFO order.
     /// Run-control commands (.restart, .newRun, .newStreamedRun, .nextLevel, .exitSanctuary,
-    /// .purchaseSanctuaryOffer, .grantGold) are handled in `drainAndProcessCommands` and
-    /// are not passed here.
+    /// .purchaseSanctuaryOffer, .assembleWand, .grantWandParts, .grantGold) are handled in
+    /// `drainAndProcessCommands` and are not passed here.
     private func applyCommand(_ command: SimulationCommand, run: inout CaveRun) {
         switch command {
         case .paint(at: let cell, material: let material):
@@ -1209,7 +1220,7 @@ final class SimulationWorker {
             totalSteps = 0
 
         case .restart, .newRun, .newStreamedRun, .nextLevel, .exitSanctuary, .purchaseSanctuaryOffer, .grantGold,
-             .saveRun, .loadRun,
+             .assembleWand, .grantWandParts, .saveRun, .loadRun,
              .startSandbox, .endSandbox, .tryCraft, .clearExitShaft:
             // Handled in drainAndProcessCommands; should not reach here.
             break

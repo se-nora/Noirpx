@@ -63,6 +63,10 @@ public struct SnapshotBundle: Sendable {
     /// The secondary wand (wands[1]), if present.
     public let secondaryWand: Wand?
 
+    /// Wand parts the Cave Run carries, in the order collected; empty for a
+    /// streamed run.
+    public let carriedParts: [WandPart]
+
     /// Current mana available for casting.
     public let mana: Int
 
@@ -197,7 +201,8 @@ public struct SnapshotBundle: Sendable {
         runGeneration: UInt64 = 0,
         sandbox: SandboxPlaybackState? = nil,
         playerStatuses: StatusSlots = StatusSlots(),
-        inStreamedSanctuary: Bool = false
+        inStreamedSanctuary: Bool = false,
+        carriedParts: [WandPart] = []
     ) {
         self.snapshot = snapshot
         self.character = character
@@ -216,6 +221,7 @@ public struct SnapshotBundle: Sendable {
         self.activeWand = activeWand
         self.nextWandSlotIndex = nextWandSlotIndex
         self.secondaryWand = secondaryWand
+        self.carriedParts = carriedParts
         self.mana = mana
         self.maxMana = maxMana
         self.isCasting = isCasting
@@ -382,7 +388,8 @@ public struct SnapshotBundle: Sendable {
             incrementalSnapshot: incremental,
             runGeneration: runGeneration,
             sandbox: sandbox,
-            playerStatuses: run.playerStatuses
+            playerStatuses: run.playerStatuses,
+            carriedParts: run.carriedParts
         )
     }
 
@@ -462,7 +469,8 @@ public struct SnapshotBundle: Sendable {
             renderFrame: renderFrame,
             incrementalSnapshot: incrementalSnapshot,
             sandbox: nil,
-            playerStatuses: run.playerStatuses
+            playerStatuses: run.playerStatuses,
+            carriedParts: run.carriedParts
         )
     }
 

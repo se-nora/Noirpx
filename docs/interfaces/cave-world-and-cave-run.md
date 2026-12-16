@@ -393,6 +393,11 @@ public struct CaveRun {
     /// Core-owned shop purchase while in sanctuary.
     public mutating func purchaseSanctuaryOffer(_ id: String) -> SanctuaryPurchaseResult
 
+    /// Assembles carried parts into `wands[0]` while in sanctuary; anything but
+    /// `.assembled` leaves the run unchanged.
+    public mutating func assembleWand(coreId: String, gripId: String,
+                                      emitterId: String) -> WandAssemblyResult
+
     /// Adds gold, saturating at `Int.max`; `amount` must be positive. Headless
     /// tooling only: no player path grants gold.
     public mutating func grantGold(_ amount: Int)
@@ -928,6 +933,15 @@ public struct SanctuaryShopOffer: Equatable, Sendable {
   `.insufficientGold` or `.invalidOffer` (unknown id, or not in sanctuary).
   The host actions `buySanctuarySpell` and `buySanctuaryWand`
   ([hud.md](hud.md)) call it.
+
+- **`assembleWand(coreId:gripId:emitterId:)`** — plans with
+  `WandAssembly.plan` from the carried parts, `wands[0]`, the sanctuary run's
+  seed and the faster-mana-regen perk. On success it replaces `wands[0]` and
+  removes the three parts from `carriedParts`, only the first carried part
+  with each consumed id. Returns `.assembled` or
+  `.refused(WandAssemblyRefusal)`; outside a sanctuary that is
+  `.refused(.notInSanctuary)`. The assembly panel
+  ([hud.md](hud.md#wand-assembly-panel)) previews with the same planner.
 
 - **Carried state helper** (private) — `CarriedRunState` with
   `captureCarriedState()` / `applyCarriedState(_:)` copies the run-scoped

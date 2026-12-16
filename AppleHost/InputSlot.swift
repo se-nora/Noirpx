@@ -156,6 +156,12 @@ enum SimulationCommand: Sendable, Equatable {
     case exitSanctuary
     /// Purchase a sanctuary shop offer.
     case purchaseSanctuaryOffer(offerId: String)
+    /// Assemble the active wand from three carried parts in the sanctuary
+    /// (`CaveRun.assembleWand`); a refusal changes nothing.
+    case assembleWand(coreId: String, gripId: String, emitterId: String)
+    /// Carry the headless wand parts. Headless tooling only
+    /// (`GameModel.grantHeadlessWandParts`): no key, tag or UI path sends it.
+    case grantWandParts
     /// Add gold to a run in the sanctuary. Headless tooling only
     /// (`GameModel.grantHeadlessGold`): no key, tag or UI path sends it.
     case grantGold(Int)

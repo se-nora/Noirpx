@@ -37,6 +37,7 @@ final class HeadlessCommandTests: XCTestCase {
             ("state", .state),
             ("dig-to-exit", .digToExit),
             ("grant-gold 150", .grantGold(150)),
+            ("grant-wand-parts", .grantWandParts),
             ("key return", .key(try key("return"), holdMilliseconds: nil)),
             ("key g", .key(try key("g"), holdMilliseconds: nil)),
             ("capture title-1.v2", .capture(name: "title-1.v2")),
@@ -69,6 +70,7 @@ final class HeadlessCommandTests: XCTestCase {
         let bad = [
             "", "bogus", "Quit", "quit now", "ui all", "state x", "dig-to-exit now",
             "grant-gold", "grant-gold 0", "grant-gold -5", "grant-gold 1000001", "grant-gold x", "grant-gold 1 2",
+            "grant-wand-parts 1",
             "size 800", "size 1 1", "frames 0", "frames x", "wait -1",
             "until", "until screen=nowhere", "until loaded timeout=x",
             "until hurt now", "until hurt timeout=x", "until Hurt",

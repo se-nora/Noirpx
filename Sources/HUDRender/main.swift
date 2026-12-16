@@ -36,6 +36,8 @@ struct HUDRender {
         var wandEdit = false
         /// Playing in a sanctuary.
         var inSanctuary = false
+        /// The wand assembly panel's content; the panel is closed when nil.
+        var wandAssembly: WandAssemblyDisplay?
         var touchControls = false
         var minimumTouchTarget = 44
         var pauseOpen = false
@@ -408,6 +410,7 @@ struct HUDRender {
             wandEditMode: scene.wandEdit,
             wandEditBuffer: scene.wandEdit ? wand.slots : [],
             wandEditSourceSlot: scene.wandEdit ? 0 : nil,
+            wandAssembly: scene.wandAssembly,
             pauseOpen: scene.pauseOpen,
             versionString: scene.versionString,
             saveSlotStatuses: scene.saveSlotStatuses,

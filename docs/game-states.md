@@ -58,16 +58,22 @@ soon as its condition holds, so a route whose event never comes fails with
   material overlays. `key ^` opens the debug panel, which names the mode
   (`CAVE RUN`, `STREAMED RUN`), position and depth.
 - The sanctuary is `screen=playing` with the sanctuary panel (gold, one row per
-  offer, Edit Wand and Continue), reached by descending to the cave's exit band.
+  offer, Assemble Wand, Edit Wand and Continue), reached by descending to the
+  cave's exit band.
   `goto sanctuary` gets there: its `dig-to-exit` command (headless only) has the
   worker clear a shaft under the character every simulation tick until it falls
   into the exit band, and returns once the run is in the sanctuary (or on the
   next level in worlds without one); it fails if the character dies, the run is
   replaced, or after 60 s. The panel's tags are
-  `buySanctuarySpell:<i>`, `buySanctuaryWand`, `enterWandEdit` and
-  `exitSanctuary`; its keys are `return` (Continue), `e` (Edit Wand) and
-  `g h j k l u` (buy offer rows 1-6). `grant-gold N` (headless only) adds gold
-  to buy with.
+  `buySanctuarySpell:<i>`, `buySanctuaryWand`, `openWandAssembly`,
+  `enterWandEdit` and `exitSanctuary`; its keys are `return` (Continue), `e`
+  (Edit Wand), `p` (Assemble Wand) and `g h j k l u` (buy offer rows 1-6).
+  `grant-gold N` (headless only) adds gold to buy with.
+- The wand assembly panel replaces the sanctuary panel. `grant-wand-parts`
+  (headless only) carries two parts of each type, and
+  `goto sanctuary-wand-assembly` grants them and opens the panel. Its tags are
+  `cycleWandAssemblyPart:core`, `:grip`, `:emitter`, `confirmWandAssembly` and
+  `cancelWandAssembly`; `escape` closes it.
 - `send ... ui` lists what can be clicked now, for `click-tag`. In a run with no
   overlay open the list is empty and keys are the way to act; the sanctuary is
   the exception, where it lists the panel's tags (an unaffordable offer is not

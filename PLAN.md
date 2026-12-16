@@ -1209,6 +1209,11 @@ emitter and are the same as without it.
   drops. Weighted entries in the existing `LootTable` were rejected: they change
   its totals and shift every gold and flask roll. Collected parts are `CaveRun`
   session state like the material palette.
+- **A sanctuary assembles carried parts into the active wand.** The new wand
+  replaces `wands[0]` and uses up one core, grip and emitter. One pure planner
+  serves the preview and the commit, composing with the sanctuary run's seed, so
+  what the panel shows is what the player gets. Spells that would not fit the
+  new capacity refuse the assembly rather than being dropped.
 - **The material palette is run session state.** Cells collected with the flask
   also count into a `CaveRun` palette. It is player inventory like the flask, so
   it follows the character across levels, and it stays out of the digest and

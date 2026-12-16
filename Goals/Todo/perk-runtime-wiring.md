@@ -40,4 +40,18 @@ has to reach what the player sees and casts with.
 - `fasterManaRegen` does not stack after load followed by
   `reapplyActivePerks`.
 
+## Note from wand-sanctuary-assemble-ui
+
+Two places leave the perk's wand regen baseline (`CaveRun.baseWandManaRegen`)
+wrong, found by reading the code (untested):
+
+- `CaveRun.restore` does not restore the baseline and calls
+  `reapplyActivePerks` before the wands are rebuilt. After a load, a wand
+  assembled in the sanctuary can be boosted twice on leaving it.
+- A wand bought through `purchaseSanctuaryOffer` replaces `wands[0]` without
+  updating the baseline, so the next reapply gives it the old wand's regen.
+
+`CaveRun.assembleWand` already writes the composed wand's base regen into the
+baseline.
+
 ## Result

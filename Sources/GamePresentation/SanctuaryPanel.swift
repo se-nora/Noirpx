@@ -3,7 +3,7 @@ import SimulationCore
 
 /// A key that acts on the sanctuary panel.
 public enum SanctuaryPanelKey: Equatable, Sendable {
-    case continueRun, editWand, buy(row: Int)
+    case continueRun, editWand, assembleWand, buy(row: Int)
 
     /// Buy keys, one per offer row from the top.
     private static let rowKeys: [Character] = ["g", "h", "j", "k", "l", "u"]
@@ -14,6 +14,7 @@ public enum SanctuaryPanelKey: Equatable, Sendable {
         switch character {
         case "\r": self = .continueRun
         case "e": self = .editWand
+        case "p": self = .assembleWand
         default:
             guard let row = Self.rowKeys.firstIndex(of: character) else { return nil }
             self = .buy(row: row)
@@ -25,6 +26,7 @@ public enum SanctuaryPanelKey: Equatable, Sendable {
         switch self {
         case .continueRun: return "Return"
         case .editWand: return "E"
+        case .assembleWand: return "P"
         case .buy(let row): return Self.rowKeys[row].uppercased()
         }
     }
@@ -41,9 +43,11 @@ public struct SanctuaryPanelRow: Equatable, Sendable {
 }
 
 /// The sanctuary's shop and way out: the run's gold, one row per offer, and the
-/// Edit Wand and Continue buttons, centred at the bottom of the safe area above
-/// the touch button row and the hover-label pill. Shown only while the player
-/// is playing in a sanctuary with no menu, panel, or map open over the game.
+/// Assemble Wand, Edit Wand and Continue buttons (wrapping onto more rows on a
+/// narrow screen), centred at the bottom of the safe area above the touch button
+/// row and the hover-label pill. Shown only while the player is playing in a
+/// sanctuary with no menu, panel, or map open over the game, and it gives way
+/// to the wand assembly panel.
 public struct SanctuaryPanelComponent: UIComponent {
     public let id: String = "sanctuaryPanel"
     public var frame: ComponentFrame = ComponentFrame()
@@ -51,12 +55,27 @@ public struct SanctuaryPanelComponent: UIComponent {
     public init() {}
 
     public static func isShown(for state: DisplayListState) -> Bool {
+        state.wandAssembly == nil && isSanctuaryUncovered(state)
+    }
+
+    /// Playing in a sanctuary with no menu, panel, or map open over the game:
+    /// where the sanctuary's own panels may show.
+    static func isSanctuaryUncovered(_ state: DisplayListState) -> Bool {
         state.inSanctuary && !state.runEnded && state.sandboxPlayback == nil
             && !state.titleScreen && !state.pauseOpen && !state.settingsOpen
             && state.slotPicker == nil && state.slotConfirmation == nil
             && !state.worldMapOpen && !state.inventoryOpen && !state.materialPickerOpen
             && !state.debugPanelOpen && !state.wandEditMode
             && !(state.showCraftingGrid && state.craftingAllowed)
+    }
+
+    /// The bottom edge of a sanctuary panel on a screen `height` pixels tall:
+    /// above the safe area's inset, the touch button row and the hover pill.
+    static func bottomEdge(height: Int, state: DisplayListState, provider: ScaledFrameProvider) -> Int {
+        let padding = provider.scaled(provider.outerPadding)
+        return height - provider.scaled(state.safeAreaInsets.bottom) - padding
+            - TouchControlsComponent.bottomReserve(state: state, provider: provider)
+            - HoverLabelComponent.pillHeight(provider: provider) - padding
     }
 
     /// The offers in panel order: the spells, then the wand. A row's tag keeps
@@ -85,6 +104,7 @@ public struct SanctuaryPanelComponent: UIComponent {
         switch key {
         case .continueRun: return .exitSanctuary
         case .editWand: return .enterWandEdit
+        case .assembleWand: return .openWandAssembly
         case .buy(let row):
             let offers = rows(inventory: inventory, gold: state.runGold)
             guard offers.indices.contains(row), offers[row].affordable else { return nil }
@@ -115,21 +135,33 @@ public struct SanctuaryPanelComponent: UIComponent {
         let offers = Self.rows(inventory: inventory, gold: state.runGold).map { row in
             (row: row, title: hinted(row.title, row.key), price: "\(row.price) gold")
         }
-        let buttons: [(label: String, tag: DisplayActionTag, width: Int)] = [
+        typealias Button = (label: String, tag: DisplayActionTag, width: Int)
+        let buttons: [Button] = [
+            (hinted("Assemble Wand", .assembleWand), DisplayActionTag.openWandAssembly),
             (hinted("Edit Wand", .editWand), DisplayActionTag.enterWandEdit),
             (hinted("Continue", .continueRun), DisplayActionTag.exitSanctuary),
         ].map { label, tag in (label, tag, max(rowHeight, BitmapFont.textWidth(label) + 2 * padding)) }
-        let buttonsWidth = buttons.map(\.width).reduce(0, +) + inner * (buttons.count - 1)
+        func rowWidth(_ row: [Button]) -> Int {
+            row.map(\.width).reduce(0, +) + inner * (row.count - 1)
+        }
+        // Buttons fill a row while it fits the safe width, then start the next.
+        var buttonRows: [[Button]] = []
+        for button in buttons {
+            if let last = buttonRows.last, rowWidth(last + [button]) <= safeWidth - 2 * padding - 2 * inner {
+                buttonRows[buttonRows.count - 1].append(button)
+            } else {
+                buttonRows.append([button])
+            }
+        }
+        let buttonsWidth = buttonRows.map(rowWidth).max() ?? 0
 
         let offerWidth = offers.map {
             BitmapFont.textWidth($0.title) + columnGap + BitmapFont.textWidth($0.price)
         }.max() ?? BitmapFont.textWidth(soldOut)
-        let bottom = list.height - provider.scaled(safe.bottom) - padding
-            - TouchControlsComponent.bottomReserve(state: state, provider: provider)
-            - HoverLabelComponent.pillHeight(provider: provider) - padding
+        let bottom = Self.bottomEdge(height: list.height, state: state, provider: provider)
         func panelHeight(offerLines: Int) -> Int {
             let offersHeight = offers.isEmpty ? lineHeight : offerLines * rowHeight
-            return inner + lineHeight + offersHeight + inner + rowHeight + inner
+            return inner + lineHeight + offersHeight + buttonRows.count * (inner + rowHeight) + inner
         }
         // Offers that would push one column past the top of the safe area (a
         // phone in landscape) take two, read down the left one first.
@@ -145,16 +177,9 @@ public struct SanctuaryPanelComponent: UIComponent {
                                 width: width, height: height)
         let contentX = panel.x + inner
 
-        var items: [DisplayItem] = [
-            .roundRect(rect: panel, color: HUDPanelStyle.background, cornerRadius: HUDPanelStyle.cornerRadius),
-            .strokeRect(rect: panel, color: HUDPanelStyle.border, lineWidth: 1),
-            // The panel swallows clicks; the rows and buttons come after it and win the hit test.
-            .hitRegion(rect: panel, actionTag: .hudPanel),
-        ]
+        var items = HUDPanelStyle.backing(panel)
         func text(_ string: String, x: Int, y: Int, height: Int, color: DisplayColor, bold: Bool = false) {
-            items.append(.text(rect: DisplayRect(x: x, y: y, width: BitmapFont.textWidth(string), height: height),
-                               runs: [DisplayTextRun(text: string, color: color, bold: bold)],
-                               baselineFromTop: BitmapFont.centeredBaseline(inHeight: height)))
+            items.append(HUDPanelStyle.textItem(string, x: x, y: y, height: height, color: color, bold: bold))
         }
 
         var y = panel.y + inner
@@ -179,14 +204,17 @@ public struct SanctuaryPanelComponent: UIComponent {
         }
 
         y += offerLines * rowHeight + inner
-        var x = contentX + (contentWidth - buttonsWidth) / 2
-        for button in buttons {
-            let rect = DisplayRect(x: x, y: y, width: button.width, height: rowHeight)
-            items.append(.strokeRect(rect: rect, color: HUDPanelStyle.border, lineWidth: 1))
-            text(button.label, x: x + (button.width - BitmapFont.textWidth(button.label)) / 2, y: y,
-                 height: rowHeight, color: HUDPanelStyle.text, bold: true)
-            items.append(.hitRegion(rect: rect, actionTag: button.tag))
-            x += button.width + inner
+        for row in buttonRows {
+            var x = contentX + (contentWidth - rowWidth(row)) / 2
+            for button in row {
+                let rect = DisplayRect(x: x, y: y, width: button.width, height: rowHeight)
+                items.append(.strokeRect(rect: rect, color: HUDPanelStyle.border, lineWidth: 1))
+                text(button.label, x: x + (button.width - BitmapFont.textWidth(button.label)) / 2, y: y,
+                     height: rowHeight, color: HUDPanelStyle.text, bold: true)
+                items.append(.hitRegion(rect: rect, actionTag: button.tag))
+                x += button.width + inner
+            }
+            y += rowHeight + inner
         }
 
         list.append(contentsOf: items)

@@ -1,0 +1,17 @@
+# screen: playing
+# shows: the wand assembly panel over the sanctuary
+click-tag titleNewRun
+click-tag titleSeedDigit:4
+click-tag titleSeedDigit:2
+click-tag titleSeedStart
+until loaded
+wait 1500
+dig-to-exit
+# how: dig-to-exit returns once the run is in the sanctuary; 60 frames let the panel draw.
+frames 60
+# how: grant-wand-parts (headless only) carries two parts of each type to assemble from.
+grant-wand-parts
+frames 10
+click-tag openWandAssembly
+frames 60
+capture sanctuary-wand-assembly

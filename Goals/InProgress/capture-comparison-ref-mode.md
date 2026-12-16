@@ -1,7 +1,7 @@
 ---
 id: capture-comparison-ref-mode
 title: Retire CaptureComparison's legacy --ref capture path
-status: todo
+status: inprogress
 priority: 60
 track: infra
 depends: [showcase-legacy-scenario-merge]

@@ -1,7 +1,7 @@
 ---
 id: scenario-capture-lighting
 title: Light scenario capture videos with the frame's transient light sources
-status: todo
+status: inprogress
 priority: 30
 complexity: 4
 track: noita

@@ -924,17 +924,25 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
                         preconditionFailure("AudioEngine.deterministic: \(item.soundID) at tick \(item.tick) has no take")
                     }
                     // Apply occlusion gain for non-ambient items with positive volume.
+                    // In .deterministic mode: spatial gain computed at play time; occlusion and
+                    // maxDistance enforced at drain time using drain-time listener and provider.
+                    // nil provider → 1.0 occlusion gain. MaxDistance cutoff applies regardless of provider.
+                    // Fallback listener to eventPos if nil (same-cell → distance 0, no cutoff, occlusion 1.0).
                     var effectiveVolume = item.volume
-                    if effectiveVolume > 0, let listenerPos = listener, let prov = provider, let eventPos = item.position {
+                    if effectiveVolume > 0, let eventPos = item.position {
+                        let listenerPos = listener ?? eventPos
                         // Enforce maxDistance bound at drain time (listener may have moved since play()).
                         let dx = Float(eventPos.x - listenerPos.x)
                         let dy = Float(eventPos.y - listenerPos.y)
                         let distance = hypotf(dx, dy)
                         if distance < SpatialAudio.maxDistance {
-                            effectiveVolume *= SpatialAudio.occlusionGain(eventPos: eventPos,
-                                                                          listenerPos: listenerPos) {
-                                prov.material(at: $0)
+                            if let prov = provider {
+                                effectiveVolume *= SpatialAudio.occlusionGain(eventPos: eventPos,
+                                                                              listenerPos: listenerPos) {
+                                    prov.material(at: $0)
+                                }
                             }
+                            // nil provider → 1.0 occlusion gain (no multiplication)
                         } else {
                             effectiveVolume = 0
                         }

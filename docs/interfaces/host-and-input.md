@@ -537,16 +537,17 @@ A take that fails to decode is left out, and a key with no take stays silent.
 - `play()` does one locked dictionary lookup and no file I/O. A key that is not
   loaded is silent and logged once (`.skipped` engines still report it to
   sinks). Volume is the router's effective volume times the spatial gain
-  (distance falloff, and in all modes including `.deterministic` times occlusion
+  (distance falloff, and in non-deterministic modes times occlusion
   when a `worldProvider` is set; the app sets none, so the factor is 1.0), and
   for a material contact times `intensity / 255`. In `.deterministic` mode,
-  `play()` computes both spatial gain AND occlusion at play time using the
-  play-time listener position and provider, and bakes the combined gain into the
-  item's volume. `drainPending()` mixes the pre-baked volume without re-reading
-  the provider or listener. The 60-cell bound (`SpatialAudio.maxDistance`) is
-  enforced at play time via spatial gain = 0: if play-time distance >= 60, the
-  item is silenced before occlusion is considered. `worldProvider == nil` means
-  no occlusion (factor 1.0).
+  `play()` computes ONLY spatial gain (pan + distance attenuation) at play time
+  using the play-time listener; no occlusion, no Doppler (rate = 1.0). The
+  spatial gain is baked into the item's volume. `drainPending()` reads the
+  provider and listener once per batch and applies occlusion at drain time using
+  the drain-time listener and provider. The 60-cell bound
+  (`SpatialAudio.maxDistance`) is enforced at drain time: if drain-time distance
+  >= 60, the item is silenced and occlusion is skipped. `worldProvider == nil`
+  means no occlusion (factor 1.0) at drain time.
 - The pending queue holds 256 items; on overflow the oldest item among those
   with the lowest `SoundID.priority` is dropped. `drainPending()` is dispatched
   to `audioQueue` only when the queue goes from empty to non-empty.

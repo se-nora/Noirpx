@@ -13,25 +13,24 @@ group: audio
 
 ## Why
 
-Once `audio-deterministic-core` provides the fixed-buffer deterministic renderer and `audio-occlusion-interface` provides `WorldProvider` + `occlusionGain` (which already applies occlusion at play time in non-deterministic modes including `.real`), occlusion gain must be applied at play time during deterministic mixing so replay-verified buffers reflect sound blocking. This slice extends the existing play-time occlusion design to `.deterministic` mode while preserving the existing `.real` path behavior.
+Once `audio-deterministic-core` provides the fixed-buffer deterministic renderer and `audio-occlusion-interface` provides `WorldProvider` + `occlusionGain` (which applies occlusion at play time in non-deterministic modes including `.real`), occlusion gain must be deferred to `drainPending()` for `.deterministic` mode so replay-verified buffers reflect drain-time sound blocking identically across runs. This slice implements drain-time occlusion for `.deterministic` mode while preserving the existing play-time occlusion path for `.real` and `.skipped` modes.
 
 ## Scope
 
 **Files to change:**
 
 1. `Sources/AppleHost/AudioEngine.swift`:
-   - In `play()`, compute both spatial gain AND occlusion at **play time** using play-time listener position and `worldProvider`. Bake the combined gain into `PendingItem.volume`. `worldProvider == nil` → occlusion factor 1.0. The 60-cell bound (`SpatialAudio.maxDistance`) is enforced at play time via spatial gain = 0: if play-time distance >= 60, the item is silenced before occlusion is considered.
-   - `drainPending()` mixes `item.volume` as-is without re-reading the provider or listener. This guarantees deterministic output regardless of when drain runs or if listener/provider changes between play and drain.
+   - In `play()`, `.deterministic` mode computes only spatial gain (pan + distance attenuation, no Doppler, no occlusion) using the play-time listener. Non-deterministic modes (`.real`, `.skipped`) compute full 3D mix with Doppler and apply occlusion at play time using the live provider.
+   - `drainPending()` reads `worldProvider` and `listenerPosition` once per batch and applies occlusion gain for `.deterministic` items using the drain-time listener position. Non-deterministic items skip occlusion at drain (already baked at play time). The 60-cell bound (`SpatialAudio.maxDistance`) is enforced at drain time: if drain-time distance >= 60, the item is silenced and occlusion is skipped.
+   - `PendingItem` stores play-time spatial gain in `volume`; occlusion factor is applied at drain time by multiplying `item.volume`.
 
-2. `Sources/AppleHost/AudioEngine.swift` — `WorldProvider` protocol and `worldProvider` var are added by `audio-occlusion-interface`; this goal makes `.deterministic` mode use them at play time (like non-deterministic modes already do), and `drainPending()` reads neither provider nor listener.
-
-3. `AppleHostTests/AudioEngineDeterministicOcclusionTests.swift` — new test file:
+2. `AppleHostTests/AudioEngineDeterministicOcclusionTests.swift` — test file:
    - `worldProvider == nil` → occlusion factor 1.0, buffer amplitude unchanged
-   - Mock provider with 1/2/3 occluding cells at **play time** → occlusion factor `0.5 / 0.25 / 0.125` (buffer amplitude includes spatial gain)
+   - Mock provider with 1/2/3 occluding cells → occlusion factor `0.5 / 0.25 / 0.125` at drain time
    - Same-cell event/listener → occlusion factor 1.0
    - Negative coordinates → correct DDA steps
-   - Bit-identical: identical occluder layout at play time → identical buffer; different layout → different buffer
-   - Drain-time listener/provider changes do not affect output
+   - Bit-identical: identical occluder layout → identical buffer; different layout → different buffer
+   - Drain-time listener/provider changes are reflected in output (listener move changes drain-time occlusion)
 
 **Dependency note:** `audio-occlusion-interface` (Todo, priority 28) must be merged before this goal can merge. Both share `areas: [audio, host]` so they serialize on main anyway.
 

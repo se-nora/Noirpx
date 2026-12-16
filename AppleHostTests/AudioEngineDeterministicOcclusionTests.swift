@@ -4,25 +4,42 @@ import XCTest
 @testable import Noirpx
 
 /// Mock provider backed by a fixed map of occluding materials. Counts calls to `material(at:)`.
-private final class CountingMapProvider: WorldProvider {
+private final class CountingMapProvider: WorldProvider, @unchecked Sendable {
     let cells: [CellPosition: Material]
-    var callCount = 0
+    private let callCountLock = NSLock()
+    private var _callCount = 0
 
     init(cells: [CellPosition: Material]) {
         self.cells = cells
     }
 
+    var callCount: Int {
+        callCountLock.lock(); defer { callCountLock.unlock() }
+        return _callCount
+    }
+
     func material(at position: CellPosition) -> Material? {
-        callCount += 1
+        callCountLock.lock()
+        _callCount += 1
+        defer { callCountLock.unlock() }
         return cells[position]
     }
 }
 
 /// Mock provider that always returns nil (open). Counts calls.
-private final class NilMapProvider: WorldProvider {
-    var callCount = 0
+private final class NilMapProvider: WorldProvider, @unchecked Sendable {
+    private let callCountLock = NSLock()
+    private var _callCount = 0
+
+    var callCount: Int {
+        callCountLock.lock(); defer { callCountLock.unlock() }
+        return _callCount
+    }
+
     func material(at position: CellPosition) -> Material? {
-        callCount += 1
+        callCountLock.lock()
+        _callCount += 1
+        defer { callCountLock.unlock() }
         return nil
     }
 }
@@ -157,8 +174,8 @@ final class AudioEngineDeterministicOcclusionTests: XCTestCase {
 
         // deterministicSink should receive the spatial gain (no occlusion multiplier)
         XCTAssertEqual(collector.all.count, 1, "Exactly one deterministicSink call expected")
-        let expectedGain = (1.0 - (10.0 / 60.0))  // 50/60 ≈ 0.8333
-        XCTAssertEqual(collector.all[0].volume, expectedGain, accuracy: 0.001,
+        let expectedGain = (Float(1) - (Float(10) / Float(60)))  // 50/60 ≈ 0.8333
+        XCTAssertEqual(collector.all[0].volume, expectedGain, accuracy: Float(0.001),
                        "deterministicSink should receive spatial gain without occlusion")
     }
 
@@ -183,35 +200,40 @@ final class AudioEngineDeterministicOcclusionTests: XCTestCase {
         _ = engine.renderDeterministicBuffer()!
 
         // Buffer should be attenuated vs the no-occlusion baseline
-        let spatialGain = (1.0 - (3.0 / 60.0))  // 0.95
+        let spatialGain = (Float(1) - (Float(3) / Float(60)))  // 0.95
         let expectedVolume = spatialGain * 0.5
-        XCTAssertEqual(collector.all[0].volume, expectedVolume, accuracy: 0.001,
+        XCTAssertEqual(collector.all[0].volume, expectedVolume, accuracy: Float(0.001),
                        "Drain-time occlusion: spatial gain 0.95 × occlusion 0.5 = \(expectedVolume)")
     }
 
     /// Drain-time listener position drives occlusion (listener moves between play and drain).
+    /// Spatial gain is computed at play time; occlusion and maxDistance at drain time.
     func testListenerMoveUsesDrainTimeOcclusion() {
         let loader = ConstantAudioAssetLoader(frames: 64) { _ in 0.5 }
         let (engine, collector) = makeEngine(assetLoader: loader, soundCatalog: unityCatalog)
 
-        // Play with listener at (0, 0): event at (3, 0), occluder at (1, 0) would give 0.5 occlusion
+        // Play with listener at (0, 0): event at (3, 0). Spatial gain = 1 - 3/60 = 0.95.
+        // Provider at play time has occluder at (1, 0) but occlusion is NOT applied at play time.
         engine.listenerPosition = cell(0, 0)
         engine.worldProvider = CountingMapProvider(cells: [cell(1, 0): .solid])
         engine.setDrainEnabled(false)
         engine.play(explosion(x: 3, y: 0, tick: 1))
 
-        // Move listener to (10, 0) before drain: event at (3, 0), occluder at (5, 0) between them
+        // Move listener to (10, 0) before drain: event at (3, 0), occluder at (5, 0) between them.
+        // Drain-time occlusion uses the NEW listener position and NEW provider.
         engine.listenerPosition = cell(10, 0)
         engine.worldProvider = CountingMapProvider(cells: [cell(5, 0): .solid])
 
-        // Drain — occlusion uses drain-time listener position (10, 0)
+        // Drain — occlusion uses drain-time listener (10, 0) and provider (occluder at 5,0).
+        // Path from (10,0) to (3,0) crosses (5,0) → occlusion 0.5.
+        // Spatial gain remains play-time: distance 3 from (0,0) to (3,0) = 0.95.
         engine.setDrainEnabled(true)
         _ = engine.renderDeterministicBuffer()!
 
         XCTAssertEqual(collector.all.count, 1)
-        let spatialGain = (1.0 - (7.0 / 60.0))  // distance 7 at drain time: listener (10,0), event (3,0)
-        XCTAssertEqual(collector.all[0].volume, spatialGain * 0.5, accuracy: 0.001,
-                       "Drain-time listener position: spatial 0.8833 × occlusion 0.5")
+        let playTimeSpatialGain = (Float(1) - (Float(3) / Float(60)))  // 0.95
+        XCTAssertEqual(collector.all[0].volume, playTimeSpatialGain * 0.5, accuracy: Float(0.001),
+                       "Spatial gain from play time (0.95) × drain-time occlusion (0.5)")
     }
 
     /// Nil provider at drain preserves spatial-only gain (no occlusion).
@@ -226,8 +248,8 @@ final class AudioEngineDeterministicOcclusionTests: XCTestCase {
         _ = engine.renderDeterministicBuffer()!
 
         XCTAssertEqual(collector.all.count, 1)
-        let expectedGain = (1.0 - (10.0 / 60.0))
-        XCTAssertEqual(collector.all[0].volume, expectedGain, accuracy: 0.001,
+        let expectedGain = (Float(1) - (Float(10) / Float(60)))
+        XCTAssertEqual(collector.all[0].volume, expectedGain, accuracy: Float(0.001),
                        "Nil provider at drain: spatial-only gain 0.8333")
     }
 
@@ -245,7 +267,7 @@ final class AudioEngineDeterministicOcclusionTests: XCTestCase {
 
         // Volume should be 0 (out of range)
         XCTAssertEqual(collector.all.count, 1)
-        XCTAssertEqual(collector.all[0].volume, 0.0, accuracy: 0.0001,
+        XCTAssertEqual(collector.all[0].volume, 0.0, accuracy: Float(0.0001),
                        "Out-of-range item at drain time: volume 0")
 
         // Provider should not have been called (drain-time cutoff before occlusion lookup)
@@ -327,8 +349,8 @@ final class AudioEngineDeterministicOcclusionTests: XCTestCase {
         engine.play(explosion(x: 3, y: 0, tick: 1))
         _ = engine.renderDeterministicBuffer()!
         XCTAssertEqual(collector.all.count, 1)
-        let spatialGain3 = (1.0 - (3.0 / 60.0))  // 0.95
-        XCTAssertEqual(collector.all[0].volume, spatialGain3 * 0.5, accuracy: 0.001,
+        let spatialGain3 = (Float(1) - (Float(3) / Float(60)))  // 0.95
+        XCTAssertEqual(collector.all[0].volume, spatialGain3 * 0.5, accuracy: Float(0.001),
                        "deterministicSink should receive occluded volume (spatial * 0.5)")
 
         // Two occluders at (1, 0), (2, 0) → occlusion gain 0.25
@@ -338,8 +360,8 @@ final class AudioEngineDeterministicOcclusionTests: XCTestCase {
         engine.play(explosion(x: 4, y: 0, tick: 1))
         _ = engine.renderDeterministicBuffer()!
         XCTAssertEqual(collector.all.count, 1)
-        let spatialGain4 = (1.0 - (4.0 / 60.0))  // 0.9333
-        XCTAssertEqual(collector.all[0].volume, spatialGain4 * 0.25, accuracy: 0.001,
+        let spatialGain4 = (Float(1) - (Float(4) / Float(60)))  // 0.9333
+        XCTAssertEqual(collector.all[0].volume, spatialGain4 * 0.25, accuracy: Float(0.001),
                        "deterministicSink should receive occluded volume (spatial * 0.25)")
 
         // Three occluders at (1, 0), (2, 0), (3, 0) → occlusion gain 0.125
@@ -349,15 +371,15 @@ final class AudioEngineDeterministicOcclusionTests: XCTestCase {
         engine.play(explosion(x: 5, y: 0, tick: 1))
         _ = engine.renderDeterministicBuffer()!
         XCTAssertEqual(collector.all.count, 1)
-        let spatialGain5 = (1.0 - (5.0 / 60.0))  // 0.9167
-        XCTAssertEqual(collector.all[0].volume, spatialGain5 * 0.125, accuracy: 0.001,
+        let spatialGain5 = (Float(1) - (Float(5) / Float(60)))  // 0.9167
+        XCTAssertEqual(collector.all[0].volume, spatialGain5 * 0.125, accuracy: Float(0.001),
                        "deterministicSink should receive occluded volume (spatial * 0.125)")
     }
 
     /// Same-cell event and listener → occlusion gain 1.0 (end cells excluded).
     func testSameCellGainOne() {
         let loader = ConstantAudioAssetLoader(frames: 64) { _ in 0.5 }
-        let (engine, collector) = makeEngine(assetLoader: loader, soundCatalog: unityCatalog)
+        let (engine, _) = makeEngine(assetLoader: loader, soundCatalog: unityCatalog)
         engine.listenerPosition = cell(10, 10)
 
         // Event and listener at same cell, even with solid at that cell (excluded)
@@ -397,7 +419,7 @@ final class AudioEngineDeterministicOcclusionTests: XCTestCase {
         let bufferWithoutOccluders = engine2.renderDeterministicBuffer()!
 
         let ratio = maxSample(bufferWithOccluders) / maxSample(bufferWithoutOccluders)
-        XCTAssertEqual(ratio, 0.125, accuracy: 0.001, "Negative coordinates: three occluders → 1/8")
+        XCTAssertEqual(ratio, 0.125, accuracy: Float(0.001), "Negative coordinates: three occluders → 1/8")
     }
 }
 

@@ -118,6 +118,12 @@ enum UICatalog {
             },
             try run("death-summary") { $0.died = true },
             try run("playing-hud") { _ in },
+            try run("brush-outline-small") { $0.brushOutline = true; $0.brushRadius = 6 },
+            try run("brush-outline-large") {
+                $0.brushOutline = true
+                $0.brushRadius = 48
+                $0.material = .empty
+            },
             try run("inventory") { $0.openInventory = true },
             try run("material-picker") { $0.openPicker = true },
             try run("material-picker-explosion") { $0.openPicker = true; $0.explosionBrush = true; $0.brushRadius = 32 },

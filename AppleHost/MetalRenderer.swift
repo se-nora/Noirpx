@@ -551,6 +551,18 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
                    destination: CGRect(x: viewport.x, y: viewport.y,
                                        width: viewport.width, height: viewport.height))
         presentedHUDOnly = nil
+        // Mapped with this frame's viewport, so the cell under a still pointer
+        // follows the camera.
+        if let inputView = view as? InputMetalViewProtocol {
+            gameModel.updateBrushPointer(inputView.pointerLocation.flatMap {
+                BrushOutline.sample(viewX: Double($0.x), viewY: Double($0.y),
+                                    viewWidth: Double(view.bounds.width), viewHeight: Double(view.bounds.height),
+                                    drawableWidth: Double(view.drawableSize.width),
+                                    drawableHeight: Double(view.drawableSize.height),
+                                    viewport: viewport, worldBounds: inputView.worldBounds,
+                                    canvasWidth: worldHUDCanvas.width, canvasHeight: worldHUDCanvas.height)
+            })
+        }
 
         guard let queue, let pipeline else { return }
         let permit = frameGate.acquire()

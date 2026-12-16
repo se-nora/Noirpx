@@ -54,6 +54,9 @@ Blocking material paint inside the character body is rejected by `CaveRun.paint`
   Input mapping uses this render viewport through `InputViewport.cell(...)`. The
   simulation viewport (with `worldBounds`) remains separate and drives
   `activeChunks` (300 cells per edge) independently of render viewport scale.
+- **Pointer location:** `InputMetalViewProtocol.pointerLocation` is the mouse
+  or painting touch in view points from the top-left, set from input events and
+  nil once the pointer leaves the view or the paint touch ends.
 - **Entity interpolation:** In a run, `MetalRenderer` passes the camera's frame
   pair and alpha (`CameraController.entityInterpolation(for:)`) to
   `RenderGraph.execute(previousFrame:interpolationAlpha:)`, which draws matched

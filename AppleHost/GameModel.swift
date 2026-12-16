@@ -146,6 +146,10 @@ final class GameModel: ObservableObject {
 
     @Published private(set) var castAim: CellPosition?
     @Published private(set) var hoverCell: CellPosition?
+    /// The pointer on the world in the frame being drawn, for the brush outline.
+    /// Not published: the renderer sets it every frame before reading
+    /// `displayState`.
+    private var brushPointerSample: BrushPointerSample?
 
     /// Wand edit mode state (sanctuary only).
     @Published var wandEditMode: Bool = false
@@ -476,6 +480,12 @@ final class GameModel: ObservableObject {
             let playerPoisoned = bundle.playerStatuses[.poisoned] != nil
             let playerFrozen = bundle.playerStatuses[.frozen] != nil
             let playerStunned = bundle.playerStatuses[.stunned] != nil
+            let brushPointer = appScreen == .playing && !isPaused && loadingProgress == nil
+                ? brushPointerSample.map {
+                    BrushPointer($0, paintHeld: heldInput.paintHeld, paintCell: heldInput.paintCell,
+                                 hoverPreview: !usesTouchControls)
+                }
+                : nil
 
             return DisplayListState(
                 version: versionString,
@@ -566,7 +576,8 @@ final class GameModel: ObservableObject {
                 playerBurning: playerBurning,
                 playerPoisoned: playerPoisoned,
                 playerFrozen: playerFrozen,
-                playerStunned: playerStunned
+                playerStunned: playerStunned,
+                brushPointer: brushPointer
             )
         } else {
             // No active run and not on title/settings (e.g., during early init).
@@ -700,6 +711,11 @@ final class GameModel: ObservableObject {
     func setHover(_ position: CellPosition?) {
         hoverCell = position
         if let position { lastHoverCell = position }
+    }
+
+    /// Called by MetalRenderer for every world frame; nil with no pointer on the world.
+    func updateBrushPointer(_ sample: BrushPointerSample?) {
+        brushPointerSample = sample
     }
 
     /// Materials the player has encountered (discovered). Persists across runs within a session.

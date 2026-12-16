@@ -49,6 +49,9 @@ protocol InputMetalViewProtocol: AnyObject {
     var cameraCenter: CellPosition { get set }
     var worldBounds: FixtureViewport.CellRange? { get set }
     var renderViewport: FixtureViewport? { get set }
+    /// Where the mouse or the painting touch is, in view points from the
+    /// top-left as `cell(atX:y:)` takes them; nil with no pointer on the view.
+    var pointerLocation: CGPoint? { get }
 
     func cell(atX x: CGFloat, y: CGFloat) -> CellPosition?
 }

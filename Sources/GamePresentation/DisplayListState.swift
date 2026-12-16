@@ -159,6 +159,9 @@ public struct DisplayListState: Equatable, Sendable {
     public let materialPickerOpen: Bool
     public let debugPanelOpen: Bool
     public let hoverLabel: String?
+    /// The pointer on the world this frame; nil when the brush outline has
+    /// nowhere to go (no run being played, pointer off the world).
+    public let brushPointer: BrushPointer?
     public let touchControls: Bool
     /// Smallest side of a touch target in canvas pixels: 44 points converted
     /// through the canvas magnification (`TouchControlsComponent` sizes its
@@ -320,7 +323,8 @@ public struct DisplayListState: Equatable, Sendable {
         playerBurning: Bool = false,
         playerPoisoned: Bool = false,
         playerFrozen: Bool = false,
-        playerStunned: Bool = false
+        playerStunned: Bool = false,
+        brushPointer: BrushPointer? = nil
     ) {
         self.version = version
         self.worldKind = worldKind
@@ -407,6 +411,7 @@ public struct DisplayListState: Equatable, Sendable {
         self.safeAreaInsets = safeAreaInsets
         self.sandboxList = sandboxList
         self.sandboxPlayback = sandboxPlayback
+        self.brushPointer = brushPointer
     }
 
     /// A minimal empty state for use when no simulation state is available.

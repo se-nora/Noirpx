@@ -98,7 +98,10 @@ corridor:<depth>` (80...32000) or `gallery:<band>` (0...7). `goto
 streamed-creature` starts the band 0 gallery of seed 2 through the seed keypad,
 with a creature in view of the character. `goto
 explosion-brush` picks the Explosion brush in a streamed run and blasts the
-spawn chamber's walls at a small and a large radius. `goto streamed-map-local`
+spawn chamber's walls at a small and a large radius. `goto brush-outline` rests
+the pointer over rock in the cave run and captures the brush outline at radius 6
+and at radius 48; the outline is drawn only for a mouse resting over the world
+(not over the HUD) or a held paint. `goto streamed-map-local`
 starts the gallery of seed 7 through the seed keypad, blasts the floor twice
 with the Explosion brush at radius 96 (the character drops about 290 cells and
 loses about half its health; walking along a gallery stops at a climb in many

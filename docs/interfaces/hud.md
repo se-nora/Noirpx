@@ -24,7 +24,8 @@ without a window and identical on macOS and iOS.
   `MaterialPicker`, `DebugPanel`, `WandEditPanel`, `WorldMap`, `TouchControls`,
   `SanctuaryPanel`, `SandboxPlayback`, then the screens `TitleScreen`, `SeedEntry`,
   `SandboxList`, `DeathSummary`, `CraftingPanel`, `PauseOverlay`,
-  `SlotPicker`, `SlotConfirmDialog`, `SettingsScreen`. Later children draw over
+  `SlotPicker`, `SlotConfirmDialog`, `SettingsScreen`. The brush outline
+  (`BrushOutline`) is drawn beneath all of them. Later children draw over
   earlier ones, so a screen covers the in-game HUD. The crafting panel opens
   during play, centered and clear of the wand slot strip, which shows where the
   crafted spell lands; the slot picker and its confirmation dialog sit above

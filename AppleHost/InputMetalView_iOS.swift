@@ -58,6 +58,7 @@ final class InputMetalView: MTKView, InputMetalViewProtocol, UIGestureRecognizer
     var cameraCenter = CellPosition(x: 0, y: 0)
     var worldBounds: FixtureViewport.CellRange? = nil
     var renderViewport: FixtureViewport? = nil
+    private(set) var pointerLocation: CGPoint?
     var lastCell: CellPosition?
     /// The touch painting the world (at most one).
     private var activeTouch: UITouch?
@@ -234,12 +235,14 @@ final class InputMetalView: MTKView, InputMetalViewProtocol, UIGestureRecognizer
     private func endPaint() {
         activeTouch = nil
         lastCell = nil
+        pointerLocation = nil
         onHover?(nil)
         onPaintHeld?(false, nil)
     }
 
     private func paint(_ touch: UITouch) {
         let point = touch.location(in: self)
+        pointerLocation = CGPoint(x: point.x - bounds.minX, y: point.y - bounds.minY)
         onHover?(cell(atX: point.x - bounds.minX, y: point.y - bounds.minY))
         paintPoint(x: point.x - bounds.minX, y: point.y - bounds.minY)
     }

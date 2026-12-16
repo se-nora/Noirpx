@@ -1003,14 +1003,16 @@ After each world step, `advance(world:character:stepCreatures:)`:
 
 1. **Evicts** the creatures whose anchor chunk is not eligible and the dead
    listed for `deathRetentionTicks` = 6 ticks, the renderer's death animation.
-   Eviction is not a kill: it forgets the creature's id, health, position and
-   worm excavation total.
+   Eviction is not a kill: it forgets the creature's id, health, position,
+   worm excavation total and [territory](#territories) membership.
 2. **Populates** every eligible chunk not populated since it last became
    eligible, in ascending (y, x) order, from `creatureSpawns(in:)` in plan
    index order, through `CreatureTick.requestSpawn` bounded by `worldCells`. A
    spawn is skipped while its identity is killed or held by a listed creature,
    so a creature that wandered out of its home chunk is never duplicated. A
    spawn the live cap refuses stays absent until its chunk is populated again.
+   A new creature joins the [territory](#territories) that holds its chunk
+   while that territory has a place.
 3. **Steps** the creatures with `CreatureTick.advance`, the step Cave Run uses,
    while the character is playing. When the character is dead the creatures
    freeze; eviction and population still run.
@@ -1056,7 +1058,8 @@ step in id order, ids are monotonic and the step draws no random numbers; the
 creature pass runs single-threaded after the world step, so it does not depend
 on the worker count. `appendCreatureDigest` folds the population (creatures,
 next id, identities, killed record, death ticks, queued blasts) into
-`StreamedRun.stateDigest` and the streamed sandbox fingerprint.
+`StreamedRun.stateDigest` and the streamed sandbox fingerprint. Territory
+memberships are left out of it while nothing reads them.
 
 **Budget.** Assuming creatures get 1,000 µs of the 8 ms tick, the bound of
 162 creatures leaves about 6.2 µs per creature per tick (an estimate). Both
@@ -1079,6 +1082,44 @@ nothing on the tick thread. Any other chunk generates its plan window
 (`creatureSpawns(in:)`) on the tick thread the first time it is populated, so
 a tick that brings several such chunks into the simulated region pays that
 generation once per chunk.
+
+### Territories
+
+`TerritoryGenerator` (`World/TerritoryGenerator.swift`) gives a simulation
+chunk at most one territory as a pure function of (run seed, chunk). It reads
+no terrain, draws nothing from the simulation RNG and does not depend on query
+order. A territory (`TerritoryComponent`) is a square of chunks of radius 1
+(3 × 3 chunks) with 4 to 8 waypoints.
+
+**Layout.** The chunk grid is cut into tiles of 4 × 4 chunks, tile =
+floor(chunk / 4) on each axis. A tile holds at most one territory, whose square
+lies inside the tile, so squares never overlap. The tile's SplitMix64 stream is
+seeded by a hash of the seed, salt 25 (`territorySalt`) and the tile's x and y.
+
+1. The first draw places the center at local offset 1 or 2 on each axis (the
+   low and high 32 bits, modulo 2).
+2. A tile whose square leaves `worldChunks`, or whose cells touch the spawn pad
+   room (with its floor row) or a sanctuary room's `outer`, has no territory.
+   There is no reroll. A chunk outside `worldChunks` has none.
+3. The second draw picks the waypoint count, 4 to 8.
+4. Each further draw is one waypoint, a cell of the 192 × 192-cell square (x =
+   the draw modulo 192, y = the draw's high 32 bits modulo 192). Waypoints are
+   not guaranteed walkable.
+
+**Membership.** A planned creature joins the territory that holds its spawn
+chunk when it spawns, if the territory lists fewer than `maxTerritoryMembers` =
+4. Membership is decided only then, in population order (chunk y, chunk x, plan
+index). A creature over the cap stays unassigned for life, even after a place
+frees up. A member that wanders out of its plan chunk but stays simulated keeps
+its membership and its place, and repopulating that chunk never lists or counts
+it twice. Split children and identity-less spawns are unassigned. Eviction, or
+removal after the death pose, drops membership; a creature in its death pose
+still holds its place. A restored run rebuilds memberships as it repopulates,
+so they may differ from those before the save.
+
+`appendCreatureDigest` leaves memberships out while nothing reads them. The
+first pass whose behavior reads them must fold them into the digest and
+re-record the scenario fingerprints.
 
 ## Determinism
 

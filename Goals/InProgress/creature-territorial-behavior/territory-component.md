@@ -35,3 +35,30 @@ Out of scope: patrol movement logic (see territorial-patrol), aggro chase (see t
 - [ ] `TerritoryComponent` is `Sendable` and `Equatable`
 - [ ] `swift test --parallel -c release` passes for new tests
 - [ ] Xcode macOS Debug build succeeds
+
+## Result
+
+The streamed world now has deterministic territories. `TerritoryGenerator`
+derives at most one 3x3-chunk territory with 4 to 8 waypoints per 4x4-chunk
+tile from the run seed, without the simulation RNG or terrain, and never over
+the spawn pad room or a sanctuary. Population assigns a planned creature to the
+territory holding its spawn chunk while it has fewer than 4 members; the cap
+limits membership, not spawning. Rules: `docs/interfaces/world-streaming.md`,
+"Territories". Cave Run, the save format, goldens and fingerprints are
+unchanged.
+
+No showcase scenario: nothing visible or behavioral changes, because nothing
+reads membership yet. It is also not in `appendCreatureDigest`; the first pass
+that reads it must fold it in.
+
+QA skipped: no goal area is a QA area, the diff touches no app, presentation or
+Metal path, and reviewer APPROVE plus tester PASS give command results for the
+acceptance criteria.
+
+Unverified: `checks.sh --full`; performance (membership counting on a region
+jump was estimated, not measured); anything on a device. Waypoints are not
+checked for walkability and can lie in rock, and path following runs only in
+Cave Run (follow-up: `streamed-creature-pathing`). Starting at the spawn pad,
+no creature was assigned in the first 300 ticks of the tested seed, because the
+pad's tile and nearby tiles hold no territory. Memberships rebuilt after a save
+restore can differ from those before it.

@@ -5,8 +5,8 @@ click-tag titleNewRun
 click-tag titleSeedDigit:2
 click-tag titleSeedDigit:8
 click-tag titleSeedStart
-until loaded timeout=120000
-until hurt timeout=30000
+until loaded
+until hurt
 wait 500
 key ^
 capture streamed-corridor

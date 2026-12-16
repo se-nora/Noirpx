@@ -675,7 +675,8 @@ button, or releasing one that is not down, is an error.
 
 One grammar (`HeadlessCommand`) serves both modes; `size` is in points, `MS`
 in milliseconds. `until` waits for an app screen, or for `loaded` (playing,
-with the first world frame published), with a 60 000 ms default timeout.
+with the first world frame published). Its default timeout is 600 000 ms
+(600 s), the hosted tests' hang limit; `timeout=MS` sets another.
 `ui` lists each HUD element a click would reach: `tag`
 (`DisplayActionTag.jsonString`), `rect` in capture pixels, and `label`; panel
 backgrounds and covered elements are omitted. `click-tag` clicks the centre of

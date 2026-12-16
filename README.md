@@ -530,6 +530,9 @@ type TEXT | ui | click-tag TAG | state | dig-to-exit
 capture NAME | record start NAME | record stop | quit
 ```
 
+`until` without `timeout=` waits up to 600 s, a hang guard that returns as soon
+as its condition holds; `dig-to-exit` fails after 60 s.
+
 `until hurt` waits for a run on screen whose health is below its maximum.
 `state` also replies with `health` (a run's health, else null), and
 `footprintBytes` and `footprintPeakBytes`, the app

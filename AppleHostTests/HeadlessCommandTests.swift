@@ -54,6 +54,15 @@ final class HeadlessCommandTests: XCTestCase {
         }
     }
 
+    func testUntilDefaultCoversTheHostedHangLimit() {
+        XCTAssertGreaterThanOrEqual(HeadlessCommand.defaultUntilTimeoutMilliseconds, Int(hostTestHangLimit * 1_000))
+        XCTAssertTrue(HeadlessCommand.millisecondsRange.contains(HeadlessCommand.defaultUntilTimeoutMilliseconds))
+    }
+
+    func testDigToExitKeepsItsOwnSixtySecondLimit() {
+        XCTAssertEqual(HeadlessCommand.digToExitTimeoutMilliseconds, 60_000)
+    }
+
     func testRejectsUnknownAndBadCommands() {
         let bad = [
             "", "bogus", "Quit", "quit now", "ui all", "state x", "dig-to-exit now",

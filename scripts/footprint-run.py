@@ -29,7 +29,10 @@ DEFAULT_BINARY = os.path.join(os.path.dirname(SCRIPTS),
 STATES = ("cave-run", "streamed-run")
 LIMIT_BYTES = 2_000_000_000
 CEILING_BYTES = 16_000_000_000
-GOTO_TIMEOUT_SECONDS = 600
+# Covers app start (up to 60 s) plus one route wait of
+# HeadlessCommand.defaultUntilTimeoutMilliseconds (600 s) plus the rest of the
+# route, so a hung route fails with its own message first.
+GOTO_TIMEOUT_SECONDS = 900
 REQUEST_TIMEOUT_SECONDS = 60
 STOP_TIMEOUT_SECONDS = 60
 CYCLE_SECONDS = 10

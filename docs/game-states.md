@@ -42,6 +42,9 @@ route is a headless script in `scripts/headless-states/`, with the screen it
 ends on and what its capture must show. A new screen or mode adds a route
 there; `HeadlessStateRouteTests` fails if a route stops working or an
 `AppScreen` has none.
+Route waits write no `timeout=`: a bare `until` waits up to 600 s and returns as
+soon as its condition holds, so a route whose event never comes fails with
+`timed out after 600000 ms (screen X)`.
 
 ## Know where you are
 

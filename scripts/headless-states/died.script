@@ -4,11 +4,11 @@ click-tag titleNewRun
 click-tag titleSeedDigit:4
 click-tag titleSeedDigit:2
 click-tag titleSeedStart
-until loaded timeout=120000
+until loaded
 wait 1500
 # how: pours lava on the spawn point; one drag per capture scale (goto uses 2, the tests 1)
 key 8
 drag 40 35 65 35 1500
 drag 80 70 130 70 1500
-until screen=died timeout=60000
+until screen=died
 capture died

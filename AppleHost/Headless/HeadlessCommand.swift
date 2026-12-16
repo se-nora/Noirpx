@@ -76,7 +76,13 @@ enum HeadlessCommand: Equatable {
     case recordStop
     case quit
 
-    static let defaultUntilTimeoutMilliseconds = 60_000
+    /// Hang guard for an `until` without `timeout=`. Generous because delivery
+    /// gates run hosted tests at background priority under heavy load; a wait
+    /// returns as soon as its condition holds, so this only bounds a real hang.
+    /// Matches `hostTestHangLimit` (AppleHostTests/HostTestWaits.swift).
+    static let defaultUntilTimeoutMilliseconds = 600_000
+    /// `dig-to-exit`'s own limit, independent of the `until` default.
+    static let digToExitTimeoutMilliseconds = 60_000
     static let millisecondsRange = 0...3_600_000
     static let framesRange = 1...216_000
     static let grantGoldRange = 1...1_000_000

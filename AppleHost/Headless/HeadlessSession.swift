@@ -309,14 +309,15 @@ final class HeadlessSession {
 
     /// Asks the worker to clear a shaft under the character, then runs frames
     /// until the run reaches the sanctuary (or the next level in a world without
-    /// one). Fails on death, a replaced run, or the `until` time limit.
+    /// one). Fails on death, a replaced run, or after
+    /// `HeadlessCommand.digToExitTimeoutMilliseconds`.
     private func digToExit() async throws -> [String: Any] {
         let model = host.model
         guard let start = model.currentBundle, model.digToExit() else {
             throw CommandFailure(message: "dig-to-exit needs a cave run being played")
         }
         let watch = DigToExitWatch(start: start)
-        let timeoutMilliseconds = HeadlessCommand.defaultUntilTimeoutMilliseconds
+        let timeoutMilliseconds = HeadlessCommand.digToExitTimeoutMilliseconds
         let started = ProcessInfo.processInfo.systemUptime
         while true {
             await step()

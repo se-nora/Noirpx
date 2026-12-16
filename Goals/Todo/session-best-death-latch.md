@@ -7,7 +7,7 @@ complexity: 2
 track: noita
 depends: []
 blocked-by: []
-areas: [app-host, simulation-worker]
+areas: [app-host, simulation-worker, host]
 runner: claude
 ---
 

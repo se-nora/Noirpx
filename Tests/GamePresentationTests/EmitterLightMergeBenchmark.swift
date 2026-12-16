@@ -13,8 +13,8 @@ extension LightingBenchmarkTests {
     /// tile-list build, CPU pass, Metal kernel p50 and maximum with the
     /// per-round ratio to the shipping list, and the light-map difference
     /// against the shipping list. The GPU configurations run interleaved in a
-    /// balanced order; `rimFloor` has the `rimDark` list and reuses its
-    /// dispatches.
+    /// balanced order. Every variant's map includes the self-light floor of
+    /// emitting cells, which comes from the snapshot, not the light list.
     func testEmitterMergeTimings() throws {
         guard ProcessInfo.processInfo.environment["NOIRPX_BENCHMARK"] == "1" else {
             throw XCTSkip("Set NOIRPX_BENCHMARK=1 to run the emitter light merge benchmark.")
@@ -24,7 +24,6 @@ extension LightingBenchmarkTests {
         let kernel = try LightingMetalHarness.Kernel(device: LightingMetalHarness.device())
         print(
             "LIGHT_MERGE_DEFINITION merge=EmitterLightReduction.reduce"
-                + " floor=emitterTexels+applySelfLightFloor_on_a_copy_of_the_map"
                 + " list_build=LightTileLists.init"
                 + " cpu_pass=LightingPass.lightMap(packedLights:attenuationMask:glintMask:width:height:)"
                 + "_incl_tile_list_build_excl_packing_and_masks"
@@ -155,24 +154,6 @@ extension LightingBenchmarkTests {
                 _ = reduction.reduce(sources)
             }
         }
-        let rimDarkMap = try XCTUnwrap(configs.first { $0.reduction == .rimDark }).cpuMap
-        var flooredMap = rimDarkMap
-        let floor = EmitterLightReduction.spikeSelfLightFloor
-        EmitterLightReduction.applySelfLightFloor(
-            floor,
-            texels: EmitterLightReduction.emitterTexels(of: sources, camera: frame.camera, width: width, height: height),
-            to: &flooredMap
-        )
-        let floorMilliseconds = Self.median(warmups: 2, runs: 30) {
-            var copy = rimDarkMap
-            EmitterLightReduction.applySelfLightFloor(
-                floor,
-                texels: EmitterLightReduction.emitterTexels(
-                    of: sources, camera: frame.camera, width: width, height: height
-                ),
-                to: &copy
-            )
-        }
 
         // One dispatch per configuration against its CPU map, then the
         // remaining warm-ups.
@@ -232,21 +213,15 @@ extension LightingBenchmarkTests {
                 + " ratio_q3=\(ratio(Self.nearestRank(ratios, 0.75)))"
         }
 
-        for reduction in EmitterLightReduction.allCases {
-            let index = try XCTUnwrap(gpuReductions.firstIndex(of: reduction == .rimFloor ? .rimDark : reduction))
-            let config = configs[index]
-            let lights = reduction == .rimFloor ? reduction.reduce(sources) : config.lights
-            let map = reduction == .rimFloor ? flooredMap : config.cpuMap
-            let difference = LightMapDifference(map, configs[0].cpuMap, texelCount: width * height)
-            let floorField = reduction.selfLightFloor == nil ? "n/a" : String(format: "%.3f", floorMilliseconds)
+        for (index, config) in configs.enumerated() {
+            let reduction = config.reduction
+            let difference = LightMapDifference(config.cpuMap, configs[0].cpuMap, texelCount: width * height)
             print(
-                "LIGHT_MERGE_BENCH scene=\(scene) variant=\(reduction.label) lights=\(lights.count)"
-                    + " identical_list=\(reduction != .perCell && lights == sources)"
+                "LIGHT_MERGE_BENCH scene=\(scene) variant=\(reduction.label) lights=\(config.lights.count)"
+                    + " identical_list=\(config.identicalList)"
                     + " merge_ms_p50=\(String(format: "%.3f", mergeMilliseconds[reduction] ?? -1))"
-                    + " floor_ms_p50=\(floorField)"
                     + " list_build_ms_p50=\(Self.format(config.listBuildMilliseconds))"
                     + " cpu_pass_ms_p50=\(Self.format(config.cpuMilliseconds))"
-                    + " gpu=\(reduction == .rimFloor ? "shared-rim-dark" : "own")"
                     + " \(gpuFields(index))"
                     + " \(difference.fields)"
                     + " load_start=\(loadStart) load_end=\(loadEnd)"
@@ -286,7 +261,7 @@ extension LightingBenchmarkTests {
         var shippingMap: [UInt8] = []
         for reduction in EmitterLightReduction.allCases {
             let lights = reduction.reduce(scene.sources)
-            var map = LightingPass.lightMap(
+            let map = LightingPass.lightMap(
                 packedLights: LightingPass.packedLights(
                     from: lights, camera: scene.camera, width: width, height: height
                 ),
@@ -295,15 +270,6 @@ extension LightingBenchmarkTests {
                 width: width,
                 height: height
             )
-            if let floor = reduction.selfLightFloor {
-                EmitterLightReduction.applySelfLightFloor(
-                    floor,
-                    texels: EmitterLightReduction.emitterTexels(
-                        of: scene.sources, camera: scene.camera, width: width, height: height
-                    ),
-                    to: &map
-                )
-            }
             if reduction == .perCell {
                 shippingMap = map
             }

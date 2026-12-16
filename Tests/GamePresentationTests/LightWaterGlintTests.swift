@@ -62,7 +62,7 @@ final class LightWaterGlintTests: XCTestCase {
             }
         }
         let nonReflective = [
-            (30...33, 0...5), (40...42, 0...5), (50...52, 0...5), (-50...(-48), 0...5), (-40...(-30), 10...20)
+            (30...33, 0...5), (40...42, 0...5), (50...52, 0...5), (-40...(-30), 10...20)
         ]
         for (xs, ys) in nonReflective {
             for y in ys {
@@ -71,7 +71,14 @@ final class LightWaterGlintTests: XCTestCase {
                 }
             }
         }
-        let surfaceCount = glint.filter { $0.w > 0.5 }.count
+        // Lava does not reflect; it only carries the self-light floor flag.
+        let floorOnly = SIMD4<Float>(0, 0, 0, Float(LightGlintMask.selfLightFloorFlag))
+        for y in 0...5 {
+            for x in -50...(-48) {
+                XCTAssertEqual(glint[scene.index(x, y)], floorOnly, "(\(x), \(y)) is lava, not a glint surface")
+            }
+        }
+        let surfaceCount = glint.filter { LightGlintMask.flags($0) & LightGlintMask.surfaceFlag != 0 }.count
         XCTAssertEqual(surfaceCount, 2 * 25 + 2 * 11, "only the free pool's rim glints")
     }
 
@@ -270,7 +277,9 @@ final class LightWaterGlintTests: XCTestCase {
         })
         XCTAssertFalse(differing.isEmpty)
         XCTAssertTrue(differing.isSubset(of: expected), "glint off the surface: \(differing.subtracting(expected).sorted())")
-        let flagged = Set((0..<(width * height)).filter { fixture.glintMask[$0].w > 0.5 })
+        let flagged = Set((0..<(width * height)).filter {
+            LightGlintMask.flags(fixture.glintMask[$0]) & LightGlintMask.surfaceFlag != 0
+        })
         XCTAssertEqual(flagged, expected)
         XCTAssertEqual(plain, LightingPass.lightMap(
             packedLights: fixture.packedLights,

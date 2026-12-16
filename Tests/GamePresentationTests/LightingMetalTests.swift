@@ -60,6 +60,74 @@ final class LightingMetalTests: XCTestCase {
         )
     }
 
+    /// Every emitting cell state (fire, lava, magic liquid, burning pitch,
+    /// burning oil) next to cold pitch and oil: the kernel applies the
+    /// self-light floor like the CPU path, with the cells' own lights and with
+    /// an empty light list (the kernel then reads the one zero light the
+    /// renderer binds). With no light, an emitter is the floor (byte 127 or
+    /// 128 from the 8-bit target's rounding) and every other texel is dark.
+    func testKernelMatchesCPUAllEmitterCases() throws {
+        let emitting: [(CellPosition, Material)] = [
+            (CellPosition(x: -40, y: 0), .fire), (CellPosition(x: -20, y: 0), .lava),
+            (CellPosition(x: 0, y: 0), .magicLiquid), (CellPosition(x: 20, y: 0), .pitch),
+            (CellPosition(x: 40, y: 0), .oil)
+        ]
+        let cold: [(CellPosition, Material)] = [(CellPosition(x: 20, y: 10), .pitch), (CellPosition(x: 40, y: 10), .oil)]
+        let snapshot = try LightSelfFloorTests.snapshot(
+            emitting + cold, burning: [CellPosition(x: 20, y: 0), CellPosition(x: 40, y: 0)]
+        )
+        let viewport = try EmitterLightReductionTests.viewport(center: CellPosition(x: 0, y: 0))
+        let width = viewport.columns
+        let height = viewport.rows
+        let masks = LightingPass.lightMasks(snapshot: snapshot, viewport: viewport, residentChunks: nil)
+        let sources = LightingPass.fixtureLightSources(snapshot: snapshot, viewport: viewport, character: nil)
+        XCTAssertEqual(sources.count, emitting.count)
+        let packed = LightingPass.packedLights(
+            from: sources,
+            camera: LightingPass.projectionCamera(for: nil, viewport: viewport),
+            width: width,
+            height: height
+        )
+        let kernel = try LightingMetalHarness.Kernel(device: try LightingMetalHarness.device())
+        let emitterTexels = Set(emitting.map { LightSelfFloorTests.texel(viewport, at: $0.0) })
+        let runs: [(label: String, lights: [GPULight])] = [("own lights", packed), ("no lights", [])]
+        for (label, lights) in runs {
+            let cpu = LightingPass.lightMap(
+                packedLights: lights, attenuationMask: masks.attenuation, glintMask: masks.glint,
+                width: width, height: height
+            )
+            let gpu = try kernel.run(
+                lights: lights,
+                tileLists: LightTileLists(lights: lights, width: width, height: height),
+                mask: masks.attenuation,
+                glint: masks.glint,
+                width: width,
+                height: height
+            ).bytes
+            XCTAssertEqual(gpu.count, cpu.count, label)
+            let maxDiff = zip(cpu, gpu).map { abs(Int($0) - Int($1)) }.max() ?? 255
+            print("LIGHTING_PARITY scene=emitter-cases lights=\(label) max_diff=\(maxDiff)")
+            XCTAssertLessThanOrEqual(maxDiff, 2, "\(label): CPU and Metal light maps differ by more than 2/255")
+            for texel in emitterTexels {
+                for channel in 0..<3 {
+                    XCTAssertGreaterThanOrEqual(gpu[texel * 4 + channel], 127, "\(label): GPU emitter texel \(texel)")
+                }
+                XCTAssertEqual(gpu[texel * 4 + 3], 255, "\(label): GPU emitter texel \(texel) alpha")
+            }
+            guard lights.isEmpty else { continue }
+            for texel in 0..<(width * height) {
+                let bytes = Array(gpu[texel * 4..<texel * 4 + 4])
+                if emitterTexels.contains(texel) {
+                    XCTAssertTrue(
+                        bytes.prefix(3).allSatisfy { $0 == 127 || $0 == 128 }, "GPU emitter texel \(texel): \(bytes)"
+                    )
+                } else {
+                    XCTAssertEqual(bytes, [0, 0, 0, 0], "GPU texel \(texel) without light")
+                }
+            }
+        }
+    }
+
     /// The kernel over tile lists writes the same bytes as the same kernel
     /// with every light listed in every tile: culling changes no texel.
     func testCulledKernelMatchesUnculledKernel() throws {
@@ -504,11 +572,13 @@ final class LightingMetalTests: XCTestCase {
         // cave, 130 ice, 28 slime, 25 acid, 14 oil, 2 blood, 1 magic liquid;
         // lava, the cave's (27 slime) plus 2880 lava. Fixture and seeded also
         // carry the water glint on the pool's rim; cave and lava hold no water.
+        // Emitting texels carry the self-light floor: the cave's magic liquid,
+        // and in lava also the 2880 lava texels.
         // Update these when the light model or a scene changes.
         let expectedDigests: [(name: String, bytes: [UInt8], digest: String)] = [
             ("fixture", fixtureCPU, "9c616d4722ebd604b6883cf81106980a54571d06209107946a3ab0c18cc21925"),
-            ("cave", caveCPU, "ce910c5354da095679f6ae95e252d91ff32aa22472692b6afad07aa0618bc438"),
-            ("lava", lavaCPU, "a190ad2a551a245180b792cc759a0dee57533a97d1b4b1ec5401475845a0ab58"),
+            ("cave", caveCPU, "8977212b51f79e032977ee5954874c3cecdbe76d42ef484cc45f3e9b8396c2bd"),
+            ("lava", lavaCPU, "056c8dc43acf9965932f3e00625c933e3d7a6f303f8ff9990d2d880a958a65ee"),
             ("seeded", seededCPU, "fc471e969da699c6a7f050c1e7389ad9b91305669d5d6d3dfef2fa148dada493")
         ]
 
@@ -869,7 +939,7 @@ final class LightingBenchmarkTests: XCTestCase {
             print(
                 "LIGHTING_BENCH scene=\(scene) size=\(width)x\(height) lights=\(packed.count)"
                     + " lava_lights=\(frame.frame.lightSources.filter { $0.type == .lava }.count)"
-                    + " glint_surface_texels=\(glint.filter { $0.w > 0.5 }.count)"
+                    + " glint_surface_texels=\(glint.filter { LightGlintMask.flags($0) & LightGlintMask.surfaceFlag != 0 }.count)"
                     + " shadow_samples=\(LightingPass.shadowSampleCount)"
                     + " load_start=\(loadStart) load_end=\(loadEnd)"
                     + " tile=\(LightTileLists.tileSize)"

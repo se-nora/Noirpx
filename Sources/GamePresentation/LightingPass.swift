@@ -26,6 +26,9 @@ import SimulationCore
 ///   adds its arriving light times the Schlick reflectance at the angle between
 ///   the surface normal and the light, the material's `reflectionTint`, and
 ///   `glintStrength`.
+/// - Each RGB channel of an emitting cell's texel (`FixturePixels.emissiveLight`
+///   of the snapshot cell, flagged in the glint mask) is clamped to 0...1 and
+///   raised to at least `selfLightFloor`, whatever the light list holds.
 /// - The light map holds light only; the composite multiplies the base colour
 ///   by `clamp(ambient + light, 0, maxBrightness)`.
 public struct LightingPass: RenderPass {
@@ -77,6 +80,11 @@ public struct LightingPass: RenderPass {
     /// Scale of the glint term (the Fresnel reflection of each light on a
     /// surface texel of `LightGlintMask`); 0 turns the glint off.
     public static let glintStrength: Float = 1
+
+    /// Light-map value each RGB channel of an emitting cell's texel is raised
+    /// to (flag `LightGlintMask.selfLightFloorFlag`), so a glowing cell stays
+    /// readable where no light reaches it. 0.5 rounds to byte 128.
+    public static let selfLightFloor: Float = 0.5
 
     /// Ray-walk sentinel for an axis the ray does not move along.
     static let rayInfinity: Float = 1e30
@@ -135,6 +143,12 @@ public struct LightingPass: RenderPass {
     /// and does not hold its chunk; unknown never counts as clear. Nil
     /// `residentChunks` means a world without a residency mask, where an
     /// absent chunk is air.
+    ///
+    /// Self-light floor: every known cell (in bounds, and resident when
+    /// `residentChunks` is given) whose `FixturePixels.emissiveLight` is
+    /// non-nil, pitch and oil counted as burning from their thermal state, sets
+    /// `LightGlintMask.selfLightFloorFlag`, border texels included. Unknown
+    /// cells get no floor.
     public static func lightMasks(
         snapshot: SimulationSnapshot,
         viewport: FixtureViewport,
@@ -149,6 +163,7 @@ public struct LightingPass: RenderPass {
         let cameraY = Int(projection.position.y)
         var attenuation = [LightAttenuationMask.Texel](repeating: .zero, count: width * height)
         var materials = [UInt8](repeating: unknownCell, count: width * height)
+        var emitters = [Bool](repeating: false, count: width * height)
         var glint = LightGlintMask.empty(width: width, height: height)
         let bandCount = (height + bandRows - 1) / bandRows
         let texels = MaterialOptics.maskTexels
@@ -157,33 +172,42 @@ public struct LightingPass: RenderPass {
         // disjoint rows, so the parallel result equals a serial pass.
         attenuation.withUnsafeMutableBufferPointer { attenuationBuffer in
             materials.withUnsafeMutableBufferPointer { materialBuffer in
-                nonisolated(unsafe) let output = attenuationBuffer
-                nonisolated(unsafe) let grid = materialBuffer
-                DispatchQueue.concurrentPerform(iterations: bandCount) { band in
-                    for y in (band * bandRows)..<min(height, (band + 1) * bandRows) {
-                        let worldY = cameraY + height / 2 - 1 - y
-                        // Residency of the chunk the row last looked up: one set
-                        // lookup per run of cells in the same chunk.
-                        var cachedChunk: ChunkPosition?
-                        var cachedChunkIsResident = false
-                        for x in 0..<width {
-                            let worldX = cameraX + x - width / 2
-                            let cell = CellPosition(x: worldX, y: worldY)
-                            guard Simulation.coordinateBounds.contains(worldX),
-                                  Simulation.coordinateBounds.contains(worldY),
-                                  let material = try? snapshot.material(at: cell) else {
-                                continue
-                            }
-                            output[y * width + x] = texels[Int(material.rawValue)]
-                            if let residentChunks {
-                                let chunk = ChunkPosition(cell: cell)
-                                if chunk != cachedChunk {
-                                    cachedChunk = chunk
-                                    cachedChunkIsResident = residentChunks.contains(chunk)
+                emitters.withUnsafeMutableBufferPointer { emitterBuffer in
+                    nonisolated(unsafe) let output = attenuationBuffer
+                    nonisolated(unsafe) let grid = materialBuffer
+                    nonisolated(unsafe) let emitterGrid = emitterBuffer
+                    DispatchQueue.concurrentPerform(iterations: bandCount) { band in
+                        for y in (band * bandRows)..<min(height, (band + 1) * bandRows) {
+                            let worldY = cameraY + height / 2 - 1 - y
+                            // Residency of the chunk the row last looked up: one set
+                            // lookup per run of cells in the same chunk.
+                            var cachedChunk: ChunkPosition?
+                            var cachedChunkIsResident = false
+                            for x in 0..<width {
+                                let worldX = cameraX + x - width / 2
+                                let cell = CellPosition(x: worldX, y: worldY)
+                                guard Simulation.coordinateBounds.contains(worldX),
+                                      Simulation.coordinateBounds.contains(worldY),
+                                      let material = try? snapshot.material(at: cell) else {
+                                    continue
                                 }
-                                guard cachedChunkIsResident else { continue }
+                                output[y * width + x] = texels[Int(material.rawValue)]
+                                if let residentChunks {
+                                    let chunk = ChunkPosition(cell: cell)
+                                    if chunk != cachedChunk {
+                                        cachedChunk = chunk
+                                        cachedChunkIsResident = residentChunks.contains(chunk)
+                                    }
+                                    guard cachedChunkIsResident else { continue }
+                                }
+                                grid[y * width + x] = material.rawValue
+                                // Only pitch and oil emit depending on their
+                                // thermal state, so only they read it.
+                                let isBurning = (material == .pitch || material == .oil)
+                                    && (try? snapshot.thermalState(at: cell))?.isBurning == true
+                                emitterGrid[y * width + x] =
+                                    FixturePixels.emissiveLight(material: material, isBurning: isBurning) != nil
                             }
-                            grid[y * width + x] = material.rawValue
                         }
                     }
                 }
@@ -194,42 +218,53 @@ public struct LightingPass: RenderPass {
         // once the whole material grid is written.
         let isReflective = MaterialOptics.isReflective
         let isClear = MaterialOptics.isClear
+        let floorFlags = Float(LightGlintMask.selfLightFloorFlag)
+        let surfaceFlags = Float(LightGlintMask.surfaceFlag)
         materials.withUnsafeBufferPointer { materialBuffer in
-            glint.withUnsafeMutableBufferPointer { glintBuffer in
-                nonisolated(unsafe) let grid = materialBuffer
-                nonisolated(unsafe) let output = glintBuffer
-                DispatchQueue.concurrentPerform(iterations: bandCount) { band in
-                    for y in (band * bandRows)..<min(height, (band + 1) * bandRows) {
-                        for x in 0..<width {
-                            let centre = grid[y * width + x]
-                            guard centre != unknownCell, isReflective[Int(centre)],
-                                  x > 0, y > 0, x < width - 1, y < height - 1 else { continue }
-                            var normalX = 0
-                            var normalY = 0
-                            var hasUnknownNeighbour = false
-                            var hasClearEdgeNeighbour = false
-                            for deltaY in -1...1 {
-                                for deltaX in -1...1 where deltaX != 0 || deltaY != 0 {
-                                    let neighbour = grid[(y + deltaY) * width + x + deltaX]
-                                    if neighbour == unknownCell {
-                                        hasUnknownNeighbour = true
-                                    } else if isClear[Int(neighbour)] {
-                                        let isEdge = deltaX == 0 || deltaY == 0
-                                        let weight = isEdge ? 2 : 1
-                                        normalX += weight * deltaX
-                                        normalY += weight * deltaY
-                                        hasClearEdgeNeighbour = hasClearEdgeNeighbour || isEdge
+            emitters.withUnsafeBufferPointer { emitterBuffer in
+                glint.withUnsafeMutableBufferPointer { glintBuffer in
+                    nonisolated(unsafe) let grid = materialBuffer
+                    nonisolated(unsafe) let emitterGrid = emitterBuffer
+                    nonisolated(unsafe) let output = glintBuffer
+                    DispatchQueue.concurrentPerform(iterations: bandCount) { band in
+                        for y in (band * bandRows)..<min(height, (band + 1) * bandRows) {
+                            for x in 0..<width {
+                                // The floor flag holds on every emitting texel,
+                                // border and non-reflective cells included.
+                                let flags: Float = emitterGrid[y * width + x] ? floorFlags : 0
+                                if flags != 0 {
+                                    output[y * width + x] = LightGlintMask.Texel(0, 0, 0, flags)
+                                }
+                                let centre = grid[y * width + x]
+                                guard centre != unknownCell, isReflective[Int(centre)],
+                                      x > 0, y > 0, x < width - 1, y < height - 1 else { continue }
+                                var normalX = 0
+                                var normalY = 0
+                                var hasUnknownNeighbour = false
+                                var hasClearEdgeNeighbour = false
+                                for deltaY in -1...1 {
+                                    for deltaX in -1...1 where deltaX != 0 || deltaY != 0 {
+                                        let neighbour = grid[(y + deltaY) * width + x + deltaX]
+                                        if neighbour == unknownCell {
+                                            hasUnknownNeighbour = true
+                                        } else if isClear[Int(neighbour)] {
+                                            let isEdge = deltaX == 0 || deltaY == 0
+                                            let weight = isEdge ? 2 : 1
+                                            normalX += weight * deltaX
+                                            normalY += weight * deltaY
+                                            hasClearEdgeNeighbour = hasClearEdgeNeighbour || isEdge
+                                        }
                                     }
                                 }
+                                guard !hasUnknownNeighbour, hasClearEdgeNeighbour,
+                                      normalX != 0 || normalY != 0 else { continue }
+                                output[y * width + x] = LightGlintMask.Texel(
+                                    Float(normalX),
+                                    Float(normalY),
+                                    Float(centre),
+                                    surfaceFlags + flags
+                                )
                             }
-                            guard !hasUnknownNeighbour, hasClearEdgeNeighbour,
-                                  normalX != 0 || normalY != 0 else { continue }
-                            output[y * width + x] = LightGlintMask.Texel(
-                                Float(normalX),
-                                Float(normalY),
-                                Float(centre),
-                                1
-                            )
                         }
                     }
                 }
@@ -304,7 +339,8 @@ public struct LightingPass: RenderPass {
     /// processed in parallel and each walks only its own light list; within a
     /// texel, lights accumulate in buffer order, so the result is identical to
     /// a serial pass over every light. `glintMask` holds exactly
-    /// `width * height` texels; pass `LightGlintMask.empty` for no glint.
+    /// `width * height` texels; pass `LightGlintMask.empty` for no glint and
+    /// no self-light floor, since the mask carries both flags.
     public static func lightMap(
         packedLights lights: [GPULight],
         attenuationMask: [LightAttenuationMask.Texel],
@@ -325,8 +361,9 @@ public struct LightingPass: RenderPass {
     }
 
     /// CPU light map over prebuilt tile lists; tests and the benchmark pass
-    /// `LightTileLists.everyLightInEveryTile` here to compare against no culling,
-    /// and tests pass `glintStrength: 0` to compare against no glint.
+    /// `LightTileLists.everyLightInEveryTile` here to compare against no culling;
+    /// tests pass `glintStrength: 0` to compare against no glint and
+    /// `selfLightFloor: 0` to compare against no self-light floor.
     static func lightMap(
         packedLights lights: [GPULight],
         tileLists: LightTileLists,
@@ -334,7 +371,8 @@ public struct LightingPass: RenderPass {
         glintMask: [LightGlintMask.Texel],
         width: Int,
         height: Int,
-        glintStrength: Float = LightingPass.glintStrength
+        glintStrength: Float = LightingPass.glintStrength,
+        selfLightFloor: Float = LightingPass.selfLightFloor
     ) -> [UInt8] {
         precondition(width >= 0 && height >= 0)
         precondition(attenuationMask.count >= width * height)
@@ -390,8 +428,16 @@ public struct LightingPass: RenderPass {
         }
 
         var bytes = [UInt8](repeating: 0, count: pixelCount * 4)
+        let floorFlag = LightGlintMask.selfLightFloorFlag
         for index in 0..<pixelCount {
-            let color = accumulated[index]
+            var color = accumulated[index]
+            if LightGlintMask.flags(glintMask[index]) & floorFlag != 0 {
+                color = SIMD3(
+                    max(min(max(color.x, 0), 1), selfLightFloor),
+                    max(min(max(color.y, 0), 1), selfLightFloor),
+                    max(min(max(color.z, 0), 1), selfLightFloor)
+                )
+            }
             let offset = index * 4
             bytes[offset] = byte(color.x)
             bytes[offset + 1] = byte(color.y)
@@ -533,7 +579,8 @@ public struct LightingPass: RenderPass {
                     let arriving = color * ((intensity * falloff) * transmission)
                     accumulated[y * width + x] += arriving
                     let surface = glint[y * width + x]
-                    guard surface.w > 0.5, distanceSquared > 0 else { continue }
+                    guard LightGlintMask.flags(surface) & LightGlintMask.surfaceFlag != 0,
+                          distanceSquared > 0 else { continue }
                     // Fresnel reflection of the arriving light; the raw normal
                     // is normalised here, the vector to the light by its length.
                     let toLightX = -deltaX

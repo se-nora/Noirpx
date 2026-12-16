@@ -38,8 +38,9 @@ public struct GPULight: Equatable, Sendable {
 /// The app renderer prepends `metal` to its own shader body and the GPU parity
 /// tests compile the same string, so the tested kernel is the shipping kernel.
 /// Every numeric constant (sample count, disc offsets, depth cutoff, maximum
-/// brightness, glint strength) is interpolated from `LightingPass` as a Float
-/// literal, and the tile size from `LightTileLists`, so the CPU and GPU paths
+/// brightness, glint strength, self-light floor) is interpolated from
+/// `LightingPass` as a Float literal, the tile size from `LightTileLists` and
+/// the glint texel flags from `LightGlintMask`, so the CPU and GPU paths
 /// share one definition. Per-material optical values reach the kernel only through the
 /// attenuation texture (`LightAttenuationMask`, filled from `MaterialOptics`)
 /// and the glint optics table (`MaterialOptics.glintOptics`, indexed by the
@@ -53,7 +54,8 @@ public enum LightingShaderSource {
     /// absorption in g, b, a, in half precision.
     public static let attenuationTextureIndex = 1
     /// `LightAttenuationMask.makeTexture` of a `LightGlintMask`: raw surface
-    /// normal in r, g, material raw value in b, surface flag in a.
+    /// normal in r, g, material raw value in b, flags (`LightGlintMask.flags`)
+    /// in a.
     public static let glintTextureIndex = 2
     public static let lightBufferIndex = 0
     /// `LightTileLists.offsets`: `tileCount + 1` prefix sums.
@@ -88,6 +90,7 @@ public enum LightingShaderSource {
     \(discLiterals)
     };
     constant float NOIRPX_GLINT_STRENGTH = \(literal(LightingPass.glintStrength));
+    constant float NOIRPX_SELF_LIGHT_FLOOR = \(literal(LightingPass.selfLightFloor));
     // (reflectance at normal incidence, reflection tint) per material raw value.
     constant float4 NOIRPX_GLINT_OPTICS[\(MaterialOptics.glintOptics.count)] = {
     \(glintOpticsLiterals)
@@ -244,7 +247,8 @@ public enum LightingShaderSource {
         int2 targetCell = int2(position);
         float2 targetPoint = float2(position);
         float4 surface = glint.read(position);
-        bool isSurface = surface.w > 0.5f;
+        uint flags = uint(surface.w + 0.5f);
+        bool isSurface = (flags & \(LightGlintMask.surfaceFlag)u) != 0u;
         float normalLength = sqrt(surface.x * surface.x + surface.y * surface.y);
         float4 optics = NOIRPX_GLINT_OPTICS[int(surface.z)];
         for (uint entry = tileLightOffsets[tileIndex]; entry < listEnd; ++entry) {
@@ -280,6 +284,10 @@ public enum LightingShaderSource {
             }
         }
         float3 color = clamp(accumulated, 0.0f, 1.0f);
+        // An emitting cell stays readable without any light reaching it.
+        if ((flags & \(LightGlintMask.selfLightFloorFlag)u) != 0u) {
+            color = max(color, NOIRPX_SELF_LIGHT_FLOOR);
+        }
         float alpha = any(color > 0.0f) ? 1.0f : 0.0f;
         output.write(float4(color, alpha), position);
     }

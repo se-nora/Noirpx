@@ -405,10 +405,11 @@ struct TintedLightingScene {
         texels(x: Self.waterPool.x, y: (viewport.center.y - height / 2)...Self.waterPool.y.upperBound)
     }
 
-    /// Texels inside the lava block and behind it (away from the white light)
-    /// to the viewport's right edge.
+    /// Texels behind the lava block (away from the white light) up to the rock
+    /// wall. The block's own texels are left out: lava emits, so the self-light
+    /// floor raises them to grey.
     var lavaTexels: [Int] {
-        texels(x: Self.lavaBlock.x.lowerBound...(viewport.center.x + width / 2 - 1), y: Self.lavaBlock.y)
+        texels(x: (Self.lavaBlock.x.upperBound + 1)...(Self.rockWall.x.lowerBound - 1), y: Self.lavaBlock.y)
     }
 
     /// Light-map texel indices of world cells (row 0 = top viewport row).

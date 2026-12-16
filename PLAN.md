@@ -1017,10 +1017,12 @@ lighting pass. Only tests and the benchmark call it; the app and
   same-kind emitters in the list. A neighbour outside the collected area is not
   in the list, so cells at the visible edge keep their lights.
 - `rim-floor`: the `rim-dark` list, plus a 0.5 self-light floor on emitter
-  texels of the light map (each channel at least 128). The floor is not in the
-  shipping composite (goal `emissive-self-light-readability`), so its cost is
-  listed separately and its difference figures include the brightened emitter
-  texels.
+  texels of the light map (each channel at least 128), applied here as a
+  separate pass over the finished map, so its cost is listed separately and its
+  difference figures include the brightened emitter texels. The shipping light
+  map has since taken the same floor from the snapshot (see "Lighting model"),
+  so every variant of the current benchmark includes it and these figures are a
+  record of the spike.
 
 Procedure: three back-to-back release runs of
 
@@ -1115,6 +1117,35 @@ lights is not built or measured.
 now.** It looks acceptable to the owner and has more headroom under 8.3 ms than
 `block2`, at a larger light-map difference. The pictures are compared in
 `docs/comparisons/emissive-light-merging-spike/index.html`.
+
+### Lighting pass baseline (self-light floor) (measured 2026-12-16 on agent/emissive-self-light-readability)
+
+Release `LightingBenchmarkTests` on a loaded local Mac; nothing here is iPhone
+evidence. Base is `main` without the floor. Three runs per side, alternating,
+base first, on the 509 × 318 cave (17 lights, one magic-liquid texel floored)
+and lava (2,897 lights, 2,880 lava texels floored) scenes; each run reports the
+p50 of 30 consecutive dispatches of the shipping kernel. The limit is a 10 %
+rise.
+
+| GPU consecutive p50 (ms) | Run 1 | Run 2 | Run 3 | Median |
+| --- | --- | --- | --- | --- |
+| cave, base | 5.34 | 5.21 | 5.37 | 5.34 |
+| cave, floor | 5.35 | 5.18 | 5.27 | 5.27 |
+| lava, base | 15.93 | 15.51 | 15.30 | 15.51 |
+| lava, floor | 15.84 | 16.53 | 16.15 | 16.15 |
+
+**Both scenes are within the limit: cave 0.99 and lava 1.04 times the base on
+the medians.** The non-consecutive GPU p50 medians are 7.51 against 7.18 ms
+(cave) and 18.40 against 18.24 ms (lava). 1-minute load at the start of the
+cave runs was 8.06, 10.86, and 12.67 (base) and 10.11, 13.56, and 16.38
+(floor); at the start of the lava runs 10.06, 10.68, and 14.77 (base) and 9.46,
+14.48, and 15.31 (floor). The cave samples sit in one mode (consecutive p50
+5.18 to 5.37 ms on both sides).
+
+The golden CPU light map digests (`testGoldenDigestCPU`) of the cave and lava
+scenes carry the floor: cave `8977212b...` (`ce910c53...` without it) and lava
+`056c8dc4...` (`a190ad2a...` without it). The fixture and seeded digests hold no
+emitter and are the same as without it.
 
 ## Architecture and invariants
 
@@ -1294,8 +1325,8 @@ now.** It looks acceptable to the owner and has more headroom under 8.3 ms than
   unknown cell, or with a zero normal does not glint. `LightingPass.lightMasks`
   finds surfaces and normals on the CPU in the same pass as the attenuation
   mask and writes them to `LightGlintMask` as `(normal x, normal y, material,
-  1)`, all exact in half precision, which the kernel reads once per texel from
-  a second `rgba16Float` texture. The surface rule thus exists once, in Swift,
+  flags)`, all exact in half precision, which the kernel reads once per texel
+  from a second `rgba16Float` texture. The surface rule thus exists once, in Swift,
   so the two paths cannot disagree on it. The kernel could not apply it from
   the attenuation mask alone, which does not tell clear cells from unknown
   ones and has no free channel for a material, and it would cost nine reads a
@@ -1313,7 +1344,19 @@ now.** It looks acceptable to the owner and has more headroom under 8.3 ms than
   (`floor(p - 2r)` to `ceil(p + 2r)`) overlaps the tile. The CPU light map and
   the kernel walk only their tile's list and keep the per-texel distance test,
   so culling changes no texel: tests compare the light map over tile lists
-  with every light in every tile byte for byte, on the CPU and on the GPU. The
+  with every light in every tile byte for byte, on the CPU and on the GPU.
+  Glowing cells stay readable in the dark through a self-light floor: the
+  texel of every emitting cell (`FixturePixels.emissiveLight` is non-nil: fire,
+  lava, magic liquid, burning pitch and oil) is `max(clamp(light, 0, 1), 0.5)`
+  per RGB channel, alpha 255, so at ambient 0.15 it composites to at least 65 %
+  of its base colour and never above it. `LightingPass.selfLightFloor` (0.5,
+  byte 128) is its only definition. The floor comes from the snapshot's cells,
+  not from the light list, so merging or dropping emitter lights never removes
+  it: `lightMasks` sets bit 1 of the glint texel's flags for every known
+  emitting cell (bit 0 is the glint surface; border texels included, unknown
+  cells excluded), and the CPU map and the kernel apply the floor after the
+  light sum. Empty air, cold pitch and oil, debris, projectiles, the blast
+  flash and creatures get no floor. The
   kernel runs in threadgroups 16 texels wide whose height divides 16, so each
   threadgroup lies inside one tile and walks one list. Lists take
   `4E + 4(T + 1)` bytes for `E` entries and `T` tiles, with `E` at most lights

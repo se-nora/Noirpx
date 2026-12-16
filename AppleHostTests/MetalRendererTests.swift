@@ -442,19 +442,29 @@ final class MetalRendererTests: XCTestCase {
             })
         }
 
-        /// Draws the held frame until the follow camera settles, then returns, per
-        /// dash cell of the marker row, the HUD alpha over it. Every dash pixel
-        /// must be the marker colour with that frame's HUD blended over it.
+        /// Draws the held frame until the follow camera settles (two successive
+        /// draws keep its center, the second one drawn), failing after
+        /// `hostTestHangLimit`, then returns, per dash cell of the marker row,
+        /// the HUD alpha over it. Every dash pixel must be the marker colour with
+        /// that frame's HUD blended over it.
         func drawAndCheckDashes() async throws -> [Int] {
-            var viewport: FixtureViewport?
-            for _ in 0..<200 {
+            // Wall-clock wait: the follow camera eases by frame time, so how many
+            // draws it needs to settle depends on the machine's speed.
+            var previousCenter: CellPosition?
+            var settledViewport: FixtureViewport?
+            let deadline = Date(timeIntervalSinceNow: hostTestHangLimit)
+            while settledViewport == nil, Date() < deadline {
                 drawn = nil
                 renderer.draw(in: view)
                 try await Task.sleep(nanoseconds: 20_000_000)
-                if viewport?.center == view.renderViewport?.center { break }
-                viewport = view.renderViewport
+                let current = view.renderViewport
+                if drawn != nil, let current, current.center == previousCenter {
+                    settledViewport = current
+                }
+                previousCenter = current?.center
             }
-            let settled = try XCTUnwrap(view.renderViewport)
+            let settled = try XCTUnwrap(settledViewport,
+                "follow camera never settled on a drawn frame within \(Int(hostTestHangLimit)) s")
             let commandBuffer = try XCTUnwrap(drawn, "the run frame was not drawn")
             await commandBuffer.completed()
             XCTAssertNil(commandBuffer.error)

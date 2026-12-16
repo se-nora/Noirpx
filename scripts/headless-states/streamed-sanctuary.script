@@ -22,18 +22,18 @@ click-tag titleSeedDigit:1
 click-tag titleSeedDigit:7
 click-tag titleSeedDigit:7
 click-tag titleSeedStart
-until loaded timeout=120000
+until loaded
 state
 capture streamed-sanctuary-above
-until sanctuary timeout=30000
+until sanctuary
 wait 1500
 state
 capture streamed-sanctuary-inside
 keydown d
-until depth=4370 timeout=30000
+until depth=4370
 keyup d
 keydown a
-until depth=4384 timeout=30000
+until depth=4384
 keyup a
 wait 200
 state

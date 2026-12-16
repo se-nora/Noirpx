@@ -169,10 +169,7 @@ enum UICatalog {
             HeadlessHUD.composite(state: state, canvas: canvas, onto: &pixels,
                                   width: canvas.width, height: canvas.height)
         case .loading(let input):
-            // As the app presents it: the raster is the opaque base image.
-            pixels = DisplayListRaster.overlay(
-                LoadingScreen.displayList(width: canvas.width, height: canvas.height, input: input))
-            for i in stride(from: 3, to: pixels.count, by: 4) { pixels[i] = 255 }
+            pixels = LoadingScreen.pixels(width: canvas.width, height: canvas.height, input: input)
         }
         return PNGWriter.pngData(pixels, width: canvas.width, height: canvas.height)
     }

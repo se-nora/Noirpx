@@ -1633,8 +1633,8 @@ scenarios instead.
   a landscape canvas's width), not a full-width band, so the world keeps the
   headless render's framing and no scenario content sits under the panel (a
   test checks every app-playable scenario at 2556x1456 and 1280x720). It is opaque
-  because `DisplayListRaster.overlay` turns HUD fills below alpha 255 opaque
-  over the world today. A scenario script ends, so playback HOLDS on the
+  so its text stays legible over whatever the scenario shows beneath it. A
+  scenario script ends, so playback HOLDS on the
   final tick once `durationTicks` have run: the panel shows "Finished" and
   the world stays on screen until Restart (button or `R`) replays it from tick
   0. Title (button) or `Esc` returns to the title screen; `Esc` on the list

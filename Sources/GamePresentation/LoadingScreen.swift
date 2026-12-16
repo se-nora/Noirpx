@@ -51,6 +51,14 @@ public enum LoadingScreen {
     /// Border color for panel
     private static let borderColor = DisplayColor.rgba(160, 160, 180, 255)
 
+    /// The loading screen as the app presents it: the display list rastered
+    /// over opaque black (`DisplayListRaster.rasterize`), so the translucent
+    /// backdrop and panel blend over a defined colour and every pixel is
+    /// opaque. RGBA bytes, top-down row-major, width*height*4 bytes.
+    public static func pixels(width: Int, height: Int, input: LoadingScreenInput) -> [UInt8] {
+        DisplayListRaster.rasterize(displayList(width: width, height: height, input: input))
+    }
+
     /// Builds the loading screen display list for the given viewport size and input.
     /// - Parameters:
     ///   - width: Viewport width in pixels

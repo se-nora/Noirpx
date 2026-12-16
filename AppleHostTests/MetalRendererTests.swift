@@ -61,6 +61,52 @@ final class MetalRendererTests: XCTestCase {
         XCTAssertEqual(errors, [])
     }
 
+    /// Quit to Menu keeps the abandoned run's frame in the front bundle.
+    /// Settings opened from the title then presents through the HUD-only
+    /// path over black: no lit world frame behind its translucent panel.
+    func testSettingsAfterQuitToMenuDrawsNoWorldFrame() async throws {
+        let device = try XCTUnwrap(MTLCreateSystemDefaultDevice(), "No Metal device")
+        let gameModel = GameModel(settingsStorage: InMemorySettingsStorage())
+        gameModel.newRun(seed: 42)
+        let deadline = Date(timeIntervalSinceNow: hostTestHangLimit)
+        while gameModel.loadingProgress != nil || gameModel.currentBundle?.renderFrame == nil,
+              Date() < deadline {
+            gameModel.update(at: ProcessInfo.processInfo.systemUptime)
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertNil(gameModel.loadingProgress, "The run never left the loading screen")
+
+        var errors: [String] = []
+        var litFrames = 0
+        var rasterizations = 0
+        let renderer = MetalRenderer(
+            device: device,
+            onError: { errors.append($0) },
+            onViewport: { _ in },
+            onRasterizeTime: { _ in rasterizations += 1 },
+            onLightMapTime: { _ in litFrames += 1 },
+            onFrameTime: { _ in },
+            onUpdate: { gameModel.update(at: $0) }
+        )
+        renderer.setGameModel(gameModel, seed: 42)
+        let view = makeView(device: device)
+        renderer.draw(in: view)
+        XCTAssertEqual(litFrames, 1, "The run frame did not reach the lighting pass")
+
+        gameModel.handleActionTag(.pauseGame)
+        gameModel.handleActionTag(.pauseQuitMenu)
+        gameModel.handleActionTag(.titleSettings)
+        XCTAssertEqual(gameModel.appScreen, .settings)
+        XCTAssertNotNil(gameModel.currentBundle?.renderFrame, "the abandoned run's frame is still published")
+        rasterizations = 0
+        renderer.draw(in: view)
+
+        try await Task.sleep(nanoseconds: 1_000_000_000)
+        XCTAssertEqual(litFrames, 1, "settings from the title drew the abandoned run")
+        XCTAssertEqual(rasterizations, 1, "settings from the title drew no HUD-only frame")
+        XCTAssertEqual(errors, [])
+    }
+
     // MARK: - Sandbox playback
 
     private typealias SyncState = MetalRenderer.AtlasSyncState
@@ -943,8 +989,11 @@ final class MetalRendererTests: XCTestCase {
     /// Verifies that steady-state streamed-run bundles trigger onBundlePublished
     /// and camera events are queued for the renderer.
     func testStreamedRunSteadyStatePublication() {
-        // Explicitly start a streamed run to test steady-state publication
-        let model = GameModel(settingsStorage: InMemorySettingsStorage(), startsSimulationThread: false)
+        // Start a streamed run the way the title screen does, so the screen is
+        // `.playing` and the renderer draws the run world.
+        let storage = InMemorySettingsStorage()
+        storage.set("spawn", forKey: "noirpx.settings.debug.streamedRun")
+        let model = GameModel(settingsStorage: storage, startsSimulationThread: false)
         let device = MTLCreateSystemDefaultDevice()!
         let renderer = MetalRenderer(
             device: device,
@@ -957,8 +1006,7 @@ final class MetalRendererTests: XCTestCase {
         )
         renderer.setGameModel(model, seed: 1)
 
-        // Enqueue a streamed run start command via the simulation worker
-        model.simulationWorker.enqueueRunStart(.newStreamedRun(seed: 1, start: .spawnPad))
+        model.startTitleRun(seed: 1)
         
         // Pump the worker to process the command and start the streamed run
         model.simulationWorker.pump(steps: 0)

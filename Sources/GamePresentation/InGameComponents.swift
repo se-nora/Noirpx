@@ -500,7 +500,7 @@ enum HUDPanelStyle {
     static let text = DisplayColor.white
     static let dim = DisplayColor.rgba(160, 160, 160, 255)
     static let selected = DisplayColor.rgba(255, 165, 0, 255)
-    /// Opaque: the HUD raster draws every item at full alpha.
+    /// Opaque: a solid highlight band, so the selected row reads the same over any backdrop.
     static let selectedRow = DisplayColor.rgba(80, 52, 0, 255)
     static let next = DisplayColor.rgba(0, 200, 255, 255)
     static let error = DisplayColor.rgba(255, 140, 0, 255)

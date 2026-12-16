@@ -1145,6 +1145,55 @@ final class GameModelTitleScreenTests: XCTestCase {
         XCTAssertEqual(model.seedEntryOpen, beforeSeedEntry, "Escape on title must not open seed entry")
         XCTAssertEqual(model.slotPicker, beforeSlotPicker, "Escape on title must not open slot picker")
     }
+
+    // MARK: - Run world behind menus
+
+    /// A screen draws the world only when it belongs to a run; settings
+    /// borrows the answer of the screen it was opened from.
+    func testShowsRunWorldRule() {
+        let ownsRunWorld: Set<AppScreen> = [.playing, .paused, .died, .sandbox]
+        for screen in AppScreen.allCases {
+            for origin in [nil] + AppScreen.allCases.map(Optional.some) {
+                let expected: Bool
+                if screen == .settings {
+                    expected = origin.map { $0 != .settings && ownsRunWorld.contains($0) } ?? false
+                } else {
+                    expected = ownsRunWorld.contains(screen)
+                }
+                XCTAssertEqual(screen.showsRunWorld(settingsOrigin: origin), expected,
+                               "\(screen) opened from \(String(describing: origin))")
+            }
+        }
+    }
+
+    /// Quit to Menu keeps the abandoned run's last frame; settings opened from
+    /// the title must not show it behind its translucent panel.
+    func testSettingsAfterQuitToMenuDoesNotShowTheRunWorld() throws {
+        let tempDir = try makeTempDir()
+        let model = makeModel(savesDirectory: tempDir)
+        model.handleActionTag(.titleNewRun)
+        model.handleActionTag(.titleSeedDigit(4))
+        model.handleActionTag(.titleSeedDigit(2))
+        model.handleActionTag(.titleSeedStart)
+        pumpUntilLoaded(model, expectedSeed: 42)
+        XCTAssertTrue(model.showsRunWorld)
+
+        model.handleActionTag(.pauseGame)
+        XCTAssertEqual(model.appScreen, .paused)
+        XCTAssertTrue(model.showsRunWorld)
+        model.handleActionTag(.pauseSettings)
+        XCTAssertEqual(model.appScreen, .settings)
+        XCTAssertTrue(model.showsRunWorld, "settings from pause shows the run dimmed")
+        model.handleActionTag(.settingsClose)
+        XCTAssertEqual(model.appScreen, .paused)
+
+        model.handleActionTag(.pauseQuitMenu)
+        XCTAssertEqual(model.appScreen, .title)
+        XCTAssertFalse(model.showsRunWorld)
+        model.handleActionTag(.titleSettings)
+        XCTAssertEqual(model.appScreen, .settings)
+        XCTAssertFalse(model.showsRunWorld, "settings from the title must not show the abandoned run")
+    }
 }
 
 /// Tests for completion-driven run load/save: the screen changes only after

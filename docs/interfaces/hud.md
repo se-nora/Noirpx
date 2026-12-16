@@ -30,12 +30,22 @@ without a window and identical on macOS and iOS.
   crafted spell lands; the slot picker and its confirmation dialog sit above
   the pause overlay they open from (on the title nothing draws between seed
   entry and the picker); settings is modal and sits above all.
-- **Raster**: the list is rasterized at canvas resolution
-  (`DisplayListRaster.overlay`, alpha 255 wherever anything draws), scaled by
-  `pixelScale` with nearest-neighbour sampling, and blended over the world by
-  HUD alpha (`mix(base, hud.rgb, hud.a)` in the Metal fragment shader).
-  `HeadlessHUD.composite(state:canvas:onto:width:height:)` does the same on the
-  CPU for the headless renderers.
+- **Raster**: every primitive composites by straight-alpha source-over and
+  blends each pixel it covers exactly once, so a translucent round rect or
+  stroke has one uniform colour and a scrim or panel dims what lies beneath
+  it. Over the world the list is rasterized at canvas resolution onto a
+  transparent canvas (`DisplayListRaster.overlay`, which keeps each pixel's
+  straight alpha), scaled by `pixelScale` with nearest-neighbour sampling, and
+  blended over the world by HUD alpha (`mix(base, hud.rgb, hud.a)` in the
+  Metal fragment shader). `HeadlessHUD.composite(state:canvas:onto:width:height:)`
+  does the same on the CPU for the headless renderers. The loading screen
+  (`LoadingScreen.pixels`) and HUD-only frames are rasterized over opaque
+  black (`DisplayListRaster.rasterize`), because they are the whole picture.
+  A screen draws the world only when it belongs to a run
+  (`GameModel.showsRunWorld`): the title, the sandbox list, and the menus
+  opened from them (seed entry, slot picker, settings) present through the
+  HUD-only path over black, never over the last frame of an abandoned run;
+  settings opened from pause and the death screen show the run dimmed.
 
 ## Input and hit-testing
 
@@ -459,9 +469,8 @@ worker side.
   button row leaves it less than 12 glyphs. On landscape canvases the panel
   is at most 45% of the canvas width (unless Restart and Title alone need
   more); on portrait canvases it may use the safe width. The panel is the
-  first display-list item and the component's frame. It is drawn opaque
-  because `DisplayListRaster.overlay` turns fills below alpha 255 opaque on
-  the transparent HUD canvas, so the world under them does not show. It is the
+  first display-list item and the component's frame. It is opaque black so its
+  text stays legible over any scenario content. It is the
   only HUD drawn over the world in playback: the state is built with
   `DisplayListState.sandboxPlayback(...)`, which leaves every in-run field at
   its default, and the wand slot strip draws nothing on it.

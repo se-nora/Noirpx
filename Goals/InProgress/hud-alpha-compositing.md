@@ -87,4 +87,70 @@ stays unlit), premultiplied textures.
 
 ## Result
 
-Written at delivery.
+Translucent HUD fills now blend over what is beneath them instead of turning
+opaque. `DisplayListRaster` blends every primitive exactly once per pixel with
+straight-alpha source-over (integer math, alpha 0 is a no-op) inside the
+effective clip; round rects and strokes are drawn as spans, so no pixel is hit
+twice, and the radius is clamped to half the shorter side. The loading screen
+(`LoadingScreen.pixels`) and the HUD-only path rasterize over opaque black, and
+`GameModel.showsRunWorld` sends title, sandbox list and settings opened from
+them to the HUD-only path, so a quit run's stale frame never shows through a
+translucent menu. The pause scrim over a lava frame now dims the lava to
+(95,25,19) instead of hiding it.
+
+Alpha review (every colour below alpha 255; all blend, none was made opaque;
+scrims and panels are meant to dim, text stays opaque):
+
+| Colour | Alpha | Purpose |
+|---|---|---|
+| HUDLayout settings, pause, death scrims | 160, 160, 140 | dim the run behind a menu |
+| HUDLayout settings, pause, death panels | 220 | panel over the scrim |
+| SlotConfirmDialog scrim, panel | 160, 220 | dialog over the slot picker |
+| WandEditLayout panel; empty slot (100,100,100,80) | 220; 80 | slot blends once over the slot background |
+| CraftingLayout panel | 220 | panel |
+| WorldMapOverlay, StreamedWorldMapOverlay backdrops | 245 | near-opaque map backdrop |
+| StreamedWorldMapOverlay, WorldMapOverlay legend boxes | 190, 200 | legend over the map |
+| LoadingScreen backdrop, panel | 242, 128 | over black: (5,5,9) instead of (5,5,10); panel unchanged |
+| InGameComponents hover pill, wand cell | 180 | |
+| InGameComponents dash (120,120,120,180), cooldown (255,140,0,200) | 180, 200 | bars |
+| InGameComponents touch buttons, HUDPanelStyle.background | 190 | |
+| InGameComponents erase swatch (255,255,255,60) | 60 | faint grey over the 190 panel |
+| DisplayList `material(.empty)` (0,0,0,0) | 0 | draws nothing |
+| DisplayList `panelBg` 191, `pillBg` 179 | | no consumers: deleted |
+| ScenarioRender caption | 160 | blends over the scenario frame (+-1 rounding) |
+
+The selected-row highlight stays opaque on purpose (comment rewritten), and the
+sandbox playback panel is opaque black so its text reads over any scenario.
+
+Raster timing, median ms on the 895x511 canvas, Release
+(`NOIRPX_BENCHMARK=1`, `HUDOverLavaEvidenceTests/testHUDRasterTiming`):
+pause (64 items) 0.944 -> 0.402, world map (2101 items) 1.142 -> 0.289,
+streamed map (81 items) 0.746 -> 0.169.
+
+UI catalog (`HUDRender --catalog`), 22 of 36 pictures changed, each from a
+translucent colour:
+- the dash bar (120,120,120,180) over empty canvas 120 -> 85 (132 px):
+  crafting, debug-panel, exit-readout, playing-hud, sanctuary-panel,
+  streamed-hud, streamed-sanctuary-hud, touch-controls;
+- the same dash under the 160 scrim plus +-1 on the bars: pause,
+  pause-status-error (max delta 12), slot-picker-save; overwrite-dialog under
+  its 160 scrim (max delta 4);
+- erase swatch now faint grey, 255 -> 60 (168 px): material-picker,
+  material-picker-explosion;
+- empty wand slot now one blend over the slot background, 127 -> 59 (2664
+  px): wand-edit;
+- backdrop rounding, max delta 1: loading, loading-error, world-map,
+  streamed-map, streamed-map-local, delete-dialog, death-summary.
+
+The other 14 are byte-identical. Scenario fingerprints did not move.
+Evidence (worktree `.goal/`): `catalog-before/`, `catalog-after/`,
+`lava-before/` (pause over lava all black), `lava-after/`
+(`pause-over-lava.png`, `map-over-lava.png`).
+
+No showcase scenario: this is a raster and HUD compositing fix with no
+simulation, material or scenario behaviour, and sandbox playback cannot open
+the pause overlay; the catalog pictures and the HUD-over-lava PNGs are the
+visual evidence.
+
+Not verified: physical iPhone; Release app captures of the pause overlay and
+map over a live run (a later stage).

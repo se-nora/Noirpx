@@ -30,6 +30,7 @@ final class StandardHUDTests: XCTestCase {
                        crafting: Bool = false,
                        wandEdit: Bool = false,
                        wandEditSourceSlot: Int? = nil,
+                       pause: Bool = false,
                        worldMapOpen: Bool = false,
                        touchControls: Bool = false,
                        minimumTouchTarget: Int = 44,
@@ -71,6 +72,7 @@ final class StandardHUDTests: XCTestCase {
             wandEditMode: wandEdit,
             wandEditBuffer: wandEdit ? wand.slots : [],
             wandEditSourceSlot: wandEditSourceSlot,
+            pauseOpen: pause,
             viewportWidth: width,
             viewportHeight: height,
             safeAreaInsets: safeAreaInsets
@@ -592,6 +594,57 @@ final class StandardHUDTests: XCTestCase {
         }
         // The HUD bar drew something top-right.
         XCTAssertTrue(stride(from: 0, to: 60 * 1600 * 4, by: 4).contains { frame[$0] > 0 })
+    }
+
+    func testHeadlessPauseCompositeDimsTheFrameAndKeepsTheTitleWhite() throws {
+        // Over (255,68,51): the 160 scrim alone leaves 95/255 of the frame,
+        // (255*95+127)/255 = 95, 25, 19. The 220 panel over the scrim makes
+        // overlay alpha 220 + (160*35+127)/255 = 242, leaving 13/255: 13, 3, 3.
+        let canvas = try XCTUnwrap(HUDCanvas(destinationWidth: 800, destinationHeight: 450))
+        XCTAssertEqual(canvas.pixelScale, 1)
+        let paused = standardHUDList(width: canvas.width, height: canvas.height,
+                                     state: state(width: canvas.width, height: canvas.height, pause: true))
+        let titleItem = try XCTUnwrap(paused.items.first { item in
+            if case .text(_, let runs, _) = item { return runs.map(\.text) == ["PAUSED"] }
+            return false
+        })
+        guard case .text(let titleRect, _, _) = titleItem else { return XCTFail("PAUSED is not a text item") }
+
+        // Nothing of the unpaused HUD lies under the title or the backdrop probe.
+        let backdropProbe = (x: 4, y: canvas.height - 4)
+        let unpaused = DisplayListRaster.overlay(standardHUDList(
+            width: canvas.width, height: canvas.height, state: state(width: canvas.width, height: canvas.height)))
+        for y in titleRect.y..<titleRect.y + titleRect.height {
+            for x in titleRect.x..<titleRect.x + titleRect.width {
+                XCTAssertEqual(unpaused[(y * canvas.width + x) * 4 + 3], 0, "unpaused HUD at (\(x),\(y))")
+            }
+        }
+        XCTAssertEqual(unpaused[(backdropProbe.y * canvas.width + backdropProbe.x) * 4 + 3], 0)
+
+        var titleOnly = DisplayList(width: canvas.width, height: canvas.height)
+        titleOnly.append(titleItem)
+        let glyphs = DisplayListRaster.overlay(titleOnly)
+
+        var frame = [UInt8](repeating: 0, count: canvas.width * canvas.height * 4)
+        for offset in stride(from: 0, to: frame.count, by: 4) {
+            frame[offset] = 255; frame[offset + 1] = 68; frame[offset + 2] = 51; frame[offset + 3] = 255
+        }
+        HeadlessHUD.composite(state: state(width: canvas.width, height: canvas.height, pause: true),
+                              canvas: canvas, onto: &frame, width: canvas.width, height: canvas.height)
+        func rgb(_ x: Int, _ y: Int) -> [UInt8] {
+            let offset = (y * canvas.width + x) * 4
+            return Array(frame[offset..<offset + 3])
+        }
+        var glyphPixels = 0
+        for y in titleRect.y..<titleRect.y + titleRect.height {
+            for x in titleRect.x..<titleRect.x + titleRect.width {
+                let isGlyph = glyphs[(y * canvas.width + x) * 4 + 3] != 0
+                if isGlyph { glyphPixels += 1 }
+                XCTAssertEqual(rgb(x, y), isGlyph ? [255, 255, 255] : [13, 3, 3], "title pixel (\(x),\(y))")
+            }
+        }
+        XCTAssertGreaterThan(glyphPixels, 0, "the title lit no pixel inside its rect")
+        XCTAssertEqual(rgb(backdropProbe.x, backdropProbe.y), [95, 25, 19])
     }
 
     // MARK: - WandSlotStrip

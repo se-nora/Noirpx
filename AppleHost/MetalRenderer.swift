@@ -422,6 +422,19 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             return
         }
 
+        // A screen draws a world only when it belongs to a run: after Quit to
+        // Menu the front bundle still holds the abandoned run's frame, which
+        // must not show through the translucent menu fills.
+        if !gameModel.showsRunWorld {
+            drawHUDOnly(
+                in: view,
+                frameStart: frameStart,
+                frameIntervalUs: frameIntervalUs,
+                deltaTime: deltaTime
+            )
+            return
+        }
+
         // HUD-only draw path for screens without a render frame (title, settings, paused, died).
         // bundle.appScreen tells us which screen we're on; we only need the viewport and HUD.
         if bundle.renderFrame == nil {
@@ -995,8 +1008,9 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     }
 
     /// Renders the loading screen through the Metal pipeline at HUD canvas
-    /// resolution: the `LoadingScreen` display list becomes the base texture and
-    /// is drawn with ambient=1.0 (no light, no HUD). No atlas or light map needed.
+    /// resolution: the `LoadingScreen` display list rastered over opaque black
+    /// (`LoadingScreen.pixels`) becomes the base texture and is drawn with
+    /// ambient=1.0 (no light, no HUD). No atlas or light map needed.
     @MainActor
     private func drawLoadingScreen(
         in view: MTKView,
@@ -1012,17 +1026,18 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         // No HUD is on screen while loading: clicks must not reach stale hit regions.
         lastHUDPlacement = nil
         presentedHUDOnly = nil
-        let list = LoadingScreen.displayList(width: canvas.width, height: canvas.height, input: loadingProgress)
-        guard let baseTexture = makeCanvasTexture(DisplayListRaster.overlay(list),
-                                                  width: list.width, height: list.height, canvas: canvas) else { return }
+        let pixels = LoadingScreen.pixels(width: canvas.width, height: canvas.height, input: loadingProgress)
+        guard let baseTexture = makeCanvasTexture(pixels, width: canvas.width, height: canvas.height,
+                                                  canvas: canvas) else { return }
         if let interval = frameIntervalUs { onFrameTime(interval) }
         _ = drawCanvasQuad(into: target, base: baseTexture, hud: blankTexture(), placement: canvas.placement,
                            permit: permit)
     }
 
-    /// HUD-only draw path for screens without a world render frame (title, settings, paused, died).
-    /// Rasterizes the GameUI display list at HUD canvas resolution (see `HUDCanvas`) and draws it
-    /// pixel-exact into the canvas placement with ambient=1.0.
+    /// HUD-only draw path for screens without a run world (`GameModel.showsRunWorld` false) or
+    /// without a world render frame. Rasterizes the GameUI display list over opaque black at HUD
+    /// canvas resolution (see `HUDCanvas`), so translucent fills dim black rather than a stale
+    /// world, and draws it pixel-exact into the canvas placement with ambient=1.0.
     @MainActor
     private func drawHUDOnly(
         in view: MTKView,
@@ -1057,7 +1072,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
                                          width: canvas.placement.width, height: canvas.placement.height),
                             listWidth: displayList.width, listHeight: displayList.height)
         onDisplayStateDrawn?()
-        let hudRaster = DisplayListRaster.overlay(displayList)
+        let hudRaster = DisplayListRaster.rasterize(displayList)
         onRasterizeTime(UInt64((CFAbsoluteTimeGetCurrent() - rasterStart) * 1_000_000))
 
         guard let hudTexture = makeCanvasTexture(hudRaster, width: displayList.width,

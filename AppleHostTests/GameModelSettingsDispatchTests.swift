@@ -197,14 +197,39 @@ final class GameModelSettingsDispatchTests: XCTestCase {
     // MARK: - Escape key handling
 
     func testEscapeFromSettingsOverPauseReturnsToPause() {
-        let model = makeModel()
-        model.appScreen = .paused
+        // No worker thread: ticks happen only through `pump`, so they can be counted.
+        let model = GameModel(settingsStorage: InMemorySettingsStorage(),
+                              startsSimulationThread: false)
+        func step(_ steps: Int) {
+            model.simulationWorker.pump(steps: steps)
+            model.update(at: 0)
+        }
+        model.newRun()
+        step(0)
+        step(2)
+        XCTAssertEqual(model.appScreen, .playing)
+        XCTAssertGreaterThan(model.simulationWorker.readFront().totalSteps, 0, "the run advances while playing")
+
+        model.pause()
+        let stepsAtPause = model.simulationWorker.readFront().totalSteps
         model.handleActionTag(.pauseSettings)
         XCTAssertEqual(model.appScreen, .settings)
+        step(4)
 
         model.handleEscape()
 
         XCTAssertEqual(model.appScreen, .paused, "Escape from settings over pause returns to pause")
+        XCTAssertTrue(model.isPaused, "the run stays paused")
+        step(4)
+        XCTAssertEqual(model.appScreen, .paused)
+        XCTAssertEqual(model.simulationWorker.readFront().totalSteps, stepsAtPause,
+                       "no tick runs in Settings or after Escape")
+
+        // A second Escape resumes, so the count above could have moved.
+        model.handleEscape()
+        XCTAssertEqual(model.appScreen, .playing)
+        step(2)
+        XCTAssertGreaterThan(model.simulationWorker.readFront().totalSteps, stepsAtPause)
     }
 
     func testEscapeFromSettingsOverTitleReturnsToTitle() {

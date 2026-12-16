@@ -45,7 +45,8 @@ The health bar always shows while playing; each panel opens on its own key.
 With Explosion picked, the brush sets off blasts of its own radius instead of
 painting: one per press, and while held another after the cursor has moved that
 radius or a quarter second has passed. Picking a material goes back to painting.
-The picker's header names the current brush and radius.
+The picker's header names the current brush and radius. An outline at the mouse
+pointer shows the cells the brush covers (on iOS, only while a paint is held).
 
 **iOS:** on-screen left, right, jump, cycle-material, map, pause, inventory
 (`INV`), and material picker (`PAL`) buttons; drag to paint. Wand casting and crafting are not yet available on

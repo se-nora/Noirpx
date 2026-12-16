@@ -51,7 +51,8 @@ public struct GameUI: Sendable {
     /// Build the display list for the given state.
     ///
     /// Returns the DisplayList and populates hitRegistry for hit-test dispatch.
-    /// Components render in tree order; later components are drawn on top.
+    /// Components render in tree order; later components are drawn on top. The
+    /// brush outline lies under all of them.
     public mutating func displayList(state: DisplayListState) -> DisplayList {
         // The HUD is screen-space: when the host has published its HUD canvas
         // (`viewportWidth/Height`, see `HUDCanvas`), the list covers exactly
@@ -87,7 +88,28 @@ public struct GameUI: Sendable {
             }
         }
 
-        return list
+        return underlaidWithBrushOutline(list, state: state, provider: provider)
+    }
+
+    /// `list` over the brush outline, unless no run is being played or the
+    /// pointer is on a HUD control.
+    private func underlaidWithBrushOutline(_ list: DisplayList, state: DisplayListState,
+                                           provider: ScaledFrameProvider) -> DisplayList {
+        guard BrushOutline.isVisible(state), let pointer = state.brushPointer,
+              list.hitTest(x: provider.scaled(pointer.sample.canvasX),
+                           y: provider.scaled(pointer.sample.canvasY)) == nil,
+              let center = BrushOutline.center(paintHeld: pointer.paintHeld, paintCell: pointer.paintCell,
+                                               pointerCell: pointer.sample.pointerCell,
+                                               hoverPreview: pointer.hoverPreview) else { return list }
+        var framed = DisplayList(width: list.width, height: list.height)
+        framed.append(contentsOf: BrushOutline.items(
+            center: center, radius: state.brushRadius,
+            tint: BrushOutline.tint(selectedMaterial: state.selectedMaterial,
+                                    explosion: state.explosionBrushSelected),
+            viewCenter: pointer.sample.viewCenter, columns: pointer.sample.columns, rows: pointer.sample.rows,
+            width: list.width, height: list.height))
+        framed.append(contentsOf: list.items)
+        return framed
     }
 
     /// Hit-test against the interactive regions registered during the last render.
@@ -105,7 +127,8 @@ extension GameUI {
     /// HUD for the same state. Built at scale 1 on `canvas`: the canvas carries
     /// the pixel magnification.
     ///
-    /// Children in draw order (later draws on top and wins hit tests): the
+    /// The brush outline (`BrushOutline`) is under every child. Children in draw
+    /// order (later draws on top and wins hit tests): the
     /// in-game HUD (`HudBar`, wand slot strip, hover label, then the panels
     /// that open on their own triggers: inventory, material picker, debug
     /// panel; the wand edit panel, the world map, the touch controls, and the

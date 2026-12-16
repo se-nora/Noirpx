@@ -1,0 +1,27 @@
+# screen: playing
+# shows: cave run, brush outline rings at r6 then r48 centred on the pointer over rock
+click-tag titleNewRun
+click-tag titleSeedDigit:4
+click-tag titleSeedDigit:2
+click-tag titleSeedStart
+until loaded
+wait 1500
+key =
+key =
+key =
+key =
+key =
+move 1680 945
+wait 200
+capture brush-outline-r6
+key =
+key =
+key =
+key =
+key =
+key =
+key =
+key =
+key =
+wait 200
+capture brush-outline-r48

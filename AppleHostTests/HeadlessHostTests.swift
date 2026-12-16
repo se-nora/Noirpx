@@ -37,9 +37,11 @@ final class HeadlessHostTests: XCTestCase {
         try? FileManager.default.removeItem(at: directory)
     }
 
-    private func startOnTitle(readFootprint: (() throws -> MemoryFootprint)? = nil) async throws {
+    private func startOnTitle(streamedRun: String? = nil,
+                              readFootprint: (() throws -> MemoryFootprint)? = nil) async throws {
         var options = HeadlessOptions(outputDirectory: directory, mode: .serve(idleTimeoutSeconds: 60))
         options.scale = 1
+        options.streamedRun = streamedRun
         let trace = try HeadlessSession.claimTrace(in: directory)
         host = try HeadlessHost(options: options)
         if let readFootprint {
@@ -618,6 +620,193 @@ final class HeadlessHostTests: XCTestCase {
         XCTAssertEqual(spy.aims, 0)
         XCTAssertEqual(spy.tags, [])
         XCTAssertEqual(host.model.appScreen, .settings)
+    }
+
+    // MARK: brush outline
+
+    /// The `cave-run` route up to its capture: a settled run from seed 42.
+    private func startCaveRun() async throws {
+        try await startOnTitle()
+        let route = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("scripts/headless-states/cave-run.script")
+        for line in try String(contentsOf: route, encoding: .utf8).split(separator: "\n").map(String.init)
+        where !HeadlessCommand.isIgnorable(line) && !line.hasPrefix("capture ") {
+            await run(line)
+        }
+        await host.step(frames: 2)
+    }
+
+    private var viewCentre: CGPoint {
+        CGPoint(x: HeadlessOptions.defaultWidth / 2, y: HeadlessOptions.defaultHeight / 2)
+    }
+
+    /// The HUD list of the model's current state.
+    private func hudItems() throws -> [DisplayItem] {
+        let state = try XCTUnwrap(host.model.displayState)
+        let canvas = try XCTUnwrap(HUDCanvas(destinationWidth: state.viewportWidth,
+                                             destinationHeight: state.viewportHeight))
+        var ui = GameUI.standard(canvas: canvas)
+        return ui.displayList(state: state).items
+    }
+
+    private func isOutlineEdge(_ item: DisplayItem) -> Bool {
+        if case .fillRect(_, let color) = item { return color == BrushOutline.edgeColor }
+        return false
+    }
+
+    private func drawsOutline() throws -> Bool {
+        try hudItems().contains(where: isOutlineEdge)
+    }
+
+    /// The pointer of the last frame sits at `point`, mapped to the cell the
+    /// view itself maps it to.
+    private func assertBrushPointer(at point: CGPoint, file: StaticString = #filePath,
+                                    line: UInt = #line) throws -> BrushPointer {
+        let location = try XCTUnwrap(host.view.pointerLocation, file: file, line: line)
+        XCTAssertEqual(location.x, point.x, accuracy: 0.001, file: file, line: line)
+        XCTAssertEqual(location.y, point.y, accuracy: 0.001, file: file, line: line)
+        let pointer = try XCTUnwrap(host.model.displayState?.brushPointer, file: file, line: line)
+        XCTAssertEqual(pointer.sample.pointerCell, host.view.cell(atX: point.x, y: point.y), file: file, line: line)
+        return pointer
+    }
+
+    func testMoveDrivesBrushPointer() async throws {
+        try await startCaveRun()
+        host.mouseMove(x: viewCentre.x, y: viewCentre.y)
+        await host.step(frames: 1)
+        let sample = try assertBrushPointer(at: viewCentre).sample
+
+        let state = try XCTUnwrap(host.model.displayState)
+        let x = BrushOutline.canvasSpanX(cellX: sample.pointerCell.x, viewCenter: sample.viewCenter,
+                                         columns: sample.columns, width: state.viewportWidth)
+        let y = BrushOutline.canvasSpanY(cellY: sample.pointerCell.y, viewCenter: sample.viewCenter,
+                                         rows: sample.rows, height: state.viewportHeight)
+        XCTAssertTrue((x.lowerBound - 1...x.upperBound).contains(sample.canvasX), "\(x) \(sample)")
+        XCTAssertTrue((y.lowerBound - 1...y.upperBound).contains(sample.canvasY), "\(y) \(sample)")
+
+        let items = try hudItems()
+        let outline = items.prefix {
+            if case .fillRect = $0 { return true }
+            return false
+        }
+        XCTAssertTrue(items.contains(where: isOutlineEdge))
+        XCTAssertEqual(outline.filter(isOutlineEdge).count, items.filter(isOutlineEdge).count,
+                       "the outline is under every HUD item")
+    }
+
+    /// A streamed run, whose camera follows the character; the cave run's
+    /// camera is held at the world's corner around its spawn.
+    func testPointerCellRecomputedAsCameraMoves() async throws {
+        try await startOnTitle(streamedRun: "gallery:0")
+        for line in ["click-tag titleNewRun", "click-tag titleSeedDigit:2", "click-tag titleSeedStart",
+                     "until loaded", "wait 1500"] {
+            await run(line)
+        }
+        host.mouseMove(x: viewCentre.x, y: viewCentre.y)
+        await host.step(frames: 1)
+        let before = try assertBrushPointer(at: viewCentre).sample
+
+        await run("key d hold=1500")
+        await host.step(frames: 2)
+        let after = try assertBrushPointer(at: viewCentre).sample
+        XCTAssertNotEqual(after.viewCenter, before.viewCenter, "the camera followed the character")
+        XCTAssertNotEqual(after.pointerCell, before.pointerCell)
+        XCTAssertEqual(after.canvasX, before.canvasX)
+        XCTAssertEqual(after.canvasY, before.canvasY)
+    }
+
+    func testPaintHoldFeedsCenter() async throws {
+        try await startCaveRun()
+        host.mouseDown(x: viewCentre.x, y: viewCentre.y)
+        await host.step(frames: 1)
+        var pointer = try assertBrushPointer(at: viewCentre)
+        XCTAssertTrue(pointer.paintHeld)
+        XCTAssertEqual(pointer.paintCell, pointer.sample.pointerCell)
+
+        let dragged = CGPoint(x: viewCentre.x + 29, y: viewCentre.y)
+        host.mouseDrag(x: dragged.x, y: dragged.y)
+        await host.step(frames: 1)
+        pointer = try assertBrushPointer(at: dragged)
+        XCTAssertTrue(pointer.paintHeld)
+        XCTAssertEqual(pointer.paintCell, host.view.cell(atX: dragged.x, y: dragged.y))
+
+        host.mouseUp(x: dragged.x, y: dragged.y)
+        await host.step(frames: 1)
+        pointer = try assertBrushPointer(at: dragged)
+        XCTAssertFalse(pointer.paintHeld)
+        XCTAssertNil(pointer.paintCell)
+    }
+
+    func testPauseAndExitHideOutline() async throws {
+        try await startCaveRun()
+        host.mouseMove(x: viewCentre.x, y: viewCentre.y)
+        await host.step(frames: 1)
+        XCTAssertTrue(try drawsOutline())
+
+        await run("key escape")
+        await host.step(frames: 1)
+        XCTAssertTrue(host.model.isPaused)
+        XCTAssertNil(try XCTUnwrap(host.model.displayState).brushPointer)
+        XCTAssertFalse(try drawsOutline())
+
+        await run("key escape")
+        await host.step(frames: 1)
+        XCTAssertFalse(host.model.isPaused)
+        XCTAssertTrue(try drawsOutline())
+
+        let exit = try XCTUnwrap(NSEvent.enterExitEvent(
+            with: .mouseExited, location: .zero, modifierFlags: [], timestamp: 0,
+            windowNumber: host.window.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0,
+            userData: nil))
+        host.view.mouseExited(with: exit)
+        await host.step(frames: 1)
+        XCTAssertNil(host.view.pointerLocation)
+        XCTAssertNil(try XCTUnwrap(host.model.displayState).brushPointer)
+        XCTAssertFalse(try drawsOutline())
+    }
+
+    func testLoadingTransitionHidesOutline() async throws {
+        try await startCaveRun()
+        host.mouseMove(x: viewCentre.x, y: viewCentre.y)
+        await host.step(frames: 1)
+        XCTAssertNotNil(try XCTUnwrap(host.model.displayState).brushPointer)
+
+        // Read before any await, so no frame can finish the load first.
+        host.model.restart()
+        XCTAssertNotNil(host.model.loadingProgress)
+        XCTAssertEqual(host.model.appScreen, .playing)
+        XCTAssertFalse(host.model.isPaused)
+        XCTAssertNil(try XCTUnwrap(host.model.displayState).brushPointer)
+        XCTAssertFalse(try drawsOutline())
+
+        await run("until loaded")
+        await host.step(frames: 2)
+        XCTAssertNil(host.model.loadingProgress)
+        XCTAssertNotNil(try XCTUnwrap(host.model.displayState).brushPointer)
+        XCTAssertTrue(try drawsOutline())
+    }
+
+    func testHUDPressStillTracksPointer() async throws {
+        let (_, world) = try await openPickerOnARun()
+        let swatch = try XCTUnwrap(session.clickableElements().first {
+            if case .selectMaterial = $0.tag { return true }
+            return false
+        }).center
+        host.mouseMove(x: world.x, y: world.y)
+        await host.step(frames: 1)
+        XCTAssertTrue(try drawsOutline())
+
+        host.mouseDown(x: swatch.x, y: swatch.y)
+        await host.step(frames: 1)
+        let location = try XCTUnwrap(host.view.pointerLocation)
+        XCTAssertEqual(location.x, swatch.x, accuracy: 0.001)
+        XCTAssertEqual(location.y, swatch.y, accuracy: 0.001)
+        XCTAssertFalse(try drawsOutline())
+
+        host.mouseUp(x: swatch.x, y: swatch.y)
+        host.mouseMove(x: world.x, y: world.y)
+        await host.step(frames: 1)
+        XCTAssertTrue(try drawsOutline())
     }
 }
 #endif

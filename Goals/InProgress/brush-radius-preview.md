@@ -54,3 +54,51 @@ stroke or blast will be before committing it.
 - Showcase: scenario playback draws no cursor, so no scenario fits. Result says
   so, and the headless captures are the visual evidence.
 - Unverified and stated in Result: iOS touch display on a device.
+
+## Result
+
+A thin outline of the brush footprint is now drawn at the cursor cell while the
+paint tool is active: tinted by material, Erase or explosion, updated with the
+radius, clipped at large radii, and hidden over HUD elements and outside the
+world. On macOS it follows the pointer; on iOS it is set only while a paint
+touch is down. It is built in `GamePresentation` (`BrushOutline.swift`); the
+simulation and `Tests/ScenarioFingerprints` are unchanged. The catalog has a
+small and a large entry, and `goto brush-outline` is the headless route.
+
+No showcase scenario fits: scenario playback draws no cursor. The headless
+captures are the visual evidence, under
+`/Users/nora/Noirpx-worktrees/brush-radius-preview/build/launch/visual/`
+(pointer coordinates from each run's manifest):
+
+- `a6/brush-outline-r6.png`, `a6/brush-outline-r48.png`: rings centred on the
+  pointer at (1680, 945) over rock.
+- `a7r6/a7r6-before-walk.png`, `a7r6/a7r6-after-walk.png`: pointer still at
+  (1260, 1155) while the camera scrolls; the ring stays under it. This used a
+  streamed run (seed 2) because the seed 42 cave camera sits at the world
+  corner and cannot scroll; `testPointerCellRecomputedAsCameraMoves` covers the
+  same behaviour in the cave run.
+- `a8/a8-over-swatch.png` (pointer (1645, 1344) on a swatch, no ring),
+  `a8/a8-back-on-world.png` (pointer (1260, 600), ring back).
+- `brush-outline-small.png`, `brush-outline-large.png`: catalog pictures on
+  black, so they show placement and size only.
+
+Checks: warning-gated `scripts/checks.sh --quick` passed; host and route tests
+passed; the Release app launched `--muted` and was closed by its PID.
+
+Unverified:
+
+- iOS touch outline on a device (compile-checked and unit-tested only).
+- A real macOS window with a physical mouse, including the mouse leaving it.
+- Legibility of the dark edge on light or same-coloured ground: every capture
+  is over dark ground, so the dark edge is proven by unit tests only.
+- No capture of the ring during held paint or drag, or of it hidden on pause,
+  death or the world map (unit and host tests only).
+- Clipping at r128 (unit test only).
+- Drawing cost at large radii, not measured. Code review left one minor note:
+  `BrushOutline.items` builds a temporary array per row.
+- iPhone performance.
+
+With the Explosion brush the ring shows the brush radius, not a measured blast
+size. When the camera scrolls under a still pointer the ring moves to the new
+cell, but held paint and the hover label do not; follow-up
+`pointer-cell-follows-camera`.

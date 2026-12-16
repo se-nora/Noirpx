@@ -16,6 +16,8 @@ struct HUDRender {
         var material: Material = .sand
         var brushRadius = 1
         var explosionBrush = false
+        /// The brush outline, with the pointer resting on the character.
+        var brushOutline = false
         var includeMap = false
         var openInventory = false
         var openPicker = false
@@ -417,8 +419,22 @@ struct HUDRender {
             playerBurning: run.playerStatuses[.burning] != nil,
             playerPoisoned: run.playerStatuses[.poisoned] != nil,
             playerFrozen: run.playerStatuses[.frozen] != nil,
-            playerStunned: run.playerStatuses[.stunned] != nil
+            playerStunned: run.playerStatuses[.stunned] != nil,
+            brushPointer: scene.brushOutline ? restingPointer(on: position, canvas: canvas) : nil
         )
+    }
+
+    /// A mouse resting on `cell` in a view centered there, on the cell grid
+    /// this canvas shows.
+    private static func restingPointer(on cell: CellPosition, canvas: HUDCanvas) -> BrushPointer? {
+        guard let grid = FixtureViewport(drawableWidth: Double(canvas.width),
+                                         drawableHeight: Double(canvas.height), center: cell) else { return nil }
+        let x = BrushOutline.canvasSpanX(cellX: cell.x, viewCenter: cell, columns: grid.columns, width: canvas.width)
+        let y = BrushOutline.canvasSpanY(cellY: cell.y, viewCenter: cell, rows: grid.rows, height: canvas.height)
+        let sample = BrushPointerSample(pointerCell: cell, canvasX: (x.lowerBound + x.upperBound) / 2,
+                                        canvasY: (y.lowerBound + y.upperBound) / 2,
+                                        viewCenter: cell, columns: grid.columns, rows: grid.rows)
+        return BrushPointer(sample, paintHeld: false, paintCell: nil, hoverPreview: true)
     }
 
     private static func usageError(_ msg: String) -> Never {

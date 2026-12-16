@@ -53,6 +53,7 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
     var cameraCenter = CellPosition(x: 0, y: 0)
     var worldBounds: FixtureViewport.CellRange? = nil
     var renderViewport: FixtureViewport? = nil
+    private(set) var pointerLocation: CGPoint?
     var lastCell: CellPosition?
     private var keys: Set<UInt16> = []
     /// Tag hit by the current left-button press when it landed on the HUD;
@@ -275,6 +276,7 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
     }
 
     override func mouseMoved(with event: NSEvent) {
+        trackPointer(event)
         aim(event)
     }
 
@@ -310,6 +312,14 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
         .group
     }
 
+    /// Keeps the event's position for the renderer's brush outline. Every mouse
+    /// handler calls it first, so a press the HUD takes still moves the pointer.
+    private func trackPointer(_ event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        let y = isFlipped ? point.y - bounds.minY : bounds.maxY - point.y
+        pointerLocation = CGPoint(x: point.x - bounds.minX, y: y)
+    }
+
     /// The HUD action tag under `event`, from the Metal HUD component tree.
     private func hudTag(for event: NSEvent) -> DisplayActionTag? {
         guard let renderer = delegate as? MetalRenderer else { return nil }
@@ -319,6 +329,7 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
     }
 
     override func mouseDown(with event: NSEvent) {
+        trackPointer(event)
         // Hit-test dispatch: the Metal HUD component tree wins over the world.
         if let tag = hudTag(for: event) {
             hudPressTag = tag
@@ -332,6 +343,7 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
     }
 
     override func mouseDragged(with event: NSEvent) {
+        trackPointer(event)
         // A press that began on a slider captures it: only x drives it.
         if let pressed = hudPressTag, pressed.isSliderDrag {
             let x = Int(convert(event.locationInWindow, from: nil).x - bounds.minX)
@@ -345,6 +357,7 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
     }
 
     override func mouseUp(with event: NSEvent) {
+        trackPointer(event)
         if let pressed = hudPressTag {
             hudPressTag = nil
             if let tag = DisplayActionTag.releaseAction(pressed: pressed, released: hudTag(for: event)) {
@@ -357,10 +370,12 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
     }
 
     override func mouseExited(with event: NSEvent) {
+        pointerLocation = nil
         onHover?(nil)
     }
 
     override func rightMouseDown(with event: NSEvent) {
+        trackPointer(event)
         if hudTag(for: event) != nil {
             hudOwnsRightPress = true
             return
@@ -371,11 +386,13 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
     }
 
     override func rightMouseDragged(with event: NSEvent) {
+        trackPointer(event)
         guard !hudOwnsRightPress else { return }
         aim(event)
     }
 
     override func rightMouseUp(with event: NSEvent) {
+        trackPointer(event)
         if hudOwnsRightPress {
             hudOwnsRightPress = false
             return

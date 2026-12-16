@@ -1,6 +1,7 @@
 @testable import GamePresentation
 import XCTest
 @testable import HUDRender
+import SimulationCore
 
 final class UICatalogTests: XCTestCase {
     func testEveryStandardHUDComponentDrawsInSomeEntry() throws {
@@ -67,6 +68,8 @@ final class UICatalogTests: XCTestCase {
 
         let hud = try items("streamed-hud")
         XCTAssertTrue(texts(hud).contains("Depth 2399"), "\(texts(hud))")
+        XCTAssertTrue(texts(hud).contains { StreamedWorldGenerator.bandNames.contains($0) }, "\(texts(hud))")
+        XCTAssertTrue(texts(try items("streamed-sanctuary-hud")).contains("Sanctuary"))
         XCTAssertFalse(texts(hud).contains { $0.hasPrefix("Exit") })
         XCTAssertFalse(drawsExplored(hud))
 

@@ -113,7 +113,7 @@ refuses, before it writes anything, bytes whose magic is not that of
 Each kind has a size cap. A Cave Run's is `SaveStore.maximumDataFileBytes` =
 16_777_240 bytes (the 24-byte header plus `SaveCodec.maximumPayloadBytes`,
 16 MiB); a streamed run's is `SaveStore.maximumStreamedDataFileBytes` =
-278_698_109 bytes (`StreamedRunCodec.maximumEncodedByteCount`). `SimulationCore`
+278_698_110 bytes (`StreamedRunCodec.maximumEncodedByteCount`). `SimulationCore`
 tests pin both, because `GamePersistence` cannot import the codecs. A file past
 the streamed cap could never decode as either kind, so it is
 `.corrupted(.corruptedSave)` from its size alone: the check is the first one in
@@ -512,15 +512,17 @@ The app never saves a dead run: the worker refuses it before encoding
 was, so a dead run never resumes in the app although the codec holds one.
 A format, terrain or material the build does not know reads as "save is from
 another game version", which includes a version-1 file (it has no vitals
-section); such a slot keeps its files and is not marked damaged. Any other
+section) and a version-2 file (its vitals have no used sanctuaries and its
+terrain has no sanctuary rooms); such a slot keeps its files and is not
+marked damaged. Any other
 decode error, `invalidVitals` among them, reads as "save is damaged".
 
 ### Layout
 
-Little-endian, version 2:
+Little-endian, version 3:
 
-1. **header** (8 B): magic `4E 52 53 57`, `formatVersion` u16 = 2,
-   `StreamedWorldGenerator.terrainVersion` u16 = 1.
+1. **header** (8 B): magic `4E 52 53 57`, `formatVersion` u16 = 3,
+   `StreamedWorldGenerator.terrainVersion` u16 = 2.
 2. **run** (37 B): seed u64, completed tick u64, random state u64, start tag
    u8 (0 spawn pad with parameter 0, 1 corridor with its depth, 2 gallery with
    its band) and parameter i32, focus x and y i32.
@@ -528,8 +530,9 @@ Little-endian, version 2:
    i32, vertical remainder i32, last landing impact velocity i32, fall start
    flag u8 and y i32 (0 when absent), landed this tick u8, last landing fall
    distance i32, levitation energy i32.
-4. **vitals** (7 B): health in thousandths u32, outcome u8 (0 playing, 1
-   died), cause of death u8 and last damage cause u8. A cause is
+4. **vitals** (8 B): health in thousandths u32, outcome u8 (0 playing, 1
+   died), cause of death u8, last damage cause u8 and used sanctuaries u8
+   (bit i set once sanctuary room i has healed the character). A cause is
    `PlayerVitals.DamageCause.saveCode`, the code table the canonical run
    format also writes (0 none, 1 contact, 2 explosion, 3 fire, 4 lava, 5
    acid, 6 fall damage, 7 fell below limit, 8 falling ice, 9 creature
@@ -571,14 +574,14 @@ its limit and the remaining bytes before anything is allocated).
 | Check | Limit | Error |
 |---|---|---|
 | Workers | `1...SimulationSchedule.maximumWorkerCount` contains `decode(_:workers:)`'s `workers`, checked before any byte | `SimulationError.invalidWorkerCount` |
-| Input length | `maximumEncodedByteCount` = 278,698,109 (every section at its limit) | `oversizedInput` |
+| Input length | `maximumEncodedByteCount` = 278,698,110 (every section at its limit) | `oversizedInput` |
 | Any read past the end | | `truncated(section)` |
-| Magic, version, terrain | NRSW, 2, `terrainVersion` | `badMagic`, `unknownFormatVersion`, `terrainVersionMismatch` |
+| Magic, version, terrain | NRSW, 3, `terrainVersion` | `badMagic`, `unknownFormatVersion`, `terrainVersionMismatch` |
 | Start | known tag, start position computable | `invalidStart` |
 | Focus | inside `StreamedWorld.worldCells`; equal to `StreamedRun.focus(forCameraCenter:)` of the character | `focusOutsideWorld`, `focusMismatch` |
 | Character body | every cell of the 5 × 9 body within `Simulation.coordinateBounds` (±1,000,000) | `characterOutOfBounds` |
 | Character fields | bools 0/1; velocity −12…12; remainder −3…3; impact 0…12; fall distance 0…2 × coordinate limit; levitation 0…max; fall start only while airborne, within coordinate bounds | `invalidCharacterField(field)` |
-| Vitals | outcome 0/1 and known cause codes; health 0…100,000; causes among the run's (`StreamedRun.damageCauses`: lava, acid, fire, fall damage, contact, explosion, creature projectile); died exactly at health 0; a cause of death only when dead, equal to the last damage cause; a last damage cause exactly when below full health | `invalidVitals(field)` |
+| Vitals | outcome 0/1 and known cause codes; health 0…100,000; causes among the run's (`StreamedRun.damageCauses`: lava, acid, fire, fall damage, contact, explosion, creature projectile); died exactly at health 0; a cause of death only when dead, equal to the last damage cause; a last damage cause exactly when below full health; used sanctuaries only in bits 0…6 (one per room) | `invalidVitals(field)` |
 | Commands | count ≤ 65,536; spell flag 0/1; saved tick below `UInt64.max`; cell in a resident chunk | `commandCountAboveLimit`, `invalidCommand`, `commandNotResident` |
 | Brush strokes | count ≤ 65,536; radius 1…128; both ends within `Simulation.coordinateBounds`; span ≤ 4,096 cells per axis; known material | `paintStrokeCountAboveLimit`, `invalidBrush`, `unknownMaterial` |
 | Brush cost | summed `brushCost` = (\|dx\| + 2r − 1)(\|dy\| + 2r − 1) of the strokes ≤ 2,097,152 | `brushCostAboveLimit(cost)` |
@@ -626,7 +629,8 @@ input plus the 152 MiB store it rebuilds.
   the character's position, grounded, vertical velocity and remainder,
   landing impact velocity, fall start, landed-this-tick, landing fall distance
   and levitation energy; the vitals (health, outcome, cause of death and last
-  damage cause); the store's chunks, storage order, bound and reverted count.
+  damage cause) and the used sanctuary rooms; the store's chunks, storage
+  order, bound and reverted count.
 - **Derived on restore:** the generator, the spawn (from the start), a fresh
   pre-generator, the shipped install budget and ceilings; the simulation's
   world rect, phased schedule on the worker count the caller passes to

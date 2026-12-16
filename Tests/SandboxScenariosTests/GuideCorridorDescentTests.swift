@@ -130,8 +130,7 @@ final class GuideCorridorDescentTests: XCTestCase {
             DisplayListRaster.composite(onto: &expected,
                                         ScenarioRender.captionList(title: scenario.title, width: width, height: height))
             lastHUD = HeadlessHUD.composite(
-                state: ScenarioRender.readoutState(character: run.character.position, canvas: canvas,
-                                                   topInset: topInset),
+                state: ScenarioRender.readoutState(run: run, canvas: canvas, topInset: topInset),
                 canvas: canvas, ui: ScenarioRender.readoutUI(canvas: canvas),
                 onto: &expected, width: width, height: height)
             XCTAssertEqual(frame, expected, "frame \(frames), tick \(mirror.tick)")

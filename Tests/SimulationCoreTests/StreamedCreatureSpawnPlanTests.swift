@@ -155,7 +155,11 @@ final class StreamedCreatureSpawnPlanTests: XCTestCase {
     }
 
     /// Every start a body in `chunk` may come near: the pad, all 8 galleries,
-    /// and every corridor start whose row lies within 128 rows of the chunk.
+    /// and the corridor body at every corridor start row within 128 rows of
+    /// the chunk. A corridor start that moves into a sanctuary room lies
+    /// inside the room's `outer` (`testCorridorStartsInRoomRowsAreEmpty`),
+    /// which the room clearance keeps spawns from, so its corridor body
+    /// stands in for it.
     private func oracleStarts(_ chunk: ChunkPosition, generator: Generator) throws -> [CellRect] {
         var starts = [startBody(try StreamedRun.startPosition(.spawnPad, generator: generator))]
         for band in 0..<Generator.bandCount {
@@ -166,7 +170,9 @@ final class StreamedCreatureSpawnPlanTests: XCTestCase {
         let deepest = min(StreamedRun.corridorStartDepths.upperBound, -1 - (rect.minY - 128))
         if shallowest <= deepest {
             for depth in shallowest...deepest {
-                starts.append(startBody(try StreamedRun.startPosition(.corridor(depth: depth), generator: generator)))
+                let y = -1 - depth
+                starts.append(startBody(CellPosition(x: generator.corridorCenterX(atY: y) - FixtureCharacter.width / 2,
+                                                     y: y)))
             }
         }
         return starts

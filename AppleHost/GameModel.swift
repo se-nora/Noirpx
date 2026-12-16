@@ -468,6 +468,7 @@ final class GameModel: ObservableObject {
                 cellsToExit: bundle.cellsToExit,
                 level: bundle.level,
                 biomeName: bundle.biomeName,
+                inStreamedSanctuary: bundle.inStreamedSanctuary,
                 outcome: displayOutcome,
                 health: bundle.health,
                 maxHealth: bundle.maxHealth,

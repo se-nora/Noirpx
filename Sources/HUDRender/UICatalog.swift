@@ -134,9 +134,11 @@ enum UICatalog {
                 $0.gold = shop.allOffers.map(\.price).sorted().dropFirst().first
             },
             try run("exit-readout") { $0.showExitReadout = true },
-            // A streamed run 2,399 cells down: the Depth line, then its map.
+            // A streamed run 2,399 cells down: the biome and Depth lines, then
+            // its map; then the HUD inside the first sanctuary room.
             try run("streamed-hud") { $0.streamed = true },
             try run("streamed-map") { $0.streamed = true; $0.includeStreamedMap = true },
+            try run("streamed-sanctuary-hud") { $0.streamed = true; $0.streamedSanctuary = true },
             // During play: in a sanctuary, or anywhere with the craftAnywhere perk.
             try run("crafting") { $0.craftingGrid = craftingGrid() },
             try run("touch-controls") { $0.touchControls = true },

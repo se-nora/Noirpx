@@ -641,6 +641,81 @@ final class StreamedWorldResidencyTests: XCTestCase {
                       "normal content passes through sharing its buffers")
     }
 
+    /// A built 16 x 16 patch in the spawn room and a dug one in solid rock
+    /// near it survive a trip down the guide corridor to depth 30,000 in
+    /// 512-row recenters and back: the store keeps their chunks the whole way
+    /// and reverts none.
+    func testDugAndBuiltPatchesSurviveDeepRoundTrip() throws {
+        var world = try StreamedWorld(seed: seed)
+        let generator = world.generator
+        let spawnX = generator.corridorCenterX(atY: StreamedRun.spawnCenterRowY)
+        let start = StreamedRun.focus(forCameraCenter: CellPosition(x: spawnX, y: StreamedRun.spawnCenterRowY))
+        _ = try world.recenter(on: start)
+        let simulated = Set(StreamedWorld.chunkWindow(around: start, radius: StreamedWorld.simulatedRadius).positions)
+        func patch(minX: Int, minDepth: Int) -> [CellPosition] {
+            (minDepth..<minDepth + 16).flatMap { depth in
+                (minX..<minX + 16).map { CellPosition(x: $0, y: -1 - depth) }
+            }
+        }
+        func isSimulated(_ cells: [CellPosition]) -> Bool {
+            cells.allSatisfy { simulated.contains(ChunkPosition(cell: $0)) }
+        }
+        let built = patch(minX: spawnX - 40, minDepth: 40)
+        XCTAssertTrue(built.allSatisfy { generator.material(at: $0) == .empty }, "the spawn room is open there")
+        XCTAssertTrue(isSimulated(built))
+        // A dug patch whose one-cell rim is rock too, so nothing flows in.
+        var found: [CellPosition]?
+        search: for minDepth in stride(from: 80, through: 400, by: 8) {
+            for minX in stride(from: spawnX - 240, through: spawnX + 224, by: 8) {
+                let rim = SimulationCore.CellRect(minX: minX - 1, minY: -1 - (minDepth + 16),
+                                                  maxX: minX + 16, maxY: -minDepth)
+                let cells = patch(minX: minX, minDepth: minDepth)
+                if isSimulated(cells), generator.materials(in: rim).allSatisfy({ $0 == .solid }) {
+                    found = cells
+                    break search
+                }
+            }
+        }
+        let dug = try XCTUnwrap(found, "a solid 18 x 18 window in the simulated region near the spawn")
+        // Tick 1 is exempt from the command budget.
+        let tick = world.currentTick + 1
+        XCTAssertEqual(tick, 1)
+        for cell in built {
+            try world.enqueue(SimulationCommand(tick: tick, position: cell, material: .solid))
+        }
+        for cell in dug {
+            try world.enqueue(SimulationCommand(tick: tick, position: cell, material: .empty))
+        }
+        _ = try world.advance(focus: start)
+        func assertPatches(_ step: String, file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertTrue(built.allSatisfy { world.simulation.material(at: $0) == .solid }, "built, \(step)",
+                          file: file, line: line)
+            XCTAssertTrue(dug.allSatisfy { world.simulation.material(at: $0) == .empty }, "dug, \(step)",
+                          file: file, line: line)
+        }
+        assertPatches("after the writes")
+        let patchChunks = Set((built + dug).map { ChunkPosition(cell: $0) })
+
+        let depths = Array(stride(from: 512, through: 30_000, by: 512))
+        for depth in depths {
+            let y = -1 - depth
+            _ = try world.recenter(on: StreamedRun.focus(forCameraCenter: CellPosition(
+                x: generator.corridorCenterX(atY: y), y: y)))
+        }
+        XCTAssertTrue(patchChunks.allSatisfy { world.store.chunk(at: $0) != nil }, "stored at the deepest point")
+        let storedAtDeepest = world.store.count
+        for depth in depths.reversed().dropFirst() {
+            let y = -1 - depth
+            _ = try world.recenter(on: StreamedRun.focus(forCameraCenter: CellPosition(
+                x: generator.corridorCenterX(atY: y), y: y)))
+        }
+        _ = try world.recenter(on: start)
+        assertPatches("back at the spawn")
+        XCTAssertEqual(world.store.revertedCount, 0)
+        print("DEEP-ROUND-TRIP seed=\(seed) patchChunks=\(patchChunks.count) storedAtDeepest=\(storedAtDeepest) "
+              + "storedBack=\(world.store.count) reverted=\(world.store.revertedCount)")
+    }
+
     // MARK: - Store bound
 
     private func ceilings(storedChunks: Int) -> StreamedWorld.Ceilings {

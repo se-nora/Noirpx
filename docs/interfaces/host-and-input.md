@@ -160,8 +160,9 @@ the running app cover is in that section's "Verification status" paragraph.
   (`health`, `outcome` and `causeOfDeath` from `StreamedRun.vitals`, `maxHealth`
   `PlayerVitals.baseMaxHealth`), and neutral Cave Run-only
   values (level 1, no perks, flask contents, gold or kills). `biomeName` is the run's
-  own: the roster name of the band the character is in (`StreamedRun.biomeName`).
-  `residentChunks` is nil for Cave Run. The core run underneath takes
+  own: the roster name of the band the character is in (`StreamedRun.biomeName`),
+  and `inStreamedSanctuary` is true while `StreamedRun.sanctuaryIndex` is set.
+  `residentChunks` is nil and `inStreamedSanctuary` false for Cave Run. The core run underneath takes
   creature, contact and fall damage and can die (`StreamedRun.vitals`), after
   which it refuses writes and its character stands still. The worker then
   neither steps nor publishes, so the died bundle stays until Restart or New

@@ -41,7 +41,7 @@ rectangle with shared lattice values and is bit-equal to it;
 `simulationChunkContent(at:)` returns one 64 × 64 chunk with each material's
 initial thermal state and zero motion.
 
-`StreamedWorldGenerator.terrainVersion` (1) names the terrain this output
+`StreamedWorldGenerator.terrainVersion` (2) names the terrain this output
 belongs to. `StreamedWorldGeneratorFingerprintTests` pins an FNV-1a
 fingerprint over every plane (materials, thermal states, velocities,
 remainders) of eight sampled chunks for two seeds next to it: any change to
@@ -51,25 +51,29 @@ fingerprints in the same change.
 Layers, in priority order per cell:
 
 1. **Border:** rock within 8 cells of any world edge.
-2. **Carved paths (empty):** a 97 × 64 spawn room at the top; a 25-cell-wide
+2. **Sanctuary rooms:** inside a room's `outer` rectangle, `.sanctuaryWall`
+   shell cells and empty interior and opening cells (see
+   [Sanctuary rooms](#sanctuary-rooms)).
+3. **Carved paths (empty):** a 97 × 64 spawn room at the top; a 25-cell-wide
    guide corridor from depth 8 to the bottom, meandering ±640 cells around
    x = 8,192 (`corridorCenterX(atY:)`, at most about 0.94 cells per row, so a
    5 × 9 character always fits); and one 25-cell-tall gallery across the full
    interior width in each band (`galleryCenterY(band:atX:)`, which returns a
    cell y).
-3. **Depth bands:** eight bands (`bandCount`, one per `CaveBiomeRoster`
+4. **Depth bands:** eight bands (`bandCount`, one per `CaveBiomeRoster`
    biome), 4,096 rows apart. Band b is the biome of roster level b + 1. The
    boundary between bands k - 1 and k lies at depth 4,096k + 64 to
    4,096k + 448, wobbling ±192 cells with the column.
-4. **Caverns:** a cell is open where its density falls below the band's
+5. **Caverns:** a cell is open where its density falls below the band's
    threshold (29,500 in every band). Density weighs three noise octaves 2:4:2
    (lattices 256 × 128, 64 × 32 and 16 × 8 cells); the medium octave carries
    half the weight, so every 512 × 512 generation chunk keeps an open fraction
    near the band's average instead of swinging with the coarse caverns alone.
-5. **Pockets:** rock more than 24 cells from every carved path takes one of
+6. **Pockets:** rock more than 24 cells from every carved path and outside
+   every room's `outer` grown by 24 cells (`pocketClearance`) takes one of
    the band's two palette materials where pocket noise is above the band's
    `pocketAbove` threshold. Two seams keep rock between materials (below).
-6. Rock otherwise.
+7. Rock otherwise.
 
 The gallery of band b is centred at depth 4,096b + 2,304, meandering ±640
 cells with the column, so it lies at least 1,200 rows inside its band.
@@ -86,7 +90,9 @@ cells with the column, so it lies at least 1,200 rows inside its band.
 | 7 | Crystal Lab | 29,120 to 32,759 | magic liquid (900) | acid (510) | 41,831 | 62,500 |
 
 The depth column is `nominalDepths(band:)`: the rows that belong to the band
-whatever the boundary wobble.
+whatever the boundary wobble. Boundary k = 1...7 also holds sanctuary room k,
+whose rows lie at depths 4,096k + 30 to 4,096k + 481 and can reach into the
+nominal rows on either side.
 
 **Palette rule.** Each palette is derived once from the band's roster biome,
 not hand-tuned, so the terrain follows the roster and `pocketAbove` is the only
@@ -121,6 +127,46 @@ secondary.
 Pocket cells are the only cells the generator produces that act every tick
 (empty and rock never act), so `pocketAbove` sets the streamed world's tick
 cost. It is sized against the acting-cell budget below.
+
+### Sanctuary rooms
+
+Each band boundary k = 1...7 holds one room (`sanctuaries[k - 1]`, a
+`StreamedSanctuary`), built once in `init(seed:)` from the corridor and the
+boundary alone, so a room is as pure a function of the seed as every other
+cell. The guide corridor enters it through the ceiling and leaves it through
+the undercroft floor.
+
+- **Crossing depth** `dc`: the first depth d in 4,096k + 64 ... 4,096k + 448,
+  scanning down, at or below the boundary at the corridor's column
+  (`bandBoundaryDepth(k, atX: corridorCenterX(atY: -1 - d))`). The boundary
+  never lies below 4,096k + 448, so the scan always finds one. Just above
+  `dc` the corridor column is in band k - 1, at `dc` in band k.
+- **Columns:** `cx` = the corridor center at `dc`. `outer` spans
+  cx - 76 ... cx + 76; cx - 76 ... cx - 73 and cx + 73 ... cx + 76 are shell
+  on every row; the interior is cx - 72 ... cx + 72.
+- **Rows** (depth relative to `dc`): ceiling -34 ... -31, shell except the
+  corridor's own cells (within 12 columns of its center on that row); hall
+  -30 ... +9, empty; hall floor +10 ... +13, shell except the exit hole
+  `exitX` ± 6; undercroft +14 ... +29, empty; undercroft floor +30 ... +33,
+  shell except the corridor's cells. `outer` is 153 × 68 cells, the hall
+  interior 145 × 40.
+- **Exit hole:** `undercroftExitX` is the corridor center at `dc` + 30. With
+  s = 1 when it lies at or right of `cx`, else -1, `exitX` = cx - 56s: the
+  hole sits on the side away from the undercroft floor's opening, so a
+  character that drops through it lands on the undercroft floor and walks to
+  the opening.
+- **Material:** the shell is `.sanctuaryWall`, which no write, blast,
+  projectile or creature removes. Inside `outer` the room decides every cell
+  (layer 2), so no corridor, gallery, cavern or pocket shows through.
+- **Clearances:** no pocket lies within `outer` grown by `pocketClearance`
+  (24 cells, box distance), and no planned creature body comes within
+  `creatureSafeDistance` (48 cells, box gap) of `outer` (see
+  [Creatures](#creatures)).
+- **Lookups:** `material(at:)` tests only room k for a cell at depth d with
+  k = d >> 12 and d & 4,095 in 6 ... 505 (every row of room k grown by the
+  clearance), and `materials(in:)` lists the rooms whose grown `outer` meets
+  the rectangle, keeping its fast path for the rest. `sanctuaryIndex(containing:)`
+  returns the index of the room whose interior holds a cell.
 
 ## Residency
 
@@ -544,7 +590,8 @@ mutating func enqueuePaintedBlast(center: CellPosition, radius: Int) throws -> B
 mutating func castSpell(blueprint: ProjectileBlueprint, origin: CellPosition, toward: CellPosition) -> UInt64
 static func focus(forCameraCenter center: CellPosition) -> CellPosition
 // state: seed, start, spawn, world, character, snapshot, lastReport, vitals,
-// stateDigest, currentTick, focus, residentChunks, incrementalSnapshot, biomeName
+// usedSanctuaries, sanctuaryIndex, stateDigest, currentTick, focus,
+// residentChunks, incrementalSnapshot, biomeName
 
 protocol StreamedRunResidencySource: Sendable {
     mutating func residency(focus: CellPosition) -> StreamedRun.Residency
@@ -558,8 +605,12 @@ mutating func residency(focus: CellPosition) -> StreamedRun.Residency
 ```
 
 `biomeName` is the roster name of the band the character's center lies in.
-`stateDigest` folds the snapshot digest, the health in thousandths and the
-outcome (0 playing, 1 died), one FNV-1a word each from 0: what a replay pins.
+`sanctuaryIndex` is the index of the sanctuary room whose interior holds the
+character's camera center, if any; `usedSanctuaries` has bit i set once room
+i has healed the character (or found it at full health).
+`stateDigest` folds the snapshot digest, the health in thousandths, the
+outcome (0 playing, 1 died) and `usedSanctuaries`, one FNV-1a word each from
+0, then the creature population: what a replay pins.
 
 **Start modes.** `StreamedRun.Start` is `.spawnPad` (default),
 `.corridor(depth:)` (80...32,000) or `.gallery(band:)` (0..<8); an out-of-range
@@ -567,7 +618,10 @@ value throws `StreamedRunError.invalidStart`. Positions come from the
 generator alone. `.spawnPad` is the five-cell-wide floor stretch of the spawn
 room (floor row -73) with an empty 5 × 9 body above it nearest the room's
 center column (ties to the left), airborne at the center when none exists.
-`.corridor` centers the character on the guide corridor at that depth.
+`.corridor` centers the character on the guide corridor at that depth; a body
+that would meet a sanctuary room's `outer` (depths `dc` - 34 ... `dc` + 41)
+stands on the room's hall floor instead, centered on the corridor column of
+the hall's top row.
 `.gallery` starts at x = 9,214, 8 cells below the band's gallery center row.
 `init` builds the world, places the character, asks `residency` once for the
 start focus and runs the priority `recenter`, so every in-world `.critical` and
@@ -587,7 +641,11 @@ The character's body becomes the world's `ownerBodyCells` before the world
 ticks. After the commit a living character takes Cave Run's material contact
 damage on the new state (lava 142 and acid 236 thousandths per body cell once
 lava, acid and fire together reach 2 cells; fire a flat 33 per tick from one
-cell), then fall damage for a landing this tick (`PlayerVitals`). Only
+cell), then fall damage for a landing this tick (`PlayerVitals`) unless the
+camera center lies in a sanctuary room's interior. A living character in a
+room whose bit in `usedSanctuaries` is clear then sets the bit and returns to
+full health (`PlayerVitals.restoreFullHealth`, which never lowers health and
+never revives); each room heals once per run. Only
 resident cells hurt: a cell in a chunk that is not resident reads as empty,
 whatever the generator or the store holds there. Cave Run's burning and poison
 statuses have no streamed counterpart. A dead character no longer moves;
@@ -695,7 +753,8 @@ mode of the current run. Restart always does; the run sits behind the loading sc
 recenters.
 
 **Depth readout and map.** Both are presentation-only and read published
-bundles; the run itself is unchanged. The HUD's readout line shows
+bundles; the run itself is unchanged. The HUD's readout shows the biome
+name, or `Sanctuary` inside a room, above
 `Depth <n>`, n = `StreamedWorldMap.depth(forWorldY: y)` = -1 - y for the
 character's position: cells below the world's top edge (0 at y = -1, about
 71 on the spawn pad), with no clamp or offset. `M` (or `MAP` on touch) opens
@@ -726,7 +785,7 @@ the title, and never saved. Layout and drawing are in
   included) is refused with "Save failed: resume a moment, then retry" and
   leaves the slot unchanged; the work clears within a few ticks.
 - The slot file is read on the main thread before the worker decodes it; a
-  streamed save can be up to 278,698,109 bytes, so the worst-case read stalls
+  streamed save can be up to 278,698,110 bytes, so the worst-case read stalls
   the main thread.
 - The core run takes creature, contact and fall damage and can die. The HUD
   and the published bundle carry its health, also after loading a hurt run,
@@ -766,8 +825,9 @@ character partway while vitals are still applied, twice on one worker and once
 on each other count of `phasedReplayWorkerCounts` (2 and 4) in one process,
 each with a fresh camera, requires equal final state digest, vitals,
 character, resident set and store, and pins the state digest
-(`GoldenDigests`: `expectedStreamedRunGolden` = `0xf2788e28736ee007`; state
-digest (snapshot, health, outcome, creature population), generator v2,
+(`GoldenDigests`: `expectedStreamedRunGolden` = `0x3c6706414c7745df`; state
+digest (snapshot, health, outcome, used sanctuaries, creature population),
+terrain version 2 (sanctuary rooms),
 load/keep gaps 4/5, priority cap 8, simulated radius 4, phased schedule, workers-independent,
 digest v20, 509 × 509 view focus clamp through `StreamedRunCamera`);
 `scripts/replay-gate.sh` cross-checks it as a fifth absolute entry.
@@ -877,8 +937,12 @@ among rostered kinds (40, emberwing) plus a margin of 8. More than D cells
 separate every spawn's body from the 5 × 9 character body at every
 `StreamedRun.Start` (the Chebyshev gap, counting the cells strictly between
 them): the spawn pad, the gallery start of each band, and the corridor start at
-every accepted depth 80...32,000. A rostered kind whose detection radius
-exceeds D fails `testSafeDistanceCoversEveryRosteredDetectionRadius`.
+every accepted depth 80...32,000. More than D cells also separate every
+spawn's body from every sanctuary room's `outer`, so no creature starts in or
+near a room (creatures may still walk in). That clearance covers a corridor
+start moved into a room's hall; `StartExclusion` keeps D from the corridor
+body at every start row, moved or not. A rostered kind whose detection
+radius exceeds D fails `testSafeDistanceCoversEveryRosteredDetectionRadius`.
 
 **Density.** Before sites are checked, a chunk expects 2 × 256 × W_b / 65,536 =
 W_b / 128 spawns, where W_b is the sum of countBudget × depthScaling over band
@@ -974,7 +1038,7 @@ this tick that matches a queued blast's centre, radius and power deals
 min(45, 6 × radius) HP (`.explosion`), so painted blasts and the Explosion
 brush never hurt the streamed player. `StreamedRun.advance` runs the
 character move, the world step, this lifecycle, then bite, blast and shot
-damage, then material contact and landing. When the character dies on that
+damage, then material contact, landing and the sanctuary heal. When the character dies on that
 tick, the writes the creature step queued are discarded, so the remains of a
 creature killed on the player's death tick are lost.
 
@@ -1029,7 +1093,7 @@ what is simulated, so the digest depends on it.
 [Background pre-generation](#background-pre-generation) changes neither a
 result nor a digest. `StreamedWorldReplayTests`
 compares two workers-1 runs and runs on 2 and 4 workers every tick, and pins
-a final digest (`GoldenDigests`: generator v2, radii 6/8/4, cap 4, phased
+a final digest (`GoldenDigests`: terrain version 2, radii 6/8/4, cap 4, phased
 schedule, workers-independent, digest v20).
 
 A priority run is reproducible for a given seed, sequence of
@@ -1037,7 +1101,7 @@ A priority run is reproducible for a given seed, sequence of
 depends on the viewport sequence and not only on the seed, and the plan draws
 no random numbers (map iteration feeds a total-order sort, evictions are
 sorted). `StreamedWorldPriorityReplayTests` pins a second final digest
-(`GoldenDigests`: generator v2, load and keep gaps 4/5, priority cap 8,
+(`GoldenDigests`: terrain version 2, load and keep gaps 4/5, priority cap 8,
 simulated radius 4, view 509 × 286 through `GamePresentation`
 `FixtureViewport` and `ViewportTracker`, phased schedule, workers-independent,
 digest v20), and compares worker counts like `StreamedWorldReplayTests`. That

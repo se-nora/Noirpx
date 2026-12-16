@@ -144,6 +144,15 @@ public struct PlayerVitals: Equatable, Sendable {
         }
     }
 
+    /// Raises health to `baseMaxHealth` and clears the last damage cause while
+    /// playing and below it. Never lowers health and never revives.
+    mutating func restoreFullHealth() {
+        let full = Self.baseMaxHealth * 1000
+        guard outcome == .playing, healthThousandths < full else { return }
+        healthThousandths = full
+        lastDamageCause = nil
+    }
+
     /// Dies of `cause`; the first cause is final.
     mutating func kill(cause: DamageCause) {
         guard outcome == .playing else { return }

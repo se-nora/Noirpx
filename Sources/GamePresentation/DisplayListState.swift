@@ -91,6 +91,9 @@ public struct DisplayListState: Equatable, Sendable {
     public var runEnded: Bool { outcome == .died }
     public let level: Int?
     public let biomeName: String?
+    /// True while a streamed run's character is inside one of the world's
+    /// sanctuary rooms. Not `sanctuaryState`, which unlocks wand editing.
+    public let inStreamedSanctuary: Bool
 
     // Cave HUD
     public let health: Int?
@@ -243,6 +246,7 @@ public struct DisplayListState: Equatable, Sendable {
         cellsToExit: Int? = nil,
         level: Int? = nil,
         biomeName: String? = nil,
+        inStreamedSanctuary: Bool = false,
         outcome: DisplayOutcome? = nil,
         health: Int? = nil,
         maxHealth: Int? = nil,
@@ -331,6 +335,7 @@ public struct DisplayListState: Equatable, Sendable {
         self.playerStunned = playerStunned
         self.level = level
         self.biomeName = biomeName
+        self.inStreamedSanctuary = inStreamedSanctuary
         self.outcome = outcome
         self.health = health
         self.maxHealth = maxHealth

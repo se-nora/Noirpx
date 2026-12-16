@@ -7,7 +7,8 @@ import SimulationCore
 /// at the fixed 60 Hz tick), lit like the game but over a brighter ambient
 /// (`ambientLevel`), a Cave Run's exit boundary marker drawn after lighting,
 /// the scenario title burned in as a caption; a streamed run, which has no
-/// exit, shows the app's `Depth <n>` readout (`HudBar`) under the caption.
+/// exit, shows the app's place and `Depth <n>` readout (`HudBar`) under the
+/// caption.
 /// Frames go to `sink` one at a time; none are kept.
 enum ScenarioRender {
     static let ticksPerFrame = 2
@@ -75,8 +76,8 @@ enum ScenarioRender {
     /// Each frame follows the character: the viewport is centered on its
     /// camera center, clamped to the streamed world, and visible chunks the
     /// world does not hold as resident are painted as the game paints them.
-    /// Over the caption, the HUD canvas for the frame size carries the depth
-    /// readout (`readoutState`, `readoutUI`) below the caption band.
+    /// Over the caption, the HUD canvas for the frame size carries the place
+    /// and depth readout (`readoutState`, `readoutUI`) below the caption band.
     private static func renderStreamed(_ scenario: SandboxScenario, streamed: SandboxStreamedWorld,
                                        width: Int, height: Int,
                                        sink: ([UInt8]) throws -> Void) throws -> Result {
@@ -107,8 +108,7 @@ enum ScenarioRender {
             let caption = captionList(title: captionTitle(scenario, health: run.vitals.health),
                                       width: width, height: height)
             DisplayListRaster.composite(onto: &pixels, caption)
-            HeadlessHUD.composite(state: readoutState(character: run.character.position, canvas: canvas,
-                                                      topInset: topInset),
+            HeadlessHUD.composite(state: readoutState(run: run, canvas: canvas, topInset: topInset),
                                   canvas: canvas, ui: readout, onto: &pixels, width: width, height: height)
             try sink(pixels)
             frameCount += 1
@@ -174,20 +174,23 @@ enum ScenarioRender {
             creatures: run.creatures, pickups: [], residentChunks: run.residentChunks, frame: frame)
     }
 
-    /// The HUD state of a streamed frame's readout: the `Depth <n>` line for
-    /// `character`, on `canvas`, below a `topInset` (canvas pixels) that
-    /// clears the caption band. It carries no meters, flask or wand, so
-    /// `HudBar` draws the readout alone.
-    static func readoutState(character: CellPosition, canvas: HUDCanvas, topInset: Int) -> DisplayListState {
+    /// The HUD state of a streamed frame's readout: the place (`run`'s biome
+    /// name, or `Sanctuary` inside one) and the `Depth <n>` line of its
+    /// character, on `canvas`, below a `topInset` (canvas pixels) that clears
+    /// the caption band. It carries no meters, flask or wand, so `HudBar`
+    /// draws the readout alone.
+    static func readoutState(run: StreamedRun, canvas: HUDCanvas, topInset: Int) -> DisplayListState {
         DisplayListState(
             version: "",
             worldKind: .streamed,
             seed: 0,
             worldWidth: StreamedWorldMap.worldCells.x.count,
             worldHeight: StreamedWorldMap.worldCells.y.count,
-            position: character,
+            position: run.character.position,
             tick: 0,
-            depth: StreamedWorldMap.depth(forWorldY: character.y),
+            depth: StreamedWorldMap.depth(forWorldY: run.character.position.y),
+            biomeName: run.biomeName,
+            inStreamedSanctuary: run.sanctuaryIndex != nil,
             health: nil,
             maxHealth: nil,
             energy: nil,

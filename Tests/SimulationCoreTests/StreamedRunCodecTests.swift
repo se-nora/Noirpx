@@ -56,7 +56,7 @@ final class StreamedRunCodecTests: XCTestCase {
         let character = FixtureCharacter(position: try StreamedRun.startPosition(Self.start, generator: world.generator))
         _ = try world.recenter(on: StreamedRun.focus(forCameraCenter: character.cameraCenter))
         let loweredRun = try StreamedRun(restoring: Self.start, world: world, character: character,
-                                         vitals: PlayerVitals())
+                                         vitals: PlayerVitals(), usedSanctuaries: 0)
         assertEncodeThrows(loweredRun, .storeBoundMismatch(4))
     }
 
@@ -70,7 +70,7 @@ final class StreamedRunCodecTests: XCTestCase {
 
     func testMaximumEncodedByteCountValue() {
         XCTAssertEqual(StreamedRunCodec.maximumChunkContentBytes, 90_116)
-        XCTAssertEqual(StreamedRunCodec.maximumEncodedByteCount, 278_698_109)
+        XCTAssertEqual(StreamedRunCodec.maximumEncodedByteCount, 278_698_110)
     }
 
     func testDecodeValidatesWorkerCountFirst() throws {
@@ -89,15 +89,20 @@ final class StreamedRunCodecTests: XCTestCase {
 
     // MARK: Header and envelope
 
-    /// Version 1 saves (no vitals section) are rejected, not migrated.
+    /// Version 1 saves (no vitals section) and version 2 saves (no used
+    /// sanctuary byte) are rejected, not migrated.
     func testRejectsUnknownFormatVersion() throws {
         let encoded = try baseEncoding()
-        XCTAssertEqual(Array(encoded.bytes[4..<6]), u16(2))
+        XCTAssertEqual(Array(encoded.bytes[4..<6]), u16(3))
         assertDecodeThrows(patched(encoded, .header, at: 4, u16(1)), .unknownFormatVersion(1))
         var versionOne = replacing(encoded, .vitals, with: [])
         versionOne.replaceSubrange(4..<6, with: u16(1))
         assertDecodeThrows(versionOne, .unknownFormatVersion(1), "a version 1 layout")
-        assertDecodeThrows(patched(encoded, .header, at: 4, u16(3)), .unknownFormatVersion(3))
+        let vitals = Array(encoded.bytes[sectionRange(.vitals, in: encoded)])
+        var versionTwo = replacing(encoded, .vitals, with: Array(vitals.dropLast()))
+        versionTwo.replaceSubrange(4..<6, with: u16(2))
+        assertDecodeThrows(versionTwo, .unknownFormatVersion(2), "a version 2 layout")
+        assertDecodeThrows(patched(encoded, .header, at: 4, u16(4)), .unknownFormatVersion(4))
     }
 
     func testRejectsOtherTerrainVersion() throws {
@@ -457,7 +462,18 @@ final class StreamedRunCodecTests: XCTestCase {
     func testVitalsSectionLayout() throws {
         let encoded = try baseEncoding()
         XCTAssertEqual(encoded.offsets[.commands]! - encoded.offsets[.vitals]!, StreamedRunCodec.vitalsByteCount)
-        XCTAssertEqual(Array(encoded.bytes[sectionRange(.vitals, in: encoded)]), u32(100_000) + [0, 0, 0])
+        XCTAssertEqual(Array(encoded.bytes[sectionRange(.vitals, in: encoded)]), u32(100_000) + [0, 0, 0, 0])
+    }
+
+    /// Bits 0...6 mark rooms 0...6; bit 7 names no room.
+    func testUsedSanctuariesRoundTripAndBitSeven() throws {
+        let encoded = try baseEncoding()
+        let allRooms = patched(encoded, .vitals, at: 7, [0x7F])
+        let decoded = try codec.decode(allRooms)
+        XCTAssertEqual(decoded.usedSanctuaries, 0x7F)
+        XCTAssertEqual(try codec.encode(decoded), allRooms)
+        assertDecodeThrows(patched(encoded, .vitals, at: 7, [0x80]), .invalidVitals(.usedSanctuaries))
+        assertDecodeThrows(patched(encoded, .vitals, at: 7, [0xFF]), .invalidVitals(.usedSanctuaries))
     }
 
     func testRejectsInvalidVitals() throws {
@@ -637,7 +653,7 @@ final class StreamedRunCodecTests: XCTestCase {
         var world = base.world
         try world.queueExplosion(ExplosionInput(center: base.character.cameraCenter, radius: 4, power: 4))
         let run = try StreamedRun(restoring: Self.start, world: world, character: base.character,
-                                  vitals: PlayerVitals())
+                                  vitals: PlayerVitals(), usedSanctuaries: 0)
         assertEncodeThrows(run, .invalidBrush)
     }
 
@@ -858,7 +874,8 @@ final class StreamedRunCodecTests: XCTestCase {
         let world = try StreamedWorld(restoringSeed: run.seed, workers: 1, tick: run.currentTick,
                                       randomState: simulation.currentRandomState, resident: resident,
                                       commands: simulation.pendingCommands, store: store, focus: run.focus)
-        return try StreamedRun(restoring: run.start, world: world, character: run.character, vitals: run.vitals)
+        return try StreamedRun(restoring: run.start, world: world, character: run.character, vitals: run.vitals,
+                               usedSanctuaries: run.usedSanctuaries)
     }
 
     /// A run restored through the hooks with `character`, the focus its
@@ -869,7 +886,8 @@ final class StreamedRunCodecTests: XCTestCase {
             .positions.map { ($0, false, nil) }
         let world = try StreamedWorld(restoringSeed: Self.seed, workers: 1, tick: 0, randomState: Self.seed,
                                       resident: resident, commands: [], store: ModifiedChunkStore(), focus: focus)
-        return try StreamedRun(restoring: Self.start, world: world, character: character, vitals: PlayerVitals())
+        return try StreamedRun(restoring: Self.start, world: world, character: character, vitals: PlayerVitals(),
+                               usedSanctuaries: 0)
     }
 
     private typealias Cell = (material: Material, thermal: ThermalCellState, velocity: Int32, remainder: Int32)
@@ -901,7 +919,7 @@ final class StreamedRunCodecTests: XCTestCase {
         let world = try StreamedWorld(restoringSeed: Self.seed, workers: 1, tick: 0, randomState: Self.seed,
                                       resident: resident, commands: [], store: store, focus: base.focus)
         return try StreamedRun(restoring: Self.start, world: world, character: base.character,
-                               vitals: PlayerVitals())
+                               vitals: PlayerVitals(), usedSanctuaries: 0)
     }
 
     private func canonical(_ positions: [ChunkPosition]) -> [ChunkPosition] {

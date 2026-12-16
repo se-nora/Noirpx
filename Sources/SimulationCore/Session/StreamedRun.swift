@@ -7,8 +7,11 @@
 /// new focus, then the creature population is evicted, populated and
 /// stepped, then a living character takes the creatures' bites, blasts and
 /// shots, then Cave Run's contact and fall damage rules apply to the
-/// character on the new state. Only resident cells hurt. A character that
-/// died this tick leaves no queued write behind. Once the character is dead
+/// character on the new state. Only resident cells hurt. Inside a sanctuary
+/// room's interior a landing does no fall damage, and the first tick a living
+/// character's center spends in a room marks the room used and restores full
+/// health, once per room and run. A character that died this tick leaves no
+/// queued write behind. Once the character is dead
 /// it no longer moves, the writers refuse every write and the creatures
 /// freeze, while the world keeps ticking and streaming around the last
 /// focus. The focus is the character's camera center clamped as
@@ -83,6 +86,8 @@ public struct StreamedRun {
     /// The character's health, outcome and damage causes, under Cave Run's
     /// contact and fall rules.
     public private(set) var vitals = PlayerVitals()
+    /// Bit i is set once sanctuary room i has restored health this run.
+    public internal(set) var usedSanctuaries: UInt8 = 0
     /// The creatures of the simulated chunks. A save drops them; a restored
     /// run repopulates them from the spawn plan on its first step.
     public private(set) var creaturePopulation = StreamedCreatures()
@@ -92,10 +97,15 @@ public struct StreamedRun {
 
     public var currentTick: UInt64 { world.currentTick }
 
+    /// The index of the sanctuary room whose interior holds the character's
+    /// center, if any.
+    public var sanctuaryIndex: Int? { world.generator.sanctuaryIndex(containing: character.cameraCenter) }
+
     /// FNV-1a, one word per value from 0, over the snapshot digest, the health
-    /// in thousandths, the outcome (0 playing, 1 died), then the creature
-    /// population's words (`StreamedCreatures.appendCreatureDigest`): what a
-    /// replay of the run pins.
+    /// in thousandths, the outcome (0 playing, 1 died), the used sanctuary
+    /// bits, then the creature population's words
+    /// (`StreamedCreatures.appendCreatureDigest`): what a replay of the run
+    /// pins.
     public var stateDigest: UInt64 {
         var hash = fnv1aAppendWord(0, snapshot.digest)
         hash = fnv1aAppendWord(hash, UInt64(vitals.healthThousandths))
@@ -105,6 +115,7 @@ public struct StreamedRun {
         case .died: outcomeCode = 1
         }
         hash = fnv1aAppendWord(hash, outcomeCode)
+        hash = fnv1aAppendWord(hash, UInt64(usedSanctuaries))
         return creaturePopulation.appendCreatureDigest(hash)
     }
 
@@ -149,18 +160,20 @@ public struct StreamedRun {
         self.world = world
     }
 
-    /// A run restored from a streamed run save: `world`, `character` and
-    /// `vitals` as saved, the spawn recomputed from `start`, and an empty last
-    /// report with the world's stats. No tick runs. The world's
-    /// `ownerBodyCells` are not restored: the next step sets them before the
-    /// world ticks.
-    init(restoring start: Start, world: StreamedWorld, character: FixtureCharacter, vitals: PlayerVitals) throws {
+    /// A run restored from a streamed run save: `world`, `character`,
+    /// `vitals` and `usedSanctuaries` as saved, the spawn recomputed from
+    /// `start`, and an empty last report with the world's stats. No tick runs.
+    /// The world's `ownerBodyCells` are not restored: the next step sets them
+    /// before the world ticks.
+    init(restoring start: Start, world: StreamedWorld, character: FixtureCharacter, vitals: PlayerVitals,
+         usedSanctuaries: UInt8) throws {
         seed = world.generator.seed
         self.start = start
         spawn = try Self.startPosition(start, generator: world.generator)
         self.world = world
         self.character = character
         self.vitals = vitals
+        self.usedSanctuaries = usedSanctuaries
         snapshot = world.snapshot
         lastReport = StreamedWorld.StepReport(installed: [], installedFromStore: [], evicted: [], stored: [],
                                               stats: world.stats)
@@ -171,7 +184,10 @@ public struct StreamedRun {
     /// `.spawnPad`: the five-cell-wide floor stretch of the spawn room (row
     /// -73) with an empty body above it nearest the room's center column,
     /// ties to the left; airborne at the center when none exists.
-    /// `.corridor(depth:)`: centered on the guide corridor at that depth.
+    /// `.corridor(depth:)`: centered on the guide corridor at that depth; a
+    /// body that would meet a sanctuary room's `outer` stands on the room's
+    /// hall floor instead, centered on the corridor column of the hall's top
+    /// row.
     /// `.gallery(band:)`: at `galleryStartX`, 8 cells below the gallery's
     /// center row.
     public static func startPosition(_ start: Start, generator: StreamedWorldGenerator) throws -> CellPosition {
@@ -181,7 +197,14 @@ public struct StreamedRun {
         case .corridor(let depth):
             guard corridorStartDepths.contains(depth) else { throw StreamedRunError.invalidStart(start) }
             let y = -1 - depth
-            return CellPosition(x: generator.corridorCenterX(atY: y) - FixtureCharacter.width / 2, y: y)
+            let position = CellPosition(x: generator.corridorCenterX(atY: y) - FixtureCharacter.width / 2, y: y)
+            let body = CellRect(minX: position.x, minY: y, maxX: position.x + FixtureCharacter.width - 1,
+                                maxY: y + FixtureCharacter.height - 1)
+            guard let room = generator.sanctuaries.first(where: { StartExclusion.gap(body, $0.outer) < 0 }) else {
+                return position
+            }
+            let hallTopX = generator.corridorCenterX(atY: room.interior.maxY)
+            return CellPosition(x: hallTopX - FixtureCharacter.width / 2, y: room.hallFloorTopY + 1)
         case .gallery(let band):
             guard (0..<StreamedWorldGenerator.bandCount).contains(band) else {
                 throw StreamedRunError.invalidStart(start)
@@ -236,7 +259,9 @@ public struct StreamedRun {
     /// and streams by `residency` of the focus of the new camera center, then
     /// the creature population steps (frozen once dead), then a living
     /// character takes bite, blast and creature shot damage, material contact
-    /// damage, then fall damage for a landing this tick. When the character
+    /// damage, then fall damage for a landing this tick outside a sanctuary
+    /// room; a living character in an unused room then marks it used and
+    /// restores full health. When the character
     /// is dead after that, every queued write is dropped. `residency` is
     /// called once, after the character's move (also once dead), and not at
     /// all when that move throws. Throws before any change.
@@ -271,7 +296,14 @@ public struct StreamedRun {
         if vitals.outcome == .playing {
             let cells = PlayerVitals.hazardCellCounts(origin: character.position) { contactMaterial(at: $0) }
             vitals.applyMaterialContact(cells)
-            vitals.applyLanding(of: character)
+            let room = sanctuaryIndex
+            if room == nil {
+                vitals.applyLanding(of: character)
+            }
+            if vitals.outcome == .playing, let room, usedSanctuaries & (1 << room) == 0 {
+                usedSanctuaries |= 1 << room
+                vitals.restoreFullHealth()
+            }
         }
         // Only the creature step has queued writes now: the player's writers
         // target the tick the world just ran.
@@ -350,6 +382,11 @@ public struct StreamedRun {
     /// Test helper: sets character health directly, in whole hit points.
     mutating func testSetHealth(_ hitPoints: Int) {
         vitals.healthThousandths = hitPoints * 1000
+    }
+
+    /// Test helper: deals `hitPoints` whole hit points of `cause` damage.
+    mutating func testDamage(_ hitPoints: Int, cause: PlayerVitals.DamageCause) {
+        vitals.damage(thousandths: hitPoints * 1000, cause: cause)
     }
 
     /// Test helper: spawns a creature with no planned identity

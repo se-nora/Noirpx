@@ -107,7 +107,11 @@ and opens the streamed map. `goto streamed-hurt` starts seed 2 in the depth
 health 78); `goto streamed-died` starts seed 351 in the depth 1000 corridor,
 whose character dies of the fall at tick 412, and ends on the death screen.
 `goto streamed-corridor` is seed 28 in the depth 2048 corridor after its
-landing. A streamed run with a random seed can die before you act on it: a
-fall of about 250 cells or more, or a creature, ends it, and `state` then
-reports `screen` `died` and `health` 0. `until hurt` waits for a run whose
-health is below its maximum.
+landing. `goto streamed-sanctuary` starts seed 6275742153477980177 in the
+depth 4190 corridor above the sanctuary at the first band boundary, and
+captures the character above the room, inside it and below it after walking
+through both floors. A streamed run with a random seed can die before you act
+on it: a fall of about 250 cells or more, or a creature, ends it, and `state`
+then reports `screen` `died` and `health` 0. `until hurt` waits for a run whose
+health is below its maximum, `until sanctuary` for a character in a sanctuary
+and `until depth=N` for one at HUD depth N or deeper.

@@ -4,6 +4,8 @@ import GamePresentation
 
 /// Walks toward the guide corridor's center one row below the character and
 /// falls down it; jumps when a sideways move has been blocked for four ticks.
+/// In a sanctuary it walks to the exit hole while its feet are in hall rows
+/// (through the hall floor) and to the undercroft floor's opening below them.
 struct DescentController {
     let generator: StreamedWorldGenerator
     private var lastX: Int?
@@ -17,11 +19,22 @@ struct DescentController {
     mutating func input(for character: FixtureCharacter) -> (horizontal: Int, jump: Bool) {
         let position = character.position
         blockedTicks = lastHorizontal != 0 && position.x == lastX ? blockedTicks + 1 : 0
-        let offset = generator.corridorCenterX(atY: position.y - 1) - FixtureCharacter.width / 2 - position.x
+        let offset = targetX(below: position) - FixtureCharacter.width / 2 - position.x
         let horizontal = abs(offset) <= 1 ? 0 : offset.signum()
         lastX = position.x
         lastHorizontal = horizontal
         return (horizontal, character.grounded && horizontal != 0 && blockedTicks >= 4)
+    }
+
+    /// The column the body center steers to from its bottom row `position.y`.
+    private func targetX(below position: CellPosition) -> Int {
+        let depth = -1 - position.y
+        if let room = generator.sanctuaries.first(where: {
+            ($0.crossingDepth - 30)...($0.crossingDepth + 33) ~= depth
+        }) {
+            return depth <= room.crossingDepth + 13 ? room.exitX : room.undercroftExitX
+        }
+        return generator.corridorCenterX(atY: position.y - 1)
     }
 }
 

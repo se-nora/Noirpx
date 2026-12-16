@@ -217,8 +217,10 @@ final class StreamedRunHostTests: XCTestCase {
     }
 
     /// From a corridor start above boundary 1 the character falls down the
-    /// guide corridor (steering to its center, jumping when blocked) until
-    /// its center's band changes; the published name follows it.
+    /// guide corridor (steering to its center, jumping when blocked; in the
+    /// sanctuary to the exit hole from hall rows and to the undercroft floor's
+    /// opening below them) until its center's band changes; the published name
+    /// follows it.
     func testStreamedBundleNameFollowsTheCharacterAcrossBoundaryOne() throws {
         var camera = StreamedRunCamera()
         var run = try StreamedRun(seed: Self.seed, start: .corridor(depth: 4_000)) { camera.residency(focus: $0) }
@@ -228,7 +230,14 @@ final class StreamedRunHostTests: XCTestCase {
         var blockedTicks = 0
         while run.biomeName == "Mossy Surface", run.currentTick < 1_200 {
             let position = run.character.position
-            let offset = generator.corridorCenterX(atY: position.y - 1) - FixtureCharacter.width / 2 - position.x
+            let depth = -1 - position.y
+            var targetX = generator.corridorCenterX(atY: position.y - 1)
+            if let room = generator.sanctuaries.first(where: {
+                ($0.crossingDepth - 30)...($0.crossingDepth + 33) ~= depth
+            }) {
+                targetX = depth <= room.crossingDepth + 13 ? room.exitX : room.undercroftExitX
+            }
+            let offset = targetX - FixtureCharacter.width / 2 - position.x
             let horizontal = abs(offset) <= 1 ? 0 : offset.signum()
             let jump = run.character.grounded && horizontal != 0 && blockedTicks >= 4
             try run.advance(horizontal: horizontal, jump: jump) { camera.residency(focus: $0) }

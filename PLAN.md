@@ -116,7 +116,7 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
 | Living material world | 16 materials, heat, burning, density | Reactions between materials (`material-reactions`), explosions (`explosions`), flying debris (`particles-debris`), rigid bodies (not yet queued) |
 | Spellcraft | Recipes, mana, cooldown, crafting grid, instant ray-cast | Projectiles (`projectile-entities`), wand stats and modifiers (`wand-stats`), terrain-shaping spells (`digging-spells`) |
 | Hostile caves | One scripted Beacon Run enemy | Creature framework and cave enemies (`creatures`), per-biome rosters (`biome-creature-rosters`), gold drops (`gold-pickups`) |
-| Descent and run structure | One shaft, per-level regeneration, restart/new run | Levels and biomes (`biome-descent`), eight-biome roster (`biome-roster-expansion`), optional branches and secrets (`cave-side-areas`), one continuous world per run (`world-continuous-descent`), safe zone and shop (`sanctuary`), perks (`perks`), death summary (`run-summary`), persistence of runs (streamed-run save in place: `streamed-world-save-codec`, `streamed-run-save-slots`; sanctuary saves in `sanctuary-run-save`, wand state in `streamed-save-wand-state`; autosave is not yet queued) |
+| Descent and run structure | One shaft, per-level regeneration, restart/new run; the Streamed Run descends one continuous world with a sanctuary room at each of its seven band boundaries that restores health once, with no shop or perks | Levels and biomes (`biome-descent`), eight-biome roster (`biome-roster-expansion`), optional branches and secrets (`cave-side-areas`), safe zone and shop (`sanctuary`), perks (`perks`), death summary (`run-summary`), persistence of runs (streamed-run save in place: `streamed-world-save-codec`, `streamed-run-save-slots`; sanctuary saves in `sanctuary-run-save`, wand state in `streamed-save-wand-state`; autosave is not yet queued) |
 | Survival kit | Move, jump and levitation (held jump, 180 ticks of energy, recharged on the ground); 100 health lost to creature bites, blasts and shots, fire, lava and acid contact, falls over 24 cells and falling ice in the Frozen Vault (level 5), plus burning (fire, lava) and poison (acid) damage over time; a blast stuns, without stopping movement or casting; a flask that collects and pours liquids. The streamed run has health, levitation, the death screen and the contact, creature and fall damage, but no statuses, falling ice or flask | Statuses that stop movement and casting, getting wet, statuses in the HUD (`player-status-effects`), damage types that trigger statuses (`player-typed-damage`) |
 | Presentation | Flat colors, unclamped camera, no audio | Per-cell texture and camera bounds (`pixel-look`), glow and darkness (`lighting-glow`), audio engine landed (0.74.0); generated sound effects, music, spatial mix, ambience beds and volume settings in place |
 | Scale and performance | 1024 × 512 fully resident world in the app; 16,384 × 32,768 streamed world (`StreamedWorld`), started from the title screen's Streamed Run button or the launch argument `-noirpx.settings.debug.streamedRun`, with a depth readout, an explored-world map, Cave Run's contact and fall damage with the health bar and death screen, camera-priority residency and chunk pre-generation on background workers | Benchmark (`sim-benchmark-harness`), allocation-free tick (`sim-hot-loop-allocations`), dirty rects (`sim-dirty-rects`), incremental snapshots (`snapshot-incremental`), multithreading (`sim-parallel-chunks`), larger resident baseline (`world-scale-baseline`), explored-world map (`world-map-discovery`), streamed-save cost on a heavily dug world (`streamed-save-heavy-dig-cost`) |
@@ -1596,8 +1596,9 @@ scenarios instead.
   ticks at 30 fps, the title as a caption band, creatures, projectiles, and
   debris drawn (a streamed scenario's frames are projected around the
   character, the camera following it, with chunks not yet resident filled as
-  the app fills them, and the app's `HudBar` draws its `Depth <n>` readout
-  under the caption through `HeadlessHUD`), frames streamed to ffmpeg one at a time and the output
+  the app fills them, and the app's `HudBar` draws its readout, the biome name
+  or `Sanctuary` above `Depth <n>`, under the caption through `HeadlessHUD`),
+  frames streamed to ffmpeg one at a time and the output
   replaced only after a clean encode. `scripts/showcase-videos.sh` renders the
   scenarios a commit range touched or whose fingerprint it moved, at most
   three.
@@ -1819,6 +1820,17 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   replaces the floor, and dwell growth is unmeasured
   (`streamed-lava-dwell-growth`). See
   [world streaming](docs/interfaces/world-streaming.md#generator).
+- **Streamed sanctuaries are terrain:** a streamed run's sanctuary at each band
+  boundary is a generator layer, a pure function of the seed, with an
+  indestructible shell that the guide corridor enters from above and leaves from
+  below, so the run stays one world with one tick sequence: no level swap, no
+  second run state and no generation step at the boundary. The run adds only
+  what a room cannot express as cells: no fall damage while the camera center is
+  inside, and one heal per room, saved as one byte of used rooms. Tradeoff: the
+  room costs seven fixed rectangles of pocket and creature clearance, and the
+  shell removes the choice to dig around it. Shop and perks in these rooms are
+  separate goals. See
+  [sanctuary rooms](docs/interfaces/world-streaming.md#sanctuary-rooms).
 
 ## Open decisions and risks
 

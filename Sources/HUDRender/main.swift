@@ -53,6 +53,9 @@ struct HUDRender {
         /// Opens the streamed world map, explored from the spawn down to the
         /// character.
         var includeStreamedMap = false
+        /// A streamed scene's character stands on the hall floor of the first
+        /// sanctuary room instead of at `streamedPosition`.
+        var streamedSanctuary = false
     }
 
     /// A streamed scene's spawn pad and character cell.
@@ -337,7 +340,10 @@ struct HUDRender {
             : nil
         let died = scene.died
 
-        let position = scene.streamed ? streamedPosition : run.character.position
+        let streamedWorld = scene.streamed ? StreamedWorldGenerator(seed: scene.seed) : nil
+        let room = scene.streamedSanctuary ? streamedWorld?.sanctuaries[0] : nil
+        let position = !scene.streamed ? run.character.position
+            : room.map { CellPosition(x: $0.centerX, y: $0.hallFloorTopY + 1) } ?? streamedPosition
         let wand = run.wands.first ?? Wand()
 
         return DisplayListState(
@@ -352,9 +358,8 @@ struct HUDRender {
             depth: scene.streamed ? StreamedWorldMap.depth(forWorldY: position.y) : run.world.spawn.y - position.y,
             cellsToExit: scene.showExitReadout && !scene.streamed ? max(0, run.cellsToExitBand) : nil,
             level: scene.showRunDetails ? run.level : nil,
-            biomeName: scene.showRunDetails
-                ? (scene.streamed ? StreamedWorldGenerator(seed: scene.seed).biomeName(at: position) : run.biomeName)
-                : nil,
+            biomeName: scene.showRunDetails ? streamedWorld?.biomeName(at: position) ?? run.biomeName : nil,
+            inStreamedSanctuary: room != nil,
             outcome: died ? .died : displayOutcome,
             health: died ? 0 : run.health,
             maxHealth: run.maxHealth,

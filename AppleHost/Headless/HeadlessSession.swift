@@ -293,6 +293,11 @@ final class HeadlessSession {
             case .hurt:
                 met = model.appScreen == .playing
                     && model.currentBundle.map { $0.health < $0.maxHealth } == true
+            case .sanctuary:
+                met = model.appScreen == .playing && model.currentBundle?.inStreamedSanctuary == true
+            case .depth(let depth):
+                met = model.appScreen == .playing
+                    && model.currentBundle.map { $0.worldSpawnY - $0.character.position.y >= depth } == true
             }
             let elapsed = Int((ProcessInfo.processInfo.systemUptime - started) * 1000)
             if met {

@@ -74,3 +74,40 @@ palette, including species that draw grey.
 - A showcase scenario shows lone fire and lava cells in a dark cave.
 
 ## Result
+
+Glowing cells (fire, lava, burning pitch and oil, magic liquid) now have a
+self-light floor of 0.5 in the light map, on both the CPU path and the Metal
+kernel. With ambient 0.15 they show at least their palette colour x 0.65, with
+or without any light in the list. Cold pitch and oil, empty air, rock and scenes
+without emitters are unchanged. A second floor left from the light-merging spike
+is removed. New showcase scenario: `emissive-self-light` ("Glowing cells in the
+dark", 30 ticks).
+
+The "(166,68,33) or brighter" figure holds for fire's brightest shade, which the
+headless capture shows exactly. Fire shimmers through four shades, so a darker
+one shows lower (shade (230,90,42) is about (150,59,27) by calculation). What
+holds for every shade is palette colour x 0.65.
+
+Re-recorded golden light-map digests, because emitter texels are raised to the
+floor: cave `ce910c53` to `8977212b` (one magic-liquid texel), lava `a190ad2a`
+to `056c8dc4` (2,880 lava texels). The fixture and seeded digests are unchanged.
+
+Test changes: `testTintedSceneKernelMatchesCPU` measures a region moved off the
+lava block (redder-through-lava count 351 on the old region before, 208 on the
+new region after, `water_blue` 415 unchanged, threshold 20 unchanged). Two
+tests of the removed spike floor are deleted and one is renamed
+`testRimDarkKeepsOnlyBorderEmitterLights`.
+
+Lighting GPU p50 on a loaded Mac, base to floor: cave 5.34 to 5.27 ms, lava
+15.51 to 16.15 ms (+4 %, limit 10 %). Details in PLAN.md "Lighting pass baseline
+(self-light floor)".
+
+Not verified:
+
+- How existing lava scenes look next to before. The floor raises green and blue
+  as well as red in lava, so large pools may look paler. There is no before
+  picture: the headless run on the base checkout was denied by the runner's
+  permissions.
+- Physical iPhone, both appearance and performance.
+- Readability in motion and at phone size.
+- Whether lava needs a stronger emitter: left to judgement in play, as decided.

@@ -173,6 +173,11 @@ final class SimulationWorker {
     /// (playback holds at that tick). Provides the scenario id and error text.
     var onSandboxFailed: ((_ scenarioId: String, _ message: String) -> Void)?
 
+    /// Called on the worker thread when `.nextLevel` could not build the next
+    /// level; the run stays latched at the exit. Provides the generation of
+    /// that run.
+    var onNextLevelFailed: ((_ runGeneration: UInt64) -> Void)?
+
     /// Called immediately after a bundle is published to the double buffer.
     /// Runs synchronously, in publish order, on the publishing thread (the
     /// worker thread, or the caller of `pump(steps:)` in tests). Copy out what
@@ -280,6 +285,10 @@ final class SimulationWorker {
     }
 
     // MARK: - Internal test accessors
+
+    /// When true, `.nextLevel` treats the build as failed. Valid only while
+    /// the thread is not running.
+    internal var failsNextLevelBuildForTesting = false
 
     /// Number of run-start commands enqueued so far (for testing).
     internal func runStartsEnqueuedCount() -> UInt64 {
@@ -443,8 +452,13 @@ final class SimulationWorker {
                 if var run = caveRun, run.isLevelComplete,
                    case .notInSanctuary = run.sanctuaryState {
                     let unlockedSpellIds = RecipeRegistry.standard.recipes.map { $0.id }
-                    runGeneration &+= 1
-                    applyRunControl { run.nextLevel(unlockedSpellIds: unlockedSpellIds) }
+                    let next = failsNextLevelBuildForTesting ? nil : run.nextLevel(unlockedSpellIds: unlockedSpellIds)
+                    if let next {
+                        runGeneration &+= 1
+                        applyRunControl { next }
+                    } else {
+                        onNextLevelFailed?(runGeneration)
+                    }
                 }
             case .exitSanctuary:
                 if var run = caveRun, case .inSanctuary = run.sanctuaryState {

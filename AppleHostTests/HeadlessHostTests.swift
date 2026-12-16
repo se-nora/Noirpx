@@ -706,9 +706,17 @@ final class HeadlessHostTests: XCTestCase {
         await host.step(frames: 1)
         let before = try assertBrushPointer(at: viewCentre).sample
 
-        await run("key d hold=1500")
-        await host.step(frames: 2)
-        let after = try assertBrushPointer(at: viewCentre).sample
+        // A held key reaches the simulation only through drawn frames. The
+        // camera may still be settling vertically, so wait for it to move
+        // sideways, which only the walk does.
+        await run("keydown d")
+        var after = try assertBrushPointer(at: viewCentre).sample
+        let deadline = Date().addingTimeInterval(hostTestHangLimit)
+        while after.viewCenter.x == before.viewCenter.x, Date() < deadline {
+            await host.step(frames: 1)
+            after = try assertBrushPointer(at: viewCentre).sample
+        }
+        await run("keyup d")
         XCTAssertNotEqual(after.viewCenter, before.viewCenter, "the camera followed the character")
         XCTAssertNotEqual(after.pointerCell, before.pointerCell)
         XCTAssertEqual(after.canvasX, before.canvasX)

@@ -56,6 +56,13 @@ never-firing waits exited with status 4:
 - in a run, `until sanctuary`:
   `{"error":"timed out after 5000 ms (screen playing)","ok":false}`
 
+The first full delivery run failed
+`HeadlessHostTests.testPointerCellRecomputedAsCameraMoves`, also a wall-clock
+dependency: the host draws no frame while a `key d hold=1500` sleeps, so the
+character never walked and the test passed only while the camera was still
+settling. It now holds `d` and steps frames until the camera moves sideways; the
+three hosted headless suites pass with it (37 tests).
+
 On the restored code: `HeadlessCommandTests` (8), `HeadlessHostTests` (26) and
 `HeadlessStateRouteTests` (3) pass, `scripts/headless-smoke.sh` prints `PASS`
 with 6 captures, and `checks.sh --quick` exits 0 (the app-build warning gate is

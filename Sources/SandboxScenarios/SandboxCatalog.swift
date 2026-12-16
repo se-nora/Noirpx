@@ -32,6 +32,7 @@ public enum SandboxCatalog {
         .streamedFallThenHazard,
         .emissiveSelfLight,
         .streamedSanctuaryCrossing,
+        .bombCrater,
     ]
 
     /// The scenarios the app's sandbox screen plays, in catalog order: its

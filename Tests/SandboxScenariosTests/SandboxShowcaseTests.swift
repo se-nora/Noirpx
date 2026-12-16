@@ -309,6 +309,57 @@ final class SandboxShowcaseTests: XCTestCase {
         XCTAssertNil(materialCounts(final)[.gunpowder], "the whole strip exploded")
     }
 
+    // MARK: - bomb-crater
+
+    func testBombCraterDigsSandAndRockWithinTimeBox() throws {
+        let scenario = SandboxScenario.bombCrater
+        var runner = try SandboxRunner(scenario: scenario)
+        let sandBed = cells(x: 51...94, y: 8...27) // x 95 is the border wall
+        let rockBlock = cells(x: 0...45, y: 8...27)
+        let initial = runner.run.simulation.snapshot
+        let initialRock = try rockBlock.filter { try initial.material(at: $0) == .solid }
+        XCTAssertEqual(try sandBed.filter { try initial.material(at: $0) == .sand }.count, sandBed.count)
+
+        var flashTicks: [Int] = []
+        var flashColumns: [ClosedRange<Int>] = []
+        var flashing = false
+        var lastBusyTick = 0
+        while !runner.isFinished {
+            try runner.step()
+            assertPlayerUnharmed(runner)
+            let snapshot = runner.run.simulation.snapshot
+            if !snapshot.projectiles.isEmpty || !snapshot.blastFlash.cells.isEmpty || !snapshot.debris.isEmpty {
+                lastBusyTick = runner.tick
+            }
+            if !flashing, !snapshot.blastFlash.cells.isEmpty {
+                flashTicks.append(runner.tick)
+                let columns = snapshot.blastFlash.cells.map(\.x)
+                flashColumns.append(try XCTUnwrap(columns.min())...XCTUnwrap(columns.max()))
+                if flashTicks.count == 1 {
+                    XCTAssertLessThan(try sandBed.filter { try snapshot.material(at: $0) == .sand }.count,
+                                      sandBed.count, "the first bomb digs the sand bed")
+                } else {
+                    XCTAssertTrue(try initialRock.contains {
+                        let material = try snapshot.material(at: $0)
+                        return material != .solid && material != .sand
+                    }, "the second bomb destroys rock")
+                }
+            }
+            flashing = !snapshot.blastFlash.cells.isEmpty
+        }
+
+        // Measured: the flashes are created at ticks 21 and 50 (impacts at
+        // cells (58, 27) and (40, 27)) and the second one last shows at tick 61.
+        XCTAssertEqual(flashTicks, [21, 50], "one flash per bomb")
+        XCTAssertGreaterThanOrEqual(flashColumns.first?.lowerBound ?? 0, 51, "the first blast stays right of the pillar")
+        XCTAssertLessThanOrEqual(flashColumns.last?.upperBound ?? 96, 45, "the second blast stays left of the pillar")
+        let final = runner.run.simulation.snapshot
+        XCTAssertTrue(final.projectiles.isEmpty)
+        XCTAssertTrue(final.blastFlash.cells.isEmpty)
+        XCTAssertTrue(final.debris.isEmpty)
+        XCTAssertEqual(scenario.durationTicks, lastBusyTick + 1, "no idle tail")
+    }
+
     // MARK: - explosion-blast-shape
 
     func testExplosionBlastShapeCratersRoundAndShadowsBehindWallWithinTimeBox() throws {

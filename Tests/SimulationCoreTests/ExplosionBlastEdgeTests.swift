@@ -213,16 +213,16 @@ final class ExplosionBlastEdgeTests: XCTestCase {
     // MARK: - Projectile blast origin
 
     /// A bomb falling onto a rock slab blasts from the slab cell it hit: the
-    /// floor three cells below receives 50 and crumbles, which it could not
+    /// floor four cells below receives 70 and crumbles, which it could not
     /// from the cell above the slab (out of the disk).
     func testBombIntoDestructibleWallBlastsFromImpactCell() throws {
         var sim = Simulation(seed: 1)
-        fill(&sim, .solid, x: 0...31, y: 0...7)
+        fill(&sim, .solid, x: 0...31, y: 0...6)
         fill(&sim, .solid, x: 0...31, y: 10...10)
         let bomb = try XCTUnwrap(RecipeRegistry.blueprintById["bomb"])
-        XCTAssertEqual(bomb.explosionRadius, 3)
-        XCTAssertEqual(bomb.explosionPower, 100)
-        XCTAssertEqual(blastFalloffPower(power: 100, radiusSquared: 9, distanceSquared: 9), 50)
+        XCTAssertEqual(bomb.explosionRadius, 4)
+        XCTAssertEqual(bomb.explosionPower, 140)
+        XCTAssertEqual(blastFalloffPower(power: 140, radiusSquared: 16, distanceSquared: 16), 70)
 
         XCTAssertNotEqual(sim.spawnProjectile(blueprint: bomb, origin: p(16, 14), target: p(16, 10)), 0)
         let flight = try flyUntilGone(&sim)
@@ -231,25 +231,25 @@ final class ExplosionBlastEdgeTests: XCTestCase {
         XCTAssertEqual(flight.impactPath.last, p(16, 10))
         XCTAssertEqual(flight.impactPath.last(where: { $0 != p(16, 10) }), p(16, 11))
         XCTAssertEqual(sim.lastExplosionDamage?.center, p(16, 10))
-        XCTAssertEqual(sim.material(at: p(16, 7)), .sand)
-        for y in 0...7 {
-            for x in 0...31 where p(x, y) != p(16, 7) {
+        XCTAssertEqual(sim.material(at: p(16, 6)), .sand)
+        for y in 0...6 {
+            for x in 0...31 where p(x, y) != p(16, 6) {
                 XCTAssertEqual(sim.material(at: p(x, y)), .solid, "floor cell (\(x), \(y))")
             }
         }
     }
 
     /// A bomb entering a sanctuary wall on a diagonal step blasts from the last
-    /// free cell: the two targets at distance 3 from it crumble and nothing
+    /// free cell: the two targets at distance 4 from it crumble and nothing
     /// beyond the wall changes.
     func testDiagonalShotIntoIndestructibleWallBlastsFromLastFreeCell() throws {
         var sim = Simulation(seed: 1)
         fill(&sim, .sanctuaryWall, x: 15...15, y: 0...24)
         fill(&sim, .solid, x: 16...20, y: 4...14)
-        sim.set(.solid, at: p(11, 9), thermal: .zero)
-        sim.set(.solid, at: p(14, 6), thermal: .zero)
+        sim.set(.solid, at: p(10, 9), thermal: .zero)
+        sim.set(.solid, at: p(14, 5), thermal: .zero)
         let bomb = try XCTUnwrap(RecipeRegistry.blueprintById["bomb"])
-        XCTAssertEqual(blastFalloffPower(power: 100, radiusSquared: 9, distanceSquared: 9), 50)
+        XCTAssertEqual(blastFalloffPower(power: 140, radiusSquared: 16, distanceSquared: 16), 70)
         let before = materials(sim, x: 8...20, y: 3...16)
 
         XCTAssertNotEqual(sim.spawnProjectile(blueprint: bomb, origin: p(10, 20), target: p(14, 16)), 0)
@@ -263,9 +263,9 @@ final class ExplosionBlastEdgeTests: XCTestCase {
         XCTAssertNotEqual(approach.x, impact.x, "the impact step is diagonal")
         XCTAssertNotEqual(approach.y, impact.y, "the impact step is diagonal")
         XCTAssertEqual(sim.lastExplosionDamage?.center, impact)
-        XCTAssertEqual(changedCells(before, sim), [p(11, 9), p(14, 6)])
-        XCTAssertEqual(sim.material(at: p(11, 9)), .sand)
-        XCTAssertEqual(sim.material(at: p(14, 6)), .sand)
+        XCTAssertEqual(changedCells(before, sim), [p(10, 9), p(14, 5)])
+        XCTAssertEqual(sim.material(at: p(10, 9)), .sand)
+        XCTAssertEqual(sim.material(at: p(14, 5)), .sand)
     }
 
     // MARK: - Diagonal staircase walls

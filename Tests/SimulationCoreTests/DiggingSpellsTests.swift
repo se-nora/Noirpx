@@ -162,8 +162,8 @@ final class DiggingSpellsTests: XCTestCase {
         let bp = bombBlueprint()
         XCTAssertEqual(bp.id, "bomb")
         XCTAssertTrue(bp.flags.contains(.explosive))
-        XCTAssertEqual(bp.explosionRadius, 3)
-        XCTAssertEqual(bp.explosionPower, 100)
+        XCTAssertEqual(bp.explosionRadius, 4)
+        XCTAssertEqual(bp.explosionPower, 140)
         XCTAssertEqual(bp.gravityFactor, 192)
         XCTAssertEqual(bp.speed, 256)
     }
@@ -189,7 +189,7 @@ final class DiggingSpellsTests: XCTestCase {
             try sim.advance()
         }
 
-        // Explosion radius 3 centered at impact cell destroys sand cells
+        // Explosion radius 4 centered at impact cell destroys sand cells
         XCTAssertNotEqual(sim.material(at: CellPosition(x: center.x + 1, y: center.y)), .sand,
                           "Sand near explosion should be destroyed")
         XCTAssertNotEqual(sim.material(at: CellPosition(x: center.x - 1, y: center.y)), .sand,
@@ -261,9 +261,9 @@ final class DiggingSpellsTests: XCTestCase {
     func testGunpowderBlastStillFootprintOnly() {
         let bp = RecipeRegistry.blueprintById["gunpowder_blast"]!
         XCTAssertTrue(bp.flags.contains(.explosive))
-        // gunpowder_blast now has explosionRadius=3, explosionPower=100 for chaining
-        XCTAssertEqual(bp.explosionRadius, 3)
-        XCTAssertEqual(bp.explosionPower, 100)
+        // Recipe values match the bomb; chained gunpowder blasts do not read them (they use 3/100).
+        XCTAssertEqual(bp.explosionRadius, 4)
+        XCTAssertEqual(bp.explosionPower, 140)
         // Footprint is empty because explosion handles destruction
         XCTAssertEqual(bp.footprint.cells.count, 0)
     }

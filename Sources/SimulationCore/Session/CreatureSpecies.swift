@@ -433,7 +433,7 @@ public let speciesCatalog: [CreatureSpecies] = [
         width: 3, height: 3, maxHealth: 3, moveInterval: 8,
         detectionRadius: 25, loseInterestRadius: 40,
         biteHitPoints: 0, bitePauseTicks: 0, materialDamageCooldown: 40,
-        explosionDamage: 2, explosionRadius: 4, explosionPower: 80,
+        explosionDamage: 2, explosionRadius: 4, explosionPower: 130,
         projectileDamage: 0, shotHitPoints: 0,
         bloodCellCount: 2, goldDropCount: 3,
         movementMode: .ground, attackMode: .suicideBlast,

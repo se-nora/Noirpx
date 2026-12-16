@@ -1,7 +1,7 @@
 ---
 id: emissive-self-light-readability
 title: Keep glowing materials and the dark cave readable
-status: todo
+status: inprogress
 priority: 30
 complexity: 4
 track: noita

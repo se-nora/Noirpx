@@ -75,4 +75,62 @@ and stay unlit in the video.
 
 ## Result
 
-Written at delivery.
+Scenario capture videos are now lit from the game's frame light sources
+(`RenderFrameBuilder.make` and `FixturePixels.lightMapFromRenderFrame`):
+emissive cells, the fading blast flash, live emberwings and the player light,
+over the unchanged capture ambient of 0.5. Cave and streamed captures share the
+path (`ScenarioRender.frameLightMap`). Tooling change, so no showcase scenario.
+
+Where this differs from the text above:
+
+- Emissive cells now come from the builder's 509-cell box around the character,
+  as in the app, not from the capture viewport's chunks. An emitter outside the
+  view can light cells inside it.
+- Light reaches twice its radius (`LightingPass`), so the flash test asserts
+  equality from 2 x radius outward, not from the radius.
+- Spell-impact lights appear neither in captures nor in the app. The simulation
+  removes an impacted projectile before publishing
+  (`Simulation.swift:1786,1813,1831,570`), so `RenderFrameBuilder.swift:294` is
+  never reached. Follow-up: `projectile-impact-light-publication`.
+
+Catalog sweep over every captured frame:
+
+- `.magic` emitter: none.
+- `.explosion` emitter: explosion-flash, explosion-blast-shape,
+  timer-payload-bomb, explosion-brush-craters, painted-blast-creature-reach,
+  bomb-crater (all from the blast flash).
+- Emberwing: creature-palette-lineup.
+
+Quiet cave check: `lava-meets-water` matches the old fixture path exactly on
+every frame (0/255 difference). Streamed check: `streamed-lava-band` matches the
+builder path on every frame, but none of the seven streamed scenarios has a
+frame where the old and new paths differ, so that test cannot tell them apart.
+That `streamedLitCells` passes `run.residentChunks` on was checked by review
+only. The one changed existing test is
+`testRenderAppliesLightingOverScenarioAmbient`, which built its expected light
+through the old path.
+
+Render wall times, release build, seconds (1-minute load), before then after:
+
+- streamed-fall-death (442 ticks, longest): 1.44 (5.8), 3.99 (35.5). That is
+  2.8x. Re-timed at closer loads: 1.83 (25.8), 1.34 (22.0).
+- streamed-lava-band: 0.38 (5.8), 0.71 (35.5). Re-timed: 0.39 (25.8),
+  0.37 (22.0).
+
+The growth in the first pair did not repeat in the re-timing, so it is read as
+machine load. Both streamed videos are byte-identical before and after.
+
+Visible change: `explosion-flash` frame 4 is slightly brighter on the floor and
+crater below the blast ring; by eye it is subtle.
+MP4: `/Users/nora/Noirpx-worktrees/scenario-capture-lighting/.goal/showcase/explosion-flash.mp4`.
+Stills: `.goal/before/explosion-flash-frame4.png` and
+`.goal/showcase/explosion-flash-frame4.png` (`--frames` has not merged, so a
+scratch AVFoundation script extracted them).
+
+Checks: `scripts/checks.sh <worktree> --quick` passed; focused capture and
+fingerprint tests 35 passed; `--list-scenarios` output and
+`Tests/ScenarioFingerprints` unchanged. Full checks run at delivery.
+
+Unverified: how the MP4s compare with the app's Metal output on screen; the
+timings above come from one pass's measurements on a loaded machine and were
+not repeated independently.

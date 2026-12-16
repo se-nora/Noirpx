@@ -1,7 +1,7 @@
 ---
 id: hud-alpha-compositing
 title: Translucent HUD fills blend over the world instead of drawing opaque
-status: todo
+status: inprogress
 priority: 11
 complexity: 5
 track: feature

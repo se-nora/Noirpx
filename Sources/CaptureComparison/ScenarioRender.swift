@@ -4,8 +4,11 @@ import SandboxScenarios
 import SimulationCore
 
 /// Headless render of one sandbox scenario: one frame every 2 ticks (30 fps
-/// at the fixed 60 Hz tick), lit like the game but over a brighter ambient
-/// (`ambientLevel`), a Cave Run's exit boundary marker drawn after lighting,
+/// at the fixed 60 Hz tick), lit by the game's frame light sources
+/// (`renderFrame`: emissive cells in the chunks around the character inside the
+/// builder's 509-cell box, the blast flash fading with age, live emberwings and
+/// the player light) over a brighter ambient than the game's (`ambientLevel`),
+/// a Cave Run's exit boundary marker drawn after lighting,
 /// the scenario title burned in as a caption; a streamed run, which has no
 /// exit, shows the app's place and `Depth <n>` readout (`HudBar`) under the
 /// caption.
@@ -49,12 +52,7 @@ enum ScenarioRender {
     private static func renderCave(_ scenario: SandboxScenario, width: Int, height: Int,
                                    sink: ([UInt8]) throws -> Void) throws -> Result {
         var runner = try SandboxRunner(scenario: scenario)
-        let cave = runner.cave
-        let worldBounds = FixtureViewport.CellRange(x: 0...cave.worldWidth - 1, y: 0...cave.worldHeight - 1)
-        guard let viewport = FixtureViewport(drawableWidth: Double(width), drawableHeight: Double(height),
-                                             center: cave.camera.center,
-                                             longEdgeCells: cave.camera.longEdgeCells,
-                                             worldBounds: worldBounds) else {
+        guard let viewport = caveViewport(runner.cave, width: width, height: height) else {
             throw viewportFailure(scenario)
         }
         var frameCount = 0
@@ -122,6 +120,14 @@ enum ScenarioRender {
                 userInfo: [NSLocalizedDescriptionKey: "Failed to create viewport for \(scenario.id)"])
     }
 
+    /// The fixed camera of a Cave Run on a `width` x `height` frame, clamped to
+    /// the cave's world.
+    static func caveViewport(_ cave: SandboxCaveWorld, width: Int, height: Int) -> FixtureViewport? {
+        let worldBounds = FixtureViewport.CellRange(x: 0...cave.worldWidth - 1, y: 0...cave.worldHeight - 1)
+        return FixtureViewport(drawableWidth: Double(width), drawableHeight: Double(height), center: cave.camera.center,
+                               longEdgeCells: cave.camera.longEdgeCells, worldBounds: worldBounds)
+    }
+
     /// The follow camera of a streamed run: `longEdgeCells` cells on the long
     /// edge of a `width` x `height` frame, centered on `center` and clamped so
     /// the view stays inside `StreamedWorld.worldCells`.
@@ -160,8 +166,8 @@ enum ScenarioRender {
         return cells
     }
 
-    /// The camera's cells as the game lights them (emissive and player light
-    /// over `ambientLevel`), one RGBA pixel per cell, before upscale and caption.
+    /// The camera's cells under the lights of `renderFrame` over
+    /// `ambientLevel`, one RGBA pixel per cell, before upscale and caption.
     static func litCells(_ run: CaveRun, viewport: FixtureViewport, frame: UInt64) -> [UInt8] {
         lit(snapshot: run.simulation.snapshot, viewport: viewport, character: run.character,
             creatures: run.creatures, pickups: run.pickups, residentChunks: nil, frame: frame)
@@ -211,16 +217,38 @@ enum ScenarioRender {
         return ui
     }
 
+    /// The game's render frame of one tick, built on its own: no previous
+    /// snapshot and no creature death seen on an earlier tick. Impacted
+    /// projectiles would also make light here, but the simulation never
+    /// publishes them.
+    static func renderFrame(snapshot: SimulationSnapshot, character: FixtureCharacter,
+                            creatures: [Creature]) -> RenderFrame {
+        var deadCreatureTracking: RenderFrameBuilder.DeadCreatureTracking = [:]
+        return RenderFrameBuilder.make(snapshot: snapshot, previousSnapshot: nil, character: character,
+                                       creatures: creatures, blastFlash: snapshot.blastFlash,
+                                       projectileSnapshots: snapshot.projectiles, debrisSnapshots: snapshot.debris,
+                                       rigidBodySnapshots: snapshot.rigidBodies,
+                                       deadCreatureTracking: &deadCreatureTracking)
+    }
+
+    /// The light map of `renderFrame`'s light sources over `viewport`'s cells.
     /// `residentChunks` is the run's residency mask (nil for a cave run); the
     /// glint treats a cell outside it as unknown.
+    static func frameLightMap(snapshot: SimulationSnapshot, viewport: FixtureViewport, character: FixtureCharacter,
+                              creatures: [Creature], residentChunks: Set<ChunkPosition>?) -> [UInt8] {
+        let frame = renderFrame(snapshot: snapshot, character: character, creatures: creatures)
+        return FixturePixels.lightMapFromRenderFrame(renderFrame: frame, viewport: viewport,
+                                                     snapshot: snapshot, residentChunks: residentChunks)
+    }
+
     private static func lit(snapshot: SimulationSnapshot, viewport: FixtureViewport, character: FixtureCharacter,
                             creatures: [Creature], pickups: [PickupEntity], residentChunks: Set<ChunkPosition>?,
                             frame: UInt64) -> [UInt8] {
         var (cells, _) = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport,
                                                  character: character, creatures: creatures,
                                                  pickups: pickups, frame: frame)
-        let light = FixturePixels.lightMap(snapshot: snapshot, viewport: viewport, character: character,
-                                           residentChunks: residentChunks)
+        let light = frameLightMap(snapshot: snapshot, viewport: viewport, character: character,
+                                  creatures: creatures, residentChunks: residentChunks)
         FixturePixels.applyLightMap(to: &cells, lightMap: light, width: viewport.columns, height: viewport.rows,
                                     ambient: ambientLevel)
         return cells

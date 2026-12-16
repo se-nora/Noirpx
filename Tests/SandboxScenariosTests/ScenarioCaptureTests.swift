@@ -394,7 +394,8 @@ final class ScenarioCaptureTests: XCTestCase {
         let snapshot = run.simulation.snapshot
         let unlit = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport, character: run.character,
                                             creatures: run.creatures, pickups: run.pickups, frame: 0).pixels
-        let light = FixturePixels.lightMap(snapshot: snapshot, viewport: viewport, character: run.character)
+        let light = ScenarioRender.frameLightMap(snapshot: snapshot, viewport: viewport, character: run.character,
+                                                 creatures: run.creatures, residentChunks: nil)
         let lit = ScenarioRender.litCells(run, viewport: viewport, frame: 0)
 
         var dimmed = 0

@@ -9,9 +9,10 @@ import SimulationCore
 /// top `outerPadding` below the top inset, so it clears the macOS title bar and
 /// the iOS status bar/notch while the world still draws edge to edge.
 /// Each row is a label ("HP", "MP", "LV", "FL") left of its bar, vertically centered on
-/// it; flask material swatches sit right-aligned under the bars, and a readout
-/// line under those: `Exit <n>` (`state.cellsToExit`) in the cave, `Depth <n>`
-/// (`state.depth`) in a streamed run. The frame covers the labels and that line. The bar is display-only and registers no hit regions, so
+/// it; flask material swatches sit right-aligned under the bars, and the
+/// readout under those: `Exit <n>` (`state.cellsToExit`) in the cave; in a
+/// streamed run the biome name, or `Sanctuary` inside one, over `Depth <n>`
+/// (`state.depth`). The frame covers the labels and the readout. The bar is display-only and registers no hit regions, so
 /// clicks and taps over it reach the world (paint, aim, cast). Sizes scale via
 /// the ScaledFrameProvider; label text is drawn at native `BitmapFont` size.
 /// Drawn whenever the in-game HUD is: no panel toggle hides it, but menu
@@ -31,17 +32,19 @@ public struct HudBar: UIComponent, Sendable {
     private let flaskSpacing: Int = 6
 
     private static let labels = ["HP", "MP", "LV", "FL"]
-    /// Gap above the readout line in logical pixels.
+    /// Gap above each readout line in logical pixels.
     private static let readoutGap = 4
 
     public init() {}
 
-    /// The line under the cluster: `Exit <n>` while the cave has an exit to
-    /// reach, else `Depth <n>` in a streamed run, else none.
-    static func readoutLabel(state: DisplayListState) -> String? {
-        if let cellsToExit = state.cellsToExit { return "Exit \(cellsToExit)" }
-        if state.worldKind == .streamed, let depth = state.depth { return depthLabel(depth) }
-        return nil
+    /// The lines under the cluster, top first: `Exit <n>` while the cave has
+    /// an exit to reach; else in a streamed run the biome name (`Sanctuary`
+    /// inside one) over `Depth <n>`; else none.
+    static func readoutLines(state: DisplayListState) -> [String] {
+        if let cellsToExit = state.cellsToExit { return ["Exit \(cellsToExit)"] }
+        guard state.worldKind == .streamed, let depth = state.depth else { return [] }
+        let place = state.inStreamedSanctuary ? "Sanctuary" : state.biomeName
+        return [place, depthLabel(depth)].compactMap { $0 }
     }
 
     /// The streamed run's readout for `depth` cells below the world's top.
@@ -49,10 +52,10 @@ public struct HudBar: UIComponent, Sendable {
         "Depth \(depth)"
     }
 
-    /// Height (display-list pixels) the readout line adds to the cluster; 0
-    /// without one. `WandSlotStrip` places itself below it.
+    /// Height (display-list pixels) the readout lines add to the cluster; 0
+    /// without any. `WandSlotStrip` places itself below them.
     static func readoutRowHeight(state: DisplayListState, provider: ScaledFrameProvider) -> Int {
-        readoutLabel(state: state) == nil ? 0 : provider.scaled(readoutGap) + BitmapFont.glyphHeight
+        readoutLines(state: state).count * (provider.scaled(readoutGap) + BitmapFont.glyphHeight)
     }
 
     /// Whether `state` shows the in-game HUD rather than a full-screen menu.
@@ -96,11 +99,12 @@ public struct HudBar: UIComponent, Sendable {
             ? 0 : swatches.count * scaledFlaskSize + (swatches.count - 1) * scaledFlaskSpacing
         let swatchRowHeight = swatches.isEmpty ? 0 : scaledBarSpacing + scaledFlaskSize
 
-        let readoutLabel = Self.readoutLabel(state: state)
-        let readoutWidth = readoutLabel.map { BitmapFont.textWidth($0) } ?? 0
+        let readoutLines = Self.readoutLines(state: state)
+        let readoutWidths = readoutLines.map { BitmapFont.textWidth($0) }
+        let readoutHeight = Self.readoutRowHeight(state: state, provider: provider)
 
-        let totalWidth = max(rowWidth, swatchRowWidth, readoutWidth)
-        let totalHeight = barsHeight + swatchRowHeight + Self.readoutRowHeight(state: state, provider: provider)
+        let totalWidth = max(rowWidth, swatchRowWidth, readoutWidths.max() ?? 0)
+        let totalHeight = barsHeight + swatchRowHeight + readoutHeight
 
         // Top-right anchor; a canvas narrower than the cluster keeps its left edge on screen.
         let clusterRight = list.width - safeRight - outerPadding
@@ -160,13 +164,15 @@ public struct HudBar: UIComponent, Sendable {
             swatchX += scaledFlaskSize + scaledFlaskSpacing
         }
 
-        if let readoutLabel {
-            let readoutY = originY + totalHeight - BitmapFont.glyphHeight
+        var readoutY = originY + totalHeight - readoutHeight
+        for (line, width) in zip(readoutLines, readoutWidths) {
+            readoutY += provider.scaled(Self.readoutGap)
             list.append(.text(
-                rect: DisplayRect(x: rightEdge - readoutWidth, y: readoutY, width: readoutWidth, height: BitmapFont.glyphHeight),
-                runs: [DisplayTextRun(text: readoutLabel, color: DisplayColor.white, bold: true)],
+                rect: DisplayRect(x: rightEdge - width, y: readoutY, width: width, height: BitmapFont.glyphHeight),
+                runs: [DisplayTextRun(text: line, color: DisplayColor.white, bold: true)],
                 baselineFromTop: BitmapFont.centeredBaseline(inHeight: BitmapFont.glyphHeight)
             ))
+            readoutY += BitmapFont.glyphHeight
         }
     }
 

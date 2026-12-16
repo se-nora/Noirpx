@@ -147,10 +147,12 @@ To walk the 16,384 × 32,768-cell streamed world instead of Cave Run (the
 character and the planned creatures near it; creature, contact and fall
 damage apply, the HUD shows the health, and a death opens the death screen
 with the depth and the cause (its summary shows Level 1, Gold 0 and Kills 0,
-which streamed runs do not track); Save &
+which streamed runs do not track; a sanctuary room at each of the seven band
+boundaries restores full health once, with no shop or perks); Save &
 Quit saves the run and its health to a slot, without its creatures, wand state
 or explored map, and refuses once the character is dead), choose **Streamed Run**
-on the title screen; it starts on the spawn pad. The HUD shows `Depth <n>`, the
+on the title screen; it starts on the spawn pad. The HUD shows the biome name
+(`Sanctuary` inside a room) above `Depth <n>`, the
 cells below the world's top, and **M** (MAP on touch) opens a map of the
 explored world with the start and the character marked; the map is cleared on
 every run start. This path is experimental. To start elsewhere, launch
@@ -448,8 +450,8 @@ A scenario has one of two run kinds. A Cave Run plays on an authored cave
 with a fixed camera. A streamed run plays on the generated streamed world, one
 tick at a time with the chunks around the character loaded as it moves, and its
 video renders with the camera following the character and the HUD's
-`Depth <n>` readout under the caption; the camera size comes from the
-scenario. For example `--scenario guide-corridor-descent` follows the
+readout under the caption (the biome name, or `Sanctuary` inside a sanctuary,
+above `Depth <n>`); the camera size comes from the scenario. For example `--scenario guide-corridor-descent` follows the
 character down a guide corridor to depth 600. The app's sandbox list plays Cave
 Runs only.
 
@@ -523,7 +525,7 @@ start one (`click-tag titleStreamedRun`, `until loaded`).
 Commands, one per line (`#` starts a comment line):
 
 ```text
-size W H | frames N | wait MS | until screen=<name>|loaded|hurt [timeout=MS]
+size W H | frames N | wait MS | until screen=<name>|loaded|hurt|sanctuary|depth=N [timeout=MS]
 move X Y | click X Y [right] | down X Y [right] | up X Y [right]
 drag X1 Y1 X2 Y2 MS [right] | key NAME [hold=MS] | keydown NAME | keyup NAME
 type TEXT | ui | click-tag TAG | state | dig-to-exit
@@ -533,7 +535,9 @@ capture NAME | record start NAME | record stop | quit
 `until` without `timeout=` waits up to 600 s, a hang guard that returns as soon
 as its condition holds; `dig-to-exit` fails after 60 s.
 
-`until hurt` waits for a run on screen whose health is below its maximum.
+`until hurt` waits for a run on screen whose health is below its maximum,
+`until sanctuary` for one whose character is in a sanctuary of the streamed
+world, and `until depth=N` for one whose character is at HUD depth N or deeper.
 `state` also replies with `health` (a run's health, else null), and
 `footprintBytes` and `footprintPeakBytes`, the app
 process's physical memory footprint now and at its highest.

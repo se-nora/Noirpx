@@ -195,16 +195,28 @@ final class StreamedWorldGenerationTests: XCTestCase {
     }
 
     /// The 5 × 9 character fits the guide corridor every 8 rows from the
-    /// spawn pad (y = -17) to the bottom (y = -32,760).
+    /// spawn pad (y = -17) to the bottom (y = -32,760), except where its body
+    /// meets a sanctuary room's hall floor, which turns the way aside to the
+    /// exit hole (`StreamedSanctuaryGenerationTests` covers that way).
     func testSpineFootprintIsEmptyTopToBottom() {
         let generator = StreamedWorldGenerator(seed: seed)
+        let hallFloors = generator.sanctuaries.map {
+            -1 - ($0.crossingDepth + StreamedSanctuary.hallFloorRows.upperBound)...$0.hallFloorTopY
+        }
         var steps = 0
+        var hallFloorSteps = 0
         for y in stride(from: -17, through: -32_760, by: -8) {
+            let body = y...(y + FixtureCharacter.height - 1)
+            if hallFloors.contains(where: { $0.overlaps(body) }) {
+                hallFloorSteps += 1
+                continue
+            }
             let origin = CellPosition(x: generator.corridorCenterX(atY: y) - 2, y: y)
             guard assertFootprintEmpty(generator, origin: origin, "spine blocked at y \(y)") else { return }
             steps += 1
         }
-        XCTAssertEqual(steps, 4_093)
+        XCTAssertGreaterThan(hallFloorSteps, 0)
+        XCTAssertEqual(steps + hallFloorSteps, 4_093)
     }
 
     /// The character fits each band's gallery every 8 columns across the

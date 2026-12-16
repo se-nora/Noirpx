@@ -219,7 +219,7 @@ final class StreamedRunSaveResumeTests: XCTestCase {
     /// each: the store payload stays within `maximumPayloadBytes` and the
     /// run round-trips. Prints the measured size and Release timings.
     func testStoreAtShippedBoundEncodesWithinByteBound() throws {
-        XCTAssertEqual(StreamedRunCodec.maximumEncodedByteCount, 278_698_109)
+        XCTAssertEqual(StreamedRunCodec.maximumEncodedByteCount, 278_698_110)
         var camera = StreamedRunCamera()
         let fresh = try StreamedRun(seed: Self.seed) { camera.residency(focus: $0) }
         let generator = fresh.world.generator
@@ -244,7 +244,7 @@ final class StreamedRunSaveResumeTests: XCTestCase {
                                       randomState: simulation.currentRandomState, resident: resident,
                                       commands: [], store: store, focus: fresh.focus)
         let run = try StreamedRun(restoring: fresh.start, world: world, character: fresh.character,
-                                  vitals: PlayerVitals())
+                                  vitals: PlayerVitals(), usedSanctuaries: 0)
 
         let clock = ContinuousClock()
         var bytes: [UInt8] = []
@@ -263,6 +263,40 @@ final class StreamedRunSaveResumeTests: XCTestCase {
         print("STREAMED-SAVE-BOUND chunks=\(store.count) payloadBytes=\(store.storedPayloadBytes) "
               + "encodedBytes=\(bytes.count) encodeMs=\(milliseconds(encodeDuration)) "
               + "decodeMs=\(milliseconds(decodeDuration))")
+    }
+
+    /// A run healed in room 1 and hurt again is saved and resumed: the used
+    /// room's bit and the health come back, and ten ticks in the same room
+    /// do not heal again and leave it equal to the run that was never saved.
+    func testUsedSanctuaryBitSurvivesSaveAndResume() throws {
+        let room = StreamedWorldGenerator(seed: Self.seed).sanctuaries[0]
+        var camera = StreamedRunCamera()
+        var run = try StreamedRun(seed: Self.seed, start: .corridor(depth: room.crossingDepth)) {
+            camera.residency(focus: $0)
+        }
+        run.testDisableCreatures()
+        run.testSetHealth(40)
+        try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
+        XCTAssertEqual(run.vitals.health, PlayerVitals.baseMaxHealth)
+        XCTAssertEqual(run.usedSanctuaries, 0b1)
+        run.testDamage(60, cause: .fallDamage)
+
+        let bytes = try codec.encode(run)
+        var restored = try codec.decode(bytes)
+        restored.testDisableCreatures()
+        XCTAssertEqual(try codec.encode(restored), bytes)
+        XCTAssertEqual(restored.usedSanctuaries, 0b1)
+        XCTAssertEqual(restored.vitals, run.vitals)
+        var uninterrupted = run
+        var restoredCamera = StreamedRunCamera()
+        for tick in 1...10 {
+            try uninterrupted.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
+            try restored.advance(horizontal: 0, jump: false) { restoredCamera.residency(focus: $0) }
+            XCTAssertEqual(restored.stateDigest, uninterrupted.stateDigest, "tick \(tick)")
+        }
+        XCTAssertEqual(restored.sanctuaryIndex, 0)
+        XCTAssertEqual(restored.vitals.health, 40)
+        XCTAssertEqual(restored.usedSanctuaries, 0b1)
     }
 
     // MARK: Helpers

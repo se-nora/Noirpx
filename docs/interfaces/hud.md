@@ -94,19 +94,23 @@ catch clicks through it.
   (levitation energy) and FL (flask fill) rows with a label left of each
   bar, and flask material swatches under them. Current mana lives here
   because it changes with every cast; the wand's mana cap is wand
-  information and lives in the inventory. Under the swatches a right-aligned
-  readout line (`HudBar.readoutLabel`) shows `Exit <n>`, the cells left down
-  to the cave's exit (`cellsToExit`), the distance down to the exit boundary
-  row, which the world shows as a dotted line (`ExitBandMarker`, under the
-  HUD) once it is in view; in a streamed run, which has no exit, it shows
-  `Depth <n>` instead (`state.depth`, `StreamedWorldMap.depth(forWorldY:)` =
-  -1 - y: cells below the world's top edge, not below the spawn pad, which
-  reads about 71). The line is absent in a sanctuary run, which has neither,
-  and in sandbox playback, which draws no `HudBar` while a cave scenario's
-  world still shows the marker. The `WandSlotStrip` sits below the line.
-  Showcase videos of streamed scenarios, rendered outside sandbox playback,
-  draw the same line with `HudBar` under their caption
-  (`ScenarioRender.readoutUI`).
+  information and lives in the inventory. Under the swatches are
+  right-aligned readout lines (`HudBar.readoutLines`). A cave run shows one,
+  `Exit <n>`, the cells left down to the cave's exit (`cellsToExit`), the
+  distance down to the exit boundary row, which the world shows as a dotted
+  line (`ExitBandMarker`, under the HUD) once it is in view. A streamed run,
+  which has no exit, shows two instead: the place, then `Depth <n>`
+  (`state.depth`, `StreamedWorldMap.depth(forWorldY:)` = -1 - y: cells below
+  the world's top edge, not below the spawn pad, which reads about 71). The
+  place is the roster name of the biome band (`state.biomeName`), or
+  `Sanctuary` while the character is inside a streamed sanctuary room
+  (`state.inStreamedSanctuary`; not `sanctuaryState`, which unlocks wand
+  editing). The lines are absent in a sanctuary run, which has neither an exit
+  nor a depth, and in sandbox playback, which draws no `HudBar` while a cave
+  scenario's world still shows the marker. The `WandSlotStrip` sits below the
+  lines. Showcase videos of streamed scenarios, rendered outside sandbox
+  playback, draw the two streamed lines alone with `HudBar` under their caption
+  (`ScenarioRender.readoutState`, `ScenarioRender.readoutUI`).
   Display-only: no hit regions, so clicks over it reach the world.
 - **`WandSlotStrip`**: a horizontal strip anchored at the safe-area
   left edge (`safeLeft`), 8 pt below the `HudBar` bottom, showing the active

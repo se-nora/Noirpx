@@ -77,7 +77,8 @@ final class StreamedWorldHeavyDigTests: XCTestCase {
         XCTAssertEqual(world.stats.revertedModifiedChunks, 0)
         let character = FixtureCharacter(position: CellPosition(x: focus.x - FixtureCharacter.width / 2,
                                                                y: focus.y - FixtureCharacter.height / 2))
-        let run = try StreamedRun(restoring: .spawnPad, world: world, character: character, vitals: PlayerVitals())
+        let run = try StreamedRun(restoring: .spawnPad, world: world, character: character, vitals: PlayerVitals(),
+                                  usedSanctuaries: 0)
         let codec = StreamedRunCodec()
         let bytes = try codec.encode(run)
         XCTAssertLessThanOrEqual(bytes.count, StreamedRunCodec.maximumEncodedByteCount)

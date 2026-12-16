@@ -1,6 +1,9 @@
 /// The `StreamedRun.Start` bodies a chunk's spawns must keep
 /// `creatureSafeDistance` from: the spawn pad and gallery starts near the
-/// chunk, and the guide corridor's start rows.
+/// chunk, and the guide corridor's body at every corridor start row. A
+/// corridor start that moves into a sanctuary room lies inside the room's
+/// `outer`, which spawns keep the same distance from, so the corridor body at
+/// its row stands in for it.
 struct StartExclusion {
     /// Bodies of the pad and gallery starts that can come within the safe
     /// distance of a body in the chunk: the pad first, then galleries 0...7.

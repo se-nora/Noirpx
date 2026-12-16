@@ -42,6 +42,9 @@ public struct SnapshotBundle: Sendable {
     /// Sanctuary state.
     public let sanctuaryState: SanctuaryState
 
+    /// True while a streamed run's character is inside a sanctuary room.
+    public let inStreamedSanctuary: Bool
+
     /// Active perks for this run.
     public let activePerks: Set<PerkType>
 
@@ -193,7 +196,8 @@ public struct SnapshotBundle: Sendable {
         residentChunks: Set<ChunkPosition>? = nil,
         runGeneration: UInt64 = 0,
         sandbox: SandboxPlaybackState? = nil,
-        playerStatuses: StatusSlots = StatusSlots()
+        playerStatuses: StatusSlots = StatusSlots(),
+        inStreamedSanctuary: Bool = false
     ) {
         self.snapshot = snapshot
         self.character = character
@@ -207,6 +211,7 @@ public struct SnapshotBundle: Sendable {
         self.level = level
         self.biomeName = biomeName
         self.sanctuaryState = sanctuaryState
+        self.inStreamedSanctuary = inStreamedSanctuary
         self.activePerks = activePerks
         self.activeWand = activeWand
         self.nextWandSlotIndex = nextWandSlotIndex
@@ -539,7 +544,8 @@ public struct SnapshotBundle: Sendable {
             residentChunks: run.residentChunks,
             runGeneration: runGeneration,
             sandbox: nil,
-            playerStatuses: StatusSlots()
+            playerStatuses: StatusSlots(),
+            inStreamedSanctuary: run.sanctuaryIndex != nil
         )
     }
 }

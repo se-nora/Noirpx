@@ -217,8 +217,10 @@ final class StreamedRunHostTests: XCTestCase {
     }
 
     /// From a corridor start above boundary 1 the character falls down the
-    /// guide corridor (steering to its center, jumping when blocked) until
-    /// its center's band changes; the published name follows it.
+    /// guide corridor (steering to its center, jumping when blocked; in the
+    /// sanctuary to the exit hole from hall rows and to the undercroft floor's
+    /// opening below them) until its center's band changes; the published name
+    /// follows it.
     func testStreamedBundleNameFollowsTheCharacterAcrossBoundaryOne() throws {
         var camera = StreamedRunCamera()
         var run = try StreamedRun(seed: Self.seed, start: .corridor(depth: 4_000)) { camera.residency(focus: $0) }
@@ -228,7 +230,14 @@ final class StreamedRunHostTests: XCTestCase {
         var blockedTicks = 0
         while run.biomeName == "Mossy Surface", run.currentTick < 1_200 {
             let position = run.character.position
-            let offset = generator.corridorCenterX(atY: position.y - 1) - FixtureCharacter.width / 2 - position.x
+            let depth = -1 - position.y
+            var targetX = generator.corridorCenterX(atY: position.y - 1)
+            if let room = generator.sanctuaries.first(where: {
+                ($0.crossingDepth - 30)...($0.crossingDepth + 33) ~= depth
+            }) {
+                targetX = depth <= room.crossingDepth + 13 ? room.exitX : room.undercroftExitX
+            }
+            let offset = targetX - FixtureCharacter.width / 2 - position.x
             let horizontal = abs(offset) <= 1 ? 0 : offset.signum()
             let jump = run.character.grounded && horizontal != 0 && blockedTicks >= 4
             try run.advance(horizontal: horizontal, jump: jump) { camera.residency(focus: $0) }
@@ -642,6 +651,33 @@ final class StreamedRunHostTests: XCTestCase {
         }
         XCTAssertEqual(StreamedWorldMap.depth(forWorldY: -1), 0)
         XCTAssertEqual(StreamedWorldMap.depth(forWorldY: -32_768), 32_767)
+    }
+
+    /// A streamed frame's sanctuary flag reaches the HUD: a start at room 1's
+    /// crossing depth stands in its hall and reads "Sanctuary"; a start above
+    /// the room reads the biome name.
+    @MainActor
+    func testHudReadoutNamesTheSanctuaryOnlyInsideIt() throws {
+        let crossing = StreamedWorldGenerator(seed: Self.seed).sanctuaries[0].crossingDepth
+        for (startDepth, inSanctuary) in [(crossing, true), (600, false)] {
+            let model = makePumpedModel(streamedStart: "corridor:\(startDepth)")
+            model.startTitleRun(seed: Self.seed)
+            pumpRunStart(model)
+            model.updateHUDCanvas(width: 480, height: 270, safeAreaInsets: .zero)
+            let bundle = try XCTUnwrap(model.currentBundle)
+            XCTAssertEqual(bundle.inStreamedSanctuary, inSanctuary, "start \(startDepth)")
+            let state = try XCTUnwrap(model.displayState)
+            XCTAssertEqual(state.inStreamedSanctuary, inSanctuary, "start \(startDepth)")
+
+            let canvas = try XCTUnwrap(HUDCanvas(destinationWidth: 1_920, destinationHeight: 1_080))
+            var ui = GameUI.standard(canvas: canvas)
+            let texts = ui.displayList(state: state).items.compactMap { item -> String? in
+                if case .text(_, let runs, _) = item { return runs.map(\.text).joined() }
+                return nil
+            }
+            XCTAssertEqual(texts.contains("Sanctuary"), inSanctuary, "start \(startDepth): \(texts)")
+            XCTAssertEqual(texts.contains("Mossy Surface"), !inSanctuary, "start \(startDepth): \(texts)")
+        }
     }
 
     /// `bundle` carrying scenario playback state, as a sandbox frame does.

@@ -431,6 +431,19 @@ final class FixturePixelsChunkTests: XCTestCase {
         XCTAssertNil(FixturePixels.palettePointers[Int(Material.empty.rawValue)])
     }
 
+    func testSanctuaryPaletteDistinctFromRock() throws {
+        let rock = try XCTUnwrap(FixturePixels.palettePointers[Int(Material.solid.rawValue)])
+        let sanctuary = FixturePixels.sanctuaryWallPalette
+        for shell in sanctuary {
+            for stone in rock {
+                let difference = [0, 8, 16].reduce(0) { total, shift in
+                    total + abs(Int((shell >> shift) & 0xff) - Int((stone >> shift) & 0xff))
+                }
+                XCTAssertGreaterThanOrEqual(difference, 48, "\(shell) against rock \(stone)")
+            }
+        }
+    }
+
     /// Asserts isShimmerMaterial count matches Material.allCases count (18).
     func testIsShimmerMaterialExhaustive() {
         XCTAssertEqual(FixturePixels.isShimmerMaterial.count, Material.allCases.count)

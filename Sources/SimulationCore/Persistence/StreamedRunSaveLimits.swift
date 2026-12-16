@@ -82,6 +82,15 @@ enum StreamedRunSaveLimits {
         }
     }
 
+    /// Used sanctuary bits a run sets: one per room, so none at or above the
+    /// room count.
+    static func validateUsedSanctuaries(_ bits: UInt8) throws {
+        let roomCount = StreamedWorldGenerator.bandCount - 1
+        guard Int(bits) >> roomCount == 0 else {
+            throw StreamedRunSaveError.invalidVitals(.usedSanctuaries)
+        }
+    }
+
     /// A dead run's writers refuse every write, so it holds no queued
     /// command, stroke or blast.
     static func validateQueuedWrites(outcome: PlayerVitals.Outcome, hasQueuedWrites: Bool) throws {

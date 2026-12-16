@@ -46,6 +46,11 @@ enum HeadlessCondition: Equatable {
     case loaded
     /// A run is on screen and its character has lost health.
     case hurt
+    /// A run is on screen with its character in a sanctuary of the streamed
+    /// world.
+    case sanctuary
+    /// A run is on screen with its character at this HUD depth or deeper.
+    case depth(Int)
 }
 
 /// One line of the headless control grammar, shared by `--script` and
@@ -86,6 +91,7 @@ enum HeadlessCommand: Equatable {
     static let millisecondsRange = 0...3_600_000
     static let framesRange = 1...216_000
     static let grantGoldRange = 1...1_000_000
+    static let depthRange = 0...1_000_000
 
     struct ParseError: Error, Equatable, CustomStringConvertible {
         let description: String
@@ -189,13 +195,18 @@ enum HeadlessCommand: Equatable {
                 timeout = try integer(String(words[1].dropFirst("timeout=".count)), millisecondsRange, "timeout")
                 words.removeLast()
             }
-            try expect(1, "until screen=<name>|loaded|hurt [timeout=MS]")
+            try expect(1, "until screen=<name>|loaded|hurt|sanctuary|depth=N [timeout=MS]")
             if words[0] == "loaded" { return .until(.loaded, timeoutMilliseconds: timeout) }
             if words[0] == "hurt" { return .until(.hurt, timeoutMilliseconds: timeout) }
+            if words[0] == "sanctuary" { return .until(.sanctuary, timeoutMilliseconds: timeout) }
+            if words[0].hasPrefix("depth=") {
+                let depth = try integer(String(words[0].dropFirst("depth=".count)), depthRange, "depth")
+                return .until(.depth(depth), timeoutMilliseconds: timeout)
+            }
             guard words[0].hasPrefix("screen="),
                   let screen = AppScreen(rawValue: String(words[0].dropFirst("screen=".count))) else {
                 let names = AppScreen.allCases.map(\.rawValue).joined(separator: "|")
-                throw ParseError("until needs loaded, hurt or screen=\(names): \(words[0])")
+                throw ParseError("until needs loaded, hurt, sanctuary, depth=N or screen=\(names): \(words[0])")
             }
             return .until(.screen(screen), timeoutMilliseconds: timeout)
         case "move":

@@ -1,0 +1,40 @@
+# screen: playing
+# shows: streamed run of seed 6275742153477980177 at the sanctuary under band 0: captures above the room (band 0 name), inside its hall (Sanctuary) and below its undercroft (band 1 name)
+# args: --streamed-run corridor:4190
+click-tag titleNewRun
+click-tag titleSeedDigit:6
+click-tag titleSeedDigit:2
+click-tag titleSeedDigit:7
+click-tag titleSeedDigit:5
+click-tag titleSeedDigit:7
+click-tag titleSeedDigit:4
+click-tag titleSeedDigit:2
+click-tag titleSeedDigit:1
+click-tag titleSeedDigit:5
+click-tag titleSeedDigit:3
+click-tag titleSeedDigit:4
+click-tag titleSeedDigit:7
+click-tag titleSeedDigit:7
+click-tag titleSeedDigit:9
+click-tag titleSeedDigit:8
+click-tag titleSeedDigit:0
+click-tag titleSeedDigit:1
+click-tag titleSeedDigit:7
+click-tag titleSeedDigit:7
+click-tag titleSeedStart
+until loaded
+state
+capture streamed-sanctuary-above
+until sanctuary
+wait 1500
+state
+capture streamed-sanctuary-inside
+keydown d
+until depth=4370
+keyup d
+keydown a
+until depth=4384
+keyup a
+wait 200
+state
+capture streamed-sanctuary-below

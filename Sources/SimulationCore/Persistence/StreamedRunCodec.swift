@@ -2,16 +2,16 @@
 /// ("NRSW"), separate from the Cave and Beacon formats ("NRSV"): each rejects
 /// the other's bytes by magic.
 ///
-/// Little-endian layout, version 2:
+/// Little-endian layout, version 3:
 /// 1. header (8 B): magic, format version u16, terrain version u16;
 /// 2. run (37 B): seed, tick and random state u64, start tag u8 and
 ///    parameter i32, focus x and y i32;
 /// 3. character (35 B): position, grounded, vertical velocity and remainder,
 ///    landing impact velocity, fall start (flag and y), landed this tick,
 ///    landing fall distance, levitation energy;
-/// 4. vitals (7 B): health in thousandths u32, outcome u8 (0 playing, 1
+/// 4. vitals (8 B): health in thousandths u32, outcome u8 (0 playing, 1
 ///    died), cause of death u8 and last damage cause u8 (the causes'
-///    `saveCode`, 0 for none);
+///    `saveCode`, 0 for none), used sanctuary rooms u8 (bit i for room i);
 /// 5. commands: count u32, then x i32, y i32, material u8, spell flag u8 per
 ///    queued command (all for the next tick), in queue order;
 /// 6. brush (the next tick's brush work): stroke count u32, then from x and
@@ -44,7 +44,7 @@
 /// `.validateVitals`), and a dead run holds no queued writes.
 public struct StreamedRunCodec: Sendable {
     public static let magic: [UInt8] = [0x4E, 0x52, 0x53, 0x57] // NRSW
-    public static let formatVersion: UInt16 = 2
+    public static let formatVersion: UInt16 = 3
     /// Most queued commands a save holds. Painting has no per-tick cap, so the
     /// encoder refuses a run past it.
     public static let maximumCommandCount = 65_536
@@ -52,7 +52,7 @@ public struct StreamedRunCodec: Sendable {
     static let headerByteCount = 8
     static let runByteCount = 37
     static let characterByteCount = 35
-    static let vitalsByteCount = 7
+    static let vitalsByteCount = 8
     static let commandByteCount = 10
     static let strokeByteCount = 18
     static let blastByteCount = 9
@@ -66,7 +66,7 @@ public struct StreamedRunCodec: Sendable {
     /// Content with a thermal and a motion entry for every cell (90,116).
     public static let maximumChunkContentBytes = SimulationGrid.cellCount
         * (1 + thermalEntryByteCount + motionEntryByteCount) + 4
-    /// The longest save: every section at its limit (278,698,109).
+    /// The longest save: every section at its limit (278,698,110).
     public static let maximumEncodedByteCount = headerByteCount + runByteCount + characterByteCount
         + vitalsByteCount
         + (4 + maximumCommandCount * commandByteCount)
@@ -105,6 +105,7 @@ public struct StreamedRunCodec: Sendable {
         try StreamedRunSaveLimits.validateCharacter(character)
         try StreamedRunSaveLimits.validateFocus(focus, character: character)
         try StreamedRunSaveLimits.validateVitals(vitals)
+        try StreamedRunSaveLimits.validateUsedSanctuaries(run.usedSanctuaries)
         let residentPositions = simulation.residentChunks.sorted { ($0.y, $0.x) < ($1.y, $1.x) }
         let resident = try StreamedRunSaveLimits.validateResident(residentPositions, focus: focus)
         let commands = simulation.pendingCommands
@@ -174,6 +175,7 @@ public struct StreamedRunCodec: Sendable {
         encoder.writeU8(vitals.outcome.saveCode)
         encoder.writeDamageCauseCode(vitals.causeOfDeath)
         encoder.writeDamageCauseCode(vitals.lastDamageCause)
+        encoder.writeU8(run.usedSanctuaries)
 
         offsets[.commands] = encoder.bytes.count
         encoder.writeU32(UInt32(commands.count))
@@ -372,6 +374,8 @@ public struct StreamedRunCodec: Sendable {
         reader.section = .vitals
         let vitals = try reader.readVitals()
         try StreamedRunSaveLimits.validateVitals(vitals)
+        let usedSanctuaries = try reader.u8()
+        try StreamedRunSaveLimits.validateUsedSanctuaries(usedSanctuaries)
 
         reader.section = .commands
         let commandCount = Int(try reader.u32())
@@ -462,7 +466,8 @@ public struct StreamedRunCodec: Sendable {
         do {
             let world = try StreamedWorld(restoringSeed: seed, workers: workers, tick: tick, randomState: randomState,
                                           resident: residentEntries, commands: commands, store: store, focus: focus)
-            var run = try StreamedRun(restoring: start, world: world, character: character, vitals: vitals)
+            var run = try StreamedRun(restoring: start, world: world, character: character, vitals: vitals,
+                                      usedSanctuaries: usedSanctuaries)
             for stroke in strokes {
                 try run.enqueuePaintStroke(from: stroke.from, to: stroke.to, radius: stroke.radius,
                                            material: stroke.material)

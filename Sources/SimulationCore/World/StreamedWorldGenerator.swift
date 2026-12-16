@@ -9,19 +9,24 @@
 ///
 /// Layers, in priority order per cell:
 /// 1. A solid border of 8 cells on every side of the world.
-/// 2. Carved paths (empty): the spawn room at the top, the guide corridor from
+/// 2. Sanctuary rooms (`StreamedSanctuary`), one where the guide corridor
+///    crosses each band boundary: indestructible shell and empty interior.
+/// 3. Carved paths (empty): the spawn room at the top, the guide corridor from
 ///    top to bottom, and one full-width gallery per depth band.
-/// 3. The depth band, from wobbling boundaries near every 4,096 cells of depth.
+/// 4. The depth band, from wobbling boundaries near every 4,096 cells of depth.
 ///    Band b is the biome of `CaveBiomeRoster` level b + 1.
-/// 4. Caverns: open where layered noise is below the band's threshold.
-/// 5. Pockets of the band's two palette materials (`palettes`) in solid rock
-///    away from carved paths. Pocket cells are the only cells the generator
-///    produces that act every tick, so `pocketAbove` sets the world's tick
-///    cost. Two seams of rock keep pockets of different materials apart, so
-///    no two palette materials touch when the world generates.
-/// 6. Solid rock otherwise.
+/// 5. Caverns: open where layered noise is below the band's threshold.
+/// 6. Pockets of the band's two palette materials (`palettes`) in solid rock
+///    away from carved paths and sanctuary rooms. Pocket cells are the only
+///    cells the generator produces that act every tick, so `pocketAbove` sets
+///    the world's tick cost. Two seams of rock keep pockets of different
+///    materials apart, so no two palette materials touch when the world
+///    generates.
+/// 7. Solid rock otherwise.
 public struct StreamedWorldGenerator: Sendable {
     public let seed: UInt64
+    /// The sanctuary room of boundary k (1..<`bandCount`) at index k - 1.
+    public let sanctuaries: [StreamedSanctuary]
 
     /// One depth band per roster biome.
     public static let bandCount = CaveBiomeRoster.allSpecsCount
@@ -34,7 +39,7 @@ public struct StreamedWorldGenerator: Sendable {
     /// `StreamedWorldGeneratorFingerprintTests`. Streamed run saves
     /// (`StreamedRunCodec`) record it and reject another version, because
     /// they store only the chunks that differ from generation.
-    public static let terrainVersion: UInt16 = 1
+    public static let terrainVersion: UInt16 = 2
 
     // World geometry in cells; depth = -1 - y.
     static let worldWidth = 16_384
@@ -116,7 +121,13 @@ public struct StreamedWorldGenerator: Sendable {
     static let pocketSelector = Layer(salt: 15, shiftX: 7, shiftY: 6)
 
     public init(seed: UInt64) {
+        let terrain = StreamedWorldGenerator(seed: seed, sanctuaries: [])
+        self.init(seed: seed, sanctuaries: (1..<Self.bandCount).map { terrain.sanctuary(boundary: $0) })
+    }
+
+    private init(seed: UInt64, sanctuaries: [StreamedSanctuary]) {
         self.seed = seed
+        self.sanctuaries = sanctuaries
     }
 
     // MARK: - Public queries
@@ -128,6 +139,10 @@ public struct StreamedWorldGenerator: Sendable {
         let depth = -1 - y
         if Self.isBorder(x: x, depth: depth) { return .solid }
         let corridorX = corridorCenterX(atY: y)
+        let room = sanctuary(nearDepth: depth)
+        if let room, room.outer.contains(cell) {
+            return room.material(atX: x, depth: depth, corridorX: corridorX)
+        }
         let galleryYs = (0..<Self.bandCount).map { galleryCenterY(band: $0, atX: x) }
         if Self.isCarved(x: x, y: y, depth: depth, corridorX: corridorX, spawnX: spawnCenterX,
                          galleryYs: galleryYs) {
@@ -137,7 +152,8 @@ public struct StreamedWorldGenerator: Sendable {
         let density = Self.density(coarse: noise(x, y, Self.densityCoarse), medium: noise(x, y, Self.densityMedium),
                                    fine: noise(x, y, Self.densityFine))
         if density < Self.openBelow[band] { return .empty }
-        guard Self.isPocketEligible(x: x, y: y, depth: depth, corridorX: corridorX,
+        guard !(room?.pocketExclusion.contains(cell) ?? false),
+              Self.isPocketEligible(x: x, y: y, depth: depth, corridorX: corridorX,
                                     spawnX: spawnCenterX, galleryYs: galleryYs) else { return .solid }
         let pocket = Self.pocket(coarse: noise(x, y, Self.pocketCoarse), fine: noise(x, y, Self.pocketFine))
         guard pocket > Self.pocketAbove[band] else { return .solid }
@@ -163,6 +179,12 @@ public struct StreamedWorldGenerator: Sendable {
         let lastBand = max(firstBand, min(Self.bandCount - 1, (-1 - rect.minY) / Self.bandSpacing + 1))
         let candidateCount = lastBand - firstBand + 1
         let minimumPocketAbove = pocketAbove[firstBand...lastBand].min() ?? 0
+        // Rooms lie 4,096 rows apart, so at most one reaches a row.
+        let rooms = sanctuaries.filter { room in
+            let reach = room.pocketExclusion
+            return reach.minX <= rect.maxX && reach.maxX >= rect.minX && reach.minY <= rect.maxY
+                && reach.maxY >= rect.minY
+        }
 
         // Per-column inputs: the candidate bands' gallery rows, and their top
         // boundaries followed by the last one's bottom boundary.
@@ -192,6 +214,11 @@ public struct StreamedWorldGenerator: Sendable {
             let corridorX = corridorCenterX(atY: y)
             let inSpawnRows = Self.spawnRoomDepth.contains(depth)
             let inSpawnClearanceRows = depth <= Self.spawnRoomDepth.upperBound + Self.pocketClearance
+            let room = rooms.first { $0.pocketExclusion.minY <= y && y <= $0.pocketExclusion.maxY }
+            let roomColumns = room.flatMap { room in
+                room.outer.minY <= y && y <= room.outer.maxY ? room.outer.minX...room.outer.maxX : nil
+            }
+            let roomClearanceColumns = room.map { $0.pocketExclusion.minX...$0.pocketExclusion.maxX }
             densityCoarse.prepareRow(y)
             densityMedium.prepareRow(y)
             densityFine.prepareRow(y)
@@ -209,6 +236,10 @@ public struct StreamedWorldGenerator: Sendable {
             for column in 0..<width {
                 let x = rect.minX + column
                 if Self.isBorder(x: x, depth: depth) { continue }
+                if let room, let columns = roomColumns, columns.contains(x) {
+                    result[rowBase + column] = room.material(atX: x, depth: depth, corridorX: corridorX)
+                    continue
+                }
                 // The same tests as `isCarved` and `isPocketEligible`, with the
                 // galleries reduced to the nearest one.
                 let galleryBase = column * candidateCount
@@ -236,6 +267,7 @@ public struct StreamedWorldGenerator: Sendable {
                     continue
                 }
                 if !rowMayHoldPocket
+                    || (roomClearanceColumns?.contains(x) ?? false)
                     || (inSpawnClearanceRows && spawnDistance <= Self.spawnRoomHalfWidth + Self.pocketClearance)
                     || corridorDistance <= Self.corridorHalfWidth + Self.pocketClearance
                     || galleryDistance <= Self.galleryHalfHeight + Self.pocketClearance {
@@ -317,6 +349,12 @@ public struct StreamedWorldGenerator: Sendable {
         Self.bandNames[band(at: cell)]
     }
 
+    /// The index of the sanctuary room whose interior holds `cell`, if any.
+    public func sanctuaryIndex(containing cell: CellPosition) -> Int? {
+        guard let room = sanctuary(nearDepth: -1 - cell.y), room.interior.contains(cell) else { return nil }
+        return room.index
+    }
+
     /// The pocket materials of `band`: its palette's primary, then secondary.
     public static func pocketMaterials(band: Int) -> [Material] {
         precondition((0..<bandCount).contains(band), "band \(band) outside 0..<\(bandCount)")
@@ -365,6 +403,35 @@ public struct StreamedWorldGenerator: Sendable {
     // MARK: - Layers
 
     private var spawnCenterX: Int { corridorCenterX(atY: -41) }
+
+    /// Depths below `bandSpacing * k` a room of boundary k and its pocket
+    /// clearance can reach: crossing depths 64...448 less 58 and plus 57 rows.
+    static let sanctuaryReachDepths = 6...505
+
+    /// The room whose pocket clearance can reach `depth`: the room of
+    /// boundary `depth / bandSpacing` when `depth` lies in its reach rows.
+    private func sanctuary(nearDepth depth: Int) -> StreamedSanctuary? {
+        let k = depth >> 12
+        guard (1..<Self.bandCount).contains(k), Self.sanctuaryReachDepths.contains(depth & 4_095) else { return nil }
+        return sanctuaries[k - 1]
+    }
+
+    /// The room of boundary `k`: its crossing depth is the first depth from
+    /// the boundary's shallowest reach (`bandSpacing * k + 64`) at or below
+    /// the boundary at the corridor. The boundary reaches at most
+    /// `bandSpacing * k + 448`, so the scan ends there.
+    private func sanctuary(boundary k: Int) -> StreamedSanctuary {
+        let reach = (Self.bandSpacing * k + 64)...(Self.bandSpacing * k + 448)
+        guard let crossing = reach.first(where: { depth in
+            depth >= bandBoundaryDepth(k, atX: corridorCenterX(atY: -1 - depth))
+        }) else {
+            preconditionFailure("boundary \(k) lies below \(reach.upperBound)")
+        }
+        return StreamedSanctuary(index: k - 1, crossingDepth: crossing,
+                                 centerX: corridorCenterX(atY: -1 - crossing),
+                                 undercroftExitX: corridorCenterX(
+                                    atY: -1 - (crossing + StreamedSanctuary.undercroftExitOffset)))
+    }
 
     /// Depth of the boundary between bands k - 1 and k at column `x`; inside
     /// the generation-chunk row at depth [4,096k, 4,096k + 511]. The world's

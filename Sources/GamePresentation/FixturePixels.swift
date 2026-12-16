@@ -9,6 +9,10 @@ public enum FixturePixels {
     private static let solidPalette: [UInt32] = [
         0xff8b7970, 0xff948279, 0xff7a6d64, 0xff82756c
     ]
+    /// Pale warm stone, so a sanctuary shell stands out from rock.
+    static let sanctuaryWallPalette: [UInt32] = [
+        0xffa9b4c2, 0xffb3bdca, 0xff98a4b4, 0xffa1acbb
+    ]
     private static let sandPalette: [UInt32] = [
         0xff6dc1eb, 0xff7acae6, 0xff5db3dc, 0xff65b8e1
     ]
@@ -76,7 +80,7 @@ public enum FixturePixels {
 
     /// Palette arrays indexed by Material.rawValue (one entry per Material.allCases).
     /// Pitch/oil use their cold palette here; burning handled in cellColor.
-    /// sanctuaryWall (16) uses solid palette; crystal (17) uses gold palette.
+    /// crystal (17) uses gold palette.
     /// .empty (0) stays nil.
     static let palettePointers: [[UInt32]?] = {
         var arr = [[UInt32]?](repeating: nil, count: allMaterials.count)
@@ -95,7 +99,7 @@ public enum FixturePixels {
         arr[Int(Material.gunpowder.rawValue)] = gunpowderPalette
         arr[Int(Material.gold.rawValue)] = goldPalette
         arr[Int(Material.magicLiquid.rawValue)] = magicLiquidPalette
-        arr[Int(Material.sanctuaryWall.rawValue)] = solidPalette
+        arr[Int(Material.sanctuaryWall.rawValue)] = sanctuaryWallPalette
         arr[Int(Material.crystal.rawValue)] = goldPalette
         arr[Int(Material.corpse.rawValue)] = corpsePalette
         arr[Int(Material.bone.rawValue)] = bonePalette
@@ -306,8 +310,7 @@ public enum FixturePixels {
         case .magicLiquid:
             return magicLiquidPalette[paletteIdx]
         case .sanctuaryWall:
-            // Uses solid palette (same as screen path today)
-            return solidPalette[paletteIdx]
+            return sanctuaryWallPalette[paletteIdx]
         case .crystal:
             // Uses gold palette (same as screen path today)
             return goldPalette[paletteIdx]

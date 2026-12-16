@@ -310,13 +310,90 @@ final class HudBarLayoutTests: XCTestCase {
             let list = renderStreamed(worldKind: worldKind, depth: 120, tick: 1)
             let withoutDepth = renderStreamed(worldKind: worldKind, depth: nil, tick: 1)
             XCTAssertFalse(texts(list).contains { $0.hasPrefix("Depth") }, "\(worldKind)")
-            XCTAssertNil(HudBar.readoutLabel(state: streamedState(worldKind: worldKind, depth: 120, tick: 1)))
+            XCTAssertEqual(HudBar.readoutLines(state: streamedState(worldKind: worldKind, depth: 120, tick: 1)),
+                           [], "\(worldKind)")
             XCTAssertEqual(list.items, withoutDepth.items, "\(worldKind): same cluster as no readout")
         }
         let exitFirst = DisplayListState(
             version: "test", worldKind: .streamed, seed: 42, worldWidth: 800, worldHeight: 450, tick: 1,
             depth: 120, cellsToExit: 5, outcome: .playing, selectedMaterial: .sand)
-        XCTAssertEqual(HudBar.readoutLabel(state: exitFirst), "Exit 5", "an exit readout wins")
+        XCTAssertEqual(HudBar.readoutLines(state: exitFirst), ["Exit 5"], "an exit readout wins")
+    }
+
+    func testStreamedReadoutFitsEveryBandAndSanctuary() throws {
+        let destinations: [(width: Int, height: Int, topInset: Int, rightInset: Int)] = [
+            (1280, 720, 0, 0), (1179, 2556, 59, 0), (2556, 1179, 0, 0), (2556, 1179, 0, 59),
+        ]
+        let places = StreamedWorldGenerator.bandNames.map { (name: $0, inSanctuary: false) }
+            + [(name: "Sanctuary", inSanctuary: true)]
+        XCTAssertEqual(places.count, 9)
+        for destination in destinations {
+            let canvas = try XCTUnwrap(HUDCanvas(destinationWidth: destination.width,
+                                                 destinationHeight: destination.height))
+            let insets = HUDInsets(top: destination.topInset, right: destination.rightInset)
+            let provider = ScaledFrameProvider(scale: 1, outerPadding: outerPadding, fontSize: 12, lineHeight: 14)
+            for place in places {
+                let state = DisplayListState(
+                    version: "test", worldKind: .streamed, seed: 42, worldWidth: 16_384, worldHeight: 32_768,
+                    tick: 1, depth: 32_767,
+                    biomeName: place.inSanctuary ? StreamedWorldGenerator.bandNames[0] : place.name,
+                    inStreamedSanctuary: place.inSanctuary, outcome: .playing, health: 3, maxHealth: 3,
+                    energy: 5, maxEnergy: 10, flaskContents: [.water: 20], flaskCapacity: 20,
+                    selectedMaterial: .sand, wand: Wand(), viewportWidth: canvas.width,
+                    viewportHeight: canvas.height, safeAreaInsets: insets)
+                let context = "\(place.name) on \(destination)"
+                let lines = [place.name, "Depth 32767"]
+                XCTAssertEqual(HudBar.readoutLines(state: state), lines, context)
+
+                var list = DisplayList(width: canvas.width, height: canvas.height)
+                var bar = HudBar()
+                bar.renderScaled(into: &list, state: state, provider: provider)
+                let bars = list.items.compactMap { item -> DisplayRect? in
+                    if case .strokeRect(let rect, _, _) = item, rect.height == 6 { return rect }
+                    return nil
+                }
+                XCTAssertEqual(bars.count, 4, context)
+                let readouts = list.items.compactMap { item -> DisplayRect? in
+                    if case .text(let rect, let runs, _) = item, lines.contains(runs.map(\.text).joined()) {
+                        return rect
+                    }
+                    return nil
+                }
+                XCTAssertEqual(readouts.count, 2, context)
+                for rect in readouts {
+                    XCTAssertGreaterThanOrEqual(rect.x, 0, context)
+                    XCTAssertGreaterThanOrEqual(rect.y, insets.top, context)
+                    XCTAssertLessThanOrEqual(rect.x + rect.width, canvas.width - insets.right, context)
+                    XCTAssertLessThanOrEqual(rect.y + rect.height, canvas.height, context)
+                    XCTAssertFalse(bars.contains { Self.intersects($0, rect) }, context)
+                }
+                var strip = WandSlotStrip()
+                strip.renderScaled(into: &list, state: state, provider: provider)
+                XCTAssertGreaterThan(strip.frame.rect.height, 0, context)
+                let lastLineBottom = try XCTUnwrap(readouts.map { $0.y + $0.height }.max(), context)
+                XCTAssertGreaterThanOrEqual(strip.frame.rect.y, lastLineBottom, context)
+            }
+        }
+    }
+
+    func testCaveDisplayListIgnoresSanctuaryFlag() {
+        for cellsToExit in [Int?.none, 5] {
+            let lists = [false, true].map { inSanctuary -> [DisplayItem] in
+                let state = DisplayListState(
+                    version: "test", worldKind: .cave, seed: 42, worldWidth: 800, worldHeight: 450, tick: 1,
+                    cellsToExit: cellsToExit, level: 2, biomeName: "Dirt Caves",
+                    inStreamedSanctuary: inSanctuary, outcome: .playing, health: 3, maxHealth: 3,
+                    selectedMaterial: .sand, wand: Wand(), viewportWidth: canvasWidth,
+                    viewportHeight: canvasHeight)
+                var ui = GameUI(outputHeight: canvasHeight, designHeight: canvasHeight,
+                                outerPadding: outerPadding, fontSize: 12, lineHeight: 14)
+                ui.addChild(HudBar())
+                ui.addChild(WandSlotStrip())
+                return ui.displayList(state: state).items
+            }
+            XCTAssertFalse(lists[0].isEmpty)
+            XCTAssertEqual(lists[0], lists[1], "cellsToExit \(String(describing: cellsToExit))")
+        }
     }
 
     private func streamedState(worldKind: DisplayWorldKind, depth: Int?, tick: UInt64) -> DisplayListState {

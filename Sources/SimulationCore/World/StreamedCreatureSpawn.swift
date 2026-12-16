@@ -131,7 +131,8 @@ extension StreamedWorldGenerator {
     /// Every bottom-left body cell in `chunk` where `entry` may spawn,
     /// row-major from the lowest row: a blocking floor row under the whole
     /// body, an empty body, the site in `band`, body and floor clear of the
-    /// bodies and floors of `earlier`, outside the start exclusion, and the
+    /// bodies and floors of `earlier`, outside the start exclusion, more than
+    /// `creatureSafeDistance` from every sanctuary room's `outer`, and the
     /// entry's rules hold.
     func creatureSpawnSites(for entry: CreatureRosterSlot, band: Int, chunk: ChunkPosition,
                             cells: CreatureCellWindow, exclusion: StartExclusion,
@@ -145,6 +146,9 @@ extension StreamedWorldGenerator {
         let height = entry.height
         let nominal = Self.nominalDepths(band: band)
         let checksBand = !(nominal.contains(-1 - maxY) && nominal.contains(-1 - minY))
+        let safeDistance = Self.creatureSafeDistance
+        let chunkRect = CellRect(minX: minX, minY: minY, maxX: maxX, maxY: maxY)
+        let rooms = sanctuaries.filter { StartExclusion.gap(chunkRect, $0.outer) <= safeDistance }
         let earlierFootprints = earlier.map { spawn in
             let earlierSpecies = species(for: spawn.kind)
             return CellRect(minX: spawn.cell.x, minY: spawn.cell.y - 1,
@@ -167,6 +171,7 @@ extension StreamedWorldGenerator {
                 if checksBand && self.band(at: site) != band { continue }
                 let body = CellRect(minX: x, minY: y, maxX: x + width - 1, maxY: y + height - 1)
                 guard !exclusion.excludes(body, corridorCenters: corridorCenters),
+                      !rooms.contains(where: { StartExclusion.gap(body, $0.outer) <= safeDistance }),
                       satisfiesRules(entry.rules, pos: site, species: entry.species,
                                      materialAt: { cells.material($0, $1) }) else { continue }
                 sites.append(site)

@@ -93,6 +93,10 @@ final class HeadlessStateRouteTests: XCTestCase {
             if route.name == "streamed-map" {
                 XCTAssertGreaterThanOrEqual(try XCTUnwrap(state["health"] as? Int), 20, "blasts leave it alive: \(state)")
             }
+            if route.name == "streamed-sanctuary" {
+                XCTAssertGreaterThan(try XCTUnwrap(state["health"] as? Int), 0, "alive below the room: \(state)")
+                XCTAssertEqual(host.model.currentBundle?.inStreamedSanctuary, false, "left through the undercroft")
+            }
             if route.name == "streamed-died" {
                 XCTAssertEqual(state["health"] as? Int, 0, route.name)
                 XCTAssertEqual(host.model.currentBundle?.causeOfDeath, .fallDamage, route.name)

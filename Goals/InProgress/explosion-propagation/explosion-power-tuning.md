@@ -65,8 +65,8 @@ found no radius 3 power up to 250 meeting both; at radius 4, power 130 destroys 
 
 `suicidegrub` at 4/130: sand 667 destroyed; rock 82 destroyed, 529 crumbled, 34 debris spawned,
 13 lost (it used to leave rock nearly untouched). Its old power 80 was not measured: it is
-inferred to destroy at most the 372 sand measured at radius 4 / power 100, assuming a weaker
-blast never destroys more.
+inferred to destroy at most the 372 sand that sweep gave at radius 4 / power 100, assuming a
+weaker blast never destroys more.
 
 Debris loss is kept as an intended limit, pinned by a test: more is lost in absolute terms (sand
 23 to 27, rock 2 to 15) but a smaller share of what spawns.
@@ -75,8 +75,9 @@ Side effects:
 - Bomb self-damage goes from 18 to 24 HP and reaches one cell further.
 - Creature damage goes from 100 to 140 (bomb) and 80 to 130 (grub); armored creatures take half.
   No kill outcome changes.
-- Camera shake is about 33% stronger (by the formula, not measured). Neighbor heating and the
-  push on rigid bodies are stronger too.
+- Camera shake from a bomb is stronger because its flash is wider: at least 29% more shake input
+  by the formula, and the on-screen offset grows with its square (not measured). Neighbor heating
+  and the push on rigid bodies are stronger too.
 - Chained gunpowder blasts still use 3/100.
 
 Deviation: "the existing blast tests pass unmodified" is not met as written. A projectile reads

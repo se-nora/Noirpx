@@ -6,6 +6,6 @@ click-tag titleSeedDigit:3
 click-tag titleSeedDigit:5
 click-tag titleSeedDigit:1
 click-tag titleSeedStart
-until loaded timeout=120000
-until screen=died timeout=60000
+until loaded
+until screen=died
 capture streamed-died

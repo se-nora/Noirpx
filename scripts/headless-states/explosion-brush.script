@@ -1,7 +1,7 @@
 # screen: playing
 # shows: spawn chamber of a streamed run with a small crater in its left wall and a large one past its right side, blasted by the explosion brush
 click-tag titleStreamedRun
-until loaded timeout=120000
+until loaded
 wait 1500
 key q
 click-tag selectExplosion

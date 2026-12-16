@@ -36,6 +36,13 @@ final class HeadlessStateRouteTests: XCTestCase {
         XCTAssertEqual(Set(try routes().map(\.screen)), Set(AppScreen.allCases))
     }
 
+    /// Route waits only guard against a hang, so they take the shared default.
+    func testRoutesLeaveUntilOnTheSharedLimit() throws {
+        for route in try routes() {
+            XCTAssertFalse(route.lines.contains { $0.contains("timeout=") }, route.name)
+        }
+    }
+
     func testEveryRouteReachesItsScreen() async throws {
         let previousSaveDirectory = ProcessInfo.processInfo.environment[SaveStore.directoryEnvironmentKey]
         let root = FileManager.default.temporaryDirectory

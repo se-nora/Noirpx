@@ -1,7 +1,7 @@
 ---
 id: creature-pathfinding-unblock
 title: Creature pathfinding (unblocked approach)
-status: todo
+status: inprogress
 priority: 34
 complexity: 4
 track: noita

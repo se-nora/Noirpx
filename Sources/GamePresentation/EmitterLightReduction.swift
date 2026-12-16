@@ -3,7 +3,9 @@ import SimulationCore
 /// Measurement-only reductions of the per-cell emitter light list, applied
 /// between emitter collection and `LightingPass.packedLights`. Only tests and
 /// the lighting benchmark call `reduce`; the render path keeps one light per
-/// emitting cell (`perCell`).
+/// emitting cell (`perCell`). The self-light floor of emitting cells
+/// (`LightingPass.selfLightFloor`) comes from the snapshot, not from the light
+/// list, so every reduction keeps it.
 ///
 /// An emitter is a source whose (type, colour, radius, intensity, occlusion,
 /// softness) equals the light `RenderFrameBuilder` builds for an emitting cell
@@ -22,11 +24,6 @@ enum EmitterLightReduction: CaseIterable, Sendable {
     case block4
     /// Emitters whose four edge neighbours are emitters of the same kind are dropped.
     case rimDark
-    /// The `rimDark` list; the composite raises emitter texels to `spikeSelfLightFloor`.
-    case rimFloor
-
-    /// Self-light floor of `rimFloor`, in light units.
-    static let spikeSelfLightFloor: Float = 0.5
 
     var label: String {
         switch self {
@@ -34,7 +31,6 @@ enum EmitterLightReduction: CaseIterable, Sendable {
         case .block2: return "block2"
         case .block4: return "block4"
         case .rimDark: return "rim-dark"
-        case .rimFloor: return "rim-floor"
         }
     }
 
@@ -43,13 +39,8 @@ enum EmitterLightReduction: CaseIterable, Sendable {
         switch self {
         case .block2: return 2
         case .block4: return 4
-        case .perCell, .rimDark, .rimFloor: return nil
+        case .perCell, .rimDark: return nil
         }
-    }
-
-    /// Light-map floor of emitter texels, or nil when the light map is used as is.
-    var selfLightFloor: Float? {
-        self == .rimFloor ? Self.spikeSelfLightFloor : nil
     }
 
     func reduce(_ sources: [RenderLightSource]) -> [RenderLightSource] {
@@ -60,7 +51,7 @@ enum EmitterLightReduction: CaseIterable, Sendable {
             return Self.mergeBlocks(sources, size: 2)
         case .block4:
             return Self.mergeBlocks(sources, size: 4)
-        case .rimDark, .rimFloor:
+        case .rimDark:
             return Self.dropInterior(sources)
         }
     }
@@ -84,20 +75,6 @@ enum EmitterLightReduction: CaseIterable, Sendable {
             texels.append(y * width + x)
         }
         return texels
-    }
-
-    /// Raises the RGB of each listed texel of an RGBA light map to at least
-    /// `floor` (rounded to a byte as the light map rounds) and sets its alpha
-    /// to 255.
-    static func applySelfLightFloor(_ floor: Float, texels: [Int], to lightMap: inout [UInt8]) {
-        let floorByte = UInt8((min(1, max(0, floor)) * 255).rounded(.toNearestOrEven))
-        for texel in texels {
-            let offset = texel * 4
-            for channel in offset..<(offset + 3) {
-                lightMap[channel] = max(lightMap[channel], floorByte)
-            }
-            lightMap[offset + 3] = 255
-        }
     }
 
     // MARK: - Emitter kinds

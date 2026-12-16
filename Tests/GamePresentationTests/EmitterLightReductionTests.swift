@@ -5,7 +5,7 @@ import XCTest
 
 /// The measurement-only emitter light reductions: determinism, pass-through of
 /// non-emitter lights, intensity preservation and world anchoring of the block
-/// merge, the rim rule, and the `rimFloor` self-light floor.
+/// merge, the rim rule, and the emitter texel projection.
 final class EmitterLightReductionTests: XCTestCase {
     // MARK: - Every variant
 
@@ -211,78 +211,21 @@ final class EmitterLightReductionTests: XCTestCase {
         let center = CellPosition(x: 1, y: 1)
         let border = pool.filter { $0.position != center }
         XCTAssertEqual(border.filter { $0.type == .lava }.count, 8)
-        for reduction in [EmitterLightReduction.rimDark, .rimFloor] {
-            XCTAssertEqual(reduction.reduce(pool), border, reduction.label)
+        let reduction = EmitterLightReduction.rimDark
+        XCTAssertEqual(reduction.reduce(pool), border)
 
-            let otherKind = pool.map { source in
-                source.position == CellPosition(x: 2, y: 1) ? Self.emitter(.fire, x: 2, y: 1, id: source.id) : source
-            }
-            XCTAssertEqual(reduction.reduce(otherKind), otherKind, reduction.label)
-
-            let missing = pool.filter { $0.position != CellPosition(x: 1, y: 0) }
-            XCTAssertEqual(reduction.reduce(missing), missing, reduction.label)
+        let otherKind = pool.map { source in
+            source.position == CellPosition(x: 2, y: 1) ? Self.emitter(.fire, x: 2, y: 1, id: source.id) : source
         }
+        XCTAssertEqual(reduction.reduce(otherKind), otherKind)
+
+        let missing = pool.filter { $0.position != CellPosition(x: 1, y: 0) }
+        XCTAssertEqual(reduction.reduce(missing), missing)
     }
 
-    func testRimVariantsShareTheLightList() throws {
+    func testRimDarkKeepsOnlyBorderEmitterLights() throws {
         let sources = try SharedLightingCave.lava.get().scene.frame.lightSources
-        let rimDark = EmitterLightReduction.rimDark.reduce(sources)
-        XCTAssertLessThan(rimDark.count, sources.count)
-        XCTAssertEqual(EmitterLightReduction.rimFloor.reduce(sources), rimDark)
-        XCTAssertNil(EmitterLightReduction.rimDark.selfLightFloor)
-        XCTAssertEqual(EmitterLightReduction.rimFloor.selfLightFloor, EmitterLightReduction.spikeSelfLightFloor)
-    }
-
-    func testRimFloorRaisesOnlyEmitterTexels() throws {
-        var cells: [(CellPosition, Material)] = []
-        for y in -1...6 {
-            for x in -1...8 {
-                let inPool = (0...7).contains(x) && (0...5).contains(y)
-                cells.append((CellPosition(x: x, y: y), inPool ? .lava : .solid))
-            }
-        }
-        let snapshot = try LightingFixtureScene.snapshot(cells)
-        let viewport = try Self.viewport(center: CellPosition(x: 0, y: 0))
-        let width = viewport.columns
-        let height = viewport.rows
-        let camera = LightingPass.projectionCamera(for: nil, viewport: viewport)
-        let masks = LightingPass.lightMasks(snapshot: snapshot, viewport: viewport, residentChunks: nil)
-        let sources = LightingPass.fixtureLightSources(snapshot: snapshot, viewport: viewport, character: nil)
-        XCTAssertEqual(sources.count, 48)
-        let reduced = EmitterLightReduction.rimFloor.reduce(sources)
-        XCTAssertEqual(reduced.count, 48 - 6 * 4)
-        let rimDarkMap = LightingPass.lightMap(
-            packedLights: LightingPass.packedLights(from: reduced, camera: camera, width: width, height: height),
-            attenuationMask: masks.attenuation,
-            glintMask: masks.glint,
-            width: width,
-            height: height
-        )
-        let texels = EmitterLightReduction.emitterTexels(of: sources, camera: camera, width: width, height: height)
-        XCTAssertEqual(texels.count, 48)
-        var floored = rimDarkMap
-        EmitterLightReduction.applySelfLightFloor(
-            EmitterLightReduction.spikeSelfLightFloor, texels: texels, to: &floored
-        )
-
-        let emitterTexels = Set(texels)
-        for texel in 0..<(width * height) where !emitterTexels.contains(texel) {
-            let offset = texel * 4
-            XCTAssertEqual(floored[offset..<(offset + 4)], rimDarkMap[offset..<(offset + 4)], "texel \(texel)")
-        }
-        for texel in texels {
-            let offset = texel * 4
-            XCTAssertGreaterThanOrEqual(floored[offset], 128)
-            XCTAssertGreaterThanOrEqual(floored[offset + 1], 128)
-            XCTAssertGreaterThanOrEqual(floored[offset + 2], 128)
-            XCTAssertEqual(floored[offset + 3], 255)
-        }
-        let interior = (1...4).flatMap { y in
-            (1...6).map { x in (height / 2 - 1 - y) * width + x + width / 2 }
-        }
-        XCTAssertTrue(interior.contains { texel in
-            floored[(texel * 4)..<(texel * 4 + 4)] != rimDarkMap[(texel * 4)..<(texel * 4 + 4)]
-        })
+        XCTAssertLessThan(EmitterLightReduction.rimDark.reduce(sources).count, sources.count)
     }
 
     func testEmitterTexelsSkipsEmittersOutsideTheGrid() {
@@ -302,12 +245,6 @@ final class EmitterLightReductionTests: XCTestCase {
             EmitterLightReduction.emitterTexels(of: sources, camera: camera, width: 10, height: 6),
             [25, 0, 59]
         )
-    }
-
-    func testSelfLightFloorRoundsHalfToByte128() {
-        var map: [UInt8] = [10, 200, 0, 0, 1, 2, 3, 4]
-        EmitterLightReduction.applySelfLightFloor(0.5, texels: [0], to: &map)
-        XCTAssertEqual(map, [128, 200, 128, 255, 1, 2, 3, 4])
     }
 
     // MARK: - Helpers

@@ -884,7 +884,9 @@ final class SandboxShowcaseTests: XCTestCase {
         // The surface is the top row of the pool and nothing else; the camera
         // maps world (x, y) to texel (x, 71 - y).
         let surfaceRow = 20
-        let surface = masks.glint.indices.filter { masks.glint[$0].w > 0.5 }
+        let surface = masks.glint.indices.filter {
+            LightGlintMask.flags(masks.glint[$0]) & LightGlintMask.surfaceFlag != 0
+        }
         XCTAssertEqual(surface, (34...123).map { (height - 1 - surfaceRow) * width + $0 })
 
         var thetas: [Double] = []
@@ -926,6 +928,109 @@ final class SandboxShowcaseTests: XCTestCase {
                 try PNGWriter.write(enlarged, width: width * scale, height: height * scale,
                                     to: "\(directory)/water-glint-\(name).png")
             }
+        }
+    }
+
+    // MARK: - emissive-self-light
+
+    func testEmissiveSelfLightKeepsLoneEmittersReadable() throws {
+        let scenario = SandboxScenario.emissiveSelfLight
+        let fire = CellPosition(x: 112, y: 11), lava = CellPosition(x: 122, y: 9)
+        func assertEmittersPresent(_ snapshot: SimulationSnapshot, tick: Int,
+                                   file: StaticString = #filePath, line: UInt = #line) throws {
+            XCTAssertEqual(try snapshot.material(at: fire), .fire, "fire at tick \(tick)", file: file, line: line)
+            XCTAssertEqual(try snapshot.material(at: lava), .lava, "lava at tick \(tick)", file: file, line: line)
+        }
+
+        var runner = try SandboxRunner(scenario: scenario)
+        try assertEmittersPresent(runner.run.simulation.snapshot, tick: 0)
+        try assertEmittersReadable(scenario, run: runner.run)
+        while !runner.isFinished {
+            try runner.step()
+            assertPlayerUnharmed(runner)
+            try assertEmittersPresent(runner.run.simulation.snapshot, tick: runner.tick)
+        }
+        try assertEmittersReadable(scenario, run: runner.run)
+
+        // The box ends on the last tick with fire: one more tick burns it out.
+        var after = runner.run
+        try after.advance(horizontal: 0, jump: false, heldJump: false, activeChunks: nil)
+        XCTAssertEqual(try after.simulation.snapshot.material(at: fire), .empty, "the fire burns out on the next tick")
+        XCTAssertEqual(try after.simulation.snapshot.material(at: lava), .lava)
+    }
+
+    /// The player's light misses both glowing cells, yet the light map raises
+    /// each to the self-light floor, so each composites at no less than 0.65 of
+    /// its unlit colour; a far rock cell keeps only the ambient.
+    private func assertEmittersReadable(_ scenario: SandboxScenario, run: CaveRun,
+                                        file: StaticString = #filePath, line: UInt = #line) throws {
+        let snapshot = run.simulation.snapshot
+        let cave = try XCTUnwrap(scenario.cave)
+        let worldBounds = FixtureViewport.CellRange(x: 0...cave.worldWidth - 1, y: 0...cave.worldHeight - 1)
+        let viewport = try XCTUnwrap(FixtureViewport(drawableWidth: 800, drawableHeight: 450,
+                                                     center: cave.camera.center,
+                                                     longEdgeCells: cave.camera.longEdgeCells,
+                                                     worldBounds: worldBounds))
+        let width = viewport.columns, height = viewport.rows
+        XCTAssertEqual(width, 128, file: file, line: line)
+        XCTAssertEqual(height, 72, file: file, line: line)
+
+        var deadTracking: RenderFrameBuilder.DeadCreatureTracking = [:]
+        let frame = RenderFrameBuilder.make(
+            snapshot: snapshot,
+            previousSnapshot: nil,
+            character: run.character,
+            creatures: run.creatures,
+            blastFlash: snapshot.blastFlash,
+            projectileSnapshots: snapshot.projectiles,
+            debrisSnapshots: snapshot.debris,
+            rigidBodySnapshots: snapshot.rigidBodies,
+            deadCreatureTracking: &deadTracking
+        )
+        let ambient = frame.ambientLevel
+        XCTAssertEqual(ambient, 0.15, accuracy: 1e-6, "game ambient", file: file, line: line)
+        let playerLights = frame.lightSources.filter { $0.type == .player }
+        XCTAssertEqual(playerLights.map(\.radius), [110], "the player's light", file: file, line: line)
+
+        // Player light alone, without the floor.
+        let masks = LightingPass.lightMasks(snapshot: snapshot, viewport: viewport, residentChunks: nil)
+        let packed = LightingPass.packedLights(
+            from: playerLights,
+            camera: LightingPass.projectionCamera(for: nil, viewport: viewport),
+            width: width,
+            height: height
+        )
+        let playerMap = LightingPass.lightMap(packedLights: packed,
+                                              tileLists: LightTileLists(lights: packed, width: width, height: height),
+                                              attenuationMask: masks.attenuation, glintMask: masks.glint,
+                                              width: width, height: height, selfLightFloor: 0)
+        let lightMap = FixturePixels.lightMapFromRenderFrame(renderFrame: frame, viewport: viewport, snapshot: snapshot,
+                                                             residentChunks: nil)
+        let unlit = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport,
+                                            character: run.character, creatures: run.creatures).pixels
+        var lit = unlit
+        FixturePixels.applyLightMap(to: &lit, lightMap: lightMap, width: width, height: height, ambient: ambient)
+
+        // The camera maps world (x, y) to texel (x, 71 - y).
+        func offset(_ cell: CellPosition) -> Int { ((height - 1 - cell.y) * width + cell.x) * 4 }
+        for cell in [CellPosition(x: 112, y: 11), CellPosition(x: 122, y: 9)] {
+            let texel = offset(cell)
+            for channel in texel..<texel + 3 {
+                let name = "\(cell) channel \(channel - texel)"
+                XCTAssertEqual(playerMap[channel], 0, "player light reaches \(name)", file: file, line: line)
+                XCTAssertGreaterThanOrEqual(lightMap[channel], 128, "self-light floor at \(name)", file: file, line: line)
+                XCTAssertGreaterThanOrEqual(Double(lit[channel]), Double(unlit[channel]) * 0.65 - 2,
+                                            "composite at \(name)", file: file, line: line)
+            }
+        }
+        let rock = CellPosition(x: 94, y: 40)
+        XCTAssertEqual(try snapshot.material(at: rock), .solid, file: file, line: line)
+        let rockTexel = offset(rock)
+        for channel in rockTexel..<rockTexel + 3 {
+            XCTAssertEqual(lightMap[channel], 0, "no light on rock channel \(channel - rockTexel)", file: file, line: line)
+            let ambientOnly = (Double(unlit[channel]) * Double(ambient)).rounded()
+            XCTAssertEqual(Double(lit[channel]), ambientOnly, accuracy: 1,
+                           "rock channel \(channel - rockTexel) keeps the ambient", file: file, line: line)
         }
     }
 

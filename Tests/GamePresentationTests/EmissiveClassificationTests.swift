@@ -1,5 +1,5 @@
 import XCTest
-import GamePresentation
+@testable import GamePresentation
 @testable import SimulationCore
 
 final class EmissiveClassificationTests: XCTestCase {
@@ -12,10 +12,31 @@ final class EmissiveClassificationTests: XCTestCase {
         return Array(lightMap[offset..<offset + 4])
     }
 
+    /// `FixturePixels.lightMap` without the self-light floor: the same lights
+    /// and masks through the `selfLightFloor: 0` seam.
+    private func unflooredLightMap(_ snapshot: SimulationSnapshot, viewport: FixtureViewport) -> [UInt8] {
+        let width = viewport.columns
+        let height = viewport.rows
+        let sources = LightingPass.fixtureLightSources(snapshot: snapshot, viewport: viewport, character: nil)
+        let camera = LightingPass.projectionCamera(for: nil, viewport: viewport)
+        let packed = LightingPass.packedLights(from: sources, camera: camera, width: width, height: height)
+        let masks = LightingPass.lightMasks(snapshot: snapshot, viewport: viewport, residentChunks: nil)
+        return LightingPass.lightMap(
+            packedLights: packed,
+            tileLists: LightTileLists(lights: packed, width: width, height: height),
+            attenuationMask: masks.attenuation,
+            glintMask: masks.glint,
+            width: width,
+            height: height,
+            selfLightFloor: 0
+        )
+    }
+
     /// Emissive cell center pixels must match their material's light color × intensity,
-    /// rounded to the nearest byte. Cells are spaced farther apart than the largest light
-    /// radius so no falloff reaches another cell's center. Cold pitch/oil and empty
-    /// cells must not emit.
+    /// rounded to the nearest byte, before the self-light floor; the shipping map
+    /// raises each of them to the floor (128). Cells are spaced farther apart than
+    /// the largest light radius so no falloff reaches another cell's center. Cold
+    /// pitch/oil and empty cells must not emit and get no floor.
     func testEmissiveClassificationMatchesMaterialAndBurningState() throws {
         let viewport = try XCTUnwrap(FixtureViewport(drawableWidth: 1000, drawableHeight: 600,
                                                      center: .init(x: 0, y: 0), longEdgeCells: 200))
@@ -35,21 +56,29 @@ final class EmissiveClassificationTests: XCTestCase {
         try simulation.setThermalState(.init(heat: 100, isBurning: true), at: oil)
         let snapshot = simulation.snapshot
         let lightMap = FixturePixels.lightMap(snapshot: snapshot, viewport: viewport)
+        let unfloored = unflooredLightMap(snapshot, viewport: viewport)
 
         // Each emissive cell center: color × intensity × 255, rounded to nearest.
-        XCTAssertEqual(pixel(lightMap, viewport: viewport, at: fire), [20, 9, 2, 255])
-        XCTAssertEqual(pixel(lightMap, viewport: viewport, at: lava), [13, 4, 1, 255])
-        XCTAssertEqual(pixel(lightMap, viewport: viewport, at: pitch), [20, 12, 4, 255])
-        XCTAssertEqual(pixel(lightMap, viewport: viewport, at: oil), [20, 12, 4, 255])
-        XCTAssertEqual(pixel(lightMap, viewport: viewport, at: magic), [14, 4, 20, 255])
+        XCTAssertEqual(pixel(unfloored, viewport: viewport, at: fire), [20, 9, 2, 255])
+        XCTAssertEqual(pixel(unfloored, viewport: viewport, at: lava), [13, 4, 1, 255])
+        XCTAssertEqual(pixel(unfloored, viewport: viewport, at: pitch), [20, 12, 4, 255])
+        XCTAssertEqual(pixel(unfloored, viewport: viewport, at: oil), [20, 12, 4, 255])
+        XCTAssertEqual(pixel(unfloored, viewport: viewport, at: magic), [14, 4, 20, 255])
+        // The shipping map raises every emitting cell to the self-light floor.
+        for position in [fire, lava, pitch, oil, magic] {
+            XCTAssertEqual(pixel(lightMap, viewport: viewport, at: position), [128, 128, 128, 255], "\(position)")
+        }
 
         // Cold pitch no longer emits; empty cells emit nothing.
         try simulation.setThermalState(.init(heat: 99, isBurning: false), at: pitch)
         let coldSnapshot = simulation.snapshot
         let coldMap = FixturePixels.lightMap(snapshot: coldSnapshot, viewport: viewport)
-        XCTAssertEqual(pixel(coldMap, viewport: viewport, at: pitch), Self.background)
+        let coldUnfloored = unflooredLightMap(coldSnapshot, viewport: viewport)
         let cold = CellPosition(x: 0, y: 0)
-        XCTAssertEqual(pixel(coldMap, viewport: viewport, at: cold), Self.background)
+        for map in [coldMap, coldUnfloored] {
+            XCTAssertEqual(pixel(map, viewport: viewport, at: pitch), Self.background)
+            XCTAssertEqual(pixel(map, viewport: viewport, at: cold), Self.background)
+        }
 
         // Snapshot is immutable: rasterizing again gives identical bytes.
         let lightMap2 = FixturePixels.lightMap(snapshot: snapshot, viewport: viewport)

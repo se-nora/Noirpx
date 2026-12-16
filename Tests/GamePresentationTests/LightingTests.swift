@@ -161,7 +161,25 @@ final class LightingTests: XCTestCase {
             (-4...(-2)).flatMap { x in (-3...3).map { (CellPosition(x: x, y: $0), material) } }
         }
         let emptyMap = lightMap([light], snapshot: try makeSnapshot([]))
-        XCTAssertEqual(lightMap([light], snapshot: try makeSnapshot(block(.fire))), emptyMap, "fire is clear")
+        // Fire is clear: every texel outside the block matches the empty
+        // scene, and the glowing block itself only gains the self-light floor.
+        let fireMap = lightMap([light], snapshot: try makeSnapshot(block(.fire)))
+        let floorByte = UInt8((LightingPass.selfLightFloor * 255).rounded(.toNearestOrEven))
+        let fireTexels = Set(block(.fire).map { cell, _ in
+            (viewport.rows / 2 - 1 - cell.y + viewport.center.y) * viewport.columns
+                + cell.x - viewport.center.x + viewport.columns / 2
+        })
+        XCTAssertEqual(fireTexels.count, 21)
+        for texel in 0..<(viewport.columns * viewport.rows) {
+            let offset = texel * 4
+            if fireTexels.contains(texel) {
+                XCTAssertEqual(Array(fireMap[offset..<(offset + 3)]),
+                               emptyMap[offset..<(offset + 3)].map { max($0, floorByte) }, "fire texel \(texel)")
+                XCTAssertEqual(fireMap[offset + 3], 255, "fire texel \(texel)")
+            } else {
+                XCTAssertEqual(fireMap[offset..<(offset + 4)], emptyMap[offset..<(offset + 4)], "fire is clear at \(texel)")
+            }
+        }
         // Steam does not dim (blue, its untinted channel, is unchanged) but
         // tints: red behind the block drops.
         let steamMap = lightMap([light], snapshot: try makeSnapshot(block(.steam)))
@@ -662,7 +680,8 @@ struct LightingFixtureScene {
     /// On the lava scene this takes seconds; run with -c release (GamePresentation
     /// is -O in Debug too, but the test target is not). Built only from the
     /// public per-ray helpers and the public reflection optics; the glint term
-    /// repeats the light map's products in the same order.
+    /// repeats the light map's products in the same order. The glint flags are
+    /// decoded inline and emitting texels raised to `selfLightFloor`.
     static func serialReferenceLightMap(
         lights: [GPULight],
         mask attenuationMask: [LightAttenuationMask.Texel],
@@ -694,7 +713,8 @@ struct LightingFixtureScene {
                     let arriving = color * ((light.colorIntensity.w * falloff) * transmission)
                     accumulated[y * width + x] += arriving
                     let surface = glintMask[y * width + x]
-                    guard surface.w > 0.5, distanceSquared > 0,
+                    let isSurface = UInt32(surface.w + 0.5) & 1 != 0
+                    guard isSurface, distanceSquared > 0,
                           let material = materials[surface.z] else { continue }
                     let normalLength = (surface.x * surface.x + surface.y * surface.y).squareRoot()
                     let cosTheta = (surface.x * -deltaX + surface.y * -deltaY)
@@ -713,8 +733,18 @@ struct LightingFixtureScene {
         func byte(_ value: Float) -> UInt8 {
             UInt8((min(1, max(0, value)) * 255).rounded(.toNearestOrEven))
         }
-        return accumulated.flatMap { color -> [UInt8] in
-            [byte(color.x), byte(color.y), byte(color.z), color.x > 0 || color.y > 0 || color.z > 0 ? 255 : 0]
+        let floor = LightingPass.selfLightFloor
+        return accumulated.indices.flatMap { index -> [UInt8] in
+            var color = accumulated[index]
+            // Flag 2: an emitting cell, raised to the self-light floor.
+            if UInt32(glintMask[index].w + 0.5) & 2 != 0 {
+                color = SIMD3(
+                    max(min(max(color.x, 0), 1), floor),
+                    max(min(max(color.y, 0), 1), floor),
+                    max(min(max(color.z, 0), 1), floor)
+                )
+            }
+            return [byte(color.x), byte(color.y), byte(color.z), color.x > 0 || color.y > 0 || color.z > 0 ? 255 : 0]
         }
     }
 

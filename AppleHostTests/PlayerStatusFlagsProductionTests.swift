@@ -99,6 +99,24 @@ final class PlayerStatusFlagsProductionTests: XCTestCase {
 
     // MARK: - GameModel.displayState tests
 
+    /// Pumps the worker one step at a time until every enqueued run start is
+    /// applied. Fails and returns false when `hostTestHangLimit` passes first.
+    @MainActor
+    private func pumpUntilRunStartApplied(_ model: GameModel, file: StaticString = #filePath,
+                                          line: UInt = #line) -> Bool {
+        let request = model.simulationWorker.runStartsEnqueuedCount()
+        let deadline = Date().addingTimeInterval(hostTestHangLimit)
+        while model.simulationWorker.runStartsApplied() < request {
+            guard Date() < deadline else {
+                XCTFail("run start \(request) never applied within \(Int(hostTestHangLimit)) s "
+                        + "(\(model.simulationWorker.runStartsApplied()) applied)", file: file, line: line)
+                return false
+            }
+            model.simulationWorker.pump(steps: 1)
+        }
+        return true
+    }
+
     /// Verifies that GameModel.displayState maps bundle.playerStatuses to the four boolean flags.
     @MainActor
     func testGameModelDisplayStateMapsAllFourStatuses() throws {
@@ -109,10 +127,7 @@ final class PlayerStatusFlagsProductionTests: XCTestCase {
         model.newRun(seed: 42)
         
         // Wait for the run-start command to be processed
-        let request = model.simulationWorker.runStartsEnqueuedCount()
-        while model.simulationWorker.runStartsApplied() < request {
-            model.simulationWorker.pump(steps: 1)
-        }
+        guard pumpUntilRunStartApplied(model) else { return }
         
         // Get the cave run and apply statuses
         guard var run = model.simulationWorker.caveRunForTesting else {
@@ -169,10 +184,7 @@ final class PlayerStatusFlagsProductionTests: XCTestCase {
         model.newRun(seed: 42)
         
         // Wait for the run-start command to be processed
-        let request = model.simulationWorker.runStartsEnqueuedCount()
-        while model.simulationWorker.runStartsApplied() < request {
-            model.simulationWorker.pump(steps: 1)
-        }
+        guard pumpUntilRunStartApplied(model) else { return }
         
         // Get the cave run and apply a short-duration burning status
         guard var run = model.simulationWorker.caveRunForTesting else {

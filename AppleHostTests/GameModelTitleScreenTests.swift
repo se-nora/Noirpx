@@ -1318,7 +1318,12 @@ final class RunLoadTransitionTests: XCTestCase {
         let model = makeModel(dir)
         startRun(model, seed: 9)
         model.returnToTitle()
-        pumpFrames(model, 20)
+        // Barrier, not a frame count: pump reads `paused` only at its start, so a
+        // pump already in flight at returnToTitle may still publish once. stop()
+        // returns after that pump and the run loop exit; the restarted thread
+        // reads paused == true on every pump and never advances or publishes.
+        model.simulationWorker.stop()
+        model.simulationWorker.start()
         let earlier = try XCTUnwrap(model.currentBundle)
         XCTAssertEqual(earlier.seed, 9)
 

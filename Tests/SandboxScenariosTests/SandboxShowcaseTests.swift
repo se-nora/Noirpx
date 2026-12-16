@@ -1243,4 +1243,32 @@ final class SandboxShowcaseTests: XCTestCase {
         XCTAssertEqual(runner.run.outcome, .playing)
         XCTAssertLessThanOrEqual(scenario.durationTicks - lastDropTick, 30, "no idle tail")
     }
+
+    // MARK: - creature-underpass-chase
+
+    func testCreatureUnderpassChaseReachesPlayer() throws {
+        let scenario = SandboxScenario.creatureUnderpassChase
+        var runner = try SandboxRunner(scenario: scenario)
+        var passedTick: Int?
+        var attackTick: Int?
+        while !runner.isFinished {
+            try runner.step()
+            let creature = try XCTUnwrap(runner.run.creatures.first)
+            XCTAssertTrue(creature.alive, "tick \(runner.tick)")
+            if runner.tick >= 5 {
+                XCTAssertTrue(creature.state == .chase || creature.state == .attack,
+                              "\(creature.state) at tick \(runner.tick)")
+            }
+            if passedTick == nil, creature.position.x > 71 { passedTick = runner.tick }
+            if attackTick == nil, creature.state == .attack { attackTick = runner.tick }
+        }
+        let passed = try XCTUnwrap(passedTick, "the scuttler never passes x 71")
+        let attacked = try XCTUnwrap(attackTick, "no attack within the time box")
+        XCTAssertLessThan(passed, attacked)
+        XCTAssertEqual(passed, 52, "tick the rationale names")
+        XCTAssertEqual(attacked, 72, "tick the rationale names")
+        XCTAssertEqual(scenario.durationTicks, attacked + 20, "no idle tail")
+        XCTAssertLessThan(runner.run.health, runner.run.maxHealth, "the bite lands")
+        XCTAssertEqual(runner.run.outcome, .playing)
+    }
 }

@@ -15,6 +15,8 @@ enum CreatureTick {
         var wormExcavationTotals: [UInt64: Int]
         /// Cells all worms have excavated.
         var globalExcavatedCells: Int
+        /// The run's path search; nil leaves every creature to its stepper.
+        var pathing: CreaturePathing? = nil
     }
 
     /// The run's rules for one creature tick.
@@ -112,6 +114,14 @@ enum CreatureTick {
         // Excavation tracking for this tick (per worm) and persistent totals.
         var excavationTrackerThisTick: [UInt64: Int] = [:]
         var allExcavations: [(creatureId: UInt64, cells: [CellPosition])] = []
+
+        // Path followers get this tick's path, searched from their positions and
+        // states at the end of the previous tick, before any of them moves. The
+        // target column is the one the horizontal stepper aims at.
+        state.pathing?.step(tick: tick, creatures: &creatures,
+                            target: CellPosition(x: character.position.x + FixtureCharacter.width / 2,
+                                                 y: character.position.y),
+                            materialAt: materialAt)
 
         // Iterate over all creatures to handle both advancement (for alive)
         // and death/split logic (for creatures that died this tick or were already dead).
@@ -420,6 +430,9 @@ enum CreatureTick {
     ///     health (word), armor (word),
     ///     damageCooldown (word), stateTicks (word), phase (word), movementPhase (word),
     ///     bitePauseRemaining (word), then its statuses (`appendStatuses`)
+    /// `currentPath` and `pathGoal` are deliberately not hashed. They change
+    /// future ticks only through positions, which are hashed; they are session
+    /// state that a restore resets (`resetCreaturePathing()`).
     static func appendCreatures(_ hash: UInt64, _ creatures: [Creature]) -> UInt64 {
         var digest = fnv1aAppendWord(hash, UInt64(creatures.count))
         for creature in creatures.sorted(by: { $0.id < $1.id }) {

@@ -791,7 +791,43 @@ extension SaveDecodeHardeningTests {
             XCTAssertTrue(ids.contains(42))
         }
     }
-    
+
+    /// Two creatures with one id would crash the chase path search, so decode
+    /// and restore both refuse them.
+    func testRepeatedCreatureIdIsRejected() throws {
+        let state = try makeValidRunSaveState()
+        let first = try XCTUnwrap(state.creatures.first, "the generated run has creatures")
+        let repeated = withModifiedState(state, creatures: state.creatures + [first])
+        let loads: [(String, () throws -> Void)] = [
+            ("decode", { _ = try self.codec.decodeRun(try self.encodeState(repeated)) }),
+            ("restore", { _ = try CaveRun.restore(from: repeated) }),
+        ]
+        for (path, load) in loads {
+            XCTAssertThrowsError(try load(), path) { error in
+                XCTAssertEqual(error as? SaveError, .duplicateCreatureIds(ids: [first.id]), path)
+            }
+        }
+    }
+
+    /// An id the allocator has yet to hand out would come back on a later
+    /// spawn or split.
+    func testCreatureIdNotBelowNextCreatureIdIsRejected() throws {
+        let state = try makeValidRunSaveState()
+        let highest = try XCTUnwrap(state.creatures.map(\.id).max(), "the generated run has creatures")
+        XCTAssertGreaterThan(state.nextCreatureId, highest, "a live run's allocator is past every id")
+        let reused = withModifiedState(state, nextCreatureId: highest)
+        let loads: [(String, () throws -> Void)] = [
+            ("decode", { _ = try self.codec.decodeRun(try self.encodeState(reused)) }),
+            ("restore", { _ = try CaveRun.restore(from: reused) }),
+        ]
+        for (path, load) in loads {
+            XCTAssertThrowsError(try load(), path) { error in
+                XCTAssertEqual(error as? SaveError, .invalidGameplayField(.nextCreatureId), path)
+            }
+        }
+        XCTAssertNoThrow(try CaveRun.restore(from: withModifiedState(state, nextCreatureId: highest + 1)))
+    }
+
     func testCaveRunRestoreRejectsFlaskTotalCountExceedsCapacity() throws {
         let state = try makeValidRunSaveState()
         let excessiveFlasks = Array(repeating: FlaskContentEntry(material: .water, count: 1), count: 20)
@@ -1325,7 +1361,9 @@ func withModifiedState(
     flaskCapacity: Int? = nil,
     healthThousandths: UInt32? = nil,
     pickups: [PickupEntity]? = nil,
-    nextPickupId: UInt64? = nil
+    nextPickupId: UInt64? = nil,
+    creatures: [CreatureSaveState]? = nil,
+    nextCreatureId: UInt64? = nil
 ) -> RunSaveState {
     return RunSaveState(
         seed: state.seed,
@@ -1350,7 +1388,7 @@ func withModifiedState(
         playerStatuses: state.playerStatuses,
         runStartTick: state.runStartTick,
         fallLimit: state.fallLimit,
-        nextCreatureId: state.nextCreatureId,
+        nextCreatureId: nextCreatureId ?? state.nextCreatureId,
         maxGlobalExcavations: state.maxGlobalExcavations,
         globalExcavatedCells: state.globalExcavatedCells,
         wormExcavations: wormExcavations ?? state.wormExcavations,
@@ -1366,7 +1404,7 @@ func withModifiedState(
         worldExtentsMinY: state.worldExtentsMinY,
         worldExtentsMaxX: state.worldExtentsMaxX,
         worldExtentsMaxY: state.worldExtentsMaxY,
-        creatures: state.creatures,
+        creatures: creatures ?? state.creatures,
         biomeHazards: biomeHazards ?? state.biomeHazards,
         nextHazardId: state.nextHazardId,
         modifiers: state.modifiers,

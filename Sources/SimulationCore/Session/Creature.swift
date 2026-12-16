@@ -146,6 +146,11 @@ public struct Creature: Sendable {
     /// Flask this creature carries and drops on death; cleared once dropped.
     public var carriedFlask: FlaskFill?
 
+    /// Waypoints being followed. Session-only: not saved, compared or digested.
+    public internal(set) var currentPath: WaypointPath?
+    /// Held path goal and request state. Session-only, like `currentPath`.
+    public internal(set) var pathGoal: PathGoal?
+
     public init(id: UInt64, kind: Kind, position: CellPosition) {
         self.init(id: id, kind: kind, position: position, direction: 1)
     }
@@ -403,12 +408,17 @@ extension Creature {
             if state == .fleeing {
                 direction = position.x < characterPosition.x ? -1 : 1
             }
-            // Delegate to per-mode stepper for movement.
+            // A chasing path follower moves along its path; otherwise the
+            // per-mode stepper moves it.
             let oldPosition = position
-            position = movementStepper.step(into: position, direction: &direction,
-                                           movementPhase: &movementPhase,
-                                           bounds: bounds, materialAt: materialAt,
-                                           characterPosition: characterPosition, state: state)
+            if state == .chase, let next = advanceAlongPath(bounds: bounds, materialAt: materialAt) {
+                position = next
+            } else {
+                position = movementStepper.step(into: position, direction: &direction,
+                                               movementPhase: &movementPhase,
+                                               bounds: bounds, materialAt: materialAt,
+                                               characterPosition: characterPosition, state: state)
+            }
             // Compute velocity (cells per tick) for animation state machine.
             velocity = SIMD2<Int32>(Int32(position.x - oldPosition.x), Int32(position.y - oldPosition.y))
 
@@ -460,6 +470,165 @@ extension Creature {
         }
 
         return result
+    }
+
+    // MARK: - Path following
+
+    /// Whether this kind follows waypoint paths: ground walkers that move.
+    static func followsPaths(_ kind: Kind) -> Bool {
+        let spec = species(for: kind)
+        return spec.movementMode == .ground && spec.attackMode != .stationaryTurret
+    }
+
+    /// The search this creature wants this tick, or nil when it follows no
+    /// path now. The goal is held: `target` replaces it only after a finished
+    /// search, every `replanEveryTicks` or once it is `earlyReplanCells` away.
+    mutating func requestPath(to target: CellPosition, worldTick: UInt64) -> PathRequest? {
+        guard alive, state == .chase, Self.followsPaths(kind) else {
+            currentPath = nil
+            pathGoal = nil
+            return nil
+        }
+        var hold = pathGoal ?? PathGoal(goal: target, lastPathRequestTick: worldTick,
+                                        searching: false, stalled: false, pausedUntilTick: 0)
+        if hold.stalled {
+            hold.pausedUntilTick = worldTick + UInt64(WaypointPath.abandonPauseTicks)
+            hold.stalled = false
+        }
+        guard worldTick >= hold.pausedUntilTick else {
+            // Not asking drops any running search: the next request takes a new goal.
+            hold.searching = false
+            pathGoal = hold
+            return nil
+        }
+        // A goal that changes under a running search restarts it, so a long
+        // search would never finish.
+        if !hold.searching,
+           worldTick >= hold.lastPathRequestTick + UInt64(WaypointPath.replanEveryTicks)
+            || chebyshev(target, hold.goal) > WaypointPath.earlyReplanCells {
+            hold.goal = target
+            hold.lastPathRequestTick = worldTick
+        }
+        pathGoal = hold
+        return PathRequest(requesterId: id, start: position, goal: hold.goal,
+                           costLimit: WaypointPath.searchCostLimit, movementMode: .ground)
+    }
+
+    /// Applies the pathfinder's answer to the latest `requestPath`. Only a
+    /// complete path is followed.
+    mutating func receivePath(_ result: PathResult) {
+        precondition(result.requesterId == id, "path result delivered to another creature")
+        guard let hold = pathGoal else { return }
+        pathGoal?.searching = result.status == .searching
+        switch result.status {
+        case .searching:
+            break
+        case .unreachable:
+            currentPath = nil
+        case .found:
+            // The search has no gravity: a path that climbs or drops further
+            // than the follower can reach is no path for a walker.
+            guard let waypoints = result.path, waypoints.allSatisfy({
+                abs($0.y - waypoints[0].y) <= WaypointPath.verticalReachCells
+            }) else {
+                currentPath = nil
+                return
+            }
+            if currentPath?.waypoints != waypoints || currentPath?.goal != hold.goal {
+                currentPath = WaypointPath(waypoints: waypoints, goal: hold.goal,
+                                           lastPathRequestTick: hold.lastPathRequestTick)
+            }
+        }
+    }
+
+    /// The next position along `currentPath`: one cell along the floor, or a
+    /// hop onto a floor one cell higher or lower. Returns nil, dropping the
+    /// path, when it is used up or no move towards its target is legal.
+    mutating func advanceAlongPath(bounds: ClosedRange<Int>,
+                                   materialAt: (CellPosition) -> Material) -> CellPosition? {
+        guard var path = currentPath else { return nil }
+        let reference = CellPosition(x: position.x + width / 2, y: position.y)
+        let last = path.waypoints.count - 1
+        while path.currentIndex < last, hasPassed(path.currentIndex, of: path, at: reference) {
+            path.currentIndex += 1
+        }
+        if path.currentIndex == last, reference.y == path.goal.y,
+           navigationColumn(reference.x) == navigationColumn(path.goal.x) {
+            currentPath = nil
+            return nil
+        }
+        let aim = path.currentIndex < last ? path.waypoints[path.currentIndex] : path.goal
+        let step = (aim.x - reference.x).signum()
+        guard step != 0,
+              let next = pathMove(step: step, climbing: aim.y >= reference.y,
+                                  bounds: bounds, materialAt: materialAt) else {
+            currentPath = nil
+            pathGoal?.stalled = true
+            return nil
+        }
+        direction = step
+        currentPath = path
+        return next
+    }
+
+    /// Whether the follower at `reference` is in the tile column of the
+    /// intermediate waypoint `index`, or beyond it towards the next one.
+    private func hasPassed(_ index: Int, of path: WaypointPath, at reference: CellPosition) -> Bool {
+        let waypoint = path.waypoints[index]
+        guard abs(reference.y - waypoint.y) <= WaypointPath.verticalReachCells else { return false }
+        let onward = (path.waypoints[index + 1].x - waypoint.x).signum()
+        return navigationColumn(reference.x) == navigationColumn(waypoint.x)
+            || (reference.x - waypoint.x) * onward > 0
+    }
+
+    /// Column of the navigation tile holding cell column `x` (floor division).
+    private func navigationColumn(_ x: Int) -> Int {
+        x >> NavigationGrid.tileEdge.trailingZeroBitCount
+    }
+
+    /// A walk, else a hop to the nearest column within the body width that
+    /// stands one row higher or lower. A hop crosses only clear cells.
+    private func pathMove(step: Int, climbing: Bool, bounds: ClosedRange<Int>,
+                          materialAt: (CellPosition) -> Material) -> CellPosition? {
+        let walk = CellPosition(x: position.x + step, y: position.y)
+        if isSafeFooting(at: walk, bounds: bounds, materialAt: materialAt) { return walk }
+        for rise in climbing ? [1, -1] : [-1, 1] {
+            for distance in 1...width {
+                let x = position.x + step * distance
+                let crossed = CellPosition(x: x, y: max(position.y, position.y + rise))
+                guard isClear(at: crossed, materialAt: materialAt) else { break }
+                let landing = CellPosition(x: x, y: position.y + rise)
+                if isSafeFooting(at: landing, bounds: bounds, materialAt: materialAt) { return landing }
+            }
+        }
+        return nil
+    }
+
+    /// Whether the creature can stand at `corner` without touching a damaging
+    /// cell with its body or its floor row.
+    private func isSafeFooting(at corner: CellPosition, bounds: ClosedRange<Int>,
+                               materialAt: (CellPosition) -> Material) -> Bool {
+        guard movementStepper.canStand(at: corner, bounds: bounds, materialAt: materialAt) else {
+            return false
+        }
+        for dy in -1..<height {
+            for dx in 0..<width
+            where PathTerrainClass(materialAt(CellPosition(x: corner.x + dx, y: corner.y + dy))) == .damaging {
+                return false
+            }
+        }
+        return true
+    }
+
+    /// Whether the body at `corner` overlaps no blocking or damaging cell.
+    private func isClear(at corner: CellPosition, materialAt: (CellPosition) -> Material) -> Bool {
+        for dy in 0..<height {
+            for dx in 0..<width {
+                let material = materialAt(CellPosition(x: corner.x + dx, y: corner.y + dy))
+                if material.blocksCharacter || PathTerrainClass(material) == .damaging { return false }
+            }
+        }
+        return true
     }
 
     // MARK: - Attack state machine

@@ -252,7 +252,7 @@ public enum SaveField: Equatable, Sendable {
     case runSeed, courseRange, coursePosition, characterPosition, characterMotion
     case wardenPosition, wardenDirection, wardenPhase, outcome, collected
     case health, facing, pulseCooldown, damageCooldown, damageSource
-    case ventCooling, pulseFlash, nextPickupId
+    case ventCooling, pulseFlash, nextPickupId, nextCreatureId
 }
 
 public enum SavePickupField: Equatable, Sendable {
@@ -325,11 +325,14 @@ whole file; it is a test oracle, not an integrity guarantee.
 Same-device, same-build resume is guaranteed for the deterministic mode: for
 the same save bytes, same per-tick inputs, and same `activeChunks` region, the
 decoded run re-encodes to identical bytes, has an equal snapshot and digest at
-the resume tick, and matches an unsaved control for every following tick. The
-simulation uses integer-only arithmetic, but cross-device determinism remains
-unverified in this project and must not be relied on for saves, transfer between
-devices, or networking. A saved session is not a replay log; it records no input
-history.
+the resume tick, and the decoded simulation matches an unsaved control for every
+following tick. A CaveRun restored from a save matches an unsaved control that
+called `resetCreaturePathing()` at the save tick. Two restores of the same save
+are identical. A run that kept its path state can differ once a creature is
+chasing. The simulation uses integer-only arithmetic, but cross-device
+determinism remains unverified in this project and must not be relied on for
+saves, transfer between devices, or networking. A saved session is not a replay
+log; it records no input history.
 
 ### Public API
 
@@ -409,7 +412,7 @@ command-enqueueing API other than validated restoration.
 ## Version 7: canonical run format
 
 The canonical `encodeRun`/`decodeRun` format is v7 (`SaveCodec.v7FormatVersion`)
-with `rulesVersion = 26` and `digestVersion = 20`. Material identifiers run
+with `rulesVersion = 27` and `digestVersion = 20`. Material identifiers run
 0-20; the remains materials `corpse`, `bone` and `ash` (18-20) are ordinary
 cells and round-trip with the chunks. The damage-cause codes (u8) are 0 none,
 1 contact, 2 explosion, 3 fire, 4 lava, 5 acid, 6 fall damage, 7 fell below the
@@ -426,7 +429,13 @@ creature record holds an i32 `bitePauseRemaining` after
 segmented bodies hold no damage value: bite and shot damage come from the
 species catalog. The creature shots that have already hit the player and the
 hurt-sound spacing are not saved (projectiles are not saved either), so both
-start clean after a restore.
+start clean after a restore. Creature ids are unique and below the saved u64
+`nextCreatureId`, as the run's allocator hands them out: `decodeRun` and
+`CaveRun.restore` reject a repeated id with `SaveError.duplicateCreatureIds`
+and an id at or above `nextCreatureId` with
+`SaveError.invalidGameplayField(.nextCreatureId)`, so no restored or later
+spawned creature shares an id with another (the chase path search needs them
+distinct).
 
 The character block ends with the fall origin: a u8 presence flag and an i32
 cell Y (`fallStartY`; 0 when absent). It is present only while airborne, so a
@@ -438,7 +447,7 @@ omitted and therefore have zero motion on restore. The arrays are part of the
 chunk snapshot and the saved-world digest.
 
 The Beacon Run v1 layout appends the same two motion fields after `fireElapsed`
-(20 bytes per nonempty cell) and shares `rulesVersion = 26` with the canonical
+(20 bytes per nonempty cell) and shares `rulesVersion = 27` with the canonical
 run format. The legacy Cave Run v3 encoder does not carry motion.
 
 The player's status block follows the u16 modifiers: seven
@@ -486,7 +495,7 @@ starts with both empty.
 
 Decode rejects other canonical run formats and rules rather than migrating
 them: a format 6 save fails with `SaveError.unknownFormatVersion(6)`, and a save
-at `rulesVersion` 25 or earlier (Beacon Run v1 included) fails with
+at `rulesVersion` 26 or earlier (Beacon Run v1 included) fails with
 `SaveError.unsupportedRulesVersion`. Motion is validated, never clamped:
 empty/non-profile cells require zeroes; sand velocity is [-512, 0], water
 [-768, 0], Steam [0, 1024], and remainders [-255, 255]. Invalid entries throw

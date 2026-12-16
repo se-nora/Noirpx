@@ -14,7 +14,7 @@ public struct SaveCodec: Sendable {
     /// Canonical run format; v7 ends with the live pickups and the next pickup id.
     public static let v7FormatVersion: UInt16 = 7
     /// Rules version for the canonical save format.
-    public static let rulesVersion: UInt16 = 26
+    public static let rulesVersion: UInt16 = 27
     /// Rules version used by v3 format saves.
     public static let v3RulesVersion: UInt16 = 11
     public static let digestVersion = UInt16(SimulationSnapshot.digestVersion)
@@ -2453,6 +2453,7 @@ public struct SaveCodec: Sendable {
                 velocityY: velocityY
             ))
         }
+        try RunSaveState.validateCreatureIds(creatures.map(\.id), nextCreatureId: nextCreatureId)
 
         // ---- Biome Hazards ----
         let hazardCount = Int(try payloadU32())

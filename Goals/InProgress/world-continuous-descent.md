@@ -1,7 +1,7 @@
 ---
 id: world-continuous-descent
 title: One continuous world per run
-status: todo
+status: inprogress
 priority: 2
 complexity: 10
 runner: claude

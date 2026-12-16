@@ -36,3 +36,16 @@ Out of scope: aggro chase logic (see territorial-aggro), infighting (see creatur
 - [ ] Deterministic: same seed + inputs = identical patrol routes
 - [ ] `swift test --parallel -c release` passes for new tests
 - [ ] Xcode macOS Debug build succeeds
+
+## Inherited from creature-pathfinding-waypoints
+
+The text above predates the delivered follower; where they differ, this holds.
+
+- The follower (`Sources/SimulationCore/Session/CreaturePathing.swift`,
+  `Creature.requestPath` / `advanceAlongPath`) runs only in `.chase`;
+  `requestPath` drops path state in wander and idle. Extend it to the patrol
+  state instead of adding a second follower.
+- Only ground-walking non-turret creatures follow paths, and only in Cave Run.
+  `ChimeWarden` is not a `Creature`.
+- Ground walkers change height by one-cell hops only; a waypoint on another
+  height can be unreachable and falls back to horizontal stepping.

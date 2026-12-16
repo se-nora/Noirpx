@@ -96,3 +96,56 @@ The text above predates the delivered core; where they differ, this holds. Corre
 - Decide whether creatures follow partial (`searching`) paths, and how a resumed save stays deterministic with an empty pathfinder.
 - A cheaper first read of a tile (per tile or chunk, or invalidation from changed chunks) would let the cap rise and the cache lifetime drop. Measure with `PathfinderTests/testSlowTierTimingOnGeneratedCave`.
 - First visible change of the pair: it needs a showcase scenario.
+
+## Result
+
+Ground-walking, non-turret creatures that are chasing in Cave Run now follow
+pathfinder waypoints: down steps, through water and under walls, with a
+one-cell step hop. Without a usable path they fall back to the old horizontal
+chase. Showcase: `creature-underpass-chase` (a chase, not a patrol). PO
+accepted; QA accepted with limits.
+
+What differs from the text above:
+
+- Patrol: the follower runs only in `.chase`, and `requestPath` clears path
+  state in every other state. The patrol test uses hand-written paths, forces
+  `.chase` and never runs the pathfinder; the game has no patrol behaviour.
+  `territorial-patrol` has to add a state that keeps a path outside `.chase`.
+- "Unblocking" covers the follower geometry and the run-owned pathfinder only,
+  not patrol, aggro or packs.
+- The chase-through-tunnel criterion is met in a narrowed form: water, one-cell
+  steps and a hand-aligned layout. Ground walkers cannot change height
+  otherwise.
+- Save rules version 26 -> 27 (layout unchanged). Old Beacon Run and Cave Run
+  v2/v7 saves are rejected; legacy v3 still loads; streamed saves are
+  unaffected.
+- Path state is not saved. A restored run matches a control run that called
+  `resetCreaturePathing()` at the save tick, but can differ from an
+  uninterrupted run once a creature is chasing.
+- Decode and restore now reject duplicate creature ids and ids not below
+  `nextCreatureId`. A crafted save with `nextCreatureId` near `UInt64.max`
+  still passes and can wrap into a repeated id
+  (`save-creature-id-allocator-overflow`).
+- Hops move up to the creature's width in one tick (velocity (+-k, +-1)).
+- `testPathingOffReproducesPreChangeGolden` cannot tell pathing on from off:
+  golden `0xcc3b522d23dbfc2e` passes both ways, because no ground follower
+  chases in that script. Chase coverage comes from the other chase tests and
+  the showcase test.
+- The 22s default-tier budget is stale (measured at 441 tests, now about 3300).
+  The 26 new tests take 4.20s in total, the slowest 1.74s; the unit step took
+  124s on 8 jobs.
+
+Known limits, not built or tested:
+
+- A path on the same tile row that first leads away around an obstacle the
+  walker cannot climb might still pace back and forth.
+- In generated caves it is unmeasured how often paths engage. A tunnel that
+  straddles two tile rows, or a climb above one cell, silently falls back to
+  the old chase (`creature-pathing-generated-caves`).
+- Chasing a moving player is untested even on flat ground; the held goal can
+  lag by up to 8 ticks or 16 cells.
+
+Unverified: the showcase MP4 was not watched (stills from an earlier commit
+were), the running app, per-tick search cost and memory, and iPhone
+performance (no device evidence). App builds are checked by the delivery gate
+only.

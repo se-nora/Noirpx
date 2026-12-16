@@ -383,10 +383,11 @@ public enum HUDAccessibility {
 
     /// Builds accessibility element specs from hit regions.
     /// Pure function: sorted by (minY, minX); no internal caching. Panel
-    /// backgrounds (`.hudPanel`) are not controls and get no element.
+    /// backgrounds (`.hudPanel`) are not controls and get no element, and
+    /// neither does the Settings scrim, which the Close button stands for.
     public static func elementSpecs(for regions: [HitRegion], state: DisplayListState) -> [AccessibilityElementSpec] {
         regions
-            .filter { $0.tag != .hudPanel }
+            .filter { $0.tag != .hudPanel && !isSettingsScrim($0, among: regions) }
             .sorted { (a, b) in
                 if a.rect.y != b.rect.y {
                     return a.rect.y < b.rect.y
@@ -406,6 +407,19 @@ public enum HUDAccessibility {
                     value: value
                 )
             }
+    }
+
+    /// Whether `region` is the Settings dismiss scrim: a `.settingsClose`
+    /// region that wholly contains another one (the Close button's).
+    private static func isSettingsScrim(_ region: HitRegion, among regions: [HitRegion]) -> Bool {
+        let outer = region.rect
+        return region.tag == .settingsClose && regions.contains { other in
+            let inner = other.rect
+            return other.tag == .settingsClose && inner != outer
+                && inner.x >= outer.x && inner.y >= outer.y
+                && inner.x + inner.width <= outer.x + outer.width
+                && inner.y + inner.height <= outer.y + outer.height
+        }
     }
 
     // MARK: - Private helpers for label formatting

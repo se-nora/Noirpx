@@ -193,4 +193,52 @@ final class GameModelSettingsDispatchTests: XCTestCase {
         model.handleActionTag(.settingsTab(.accessibility))
         XCTAssertEqual(model.displayState!.settingsTab, .accessibility)
     }
+
+    // MARK: - Escape key handling
+
+    func testEscapeFromSettingsOverPauseReturnsToPause() {
+        let model = makeModel()
+        model.appScreen = .paused
+        model.handleActionTag(.pauseSettings)
+        XCTAssertEqual(model.appScreen, .settings)
+
+        model.handleEscape()
+
+        XCTAssertEqual(model.appScreen, .paused, "Escape from settings over pause returns to pause")
+    }
+
+    func testEscapeFromSettingsOverTitleReturnsToTitle() {
+        let model = makeModel()
+        model.handleActionTag(.titleSettings)
+        XCTAssertEqual(model.appScreen, .settings)
+
+        model.handleEscape()
+
+        XCTAssertEqual(model.appScreen, .title, "Escape from settings over title returns to title")
+    }
+
+    // MARK: - Settings dismiss: .hudPanel does not close settings
+
+    func testHudPanelDispatchDoesNotCloseSettings() {
+        let model = makeModel()
+        model.handleActionTag(.titleSettings)
+        XCTAssertEqual(model.appScreen, .settings)
+
+        // .hudPanel is the panel background hit region; dispatching it should be a no-op
+        model.handleActionTag(.hudPanel)
+
+        XCTAssertEqual(model.appScreen, .settings, "Dispatching .hudPanel while settings is open must not close settings")
+    }
+
+    func testHudPanelDispatchDoesNotCloseSettings_PauseOrigin() {
+        let model = makeModel()
+        model.appScreen = .paused
+        model.handleActionTag(.pauseSettings)
+        XCTAssertEqual(model.appScreen, .settings)
+
+        // .hudPanel is the panel background hit region; dispatching it should be a no-op
+        model.handleActionTag(.hudPanel)
+
+        XCTAssertEqual(model.appScreen, .settings, "Dispatching .hudPanel while settings is open (pause origin) must not close settings")
+    }
 }

@@ -2379,12 +2379,14 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
     }
 
     /// Handles Escape key press: leaves the sandbox list or playback for the
-    /// title screen; steps back out of the slot picker (dialog, then picker;
-    /// ignored while a Save & Quit is pending), else dismisses seed entry if
-    /// open, else closes the wand assembly panel while it is on screen,
-    /// otherwise toggles pause when in gameplay (playing or paused).
+    /// title screen; closes Settings back to the screen that opened it (a
+    /// paused run stays paused); steps back out of the slot picker (dialog,
+    /// then picker; ignored while a Save & Quit is pending), else dismisses
+    /// seed entry if open, else closes the wand assembly panel while it is on
+    /// screen, otherwise toggles pause when in gameplay (playing or paused).
     func handleEscape() {
         if appScreen.isSandbox { leaveSandbox(); return }
+        if appScreen == .settings { closeSettings(); return }
         if slotPicker != nil || slotConfirmation != nil {
             applySlotPicker(slotPickerAction(for: .slotPickerClose))
         } else if seedEntryOpen {

@@ -51,7 +51,8 @@ public struct DisplayColor: Equatable, Sendable {
     internal static let materialSwatchMinimumContrast: Double = 3.0
 
     /// Computes the WCAG 2.1 contrast ratio between two opaque DisplayColors.
-    /// Alpha is ignored because HUD panels are rendered opaque.
+    /// Compares RGB only: pass the opaque colour that reaches the screen (for a
+    /// translucent panel, its colour composited over the backdrop it covers).
     internal static func contrastRatio(_ c1: DisplayColor, _ c2: DisplayColor) -> Double {
         func linearize(_ c: UInt8) -> Double {
             let v = Double(c) / 255.0
@@ -85,10 +86,8 @@ public struct DisplayColor: Equatable, Sendable {
     public static let green = DisplayColor(r: 0, g: 255, b: 0)
     public static let blue = DisplayColor(r: 0, g: 128, b: 255)
     public static let gray = DisplayColor(r: 128, g: 128, b: 128)
-    public static let panelBg = DisplayColor(r: 0, g: 0, b: 0, a: 191)  // 0.75 alpha
     public static let barBg = DisplayColor(r: 77, g: 77, b: 77)
     public static let barFg = DisplayColor(r: 0, g: 128, b: 255)
-    public static let pillBg = DisplayColor(r: 0, g: 0, b: 0, a: 179)  // 0.7 alpha
 }
 
 /// Pixel rectangle (top-left origin). Defined in RenderFrame.swift for renderer-facing types.

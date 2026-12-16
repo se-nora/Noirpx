@@ -53,18 +53,17 @@ final class LoadingScreenTests: XCTestCase {
 
     func testOverlayCoversFullViewport() {
         let width = 480, height = 270
-        let list = LoadingScreen.displayList(width: width, height: height,
-                                             input: LoadingScreenInput(stage: .worldGen, current: 2, total: 4))
-        let pixels = DisplayListRaster.overlay(list)
+        let pixels = LoadingScreen.pixels(width: width, height: height,
+                                          input: LoadingScreenInput(stage: .worldGen, current: 2, total: 4))
 
         func alpha(_ x: Int, _ y: Int) -> UInt8 {
             pixels[(y * width + x) * 4 + 3]
         }
 
-        // Full-screen backdrop should make every pixel opaque
+        // The loading pixels are presented as the whole picture: every pixel opaque.
         var allOpaque = true
         for y in 0..<height {
-            for x in 0..<width where alpha(x, y) == 0 {
+            for x in 0..<width where alpha(x, y) != 255 {
                 allOpaque = false
                 break
             }

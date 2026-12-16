@@ -31,6 +31,21 @@ enum AppScreen: String, CaseIterable, Sendable {
     var advancesSimulation: Bool { self == .playing || self == .sandbox }
     /// Whether this is one of the sandbox screens (list or playback).
     var isSandbox: Bool { self == .sandboxList || self == .sandbox }
+
+    /// Whether this screen draws the run's world behind its HUD: only screens
+    /// that belong to a run do. Settings shows the world when opened from such
+    /// a screen (`settingsOrigin`); from the title or the sandbox list, or with
+    /// no origin, it draws over black.
+    func showsRunWorld(settingsOrigin: AppScreen?) -> Bool {
+        switch self {
+        case .title, .sandboxList:
+            return false
+        case .playing, .paused, .died, .sandbox:
+            return true
+        case .settings:
+            return settingsOrigin.map { $0 != .settings && $0.showsRunWorld(settingsOrigin: nil) } ?? false
+        }
+    }
 }
 
 @MainActor
@@ -49,6 +64,10 @@ final class GameModel: ObservableObject {
     /// right screen (`.title` when opened from the title screen, `.paused` when
     /// opened from the pause overlay). Nil when settings is not open.
     private var settingsOrigin: AppScreen? = nil
+    /// Whether the renderer draws the run's world behind the HUD on the
+    /// current screen (`AppScreen.showsRunWorld(settingsOrigin:)`); when false
+    /// it presents the HUD alone over black.
+    var showsRunWorld: Bool { appScreen.showsRunWorld(settingsOrigin: settingsOrigin) }
     /// Whether the simulation is paused. While paused, input is not written to
     /// the worker and the worker does not advance ticks; rendering still
     /// publishes the front buffer so the pause overlay can be drawn.

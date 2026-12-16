@@ -464,6 +464,29 @@ final class StreamedWorldMapTests: XCTestCase {
         XCTAssertEqual(list.hitTest(x: 70, y: 70), .toggleWorldMap)
     }
 
+    /// A 110 px wide landscape space holds the local view with the toggle but
+    /// not the world view with it, so neither view offers it.
+    func testNoToggleWhereWorldViewCannotCarryItAndBothViewsDrawLocal() throws {
+        let screen = DisplayRect(x: 0, y: 0, width: 142, height: 132)
+        func layout(_ view: StreamedWorldMapView, toggleSide: Int?) -> StreamedWorldMapOverlay.Layout? {
+            StreamedWorldMapOverlay.layout(view: view, fitRect: screen, center: spawn, toggleSide: toggleSide)
+        }
+        XCTAssertNotNil(layout(.local, toggleSide: 44))
+        XCTAssertNil(layout(.world, toggleSide: 44))
+        var map = StreamedWorldMap(spawn: spawn)
+        map.reveal(StreamedWorldMap.worldCells)
+
+        let drawn = StreamedWorldMapView.allCases.map { view in
+            StreamedWorldMapOverlay.makeItems(map: map, screenRect: screen, character: spawn,
+                                              view: view, toggleSide: 44)
+        }
+
+        XCTAssertEqual(drawn[0], drawn[1])
+        XCTAssertNil(toggleRegion(drawn[0]))
+        let local = try XCTUnwrap(layout(.local, toggleSide: nil))
+        XCTAssertTrue(drawn[0].contains(.fillRect(rect: local.mapRect, color: StreamedWorldMapOverlay.fogColor)))
+    }
+
     // MARK: - Reveal
 
     func testRevealMatchesClampedViewport() throws {

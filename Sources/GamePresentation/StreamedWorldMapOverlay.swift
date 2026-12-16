@@ -98,19 +98,24 @@ public enum StreamedWorldMapOverlay {
     /// legend and toggle fit inside `fitRect` (default `screenRect`), so a
     /// caller can keep them clear of controls drawn above the map. The local
     /// view centres on `character`, or on the spawn without one. `toggleSide`
-    /// is the toggle's height and least width, nil for no toggle. Where the
-    /// local view does not fit, the world view is drawn without a toggle.
+    /// is the toggle's height and least width, nil for no toggle. The toggle is
+    /// drawn only when both views fit with it; without it `view` is ignored and
+    /// the local view is drawn if it fits, else the world view.
     public static func makeItems(map: StreamedWorldMap, screenRect: DisplayRect,
                                  character: CellPosition?, view: StreamedWorldMapView, toggleSide: Int?,
                                  fitRect: DisplayRect? = nil) -> [DisplayItem] {
         var items: [DisplayItem] = [.fillRect(rect: screenRect, color: backdropColor)]
         let fit = fitRect ?? screenRect
         let center = character ?? map.spawn
-        let localFits = layout(view: .local, fitRect: fit, center: center, toggleSide: toggleSide) != nil
-        let drawnView = localFits ? view : .world
-        guard let layout = layout(view: drawnView, fitRect: fit, center: center,
-                                  toggleSide: localFits ? toggleSide : nil)
-                ?? layout(view: .world, fitRect: fit, center: center, toggleSide: nil) else { return items }
+        func fitted(_ view: StreamedWorldMapView, toggleSide: Int?) -> Layout? {
+            layout(view: view, fitRect: fit, center: center, toggleSide: toggleSide)
+        }
+        // A view with no way back would strand the player.
+        let offersToggle = toggleSide != nil
+            && StreamedWorldMapView.allCases.allSatisfy { fitted($0, toggleSide: toggleSide) != nil }
+        guard let layout = offersToggle
+                ? fitted(view, toggleSide: toggleSide)
+                : fitted(.local, toggleSide: nil) ?? fitted(.world, toggleSide: nil) else { return items }
         let mapRect = layout.mapRect
 
         items.append(.strokeRect(rect: DisplayRect(x: mapRect.x - borderWidth, y: mapRect.y - borderWidth,
@@ -135,7 +140,7 @@ public enum StreamedWorldMapOverlay {
         }
 
         if let toggle = layout.toggleRect {
-            appendToggle(rect: toggle, drawnView: drawnView, into: &items)
+            appendToggle(rect: toggle, drawnView: view, into: &items)
         }
 
         if let spawn = markerRect(for: map.spawn, side: markerSide, layout: layout) {
@@ -164,7 +169,7 @@ public enum StreamedWorldMapOverlay {
                                      into items: inout [DisplayItem]) {
         let label = toggleLabel(drawnView: drawnView)
         let textWidth = BitmapFont.textWidth(label)
-        items.append(.roundRect(rect: rect, color: toggleFillColor, cornerRadius: 6))
+        items.append(.fillRect(rect: rect, color: toggleFillColor))
         items.append(.strokeRect(rect: rect, color: toggleStrokeColor, lineWidth: 1))
         items.append(.text(rect: DisplayRect(x: rect.x + (rect.width - textWidth) / 2, y: rect.y,
                                              width: textWidth, height: rect.height),

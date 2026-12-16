@@ -484,6 +484,23 @@ final class StreamedRunHostTests: XCTestCase {
         XCTAssertNil(model.loadingProgress, "Loading screen never dismissed")
     }
 
+    /// Pumps the worker and frames until the model settles its pending save or
+    /// load; returns how it settled.
+    @MainActor
+    private func pumpUntilSettled(_ model: GameModel) -> GameModel.RunRequestEvent? {
+        var settled: GameModel.RunRequestEvent?
+        model.onRunRequestSettled = { settled = $0 }
+        defer { model.onRunRequestSettled = nil }
+        let deadline = Date().addingTimeInterval(hostTestHangLimit)
+        while settled == nil, Date() < deadline {
+            model.simulationWorker.pump(steps: 0)
+            model.update(at: ProcessInfo.processInfo.systemUptime)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
+        model.update(at: ProcessInfo.processInfo.systemUptime)
+        return settled
+    }
+
     /// A 1920 x 1080 drawable: 509 x 286 cells.
     private static func landscapeViewport() throws -> FixtureViewport {
         try XCTUnwrap(FixtureViewport(drawableWidth: 1_920, drawableHeight: 1_080))
@@ -559,6 +576,25 @@ final class StreamedRunHostTests: XCTestCase {
         model.newRun()
         pumpRunStart(model)
         XCTAssertEqual(model.worldMapView, .local, "New Run")
+
+        model.saveRun(slot: 1)
+        XCTAssertEqual(pumpUntilSettled(model), .saveCompleted)
+        model.handleActionTag(.toggleWorldMap)
+        model.handleActionTag(.toggleWorldMapView)
+        model.returnToTitle()
+        try model.loadRun(slot: 1)
+        XCTAssertEqual(model.worldMapView, .world, "the choice holds until the load completes")
+        XCTAssertEqual(pumpUntilSettled(model), .loadCompleted)
+        XCTAssertEqual(model.worldMapView, .local, "Load")
+
+        model.handleActionTag(.toggleWorldMap)
+        model.handleActionTag(.toggleWorldMapView)
+        model.returnToTitle()
+        XCTAssertEqual(model.worldMapView, .world)
+        model.handleActionTag(.titleSandbox)
+        model.handleActionTag(.sandboxScenario(0))
+        XCTAssertEqual(model.appScreen, .sandbox)
+        XCTAssertEqual(model.worldMapView, .local, "scenario start")
     }
 
     @MainActor

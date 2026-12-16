@@ -301,9 +301,10 @@ consumes the key down, so no `^` is left pending to compose with the next key.
   at most 33,000 display items on any canvas, about the Cave Run map's scale),
   a spawn marker (orange) and the character marker (green, outlined, drawn
   last), each 5 × 5 canvas pixels, the view button (at least a touch control's
-  size), and a legend of only Explored, Spawn and You. A canvas too small for
-  the local view draws the world view without a button. No POIs, biome lines,
-  scrolling or zoom.
+  size), and a legend of only Explored, Spawn and You. The button is drawn only
+  when both views fit beside it, so no view lacks a way back; otherwise the
+  stored choice is ignored and the map shows the local view if it fits without
+  the button, else the world view. No POIs, biome lines, scrolling or zoom.
 
 ## Slot picker
 

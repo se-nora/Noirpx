@@ -225,7 +225,7 @@ final class ScenarioCaptureTests: XCTestCase {
 
     // MARK: - Argument parsing
 
-    /// Without a scenario flag the legacy `--ref` capture path runs unchanged.
+    /// Without a scenario flag `ScenarioCommand.parse` returns nil, leaving the arguments to the legacy `--ref` parser.
     func testLegacyArgumentsAreNotAScenarioCommand() throws {
         XCTAssertNil(try ScenarioCommand.parse([]))
         XCTAssertNil(try ScenarioCommand.parse(["--ref", "main", "--ticks", "30", "--world-type", "cave", "--out", "x.mp4"]))

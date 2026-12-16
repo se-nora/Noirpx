@@ -425,26 +425,33 @@ not establish physical-device behavior or performance.
 ### Headless frame capture
 
 `CaptureComparison` renders frames without a window and writes raw RGBA
-frames to standard output; the loop uses it for before/after videos of merged
-goals. The capture tool hardcodes `longEdgeCells: 200`, so its viewport is 200 cells
-on the long edge (200 × 113 for a 16:9 output at 800×450).
-It runs `git checkout <ref>` in the given worktree, so point it at a scratch
-worktree:
+frames to standard output; the merge report uses it for before/after videos. It
+renders with the code compiled into the binary, so build it at the commit you
+want to see. The capture tool hardcodes `longEdgeCells: 200`, so its viewport is
+200 cells on the long edge (200 × 113 for a 16:9 output at 800×450).
+
+`--ref <git-ref>` selects this mode and has no other effect: the tool runs no
+git command. It is kept because the merge report passes it (that report checks
+out and builds each commit itself). `--worktree <dir>` (default: the current
+directory) only names the checkout whose `Noirpx.xcodeproj` supplies the `--hud`
+version. `--fps` is accepted and ignored. `--info` prints `WIDTH=`, `HEIGHT=`
+and `BYTES_PER_FRAME=` and exits. An unknown option, including `--out`, or a
+missing value prints usage and exits 1.
 
 ```sh
 swift build -c release --product CaptureComparison
-.build/release/CaptureComparison --ref HEAD --worktree <scratch-worktree> \
-  --world-type cave --ticks 1800 --width 640 --height 360 > frames.rgba
+.build/release/CaptureComparison --ref HEAD --world-type cave --hud \
+  --ticks 1800 --width 640 --height 360 > frames.rgba
 ```
 
 Showcase scenarios (`SandboxCatalog` in `Sources/SandboxScenarios`, see
-PLAN.md "Sandbox scenarios") render from the current build without `--ref`
-and never check out. `--list-scenarios` prints one `id<TAB>title<TAB>source
-file` line per scenario. `--scenario` plays the scenario for exactly its time
-box and encodes an MP4 through `ffmpeg` (on `PATH`, with libx264): one frame
-per two ticks at 30 fps, the title burned in as a caption, 800×450 unless
-`--width`/`--height` (positive, even) say otherwise. An unknown id, a missing
-id, or `--scenario` with `--ref` exits non-zero without writing a file.
+PLAN.md "Sandbox scenarios") render from the current build and take no `--ref`.
+`--list-scenarios` prints one `id<TAB>title<TAB>source file` line per scenario.
+`--scenario` plays the scenario for exactly its time box and encodes an MP4
+through `ffmpeg` (on `PATH`, with libx264): one frame per two ticks at 30 fps,
+the title burned in as a caption, 800×450 unless `--width`/`--height` (positive,
+even) say otherwise. An unknown id, a missing id, or `--scenario` with `--ref`
+exits non-zero without writing a file.
 
 A scenario has one of two run kinds. A Cave Run plays on an authored cave
 with a fixed camera. A streamed run plays on the generated streamed world, one
@@ -455,12 +462,11 @@ above `Depth <n>`); the camera size comes from the scenario. For example `--scen
 character down a guide corridor to depth 600. The app's sandbox list plays Cave
 Runs only.
 
-`NOIRPX_FFMPEG=<path>` picks the ffmpeg executable for `--scenario` (only;
-the legacy `--ref` MP4 output still searches `PATH`) and wins over `PATH`; an
-empty value counts as unset. A set but missing or non-executable path is an
-error, with no fallback to `PATH`. If ffmpeg exits non-zero for any reason,
-the tool prints `Error: ffmpeg failed (status N): <ffmpeg's stderr>`, removes
-the partial output and the ffmpeg log, and exits 1.
+`NOIRPX_FFMPEG=<path>` picks the ffmpeg executable for `--scenario` and wins
+over `PATH`; an empty value counts as unset. A set but missing or non-executable
+path is an error, with no fallback to `PATH`. If ffmpeg exits non-zero for any
+reason, the tool prints `Error: ffmpeg failed (status N): <ffmpeg's stderr>`,
+removes the partial output and the ffmpeg log, and exits 1.
 
 ```sh
 swift build -c release --product CaptureComparison

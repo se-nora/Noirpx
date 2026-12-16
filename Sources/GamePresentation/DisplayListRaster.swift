@@ -227,7 +227,7 @@ public enum DisplayListRaster {
         material: Material,
         clipStack: [DisplayRect]
     ) {
-        let color = DisplayColor.materialPalette[material] ?? .white
+        let color = DisplayColor.material(material)
         drawFillRect(onto: &pixels, listWidth: listWidth, listHeight: listHeight,
                      rect: rect, color: color, clipStack: clipStack)
     }

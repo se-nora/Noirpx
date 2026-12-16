@@ -163,6 +163,22 @@ public enum WorldMapOverlay {
         for (label, color) in legendItems {
             let swatch = DisplayRect(x: legendX + 6, y: legendY, width: 8, height: 8)
             items.append(.fillRect(rect: swatch, color: color))
+            // Conditional one-pixel outline for material legend swatches only
+            // (Gold and Magic Liquid). Non-material swatches (Sanctuary, Biome, Spawn) unchanged.
+            // Key on the swatch's material fill color, not the display label.
+            let isMaterialSwatch = (color == DisplayColor.material(.gold) || color == DisplayColor.material(.magicLiquid))
+            if isMaterialSwatch {
+                // Determine panel: below-map uses backdrop (10,10,20); on-map uses panel (0,0,0)
+                let panelColor: DisplayColor
+                if belowMapY + legendHeight <= screenRect.y + screenRect.height {
+                    panelColor = DisplayColor.rgba(10, 10, 20, 255)
+                } else {
+                    panelColor = DisplayColor.rgba(0, 0, 0, 255)
+                }
+                if let outline = DisplayColor.materialSwatchOutline(fill: color, against: panelColor) {
+                    items.append(.strokeRect(rect: swatch, color: outline, lineWidth: 1))
+                }
+            }
             let textRect = DisplayRect(x: legendX + 18, y: legendY - 1,
                                        width: BitmapFont.textWidth(label), height: 10)
             items.append(.text(rect: textRect,

@@ -27,5 +27,5 @@ The flask is the run's only liquid inventory; the material palette goes.
 - A test shows collect, pour, collect again cannot raise the flask count above the cells actually taken from the world.
 - A test places a flask material with the new call: the cell appears, the flask count drops by one, and a second call on the same target in the same tick spends nothing.
 - The flask after save and load equals the flask before it (round-trip test); no `rulesVersion` change.
-- `grep -rn "paintFromPalette\|paletteCount\|paletteMaterials\|addToPalette" Sources AppleHost Tests` returns nothing, and `materialPalette` remains only as `DisplayColor.materialPalette` until `hud-swatch-overlay-color-parity` removes it.
+- `grep -rn "paintFromPalette\|paletteCount\|paletteMaterials\|addToPalette" Sources AppleHost Tests` returns nothing. After `hud-swatch-overlay-color-parity`, `CaveRun.materialPalette` (different concept, intentionally unchanged) is the only remaining `materialPalette`.
 - `docs/interfaces/cave-world-and-cave-run.md`, `docs/interfaces/save-format.md` and PLAN.md describe the flask as the one inventory.

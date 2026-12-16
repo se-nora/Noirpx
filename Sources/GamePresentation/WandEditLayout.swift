@@ -64,7 +64,13 @@ public enum WandEditLayout {
             let spell: Spell? = i < state.wandEditBuffer.count ? state.wandEditBuffer[i] : nil
             if let spell {
                 let matRect = DisplayRect(x: slotX + 2, y: slotY + 2, width: slotSize - 4, height: slotSize - 4)
-                list.append(.fillRect(rect: matRect, color: .material(spell.blueprint.primaryMaterial)))
+                let matColor = DisplayColor.material(spell.blueprint.primaryMaterial)
+                list.append(.fillRect(rect: matRect, color: matColor))
+                // Conditional one-pixel outline for low-contrast swatches against slot background (40,40,40)
+                let panelColor = DisplayColor.rgba(40, 40, 40, 255)
+                if let outline = DisplayColor.materialSwatchOutline(fill: matColor, against: panelColor) {
+                    list.append(.strokeRect(rect: matRect, color: outline, lineWidth: 1))
+                }
                 // Spell name text below
                 let nameRect = DisplayRect(x: contentX + slotSize + 8, y: slotY + 2, width: panelW - slotSize - 16 - ip, height: lh)
                 list.append(.text(rect: nameRect, runs: [DisplayTextRun(text: spell.blueprint.name, color: .rgba(255, 255, 255, 255))], baselineFromTop: 6))

@@ -28,29 +28,55 @@ public struct DisplayColor: Equatable, Sendable {
         DisplayColor(r: UInt8(clamping: r), g: UInt8(clamping: g), b: UInt8(clamping: b), a: UInt8(clamping: a))
     }
 
-    /// HUD swatch colours; independent of FixturePixels.materialColor.
-    public static let materialPalette: [Material: DisplayColor] = [
-        .solid: .init(r: 112, g: 121, b: 139),
-        .sand:  .init(r: 235, g: 202, b: 109),
-        .water: .init(r: 66, g: 156, b: 224),
-        .fire:  .init(r: 255, g: 106, b: 50),
-        .steam: .init(r: 255, g: 255, b: 255),
-        .lava:  .init(r: 255, g: 0, b: 0),
-        .acid:  .init(r: 0, g: 255, b: 0),
-        .blood: .init(r: 255, g: 100, b: 100),
-        .gold:  .init(r: 255, g: 215, b: 0),
-        .magicLiquid: .init(r: 200, g: 100, b: 255),
-        .slime: .init(r: 100, g: 200, b: 100),
-        .ice:   .init(r: 100, g: 200, b: 255),
-        .gunpowder: .init(r: 100, g: 100, b: 100),
-        .oil:   .init(r: 60, g: 40, b: 20),
-        .pitch: .init(r: 20, g: 20, b: 20),
-        .empty: .init(r: 0, g: 0, b: 0, a: 0),
-    ]
-
-    /// Returns the color for a material.
+    /// Returns the flat world color for a material, converted from FixturePixels.materialColor.
+    /// - .empty stays transparent black (0,0,0,0) even though FixturePixels.materialColor(.empty) is opaque white.
+    /// - All other materials get alpha 255 and the RGB from FixturePixels.materialColor decoded via FixturePixels.decodeMaterialColor.
     public static func material(_ m: Material) -> DisplayColor {
-        materialPalette[m] ?? .rgba(255, 0, 255) // magenta for missing
+        if m == .empty {
+            return DisplayColor(r: 0, g: 0, b: 0, a: 0)
+        }
+        let packed = FixturePixels.materialColor(m)
+        let rgb = FixturePixels.decodeMaterialColor(packed)
+        return DisplayColor(
+            r: UInt8((rgb.x * 255).rounded()),
+            g: UInt8((rgb.y * 255).rounded()),
+            b: UInt8((rgb.z * 255).rounded()),
+            a: 255
+        )
+    }
+
+    // MARK: - Contrast and outline helpers (internal)
+
+    /// WCAG relative-luminance contrast threshold for material swatches.
+    internal static let materialSwatchMinimumContrast: Double = 3.0
+
+    /// Computes the WCAG 2.1 contrast ratio between two opaque DisplayColors.
+    /// Alpha is ignored because HUD panels are rendered opaque.
+    internal static func contrastRatio(_ c1: DisplayColor, _ c2: DisplayColor) -> Double {
+        func linearize(_ c: UInt8) -> Double {
+            let v = Double(c) / 255.0
+            return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
+        }
+        func luminance(_ c: DisplayColor) -> Double {
+            0.2126 * linearize(c.r) + 0.7152 * linearize(c.g) + 0.0722 * linearize(c.b)
+        }
+        let l1 = luminance(c1)
+        let l2 = luminance(c2)
+        let lighter = max(l1, l2)
+        let darker = min(l1, l2)
+        return (lighter + 0.05) / (darker + 0.05)
+    }
+
+    /// Returns the outline color (white or black) for a material swatch against a panel,
+    /// or nil if no outline is needed (contrast >= 3:1) or for .empty.
+    /// Chooses the outline color with the higher contrast against the panel.
+    internal static func materialSwatchOutline(fill: DisplayColor, against panel: DisplayColor) -> DisplayColor? {
+        if fill.a == 0 { return nil } // .empty
+        let ratio = contrastRatio(fill, panel)
+        if ratio >= materialSwatchMinimumContrast { return nil }
+        let whiteContrast = contrastRatio(.white, panel)
+        let blackContrast = contrastRatio(.black, panel)
+        return whiteContrast >= blackContrast ? .white : .black
     }
 
     public static let white = DisplayColor(r: 255, g: 255, b: 255)

@@ -254,25 +254,31 @@ final class AudioEngineDeterministicOcclusionTests: XCTestCase {
     }
 
     /// Provider call count remains zero for out-of-range items (drain-time cutoff at 60 cells).
+    /// Event is within range at play time; listener moves beyond 60 cells before drain.
     func testProviderCallCountZeroForOutOfRange() {
         let loader = ConstantAudioAssetLoader(frames: 64) { _ in 0.5 }
         let (engine, collector) = makeEngine(assetLoader: loader, soundCatalog: unityCatalog)
         engine.listenerPosition = cell(0, 0)
         let provider = CountingMapProvider(cells: [cell(1, 0): .solid, cell(2, 0): .solid, cell(3, 0): .solid])
         engine.worldProvider = provider
+        engine.setDrainEnabled(false)
 
-        // Event at (100, 0): distance 100 >= maxDistance 60 → out of range at drain time
-        engine.play(explosion(x: 100, y: 0, tick: 1))
+        // Event at (30, 0): distance 30 < maxDistance 60 → in range at play time
+        engine.play(explosion(x: 30, y: 0, tick: 1))
+
+        // Move listener to (100, 0) before drain: drain-time distance 70 >= 60 → out of range
+        engine.listenerPosition = cell(100, 0)
+        engine.setDrainEnabled(true)
         _ = engine.renderDeterministicBuffer()!
 
-        // Volume should be 0 (out of range)
+        // Volume should be 0 (drain-time out of range)
         XCTAssertEqual(collector.all.count, 1)
         XCTAssertEqual(collector.all[0].volume, 0.0, accuracy: Float(0.0001),
-                       "Out-of-range item at drain time: volume 0")
+                       "Drain-time out-of-range item: volume 0")
 
         // Provider should not have been called (drain-time cutoff before occlusion lookup)
         XCTAssertEqual(provider.callCount, 0,
-                       "Provider call count should be zero for out-of-range items at drain time")
+                       "Provider call count should be zero for drain-time out-of-range items")
     }
 
     /// Bit-identical output for identical layouts under drain-time occlusion.

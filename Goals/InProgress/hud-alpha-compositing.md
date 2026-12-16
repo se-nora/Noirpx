@@ -157,5 +157,20 @@ simulation, material or scenario behaviour, and sandbox playback cannot open
 the pause overlay; the catalog pictures and the HUD-over-lava PNGs are the
 visual evidence.
 
-Not verified: physical iPhone; Release app captures of the pause overlay and
-map over a live run (a later stage).
+Release macOS app captures (`scripts/noirpx-headless`, muted, worktree
+`build/launch/`): title, HUD over painted lava, pause over lava (lava dimmed,
+panel text crisp), settings from pause (run dimmed, then the run resumes),
+death screen, map overlay, title after Quit to Menu (nothing of the ended run)
+and settings from that title (panel over black, no run visible).
+
+The real-lava evidence is these Release app captures; the `.goal/lava-*` PNGs
+are the HUD composited on a flat lava-coloured frame by a Release-built,
+env-gated test (`HUDOverLavaEvidenceTests`), not by `CaptureComparison` or
+`HUDRender`, which cannot composite over a frame. In the captures the HUD
+pills barely overlap lava, so their legibility over bright lava is not shown in
+the app. One hosted test, `testStreamedRunSteadyStatePublication`, now starts
+its run the way the app does (the title-screen rule would otherwise draw no
+world for it); its assertions were added to, not weakened.
+
+Not verified: physical iPhone and iOS visuals; a death caused by walking into
+lava (the death screen was reached with `goto died`).

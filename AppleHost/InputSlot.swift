@@ -176,9 +176,19 @@ enum SimulationCommand: Sendable, Equatable {
     case clearGridSlot(index: Int)
     /// Toggle crafting grid visibility (for UI sync).
     case toggleGrid
-    /// Commit wand edit buffer to authoritative wand (carries the buffer).
+    /// Commit the wand edit buffer (held by `GameModel`). In a `CaveRun` the
+    /// run owns the wand: the buffer is committed to its active wand, which
+    /// refuses an empty wand list or a slot-count mismatch, and the worker
+    /// mirrors the slots and selected slot into its `WandController` only if the
+    /// run applied it.
+    /// In a streamed run the buffer replaces the worker's `WandController`
+    /// slots when the slot counts match; otherwise it is dropped.
     case commitWandEdit(buffer: [Spell?])
-    /// Discard uncommitted wand edits (restores pre-edit wand on worker).
+    /// Discard uncommitted wand edits. In a `CaveRun` the payload is ignored:
+    /// the buffer never reached the run, so the worker re-aligns its
+    /// `WandController` slots and selected slot with the run's active wand.
+    /// In a streamed run the worker restores its `WandController` wand from
+    /// `preEditWand`.
     case discardWandEdit(preEditWand: Wand)
     /// Save the current run to slot `slot` (1...3). `request` is echoed to the
     /// worker's save callbacks.

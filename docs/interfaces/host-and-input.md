@@ -717,11 +717,11 @@ has the worker clear a shaft under a Cave Run's character on every simulation
 tick until it falls into the exit band, and returns (`elapsedMs`) once the run
 is in the sanctuary, or on the next level in a world without one. It fails
 outside a played Cave Run, if the character dies, if the run is replaced, and
-after 60 s (status 4); it exists to reach the sanctuary without aiming drags.
-`grant-gold N` (1...1000000, headless
-only) adds gold to the run in the sanctuary and fails anywhere else.
-`grant-wand-parts` (headless only) adds the fixed wand parts there, two of each
-type, and fails anywhere else.
+after 600 s (the shared hang limit, status 4); it exists to reach the sanctuary
+without aiming drags. `grant-gold N` (1...1000000, headless only) adds gold to
+the run in the sanctuary and fails anywhere else. `grant-wand-parts` (headless
+only) adds the fixed wand parts there, two of each type, and fails anywhere
+else.
 
 `key`, `keydown` and `keyup` take these names: `a d w r n c v b t f q m`,
 `e g h j k l p u`, `0`-`9`, `[ ] - = ^`, `escape`, `tab`, `space`, `return`,

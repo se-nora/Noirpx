@@ -40,3 +40,28 @@ times slower, so either clock can cost a whole checks run.
   whose event never fires fails with its own message; the text is quoted in
   `## Result`.
 - `HeadlessStateRouteTests` and `HeadlessCommandTests` pass.
+
+## Result
+
+The smoke script's `until` waits and `dig-to-exit` now use the shared 600 s hang
+limit, and the hosted tests no longer repeat it as a literal. The smoke script's
+own app watchdog is 900 s (was 300 s), so it does not cut off a single 600 s
+wait. No showcase scenario: tooling only.
+
+With the limit lowered to 5 s (local Release build, then restored), both
+never-firing waits exited with status 4:
+
+- title screen, `until screen=paused`:
+  `{"error":"timed out after 5000 ms (screen title)","ok":false}`
+- in a run, `until sanctuary`:
+  `{"error":"timed out after 5000 ms (screen playing)","ok":false}`
+
+On the restored code: `HeadlessCommandTests` (8), `HeadlessHostTests` (26) and
+`HeadlessStateRouteTests` (3) pass, `scripts/headless-smoke.sh` prints `PASS`
+with 6 captures, and `checks.sh --quick` exits 0 (the app-build warning gate is
+left to delivery).
+
+Unverified: the `dig-to-exit` timeout message under a lowered limit (the throw
+is unchanged), the 900 s watchdog firing, behaviour under real delivery load,
+and iOS. The 900 s watchdog is still a fixed clock: several slow waits together
+can reach it before any one wait fails.

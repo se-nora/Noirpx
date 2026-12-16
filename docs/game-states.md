@@ -64,7 +64,7 @@ soon as its condition holds, so a route whose event never comes fails with
   worker clear a shaft under the character every simulation tick until it falls
   into the exit band, and returns once the run is in the sanctuary (or on the
   next level in worlds without one); it fails if the character dies, the run is
-  replaced, or after 60 s. The panel's tags are
+  replaced, or after 600 s (the shared hang limit). The panel's tags are
   `buySanctuarySpell:<i>`, `buySanctuaryWand`, `openWandAssembly`,
   `enterWandEdit` and `exitSanctuary`; its keys are `return` (Continue), `e`
   (Edit Wand), `p` (Assemble Wand) and `g h j k l u` (buy offer rows 1-6).

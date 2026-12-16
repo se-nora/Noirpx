@@ -370,7 +370,7 @@ final class HeadlessHostTests: XCTestCase {
     func testASliderDragFromThePauseMenuSettingsNeverPaints() async throws {
         try await startOnTitle()
         for line in ["click-tag titleNewRun", "click-tag titleSeedDigit:4", "click-tag titleSeedDigit:2",
-                     "click-tag titleSeedStart", "until loaded timeout=\(Int(hostTestHangLimit * 1_000))", "key escape",
+                     "click-tag titleSeedStart", "until loaded", "key escape",
                      "click-tag pauseSettings"] {
             await run(line)
         }
@@ -513,7 +513,7 @@ final class HeadlessHostTests: XCTestCase {
     private func startRun() async throws {
         try await startOnTitle()
         for line in ["click-tag titleNewRun", "click-tag titleSeedDigit:4", "click-tag titleSeedDigit:2",
-                     "click-tag titleSeedStart", "until loaded timeout=\(Int(hostTestHangLimit * 1_000))"] {
+                     "click-tag titleSeedStart", "until loaded"] {
             await run(line)
         }
         XCTAssertEqual(host.model.appScreen, .playing)

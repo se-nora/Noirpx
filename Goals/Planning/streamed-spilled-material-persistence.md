@@ -16,3 +16,6 @@ Terrain the player changed must persist in the continuous world. Chunks changed 
 
 ## Scope
 First reproduce the loss with a test that evicts and reloads a chunk changed only by material flow; drop the goal if it does not happen. Then store those chunks within the existing memory limits.
+
+## Acceptance
+- A test shows spilled material still in place after its chunk is evicted and loaded again, or the goal is dropped with that test as evidence that nothing is lost.

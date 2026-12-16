@@ -16,3 +16,6 @@ The streamed run has no way to win: reaching the deepest biome band does nothing
 
 ## Scope
 A goal at the bottom of the deepest band, what reaching it does, and its summary screen. To design.
+
+## Acceptance
+- A test reaches the goal in the deepest band of a streamed run and ends the run as won, with a summary.

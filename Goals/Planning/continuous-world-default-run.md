@@ -16,3 +16,7 @@ world-continuous-descent asked for one world per run. New Run still starts Cave 
 
 ## Scope
 Owner decision needed first: once the streamed run matches Cave Run, should New Run start the continuous world, or should both modes stay? Then make that change to the menu, saves and documents.
+
+## Acceptance
+- The owner's answer is recorded, and New Run on macOS and iOS does what it says.
+- Saves, menu and documents describe the same modes.

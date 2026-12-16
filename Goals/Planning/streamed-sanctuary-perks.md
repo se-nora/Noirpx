@@ -16,3 +16,7 @@ A streamed run has no perks, so depth does not change the character the way it d
 
 ## Scope
 The sanctuary perk choice (from sanctuary-perk-choice) in the streamed sanctuary rooms, kept for the rest of the run and saved. To design: when the choice is offered and how it interacts with the first-visit heal.
+
+## Acceptance
+- A test takes one perk per sanctuary in a streamed run and finds it active after leaving and after save and load.
+- A sanctuary already used offers no second choice.

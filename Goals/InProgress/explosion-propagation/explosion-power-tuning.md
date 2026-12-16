@@ -44,3 +44,51 @@ Out of scope: blast shape rules, cell cap (`explosion-cap-claims`), damage reach
   with a test named for that intent.
 - Per-tick caps (8 blasts, 512 cells) still hold; the existing blast tests pass unmodified.
 - The explosion-blast-shape and explosion-flash scenarios still pass with re-recorded evidence.
+
+## Result
+Bombs dig again: `bomb` and `gunpowder_blast` go from radius 3 / power 100 to radius 4 /
+power 140, the `suicidegrub` blast from power 80 to 130, and `SaveCodec.rulesVersion` is 26.
+New showcase scenario: `bomb-crater`.
+
+Totals over 20 bomb blasts:
+
+| Material | Recipe | Destroyed | Crumbled | Debris spawned | Debris lost |
+|---|---|---|---|---|---|
+| Sand | before (3/100) | 227 | 0 | 75 | 23 |
+| Sand | after (4/140) | 742 | 0 | 202 | 27 |
+| Rock | before (3/100) | 5 | 179 | 3 | 2 |
+| Rock | after (4/140) | 124 | 528 | 54 | 15 |
+
+Why 4/140: the targets are sand 520 to 866 destroyed and rock at least 88 destroyed. A sweep
+found no radius 3 power up to 250 meeting both; at radius 4, power 130 destroys only 82 rock and
+140 is the lowest tried that meets both. The sweep output was not kept.
+
+`suicidegrub` at 4/130: sand 667 destroyed; rock 82 destroyed, 529 crumbled, 34 debris spawned,
+13 lost (it used to leave rock nearly untouched). Its old power 80 was not measured: it is
+inferred to destroy at most the 372 sand measured at radius 4 / power 100, assuming a weaker
+blast never destroys more.
+
+Debris loss is kept as an intended limit, pinned by a test: more is lost in absolute terms (sand
+23 to 27, rock 2 to 15) but a smaller share of what spawns.
+
+Side effects:
+- Bomb self-damage goes from 18 to 24 HP and reaches one cell further.
+- Creature damage goes from 100 to 140 (bomb) and 80 to 130 (grub); armored creatures take half.
+  No kill outcome changes.
+- Camera shake is about 33% stronger (by the formula, not measured). Neighbor heating and the
+  push on rigid bodies are stronger too.
+- Chained gunpowder blasts still use 3/100.
+
+Deviation: "the existing blast tests pass unmodified" is not met as written. A projectile reads
+radius and power from the recipe when it hits, so a test cannot hold the old values. Recipe
+value checks and probe geometry changed in `ExplosionBlastEdgeTests`,
+`ExplosionBlastShapeTests`, `PlayerDamageModelTests` and `DiggingSpellsTests`; no assertion was
+weakened.
+
+Fingerprints: `timer-payload-bomb` moved (one floor surface cell at (74,7) is now removed, the
+wall is intact) and `bomb-crater` is new; `explosion-blast-shape` and `explosion-flash` are
+unchanged. No goldens moved.
+
+Not verified: feel and performance on a physical device; nobody has watched the showcase videos;
+launching the app binary directly was refused by permissions, so it was run only through
+`scripts/noirpx-headless` (a still shows a clear bowl in sand and only a faint dent in rock).

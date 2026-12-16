@@ -261,7 +261,7 @@ final class DiggingSpellsTests: XCTestCase {
     func testGunpowderBlastStillFootprintOnly() {
         let bp = RecipeRegistry.blueprintById["gunpowder_blast"]!
         XCTAssertTrue(bp.flags.contains(.explosive))
-        // gunpowder_blast has explosionRadius=4, explosionPower=140 for chaining
+        // Recipe values match the bomb; chained gunpowder blasts do not read them (they use 3/100).
         XCTAssertEqual(bp.explosionRadius, 4)
         XCTAssertEqual(bp.explosionPower, 140)
         // Footprint is empty because explosion handles destruction

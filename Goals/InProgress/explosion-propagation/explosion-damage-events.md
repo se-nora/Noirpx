@@ -1,7 +1,7 @@
 ---
 id: explosion-damage-events
 title: Every explosion of a tick damages creatures and the player
-status: todo
+status: inprogress
 priority: 19
 complexity: 4
 track: noita

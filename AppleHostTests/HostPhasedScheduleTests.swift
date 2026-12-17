@@ -168,7 +168,7 @@ final class HostPhasedScheduleTests: XCTestCase {
             payload.controls = GameplayInputResult(horizontal: (201...300).contains(tick) ? -1 : 1,
                                                    jump: tick % 60 == 30)
             for worker in workers {
-                worker.writeInput(payload)
+                worker.writeInput(payload.snapshot)
                 worker.pump(steps: 1)
             }
             let one = workers[0].readFront()

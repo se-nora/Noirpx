@@ -147,7 +147,7 @@ final class SandboxWorkerTests: XCTestCase {
             payload.heldInput.setCastHeld(true)
             payload.castAim = CellPosition(x: 64, y: 20)
             payload.selectedMaterial = .water
-            worker.writeInput(payload)
+            worker.writeInput(payload.snapshot)
 
             let due = worker.readFront().totalSteps + 1
             worker.enqueueCommand(.paint(at: cell, material: .lava), targetTick: due)

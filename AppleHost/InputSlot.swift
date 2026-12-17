@@ -10,11 +10,13 @@ import os
 /// worker consumes the latest value each tick. Uses `os_unfair_lock` for
 /// minimal overhead.
 ///
-/// Until `simulation-worker-input`, the `SimulationCommand` queue stays
-/// authoritative for paint clicks and strokes, fluid, wand-slot, crafting and
-/// run-control one-shots. No caller fills those snapshot fields, so nothing
-/// is applied twice; the slot already merges them so they survive frames
-/// written between two ticks.
+/// The `SimulationCommand` queue is authoritative for paint clicks and
+/// strokes, fluid, wand-slot, crafting and run-control one-shots. The worker
+/// reads only the snapshot's held fields and its press edges (`jump`,
+/// `paintPressed`, `paintPressCell`, `castPressed`). The slot merges
+/// `paintClicks`, `paintStrokes`, `fluidActions`, `craftingActions`,
+/// `wandSlotDelta` and `runControl` so they survive frames written between
+/// two ticks, but the worker does not read them and no caller fills them.
 final class InputSlot: @unchecked Sendable {
     private var snapshot: InputSnapshot = .empty
     private let lock = OSAllocatedUnfairLock()
@@ -109,13 +111,13 @@ final class InputSlot: @unchecked Sendable {
 }
 
 // Legacy bridge: remove in remove-inputpayload-shim.
-/// All input state needed by the worker for simulation ticks, in the legacy
-/// shape the worker still reads. Main thread accumulates input and writes the
-/// complete payload each frame; `SimulationWorker.writeInput` stores it in the
-/// slot as `snapshot`, and the worker turns each consumed snapshot back into a
-/// payload with `init(snapshot:)`. The worker stops doing so in
-/// `simulation-worker-input`; `InputPayload` and `payload.snapshot` stay for
-/// `GameModel` until `remove-inputpayload-shim`, after `gamemodel-adapter`.
+/// The input state `GameModel` accumulates each frame, in the legacy shape.
+/// `GameModel` builds an `InputPayload` and passes `payload.snapshot` to
+/// `SimulationWorker.writeInput`; the worker reads the consumed snapshot and
+/// builds its `HeldInput` with `HeldInput(snapshot:)`. `init(snapshot:)` only
+/// backs the bridge tests in `InputSlotTests`. `InputPayload` and
+/// `payload.snapshot` stay until `remove-inputpayload-shim`, after
+/// `gamemodel-adapter`.
 struct InputPayload: Equatable, @unchecked Sendable {
     /// Aggregated keyboard/touch controls for this tick.
     var controls: GameplayInputResult = GameplayInputResult(horizontal: 0, jump: false, heldJump: false)
@@ -135,28 +137,15 @@ struct InputPayload: Equatable, @unchecked Sendable {
 
 // Legacy bridge: remove in remove-inputpayload-shim.
 extension InputPayload {
-    /// The payload the worker reads for `input`. It drops what the legacy
-    /// shape cannot hold: `paintClicks`, `paintStrokes`, `fluidActions`,
-    /// `craftingActions`, `wandSlotDelta` and `runControl` (the command queue
-    /// still carries those), `paintCell` when `paintHeld` is false,
-    /// `paintPressCell` when `paintPressed` is false, and a `brushRadius`
-    /// outside 1...`BrushShape.maxRadius` is clamped by `setBrushRadius`.
+    /// `input` in the legacy shape. It drops what that shape cannot hold:
+    /// `paintClicks`, `paintStrokes`, `fluidActions`, `craftingActions`,
+    /// `wandSlotDelta` and `runControl` (the command queue carries those);
+    /// `heldInput` comes from `HeldInput(snapshot:)`.
     init(snapshot input: InputSnapshot) {
-        var held = HeldInput()
-        held.setBrushRadius(Int(input.brushRadius))
-        // Both setters latch a press; the explicit edge below decides it.
-        if input.paintHeld { held.setPaintHeld(true, cell: input.paintCell) }
-        if input.paintPressed {
-            held.latchPaintPress(cell: input.paintPressCell)
-        } else {
-            held.clearPaintPress()
-        }
-        if input.castHeld { held.setCastHeld(true) }
-        if input.castPressed { held.latchCastPress() } else { held.clearCastPress() }
         self.init(
             controls: GameplayInputResult(horizontal: Int(input.horizontal), jump: input.jump,
                                           heldJump: input.heldJump),
-            heldInput: held,
+            heldInput: HeldInput(snapshot: input),
             castAim: input.castAim,
             selectedMaterial: input.selectedMaterial,
             explosionBrushSelected: input.explosionBrushSelected
@@ -183,6 +172,27 @@ extension InputPayload {
             paintPressCell: heldInput.paintPressCell,
             castPressed: heldInput.castPressed
         )
+    }
+}
+
+// Legacy bridge: remove in remove-inputpayload-shim.
+extension HeldInput {
+    /// The held paint and cast state of `input`, as the worker reads it each
+    /// tick. It drops `paintCell` when `paintHeld` is false and
+    /// `paintPressCell` when `paintPressed` is false, and `setBrushRadius`
+    /// clamps a `brushRadius` outside 1...`BrushShape.maxRadius`.
+    init(snapshot input: InputSnapshot) {
+        self.init()
+        setBrushRadius(Int(input.brushRadius))
+        // Both setters latch a press; the explicit edge below decides it.
+        if input.paintHeld { setPaintHeld(true, cell: input.paintCell) }
+        if input.paintPressed {
+            latchPaintPress(cell: input.paintPressCell)
+        } else {
+            clearPaintPress()
+        }
+        if input.castHeld { setCastHeld(true) }
+        if input.castPressed { latchCastPress() } else { clearCastPress() }
     }
 }
 

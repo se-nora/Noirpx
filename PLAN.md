@@ -604,6 +604,46 @@ Release `SimBenchmark --phased --audio-sink` on macOS, so both schedules collect
 
 **Sparse regression gate** (phased-2 P95 ≤ scan P95 × 1.05 on `idle_cave` and `cave_run_512x256`): the medians give 449 / 646 = 0.70 and 1031 / 2340 = 0.44, and each half of the measured invocations alone also puts phased-2 below scan (0.67 and 0.41, then 0.65 and 0.46). Within single invocations, phased-2 P95 exceeded scan P95 × 1.05 three times in ten on `idle_cave` (16434 against 12548, 1.31; 2993 against 1763, 1.70; 1176 against 909, 1.29) and once on `cave_run_512x256` (27851 against 4459, 6.25), always in invocations where scan P95 itself was 1.4 to 19 times its median, so load hit both schedules; in the other invocations phased-2 P95 was 0.54 to 0.81 of scan on `idle_cave` and 0.34 to 0.79 on `cave_run_512x256`. The spread between invocations of the same configuration is 82% to 3607%, far wider than the gate's 5% margin, so this measurement neither passes nor fails the gate; the host runs on 2 workers.
 
+### Audio sink cost on the phased schedule (local Mac, arm64, macOS 27.2.0, Swift 6.4.2, measured 2026-12-15)
+
+Release `SimBenchmark --allocations` and `SimBenchmark --allocations --audio-sink` on 84f0edc5 plus the working-tree changes of `audio-contact-phased-overhead`, run one after the other with `swift run -c release --scratch-path .build SimBenchmark ...`; the second command attaches `CountingAudioPlayback`, whose `play` makes no heap allocation, so the difference is the simulation's own cost of collecting and emitting material contacts. Apple Swift 6.4.2 (swiftlang-6.4.2.1.9), target arm64-apple-macosx27.2.0; the CPU brand string was not captured. Local Mac, not iPhone evidence. Each value is heap allocations per tick over 540 counted ticks after 60 to 70 uncounted ticks, depending on the scene (61 for the three dense scenes, 70 for the idle_cave scenes, 60 for the cave_run scenes), and the table comes from `python3 scripts/measure-audio-sink-cost.py allocation-table .goal/alloc/tree-off.txt .goal/alloc/tree-on.txt` (exit 0). The digest of every row with the sink equals the digest without it, and phased-1 and phased-4 play the same number of events in every scene.
+
+| Scene | MODE | WORKERS | off mean | off max | on mean | on max | delta mean | AUDIO_EVENTS |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| sand_avalanche | scan | 0 | 147338.10 | 170203 | 147338.10 | 170203 | +0.00 | 0 |
+| sand_avalanche | phased | 1 | 69828.25 | 87138 | 69828.25 | 87138 | +0.00 | 0 |
+| sand_avalanche | phased | 4 | 69866.74 | 87176 | 69866.25 | 87176 | -0.49 | 0 |
+| water_oil_pool | scan | 0 | 2442386.35 | 3130660 | 2442386.35 | 3130660 | +0.00 | 0 |
+| water_oil_pool | phased | 1 | 1150646.69 | 1620125 | 1150646.69 | 1620125 | +0.00 | 0 |
+| water_oil_pool | phased | 4 | 1150688.60 | 1620169 | 1150688.88 | 1620169 | +0.28 | 0 |
+| fire_oil_burn | scan | 0 | 2878987.99 | 3927931 | 2878987.99 | 3927931 | +0.00 | 256 |
+| fire_oil_burn | phased | 1 | 1319549.64 | 2429800 | 1319549.70 | 2429800 | +0.06 | 3744 |
+| fire_oil_burn | phased | 4 | 1319587.71 | 2429839 | 1319587.73 | 2429839 | +0.02 | 3744 |
+| idle_cave | scan | 0 | 3709.21 | 4003 | 3709.21 | 4003 | +0.00 | 72 |
+| idle_cave | phased | 1 | 1856.91 | 2216 | 1856.91 | 2216 | +0.00 | 57 |
+| idle_cave | phased | 4 | 1889.72 | 2249 | 1890.41 | 2249 | +0.69 | 57 |
+| cave_run | scan | 0 | 3725.67 | 4118 | 3725.67 | 4118 | +0.00 | 250 |
+| cave_run | phased | 1 | 1713.11 | 2180 | 1713.13 | 2180 | +0.02 | 360 |
+| cave_run | phased | 4 | 1746.73 | 2214 | 1748.07 | 2215 | +1.34 | 360 |
+| idle_cave_512x256 | scan | 0 | 14361.52 | 16396 | 14361.54 | 16396 | +0.02 | 671 |
+| idle_cave_512x256 | phased | 1 | 6889.03 | 9078 | 6889.03 | 9078 | +0.00 | 604 |
+| idle_cave_512x256 | phased | 4 | 6925.61 | 9115 | 6924.59 | 9117 | -1.02 | 604 |
+| cave_run_512x256 | scan | 0 | 14437.67 | 15978 | 14437.68 | 15978 | +0.01 | 289 |
+| cave_run_512x256 | phased | 1 | 7310.05 | 8937 | 7310.06 | 8937 | +0.01 | 332 |
+| cave_run_512x256 | phased | 4 | 7347.39 | 8976 | 7345.56 | 8970 | -1.83 | 332 |
+| idle_cave_1024x512 | scan | 0 | 31119.51 | 34356 | 31119.52 | 34356 | +0.01 | 484 |
+| idle_cave_1024x512 | phased | 1 | 15333.62 | 19089 | 15333.63 | 19089 | +0.01 | 460 |
+| idle_cave_1024x512 | phased | 4 | 15371.66 | 19127 | 15370.46 | 19126 | -1.20 | 460 |
+| cave_run_1024x512 | scan | 0 | 33764.12 | 44241 | 33764.18 | 44241 | +0.06 | 1221 |
+| cave_run_1024x512 | phased | 1 | 16842.69 | 24466 | 16842.76 | 24466 | +0.07 | 1253 |
+| cave_run_1024x512 | phased | 4 | 16880.22 | 24503 | 16880.97 | 24505 | +0.75 | 1253 |
+
+At one worker the sink adds 0.00 allocations per tick on `sand_avalanche`, `water_oil_pool`, `idle_cave` and `idle_cave_512x256`, and 0.01 to 0.07 on `fire_oil_burn` (+0.06), `cave_run` (+0.02), `cave_run_512x256` (+0.01), `idle_cave_1024x512` (+0.01) and `cave_run_1024x512` (+0.07); at four workers every delta lies between -1.83 and +1.34, within 2 allocations per tick. The parent of the `host-phased-schedule` delivery (`fef8921d^` = ab501c07, built in its own detached worktree, `SimBenchmark --allocations` exit 0) differs from the tree without the sink (84f0edc5 plus the working-tree changes) on 27 of 27 rows (`PARENT_DIFFERS 27 rows`, `.goal/alloc/table-with-parent.md`), and its mean is above the tree's on every row. At 1 worker the parent mean exceeds the tree mean by 169.56 (`sand_avalanche`) to 573055.45 (`water_oil_pool`) allocations per tick, and the 4-worker mean by 167.39 (`sand_avalanche`) to 573055.67 (`water_oil_pool`); the scan rows differ by 150.76 to 983210.31. The digests of the parent and the tree equal each other on all 27 rows. `SaveCodec.rulesVersion` is 22 on the parent and 25 here, across 93 changed `SimulationCore` files since `fef8921d^`, so equal rows were not expected, and the premise that the plain 1-worker rows equal the parent's does not hold; the 4-worker means are not within 2 of the parent's either. The parent comparison therefore gives no information about the sink; the sink's own cost is the sink-on minus sink-off delta above.
+
+Timing is unresolved. `python3 scripts/measure-audio-sink-cost.py pair --out .goal/timing` waited 1200 s for the 1-minute load average to fall below 2 and never saw it do so: 81 samples, 15 s apart, had a minimum of 6.80, a median of 17.07 and a maximum of 29.91 (25.92 / 20.53 / 17.10 for the 1, 5 and 15-minute loads when the wait ended), the cause of the load was not verified (`load-samples.tsv` records only load averages); the session ran at low priority. No pair was recorded, so `sand_avalanche`, `water_oil_pool` and `fire_oil_burn` have no plain P95 spread and no median per-pair P95 difference. Process CPU time is not separable by scene: `/usr/bin/time -l` reports one figure for a whole `--phased` invocation (five scenes, four schedules), so the script prints the whole-invocation CPU difference once, outside the per-scene rows. Rerun once the machine is idle with `python3 scripts/measure-audio-sink-cost.py pair --out .goal/timing` (up to five pairs, stop at the first exit 3), then `python3 scripts/measure-audio-sink-cost.py timing-summary --out .goal/timing`.
+
+The sink leaves every digest unchanged, and the event counts match between phased-1 and phased-4 on every scene (sink-off rows print no event count, so the sink-on rows are the only ones compared). It adds at most 0.07 allocations per tick at one worker, and its 4-worker delta lies between -1.83 and +1.34 (all within 2), while its time cost on the dense scenes stays unmeasured.
+
 ### Test tiers baseline (after `test-suite-speed`, measured 2026-11-18 on agent/test-suite-speed)
 
 Default tier (`swift test --parallel`, NOIRPX_SLOW_TESTS unset):

@@ -218,6 +218,25 @@ final class RunPersistenceFlowTests: XCTestCase {
         }
     }
 
+    func testDeadCaveRunSaveIsRefused() throws {
+        var run = try smallRun()
+        run.killPlayer(cause: .lava)
+        XCTAssertNotEqual(run.outcome, .playing)
+        let controller = WandController(wand: run.activeWand, manaPool: ManaPool())
+        XCTAssertThrowsError(try RunSavePreparation.saveState(run: run, wandController: controller)) { error in
+            XCTAssertEqual(error as? RunSaveRefusal, .died)
+        }
+    }
+
+    func testDeadHardcoreRunSaysHardcore() throws {
+        var run = try smallRun(modifiers: .hardcore)
+        run.killPlayer(cause: .lava)
+        let controller = WandController(wand: run.activeWand, manaPool: ManaPool())
+        XCTAssertThrowsError(try RunSavePreparation.saveState(run: run, wandController: controller)) { error in
+            XCTAssertEqual(error as? RunSaveRefusal, .hardcore)
+        }
+    }
+
     func testNormalRunProducesSaveState() throws {
         let run = try smallRun()
         let controller = WandController(wand: run.activeWand, manaPool: ManaPool())

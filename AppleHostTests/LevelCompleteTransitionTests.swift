@@ -541,6 +541,36 @@ final class LevelCompleteTransitionTests: XCTestCase {
         XCTAssertEqual(model.currentBundle?.seed, seed)
     }
 
+    func testLevelTransitionsKeepRunIdentity() throws {
+        let model = makeModel()
+        func save(_ slot: Int, file: StaticString = #filePath, line: UInt = #line) throws -> UUID? {
+            var settled: GameModel.RunRequestEvent?
+            model.onRunRequestSettled = { settled = $0 }
+            defer { model.onRunRequestSettled = nil }
+            model.saveRun(slot: slot)
+            let deadline = Date().addingTimeInterval(hostTestHangLimit)
+            while settled == nil, Date() < deadline {
+                step(model, 0)
+                RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+            }
+            XCTAssertEqual(settled, .saveCompleted, file: file, line: line)
+            guard case .success(_, let metadata) = try SaveStore.effectiveShared.load(slot: slot) else {
+                XCTFail("slot \(slot) holds no save", file: file, line: line)
+                return nil
+            }
+            return metadata.runIdentity
+        }
+        startRun(model)
+        let levelOne = try XCTUnwrap(try save(1))
+        try reachLatch(model)
+        finishLevel(model)
+        assertInSanctuary(model, level: 2)
+        model.handleActionTag(.exitSanctuary)
+        step(model, 0)
+        XCTAssertEqual(model.currentBundle?.level, 2)
+        XCTAssertEqual(try save(2), levelOne, "the next level and the sanctuary are the same run")
+    }
+
     func testSaveAndQuitInSanctuaryLeavesTheRunAndTheSlot() async throws {
         let model = makeModel()
         startRun(model)

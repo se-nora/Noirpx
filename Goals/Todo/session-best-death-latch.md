@@ -12,11 +12,10 @@ runner: claude
 ---
 
 ## Why
-`GameModel.runDeathCaptured` (AppleHost/GameModel.swift:321) is set at the first died bundle (:1754-1760) and never cleared, so after the first death in an app session no later death raises `sessionBestLevel` or `sessionBestDepth`, and the death summary shows a stale best. The worker's own `runDeathCaptured` (AppleHost/SimulationWorker.swift:47, 697) is written but never read. Serves PLAN.md pillar 4 (run structure, death summary).
+`GameModel.runDeathCaptured` (AppleHost/GameModel.swift:359) is set at the first died bundle (:1910-1916) and never cleared, so after the first death in an app session no later death raises `sessionBestLevel` or `sessionBestDepth`, and the death summary shows a stale best. Serves PLAN.md pillar 4 (run structure, death summary).
 
 ## Scope
 - `AppleHost/GameModel.swift`: replace the Bool latch with the `runGeneration` of the captured death (`UInt64?`), capturing when a died bundle's generation differs. Restart, New Run and load all bump the generation; a dead run never reaches the next level.
-- `AppleHost/SimulationWorker.swift`: delete the unused `runDeathCaptured`.
 - Non-goals: separating Cave Run and streamed bests, saving bests, the richer death screen (`run-death-summary-screen`).
 
 ## Acceptance

@@ -200,8 +200,10 @@ enum SimulationCommand: Sendable, Equatable {
     /// worker's save callbacks.
     case saveRun(slot: Int, request: UInt64)
     /// Load the run from slot `slot` using the provided save bytes. `request`
-    /// is echoed to the worker's load callbacks.
-    case loadRun(slot: Int, bytes: [UInt8], request: UInt64)
+    /// is echoed to the worker's load callbacks. `runIdentity` is the slot
+    /// sidecar's run identity, which a loaded Cave Run keeps for its saves;
+    /// a streamed run ignores it.
+    case loadRun(slot: Int, bytes: [UInt8], runIdentity: UUID?, request: UInt64)
     /// Start (or restart) scripted playback of `scenario` from tick 0. A run
     /// start: enqueue with `enqueueRunStart`. Discards the current cave run.
     case startSandbox(SandboxScenario)

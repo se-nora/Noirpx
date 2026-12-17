@@ -557,7 +557,7 @@ final class GameModelSandboxTests: XCTestCase {
             model.update(at: 0)
             XCTAssertNotNil(model.simulationWorker.readFront().sandbox)
 
-            model.simulationWorker.enqueueRunStart(.loadRun(slot: 1, bytes: [1, 2, 3], request: 1))
+            model.simulationWorker.enqueueRunStart(.loadRun(slot: 1, bytes: [1, 2, 3], runIdentity: nil, request: 1))
             model.simulationWorker.pump(steps: 0)
             // loadRun(slot:) does nothing on the sandbox screens; enter the
             // normal-run frame path directly.

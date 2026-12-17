@@ -44,7 +44,9 @@ final class SimulationWorker {
     private var worldBounds: FixtureViewport.CellRange?
     private var worldSize: (Int, Int) = (0, 0)
     private var totalSteps: UInt64 = 0
-    private var runDeathCaptured = false
+    /// The save slots of the current run, deleted when it dies. Replaced at
+    /// every run start and load; a level change or sanctuary keeps it.
+    private var runSaveLedger = RunSaveLedger(identity: nil)
     private var currentSeed: UInt64 = 42
     /// Build-and-write time of the previous tick's bundle, published by the next
     /// one: a bundle cannot hold its own. Zero at a run start (not a sample).
@@ -167,6 +169,11 @@ final class SimulationWorker {
     /// Called on the worker thread when a load fails.
     /// Provides the request id, the slot index and the error.
     var onLoadFailed: ((UInt64, Int, Error) -> Void)?
+
+    /// Called on the worker thread once a dead run's save slots have been
+    /// deleted. Provides the slots it tried to delete (ascending, possibly
+    /// none) and the message of the first one that could not be deleted.
+    var onRunSavesDeleted: (([Int], String?) -> Void)?
 
     /// Called on the worker thread when a scenario fails: its runner could not
     /// be built (the front buffer then holds `.empty`) or a step threw
@@ -426,15 +433,17 @@ final class SimulationWorker {
                 runGeneration &+= 1
                 if let start = activeStreamedStart {
                     applyStreamedRunControl(seed: newSeed ? nextSessionSeed(nil) : caveRunSession.seed, start: start)
-                } else {
-                    applyRunControl { try newSeed ? caveRunSession.newRun() : caveRunSession.restart() }
+                } else if applyRunControl({ try newSeed ? caveRunSession.newRun() : caveRunSession.restart() }) {
+                    runSaveLedger = RunSaveLedger(identity: UUID())
                 }
                 markRunStartApplied()
             case let .newRun(seed, modifiers):
                 endSandbox()
                 runGeneration &+= 1
                 activeStreamedStart = nil
-                applyRunControl { try caveRunSession.newRun(seed: seed, modifiers: modifiers) }
+                if applyRunControl({ try caveRunSession.newRun(seed: seed, modifiers: modifiers) }) {
+                    runSaveLedger = RunSaveLedger(identity: UUID())
+                }
                 markRunStartApplied()
             case let .newStreamedRun(seed, start):
                 endSandbox()
@@ -491,10 +500,12 @@ final class SimulationWorker {
                     // Encoded in full before the store touches the slot; a dead run is refused.
                     do {
                         let bytes = try RunSavePreparation.streamedSaveBytes(run: run)
-                        let metadata = SaveSlotMetadataExtraction().metadata(
+                        var metadata = SaveSlotMetadataExtraction().metadata(
                             from: run, slot: slot, date: Date(), fileSize: bytes.count
                         )
+                        metadata.runIdentity = runSaveLedger.identity
                         try SaveStore.effectiveShared.save(slot: slot, runBytes: bytes, metadata: metadata)
+                        runSaveLedger.recordSaved(slot: slot)
                         onSaveCompleted?(request, slot, metadata)
                     } catch {
                         onSaveFailed?(request, slot, error)
@@ -508,23 +519,27 @@ final class SimulationWorker {
                 do {
                     let saveState = try RunSavePreparation.saveState(run: run, wandController: wc)
                     let bytes = try SaveCodec().encodeRun(saveState)
-                    let metadata = SaveSlotMetadataExtraction().metadata(
+                    var metadata = SaveSlotMetadataExtraction().metadata(
                         from: run, slot: slot, date: Date(), fileSize: bytes.count
                     )
+                    metadata.runIdentity = runSaveLedger.identity
                     try SaveStore.effectiveShared.save(slot: slot, runBytes: bytes, metadata: metadata)
+                    runSaveLedger.recordSaved(slot: slot)
                     onSaveCompleted?(request, slot, metadata)
                 } catch {
                     onSaveFailed?(request, slot, error)
                 }
-            case let .loadRun(slot, bytes, request):
+            case let .loadRun(slot, bytes, runIdentity, request):
                 if bytes.starts(with: StreamedRunCodec.magic) {
                     // Decoded in full before anything changes: a refused save
                     // leaves the current run, sandbox and generation as they were.
+                    // A streamed run has no identity: `runIdentity` is ignored.
                     do {
                         let run = try StreamedRunCodec().decode(bytes, workers: caveRunSession.phasedWorkerCount)
                         endSandbox()
                         runGeneration &+= 1
                         installStreamedRun(run, camera: StreamedRunCamera())
+                        runSaveLedger.recordLoaded(slot: slot)
                         onLoadCompleted?(request, slot, run.start)
                     } catch {
                         onLoadFailed?(request, slot, error)
@@ -557,7 +572,14 @@ final class SimulationWorker {
                     // Sync session seed from restored run so restart/level flows match.
                     caveRunSession = CaveRunSession(seed: newRun.seed, phasedWorkerCount: caveRunSession.phasedWorkerCount)
                     applyNewRun(&newRun, wandController: wc)
+                    runSaveLedger = RunSaveLedger(identity: runIdentity)
+                    runSaveLedger.recordLoaded(slot: slot)
                     onLoadCompleted?(request, slot, nil)
+                    // A save of a run already dead (an older build wrote one) is
+                    // deleted now. After the load is reported, so the model
+                    // shows a delete failure instead of clearing it with the
+                    // load's status.
+                    deleteRunSavesIfDead()
                 } catch {
                     onLoadFailed?(request, slot, error)
                 }
@@ -635,8 +657,10 @@ final class SimulationWorker {
     /// Makes `run` the active run (a new start's, or one a load decoded)
     /// with `camera` as its residency input, and publishes its baseline
     /// bundle. The session and `restart` keep the run's seed and start. The
-    /// wand is the seed's starting wand: a save does not hold wand state.
+    /// wand is the seed's starting wand: a save does not hold wand state. A
+    /// streamed run has no identity; its ledger starts empty.
     private func installStreamedRun(_ run: StreamedRun, camera: StreamedRunCamera) {
+        runSaveLedger = RunSaveLedger(identity: nil)
         caveRun = nil
         streamedRun = run
         streamedRunCamera = camera
@@ -683,14 +707,17 @@ final class SimulationWorker {
 
     /// Applies a run-control command that produces a new `CaveRun`. Writes a
     /// baseline bundle immediately so the main thread sees the new world
-    /// within the same frame (no visual stutter).
-    private func applyRunControl(_ makeRun: () throws -> CaveRun?) {
+    /// within the same frame (no visual stutter). Returns true when the run
+    /// was installed; false when `makeRun` returned nil or threw.
+    @discardableResult
+    private func applyRunControl(_ makeRun: () throws -> CaveRun?) -> Bool {
         do {
-            guard var newRun = try makeRun() else { return }
+            guard var newRun = try makeRun() else { return false }
             // Inject audio playback into every new run so simulation can emit
             // AudioEvent on the fixed tick.
             newRun.setAudioPlayback(audioPlayback)
             applyNewRun(&newRun)
+            return true
         } catch {
             // Emit error progress so the UI can show a failure state instead of
             // hanging on the loading screen. Writing `.empty` keeps the existing
@@ -698,6 +725,7 @@ final class SimulationWorker {
             progressCallback?(SimulationProgress(stage: .error, message: error.localizedDescription))
             doubleBuffer.write(.empty)
             onBundlePublished?(.empty)
+            return false
         }
     }
 
@@ -719,7 +747,6 @@ final class SimulationWorker {
         activeStreamedStart = nil
         resetPaintedBlast()
         currentSeed = newRun.seed
-        runDeathCaptured = false
         scheduler.reset()
         totalSteps = 0
         lastPublishTimeUs = 0
@@ -911,6 +938,23 @@ final class SimulationWorker {
         onBundlePublished?(bundle)
 
         caveRun = run
+        deleteRunSavesIfDead()
+    }
+
+    /// Deletes the current run's save slots once it has died: those
+    /// `RunSaveDeletion.slotsToDelete` picks from the ledger and the slots on
+    /// disk. The ledger closes on the first call, so a death deletes once
+    /// however many dead ticks follow; a failed deletion is reported, not
+    /// retried. Does nothing while the run is alive.
+    private func deleteRunSavesIfDead() {
+        guard caveRun?.outcome == .died || streamedRun?.vitals.outcome == .died,
+              let closed = runSaveLedger.closeForDeath() else { return }
+        let store = SaveStore.effectiveShared
+        let slots = RunSaveDeletion.slotsToDelete(
+            identity: closed.identity, knownSlots: closed.knownSlots, statuses: store.slotStatuses()
+        )
+        let failures = RunSaveDeletion.deleteSlots(slots, in: store)
+        onRunSavesDeleted?(slots, failures.first?.message)
     }
 
     /// The exit-shaft job's work for the coming tick: empties the
@@ -1040,6 +1084,7 @@ final class SimulationWorker {
         doubleBuffer.write(bundle)
         lastPublishTimeUs = nowUs() - publishStartUs
         onBundlePublished?(bundle)
+        deleteRunSavesIfDead()
     }
 
     // MARK: - Sandbox Mode
@@ -1049,6 +1094,7 @@ final class SimulationWorker {
     /// keeps `caveRunSession`, so a later restart or level is unaffected.
     /// On failure publishes `.empty` and reports through `onSandboxFailed`.
     private func applySandboxStart(_ scenario: SandboxScenario) {
+        runSaveLedger = RunSaveLedger(identity: nil)
         caveRun = nil
         streamedRun = nil
         wandController = nil

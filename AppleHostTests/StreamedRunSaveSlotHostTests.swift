@@ -238,7 +238,7 @@ final class StreamedRunSaveSlotHostTests: XCTestCase {
         var loadedStart: StreamedRun.Start?
         workerB.onLoadCompleted = { _, _, start in loadedStart = start }
         workerB.onLoadFailed = { _, _, error in XCTFail("Load failed: \(error)") }
-        workerB.enqueueRunStart(.loadRun(slot: 1, bytes: [UInt8](data), request: 1))
+        workerB.enqueueRunStart(.loadRun(slot: 1, bytes: [UInt8](data), runIdentity: nil, request: 1))
         workerB.pump(steps: 0)
         XCTAssertEqual(loadedStart, .corridor(depth: 2_048))
         let loadedRun = try XCTUnwrap(workerB.streamedRunForTesting)
@@ -558,11 +558,11 @@ final class StreamedRunSaveSlotHostTests: XCTestCase {
     }
 
     @MainActor
-    func testDeadStreamedRunSaveIsRefusedAndLeavesSlotUnchanged() throws {
+    func testStreamedDeathDeletesKnownSlotsAndRefusesSave() throws {
         let model = makePumpedModel()
+        try writeCaveSave(seed: Self.caveSeed, slot: 3)
+        let otherRunBytes = try Data(contentsOf: dataURL(3))
         let run = try streamedRunSaved(model, slot: 1)
-        let dataBefore = try Data(contentsOf: dataURL(1))
-        let sidecarBefore = try Data(contentsOf: sidecarURL(1))
         let worker = model.simulationWorker
         paintLavaPocket(worker, around: run.character)
         for _ in 0..<Self.lavaDeathTickCap where worker.streamedRunForTesting?.vitals.outcome != .died {
@@ -571,14 +571,18 @@ final class StreamedRunSaveSlotHostTests: XCTestCase {
         let dead = try XCTUnwrap(worker.streamedRunForTesting)
         XCTAssertEqual(dead.vitals.outcome, .died)
         XCTAssertEqual(dead.vitals.causeOfDeath, .lava)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dataURL(1).path), "the death deleted slot 1")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: sidecarURL(1).path))
 
         model.saveRun(slot: 1, quitOnSuccess: true)
         XCTAssertEqual(pumpUntilSettled(model), .saveFailed)
         XCTAssertEqual(model.saveError, "Save failed: Run has ended")
         XCTAssertEqual(model.appScreen, .died, "A refused save leaves the death screen")
-        XCTAssertEqual(try Data(contentsOf: dataURL(1)), dataBefore)
-        XCTAssertEqual(try Data(contentsOf: sidecarURL(1)), sidecarBefore)
-        XCTAssertNotNil(model.saveSlotStatuses[0].metadata, "Slot 1 lost its earlier save")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dataURL(1).path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: sidecarURL(1).path))
+        XCTAssertNil(model.saveSlotStatuses[0].metadata, "Slot 1 still lists the dead run's save")
+        XCTAssertEqual(try Data(contentsOf: dataURL(3)), otherRunBytes, "slot 3 holds another run")
+        XCTAssertNotNil(model.saveSlotStatuses[2].metadata)
 
         model.saveRun(slot: 2)
         XCTAssertEqual(pumpUntilSettled(model), .saveFailed)

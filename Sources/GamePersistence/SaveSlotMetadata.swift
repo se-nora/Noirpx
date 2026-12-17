@@ -18,6 +18,10 @@ public struct SaveSlotMetadata: Codable, Equatable, Sendable {
     public var saveDate: Date
     public var formatVersion: UInt16
     public var fileSize: Int
+    /// Identity of the run this slot holds, minted by the host; never part of the
+    /// payload. `nil` (no sidecar key) for a run without one: an older save or a
+    /// streamed run.
+    public var runIdentity: UUID?
     /// Player hit points at save time, for the slot preview. `nil` writes no sidecar key.
     public var health: Int?
     /// Hit-point ceiling at save time, perk bonus included.
@@ -39,6 +43,7 @@ public struct SaveSlotMetadata: Codable, Equatable, Sendable {
         saveDate: Date,
         formatVersion: UInt16,
         fileSize: Int,
+        runIdentity: UUID? = nil,
         health: Int? = nil,
         maxHealth: Int? = nil,
         wandSummary: String? = nil,
@@ -54,6 +59,7 @@ public struct SaveSlotMetadata: Codable, Equatable, Sendable {
         self.saveDate = saveDate
         self.formatVersion = formatVersion
         self.fileSize = fileSize
+        self.runIdentity = runIdentity
         self.health = health
         self.maxHealth = maxHealth
         self.wandSummary = wandSummary
@@ -62,7 +68,7 @@ public struct SaveSlotMetadata: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case slotIndex, seed, level, biomeName, depthY, runGold, playTimeTicks, saveDate, formatVersion, fileSize
-        case health, maxHealth, wandSummary, runKind
+        case health, maxHealth, wandSummary, runKind, runIdentity
     }
 
     public init(from decoder: Decoder) throws {
@@ -85,6 +91,7 @@ public struct SaveSlotMetadata: Codable, Equatable, Sendable {
         maxHealth = try container.decodeIfPresent(Int.self, forKey: .maxHealth)
         wandSummary = try container.decodeIfPresent(String.self, forKey: .wandSummary)
         runKind = try container.decodeIfPresent(SaveSlotRunKind.self, forKey: .runKind) ?? .cave
+        runIdentity = try container.decodeIfPresent(UUID.self, forKey: .runIdentity)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -105,5 +112,6 @@ public struct SaveSlotMetadata: Codable, Equatable, Sendable {
         if runKind != .cave {
             try container.encode(runKind, forKey: .runKind)
         }
+        try container.encodeIfPresent(runIdentity, forKey: .runIdentity)
     }
 }

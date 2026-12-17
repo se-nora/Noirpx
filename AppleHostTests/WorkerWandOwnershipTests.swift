@@ -66,7 +66,7 @@ final class WorkerWandOwnershipTests: XCTestCase {
             XCTFail("slot 1 holds no save", file: file, line: line)
             return
         }
-        worker.enqueueRunStart(.loadRun(slot: 1, bytes: [UInt8](data), request: 2))
+        worker.enqueueRunStart(.loadRun(slot: 1, bytes: [UInt8](data), runIdentity: nil, request: 2))
         worker.pump(steps: 1)
         XCTAssertEqual(worker.runStartsApplied(), 2, file: file, line: line)
     }

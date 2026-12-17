@@ -74,7 +74,7 @@ final class HostPhasedScheduleTests: XCTestCase {
         let bytes = try SaveCodec().encodeRun(RunSavePreparation.saveState(run: run, wandController: wandController))
 
         let worker = SimulationWorker()
-        worker.enqueueRunStart(.loadRun(slot: 1, bytes: bytes, request: 1))
+        worker.enqueueRunStart(.loadRun(slot: 1, bytes: bytes, runIdentity: nil, request: 1))
         worker.pump(steps: 0)
         let loaded = try XCTUnwrap(worker.caveRunForTesting, "the load restored a run")
         XCTAssertEqual(loaded.seed, run.seed)

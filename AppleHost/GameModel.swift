@@ -867,6 +867,11 @@ final class GameModel: ObservableObject {
                 self?.handleSaveFailed(request: request, message: message)
             }
         }
+        simulationWorker.onRunSavesDeleted = { [weak self] _, failureMessage in
+            Task { @MainActor in
+                self?.handleRunSavesDeleted(failureMessage: failureMessage)
+            }
+        }
         simulationWorker.onLoadCompleted = { [weak self] request, _, streamedStart in
             Task { @MainActor in
                 self?.handleLoadCompleted(request: request, loadedStreamedStart: streamedStart)
@@ -1325,17 +1330,20 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
     }
 
     /// Loads the run from `slot` (1...3): reads bytes via `SaveStore`, then
-    /// enqueues `loadRun(slot:bytes:request:)` on the worker thread. The screen
-    /// does not change here: `handleLoadCompleted` switches to `.playing` once
-    /// the worker reports the load, and `handleLoadFailed` leaves it alone.
+    /// enqueues `loadRun(slot:bytes:runIdentity:request:)` on the worker
+    /// thread. The screen does not change here: `handleLoadCompleted` switches
+    /// to `.playing` once the worker reports the load, and `handleLoadFailed`
+    /// leaves it alone.
     /// Ignored while another load is pending and on the sandbox screens.
     func loadRun(slot: Int) throws {
         guard !appScreen.isSandbox, !requestGate.isLoadPending else { return }
         heldInput.reset()
         let content: Data
+        let runIdentity: UUID?
         switch try SaveStore.effectiveShared.load(slot: slot) {
-        case .success(let data, _):
+        case .success(let data, let metadata):
             content = data
+            runIdentity = metadata.runIdentity
         case .empty:
             throw SaveStoreError.missingFile("slot_\(slot).nrsv")
         case .corrupted(let error):
@@ -1347,7 +1355,7 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
         // Must go through enqueueRunStart: the worker marks a load as a run
         // start. The gate's ids and the worker's run-start counter are separate.
         loadRunStartRequest = simulationWorker.enqueueRunStart(
-            .loadRun(slot: slot, bytes: [UInt8](content), request: id)
+            .loadRun(slot: slot, bytes: [UInt8](content), runIdentity: runIdentity, request: id)
         )
         acceptedMusicInput = nil
         refreshMusic()
@@ -1416,6 +1424,16 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
             slotConfirmation = nil
         }
         onRunRequestSettled?(.saveFailed)
+    }
+
+    /// The worker deleted the dead run's saves: re-read the slots. A slot it
+    /// could not delete shows `failureMessage` on the status line.
+    @MainActor
+    private func handleRunSavesDeleted(failureMessage: String?) {
+        refreshSaveSlots()
+        if let failureMessage {
+            requestGate.setError(failureMessage)
+        }
     }
 
     /// Deletes slot `slot` (1...3) and refreshes the slot list.

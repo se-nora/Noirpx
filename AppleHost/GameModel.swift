@@ -1481,7 +1481,7 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
         guard !appScreen.isSandbox else { return }
         let clamped = max(1, min(BrushShape.maxRadius, radius))
         brushRadius = clamped
-        // Worker reads brushRadius from InputPayload
+        // Read by `update(at:)` into the `InputPayload`; the worker bridges it to the slot's `InputSnapshot`.
     }
 
     /// One press of a size control: up for a positive `direction`, down for a

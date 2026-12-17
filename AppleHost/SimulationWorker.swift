@@ -237,7 +237,7 @@ final class SimulationWorker {
 
     /// Writes the latest input payload. Called from MainActor each frame.
     func writeInput(_ payload: InputPayload) {
-        inputSlot.write(payload)
+        inputSlot.write(payload.snapshot)
     }
 
     /// Writes the latest viewport. Called from MainActor each render frame.
@@ -810,7 +810,7 @@ final class SimulationWorker {
 
         // One atomic read: this tick's input including its edges (jump press,
         // cast press); the slot keeps only held state for later ticks.
-        var payload = inputSlot.consumeTransient()
+        var payload = InputPayload(snapshot: inputSlot.consumeTransient())
         let controls = payload.controls
 
         // Compute active chunks from worker's viewport + character camera center
@@ -989,7 +989,7 @@ final class SimulationWorker {
     /// logged once per run and publishes nothing. A dead run neither steps
     /// nor publishes; commands still apply.
     private func advanceStreamedRun() {
-        var payload = inputSlot.consumeTransient()
+        var payload = InputPayload(snapshot: inputSlot.consumeTransient())
         let controls = payload.controls
 
         let isCasting: Bool

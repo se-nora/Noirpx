@@ -1,14 +1,22 @@
 import Foundation
 import GamePresentation
+import InputAdapters
 import SandboxScenarios
 import SimulationCore
 import os
 
 /// Thread-safe slot for passing the latest input state from the main thread
-/// to the simulation worker. The main thread writes; the worker reads the
-/// latest value each tick. Uses `os_unfair_lock` for minimal overhead.
+/// to the simulation worker. The main thread writes an `InputSnapshot`; the
+/// worker consumes the latest value each tick. Uses `os_unfair_lock` for
+/// minimal overhead.
+///
+/// Until `simulation-worker-input`, the `SimulationCommand` queue stays
+/// authoritative for paint clicks and strokes, fluid, wand-slot, crafting and
+/// run-control one-shots. No caller fills those snapshot fields, so nothing
+/// is applied twice; the slot already merges them so they survive frames
+/// written between two ticks.
 final class InputSlot: @unchecked Sendable {
-    private var payload: InputPayload
+    private var snapshot: InputSnapshot = .empty
     private let lock = OSAllocatedUnfairLock()
 
     /// Tick-indexed FIFO command queue for world-mutating actions. Main thread
@@ -17,59 +25,31 @@ final class InputSlot: @unchecked Sendable {
     private var commands = TickCommandQueue<SimulationCommand>()
     private let commandLock = OSAllocatedUnfairLock()
 
-    init() {
-        self.payload = InputPayload()
-    }
-
-    /// Writes a new input payload (main thread). Edges the worker has not
-    /// consumed yet (jump, paint and cast presses) carry over into the new
-    /// payload, so a press is not lost when two frames are written before one
-    /// tick.
-    func write(_ newPayload: InputPayload) {
+    /// Writes a new input snapshot (main thread). One-shots the worker has not
+    /// consumed yet carry over into the new snapshot, so a press is not lost
+    /// when two frames are written before one tick; held fields come from the
+    /// new snapshot.
+    func write(_ newSnapshot: InputSnapshot) {
         lock.lock()
-        var merged = newPayload
-        if payload.controls.jump && !merged.controls.jump {
-            merged.controls = GameplayInputResult(
-                horizontal: merged.controls.horizontal,
-                jump: true,
-                heldJump: merged.controls.heldJump
-            )
-        }
-        if payload.heldInput.castPressed {
-            merged.heldInput.latchCastPress()
-        }
-        if payload.heldInput.paintPressed && !merged.heldInput.paintPressed {
-            merged.heldInput.latchPaintPress(cell: payload.heldInput.paintPressCell)
-        }
-        payload = merged
+        snapshot = Self.merging(pending: snapshot, into: newSnapshot)
         lock.unlock()
     }
 
-    /// Reads the latest input payload (worker thread).
-    func read() -> InputPayload {
+    /// Reads the latest input snapshot without consuming it.
+    func read() -> InputSnapshot {
         lock.lock()
-        let value = payload
+        let value = snapshot
         lock.unlock()
         return value
     }
 
-    /// Returns the latest payload as written and, in the same lock, clears its
-    /// edges (jump, paint and cast presses) so catch-up ticks do not repeat
-    /// them. Held state is kept.
-    func consumeTransient() -> InputPayload {
+    /// Returns the latest snapshot as written and, in the same lock, clears
+    /// its one-shots so catch-up ticks do not repeat them. Held fields are
+    /// kept.
+    func consumeTransient() -> InputSnapshot {
         lock.lock()
-        let written = payload
-        var value = payload
-        // Clear one-shot edges, keep held state
-        value.heldInput.clearCastPress()
-        value.heldInput.clearPaintPress()
-        value.controls = GameplayInputResult(
-            horizontal: value.controls.horizontal,
-            jump: false,
-            heldJump: value.controls.heldJump
-        )
-        // Persist the cleared payload so catch-up ticks don't repeat the edges
-        payload = value
+        let written = snapshot
+        snapshot.clearOneShots()
         lock.unlock()
         return written
     }
@@ -78,8 +58,36 @@ final class InputSlot: @unchecked Sendable {
     /// run start does not blast afterwards.
     func clearPaintPress() {
         lock.lock()
-        payload.heldInput.clearPaintPress()
+        snapshot.paintPressed = false
+        snapshot.paintPressCell = nil
         lock.unlock()
+    }
+
+    /// `pending` is the stored, unconsumed snapshot; `new` is the frame just
+    /// written. Held fields come from `new`. Edges OR together, except that a
+    /// newer paint press keeps its own cell. One-shot arrays keep the older
+    /// entries first, wand-slot steps add up (clamped to `Int8`), and a newer
+    /// run-control request replaces an older one.
+    private static func merging(pending old: InputSnapshot, into new: InputSnapshot) -> InputSnapshot {
+        var merged = new
+        merged.jump = old.jump || new.jump
+        merged.castPressed = old.castPressed || new.castPressed
+        if old.paintPressed && !new.paintPressed {
+            merged.paintPressed = true
+            merged.paintPressCell = old.paintPressCell
+        }
+        merged.paintClicks = carried(old.paintClicks, before: new.paintClicks)
+        merged.paintStrokes = carried(old.paintStrokes, before: new.paintStrokes)
+        merged.fluidActions = carried(old.fluidActions, before: new.fluidActions)
+        merged.craftingActions = carried(old.craftingActions, before: new.craftingActions)
+        merged.wandSlotDelta = Int8(clamping: Int(old.wandSlotDelta) + Int(new.wandSlotDelta))
+        merged.runControl = new.runControl ?? old.runControl
+        return merged
+    }
+
+    /// `old` followed by `new`; allocates only when both are non-empty.
+    private static func carried<Element>(_ old: [Element], before new: [Element]) -> [Element] {
+        old.isEmpty ? new : (new.isEmpty ? old : old + new)
     }
 
     /// Enqueues a world-mutating command with a target tick (main thread).
@@ -100,9 +108,15 @@ final class InputSlot: @unchecked Sendable {
     }
 }
 
-/// All input state needed by the worker for simulation ticks.
-/// Main thread accumulates input and writes the complete payload each frame.
-struct InputPayload: @unchecked Sendable {
+// Legacy bridge: remove in remove-inputpayload-shim.
+/// All input state needed by the worker for simulation ticks, in the legacy
+/// shape the worker still reads. Main thread accumulates input and writes the
+/// complete payload each frame; `SimulationWorker.writeInput` stores it in the
+/// slot as `snapshot`, and the worker turns each consumed snapshot back into a
+/// payload with `init(snapshot:)`. The worker stops doing so in
+/// `simulation-worker-input`; `InputPayload` and `payload.snapshot` stay for
+/// `GameModel` until `remove-inputpayload-shim`, after `gamemodel-adapter`.
+struct InputPayload: Equatable, @unchecked Sendable {
     /// Aggregated keyboard/touch controls for this tick.
     var controls: GameplayInputResult = GameplayInputResult(horizontal: 0, jump: false, heldJump: false)
 
@@ -117,6 +131,59 @@ struct InputPayload: @unchecked Sendable {
 
     /// Whether the brush draws explosions instead of `selectedMaterial`.
     var explosionBrushSelected = false
+}
+
+// Legacy bridge: remove in remove-inputpayload-shim.
+extension InputPayload {
+    /// The payload the worker reads for `input`. It drops what the legacy
+    /// shape cannot hold: `paintClicks`, `paintStrokes`, `fluidActions`,
+    /// `craftingActions`, `wandSlotDelta` and `runControl` (the command queue
+    /// still carries those), `paintCell` when `paintHeld` is false,
+    /// `paintPressCell` when `paintPressed` is false, and a `brushRadius`
+    /// outside 1...`BrushShape.maxRadius` is clamped by `setBrushRadius`.
+    init(snapshot input: InputSnapshot) {
+        var held = HeldInput()
+        held.setBrushRadius(Int(input.brushRadius))
+        // Both setters latch a press; the explicit edge below decides it.
+        if input.paintHeld { held.setPaintHeld(true, cell: input.paintCell) }
+        if input.paintPressed {
+            held.latchPaintPress(cell: input.paintPressCell)
+        } else {
+            held.clearPaintPress()
+        }
+        if input.castHeld { held.setCastHeld(true) }
+        if input.castPressed { held.latchCastPress() } else { held.clearCastPress() }
+        self.init(
+            controls: GameplayInputResult(horizontal: Int(input.horizontal), jump: input.jump,
+                                          heldJump: input.heldJump),
+            heldInput: held,
+            castAim: input.castAim,
+            selectedMaterial: input.selectedMaterial,
+            explosionBrushSelected: input.explosionBrushSelected
+        )
+    }
+
+    /// This payload as a snapshot, the way `ShimInputAdapter.tick` reports
+    /// the same state; clears nothing. The `InputSnapshot` initializer clamps
+    /// `controls.horizontal` to -1...1, so a payload outside that range does
+    /// not round-trip (the core clamps movement the same way).
+    var snapshot: InputSnapshot {
+        InputSnapshot(
+            horizontal: Int8(clamping: controls.horizontal),
+            heldJump: controls.heldJump,
+            paintHeld: heldInput.paintHeld,
+            paintCell: heldInput.paintCell,
+            castHeld: heldInput.castHeld,
+            castAim: castAim,
+            brushRadius: UInt8(clamping: heldInput.brushRadius),
+            selectedMaterial: selectedMaterial,
+            explosionBrushSelected: explosionBrushSelected,
+            jump: controls.jump,
+            paintPressed: heldInput.paintPressed,
+            paintPressCell: heldInput.paintPressCell,
+            castPressed: heldInput.castPressed
+        )
+    }
 }
 
 /// Fluid action types for one-shot flask operations.

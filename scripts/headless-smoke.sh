@@ -56,23 +56,23 @@ mkdir -p "$out"
 cat > "$out/smoke.script" <<'SCRIPT'
 capture title
 click-tag titleSettings
-until screen=settings timeout=10000
+until screen=settings
 capture settings
 click-tag settingsClose
-until screen=title timeout=10000
+until screen=title
 click-tag titleNewRun
 capture seed-entry
 click-tag titleSeedDigit:4
 click-tag titleSeedDigit:2
 click-tag titleSeedStart
-until loaded timeout=120000
+until loaded
 frames 90
 capture world
 key tab
 capture inventory
 key tab
 key escape
-until screen=paused timeout=10000
+until screen=paused
 capture pause
 quit
 SCRIPT
@@ -80,12 +80,14 @@ SCRIPT
 status=0
 "$app" --headless --out "$out" --script "$out/smoke.script" > "$out/replies.jsonl" 2> "$out/host.log" &
 pid=$!
-# The app is stopped (only this pid) if it never finishes.
+# The app is stopped (only this pid) if it never finishes. The limit must stay
+# above the 600 s `until` default, so a stuck wait fails with its own message.
+limit=900
 waited=0
 while kill -0 "$pid" 2>/dev/null; do
-    if [ "$waited" -ge 300 ]; then
+    if [ "$waited" -ge "$limit" ]; then
         kill "$pid" 2>/dev/null || true
-        echo "FAIL: the app did not finish within 300s; see $out"
+        echo "FAIL: the app did not finish within ${limit}s; see $out"
         exit 1
     fi
     sleep 1

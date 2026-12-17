@@ -370,7 +370,7 @@ final class HeadlessHostTests: XCTestCase {
     func testASliderDragFromThePauseMenuSettingsNeverPaints() async throws {
         try await startOnTitle()
         for line in ["click-tag titleNewRun", "click-tag titleSeedDigit:4", "click-tag titleSeedDigit:2",
-                     "click-tag titleSeedStart", "until loaded timeout=\(Int(hostTestHangLimit * 1_000))", "key escape",
+                     "click-tag titleSeedStart", "until loaded", "key escape",
                      "click-tag pauseSettings"] {
             await run(line)
         }
@@ -513,7 +513,7 @@ final class HeadlessHostTests: XCTestCase {
     private func startRun() async throws {
         try await startOnTitle()
         for line in ["click-tag titleNewRun", "click-tag titleSeedDigit:4", "click-tag titleSeedDigit:2",
-                     "click-tag titleSeedStart", "until loaded timeout=\(Int(hostTestHangLimit * 1_000))"] {
+                     "click-tag titleSeedStart", "until loaded"] {
             await run(line)
         }
         XCTAssertEqual(host.model.appScreen, .playing)
@@ -706,9 +706,17 @@ final class HeadlessHostTests: XCTestCase {
         await host.step(frames: 1)
         let before = try assertBrushPointer(at: viewCentre).sample
 
-        await run("key d hold=1500")
-        await host.step(frames: 2)
-        let after = try assertBrushPointer(at: viewCentre).sample
+        // A held key reaches the simulation only through drawn frames. The
+        // camera may still be settling vertically, so wait for it to move
+        // sideways, which only the walk does.
+        await run("keydown d")
+        var after = try assertBrushPointer(at: viewCentre).sample
+        let deadline = Date().addingTimeInterval(hostTestHangLimit)
+        while after.viewCenter.x == before.viewCenter.x, Date() < deadline {
+            await host.step(frames: 1)
+            after = try assertBrushPointer(at: viewCentre).sample
+        }
+        await run("keyup d")
         XCTAssertNotEqual(after.viewCenter, before.viewCenter, "the camera followed the character")
         XCTAssertNotEqual(after.pointerCell, before.pointerCell)
         XCTAssertEqual(after.canvasX, before.canvasX)

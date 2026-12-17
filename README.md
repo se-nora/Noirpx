@@ -540,7 +540,7 @@ capture NAME | record start NAME | record stop | quit
 ```
 
 `until` without `timeout=` waits up to 600 s, a hang guard that returns as soon
-as its condition holds; `dig-to-exit` fails after 60 s.
+as its condition holds; `dig-to-exit` uses the shared 600 s hang limit.
 
 `until hurt` waits for a run on screen whose health is below its maximum,
 `until sanctuary` for one whose character is in a sanctuary of the streamed

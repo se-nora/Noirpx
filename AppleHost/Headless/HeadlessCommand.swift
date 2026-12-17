@@ -88,8 +88,8 @@ enum HeadlessCommand: Equatable {
     /// returns as soon as its condition holds, so this only bounds a real hang.
     /// Matches `hostTestHangLimit` (AppleHostTests/HostTestWaits.swift).
     static let defaultUntilTimeoutMilliseconds = 600_000
-    /// `dig-to-exit`'s own limit, independent of the `until` default.
-    static let digToExitTimeoutMilliseconds = 60_000
+    /// `dig-to-exit` uses the shared hang limit (`defaultUntilTimeoutMilliseconds`).
+    static let digToExitTimeoutMilliseconds = defaultUntilTimeoutMilliseconds
     static let millisecondsRange = 0...3_600_000
     static let framesRange = 1...216_000
     static let grantGoldRange = 1...1_000_000

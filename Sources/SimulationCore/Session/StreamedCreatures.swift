@@ -222,10 +222,11 @@ public struct StreamedCreatures {
     /// chunk y, plan index) per killed spawn oldest first, the death tick
     /// count and (id, tick) per entry in ascending id, the queued blast
     /// count and (center x, center y, radius, power) per blast, then the
-    /// territory membership count and (id, center x, center y, radius) per
-    /// member in ascending id. A territory's waypoints follow from (seed,
-    /// center) and are left out. Signed values are hashed via their
-    /// two's-complement bit pattern.
+    /// territory membership count and (id, center x, center y, radius,
+    /// patrol step) per member in ascending id; every member is a listed
+    /// creature, since removal drops membership with the creature. A
+    /// territory's waypoints follow from (seed, center) and are left out.
+    /// Signed values are hashed via their two's-complement bit pattern.
     public func appendCreatureDigest(_ hash: UInt64) -> UInt64 {
         func signed(_ value: Int) -> UInt64 { UInt64(bitPattern: Int64(value)) }
         var digest = CreatureTick.appendCreatures(hash, creatures)
@@ -257,12 +258,22 @@ public struct StreamedCreatures {
             digest = fnv1aAppendWord(digest, signed(blast.radius))
             digest = fnv1aAppendWord(digest, signed(blast.power))
         }
+        var patrolSteps: [UInt64: Int] = [:]
+        if !territoryMemberships.isEmpty {
+            patrolSteps.reserveCapacity(territoryMemberships.count)
+            for creature in creatures where territoryMemberships[creature.id] != nil {
+                patrolSteps[creature.id] = creature.patrolStep
+            }
+        }
         digest = fnv1aAppendWord(digest, UInt64(territoryMemberships.count))
         for (id, territory) in territoryMemberships.sorted(by: { $0.key < $1.key }) {
             digest = fnv1aAppendWord(digest, id)
             digest = fnv1aAppendWord(digest, signed(territory.center.x))
             digest = fnv1aAppendWord(digest, signed(territory.center.y))
             digest = fnv1aAppendWord(digest, signed(territory.radius))
+            if let step = patrolSteps[id] {
+                digest = fnv1aAppendWord(digest, signed(step))
+            }
         }
         return digest
     }
@@ -297,6 +308,12 @@ public struct StreamedCreatures {
     mutating func testMove(id: UInt64, to position: CellPosition) {
         guard let index = creatures.firstIndex(where: { $0.id == id }) else { return }
         creatures[index].position = position
+    }
+
+    /// Test helper: sets the patrol step of the listed creature `id`.
+    mutating func testSetPatrolStep(id: UInt64, to step: Int) {
+        guard let index = creatures.firstIndex(where: { $0.id == id }) else { return }
+        creatures[index].patrolStep = step
     }
 
     /// Test helper: kills the listed creature `id`; the next creature step

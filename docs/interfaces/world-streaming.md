@@ -1006,7 +1006,8 @@ After each world step, `advance(world:character:stepCreatures:)`:
 1. **Evicts** the creatures whose anchor chunk is not eligible and the dead
    listed for `deathRetentionTicks` = 6 ticks, the renderer's death animation.
    Eviction is not a kill: it forgets the creature's id, health, position,
-   worm excavation total and [territory](#territories) membership.
+   worm excavation total and [territory](#territories) membership and patrol
+   step.
 2. **Populates** every eligible chunk not populated since it last became
    eligible, in ascending (y, x) order, from `creatureSpawns(in:)` in plan
    index order, through `CreatureTick.requestSpawn` bounded by `worldCells`. A
@@ -1060,8 +1061,8 @@ step in id order, ids are monotonic and the step draws no random numbers; the
 creature pass runs single-threaded after the world step, so it does not depend
 on the worker count. `appendCreatureDigest` folds the population (creatures,
 next id, identities, killed record, death ticks, queued blasts, territory
-memberships) into `StreamedRun.stateDigest` and the streamed sandbox
-fingerprint.
+memberships with each member's patrol step) into `StreamedRun.stateDigest`
+and the streamed sandbox fingerprint.
 
 **Budget.** Assuming creatures get 1,000 µs of the 8 ms tick, the bound of
 162 creatures leaves about 6.2 µs per creature per tick (an estimate). Both
@@ -1127,9 +1128,45 @@ Attack triggers keep their radius gates, so a ranged member chasing from beyond
 its detection radius does not wind up. Turrets never chase. Unassigned
 creatures ignore territories.
 
-`appendCreatureDigest` folds each membership (member id, territory center and
-radius, in ascending id); waypoints follow from (seed, center) and are left
-out.
+**Patrol.** A member walks its territory's waypoints while the player is far
+away. A creature patrols on a tick when it is alive, in `.wander`, a member of
+a territory with at least one waypoint, a moving ground walker (hoppers,
+burrowers, flyers and turrets never patrol) and the Chebyshev distance between
+its center and the character's center is more than `patrolMinPlayerDistance`
+= 128 cells (2 chunks; exactly 128 does not patrol). Its target is
+`waypoints[(id % count + patrolStep) % count]`: array order, wrapping, each
+member starting at its own index. `patrolStep` counts the waypoints passed.
+
+On a movement tick (`phase % moveInterval == 0`, not movement-blocked) a
+patrolling member sets its direction to the sign of the target's x minus its
+center x (unchanged when equal) before the ground walker stepper moves it, so
+the existing idle 120 / wander 300 tick cycle and the stepper's rules are
+unchanged: it moves one column on its row when it can stand there, and a wall
+or a ledge, or a step that would climb or drop a row, blocks it. It patrols in
+the wander part of the cycle. Arrival is horizontal only: a member whose center column lies within 1
+column of the target column has passed it, whatever the heights, and takes
+the next waypoint on that movement tick (a waypoint inside rock counts as
+reached when the columns match). A movement tick whose step leaves the position
+unchanged also takes the next waypoint, so a blocked member skips a target it
+cannot reach; at most one waypoint is taken per movement tick. A member whose
+remaining waypoints all lie past one obstacle presses against it while it
+cycles through the targets, or paces inside a pocket; it never stops moving on
+a target.
+
+Patrol is steering inside `.wander`, not a state: within 128 cells the member
+wanders as an unassigned creature does and keeps its `patrolStep`; beyond 128
+again, or when a chase ends back in `.wander`, it resumes the stored target.
+There is no hysteresis, so a player standing at the 128 boundary toggles it.
+Chase, attack and fleeing are not patrol states, and a player inside the
+territory makes the member chase at any distance, so it never patrols. The path
+follower is not used: it runs only in Cave Run, where there are no territories.
+`patrolStep` is session-only: it is not saved, compared by `Creature`
+equality or hashed by the Cave Run digest, and restarts at 0 after a restore or
+eviction.
+
+`appendCreatureDigest` folds each membership (member id, territory center,
+radius, then the member's patrol step, in ascending id); waypoints follow from
+(seed, center) and are left out.
 
 ## Determinism
 

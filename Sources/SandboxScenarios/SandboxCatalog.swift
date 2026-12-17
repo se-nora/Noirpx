@@ -33,6 +33,7 @@ public enum SandboxCatalog {
         .emissiveSelfLight,
         .streamedSanctuaryCrossing,
         .streamedTerritoryAggro,
+        .streamedTerritoryPatrol,
         .bombCrater,
         .creatureUnderpassChase,
     ]

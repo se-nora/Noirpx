@@ -150,6 +150,10 @@ public struct Creature: Sendable {
     public internal(set) var currentPath: WaypointPath?
     /// Held path goal and request state. Session-only, like `currentPath`.
     public internal(set) var pathGoal: PathGoal?
+    /// Waypoints passed (arrived or skipped). Session-only: not saved or
+    /// compared; always 0 in Cave Run; folded into the digest only by
+    /// `StreamedCreatures.appendCreatureDigest`.
+    public internal(set) var patrolStep: Int = 0
 
     public init(id: UInt64, kind: Kind, position: CellPosition) {
         self.init(id: id, kind: kind, position: position, direction: 1)
@@ -412,6 +416,23 @@ extension Creature {
             if state == .fleeing {
                 direction = position.x < characterPosition.x ? -1 : 1
             }
+            // A patrolling member that stands within a column of its target
+            // takes the next waypoint, then faces the target's column.
+            var patrolling = false
+            var patrolAdvanced = false
+            if let territory, var target = patrolTarget(territory: territory, characterPosition: characterPosition) {
+                patrolling = true
+                if abs(center.x - target.x) <= 1 {
+                    patrolStep += 1
+                    patrolAdvanced = true
+                    target = territory.waypoints[Self.patrolWaypointIndex(id: id, step: patrolStep,
+                                                                         count: territory.waypoints.count)]
+                }
+                let dx = target.x - center.x
+                if dx != 0 {
+                    direction = dx > 0 ? 1 : -1
+                }
+            }
             // A chasing path follower moves along its path; otherwise the
             // per-mode stepper moves it.
             let oldPosition = position
@@ -422,6 +443,11 @@ extension Creature {
                                                movementPhase: &movementPhase,
                                                bounds: bounds, materialAt: materialAt,
                                                characterPosition: characterPosition, state: state)
+            }
+            // A patrolling member blocked by a wall or a ledge skips to the
+            // next waypoint, so it never sticks on an unreachable one.
+            if patrolling, !patrolAdvanced, position == oldPosition {
+                patrolStep += 1
             }
             // Compute velocity (cells per tick) for animation state machine.
             velocity = SIMD2<Int32>(Int32(position.x - oldPosition.x), Int32(position.y - oldPosition.y))
@@ -482,6 +508,31 @@ extension Creature {
     static func followsPaths(_ kind: Kind) -> Bool {
         let spec = species(for: kind)
         return spec.movementMode == .ground && spec.attackMode != .stationaryTurret
+    }
+
+    // MARK: - Patrol
+
+    /// Chebyshev distance from the character's center beyond which a
+    /// wandering territory member patrols: two chunks.
+    static let patrolMinPlayerDistance = 2 * SimulationGrid.chunkSize
+
+    /// The waypoint a member with `id` heads for after passing `step`
+    /// waypoints of `count`: array order, starting at `id % count`.
+    static func patrolWaypointIndex(id: UInt64, step: Int, count: Int) -> Int {
+        (Int(id % UInt64(count)) + step % count) % count
+    }
+
+    /// The waypoint this creature walks toward, or nil when it does not
+    /// patrol: only a live, wandering member of `territory` with waypoints,
+    /// of a kind that follows paths, farther than `patrolMinPlayerDistance`
+    /// from the character's center patrols.
+    func patrolTarget(territory: TerritoryComponent?, characterPosition: CellPosition) -> CellPosition? {
+        guard alive, state == .wander, let territory, !territory.waypoints.isEmpty, Self.followsPaths(kind),
+              chebyshev(center, characterCenter(characterPosition)) > Self.patrolMinPlayerDistance else {
+            return nil
+        }
+        return territory.waypoints[Self.patrolWaypointIndex(id: id, step: patrolStep,
+                                                            count: territory.waypoints.count)]
     }
 
     /// The search this creature wants this tick, or nil when it follows no

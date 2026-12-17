@@ -258,9 +258,14 @@ final class SimulationWorker {
         condition.broadcast()
     }
 
-    /// Writes the latest input payload. Called from MainActor each frame.
-    func writeInput(_ payload: InputPayload) {
-        inputSlot.write(payload.snapshot)
+    /// Writes the latest input snapshot (MainActor, each frame). The worker
+    /// reads its held fields, `jump`, `paintPressed`, `paintPressCell` and
+    /// `castPressed`. It ignores `paintClicks`, `paintStrokes`,
+    /// `fluidActions`, `craftingActions`, `wandSlotDelta` and `runControl`;
+    /// those actions go only through `enqueueCommand` and `enqueueRunStart`
+    /// until `remove-inputpayload-shim`.
+    func writeInput(_ snapshot: InputSnapshot) {
+        inputSlot.write(snapshot)
     }
 
     /// Writes the latest viewport. Called from MainActor each render frame.
@@ -888,11 +893,11 @@ final class SimulationWorker {
     /// The drain of a tick whose input is already consumed. A run start in it
     /// drops that input's paint press, as `resetPaintedBlast` does for one
     /// still in the slot.
-    private func drainCommands(afterConsuming payload: inout InputPayload) {
+    private func drainCommands(clearingPaintPressIn held: inout HeldInput) {
         let generation = runGeneration
         drainAndProcessCommands(upToTick: totalSteps + 1)
         if runGeneration != generation {
-            payload.heldInput.clearPaintPress()
+            held.clearPaintPress()
         }
     }
 
@@ -909,9 +914,9 @@ final class SimulationWorker {
 
         // One atomic read: this tick's input including its edges (jump press,
         // cast press); the slot keeps only held state for later ticks.
-        let consumed = inputSlot.consumeTransient()
-        var payload = InputPayload(snapshot: consumed)
-        let controls = payload.controls
+        let input = inputSlot.consumeTransient()
+        let movement = input.characterInput
+        var held = HeldInput(snapshot: input)
 
         // Compute active chunks from worker's viewport + character camera center
         let activeChunks = computeActiveChunks(run: run)
@@ -921,7 +926,7 @@ final class SimulationWorker {
         let isCasting: Bool
         if var wc = wandController {
             isCasting = !wc.isIdle
-            let shouldAttempt = payload.heldInput.shouldAttemptCast(isCasting: isCasting)
+            let shouldAttempt = held.shouldAttemptCast(isCasting: isCasting)
             if shouldAttempt {
                 _ = wc.tryStartCast()
             }
@@ -938,15 +943,15 @@ final class SimulationWorker {
         }
 
         // Release path: cancel cast when held is released mid-sequence
-        if payload.heldInput.shouldStopCast(isCasting: isCasting),
+        if held.shouldStopCast(isCasting: isCasting),
            var wc = wandController {
             wc.cancelCast()
             self.wandController = wc
         }
 
         // Drain commands due at or before the next worker tick.
-        drainCommands(afterConsuming: &payload)
-        recordReplayTick(consumed)
+        drainCommands(clearingPaintPressIn: &held)
+        recordReplayTick(input)
 
         // Re-fetch run after drain (run-control may have replaced it).
         guard let newRun = caveRun else { return }
@@ -956,7 +961,7 @@ final class SimulationWorker {
         // `run = newRun` (above): castSpell mutates only this local copy, and
         // the earlier re-fetch would overwrite it, silently dropping the
         // projectile.
-        if let aim = payload.castAim, !pendingCasts.isEmpty {
+        if let aim = input.castAim, !pendingCasts.isEmpty {
             let origin = CellPosition(
                 x: run.character.position.x + FixtureCharacter.width / 2,
                 y: run.character.position.y + FixtureCharacter.height / 2
@@ -968,9 +973,9 @@ final class SimulationWorker {
         }
 
         // Held brush: this tick's dab or painted blast
-        switch payload.heldInput.brushAction(
-            explosionSelected: payload.explosionBrushSelected,
-            material: payload.selectedMaterial,
+        switch held.brushAction(
+            explosionSelected: input.explosionBrushSelected,
+            material: input.selectedMaterial,
             trail: &paintedBlastTrail
         ) {
         case let .stroke(from, to, radius, material):
@@ -985,12 +990,7 @@ final class SimulationWorker {
         // Tick the simulation
         let tickStartUs = nowUs()
         do {
-            try run.advance(
-                horizontal: controls.horizontal,
-                jump: controls.jump,
-                heldJump: controls.heldJump,
-                activeChunks: activeChunks
-            )
+            try run.advance(input: movement, activeChunks: activeChunks)
         } catch {
             exitShaftGeneration = nil
             let errorBundle = SnapshotBundle.from(
@@ -1090,14 +1090,14 @@ final class SimulationWorker {
     /// logged once per run and publishes nothing. A dead run neither steps
     /// nor publishes; commands still apply.
     private func advanceStreamedRun() {
-        let consumed = inputSlot.consumeTransient()
-        var payload = InputPayload(snapshot: consumed)
-        let controls = payload.controls
+        let input = inputSlot.consumeTransient()
+        let movement = input.characterInput
+        var held = HeldInput(snapshot: input)
 
         let isCasting: Bool
         if var wc = wandController {
             isCasting = !wc.isIdle
-            if payload.heldInput.shouldAttemptCast(isCasting: isCasting) {
+            if held.shouldAttemptCast(isCasting: isCasting) {
                 _ = wc.tryStartCast()
             }
             self.wandController = wc
@@ -1111,14 +1111,14 @@ final class SimulationWorker {
             self.wandController = wc
         }
 
-        if payload.heldInput.shouldStopCast(isCasting: isCasting),
+        if held.shouldStopCast(isCasting: isCasting),
            var wc = wandController {
             wc.cancelCast()
             self.wandController = wc
         }
 
-        drainCommands(afterConsuming: &payload)
-        recordReplayTick(consumed)
+        drainCommands(clearingPaintPressIn: &held)
+        recordReplayTick(input)
 
         // Run control may have replaced or ended the streamed run.
         guard let character = streamedRun?.character else { return }
@@ -1126,7 +1126,7 @@ final class SimulationWorker {
         // until Restart/New Run.
         guard streamedRun?.vitals.outcome == .playing else { return }
 
-        if let aim = payload.castAim, !pendingCasts.isEmpty {
+        if let aim = input.castAim, !pendingCasts.isEmpty {
             let origin = CellPosition(
                 x: character.position.x + FixtureCharacter.width / 2,
                 y: character.position.y + FixtureCharacter.height / 2
@@ -1137,9 +1137,9 @@ final class SimulationWorker {
             }
         }
 
-        switch payload.heldInput.brushAction(
-            explosionSelected: payload.explosionBrushSelected,
-            material: payload.selectedMaterial,
+        switch held.brushAction(
+            explosionSelected: input.explosionBrushSelected,
+            material: input.selectedMaterial,
             trail: &paintedBlastTrail
         ) {
         case let .stroke(from, to, radius, material):
@@ -1156,9 +1156,9 @@ final class SimulationWorker {
         var camera = streamedRunCamera
         do {
             try streamedRun?.advance(
-                horizontal: controls.horizontal,
-                jump: controls.jump,
-                heldJump: controls.heldJump
+                horizontal: movement.horizontal,
+                jump: movement.jump,
+                heldJump: movement.heldJump
             ) { camera.residency(focus: $0) }
             streamedRunCamera = camera
         } catch {
@@ -1325,13 +1325,13 @@ final class SimulationWorker {
             }
 
         case .castAim:
-            // Cast aim is carried in the input payload; no worker state to update.
+            // Cast aim is carried in the input snapshot; no worker state to update.
             break
 
         case .setCastHeld:
-            // Cast held state lives in HeldInput (read from payload each tick).
-            // This command remains a no-op to avoid double-fire; the payload
-            // path drives held cast via heldInput.shouldAttemptCast.
+            // Cast held state lives in HeldInput (read from the input snapshot
+            // each tick). This command remains a no-op to avoid double-fire; the
+            // input snapshot path drives held cast via HeldInput.shouldAttemptCast.
             break
 
         case .cycleWandMaterial:

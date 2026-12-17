@@ -80,7 +80,7 @@ final class PaintStrokeWorkerTests: XCTestCase {
         payload.heldInput.setBrushRadius(8)
         payload.heldInput.setPaintHeld(true, cell: CellPosition(x: painted.start.x + 20, y: painted.start.y))
         payload.heldInput.setPaintHeld(false, cell: nil)
-        painted.worker.writeInput(payload)
+        painted.worker.writeInput(payload.snapshot)
     }
 
     func testExplosionTapBreaksPaintedRock() throws {

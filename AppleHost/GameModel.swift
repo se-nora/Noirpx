@@ -1800,7 +1800,7 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
         payload.explosionBrushSelected = explosionBrushSelected
 
         // Write input to worker
-        simulationWorker.writeInput(payload)
+        simulationWorker.writeInput(payload.snapshot)
 
         // While a run start is pending, the front buffer may still hold the
         // previous run's frame. Check the applied counter BEFORE reading the

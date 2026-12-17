@@ -7,8 +7,10 @@ import os
 
 /// Input edges written by the main thread reach the worker exactly once,
 /// even when more frames are written than ticks consume. The slot stores
-/// `InputSnapshot`s; the worker reads each consumed snapshot through the
-/// legacy `InputPayload(snapshot:)` bridge, as `bridged(_:)` does here.
+/// `InputSnapshot`s. `bridged(_:)` reads a consumed snapshot through
+/// `InputPayload(snapshot:)`, which builds its `HeldInput` with the same
+/// `HeldInput(snapshot:)` the worker uses. The worker itself no longer goes
+/// through `InputPayload`.
 final class InputSlotTests: XCTestCase {
 
     private let tapCell = CellPosition(x: 3, y: 4)

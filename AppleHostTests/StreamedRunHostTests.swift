@@ -330,7 +330,7 @@ final class StreamedRunHostTests: XCTestCase {
         let direction = shaftX < startX ? -1 : 1
         var payload = InputPayload()
         payload.controls = GameplayInputResult(horizontal: direction, jump: false, heldJump: false)
-        worker.writeInput(payload)
+        worker.writeInput(payload.snapshot)
         XCTAssertTrue(poll { worker.readFront().character.position.x != startX }, "character never moved")
         let moved = worker.readFront()
         XCTAssertEqual((moved.character.position.x - startX).signum(), direction)
@@ -883,7 +883,7 @@ final class StreamedRunHostTests: XCTestCase {
             horizontal: input.horizontal,
             jump: input.jump,
             heldJump: input.heldJump
-        )))
+        )).snapshot)
         worker.pump(steps: 1)
         return worker.readFront()
     }

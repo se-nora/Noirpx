@@ -161,7 +161,7 @@ final class StreamedRunSaveSlotHostTests: XCTestCase {
             horizontal: input.horizontal,
             jump: input.jump,
             heldJump: input.heldJump
-        )))
+        )).snapshot)
         worker.pump(steps: 1)
         return worker.readFront()
     }

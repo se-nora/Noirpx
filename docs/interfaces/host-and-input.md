@@ -632,9 +632,9 @@ The `InputAdapters` target describes the input of one simulation tick as an
 `InputSnapshot`. It depends on SimulationCore and GamePresentation, and on
 macOS also imports AppKit, for the keyboard and mouse adapter's `NSEvent`
 bridge only. The app's `InputSlot` stores one snapshot under one lock and hands
-it to the simulation worker; the worker's tick still reads the legacy
-`InputPayload` form of it (see "Slot and bridge"). No host creates an adapter
-yet: the app feeds the slot through its own input path.
+it to the simulation worker, whose tick reads the snapshot. `GameModel` still
+writes it from the legacy `InputPayload` (see "Temporary bridge"). No host
+creates an adapter yet: the app feeds the slot through its own input path.
 
 - **Held fields** describe the state at the tick: `horizontal`, `heldJump`,
   `paintHeld`, `paintCell`, `castHeld`, `castAim`, `brushRadius`,
@@ -661,8 +661,12 @@ yet: the app feeds the slot through its own input path.
   converts `horizontal`, `jump` and `heldJump` to the core's
   [`CharacterInput`](cave-world-and-cave-run.md#character-input), the input of
   `CaveRun.advance(input:activeChunks:)`. It clamps `horizontal` to -1...1
-  even when the raw field was assigned after init or decoded. The worker does not
-  use `characterInput` until `simulation-worker-input` lands.
+  even when the raw field was assigned after init or decoded. Each tick the
+  worker passes `characterInput` of the consumed snapshot to
+  `CaveRun.advance(input:activeChunks:)`, and its `horizontal`, `jump` and
+  `heldJump` to `StreamedRun.advance`; it never clamps or converts
+  `horizontal` itself. Held paint and cast run on the `HeldInput` the worker
+  builds with `HeldInput(snapshot:)`.
 - **Slot and bridge:** `InputSlot.write(_:)` merges each frame into the
   unconsumed snapshot. Held fields come from the newest frame; `jump` and
   `castPressed` OR together; an older paint press and its cell survive only if
@@ -674,17 +678,20 @@ yet: the app feeds the slot through its own input path.
   section, so catch-up ticks do not repeat them. `clearPaintPress()` clears
   `paintPressed` and `paintPressCell`.
 - **Queue authority:** the `SimulationCommand` queue (`enqueueCommand`,
-  `drainCommands`, its own lock) stays authoritative for paint clicks and
-  strokes, fluid, wand-slot, crafting and run-control one-shots until
-  `simulation-worker-input` lands. No caller fills those snapshot arrays yet,
-  so nothing is applied twice.
-- **Temporary bridge:** `GameModel` and the worker still exchange `InputPayload`
-  with the slot through `InputPayload(snapshot:)` and `payload.snapshot`. The
-  bridge drops the one-shot arrays, `wandSlotDelta` and `runControl`,
-  `paintCell` when `paintHeld` is false and `paintPressCell` when no press is
-  pending, and narrows `controls.horizontal` to -1...1. The worker stops using
-  `InputPayload(snapshot:)` in `simulation-worker-input`; `InputPayload` and
-  `payload.snapshot` are removed in `remove-inputpayload-shim`, after
+  `drainCommands`, its own lock) is the only path for paint clicks and
+  strokes, fluid, wand-slot, crafting and run-control one-shots. The worker
+  ignores the snapshot's `paintClicks`, `paintStrokes`, `fluidActions`,
+  `craftingActions`, `wandSlotDelta` and `runControl` until
+  `remove-inputpayload-shim`, and no caller fills them, so nothing is applied
+  twice.
+- **Temporary bridge:** only `GameModel` uses `InputPayload`: it builds one
+  each frame and writes `payload.snapshot`, which narrows
+  `controls.horizontal` to -1...1. `HeldInput(snapshot:)` drops `paintCell`
+  when `paintHeld` is false and `paintPressCell` when no press is pending.
+  `InputPayload(snapshot:)` additionally drops the one-shot arrays,
+  `wandSlotDelta` and `runControl`; only the `InputSlotTests` bridge tests use
+  it. `HeldInput(snapshot:)`, `InputPayload`, `InputPayload(snapshot:)` and
+  `payload.snapshot` stay until `remove-inputpayload-shim`, which runs after
   `gamemodel-adapter`.
 - **JSON:** synthesized `Codable`. Keys are property names and nil optionals
   are omitted. `CellPosition` is `{"x":…,"y":…}`, `Material` is its raw number,

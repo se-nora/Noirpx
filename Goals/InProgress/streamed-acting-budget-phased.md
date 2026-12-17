@@ -1,7 +1,7 @@
 ---
 id: streamed-acting-budget-phased
 title: Re-derive the streamed acting-cell budget on the phased schedule
-status: todo
+status: inprogress
 priority: 15
 complexity: 3
 track: perf

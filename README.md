@@ -144,6 +144,17 @@ launch the perk:
 scripts/open-app.sh DerivedData/mac/Build/Products/Debug/Noirpx.app --craft-anywhere
 ```
 
+To keep the input a session consumes, launch with `--record-replay`: each run,
+level and sanctuary writes one JSON Lines file under
+`~/Library/Application Support/Noirpx/replays`, or under the absolute folder in
+`NOIRPX_REPLAY_DIR`. The file holds the input only, so it does not reproduce a
+run yet; see
+[replay recording](docs/interfaces/host-and-input.md#replay-recording).
+
+```sh
+scripts/open-app.sh DerivedData/mac/Build/Products/Debug/Noirpx.app --record-replay
+```
+
 To walk the 16,384 × 32,768-cell streamed world instead of Cave Run (the
 character and the planned creatures near it; creature, contact and fall
 damage apply, the HUD shows the health, and a death opens the death screen

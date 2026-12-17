@@ -1,6 +1,7 @@
 import Foundation
 import GamePersistence
 import GamePresentation
+import InputAdapters
 import SandboxScenarios
 import SimulationCore
 import os
@@ -100,6 +101,18 @@ final class SimulationWorker {
     /// the current mode is the Cave Run.
     private var activeStreamedStart: StreamedRun.Start?
 
+    /// Where the consumed inputs of each run are recorded (`--record-replay`);
+    /// nil when recording is off. Set once in `init`.
+    private let replayRecorder: ReplayRecorder?
+    /// True while this worker's own `startRecording` succeeded and its file is
+    /// open. A worker that did not open the file never records or stops it.
+    private var ownsReplayRecording = false
+    /// Tick of the line last recorded into the current file; the next line is
+    /// `replayTick + 1`. Separate from `totalSteps`, which resets on a clock
+    /// reset and skips steps that throw or find the run dead. Touched on the
+    /// worker thread only (the test thread for a worker never started).
+    private var replayTick: UInt64 = 0
+
     /// Worker count of the phased schedule every Cave Run of the app host
     /// runs on: 2 on a machine with 2 or more active cores, otherwise 1.
     static let hostPhasedWorkerCount = ProcessInfo.processInfo.activeProcessorCount >= 2 ? 2 : 1
@@ -114,7 +127,13 @@ final class SimulationWorker {
 
     /// - Parameter phasedWorkerCount: Worker count of the phased schedule of
     ///   every Cave Run this worker builds or restores; tests pass their own.
-    init(phasedWorkerCount: Int = SimulationWorker.hostPhasedWorkerCount) {
+    /// - Parameter replayRecorder: Records the input each tick of each run
+    ///   consumes into one file per run; nil records nothing.
+    init(
+        phasedWorkerCount: Int = SimulationWorker.hostPhasedWorkerCount,
+        replayRecorder: ReplayRecorder? = nil
+    ) {
+        self.replayRecorder = replayRecorder
         self.doubleBuffer = DoubleBuffer(initial: .empty)
         self.inputSlot = InputSlot()
         self.threadExitSemaphore = DispatchSemaphore(value: 0)
@@ -209,15 +228,19 @@ final class SimulationWorker {
     }
 
     /// Stops the worker thread. Blocks until the thread exits; returns at once
-    /// for a worker whose thread was never started.
+    /// for a worker whose thread was never started. Closes an open replay file.
     func stop() {
-        guard thread != nil else { return }
+        guard thread != nil else {
+            finishReplayRecording()
+            return
+        }
         condition.lock()
         shouldStop = true
         condition.unlock()
         condition.broadcast()
         // Wait for thread to exit via semaphore
         threadExitSemaphore.wait()
+        finishReplayRecording()
     }
 
     /// Pauses or resumes simulation advancement. Called from MainActor when
@@ -432,9 +455,12 @@ final class SimulationWorker {
                 endSandbox()
                 runGeneration &+= 1
                 if let start = activeStreamedStart {
-                    applyStreamedRunControl(seed: newSeed ? nextSessionSeed(nil) : caveRunSession.seed, start: start)
+                    if applyStreamedRunControl(seed: newSeed ? nextSessionSeed(nil) : caveRunSession.seed, start: start) {
+                        restartReplayRecording()
+                    }
                 } else if applyRunControl({ try newSeed ? caveRunSession.newRun() : caveRunSession.restart() }) {
                     runSaveLedger = RunSaveLedger(identity: UUID())
+                    restartReplayRecording()
                 }
                 markRunStartApplied()
             case let .newRun(seed, modifiers):
@@ -443,17 +469,21 @@ final class SimulationWorker {
                 activeStreamedStart = nil
                 if applyRunControl({ try caveRunSession.newRun(seed: seed, modifiers: modifiers) }) {
                     runSaveLedger = RunSaveLedger(identity: UUID())
+                    restartReplayRecording()
                 }
                 markRunStartApplied()
             case let .newStreamedRun(seed, start):
                 endSandbox()
                 runGeneration &+= 1
                 activeStreamedStart = start
-                applyStreamedRunControl(seed: nextSessionSeed(seed), start: start)
+                if applyStreamedRunControl(seed: nextSessionSeed(seed), start: start) {
+                    restartReplayRecording()
+                }
                 markRunStartApplied()
             case .startSandbox(let scenario):
                 runGeneration &+= 1
                 applySandboxStart(scenario)
+                finishReplayRecording()
                 markRunStartApplied()
             case .endSandbox:
                 endSandbox()
@@ -464,7 +494,9 @@ final class SimulationWorker {
                     let next = failsNextLevelBuildForTesting ? nil : run.nextLevel(unlockedSpellIds: unlockedSpellIds)
                     if let next {
                         runGeneration &+= 1
-                        applyRunControl { next }
+                        if applyRunControl({ next }) {
+                            restartReplayRecording()
+                        }
                     } else {
                         onNextLevelFailed?(runGeneration)
                     }
@@ -472,7 +504,9 @@ final class SimulationWorker {
             case .exitSanctuary:
                 if var run = caveRun, case .inSanctuary = run.sanctuaryState {
                     runGeneration &+= 1
-                    applyRunControl { run.exitSanctuary() }
+                    if applyRunControl({ run.exitSanctuary() }) {
+                        restartReplayRecording()
+                    }
                 }
             case .purchaseSanctuaryOffer(let offerId):
                 if var run = caveRun, case .inSanctuary = run.sanctuaryState {
@@ -539,6 +573,7 @@ final class SimulationWorker {
                         endSandbox()
                         runGeneration &+= 1
                         installStreamedRun(run, camera: StreamedRunCamera())
+                        restartReplayRecording()
                         runSaveLedger.recordLoaded(slot: slot)
                         onLoadCompleted?(request, slot, run.start)
                     } catch {
@@ -572,6 +607,7 @@ final class SimulationWorker {
                     // Sync session seed from restored run so restart/level flows match.
                     caveRunSession = CaveRunSession(seed: newRun.seed, phasedWorkerCount: caveRunSession.phasedWorkerCount)
                     applyNewRun(&newRun, wandController: wc)
+                    restartReplayRecording()
                     runSaveLedger = RunSaveLedger(identity: runIdentity)
                     runSaveLedger.recordLoaded(slot: slot)
                     onLoadCompleted?(request, slot, nil)
@@ -639,18 +675,81 @@ final class SimulationWorker {
     /// Starts a streamed run at `start` from `seed` (recentering
     /// behind the loading screen) and publishes its baseline bundle. On
     /// success the session keeps `seed`; on failure, like `applyRunControl`,
-    /// emits error progress and writes `.empty`.
-    private func applyStreamedRunControl(seed: UInt64, start: StreamedRun.Start) {
+    /// emits error progress and writes `.empty`. Returns true when the run was
+    /// installed.
+    @discardableResult
+    private func applyStreamedRunControl(seed: UInt64, start: StreamedRun.Start) -> Bool {
         do {
             var camera = StreamedRunCamera()
             let newRun = try StreamedRun(seed: seed, start: start, workers: caveRunSession.phasedWorkerCount) {
                 camera.residency(focus: $0)
             }
             installStreamedRun(newRun, camera: camera)
+            return true
         } catch {
             progressCallback?(SimulationProgress(stage: .error, message: error.localizedDescription))
             doubleBuffer.write(.empty)
             onBundlePublished?(.empty)
+            return false
+        }
+    }
+
+    /// The header of the installed run's replay file; nil when no run is
+    /// installed. A streamed run has a fixed world size, level 1 and no
+    /// modifiers.
+    private func replayRunInfo() -> ReplayRunInfo? {
+        if let run = caveRun {
+            return ReplayRunInfo(
+                seed: run.seed, width: run.size.width, height: run.size.height,
+                level: run.level, biome: run.biomeName, startTick: 0,
+                modifiers: run.modifiers.rawValue
+            )
+        }
+        if let run = streamedRun {
+            let cells = StreamedWorld.worldCells
+            return ReplayRunInfo(
+                seed: run.seed, width: cells.maxX - cells.minX + 1, height: cells.maxY - cells.minY + 1,
+                level: 1, biome: run.biomeName, startTick: 0, modifiers: nil
+            )
+        }
+        return nil
+    }
+
+    /// Records the input one tick consumed, if this worker owns an open file.
+    /// A failed write closes the file and logs why.
+    private func recordReplayTick(_ snapshot: InputSnapshot) {
+        guard ownsReplayRecording, let replayRecorder else { return }
+        replayTick &+= 1
+        if !replayRecorder.record(snapshot: snapshot, tick: replayTick) {
+            finishReplayRecording()
+        }
+    }
+
+    /// Closes this worker's replay file, if it has one, and logs the outcome.
+    private func finishReplayRecording() {
+        guard ownsReplayRecording, let recorder = replayRecorder else { return }
+        ownsReplayRecording = false
+        do {
+            let url = try recorder.stopRecording()
+            NSLog("[SimulationWorker] replay saved: %@", url.path)
+        } catch {
+            NSLog("[SimulationWorker] replay failed: %@", String(describing: error))
+        }
+    }
+
+    /// Closes the current replay file and opens one for the run just
+    /// installed. A failed start leaves this worker unrecorded: the recorder's
+    /// open file, if another worker holds it, stays that worker's.
+    private func restartReplayRecording() {
+        finishReplayRecording()
+        guard let recorder = replayRecorder, let info = replayRunInfo() else { return }
+        do {
+            let url = try recorder.startRecording(runInfo: info)
+            ownsReplayRecording = true
+            replayTick = info.startTick
+            NSLog("[SimulationWorker] replay recording: %@", url.path)
+        } catch {
+            NSLog("[SimulationWorker] replay not recorded: %@", String(describing: error))
         }
     }
 
@@ -810,7 +909,8 @@ final class SimulationWorker {
 
         // One atomic read: this tick's input including its edges (jump press,
         // cast press); the slot keeps only held state for later ticks.
-        var payload = InputPayload(snapshot: inputSlot.consumeTransient())
+        let consumed = inputSlot.consumeTransient()
+        var payload = InputPayload(snapshot: consumed)
         let controls = payload.controls
 
         // Compute active chunks from worker's viewport + character camera center
@@ -846,6 +946,7 @@ final class SimulationWorker {
 
         // Drain commands due at or before the next worker tick.
         drainCommands(afterConsuming: &payload)
+        recordReplayTick(consumed)
 
         // Re-fetch run after drain (run-control may have replaced it).
         guard let newRun = caveRun else { return }
@@ -989,7 +1090,8 @@ final class SimulationWorker {
     /// logged once per run and publishes nothing. A dead run neither steps
     /// nor publishes; commands still apply.
     private func advanceStreamedRun() {
-        var payload = InputPayload(snapshot: inputSlot.consumeTransient())
+        let consumed = inputSlot.consumeTransient()
+        var payload = InputPayload(snapshot: consumed)
         let controls = payload.controls
 
         let isCasting: Bool
@@ -1016,6 +1118,7 @@ final class SimulationWorker {
         }
 
         drainCommands(afterConsuming: &payload)
+        recordReplayTick(consumed)
 
         // Run control may have replaced or ended the streamed run.
         guard let character = streamedRun?.character else { return }

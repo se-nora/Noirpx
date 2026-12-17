@@ -10,6 +10,7 @@
 /// - `GamepadAdapter`: a stub that returns empty snapshots.
 /// - `KeyboardMouseAdapter` (macOS only): keyboard and mouse events to
 ///   snapshots, with the AppKit `NSEvent` bridge in this target.
+/// - `ReplayRecorder`: JSON Lines recording of consumed snapshots.
 ///
 /// The app's `InputSlot` stores and hands the snapshot to the simulation
 /// worker; the worker still applies paint clicks and strokes, fluid, wand-slot,

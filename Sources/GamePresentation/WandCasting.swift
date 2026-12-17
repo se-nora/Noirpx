@@ -102,29 +102,5 @@ public struct WandCastProgress: Equatable, Sendable {
 }
 
 public extension SimulationCore.Material {
-    var wandName: String {
-        switch self {
-        case .sand: return "Sand"
-        case .water: return "Water"
-        case .fire: return "Fire"
-        case .empty: return "Erase"
-        case .solid: return "Rock"
-        case .pitch: return "Pitch"
-        case .oil: return "Lamp oil"
-        case .steam: return "Steam"
-        case .lava: return "Lava"
-        case .acid: return "Acid"
-        case .blood: return "Blood"
-        case .slime: return "Slime"
-        case .ice: return "Ice"
-        case .gunpowder: return "Gunpowder"
-        case .gold: return "Gold"
-        case .magicLiquid: return "Magic liquid"
-        case .sanctuaryWall: return "Sanctuary wall"
-        case .crystal: return "Crystal"
-        case .corpse: return "Corpse"
-        case .bone: return "Bone"
-        case .ash: return "Ash"
-        }
-    }
+    var wandName: String { MaterialPresentation.of(self).wandName }
 }

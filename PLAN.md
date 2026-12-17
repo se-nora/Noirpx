@@ -1314,7 +1314,8 @@ emitter and are the same as without it.
   lights the scene before drawing the marker and keeps alpha 255. Light
   enters materials, and
   translucent ones colour it. `MaterialOptics` holds every per-material optical
-  value, all presentation-only: a penetration depth (rock and other dense
+  value, declared per material in `MaterialPresentation` and all
+  presentation-only: a penetration depth (rock and other dense
   solids 1 cell, loose powders 1.5 and ash 2, ice and crystal 3, liquids 4 to
   8; air, fire, and steam do not dim) and a per-cell RGB transmission `T`. `T`
   is hue only, with its largest channel exactly 1, so all dimming stays in the

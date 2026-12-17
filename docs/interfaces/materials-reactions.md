@@ -65,13 +65,11 @@ existing stepper that meets the sharing rule or a new `MaterialBehavior`
 subclass with a `MaterialStepper` case, a static instance and its line in
 `withBehavior(stepper:_:)`.
 
-`GamePresentation` needs an entry too, in each of these exhaustive switches
-(no `default`, so the compiler reports a missing case):
-`MaterialOptics.of(_:)`, `FixturePixels.materialColor(_:)`,
-`FixturePixels.cellColor`, `Material.wandName` (`WandCasting.swift`) and
-`HUDAccessibility.materialName`. It also needs its palette in
-`FixturePixels.palettePointers`; the compiler does not check that table, and a
-material without one has a transparent `MaterialAtlas` row.
+`GamePresentation` needs one row in `MaterialPresentation`
+(`MaterialPresentation.swift`; its switch has no `default`, so the compiler
+reports a missing case): overlay colour, cell palette and optional burning
+palette, shimmer, emissive light, optics, light category, wand name and
+accessibility name. Every other presentation reader derives from that table.
 
 A material that carries velocity (sand, water and steam do) also takes a case
 in `MaterialVelocityResolver.resolve` with its gravity, terminal velocity and

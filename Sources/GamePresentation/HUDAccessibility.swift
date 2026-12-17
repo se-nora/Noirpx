@@ -433,29 +433,7 @@ public enum HUDAccessibility {
     }
 
     private static func materialName(_ m: Material) -> String {
-        switch m {
-        case .solid: return "Solid"
-        case .sand: return "Sand"
-        case .water: return "Water"
-        case .fire: return "Fire"
-        case .steam: return "Steam"
-        case .lava: return "Lava"
-        case .acid: return "Acid"
-        case .blood: return "Blood"
-        case .gold: return "Gold"
-        case .magicLiquid: return "Magic Liquid"
-        case .slime: return "Slime"
-        case .ice: return "Ice"
-        case .gunpowder: return "Gunpowder"
-        case .oil: return "Oil"
-        case .pitch: return "Pitch"
-        case .empty: return "Erase"
-        case .crystal: return "Crystal"
-        case .sanctuaryWall: return "Sanctuary Wall"
-        case .corpse: return "Corpse"
-        case .bone: return "Bone"
-        case .ash: return "Ash"
-        }
+        MaterialPresentation.of(m).accessibilityName
     }
 
     private static func colorblindModeName(_ m: String) -> String {

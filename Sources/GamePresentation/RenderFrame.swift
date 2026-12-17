@@ -208,13 +208,10 @@ public struct RenderLightSource: Equatable, Sendable {
     public enum LightType: String, Equatable, Sendable {
         case point, fire, lava, spell, player, creature, ambient
 
+        private static let emissiveMaterialTypes: [Self?] = MaterialPresentation.table { $0.lightType }
+
         public static func emissiveMaterialType(_ material: Material) -> Self? {
-            switch material {
-            case .fire, .pitch, .oil: return .fire
-            case .lava: return .lava
-            case .magicLiquid: return .spell
-            default: return nil
-            }
+            emissiveMaterialTypes[Int(material.rawValue)]
         }
 
         public var isAmbient: Bool { self == .ambient }

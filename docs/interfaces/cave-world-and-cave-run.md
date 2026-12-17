@@ -974,6 +974,10 @@ public struct SanctuaryShopOffer: Equatable, Sendable {
 
 Same `(seed, level)` → identical sanctuary world + identical shop inventory.
 
+The sanctuary world is one 32x24 cell room (`SanctuaryWorldGenerator.roomWidth`,
+`roomHeight`) and its extents are that room, so the camera centres on it and
+the HUD relies on that to keep the sanctuary panel clear of the player.
+
 ### Verified configurations
 
 - `standard` (256 × 128): seeds 1, 2, 3, 4, 42, 64 complete without falling

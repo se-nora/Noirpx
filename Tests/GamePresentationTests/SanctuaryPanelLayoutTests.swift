@@ -74,8 +74,9 @@ final class SanctuaryPanelLayoutTests: XCTestCase {
                        sandboxPlayback: SandboxPlaybackDisplay? = nil,
                        touchControls: Bool = false,
                        safeAreaInsets: HUDInsets = .zero,
-                       hoverLabel: String? = nil) -> DisplayListState {
-        let wand = Wand(slots: [Spell(blueprint: .placeholder), nil, nil, nil], activeSlotIndex: 0)
+                       hoverLabel: String? = nil,
+                       wand carried: Wand? = nil) -> DisplayListState {
+        let wand = carried ?? Wand(slots: [Spell(blueprint: .placeholder), nil, nil, nil], activeSlotIndex: 0)
         let sanctuary = SanctuaryState.inSanctuary(level: 1, shopInventory: shop ?? fullShop, enteredAtTick: 10)
         return DisplayListState(
             version: "0.0.0",
@@ -440,6 +441,260 @@ final class SanctuaryPanelLayoutTests: XCTestCase {
             XCTAssertFalse(overlaps(backing, other.rect),
                            "\(screen.name): panel \(backing) overlaps \(other.name) \(other.rect)")
         }
+    }
+
+    // MARK: Clearance of the player
+
+    private var fiveRowShop: SanctuaryShopInventory {
+        var shop = fullShop
+        shop.spellOffers = Array(shop.spellOffers.prefix(4))
+        return shop
+    }
+
+    /// A wand whose active spell has the longest name, which makes the wand
+    /// slot strip as wide as it gets.
+    private var longestNameWand: Wand {
+        Wand(slots: [Spell(blueprint: longestBlueprints[0]), nil, nil, nil], activeSlotIndex: 0)
+    }
+
+    private func room(_ screen: Screen) -> DisplayRect {
+        SanctuaryPanelComponent.playerScreenRect(width: screen.canvas.width, height: screen.canvas.height)
+    }
+
+    /// With and without touch controls and a long hover label: the panel keeps
+    /// off the player's screen rect, the wand slot strip and the HUD bar, stays
+    /// inside the safe area, and every row and button keeps its tag and, with
+    /// touch controls, its touch size.
+    private func assertPanelClearsThePlayer(_ item: ClearanceCase, shop: SanctuaryShopInventory,
+                                            tags: [DisplayActionTag], wand: Wand? = nil,
+                                            file: StaticString = #filePath, line: UInt = #line) {
+        for touch in [true, false] {
+            let name = "\(item.screen.name) touch \(touch)"
+            let shown = state(item.screen, shop: shop, touchControls: touch, safeAreaInsets: item.insets,
+                              hoverLabel: longHoverLabel, wand: wand)
+            var ui = GameUI.standard(canvas: item.screen.canvas)
+            let list = ui.displayList(state: shown)
+            let regions = actionRegions(list.items)
+            XCTAssertEqual(regions.map(\.tag), tags, name, file: file, line: line)
+
+            let backing = panel(shown).component.frame.rect
+            XCTAssertFalse(overlaps(backing, room(item.screen)),
+                           "\(name): panel \(backing) covers the player \(room(item.screen))", file: file, line: line)
+            XCTAssertGreaterThanOrEqual(backing.x, item.insets.left, name, file: file, line: line)
+            XCTAssertGreaterThanOrEqual(backing.y, item.insets.top, name, file: file, line: line)
+            XCTAssertLessThanOrEqual(backing.x + backing.width, item.screen.canvas.width - item.insets.right,
+                                     name, file: file, line: line)
+            XCTAssertLessThanOrEqual(backing.y + backing.height, item.screen.canvas.height - item.insets.bottom,
+                                     name, file: file, line: line)
+            if touch {
+                let side = TouchControlsComponent.buttonSide(state: shown, provider: provider)
+                for rect in regions.map(\.rect) {
+                    XCTAssertGreaterThanOrEqual(rect.width, side, "\(name): \(rect)", file: file, line: line)
+                    XCTAssertGreaterThanOrEqual(rect.height, side, "\(name): \(rect)", file: file, line: line)
+                }
+            }
+            for var component in ui.children where ["wandSlotStrip", "hudBar"].contains(component.id) {
+                var alone = DisplayList(width: list.width, height: list.height)
+                component.renderScaled(into: &alone, state: shown, provider: provider)
+                XCTAssertGreaterThan(component.frame.rect.width * component.frame.rect.height, 0,
+                                     "\(name): \(component.id)", file: file, line: line)
+                XCTAssertFalse(overlaps(backing, component.frame.rect),
+                               "\(name): panel \(backing) overlaps \(component.id) \(component.frame.rect)",
+                               file: file, line: line)
+            }
+        }
+    }
+
+    func testPanelClearsThePlayerWithSixRows() throws {
+        for item in try clearanceScreens() {
+            assertPanelClearsThePlayer(item, shop: fullShop, tags: fullShopTags)
+            assertPanelClearsThePlayer(item, shop: fullShop, tags: fullShopTags, wand: longestNameWand)
+        }
+    }
+
+    func testPanelClearsThePlayerWithFiveRows() throws {
+        let tags = fullShopTags.filter { $0 != .buySanctuarySpell(4) }
+        XCTAssertEqual(tags.count, fullShopTags.count - 1)
+        for item in try clearanceScreens() {
+            assertPanelClearsThePlayer(item, shop: fiveRowShop, tags: tags)
+            assertPanelClearsThePlayer(item, shop: fiveRowShop, tags: tags, wand: longestNameWand)
+        }
+    }
+
+    /// The sanctuary world is the room alone, so the viewport centres on it
+    /// whatever the seed, level and world size: the projected room lies inside
+    /// the rect the panel keeps clear.
+    func testPlayerScreenRectHoldsTheSanctuaryRoom() throws {
+        var sizes = try clearanceScreens().map { ($0.screen.canvas.width, $0.screen.canvas.height) }
+        let tall = try XCTUnwrap(HUDCanvas(destinationWidth: 1179, destinationHeight: 2556))
+        sizes += [(tall.width, tall.height), (1179, 2556), (2686, 1534)]
+        for seed in [UInt64(1), 42, 9001] {
+            for level in [1, 4] {
+                for (worldWidth, worldHeight) in [(256, 128), (1024, 512)] {
+                    let world = SanctuaryWorldGenerator(seed: seed, level: level, width: worldWidth,
+                                                        height: worldHeight).generate()
+                    let extents = world.extents
+                    XCTAssertEqual([extents.width, extents.height],
+                                   [SanctuaryWorldGenerator.roomWidth, SanctuaryWorldGenerator.roomHeight])
+                    for (width, height) in sizes {
+                        let name = "seed \(seed) level \(level) world \(worldWidth)x\(worldHeight) screen \(width)x\(height)"
+                        let viewport = try XCTUnwrap(FixtureViewport(
+                            drawableWidth: Double(width), drawableHeight: Double(height), center: world.spawn,
+                            worldBounds: FixtureViewport.CellRange(x: extents.minX...extents.maxX,
+                                                                   y: extents.minY...extents.maxY)), name)
+                        func column(_ cellX: Int) -> Double {
+                            viewport.x + Double(cellX - viewport.center.x + viewport.columns / 2) * viewport.scale
+                        }
+                        func row(_ cellY: Int) -> Double {
+                            viewport.y + Double(viewport.center.y + viewport.rows / 2 - 1 - cellY) * viewport.scale
+                        }
+                        let rect = SanctuaryPanelComponent.playerScreenRect(width: width, height: height)
+                        XCTAssertGreaterThanOrEqual(column(extents.minX), Double(rect.x), name)
+                        XCTAssertLessThanOrEqual(column(extents.maxX + 1), Double(rect.x + rect.width), name)
+                        XCTAssertGreaterThanOrEqual(row(extents.maxY), Double(rect.y), name)
+                        XCTAssertLessThanOrEqual(row(extents.minY - 1), Double(rect.y + rect.height), name)
+                    }
+                }
+            }
+        }
+    }
+
+    /// 235x640 with a 30 pixel touch target: no placement keeps a strict
+    /// column, but the panel fits below the room on two columns of cut titles.
+    func testPanelTakesTheRelaxedColumnMinimumBelowTheRoom() throws {
+        let canvas = try XCTUnwrap(HUDCanvas(destinationWidth: 235, destinationHeight: 640))
+        let screen = Screen(name: "narrow tall", canvas: canvas, minimumTouchTarget: 30)
+        let shown = state(screen, touchControls: true, hoverLabel: longHoverLabel)
+        let drawn = panel(shown)
+        let backing = drawn.component.frame.rect
+        XCTAssertGreaterThanOrEqual(backing.y, room(screen).y + room(screen).height)
+        XCTAssertEqual(backing, DisplayRect(x: 8, y: 372, width: 219, height: 196))
+        XCTAssertEqual(backing.y + backing.height,
+                       SanctuaryPanelComponent.bottomEdge(height: canvas.height, state: shown, provider: provider))
+
+        let offers = actionRegions(drawn.items).prefix(6).map(\.rect)
+        XCTAssertEqual(Set(offers.map(\.x)).count, 2)
+        XCTAssertEqual(offers.map(\.width), Array(repeating: offers[0].width, count: 6))
+
+        let side = TouchControlsComponent.buttonSide(state: shown, provider: provider)
+        let gap = 2 * provider.scaled(HUDPanelStyle.innerPadding)
+        let rows = SanctuaryPanelComponent.rows(inventory: fullShop, gold: shown.runGold)
+        let offerWidth = rows.map { BitmapFont.textWidth($0.title) + gap + BitmapFont.textWidth("\($0.price) gold") }.max()!
+        let priceWidth = rows.map { BitmapFont.textWidth("\($0.price) gold") }.max()!
+        func minimumColumn(_ glyphs: Int) -> Int {
+            max(side, min(offerWidth, priceWidth + gap + glyphs * BitmapFont.glyphWidth))
+        }
+        XCTAssertLessThan(offers[0].width, minimumColumn(SanctuaryPanelComponent.readableTitleGlyphs))
+        XCTAssertGreaterThanOrEqual(offers[0].width, minimumColumn(SanctuaryPanelComponent.minimumTitleGlyphs))
+        XCTAssertTrue(texts(drawn.items).contains { $0.text.hasSuffix("..") })
+    }
+
+    /// 700x640 is wider than tall, so the panel goes beside the room while the
+    /// safe area leaves the width for it, and below the room once a right
+    /// inset takes that width.
+    func testPanelDropsBelowTheRoomWhenNothingFitsBesideIt() throws {
+        let canvas = try XCTUnwrap(HUDCanvas(destinationWidth: 700, destinationHeight: 640))
+        let screen = Screen(name: "wide short", canvas: canvas, minimumTouchTarget: 44)
+        let rect = room(screen)
+        for touch in [true, false] {
+            let name = "touch \(touch)"
+            let beside = panel(state(screen, touchControls: touch, hoverLabel: longHoverLabel)).component.frame.rect
+            XCTAssertGreaterThanOrEqual(beside.x, rect.x + rect.width, name)
+
+            let insets = HUDInsets(right: 250)
+            let below = panel(state(screen, touchControls: touch, safeAreaInsets: insets,
+                                    hoverLabel: longHoverLabel)).component.frame.rect
+            XCTAssertGreaterThanOrEqual(below.y, rect.y + rect.height, name)
+            XCTAssertLessThan(below.x, rect.x + rect.width, name)
+            XCTAssertLessThanOrEqual(below.x + below.width, canvas.width - insets.right, name)
+        }
+    }
+
+    /// A 3x phone in portrait and an iPad in portrait have no room for the
+    /// panel beside, below or over the room, so the panel keeps its
+    /// bottom-centre layout and covers it.
+    func testPanelFallsBackWhereNothingClearsThePlayer() throws {
+        let canvas = try XCTUnwrap(HUDCanvas(destinationWidth: 1179, destinationHeight: 2556))
+        let screen = Screen(name: "3x portrait", canvas: canvas, minimumTouchTarget: 27)
+        let insets = HUDInsets(top: 36, bottom: 21)
+        let shown = state(screen, touchControls: true, safeAreaInsets: insets, hoverLabel: longHoverLabel)
+
+        // The arithmetic that leaves no placement: three buttons do not fit one
+        // row, so the smallest panel (three lines of offers, two rows of
+        // buttons) is taller than the space below the room.
+        let side = TouchControlsComponent.buttonSide(state: shown, provider: provider)
+        let padding = provider.scaled(provider.outerPadding)
+        let inner = provider.scaled(HUDPanelStyle.innerPadding)
+        let lineHeight = provider.scaled(HUDPanelStyle.lineHeight)
+        let oneRow = ["Assemble Wand", "Edit Wand", "Continue"]
+            .map { max(side, BitmapFont.textWidth($0) + 2 * padding) }.reduce(0, +) + 2 * inner
+        XCTAssertGreaterThan(oneRow, canvas.width - 2 * padding - 2 * inner)
+        let bottom = SanctuaryPanelComponent.bottomEdge(height: canvas.height, state: shown, provider: provider)
+        let below = bottom - room(screen).y - room(screen).height
+        let smallest = inner + lineHeight + 3 * side + 2 * (inner + side) + inner
+        XCTAssertLessThan(below, smallest)
+
+        let drawn = panel(shown)
+        let backing = drawn.component.frame.rect
+        XCTAssertEqual(backing, DisplayRect(x: 26, y: 126, width: 182, height: 292))
+        XCTAssertEqual(backing.y + backing.height, bottom)
+        XCTAssertEqual(backing.x, (canvas.width - backing.width) / 2)
+        XCTAssertTrue(overlaps(backing, room(screen)))
+        XCTAssertGreaterThanOrEqual(backing.y, insets.top)
+        let regions = actionRegions(drawn.items)
+        XCTAssertEqual(regions.map(\.tag), fullShopTags)
+        XCTAssertEqual(Set(regions.prefix(6).map(\.rect.x)).count, 1)
+
+        let five = panel(state(screen, shop: fiveRowShop, touchControls: true, safeAreaInsets: insets,
+                               hoverLabel: longHoverLabel))
+        let fiveBacking = five.component.frame.rect
+        XCTAssertEqual(fiveBacking.y + fiveBacking.height, bottom)
+        XCTAssertEqual(fiveBacking.height, backing.height - side)
+        XCTAssertTrue(overlaps(fiveBacking, room(screen)))
+
+        // An iPad in portrait (2048x2732 drawable, a 341x455 canvas at 6x) has
+        // the width but not the height below the room, so it falls back too.
+        let padCanvas = try XCTUnwrap(HUDCanvas(destinationWidth: 2048, destinationHeight: 2732))
+        XCTAssertEqual([padCanvas.width, padCanvas.height], [341, 455])
+        let pad = Screen(name: "iPad portrait", canvas: padCanvas, minimumTouchTarget: 15)
+        let padInsets = HUDInsets(top: 4, bottom: 3)
+        let padShown = state(pad, touchControls: true, safeAreaInsets: padInsets, hoverLabel: longHoverLabel)
+        let padDrawn = panel(padShown)
+        let padBacking = padDrawn.component.frame.rect
+        XCTAssertEqual(padBacking, DisplayRect(x: 44, y: 126, width: 252, height: 254))
+        XCTAssertEqual(padBacking.y + padBacking.height,
+                       SanctuaryPanelComponent.bottomEdge(height: padCanvas.height, state: padShown,
+                                                          provider: provider))
+        XCTAssertEqual(padBacking.x, (padCanvas.width - padBacking.width) / 2)
+        XCTAssertTrue(overlaps(padBacking, room(pad)))
+        XCTAssertEqual(actionRegions(padDrawn.items).map(\.tag), fullShopTags)
+    }
+
+    private struct ClearanceCase {
+        let screen: Screen
+        let insets: HUDInsets
+    }
+
+    private func clearanceScreens() throws -> [ClearanceCase] {
+        var cases: [ClearanceCase] = []
+        for screen in try screens() {
+            cases.append(ClearanceCase(screen: screen, insets: .zero))
+            cases.append(ClearanceCase(screen: screen, insets: HUDInsets(top: 24, left: 10, bottom: 17, right: 6)))
+        }
+        let phones: [(name: String, drawable: (width: Int, height: Int), touchTarget: Int, insets: HUDInsets)] = [
+            ("iPhone landscape", (852, 393), 44, HUDInsets(top: 0, left: 59, bottom: 21, right: 59)),
+            ("iPhone SE landscape", (667, 375), 44, .zero),
+            ("iPhone landscape 3x", (2556, 1179), 66, HUDInsets(left: 89, bottom: 32, right: 89)),
+            ("iPhone mini landscape", (2340, 1080), 64, HUDInsets(left: 72, bottom: 31, right: 72)),
+        ]
+        for phone in phones {
+            let canvas = try XCTUnwrap(HUDCanvas(destinationWidth: phone.drawable.width,
+                                                 destinationHeight: phone.drawable.height))
+            cases.append(ClearanceCase(
+                screen: Screen(name: phone.name, canvas: canvas, minimumTouchTarget: phone.touchTarget),
+                insets: phone.insets))
+        }
+        return cases
     }
 
     private func overlaps(_ a: DisplayRect, _ b: DisplayRect) -> Bool {

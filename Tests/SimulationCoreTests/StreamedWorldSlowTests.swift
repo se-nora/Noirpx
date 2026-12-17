@@ -72,6 +72,9 @@ final class StreamedWorldSlowTests: XCTestCase {
         }
     }
 
+    /// The tick budget is judged in instructions retired per tick
+    /// (`STREAMING_TICK_WORK`); wall-clock tick times are printed for
+    /// information only.
     func testFullDescentMeetsCeilingsAndTickBudget() throws {
         try skipUnlessSlowTier()
         let result = try StreamingBenchmark.run(screenshotsDirectory: nil)

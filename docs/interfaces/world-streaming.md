@@ -427,13 +427,14 @@ standing at the focus (`stepCreatures: true`). The camera
 step, which covers the viewport, the keep rectangle and the tracker update, is
 timed separately. Both streaming benchmarks run the phased
 schedule at the host worker count (2 with 2 or more active cores, else 1),
-printed as `WORKERS`. Each run prints these 12 lines, so the output is 24
+printed as `WORKERS`. Each run prints these 13 lines, so the output is 26
 lines:
 
 ```text
 STREAMING_PRIORITY_WORLD SEED=<hex16> VIEW=<w>x<h> CAMERA_SPEED=8 INSTALL_CAP=8 LOAD_GAP=4 KEEP_GAP=5 SIMULATED_RADIUS=4 WORKERS=<n> PREGEN=ON|OFF
 STREAMING_PRIORITY_FILL CHUNKS=<n> MS=<ms>
 STREAMING_PRIORITY_TICKS TOTAL=<n> P50_TICK_US=<us> P95_TICK_US=<us> P99_TICK_US=<us> MAX_TICK_US=<us>
+STREAMING_PRIORITY_TICK_WORK P50_INSTRUCTIONS=<n> P95_INSTRUCTIONS=<n> MAX_INSTRUCTIONS=<n> P95_REFERENCE_US=<us> BUDGET_US=8000 BOUND_INSTRUCTIONS=<n> REFERENCE_INSTRUCTIONS_PER_CPU_US=<n> MEASURED_INSTRUCTIONS_PER_CPU_US=<x.x|none> WINDOW_INSTRUCTIONS=<n> SPAN_INSTRUCTIONS=<n> BOUND=ASSERTED|SKIPPED_DEBUG COUNTER=OK|UNAVAILABLE [REASON=<text>]
 STREAMING_PRIORITY_GENERATION PREGEN=ON|OFF TICK_GEN_CHUNKS=<n> TICK_GEN_TOTAL_US=<us> TICK_GEN_P99_TICK_US=<us> TICK_GEN_MAX_TICK_US=<us> CACHE_HITS=<n> HIT_RATE_PCT=<x.x> CACHE_PEAK=<n>/64 WORKER_GENERATIONS=<n>
 STREAMING_PRIORITY_STEP P50_US=<us> P95_US=<us> MAX_US=<us> TRACKER_REGION_MAX=<chunks>
 STREAMING_PRIORITY_RESIDENCY PEAK=<n> FIRST10PCT_PEAK=<n> FINAL=<n> SLACK=34 INSTALLS=<n> EVICTIONS=<n> STORED=<n>
@@ -466,8 +467,9 @@ a frame rate, so the workers get less time between ticks than in a paced host,
 and the hit rate here is expected to understate a paced one.
 
 Each run is judged on its own, and the process exits 1 when either run fails. A
-run fails with a reason on any of: p95 tick above 8,000 µs (`P95`), a residency
-ceiling exceeded (`CEILING`), an acting-cell peak above the 256-cell budget
+run fails with a reason on any of: a p95 tick above the
+[tick-work](#tick-work) bound (`P95`), no usable instruction counter
+(`INSTRUCTIONS_UNAVAILABLE`), a residency ceiling exceeded (`CEILING`), an acting-cell peak above the 256-cell budget
 (`ACTING_CEILING`), no live creature on any tick (`NO_CREATURES`), more live
 creatures than `maxLiveCreatures` = 162 (`CREATURE_CEILING`), RSS growth above
 128 MiB after the fill (`MEMORY`), a visible in-world chunk not resident after
@@ -1227,6 +1229,7 @@ printed as `WORKERS`. It prints:
 STREAMING_WORLD WIDTH=16384 HEIGHT=32768 SIM_CHUNK_SLOTS=131072 SEED=<hex> CAMERA_SPEED=8 INSTALL_CAP=4 WANTED_RADIUS=6 KEEP_RADIUS=8 SIMULATED_RADIUS=4 WORKERS=<n>
 STREAMING_FILL CHUNKS=<n> MS=<ms>
 STREAMING_TICKS TOTAL=<n> DESCENT=<n> TRAVERSE=<n> P50_TICK_US=<us> P95_TICK_US=<us> P99_TICK_US=<us> MAX_TICK_US=<us>
+STREAMING_TICK_WORK P50_INSTRUCTIONS=<n> P95_INSTRUCTIONS=<n> MAX_INSTRUCTIONS=<n> P95_REFERENCE_US=<us> BUDGET_US=8000 BOUND_INSTRUCTIONS=<n> REFERENCE_INSTRUCTIONS_PER_CPU_US=<n> MEASURED_INSTRUCTIONS_PER_CPU_US=<x.x|none> WINDOW_INSTRUCTIONS=<n> SPAN_INSTRUCTIONS=<n> BOUND=ASSERTED|SKIPPED_DEBUG COUNTER=OK|UNAVAILABLE [REASON=<text>]
 STREAMING_DESCENT FIRST10PCT_P95_TICK_US=<us> LAST10PCT_P95_TICK_US=<us>
 STREAMING_PUBLISH_PROXY P50_US=<us> P95_US=<us>
 STREAMING_GENERATION CHUNKS=<n> P50_US=<us> P95_US=<us> MAX_US=<us>
@@ -1261,8 +1264,9 @@ tick.
 the ticks with at least one alive and `KILLED` the distinct creatures seen
 dead (each stays listed through its 6-tick death pose). The `FIRST10PCT_` and
 `LAST10PCT_` values are the p95 over the first and last 410 descent ticks.
-The run exits 1 with a reason on any of: p95 tick above 8,000 µs (`P95`),
-generation p95 above 500 µs (`GENERATION_P95`), a residency ceiling exceeded
+The run exits 1 with a reason on any of: a p95 tick above the
+[tick-work](#tick-work) bound (`P95`), no usable instruction counter
+(`INSTRUCTIONS_UNAVAILABLE`), generation p95 above 500 µs (`GENERATION_P95`), a residency ceiling exceeded
 (`CEILING`), an acting-cell peak above the budget (`ACTING_CEILING`), no live
 creature on any tick (`NO_CREATURES`), more live creatures than 162
 (`CREATURE_CEILING`), RSS growth above 128 MiB after the fill (`MEMORY`), a
@@ -1286,3 +1290,28 @@ to right):
 
 Times, RSS and load are local measurements of the development Mac, not
 iPhone results.
+
+### Tick work
+
+Both streaming benchmarks judge the 8 ms tick budget (`P95`) in instructions
+retired, not in wall-clock time, because wall time grows with whatever else
+the machine runs while the work does not. Each timed tick is bracketed by two
+reads of the whole process's counters (`proc_pid_rusage`, `RUSAGE_INFO_V6`):
+the instructions retired and the CPU time of every thread, so worker steps and
+pre-generation threads count toward the tick they run in. The bound is
+`BOUND_INSTRUCTIONS` = `BUDGET_US` × `REFERENCE_INSTRUCTIONS_PER_CPU_US`, the
+reference rate calibrated on the host and toolchain named at
+`TickWork.referenceInstructionsPerCPUMicrosecond`; it is not 8 ms on every
+host. `P95_REFERENCE_US` is the p95 tick's instructions in reference
+microseconds. `MEASURED_INSTRUCTIONS_PER_CPU_US` is this run's rate over the
+tick windows (`none` without CPU time). `WINDOW_INSTRUCTIONS` sums the tick
+windows and `SPAN_INSTRUCTIONS` runs from the first tick's opening read to the
+last tick's closing read, so their difference is the work between ticks.
+
+Only release builds assert the bound (`BOUND=ASSERTED`); debug builds print
+`BOUND=SKIPPED_DEBUG` and never fail `P95`. A counter read that fails, goes
+backwards or reports no instructions makes the run fail with
+`INSTRUCTIONS_UNAVAILABLE` and prints `COUNTER=UNAVAILABLE REASON=<text>`:
+there is no wall-clock fallback. Instruction counts do not see waits, lock
+contention or memory stalls, so the wall-clock tick lines stay printed for
+information, and on-device frame time remains the timing evidence.

@@ -334,8 +334,9 @@ full 1000-tick sand_avalanche (seeds 1001, 42, 123, 999) and cave_run (seeds
 
 The streamed-world row is a timed tick of streaming step plus
 `Simulation.advance` on the phased schedule at the host worker count (2 on a
-machine with 2 or more active cores); the run fails above an 8 ms p95, a
-residency ceiling, 128 MiB growth or the acting-cell budget. That budget,
+machine with 2 or more active cores); the run fails when its p95 tick retires
+more instructions than the tick budget allows (below), or on a residency
+ceiling, 128 MiB growth or the acting-cell budget. That budget,
 `StreamedWorld.maxActingCellsInSimulatedRegion` = 256, is the 5,000 µs
 material-pass share of the 8 ms tick divided by the largest p95 tick time per
 acting cell of the cave scenes (14.1 µs, `cave_run_512x256`, measured on the
@@ -360,6 +361,18 @@ camera step timed separately, and fails on the same budgets plus a missing
 visible or simulated chunk, a chunk beyond the keep gap at the end, and
 resident growth over the first-tenth peak. Its 8 ms fill and sub-millisecond
 p95 are local Mac numbers and not iPhone evidence.
+
+Both streaming benchmarks judge the p95 tick in instructions retired by the
+whole process inside the tick, against 8,000 × a reference rate of
+instructions per CPU microsecond calibrated on the named host and toolchain,
+not against 8 ms of wall time on every host. Instruction counts do not see
+waits, lock contention or memory stalls, so the wall-clock tick lines stay
+printed for information and on-device timing remains the frame-time evidence.
+Decision (`streamed-descent-budget-load-flake`): the gate counts work instead
+of wall time, so other load on the machine no longer fails it while a real
+regression still does. The tradeoff is that it is stricter than wall time for
+parallel work, because worker and pre-generation threads count toward the tick
+in full even when they run beside it.
 
 Decision (`on-demand-chunk-loading`): priority steps install at most 8 chunks
 per tick, evict beyond a keep gap of 5 chunks from the visible range, and load

@@ -23,6 +23,9 @@ final class StreamedWorldPrioritySlowTests: XCTestCase {
         XCTAssertEqual(first, second)
     }
 
+    /// `P95` is judged in instructions retired per tick
+    /// (`STREAMING_PRIORITY_TICK_WORK`); wall-clock tick times are printed for
+    /// information only.
     func testFullPriorityDescentPasses() throws {
         try skipUnlessSlowTier()
         let result = try StreamingPriorityBenchmark.run()
@@ -30,6 +33,6 @@ final class StreamedWorldPrioritySlowTests: XCTestCase {
             print(line)
         }
         XCTAssertEqual(result.totalTicks, 4_096)
-        XCTAssertEqual(result.failures, [])
+        XCTAssertEqual(result.failures, [], result.lines.joined(separator: "\n"))
     }
 }

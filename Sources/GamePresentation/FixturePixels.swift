@@ -3,126 +3,51 @@ import SimulationCore
 
 /// Rasterizes the camera with RGBA rows ordered from top to bottom.
 public enum FixturePixels {
-    /// 4-color palettes per material (ABGR little-endian UInt32), indexed by Material.rawValue (every material).
-    /// For pitch and oil, two sub-palettes are provided (cold/burning); others use a single palette.
-    /// All palette counts are 4 (power of 2) for fast masking.
-    private static let solidPalette: [UInt32] = [
-        0xff8b7970, 0xff948279, 0xff7a6d64, 0xff82756c
-    ]
-    /// Pale warm stone, so a sanctuary shell stands out from rock.
-    static let sanctuaryWallPalette: [UInt32] = [
-        0xffa9b4c2, 0xffb3bdca, 0xff98a4b4, 0xffa1acbb
-    ]
-    private static let sandPalette: [UInt32] = [
-        0xff6dc1eb, 0xff7acae6, 0xff5db3dc, 0xff65b8e1
-    ]
-    private static let waterPalette: [UInt32] = [
-        0xffe09c42, 0xffe8a852, 0xffd48e38, 0xffdc9548
-    ]
-    private static let firePalette: [UInt32] = [
-        0xff3269ff, 0xff4a7aff, 0xff2a5ae6, 0xff3c6eff
-    ]
-    static let pitchColdPalette: [UInt32] = [
-        0xffad5983, 0xffb8648e, 0xffa24e78, 0xffa8567d
-    ]
-    static let pitchBurningPalette: [UInt32] = [
-        0xff44baff, 0xff5ac4ff, 0xff3ab0f0, 0xff4eb3f7
-    ]
-    static let oilColdPalette: [UInt32] = [
-        0xff438c9b, 0xff4e97a6, 0xff3a8190, 0xff408996
-    ]
-    static let oilBurningPalette: [UInt32] = [
-        0xff37aaff, 0xff4db4ff, 0xff2da0e6, 0xff42aaff
-    ]
-    private static let steamPalette: [UInt32] = [
-        0xffe8e8ff, 0xfff0f0ff, 0xffdcdcff, 0xffe2e2ff
-    ]
-    private static let lavaPalette: [UInt32] = [
-        0xff3344ff, 0xff4455ff, 0xff2d3de6, 0xff3b4aff
-    ]
-    private static let acidPalette: [UInt32] = [
-        0xff33cc55, 0xff44d466, 0xff2dc34d, 0xff3fc95a
-    ]
-    private static let bloodPalette: [UInt32] = [
-        0xff332288, 0xff443399, 0xff2d1e7a, 0xff3a2a8f
-    ]
-    private static let slimePalette: [UInt32] = [
-        0xff55dd88, 0xff66e399, 0xff4dd37e, 0xff5ad885
-    ]
-    private static let icePalette: [UInt32] = [
-        0xffeeddaa, 0xfff2e2b3, 0xffe4d2a0, 0xffebdfad
-    ]
-    private static let gunpowderPalette: [UInt32] = [
-        0xff555555, 0xff5e5e5e, 0xff4d4d4d, 0xff535353
-    ]
-    private static let goldPalette: [UInt32] = [
-        0xff33ccff, 0xff44d4ff, 0xff2dc3f0, 0xff3fc9f7
-    ]
-    private static let magicLiquidPalette: [UInt32] = [
-        0xffcc3399, 0xffd444a4, 0xffc22e90, 0xffcb3a9c
-    ]
-    private static let corpsePalette: [UInt32] = [
-        0xff3a3a8c, 0xff34347e, 0xff40409a, 0xff383886
-    ]
-    private static let bonePalette: [UInt32] = [
-        0xffd8e4ec, 0xffcfdce4, 0xffe0eaf0, 0xffd4e0e8
-    ]
-    private static let ashPalette: [UInt32] = [
-        0xff7a7d80, 0xff72757a, 0xff82858a, 0xff787b7e
-    ]
-
     /// Shimmer period constants — single source of truth for all rasterization paths.
     public static let shimmerPeriod: UInt64 = 8
     public static let shimmerHalf: UInt64 = 4
 
-    /// All material cases for table construction.
-    private static let allMaterials = Material.allCases
+    /// Lit 4-colour palette per material (ABGR little-endian UInt32), indexed by
+    /// Material.rawValue, from `MaterialPresentation`. Pitch and oil hold their
+    /// cold palette; .empty is nil.
+    static let palettePointers: [[UInt32]?] = MaterialPresentation.table { $0.palette }
 
-    /// Palette arrays indexed by Material.rawValue (one entry per Material.allCases).
-    /// Pitch/oil use their cold palette here; burning handled in cellColor.
-    /// crystal (17) uses gold palette.
-    /// .empty (0) stays nil.
-    static let palettePointers: [[UInt32]?] = {
-        var arr = [[UInt32]?](repeating: nil, count: allMaterials.count)
-        arr[Int(Material.solid.rawValue)] = solidPalette
-        arr[Int(Material.sand.rawValue)] = sandPalette
-        arr[Int(Material.water.rawValue)] = waterPalette
-        arr[Int(Material.fire.rawValue)] = firePalette
-        arr[Int(Material.pitch.rawValue)] = pitchColdPalette   // cold; burning handled in cellColor
-        arr[Int(Material.oil.rawValue)] = oilColdPalette       // cold; burning handled in cellColor
-        arr[Int(Material.steam.rawValue)] = steamPalette
-        arr[Int(Material.lava.rawValue)] = lavaPalette
-        arr[Int(Material.acid.rawValue)] = acidPalette
-        arr[Int(Material.blood.rawValue)] = bloodPalette
-        arr[Int(Material.slime.rawValue)] = slimePalette
-        arr[Int(Material.ice.rawValue)] = icePalette
-        arr[Int(Material.gunpowder.rawValue)] = gunpowderPalette
-        arr[Int(Material.gold.rawValue)] = goldPalette
-        arr[Int(Material.magicLiquid.rawValue)] = magicLiquidPalette
-        arr[Int(Material.sanctuaryWall.rawValue)] = sanctuaryWallPalette
-        arr[Int(Material.crystal.rawValue)] = goldPalette
-        arr[Int(Material.corpse.rawValue)] = corpsePalette
-        arr[Int(Material.bone.rawValue)] = bonePalette
-        arr[Int(Material.ash.rawValue)] = ashPalette
-        // .empty stays nil
-        return arr
-    }()
+    /// Pale warm stone, so a sanctuary shell stands out from rock.
+    static let sanctuaryWallPalette: [UInt32] = palettePointers[Int(Material.sanctuaryWall.rawValue)] ?? []
 
-    /// Materials that shimmer (liquids + fire + magicLiquid). Indexed by Material.rawValue.
-    /// Burning pitch/oil also shimmer — handled in cellColor via isBurning.
-    /// sanctuaryWall, crystal, corpse, bone, ash, solid, sand, ice, gunpowder, gold, pitch, oil, empty = false
-    public static let isShimmerMaterial: [Bool] = {
-        var arr = [Bool](repeating: false, count: allMaterials.count)
-        arr[Int(Material.water.rawValue)] = true
-        arr[Int(Material.fire.rawValue)] = true
-        arr[Int(Material.steam.rawValue)] = true
-        arr[Int(Material.lava.rawValue)] = true
-        arr[Int(Material.acid.rawValue)] = true
-        arr[Int(Material.blood.rawValue)] = true
-        arr[Int(Material.slime.rawValue)] = true
-        arr[Int(Material.magicLiquid.rawValue)] = true
-        return arr
-    }()
+    /// Materials whose unlit cells shimmer, indexed by Material.rawValue, from
+    /// `MaterialPresentation`. Burning cells use `shimmersWhileBurning`.
+    public static let isShimmerMaterial: [Bool] = MaterialPresentation.table { $0.shimmers }
+
+    /// Burning cells shimmer when the material shimmers or has a burning
+    /// palette (pitch and oil). Indexed by Material.rawValue.
+    private static let shimmersWhileBurning: [Bool] = MaterialPresentation.table {
+        $0.shimmers || $0.burningPalette != nil
+    }
+
+    /// Lit cell colours, 4 per material: entry `rawValue * 4 + paletteIndex`.
+    /// .empty (no palette) reads 0, so it draws nothing.
+    private static let cellPaletteColors: [UInt32] = MaterialPresentation.all.flatMap {
+        $0.palette ?? noPaletteColors
+    }
+
+    /// Burning cell colours, laid out like `cellPaletteColors`; a material
+    /// without a burning palette looks as it does unlit.
+    private static let burningCellPaletteColors: [UInt32] = MaterialPresentation.all.flatMap {
+        $0.burningPalette ?? $0.palette ?? noPaletteColors
+    }
+
+    private static let noPaletteColors: [UInt32] = [0, 0, 0, 0]
+
+    /// Overlay colours indexed by Material.rawValue.
+    private static let overlayColors: [UInt32] = MaterialPresentation.table { $0.overlayColor }
+
+    /// Emissive light per material, indexed by Material.rawValue: unlit, and
+    /// burning (the burning light, else the unlit one).
+    private static let emissiveLights: [MaterialPresentation.EmissiveLight?] =
+        MaterialPresentation.table { $0.emissiveLight }
+    private static let burningEmissiveLights: [MaterialPresentation.EmissiveLight?] =
+        MaterialPresentation.table { $0.burningEmissiveLight ?? $0.emissiveLight }
 
     /// FNV-1a 32-bit hash of (worldX, worldY, material). Branchless, negative-safe, no allocations.
     @inline(__always)
@@ -143,20 +68,8 @@ public enum FixturePixels {
     /// intensity, radius) in 0...1 light units, or nil for non-emissive cells.
     public static func emissiveLight(material: Material, isBurning: Bool)
         -> (r: Float, g: Float, b: Float, intensity: Float, radius: Float)? {
-        switch material {
-        case .fire:
-            return (1.00, 0.45, 0.10, 0.08, 8)
-        case .lava:
-            return (1.00, 0.35, 0.05, 0.05, 6)
-        case .pitch where isBurning:
-            return (1.00, 0.60, 0.20, 0.08, 8)
-        case .oil where isBurning:
-            return (1.00, 0.60, 0.20, 0.08, 8)
-        case .magicLiquid:
-            return (0.70, 0.20, 1.00, 0.08, 6)
-        default:
-            return nil
-        }
+        let index = Int(material.rawValue)
+        return isBurning ? burningEmissiveLights[index] : emissiveLights[index]
     }
 
     /// Overlay colour for projectiles, debris and the blast flash, 0xAABBGGRR
@@ -164,29 +77,7 @@ public enum FixturePixels {
     /// palettes. Read it only through `decodeMaterialColor`, `storeRGBA` or
     /// `.littleEndian` into a `[UInt32]` pixel buffer.
     public static func materialColor(_ material: Material) -> UInt32 {
-        switch material {
-        case .empty:         return 0xffffffff  // RGB (255, 255, 255)
-        case .solid:         return 0xff808080  // RGB (128, 128, 128)
-        case .sand:          return 0xff3fd0f4  // RGB (244, 208, 63)
-        case .water:         return 0xffdb9834  // RGB (52, 152, 219)
-        case .fire:          return 0xff3c4ce7  // RGB (231, 76, 60)
-        case .pitch:         return 0xff2c2c2c  // RGB (44, 44, 44)
-        case .oil:           return 0xff438c9b  // RGB (155, 140, 67)
-        case .steam:         return 0xffe8e8ff  // RGB (255, 232, 232)
-        case .lava:          return 0xff3344ff  // RGB (255, 68, 51)
-        case .acid:          return 0xff33cc55  // RGB (85, 204, 51)
-        case .blood:         return 0xff332288  // RGB (136, 34, 51)
-        case .slime:         return 0xff55dd88  // RGB (136, 221, 85)
-        case .ice:           return 0xffeeddaa  // RGB (170, 221, 238)
-        case .gunpowder:     return 0xff555555  // RGB (85, 85, 85)
-        case .gold:          return 0xff33ccff  // RGB (255, 204, 51)
-        case .magicLiquid:   return 0xffcc3399  // RGB (153, 51, 204)
-        case .sanctuaryWall: return 0xff808080  // RGB (128, 128, 128)
-        case .crystal:       return 0xffff6699  // RGB (153, 102, 255)
-        case .corpse:        return 0xff3a3a8c  // RGB (140, 58, 58)
-        case .bone:          return 0xffd8e4ec  // RGB (236, 228, 216)
-        case .ash:           return 0xff7a7d80  // RGB (128, 125, 122)
-        }
+        overlayColors[Int(material.rawValue)]
     }
 
     /// Decodes a 0xAABBGGRR colour to normalized RGB (0...1); r is the low byte.
@@ -257,8 +148,10 @@ public enum FixturePixels {
     }
 
     /// Single authoritative per-cell color for a material at a world position,
-    /// tick, and thermal state. Exhaustive over Material.allCases so the
-    /// compiler enforces coverage when new materials are added.
+    /// tick, and thermal state. Reads the flat palette tables derived from
+    /// `MaterialPresentation`: one multiply-add index, no per-material switch.
+    /// A burning cell uses the material's burning palette and shimmers when the
+    /// material has one (pitch and oil).
     ///
     /// Returns ABGR little-endian UInt32, fully opaque (alpha=255) for non-empty,
     /// 0 for .empty.
@@ -270,57 +163,12 @@ public enum FixturePixels {
         worldY: Int,
         tick: UInt64
     ) -> UInt32 {
+        let index = Int(material.rawValue)
         let baseIdx = Int(paletteHash(worldX, worldY, material) & 3)
-        let shimmers = isShimmerMaterial[Int(material.rawValue)]
-            || (isBurning && (material == .pitch || material == .oil))
+        let shimmers = isBurning ? shimmersWhileBurning[index] : isShimmerMaterial[index]
         let shimmerOffset: Int = shimmers && tick % shimmerPeriod < shimmerHalf ? 1 : 0
-        let paletteIdx = (baseIdx + shimmerOffset) & 3
-
-        switch material {
-        case .empty:
-            return 0
-        case .solid:
-            return solidPalette[paletteIdx]
-        case .sand:
-            return sandPalette[paletteIdx]
-        case .water:
-            return waterPalette[paletteIdx]
-        case .fire:
-            return firePalette[paletteIdx]
-        case .pitch:
-            return isBurning ? pitchBurningPalette[paletteIdx] : pitchColdPalette[paletteIdx]
-        case .oil:
-            return isBurning ? oilBurningPalette[paletteIdx] : oilColdPalette[paletteIdx]
-        case .steam:
-            return steamPalette[paletteIdx]
-        case .lava:
-            return lavaPalette[paletteIdx]
-        case .acid:
-            return acidPalette[paletteIdx]
-        case .blood:
-            return bloodPalette[paletteIdx]
-        case .slime:
-            return slimePalette[paletteIdx]
-        case .ice:
-            return icePalette[paletteIdx]
-        case .gunpowder:
-            return gunpowderPalette[paletteIdx]
-        case .gold:
-            return goldPalette[paletteIdx]
-        case .magicLiquid:
-            return magicLiquidPalette[paletteIdx]
-        case .sanctuaryWall:
-            return sanctuaryWallPalette[paletteIdx]
-        case .crystal:
-            // Uses gold palette (same as screen path today)
-            return goldPalette[paletteIdx]
-        case .corpse:
-            return corpsePalette[paletteIdx]
-        case .bone:
-            return bonePalette[paletteIdx]
-        case .ash:
-            return ashPalette[paletteIdx]
-        }
+        let slot = index &* 4 &+ ((baseIdx + shimmerOffset) & 3)
+        return isBurning ? burningCellPaletteColors[slot] : cellPaletteColors[slot]
     }
 
     /// Counts chunks with at least one nonempty cell in the camera.

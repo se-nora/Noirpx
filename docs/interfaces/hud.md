@@ -255,9 +255,9 @@ consumes the key down, so no `^` is left pending to compose with the next key.
   `cycleWandMaterial` filters by the discovered set before cycling.
 - **Derivation**: adding a case to `Material` makes it drawable (via
   `MaterialBrush.drawable` and `WandMaterials.all`). Name, color and behavior
-  mappings are compile-enforced manual additions in `WandCasting.swift`
-  (`wandName`), `FixturePixels.swift` (`materialColor`) and simulation
-  reaction code.
+  mappings are compile-enforced: names and colours come from the
+  material's `MaterialPresentation` row (`MaterialPresentation.swift`), and
+  behavior from simulation reaction code.
 
 ## Explored world map
 

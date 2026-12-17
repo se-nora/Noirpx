@@ -78,18 +78,42 @@ public struct CaveBiomeBand: Equatable, Sendable {
     public let maxPools: Int                       // band-local water pool budget
     public let maxPockets: Int                     // band-local pitch/oil pocket budget
     public let maxVeins: Int                       // band-local gold vein budget
+    /// Canonical biome name for registry lookup (e.g., "Mossy Surface").
+    /// Distinct from `name` which is band-specific (e.g., "Mossy Surface deep").
+    public let biomeName: String
+    /// Ambient color (linear sRGB) resolved at config build time from registry.
+    public let ambientColor: SIMD3<Float>
+    /// Ambient light level (0–1) resolved at config build time from registry.
+    public let ambientLight: Float
     public init(name: String, rowRange: ClosedRange<Int>,
                 densities: [Material: CaveBiomeDensity] = [:],
                 carveThreshold: Double = 0.42, carveFrequency: Double = 0.07,
-                maxPools: Int = 0, maxPockets: Int = 0, maxVeins: Int = 0)
+                maxPools: Int = 0, maxPockets: Int = 0, maxVeins: Int = 0,
+                biomeName: String = "Default",
+                ambientColor: SIMD3<Float> = BiomeRegistry.defaultEntry.ambientColor,
+                ambientLight: Float = BiomeRegistry.defaultEntry.ambientLight)
 }
 
 public struct CaveBiomeConfig: Equatable, Sendable {
     public let bands: [CaveBiomeBand]              // bottom-to-top order
     public let transitionRows: Int                  // 1 or 2, clamped in init
     public init(bands: [CaveBiomeBand], transitionRows: Int = 1)
-    
+
     public static func defaultForHeight(_ height: Int) -> CaveBiomeConfig
+
+    /// Returns the interpolated ambient color and light for the given world row.
+    /// - Row 0 = top of world. Bands ordered deep→surface (increasing row): `bands[0]` = deep (highest row indices), `bands[last]` = surface (lowest row indices).
+    /// - `transitionRows` (1 or 2) = blend rows on each side of boundary.
+    /// - Transition zone for boundary `shallowerBand (above) → deeperBand (below)` is `[shallowerBand.rowRange.upper - transitionRows + 1 … shallowerBand.rowRange.upper + transitionRows - 1]` centered on `boundary = shallowerBand.rowRange.upper`.
+    ///   - `transitionRows = 1`: zone = `[boundary, boundary]` (single row). Returns `shallowerBand` ambient (boundary assigned to upper band). No divide-by-zero.
+    ///   - `transitionRows = 2`: zone = `[boundary-1, boundary, boundary+1]` (3 rows). Row `boundary-1` (shallower side) → `t=0` → shallower band. Row `boundary+1` (deeper side) → `t=1` → deeper band. Row `boundary` → `t=0.5` → 50/50 blend.
+    /// - Interpolation factor `t` (when `transitionRows >= 2`): `t = (r - transitionStart) / (transitionEnd - transitionStart)` where `transitionStart = boundary - transitionRows + 1`, `transitionEnd = boundary + transitionRows - 1`. `t=0` at shallow side → shallower band; `t=1` at deep side → deeper band.
+    /// - Blend: `mix(shallower, deeper, t) = shallower * (1-t) + deeper * t` per component for `SIMD3<Float>`, scalar for `Float`.
+    /// - Rows outside zones → that band's ambient.
+    /// - Single band config → that band's ambient for all rows.
+    /// - Out-of-range rows (row < 0 or row >= height) → clamp to nearest band (row < 0 → surface band; row >= height → deep band).
+    /// - No registry lookup at query time — ambient stored on bands at `buildConfig` time.
+    public func ambientAt(row: Int) -> (SIMD3<Float>, Float)
 }
 ```
 

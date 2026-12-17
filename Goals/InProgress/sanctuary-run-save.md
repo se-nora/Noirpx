@@ -1,7 +1,7 @@
 ---
 id: sanctuary-run-save
 title: A run can be saved while in the sanctuary
-status: todo
+status: inprogress
 priority: 24
 track: noita
 depends: [level-complete-transition-wiring]

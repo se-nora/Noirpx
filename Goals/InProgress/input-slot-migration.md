@@ -1,7 +1,7 @@
 ---
 id: input-slot-migration
 title: Replace InputPayload with InputSnapshot in InputSlot
-status: todo
+status: inprogress
 priority: 44
 complexity: 4
 track: core

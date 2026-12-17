@@ -1,7 +1,7 @@
 ---
 id: creature-territorial-behavior
 title: Creature territorial behavior: patrol and defend
-status: todo
+status: inprogress
 priority: 25
 complexity: 3
 track: noita

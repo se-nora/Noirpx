@@ -436,6 +436,10 @@ enum CreatureTick {
     /// `currentPath` and `pathGoal` are deliberately not hashed. They change
     /// future ticks only through positions, which are hashed; they are session
     /// state that a restore resets (`resetCreaturePathing()`).
+    /// `patrolStep` is not hashed here either, although it changes future
+    /// ticks through `direction`: it is always 0 in Cave Run, which has no
+    /// territories, and in streamed runs `StreamedCreatures.appendCreatureDigest`
+    /// folds it.
     static func appendCreatures(_ hash: UInt64, _ creatures: [Creature]) -> UInt64 {
         var digest = fnv1aAppendWord(hash, UInt64(creatures.count))
         for creature in creatures.sorted(by: { $0.id < $1.id }) {

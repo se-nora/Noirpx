@@ -1,7 +1,7 @@
 ---
 id: explosion-cap-claims
 title: Cells the explosion cap truncates stay unclaimed
-status: todo
+status: inprogress
 priority: 15
 complexity: 2
 track: infra

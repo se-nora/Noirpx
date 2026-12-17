@@ -3,9 +3,12 @@ import XCTest
 import SimulationCore
 
 /// The `--streaming-priority` driver: mode selection, camera wiring, output
-/// keys, pass/fail rules and a truncated run. The full descent runs only in
-/// the slow tier (`StreamedWorldPrioritySlowTests`).
+/// keys, pass/fail rules (wall time and tick work), truncated runs and the
+/// instruction counter. The full descent runs only in the slow tier
+/// (`StreamedWorldPrioritySlowTests`).
 final class StreamingPriorityBenchmarkTests: XCTestCase {
+    private let reference = StreamingBenchmark.TickWork.referenceInstructionsPerCPUMicrosecond
+
     func testStreamingPriorityAloneSelectsMode() {
         XCTAssertEqual(CommandLineMode.parse(arguments: ["--streaming-priority"]), .success(.streamingPriority))
         XCTAssertEqual(CommandLineMode.parse(arguments: ["--streaming-priority", "--streaming-priority"]),
@@ -49,6 +52,7 @@ final class StreamingPriorityBenchmarkTests: XCTestCase {
         result.fillChunks = 238
         result.totalTicks = 4_096
         result.tick.p95 = 4_000
+        result.tickWork = scriptedTickWork(instructionsPerTick: Array(repeating: 1_000 * reference, count: 4_096))
         result.trackerRegionMax = 304
         result.peakResident = 304
         result.firstTenthPeakResident = 304
@@ -73,6 +77,7 @@ final class StreamingPriorityBenchmarkTests: XCTestCase {
                 "LOAD_GAP=4 KEEP_GAP=5 SIMULATED_RADIUS=4 WORKERS=2 PREGEN=ON",
             "STREAMING_PRIORITY_FILL CHUNKS=238 MS=",
             "STREAMING_PRIORITY_TICKS TOTAL=4096 P50_TICK_US=",
+            "STREAMING_PRIORITY_TICK_WORK P50_INSTRUCTIONS=",
             "STREAMING_PRIORITY_GENERATION PREGEN=ON TICK_GEN_CHUNKS=0 TICK_GEN_TOTAL_US=0 " +
                 "TICK_GEN_P99_TICK_US=0 TICK_GEN_MAX_TICK_US=0 CACHE_HITS=0 HIT_RATE_PCT=0.0 CACHE_PEAK=0/64 " +
                 "WORKER_GENERATIONS=0",
@@ -87,14 +92,14 @@ final class StreamingPriorityBenchmarkTests: XCTestCase {
             "STREAMING_PRIORITY_LOAD LOADAVG_1M=",
             "STREAMING_PRIORITY_RESULT PASS",
         ]
-        XCTAssertEqual(lines.count, 12)
+        XCTAssertEqual(lines.count, 13)
         XCTAssertEqual(lines.count, prefixes.count)
         for (line, prefix) in zip(lines, prefixes) {
             XCTAssertTrue(line.hasPrefix(prefix), "\(line) does not start with \(prefix)")
         }
         let text = lines.joined(separator: "\n")
         for key in ["P95_TICK_US=", "P99_TICK_US=", "MAX_TICK_US=", " P95_US=", " MAX_US=", "TRACKER_REGION_MAX=304",
-                    "LOADAVG_5M=", "LOADAVG_15M="] {
+                    "LOADAVG_5M=", "LOADAVG_15M=", " P95_REFERENCE_US=1000 ", " BOUND=ASSERTED COUNTER=OK"] {
             XCTAssertTrue(text.contains(key), "missing \(key)")
         }
         XCTAssertEqual(lines.last, "STREAMING_PRIORITY_RESULT PASS")
@@ -111,7 +116,7 @@ final class StreamingPriorityBenchmarkTests: XCTestCase {
         result.peakCachedChunks = 37
         result.workerGenerations = 40
         XCTAssertTrue(result.lines[0].hasSuffix(" PREGEN=OFF"), result.lines[0])
-        XCTAssertEqual(result.lines[3],
+        XCTAssertEqual(result.lines[4],
                        "STREAMING_PRIORITY_GENERATION PREGEN=OFF TICK_GEN_CHUNKS=1 TICK_GEN_TOTAL_US=75 " +
                            "TICK_GEN_P99_TICK_US=60 TICK_GEN_MAX_TICK_US=75 CACHE_HITS=2 HIT_RATE_PCT=66.7 " +
                            "CACHE_PEAK=37/64 WORKER_GENERATIONS=40")
@@ -120,7 +125,11 @@ final class StreamingPriorityBenchmarkTests: XCTestCase {
     func testResultFailsOnEachRule() {
         XCTAssertEqual(passingResult().failures, [])
         let cases: [(String, (inout StreamingPriorityBenchmark.Result) -> Void)] = [
-            ("P95", { $0.tick.p95 = StreamingBenchmark.tickBudgetMicroseconds + 1 }),
+            ("P95", {
+                $0.tickWork = scriptedTickWork(instructionsPerTick: Array(
+                    repeating: StreamingBenchmark.TickWork.boundInstructions + 1, count: 4_096))
+            }),
+            ("INSTRUCTIONS_UNAVAILABLE", { $0.tickWork = StreamingBenchmark.TickWork() }),
             ("CEILING", { $0.peakGenerationChunks = StreamedWorld.maxResidentGenerationChunks + 1 }),
             ("CEILING", { $0.peakSimulationChunks = StreamedWorld.maxResidentSimulationChunks + 1 }),
             ("CEILING", { $0.peakResidentCells = StreamedWorld.maxResidentCells + 1 }),
@@ -141,9 +150,37 @@ final class StreamingPriorityBenchmarkTests: XCTestCase {
         }
         var several = passingResult()
         several.beyondKeepAtEnd = 2
-        several.tick.p95 = StreamingBenchmark.tickBudgetMicroseconds + 1
+        several.tickWork = scriptedTickWork(instructionsPerTick: Array(
+            repeating: StreamingBenchmark.TickWork.boundInstructions + 1, count: 4_096))
         several.missingVisibleTicks = 3
         XCTAssertEqual(several.lines.last, "STREAMING_PRIORITY_RESULT FAIL REASONS=P95,VISIBLE_MISSING,BEYOND_KEEP")
+    }
+
+    /// Unloaded-shaped tick work: mostly 500 reference µs, every 50th tick 2,000.
+    private func unloadedInstructions() -> [UInt64] {
+        (0..<4_096).map { $0 % 50 == 0 ? 2_000 * reference : 500 * reference }
+    }
+
+    /// Wall time inflated by load (p95 58,324 µs, triple the CPU time per
+    /// tick) with the work unchanged passes.
+    func testLoadShapedWallInflationPasses() {
+        var result = passingResult()
+        result.tick = StreamingBenchmark.Percentiles((0..<4_096).map { $0 < 410 ? 58_324 : 1_704 })
+        result.tickWork = scriptedTickWork(instructionsPerTick: unloadedInstructions(), cpuNanosecondsPerTick: 3_000_000)
+        XCTAssertGreaterThan(result.tick.p95, StreamingBenchmark.tickBudgetMicroseconds)
+        XCTAssertEqual(result.failures, [])
+        XCTAssertTrue(result.lines.contains { $0.hasPrefix("STREAMING_PRIORITY_TICKS ") && $0.contains(" P95_TICK_US=58324 ") },
+                      result.lines.joined(separator: "\n"))
+        XCTAssertEqual(result.lines.last, "STREAMING_PRIORITY_RESULT PASS")
+    }
+
+    /// 10 ms of reference work added to every tick fails `P95`.
+    func testTenMillisecondTickRegressionFails() {
+        var result = passingResult()
+        result.tickWork = scriptedTickWork(instructionsPerTick: unloadedInstructions().map { $0 + 10_000 * reference })
+        XCTAssertEqual(result.failures, ["P95"])
+        XCTAssertGreaterThanOrEqual(result.tickWork.p95ReferenceMicroseconds, 10_000)
+        XCTAssertEqual(result.lines.last, "STREAMING_PRIORITY_RESULT FAIL REASONS=P95")
     }
 
     func testTruncatedRunHasNoResidencyFailures() throws {
@@ -151,6 +188,8 @@ final class StreamingPriorityBenchmarkTests: XCTestCase {
         let timingDependent: Set<String> = ["P95", "MEMORY", "RESIDENT_GROWTH"]
         XCTAssertEqual(result.failures.filter { !timingDependent.contains($0) }, [], result.lines.joined(separator: "\n"))
         XCTAssertTrue(result.lines.contains { $0.hasPrefix("STREAMING_PRIORITY_TICKS TOTAL=400 ") })
+        XCTAssertEqual(result.tickWork.counter, .measured, result.lines.joined(separator: "\n"))
+        XCTAssertGreaterThan(result.tickWork.instructions.p50, 0)
         XCTAssertEqual(result.totalTicks, 400)
         XCTAssertEqual(result.workers, StreamingBenchmark.workerCount)
         XCTAssertGreaterThan(result.installs, 0)
@@ -175,5 +214,42 @@ final class StreamingPriorityBenchmarkTests: XCTestCase {
         XCTAssertEqual(result.peakCachedChunks, 0)
         XCTAssertEqual(result.workerGenerations, 0)
         XCTAssertGreaterThan(result.tickGenerationMicroseconds, 0)
+    }
+
+    /// The same 100 ticks retire nearly the same instructions twice: p50 and
+    /// p95 agree within 10 %. A discarded first run takes the process's
+    /// one-time costs (first-touch page faults, lazy set-up), which count as
+    /// instructions and land only in the first run of a fresh test process.
+    func testInstructionCountsRepeatAcrossRuns() throws {
+        _ = try StreamingPriorityBenchmark.run(tickLimit: 100, workers: 1, pregeneration: false)
+        let first = try StreamingPriorityBenchmark.run(tickLimit: 100, workers: 1, pregeneration: false)
+        let second = try StreamingPriorityBenchmark.run(tickLimit: 100, workers: 1, pregeneration: false)
+        let message = [first, second].map { $0.tickWork.line(prefix: "STREAMING_PRIORITY_TICK_WORK") }
+            .joined(separator: "\n")
+        XCTAssertEqual(first.tickWork.counter, .measured, message)
+        XCTAssertEqual(second.tickWork.counter, .measured, message)
+        for (a, b) in [(first.tickWork.instructions.p50, second.tickWork.instructions.p50),
+                       (first.tickWork.instructions.p95, second.tickWork.instructions.p95)] {
+            XCTAssertLessThanOrEqual((max(a, b) - min(a, b)) * 10, max(a, b), message)
+        }
+    }
+
+    /// A second worker leaves both the work inside the tick windows and the
+    /// work between them within 3 % of the one-worker window total, so worker
+    /// instructions are credited to the tick they run in. A discarded first
+    /// run takes the process's one-time costs, as in the repeat test above.
+    func testWorkerInstructionsAreCreditedInsideTheirTick() throws {
+        _ = try StreamingPriorityBenchmark.run(tickLimit: 100, workers: 1, pregeneration: false)
+        let one = try StreamingPriorityBenchmark.run(tickLimit: 100, workers: 1, pregeneration: false).tickWork
+        let two = try StreamingPriorityBenchmark.run(tickLimit: 100, workers: 2, pregeneration: false).tickWork
+        let window1 = one.totalInstructions
+        let window2 = two.totalInstructions
+        let outside1 = one.spanInstructions - one.totalInstructions
+        let outside2 = two.spanInstructions - two.totalInstructions
+        let message = "WINDOW1=\(window1) WINDOW2=\(window2) OUTSIDE1=\(outside1) OUTSIDE2=\(outside2)"
+        XCTAssertEqual(one.counter, .measured, message)
+        XCTAssertEqual(two.counter, .measured, message)
+        XCTAssertLessThanOrEqual((max(outside1, outside2) - min(outside1, outside2)) * 100, 3 * window1, message)
+        XCTAssertLessThanOrEqual((max(window1, window2) - min(window1, window2)) * 100, 3 * window1, message)
     }
 }

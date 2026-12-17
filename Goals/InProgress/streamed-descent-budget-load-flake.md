@@ -64,4 +64,61 @@ that holds under load keeps the streamed-world performance pillar enforceable.
 
 ## Result
 
-Written at delivery.
+The P95 tick verdict of both streamed-descent benchmarks is now the P95 of
+instructions retired by the whole process per tick (`proc_pid_rusage`,
+`RUSAGE_INFO_V6`), bounded by 8000 us x `referenceInstructionsPerCPUMicrosecond`
+(9_900, the lowest of six release calibration rates, rounded down; bound 79.2M
+instructions), asserted in release only. A counter that errors, reads zero or
+goes backwards fails with `INSTRUCTIONS_UNAVAILABLE` (no wall fallback). The
+reason token stays `P95`; wall figures are printed for information
+(`STREAMING_TICK_WORK` / `STREAMING_PRIORITY_TICK_WORK` follow each TICKS line;
+the priority output goes from 12 to 13 lines). Why this mechanism: a spinner load
+inflates wall time 4 to 10x while the instruction P95 moved +0.6% to +1.4%, and a
+retry-best-of-N would multiply the slow tier's run time. `GENERATION_P95` stays
+wall-clock; it did not fail in any loaded run.
+
+Evidence (commands and logs in the worktree's `.goal/`, pruned with it):
+1. Reproduced with the unmodified binary under 48 CPU-spinner processes (6 per
+   CPU, default priority, `.goal/loaded-run.py`, rung R1; `taskpolicy -b` was not
+   needed): `--streaming` `P95_TICK_US=25316`, first tenth 17574, last tenth
+   39603, `STREAMING_LOAD LOADAVG_1M=100.39`, `FAIL REASONS=P95`; priority ON
+   17048 and OFF 39646, both `FAIL REASONS=P95`.
+2. Under the same load (run A) both slow tests passed (streaming slow test wall
+   P95 10097 us, instruction P95 8.15M against 79.2M). A local busy loop of about
+   10 ms of reference work per tick (run B, reverted, none left in the diff)
+   failed both slow tests with `REASONS=P95` (reference 10490 us and 19034 us),
+   and all three CLI configurations.
+3. Unloaded CLI after the change: streaming PASS (wall P95 778 us), priority ON
+   PASS (1359 us), OFF PASS (1401 us); instruction P95 about 8.0M and 15M, 5 to
+   10x under the bound.
+4. Fast suites (StreamingBenchmarkTests, StreamingPriorityBenchmarkTests,
+   StreamingGrowthTests): 33 passed in release and in debug; the tester's
+   `NOIRPX_WARNING_GATE=1 scripts/checks.sh --quick` had 0 new warnings and one
+   failure outside this goal (`ScenarioCaptureTests` watchdog test, timing under
+   load, passes alone); the implementer's `--quick` run passed (3378). The
+   delivery gate reruns all checks.
+
+QA skipped: tooling/tests-only change, no qa area or path in the diff
+(`goalq visual-required`: not required). Showcase scenario: none, benchmark
+tooling change is exempt.
+
+Unverified dimensions:
+- The priority slow test was never seen passing under load inside XCTest (its
+  wall P95 stayed under 8000 us because the load started late); the loaded CLI
+  run of the same code stands in for it.
+- Neither slow test was seen passing unloaded at default priority; that rests on
+  the merge gate's slow tier. No run was truly idle (load average 26 to 35), so
+  wall P95 against the earlier figures is unobserved (seen: streaming 778 to 997
+  us, priority ON 1.4 to 1.5 ms).
+- The instruction rate per CPU microsecond varied from 9281 to 24304 between
+  runs; at the fast end the bound is about 3.3 ms of CPU, stricter, not looser.
+  The constant needs recalibrating on a new host or toolchain. Host details
+  (`sysctl`) were not collected.
+- Instructions of priority pregeneration threads count toward the tick they run
+  in; PREGEN=ON max can exceed the bound, P95 (about 15M) does not.
+- No iPhone or device figures.
+
+Follow-ups for planning: name the host in the constant's doc comment; add
+unavailable-counter cases for `end()` without `begin()` and CPU time going
+backwards; decide on pregeneration-thread crediting; judge `GENERATION_P95` in
+instructions if it ever trips a gate.

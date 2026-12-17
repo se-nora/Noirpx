@@ -9,8 +9,14 @@
 /// acting-cell growth (`StreamingGrowth`). With a directory it writes PNG
 /// screenshots of the live resident snapshot at fixed capture points.
 ///
-/// Wall-clock timing, RSS and load average are harness-only measurements of
-/// the local Mac; the simulation core reads no clock.
+/// The tick budget is judged on tick work (`TickWork`): the instructions the
+/// whole process retires inside each timed tick, against the 8 ms budget
+/// converted at a calibrated reference rate. Wall-clock tick times are printed
+/// for information and judge nothing, so a busy machine cannot fail the run.
+///
+/// Wall-clock timing, instruction counts, RSS and load average are
+/// harness-only measurements of the local Mac; the simulation core reads no
+/// clock.
 
 import Foundation
 import GamePresentation
@@ -122,7 +128,10 @@ enum StreamingBenchmark {
         var totalTicks = 0
         var descentTicks = 0
         var traverseTicks = 0
+        /// Wall-clock tick times, printed for information only.
         var tick = Percentiles()
+        /// Instructions per timed tick; carries the `P95` verdict.
+        var tickWork = TickWork()
         var descentFirst10P95: UInt64 = 0
         var descentLast10P95: UInt64 = 0
         var publishP50: UInt64 = 0
@@ -149,7 +158,7 @@ enum StreamingBenchmark {
         /// Failure reasons; empty when the run passes.
         var failures: [String] {
             var reasons: [String] = []
-            if tick.p95 > StreamingBenchmark.tickBudgetMicroseconds { reasons.append("P95") }
+            reasons.append(contentsOf: tickWork.failures)
             if generation.p95 > StreamingBenchmark.generationBudgetMicroseconds { reasons.append("GENERATION_P95") }
             if peakGenerationChunks > StreamedWorld.maxResidentGenerationChunks
                 || peakSimulationChunks > StreamedWorld.maxResidentSimulationChunks
@@ -184,6 +193,7 @@ enum StreamingBenchmark {
                 "STREAMING_FILL CHUNKS=\(fillChunks) MS=\(fillMilliseconds)",
                 "STREAMING_TICKS TOTAL=\(totalTicks) DESCENT=\(descentTicks) TRAVERSE=\(traverseTicks) " +
                     "P50_TICK_US=\(tick.p50) P95_TICK_US=\(tick.p95) P99_TICK_US=\(tick.p99) MAX_TICK_US=\(tick.max)",
+                tickWork.line(prefix: "STREAMING_TICK_WORK"),
                 "STREAMING_DESCENT FIRST10PCT_P95_TICK_US=\(descentFirst10P95) LAST10PCT_P95_TICK_US=\(descentLast10P95)",
                 "STREAMING_PUBLISH_PROXY P50_US=\(publishP50) P95_US=\(publishP95)",
                 "STREAMING_GENERATION CHUNKS=\(generationChunks) P50_US=\(generation.p50) " +
@@ -267,6 +277,234 @@ enum StreamingBenchmark {
         }
     }
 
+    /// Cumulative work counters of this process, all threads: instructions
+    /// retired and CPU time (user plus system), from
+    /// `proc_pid_rusage(RUSAGE_INFO_V6)`.
+    struct ProcessWorkCounters: Equatable {
+        enum ReadError: Error, CustomStringConvertible {
+            case rusageFailed(status: Int32, errno: Int32)
+            case timebaseFailed(kern: kern_return_t)
+
+            var description: String {
+                switch self {
+                case let .rusageFailed(status, errno):
+                    return "proc_pid_rusage failed with status \(status), errno \(errno)"
+                case let .timebaseFailed(kern):
+                    return "mach_timebase_info failed with \(kern)"
+                }
+            }
+        }
+
+        var instructions: UInt64
+        var cpuNanoseconds: UInt64
+
+        /// Read once: the ratio converting mach time units to nanoseconds.
+        private static let timebase: (info: mach_timebase_info_data_t, status: kern_return_t) = {
+            var info = mach_timebase_info_data_t()
+            let status = mach_timebase_info(&info)
+            return (info, status)
+        }()
+
+        static func current() throws -> ProcessWorkCounters {
+            let timebase = Self.timebase
+            guard timebase.status == KERN_SUCCESS, timebase.info.denom != 0 else {
+                throw ReadError.timebaseFailed(kern: timebase.status)
+            }
+            var info = rusage_info_v6()
+            let status = withUnsafeMutablePointer(to: &info) {
+                $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) {
+                    proc_pid_rusage(getpid(), RUSAGE_INFO_V6, $0)
+                }
+            }
+            guard status == 0 else { throw ReadError.rusageFailed(status: status, errno: errno) }
+            let machUnits = info.ri_user_time + info.ri_system_time
+            let nanoseconds = Double(machUnits) * Double(timebase.info.numer) / Double(timebase.info.denom)
+            return ProcessWorkCounters(instructions: info.ri_instructions, cpuNanoseconds: UInt64(nanoseconds))
+        }
+    }
+
+    /// The work of the timed ticks: instructions retired by every thread of
+    /// the process (the tick thread, the phased-schedule workers and, with
+    /// pre-generation on, the background generators) inside each tick's
+    /// window. Its p95 carries the `P95` verdict against `boundInstructions`,
+    /// the 8 ms tick budget converted at `referenceInstructionsPerCPUMicrosecond`:
+    /// an instruction budget calibrated on one host and toolchain, not 8 ms on
+    /// every host. Instruction counts do not see waits, lock contention or
+    /// memory stalls, and do not grow with machine load; wall-clock tick times
+    /// stay printed for information. Release builds only assert the bound;
+    /// debug builds print `BOUND=SKIPPED_DEBUG`. A counter that fails or reads
+    /// zero fails the run (`INSTRUCTIONS_UNAVAILABLE`): there is no wall-clock
+    /// fallback.
+    struct TickWork: Equatable {
+        enum Counter: Equatable {
+            case measured
+            case unavailable(String)
+        }
+
+        /// Instructions per CPU microsecond the 8 ms budget is converted at:
+        /// the lowest `MEASURED_INSTRUCTIONS_PER_CPU_US` of six release runs,
+        /// rounded down to two significant figures. A lower value is stricter.
+        /// Recalibrate only with a stated reason (a new toolchain or host).
+        ///
+        /// Basis: Apple Swift 6.4.2 (swiftlang-6.4.2.1.9), arm64-apple-macosx27.2.0,
+        /// 8 logical CPUs (`sysctl hw.model hw.perflevel0.physicalcpu
+        /// hw.perflevel1.physicalcpu` was not permitted in the calibrating
+        /// session), release build, nice 0, no added load, 1-minute load
+        /// average 32 to 35 from other work on the machine. Commands:
+        /// `swift build -c release --scratch-path .build --product SimBenchmark`,
+        /// then `swift run -c release --scratch-path .build SimBenchmark --streaming`
+        /// twice and `... --streaming-priority` twice.
+        ///
+        /// | Run | Rate | P95 instructions | P95 reference µs | Headroom |
+        /// | --- | --- | --- | --- | --- |
+        /// | `--streaming` 1 | 9,951.3 | 7,982,548 | 806 | 9.9× |
+        /// | `--streaming` 2 | 10,020.5 | 7,993,462 | 807 | 9.9× |
+        /// | priority ON 1 | 10,856.3 | 14,935,961 | 1,508 | 5.3× |
+        /// | priority OFF 1 | 10,855.5 | 14,630,471 | 1,477 | 5.4× |
+        /// | priority ON 2 | 10,460.9 | 15,621,414 | 1,577 | 5.1× |
+        /// | priority OFF 2 | 10,711.2 | 14,670,113 | 1,481 | 5.4× |
+        static let referenceInstructionsPerCPUMicrosecond: UInt64 = 9_900
+
+        static var boundInstructions: UInt64 {
+            StreamingBenchmark.tickBudgetMicroseconds * referenceInstructionsPerCPUMicrosecond
+        }
+
+        #if DEBUG
+        static let assertsBoundInThisBuild = false
+        #else
+        static let assertsBoundInThisBuild = true
+        #endif
+
+        /// Unavailable until a meter reports, so an unset value fails.
+        var counter = Counter.unavailable("not measured")
+        /// Instructions retired per timed tick.
+        var instructions = Percentiles()
+        /// Sum of the per-tick window deltas.
+        var totalInstructions: UInt64 = 0
+        /// From the first tick's opening read to the last tick's closing read,
+        /// windows and the work between them.
+        var spanInstructions: UInt64 = 0
+        /// Process CPU time summed over the tick windows.
+        var totalCPUNanoseconds: UInt64 = 0
+        var assertsBound = assertsBoundInThisBuild
+
+        /// The p95 tick's instructions in reference microseconds, rounded down.
+        var p95ReferenceMicroseconds: UInt64 { instructions.p95 / Self.referenceInstructionsPerCPUMicrosecond }
+
+        /// Instructions per CPU microsecond over the tick windows; nil without CPU time.
+        var measuredInstructionsPerCPUMicrosecond: Double? {
+            totalCPUNanoseconds == 0 ? nil : Double(totalInstructions) * 1_000 / Double(totalCPUNanoseconds)
+        }
+
+        /// `INSTRUCTIONS_UNAVAILABLE` without a usable counter, else `P95`
+        /// when asserted and the p95 tick exceeds `boundInstructions`.
+        var failures: [String] {
+            if case .unavailable = counter { return ["INSTRUCTIONS_UNAVAILABLE"] }
+            return assertsBound && instructions.p95 > Self.boundInstructions ? ["P95"] : []
+        }
+
+        func line(prefix: String) -> String {
+            let measured = measuredInstructionsPerCPUMicrosecond.map { String(format: "%.1f", $0) } ?? "none"
+            let counterText: String
+            switch counter {
+            case .measured: counterText = "COUNTER=OK"
+            case let .unavailable(reason): counterText = "COUNTER=UNAVAILABLE REASON=\(reason)"
+            }
+            return "\(prefix) P50_INSTRUCTIONS=\(instructions.p50) P95_INSTRUCTIONS=\(instructions.p95) " +
+                "MAX_INSTRUCTIONS=\(instructions.max) P95_REFERENCE_US=\(p95ReferenceMicroseconds) " +
+                "BUDGET_US=\(StreamingBenchmark.tickBudgetMicroseconds) BOUND_INSTRUCTIONS=\(Self.boundInstructions) " +
+                "REFERENCE_INSTRUCTIONS_PER_CPU_US=\(Self.referenceInstructionsPerCPUMicrosecond) " +
+                "MEASURED_INSTRUCTIONS_PER_CPU_US=\(measured) WINDOW_INSTRUCTIONS=\(totalInstructions) " +
+                "SPAN_INSTRUCTIONS=\(spanInstructions) BOUND=\(assertsBound ? "ASSERTED" : "SKIPPED_DEBUG") " +
+                counterText
+        }
+    }
+
+    /// Brackets each timed tick with two counter reads, `begin()` before the
+    /// tick's wall-clock window opens and `end()` after it closes. The first
+    /// failed read, a counter going backwards or an `end()` without `begin()`
+    /// makes the report unavailable, and later calls do nothing.
+    struct TickWorkMeter {
+        private let read: () throws -> ProcessWorkCounters
+        private var open: ProcessWorkCounters?
+        private var first: ProcessWorkCounters?
+        private var last: ProcessWorkCounters?
+        private var samples: [UInt64] = []
+        private var totalInstructions: UInt64 = 0
+        private var totalCPUNanoseconds: UInt64 = 0
+        private var failure: String?
+
+        init(capacity: Int = 0, read: @escaping () throws -> ProcessWorkCounters = ProcessWorkCounters.current) {
+            self.read = read
+            samples.reserveCapacity(capacity)
+        }
+
+        mutating func begin() {
+            guard failure == nil else { return }
+            guard let counters = sample(after: last) else { return }
+            open = counters
+            if first == nil { first = counters }
+        }
+
+        mutating func end() {
+            guard failure == nil else { return }
+            guard let start = open else {
+                failure = "end() without begin()"
+                return
+            }
+            open = nil
+            guard let counters = sample(after: start) else { return }
+            samples.append(counters.instructions - start.instructions)
+            totalInstructions += counters.instructions - start.instructions
+            totalCPUNanoseconds += counters.cpuNanoseconds - start.cpuNanoseconds
+            last = counters
+        }
+
+        /// One read, checked not to go backwards from `previous`; nil after
+        /// recording the failure.
+        private mutating func sample(after previous: ProcessWorkCounters?) -> ProcessWorkCounters? {
+            let counters: ProcessWorkCounters
+            do {
+                counters = try read()
+            } catch {
+                failure = "\(error)"
+                return nil
+            }
+            if let previous {
+                if counters.instructions < previous.instructions {
+                    failure = "the instruction counter went backwards"
+                    return nil
+                }
+                if counters.cpuNanoseconds < previous.cpuNanoseconds {
+                    failure = "the CPU time counter went backwards"
+                    return nil
+                }
+            }
+            return counters
+        }
+
+        var report: TickWork {
+            var work = TickWork()
+            if let failure {
+                work.counter = .unavailable(failure)
+                return work
+            }
+            guard let first, let last, !samples.isEmpty else {
+                work.counter = .unavailable("no tick sampled")
+                return work
+            }
+            work.instructions = Percentiles(samples)
+            work.totalInstructions = totalInstructions
+            work.spanInstructions = last.instructions - first.instructions
+            work.totalCPUNanoseconds = totalCPUNanoseconds
+            work.counter = totalInstructions == 0
+                ? .unavailable("proc_pid_rusage reported 0 instructions retired; " +
+                               "no usable instruction counter and no wall-clock fallback")
+                : .measured
+            return work
+        }
+    }
+
     // MARK: - Running
 
     /// Runs the scripted path and returns the measurements. Writes PNGs into
@@ -301,16 +539,21 @@ enum StreamingBenchmark {
         actingSamples.reserveCapacity(path.steps.count)
         var pending = captureLabels
         var growth = StreamingGrowth(generator: world.generator)
+        var meter = TickWorkMeter(capacity: path.steps.count)
 
         for (index, focus) in path.steps.enumerated() {
+            // The counter reads stay outside the wall-clock windows.
+            meter.begin()
             let t0 = nowMicroseconds()
             let report = try world.advance(focus: focus)
             _ = creatures.advance(world: &world, character: FixtureCharacter(position: focus), stepCreatures: true)
             let t1 = nowMicroseconds()
+            meter.end()
+            let publishStart = nowMicroseconds()
             let snapshot = world.snapshot
             let t2 = nowMicroseconds()
             tickSamples.append(t1 - t0)
-            publishSamples.append(t2 - t1)
+            publishSamples.append(t2 - publishStart)
             actingSamples.append(report.stats.actingCellsInSimulatedRegion)
             result.creatures.sample(creatures.creatures)
             installed.append(contentsOf: report.installed.filter { !report.installedFromStore.contains($0) })
@@ -328,6 +571,7 @@ enum StreamingBenchmark {
             }
         }
         result.growth = growth.report
+        result.tickWork = meter.report
 
         result.tick = Percentiles(tickSamples)
         let tenth = (path.descentTicks + 9) / 10

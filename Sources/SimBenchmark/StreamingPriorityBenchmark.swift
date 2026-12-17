@@ -11,8 +11,15 @@
 /// taken from the pre-generation cache; the generation time of the former is
 /// re-timed after each tick on the tick thread (an estimate).
 ///
-/// Wall-clock timing, RSS and load average are harness-only measurements of
-/// the local Mac; the simulation core reads no clock.
+/// The tick budget is judged on tick work (`StreamingBenchmark.TickWork`): the
+/// instructions the whole process retires inside each timed tick, against the
+/// 8 ms budget converted at a calibrated reference rate. Wall-clock tick times
+/// are printed for information and judge nothing, so a busy machine cannot
+/// fail the run.
+///
+/// Wall-clock timing, instruction counts, RSS and load average are
+/// harness-only measurements of the local Mac; the simulation core reads no
+/// clock.
 
 import Foundation
 import GamePresentation
@@ -76,7 +83,10 @@ enum StreamingPriorityBenchmark {
         var fillChunks = 0
         var fillMilliseconds: UInt64 = 0
         var totalTicks = 0
+        /// Wall-clock tick times, printed for information only.
         var tick = StreamingBenchmark.Percentiles()
+        /// Instructions per timed tick; carries the `P95` verdict.
+        var tickWork = StreamingBenchmark.TickWork()
         var step = StreamingBenchmark.Percentiles()
         var trackerRegionMax = 0
         var peakResident = 0
@@ -122,7 +132,7 @@ enum StreamingPriorityBenchmark {
         /// Failure reasons in rule order; empty when the run passes.
         var failures: [String] {
             var reasons: [String] = []
-            if tick.p95 > StreamingBenchmark.tickBudgetMicroseconds { reasons.append("P95") }
+            reasons.append(contentsOf: tickWork.failures)
             if peakGenerationChunks > StreamedWorld.maxResidentGenerationChunks
                 || peakSimulationChunks > StreamedWorld.maxResidentSimulationChunks
                 || peakResidentCells > StreamedWorld.maxResidentCells {
@@ -152,6 +162,7 @@ enum StreamingPriorityBenchmark {
                 "STREAMING_PRIORITY_FILL CHUNKS=\(fillChunks) MS=\(fillMilliseconds)",
                 "STREAMING_PRIORITY_TICKS TOTAL=\(totalTicks) P50_TICK_US=\(tick.p50) P95_TICK_US=\(tick.p95) " +
                     "P99_TICK_US=\(tick.p99) MAX_TICK_US=\(tick.max)",
+                tickWork.line(prefix: "STREAMING_PRIORITY_TICK_WORK"),
                 "STREAMING_PRIORITY_GENERATION \(pregenerationToken) TICK_GEN_CHUNKS=\(tickGeneratedChunks) " +
                     "TICK_GEN_TOTAL_US=\(tickGenerationMicroseconds) TICK_GEN_P99_TICK_US=\(tickGeneration.p99) " +
                     "TICK_GEN_MAX_TICK_US=\(tickGeneration.max) CACHE_HITS=\(cacheHits) " +
@@ -216,16 +227,21 @@ enum StreamingPriorityBenchmark {
         generationSamples.reserveCapacity(steps.count)
         var lastVisible = start.visible
         var creatures = StreamedCreatures()
+        var meter = StreamingBenchmark.TickWorkMeter(capacity: steps.count)
 
         for (index, focus) in steps.enumerated() {
             let t0 = nowMicroseconds()
             let input = try camera.input(focus)
             let t1 = nowMicroseconds()
+            // The counter reads stay outside the wall-clock windows.
+            meter.begin()
+            let tickStart = nowMicroseconds()
             let report = try world.advance(focus: focus, visible: input.visible, priorities: input.priorities)
             _ = creatures.advance(world: &world, character: FixtureCharacter(position: focus), stepCreatures: true)
             let t2 = nowMicroseconds()
+            meter.end()
             stepSamples.append(t1 - t0)
-            tickSamples.append(t2 - t1)
+            tickSamples.append(t2 - tickStart)
             result.creatures.sample(creatures.creatures)
             // Re-timed outside the timed windows: the core reads no clock.
             var generation: UInt64 = 0
@@ -256,6 +272,7 @@ enum StreamingPriorityBenchmark {
         }
 
         result.tick = StreamingBenchmark.Percentiles(tickSamples)
+        result.tickWork = meter.report
         result.step = StreamingBenchmark.Percentiles(stepSamples)
         result.tickGeneration = StreamingBenchmark.Percentiles(generationSamples)
         result.tickGenerationMicroseconds = generationSamples.reduce(0, +)

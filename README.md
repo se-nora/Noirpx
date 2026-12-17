@@ -735,10 +735,12 @@ the snapshot churn guard:
 world (`StreamedWorld`) along a full descent of the guide corridor and a
 full-width traverse at the declared camera speed, stepping the planned
 creatures of the simulated region inside each timed tick as the streamed run
-does, and prints its tick, publish proxy, generation, residency-peak,
+does, and prints its tick, tick-work, publish proxy, generation, residency-peak,
 acting-cell, creature, memory, load and per-band reaction-growth lines and a
-`STREAMING_RESULT PASS|FAIL` line; it exits 1 when the run misses its budget or
-a ceiling, meets no live creature, or leaves a band's growth unmeasured.
+`STREAMING_RESULT PASS|FAIL` line; it exits 1 when the run misses its tick-work
+budget (instructions retired per tick, release builds only) or
+a ceiling, meets no live creature, leaves a band's growth unmeasured, or has
+no usable instruction counter.
 `--screenshots <dir>` (only with `--streaming`) also writes ten PNG views of
 the live resident snapshot into the directory. The line format and the failure
 reasons are in
@@ -755,7 +757,7 @@ priority-driven residency: a 509 × 286-cell camera gives the visible chunk
 range and the `ViewportTracker` priority map, and `StreamedWorld` installs and
 evicts by them instead of by distance from the focus; the planned creatures
 step inside each timed tick. It runs the descent twice, with background chunk
-pre-generation on and then off, and each run prints its tick, generation
+pre-generation on and then off, and each run prints its tick, tick-work, generation
 (chunks generated on the tick, their time re-timed after each tick on the tick
 thread as an estimate, and the cache hit rate), camera-step, residency,
 ceiling, creature, visibility, memory and load lines and a

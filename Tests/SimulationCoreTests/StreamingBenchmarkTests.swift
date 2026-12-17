@@ -2,9 +2,38 @@ import XCTest
 @testable import SimBenchmark
 import SimulationCore
 
+/// Tick work from a `TickWorkMeter` fed scripted cumulative counters: tick `i`
+/// retires `instructionsPerTick[i]` and uses `cpuNanosecondsPerTick`, and each
+/// gap between ticks retires 1,000 instructions outside the windows.
+func scriptedTickWork(instructionsPerTick: [UInt64], cpuNanosecondsPerTick: UInt64 = 1_000_000,
+                      assertsBound: Bool = true) -> StreamingBenchmark.TickWork {
+    var reads: [StreamingBenchmark.ProcessWorkCounters] = []
+    var counters = StreamingBenchmark.ProcessWorkCounters(instructions: 5_000, cpuNanoseconds: 2_000)
+    for instructions in instructionsPerTick {
+        reads.append(counters)
+        counters.instructions += instructions
+        counters.cpuNanoseconds += cpuNanosecondsPerTick
+        reads.append(counters)
+        counters.instructions += 1_000
+    }
+    var next = 0
+    var meter = StreamingBenchmark.TickWorkMeter(capacity: instructionsPerTick.count) {
+        defer { next += 1 }
+        return reads[next]
+    }
+    for _ in instructionsPerTick {
+        meter.begin()
+        meter.end()
+    }
+    var work = meter.report
+    work.assertsBound = assertsBound
+    return work
+}
+
 /// The `--streaming` driver's path, output keys and pass/fail rules. The run
-/// itself (wall time) is exercised only in the slow tier.
+/// itself (wall time and tick work) is exercised only in the slow tier.
 final class StreamingBenchmarkTests: XCTestCase {
+    private let reference = StreamingBenchmark.TickWork.referenceInstructionsPerCPUMicrosecond
     private let path = StreamingBenchmark.path(generator: StreamedWorldGenerator(seed: StreamingBenchmark.seed))
 
     func testPathRespectsMaxStepAndWorldBounds() {
@@ -62,6 +91,7 @@ final class StreamingBenchmarkTests: XCTestCase {
         result.descentTicks = path.descentTicks
         result.traverseTicks = path.traverseTicks
         result.tick.p95 = 4_000
+        result.tickWork = scriptedTickWork(instructionsPerTick: Array(repeating: 1_000 * reference, count: 7_000))
         result.generation.p95 = 200
         result.peakGenerationChunks = 9
         result.peakSimulationChunks = 289
@@ -94,6 +124,11 @@ final class StreamingBenchmarkTests: XCTestCase {
             "STREAMING_FILL CHUNKS=", " MS=",
             "STREAMING_TICKS TOTAL=", "DESCENT=4096", "TRAVERSE=2048", "P50_TICK_US=", "P95_TICK_US=",
             "P99_TICK_US=", "MAX_TICK_US=",
+            "STREAMING_TICK_WORK P50_INSTRUCTIONS=\(1_000 * reference) P95_INSTRUCTIONS=\(1_000 * reference) " +
+                "MAX_INSTRUCTIONS=\(1_000 * reference) P95_REFERENCE_US=1000 BUDGET_US=8000 " +
+                "BOUND_INSTRUCTIONS=\(8_000 * reference) REFERENCE_INSTRUCTIONS_PER_CPU_US=\(reference) " +
+                "MEASURED_INSTRUCTIONS_PER_CPU_US=", "WINDOW_INSTRUCTIONS=\(7_000_000 * reference) ",
+            "SPAN_INSTRUCTIONS=\(7_000_000 * reference + 6_999_000) BOUND=ASSERTED COUNTER=OK",
             "STREAMING_DESCENT FIRST10PCT_P95_TICK_US=", "LAST10PCT_P95_TICK_US=",
             "STREAMING_PUBLISH_PROXY P50_US=", "P95_US=",
             "STREAMING_GENERATION CHUNKS=", "MAX_US=",
@@ -132,7 +167,11 @@ final class StreamingBenchmarkTests: XCTestCase {
     func testResultFailsOnCeilingP95ActingOrMemory() {
         XCTAssertEqual(passingResult().failures, [])
         let cases: [(String, (inout StreamingBenchmark.Result) -> Void)] = [
-            ("P95", { $0.tick.p95 = 8_001 }),
+            ("P95", { result in
+                result.tickWork = scriptedTickWork(instructionsPerTick: Array(
+                    repeating: StreamingBenchmark.TickWork.boundInstructions + 1, count: 7_000))
+            }),
+            ("INSTRUCTIONS_UNAVAILABLE", { $0.tickWork = StreamingBenchmark.TickWork() }),
             ("GENERATION_P95", { $0.generation.p95 = 501 }),
             ("CEILING", { $0.peakGenerationChunks = 17 }),
             ("CEILING", { $0.peakSimulationChunks = 1_025 }),
@@ -169,6 +208,94 @@ final class StreamingBenchmarkTests: XCTestCase {
                                        crosses512: $0.crosses512, path: nil)
         }
         XCTAssertEqual(unwritten.failures, [], "without a directory no PNG is expected")
+    }
+
+    /// Unloaded-shaped tick work: mostly 500 reference µs, every 50th tick 2,000.
+    private func unloadedInstructions(count: Int) -> [UInt64] {
+        (0..<count).map { $0 % 50 == 0 ? 2_000 * reference : 500 * reference }
+    }
+
+    /// The failing gate's shape: the first 410 ticks at 58,324 µs wall and
+    /// the rest at 1,704 µs, triple the CPU time per tick, the same work.
+    func testLoadShapedWallInflationPasses() {
+        var result = passingResult()
+        let ticks = path.steps.count
+        result.tick = StreamingBenchmark.Percentiles((0..<ticks).map { $0 < 410 ? 58_324 : 1_704 })
+        result.descentFirst10P95 = 58_324
+        result.descentLast10P95 = 1_704
+        result.tickWork = scriptedTickWork(instructionsPerTick: unloadedInstructions(count: ticks),
+                                           cpuNanosecondsPerTick: 3_000_000)
+        XCTAssertGreaterThan(result.tick.p95, StreamingBenchmark.tickBudgetMicroseconds)
+        XCTAssertEqual(result.failures, [])
+        let lines = result.lines
+        XCTAssertTrue(lines.contains { $0.hasPrefix("STREAMING_TICKS ") && $0.contains(" P95_TICK_US=58324 ") },
+                      lines.joined(separator: "\n"))
+        XCTAssertEqual(lines.last, "STREAMING_RESULT PASS")
+    }
+
+    /// 10 ms of reference work added to every tick fails `P95`.
+    func testTenMillisecondTickRegressionFails() {
+        var result = passingResult()
+        result.tickWork = scriptedTickWork(
+            instructionsPerTick: unloadedInstructions(count: path.steps.count).map { $0 + 10_000 * reference })
+        XCTAssertEqual(result.failures, ["P95"])
+        XCTAssertGreaterThanOrEqual(result.tickWork.p95ReferenceMicroseconds, 10_000)
+        XCTAssertEqual(result.lines.last, "STREAMING_RESULT FAIL REASONS=P95")
+    }
+
+    func testUnavailableCounterFailsExplicitly() {
+        struct ReadFailure: Error, CustomStringConvertible {
+            var description: String { "scripted read failure" }
+        }
+        func meter(reads: [StreamingBenchmark.ProcessWorkCounters?], ticks: Int) -> StreamingBenchmark.TickWork {
+            var next = 0
+            var meter = StreamingBenchmark.TickWorkMeter {
+                defer { next += 1 }
+                guard let counters = reads[next] else { throw ReadFailure() }
+                return counters
+            }
+            for _ in 0..<ticks {
+                meter.begin()
+                meter.end()
+            }
+            return meter.report
+        }
+        func counters(_ instructions: UInt64, _ cpu: UInt64) -> StreamingBenchmark.ProcessWorkCounters {
+            StreamingBenchmark.ProcessWorkCounters(instructions: instructions, cpuNanoseconds: cpu)
+        }
+        let cases: [(String, StreamingBenchmark.TickWork)] = [
+            ("throwing reader", meter(reads: [counters(10, 10), nil], ticks: 3)),
+            ("zero reader", meter(reads: Array(repeating: counters(0, 0), count: 6), ticks: 3)),
+            ("backwards counter", meter(reads: [counters(10, 10), counters(20, 20), counters(15, 30)], ticks: 2)),
+            ("no tick", meter(reads: [], ticks: 0)),
+            ("default", StreamingBenchmark.TickWork()),
+        ]
+        for (name, work) in cases {
+            XCTAssertEqual(work.failures, ["INSTRUCTIONS_UNAVAILABLE"], name)
+            let line = work.line(prefix: "STREAMING_TICK_WORK")
+            XCTAssertTrue(line.contains(" COUNTER=UNAVAILABLE REASON="), "\(name): \(line)")
+            var result = passingResult()
+            result.tickWork = work
+            XCTAssertEqual(result.failures, ["INSTRUCTIONS_UNAVAILABLE"], name)
+        }
+        XCTAssertTrue(cases[0].1.line(prefix: "X").hasSuffix("REASON=scripted read failure"))
+        XCTAssertTrue(cases[1].1.line(prefix: "X").contains("0 instructions retired"))
+    }
+
+    func testDebugBuildSkipsBoundWithPrintedReason() {
+        #if DEBUG
+        XCTAssertFalse(StreamingBenchmark.TickWork.assertsBoundInThisBuild)
+        #else
+        XCTAssertTrue(StreamingBenchmark.TickWork.assertsBoundInThisBuild)
+        #endif
+        XCTAssertEqual(StreamingBenchmark.TickWork().assertsBound, StreamingBenchmark.TickWork.assertsBoundInThisBuild)
+        let above = scriptedTickWork(instructionsPerTick: Array(
+            repeating: StreamingBenchmark.TickWork.boundInstructions + 1, count: 100), assertsBound: false)
+        XCTAssertEqual(above.failures, [])
+        XCTAssertTrue(above.line(prefix: "STREAMING_TICK_WORK").contains(" BOUND=SKIPPED_DEBUG COUNTER=OK"))
+        var unavailable = StreamingBenchmark.TickWork()
+        unavailable.assertsBound = false
+        XCTAssertEqual(unavailable.failures, ["INSTRUCTIONS_UNAVAILABLE"], "an unusable counter fails in debug too")
     }
 
     func testCreatureLoadCountsLivePeakTicksAndDistinctKills() {

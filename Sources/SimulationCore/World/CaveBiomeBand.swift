@@ -15,9 +15,13 @@ public struct CaveBiomeBand: Equatable, Sendable {
     /// Canonical biome name for registry lookup (e.g., "Mossy Surface").
     /// Distinct from `name` which is band-specific (e.g., "Mossy Surface deep").
     public let biomeName: String
-    /// Ambient color (linear sRGB) resolved at config build time from registry.
+    /// Ambient color (linear sRGB) — canonical roster-derived data.
+    /// For roster biomes, set explicitly from BiomeSpec fields at buildConfig time.
+    /// For synthetic bands, defaults to BiomeRegistry.defaultEntry values.
     public let ambientColor: SIMD3<Float>
-    /// Ambient light level (0–1) resolved at config build time from registry.
+    /// Ambient light level (0–1) — canonical roster-derived data.
+    /// For roster biomes, set explicitly from BiomeSpec fields at buildConfig time.
+    /// For synthetic bands, defaults to BiomeRegistry.defaultEntry values.
     public let ambientLight: Float
 
     public init(
@@ -30,8 +34,8 @@ public struct CaveBiomeBand: Equatable, Sendable {
         maxPockets: Int = 0,
         maxVeins: Int = 0,
         biomeName: String = "Default",
-        ambientColor: SIMD3<Float> = SIMD3<Float>(0.5, 0.5, 0.5),
-        ambientLight: Float = 0.5
+        ambientColor: SIMD3<Float> = BiomeRegistry.defaultEntry.ambientColor,
+        ambientLight: Float = BiomeRegistry.defaultEntry.ambientLight
     ) {
         self.name = name
         self.rowRange = rowRange

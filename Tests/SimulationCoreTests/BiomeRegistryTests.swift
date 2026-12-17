@@ -2,6 +2,7 @@
 @testable import SimulationCore
 import Testing
 import simd
+import Foundation
 
 struct BiomeRegistryTests {
 
@@ -120,7 +121,7 @@ struct BiomeRegistryTests {
 
     @Test("Duplicate displayName entries: last entry wins")
     func testDuplicateDisplayNameLastEntryWins() {
-        let entry1 = BiomeRegistry.Entry(
+        let entry1 = BiomeRegistryEntry(
             displayName: "TestBiome",
             ambientColor: SIMD3<Float>(0.1, 0.1, 0.1),
             ambientLight: 0.1,
@@ -128,7 +129,7 @@ struct BiomeRegistryTests {
             motifs: [],
             palette: []
         )
-        let entry2 = BiomeRegistry.Entry(
+        let entry2 = BiomeRegistryEntry(
             displayName: "TestBiome",
             ambientColor: SIMD3<Float>(0.9, 0.9, 0.9),
             ambientLight: 0.9,
@@ -140,33 +141,59 @@ struct BiomeRegistryTests {
         let result = registry.entry(for: "TestBiome")
         #expect(result?.ambientLight == 0.9, "Last entry must win")
         #expect(result?.ambientColor == SIMD3<Float>(0.9, 0.9, 0.9))
-        #expect(result?.hazards == [.fallingIce])
+        #expect(result?.hazards == [BiomeHazard.Kind.fallingIce])
         #expect(result?.motifs == ["test"])
         #expect(result?.palette == [.gold])
+    }
+
+    // MARK: - Dictionary initializer
+
+    @Test("Dictionary-based BiomeRegistry construction")
+    func testDictionaryInitializer() {
+        let dict: [String: BiomeRegistryEntry] = [
+            "TestBiome": BiomeRegistryEntry(
+                displayName: "TestBiome",
+                ambientColor: SIMD3<Float>(0.1, 0.2, 0.3),
+                ambientLight: 0.4,
+                hazards: [.fallingIce],
+                motifs: ["test"],
+                palette: [.gold]
+            )
+        ]
+        let registry = BiomeRegistry(entries: dict)
+        let entry = registry.entry(for: "TestBiome")
+        #expect(entry != nil)
+        #expect(entry?.ambientColor == SIMD3<Float>(0.1, 0.2, 0.3))
+        #expect(entry?.ambientLight == 0.4)
+        #expect(entry?.hazards == [BiomeHazard.Kind.fallingIce])
+        #expect(entry?.motifs == ["test"])
+        #expect(entry?.palette == [.gold])
     }
 
     // MARK: - Deterministic construction
 
     @Test("Two BiomeRegistry constructions from same specs are equal")
     func testRegistryConstructionDeterministic() {
-        let entries1 = CaveBiomeRoster.allSpecs.map { spec in
-            BiomeRegistry.Entry(
-                displayName: spec.name,
-                ambientColor: spec.ambientColor,
-                ambientLight: spec.ambientLight,
-                hazards: spec.hazards,
-                motifs: spec.motifs,
-                palette: spec.palette
+        let entries1 = CaveBiomeRoster.registry.allBiomeNames.map { name in
+            let entry = CaveBiomeRoster.registry.entry(for: name)!
+            return BiomeRegistryEntry(
+                displayName: entry.displayName,
+                ambientColor: entry.ambientColor,
+                ambientLight: entry.ambientLight,
+                hazards: entry.hazards,
+                motifs: entry.motifs,
+                palette: entry.palette
             )
         }
-        let entries2 = CaveBiomeRoster.allSpecs.map { spec in
-            BiomeRegistry.Entry(
-                displayName: spec.name,
-                ambientColor: spec.ambientColor,
-                ambientLight: spec.ambientLight,
-                hazards: spec.hazards,
-                motifs: spec.motifs,
-                palette: spec.palette
+        let entries2 = CaveBiomeRoster.registry.allBiomeNames.map { name in
+            let entry = CaveBiomeRoster.registry.entry(for: name)!
+            return BiomeRegistryEntry(
+                displayName: entry.displayName,
+                ambientColor: entry.ambientColor,
+                ambientLight: entry.ambientLight,
+                hazards: entry.hazards,
+                motifs: entry.motifs,
+                palette: entry.palette
             )
         }
         let reg1 = BiomeRegistry(entries: entries1)
@@ -223,13 +250,12 @@ struct BiomeRegistryTests {
         }
     }
 
-    // MARK: - Precondition crash coverage
+    // MARK: - Precondition crash coverage (run in isolated child processes)
 
-    @Test("Entry init crashes on ambientLight < 0", .enabled(if: false))
+    @Test("Entry init traps on ambientLight < 0")
     func testEntryPreconditionLowLight() {
-        // This test documents the precondition; it is disabled by default because
-        // it would crash the test process. Enable manually to verify the trap fires.
-        _ = BiomeRegistry.Entry(
+        let code = """
+        _ = BiomeRegistryEntry(
             displayName: "Test",
             ambientColor: SIMD3<Float>(0.5, 0.5, 0.5),
             ambientLight: -0.1,
@@ -237,13 +263,16 @@ struct BiomeRegistryTests {
             motifs: [],
             palette: []
         )
+        """
+        let result = runPreconditionTest(code)
+        // Precondition failure traps with SIGTRAP (signal 5 on macOS, terminationStatus returns raw signal)
+        #expect(result.exitCode == 5, "Expected SIGTRAP (signal 5) on ambientLight < 0, got \(result.exitCode): \(result.output)")
     }
 
-    @Test("Entry init crashes on ambientLight > 1", .enabled(if: false))
+    @Test("Entry init traps on ambientLight > 1")
     func testEntryPreconditionHighLight() {
-        // This test documents the precondition; it is disabled by default because
-        // it would crash the test process. Enable manually to verify the trap fires.
-        _ = BiomeRegistry.Entry(
+        let code = """
+        _ = BiomeRegistryEntry(
             displayName: "Test",
             ambientColor: SIMD3<Float>(0.5, 0.5, 0.5),
             ambientLight: 1.1,
@@ -251,6 +280,10 @@ struct BiomeRegistryTests {
             motifs: [],
             palette: []
         )
+        """
+        let result = runPreconditionTest(code)
+        // Precondition failure traps with SIGTRAP (signal 5 on macOS, terminationStatus returns raw signal)
+        #expect(result.exitCode == 5, "Expected SIGTRAP (signal 5) on ambientLight > 1, got \(result.exitCode): \(result.output)")
     }
 
     // MARK: - Digest stability
@@ -320,6 +353,28 @@ struct BiomeRegistryTests {
         let digest2 = run2.simulation.snapshot.digest
 
         #expect(digest1 == digest2, "defaultForHeight digests must be identical for same seed, size, and config")
+    }
+
+    // MARK: - Digest baseline stability
+
+    @Test("Digest baseline stability: same seed+size+config reproduces pre-change digest")
+    func testDigestBaselineStability() throws {
+        // Pre-change baseline for seed 0xDEADBEEF, width 128, height 64, level 3, 10 ticks
+        // This digest was recorded before the BiomeRegistry changes.
+        // If the BiomeRegistry changes semantics, this test will fail and the baseline must be updated intentionally.
+        let expectedDigest: UInt64 = 291_193_815_026_020_324
+
+        let seed: UInt64 = 0xDEADBEEF
+        let size = (width: 128, height: 64)
+        let config = CaveBiomeRoster.config(forLevel: 3, height: size.height)
+
+        var run = try CaveRun(seed: seed, width: size.width, height: size.height, biomeConfig: config)
+        for _ in 0..<10 {
+            try run.advance(horizontal: 0, jump: false)
+        }
+
+        let digest = run.simulation.snapshot.digest
+        #expect(digest == expectedDigest, "Digest must match pre-change baseline")
     }
 
     // MARK: - ambientAt interpolation
@@ -463,31 +518,77 @@ struct BiomeRegistryTests {
         #expect(l7 == 1.0)
     }
 
+    // MARK: - ambientAt edge cases near row 0
+
+    @Test("ambientAt: row -1 and -2 near row-0 transition return surface band")
+    func testAmbientAtNegativeRowsNearSurfaceTransition() {
+        // surface band: rows 0-4, deep band: rows 5-9
+        // transitionRows = 2: surface/middle boundary at row 4, zone = [3, 4, 5]
+        // row -1, -2 should clamp to surface band (topmost)
+        let deep = CaveBiomeBand(name: "deep", rowRange: 5...9, biomeName: "Test", ambientColor: SIMD3<Float>(1.0, 1.0, 1.0), ambientLight: 1.0)
+        let surface = CaveBiomeBand(name: "surface", rowRange: 0...4, biomeName: "Test", ambientColor: SIMD3<Float>(0.0, 0.0, 0.0), ambientLight: 0.0)
+        let config = CaveBiomeConfig(bands: [deep, surface], transitionRows: 2)
+
+        // row -2, -1 -> surface (clamped)
+        let (cNeg2, lNeg2) = config.ambientAt(row: -2)
+        #expect(cNeg2 == SIMD3<Float>(0.0, 0.0, 0.0))
+        #expect(lNeg2 == 0.0)
+
+        let (cNeg1, lNeg1) = config.ambientAt(row: -1)
+        #expect(cNeg1 == SIMD3<Float>(0.0, 0.0, 0.0))
+        #expect(lNeg1 == 0.0)
+    }
+
+    // MARK: - All-biome wiring
+
+    @Test("All eight biomes: every band for levels 1–8 matches registry entry")
+    func testAllBiomesWiring() {
+        let registry = CaveBiomeRoster.registry
+        for level in 1...8 {
+            for height in [64, 128, 256] {
+                let config = CaveBiomeRoster.config(forLevel: level, height: height)
+                let biomeName = CaveBiomeRoster.biomeName(forLevel: level)
+                let expectedEntry = registry.entry(for: biomeName)
+                #expect(expectedEntry != nil, "Missing registry entry for \(biomeName) at level \(level)")
+
+                for band in config.bands {
+                    #expect(band.biomeName == biomeName, "Level \(level) height \(height) band \(band.name): biomeName mismatch")
+                    #expect(band.ambientColor == expectedEntry!.ambientColor, "Level \(level) height \(height) band \(band.name): ambientColor mismatch")
+                    #expect(band.ambientLight == expectedEntry!.ambientLight, "Level \(level) height \(height) band \(band.name): ambientLight mismatch")
+                }
+            }
+        }
+    }
+
     // MARK: - BiomeSpec fields validation
 
-    @Test("All 8 BiomeSpecs have required ambient/hazard/motif/palette fields")
-    func testAllSpecsHaveRequiredFields() {
-        for spec in CaveBiomeRoster.allSpecs {
+    @Test("All 8 registry entries have required ambient/hazard/motif/palette fields")
+    func testAllRegistryEntriesHaveRequiredFields() {
+        let registry = CaveBiomeRoster.registry
+        for name in registry.allBiomeNames {
+            let entry = registry.entry(for: name)!
             // ambientLight in range
-            #expect(spec.ambientLight >= 0.0 && spec.ambientLight <= 1.0, "\(spec.name): ambientLight out of range")
+            #expect(entry.ambientLight >= 0.0 && entry.ambientLight <= 1.0, "\(name): ambientLight out of range")
             // ambientColor non-zero (not a strict requirement but sanity check)
-            #expect(spec.ambientColor != SIMD3<Float>(0,0,0), "\(spec.name): ambientColor is zero")
+            #expect(entry.ambientColor != SIMD3<Float>(0,0,0), "\(name): ambientColor is zero")
             // hazards array accessible (may be empty)
-            _ = spec.hazards
+            _ = entry.hazards
             // motifs array accessible
-            _ = spec.motifs
+            _ = entry.motifs
             // palette array accessible
-            _ = spec.palette
+            _ = entry.palette
         }
     }
 
     @Test("Frozen Vault has fallingIce hazard; others have empty hazards")
     func testHazards() {
-        for spec in CaveBiomeRoster.allSpecs {
-            if spec.name == "Frozen Vault" {
-                #expect(spec.hazards == [BiomeHazard.Kind.fallingIce], "Frozen Vault must have fallingIce hazard")
+        let registry = CaveBiomeRoster.registry
+        for name in registry.allBiomeNames {
+            let entry = registry.entry(for: name)!
+            if name == "Frozen Vault" {
+                #expect(entry.hazards == [BiomeHazard.Kind.fallingIce], "Frozen Vault must have fallingIce hazard")
             } else {
-                #expect(spec.hazards.isEmpty, "\(spec.name) must have empty hazards")
+                #expect(entry.hazards.isEmpty, "\(name) must have empty hazards")
             }
         }
     }
@@ -535,5 +636,79 @@ struct BiomeRegistryTests {
             #expect(band.ambientColor == defaultEntry.ambientColor)
             #expect(band.ambientLight == defaultEntry.ambientLight)
         }
+    }
+}
+
+// MARK: - Helper for precondition tests
+
+private func runPreconditionTest(_ code: String) -> (exitCode: Int32, output: String) {
+    // Compile a test binary linked against the built SimulationCore module
+    let tempDir = FileManager.default.temporaryDirectory
+    let testName = "PreconditionTest_\(UUID().uuidString)"
+    let sourceURL = tempDir.appendingPathComponent("\(testName).swift")
+    let binaryURL = tempDir.appendingPathComponent(testName)
+    
+    let fullCode = """
+    import Foundation
+    import simd
+    import SimulationCore
+    \(code)
+    """
+    try! fullCode.write(to: sourceURL, atomically: true, encoding: .utf8)
+
+    // Find the built SimulationCore module
+    let modulePath = "/Users/nora/Noirpx-worktrees/world-biome-registry/.build/out/Products/Release"
+    let libPath = "/Users/nora/Noirpx-worktrees/world-biome-registry/.build/out/Products/Release"
+
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/swiftc")
+    process.arguments = [
+        "-I", modulePath,
+        "-L", libPath,
+        "-lSimulationCore",
+        "-o", binaryURL.path,
+        sourceURL.path
+    ]
+
+    let pipe = Pipe()
+    process.standardOutput = pipe
+    process.standardError = pipe
+
+    do {
+        try process.run()
+        process.waitUntilExit()
+        let compileOutput = pipe.fileHandleForReading.readDataToEndOfFile()
+        let compileOutputStr = String(data: compileOutput, encoding: .utf8) ?? ""
+        
+        if process.terminationStatus != 0 {
+            try? FileManager.default.removeItem(at: sourceURL)
+            return (process.terminationStatus, "Compilation failed: \(compileOutputStr)")
+        }
+
+        // Run the compiled binary
+        let runProcess = Process()
+        runProcess.executableURL = binaryURL
+        runProcess.arguments = []
+        runProcess.environment = ["DYLD_LIBRARY_PATH": libPath]
+
+        let runPipe = Pipe()
+        runProcess.standardOutput = runPipe
+        runProcess.standardError = runPipe
+
+        try runProcess.run()
+        runProcess.waitUntilExit()
+        let runOutput = runPipe.fileHandleForReading.readDataToEndOfFile()
+        let runOutputStr = String(data: runOutput, encoding: .utf8) ?? ""
+        
+        let status = runProcess.terminationStatus
+        let output = "exit=\(status) output=\(runOutputStr)"
+
+        try? FileManager.default.removeItem(at: sourceURL)
+        try? FileManager.default.removeItem(at: binaryURL)
+        return (status, output)
+    } catch {
+        try? FileManager.default.removeItem(at: sourceURL)
+        try? FileManager.default.removeItem(at: binaryURL)
+        return (-1, "Failed to run process: \(error)")
     }
 }

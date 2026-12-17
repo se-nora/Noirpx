@@ -81,9 +81,15 @@ public struct CaveBiomeBand: Equatable, Sendable {
     /// Canonical biome name for registry lookup (e.g., "Mossy Surface").
     /// Distinct from `name` which is band-specific (e.g., "Mossy Surface deep").
     public let biomeName: String
-    /// Ambient color (linear sRGB) resolved at config build time from registry.
+    /// Ambient color (linear sRGB) resolved at config build time from one of three sources:
+    //   1. Roster `BiomeSpec` fields for the eight main-path biomes.
+    //   2. `BiomeRegistry.defaultEntry` for synthetic bands (`defaultForHeight`).
+    //   3. The Collapsed Mine registry entry for `collapsedMine`.
     public let ambientColor: SIMD3<Float>
-    /// Ambient light level (0–1) resolved at config build time from registry.
+    /// Ambient light level (0–1) resolved at config build time from one of three sources:
+    //   1. Roster `BiomeSpec` fields for the eight main-path biomes.
+    //   2. `BiomeRegistry.defaultEntry` for synthetic bands (`defaultForHeight`).
+    //   3. The Collapsed Mine registry entry for `collapsedMine`.
     public let ambientLight: Float
     public init(name: String, rowRange: ClosedRange<Int>,
                 densities: [Material: CaveBiomeDensity] = [:],

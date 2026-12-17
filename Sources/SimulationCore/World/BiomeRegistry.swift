@@ -1,67 +1,45 @@
 /// BiomeRegistry — unified lookup for biome ambient, hazards, motifs, and palette.
 /// Keyed by biome canonical name (e.g., "Mossy Surface", "Collapsed Mine").
-/// Internal to SimulationCore; tests use @testable import.
+/// Public API for host code and tests.
 import Foundation
 import simd
 
 /// Registry of biome entries, keyed by canonical biome name.
-internal struct BiomeRegistry: Equatable, Sendable {
-
-    /// A single biome registry entry.
-    struct Entry: Equatable, Sendable {
-        let displayName: String
-        let ambientColor: SIMD3<Float>
-        let ambientLight: Float
-        let hazards: [BiomeHazard.Kind]
-        let motifs: [String]
-        let palette: [Material]
-
-        init(
-            displayName: String,
-            ambientColor: SIMD3<Float>,
-            ambientLight: Float,
-            hazards: [BiomeHazard.Kind],
-            motifs: [String],
-            palette: [Material]
-        ) {
-            precondition(ambientLight >= 0.0 && ambientLight <= 1.0, "ambientLight must be in 0…1")
-            self.displayName = displayName
-            self.ambientColor = ambientColor
-            self.ambientLight = ambientLight
-            self.hazards = hazards
-            self.motifs = motifs
-            self.palette = palette
-        }
-    }
-
-    private let entries: [String: Entry]
+public struct BiomeRegistry: Equatable, Sendable {
+    private let entries: [String: BiomeRegistryEntry]
 
     /// Creates a registry from entries. Last entry wins on duplicate keys.
-    init(entries: [Entry]) {
-        var dict: [String: Entry] = [:]
+    public init(entries: [BiomeRegistryEntry]) {
+        var dict: [String: BiomeRegistryEntry] = [:]
         for entry in entries {
             dict[entry.displayName] = entry
         }
         self.entries = dict
     }
 
+    /// Creates a registry from a name-to-entry dictionary.
+    /// The dictionary's keys are used directly (no displayName override).
+    public init(entries: [String: BiomeRegistryEntry]) {
+        self.entries = entries
+    }
+
     /// Looks up an entry by biome name. Fail-closed: returns nil for unknown names.
-    func entry(for name: String) -> Entry? {
+    public func entry(for name: String) -> BiomeRegistryEntry? {
         entries[name]
     }
 
     /// Looks up an entry by band's biomeName field.
-    func entry(for band: CaveBiomeBand) -> Entry? {
+    public func entry(for band: CaveBiomeBand) -> BiomeRegistryEntry? {
         entries[band.biomeName]
     }
 
     /// All registered biome names, sorted alphabetically.
-    var allBiomeNames: [String] {
+    public var allBiomeNames: [String] {
         entries.keys.sorted()
     }
 
     /// Fallback entry for synthetic bands (e.g., defaultForHeight).
-    static let defaultEntry = Entry(
+    public static let defaultEntry = BiomeRegistryEntry(
         displayName: "Default",
         ambientColor: SIMD3<Float>(0.5, 0.5, 0.5),
         ambientLight: 0.5,

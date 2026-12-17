@@ -186,7 +186,7 @@ public struct CaveBiomeConfig: Equatable, Sendable {
                 .acid: CaveBiomeDensity(multiplier: 0.6, maxPlacements: nil, edgeMargin: 1),
                 .lava: CaveBiomeDensity(multiplier: 0.8, maxPlacements: nil, edgeMargin: 1),
                 .gold: CaveBiomeDensity(multiplier: 1.0, maxPlacements: nil, edgeMargin: 1),
-                .gunpowder: CaveBiomeDensity(multiplier: 0.7, maxPlacements: nil, edgeMargin: 1),
+                .blood: CaveBiomeDensity(multiplier: 1.5, maxPlacements: nil, edgeMargin: 1),
             ],
             carveThreshold: 0.34,
             carveFrequency: 0.03,
@@ -240,7 +240,20 @@ public struct CaveBiomeConfig: Equatable, Sendable {
     /// - No registry lookup at query time — ambient stored on bands at `buildConfig` time.
     public func ambientAt(row: Int) -> (SIMD3<Float>, Float) {
         let height = (bands.first?.rowRange.upperBound ?? 0) + 1
-        let clampedRow = max(0, min(row, height - 1))
+
+        // Out-of-range rows: clamp semantically to surface/deep band before interpolation
+        if row < 0 {
+            // row < 0 → surface band (topmost band)
+            let surfaceBand = bands.last!
+            return (surfaceBand.ambientColor, surfaceBand.ambientLight)
+        }
+        if row >= height {
+            // row >= height → deep band (bottommost band)
+            let deepBand = bands[0]
+            return (deepBand.ambientColor, deepBand.ambientLight)
+        }
+
+        let clampedRow = row // now guaranteed 0 <= row < height
 
         if bands.count == 1 {
             let band = bands[0]

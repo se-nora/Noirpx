@@ -99,23 +99,25 @@ Notes: `collapsedMine` bands use the Collapsed Mine entry above (0.55 light). `e
 **Delivered:** Unified biome registry (`BiomeRegistry`) keyed by biome canonical name, providing O(1) lookup of ambient color/light, hazards, motifs, palette, and display name for all 8 roster biomes.
 
 **Files added:**
-- `Sources/SimulationCore/World/BiomeRegistry.swift` — registry types (`BiomeRegistry`, `Entry`) with `defaultEntry` fallback
-- `Tests/SimulationCoreTests/BiomeRegistryTests.swift` — 29 tests covering all acceptance criteria
+- `Sources/SimulationCore/World/BiomeRegistry.swift` — registry type (`BiomeRegistry`) with dictionary initializer and `defaultEntry` fallback
+- `Sources/SimulationCore/World/BiomeRegistryEntry.swift` — public top-level entry type with ambient, hazards, motifs, palette
+- `Tests/SimulationCoreTests/BiomeRegistryTests.swift` — 33 tests covering all acceptance criteria including precondition crash tests in isolated child processes
 
 **Files modified:**
-- `Sources/SimulationCore/World/CaveBiomeRoster.swift` — `BiomeSpec` gains 5 registry fields; all 8 specs populated; `internal static let registry: BiomeRegistry` built from `allSpecs` at init with validation
-- `Sources/SimulationCore/World/CaveBiomeBand.swift` — adds `biomeName`, `ambientColor`, `ambientLight` with defaults for test compatibility
-- `Sources/SimulationCore/World/CaveBiomeConfig.swift` — `defaultForHeight` and `collapsedMine` pass explicit `biomeName`/ambient; new `ambientAt(row:)` implements pinned interpolation formula for transition zones
-- `docs/interfaces/cave-world-and-cave-run.md` — documents new `CaveBiomeBand` init params and `ambientAt(row:)` blend formula
-- `Tests/skip-list.tsv` — adds `BiomeRegistryTests` skip points (precondition crash tests disabled by default)
+- `Sources/SimulationCore/World/CaveBiomeRoster.swift` — `BiomeSpec` gains 5 registry fields; all 8 specs populated; `internal static let registry: BiomeRegistry` built from `allSpecs` at init with validation; `allSpecs` now `private`
+- `Sources/SimulationCore/World/CaveBiomeBand.swift` — adds `biomeName`, `ambientColor`, `ambientLight` with defaults from `BiomeRegistry.defaultEntry` for test compatibility
+- `Sources/SimulationCore/World/CaveBiomeConfig.swift` — `defaultForHeight` and `collapsedMine` pass explicit `biomeName`/ambient; new `ambientAt(row:)` implements pinned interpolation formula for transition zones; row < 0 clamps to surface band
+- `docs/interfaces/cave-world-and-cave-run.md` — documents three ambient sources (roster spec, `defaultEntry`, Collapsed Mine registry entry), new `CaveBiomeBand` init params, and `ambientAt(row:)` blend formula
+- `Tests/skip-list.tsv` — removed `BiomeRegistryTests` skip points (precondition tests now enabled)
 
 **Verification:**
-- `swift test --parallel -c release`: 3370 XCTest + 61 Swift Testing tests pass (including all 29 new BiomeRegistryTests)
+- `swift test --parallel -c release`: 3417 tests pass (including all 33 new BiomeRegistryTests)
 - `NOIRPX_WARNING_GATE=1 scripts/checks.sh . --quick`: all gates pass (build mac-debug, ios-simulator, package-release, unit tests, showcase-videos, hosted-test-watchdog, footprint-run, test-inventory, replay-gate, simcore-layout, edit-convention)
 - Digest stability: `SimulationSnapshot.digestVersion == 20`; same seed+size+config → identical digests for roster configs, `collapsedMine`, and `defaultForHeight`
 - Determinism: two `BiomeRegistry` constructions from same specs → `==`; two `config(forLevel:height:)` calls with same args → bit-identical configs with band ambient
 - Pinned ambient ordering verified: Crystal Lab (0.80) > Ember Shafts (0.70) > Mossy Surface (0.65) > Collapsed Mine (0.55) > Flooded Galleries (0.50) = Fungal Hollow (0.50) > Coal Works (0.45) > Frozen Vault (0.35)
 - Fail-closed contract: `entry(for: unknown)` returns `nil`; `entry(for: "Default")` returns `nil` (synthetic bands use `defaultEntry` directly)
+- Precondition crash tests verified: `ambientLight < 0` and `ambientLight > 1` trap via isolated child process linked to built `SimulationCore`, asserting SIGTRAP termination
 
 **Unverified dimensions (not in scope for this goal):**
 - Audio crossfade using registry ambient (belongs to audio goals)

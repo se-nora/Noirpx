@@ -9,9 +9,9 @@ import simd
 
 public struct CaveBiomeRoster: Sendable {
 
-    // MARK: - Spec type (internal for test access)
+    // MARK: - Spec type (private implementation detail)
 
-    internal struct BiomeSpec: Sendable {
+    private struct BiomeSpec: Sendable {
         let name: String
         let bandProportions: (deep: Double, mid: Double, surface: Double) // sum ≈ 1.0
         let deepDensities: [Material: CaveBiomeDensity]
@@ -429,7 +429,7 @@ public struct CaveBiomeRoster: Sendable {
     )
 
     // Ordered roster (index 0 = level 1)
-    internal static let allSpecs: [BiomeSpec] = [spec1, spec2, spec3, spec4, spec5, spec6, spec7, spec8]
+    private static let allSpecs: [BiomeSpec] = [spec1, spec2, spec3, spec4, spec5, spec6, spec7, spec8]
 
     // MARK: - Public API
 
@@ -545,7 +545,7 @@ public struct CaveBiomeRoster: Sendable {
     /// Internal access only; tests use @testable import.
     internal static let registry: BiomeRegistry = {
         let entries = allSpecs.map { spec in
-            BiomeRegistry.Entry(
+            BiomeRegistryEntry(
                 displayName: spec.name,
                 ambientColor: spec.ambientColor,
                 ambientLight: spec.ambientLight,
@@ -560,17 +560,19 @@ public struct CaveBiomeRoster: Sendable {
 
     /// Validates that the registry has all biomes from allSpecs and no missing ambient data.
     /// Called once at static init; fatalError if validation fails.
-    private static func validateRegistry(_ entries: [BiomeRegistry.Entry]) {
+    private static func validateRegistry(_ entries: [BiomeRegistryEntry]) {
+        // Construct the registry first, then validate the dictionary
+        let dict = Dictionary(entries.map { ($0.displayName, $0) }, uniquingKeysWith: { _, new in new })
+        
         // Derive required names from allSpecs to maintain single source of truth
         let requiredNames = allSpecs.map { $0.name }
         for name in requiredNames {
-            let found = entries.contains { $0.displayName == name }
-            if !found {
+            if dict[name] == nil {
                 fatalError("BiomeRegistry validation failed: missing required biome '\(name)'")
             }
         }
-        if entries.count != allSpecs.count {
-            fatalError("BiomeRegistry validation failed: expected \(allSpecs.count) entries, got \(entries.count)")
+        if dict.count != allSpecs.count {
+            fatalError("BiomeRegistry validation failed: expected \(allSpecs.count) entries, got \(dict.count) (duplicate roster names)")
         }
     }
 }

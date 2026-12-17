@@ -27,4 +27,3 @@ Tests/SimulationCoreTests/IncrementalSnapshotTests.swift	2	timing proxies need a
 Tests/SimulationCoreTests/SaveDecodeHardeningTests.swift	6	generated test save has no wand (data-dependent)
 Tests/SimulationCoreTests/SaveResumeTests.swift	1	fire did not reach the died outcome (data-dependent)
 Tests/SimulationCoreTests/TestXCTSkip.swift	1	skips on purpose: checks that the runner reports a skip
-Tests/SimulationCoreTests/BiomeRegistryTests.swift	2	precondition crash tests disabled by default: enable manually to verify trap fires

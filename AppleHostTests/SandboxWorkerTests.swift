@@ -353,7 +353,7 @@ final class SandboxWorkerTests: XCTestCase {
         var loadFailures = 0
         worker.onLoadFailed = { _, _, _ in loadFailures += 1 }
 
-        worker.enqueueRunStart(.loadRun(slot: 1, bytes: [1, 2, 3], request: 1))
+        worker.enqueueRunStart(.loadRun(slot: 1, bytes: [1, 2, 3], runIdentity: nil, request: 1))
         worker.pump(steps: 4)
 
         XCTAssertEqual(loadFailures, 1)

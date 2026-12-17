@@ -99,6 +99,12 @@ sidecar writes the key, and a sidecar without it is a Cave Run, so Cave
 sidecars keep their bytes. Any other value fails the sidecar decode
 (`.jsonDecodeFailed`), so the slot is corrupted.
 
+The sidecar's optional `runIdentity` key (a UUID string) names the run the
+slot holds; the host mints it and it is never part of the payload. It is
+written only when the run has one, so sidecars without it keep their bytes and
+decode with a `nil` identity. A value that is not a UUID fails the sidecar
+decode (`.jsonDecodeFailed`), so the slot is corrupted.
+
 The validation is per kind. The magic names the kind; any other magic is
 `.corruptedSave`. The kind's size cap applies next, then the sidecar's
 `runKind` must equal the kind the magic names, and its `formatVersion` must

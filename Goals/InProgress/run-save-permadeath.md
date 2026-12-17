@@ -47,4 +47,24 @@ would allow the retry the rule removes.
 
 ## Result
 
-Written at delivery.
+Delivered: dying deletes every save slot of the run. The run identity (an
+optional UUID) lives only in the JSON sidecar, outside the NRSV payload, so the
+save format stays v7 and same-seed runs encode byte-identically. The worker
+mints it on new run, daily run and Cave restart, keeps it across saves, loads
+and level transitions, and at death deletes every slot holding it plus known
+corrupted slots of that run. A dead run's save is refused for Cave and Streamed
+runs. New GamePresentation types: `RunSaveLedger`, `RunSaveDeletion`.
+
+Accepted and unverified:
+
+- A failed delete may leave the save loadable (when removing the data file
+  fails), is not retried, and its message shows only on the title and pause
+  status line.
+- Streamed Runs have no identity (follow-up goal `streamed-run-identity`), so a
+  streamed run saved in an earlier session and loaded from another slot keeps
+  the other slot. Follow-up `session-best-death-latch` covers the session-best
+  latch.
+- No iPhone-device evidence; hosted tests ran in Debug locally, Release only in
+  the merge gate.
+- Showcase scenario: none, exempt: persistence and host behaviour with no new
+  visible simulation behaviour.

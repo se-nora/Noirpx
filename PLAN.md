@@ -206,8 +206,8 @@ Decisions for the streamed run in the app:
   character's vitals and leaves out the creatures (a loaded run rebuilds them
   from the spawn plan), the wand state, the explored map and entities in
   flight. A save meeting queued work the codec cannot hold is
-  refused and retried by the player. A dead run's save is refused too, so a
-  dead run never resumes and the slot keeps its earlier save.
+  refused and retried by the player. A dead run's save is refused for both
+  run kinds, so a dead run never resumes and the slot keeps its earlier save.
 - **Replay claim is narrow.** Same seed, start and inputs on the same build,
   whatever the worker count. Residency is a function of the focus sequence:
   the tracker's motion state only separates `.low` from `.frozen`, which the
@@ -1515,9 +1515,25 @@ at the pool's right edge orange-brown.
   mouse precision on touch.
 - Saves are versioned representations of authoritative state, seed, and
   progression, written atomically with explicit failure handling.
+- **Dying deletes the run's saves.** A run's identity (an optional UUID) lives
+  only in the slot's JSON sidecar (`runIdentity`, omitted when nil), outside
+  the NRSV/NRSW payload, so same-seed runs still encode byte-identically and
+  the save format stays v7. The simulation worker mints a fresh identity on a
+  new run, a daily run and a Cave restart, keeps it across saves, loads and
+  level transitions (next level, sanctuary, shop and wand), and stamps it into
+  each save's sidecar. At death the worker deletes every occupied slot whose
+  sidecar identity equals the run's, plus the known corrupted slots of that
+  run. A run without an identity (a save from before identities, or any
+  Streamed Run) is its own run: death deletes only the slots this session
+  loaded or saved it to, because nil never matches nil, and unknown
+  identity-less slots are never deleted. A failed delete shows on the title
+  screen's and pause menu's status line (not the death screen), is not
+  retried, and may leave the save loadable (when removing the data file
+  fails). Loading alone and Save & Quit alone never delete anything.
 - GamePresentation hosts `RunRequestGate`, `RunSavePreparation`,
-  `RunLoadFailureKind` and `CorruptedSlotMarks` (the host's save/load request
-  flow) solely so that logic is reachable from `swift test`, not because it is
+  `RunLoadFailureKind`, `CorruptedSlotMarks`, `RunSaveLedger` and
+  `RunSaveDeletion` (the host's save/load request and death-deletion flow)
+  solely so that logic is reachable from `swift test`, not because it is
   HUD logic.
 - Keep renderer resources, world memory, and background behavior bounded for
   iOS, and measure on physical devices before claiming device performance.

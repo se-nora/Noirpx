@@ -29,7 +29,8 @@ public enum RunSaveRefusal: Error, LocalizedError, Equatable, Sendable {
 public enum RunSavePreparation {
     /// Builds per-wand runtime states and calls `run.makeSaveState`.
     /// A hardcore run (`makeSaveState` returns nil) throws `.hardcore`;
-    /// `SaveError.sanctuaryActive` becomes `.sanctuary`. Other errors pass through.
+    /// `SaveError.sanctuaryActive` becomes `.sanctuary`; a dead run throws
+    /// `.died`. Other errors pass through.
     public static func saveState(run: CaveRun, wandController wc: WandController) throws -> RunSaveState {
         // One runtime state per wand (wands[0] active, wands[1] secondary).
         // Active wand carries live runtime state; secondary wands use defaults.
@@ -57,6 +58,7 @@ public enum RunSavePreparation {
             guard let state = try run.makeSaveState(wandRuntime: runtimeStates) else {
                 throw RunSaveRefusal.hardcore
             }
+            guard run.outcome == .playing else { throw RunSaveRefusal.died }
             return state
         } catch SaveError.sanctuaryActive {
             throw RunSaveRefusal.sanctuary

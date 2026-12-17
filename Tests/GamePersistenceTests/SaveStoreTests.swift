@@ -1078,4 +1078,90 @@ final class SaveStoreTests: XCTestCase {
         XCTAssertFalse(exists(store.slotTmpURL(1)))
         XCTAssertFalse(exists(store.slotMetaTmpURL(1)))
     }
+
+    // MARK: - Run identity (sidecar only)
+
+    /// The sidecar `saveValid(store, slot: 1)` writes. The store's encoder sets
+    /// no `.sortedKeys`, so Foundation does not promise the key order: the
+    /// comparison is the parsed object plus the byte count.
+    private let caveSidecarWithoutIdentity = """
+        {"slotIndex":1,"seed":"1","level":2,"biomeName":"caves","depthY":7,"runGold":30,\
+        "playTimeTicks":600,"saveDate":"2025-12-06T05:46:40Z","formatVersion":4,"fileSize":27}
+        """
+
+    func testCaveSidecarWithoutIdentityIsByteIdentical() throws {
+        let (store, dir) = makeStore()
+        defer { cleanup(dir) }
+        let metadata = try saveValid(store, slot: 1)
+        XCTAssertNil(metadata.runIdentity)
+
+        let sidecar = try Data(contentsOf: store.slotMetaURL(1))
+        let pinned = Data(caveSidecarWithoutIdentity.utf8)
+        XCTAssertEqual(sidecar.count, pinned.count)
+        XCTAssertFalse(String(decoding: sidecar, as: UTF8.self).contains("runIdentity"))
+        let written = try XCTUnwrap(JSONSerialization.jsonObject(with: sidecar) as? NSDictionary)
+        let expected = try XCTUnwrap(JSONSerialization.jsonObject(with: pinned) as? NSDictionary)
+        XCTAssertEqual(written, expected)
+    }
+
+    func testSidecarIdentityRoundTripsThroughStore() throws {
+        let (store, dir) = makeStore()
+        defer { cleanup(dir) }
+        let identity = try XCTUnwrap(UUID(uuidString: "6F1C2A4E-9B3D-4E57-8A21-0C5D7E9F1B23"))
+        let bytes = makeNRSVData(payload: [0xAA, 0xBB, 0xCC], formatVersion: 4)
+        let metadata = SaveSlotMetadata(
+            slotIndex: 2, seed: 5, level: 2, biomeName: "caves",
+            depthY: 7, runGold: 30, playTimeTicks: 600, saveDate: fixtureDate,
+            formatVersion: 4, fileSize: bytes.count, runIdentity: identity
+        )
+        try store.save(slot: 2, runBytes: Array(bytes), metadata: metadata)
+
+        XCTAssertEqual(try sidecarFields(store, slot: 2)["runIdentity"] as? String, identity.uuidString)
+        XCTAssertEqual(store.slotStatuses()[1].metadata?.runIdentity, identity)
+        XCTAssertEqual(store.slotStatuses()[1], .occupied(metadata))
+        guard case .success(let loaded, let loadedMetadata) = try store.load(slot: 2) else {
+            return XCTFail("expected .success from load")
+        }
+        XCTAssertEqual(loaded, bytes)
+        XCTAssertEqual(loadedMetadata, metadata)
+        XCTAssertEqual(loadedMetadata.runIdentity, identity)
+    }
+
+    func testLegacySidecarDecodesNilIdentity() throws {
+        let (store, dir) = makeStore()
+        defer { cleanup(dir) }
+        let bytes = makeNRSVData(payload: [0xAA, 0xBB, 0xCC], formatVersion: 4)
+        let sidecar = """
+            {"slotIndex":1,"seed":"7","level":2,"biomeName":"caves","depthY":7,"runGold":30,\
+            "playTimeTicks":600,"saveDate":"2025-12-06T05:46:40Z","formatVersion":4,"fileSize":27,\
+            "health":40,"maxHealth":100,"wandSummary":"Firebolt +2"}
+            """
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try bytes.write(to: store.slotDataURL(1), options: .atomic)
+        try Data(sidecar.utf8).write(to: store.slotMetaURL(1), options: .atomic)
+
+        guard case .occupied(let metadata) = store.slotStatuses()[0] else {
+            return XCTFail("expected .occupied, got \(store.slotStatuses()[0])")
+        }
+        XCTAssertNil(metadata.runIdentity)
+        XCTAssertEqual(metadata.runKind, .cave)
+        guard case .success(_, let loadedMetadata) = try store.load(slot: 1) else {
+            return XCTFail("expected .success from load")
+        }
+        XCTAssertNil(loadedMetadata.runIdentity)
+    }
+
+    func testGarbledIdentityReadsAsCorrupted() throws {
+        let (store, dir) = makeStore()
+        defer { cleanup(dir) }
+        try saveValid(store, slot: 1)
+        var fields = try sidecarFields(store, slot: 1)
+        fields["runIdentity"] = "not-a-uuid"
+        try JSONSerialization.data(withJSONObject: fields).write(to: store.slotMetaURL(1), options: .atomic)
+
+        XCTAssertEqual(store.slotStatuses()[0], .corrupted)
+        guard case .corrupted(.jsonDecodeFailed) = try store.load(slot: 1) else {
+            return XCTFail("expected corrupted(.jsonDecodeFailed) from load")
+        }
+    }
 }

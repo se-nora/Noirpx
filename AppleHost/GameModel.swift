@@ -357,6 +357,12 @@ final class GameModel: ObservableObject {
     private var currentSeed: UInt64 = 0
     /// Latched once the current run's death has been captured into session best.
     private var runDeathCaptured = false
+    /// Set only while the current run was started by `dailyRun()`.
+    private struct DailyRunProgress {
+        let dateHash: Int
+        var deepestDepth: Int
+    }
+    private var dailyRunProgress: DailyRunProgress?
     /// Run generation whose exit-band completion has already asked for the next level.
     private var levelCompleteRequestGeneration: UInt64?
 
@@ -435,6 +441,9 @@ final class GameModel: ObservableObject {
                 worldWidth: 0,
                 worldHeight: 0,
                 tick: 0,
+                dailyBestDepth: appScreen == .title
+                    ? dailyBestDepth(dateHash: Self.dateHash(for: dailyDateProvider()))
+                    : 0,
                 selectedMaterial: selectedMaterial,
                 explosionBrushSelected: explosionBrushSelected,
                 worldMap: nil,
@@ -1105,6 +1114,7 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
     /// completed load and a scenario start: every run starts unpaused with its
     /// panels closed.
     private func beginRunReset() {
+        finishDailyRun()
         brushRadius = 1
         explosionBrushSelected = false
         heldInput.reset()
@@ -1905,7 +1915,17 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
         // Update material discovery from snapshot
         scanAndDiscover(bundle: bundle)
 
+        if dailyRunProgress != nil {
+            dailyRunProgress!.deepestDepth = max(
+                dailyRunProgress!.deepestDepth,
+                bundle.worldSpawnY - bundle.character.position.y
+            )
+        }
+
         // Handle run outcome transitions
+        if bundle.outcome == .died {
+            finishDailyRun()
+        }
         if bundle.outcome != .playing {
             if bundle.outcome == .died, !runDeathCaptured {
                 runDeathCaptured = true
@@ -2295,6 +2315,7 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
 
     /// Returns to the title screen, pausing the simulation.
     func returnToTitle() {
+        finishDailyRun()
         activeStreamedStart = nil
         streamedMapTracker.reset()
         acceptedMusicInput = nil
@@ -2423,11 +2444,16 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
     /// day shares the same seed. Daily best depth/score is stored in the settings storage.
     func dailyRun() {
         guard !appScreen.isSandbox, !requestGate.isLoadPending else { return }
-        let dailySeed = SimulationCore.DailySeed.seed(for: dailyDateProvider())
+        let date = dailyDateProvider()
+        let dailySeed = SimulationCore.DailySeed.seed(for: date)
         titleSeed = dailySeed
         activeStreamedStart = nil
         setAppScreen(.playing)
         newRun(seed: dailySeed, modifiers: .none)
+        // `newRun` refuses only for a sandbox screen or a pending load, both
+        // guarded above, so the run started here and its reset has already
+        // finished the previous daily run: mark the new one afterwards.
+        dailyRunProgress = DailyRunProgress(dateHash: Self.dateHash(for: date), deepestDepth: 0)
         pendingRunModifiers = .none
         refreshMusic()
     }
@@ -2448,11 +2474,17 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
         "noirpx.dailyBest.\(dateHash)"
     }
 
-    /// Stores the player's best depth for today's daily seed in the settings storage,
+    /// Records the marked daily run's deepest depth under its start day, then unmarks it.
+    private func finishDailyRun() {
+        guard let progress = dailyRunProgress else { return }
+        dailyRunProgress = nil
+        recordDailyBest(depth: progress.deepestDepth, dateHash: progress.dateHash)
+    }
+
+    /// Stores the player's best depth for the day `dateHash` in the settings storage,
     /// keeping only the highest value for the day. One entry per day.
-    func recordDailyBest(depth: Int) {
+    func recordDailyBest(depth: Int, dateHash: Int) {
         guard depth > 0 else { return }
-        let dateHash = Self.dateHash(for: Date())
         let key = Self.dailyBestKey(dateHash: dateHash)
         let previous = settingsStorage.integer(forKey: key)
         if depth > previous {

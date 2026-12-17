@@ -110,6 +110,8 @@ public struct DisplayListState: Equatable, Sendable {
     public let causeOfDeath: String?
     public let sessionBestLevel: Int
     public let sessionBestDepth: Int
+    /// Today's daily-run best depth; set on the title screen, 0 when none.
+    public let dailyBestDepth: Int
 
     // Beacon HUD
     public let collectedBeacons: Int
@@ -268,6 +270,7 @@ public struct DisplayListState: Equatable, Sendable {
         causeOfDeath: String? = nil,
         sessionBestLevel: Int = 1,
         sessionBestDepth: Int = 0,
+        dailyBestDepth: Int = 0,
         collectedBeacons: Int = 0,
         warden: DisplayWarden? = nil,
         selectedMaterial: Material,
@@ -360,6 +363,7 @@ public struct DisplayListState: Equatable, Sendable {
         self.causeOfDeath = causeOfDeath
         self.sessionBestLevel = sessionBestLevel
         self.sessionBestDepth = sessionBestDepth
+        self.dailyBestDepth = dailyBestDepth
         self.collectedBeacons = collectedBeacons
         self.warden = warden
         self.selectedMaterial = selectedMaterial

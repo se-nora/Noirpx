@@ -15,7 +15,8 @@ final class TitleScreenHUDTests: XCTestCase {
     private func baseState(
         titleScreen: Bool = true,
         continueEnabled: Bool = false,
-        versionString: String = "v0.69.0"
+        versionString: String = "v0.69.0",
+        dailyBestDepth: Int = 0
     ) -> DisplayListState {
         DisplayListState(
             version: versionString,
@@ -24,6 +25,7 @@ final class TitleScreenHUDTests: XCTestCase {
             worldWidth: 1024,
             worldHeight: 512,
             tick: 0,
+            dailyBestDepth: dailyBestDepth,
             selectedMaterial: .sand,
             titleScreen: titleScreen,
             versionString: versionString,
@@ -217,6 +219,146 @@ final class TitleScreenHUDTests: XCTestCase {
         XCTAssertEqual(DisplayActionTag.sandboxToTitle.jsonString, "sandboxToTitle")
         XCTAssertNil(DisplayActionTag.from(json: "sandboxScenario:x"), "a malformed index is rejected, not defaulted")
         XCTAssertNil(DisplayActionTag.from(json: "sandboxPage:"), "a missing page is rejected, not defaulted")
+    }
+
+    // MARK: - Daily best depth
+
+    /// 480x270 (compact), 480x450 (design height) and the HUD canvas the UI
+    /// catalog renders (2686x1534 destination).
+    private static let dailyBestSizes: [(width: Int, height: Int)] = {
+        let canvas = HUDCanvas(destinationWidth: 2686, destinationHeight: 1534)!
+        return [(480, 270), (480, 450), (canvas.width, canvas.height)]
+    }()
+
+    private func titleItems(width: Int, height: Int, dailyBestDepth: Int) -> [DisplayItem] {
+        HUDLayout.titleScreen(width: width, height: height, state: baseState(dailyBestDepth: dailyBestDepth)).items
+    }
+
+    private func firstRunText(_ item: DisplayItem) -> String? {
+        if case let .text(_, runs, _) = item { return runs.first?.text }
+        return nil
+    }
+
+    private func hitRect(_ items: [DisplayItem], _ tag: DisplayActionTag) -> DisplayRect? {
+        items.compactMap { item -> DisplayRect? in
+            if case let .hitRegion(rect, actionTag) = item, actionTag == tag { return rect }
+            return nil
+        }.first
+    }
+
+    private func intersects(_ a: DisplayRect, _ b: DisplayRect) -> Bool {
+        a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+    }
+
+    private func contains(_ outer: DisplayRect, _ inner: DisplayRect) -> Bool {
+        inner.x >= outer.x && inner.y >= outer.y
+            && inner.x + inner.width <= outer.x + outer.width
+            && inner.y + inner.height <= outer.y + outer.height
+    }
+
+    func testDailyBestShownInsideDailyRunButtonWhenPositive() throws {
+        for (width, height) in Self.dailyBestSizes {
+            let context = "\(width)x\(height)"
+            let items = titleItems(width: width, height: height, dailyBestDepth: 1234)
+            let dailyBestIndices = items.indices.filter { firstRunText(items[$0]) == "Daily best: 1234" }
+            XCTAssertEqual(dailyBestIndices.count, 1, "exactly one daily best item at \(context)")
+            let dailyBestIndex = try XCTUnwrap(dailyBestIndices.first)
+            let dailyBestRect = try XCTUnwrap(items[dailyBestIndex].frame)
+            let buttonRect = try XCTUnwrap(hitRect(items, .titleDailyRun))
+
+            XCTAssertTrue(contains(buttonRect, dailyBestRect), "inside the Daily Run button at \(context)")
+            let canvas = DisplayRect(x: 0, y: 0, width: width, height: height)
+            for item in items {
+                if case .clip = item { continue }
+                if let frame = item.frame {
+                    XCTAssertTrue(contains(canvas, frame), "\(item) inside the canvas at \(context)")
+                }
+            }
+            for index in items.indices where index != dailyBestIndex {
+                guard case let .text(rect, _, _) = items[index] else { continue }
+                XCTAssertFalse(intersects(dailyBestRect, rect), "daily best overlaps \(items[index]) at \(context)")
+            }
+            let labels = items.compactMap { item -> DisplayRect? in
+                firstRunText(item) == "Daily Run" ? item.frame : nil
+            }
+            XCTAssertEqual(labels.count, 1, "one Daily Run label at \(context)")
+            if let label = labels.first {
+                XCTAssertFalse(intersects(dailyBestRect, label), "label and daily best are disjoint at \(context)")
+                XCTAssertTrue(contains(buttonRect, label), "label inside its button at \(context)")
+            }
+            for item in items {
+                guard case let .roundRect(rect, _, _) = item, rect != buttonRect else { continue }
+                XCTAssertFalse(intersects(dailyBestRect, rect), "daily best overlaps button \(rect) at \(context)")
+            }
+        }
+    }
+
+    func testDailyBestKeepsEveryButtonRectAndHitRegion() {
+        func buttonItems(_ items: [DisplayItem]) -> [DisplayItem] {
+            items.filter {
+                switch $0 {
+                case .roundRect, .strokeRect, .hitRegion: return true
+                default: return false
+                }
+            }
+        }
+        func isDailyItem(_ item: DisplayItem) -> Bool {
+            let text = firstRunText(item)
+            return text == "Daily Run" || text?.hasPrefix("Daily best") == true
+        }
+        for (width, height) in Self.dailyBestSizes {
+            let context = "\(width)x\(height)"
+            let zero = titleItems(width: width, height: height, dailyBestDepth: 0)
+            let shown = titleItems(width: width, height: height, dailyBestDepth: 1234)
+            XCTAssertEqual(buttonItems(shown), buttonItems(zero), "buttons and hit regions unchanged at \(context)")
+            XCTAssertEqual(shown.count, zero.count + 1, "one item added at \(context)")
+            XCTAssertEqual(shown.filter { !isDailyItem($0) }, zero.filter { !isDailyItem($0) },
+                           "only the Daily Run label and the added item differ at \(context)")
+        }
+    }
+
+    func testNoDailyBestAtZero() {
+        for (width, height) in Self.dailyBestSizes {
+            let context = "\(width)x\(height)"
+            let items = titleItems(width: width, height: height, dailyBestDepth: 0)
+            XCTAssertFalse(items.contains { firstRunText($0)?.hasPrefix("Daily best") == true },
+                           "no daily best text at \(context)")
+            let defaultItems = HUDLayout.titleScreen(width: width, height: height, state: baseState()).items
+            XCTAssertEqual(items, defaultItems, "same items as the default state at \(context)")
+            let buttonRect = hitRect(items, .titleDailyRun)
+            let label = items.first { firstRunText($0) == "Daily Run" }?.frame
+            XCTAssertNotNil(buttonRect, "Daily Run hit region at \(context)")
+            if let buttonRect, let label {
+                XCTAssertEqual(label.x, buttonRect.x + (buttonRect.width - BitmapFont.textWidth("Daily Run")) / 2,
+                               "Daily Run label stays centered at \(context)")
+            }
+        }
+    }
+
+    func testDailyBestOmittedWhenTooWide() {
+        let wide = titleItems(width: 480, height: 270, dailyBestDepth: 0)
+        XCTAssertEqual(titleItems(width: 480, height: 270, dailyBestDepth: Int.max), wide,
+                       "Int.max is omitted at 480 wide")
+        XCTAssertTrue(
+            titleItems(width: 480, height: 270, dailyBestDepth: 999_999_999_999_999)
+                .contains { firstRunText($0) == "Daily best: 999999999999999" },
+            "15 digits fit at 480 wide")
+
+        let narrow = titleItems(width: 320, height: 270, dailyBestDepth: 0)
+        XCTAssertTrue(
+            titleItems(width: 320, height: 270, dailyBestDepth: 99_999)
+                .contains { firstRunText($0) == "Daily best: 99999" },
+            "99999 fits at 320 wide")
+        XCTAssertEqual(titleItems(width: 320, height: 270, dailyBestDepth: 100_000), narrow,
+                       "100000 is omitted at 320 wide")
+    }
+
+    func testNegativeDailyBestHidden() {
+        for (width, height) in Self.dailyBestSizes {
+            XCTAssertEqual(titleItems(width: width, height: height, dailyBestDepth: -1),
+                           titleItems(width: width, height: height, dailyBestDepth: 0),
+                           "a negative depth shows nothing at \(width)x\(height)")
+        }
     }
 
     // MARK: - BitmapFont scale path

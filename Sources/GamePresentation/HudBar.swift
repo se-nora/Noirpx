@@ -25,11 +25,11 @@ public struct HudBar: UIComponent, Sendable {
     public var frame: ComponentFrame = ComponentFrame(origin: .zero, size: .zero)
 
     /// Bar dimensions in logical pixels (before scale).
-    private let barWidth: Int = 80
-    private let barHeight: Int = 6
-    private let barSpacing: Int = 4
-    private let flaskSize: Int = 16
-    private let flaskSpacing: Int = 6
+    private static let barWidth: Int = 80
+    private static let barHeight: Int = 6
+    private static let barSpacing: Int = 4
+    private static let flaskSize: Int = 16
+    private static let flaskSpacing: Int = 6
 
     private static let labels = ["HP", "MP", "LV", "FL"]
     /// Gap above each readout line in logical pixels.
@@ -58,6 +58,16 @@ public struct HudBar: UIComponent, Sendable {
         readoutLines(state: state).count * (provider.scaled(readoutGap) + BitmapFont.glyphHeight)
     }
 
+    /// Height of the cluster in list pixels: the four bar rows, the flask swatch
+    /// row when the flask is not empty, and the readout lines.
+    static func clusterHeight(state: DisplayListState, provider: ScaledFrameProvider) -> Int {
+        let scaledBarSpacing = provider.scaled(barSpacing)
+        let rowHeight = max(provider.scaled(barHeight), BitmapFont.glyphHeight)
+        let barsHeight = labels.count * rowHeight + (labels.count - 1) * scaledBarSpacing
+        let swatchRowHeight = state.flaskContents.isEmpty ? 0 : scaledBarSpacing + provider.scaled(flaskSize)
+        return barsHeight + swatchRowHeight + readoutRowHeight(state: state, provider: provider)
+    }
+
     /// Whether `state` shows the in-game HUD rather than a full-screen menu.
     /// Title, seed entry, settings (also when opened from pause, where
     /// `pauseOpen` stays true), the slot picker and the sandbox list each own
@@ -78,11 +88,11 @@ public struct HudBar: UIComponent, Sendable {
             return
         }
         let outerPadding = provider.scaled(provider.outerPadding)
-        let scaledBarWidth = provider.scaled(barWidth)
-        let scaledBarHeight = provider.scaled(barHeight)
-        let scaledBarSpacing = provider.scaled(barSpacing)
-        let scaledFlaskSize = provider.scaled(flaskSize)
-        let scaledFlaskSpacing = provider.scaled(flaskSpacing)
+        let scaledBarWidth = provider.scaled(Self.barWidth)
+        let scaledBarHeight = provider.scaled(Self.barHeight)
+        let scaledBarSpacing = provider.scaled(Self.barSpacing)
+        let scaledFlaskSize = provider.scaled(Self.flaskSize)
+        let scaledFlaskSpacing = provider.scaled(Self.flaskSpacing)
         // Insets are canvas pixels; the list is canvas pixels × scale.
         let safeTop = provider.scaled(state.safeAreaInsets.top)
         let safeRight = provider.scaled(state.safeAreaInsets.right)
@@ -97,14 +107,13 @@ public struct HudBar: UIComponent, Sendable {
         let swatches = state.flaskContents.sorted { $0.key.rawValue < $1.key.rawValue }
         let swatchRowWidth = swatches.isEmpty
             ? 0 : swatches.count * scaledFlaskSize + (swatches.count - 1) * scaledFlaskSpacing
-        let swatchRowHeight = swatches.isEmpty ? 0 : scaledBarSpacing + scaledFlaskSize
 
         let readoutLines = Self.readoutLines(state: state)
         let readoutWidths = readoutLines.map { BitmapFont.textWidth($0) }
         let readoutHeight = Self.readoutRowHeight(state: state, provider: provider)
 
         let totalWidth = max(rowWidth, swatchRowWidth, readoutWidths.max() ?? 0)
-        let totalHeight = barsHeight + swatchRowHeight + readoutHeight
+        let totalHeight = Self.clusterHeight(state: state, provider: provider)
 
         // Top-right anchor; a canvas narrower than the cluster keeps its left edge on screen.
         let clusterRight = list.width - safeRight - outerPadding

@@ -505,16 +505,37 @@ inventory, material picker, debug panel or world map, and no wand edit or wand
 assembly open over the game. Either one therefore replaces it, and it comes
 back when that closes.
 
-- **Layout**: centred at the bottom of the safe area, above the touch button
-  row and the hover-label pill. Top to bottom: `Gold <runGold>`, one row per
-  offer (the spells in shop order, then `Wand (N slots)`), then `Assemble Wand`,
-  `Edit Wand` and `Continue` buttons, side by side or wrapped into rows when the
-  screen is too narrow for one. An empty shop shows `Sold out`. Rows and buttons are as
-  tall as a touch button; a title too wide for its column is cut and ended with
-  `..`. Offers take one column, or two when one would reach above the safe
-  area (a phone in landscape): the left column holds the first half of the rows,
-  rounded up, top to bottom, and the right column the rest. Row order, and so
-  each row's key and tag, is the same in both.
+- **Layout**: the panel's bottom edge is at the bottom of the safe area, above
+  the touch button row and the hover-label pill. Top to bottom: `Gold
+  <runGold>`, one row per offer (the spells in shop order, then `Wand (N
+  slots)`), then `Assemble Wand`, `Edit Wand` and `Continue` buttons, side by
+  side or wrapped into rows when the width is too narrow for one. An empty shop
+  shows `Sold out`. Rows and buttons are as tall as a touch button; a title too
+  wide for its column is cut and ended with `..`. The panel keeps clear of the
+  player: the sanctuary world is the one 32x24 cell room, so the player is
+  always inside the room's screen rect, a 3 cell margin around the room centred
+  on the canvas (`playerScreenRect`). The first placement that fits takes the
+  panel, and a placement fits when the panel's top is at or below its
+  clearance top, the buttons fit its width, and each column keeps at least a
+  minimum width (the widest price, the column gap and 8 title glyphs, or the
+  widest whole offer when that is narrower; never less than a touch button):
+  1. **Beside** (canvas wider than tall): right-aligned in the safe area, to
+     the right of the room and below the HUD bar cluster; one column, else two.
+  2. **Below**: centred in the safe width, below the room; one column, else
+     two.
+  3. **Below, relaxed**: as Below with two columns only and a minimum of 2
+     title glyphs, so titles are cut short.
+  4. **Fallback**: centred at the bottom of the safe area, one column, or two
+     when one would reach above the safe area (a phone in landscape). It can
+     cover the room.
+
+  Two columns read down the left one first: it holds the first half of the
+  rows, rounded up, and the right column the rest. In placements 1 to 3 the
+  columns sit one inner padding apart, so a phone's two columns keep whole
+  titles; the fallback keeps the wider column gap. Row order, and so each row's
+  key and tag, is the same in every placement. The 3x phone in portrait and
+  the iPad in portrait have no placement that clears the room and fall back,
+  covering part of it.
 - **Affordability**: an affordable row is a hit region. A row the run's gold
   does not cover is dim and has none.
 - **Clicks**: the panel backing is a `.hudPanel` hit region, so a click on the
@@ -533,9 +554,10 @@ back when that closes.
 ## Wand assembly panel
 
 `WandAssemblyPanelComponent` builds a new active wand from carried wand parts
-([assembly rules](spells-crafting.md)). It takes the sanctuary panel's place at
-the bottom of the safe area and shows while `DisplayListState.wandAssembly` is
-set and the sanctuary is uncovered (the sanctuary panel's conditions).
+([assembly rules](spells-crafting.md)). It replaces the sanctuary panel, centred
+at the bottom of the safe area on the sanctuary panel's bottom edge, and shows
+while `DisplayListState.wandAssembly` is set and the sanctuary is uncovered (the
+sanctuary panel's conditions).
 
 - **Content** (`WandAssemblyDisplay`): the title `Assemble Wand`; one selector
   row per part type, such as `Core  Tier 3  (2/3)`, or a dim

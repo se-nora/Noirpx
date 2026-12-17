@@ -9,8 +9,9 @@ public struct SanctuaryWorldGenerator: Sendable {
     public let width: Int
     public let height: Int
 
-    private static let roomWidth: Int = 32
-    private static let roomHeight: Int = 24
+    /// The room's size in cells; it is the whole world, so GamePresentation relies on it to place the HUD.
+    public static let roomWidth: Int = 32
+    public static let roomHeight: Int = 24
     private static let wallThickness: Int = 2
 
     public init(seed: UInt64, level: Int, width: Int = 256, height: Int = 128) {

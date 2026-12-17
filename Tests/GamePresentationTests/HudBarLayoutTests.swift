@@ -266,6 +266,34 @@ final class HudBarLayoutTests: XCTestCase {
         XCTAssertGreaterThan(with.strip.y, without.strip.y)
     }
 
+    func testClusterHeightMatchesTheRenderedFrame() {
+        let streamed = streamedState(worldKind: .streamed, depth: 120, tick: 1)
+        func caveState(flaskContents: [Material: Int], cellsToExit: Int?) -> DisplayListState {
+            DisplayListState(
+                version: "test", worldKind: .cave, seed: 42, worldWidth: 800, worldHeight: 450, tick: 100,
+                cellsToExit: cellsToExit, outcome: .playing, health: 3, maxHealth: 3, energy: 5, maxEnergy: 10,
+                flaskContents: flaskContents, flaskCapacity: 20, selectedMaterial: .sand,
+                viewportWidth: canvasWidth, viewportHeight: canvasHeight)
+        }
+        let cases: [(name: String, state: DisplayListState)] = [
+            ("empty flask", caveState(flaskContents: [:], cellsToExit: nil)),
+            ("non-empty flask", caveState(flaskContents: [.water: 5, .oil: 3], cellsToExit: nil)),
+            ("cellsToExit 12", caveState(flaskContents: [.water: 5], cellsToExit: 12)),
+            ("streamed", streamed),
+        ]
+        for scale in 1...2 {
+            let provider = ScaledFrameProvider(scale: Float(scale), outerPadding: outerPadding, fontSize: 12, lineHeight: 14)
+            for (name, state) in cases {
+                var list = DisplayList(width: canvasWidth * scale, height: canvasHeight * scale)
+                var bar = HudBar()
+                bar.renderScaled(into: &list, state: state, provider: provider)
+                XCTAssertGreaterThan(bar.frame.rect.height, 0, "\(name) at scale \(scale)")
+                XCTAssertEqual(HudBar.clusterHeight(state: state, provider: provider), bar.frame.rect.height,
+                               "\(name) at scale \(scale)")
+            }
+        }
+    }
+
     // MARK: - Depth readout
 
     /// Over a scripted descent the readout is `Depth <-1 - y>` on every tick

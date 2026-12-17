@@ -44,15 +44,44 @@ public struct SanctuaryPanelRow: Equatable, Sendable {
 
 /// The sanctuary's shop and way out: the run's gold, one row per offer, and the
 /// Assemble Wand, Edit Wand and Continue buttons (wrapping onto more rows on a
-/// narrow screen), centred at the bottom of the safe area above the touch button
-/// row and the hover-label pill. Shown only while the player is playing in a
-/// sanctuary with no menu, panel, or map open over the game, and it gives way
-/// to the wand assembly panel.
+/// narrow screen). Its bottom edge sits above the touch button row and the
+/// hover-label pill, and it keeps clear of the player (`playerScreenRect`): on
+/// a landscape canvas beside the room, right-aligned below the HUD bar cluster;
+/// otherwise below the room, centred in the safe width, with a column narrower
+/// than `readableTitleGlyphs` of title allowed only as a last resort on two
+/// columns (two columns sit one inner padding apart there). A screen where none
+/// of these fits keeps the panel centred at the bottom, where it can cover the
+/// room. Shown only while the player is playing in a sanctuary with no menu,
+/// panel, or map open over the game, and it gives way to the wand assembly
+/// panel.
 public struct SanctuaryPanelComponent: UIComponent {
     public let id: String = "sanctuaryPanel"
     public var frame: ComponentFrame = ComponentFrame()
 
     public init() {}
+
+    /// Cells kept clear around the sanctuary room on every side.
+    static let playerScreenMarginCells = 3
+    /// Title glyphs a column keeps at least, unless no placement offers that.
+    static let readableTitleGlyphs = 8
+    /// Title glyphs a column keeps at least on the last placement that clears the player.
+    static let minimumTitleGlyphs = 2
+
+    /// Where the sanctuary room is on a `width` x `height` screen, with a
+    /// margin of `playerScreenMarginCells`. The sanctuary world is the room
+    /// alone, so the viewport centres on it and the player stays inside. The
+    /// rect is the room at camera zoom 1.0 plus the margin; the brief 1.0 to
+    /// 1.2 camera zoom animation can bring the room's outer wall (not the
+    /// player) to the rect's edge.
+    static func playerScreenRect(width: Int, height: Int) -> DisplayRect {
+        let cellPixels = Double(max(width, height)) / Double(FixtureViewport.longEdgeCells)
+        let halfWidth = Int((Double(SanctuaryWorldGenerator.roomWidth / 2 + playerScreenMarginCells)
+                             * cellPixels).rounded(.up))
+        let halfHeight = Int((Double(SanctuaryWorldGenerator.roomHeight / 2 + playerScreenMarginCells)
+                              * cellPixels).rounded(.up))
+        return DisplayRect(x: width / 2 - halfWidth, y: height / 2 - halfHeight,
+                           width: 2 * halfWidth, height: 2 * halfHeight)
+    }
 
     public static func isShown(for state: DisplayListState) -> Bool {
         state.wandAssembly == nil && isSanctuaryUncovered(state)
@@ -144,37 +173,95 @@ public struct SanctuaryPanelComponent: UIComponent {
         func rowWidth(_ row: [Button]) -> Int {
             row.map(\.width).reduce(0, +) + inner * (row.count - 1)
         }
-        // Buttons fill a row while it fits the safe width, then start the next.
-        var buttonRows: [[Button]] = []
-        for button in buttons {
-            if let last = buttonRows.last, rowWidth(last + [button]) <= safeWidth - 2 * padding - 2 * inner {
-                buttonRows[buttonRows.count - 1].append(button)
-            } else {
-                buttonRows.append([button])
-            }
-        }
-        let buttonsWidth = buttonRows.map(rowWidth).max() ?? 0
-
         let offerWidth = offers.map {
             BitmapFont.textWidth($0.title) + columnGap + BitmapFont.textWidth($0.price)
         }.max() ?? BitmapFont.textWidth(soldOut)
+        let maxPriceWidth = offers.map { BitmapFont.textWidth($0.price) }.max() ?? 0
         let bottom = Self.bottomEdge(height: list.height, state: state, provider: provider)
-        func panelHeight(offerLines: Int) -> Int {
-            let offersHeight = offers.isEmpty ? lineHeight : offerLines * rowHeight
-            return inner + lineHeight + offersHeight + buttonRows.count * (inner + rowHeight) + inner
+
+        // One arrangement of the panel within `maxWidth` pixels.
+        struct Arrangement {
+            let offerLines: Int
+            let width: Int
+            let contentWidth: Int
+            let columnWidth: Int
+            let columnSeparation: Int
+            let height: Int
+            let buttonRows: [[Button]]
         }
-        // Offers that would push one column past the top of the safe area (a
-        // phone in landscape) take two, read down the left one first.
-        let columns = bottom - panelHeight(offerLines: offers.count) < provider.scaled(safe.top) ? 2 : 1
-        let offerLines = (offers.count + columns - 1) / columns
-        let widest = max(BitmapFont.textWidth(header), columns * offerWidth + (columns - 1) * columnGap,
-                         buttonsWidth)
-        let width = min(widest + 2 * inner, safeWidth - 2 * padding)
-        let contentWidth = width - 2 * inner
-        let columnWidth = (contentWidth - (columns - 1) * columnGap) / columns
-        let height = panelHeight(offerLines: offerLines)
-        let panel = DisplayRect(x: safeLeft + (safeWidth - width) / 2, y: bottom - height,
-                                width: width, height: height)
+        func arrange(maxWidth: Int, columns: Int, columnSeparation: Int = columnGap) -> Arrangement {
+            // Buttons fill a row while it fits the width, then start the next.
+            var buttonRows: [[Button]] = []
+            for button in buttons {
+                if let last = buttonRows.last, rowWidth(last + [button]) <= maxWidth - 2 * inner {
+                    buttonRows[buttonRows.count - 1].append(button)
+                } else {
+                    buttonRows.append([button])
+                }
+            }
+            let buttonsWidth = buttonRows.map(rowWidth).max() ?? 0
+            let offerLines = (offers.count + columns - 1) / columns
+            let widest = max(BitmapFont.textWidth(header), columns * offerWidth + (columns - 1) * columnSeparation,
+                             buttonsWidth)
+            let width = min(widest + 2 * inner, maxWidth)
+            let contentWidth = width - 2 * inner
+            let offersHeight = offers.isEmpty ? lineHeight : offerLines * rowHeight
+            return Arrangement(
+                offerLines: offerLines, width: width, contentWidth: contentWidth,
+                columnWidth: (contentWidth - (columns - 1) * columnSeparation) / columns,
+                columnSeparation: columnSeparation,
+                height: inner + lineHeight + offersHeight + buttonRows.count * (inner + rowHeight) + inner,
+                buttonRows: buttonRows)
+        }
+        func minimumColumnWidth(titleGlyphs: Int) -> Int {
+            max(rowHeight, min(offerWidth, maxPriceWidth + columnGap + titleGlyphs * BitmapFont.glyphWidth))
+        }
+
+        // The first placement that clears the player takes the panel.
+        let room = Self.playerScreenRect(width: list.width, height: list.height)
+        let rightEdge = safeLeft + safeWidth - padding
+        var placements: [(maxWidth: Int, columnCounts: [Int], clearTop: Int, titleGlyphs: Int, rightAligned: Bool)] = []
+        if list.width > list.height {
+            let clusterBottom = provider.scaled(safe.top) + padding
+                + HudBar.clusterHeight(state: state, provider: provider)
+            placements.append((rightEdge - (room.x + room.width), [1, 2], clusterBottom + padding,
+                               Self.readableTitleGlyphs, true))
+        }
+        placements.append((safeWidth - 2 * padding, [1, 2], room.y + room.height, Self.readableTitleGlyphs, false))
+        placements.append((safeWidth - 2 * padding, [2], room.y + room.height, Self.minimumTitleGlyphs, false))
+        var chosen: (arrangement: Arrangement, rightAligned: Bool)?
+        search: for placement in placements {
+            for columns in placement.columnCounts {
+                let candidate = arrange(maxWidth: placement.maxWidth, columns: columns, columnSeparation: inner)
+                if bottom - candidate.height >= placement.clearTop,
+                   candidate.buttonRows.map(rowWidth).max() ?? 0 <= candidate.contentWidth,
+                   candidate.columnWidth >= minimumColumnWidth(titleGlyphs: placement.titleGlyphs) {
+                    chosen = (candidate, placement.rightAligned)
+                    break search
+                }
+            }
+        }
+        let arrangement: Arrangement
+        let rightAligned: Bool
+        if let chosen {
+            (arrangement, rightAligned) = chosen
+        } else {
+            // Offers that would push one column past the top of the safe area (a
+            // phone in landscape) take two, read down the left one first.
+            let fallbackWidth = safeWidth - 2 * padding
+            let oneColumn = arrange(maxWidth: fallbackWidth, columns: 1)
+            arrangement = bottom - oneColumn.height < provider.scaled(safe.top)
+                ? arrange(maxWidth: fallbackWidth, columns: 2) : oneColumn
+            rightAligned = false
+        }
+        let offerLines = arrangement.offerLines
+        let width = arrangement.width
+        let contentWidth = arrangement.contentWidth
+        let columnWidth = arrangement.columnWidth
+        let columnSeparation = arrangement.columnSeparation
+        let buttonRows = arrangement.buttonRows
+        let panel = DisplayRect(x: rightAligned ? rightEdge - width : safeLeft + (safeWidth - width) / 2,
+                                y: bottom - arrangement.height, width: width, height: arrangement.height)
         let contentX = panel.x + inner
 
         var items = HUDPanelStyle.backing(panel)
@@ -192,7 +279,7 @@ public struct SanctuaryPanelComponent: UIComponent {
         for (index, offer) in offers.enumerated() {
             let color = offer.row.affordable ? HUDPanelStyle.text : HUDPanelStyle.dim
             let priceWidth = BitmapFont.textWidth(offer.price)
-            let rowX = contentX + index / offerLines * (columnWidth + columnGap)
+            let rowX = contentX + index / offerLines * (columnWidth + columnSeparation)
             let rowY = y + index % offerLines * rowHeight
             text(Self.truncated(offer.title, maxWidth: columnWidth - columnGap - priceWidth),
                  x: rowX, y: rowY, height: rowHeight, color: color)

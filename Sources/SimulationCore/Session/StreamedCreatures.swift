@@ -258,8 +258,7 @@ public struct StreamedCreatures {
             digest = fnv1aAppendWord(digest, signed(blast.power))
         }
         digest = fnv1aAppendWord(digest, UInt64(territoryMemberships.count))
-        for id in territoryMemberships.keys.sorted() {
-            guard let territory = territoryMemberships[id] else { continue }
+        for (id, territory) in territoryMemberships.sorted(by: { $0.key < $1.key }) {
             digest = fnv1aAppendWord(digest, id)
             digest = fnv1aAppendWord(digest, signed(territory.center.x))
             digest = fnv1aAppendWord(digest, signed(territory.center.y))

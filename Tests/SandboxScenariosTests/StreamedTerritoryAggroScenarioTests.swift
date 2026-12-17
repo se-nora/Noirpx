@@ -49,6 +49,7 @@ final class StreamedTerritoryAggroScenarioTests: XCTestCase {
                 XCTAssertTrue(territory.cells.contains(member.center))
                 XCTAssertEqual(gap, chaseGap)
                 XCTAssertGreaterThan(gap, member.detectionRadius)
+                XCTAssertGreaterThan(member.center.x, player.x)
                 startX = member.center.x
             }
             if tick < closedTick {

@@ -1123,8 +1123,7 @@ chase at any distance, and a chasing one does not give up there. Outside, the
 species' detection and lose-interest radii and the 60-tick give-up apply.
 Attack triggers keep their radius gates, so a ranged member chasing from beyond
 its detection radius does not wind up. Turrets never chase. Unassigned
-creatures ignore territories. A restored run rebuilds memberships at populate,
-so a creature that was a member before the save may not be one after it.
+creatures ignore territories.
 
 `appendCreatureDigest` folds each membership (member id, territory center and
 radius, in ascending id); waypoints follow from (seed, center) and are left

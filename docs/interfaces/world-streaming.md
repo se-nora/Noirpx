@@ -1160,6 +1160,11 @@ There is no hysteresis, so a player standing at the 128 boundary toggles it.
 Chase, attack and fleeing are not patrol states, and a player inside the
 territory makes the member chase at any distance, so it never patrols. The path
 follower is not used: it runs only in Cave Run, where there are no territories.
+A streamed run searches no paths, so the per-tick search cap
+(`Pathfinder.defaultMaxSearchNodesPerTick`, default 250) applies only to Cave
+Run; `StreamedTerritoryPatrolRunTests.testStreamedTerritoryBehaviorUsesNoPathing`
+pins that no creature holds a path goal or a path through a patrol, a chase
+inside the territory and the give-up after it.
 `patrolStep` is session-only: it is not saved, compared by `Creature`
 equality or hashed by the Cave Run digest, and restarts at 0 after a restore or
 eviction.

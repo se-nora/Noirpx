@@ -1,7 +1,7 @@
 ---
 id: audio-bus-ducking
 title: Loud SFX duck the music, ambient and voice buses
-status: todo
+status: inprogress
 priority: 30
 complexity: 5
 track: noita

@@ -1853,6 +1853,12 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   movement changed, the save rules version moved with it. Rollback: leave
   `CaveRun.creaturePathing` nil; no save data depends on it. See
   [chase pathing](docs/interfaces/cave-world-and-cave-run.md#chase-pathing-in-a-cave-run).
+- **Territorial patrol and defense are steering, not path search:** streamed
+  runs step no pathfinder, so territorial patrol and defense never contend
+  with Cave Run's per-tick node cap (`Pathfinder.defaultMaxSearchNodesPerTick`
+  = 250). A member whose way is blocked skips to the next waypoint instead of
+  searching around the obstacle. See
+  [territories](docs/interfaces/world-streaming.md#territories).
 - **Explosion camera shake radius formula (goal `explosion-camera-shake`, 2026-12-09):** The shake radius is computed from the blast flash bounding box as half the larger side, minimum 1.0 cell. No additional scale factor is applied. The raw radius is passed to CameraController, which applies its own trauma formula. If the radius formula changes, update `RenderFrameBuilder.computeExplosionCameraEvent` and re-verify with `CameraInterpolationTests.testExplosionTraumaFalloff`.
 - **Streamed world bands and pocket palette:** the streamed world stacks one
   band per `CaveBiomeRoster` biome, in roster order, with hard boundaries and

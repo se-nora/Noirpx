@@ -306,8 +306,8 @@ extension StreamedTerritoryAssignmentTests {
 
     /// A character whose center is the corner of `member`'s territory farthest
     /// from it.
-    private func insideCharacter(for member: Creature,
-                                 in territory: TerritoryComponent) -> FixtureCharacter {
+    static func insideCharacter(for member: Creature,
+                                in territory: TerritoryComponent) -> FixtureCharacter {
         let cells = territory.cells
         let corner = CellPosition(
             x: member.center.x - cells.minX > cells.maxX - member.center.x ? cells.minX : cells.maxX,
@@ -341,7 +341,7 @@ extension StreamedTerritoryAssignmentTests {
     func testPlannedMemberChasesUnassignedTwinDoesNot() throws {
         var (world, population, member) = try worldWithAggroCandidate()
         let territory = try XCTUnwrap(population.territory(of: member.id))
-        let character = insideCharacter(for: member, in: territory)
+        let character = Self.insideCharacter(for: member, in: territory)
         let twin = population.testAdd(kind: member.kind,
                                       position: CellPosition(x: member.position.x, y: member.position.y + 40),
                                       character: farCharacter)
@@ -410,7 +410,7 @@ extension StreamedTerritoryAssignmentTests {
 
         // Generated footing around the parent is not guaranteed, so each child
         // is stepped on a flat floor with the membership the run stored for it.
-        let character = insideCharacter(for: parent, in: territory)
+        let character = Self.insideCharacter(for: parent, in: territory)
         for child in children {
             XCTAssertNil(population.territory(of: child.id), "child \(child.id)")
             var stepped = child
@@ -432,7 +432,7 @@ extension StreamedTerritoryAssignmentTests {
         XCTAssertEqual(first.member.id, second.member.id)
         let id = first.member.id
         let territory = try XCTUnwrap(first.population.territory(of: id))
-        let inside = insideCharacter(for: first.member, in: territory)
+        let inside = Self.insideCharacter(for: first.member, in: territory)
 
         for tick in 1...80 {
             let character = tick <= 20 ? inside : farCharacter

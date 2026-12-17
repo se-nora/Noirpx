@@ -35,6 +35,20 @@ final class StreamedTerritoryPatrolRunTests: XCTestCase {
     private let scriptResumeTick = 264
     private let scriptArrivals = 0
     private let scriptBlockedSkips = 52
+    /// Ticks of the lifecycle run, and the ticks from which the character
+    /// stands in the member's territory for `lifecycleInsideTicks` ticks.
+    private let lifecycleTicks = 450
+    private let lifecycleInsideStartTick = 200
+    private let lifecycleInsideTicks = 30
+    /// Measured over the lifecycle run: the first tick the member wanders, and
+    /// the first movement tick that steers it again after it gave up.
+    private let lifecycleWanderTick = 120
+    private let lifecycleResumeTick = 296
+    /// The tick the member gives up: it chases through the last inside tick
+    /// and `Creature.chaseTicksBeforeGivingUp - 1` ticks after it.
+    private var lifecycleGiveUpTick: Int {
+        lifecycleInsideStartTick + lifecycleInsideTicks - 1 + Creature.chaseTicksBeforeGivingUp
+    }
 
     /// The focus `chunks` chunk columns east of `baseFocus`.
     private func focus(shiftedBy chunks: Int) -> CellPosition {
@@ -237,6 +251,126 @@ final class StreamedTerritoryPatrolRunTests: XCTestCase {
                         < abs(target(of: before, in: territory).x - before.center.x))
         })
         XCTAssertEqual(resumeTick, scriptResumeTick)
+    }
+
+    // MARK: - Lifecycle
+
+    /// A run where the character stays far, stands in the member's territory
+    /// for `lifecycleInsideTicks` ticks and leaves again: the population
+    /// digest and the member after every tick, the ticks any listed creature
+    /// held a path goal or path, and the character that stood inside.
+    private struct LifecycleRun {
+        var digests: [UInt64] = []
+        var members: [Creature] = []
+        var pathStateTicks: [Int] = []
+        var insideCharacter: FixtureCharacter?
+    }
+
+    private func lifecycleRun(shift: Int, memberId: UInt64) throws -> LifecycleRun {
+        var population = StreamedCreatures()
+        var world = try makeWorld(population: &population, focus: focus(shiftedBy: shift))
+        var run = LifecycleRun()
+        for tick in 1...lifecycleTicks {
+            if tick == lifecycleInsideStartTick {
+                let member = try listed(memberId, in: population)
+                let territory = try XCTUnwrap(population.territory(of: memberId))
+                XCTAssertTrue(territory.cells.contains(member.center))
+                run.insideCharacter = StreamedTerritoryAssignmentTests.insideCharacter(for: member, in: territory)
+            }
+            let inside = (lifecycleInsideStartTick..<lifecycleInsideStartTick + lifecycleInsideTicks).contains(tick)
+            let character = try inside ? XCTUnwrap(run.insideCharacter) : farCharacter
+            try step(&world, &population, character: character)
+            run.digests.append(population.appendCreatureDigest(0))
+            run.members.append(try listed(memberId, in: population))
+            if population.creatures.contains(where: { $0.pathGoal != nil || $0.currentPath != nil }) {
+                run.pathStateTicks.append(tick)
+            }
+        }
+        return run
+    }
+
+    func testTerritoryMemberPatrolsChasesInsideAndResumesPatrol() throws {
+        let (_, population, member, shift) = try worldWithPatrolCandidate()
+        XCTAssertEqual(shift, scriptShift)
+        XCTAssertEqual(member.id, scriptMemberId)
+        XCTAssertEqual(member.kind, scriptMemberKind)
+        let territory = try XCTUnwrap(population.territory(of: member.id))
+
+        let first = try lifecycleRun(shift: shift, memberId: member.id)
+        let second = try lifecycleRun(shift: shift, memberId: member.id)
+        XCTAssertEqual(first.digests, second.digests)
+        XCTAssertNotNil(first.insideCharacter)
+        let giveUpTick = lifecycleGiveUpTick
+        XCTAssertLessThan(lifecycleTicks, giveUpTick + Creature.wanderTicksBeforeIdle)
+
+        // Far: wanders after the idle ticks, then walks toward its waypoint.
+        let wanderTick = try XCTUnwrap((1...lifecycleTicks).first { first.members[$0 - 1].state == .wander })
+        XCTAssertEqual(wanderTick, lifecycleWanderTick)
+        let farCenterX = farCharacter.position.x + FixtureCharacter.width / 2
+        let farCenterY = farCharacter.position.y + FixtureCharacter.height / 2
+        var closerTicks = 0
+        for tick in 1..<lifecycleInsideStartTick {
+            let after = first.members[tick - 1]
+            let distance = max(abs(after.center.x - farCenterX), abs(after.center.y - farCenterY))
+            XCTAssertGreaterThan(distance, 2 * Creature.patrolMinPlayerDistance, "tick \(tick)")
+            guard tick > 1, first.members[tick - 2].state == .wander, after.state == .wander else { continue }
+            let kind = StreamedTerritoryPatrolTests.patrolTick(before: first.members[tick - 2], after: after,
+                                                               territory: territory)
+            XCTAssertNotNil(kind, "tick \(tick)")
+            if kind == .closer {
+                closerTicks += 1
+            }
+        }
+        XCTAssertGreaterThan(closerTicks, 0)
+
+        // Inside: chases, and its patrol state stays as it was.
+        let beforeChase = first.members[lifecycleInsideStartTick - 2]
+        XCTAssertEqual(beforeChase.state, .wander)
+        for tick in lifecycleInsideStartTick..<lifecycleInsideStartTick + lifecycleInsideTicks {
+            let stepped = first.members[tick - 1]
+            XCTAssertEqual(stepped.state, .chase, "tick \(tick)")
+            XCTAssertEqual(stepped.patrolStep, beforeChase.patrolStep, "tick \(tick)")
+            XCTAssertNil(stepped.patrolTarget(territory: territory, characterPosition: farCharacter.position),
+                         "tick \(tick)")
+        }
+
+        // Gives up after the chase ticks, then patrols the same waypoint again.
+        for tick in lifecycleInsideStartTick + lifecycleInsideTicks..<giveUpTick {
+            XCTAssertEqual(first.members[tick - 1].state, .chase, "tick \(tick)")
+            XCTAssertEqual(first.members[tick - 1].patrolStep, beforeChase.patrolStep, "tick \(tick)")
+        }
+        XCTAssertEqual(first.members[giveUpTick - 1].state, .wander)
+        let resumeTick = try XCTUnwrap((giveUpTick...lifecycleTicks).first { tick in
+            let after = first.members[tick - 1]
+            let kind = StreamedTerritoryPatrolTests.patrolTick(before: first.members[tick - 2], after: after,
+                                                               territory: territory)
+            return after.state == .wander && after.phase % after.moveInterval == 0
+                && (kind == .closer || kind == .advanced)
+        })
+        XCTAssertGreaterThanOrEqual(resumeTick, giveUpTick)
+        XCTAssertEqual(resumeTick, lifecycleResumeTick)
+        for tick in lifecycleInsideStartTick..<resumeTick {
+            XCTAssertEqual(first.members[tick - 1].patrolStep, beforeChase.patrolStep, "tick \(tick)")
+        }
+        // In this cave the member stands at the end of its ledge, so the first
+        // steering tick after the give-up is a blocked skip.
+        XCTAssertEqual(first.members[resumeTick - 1].patrolStep, beforeChase.patrolStep + 1)
+        XCTAssertGreaterThan(first.members[lifecycleTicks - 1].patrolStep, beforeChase.patrolStep + 1)
+    }
+
+    func testStreamedTerritoryBehaviorUsesNoPathing() throws {
+        let (_, _, member, shift) = try worldWithPatrolCandidate()
+        XCTAssertEqual(member.id, scriptMemberId)
+        XCTAssertTrue(Creature.followsPaths(scriptMemberKind))
+        let run = try lifecycleRun(shift: shift, memberId: member.id)
+        var chasing = run.members[lifecycleInsideStartTick - 1]
+        XCTAssertEqual(chasing.state, .chase)
+        XCTAssertEqual(run.pathStateTicks, [])
+
+        // A pathing run would hand the same chasing creature a search.
+        XCTAssertNil(chasing.pathGoal)
+        XCTAssertNotNil(chasing.requestPath(to: farCharacter.position, worldTick: 1))
+        XCTAssertNotNil(chasing.pathGoal)
     }
 
     func testDigestFoldsMembersPatrolStepOnly() throws {

@@ -19,7 +19,13 @@
 
 /// The registry of input adapters.
 @MainActor public enum InputAdapterFactory {
-    public static var allAdapters: [any InputAdapter.Type] { [ShimInputAdapter.self, GamepadAdapter.self] }
+    public static var allAdapters: [any InputAdapter.Type] {
+        #if os(macOS)
+        return [ShimInputAdapter.self, GamepadAdapter.self, KeyboardMouseAdapter.self]
+        #else
+        return [ShimInputAdapter.self, GamepadAdapter.self]
+        #endif
+    }
 
     /// The adapter registered as `adapterID`, or nil when there is none.
     public static func make(_ adapterID: String, bindings: BindingStore) -> (any InputAdapter)? {

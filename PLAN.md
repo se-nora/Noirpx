@@ -1820,6 +1820,15 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   migrating about 575 call sites, and gives identical state. Way back: migrate
   the call sites and delete the forwarder in one later goal. See
   [character input](docs/interfaces/cave-world-and-cave-run.md#character-input).
+- **Keyboard and mouse adapter:** AppKit lives inside the `InputAdapters`
+  target behind `#if os(macOS)`, not in a separate target: one adapter and one
+  small `NSEvent` bridge do not justify manifest and Xcode project edits. The
+  `keyboard` bindings are the only key table: an empty section means every
+  action is unbound, with no second hardcoded table to drift from the file.
+  Command, Control and Option block every key-down, so a system shortcut never
+  triggers a game action. Way back: move the AppKit files into their own target
+  that depends on `InputAdapters`. See
+  [input snapshot contract](docs/interfaces/host-and-input.md#input-snapshot-contract-carried-by-inputslot).
 - **Creature pathfinding grid:** A* runs on 8-cell tiles, and a tile is a wall
   below 24 open cells, so a stray rock cell does not close it and a 5-cell
   tunnel stays open. Tile classes are cached for 64 to 127 ticks (1 to 2 s),

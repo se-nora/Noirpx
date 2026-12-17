@@ -1,7 +1,7 @@
 ---
 id: sanctuary-panel-clears-player
 title: Sanctuary panel leaves the player and room visible
-status: todo
+status: inprogress
 priority: 30
 complexity: 4
 track: noita

@@ -88,11 +88,16 @@ worktree after the merge):
 
 Unverified:
 
-- Hosted app tests were not run before delivery; `checks.sh --full` in the
-  delivery runs them for the first time on this code.
+- The first delivery attempt ran the hosted app tests: 662 tests, 1 failure,
+  `HeadlessStateRouteTests` route `explosion-brush` ended "died" instead of
+  "playing". The route takes a random seed and never opens Settings. It did not
+  reproduce on this branch or on `main` (3 runs and 1 traced run each, plus 40
+  traced runs on `main`, 3 of which lost 15 or 16 health during the first
+  wait). What killed the player in the failing run is not established.
 - Click routing in a real window (all captures were headless).
 - No iOS build, simulator tap or device touch.
 - No test reaches the tightest of the three layout fit levels.
 - Performance was not measured.
 
-Follow-up: `settings-scrim-explicit-role`.
+Follow-ups: `settings-scrim-explicit-role`,
+`headless-explosion-brush-route-seed`.

@@ -15,12 +15,14 @@ public enum HUDLayout {
 
     /// Full-screen settings overlay: dim scrim + panel with a tab bar
     /// (Audio/Graphics/Controls/Accessibility) and the selected tab's content.
-    /// The panel lies inside the safe-area rect, and tabs and controls are
-    /// placed from the panel's width: the tab bar takes fewer columns, option
-    /// buttons wrap, and a control moves under its label when the panel is
-    /// narrow. Spacing tightens when the roomy rows are too tall for the panel.
-    /// The sound-effects credit closes the panel on every tab, on two lines
-    /// when it is too wide for one.
+    /// A Close button in the title row dismisses the panel; the panel background
+    /// has a `.hudPanel` hit region that absorbs clicks/taps on empty space
+    /// (preventing accidental scrim dismissal). The panel lies inside the safe-area
+    /// rect, and tabs and controls are placed from the panel's width: the tab bar
+    /// takes fewer columns, option buttons wrap, and a control moves under its label
+    /// when the panel is narrow. Spacing tightens when the roomy rows are too tall
+    /// for the panel. The sound-effects credit closes the panel on every tab, on
+    /// two lines when it is too wide for one.
     public static func settingsScreen(width: Int, height: Int, state: DisplayListState) -> DisplayList {
         var list = DisplayList(width: width, height: height)
         guard width > 0, height > 0 else { return list }
@@ -42,6 +44,13 @@ public enum HUDLayout {
         let panelX = safe.left + (safeWidth - panelW) / 2
         let panelY = safe.top + op
         let panelRect = DisplayRect(x: panelX, y: panelY, width: panelW, height: panelH)
+
+        // Panel hitRegion for absorption (appended AFTER scrim hitRegion).
+        // Since hitTest iterates reversed, panel hitRegion wins over scrim for panel interior,
+        // and body hitRegions (appended last) win over panel for tab/control areas.
+        list.append(.hitRegion(rect: panelRect, actionTag: .hudPanel))
+
+        // Panel visuals.
         list.append(.roundRect(rect: panelRect, color: .rgba(0, 0, 0, 220), cornerRadius: 8))
         list.append(.strokeRect(rect: panelRect, color: .rgba(160, 160, 160, 255), lineWidth: 1))
 
@@ -59,8 +68,22 @@ public enum HUDLayout {
 
         func body(_ metrics: SettingsMetrics) -> (items: [DisplayItem], bottom: Int) {
             var body = DisplayList(width: width, height: height)
-            body.append(.text(rect: DisplayRect(x: contentX, y: panelY + ip, width: contentW, height: lh), runs: [DisplayTextRun(text: "SETTINGS", color: .rgba(255, 255, 255, 255), bold: true)], baselineFromTop: 6))
-            let tabsBottom = settingsTabBar(into: &body, x: contentX, y: panelY + ip + lh + metrics.sectionGap, width: contentW, state: state, metrics: metrics)
+
+            // Title row is 44px tall to give the close button a 44×44 hit region fully inside the panel.
+            // The SETTINGS title text remains vertically centered in the 44px row (using lh for text).
+            // Tab bar starts below the 44px title row + sectionGap. Three-tier fitting (roomy/compact/veryCompact)
+            // ensures content fits on all canvases including 480×270 short.
+            let titleRowHeight = 44
+            let closeTextW = BitmapFont.textWidth("Close")
+            let closeW = max(44, closeTextW + 16)
+            let closeRect = DisplayRect(x: contentX + contentW - closeW, y: panelY + ip, width: closeW, height: titleRowHeight)
+            settingsButton("Close", rect: closeRect, fill: .rgba(60, 60, 60, 255), tag: .settingsClose, into: &body, metrics: metrics)
+
+            body.append(.text(rect: DisplayRect(x: contentX, y: panelY + ip, width: max(0, contentW - closeW - 8), height: titleRowHeight), runs: [DisplayTextRun(text: "SETTINGS", color: .rgba(255, 255, 255, 255), bold: true)], baselineFromTop: BitmapFont.centeredBaseline(inHeight: titleRowHeight)))
+
+            // Tab bar below title row (44px) + sectionGap.
+            let tabBarY = panelY + ip + titleRowHeight + metrics.sectionGap
+            let tabsBottom = settingsTabBar(into: &body, x: contentX, y: tabBarY, width: contentW, state: state, metrics: metrics)
             let y = tabsBottom + metrics.sectionGap
             let bottom: Int
             switch state.settingsTab {
@@ -77,9 +100,17 @@ public enum HUDLayout {
         }
 
         let roomy = body(SettingsMetrics(lineHeight: lh, rowHeight: lh + 20, rowGap: 12, sectionGap: 16))
-        let fitted = roomy.bottom <= bodyBottom
-            ? roomy
-            : body(SettingsMetrics(lineHeight: lh, rowHeight: max(24, lh + 8), rowGap: 4, sectionGap: 6))
+        let fitted: (items: [DisplayItem], bottom: Int)
+        if roomy.bottom <= bodyBottom {
+            fitted = roomy
+        } else {
+            let compact = body(SettingsMetrics(lineHeight: lh, rowHeight: max(24, lh + 8), rowGap: 4, sectionGap: 6))
+            if compact.bottom <= bodyBottom {
+                fitted = compact
+            } else {
+                fitted = body(SettingsMetrics(lineHeight: lh, rowHeight: max(24, lh + 8), rowGap: 2, sectionGap: 2))
+            }
+        }
         list.append(contentsOf: fitted.items)
 
         for (index, line) in creditLines.enumerated() {
@@ -125,6 +156,7 @@ public enum HUDLayout {
     }
 
     /// A bordered button with a centered label and its hit region.
+    /// The hit region matches the visual rect.
     private static func settingsButton(_ title: String, rect: DisplayRect, fill: DisplayColor, stroke: DisplayColor = .rgba(160, 160, 160, 255), lineWidth: Int = 1, textColor: DisplayColor = .rgba(255, 255, 255, 255), tag: DisplayActionTag, into list: inout DisplayList, metrics: SettingsMetrics) {
         list.append(.roundRect(rect: rect, color: fill, cornerRadius: 4))
         list.append(.strokeRect(rect: rect, color: stroke, lineWidth: lineWidth))

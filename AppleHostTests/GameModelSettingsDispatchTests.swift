@@ -193,4 +193,77 @@ final class GameModelSettingsDispatchTests: XCTestCase {
         model.handleActionTag(.settingsTab(.accessibility))
         XCTAssertEqual(model.displayState!.settingsTab, .accessibility)
     }
+
+    // MARK: - Escape key handling
+
+    func testEscapeFromSettingsOverPauseReturnsToPause() {
+        // No worker thread: ticks happen only through `pump`, so they can be counted.
+        let model = GameModel(settingsStorage: InMemorySettingsStorage(),
+                              startsSimulationThread: false)
+        func step(_ steps: Int) {
+            model.simulationWorker.pump(steps: steps)
+            model.update(at: 0)
+        }
+        model.newRun()
+        step(0)
+        step(2)
+        XCTAssertEqual(model.appScreen, .playing)
+        XCTAssertGreaterThan(model.simulationWorker.readFront().totalSteps, 0, "the run advances while playing")
+
+        model.pause()
+        let stepsAtPause = model.simulationWorker.readFront().totalSteps
+        model.handleActionTag(.pauseSettings)
+        XCTAssertEqual(model.appScreen, .settings)
+        step(4)
+
+        model.handleEscape()
+
+        XCTAssertEqual(model.appScreen, .paused, "Escape from settings over pause returns to pause")
+        XCTAssertTrue(model.isPaused, "the run stays paused")
+        step(4)
+        XCTAssertEqual(model.appScreen, .paused)
+        XCTAssertEqual(model.simulationWorker.readFront().totalSteps, stepsAtPause,
+                       "no tick runs in Settings or after Escape")
+
+        // A second Escape resumes, so the count above could have moved.
+        model.handleEscape()
+        XCTAssertEqual(model.appScreen, .playing)
+        step(2)
+        XCTAssertGreaterThan(model.simulationWorker.readFront().totalSteps, stepsAtPause)
+    }
+
+    func testEscapeFromSettingsOverTitleReturnsToTitle() {
+        let model = makeModel()
+        model.handleActionTag(.titleSettings)
+        XCTAssertEqual(model.appScreen, .settings)
+
+        model.handleEscape()
+
+        XCTAssertEqual(model.appScreen, .title, "Escape from settings over title returns to title")
+    }
+
+    // MARK: - Settings dismiss: .hudPanel does not close settings
+
+    func testHudPanelDispatchDoesNotCloseSettings() {
+        let model = makeModel()
+        model.handleActionTag(.titleSettings)
+        XCTAssertEqual(model.appScreen, .settings)
+
+        // .hudPanel is the panel background hit region; dispatching it should be a no-op
+        model.handleActionTag(.hudPanel)
+
+        XCTAssertEqual(model.appScreen, .settings, "Dispatching .hudPanel while settings is open must not close settings")
+    }
+
+    func testHudPanelDispatchDoesNotCloseSettings_PauseOrigin() {
+        let model = makeModel()
+        model.appScreen = .paused
+        model.handleActionTag(.pauseSettings)
+        XCTAssertEqual(model.appScreen, .settings)
+
+        // .hudPanel is the panel background hit region; dispatching it should be a no-op
+        model.handleActionTag(.hudPanel)
+
+        XCTAssertEqual(model.appScreen, .settings, "Dispatching .hudPanel while settings is open (pause origin) must not close settings")
+    }
 }

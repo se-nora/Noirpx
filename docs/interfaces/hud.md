@@ -31,7 +31,10 @@ without a window and identical on macOS and iOS.
   during play, centered and clear of the wand slot strip, which shows where the
   crafted spell lands; the slot picker and its confirmation dialog sit above
   the pause overlay they open from (on the title nothing draws between seed
-  entry and the picker); settings is modal and sits above all.
+  entry and the picker); settings is modal and sits above all. Its Close button,
+  its scrim and Escape return to the screen that opened it; its panel swallows
+  presses on empty space (`.hudPanel`), and only the button, not the scrim, is
+  an accessibility element.
 - **Raster**: every primitive composites by straight-alpha source-over and
   blends each pixel it covers exactly once, so a translucent round rect or
   stroke has one uniform colour and a scrim or panel dims what lies beneath

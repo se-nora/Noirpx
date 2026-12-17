@@ -61,8 +61,8 @@ final class SettingsLayoutFitTests: XCTestCase {
                     let label = "\(canvas.name), \(tab.label), text scale \(textScale)"
                     let list = HUDLayout.settingsScreen(width: canvas.width, height: canvas.height,
                                                         state: state(tab, textScale: textScale, insets: canvas.insets))
-                    // Items 0 and 1 are the full-canvas scrim and its hit region; 2 is the panel.
-                    guard list.items.count > 3, let panel = rect(of: list.items[2]) else {
+                    // Items 0 and 1 are the full-canvas scrim and its hit region; 2 is panel .hudPanel hitRegion; 3 is the panel visual.
+                    guard list.items.count > 4, let panel = rect(of: list.items[3]) else {
                         XCTFail("no panel: \(label)")
                         continue
                     }
@@ -91,7 +91,14 @@ final class SettingsLayoutFitTests: XCTestCase {
                 var regions: [(DisplayRect, DisplayActionTag)] = []
                 for item in list.items.dropFirst(2) {
                     if case .roundRect(let rect, _, _) = item { drawn.append(rect) }
-                    if case .hitRegion(let rect, let tag) = item { regions.append((rect, tag)) }
+                    if case .hitRegion(let rect, let tag) = item {
+                        // Skip .hudPanel hitRegion (panel absorption) — it intentionally overlaps
+                        // all content hitRegions (tabs, sliders, close button) and wins via
+                        // reverse-order hitTest only for empty panel space. It is not a button.
+                        if tag != .hudPanel {
+                            regions.append((rect, tag))
+                        }
+                    }
                 }
                 for other in SettingsTab.allCases {
                     let tabRegion = regions.first { $0.1 == .settingsTab(other) }
@@ -138,14 +145,15 @@ final class SettingsLayoutFitTests: XCTestCase {
                 let label = "\(canvas.name), \(tab.label)"
                 let list = HUDLayout.settingsScreen(width: canvas.width, height: canvas.height,
                                                     state: state(tab, insets: canvas.insets))
-                guard list.items.count > 3, let panel = rect(of: list.items[2]) else {
+                guard list.items.count > 4, let panel = rect(of: list.items[3]) else {
                     XCTFail("no panel: \(label)")
                     continue
                 }
                 var lines: [(text: String, rect: DisplayRect)] = []
                 var content: [DisplayRect] = []
-                // Item 3 is the panel's border, which surrounds everything.
-                for item in list.items.dropFirst(4) {
+                // Items 0-1: scrim fill + hitRegion. 2: panel hitRegion (absorption).
+                // 3: panel roundRect. 4: panel strokeRect (border). Content starts at 5.
+                for item in list.items.dropFirst(5) {
                     if case .text(let rect, let runs, _) = item, let text = runs.first?.text,
                        text.contains(" "), credit.contains(text) {
                         lines.append((text, rect))
@@ -202,8 +210,9 @@ final class SettingsLayoutFitTests: XCTestCase {
 
                     var creditTops: [Int] = []
                     var contentBottoms: [Int] = []
-                    // Items 0 to 3 are the scrim, its hit region, the panel, and its border.
-                    for item in list.items.dropFirst(4) {
+                    // Items 0-1: scrim fill + hitRegion. 2: panel hitRegion (absorption).
+                    // 3: panel roundRect. 4: panel strokeRect (border). Content starts at 5.
+                    for item in list.items.dropFirst(5) {
                         if case .text(let rect, let runs, _) = item, let text = runs.first?.text,
                            text.contains(" "), credit.contains(text) {
                             creditTops.append(rect.y)
@@ -228,6 +237,47 @@ final class SettingsLayoutFitTests: XCTestCase {
             }
             XCTAssertEqual(trackXs.count, 3, canvas.name)
             XCTAssertEqual(Set(trackXs).count, 1, canvas.name)
+        }
+    }
+
+    // MARK: - Regression: compact layout slider thumbs do not overlap
+
+    func testCompactLayoutSliderThumbsDoNotOverlap() {
+        // "short" (480x270) forces compact metrics: panel height 270 is too small for roomy rows
+        let canvas = canvases.first { $0.name == "short" }!
+        let list = HUDLayout.settingsScreen(width: canvas.width, height: canvas.height,
+                                            state: state(.audio, insets: canvas.insets))
+
+        // Slider thumbs are drawn as roundRect with color .rgba(240, 240, 240, 255)
+        // and are 24x24 px. Find all of them on the Audio tab.
+        let thumbs = list.items.compactMap { item -> DisplayRect? in
+            if case .roundRect(let rect, let color, let radius) = item,
+               color == .rgba(240, 240, 240, 255),
+               radius == 4,
+               rect.width == 24, rect.height == 24 {
+                return rect
+            }
+            return nil
+        }
+        XCTAssertEqual(thumbs.count, 3, "three slider thumbs on Audio tab for \(canvas.name)")
+
+        // Verify compact branch is active: for height 270, lh = 14, compact rowHeight = max(24, 14+8) = 24,
+        // rowGap = 4. Thumb centers are separated by rowHeight + rowGap = 28.
+        // Roomy would give rowHeight = 34, rowGap = 12, center gap = 46.
+        let centersY = thumbs.map { $0.y + 12 }.sorted()
+        for k in 1..<centersY.count {
+            let gap = centersY[k] - centersY[k - 1]
+            XCTAssertEqual(gap, 28, "compact branch not active: vertical gap \(gap) != 28 (expected compact rowHeight 24 + rowGap 4) on \(canvas.name)")
+        }
+
+        // No two thumbs may overlap (compact metrics must leave enough vertical space)
+        for i in 0..<thumbs.count {
+            for j in (i + 1)..<thumbs.count {
+                let a = thumbs[i], b = thumbs[j]
+                let overlaps = a.x < b.x + b.width && b.x < a.x + a.width
+                    && a.y < b.y + b.height && b.y < a.y + a.height
+                XCTAssertFalse(overlaps, "compact layout: thumb \(i) \(a) overlaps thumb \(j) \(b) on \(canvas.name)")
+            }
         }
     }
 }

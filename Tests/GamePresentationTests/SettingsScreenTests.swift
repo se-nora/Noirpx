@@ -283,4 +283,361 @@ final class SettingsScreenTests: XCTestCase {
         XCTAssertNil(DisplayActionTag.from(json: "adjustMasterVolume:abc,200,300,8,24,50")) // non-int
         XCTAssertNil(DisplayActionTag.from(json: "invalid:100,200,300,8,24,50")) // unknown prefix
     }
+
+    // MARK: - Settings dismiss: accessibility
+
+    /// The scrim and the Close button share `.settingsClose`; VoiceOver gets one
+    /// element for it, the button's, and none for the panel.
+    func testAccessibilityHasOneCloseElementOnTheCloseButton() {
+        let state = baseState()
+        for (width, height) in [(480, 270), (480, 800), (1200, 800)] {
+            let regions = HUDLayout.settingsScreen(width: width, height: height, state: state).items.compactMap { item -> HitRegion? in
+                if case .hitRegion(let rect, let tag) = item { return HitRegion(rect: rect, tag: tag) }
+                return nil
+            }
+            let specs = HUDAccessibility.elementSpecs(for: regions, state: state)
+            let close = specs.filter { $0.label == "Close Settings" }
+            XCTAssertEqual(close.count, 1, "one close element at \(width)x\(height)")
+            XCTAssertLessThan(close.first?.rect.width ?? width, width, "the element is the button, not the scrim")
+            XCTAssertFalse(specs.contains { $0.label == "Panel" }, "no panel element")
+        }
+    }
+
+    // MARK: - Settings dismiss: close button, panel absorption, scrim
+
+    func testCloseButtonPresentAndHitTestReturnsSettingsClose() {
+        let width = 480
+        let height = 270
+        let list = HUDLayout.settingsScreen(width: width, height: height, state: baseState())
+
+        // Find the close button's hitRegion (small rect, not full-canvas)
+        let settingsCloseHitRegions = list.items.compactMap { item -> (DisplayRect, DisplayActionTag)? in
+            if case .hitRegion(let rect, let tag) = item, tag == .settingsClose {
+                return (rect, tag)
+            }
+            return nil
+        }
+        XCTAssertGreaterThanOrEqual(settingsCloseHitRegions.count, 2, "at least scrim + close button hitRegions for .settingsClose")
+
+        // The scrim hitRegion is full-canvas (480x270), the close button is small.
+        let closeButtonHitRegion = settingsCloseHitRegions.first { $0.0.width < width && $0.0.height < height }
+        XCTAssertNotNil(closeButtonHitRegion, "close button hitRegion is smaller than full canvas")
+
+        // hitTest at button center returns .settingsClose
+        if let (rect, _) = closeButtonHitRegion {
+            let cx = rect.x + rect.width / 2
+            let cy = rect.y + rect.height / 2
+            XCTAssertEqual(list.hitTest(x: cx, y: cy), .settingsClose, "hitTest at close button center returns .settingsClose")
+        }
+    }
+
+    func testPanelHitRegionAbsorbsClicks() {
+        let width = 480
+        let height = 270
+        let state = baseState()
+        let list = HUDLayout.settingsScreen(width: width, height: height, state: state)
+
+        // Find the panel hitRegion with .hudPanel
+        let panelHitRegions = list.items.compactMap { item -> DisplayRect? in
+            if case .hitRegion(let rect, let tag) = item, tag == .hudPanel {
+                return rect
+            }
+            return nil
+        }
+        XCTAssertEqual(panelHitRegions.count, 1, "exactly one panel hitRegion with .hudPanel")
+
+        let panelRect = panelHitRegions[0]
+
+        // Pick a point inside panel but below all tab content (bottom inset - 10px, centered horizontally)
+        // This avoids slider/control hitRegions which are higher up.
+        let testX = panelRect.x + panelRect.width / 2
+        let testY = panelRect.y + panelRect.height - 10
+
+        // hitTest at this point should return .hudPanel (panel absorbs)
+        let hitTag = list.hitTest(x: testX, y: testY)
+        XCTAssertEqual(hitTag, .hudPanel, "hitTest inside panel but below content returns .hudPanel, not .settingsClose")
+    }
+
+    func testScrimHitRegionOutsidePanel() {
+        let width = 480
+        let height = 270
+        let state = baseState()
+        let list = HUDLayout.settingsScreen(width: width, height: height, state: state)
+
+        // Find the panel hitRegion to know its bounds
+        let panelHitRegions = list.items.compactMap { item -> DisplayRect? in
+            if case .hitRegion(let rect, let tag) = item, tag == .hudPanel {
+                return rect
+            }
+            return nil
+        }
+        XCTAssertEqual(panelHitRegions.count, 1, "exactly one panel hitRegion with .hudPanel")
+        _ = panelHitRegions[0]
+
+        // Pick a point clearly outside the panel (top-left of canvas, assuming panel is centered)
+        let outsideX = 10
+        let outsideY = 10
+
+        // This point should be outside the panel, so scrim hitRegion (.settingsClose) wins
+        let hitTag = list.hitTest(x: outsideX, y: outsideY)
+        XCTAssertEqual(hitTag, .settingsClose, "hitTest outside panel returns .settingsClose (scrim)")
+    }
+
+    // MARK: - Close button: visible text and drawn shape
+
+    func testCloseButtonHasVisibleTextAndShape() {
+        let width = 480
+        let height = 270
+        let list = HUDLayout.settingsScreen(width: width, height: height, state: baseState())
+
+        // Find close button hitRegion (small rect, not full-canvas)
+        let closeHitRegions = list.items.compactMap { item -> (DisplayRect, DisplayActionTag)? in
+            if case .hitRegion(let rect, let tag) = item, tag == .settingsClose {
+                return (rect, tag)
+            }
+            return nil
+        }
+        let closeButtonHitRegion = closeHitRegions.first { $0.0.width < width && $0.0.height < height }
+        XCTAssertNotNil(closeButtonHitRegion, "close button hitRegion is smaller than full canvas")
+
+        if let (rect, _) = closeButtonHitRegion {
+            // There should be a drawn roundRect for the button shape at the same rect
+            let buttonShapes = list.items.compactMap { item -> DisplayRect? in
+                if case .roundRect(let r, _, _) = item { return r }; return nil
+            }
+            // The visual button (roundRect) matches the hit region (both 44×44 or wider); check exact match
+            XCTAssertTrue(buttonShapes.contains { $0 == rect }, "close button has a drawn roundRect shape at its hitRegion")
+
+            // There should be text "Close" (or similar) centered in the button
+            let closeTexts = list.items.compactMap { item -> (String, DisplayRect)? in
+                if case .text(let r, let runs, _) = item, runs.first?.text == "Close" { return ("Close", r) }; return nil
+            }
+            XCTAssertFalse(closeTexts.isEmpty, "close button has visible 'Close' text")
+            if let (_, textRect) = closeTexts.first {
+                // Text rect should be inside the button rect
+                XCTAssertTrue(textRect.x >= rect.x && textRect.y >= rect.y &&
+                              textRect.x + textRect.width <= rect.x + rect.width &&
+                              textRect.y + textRect.height <= rect.y + rect.height,
+                              "'Close' text is inside the button shape")
+            }
+        }
+
+    }
+    // MARK: - Pause-origin counterparts for dismiss paths
+
+    // Helper to get a state with settings open over pause
+    func pausedState(settingsOpen: Bool = true,
+                             settingsTab: SettingsTab = .audio,
+                             masterVolume: Float = 1.0,
+                             sfxVolume: Float = 1.0,
+                             musicVolume: Float = 1.0,
+                             isMuted: Bool = false) -> DisplayListState {
+        return baseState(settingsOpen: settingsOpen,
+                         settingsTab: settingsTab,
+                         masterVolume: masterVolume,
+                         sfxVolume: sfxVolume,
+                         musicVolume: musicVolume,
+                         isMuted: isMuted,
+                         pauseOpen: true)
+    }
+
+    func testCloseButtonPresentAndHitTestReturnsSettingsClose_PauseOrigin() {
+        let width = 480
+        let height = 270
+        let list = HUDLayout.settingsScreen(width: width, height: height, state: pausedState())
+
+        // Find the close button's hitRegion (small rect, not full-canvas)
+        let settingsCloseHitRegions = list.items.compactMap { item -> (DisplayRect, DisplayActionTag)? in
+            if case .hitRegion(let rect, let tag) = item, tag == .settingsClose {
+                return (rect, tag)
+            }
+            return nil
+        }
+        XCTAssertGreaterThanOrEqual(settingsCloseHitRegions.count, 2, "at least scrim + close button hitRegions for .settingsClose (pause origin)")
+
+        // The scrim hitRegion is full-canvas (480x270), the close button is small.
+        let closeButtonHitRegion = settingsCloseHitRegions.first { $0.0.width < width && $0.0.height < height }
+        XCTAssertNotNil(closeButtonHitRegion, "close button hitRegion is smaller than full canvas (pause origin)")
+
+        // hitTest at button center returns .settingsClose
+        if let (rect, _) = closeButtonHitRegion {
+            let cx = rect.x + rect.width / 2
+            let cy = rect.y + rect.height / 2
+            XCTAssertEqual(list.hitTest(x: cx, y: cy), .settingsClose, "hitTest at close button center returns .settingsClose (pause origin)")
+        }
+    }
+
+    func testPanelHitRegionAbsorbsClicks_PauseOrigin() {
+        let width = 480
+        let height = 270
+        let state = pausedState()
+        let list = HUDLayout.settingsScreen(width: width, height: height, state: state)
+
+        // Find the panel hitRegion with .hudPanel
+        let panelHitRegions = list.items.compactMap { item -> DisplayRect? in
+            if case .hitRegion(let rect, let tag) = item, tag == .hudPanel {
+                return rect
+            }
+            return nil
+        }
+        XCTAssertEqual(panelHitRegions.count, 1, "exactly one panel hitRegion with .hudPanel (pause origin)")
+
+        let panelRect = panelHitRegions[0]
+
+        // Pick a point inside panel but below all tab content (bottom inset - 10px, centered horizontally)
+        let testX = panelRect.x + panelRect.width / 2
+        let testY = panelRect.y + panelRect.height - 10
+
+        // hitTest at this point should return .hudPanel (panel absorbs)
+        let hitTag = list.hitTest(x: testX, y: testY)
+        XCTAssertEqual(hitTag, .hudPanel, "hitTest inside panel but below content returns .hudPanel, not .settingsClose (pause origin)")
+    }
+
+    func testScrimHitRegionOutsidePanel_PauseOrigin() {
+        let width = 480
+        let height = 270
+        let state = pausedState()
+        let list = HUDLayout.settingsScreen(width: width, height: height, state: state)
+
+        // Find the panel hitRegion to know its bounds
+        let panelHitRegions = list.items.compactMap { item -> DisplayRect? in
+            if case .hitRegion(let rect, let tag) = item, tag == .hudPanel {
+                return rect
+            }
+            return nil
+        }
+        XCTAssertEqual(panelHitRegions.count, 1, "exactly one panel hitRegion with .hudPanel (pause origin)")
+
+        // Pick a point clearly outside the panel (top-left of canvas, assuming panel is centered)
+        let outsideX = 10
+        let outsideY = 10
+
+        // This point should be outside the panel, so scrim hitRegion (.settingsClose) wins
+        let hitTag = list.hitTest(x: outsideX, y: outsideY)
+        XCTAssertEqual(hitTag, .settingsClose, "hitTest outside panel returns .settingsClose (scrim, pause origin)")
+    }
+
+    func testCloseButtonHasVisibleTextAndShape_PauseOrigin() {
+        let width = 480
+        let height = 270
+        let list = HUDLayout.settingsScreen(width: width, height: height, state: pausedState())
+
+        // Find close button hitRegion (small rect, not full-canvas)
+        let closeHitRegions = list.items.compactMap { item -> (DisplayRect, DisplayActionTag)? in
+            if case .hitRegion(let rect, let tag) = item, tag == .settingsClose {
+                return (rect, tag)
+            }
+            return nil
+        }
+        let closeButtonHitRegion = closeHitRegions.first { $0.0.width < width && $0.0.height < height }
+        XCTAssertNotNil(closeButtonHitRegion, "close button hitRegion is smaller than full canvas (pause origin)")
+
+        if let (rect, _) = closeButtonHitRegion {
+            // There should be a drawn roundRect for the button shape at the same rect
+            let buttonShapes = list.items.compactMap { item -> DisplayRect? in
+                if case .roundRect(let r, _, _) = item { return r }; return nil
+            }
+            // The visual button (roundRect) matches the hit region (both 44×44 or wider); check exact match
+            XCTAssertTrue(buttonShapes.contains { $0 == rect }, "close button has a drawn roundRect shape at its hitRegion (pause origin)")
+
+            // There should be text "Close" (or similar) centered in the button
+            let closeTexts = list.items.compactMap { item -> (String, DisplayRect)? in
+                if case .text(let r, let runs, _) = item, runs.first?.text == "Close" { return ("Close", r) }; return nil
+            }
+            XCTAssertFalse(closeTexts.isEmpty, "close button has visible 'Close' text (pause origin)")
+            if let (_, textRect) = closeTexts.first {
+                // Text rect should be inside the button rect
+                XCTAssertTrue(textRect.x >= rect.x && textRect.y >= rect.y &&
+                              textRect.x + textRect.width <= rect.x + rect.width &&
+                              textRect.y + textRect.height <= rect.y + rect.height,
+                              "'Close' text is inside the button shape (pause origin)")
+            }
+        }
+    }
+
+    // MARK: - Close button hit region size: ≥ 44×44 across canvases
+
+    func testCloseButtonHitRegionAtLeast44x44() {
+        // Test across representative canvases: short phone (480x270), tall phone (480x800), desktop (1200x800)
+        let canvases: [(width: Int, height: Int, name: String)] = [
+            (480, 270, "short phone"),
+            (480, 800, "tall phone"),
+            (1200, 800, "desktop"),
+        ]
+
+        for (width, height, name) in canvases {
+            let list = HUDLayout.settingsScreen(width: width, height: height, state: baseState())
+
+            let closeHitRegions = list.items.compactMap { item -> (DisplayRect, DisplayActionTag)? in
+                if case .hitRegion(let rect, let tag) = item, tag == .settingsClose {
+                    return (rect, tag)
+                }
+                return nil
+            }
+            let closeButtonHitRegion = closeHitRegions.first { $0.0.width < width && $0.0.height < height }
+            XCTAssertNotNil(closeButtonHitRegion, "close button hitRegion found on \(name) canvas")
+
+            if let (rect, _) = closeButtonHitRegion {
+                XCTAssertGreaterThanOrEqual(rect.width, 44, "close button hitRegion width ≥ 44 on \(name) (got \(rect.width))")
+                XCTAssertGreaterThanOrEqual(rect.height, 44, "close button hitRegion height ≥ 44 on \(name) (got \(rect.height))")
+
+                // Also verify the button rect is fully inside the panel hitRegion
+                let panelHitRegions = list.items.compactMap { item -> DisplayRect? in
+                    if case .hitRegion(let rect, let tag) = item, tag == .hudPanel {
+                        return rect
+                    }
+                    return nil
+                }
+                XCTAssertEqual(panelHitRegions.count, 1, "exactly one panel hitRegion on \(name)")
+                if let panelRect = panelHitRegions.first {
+                    XCTAssertTrue(rect.x >= panelRect.x, "close button left inside panel on \(name)")
+                    XCTAssertTrue(rect.y >= panelRect.y, "close button top inside panel on \(name)")
+                    XCTAssertTrue(rect.x + rect.width <= panelRect.x + panelRect.width, "close button right inside panel on \(name)")
+                    XCTAssertTrue(rect.y + rect.height <= panelRect.y + panelRect.height, "close button bottom inside panel on \(name)")
+                }
+            }
+        }
+    }
+
+    func testCloseButtonHitRegionAtLeast44x44_PauseOrigin() {
+        // Test across representative canvases with pause origin
+        let canvases: [(width: Int, height: Int, name: String)] = [
+            (480, 270, "short phone"),
+            (480, 800, "tall phone"),
+            (1200, 800, "desktop"),
+        ]
+
+        for (width, height, name) in canvases {
+            let list = HUDLayout.settingsScreen(width: width, height: height, state: pausedState())
+
+            let closeHitRegions = list.items.compactMap { item -> (DisplayRect, DisplayActionTag)? in
+                if case .hitRegion(let rect, let tag) = item, tag == .settingsClose {
+                    return (rect, tag)
+                }
+                return nil
+            }
+            let closeButtonHitRegion = closeHitRegions.first { $0.0.width < width && $0.0.height < height }
+            XCTAssertNotNil(closeButtonHitRegion, "close button hitRegion found on \(name) canvas (pause origin)")
+
+            if let (rect, _) = closeButtonHitRegion {
+                XCTAssertGreaterThanOrEqual(rect.width, 44, "close button hitRegion width ≥ 44 on \(name) (pause origin, got \(rect.width))")
+                XCTAssertGreaterThanOrEqual(rect.height, 44, "close button hitRegion height ≥ 44 on \(name) (pause origin, got \(rect.height))")
+
+                // Also verify the button rect is fully inside the panel hitRegion
+                let panelHitRegions = list.items.compactMap { item -> DisplayRect? in
+                    if case .hitRegion(let rect, let tag) = item, tag == .hudPanel {
+                        return rect
+                    }
+                    return nil
+                }
+                XCTAssertEqual(panelHitRegions.count, 1, "exactly one panel hitRegion on \(name) (pause origin)")
+                if let panelRect = panelHitRegions.first {
+                    XCTAssertTrue(rect.x >= panelRect.x, "close button left inside panel on \(name) (pause origin)")
+                    XCTAssertTrue(rect.y >= panelRect.y, "close button top inside panel on \(name) (pause origin)")
+                    XCTAssertTrue(rect.x + rect.width <= panelRect.x + panelRect.width, "close button right inside panel on \(name) (pause origin)")
+                    XCTAssertTrue(rect.y + rect.height <= panelRect.y + panelRect.height, "close button bottom inside panel on \(name) (pause origin)")
+                }
+            }
+        }
+    }
 }

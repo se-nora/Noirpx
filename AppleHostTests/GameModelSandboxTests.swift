@@ -460,7 +460,7 @@ final class GameModelSandboxTests: XCTestCase {
         }
     }
 
-    func testSettingsFromTitleEscapeTwiceAfterSandboxStaysOnMenus() throws {
+    func testSettingsFromTitleEscapeReturnsToTitleAfterSandbox() throws {
         let model = try makeModel()
         try startScenario(model, id: "lava-meets-water")
         model.simulationWorker.pump(steps: 3)
@@ -468,14 +468,16 @@ final class GameModelSandboxTests: XCTestCase {
 
         model.handleActionTag(.titleSettings)
         XCTAssertEqual(model.appScreen, .settings)
+        // Escape from settings returns to the previous screen (title)
         model.handleEscape()
-        XCTAssertEqual(model.appScreen, .settings)
+        XCTAssertEqual(model.appScreen, .title, "Escape from settings over title returns to title")
+        // Second Escape on title stays on title
         model.handleEscape()
-        XCTAssertEqual(model.appScreen, .settings)
+        XCTAssertEqual(model.appScreen, .title, "Escape on title stays on title")
         for _ in 0..<3 {
             model.simulationWorker.pump(steps: 4)
             model.update(at: 0)
-            XCTAssertEqual(model.appScreen, .settings)
+            XCTAssertEqual(model.appScreen, .title)
         }
 
         XCTAssertFalse(model.isPaused)

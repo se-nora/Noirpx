@@ -1061,8 +1061,8 @@ step in id order, ids are monotonic and the step draws no random numbers; the
 creature pass runs single-threaded after the world step, so it does not depend
 on the worker count. `appendCreatureDigest` folds the population (creatures,
 next id, identities, killed record, death ticks, queued blasts, territory
-memberships with each member's patrol step) into `StreamedRun.stateDigest` and the streamed sandbox
-fingerprint.
+memberships with each member's patrol step) into `StreamedRun.stateDigest`
+and the streamed sandbox fingerprint.
 
 **Budget.** Assuming creatures get 1,000 µs of the 8 ms tick, the bound of
 162 creatures leaves about 6.2 µs per creature per tick (an estimate). Both
@@ -1140,9 +1140,10 @@ member starting at its own index. `patrolStep` counts the waypoints passed.
 On a movement tick (`phase % moveInterval == 0`, not movement-blocked) a
 patrolling member sets its direction to the sign of the target's x minus its
 center x (unchanged when equal) before the ground walker stepper moves it, so
-the existing idle 120 / wander 300 tick cycle and the stepper's rules (ledges,
-walls, one-cell hops) are unchanged; it patrols in the wander part of the
-cycle. Arrival is horizontal only: a member whose center column lies within 1
+the existing idle 120 / wander 300 tick cycle and the stepper's rules are
+unchanged: it moves one column on its row when it can stand there, and a wall
+or a ledge, or a step that would climb or drop a row, blocks it. It patrols in
+the wander part of the cycle. Arrival is horizontal only: a member whose center column lies within 1
 column of the target column has passed it, whatever the heights, and takes
 the next waypoint on that movement tick (a waypoint inside rock counts as
 reached when the columns match). A movement tick whose step leaves the position

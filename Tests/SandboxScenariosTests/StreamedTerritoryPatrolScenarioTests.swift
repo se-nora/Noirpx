@@ -17,6 +17,11 @@ final class StreamedTerritoryPatrolScenarioTests: XCTestCase {
     /// Its horizontal distance to the waypoint on those ticks.
     private let wanderTargetDistance = 37
     private let walkTargetDistance = 29
+    /// The direction it walks, as measured: toward a waypoint to its right.
+    /// This is also the direction a wanderer starts out with (`direction` 1),
+    /// so the walk alone does not tell patrol from plain wandering; the unit
+    /// tests do, with a waypoint on the other side.
+    private let walkDirection = 1
     /// Its Chebyshev distance from the character's center on those ticks.
     private let wanderGap = 187
     private let walkGap = 195
@@ -63,6 +68,11 @@ final class StreamedTerritoryPatrolScenarioTests: XCTestCase {
             let target = territory.waypoints[Creature.patrolWaypointIndex(
                 id: memberId, step: member.patrolStep, count: territory.waypoints.count)]
             let targetDistance = abs(target.x - member.center.x)
+            if tick >= wanderTick {
+                XCTAssertEqual(member.direction, target.x > member.center.x ? 1 : -1,
+                               "tick \(tick): it faces its waypoint")
+                XCTAssertEqual(member.direction, walkDirection, "tick \(tick): the measured direction")
+            }
             if tick == wanderTick {
                 XCTAssertEqual(gap, wanderGap)
                 XCTAssertEqual(targetDistance, wanderTargetDistance)

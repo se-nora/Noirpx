@@ -14,17 +14,15 @@ final class StreamedTerritoryPatrolTests: XCTestCase {
     /// The patrol invariant of one tick a creature wanders before and after,
     /// starting farther than `Creature.patrolMinPlayerDistance` from the
     /// character: exactly one of standing still with the same step, taking
-    /// the next waypoint, or closing on its target by exactly one column (on
-    /// the same row, or one row off where `allowsHop`). Nil when none holds.
-    static func patrolTick(before: Creature, after: Creature, territory: TerritoryComponent,
-                           allowsHop: Bool = false) -> PatrolTick? {
+    /// the next waypoint, or closing on its target by exactly one column on
+    /// the same row. Nil when none holds.
+    static func patrolTick(before: Creature, after: Creature, territory: TerritoryComponent) -> PatrolTick? {
         if after.position == before.position && after.patrolStep == before.patrolStep { return .still }
         if after.patrolStep == before.patrolStep + 1 { return .advanced }
         guard after.patrolStep == before.patrolStep else { return nil }
         let target = territory.waypoints[Creature.patrolWaypointIndex(id: before.id, step: before.patrolStep,
                                                                       count: territory.waypoints.count)]
-        let rise = abs(after.position.y - before.position.y)
-        guard rise == 0 || (allowsHop && rise == 1) else { return nil }
+        guard after.position.y == before.position.y else { return nil }
         return abs(target.x - after.center.x) == abs(target.x - before.center.x) - 1 ? .closer : nil
     }
 

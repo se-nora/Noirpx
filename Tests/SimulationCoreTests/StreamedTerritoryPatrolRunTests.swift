@@ -108,8 +108,7 @@ final class StreamedTerritoryPatrolRunTests: XCTestCase {
             let after = try listed(member.id, in: population)
             XCTAssertEqual(try listed(twin, in: population).patrolStep, 0, "tick \(tick)")
             guard before.state == .wander, after.state == .wander, after.alive else { continue }
-            let kind = StreamedTerritoryPatrolTests.patrolTick(before: before, after: after, territory: territory,
-                                                               allowsHop: true)
+            let kind = StreamedTerritoryPatrolTests.patrolTick(before: before, after: after, territory: territory)
             XCTAssertNotNil(kind, "tick \(tick): \(before.position) -> \(after.position), step \(after.patrolStep)")
             if kind == .closer {
                 closerTicks += 1

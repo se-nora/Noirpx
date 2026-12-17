@@ -2331,7 +2331,8 @@ extension Simulation {
     /// turn to sand. Destroyed and crumbled cells are claimed in
     /// `explodedCells` (no later blast in the pass changes them again); a
     /// spared cell is not claimed, so a later blast may still destroy it.
-    /// Destroyed cells count toward `cellBudget`.
+    /// Destroyed cells count toward `cellBudget`; once it is reached, the rest
+    /// of the disk in y-then-x order is neither changed nor claimed.
     ///
     /// Damage, audio, the flash at the center and the rigid-body impulse use
     /// `input.center`.
@@ -2456,9 +2457,10 @@ extension Simulation {
                 // A spared cell is not claimed, so a later, stronger blast in the
                 // same pass can still destroy or crumble it. Destroyed and
                 // crumbled cells are claimed: each changes at most once per pass.
+                // A cell past the cap is neither changed nor claimed.
                 guard fate != .unreached, fate != .spared else { continue }
-                guard explodedCells.insert(pos).inserted else { continue }
                 guard blastCellCount < cellBudget else { continue } // Blast cell cap
+                guard explodedCells.insert(pos).inserted else { continue }
 
                 switch fate {
                 case .unreached, .spared:

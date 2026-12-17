@@ -316,10 +316,10 @@ public struct ResidentSimulation {
                 let roll = Int(blastRoll(at: pos, tick: tick, salt: 0x517cc1b727220a95) % 100)
                 guard roll < destroyChance else { continue }
 
-                // Only a destroyed cell is claimed: a cell this blast spares stays
-                // open to a later, stronger blast in the same pass.
-                explodedCells.insert(pos)
+                // Only a destroyed cell is claimed: a cell this blast spares, or
+                // one past the cap, stays open to a later blast in the same pass.
                 guard blastCellCount < maxBlastCellsPerTick else { continue }
+                explodedCells.insert(pos)
 
                 // Determine conversion: fire or steam from the row's blast chances.
                 let conversionRoll = Int(blastRoll(at: pos, tick: tick, salt: 0x9a2e8b4f7c3d1a6e) % 100)

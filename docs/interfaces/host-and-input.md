@@ -241,7 +241,7 @@ midnight still belongs to the day whose seed it plays.
   held state.
 - **Paint press latch:** `GameModel.update(at:)` clears `paintPressed` once it has
   put it in the `InputPayload`. `InputSlot` keeps an unconsumed press and its cell
-  when a later payload replaces it, so a click released before the next tick
+  when a later frame has no press, so a click released before the next tick
   still reaches the worker; pausing and starting a run drop it
   (`InputSlot.clearPaintPress`), and a run start also resets the blast trail.
 - **Determinism:** held state is part of tick-indexed input. Same seed + same
@@ -625,11 +625,13 @@ In `.deterministic` mode, `play()` computes only spatial gain (pan + distance at
 
 The sample offset is `(event tick - firstTick) * deterministicSamplesPerTick`, where `firstTick` is the tick of the first event ever mixed. An event whose tick precedes `firstTick` is a precondition failure, because it would need a negative offset. The buffer doubles its capacity when an event ends past it and never wraps or drops. Excluded from the samples: ambient beds and stops (reported only), pan (reported only), and voice allocation and stealing (every event that passes the cooldown is mixed in full). The pending cap of 256 does not apply in this mode, because which events survive the overflow drop depends on drain timing; pending grows without bound, which a test-only mode accepts. `renderDeterministicBuffer()` drains on `audioQueue` and returns a copy whose `frameLength` is the last written frame, or `nil` in any other mode. `AudioRouter.deterministicSink` receives `(soundID, volume, pan, eventTick, dopplerShift)` for every mixed event and every ambient bed or stop; `dopplerShift` is the neutral pitch multiplier `1.0`. **Volume now includes drain-time occlusion.** Identity holds for one CPU architecture and Swift toolchain, not across them.
 
-### Input snapshot contract (not wired)
+### Input snapshot contract (carried by InputSlot)
 
 The `InputAdapters` target (SimulationCore and GamePresentation only) describes
-the input of one simulation tick as an `InputSnapshot`. Nothing consumes it: the
-app feeds the simulation through its own input path.
+the input of one simulation tick as an `InputSnapshot`. The app's `InputSlot`
+stores one snapshot under one lock and hands it to the simulation worker; the
+worker's tick still reads the legacy `InputPayload` form of it (see
+"Slot and bridge").
 
 - **Held fields** describe the state at the tick: `horizontal`, `heldJump`,
   `paintHeld`, `paintCell`, `castHeld`, `castAim`, `brushRadius`,
@@ -656,9 +658,31 @@ app feeds the simulation through its own input path.
   converts `horizontal`, `jump` and `heldJump` to the core's
   [`CharacterInput`](cave-world-and-cave-run.md#character-input), the input of
   `CaveRun.advance(input:activeChunks:)`. It clamps `horizontal` to -1...1
-  even when the raw field was assigned after init or decoded. The app does not
-  consume `characterInput` until `simulation-worker-input` lands; the contract
-  stays not wired.
+  even when the raw field was assigned after init or decoded. The worker does not
+  use `characterInput` until `simulation-worker-input` lands.
+- **Slot and bridge:** `InputSlot.write(_:)` merges each frame into the
+  unconsumed snapshot. Held fields come from the newest frame; `jump` and
+  `castPressed` OR together; an older paint press and its cell survive only if
+  the new frame has no press; `paintClicks`, `paintStrokes`, `fluidActions` and
+  `craftingActions` concatenate in write order; `wandSlotDelta` sums and clamps
+  to `Int8`; the newer `runControl` wins, else the older one is kept.
+  `read()` returns the stored snapshot. `consumeTransient()` returns it as
+  written and clears its one-shots (`clearOneShots()`) in the same lock
+  section, so catch-up ticks do not repeat them. `clearPaintPress()` clears
+  `paintPressed` and `paintPressCell`.
+- **Queue authority:** the `SimulationCommand` queue (`enqueueCommand`,
+  `drainCommands`, its own lock) stays authoritative for paint clicks and
+  strokes, fluid, wand-slot, crafting and run-control one-shots until
+  `simulation-worker-input` lands. No caller fills those snapshot arrays yet,
+  so nothing is applied twice.
+- **Temporary bridge:** `GameModel` and the worker still exchange `InputPayload`
+  with the slot through `InputPayload(snapshot:)` and `payload.snapshot`. The
+  bridge drops the one-shot arrays, `wandSlotDelta` and `runControl`,
+  `paintCell` when `paintHeld` is false and `paintPressCell` when no press is
+  pending, and narrows `controls.horizontal` to -1...1. The worker stops using
+  `InputPayload(snapshot:)` in `simulation-worker-input`; `InputPayload` and
+  `payload.snapshot` are removed in `remove-inputpayload-shim`, after
+  `gamemodel-adapter`.
 - **JSON:** synthesized `Codable`. Keys are property names and nil optionals
   are omitted. `CellPosition` is `{"x":…,"y":…}`, `Material` is its raw number,
   and a `FluidAction`, `CraftingAction` or `RunControlRequest` is an object

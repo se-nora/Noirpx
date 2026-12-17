@@ -8,5 +8,6 @@
 /// - `ShimInputAdapter`: transitional adapter over GamePresentation's
 ///   `GameplayInput` and `HeldInput`.
 ///
-/// Nothing consumes the snapshot yet: the app feeds the simulation through its
-/// own input path.
+/// The app's `InputSlot` stores and hands the snapshot to the simulation
+/// worker; the worker still applies paint clicks and strokes, fluid, wand-slot,
+/// crafting and run-control one-shots from its command queue.

@@ -41,7 +41,7 @@ This file is an index. Each contract lives in one subsystem document under
 - [Spells and crafting](docs/interfaces/spells-crafting.md) - spell/wand
   crafting system, recipes, and cast resolution.
 - [Host and input](docs/interfaces/host-and-input.md) - host timing, renderer,
-  camera, brush, input mapping, and the `InputSnapshot` contract (not wired).
+  camera, brush, input mapping, and the `InputSnapshot` contract (carried by `InputSlot`).
   Its "Sandbox playback" section covers in-app scenario playback: worker
   sandbox mode, `runGeneration`, framing, and the atlas rule.
 - [HUD](docs/interfaces/hud.md) - the shared Metal HUD tree, hit-testing and

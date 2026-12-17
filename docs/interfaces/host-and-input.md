@@ -627,11 +627,13 @@ The sample offset is `(event tick - firstTick) * deterministicSamplesPerTick`, w
 
 ### Input snapshot contract (carried by InputSlot)
 
-The `InputAdapters` target (SimulationCore and GamePresentation only) describes
-the input of one simulation tick as an `InputSnapshot`. The app's `InputSlot`
-stores one snapshot under one lock and hands it to the simulation worker; the
-worker's tick still reads the legacy `InputPayload` form of it (see
-"Slot and bridge").
+The `InputAdapters` target describes the input of one simulation tick as an
+`InputSnapshot`. It depends on SimulationCore and GamePresentation, and on
+macOS also imports AppKit, for the keyboard and mouse adapter's `NSEvent`
+bridge only. The app's `InputSlot` stores one snapshot under one lock and hands
+it to the simulation worker; the worker's tick still reads the legacy
+`InputPayload` form of it (see "Slot and bridge"). No host creates an adapter
+yet: the app feeds the slot through its own input path.
 
 - **Held fields** describe the state at the tick: `horizontal`, `heldJump`,
   `paintHeld`, `paintCell`, `castHeld`, `castAim`, `brushRadius`,
@@ -693,7 +695,44 @@ worker's tick still reads the legacy `InputPayload` form of it (see
 - **Adapters:** `InputAdapter` implementations are main-actor bound, where raw
   input arrives; only the `Sendable` snapshot is meant to cross to another
   thread. `InputAdapterFactory` builds one by ID and returns nil for an unknown
-  ID.
+  ID. It registers `shim`, `gamepad` (a stub) and, on macOS only,
+  `keyboard-mouse`.
+- **Keyboard and mouse:** `KeyboardMouseAdapter` (ID `keyboard-mouse`, macOS
+  only) turns `KeyboardMouseInput` events into one snapshot per `tick`.
+  `KeyboardMouseInput` is the seam: key down (with modifiers and a repeat
+  flag), key up, mouse down, drag and up per button, pointer move and pointer
+  exit, with no windowing type. Its points are in whatever space the host's
+  `cellResolver` (point to `CellPosition?`) expects; the adapter never reads
+  them itself, and without a resolver the pointer never has a cell.
+  `init?(NSEvent)` translates an AppKit event in window coordinates and
+  returns nil for any other event type.
+  - **Edges** are resolved when the event arrives, with the pointer cell at
+    that moment, and held until the next `tick`. A caller that stops ticking
+    calls `reset()` or `suspend()`, so the pending queues stay bounded.
+  - **Ordering:** a key repeat sets held state only and fires no one-shot.
+    `jump` fires only when no jump key was already held. A mouse button's
+    press edge fires once until it is released; a repeat or drag of an unheld
+    button restores held state without a press. `paintHeld` needs a resolved
+    pointer cell, and a drag that newly enters a cell latches no press. The
+    cell is the latest press for `paintPressCell`, one entry per press for
+    `paintClicks`, and fluid actions need a cell. `runControl` is the last
+    press, one `toggleGrid` is queued per press, and brush radius steps are
+    clamped one at a time, so +1 then -1 at the maximum gives one below it.
+    `selectedMaterial` and `explosionBrushSelected` carry over from the
+    previous snapshot, and a click paints that material.
+  - **Blocked keys:** a key down with Command, Control or Option held fires
+    nothing and is not held, so system shortcuts never trigger game actions.
+    Key up still releases.
+  - **Lifecycle:** `attach(to: NSWindow)` registers a local key-event monitor
+    filtered to that window and a reset when it resigns key; `detach()` removes
+    both and resets. The monitor passes every event on unchanged and covers key
+    events only. The host feeds mouse events itself, in the coordinates its
+    resolver expects. `suspend()` resets and drops events until `resume()`
+    (`isSuspended`); suppressing input while a text field has focus is the
+    host's job, through `suspend()`.
+  - **Unmapped:** a digit key and Escape have no action, because `InputAction`
+    has no case for them, and `pause`, the map, the inventory and the analog
+    actions are left unmapped.
 - **Shim:** `ShimInputAdapter` (ID `shim`) is transitional. Its caller mutates
   a `GameplayInput`, a `HeldInput`, the aim and the selections, and each tick
   consumes the pending jump, paint press and cast press. Its `reset()` also
@@ -716,7 +755,12 @@ worker's tick still reads the legacy `InputPayload` form of it (see
   missing section or an unknown action throws and the file is left as is. An
   action absent from a present file is unbound. Saving creates parent
   directories and writes atomically. The app does not read or write the file
-  yet, and the shim ignores bindings.
+  yet, and the shim ignores bindings. `KeyboardMouseAdapter` reads the
+  `keyboard` section for the key and mouse actions it maps: it ignores a
+  malformed entry (not `key:` followed by decimal digits within a 16-bit
+  code) and one of the wrong kind (a `mouse:` string on a key action or the
+  reverse), and an empty section leaves every action unbound, with no built-in
+  key table.
 
 ## Headless mode (macOS)
 

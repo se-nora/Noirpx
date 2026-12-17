@@ -72,3 +72,45 @@ Create `Sources/InputAdapters/KeyboardMouseAdapter.swift`:
 - Unit test: `testKeyboardMouseAdapter_paintClick` — left click → `paintClicks` one entry
 - Manual: macOS app launches, WASD/arrows move character, space jumps, left-click paints, right-click casts
 - No `AppKit` types leak into `SimulationCore` or `GamePresentation`
+
+## Result
+
+Adds `KeyboardMouseAdapter` (ID `keyboard-mouse`, macOS only), registered in
+`InputAdapterFactory`. The goal text said "replaces" the existing
+`GameplayInput` and `InputMetalView_macOS` handling; this goal only adds the
+adapter. No host wiring: nothing in the host creates or ticks the adapter yet
+(keyboard-mouse-host-wiring does that).
+
+Files, all in `Sources/InputAdapters/`:
+- `KeyboardMouseInput.swift`: the event seam, free of any windowing type.
+- `KeyboardMouseAdapter.swift`: bindings-driven edges and levels, `suspend()`
+  and `resume()`, `attach(to:)` and `detach()`.
+- `KeyboardMouseAppKit.swift`: `init?(NSEvent)`.
+- `InputAdapter.swift` (factory list) and the `InputAdapters.swift` header.
+
+Docs: `docs/interfaces/host-and-input.md` and a PLAN.md decision.
+
+Deviations from the goal text:
+- Empty bindings mean unbound. There is no hardcoded default key table; keys
+  come only from the `BindingStore` macOS keyboard section.
+- Digits 1-9 and 0 do no wand or material cycling, and Escape is not mapped:
+  `InputAction` has no such case (Escape, key 53, is `pause`, which the
+  adapter leaves unmapped). Wand and radius keys follow the `BindingStore`
+  defaults, not the goal text.
+- `paintStrokes` stays empty, so "all fields populated" holds except for it.
+- The manual WASD, jump and click check is dropped: the app does not use the
+  adapter.
+
+Tests: 81 `InputAdaptersTests` pass, with zero warnings;
+`scripts/checks.sh --quick` with the warning gate exits 0; the boundary grep
+for `AppKit|NSEvent|NSWindow` in SimulationCore and GamePresentation is empty.
+Launch smoke: the title screen still starts (headless, version 0.361.0 on the
+old base). No showcase scenario: nothing visible or behavioral changes
+(exempt). QA skipped nothing: QA PASS.
+
+Unverified: WASD, jump, paint and cast in the real app; the window-filtered
+`NSEvent` monitor routing (not headless-testable); anything on iOS or a
+physical device; performance.
+
+Follow-ups, filed in Goals/Planning: keyboard-mouse-host-wiring,
+snapshot-ui-requests, keyboard-mouse-paint-strokes.

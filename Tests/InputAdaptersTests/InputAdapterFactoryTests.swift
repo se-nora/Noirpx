@@ -10,9 +10,18 @@ final class InputAdapterFactoryTests: XCTestCase {
     }
 
     func testMakeUnknownIDReturnsNil() {
-        XCTAssertNil(InputAdapterFactory.make("keyboard-mouse", bindings: BindingStore()))
+        XCTAssertNil(InputAdapterFactory.make("no-such-adapter", bindings: BindingStore()))
         XCTAssertNil(InputAdapterFactory.make("", bindings: BindingStore()))
     }
+
+    #if os(macOS)
+    func testMakeKeyboardMouse() {
+        let adapter = InputAdapterFactory.make("keyboard-mouse", bindings: .defaults)
+        XCTAssertTrue(adapter is KeyboardMouseAdapter)
+        XCTAssertEqual(KeyboardMouseAdapter.adapterID, "keyboard-mouse")
+        XCTAssertEqual(KeyboardMouseAdapter.displayName, "Keyboard & Mouse")
+    }
+    #endif
 
     func testAdapterIDsUnique() {
         let ids = InputAdapterFactory.allAdapters.map { $0.adapterID }

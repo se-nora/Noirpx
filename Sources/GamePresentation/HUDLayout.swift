@@ -564,18 +564,47 @@ public enum HUDLayout {
         let bx = (width - buttonW) / 2
         var by = header.contentTop
 
-        func addButton(title: String, rect: DisplayRect, tag: DisplayActionTag, enabled: Bool = true, textColor: DisplayColor = .rgba(255, 255, 255, 255)) {
+        // `trailingText` sits at the button's right edge with the label moved to
+        // its left edge; when both do not fit the button it is dropped and the
+        // label stays centered.
+        func addButton(
+            title: String,
+            rect: DisplayRect,
+            tag: DisplayActionTag,
+            enabled: Bool = true,
+            textColor: DisplayColor = .rgba(255, 255, 255, 255),
+            trailingText: String? = nil
+        ) {
             list.append(.roundRect(rect: rect, color: .rgba(60, 60, 60, 255), cornerRadius: 6))
             list.append(.strokeRect(rect: rect, color: .rgba(160, 160, 160, 255), lineWidth: 1))
-            // Center the label in its button.
+            let baseline = BitmapFont.centeredBaseline(inHeight: rect.height)
             let titleWidth = BitmapFont.textWidth(title)
-            let textRect = DisplayRect(x: rect.x + max(0, (rect.width - titleWidth) / 2), y: rect.y,
-                                       width: min(titleWidth, rect.width), height: rect.height)
-            list.append(.text(
-                rect: textRect,
-                runs: [DisplayTextRun(text: title, color: textColor)],
-                baselineFromTop: BitmapFont.centeredBaseline(inHeight: rect.height)
-            ))
+            let inset = 8
+            let textGap = 8
+            if let trailingText,
+               inset + titleWidth + textGap + BitmapFont.textWidth(trailingText) + inset <= rect.width {
+                let trailingWidth = BitmapFont.textWidth(trailingText)
+                list.append(.text(
+                    rect: DisplayRect(x: rect.x + inset, y: rect.y, width: titleWidth, height: rect.height),
+                    runs: [DisplayTextRun(text: title, color: textColor)],
+                    baselineFromTop: baseline
+                ))
+                list.append(.text(
+                    rect: DisplayRect(x: rect.x + rect.width - inset - trailingWidth, y: rect.y,
+                                      width: trailingWidth, height: rect.height),
+                    runs: [DisplayTextRun(text: trailingText, color: .rgba(200, 200, 200, 255))],
+                    baselineFromTop: baseline
+                ))
+            } else {
+                // Center the label in its button.
+                let textRect = DisplayRect(x: rect.x + max(0, (rect.width - titleWidth) / 2), y: rect.y,
+                                           width: min(titleWidth, rect.width), height: rect.height)
+                list.append(.text(
+                    rect: textRect,
+                    runs: [DisplayTextRun(text: title, color: textColor)],
+                    baselineFromTop: baseline
+                ))
+            }
             if enabled {
                 list.append(.hitRegion(rect: rect, actionTag: tag))
             }
@@ -588,7 +617,12 @@ public enum HUDLayout {
 
         // Daily Run
         let dailyRunRect = DisplayRect(x: bx, y: by, width: buttonW, height: buttonHeight)
-        addButton(title: "Daily Run", rect: dailyRunRect, tag: .titleDailyRun)
+        addButton(
+            title: "Daily Run",
+            rect: dailyRunRect,
+            tag: .titleDailyRun,
+            trailingText: state.dailyBestDepth > 0 ? "Daily best: \(state.dailyBestDepth)" : nil
+        )
         by += buttonHeight + buttonGap
 
         // Streamed Run

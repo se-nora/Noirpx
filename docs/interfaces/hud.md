@@ -454,6 +454,16 @@ Sandbox, Settings, and Quit (macOS only). The Sandbox button registers
 [host-and-input.md](host-and-input.md) "Sandbox playback" for the model and
 worker side.
 
+The Daily Run button (`.titleDailyRun`) shows today's best depth.
+`DisplayListState.dailyBestDepth` (0 when none is recorded, and 0 off the
+title screen) is drawn as "Daily best: N" right-aligned inside the button, with
+the "Daily Run" label moved to the button's left edge. The text appears only
+when N > 0 and label, gap and text fit the button width; otherwise it is
+omitted and the label stays centered. The button's rect and hit region are the
+same either way. The host fills the field from today's key (see
+[host-and-input.md](host-and-input.md) "Daily run host wiring"). The UI
+catalog entry `title-daily-best` shows the button with a recorded depth.
+
 - **`SandboxList`** (`SandboxListComponent`, `HUDLayout.sandboxList`): drawn
   while `DisplayListState.sandboxList` is set (an opaque full-canvas screen
   with a "Sandbox" heading). One button per scenario title on the current

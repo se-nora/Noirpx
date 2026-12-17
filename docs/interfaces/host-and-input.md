@@ -186,6 +186,36 @@ the running app cover is in that section's "Verification status" paragraph.
   `residentChunks` is non-nil, and `scanAndDiscover` scans only the chunks of
   the 509-cell view around the focus (`StreamedRunCamera.visibleChunks`).
 
+#### Daily run host wiring
+
+`GameModel` records the deepest depth of a daily run under the day it started.
+Why: the title shows one best depth per UTC day, and a run that crosses
+midnight still belongs to the day whose seed it plays.
+
+- **Mark:** `dailyRun()` starts the run through `newRun` (which ends any
+  earlier daily run) and then marks the new run with the `dateHash` of the
+  start day, taken from `dailyDateProvider` (the same date that gives the
+  seed). Only `dailyRun()` sets the mark.
+- **Tracking:** each frame that consumes a bundle, a marked run keeps the
+  maximum of its depth and `bundle.worldSpawnY - bundle.character.position.y`,
+  the per-level depth the HUD shows. Sandbox bundles return before this step.
+- **Recording:** `finishDailyRun()` clears the mark and calls
+  `recordDailyBest(depth:dateHash:)`. It runs when the bundle reports
+  `.died`, on `returnToTitle()`, and in the shared run reset (restart and New
+  Run replace the run, so they end the daily run). Because the mark clears
+  first, a run records at most once.
+- **Storage:** `recordDailyBest` writes the settings-storage key
+  `noirpx.dailyBest.<dateHash>` only when the depth is above 0 and above the
+  stored value, so each day keeps its maximum. `dailyBestDepth(dateHash:)`
+  reads it.
+- **Nothing recorded:** loaded saves, runs started with a seed through the
+  title or New Run (even the daily seed), sandbox playback, and an app kill
+  mid-run carry no mark, so they record nothing.
+- **Title:** while the title screen is shown, `displayState.dailyBestDepth` is
+  read from today's key (`dateHash` of `dailyDateProvider()` at that frame), not
+  the start day's. A run that crosses midnight records under its start day, and
+  the title then shows the new day's value.
+
 #### Hold-to-draw input (this increment, v0.31.0)
 
 - **Held state model:** `HeldInput` (GamePresentation) tracks `paintHeld` +

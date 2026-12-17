@@ -84,3 +84,34 @@ Assumptions:
   in settings storage, which no sandbox scenario shows; `## Result` says so.
 
 ## Result
+
+The daily run's best depth is now recorded and shown on the title.
+
+- `GameModel` marks a run started by `dailyRun()` (date hash of the start, set after `newRun`)
+  and tracks its deepest depth as `max(worldSpawnY - character y)`. Death, return to title and a
+  restart or New Run each record it once through `recordDailyBest(depth:dateHash:)` under the
+  start day (no `Date()` at recording time) and then clear the mark. Normal, seeded and loaded
+  runs record nothing.
+- The title shows "Daily best: N" inside the Daily Run button, right of its label, when today's
+  value is above 0. No row was added, so no rect or hit region moves; the text is omitted when it
+  does not fit (for example 100000+ at 320 wide). `UICatalog` has the entry `title-daily-best`.
+- Decision: a restart or New Run during a daily run records that attempt's depth, and the run
+  started afterwards is not a daily run (tested).
+- Showcase scenario: exempt in practice. The change is on the title screen and in settings
+  storage, which no sandbox scenario shows.
+
+Evidence: code review APPROVE; tester PASS (45 focused host tests incl. 10 new, 5 new title layout
+tests, `NOIRPX_WARNING_GATE=1 scripts/checks.sh --quick` exit 0); QA PASS WITH GAPS; PO ACCEPT.
+
+Unverified:
+- The windowed macOS `--muted` launch was not performed; the Release app ran only through the
+  headless driver to the title screen and quit cleanly.
+- The live title with a stored daily best above 0 was never shown in the running app (catalog
+  render only: `build/launch/daily-best-title-with-best.png`); headless cannot seed settings.
+  Follow-up goal: `headless-settings-seed`.
+- Only the 44 focused AppleHost tests were run in this pass, not the whole target (the merge
+  gate `--full` covers it).
+- No iOS device, touch or physical-device check.
+
+Next-goal input: the doc comment on `dailyRun()` still says "depth/score"; fix it in a later pass
+that touches `GameModel`.

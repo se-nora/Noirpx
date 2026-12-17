@@ -71,6 +71,7 @@ enum UICatalog {
                 $0.statusError = RunPersistenceMessages.message(
                     operation: .load, slot: 3, error: SaveStoreError.corruptedSave)
             },
+            menu("title-daily-best") { $0.saveSlotStatuses = slots; $0.dailyBestDepth = 1234 },
             menu("seed-entry") { $0.seedEntryOpen = true; $0.seedEntryValue = "12345" },
             menu("slot-picker-load") { $0.saveSlotStatuses = slots; $0.slotPicker = .load },
             menu("slot-picker-load-no-preview") {
@@ -208,6 +209,7 @@ enum UICatalog {
         var settingsTab = SettingsTab.audio
         var sandboxList: SandboxListDisplay?
         var statusError: String?
+        var dailyBestDepth = 0
     }
 
     /// Fixed scenario titles, not the live catalog, so adding a scenario
@@ -223,6 +225,7 @@ enum UICatalog {
             worldWidth: 0,
             worldHeight: 0,
             tick: 0,
+            dailyBestDepth: scene.dailyBestDepth,
             selectedMaterial: .sand,
             statusError: scene.statusError,
             sanctuaryState: .notInSanctuary,

@@ -22,7 +22,7 @@ public final class AudioRouter: @unchecked Sendable {
         case voice
     }
 
-    public enum SoundID: Hashable, Sendable {
+    public enum SoundID: Hashable, CaseIterable, Sendable {
         case explosionLow
         case explosionMedium
         case explosionHigh
@@ -49,8 +49,8 @@ public final class AudioRouter: @unchecked Sendable {
             }
         }
 
-        /// Mixing priority (0..255), higher = more important. Used by later
-        /// voice-stealing/ducking slices. Values chosen per-case below.
+        /// Mixing priority (0..255), higher = more important. Voice allocation
+        /// compares it when every voice is busy. Values chosen per-case below.
         public var priority: UInt8 {
             switch self {
             case .explosionHigh: return 255
@@ -69,6 +69,29 @@ public final class AudioRouter: @unchecked Sendable {
             case .goldPickup: return 120
             case .flaskCollect: return 110
             case .flaskPour: return 110
+            }
+        }
+
+        /// Whether playing this sound ducks the music, ambient and voice buses.
+        /// Only the loud explosions do: contacts, spells and vocals repeat
+        /// continuously in a busy cave and would hold the music down.
+        public var triggersDucking: Bool {
+            switch self {
+            case .explosionMedium, .explosionHigh: return true
+            case .explosionLow: return false
+            case .spellCast: return false
+            case .creatureHurt: return false
+            case .creatureDeath: return false
+            case .materialContact: return false
+            case .ambientBed: return false
+            case .ambientStop: return false
+            case .playerHurt: return false
+            case .playerDeath: return false
+            case .goldPickup: return false
+            case .flaskCollect: return false
+            case .flaskPour: return false
+            case .flaskThrow: return false
+            case .spellHit: return false
             }
         }
     }

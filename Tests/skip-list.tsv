@@ -6,6 +6,7 @@
 # env-gated skips below do not trigger in the gate.
 AppleHostTests/AudioEngineDopplerTests.swift	1	machine has no audio output device (hardware)
 AppleHostTests/AudioEngineTests.swift	1	machine has no audio output device (hardware)
+AppleHostTests/AudioEngineMixerTests.swift	1	machine has no audio output device (hardware)
 AppleHostTests/AudioRateResamplerTests.swift	1	machine has no audio output device (hardware)
 AppleHostTests/ChunkAtlasTests.swift	1	machine has no Metal device (hardware)
 AppleHostTests/SettingsStoreTests.swift	1	machine has no Metal device (hardware)

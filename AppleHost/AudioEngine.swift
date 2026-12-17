@@ -23,6 +23,17 @@ import AppKit
 /// ambience beds: `setAmbienceBed(_:)` loops one more file on a player of its
 /// own, at the music volume times the bed's gain.
 ///
+/// A drained `explosionMedium` or `explosionHigh` that gets a voice ducks the
+/// music, ambient and voice bus mixers through a `BusDucker`, stepped at 1/60 s
+/// by the same ticker as the music crossfade; the sfx and master mixers are
+/// never ducked. The router maps `.ambientBed` and `.ambientStop` to `.music`
+/// and every other sound to `.sfx`, music players connect to the music mixer
+/// and the bed player to the ambient mixer: an `.ambientBed` trace reports the
+/// music gain while the bed is attenuated by the ambient gain, and no sound
+/// routes to `.ambient` or `.voice` today. Only `.real` mode runs the ticker;
+/// `.skipped` records the gains `advanceBusDuckerForTesting(steps:)` moves, and
+/// `.deterministic` and `.disabled` never duck.
+///
 /// All `AVAudioEngine` mutations happen exclusively on `audioQueue`, so the
 /// engine is a single-owner thread (serial queue). `AudioRouter` state is
 /// NSLock-protected and can be read from any thread.
@@ -149,6 +160,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         public let priority: UInt8
         public let voiceIndex: Int?
         public let tick: UInt64
+        /// Duck gain of the item's own bus when it was drained.
         public let duckGain: Float
         public let effectiveVolume: Float
         /// Doppler pitch multiplier the drained item carries (`PendingItem.rate`); `.skipped` never resamples.
@@ -346,9 +358,11 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     // state is [current: 1].
     private var crossfadeStartGains: [String: Float] = [:]
     private var lastKnownMusicVolume: Float = 1.0
-    private var crossfadeTickPending: Bool = false
+    private var stepTickPending: Bool = false
     private let crossfadeTotalSteps: Int = 120
-    private let crossfadeTickInterval: TimeInterval = 1.0 / 60.0
+    private let stepTickInterval: TimeInterval = 1.0 / 60.0
+    // Ducks the music, ambient and voice buses; accessed ONLY on audioQueue.
+    private var busDucker = BusDucker()
     private var peakOpenMusicFileCount = 0
     private var musicChangeLog: [String] = []
     private var isInterrupted = false
@@ -737,6 +751,30 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         audioQueue.sync { stepCrossfade() }
     }
 
+    /// Synchronously advance the bus ducker by `steps` ticks (for .skipped mode tests).
+    func advanceBusDuckerForTesting(steps: Int) {
+        precondition(steps >= 0, "steps must not be negative")
+        audioQueue.sync {
+            for _ in 0..<steps { stepBusDucker() }
+        }
+    }
+
+    /// The ducker's current gain for `bus` (for tests).
+    func busDuckGainForTesting(_ bus: AudioRouter.Bus) -> Float {
+        audioQueue.sync { busDucker.gain(for: bus) }
+    }
+
+    /// True when every ducked bus is at unity and no trigger is recent (for tests).
+    var isBusDuckerAtRestForTesting: Bool {
+        audioQueue.sync { busDucker.isAtRest }
+    }
+
+    /// Whether the step ticker has work to do: a crossfade or a duck in
+    /// progress. Pure predicate; does not read whether a tick is queued (for tests).
+    var stepTickerWantsToRunForTesting: Bool {
+        audioQueue.sync { stepTickerWantsToRun }
+    }
+
     var openMusicFileCountForTesting: Int {
         audioQueue.sync { openMusicFileCount }
     }
@@ -877,6 +915,13 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
                     if let allocation {
                         allocatedVoiceIndices.append(allocation.voiceIndex)
                     }
+                    // Unlike `.real`, which drops an item whose sound is not
+                    // loaded (`pickTake` returns nil) before it allocates, this
+                    // mode notes the trigger whenever a voice is allocated: an
+                    // unloaded explosion ducks here and not in `.real`.
+                    if allocation != nil && item.soundID.triggersDucking {
+                        busDucker.noteTrigger()
+                    }
                 }
                 router.sink?(item.soundID, item.volume, item.pan)
 
@@ -887,7 +932,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
                     priority: item.soundID.priority,
                     voiceIndex: allocation?.voiceIndex,
                     tick: batchTick,
-                    duckGain: 1.0,
+                    duckGain: busDucker.gain(for: item.soundID.bus),
                     effectiveVolume: item.volume,
                     rate: item.rate
                 )
@@ -904,6 +949,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             // tests can inspect graph state just like .real mode.
             configureGraphIfNeeded()
             startIfNeeded()
+            applyBusDuckGains()
         case .deterministic:
             // Hardware-free mix: no graph, no engine, no VoiceAllocator. Each
             // item that passes the retrigger cooldown is mixed in full at an
@@ -958,6 +1004,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             startIfNeeded()
             guard started else { return }
 
+            var triggered = false
             for item in items {
                 switch item.soundID {
                 case .ambientBed, .ambientStop:
@@ -973,8 +1020,16 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
                         priority: item.soundID.priority,
                         tick: item.tick
                     )
-                    schedule(request, rate: item.rate, volume: item.volume, pan: item.pan, buffer: buffer)
+                    if schedule(request, rate: item.rate, volume: item.volume, pan: item.pan, buffer: buffer)
+                        && item.soundID.triggersDucking {
+                        busDucker.noteTrigger()
+                        triggered = true
+                    }
                 }
+            }
+            if triggered {
+                applyBusDuckGains()
+                scheduleStepTick()
             }
         }
     }
@@ -1093,15 +1148,17 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         return "\(bx)|\(by)"
     }
 
-    private func schedule(_ request: VoiceAllocator.VoiceRequest, rate: Float, volume: Float, pan: Float, buffer: AVAudioPCMBuffer) {
+    /// Schedules `buffer` on a pooled voice. False when the request is dropped:
+    /// the buffer cannot be resampled or the pool is exhausted.
+    private func schedule(_ request: VoiceAllocator.VoiceRequest, rate: Float, volume: Float, pan: Float, buffer: AVAudioPCMBuffer) -> Bool {
         // Choose the buffer before allocating: a failure after allocating would
         // release a stolen slot whose player is still sounding.
         guard let playable = playbackBuffer(buffer, rate: rate) else {
             assertionFailure("AudioEngine: cannot resample \(request.soundID) at rate \(rate)")
-            return
+            return false
         }
         // A nil allocation drops the request (pool exhausted).
-        guard let allocation = voiceAllocator.allocate(request) else { return }
+        guard let allocation = voiceAllocator.allocate(request) else { return false }
         let voiceIndex = allocation.voiceIndex
         let player = voicePool[voiceIndex]
 
@@ -1140,6 +1197,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         if !player.isPlaying {
             player.play()
         }
+        return true
     }
 
     private func mixerFor(_ soundID: AudioRouter.SoundID) -> AVAudioMixerNode? {
@@ -1197,7 +1255,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             startMusicTrack(openedTrack)
         }
         logMusicChange(cue.key)
-        scheduleCrossfadeTick()
+        scheduleStepTick()
     }
 
     /// Drops the quietest live tracks until `fileCount` more files stay within
@@ -1263,22 +1321,48 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         }
     }
 
-    /// Schedule the next crossfade tick on audioQueue (real mode only).
-    private func scheduleCrossfadeTick() {
-        guard engineStartMode == .real, !crossfadeTickPending, crossfadeStep < crossfadeTotalSteps else { return }
-        crossfadeTickPending = true
-        audioQueue.asyncAfter(deadline: .now() + crossfadeTickInterval) { [weak self] in
-            self?.crossfadeTickPending = false
-            self?.advanceCrossfade()
+    /// True while a crossfade or a duck is in progress, so the step ticker
+    /// must keep running.
+    private var stepTickerWantsToRun: Bool {
+        crossfadeTargetKey != nil || !busDucker.isAtRest
+    }
+
+    /// Schedule the next step tick on audioQueue (real mode only). One chain
+    /// serves the crossfade and the bus ducker; it ends when neither has work.
+    private func scheduleStepTick() {
+        guard engineStartMode == .real, !stepTickPending, stepTickerWantsToRun else { return }
+        stepTickPending = true
+        audioQueue.asyncAfter(deadline: .now() + stepTickInterval) { [weak self] in
+            self?.stepTickPending = false
+            self?.runStepTick()
         }
     }
 
-    /// Advance the crossfade by one step (1/60 s). Called from the ticker on audioQueue.
-    private func advanceCrossfade() {
+    /// Advance the crossfade and the bus ducker by one step (1/60 s). Called
+    /// from the ticker on audioQueue.
+    private func runStepTick() {
         stepCrossfade()
-        if crossfadeTargetKey != nil {
-            scheduleCrossfadeTick()
+        stepBusDucker()
+        scheduleStepTick()
+    }
+
+    /// Steps the ducker and writes its gains to the bus mixers, unless it was
+    /// and stays at rest.
+    private func stepBusDucker() {
+        let wasAtRest = busDucker.isAtRest
+        busDucker.step()
+        if !wasAtRest || !busDucker.isAtRest {
+            applyBusDuckGains()
         }
+    }
+
+    /// Writes the ducker's gains to the music, ambient and voice bus mixers.
+    /// The sfx and master mixers are never touched.
+    private func applyBusDuckGains() {
+        guard graphConfigured else { return }
+        musicMixer.outputVolume = busDucker.gain(for: .music)
+        ambientMixer.outputVolume = busDucker.gain(for: .ambient)
+        voiceMixer.outputVolume = busDucker.gain(for: .voice)
     }
 
     private func stepCrossfade() {
@@ -1320,7 +1404,6 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         crossfadeTargetKey = nil
         crossfadeStartGains = musicTracks[target] == nil ? [:] : [target: 1.0]
         crossfadeStep = 0
-        crossfadeTickPending = false
         applyCrossfadeGains()
     }
 

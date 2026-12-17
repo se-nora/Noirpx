@@ -2052,5 +2052,14 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   biome's variant with a hash of seed and level that is stable across
   processes. Music is mixed to mono; stereo is deferred. The bundled `.m4a`
   tracks total about 103 MB.
+- **Bus ducking:** loud explosions duck the music, ambient and voice buses
+  (`docs/interfaces/host-and-input.md`, "Bus ducking") with an integer-depth
+  stepped ducker (`BusDucker`) driven by one 1/60 s step ticker shared with the
+  music crossfade; the bus mixers' `outputVolume` carries only the duck gain.
+  Chosen over a Float ramp with snapping, which breaks the per-step attack
+  bound when a retrigger lands mid-release, and over side-chain level analysis,
+  which is nondeterministic and costs an audio tap. Open: the zipper noise
+  from the 3-step music attack and the audible dip and recovery have not been
+  heard on a device.
 - Scope can grow without bound. Each goal must be the smallest coherent,
   mergeable step; protect a playable, stable build on `main`.

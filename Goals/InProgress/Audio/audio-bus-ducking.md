@@ -121,3 +121,44 @@ is a one-line change in `SoundID.triggersDucking`.
   about a second; report it as unverified if no output device is available.
 - No showcase scenario: the change is audio only and scenario MP4s carry no
   sound. Say so in `## Result`.
+
+## Result
+
+A pure stepped `BusDucker` (`AppleHost/AudioBusDucker.swift`) now ducks the
+music, ambient and voice buses under `.explosionMedium` and `.explosionHigh`
+(`SoundID.triggersDucking`, an exhaustive switch). `AudioEngine` replaces the
+constant `MixerTrace.duckGain = 1.0` with the ducker's gain, writes it to the
+three bus mixers' `outputVolume`, and runs the crossfade and the ducker from one
+shared 1/60 s step ticker (the crossfade-only ticker is gone). The sfx and
+master mixers are never ducked.
+
+Evidence: 77 focused xcodebuild tests with 0 failures (AudioBusDuckerTests 15,
+AudioEngineMixerTests 17, AudioEngineMusicLayersTests 22, AudioEngineTests 15,
+AudioEngineDopplerTests 8), including a `.real`-mode test that observes the
+mixer volume dip and release on the real ticker; `scripts/checks.sh --quick`
+exit 0 (xctest 3527 passed, warning gate 0 warnings). Code review: APPROVE.
+Visual check: PASS (Release build, muted headless title screen). The delivery
+gate runs `--full`.
+
+No showcase scenario: the change is audio only and scenario MP4s carry no
+sound.
+
+Decisions:
+- Depth is an integer per bus, not a Float ramp with snapping. A snap rule
+  breaks the per-step attack bound when a retrigger lands mid-release; integer
+  depth keeps it by construction and makes the return to exactly 1.0 exact.
+- "60 more steps" is read as 60 release moves counted from step 30: music is
+  back at 1.0 at step 90, ambient at 150, voice at 60.
+- `.skipped` mode notes a trigger even when `pickTake` returns nil, while
+  `.real` drops it; the cooldown-demoted and nil-allocation cases do not duck.
+- The `.ambientBed` trace reports the music-bus duck gain while the bed is
+  attenuated by the ambient gain (documented in the interface doc).
+
+Unverified:
+- The audible dip and recovery on a macOS launch: agents cannot hear. Only the
+  `.real` test observed the mixer volume dipping and releasing.
+- Zipper noise or a click from the 3-step (about 50 ms) music attack.
+- The voice and ambient ducks are inaudible today because nothing routes to
+  `.voice` or `.ambient`.
+- The `.real` test needs an audio output device and skips without one
+  (`Tests/skip-list.tsv`).

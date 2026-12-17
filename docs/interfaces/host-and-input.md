@@ -345,8 +345,9 @@ select music.
   (`AudioRouter.startMutedOverride`) sets the starting mute state for one
   process without saving it.
 - **Engine modes.** `.skipped` engines (hosted tests) are muted and run no
-  crossfade timer, `.disabled` (headless) ignores cues, and `.deterministic`
-  records the cue and renders no music.
+  step timer (tests step the crossfade and the bus ducking themselves),
+  `.disabled` (headless) ignores cues, and `.deterministic` records the cue
+  and renders no music.
 
 ### Sandbox playback
 
@@ -617,6 +618,43 @@ master and music volume (0 when muted) times the bed's gain, applied to the
 playing bed at once when settings change. It restarts after an interruption or
 engine restart. A missing or unreadable bed logs and is silent;
 `.deterministic` records the key and renders no bed.
+
+#### Bus ducking
+
+A loud explosion lowers the music, ambient and voice buses so it stays clear
+of them. `SoundID.triggersDucking` (an exhaustive switch) is true for
+`explosionMedium` and `explosionHigh` only. `AudioEngine` notes a trigger when
+it drains such an item and the item got a voice: a cooldown-demoted or
+unallocated item does not duck, and `.deterministic` and `.disabled` never do.
+
+`BusDucker` (`AppleHost/AudioBusDucker.swift`, no clock, mutated on
+`audioQueue`) steps each bus at 1/60 s:
+
+| Bus | Duck gain | Attack | Release |
+|---|---|---|---|
+| Music | 0.2 | 3 steps | 60 steps |
+| Ambient | 0.5 | 6 steps | 120 steps |
+| Voice | 0.7 | 12 steps | 30 steps |
+
+The sfx and master buses are never ducked. Steps 1 to 30 after the last
+trigger attack and hold, and step 31 is the first release move, so music is
+back at exactly 1.0 at step 90, ambient at step 150 and voice at step 60. Each
+bus keeps an integer depth, so a step moves the gain by a fixed amount and the
+target and 1.0 are reached exactly, with no tolerance, even when a trigger
+lands mid-release.
+
+The music, ambient and voice bus mixers' `outputVolume` carries only the duck
+gain; the bus and master volume settings stay in
+`AudioRouter.effectiveVolume` and the player volumes. One 1/60 s step timer
+(`.real` only) also steps the music crossfade and stops when both are idle.
+`MixerTrace.duckGain` is the duck gain of the drained item's own bus
+(test sink, `.skipped`).
+
+Routing today: only the ambience bed sounds route to `.music` and every other
+sound to `.sfx`; nothing routes to `.ambient` or `.voice`. The voice duck is
+therefore inaudible, the ambient duck affects only the bed player, and an
+`.ambientBed` trace reports the music gain while the bed is attenuated by the
+ambient gain.
 
 #### Deterministic render mode
 

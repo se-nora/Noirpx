@@ -205,7 +205,8 @@ final class AudioEngineMixerTests: XCTestCase {
             XCTAssertEqual(trace.priority, expected[i].1, "trace \(i) priority")
             XCTAssertEqual(trace.tick, 1, "trace \(i) tick")
             XCTAssertEqual(trace.voiceIndex, expected[i].3, "trace \(i) voiceIndex")
-            XCTAssertEqual(trace.duckGain, 1.0, accuracy: 0.001, "trace \(i) duckGain")
+            // The ducker moves only when stepped; none runs between these drains.
+            XCTAssertEqual(trace.duckGain, 1.0, accuracy: 0.001, "trace \(i) duckGain: no ducker step has run in this batch")
             XCTAssertEqual(trace.effectiveVolume, expected[i].2, accuracy: 0.001, "trace \(i) effectiveVolume")
         }
     }
@@ -288,5 +289,203 @@ final class AudioEngineMixerTests: XCTestCase {
         XCTAssertEqual(traces[0].tick, traces[1].tick)
         XCTAssertEqual(traces[1].tick, traces[2].tick)
         XCTAssertEqual(traces[0].tick, 1)
+    }
+
+    // MARK: - Bus ducking (.skipped mode)
+
+    private let ducksBuses: [AudioRouter.Bus] = [.music, .ambient, .voice]
+
+    /// Plays an `explosionHigh` and drains it: the batch notes a ducking trigger.
+    private func triggerDuck(_ engine: AudioEngine, tick: UInt64 = 1, at position: CellPosition? = nil) {
+        engine.play(.explosion(center: position ?? center, power: 500, velocity: nil, tick: tick))
+        engine.drainPendingForTesting()
+    }
+
+    func testExplosionHighDucksMusicBusAfterThreeSteps() {
+        let engine = makeEngine()
+        let captured = TraceCollector()
+        engine.mixerSink = { trace in captured.append(trace) }
+
+        triggerDuck(engine)
+        XCTAssertTrue(engine.stepTickerWantsToRunForTesting)
+        engine.advanceBusDuckerForTesting(steps: 3)
+
+        XCTAssertEqual(engine.busDuckGainForTesting(.music), 0.2)
+        XCTAssertEqual(engine.musicMixerNode.outputVolume, 0.2, accuracy: 1e-6)
+
+        captured.removeAll()
+        engine.play(.ambientBed(biome: "cave", tick: 2))
+        engine.drainPendingForTesting()
+        let bedTrace = captured.all.first
+        XCTAssertEqual(bedTrace?.bus, .music)
+        XCTAssertEqual(bedTrace?.duckGain, 0.2)
+
+        captured.removeAll()
+        engine.play(.spellCast(origin: CellPosition(x: 500, y: 500), spellId: "x", velocity: nil, tick: 3))
+        engine.drainPendingForTesting()
+        let spellTrace = captured.all.first
+        XCTAssertEqual(spellTrace?.bus, .sfx)
+        XCTAssertEqual(spellTrace?.duckGain, 1.0)
+    }
+
+    func testFullAttackSetsBusMixerOutputVolumes() {
+        let engine = makeEngine()
+        triggerDuck(engine)
+
+        for step in 1...12 {
+            engine.advanceBusDuckerForTesting(steps: 1)
+            XCTAssertEqual(engine.sfxMixerNode.outputVolume, 1.0, "sfx mixer is never ducked, step \(step)")
+            XCTAssertEqual(engine.masterMixerNode.outputVolume, 1.0, "master mixer is never ducked, step \(step)")
+        }
+
+        XCTAssertEqual(engine.ambientMixerNode.outputVolume, 0.5, accuracy: 1e-6)
+        XCTAssertEqual(engine.voiceMixerNode.outputVolume, 0.7, accuracy: 1e-6)
+        XCTAssertEqual(engine.musicMixerNode.outputVolume, 0.2, accuracy: 1e-6)
+    }
+
+    func testDuckerReturnsToRestAfterTwoHundredSteps() {
+        let engine = makeEngine()
+        triggerDuck(engine)
+
+        engine.advanceBusDuckerForTesting(steps: 200)
+
+        XCTAssertTrue(engine.isBusDuckerAtRestForTesting)
+        XCTAssertEqual(engine.musicMixerNode.outputVolume, 1.0)
+        XCTAssertEqual(engine.ambientMixerNode.outputVolume, 1.0)
+        XCTAssertEqual(engine.voiceMixerNode.outputVolume, 1.0)
+        XCTAssertFalse(engine.stepTickerWantsToRunForTesting)
+    }
+
+    func testStepTickerWantsToRunWhileCrossfadeRuns() {
+        let engine = makeEngine()
+        engine.setMusicCue(MusicCue(key: "title/a", baseAsset: "music-title-a", layerAsset: nil))
+        engine.flushMusicForTesting()
+
+        XCTAssertEqual(engine.crossfadeState().targetKey, "title/a")
+        XCTAssertTrue(engine.isBusDuckerAtRestForTesting)
+        XCTAssertTrue(engine.stepTickerWantsToRunForTesting)
+
+        for _ in 0..<120 { engine.advanceCrossfadeForTesting() }
+
+        XCTAssertNil(engine.crossfadeState().targetKey)
+        XCTAssertFalse(engine.stepTickerWantsToRunForTesting)
+    }
+
+    func testMaterialContactDoesNotDuck() {
+        let engine = makeEngine()
+        engine.setDrainEnabled(false)
+        engine.play(.materialContact(material: .sand, secondaryMaterial: nil, position: center, intensity: 200, tick: 1))
+        engine.play(.spellCast(origin: CellPosition(x: 500, y: 500), spellId: "x", velocity: nil, tick: 2))
+        engine.setDrainEnabled(true)
+        engine.drainPendingForTesting()
+
+        engine.advanceBusDuckerForTesting(steps: 3)
+
+        for bus in [AudioRouter.Bus.sfx] + ducksBuses {
+            XCTAssertEqual(engine.busDuckGainForTesting(bus), 1.0, "\(bus)")
+        }
+        XCTAssertTrue(engine.isBusDuckerAtRestForTesting)
+        XCTAssertFalse(engine.stepTickerWantsToRunForTesting)
+        XCTAssertEqual(engine.musicMixerNode.outputVolume, 1.0)
+        XCTAssertEqual(engine.ambientMixerNode.outputVolume, 1.0)
+        XCTAssertEqual(engine.voiceMixerNode.outputVolume, 1.0)
+    }
+
+    func testCooldownDemotedExplosionDoesNotDuck() {
+        let engine = makeEngine()
+        triggerDuck(engine, tick: 1)
+        engine.advanceBusDuckerForTesting(steps: 200)
+        XCTAssertTrue(engine.isBusDuckerAtRestForTesting)
+
+        // The same sound in the same bucket one tick later is inside its retrigger window.
+        triggerDuck(engine, tick: 2)
+
+        XCTAssertTrue(engine.isBusDuckerAtRestForTesting)
+        XCTAssertFalse(engine.stepTickerWantsToRunForTesting)
+    }
+
+    func testNilAllocationExplosionDoesNotDuck() {
+        let engine = makeEngine()
+        let captured = TraceCollector()
+        engine.mixerSink = { trace in captured.append(trace) }
+
+        // One batch: the .skipped drain releases its voices only when the batch ends.
+        // 64 playerDeath (priority 250) in distinct buckets fill the sfx cap; the
+        // explosionMedium (priority 200) then finds no steal victim at or below it.
+        engine.setDrainEnabled(false)
+        for index in 0..<64 {
+            engine.play(.playerDeath(position: CellPosition(x: index * 16, y: 0), tick: 1))
+        }
+        engine.play(.explosion(center: CellPosition(x: 2000, y: 0), power: 150, velocity: nil, tick: 2))
+        engine.setDrainEnabled(true)
+        engine.drainPendingForTesting()
+
+        let traces = captured.all
+        XCTAssertEqual(traces.count, 65)
+        XCTAssertEqual(traces.last?.soundID, .explosionMedium)
+        XCTAssertNil(traces.last?.voiceIndex)
+        XCTAssertTrue(engine.isBusDuckerAtRestForTesting)
+        XCTAssertFalse(engine.stepTickerWantsToRunForTesting)
+    }
+
+    func testDeterministicModeDoesNotDuck() {
+        // Regression pin only: .deterministic never calls noteTrigger. Not evidence that ducking works.
+        let engine = AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()),
+                                 engineStartMode: .deterministic)
+        engine.play(.explosion(center: center, power: 500, velocity: nil, tick: 1))
+        XCTAssertNotNil(engine.renderDeterministicBuffer())
+
+        engine.advanceBusDuckerForTesting(steps: 3)
+
+        XCTAssertEqual(engine.busDuckGainForTesting(.music), 1.0)
+    }
+
+    // MARK: - Step ticker (.real mode)
+
+    func testRealModeDuckReleasesOnItsOwnAndRestarts() throws {
+        let engine = AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()),
+                                 engineStartMode: .real, preloadSynchronously: true)
+        engine.configureGraphIfNeededForTesting()
+        // Mute below the bus mixers; the ducker never writes masterMixer.
+        engine.masterMixerNode.outputVolume = 0
+
+        func playExplosion(tick: UInt64) {
+            // A fresh bucket and tick each time: no retrigger cooldown.
+            engine.play(.explosion(center: CellPosition(x: Int(tick), y: 0), power: 500, velocity: nil, tick: tick))
+            engine.drainPendingForTesting()
+        }
+        /// Polls, latching any dip of the music gain and of the music mixer below unity, until
+        /// the ducker is at rest. Assumes this thread resumes inside the ~1.5 s duck window; the
+        /// dip is only asserted, never timed. Returns whether both dips were seen.
+        func awaitDipThenRest() -> Bool {
+            var sawGainDip = false
+            var sawMixerDip = false
+            let deadline = Date().addingTimeInterval(hostTestHangLimit)
+            while Date() < deadline {
+                if engine.busDuckGainForTesting(.music) < 1.0 { sawGainDip = true }
+                if engine.musicMixerNode.outputVolume < 1.0 { sawMixerDip = true }
+                if engine.isBusDuckerAtRestForTesting { break }
+                Thread.sleep(forTimeInterval: 0.005)
+            }
+            return sawGainDip && sawMixerDip
+        }
+        func assertRestState(_ label: String) {
+            XCTAssertTrue(engine.isBusDuckerAtRestForTesting, "\(label): ducker at rest")
+            XCTAssertFalse(engine.stepTickerWantsToRunForTesting, "\(label): ticker idle")
+            XCTAssertEqual(engine.musicMixerNode.outputVolume, 1.0, "\(label): music mixer")
+            XCTAssertEqual(engine.ambientMixerNode.outputVolume, 1.0, "\(label): ambient mixer")
+            XCTAssertEqual(engine.voiceMixerNode.outputVolume, 1.0, "\(label): voice mixer")
+        }
+
+        playExplosion(tick: 100)
+        try XCTSkipUnless(engine.isEngineRunningForTesting, "no audio output device")
+        XCTAssertFalse(engine.isBusDuckerAtRestForTesting, "trigger noted by the drain")
+        XCTAssertTrue(awaitDipThenRest(), "first duck observed")
+        assertRestState("after first release")
+
+        playExplosion(tick: 200)
+        XCTAssertFalse(engine.isBusDuckerAtRestForTesting, "second trigger noted")
+        XCTAssertTrue(awaitDipThenRest(), "ticker restarted for second duck")
+        assertRestState("after second release")
     }
 }

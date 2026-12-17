@@ -13,15 +13,16 @@ runner: claude
 
 ## Why
 
-`InputAction` cases such as pause, map, inventory, material picker, debug and
-the material shortcuts have no field in `InputSnapshot`, so
-`KeyboardMouseAdapter` leaves them unmapped. A host cannot route these keys
+The `InputAction` cases `pause`, `toggleMap` and `toggleInventory` have no
+field in `InputSnapshot`, so `KeyboardMouseAdapter` leaves them unmapped. A host cannot route these keys
 through the adapter until the contract can carry them.
 
 ## Scope
 
 - Extend the `InputSnapshot` contract with a channel for one-shot UI requests
-  (pause, map, inventory, picker, debug, material shortcut). This is a contract
+  for those three actions. Further requests (material picker, debug, material
+  shortcuts) need new `InputAction` cases and `BindingStore` defaults, so they
+  are separate goals. This is a contract
   change: it needs a contract review and a fixed-tick, Codable-stable shape.
 - `KeyboardMouseAdapter` fills the channel from the bindings it already reads.
 - Every existing adapter and consumer is updated in the same change.
@@ -29,7 +30,7 @@ through the adapter until the contract can carry them.
 
 ## Acceptance
 
-- A bound pause, map, inventory, picker, debug or material-shortcut key yields
+- A bound pause, map or inventory key yields
   exactly one request on the tick of its press, none while held.
 - The snapshot round-trips through Codable and replays deterministically.
 - Existing InputAdapters tests stay green.

@@ -7,7 +7,7 @@ complexity: 6
 track: platform
 depends: [keyboard-mouse-adapter, input-slot-migration, simulation-worker-input]
 blocked-by: []
-areas: [input-adapters-macos, host]
+areas: [input-adapters-macos, host, app-host]
 runner: claude
 ---
 

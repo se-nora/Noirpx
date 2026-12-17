@@ -438,7 +438,7 @@ STREAMING_PRIORITY_TICK_WORK P50_INSTRUCTIONS=<n> P95_INSTRUCTIONS=<n> MAX_INSTR
 STREAMING_PRIORITY_GENERATION PREGEN=ON|OFF TICK_GEN_CHUNKS=<n> TICK_GEN_TOTAL_US=<us> TICK_GEN_P99_TICK_US=<us> TICK_GEN_MAX_TICK_US=<us> CACHE_HITS=<n> HIT_RATE_PCT=<x.x> CACHE_PEAK=<n>/64 WORKER_GENERATIONS=<n>
 STREAMING_PRIORITY_STEP P50_US=<us> P95_US=<us> MAX_US=<us> TRACKER_REGION_MAX=<chunks>
 STREAMING_PRIORITY_RESIDENCY PEAK=<n> FIRST10PCT_PEAK=<n> FINAL=<n> SLACK=34 INSTALLS=<n> EVICTIONS=<n> STORED=<n>
-STREAMING_PRIORITY_PEAKS GEN_CHUNKS=<n>/16 SIM_CHUNKS=<n>/1024 RESIDENT_CELLS=<n>/4194304 ACTING_CELLS=<n>/256
+STREAMING_PRIORITY_PEAKS GEN_CHUNKS=<n>/16 SIM_CHUNKS=<n>/1024 RESIDENT_CELLS=<n>/4194304 ACTING_CELLS=<n>/<budget>
 STREAMING_PRIORITY_CREATURES PEAK_LIVE=<n>/162 TICKS_WITH_CREATURES=<n> KILLED=<n>
 STREAMING_PRIORITY_VISIBILITY MISSING_VISIBLE_TICKS=<n> MISSING_SIMULATED_TICKS=<n> BEYOND_KEEP_AT_END=<n>
 STREAMING_PRIORITY_MEMORY RSS_AFTER_FILL_MIB=<n> RSS_END_MIB=<n> GROWTH_MIB=<n> LIMIT_MIB=128
@@ -469,7 +469,7 @@ and the hit rate here is expected to understate a paced one.
 Each run is judged on its own, and the process exits 1 when either run fails. A
 run fails with a reason on any of: a p95 tick above the
 [tick-work](#tick-work) bound (`P95`), no usable instruction counter
-(`INSTRUCTIONS_UNAVAILABLE`), a residency ceiling exceeded (`CEILING`), an acting-cell peak above the 256-cell budget
+(`INSTRUCTIONS_UNAVAILABLE`), a residency ceiling exceeded (`CEILING`), an acting-cell peak above the acting-cell budget
 (`ACTING_CEILING`), no live creature on any tick (`NO_CREATURES`), more live
 creatures than `maxLiveCreatures` = 162 (`CREATURE_CEILING`), RSS growth above
 128 MiB after the fill (`MEMORY`), a visible in-world chunk not resident after
@@ -1070,7 +1070,7 @@ are from the local Mac under other agents' load (not iPhone evidence), one run
 each; both benchmarks pass and meet at most 7 live creatures. `--streaming`
 measures tick P95 366 µs, P99 394 µs without creatures (1-minute load average
 5.8) and P95 555 µs, P99 746 µs with them (7.6), inside the 8 ms budget, with
-acting cells peaking at 92 of 256 and memory growing 22 MiB (limit 128); the
+acting cells peaking at 92 of 3,328 and memory growing 22 MiB (limit 128); the
 52% P95 difference is not confirmed by a repeat run. `--streaming-priority`
 measures tick P95/P99 266/542 µs without creatures and 173/217 µs with them
 with background pre-generation on (cache hit rate 91.7% and 99.5%), and
@@ -1164,20 +1164,24 @@ pins them, so a band change fails that test first.
 **Acting-cell budget.** Tick cost is dominated by acting cells in the
 simulated region: they draw random numbers every tick and never let their
 chunk sleep. `StreamedWorld.maxActingCellsInSimulatedRegion` is the budget,
-derived from the default SimBenchmark scenes as
+derived on the phased schedule the streamed world runs on, at the host worker
+count (`SimBenchmark --phased`, WORKERS=2, median of 5 runs), as
 `min(16,384, ⌊5,000 µs / c_cell⌋)` rounded down to a multiple of 256, where
 c_cell is the largest p95 tick time per acting cell over the cave scenes
 (an upper bound that charges all tick cost to acting cells) and 5,000 µs is
 the material-pass share of the 8 ms tick (2,000 µs for streaming steps and
-1,000 µs for bookkeeping and headroom). On the development Mac, on the scan
-schedule, c_cell is 14.1 µs (`cave_run_512x256`: p95 16,296 µs over 1,159
-acting cells), so ⌊5,000 / 14.1⌋ = 355 and the budget is **256** acting
-cells. The budget is not re-derived for the phased schedule the streamed
-world runs on; it stays the scan-measured figure. The generator keeps every
-sampled 9 × 9-chunk region within 3/4 of it, 192 cells, after multiplying its
-generated acting cells by the band's charged reaction factor
-(`StreamedWorldContentBudgetTests`, one case per band). A band's charged factor
-is its `FACTOR` from `SimBenchmark --streaming` (moving camera path, phased,
+1,000 µs for bookkeeping and headroom). On the development Mac (Apple M3, 8
+cores, macOS 27.2.1, 1-minute load average 5.6 to 24 across the runs, host
+wall-clock), the governing scene is `idle_cave`: p95 448 µs over 309 acting
+cells, so c_cell is 1.45 µs (`cave_run_512x256` gives 1.39 µs: p95 1,629 µs
+over 1,168 acting cells). ⌊5,000 / 1.45⌋ = 3,448, and the budget is **3,328**
+acting cells. These are not iPhone figures, and the tick bound itself is
+judged in retired instructions; the five p95 samples of a scene vary 3 to 4
+times under that load, and the largest sample would give a budget of 1,536.
+The generator keeps every sampled 9 × 9-chunk region within 3/4 of the budget,
+2,496 cells, after multiplying its generated acting cells by the band's
+charged reaction factor (`StreamedWorldContentBudgetTests`, one case per band).
+A band's charged factor is its `FACTOR` from `SimBenchmark --streaming` (moving camera path, phased,
 WORKERS=2), or a higher inherited floor:
 
 | Band | Biome | `SAMPLE_TICKS` | `GENERATED_PEAK` | `LIVE_PEAK` | `FACTOR` | Charged | Status |
@@ -1200,8 +1204,8 @@ ratio measured for a lava band on a full-width traverse (generated 12, live
 acting products. The live count includes chunks the tick's streaming step has
 just installed, which have not been ticked yet. Dwell is not measured: a camera
 that stays on one lava or magic region may grow it beyond its factor (follow-up
-`streamed-lava-dwell-growth`). The path's acting-cell peak is 92 of the 256
-(margin 164), in band 0, and `SimBenchmark --streaming` fails a run whose
+`streamed-lava-dwell-growth`). The path's acting-cell peak is 92 of the 3,328
+(margin 3,236), in band 0, and `SimBenchmark --streaming` fails a run whose
 acting-cell peak exceeds the budget.
 
 **Measured.** See the streamed-world row of the PLAN.md baselines.

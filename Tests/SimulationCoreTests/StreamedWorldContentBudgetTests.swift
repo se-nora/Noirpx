@@ -86,4 +86,11 @@ final class StreamedWorldContentBudgetTests: XCTestCase {
     func testBand7ActingCellsWithinBudget() {
         assertBandWithinBudget(7)
     }
+
+    func testActingCellBudgetIsAMultipleOf256AtMost16384() {
+        let budget = StreamedWorld.maxActingCellsInSimulatedRegion
+        XCTAssertGreaterThan(budget, 0)
+        XCTAssertEqual(budget % 256, 0, "budget \(budget)")
+        XCTAssertLessThanOrEqual(budget, 16_384, "budget \(budget)")
+    }
 }

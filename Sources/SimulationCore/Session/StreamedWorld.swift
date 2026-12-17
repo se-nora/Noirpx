@@ -54,13 +54,19 @@ public struct StreamedWorld {
     public static let maxResidentGenerationChunks = 16
     public static let maxResidentSimulationChunks = 1_024
     public static let maxResidentCells = 4_194_304
-    /// Acting-cell budget of the simulated region: at the measured upper
-    /// bound of 14.1 µs per acting cell (Cave scenes on the scan schedule,
-    /// p95 tick over acting cells), floor(5,000 / 14.1) = 355 acting cells fit the 5,000 µs
-    /// material-pass share of the 8 ms tick budget, rounded down to a
-    /// multiple of 256. The generator's pocket density keeps every sampled
+    /// Acting-cell budget of the simulated region on the phased schedule at
+    /// the host worker count (2). The largest p95 tick time per acting cell of
+    /// the cave scenes (`SimBenchmark --phased`, WORKERS=2, median of 5 runs)
+    /// is 1.45 µs (`idle_cave`: 448 µs over 309 acting cells), so
+    /// floor(5,000 / 1.45) = 3,448 acting cells fit the 5,000 µs material-pass
+    /// share of the 8 ms tick budget; rounded down to a multiple of 256 (at
+    /// most 16,384) that is 3,328. These are host wall-clock figures on an
+    /// Apple M3 under load, not iPhone evidence (the streaming benchmarks
+    /// judge the tick in retired instructions); the per-run samples are in
+    /// the PLAN.md baseline row "`SimBenchmark --phased` acting-cell budget
+    /// measurement". The generator's pocket density keeps every sampled
     /// region under 3/4 of it.
-    public static let maxActingCellsInSimulatedRegion = 256
+    public static let maxActingCellsInSimulatedRegion = 3_328
     /// Largest Chebyshev gap, in chunks, from the visible range at which a
     /// .critical or .high chunk is installed (ViewportTracker's high band).
     public static let priorityLoadGap = 4

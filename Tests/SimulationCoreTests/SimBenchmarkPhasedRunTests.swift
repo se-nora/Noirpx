@@ -10,10 +10,11 @@ final class SimBenchmarkPhasedRunTests: XCTestCase {
     private func run(scene: String = "sand_avalanche",
                      schedule: SimulationSchedule,
                      p50: UInt64 = 100, p95: UInt64 = 200, max: UInt64 = 300,
+                     actingCells: Int = 1_159,
                      digest: UInt64 = 0xABCDEF0123456789,
                      counts: [(material: Material, count: Int)] = [(.sand, 42), (.water, 7)]) -> PhasedBenchmarkRun {
         PhasedBenchmarkRun(sceneName: scene, schedule: schedule, tickCount: 600,
-                           tick: (p50: p50, p95: p95, max: max),
+                           tick: (p50: p50, p95: p95, max: max), actingCells: actingCells,
                            digest: digest, materialCounts: counts)
     }
 
@@ -35,6 +36,17 @@ final class SimBenchmarkPhasedRunTests: XCTestCase {
     func testRunLineEmitsDigestAsSixteenHexDigits() {
         let line = run(schedule: .scan, digest: 0xABCDEF0123456789).line
         XCTAssertTrue(line.contains("DIGEST=abcdef0123456789"), line)
+    }
+
+    func testRunLineReportsActingCellsAfterMaxTick() throws {
+        let line = run(schedule: try .phased(workers: 4), actingCells: 1_159).line
+        XCTAssertTrue(line.contains("MAX_TICK_US=300 ACTING_CELLS=1159 DIGEST="), line)
+    }
+
+    func testScanRunLineAlsoReportsActingCells() {
+        let line = run(schedule: .scan, actingCells: 1_159).line
+        XCTAssertTrue(line.contains("WORKERS=0"), line)
+        XCTAssertTrue(line.contains("MAX_TICK_US=300 ACTING_CELLS=1159 DIGEST="), line)
     }
 
     func testRunLineListsEveryNonEmptyMaterialCount() {

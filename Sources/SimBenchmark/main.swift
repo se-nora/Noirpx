@@ -10,8 +10,8 @@
 /// each and print one JSON line per scene with incremental-snapshot metrics.
 /// Pass --phased, optionally with --audio-sink, to run the five phased-benchmark
 /// scenes (three dense plus idle_cave and cave_run_512x256) under the scan
-/// schedule and the phased schedule on one, two and four workers
-/// (PhasedBenchmark.swift).
+/// schedule and the phased schedule on one, two and four workers; each run line
+/// carries the run's final acting-cell count (PhasedBenchmark.swift).
 /// Pass --streaming alone, optionally with --screenshots <dir>, to drive the
 /// streamed world's descent and traverse (StreamingBenchmark.swift).
 /// Pass --streaming-priority alone to drive the streamed world's descent with
@@ -150,7 +150,7 @@ Usage: SimBenchmark [--digest] [--motion-10k] [--audio-sink] | --incremental | -
   --motion-10k   Run only the warmed 10,000-cell material-motion workload
   --audio-sink   Count each scene's audio events and append AUDIO_EVENTS=<n> to its SCENE line (scene and --phased modes)
   --incremental   Print incremental-snapshot JSON lines for sand_avalanche and cave_run (exclusive)
-  --phased   Time the three dense scenes, idle_cave and cave_run_512x256 under scan, phased on 1, 2 and 4 workers (combines only with --audio-sink)
+  --phased   Time the three dense scenes, idle_cave and cave_run_512x256 under scan, phased on 1, 2 and 4 workers; each run line carries its final ACTING_CELLS=<n> (combines only with --audio-sink)
   --streaming   Drive the streamed world's descent and traverse against its budget (exclusive)
   --screenshots <dir>   With --streaming, also write PNG views of the live snapshot into <dir>
   --streaming-priority   Drive the streamed world's descent with priority-driven residency (exclusive)

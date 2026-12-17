@@ -114,7 +114,7 @@ All designs assume the query is **read-only** and **deterministic**. Consumers: 
 |-----------|----------------------|
 | **Determinism** | Computed once per tick after serial merge; identical for all worker counts; no per-cell RNG or write ordering issues. Recording at move sites (scan + phased) is order-independent (sums) → worker-count digest independence (PLAN.md §408–410). |
 | **Per-tick cost (8 ms p95)** | Negligible: O(dirtyChunks) ≈ 200–250 iterations, integer adds. Recording at move sites adds O(moving cells) adds at sites already visited. PLAN.md §168 shows base tick 2–28 µs; this adds <1 µs. |
-| **Memory** | ~1 KB vs 8–32 MB for per-cell. Critical for streamed world's 256 acting-cell budget (PLAN.md §205–211) — per-cell arrays would increase resident memory and eviction cost. |
+| **Memory** | ~1 KB vs 8–32 MB for per-cell. Critical for streamed world's acting-cell budget (PLAN.md §205–211) — per-cell arrays would increase resident memory and eviction cost. |
 | **Snapshot/save/digest** | Transient field in `SimulationSnapshot` (like `blastFlash`, `projectiles`). Digest v21 includes chunk flows for replay verification. **Not saved** — flow is derived from material state; a save/restore replays the same material moves → same flow. Flow recomputed deterministically on each tick; load→advance reproduces identical flow and matching digest v21. Avoids `SaveCodec` migration and `rulesVersion` bump. |
 | **Chunk dirty tracking** | Zero impact — no per-cell writes. |
 | **Parallel chunk stepping** | Trivial: single-threaded after phased merge. |
@@ -288,7 +288,7 @@ This document: `docs/interfaces/liquid-flow-velocity.md`
 | Follow-up goal(s) in `Goals/Planning/` with Why, Scope, Acceptance, priority, areas | `cat Goals/Planning/liquid-chunk-flow-field.md` — check frontmatter and sections |
 | `character-liquid-coupling` depends/blocked-by/Scope updated | `git diff Goals/Todo/character-liquid-coupling.md` — verify `depends: [liquid-chunk-flow-field]`, `blocked-by: [liquid-chunk-flow-field]`, Scope references `SimulationSnapshot.liquidVelocity` and liquid material set |
 | No `Sources/` changes | `git status` — only `docs/` and `Goals/` modified |
-| PLAN.md budget lines cited in cost comparison | Design note cites PLAN.md §135–139 (8 ms p95), §168 (baseline tick times), §205–211 (256 acting-cell budget), §408–410 (phased digest independence) |
+| PLAN.md budget lines cited in cost comparison | Design note cites PLAN.md §135–139 (8 ms p95), §168 (baseline tick times), §205–211 (acting-cell budget), §408–410 (phased digest independence) |
 
 **Reviewer checks:**
 1. `grep -r "liquidVelocity" Sources/` → no hits (not implemented)

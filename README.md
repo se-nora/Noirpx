@@ -654,11 +654,13 @@ under the scan schedule and once under the phased schedule on one, two and four
 workers, and prints one line per run and one per scene:
 
 ```text
-SCENE=<name> MODE=scan|phased WORKERS=0|1|2|4 TICKS=<n> P50_TICK_US=<us> P95_TICK_US=<us> MAX_TICK_US=<us> DIGEST=<16 hex> COUNTS=<material:count,...>
+SCENE=<name> MODE=scan|phased WORKERS=0|1|2|4 TICKS=<n> P50_TICK_US=<us> P95_TICK_US=<us> MAX_TICK_US=<us> ACTING_CELLS=<n> DIGEST=<16 hex> COUNTS=<material:count,...>
 SCENE=<name> SPEEDUP_P1_OVER_P2=<ratio> SPEEDUP_P1_OVER_P4=<ratio> SCAN_OVER_P1=<ratio> SCAN_OVER_P2=<ratio> SCAN_OVER_P4=<ratio> PHASED_DIGEST_MATCH=yes|no
 ```
 
-`WORKERS=0` marks the scan run. The ratios divide P50 tick times with two
+`WORKERS=0` marks the scan run. `ACTING_CELLS` is the number of acting cells
+in the scene's active region at the last tick, the input of the streamed
+world's acting-cell budget. The ratios divide P50 tick times with two
 decimals. Scan and phased are different rule sets, so their digests are
 reported and not compared; all phased runs must end on the same digest as phased-1.
 A `no` exits 1 after every line has printed. With `--audio-sink` every run line,

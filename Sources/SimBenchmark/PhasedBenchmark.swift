@@ -2,8 +2,8 @@
 /// cave_run_512x256) under the scan schedule and under the phased schedule on
 /// one, two and four workers, with unchanged seeds, geometry and tick counts.
 ///
-/// Each run prints one line with its tick timings, final digest and material
-/// counts; each scene then prints the P50 ratios (phased-1 over phased-2,
+/// Each run prints one line with its tick timings, final acting-cell count,
+/// final digest and material counts; each scene then prints the P50 ratios (phased-1 over phased-2,
 /// phased-1 over phased-4, scan over phased-1/2/4) and whether all phased runs
 /// ended on the same digest as phased-1. The two schedules are different rule
 /// sets, so scan digests are reported, not compared. With `--audio-sink` every
@@ -21,6 +21,8 @@ struct PhasedBenchmarkRun {
     let schedule: SimulationSchedule
     let tickCount: Int
     let tick: (p50: UInt64, p95: UInt64, max: UInt64)
+    /// Acting cells in the scene's active region at its final tick.
+    let actingCells: Int
     let digest: UInt64
     let materialCounts: [(material: Material, count: Int)]
     /// Audio events the run played, warm-up included; nil without `--audio-sink`.
@@ -31,7 +33,7 @@ struct PhasedBenchmarkRun {
         let counts = materialCounts.map { "\($0.material):\($0.count)" }.joined(separator: ",")
         return "SCENE=\(sceneName) MODE=\(mode) WORKERS=\(schedule.phasedWorkerCount ?? 0) " +
             "TICKS=\(tickCount) P50_TICK_US=\(tick.p50) P95_TICK_US=\(tick.p95) MAX_TICK_US=\(tick.max) " +
-            "DIGEST=\(String(format: "%016llx", digest)) COUNTS=\(counts)" +
+            "ACTING_CELLS=\(actingCells) DIGEST=\(String(format: "%016llx", digest)) COUNTS=\(counts)" +
             (audioEvents.map { " AUDIO_EVENTS=\($0)" } ?? "")
     }
 }
@@ -87,13 +89,14 @@ func runPhasedMode(audioSink: Bool) throws {
         for schedule in schedules {
             let scene = try makeScene(schedule)
             let audioPlayback = audioSink ? CountingAudioPlayback() : nil
-            let samples = try runScene(scene, measuredTicks: scene.measuredCount,
-                                       audioPlayback: audioPlayback).tickSamples
+            let result = try runScene(scene, measuredTicks: scene.measuredCount,
+                                      audioPlayback: audioPlayback)
             let run = PhasedBenchmarkRun(
                 sceneName: scene.name,
                 schedule: schedule,
-                tickCount: samples.count,
-                tick: Metrics.percentiles(samples),
+                tickCount: result.tickSamples.count,
+                tick: Metrics.percentiles(result.tickSamples),
+                actingCells: result.actingCells,
                 digest: scene.finalDigest,
                 materialCounts: materialCounts(scene.snapshot),
                 audioEvents: audioPlayback?.eventCount

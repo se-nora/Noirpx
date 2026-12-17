@@ -109,7 +109,7 @@ enum CreatureTick {
         let liveProjectiles = simulation.projectiles
         state.playerHitProjectileIds.removeAll { id in !liveProjectiles.contains { $0.id == id } }
 
-        let explosion = simulation.lastExplosionDamage
+        let explosions = simulation.explosionDamageEvents
         var deathIndices: [Int] = []
         var pendingProjectiles: [Creature.ProjectileSpawn] = []
         var pendingExplosions: [Creature.ExplosionSpawn] = []
@@ -182,20 +182,20 @@ enum CreatureTick {
                     creature.hitFlashTicksRemaining = Creature.hitFlashDurationTicks
                 }
 
-                if creature.alive, let explosion {
-                    if explosionReachesCreature(dx: creature.center.x - explosion.center.x,
-                                                dy: creature.center.y - explosion.center.y,
-                                                radius: explosion.radius) {
-                        let result = creature.applyDamage(explosion.power, type: explosion.damageType,
-                                                          source: .explosion, statusSource: .explosion)
-                        if result.healthDamage > 0 {
-                            let velocity = CellVelocity(dx: Int8(clamping: creature.velocity.x),
-                                                        dy: Int8(clamping: creature.velocity.y))
-                            simulation.emitCreatureHurtAudio(creatureId: creature.id, position: creature.position,
-                                                             damage: result.healthDamage, velocity: velocity, kind: creature.kind)
-                        }
-                        creature.hitFlashTicksRemaining = Creature.hitFlashDurationTicks
+                for explosion in explosions {
+                    guard creature.alive else { break }
+                    guard explosionReachesCreature(dx: creature.center.x - explosion.center.x,
+                                                   dy: creature.center.y - explosion.center.y,
+                                                   radius: explosion.radius) else { continue }
+                    let result = creature.applyDamage(explosion.power, type: explosion.damageType,
+                                                      source: .explosion, statusSource: .explosion)
+                    if result.healthDamage > 0 {
+                        let velocity = CellVelocity(dx: Int8(clamping: creature.velocity.x),
+                                                    dy: Int8(clamping: creature.velocity.y))
+                        simulation.emitCreatureHurtAudio(creatureId: creature.id, position: creature.position,
+                                                         damage: result.healthDamage, velocity: velocity, kind: creature.kind)
                     }
+                    creature.hitFlashTicksRemaining = Creature.hitFlashDurationTicks
                 }
 
                 // Apply charge dash movement with solid collision (step along path).

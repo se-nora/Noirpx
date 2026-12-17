@@ -615,7 +615,6 @@ public struct CaveRun {
         // Consume the blasts and projectile paths so they are not reprocessed on
         // subsequent ticks or by standalone calls to advanceCreatures().
         simulation.explosionDamageEvents.removeAll(keepingCapacity: true)
-        simulation.lastExplosionDamage = nil
         simulation.lastProjectilePaths.removeAll(keepingCapacity: true)
     }
 
@@ -1659,18 +1658,11 @@ public struct CaveRun {
         simulation.takeRemovedChunks()
     }
 
-    /// Test-only: injects projectile paths and explosion damage for damage tests.
-    mutating func testInjectDamage(projectilePaths: [(projectileId: UInt64, cells: [CellPosition], damageType: DamageType, damageBonus: Int, owner: ProjectileOwner)],
-                                   explosion: ExplosionDamageEvent?) {
-        testInjectDamage(projectilePaths: projectilePaths, explosions: explosion.map { [$0] } ?? [])
-    }
-
-    /// Test-only: the same with several blasts in one tick, in order.
+    /// Test-only: injects projectile paths and this tick's explosions, in order, for damage tests.
     mutating func testInjectDamage(projectilePaths: [(projectileId: UInt64, cells: [CellPosition], damageType: DamageType, damageBonus: Int, owner: ProjectileOwner)],
                                    explosions: [ExplosionDamageEvent]) {
         simulation.lastProjectilePaths = projectilePaths
         simulation.explosionDamageEvents = explosions
-        simulation.lastExplosionDamage = explosions.last
     }
 
     /// Test-only: spawns a pickup through the same path death loot uses.

@@ -250,9 +250,9 @@ public struct Simulation {
 
     /// Pending explosions queued from material behaviors, processed FIFO after the material pass.
     var pendingExplosions: [ExplosionInput] = []
-    /// Explosion damage event from the completed tick; read by CaveRun for creature damage.
-    var lastExplosionDamage: ExplosionDamageEvent?
-    /// Every explosion of the completed tick, in order; read by CaveRun for player damage.
+    /// Every explosion of the completed tick, in order: the painted blast, then the queued and
+    /// chained explosions, then projectile blasts. The one list CaveRun and StreamedCreatures read
+    /// for creature and player damage; each clears it after use.
     var explosionDamageEvents: [ExplosionDamageEvent] = []
     /// Presentation-only blast flash cells from the completed tick; excluded from digest.
     var lastBlastFlash: BlastFlash = BlastFlash(cells: [], tick: 0)
@@ -889,7 +889,6 @@ public struct Simulation {
         )
 
         // Reset explosion damage for this tick.
-        lastExplosionDamage = nil
         explosionDamageEvents.removeAll(keepingCapacity: true)
         // Reset projectile paths for this tick.
         lastProjectilePaths.removeAll(keepingCapacity: true)
@@ -1226,12 +1225,10 @@ public struct Simulation {
         var allFlashCells: [CellPosition] = []
         // The painted blast goes first and counts its cells apart, so the
         // chain explosions it starts keep the whole per-tick cap.
-        var paintedDamage: ExplosionDamageEvent? = nil
         if let painted = paintedBlasts.removeValue(forKey: nextTick) {
             var paintedCellCount = 0
             let result = applyExplosion(input: painted, tick: nextTick, explodedCells: &explodedCells, blastCellCount: &paintedCellCount, cellBudget: .max, activeChunks: activeChunks)
             allFlashCells.append(contentsOf: result.blastFlash)
-            paintedDamage = lastExplosionDamage
         }
         let blastFlashCells = processPendingExplosions(tick: nextTick, explodedCells: &explodedCells, blastCellCount: &blastCellCount, activeChunks: activeChunks)
         allFlashCells.append(contentsOf: blastFlashCells)
@@ -1244,11 +1241,6 @@ public struct Simulation {
         // Returns projectile-triggered flash cells for accumulation into allFlashCells.
         let projectileFlashCells = advanceProjectiles(tick: nextTick, moved: &moved, activeChunks: activeChunks)
         allFlashCells.append(contentsOf: projectileFlashCells)
-        // One damage event is published per tick; the painted blast is the
-        // strongest, so its chains and a projectile hit do not replace it.
-        if let paintedDamage {
-            lastExplosionDamage = paintedDamage
-        }
 
         // DEBRIS PASS: advance debris particles after projectiles, before tick publish
         advanceDebris(tick: nextTick, moved: &moved, activeChunks: activeChunks)
@@ -2351,7 +2343,6 @@ extension Simulation {
         // Record damage event for this explosion regardless of destruction.
         let damageEvent = ExplosionDamageEvent(center: input.center, power: input.power, radius: input.radius,
                                                tick: tick, damageType: .explosive)
-        lastExplosionDamage = damageEvent
         explosionDamageEvents.append(damageEvent)
 
         // Emit audio event for explosion (non-blocking, host handles playback).

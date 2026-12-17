@@ -77,7 +77,7 @@ final class CreatureRemainsTests: XCTestCase {
             run.testInjectDamage(projectilePaths: [(projectileId: 1,
                                                     cells: [position, CellPosition(x: position.x + 1, y: position.y)],
                                                     damageType: .physical, damageBonus: 0, owner: .player)],
-                                 explosion: nil)
+                                 explosions: [])
             run.advanceCreatures()
         }
         XCTAssertFalse(run.creatures[index].alive)

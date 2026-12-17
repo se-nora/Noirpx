@@ -197,7 +197,7 @@ public let debrisSpawnChance: Int = 40
 - Particle-particle collisions or airborne debris interactions.
 - Smoke/spark visual-only effects that carry no material.
 - Any change to explosion destruction rules (radius, hardness, chaining,
-  fire/steam conversion, blastFlash, lastExplosionDamage).
+  fire/steam conversion, blastFlash, explosion damage events).
 - Saving in-flight particles across save/load.
 - Renderer architecture changes beyond the overlay draw; no Metal pipeline work.
 - Physical-device validation, iOS touch, audio.

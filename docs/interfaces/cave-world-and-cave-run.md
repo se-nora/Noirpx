@@ -727,10 +727,11 @@ Tests spawn a pickup through the same path with the internal
   blast also applies stunned for 60 ticks (potency 0, source `.explosion`),
   including a radius-0 blast that removes nothing, unless the tick's damage
   ended the run. A creature
-  takes the `power` of `Simulation.lastExplosionDamage` when its center is
+  takes the `power` of each event, in list order, when its center is
   within Chebyshev 4 of the event center, or inside the blast disk of the
   event's radius; along an axis the reach is
-  `explosionDamageReach(radius:)` = `max(radius, 4)`.
+  `explosionDamageReach(radius:)` = `max(radius, 4)`. The events of one tick
+  add up, and a creature killed by an earlier event takes no later one.
 - **Creature shots.** A creature-owned projectile whose path crosses the body
   cells of the tick's start hits once, however many ticks it spends passing
   through. The species is captured at spawn, so a shot counts after its shooter

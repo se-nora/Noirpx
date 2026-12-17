@@ -529,7 +529,7 @@ final class PerkTests: XCTestCase {
         // Trigger explosion near character (simulate via testInjectDamage)
         let charPos = run.character.position
         let tick = run.simulation.snapshot.tick + 1
-        run.testInjectDamage(projectilePaths: [], explosion: ExplosionDamageEvent(center: charPos, power: 10, radius: 3, tick: tick))
+        run.testInjectDamage(projectilePaths: [], explosions: [ExplosionDamageEvent(center: charPos, power: 10, radius: 3, tick: tick)])
 
         let initialHealth = run.health
         try run.advance(horizontal: 0, jump: false)

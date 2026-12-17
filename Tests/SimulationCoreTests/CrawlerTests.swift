@@ -232,7 +232,7 @@ final class CrawlerTests: XCTestCase {
 
         let path = [spawn, CellPosition(x: spawn.x + 1, y: spawn.y)]
         for expectedHealth in [2, 1, 0] {
-            run.testInjectDamage(projectilePaths: [(projectileId: 1, cells: path, damageType: .physical, damageBonus: 0, owner: .player)], explosion: nil)
+            run.testInjectDamage(projectilePaths: [(projectileId: 1, cells: path, damageType: .physical, damageBonus: 0, owner: .player)], explosions: [])
             run.advanceCreatures()
             XCTAssertEqual(run.creatures[0].health, expectedHealth)
         }
@@ -257,7 +257,7 @@ final class CrawlerTests: XCTestCase {
         var run = try makeRun(creatures: [crawler])
 
         run.testInjectDamage(projectilePaths: [],
-                             explosion: ExplosionDamageEvent(center: spawn, power: 10, radius: 10, tick: 1))
+                             explosions: [ExplosionDamageEvent(center: spawn, power: 10, radius: 10, tick: 1)])
         run.advanceCreatures()
 
         XCTAssertEqual(run.creatures[0].health, 0)
@@ -272,9 +272,9 @@ final class CrawlerTests: XCTestCase {
         var run = try makeRun(creatures: [crawler])
 
         run.testInjectDamage(projectilePaths: [],
-                             explosion: ExplosionDamageEvent(
+                             explosions: [ExplosionDamageEvent(
                                 center: CellPosition(x: spawn.x + 20, y: spawn.y), power: 10, radius: 10,
-                                tick: 1))
+                                tick: 1)])
         run.advanceCreatures()
 
         XCTAssertEqual(run.creatures[0].health, crawler.maxHealth)

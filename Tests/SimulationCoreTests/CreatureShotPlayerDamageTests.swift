@@ -243,8 +243,8 @@ final class CreatureShotPlayerDamageTests: XCTestCase {
         let blast = ExplosionDamageEvent(center: cell, power: 2, radius: 3, tick: scene.currentTick)
         let shot = path([cell], owner: turretShot)
 
-        let both = resolve([shot], explosion: blast, in: scene)
-        let blastOnly = resolve([], explosion: blast, in: scene)
+        let both = resolve([shot], explosions: [blast], in: scene)
+        let blastOnly = resolve([], explosions: [blast], in: scene)
         let shotOnly = resolve([shot], in: scene)
 
         XCTAssertEqual(blastOnly.health, scene.health - 18)
@@ -345,12 +345,12 @@ final class CreatureShotPlayerDamageTests: XCTestCase {
     }
 
     /// A copy of `scene` after one creature pass over the injected damage.
-    private func resolve(_ paths: [ShotPath], explosion: ExplosionDamageEvent? = nil,
+    private func resolve(_ paths: [ShotPath], explosions: [ExplosionDamageEvent] = [],
                          in scene: CaveRun) -> CaveRun {
         var run = scene
         let body = Set(run.character.bodyCells)
         run.mutateSimulation { $0.ownerBodyCells = body }
-        run.testInjectDamage(projectilePaths: paths, explosion: explosion)
+        run.testInjectDamage(projectilePaths: paths, explosions: explosions)
         run.advanceCreatures()
         return run
     }

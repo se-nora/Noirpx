@@ -413,7 +413,7 @@ final class ExplosionBlastShapeTests: XCTestCase {
         XCTAssertEqual(changedCells(before, sim), [], "nothing beyond the wall changes")
         XCTAssertEqual(sim.material(at: p(12, 11)), .sand)
         XCTAssertEqual(sim.material(at: p(20, 11)), .sand)
-        XCTAssertEqual(sim.lastExplosionDamage?.center, p(16, 10))
+        XCTAssertEqual(sim.explosionDamageEvents.last?.center, p(16, 10))
     }
 
     // MARK: - Helpers

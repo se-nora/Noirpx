@@ -480,7 +480,7 @@ final class AudioPlaybackHookTests: XCTestCase {
         // Clear stale paths/explosion, inject projectile paths, then advance creatures
         run.mutateSimulation { sim in
             sim.lastProjectilePaths.removeAll(keepingCapacity: true)
-            sim.lastExplosionDamage = nil
+            sim.explosionDamageEvents.removeAll()
 
             sim.lastProjectilePaths = [
                 (projectileId: 42, cells: [CellPosition(x: pos.x - 10, y: pos.y), CellPosition(x: pos.x, y: pos.y), CellPosition(x: pos.x + 10, y: pos.y)],
@@ -514,16 +514,16 @@ final class AudioPlaybackHookTests: XCTestCase {
         // Clear stale paths/explosion, inject explosion damage, then advance creatures
         run.mutateSimulation { sim in
             sim.lastProjectilePaths.removeAll(keepingCapacity: true)
-            sim.lastExplosionDamage = nil
+            sim.explosionDamageEvents.removeAll()
         }
         run.mutateSimulation { sim in
-            sim.lastExplosionDamage = ExplosionDamageEvent(
+            sim.explosionDamageEvents = [ExplosionDamageEvent(
                 center: pos,
                 power: 200,
                 radius: 10,
                 tick: injectionTick,
                 damageType: .explosive
-            )
+            )]
         }
         run.advanceCreatures()
 
@@ -554,16 +554,16 @@ final class AudioPlaybackHookTests: XCTestCase {
         // death block emits death audio.
         run.mutateSimulation { sim in
             sim.lastProjectilePaths.removeAll(keepingCapacity: true)
-            sim.lastExplosionDamage = nil
+            sim.explosionDamageEvents.removeAll()
         }
         run.mutateSimulation { sim in
-            sim.lastExplosionDamage = ExplosionDamageEvent(
+            sim.explosionDamageEvents = [ExplosionDamageEvent(
                 center: pos,
                 power: 999,
                 radius: 10,
                 tick: injectionTick,
                 damageType: .explosive
-            )
+            )]
         }
         run.advanceCreatures()
 
@@ -592,16 +592,16 @@ final class AudioPlaybackHookTests: XCTestCase {
         // Creature dies during advanceCreatures, death audio emitted.
         run.mutateSimulation { sim in
             sim.lastProjectilePaths.removeAll(keepingCapacity: true)
-            sim.lastExplosionDamage = nil
+            sim.explosionDamageEvents.removeAll()
         }
         run.mutateSimulation { sim in
-            sim.lastExplosionDamage = ExplosionDamageEvent(
+            sim.explosionDamageEvents = [ExplosionDamageEvent(
                 center: pos,
                 power: 999,
                 radius: 10,
                 tick: injectionTick,
                 damageType: .explosive
-            )
+            )]
         }
         run.advanceCreatures()
         mock.reset()
@@ -633,16 +633,16 @@ final class AudioPlaybackHookTests: XCTestCase {
         // Clear stale paths/explosion, inject fire explosion, then advance creatures
         run.mutateSimulation { sim in
             sim.lastProjectilePaths.removeAll(keepingCapacity: true)
-            sim.lastExplosionDamage = nil
+            sim.explosionDamageEvents.removeAll()
         }
         run.mutateSimulation { sim in
-            sim.lastExplosionDamage = ExplosionDamageEvent(
+            sim.explosionDamageEvents = [ExplosionDamageEvent(
                 center: pos,
                 power: 200,
                 radius: 10,
                 tick: injectionTick,
                 damageType: .fire
-            )
+            )]
         }
         run.advanceCreatures()
 
@@ -726,7 +726,7 @@ final class AudioPlaybackHookTests: XCTestCase {
         let tick = run.currentTick
         run.mutateSimulation { sim in
             sim.lastProjectilePaths.removeAll(keepingCapacity: true)
-            sim.lastExplosionDamage = ExplosionDamageEvent(center: center, power: 999, radius: 10, tick: tick, damageType: .explosive)
+            sim.explosionDamageEvents = [ExplosionDamageEvent(center: center, power: 999, radius: 10, tick: tick, damageType: .explosive)]
         }
         run.advanceCreatures()
     }

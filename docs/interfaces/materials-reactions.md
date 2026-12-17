@@ -179,15 +179,17 @@ and power 130.
   in the material pass and shares that pass's claims, but has no cell cap: it
   covers its whole disk. The blasts it chains from gunpowder keep the 512 cap
   and the depth of 8, and when the tick has a painted blast its damage event is
-  the one published as `lastExplosionDamage`, not a chained one's.
+  the first of the tick's list.
 - **Damage events.** Every explosion of a tick, chained and painted ones
   included, appends an `ExplosionDamageEvent` (center, power, radius, tick,
-  damage type) to `Simulation.explosionDamageEvents`. In a Cave Run the player
-  loses `min(45, 6 * radius)` HP for each event whose disk of that radius around
-  the center holds a body cell. Creatures take the power of the single
-  `Simulation.lastExplosionDamage` when their center is within Chebyshev 4 of
-  the event center, or inside the blast disk; along an axis the reach is
-  `explosionDamageReach(radius:)` = `max(radius, 4)`
+  damage type) to `Simulation.explosionDamageEvents`, in order: the painted
+  blast, then the queued and chained explosions, then projectile blasts. In a
+  Cave Run the player loses `min(45, 6 * radius)` HP for each event whose disk
+  of that radius around the center holds a body cell. A creature takes each
+  event's power, in list order, when its center is within Chebyshev 4 of the
+  event center, or inside the blast disk; along an axis the reach is
+  `explosionDamageReach(radius:)` = `max(radius, 4)`. The events of one tick
+  add up, and a creature killed by an earlier event takes no later one
   ([health and damage](cave-world-and-cave-run.md#health-and-damage)).
 - **Blocked impact.** An explosive projectile that hits an indestructible cell
   takes as `blastOrigin` the last free cell of its path (the impact cell if the

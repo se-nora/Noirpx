@@ -1,7 +1,7 @@
 ---
 id: keyboard-mouse-adapter
 title: Implement KeyboardMouseAdapter (NSEvent → InputSnapshot)
-status: todo
+status: inprogress
 priority: 44
 complexity: 6
 track: platform

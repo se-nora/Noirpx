@@ -348,11 +348,14 @@ extension Creature {
     ///   - materialAt: Material lookup for the completed tick.
     ///   - characterPosition: The character's lower-left cell.
     ///   - characterBody: The cells occupied by the character.
+    ///   - territory: the territory this creature defends (streamed-run
+    ///     member); nil for none.
     @discardableResult
     public mutating func advance(bounds: ClosedRange<Int>,
                                  materialAt: (CellPosition) -> Material,
                                  characterPosition: CellPosition,
-                                 characterBody: Set<CellPosition>) -> TickResult {
+                                 characterBody: Set<CellPosition>,
+                                 territory: TerritoryComponent? = nil) -> TickResult {
         var result = TickResult()
         guard alive else { return result }
 
@@ -392,7 +395,8 @@ extension Creature {
 
         // 4. AI state update (unchanged logic; skipped transitions if attackBlocked).
         if !statusResult.attackBlocked {
-            updateState(cells: cells, characterPosition: characterPosition, characterBody: characterBody)
+            updateState(cells: cells, characterPosition: characterPosition, characterBody: characterBody,
+                        territory: territory)
         }
 
         // 5. Attack state machine (wind-up, cooldown, telegraph, projectile/explosion/heal).
@@ -1055,21 +1059,24 @@ extension Creature {
 
     private mutating func updateState(cells: [CellPosition],
                                       characterPosition: CellPosition,
-                                      characterBody: Set<CellPosition>) {
+                                      characterBody: Set<CellPosition>,
+                                      territory: TerritoryComponent?) {
         // Stationary turrets do not move or chase; they stay in place and attack.
         if species(for: kind).attackMode == .stationaryTurret {
             return
         }
 
-        let distance = chebyshev(center, characterCenter(characterPosition))
-        let seesPlayer = distance <= detectionRadius
+        let playerCenter = characterCenter(characterPosition)
+        let distance = chebyshev(center, playerCenter)
+        let playerInTerritory = territory?.cells.contains(playerCenter) ?? false
+        let noticesPlayer = distance <= detectionRadius || playerInTerritory
         let melee = cells.contains { characterBody.contains($0) }
 
         switch state {
         case .dead:
             return
         case .idle:
-            if seesPlayer {
+            if noticesPlayer {
                 state = .chase
                 stateTicks = 0
             } else {
@@ -1081,7 +1088,7 @@ extension Creature {
                 }
             }
         case .wander:
-            if seesPlayer {
+            if noticesPlayer {
                 state = .chase
                 stateTicks = 0
             } else {
@@ -1095,7 +1102,7 @@ extension Creature {
             if melee {
                 state = .attack
                 stateTicks = 0
-            } else if distance > loseInterestRadius {
+            } else if distance > loseInterestRadius && !playerInTerritory {
                 stateTicks += 1
                 if stateTicks >= Self.chaseTicksBeforeGivingUp {
                     state = .wander

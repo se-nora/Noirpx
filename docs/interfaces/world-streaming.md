@@ -825,7 +825,7 @@ character partway while vitals are still applied, twice on one worker and once
 on each other count of `phasedReplayWorkerCounts` (2 and 4) in one process,
 each with a fresh camera, requires equal final state digest, vitals,
 character, resident set and store, and pins the state digest
-(`GoldenDigests`: `expectedStreamedRunGolden` = `0x3c6706414c7745df`; state
+(`GoldenDigests`: `expectedStreamedRunGolden` = `0x1a557ff4eeabb9ed`; state
 digest (snapshot, health, outcome, used sanctuaries, creature population),
 terrain version 2 (sanctuary rooms),
 load/keep gaps 4/5, priority cap 8, simulated radius 4, phased schedule, workers-independent,
@@ -1057,9 +1057,9 @@ the save return ([save format](save-format.md)).
 step in id order, ids are monotonic and the step draws no random numbers; the
 creature pass runs single-threaded after the world step, so it does not depend
 on the worker count. `appendCreatureDigest` folds the population (creatures,
-next id, identities, killed record, death ticks, queued blasts) into
-`StreamedRun.stateDigest` and the streamed sandbox fingerprint. Territory
-memberships are left out of it while nothing reads them.
+next id, identities, killed record, death ticks, queued blasts, territory
+memberships) into `StreamedRun.stateDigest` and the streamed sandbox
+fingerprint.
 
 **Budget.** Assuming creatures get 1,000 µs of the 8 ms tick, the bound of
 162 creatures leaves about 6.2 µs per creature per tick (an estimate). Both
@@ -1117,9 +1117,17 @@ removal after the death pose, drops membership; a creature in its death pose
 still holds its place. A restored run rebuilds memberships as it repopulates,
 so they may differ from those before the save.
 
-`appendCreatureDigest` leaves memberships out while nothing reads them. The
-first pass whose behavior reads them must fold them into the digest and
-re-record the scenario fingerprints.
+**Defense.** A member chases while the player character's center cell is inside
+its territory's `cells`, edges included: an idle or wandering member starts the
+chase at any distance, and a chasing one does not give up there. Outside, the
+species' detection and lose-interest radii and the 60-tick give-up apply.
+Attack triggers keep their radius gates, so a ranged member chasing from beyond
+its detection radius does not wind up. Turrets never chase. Unassigned
+creatures ignore territories.
+
+`appendCreatureDigest` folds each membership (member id, territory center and
+radius, in ascending id); waypoints follow from (seed, center) and are left
+out.
 
 ## Determinism
 

@@ -144,10 +144,12 @@ public struct StreamedCreatures {
 
         let cells = StreamedWorld.worldCells
         let rules = CreatureTick.Rules(glassCannon: false, maxAlive: maxLive, maxGlobalExcavations: .max)
+        let memberships = territoryMemberships
         let outcome = world.withSimulation { simulation in
             CreatureTick.advance(creatures: &creatures, state: &tickState, simulation: &simulation,
                                  cells: StreamedCreatureCells(), rules: rules, character: character,
-                                 bounds: cells.minX...cells.maxX, extents: cells, tick: tick)
+                                 bounds: cells.minX...cells.maxX, extents: cells, tick: tick,
+                                 territories: memberships)
         }
 
         for dead in outcome.deaths {
@@ -218,11 +220,12 @@ public struct StreamedCreatures {
     /// next creature id, the identity count and (id, chunk x, chunk y, plan
     /// index) per identity in ascending id, the killed count and (chunk x,
     /// chunk y, plan index) per killed spawn oldest first, the death tick
-    /// count and (id, tick) per entry in ascending id, then the queued blast
-    /// count and (center x, center y, radius, power) per blast. Signed values
-    /// are hashed via their two's-complement bit pattern. Territory memberships
-    /// are left out while nothing reads them; the first behavior that reads
-    /// them must fold them in and re-record the fingerprints.
+    /// count and (id, tick) per entry in ascending id, the queued blast
+    /// count and (center x, center y, radius, power) per blast, then the
+    /// territory membership count and (id, center x, center y, radius) per
+    /// member in ascending id. A territory's waypoints follow from (seed,
+    /// center) and are left out. Signed values are hashed via their
+    /// two's-complement bit pattern.
     public func appendCreatureDigest(_ hash: UInt64) -> UInt64 {
         func signed(_ value: Int) -> UInt64 { UInt64(bitPattern: Int64(value)) }
         var digest = CreatureTick.appendCreatures(hash, creatures)
@@ -253,6 +256,13 @@ public struct StreamedCreatures {
             digest = fnv1aAppendWord(digest, signed(blast.center.y))
             digest = fnv1aAppendWord(digest, signed(blast.radius))
             digest = fnv1aAppendWord(digest, signed(blast.power))
+        }
+        digest = fnv1aAppendWord(digest, UInt64(territoryMemberships.count))
+        for (id, territory) in territoryMemberships.sorted(by: { $0.key < $1.key }) {
+            digest = fnv1aAppendWord(digest, id)
+            digest = fnv1aAppendWord(digest, signed(territory.center.x))
+            digest = fnv1aAppendWord(digest, signed(territory.center.y))
+            digest = fnv1aAppendWord(digest, signed(territory.radius))
         }
         return digest
     }

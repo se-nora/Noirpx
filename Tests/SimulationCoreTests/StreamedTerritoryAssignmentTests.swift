@@ -288,3 +288,192 @@ final class StreamedTerritoryAssignmentTests: XCTestCase {
         XCTAssertNil(population.territory(of: added))
     }
 }
+
+// MARK: - Territorial aggro
+
+extension StreamedTerritoryAssignmentTests {
+    /// The first listed member whose chase can be observed: it chases, has no
+    /// attack that starts at any distance, and loses interest well inside a
+    /// territory's width.
+    private func aggroCandidate(_ population: StreamedCreatures) -> Creature? {
+        population.creatures.first { creature in
+            let spec = species(for: creature.kind)
+            return population.territory(of: creature.id) != nil && creature.alive
+                && spec.attackMode != .stationaryTurret && spec.attackMode != .allyHealer
+                && spec.movementMode != .burrower && spec.loseInterestRadius < 96
+        }
+    }
+
+    /// A character whose center is the corner of `member`'s territory farthest
+    /// from it.
+    private func insideCharacter(for member: Creature,
+                                 in territory: TerritoryComponent) -> FixtureCharacter {
+        let cells = territory.cells
+        let corner = CellPosition(
+            x: member.center.x - cells.minX > cells.maxX - member.center.x ? cells.minX : cells.maxX,
+            y: member.center.y - cells.minY > cells.maxY - member.center.y ? cells.minY : cells.maxY)
+        return FixtureCharacter(position: CellPosition(x: corner.x - FixtureCharacter.width / 2,
+                                                       y: corner.y - FixtureCharacter.height / 2))
+    }
+
+    private func worldWithAggroCandidate() throws
+        -> (world: StreamedWorld, population: StreamedCreatures, member: Creature) {
+        for shift in [0, 10, 20, -10] {
+            var population = StreamedCreatures()
+            let world = try makeWorld(population: &population, focus: focus(shiftedBy: shift))
+            if let member = aggroCandidate(population) {
+                return (world, population, member)
+            }
+        }
+        return try XCTUnwrap(nil, "no home focus has an aggro candidate")
+    }
+
+    private func step(_ world: inout StreamedWorld, _ population: inout StreamedCreatures,
+                      character: FixtureCharacter) throws {
+        _ = try world.advance(focus: try XCTUnwrap(world.focus))
+        _ = population.advance(world: &world, character: character, stepCreatures: true)
+    }
+
+    private func listed(_ id: UInt64, in population: StreamedCreatures) throws -> Creature {
+        try XCTUnwrap(population.creatures.first { $0.id == id }, "creature \(id) is not listed")
+    }
+
+    func testPlannedMemberChasesUnassignedTwinDoesNot() throws {
+        var (world, population, member) = try worldWithAggroCandidate()
+        let territory = try XCTUnwrap(population.territory(of: member.id))
+        let character = insideCharacter(for: member, in: territory)
+        let twin = population.testAdd(kind: member.kind,
+                                      position: CellPosition(x: member.position.x, y: member.position.y + 40),
+                                      character: farCharacter)
+        XCTAssertNotEqual(twin, 0)
+        population.testMove(id: twin, to: member.position)
+        XCTAssertNil(population.territory(of: twin))
+
+        try step(&world, &population, character: character)
+
+        XCTAssertTrue(try listed(member.id, in: population).alive)
+        XCTAssertTrue(try listed(twin, in: population).alive)
+        XCTAssertEqual(try listed(member.id, in: population).state, .chase, "\(member.kind)")
+        XCTAssertNotEqual(try listed(twin, in: population).state, .chase, "\(member.kind)")
+    }
+
+    func testOverCapCreatureDoesNotChase() throws {
+        let generator = territoryGenerator()
+        let home = ChunkPosition(cell: baseFocus)
+        let region = ChunkRegion(x: home.x - 4 ... home.x + 4, y: home.y - 4 ... home.y + 4)
+        let territory = try XCTUnwrap(region.positions.lazy.compactMap { generator.territory(containing: $0) }.first)
+
+        var population = StreamedCreatures()
+        population.populate(territory.center, plan: crawlers(5, in: territory.center), territory: territory,
+                            held: [], character: farCharacter)
+        XCTAssertEqual(population.creatures.count, 5)
+        let row = try XCTUnwrap(population.creatures.first).position.y
+        let spawns = population.creatures.map(\.center.x)
+        let cells = territory.cells
+        let farEdge = try XCTUnwrap(spawns.min()) - cells.minX > cells.maxX - XCTUnwrap(spawns.max())
+            ? cells.minX : cells.maxX
+        let character = CellPosition(x: farEdge - FixtureCharacter.width / 2,
+                                     y: row - FixtureCharacter.height / 2)
+
+        for (index, creature) in population.creatures.enumerated() {
+            var stepped = creature
+            XCTAssertEqual(population.territory(of: creature.id) != nil, index < 4, "index \(index)")
+            XCTAssertGreaterThan(abs(creature.center.x - farEdge), creature.detectionRadius, "index \(index)")
+            stepped.advance(bounds: StreamedWorld.worldCells.minX...StreamedWorld.worldCells.maxX,
+                            materialAt: { $0.y == row - 1 ? .solid : .empty },
+                            characterPosition: character, characterBody: [],
+                            territory: population.territory(of: creature.id))
+            XCTAssertEqual(stepped.state, index < 4 ? .chase : .idle, "index \(index)")
+        }
+    }
+
+    func testSplitChildrenOfMemberDoNotChase() throws {
+        let generator = territoryGenerator()
+        let home = ChunkPosition(cell: baseFocus)
+        let region = ChunkRegion(x: home.x - 4 ... home.x + 4, y: home.y - 4 ... home.y + 4)
+        let territory = try XCTUnwrap(region.positions.lazy.compactMap { generator.territory(containing: $0) }.first)
+        let size = SimulationGrid.chunkSize
+        let center = CellPosition(x: territory.center.x * size + size / 2, y: territory.center.y * size + size / 2)
+        var world = try StreamedWorld(seed: seed)
+        _ = try world.recenter(on: center)
+
+        var population = StreamedCreatures()
+        population.populate(territory.center, plan: [StreamedCreatureSpawn(kind: .broodmaw, cell: center)],
+                            territory: territory, held: [], character: farCharacter)
+        let parent = try XCTUnwrap(population.creatures.first)
+        XCTAssertNotNil(population.territory(of: parent.id))
+
+        population.testKill(id: parent.id)
+        try step(&world, &population, character: farCharacter)
+        let children = population.creatures.filter { $0.kind == .broodmite && population.identity(of: $0.id) == nil }
+        XCTAssertFalse(children.isEmpty, "the member did not split")
+
+        // Generated footing around the parent is not guaranteed, so each child
+        // is stepped on a flat floor with the membership the run stored for it.
+        let character = insideCharacter(for: parent, in: territory)
+        for child in children {
+            XCTAssertNil(population.territory(of: child.id), "child \(child.id)")
+            var stepped = child
+            XCTAssertTrue(stepped.alive, "child \(child.id)")
+            XCTAssertGreaterThan(abs(stepped.center.x - character.position.x - FixtureCharacter.width / 2),
+                                 stepped.detectionRadius, "child \(child.id)")
+            stepped.advance(bounds: StreamedWorld.worldCells.minX...StreamedWorld.worldCells.maxX,
+                            materialAt: { $0.y == child.position.y - 1 ? .solid : .empty },
+                            characterPosition: character.position, characterBody: [],
+                            territory: population.territory(of: child.id))
+            XCTAssertTrue(stepped.alive, "child \(child.id)")
+            XCTAssertEqual(stepped.state, .idle, "child \(child.id)")
+        }
+    }
+
+    func testSameSeedAggroRunsHaveEqualDigests() throws {
+        var first = try worldWithAggroCandidate()
+        var second = try worldWithAggroCandidate()
+        XCTAssertEqual(first.member.id, second.member.id)
+        let id = first.member.id
+        let territory = try XCTUnwrap(first.population.territory(of: id))
+        let inside = insideCharacter(for: first.member, in: territory)
+
+        for tick in 1...80 {
+            let character = tick <= 20 ? inside : farCharacter
+            try step(&first.world, &first.population, character: character)
+            try step(&second.world, &second.population, character: character)
+            XCTAssertEqual(first.population.appendCreatureDigest(0), second.population.appendCreatureDigest(0),
+                           "tick \(tick)")
+            if tick == 20 {
+                XCTAssertEqual(try listed(id, in: first.population).state, .chase)
+            }
+            if tick == 79 {
+                XCTAssertEqual(try listed(id, in: first.population).state, .chase)
+            }
+            if tick == 80 {
+                XCTAssertEqual(try listed(id, in: first.population).state, .wander)
+            }
+        }
+    }
+
+    func testDigestIncludesMemberships() throws {
+        let generator = territoryGenerator()
+        let home = ChunkPosition(cell: baseFocus)
+        let region = ChunkRegion(x: home.x - 4 ... home.x + 4, y: home.y - 4 ... home.y + 4)
+        let territory = try XCTUnwrap(region.positions.lazy.compactMap { generator.territory(containing: $0) }.first)
+
+        func populated(_ territory: TerritoryComponent?, at center: ChunkPosition) -> StreamedCreatures {
+            var population = StreamedCreatures()
+            population.populate(center, plan: crawlers(3, in: center), territory: territory, held: [],
+                                character: farCharacter)
+            return population
+        }
+
+        let member = populated(territory, at: territory.center)
+        let unassigned = populated(nil, at: territory.center)
+        XCTAssertEqual(member.creatures.count, 3)
+        XCTAssertEqual(member.creatures.map(\.id), unassigned.creatures.map(\.id))
+        XCTAssertEqual(member.creatures.map(\.position), unassigned.creatures.map(\.position))
+        XCTAssertEqual(member.creatures.map { member.identity(of: $0.id) },
+                       unassigned.creatures.map { unassigned.identity(of: $0.id) })
+        XCTAssertNotEqual(member.appendCreatureDigest(0), unassigned.appendCreatureDigest(0))
+        XCTAssertEqual(member.appendCreatureDigest(0),
+                       populated(territory, at: territory.center).appendCreatureDigest(0))
+    }
+}

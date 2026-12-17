@@ -112,7 +112,7 @@ final class StreamedRunReplayTests: XCTestCase {
         // 8, simulated radius 4, `.phased`, workers-independent, digest v20,
         // focus clamped for a 509 × 509 view through `StreamedRunCamera`
         // (FixtureViewport + ViewportTracker bands).
-        let expectedStreamedRunGolden: UInt64 = 0x3c6706414c7745df
+        let expectedStreamedRunGolden: UInt64 = 0x1a557ff4eeabb9ed
         XCTAssertEqual(first.run.stateDigest, expectedStreamedRunGolden,
                        String(format: "state digest 0x%016llx", first.run.stateDigest))
     }

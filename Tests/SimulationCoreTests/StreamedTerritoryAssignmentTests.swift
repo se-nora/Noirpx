@@ -387,6 +387,45 @@ extension StreamedTerritoryAssignmentTests {
         }
     }
 
+    func testSplitChildrenOfMemberDoNotChase() throws {
+        let generator = territoryGenerator()
+        let home = ChunkPosition(cell: baseFocus)
+        let region = ChunkRegion(x: home.x - 4 ... home.x + 4, y: home.y - 4 ... home.y + 4)
+        let territory = try XCTUnwrap(region.positions.lazy.compactMap { generator.territory(containing: $0) }.first)
+        let size = SimulationGrid.chunkSize
+        let center = CellPosition(x: territory.center.x * size + size / 2, y: territory.center.y * size + size / 2)
+        var world = try StreamedWorld(seed: seed)
+        _ = try world.recenter(on: center)
+
+        var population = StreamedCreatures()
+        population.populate(territory.center, plan: [StreamedCreatureSpawn(kind: .broodmaw, cell: center)],
+                            territory: territory, held: [], character: farCharacter)
+        let parent = try XCTUnwrap(population.creatures.first)
+        XCTAssertNotNil(population.territory(of: parent.id))
+
+        population.testKill(id: parent.id)
+        try step(&world, &population, character: farCharacter)
+        let children = population.creatures.filter { $0.kind == .broodmite && population.identity(of: $0.id) == nil }
+        XCTAssertFalse(children.isEmpty, "the member did not split")
+
+        // Generated footing around the parent is not guaranteed, so each child
+        // is stepped on a flat floor with the membership the run stored for it.
+        let character = insideCharacter(for: parent, in: territory)
+        for child in children {
+            XCTAssertNil(population.territory(of: child.id), "child \(child.id)")
+            var stepped = child
+            XCTAssertTrue(stepped.alive, "child \(child.id)")
+            XCTAssertGreaterThan(abs(stepped.center.x - character.position.x - FixtureCharacter.width / 2),
+                                 stepped.detectionRadius, "child \(child.id)")
+            stepped.advance(bounds: StreamedWorld.worldCells.minX...StreamedWorld.worldCells.maxX,
+                            materialAt: { $0.y == child.position.y - 1 ? .solid : .empty },
+                            characterPosition: character.position, characterBody: [],
+                            territory: population.territory(of: child.id))
+            XCTAssertTrue(stepped.alive, "child \(child.id)")
+            XCTAssertEqual(stepped.state, .idle, "child \(child.id)")
+        }
+    }
+
     func testSameSeedAggroRunsHaveEqualDigests() throws {
         var first = try worldWithAggroCandidate()
         var second = try worldWithAggroCandidate()

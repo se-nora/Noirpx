@@ -73,10 +73,10 @@ final class StreamedTerritoryAggroTests: XCTestCase {
             step(&member, centerX: -193)
             XCTAssertEqual(member.state, tick < 60 ? .chase : .wander, "tick \(tick)")
         }
-        for _ in 0..<300 {
+        for tick in 1...300 {
             step(&member, centerX: -600)
+            XCTAssertEqual(member.state, tick < 300 ? .wander : .idle, "wander tick \(tick)")
         }
-        XCTAssertEqual(member.state, .idle)
     }
 
     // MARK: - Edges

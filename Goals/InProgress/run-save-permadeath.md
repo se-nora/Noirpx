@@ -1,7 +1,7 @@
 ---
 id: run-save-permadeath
 title: A run that ends in death deletes its saves
-status: todo
+status: inprogress
 priority: 20
 complexity: 4
 track: noita

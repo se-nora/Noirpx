@@ -1,7 +1,7 @@
 ---
 id: simulation-worker-input
 title: Update SimulationWorker to use InputSnapshot
-status: todo
+status: inprogress
 priority: 44
 complexity: 5
 track: core

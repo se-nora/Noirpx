@@ -170,7 +170,7 @@ and power 130.
   cell again; a cell a blast reaches but spares is not claimed, so a later,
   stronger blast in the same pass may still destroy or crumble it. At most 512 cells are destroyed per pass (`maxBlastCellsPerTick`);
   once the cap is reached, the rest of the disk in y-then-x order is neither
-  destroyed nor crumbled. The material pass and the projectile pass each have
+  destroyed, crumbled nor claimed. The material pass and the projectile pass each have
   their own claims and cap. Cells outside the world or the active region are
   not written.
 - **Painted blast.** The paint tool's blast

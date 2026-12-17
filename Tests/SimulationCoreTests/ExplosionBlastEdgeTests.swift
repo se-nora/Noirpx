@@ -44,12 +44,12 @@ final class ExplosionBlastEdgeTests: XCTestCase {
         Set(before.filter { sim.material(at: $0.key) != $0.value }.keys)
     }
 
-    /// One explosion at `origin` on tick 1 with fresh per-tick bookkeeping and
-    /// the default cell budget.
+    /// One explosion at `origin` on tick 1 with the default cell budget, its
+    /// own cell count and the cells `claimed` earlier in the pass.
     private func blast(_ sim: inout Simulation, origin: CellPosition, radius: Int, power: Int,
-                       activeChunks: ChunkRegion? = nil)
+                       activeChunks: ChunkRegion? = nil, claimed: Set<CellPosition> = [])
         -> (result: ExplosionResult, exploded: Set<CellPosition>, count: Int) {
-        var exploded: Set<CellPosition> = []
+        var exploded = claimed
         var count = 0
         let result = sim.applyExplosion(input: ExplosionInput(center: origin, radius: radius, power: power),
                                         tick: 1, explodedCells: &exploded, blastCellCount: &count,
@@ -197,17 +197,30 @@ final class ExplosionBlastEdgeTests: XCTestCase {
         }
     }
 
-    /// Defect, pinned until the explosion-cap-claims goal decides it: the
-    /// apply pass claims a cell before checking the cap, so cells the cap
-    /// leaves unchanged are claimed too.
-    func testCapClaimsTruncatedCellsItLeavesUnchangedDefect() {
-        let (sim, _, exploded, _, ordered, kept) = capBlast()
-
-        XCTAssertEqual(exploded, Set(ordered), "all 529 cells are claimed")
-        XCTAssertEqual(kept.count, 17)
-        for cell in kept {
-            XCTAssertEqual(sim.material(at: cell), .solid, "\(cell) is claimed but unchanged")
+    /// The cap claims only the cells it changes: the 17 cells past it stay
+    /// unclaimed, so a later blast in the same pass with budget left (its own
+    /// cell count, as the painted blast has) destroys them and changes no
+    /// claimed cell again.
+    func testCapLeavesTruncatedCellsUnclaimed() {
+        let first = capBlast()
+        XCTAssertEqual(first.exploded, Set(first.ordered.prefix(maxBlastCellsPerTick)))
+        XCTAssertEqual(first.exploded.count, maxBlastCellsPerTick)
+        XCTAssertEqual(first.kept.count, 17)
+        XCTAssertTrue(first.exploded.isDisjoint(with: first.kept), "cells past the cap are not claimed")
+        for cell in first.kept {
+            XCTAssertEqual(first.sim.material(at: cell), .solid, "\(cell) is past the cap")
         }
+
+        var sim = first.sim
+        let before = materials(sim, x: -15...15, y: -15...15)
+        let second = blast(&sim, origin: p(0, 0), radius: 13, power: 400, claimed: first.exploded)
+        XCTAssertEqual(second.result.destroyed, Array(first.ordered.suffix(17)))
+        XCTAssertEqual(second.count, 17)
+        XCTAssertEqual(second.exploded, Set(first.ordered))
+        for cell in first.kept {
+            XCTAssertTrue(isDestroyed(sim.material(at: cell)), "\(cell) is destroyed, found \(sim.material(at: cell))")
+        }
+        XCTAssertEqual(changedCells(before, sim), first.kept, "no claimed or outside cell changes again")
     }
 
     // MARK: - Projectile blast origin

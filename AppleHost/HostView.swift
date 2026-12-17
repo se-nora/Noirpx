@@ -1,4 +1,5 @@
 import GamePresentation
+import InputAdapters
 import MetalKit
 import SwiftUI
 
@@ -36,14 +37,31 @@ struct HostView: View {
             FileHandle.standardError.write(Data((message + "\n").utf8))
         })
 
+    /// The folder the replays go to when `--record-replay` is a launch
+    /// argument, resolved once per process; nil when recording is off or its
+    /// folder setting is invalid (reported on stderr).
+    private static let replayDirectory: URL? = {
+        do {
+            return try ReplayRecorder.launchDirectory(
+                arguments: CommandLine.arguments,
+                environment: ProcessInfo.processInfo.environment,
+                fileManager: .default)
+        } catch {
+            FileHandle.standardError.write(Data("Replay recording disabled: \(error)\n".utf8))
+            return nil
+        }
+    }()
+
     /// The window's own model. In an XCTest host it has no audio output and
-    /// does not advance the player's title track.
+    /// does not advance the player's title track. A new recorder per window, so
+    /// two windows never share one.
     private static func makeWindowModel() -> GameModel {
         let router = AudioRouter(storage: UserDefaultsStorage(), startMuted: startMutedOverride)
         let audioEngine = AudioEngine(router: router, engineStartMode: isXCTestHost ? .disabled : .real)
         return GameModel(audioEngine: audioEngine,
                          craftAnywhere: CommandLine.arguments.contains(GameModel.craftAnywhereArgument),
-                         advancesTitleTrack: !isXCTestHost)
+                         advancesTitleTrack: !isXCTestHost,
+                         replayRecorder: replayDirectory.map { ReplayRecorder(directory: $0) })
     }
 
     var body: some View {

@@ -28,8 +28,9 @@ first (no shortcut), then Explosion, then discovered drawable materials (keys
 for the next tick as one `.paintStroke` of the brush radius; with the Explosion
 brush, events enqueue nothing and blasts come from the held state. A stroke
 leaving the viewport is disconnected until it re-enters.
-The host surfaces enqueue and tick-overflow failures; inputs are not recorded
-for replay. Missing Metal devices, renderer initialization failures, simulation
+The host surfaces enqueue and tick-overflow failures; `--record-replay` records
+the input each tick consumes (see [Replay recording](#replay-recording)).
+Missing Metal devices, renderer initialization failures, simulation
 errors and GPU command errors are displayed; a missing drawable skips a frame.
 On macOS, each window attachment owns its keyboard monitor and focus observer.
 Detaching, replacing the view, or destroying it cancels each registration at most
@@ -761,6 +762,106 @@ yet: the app feeds the slot through its own input path.
   code) and one of the wrong kind (a `mouse:` string on a key action or the
   reverse), and an empty section leaves every action unbound, with no built-in
   key table.
+
+### Replay recording
+
+The host can write the input each simulation tick consumes to a JSON Lines
+file, so a session's input is kept for inspection and, later, playback.
+Recording is off unless the app is launched with `--record-replay`, which
+`HostView` reads once. The files go to
+`~/Library/Application Support/Noirpx/replays`, or to `NOIRPX_REPLAY_DIR` when
+that is set; the override must be an absolute path, and an empty or relative
+value disables recording with one line on stderr and no fallback to the default
+folder. Each window has its own `ReplayRecorder`
+(`Sources/InputAdapters/ReplayRecorder.swift`), so two windows never write the
+same file; a worker whose own start failed never writes into, or closes, a file
+another worker opened.
+
+A recorder names its files `<sessionId>-<sequence>.jsonl`: `sessionId` is fixed
+per recorder, and `sequence` is six digits counting up from `000001` as files
+open. A file is created exclusively and never reopened.
+
+**Format version 1.** Line 1 is the header; every later line is one tick. Keys
+are sorted and nil fields are left out, so equal input gives equal bytes. The
+header keys are `biome`, `level`, `modifiers` (only when the run has them),
+`seed`, `size` (`height`, `width`), `startTick`, `timestamp` (ISO-8601 UTC, whole
+seconds) and `version` (1). A tick line is `{"input":<InputSnapshot>,"tick":N}`.
+A header, an empty tick and a tick with aim, fluid, crafting and run-control
+fields look like this:
+
+```
+{"biome":"test-biome","level":1,"modifiers":0,"seed":42,"size":{"height":512,"width":1024},"startTick":0,"timestamp":"2027-01-15T08:00:00Z","version":1}
+{"input":{"brushRadius":1,"castHeld":false,"castPressed":false,"craftingActions":[],"explosionBrushSelected":false,"fluidActions":[],"heldJump":false,"horizontal":0,"jump":false,"paintClicks":[],"paintHeld":false,"paintPressed":false,"paintStrokes":[],"selectedMaterial":2,"wandSlotDelta":0},"tick":1}
+{"input":{"brushRadius":1,"castAim":{"x":3,"y":-4},"castHeld":false,"castPressed":false,"craftingActions":[{"toggleGrid":{}}],"explosionBrushSelected":false,"fluidActions":[{"pour":{"at":{"x":1,"y":2}}}],"heldJump":false,"horizontal":-1,"jump":false,"paintClicks":[],"paintHeld":false,"paintPressed":false,"paintStrokes":[],"runControl":{"restart":{"newSeed":true}},"selectedMaterial":2,"wandSlotDelta":0},"tick":2}
+```
+
+A header without modifiers (a streamed run) is:
+
+```
+{"biome":"spawn","level":1,"seed":7,"size":{"height":32768,"width":16384},"startTick":0,"timestamp":"2027-01-15T08:00:00Z","version":1}
+```
+
+`N` is the worker's consumed-input index within the file, not the simulation
+tick: `startTick` is 0, the first tick line is 1, and each consumed input adds
+one. `SimulationWorker.totalSteps` is not used, because it resets on a clock
+reset and skips a step that throws or finds the run dead, while a throwing or
+dead step still consumes and records its input. The recorder rejects a line
+whose `N` is not the previous one plus one and then stops writing. A run
+started by a command drained inside a tick is recorded from that tick: the
+input of the tick that installed the run is line 1 of the new file.
+
+**Files and runs.** A file holds the input of one installed level world and its
+header describes that world. The worker closes the current file and opens one
+with a new header when:
+
+| Event | Action |
+|---|---|
+| Restart (same seed or new seed) installs a run, cave or streamed | new file |
+| New run installs a run | new file |
+| New streamed run installs a run | new file |
+| Next level: into the sanctuary, or with the no-sanctuary modifier into the next level | new file |
+| Exit sanctuary into the next level | new file |
+| Load run installs a run, cave or streamed | new file |
+| Sandbox start | the file closes and no new one opens |
+| Worker stop | the file closes |
+| A start, load or level build that fails, a sanctuary purchase, wand assembly or grant, a gold grant, end sandbox, a clock reset, a pause | the current file continues |
+
+The sanctuary file's header has the level just completed, biome `sanctuary` and
+that level's seed. The next-level file's header has level N+1 and the level seed
+mixed from the completed level's seed and the new level index, and carries the run's
+modifiers. A loaded cave run's file starts at `startTick` 0 with the loaded
+run's seed, level, biome and modifiers; nothing of its saved state is written.
+A streamed run's header always has level 1 and size 16384x32768, and its biome
+is the biome at the spawn point, so a reader must not take it as the biome the
+run later reaches.
+
+**What is not recorded.** Only the consumed `InputSnapshot` is. The
+`SimulationCommand`s (paint, fluid, wand slot, crafting, cast aim, run control,
+sanctuary and save requests) travel through the command queue, not the
+snapshot, and are not in the file. The worker clears the paint press of a run
+started inside the same drain; the file holds the value consumed, before that
+clear. Carried state (health, wands, gold) and the run's saved state are not
+written either. A file alone therefore does not reproduce a run; playback and
+digest verification are future work.
+
+**Durability.** Each line is one `write(2)` straight to the file with no
+buffer, so a quit or crash loses nothing already recorded. A last line without
+a final `\n` (a full disk or a power loss) is truncated and must be ignored. A
+write failure latches at the first failure: the worker closes the file, logs the
+failure, and the earlier lines stay valid. A run left on a death screen keeps
+recording, about 330 bytes per tick or tens of megabytes per hour, and a run
+paused on the title screen keeps its file open until the next run start or
+quit.
+
+**Reader notes.** A seed above 2^53 loses precision in a JavaScript reader that
+parses numbers as doubles; parse the digits as an integer.
+
+**Cost.** With no recorder a tick pays one Bool check
+(the `guard ownsReplayRecording` in `SimulationWorker.recordReplayTick`).
+Recording adds one JSON encode and one `write(2)` per consumed input on the
+worker thread; a local measurement on a development Mac gave a median of about
+91 microseconds per `record()` for a fully populated snapshot, which is not
+iPhone evidence.
 
 ## Headless mode (macOS)
 

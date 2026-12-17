@@ -1895,6 +1895,24 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   shell removes the choice to dig around it. Shop and perks in these rooms are
   separate goals. See
   [sanctuary rooms](docs/interfaces/world-streaming.md#sanctuary-rooms).
+- **Replay recording:** the worker records the input snapshot each tick
+  consumes (not `GameModel.update`, which runs at display rate), numbered by a
+  worker-owned consumed-input counter instead of `totalSteps`, which resets on a
+  clock reset and skips throwing and dead steps. One file per installed level
+  world, each header describing its own world, because a file that spans levels
+  would need level-boundary markers and a header that changes: that is format
+  version 2. Lines are written unbuffered, one `write(2)` each, instead of
+  through a flush interval and a termination hook, so a crash loses nothing
+  already recorded and no lifecycle code is needed; the cost is one syscall per
+  tick on the worker thread. The switch is the `--record-replay` launch
+  argument, not a debug menu entry, so it needs no settings key or screen and
+  is set before the first run. Nil
+  fields are left out instead of written as `null`. Each window has its own
+  recorder, so windows never share a file. Commands are not recorded, so a file
+  does not reproduce a run; playback and digest checks are later goals. Way
+  back: remove the `HostView` argument, or revert the recorder and worker
+  files. See
+  [replay recording](docs/interfaces/host-and-input.md#replay-recording).
 
 ## Open decisions and risks
 

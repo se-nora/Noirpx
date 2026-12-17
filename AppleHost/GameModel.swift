@@ -3,6 +3,7 @@ import os
 import Foundation
 import GamePersistence
 import GamePresentation
+import InputAdapters
 import SandboxScenarios
 import SimulationCore
 
@@ -825,12 +826,15 @@ final class GameModel: ObservableObject {
     ///     started; tests drive the worker with `simulationWorker.pump(steps:)`.
     ///   - advancesTitleTrack: When false the stored title track is left as it
     ///     is for the next launch.
+    ///   - replayRecorder: Records the input each run consumes (the
+    ///     `--record-replay` launch argument); nil records nothing.
     init(settingsStorage: SettingsStorage = UserDefaultsSettingsStorage(),
          audioEngine: AudioEngine = AudioEngine(),
          sandboxCatalog: [SandboxScenario] = SandboxCatalog.appPlayable,
          startsSimulationThread: Bool = true,
          craftAnywhere: Bool = false,
-         advancesTitleTrack: Bool = true) {
+         advancesTitleTrack: Bool = true,
+         replayRecorder: ReplayRecorder? = nil) {
         // No loading screen at launch: the app opens on the title screen and
         // no world is generated until a run starts (see `beginRunLoading`).
 
@@ -845,7 +849,7 @@ final class GameModel: ObservableObject {
         self.sandboxCatalog = sandboxCatalog
         self.audioRouter = audioEngine.router
         self.settingsStore = SettingsStore(storage: settingsStorage, audioRouter: audioRouter)
-        self.simulationWorker = SimulationWorker()
+        self.simulationWorker = SimulationWorker(replayRecorder: replayRecorder)
         self.versionString = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown"
 
         // Inject audio engine into worker BEFORE starting, so the first run gets it.

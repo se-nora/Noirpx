@@ -105,7 +105,7 @@ final class BombBlastStrengthTests: XCTestCase {
                 ticks += 1
             } while !sim.snapshot.projectiles.isEmpty && ticks < 30
             XCTAssertTrue(sim.snapshot.projectiles.isEmpty, "the bomb lands within 30 ticks")
-            XCTAssertEqual(sim.lastExplosionDamage?.center, origin, "the bomb blows up at the \(material) surface")
+            XCTAssertEqual(sim.explosionDamageEvents.last?.center, origin, "the bomb blows up at the \(material) surface")
 
             var destroyed = 0
             for y in -8...0 {

@@ -261,7 +261,7 @@ final class ModifierSpellTests: XCTestCase {
                                cells: [spawn, CellPosition(x: spawn.x + 1, y: spawn.y)],
                                damageType: .physical,
                                damageBonus: 10, owner: .player)],
-            explosion: nil
+            explosions: []
         )
         run.advanceCreatures()
 
@@ -290,7 +290,7 @@ final class ModifierSpellTests: XCTestCase {
                                cells: [spawn, CellPosition(x: spawn.x + 1, y: spawn.y)],
                                damageType: .physical,
                                damageBonus: 5, owner: .player)],
-            explosion: nil
+            explosions: []
         )
         run.advanceCreatures()
 
@@ -319,7 +319,7 @@ final class ModifierSpellTests: XCTestCase {
                                cells: [CellPosition(x: spawn.x + 100, y: spawn.y)],
                                damageType: .physical,
                                damageBonus: 100, owner: .player)],
-            explosion: nil
+            explosions: []
         )
         run.advanceCreatures()
 
@@ -406,7 +406,7 @@ final class ModifierSpellTests: XCTestCase {
                                cells: [spawn, CellPosition(x: spawn.x + 1, y: spawn.y)],
                                damageType: .physical,
                                damageBonus: 10, owner: .player)],
-            explosion: nil
+            explosions: []
         )
         run.advanceCreatures()
         XCTAssertFalse(run.creatures[0].alive, "Crawler should die from single heavy_shot hit")
@@ -437,7 +437,7 @@ final class ModifierSpellTests: XCTestCase {
                  damageType: .physical,
                  damageBonus: 10, owner: .player),
             ],
-            explosion: nil
+            explosions: []
         )
         run2.advanceCreatures()
         XCTAssertFalse(run2.creatures[0].alive, "Crawler should die from two heavy_shot hits")
@@ -462,7 +462,7 @@ final class ModifierSpellTests: XCTestCase {
                                cells: [spawn3, CellPosition(x: spawn3.x + 1, y: spawn3.y)],
                                damageType: .physical,
                                damageBonus: 1, owner: .player)],
-            explosion: nil
+            explosions: []
         )
         run3.advanceCreatures()
         XCTAssertTrue(run3.creatures[0].alive, "Crawler should survive small bonus hit")
@@ -493,7 +493,7 @@ final class ModifierSpellTests: XCTestCase {
                                cells: [spawn, CellPosition(x: spawn.x + 1, y: spawn.y)],
                                damageType: .physical,
                                damageBonus: 5, owner: .player)],
-            explosion: nil
+            explosions: []
         )
         run.advanceCreatures()
         XCTAssertFalse(run.creatures[0].alive, "Crawler should die from single damage_plus hit")
@@ -524,7 +524,7 @@ final class ModifierSpellTests: XCTestCase {
                  damageType: .physical,
                  damageBonus: 5, owner: .player),
             ],
-            explosion: nil
+            explosions: []
         )
         run2.advanceCreatures()
         XCTAssertFalse(run2.creatures[0].alive)
@@ -548,7 +548,7 @@ final class ModifierSpellTests: XCTestCase {
                                cells: [spawn3, CellPosition(x: spawn3.x + 1, y: spawn3.y)],
                                damageType: .physical,
                                damageBonus: 1, owner: .player)],
-            explosion: nil
+            explosions: []
         )
         run3.advanceCreatures()
         XCTAssertTrue(run3.creatures[0].alive)

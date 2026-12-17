@@ -153,8 +153,9 @@ final class ExplosionPrimitiveTests: XCTestCase {
 
     // MARK: - Character damage events
 
-    /// Explosion overlapping character body produces a damage event recorded on
-    /// Simulation.lastExplosionDamage (consumed by player-health goal later).
+    /// Explosion overlapping character body appends a damage event to
+    /// Simulation.explosionDamageEvents, the tick's list creatures and the
+    /// player read.
     func testCharacterDamageEvents() throws {
         var sim = Simulation(seed: 1)
         sim.set(.sand, at: p(0, 0), thermal: .zero)
@@ -171,7 +172,7 @@ final class ExplosionPrimitiveTests: XCTestCase {
 
         // Power 200 exceeds sand hardness (30), so destroyChance is 100 and the
         // center cell is always destroyed — the damage event must be recorded.
-        let event = try XCTUnwrap(sim.lastExplosionDamage,
+        let event = try XCTUnwrap(sim.explosionDamageEvents.last,
                                   "explosion that destroys cells must record a damage event")
         XCTAssertEqual(event.center, p(0, 0))
         XCTAssertEqual(event.tick, 5)

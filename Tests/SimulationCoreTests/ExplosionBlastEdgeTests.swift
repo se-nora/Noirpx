@@ -243,7 +243,7 @@ final class ExplosionBlastEdgeTests: XCTestCase {
         XCTAssertEqual(flight.ticks, 3)
         XCTAssertEqual(flight.impactPath.last, p(16, 10))
         XCTAssertEqual(flight.impactPath.last(where: { $0 != p(16, 10) }), p(16, 11))
-        XCTAssertEqual(sim.lastExplosionDamage?.center, p(16, 10))
+        XCTAssertEqual(sim.explosionDamageEvents.last?.center, p(16, 10))
         XCTAssertEqual(sim.material(at: p(16, 6)), .sand)
         for y in 0...6 {
             for x in 0...31 where p(x, y) != p(16, 6) {
@@ -275,7 +275,7 @@ final class ExplosionBlastEdgeTests: XCTestCase {
         XCTAssertEqual(approach, p(14, 9))
         XCTAssertNotEqual(approach.x, impact.x, "the impact step is diagonal")
         XCTAssertNotEqual(approach.y, impact.y, "the impact step is diagonal")
-        XCTAssertEqual(sim.lastExplosionDamage?.center, impact)
+        XCTAssertEqual(sim.explosionDamageEvents.last?.center, impact)
         XCTAssertEqual(changedCells(before, sim), [p(10, 9), p(14, 5)])
         XCTAssertEqual(sim.material(at: p(10, 9)), .sand)
         XCTAssertEqual(sim.material(at: p(14, 5)), .sand)

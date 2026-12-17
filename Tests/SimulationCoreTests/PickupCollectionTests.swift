@@ -29,7 +29,7 @@ final class PickupCollectionTests: XCTestCase {
             run.testInjectDamage(projectilePaths: [(projectileId: 1,
                                                     cells: [cell, CellPosition(x: cell.x + 1, y: cell.y)],
                                                     damageType: .physical, damageBonus: 5, owner: .player)],
-                                 explosion: nil)
+                                 explosions: [])
             run.advanceCreatures()
         }
         XCTAssertFalse(run.creatures[index].alive, "\(kind) dies")
@@ -115,7 +115,7 @@ final class PickupCollectionTests: XCTestCase {
             run.testInjectDamage(projectilePaths: [(projectileId: 1,
                                                     cells: [position, CellPosition(x: position.x + 1, y: position.y)],
                                                     damageType: .physical, damageBonus: 5, owner: .player)],
-                                 explosion: nil)
+                                 explosions: [])
             run.advanceCreatures()
         }
         XCTAssertEqual(run.pickups, pickupsAfterDeath, "a dead creature drops nothing more")

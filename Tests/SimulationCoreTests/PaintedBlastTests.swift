@@ -211,9 +211,10 @@ final class PaintedBlastTests: XCTestCase {
         XCTAssertEqual(wallMaterial, .sanctuaryWall)
     }
 
-    /// The chain blast is weaker and closer to no one: were its event the one
-    /// published, the player would take no damage.
-    func testChainExplosionsDoNotReplaceThePaintedDamage() throws {
+    /// The painted blast is the first event of the tick's list, and the gunpowder
+    /// chains it sets off lie out of the player's reach: the player takes the
+    /// painted blast's damage and nothing from the chains.
+    func testPaintedBlastLeadsTheTickAndOutOfReachChainsSpareThePlayer() throws {
         let radius = 10
         var site = try blastSite(radius: radius)
         let side = site.center.x > site.run.character.position.x ? 1 : -1
@@ -236,6 +237,10 @@ final class PaintedBlastTests: XCTestCase {
             return false
         }
         XCTAssertGreaterThan(explosions.count, 1, "the gunpowder must chain")
+        guard case .explosion(let firstCenter, _, _, _) = try XCTUnwrap(explosions.first) else {
+            return XCTFail("the first explosion call is an explosion")
+        }
+        XCTAssertEqual(firstCenter, site.center, "the painted blast leads the tick")
         XCTAssertEqual(site.run.health, playerHealth - 45)
     }
 }

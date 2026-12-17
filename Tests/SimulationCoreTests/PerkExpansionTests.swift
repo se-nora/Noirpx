@@ -470,7 +470,7 @@ final class PerkExpansionTests: XCTestCase {
         let explosion = explosionPower.map {
             ExplosionDamageEvent(center: target.center, power: $0, radius: 3, tick: run.currentTick)
         }
-        run.testInjectDamage(projectilePaths: paths(target), explosion: explosion)
+        run.testInjectDamage(projectilePaths: paths(target), explosions: explosion.map { [$0] } ?? [])
         run.advanceCreatures()
         return (target, try XCTUnwrap(run.creatures.first), audio.recordedCalls())
     }

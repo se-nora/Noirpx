@@ -35,3 +35,21 @@ Non-goals: the damage formula or falloff (`health-damage-system`, `player-typed-
 - [ ] Showcase: the group's combined scenario (parent `explosion-propagation`) shows the effect; this pass adds no scenario of its own and says so in the Result, because the change is only observable when two explosions share a tick.
 
 ## Result
+
+Creatures now apply every event of `Simulation.explosionDamageEvents` in list order, each with the existing per-event rule (reach test, `applyDamage` with defenses, immunities and typed damage, hurt audio when health is lost, hit flash). A creature killed by an earlier event takes no later one. `Simulation.lastExplosionDamage`, its reset, and the painted-blast precedence code are gone; the painted blast is the first event of the list, so nothing else is needed. `CaveRun` has a single `testInjectDamage(projectilePaths:explosions:)`. The player rule and `CaveRun`'s player blast loop are unchanged. Docs (`materials-reactions.md`, `debris-particles.md`, `cave-world-and-cave-run.md`) describe the list.
+
+Behavior consequence: chains and projectile blasts in the same tick as a painted blast now also hurt creatures; before, only the painted blast did.
+
+Evidence:
+- `grep -rn lastExplosionDamage Sources Tests` prints nothing.
+- New suite `CreatureExplosionEventsTests` (7 tests, including `testTwoExplosionsInOneTickBothDamageACreature`, the empty-list and no-carry-over test for `CaveRun`, the `StreamedCreatures` apply-once test, and the painted-blast-first test) passes. 205 tests of 12 migrated suites pass with no assertion changed. The only edit in `PlayerDamageModelTests` is one argument in the non-explosion test `testCreatureShotAfterShooterRemoved`; its explosion tests are unmodified.
+- `scripts/replay-gate.sh`: all 8 gated tests passed. `scripts/phased-replay-gate.sh`: 8 replay tests passed. No golden changed: digests are byte-identical, `SaveCodec.rulesVersion` stays 27, and no fingerprint files changed (`ScenarioFingerprintTests` passes).
+- `NOIRPX_WARNING_GATE=1 scripts/checks.sh --quick`: pass (3534 xctest passed, 47 skipped; no new warnings).
+
+No scenario of its own was added. The change is observable only when two explosions share a tick, and the parent group `explosion-propagation` ships the combined scenario that shows it.
+
+QA skipped: no ui, rendering, host, audio, input, platform or assets area, the diff touches no AppleHost/, Noirpx.xcodeproj/, Sources/GamePresentation/ or .metal path, and the reviewer's APPROVE plus the tester's PASS give command results for every criterion. No visual check was required (`goalq visual-required`: not required).
+
+Unverified: balance and lethality of long chains on creatures, and device performance and touch feel. Hurt audio reports the damage after defenses without capping at the health the creature had left (as for projectile hits); unchanged by this goal.
+
+Follow-up for the owner of `creature-spawner-nests-destruction`: its Todo file still names `Simulation.lastExplosionDamage`; it should read `explosionDamageEvents`.

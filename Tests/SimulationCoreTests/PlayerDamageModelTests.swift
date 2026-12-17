@@ -583,7 +583,7 @@ final class PlayerDamageModelTests: XCTestCase {
         XCTAssertTrue(run.creatures.isEmpty)
         run.testInjectDamage(projectilePaths: [(projectileId: 1, cells: [spawn], damageType: .fire,
                                                 damageBonus: 0, owner: turretShot)],
-                             explosion: nil)
+                             explosions: [])
 
         run.advanceCreatures()
 

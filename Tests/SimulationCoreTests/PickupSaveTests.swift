@@ -216,7 +216,7 @@ final class PickupSaveTests: XCTestCase {
             run.testInjectDamage(projectilePaths: [(projectileId: 1,
                                                     cells: [cell, CellPosition(x: cell.x + 1, y: cell.y)],
                                                     damageType: .physical, damageBonus: 5, owner: .player)],
-                                 explosion: nil)
+                                 explosions: [])
             run.advanceCreatures()
         }
         XCTAssertFalse(run.creatures[index].alive, "the healmender dies")

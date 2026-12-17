@@ -179,7 +179,6 @@ public struct StreamedCreatures {
                                     CaveRun.explosionHitPointsPerRadiusCell * event.radius) * 1000
             }
             simulation.explosionDamageEvents.removeAll(keepingCapacity: true)
-            simulation.lastExplosionDamage = nil
             simulation.lastProjectilePaths.removeAll(keepingCapacity: true)
         }
         pendingBlasts = outcome.queuedExplosions

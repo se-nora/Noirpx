@@ -28,7 +28,7 @@ final class CreatureCorpseReplayTests: XCTestCase {
                         cells: [cell, CellPosition(x: cell.x + 1, y: cell.y)],
                         damageType: DamageType.physical, damageBonus: 0, owner: ProjectileOwner.player)
             }
-            run.testInjectDamage(projectilePaths: paths, explosion: nil)
+            run.testInjectDamage(projectilePaths: paths, explosions: [])
             run.advanceCreatures()
         }
     }

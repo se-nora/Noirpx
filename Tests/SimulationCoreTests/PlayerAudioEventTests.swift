@@ -331,7 +331,7 @@ final class PlayerAudioEventTests: XCTestCase {
         let paths: [(projectileId: UInt64, cells: [CellPosition], damageType: DamageType, damageBonus: Int, owner: ProjectileOwner)] = cells.enumerated().map {
             (projectileId: UInt64($0.offset + 1), cells: [$0.element], damageType: type, damageBonus: bonus, owner: ProjectileOwner.player)
         }
-        run.testInjectDamage(projectilePaths: paths, explosion: nil)
+        run.testInjectDamage(projectilePaths: paths, explosions: [])
         run.advanceCreatures()
     }
 
@@ -364,8 +364,8 @@ final class PlayerAudioEventTests: XCTestCase {
         let mock = attach(to: &run)
 
         run.testInjectDamage(projectilePaths: [],
-                             explosion: ExplosionDamageEvent(center: target, power: 5, radius: 3,
-                                                             tick: run.currentTick, damageType: .explosive))
+                             explosions: [ExplosionDamageEvent(center: target, power: 5, radius: 3,
+                                                               tick: run.currentTick, damageType: .explosive)])
         run.advanceCreatures()
 
         XCTAssertLessThan(run.creatures[0].health, healthBefore)

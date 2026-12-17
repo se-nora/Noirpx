@@ -1,7 +1,7 @@
 ---
 id: explosion-propagation
 title: Explosions that read as shockwaves (round, shadowed, felt)
-status: todo
+status: inprogress
 priority: 18
 complexity: 3
 track: noita

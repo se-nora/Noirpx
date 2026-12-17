@@ -1,7 +1,7 @@
 ---
 id: territorial-patrol
 title: Patrol behavior between territory waypoints
-status: todo
+status: inprogress
 priority: 25
 complexity: 5
 track: noita

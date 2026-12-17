@@ -121,6 +121,87 @@ public struct CaveBiomeConfig: Equatable, Sendable {
     /// - No registry lookup at query time — ambient stored on bands at `buildConfig` time.
     public func ambientAt(row: Int) -> (SIMD3<Float>, Float)
 }
+### Biome registry
+
+`BiomeRegistry` (in `Sources/SimulationCore/World/BiomeRegistry.swift`) is a unified,
+dictionary-backed registry keyed by biome canonical name (displayName). It is a
+value type with fail-closed lookups.
+
+```swift
+public struct BiomeRegistry: Equatable, Sendable {
+    public let entries: [String: BiomeRegistryEntry]
+    public init(entries: [BiomeRegistryEntry])
+    public func entry(for name: String) -> BiomeRegistryEntry?
+    public var allBiomeNames: [String]
+    public static let defaultEntry: BiomeRegistryEntry
+}
+```
+
+```swift
+public struct BiomeRegistryEntry: Equatable, Sendable {
+    public let displayName: String          // canonical name (e.g., "Mossy Surface")
+    public let ambientColor: SIMD3<Float>   // linear sRGB
+    public let ambientLight: Float          // 0–1, precondition enforced
+    public let hazards: [BiomeHazardKind]   // currently only .fallingIce
+    public let motifs: [String]             // free-form tags for host UI
+    public let palette: [Material]          // decorative material set
+    public init(displayName: String, ambientColor: SIMD3<Float>, ambientLight: Float,
+                hazards: [BiomeHazardKind], motifs: [String], palette: [Material])
+}
+```
+
+- `BiomeRegistryEntry` enforces `ambientLight ∈ [0, 1]` via `precondition`.
+- `entry(for:)` returns `nil` for unknown biomes (fail-closed).
+- `defaultEntry` is a built-in fallback with `ambientLight = 0.5`,
+  `ambientColor = (0.4, 0.4, 0.45)`, empty hazards/motifs/palette.
+  It is used directly by `CaveBiomeConfig.defaultForHeight` for all three
+  synthetic bands, and as the default for `CaveBiomeBand` initializer params.
+- Production registry is built once at module load by
+  `CaveBiomeRoster.registry` (internal `static let`) from the eight private
+  `BiomeSpec` entries. It is not a public singleton; host code accesses it
+  via `CaveBiomeRoster.registry` if needed (internal to the package).
+- `CaveBiomeRoster.config(forLevel:height:)` and `collapsedMine(height:)`
+  resolve ambient at build time from the registry and store the values on
+  `CaveBiomeBand` fields; `ambientAt(row:)` interpolates from those stored
+  fields without any registry lookup.
+
+```swift
+internal static let registry: BiomeRegistry = {
+    var entries = [String: BiomeRegistryEntry]()
+    for spec in allSpecs {
+        entries[spec.displayName] = BiomeRegistryEntry(
+            displayName: spec.displayName,
+            ambientColor: spec.ambientColor,
+            ambientLight: spec.ambientLight,
+            hazards: spec.hazards,
+            motifs: spec.motifs,
+            palette: spec.palette
+        )
+    }
+    // Collapsed Mine is its own registry entry (distinct from roster main path)
+    entries["Collapsed Mine"] = BiomeRegistryEntry(
+        displayName: "Collapsed Mine",
+        ambientColor: SIMD3<Float>(0.6, 0.3, 0.15),
+        ambientLight: 0.55,
+        hazards: [],
+        motifs: ["underground", "ruined"],
+        palette: [.pitch, .oil, .gunpowder, .gold]
+    )
+    return BiomeRegistry(entries: Array(entries.values))
+}()
+```
+
+Three ambient sources exist in the system:
+1. **Roster BiomeSpec** — the eight main-path biomes (levels 1–8) provide
+   `ambientColor`, `ambientLight`, `hazards`, `motifs`, `palette` via their
+   private spec fields, copied into the registry at init.
+2. **Collapsed Mine registry entry** — a dedicated registry entry distinct from
+   the roster, used by `CaveBiomeConfig.collapsedMine`.
+3. **`BiomeRegistry.defaultEntry`** — fallback used by `defaultForHeight` for
+   all three synthetic bands, and as the default for `CaveBiomeBand` init.
+
+```
+
 ```
 
 ### Default bands (height = 512; bands scale proportionally to height)

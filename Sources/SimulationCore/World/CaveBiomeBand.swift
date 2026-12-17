@@ -37,6 +37,7 @@ public struct CaveBiomeBand: Equatable, Sendable {
         ambientColor: SIMD3<Float> = BiomeRegistry.defaultEntry.ambientColor,
         ambientLight: Float = BiomeRegistry.defaultEntry.ambientLight
     ) {
+        precondition(ambientLight >= 0 && ambientLight <= 1, "ambientLight must be in [0, 1]")
         self.name = name
         self.rowRange = rowRange
         self.densities = densities

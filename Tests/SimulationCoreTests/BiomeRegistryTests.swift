@@ -265,8 +265,9 @@ struct BiomeRegistryTests {
         )
         """
         let result = runPreconditionTest(code)
-        // Precondition failure traps with SIGTRAP (signal 5 on macOS, terminationStatus returns raw signal)
-        #expect(result.exitCode == 5, "Expected SIGTRAP (signal 5) on ambientLight < 0, got \(result.exitCode): \(result.output)")
+        // Precondition failure traps with SIGTRAP (signal 5 on arm64) or SIGILL (signal 4 on x86_64); terminationStatus returns raw signal
+        let isTrapSignal = result.exitCode == 5 || result.exitCode == 4
+        #expect(isTrapSignal, "Expected trap signal (SIGTRAP=5 or SIGILL=4) on ambientLight < 0, got \(result.exitCode): \(result.output)")
     }
 
     @Test("Entry init traps on ambientLight > 1")
@@ -282,8 +283,9 @@ struct BiomeRegistryTests {
         )
         """
         let result = runPreconditionTest(code)
-        // Precondition failure traps with SIGTRAP (signal 5 on macOS, terminationStatus returns raw signal)
-        #expect(result.exitCode == 5, "Expected SIGTRAP (signal 5) on ambientLight > 1, got \(result.exitCode): \(result.output)")
+        // Precondition failure traps with SIGTRAP (signal 5 on arm64) or SIGILL (signal 4 on x86_64); terminationStatus returns raw signal
+        let isTrapSignal = result.exitCode == 5 || result.exitCode == 4
+        #expect(isTrapSignal, "Expected trap signal (SIGTRAP=5 or SIGILL=4) on ambientLight > 1, got \(result.exitCode): \(result.output)")
     }
 
     // MARK: - Digest stability
@@ -642,8 +644,26 @@ struct BiomeRegistryTests {
 // MARK: - Helper for precondition tests
 
 private func runPreconditionTest(_ code: String) -> (exitCode: Int32, output: String) {
+    // Derive the package root from this test file's location, then the release build artifact dir
+    let thisFile = URL(fileURLWithPath: #filePath)
+    let packageRoot = thisFile.deletingLastPathComponent()  // Tests/SimulationCoreTests
+        .deletingLastPathComponent()  // Tests
+        .deletingLastPathComponent()  // package root
+    
+    let binPath = packageRoot.appendingPathComponent(".build/release").path
+    let modulePath = binPath  // .swiftmodule is alongside binaries in release
+    
+    let fm = FileManager.default
+    guard fm.fileExists(atPath: binPath) else {
+        return (-1, "Release build not found at \(binPath); run `swift build -c release` first")
+    }
+    guard fm.fileExists(atPath: modulePath + "/SimulationCore.swiftmodule/arm64-apple-macos.swiftmodule") ||
+          fm.fileExists(atPath: modulePath + "/SimulationCore.swiftmodule/x86_64-apple-macos.swiftmodule") else {
+        return (-1, "SimulationCore module not found in \(modulePath)")
+    }
+
     // Compile a test binary linked against the built SimulationCore module
-    let tempDir = FileManager.default.temporaryDirectory
+    let tempDir = fm.temporaryDirectory
     let testName = "PreconditionTest_\(UUID().uuidString)"
     let sourceURL = tempDir.appendingPathComponent("\(testName).swift")
     let binaryURL = tempDir.appendingPathComponent(testName)
@@ -656,15 +676,11 @@ private func runPreconditionTest(_ code: String) -> (exitCode: Int32, output: St
     """
     try! fullCode.write(to: sourceURL, atomically: true, encoding: .utf8)
 
-    // Find the built SimulationCore module
-    let modulePath = "/Users/nora/Noirpx-worktrees/world-biome-registry/.build/out/Products/Release"
-    let libPath = "/Users/nora/Noirpx-worktrees/world-biome-registry/.build/out/Products/Release"
-
     let process = Process()
     process.executableURL = URL(fileURLWithPath: "/usr/bin/swiftc")
     process.arguments = [
         "-I", modulePath,
-        "-L", libPath,
+        "-L", binPath,
         "-lSimulationCore",
         "-o", binaryURL.path,
         sourceURL.path
@@ -681,7 +697,7 @@ private func runPreconditionTest(_ code: String) -> (exitCode: Int32, output: St
         let compileOutputStr = String(data: compileOutput, encoding: .utf8) ?? ""
         
         if process.terminationStatus != 0 {
-            try? FileManager.default.removeItem(at: sourceURL)
+            try? fm.removeItem(at: sourceURL)
             return (process.terminationStatus, "Compilation failed: \(compileOutputStr)")
         }
 
@@ -689,7 +705,7 @@ private func runPreconditionTest(_ code: String) -> (exitCode: Int32, output: St
         let runProcess = Process()
         runProcess.executableURL = binaryURL
         runProcess.arguments = []
-        runProcess.environment = ["DYLD_LIBRARY_PATH": libPath]
+        runProcess.environment = ["DYLD_LIBRARY_PATH": binPath]
 
         let runPipe = Pipe()
         runProcess.standardOutput = runPipe
@@ -703,12 +719,12 @@ private func runPreconditionTest(_ code: String) -> (exitCode: Int32, output: St
         let status = runProcess.terminationStatus
         let output = "exit=\(status) output=\(runOutputStr)"
 
-        try? FileManager.default.removeItem(at: sourceURL)
-        try? FileManager.default.removeItem(at: binaryURL)
+        try? fm.removeItem(at: sourceURL)
+        try? fm.removeItem(at: binaryURL)
         return (status, output)
     } catch {
-        try? FileManager.default.removeItem(at: sourceURL)
-        try? FileManager.default.removeItem(at: binaryURL)
+        try? fm.removeItem(at: sourceURL)
+        try? fm.removeItem(at: binaryURL)
         return (-1, "Failed to run process: \(error)")
     }
 }

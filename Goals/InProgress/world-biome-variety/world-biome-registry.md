@@ -108,7 +108,6 @@ Notes: `collapsedMine` bands use the Collapsed Mine entry above (0.55 light). `e
 - `Sources/SimulationCore/World/CaveBiomeBand.swift` — adds `biomeName`, `ambientColor`, `ambientLight` with defaults from `BiomeRegistry.defaultEntry` for test compatibility
 - `Sources/SimulationCore/World/CaveBiomeConfig.swift` — `defaultForHeight` and `collapsedMine` pass explicit `biomeName`/ambient; new `ambientAt(row:)` implements pinned interpolation formula for transition zones; row < 0 clamps to surface band
 - `docs/interfaces/cave-world-and-cave-run.md` — documents three ambient sources (roster spec, `defaultEntry`, Collapsed Mine registry entry), new `CaveBiomeBand` init params, and `ambientAt(row:)` blend formula
-- `Tests/skip-list.tsv` — removed `BiomeRegistryTests` skip points (precondition tests now enabled)
 
 **Verification:**
 - `swift test --parallel -c release`: 3417 tests pass (including all 33 new BiomeRegistryTests)

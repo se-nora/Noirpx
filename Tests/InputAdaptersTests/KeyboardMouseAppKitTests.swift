@@ -12,14 +12,14 @@ final class KeyboardMouseAppKitTests: XCTestCase {
     private static let moveLeftKey: UInt16 = 0
     private var windows: [NSWindow] = []
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         _ = NSApplication.shared
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         windows.removeAll()
-        super.tearDown()
+        try await super.tearDown()
     }
 
     // MARK: Helpers

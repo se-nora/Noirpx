@@ -1,7 +1,7 @@
 ---
 id: material-presentation-catalog
 title: One presentation row per material for colors, names and lighting
-status: todo
+status: inprogress
 priority: 45
 complexity: 6
 runner: claude

@@ -4,7 +4,8 @@ import SimulationCore
 /// Presentation-only optical data of a material: how far light gets into it,
 /// which hue it lets through, and how its surface reflects. The CPU light map,
 /// the lighting masks, and the Metal `lightingCompute` kernel take every
-/// per-material optical value from this table; none of them checks a material.
+/// per-material optical value from this type; none of them checks a material.
+/// Each material's values are declared once, in its `MaterialPresentation` row.
 ///
 /// Along a ray the lighting pass accumulates the effective depth
 /// `D = sum(pathLengthInCell / penetrationDepth)` and the optical depth
@@ -23,7 +24,7 @@ public struct MaterialOptics: Equatable, Sendable {
     /// RGB tint of the light the surface reflects; zero means it never glints.
     public let reflectionTint: SIMD3<Float>
 
-    private init(
+    init(
         _ penetrationDepth: Float?,
         _ transmission: SIMD3<Float>,
         refractiveIndex: Float = 1,
@@ -35,36 +36,9 @@ public struct MaterialOptics: Equatable, Sendable {
         self.reflectionTint = reflectionTint
     }
 
+    /// The material's optics, declared in its `MaterialPresentation` row.
     public static func of(_ material: Material) -> MaterialOptics {
-        switch material {
-        case .solid: return MaterialOptics(1, .one)            // rock: light dies a few cells past the face
-        case .sanctuaryWall: return MaterialOptics(1, .one)    // built stone, as dense as rock
-        case .gold: return MaterialOptics(1, .one)             // dense metal ore
-        case .pitch: return MaterialOptics(1, .one)            // black tar absorbs like rock
-        case .sand: return MaterialOptics(1.5, .one)           // loose grains leave small gaps
-        case .gunpowder: return MaterialOptics(1.5, .one)      // loose powder, like sand
-        case .corpse: return MaterialOptics(1.5, .one)         // packed remains, like sand
-        case .bone: return MaterialOptics(1.5, .one)           // loose gibs, like sand
-        case .ash: return MaterialOptics(2, .one)              // light flakes leave wider gaps
-        case .ice: return MaterialOptics(3, SIMD3(0.990, 0.996, 1.000))           // translucent solid
-        case .crystal: return MaterialOptics(3, SIMD3(1.000, 0.980, 0.995))       // translucent mineral
-        case .lava: return MaterialOptics(4, SIMD3(1.000, 0.850, 0.750))          // thick glowing melt
-        case .oil: return MaterialOptics(4, SIMD3(1.000, 0.990, 0.980))           // dark liquid
-        case .blood: return MaterialOptics(4, SIMD3(1.000, 0.900, 0.900))         // dark liquid
-        case .slime: return MaterialOptics(5, SIMD3(0.982, 1.000, 0.982))         // murky gel
-        case .acid: return MaterialOptics(6, SIMD3(0.980, 1.000, 0.980))          // thin chemical liquid
-        case .magicLiquid: return MaterialOptics(6, SIMD3(1.000, 0.980, 1.000))   // luminous liquid
-        case .water:                                                              // clearest liquid, glints blue
-            return MaterialOptics(
-                8,
-                SIMD3(0.981, 0.989, 1.000),
-                refractiveIndex: 1.33,
-                reflectionTint: SIMD3(0.3, 0.5, 1.0)
-            )
-        case .empty: return MaterialOptics(nil, .one)          // air
-        case .fire: return MaterialOptics(nil, .one)           // flame emits light; it does not block it
-        case .steam: return MaterialOptics(nil, SIMD3(0.990, 0.990, 1.000))       // thin vapour: tints, does not dim
-        }
+        MaterialPresentation.of(material).optics
     }
 
     /// Absorption per cell, `-ln(transmission)` per channel: exactly +0 where

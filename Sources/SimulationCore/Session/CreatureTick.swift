@@ -60,10 +60,12 @@ enum CreatureTick {
     ///   - bounds: Valid x coordinates for a creature's body and a charge dash.
     ///   - extents: Cells a split child's body and a death's remains must lie in.
     ///   - tick: The simulation's completed tick; writes are queued for `tick + 1`.
+    ///   - territories: The territory each member creature defends, by id.
     static func advance<Cells: CreatureCells>(creatures: inout [Creature], state: inout State,
                                               simulation: inout Simulation, cells: Cells, rules: Rules,
                                               character: FixtureCharacter, bounds: ClosedRange<Int>,
-                                              extents: CellRect, tick: UInt64) -> Outcome {
+                                              extents: CellRect, tick: UInt64,
+                                              territories: [UInt64: TerritoryComponent] = [:]) -> Outcome {
         var outcome = Outcome()
         func materialAt(_ pos: CellPosition) -> Material { cells.material(at: pos, in: simulation) }
         let characterBody = creatures.isEmpty ? [] : character.bodyCells
@@ -134,7 +136,8 @@ enum CreatureTick {
                     bounds: bounds,
                     materialAt: materialAt,
                     characterPosition: character.position,
-                    characterBody: characterBody
+                    characterBody: characterBody,
+                    territory: territories[creature.id]
                 )
 
                 // Material-hazard damage (fire, acid, lava, etc.) applied inside creature.advance.

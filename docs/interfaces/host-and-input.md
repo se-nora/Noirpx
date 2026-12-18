@@ -225,7 +225,21 @@ midnight still belongs to the day whose seed it plays.
 
 - **Held state model:** `HeldInput` (GamePresentation) tracks `paintHeld` +
   `paintCell` (left button / touch) and `castHeld` (right button, macOS only).
-  The host consumes it once per simulation tick inside `GameModel.update(at:)`.
+  `GameModel` holds an `InputAdapter` (by default the `ShimInputAdapter`, whose
+  `HeldInput` the legacy setters drive). Each rendered frame on the playing path
+  `GameModel.update(at:)` copies the aim and the brush selections into the
+  shim, calls `inputAdapter.tick(previous:)`, strips `runControl` from the
+  snapshot and dispatches it to the run actions (`restart(newSeed:)`,
+  `newRun(seed:modifiers:)`, `nextLevel`, `exitSanctuary`,
+  `purchaseSanctuaryOffer`), then writes the snapshot with
+  `SimulationWorker.writeInput`. A `runControl` request that arrives while a
+  load or a run start is pending is dropped, not re-delivered.
+  `inputAdapter.tick(previous:)` runs once per rendered frame, not once per
+  simulation tick; the worker reuses the latest snapshot across catch-up ticks
+  with its one-shots cleared after the first. The legacy setters (`setKeyboard`,
+  `setTouch`, `activateControl`, `setPaintHeld`, `updatePaintHeldCell`,
+  `setCastHeld`, `startCasting`, `stopCasting`) forward to the shim and do
+  nothing with any other adapter; `GameModel.heldInput` is the shim's.
 - **Held brush:** once per tick the worker takes
   `HeldInput.brushAction(explosionSelected:material:trail:)`: while `paintHeld`
   and `paintCell != nil`, one dab of the brush radius, or with the Explosion brush
@@ -243,9 +257,14 @@ midnight still belongs to the day whose seed it plays.
 - **iOS:** touch hold drives material paint only; no right-button equivalent, so
   `castHeld` stays false on iOS.
 - **Reset:** `clearControls()` (restart, focus loss, lifecycle reset) clears all
-  held state.
-- **Paint press latch:** `GameModel.update(at:)` clears `paintPressed` once it has
-  put it in the `InputPayload`. `InputSlot` keeps an unconsumed press and its cell
+  held state. Starting or resetting a run resets the adapter and the last
+  written snapshot. `pause()` releases held paint and cast once, and each paused
+  frame releases the shim's held state again, since the legacy setters keep
+  driving it; a non-shim adapter is reset once per pause. Nothing is written to
+  the worker while paused.
+- **Paint press latch:** `ShimInputAdapter.tick` reports `paintPressed` once and
+  clears it, so `GameModel.update(at:)` writes it to the worker a single time.
+  `InputSlot` keeps an unconsumed press and its cell
   when a later frame has no press, so a click released before the next tick
   still reaches the worker; pausing and starting a run drop it
   (`InputSlot.clearPaintPress`), and a run start also resets the blast trail.
@@ -687,9 +706,16 @@ The `InputAdapters` target describes the input of one simulation tick as an
 `InputSnapshot`. It depends on SimulationCore and GamePresentation, and on
 macOS also imports AppKit, for the keyboard and mouse adapter's `NSEvent`
 bridge only. The app's `InputSlot` stores one snapshot under one lock and hands
-it to the simulation worker, whose tick reads the snapshot. `GameModel` still
-writes it from the legacy `InputPayload` (see "Temporary bridge"). No host
-creates an adapter yet: the app feeds the slot through its own input path.
+it to the simulation worker, whose tick reads the snapshot. `GameModel` holds
+an `InputAdapter` (default `ShimInputAdapter(bindings: .defaults)`, injectable
+through its `inputAdapter:` initializer parameter) and writes the snapshot of
+its `tick(previous:)` to the slot. `GameModel.update(at:)` calls
+`inputAdapter.tick(previous:)` once per rendered frame on the playing path, not
+once per simulation tick. The worker reuses the latest snapshot across catch-up
+ticks with its one-shots cleared after the first. `GameModel` strips
+`runControl` from the snapshot and dispatches it to the run actions itself. The
+keyboard and mouse and touch adapters are not wired to `GameModel`: the
+shim is the only adapter the app creates.
 
 - **Held fields** describe the state at the tick: `horizontal`, `heldJump`,
   `paintHeld`, `paintCell`, `castHeld`, `castAim`, `brushRadius`,
@@ -739,15 +765,17 @@ creates an adapter yet: the app feeds the slot through its own input path.
   `craftingActions`, `wandSlotDelta` and `runControl` until
   `remove-inputpayload-shim`, and no caller fills them, so nothing is applied
   twice.
-- **Temporary bridge:** only `GameModel` uses `InputPayload`: it builds one
-  each frame and writes `payload.snapshot`, which narrows
-  `controls.horizontal` to -1...1. `HeldInput(snapshot:)` drops `paintCell`
-  when `paintHeld` is false and `paintPressCell` when no press is pending.
-  `InputPayload(snapshot:)` additionally drops the one-shot arrays,
-  `wandSlotDelta` and `runControl`; only the `InputSlotTests` bridge tests use
-  it. `HeldInput(snapshot:)`, `InputPayload`, `InputPayload(snapshot:)` and
-  `payload.snapshot` stay until `remove-inputpayload-shim`, which runs after
-  `gamemodel-adapter`.
+- **Temporary bridge:** `GameModel` does not build an `InputPayload` and owns
+  no `GameplayInput` or `HeldInput` of its own; the shim does. `InputPayload`
+  is the legacy shape of one tick's input: `payload.snapshot` narrows
+  `controls.horizontal` to -1...1 and documents the snapshot
+  `ShimInputAdapter.tick` reports for the same state. `HeldInput(snapshot:)`
+  (used by the worker) drops `paintCell` when `paintHeld` is false and
+  `paintPressCell` when no press is pending. `InputPayload(snapshot:)`
+  additionally drops the one-shot arrays, `wandSlotDelta` and `runControl`;
+  only the `InputSlotTests` bridge tests use it. `HeldInput(snapshot:)`,
+  `InputPayload`, `InputPayload(snapshot:)` and `payload.snapshot` stay for the
+  shim equivalence and legacy tests until `remove-inputpayload-shim`.
 - **JSON:** synthesized `Codable`. Keys are property names and nil optionals
   are omitted. `CellPosition` is `{"x":…,"y":…}`, `Material` is its raw number,
   and a `FluidAction`, `CraftingAction` or `RunControlRequest` is an object
@@ -843,11 +871,14 @@ creates an adapter yet: the app feeds the slot through its own input path.
     `ended` or `cancelled` stay until then. `suspend()` resets and drops events
     until `resume()` (`isSuspended`). The UIKit bridge has no runtime test,
     since a `UITouch` cannot be constructed; the iOS simulator build compiles it.
-- **Shim:** `ShimInputAdapter` (ID `shim`) is transitional. Its caller mutates
-  a `GameplayInput`, a `HeldInput`, the aim and the selections, and each tick
-  consumes the pending jump, paint press and cast press. Its `reset()` also
-  restores `selectedMaterial` and `castAim`, which the host's per-run reset
-  keeps, so wiring it in has to preserve them.
+- **Shim:** `ShimInputAdapter` (ID `shim`) is the transitional adapter
+  `GameModel` uses by default. Its caller mutates a `GameplayInput`, a
+  `HeldInput`, the aim and the selections, and each tick consumes the pending
+  jump, paint press and cast press. `GameModel` copies its aim, selected
+  material, explosion brush and brush radius into the shim right before each
+  tick. The shim's `reset()` also restores `selectedMaterial` and `castAim`,
+  and the host's per-run reset keeps `selectedMaterial`; `GameModel` pushes its
+  own selections again before the next tick, so a reset does not lose them.
 - **Bindings:** `InputAction` names 18 digital and 3 analog actions.
   `BindingStore` holds `keyboard`, `gamepad` and `touch` sections (used for
   `.macOS`, `.gamepad` and `.iOS`), each a JSON object keyed by action name

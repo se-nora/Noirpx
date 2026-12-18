@@ -142,8 +142,15 @@ final class GameModel: ObservableObject {
     /// Fallback "unknown" when the key is absent.
     let versionString: String
 
-    /// Held paint/cast state for input aggregation across ticks.
-    @Published private(set) var heldInput: HeldInput = HeldInput()
+    /// The source of each tick's input; `update(at:)` ticks it once per frame.
+    let inputAdapter: any InputAdapter
+    /// `inputAdapter` when it is the shim, which the legacy setters drive.
+    private let shimInputAdapter: ShimInputAdapter?
+    /// The snapshot last written to the worker, without its run control.
+    private(set) var lastInputSnapshot: InputSnapshot = .empty
+
+    /// The shim's held paint/cast state; empty with any other adapter.
+    var heldInput: HeldInput { shimInputAdapter?.heldInput ?? HeldInput() }
 
     @Published private(set) var castAim: CellPosition?
     @Published private(set) var hoverCell: CellPosition?
@@ -780,7 +787,6 @@ final class GameModel: ObservableObject {
     /// bundle has not been seen yet. While set, `update()` ignores the front
     /// buffer, which may still hold the previous run's frame.
     private var pendingRunRequest: UInt64?
-    private var gameplayInput = GameplayInput()
 
     /// Host-side audio engine: passed to `init()`, injected into the
     /// simulation worker so every new `CaveRun` receives it via
@@ -829,16 +835,23 @@ final class GameModel: ObservableObject {
     ///     is for the next launch.
     ///   - replayRecorder: Records the input each run consumes (the
     ///     `--record-replay` launch argument); nil records nothing.
+    ///   - inputAdapter: The source of each tick's input; nil uses a
+    ///     `ShimInputAdapter` with the default bindings, which the legacy
+    ///     input setters drive.
     init(settingsStorage: SettingsStorage = UserDefaultsSettingsStorage(),
          audioEngine: AudioEngine = AudioEngine(),
          sandboxCatalog: [SandboxScenario] = SandboxCatalog.appPlayable,
          startsSimulationThread: Bool = true,
          craftAnywhere: Bool = false,
          advancesTitleTrack: Bool = true,
-         replayRecorder: ReplayRecorder? = nil) {
+         replayRecorder: ReplayRecorder? = nil,
+         inputAdapter: (any InputAdapter)? = nil) {
         // No loading screen at launch: the app opens on the title screen and
         // no world is generated until a run starts (see `beginRunLoading`).
 
+        let adapter = inputAdapter ?? ShimInputAdapter(bindings: .defaults)
+        self.inputAdapter = adapter
+        self.shimInputAdapter = adapter as? ShimInputAdapter
         self.settingsStorage = settingsStorage
         // The title track alternates between launches.
         let titleIndex = settingsStorage.integer(forKey: Self.titleTrackIndexKey) == 1 ? 1 : 0
@@ -1084,7 +1097,8 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
 
     /// Restarts the cave run (R key). On scenario playback it replays the
     /// scenario from tick 0 instead; on the sandbox list it does nothing.
-    func restart() {
+    /// - Parameter newSeed: When true the cave run restarts on a new seed.
+    func restart(newSeed: Bool = false) {
         switch appScreen {
         case .sandbox:
             restartSandbox()
@@ -1097,7 +1111,7 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
         guard requestGate.beginRunStart() else { return }
         beginRunReset()
         setAppScreen(.playing)
-        beginRunLoading(.restart(newSeed: false))
+        beginRunLoading(.restart(newSeed: newSeed))
         refreshMusic()
     }
 
@@ -1122,8 +1136,7 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
         finishDailyRun()
         brushRadius = 1
         explosionBrushSelected = false
-        heldInput.reset()
-        gameplayInput = GameplayInput()
+        resetInput()
         isPaused = false
         settingsOrigin = nil
         slotPicker = nil
@@ -1215,8 +1228,7 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
         simulationWorker.enqueueCommand(.endSandbox, targetTick: 0)
         sandboxScenario = nil
         sandboxError = nil
-        heldInput.reset()
-        gameplayInput = GameplayInput()
+        resetInput()
         returnToTitle()
         refreshMusic()
     }
@@ -1235,7 +1247,7 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
     /// Requests the next level once the run latches completion at the exit band;
     /// `update(at:)` calls it once per run generation.
     private func nextLevel() {
-        heldInput.reset()
+        releaseHeldInput()
         simulationWorker.enqueueCommand(.nextLevel, targetTick: 0)
     }
 
@@ -1259,7 +1271,7 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
 
     /// Exits the sanctuary, generating the actual next level.
     func exitSanctuary() {
-        heldInput.reset()
+        releaseHeldInput()
         if wandEditMode {
             discardWandEdit()
         }
@@ -1339,7 +1351,7 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
     /// the sandbox screens.
     func saveRun(slot: Int, quitOnSuccess: Bool = false) {
         guard !appScreen.isSandbox else { return }
-        heldInput.reset()
+        releaseHeldInput()
         guard let id = requestGate.beginSave(quitOnSuccess: quitOnSuccess) else { return }
         simulationWorker.enqueueCommand(.saveRun(slot: slot, request: id), targetTick: 0)
     }
@@ -1352,7 +1364,7 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
     /// Ignored while another load is pending and on the sandbox screens.
     func loadRun(slot: Int) throws {
         guard !appScreen.isSandbox, !requestGate.isLoadPending else { return }
-        heldInput.reset()
+        releaseHeldInput()
         let content: Data
         let runIdentity: UUID?
         switch try SaveStore.effectiveShared.load(slot: slot) {
@@ -1459,34 +1471,60 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
     }
 
     func resetClock() {
-        gameplayInput = GameplayInput()
-        heldInput.reset()
+        resetInput()
         simulationWorker.enqueueCommand(.resetClock, targetTick: 0)
         resetTelemetry()
     }
 
+    /// Drops all held and pending input, for a new run or a world change.
+    private func resetInput() {
+        inputAdapter.reset()
+        lastInputSnapshot = .empty
+    }
+
+    /// Releases held paint and cast but keeps pending movement in the shim;
+    /// any other adapter drops all its input.
+    private func releaseHeldInput() {
+        if let shimInputAdapter {
+            shimInputAdapter.heldInput.reset()
+        } else {
+            inputAdapter.reset()
+        }
+        lastInputSnapshot = .empty
+    }
+
+    /// Copies the model's aim and brush selections into the shim right before
+    /// its tick, so the snapshot carries them (a shim reset clears them).
+    private func pushSelectionsToShim() {
+        guard let shimInputAdapter else { return }
+        shimInputAdapter.castAim = castAim
+        shimInputAdapter.selectedMaterial = selectedMaterial
+        shimInputAdapter.explosionBrushSelected = explosionBrushSelected
+        shimInputAdapter.heldInput.setBrushRadius(brushRadius)
+    }
+
     func setKeyboard(_ controls: GameplayControls) {
-        gameplayInput.setKeyboard(controls)
+        shimInputAdapter?.gameplayInput.setKeyboard(controls)
     }
 
     func setTouch(_ control: GameplayControl, pressed: Bool) {
-        gameplayInput.setTouch(control, pressed: pressed)
+        shimInputAdapter?.gameplayInput.setTouch(control, pressed: pressed)
     }
 
     func activateControl(_ control: GameplayControl) {
-        gameplayInput.activate(control)
+        shimInputAdapter?.gameplayInput.activate(control)
     }
 
     func setPaintHeld(_ held: Bool, cell: CellPosition?) {
         guard !appScreen.isSandbox else { return }
-        heldInput.setPaintHeld(held, cell: cell)
+        shimInputAdapter?.heldInput.setPaintHeld(held, cell: cell)
     }
 
     func setBrushRadius(_ radius: Int) {
         guard !appScreen.isSandbox else { return }
         let clamped = max(1, min(BrushShape.maxRadius, radius))
         brushRadius = clamped
-        // Read by `update(at:)` into the `InputPayload`; the worker bridges it to the slot's `InputSnapshot`.
+        // `update(at:)` copies it into the shim before each tick.
     }
 
     /// One press of a size control: up for a positive `direction`, down for a
@@ -1514,12 +1552,12 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
 
     func updatePaintHeldCell(_ cell: CellPosition?) {
         guard !appScreen.isSandbox else { return }
-        heldInput.updatePaintCell(cell)
+        shimInputAdapter?.heldInput.updatePaintCell(cell)
     }
 
     func setCastHeld(_ held: Bool) {
         guard !appScreen.isSandbox else { return }
-        heldInput.setCastHeld(held)
+        shimInputAdapter?.heldInput.setCastHeld(held)
     }
 
     func setViewport(_ viewport: FixtureViewport) {
@@ -1590,11 +1628,11 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
 
     func startCasting() {
         guard !appScreen.isSandbox else { return }
-        heldInput.setCastHeld(true)
+        shimInputAdapter?.heldInput.setCastHeld(true)
     }
 
     func stopCasting() {
-        heldInput.setCastHeld(false)
+        shimInputAdapter?.heldInput.setCastHeld(false)
     }
 
     func cycleWandMaterial(_ direction: Int) {
@@ -1747,6 +1785,34 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
         }
     }
 
+    private static let inputLog = Logger(subsystem: "Noirpx", category: "input")
+
+    /// Runs an adapter's run-control request through the matching run action.
+    /// Called after tick; a dropped request is not re-delivered. A request is
+    /// dropped while a load or a run start is in flight.
+    private func dispatchRunControl(_ request: RunControlRequest) {
+        let runStartInFlight = pendingRunRequest.map { simulationWorker.runStartsApplied() < $0 } ?? false
+        guard !requestGate.isLoadPending, !runStartInFlight else {
+            Self.inputLog.notice("dropped run control \(String(describing: request), privacy: .public): a load or run start is in flight")
+            return
+        }
+        switch request {
+        case .restart(let newSeed):
+            restart(newSeed: newSeed)
+        case .newRun(let seed, let modifiers):
+            newRun(seed: seed, modifiers: modifiers)
+        case .nextLevel:
+            // Bypasses the `levelCompleteRequestGeneration` latch; a duplicate
+            // is harmless because the worker applies a next level only once
+            // the level is complete.
+            nextLevel()
+        case .exitSanctuary:
+            exitSanctuary()
+        case .purchaseSanctuaryOffer(let offerId):
+            purchaseSanctuaryOffer(offerId)
+        }
+    }
+
     func update(at time: Double) {
         // Covers every return below, the sandbox frame and the death screen.
         defer { refreshMusic() }
@@ -1777,31 +1843,29 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
 
         // While paused, skip writing input to the worker and clear held input.
         // Rendering still publishes the front buffer so the pause overlay draws.
+        // `pause()` resets the adapter once; the shim's held state is cleared
+        // every paused frame because the legacy setters keep driving it.
         if isPaused {
-            heldInput.reset()
+            shimInputAdapter?.heldInput.reset()
+            lastInputSnapshot = .empty
             let frameWorkUs = nowUs() - frameStartUs
             frameWorkRing.append(frameWorkUs)
             return
         }
 
-        // Consume tick-based input from GameplayInput
-        let inputResult = gameplayInput.consumeTick()
-
-        // Build input payload with all continuous/per-tick state
-        var payload = InputPayload()
-        payload.controls = inputResult
-        // Held paint/cast state plus their press edges: a press released
-        // before this frame (a quick tap) still reaches the worker once.
-        payload.heldInput = heldInput
-        payload.heldInput.setBrushRadius(brushRadius)
-        if heldInput.castPressed { heldInput.clearCastPress() }
-        if heldInput.paintPressed { heldInput.clearPaintPress() }
-        payload.castAim = castAim
-        payload.selectedMaterial = selectedMaterial
-        payload.explosionBrushSelected = explosionBrushSelected
-
-        // Write input to worker
-        simulationWorker.writeInput(payload.snapshot)
+        // One adapter tick per frame. Its press edges (a quick tap released
+        // before this frame) reach the worker exactly once. The run control
+        // is dispatched before the write, so a run start's input reset makes
+        // this frame write `.empty`.
+        pushSelectionsToShim()
+        var input = inputAdapter.tick(previous: lastInputSnapshot)
+        let runControl = input.runControl
+        input.runControl = nil
+        lastInputSnapshot = input
+        if let runControl {
+            dispatchRunControl(runControl)
+        }
+        simulationWorker.writeInput(lastInputSnapshot)
 
         // While a run start is pending, the front buffer may still hold the
         // previous run's frame. Check the applied counter BEFORE reading the
@@ -2064,6 +2128,7 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
     func pause() {
         guard !appScreen.isSandbox else { return }
         isPaused = true
+        releaseHeldInput()
         setAppScreen(.paused)
         refreshMusic()
     }

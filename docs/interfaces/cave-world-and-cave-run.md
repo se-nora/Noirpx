@@ -645,7 +645,10 @@ tick ends after step 7):
    `verticalVelocity >= -FixtureCharacter.safeLandingSpeed` (4 quarter-cells
    per tick), so the distance accumulates only while the fall is too fast to
    land, and braking to that speed (for example by levitating) resets it.
-   It is also set at takeoff for walking off a ledge.
+   It is also set at takeoff for walking off a ledge. While
+   `playerMovementBlocked` (a frozen or stunned status present when the call
+   begins), `horizontal`, `jump` and `heldJump` are passed as `0`/`false`.
+   Gravity, landing, the landing event and the contact impulse still run.
 7. **Sanctuary early return**: in the sanctuary the tick ends; the creature
    pass, pickups, material damage, player statuses, fall damage, fall limit and
    completion steps below do not run.
@@ -665,9 +668,13 @@ tick ends after step 7):
 10. **Material contact**: lava, acid and fire cells in the body damage the
     player, in that order; the fire-immunity perk blocks all three. Death
     returns here. A player who survives the damage is then burning (fire or
-    lava) or poisoned (acid) when the same cells touch the body, and a wet
-    player with ice in the row under the body is frozen, whatever the
-    fire-immunity perk (see [Health and damage](#health-and-damage)).
+    lava) or poisoned (acid) when the same cells touch the body. Next, a
+    `.water` cell in the 5x9 body (cells outside `Simulation.coordinateBounds`
+    are skipped) removes burning and applies wet through
+    `StatusSlots.applyWaterContact()`, the same step creatures use. Then a wet
+    player with ice in the row under the body is frozen. Water and ice apply
+    whatever the fire-immunity perk (see
+    [Health and damage](#health-and-damage)).
 
     10b. **Player statuses** (`advancePlayerStatuses()`): every status duration
     counts down by one tick, then burning and poisoned damage the player (see
@@ -866,24 +873,35 @@ Tests spawn a pickup through the same path with the internal
   ticks is gone after exactly N advances. The player's potency is in HP per
   second: burning and poisoned cost `potency * 1000 / 60` thousandths per tick,
   truncated (`statusDamageThousandths(potency:)` over
-  `statusTicksPerSecond = 60`). The other statuses only count down. Ticks
-  apply statuses, each through `applyPlayerStatus(_:)`, so none is applied once
-  the run has ended, including in the tick whose damage ends it:
+  `statusTicksPerSecond = 60`). Frozen and stunned block through
+  `StatusSlots.blocks(_:)`, the table creatures use.
+  `CaveRun.playerMovementBlocked` / `playerAttackBlocked` report it. Frozen
+  blocks movement, `throwFlask` and wand casts (the host through
+  `HeldInput.shouldAttemptCast(isCasting:attackBlocked:)`, and
+  `SandboxRunner`). Stunned blocks movement only. A status present when an
+  advance begins blocks that advance. One applied during a tick blocks the next
+  D-1 advances. One applied between ticks blocks the next D. Ticks apply
+  statuses through `applyPlayerStatus(_:)`, except that water contact calls
+  `applyWaterContact()` on the slots directly (it also removes burning). Water
+  contact runs only in a playing tick outside the sanctuary, so none is applied
+  once the run has ended, including in the tick whose damage ends it:
 
   | Contact | Status | Ticks | Potency | Source |
   |---|---|---|---|---|
   | fire cell in the body | burning | 180 | 5 | `.materialFire` |
   | lava cell, damaging (see Materials) | burning | 180 | 5 | `.materialLava` |
   | acid cell, damaging | poisoned | 240 | 3 | `.materialAcid` |
+  | water cell in the body (removes burning) | wet | 120 | 0 | `.materialWater` |
   | wet, and ice in the row under the body | frozen | 120 | 0 | `.materialIce` |
   | blast reaching the body | stunned | 60 | 0 | `.explosion` |
 
   The material statuses are applied in step 10 in the order fire, lava, acid,
-  then ice, and the fire-immunity perk blocks the first three but not frozen
-  or stunned. The row under the body is `y = position.y - 1` over the body's
-  five columns. Frozen needs wet, which nothing applies to the player yet, so
-  it does not occur in play; stunned and frozen only count down and have no
-  effect on movement yet.
+  water, then ice, and the fire-immunity perk blocks the first three but not
+  wet, frozen or stunned. The row under the body is `y = position.y - 1` over
+  the body's five columns. Wet applied in a tick reads 119 after it, because
+  the countdown follows. A creature's wet reads 120, because creatures count
+  down first. A wet player touching fire starts burning and stays wet (the
+  creature rule in `Creature.applyDamage`).
 - **Sound.** A hurt sound plays when the shown health dropped in the tick, at
   most once per 20 ticks ([host and input](host-and-input.md)).
 

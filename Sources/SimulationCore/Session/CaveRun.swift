@@ -74,6 +74,11 @@ public struct CaveRun {
     /// Status effects on the player. They count down once per tick outside the
     /// sanctuary and do not follow the player to another level.
     public internal(set) var playerStatuses = StatusSlots()
+    /// Whether a frozen or stunned status stops the player's movement
+    /// (`StatusSlots.blocks(_:)`, the table creatures use).
+    public var playerMovementBlocked: Bool { playerStatuses.movementBlocked }
+    /// Whether a frozen status stops the player's wand casts and flask throws.
+    public var playerAttackBlocked: Bool { playerStatuses.attackBlocked }
     /// Whole hit points shown to the player.
     public var health: Int { vitals.health }
     /// Rounds up, so a living player never shows 0.
@@ -817,6 +822,9 @@ public struct CaveRun {
         // no damage, no death — until nextLevel() or exitSanctuary() is called.
         if levelComplete { return }
 
+        // A status present when the call begins blocks the whole call.
+        let movementBlocked = playerMovementBlocked
+
         // Player sounds play once, after every step and on every early return.
         defer { flushPlayerAudio() }
 
@@ -848,7 +856,11 @@ public struct CaveRun {
 
         // 3. Character physics on the completed snapshot. FixtureCharacter.advance
         //    owns the single landing event (landedThisTick, lastLandingFallDistance).
-        try character.advance(snapshot: simulation.snapshot, horizontal: input.horizontal, jump: input.jump, heldJump: input.heldJump)
+        //    A blocking status zeroes the input; gravity and landing still run.
+        try character.advance(snapshot: simulation.snapshot,
+                              horizontal: movementBlocked ? 0 : input.horizontal,
+                              jump: movementBlocked ? false : input.jump,
+                              heldJump: movementBlocked ? false : input.heldJump)
 
         // 3b. Enqueue character contact impulse to rigid bodies (applies next tick)
         let nextTick = simulation.currentTick + 1
@@ -874,7 +886,8 @@ public struct CaveRun {
 
         // 5. Material contact: lava, acid and fire cells in the body hurt, and a
         //    run that survives them is burning or poisoned. The fire immunity
-        //    perk blocks all of it. A wet player on ice is frozen whatever the perk.
+        //    perk blocks all of it. Water puts burning out and makes the player wet,
+        //    and a wet player on ice is frozen, whatever the perk.
         if !character.perkFireImmunity {
             let cells = PlayerVitals.hazardCellCounts(origin: character.position) {
                 simulation.materialForGameplay(at: $0)
@@ -895,6 +908,9 @@ public struct CaveRun {
                 applyPlayerStatus(StatusEffect(status: .poisoned, remainingTicks: CaveRun.acidPoisonTicks,
                                                source: .materialAcid, potency: CaveRun.acidPoisonPotency))
             }
+        }
+        if CaveRun.bodyTouchesWater(origin: character.position, materialAt: { simulation.materialForGameplay(at: $0) }) {
+            playerStatuses.applyWaterContact()
         }
         if playerStatuses[.wet] != nil,
            CaveRun.supportRowHasIce(origin: character.position, materialAt: { simulation.materialForGameplay(at: $0) }) {
@@ -1391,6 +1407,19 @@ public struct CaveRun {
         return false
     }
 
+    /// Whether any cell of the body rectangle at `origin` is water. Cells outside
+    /// `Simulation.coordinateBounds` are skipped.
+    static func bodyTouchesWater(origin: CellPosition, materialAt: (CellPosition) -> Material) -> Bool {
+        for y in origin.y..<(origin.y + FixtureCharacter.height) {
+            guard Simulation.coordinateBounds.contains(y) else { continue }
+            for x in origin.x..<(origin.x + FixtureCharacter.width) {
+                guard Simulation.coordinateBounds.contains(x) else { continue }
+                if materialAt(CellPosition(x: x, y: y)) == .water { return true }
+            }
+        }
+        return false
+    }
+
     /// Paints a material for the next tick. Disabled after terminal outcome.
     /// Blocking material cannot be painted into the character body.
     public mutating func paint(_ material: Material, at position: CellPosition) throws {
@@ -1522,10 +1551,11 @@ public struct CaveRun {
 
     /// Shatters the flask at `impact`, spilling all contents around the impact cell.
     /// The flask becomes empty. Spills in a 3x3 area centered on impact, deterministic order.
-    /// - Returns: `true` if the flask was thrown (had contents); `false` if no-op.
+    /// - Returns: `true` if the flask was thrown (had contents); `false` if no-op,
+    ///   including while a frozen status blocks the player's attacks.
     @discardableResult
     public mutating func throwFlask(at impact: CellPosition) -> Bool {
-        guard outcome == .playing, !flask.isEmpty else { return false }
+        guard outcome == .playing, !flask.isEmpty, !playerAttackBlocked else { return false }
         guard Simulation.coordinateBounds.contains(impact.x),
               Simulation.coordinateBounds.contains(impact.y) else { return false }
 

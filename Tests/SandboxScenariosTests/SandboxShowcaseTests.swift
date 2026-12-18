@@ -1244,6 +1244,50 @@ final class SandboxShowcaseTests: XCTestCase {
         XCTAssertLessThanOrEqual(scenario.durationTicks - lastDropTick, 30, "no idle tail")
     }
 
+    // MARK: - player-status-effects
+
+    func testPlayerStatusEffectsShowsBurningThenWetThenStun() throws {
+        let scenario = SandboxScenario.playerStatusEffects
+        var runner = try SandboxRunner(scenario: scenario)
+        var firstBurningTick: Int?
+        var firstWetTick: Int?
+        var burningAtFirstWet = false
+        var stunTick: Int?
+        var xByTick: [Int: Int] = [:]
+
+        while !runner.isFinished {
+            try runner.step()
+            let run = runner.run
+            let tick = runner.tick
+            xByTick[tick] = run.character.position.x
+            if run.playerStatuses[.burning] != nil, firstBurningTick == nil { firstBurningTick = tick }
+            if run.playerStatuses[.wet] != nil, firstWetTick == nil {
+                firstWetTick = tick
+                burningAtFirstWet = run.playerStatuses[.burning] != nil
+            }
+            if firstWetTick != nil, run.playerStatuses[.stunned] != nil, stunTick == nil { stunTick = tick }
+        }
+
+        let burningTick = try XCTUnwrap(firstBurningTick, "the fire ignites the player")
+        let wetTick = try XCTUnwrap(firstWetTick, "the water wets the player")
+        let stunned = try XCTUnwrap(stunTick, "the blast stuns the wet player")
+        XCTAssertLessThan(burningTick, wetTick)
+        XCTAssertFalse(burningAtFirstWet, "water puts the fire out on the tick it wets the player")
+        XCTAssertEqual(burningTick, 8, "tick the rationale names")
+        XCTAssertEqual(wetTick, 30, "tick the rationale names")
+        XCTAssertEqual(stunned, 41, "tick the rationale names")
+
+        let xBlast = try XCTUnwrap(xByTick[stunned])
+        for tick in (stunned + 1)...(stunned + 59) {
+            XCTAssertEqual(xByTick[tick], xBlast, "the held move is blocked while stunned, tick \(tick)")
+        }
+        let walkTick = stunned + 60
+        XCTAssertGreaterThan(try XCTUnwrap(xByTick[walkTick]), xBlast, "the player walks on when the stun ends")
+        XCTAssertLessThan(walkTick, scenario.durationTicks)
+        XCTAssertEqual(scenario.durationTicks, walkTick + 15, "no idle tail")
+        XCTAssertEqual(runner.run.outcome, .playing)
+    }
+
     // MARK: - creature-underpass-chase
 
     func testCreatureUnderpassChaseReachesPlayer() throws {

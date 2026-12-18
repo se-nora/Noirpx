@@ -597,6 +597,7 @@ final class GameModel: ObservableObject {
                 playerPoisoned: playerPoisoned,
                 playerFrozen: playerFrozen,
                 playerStunned: playerStunned,
+                playerStatuses: bundle.playerStatuses,
                 brushPointer: brushPointer
             )
         } else {

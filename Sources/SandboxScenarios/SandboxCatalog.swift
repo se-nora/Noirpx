@@ -37,6 +37,7 @@ public enum SandboxCatalog {
         .bombCrater,
         .creatureUnderpassChase,
         .explosionPropagation,
+        .playerStatusEffects,
     ]
 
     /// The scenarios the app's sandbox screen plays, in catalog order: its

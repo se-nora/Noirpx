@@ -73,9 +73,11 @@ public struct HeldInput: Equatable, Sendable {
     }
 
     /// Whether a cast should be attempted this tick: cast is held or was
-    /// pressed since the last tick, and no cast sequence is running.
-    public func shouldAttemptCast(isCasting: Bool) -> Bool {
-        (castHeld || castPressed) && !isCasting
+    /// pressed since the last tick, no cast sequence is running, and the
+    /// player's statuses do not block attack. A press dropped while blocked is
+    /// not buffered; a held cast fires on the first unblocked tick.
+    public func shouldAttemptCast(isCasting: Bool, attackBlocked: Bool = false) -> Bool {
+        (castHeld || castPressed) && !isCasting && !attackBlocked
     }
 
     /// Whether a cast should be stopped this tick given held state and current casting.

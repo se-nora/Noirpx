@@ -12,7 +12,11 @@ import SimulationCore
 /// it; flask material swatches sit right-aligned under the bars, and the
 /// readout under those: `Exit <n>` (`state.cellsToExit`) in the cave; in a
 /// streamed run the biome name, or `Sanctuary` inside one, over `Depth <n>`
-/// (`state.depth`). The frame covers the labels and the readout. The bar is display-only and registers no hit regions, so
+/// (`state.depth`). The frame covers the labels and the readout. The player's
+/// active statuses (`state.playerStatuses`) list right under the four bars as
+/// `<Label> <seconds>` entries in their own colors, wrapped at the bar row's
+/// width, pushing the swatches, readout and everything below the cluster down.
+/// The bar is display-only and registers no hit regions, so
 /// clicks and taps over it reach the world (paint, aim, cast). Sizes scale via
 /// the ScaledFrameProvider; label text is drawn at native `BitmapFont` size.
 /// Drawn whenever the in-game HUD is: no panel toggle hides it, but menu
@@ -34,6 +38,10 @@ public struct HudBar: UIComponent, Sendable {
     private static let labels = ["HP", "MP", "LV", "FL"]
     /// Gap above each readout line in logical pixels.
     private static let readoutGap = 4
+    /// Status entries on one line are this many glyphs apart.
+    private static let statusGapGlyphs = 2
+    /// Longest displayed time left; a longer status shows this.
+    private static let statusSecondsCap = 99
 
     public init() {}
 
@@ -52,20 +60,89 @@ public struct HudBar: UIComponent, Sendable {
         "Depth \(depth)"
     }
 
+    /// The name a status shows under.
+    static func statusLabel(_ status: CreatureStatus) -> String {
+        switch status {
+        case .burning: return "Burning"
+        case .wet: return "Wet"
+        case .frozen: return "Frozen"
+        case .poisoned: return "Poisoned"
+        case .electrified: return "Electrified"
+        case .stunned: return "Stunned"
+        case .berserk: return "Berserk"
+        }
+    }
+
+    /// The color a status entry is drawn in; one per status.
+    static func statusColor(_ status: CreatureStatus) -> DisplayColor {
+        switch status {
+        case .burning: return DisplayColor.rgba(240, 120, 40)
+        case .wet: return DisplayColor.rgba(80, 150, 240)
+        case .frozen: return DisplayColor.rgba(170, 220, 255)
+        case .poisoned: return DisplayColor.rgba(120, 200, 60)
+        case .electrified: return DisplayColor.rgba(240, 230, 80)
+        case .stunned: return DisplayColor.rgba(220, 220, 220)
+        case .berserk: return DisplayColor.rgba(230, 50, 90)
+        }
+    }
+
+    /// `<Label> <seconds>` with the seconds left rounded up and capped at 99;
+    /// the label alone for a status that never expires (`remainingTicks <= 0`).
+    static func statusText(_ effect: StatusEffect) -> String {
+        let label = statusLabel(effect.status)
+        guard effect.remainingTicks > 0 else { return label }
+        return "\(label) \(min(statusSecondsCap, (effect.remainingTicks + 59) / 60))"
+    }
+
+    /// The statuses in `statuses`, in `CreatureStatus` order, packed greedily
+    /// into lines no wider than `maxWidth`: entries sit `statusGapGlyphs` glyphs
+    /// apart and an entry is never split, so a lone wider one has a line to itself.
+    static func statusLines(_ statuses: StatusSlots, maxWidth: Int) -> [[CreatureStatus]] {
+        let gap = statusGapGlyphs * BitmapFont.glyphWidth
+        var lines: [[CreatureStatus]] = []
+        var lineWidth = 0
+        for status in CreatureStatus.allCases {
+            guard let effect = statuses[status] else { continue }
+            let width = BitmapFont.textWidth(statusText(effect))
+            if lines.isEmpty || lineWidth + gap + width > maxWidth {
+                lines.append([status])
+                lineWidth = width
+            } else {
+                lines[lines.count - 1].append(status)
+                lineWidth += gap + width
+            }
+        }
+        return lines
+    }
+
+    /// Width of a bar row: the label, the gap and the bar. The statuses wrap at it.
+    static func rowWidth(provider: ScaledFrameProvider) -> Int {
+        let labelWidth = labels.map { BitmapFont.textWidth($0) }.max() ?? 0
+        return labelWidth + provider.scaled(barSpacing) + provider.scaled(barWidth)
+    }
+
+    /// Height (display-list pixels) the status lines add to the cluster; 0
+    /// with no status. The swatches and readout sit below them.
+    static func statusBlockHeight(state: DisplayListState, provider: ScaledFrameProvider) -> Int {
+        statusLines(state.playerStatuses, maxWidth: rowWidth(provider: provider)).count
+            * (provider.scaled(readoutGap) + BitmapFont.glyphHeight)
+    }
+
     /// Height (display-list pixels) the readout lines add to the cluster; 0
     /// without any. `WandSlotStrip` places itself below them.
     static func readoutRowHeight(state: DisplayListState, provider: ScaledFrameProvider) -> Int {
         readoutLines(state: state).count * (provider.scaled(readoutGap) + BitmapFont.glyphHeight)
     }
 
-    /// Height of the cluster in list pixels: the four bar rows, the flask swatch
-    /// row when the flask is not empty, and the readout lines.
+    /// Height of the cluster in list pixels: the four bar rows, the status
+    /// lines, the flask swatch row when the flask is not empty, and the readout lines.
     static func clusterHeight(state: DisplayListState, provider: ScaledFrameProvider) -> Int {
         let scaledBarSpacing = provider.scaled(barSpacing)
         let rowHeight = max(provider.scaled(barHeight), BitmapFont.glyphHeight)
         let barsHeight = labels.count * rowHeight + (labels.count - 1) * scaledBarSpacing
         let swatchRowHeight = state.flaskContents.isEmpty ? 0 : scaledBarSpacing + provider.scaled(flaskSize)
-        return barsHeight + swatchRowHeight + readoutRowHeight(state: state, provider: provider)
+        return barsHeight + statusBlockHeight(state: state, provider: provider) + swatchRowHeight
+            + readoutRowHeight(state: state, provider: provider)
     }
 
     /// Whether `state` shows the in-game HUD rather than a full-screen menu.
@@ -101,12 +178,15 @@ public struct HudBar: UIComponent, Sendable {
         let labelWidth = Self.labels.map { BitmapFont.textWidth($0) }.max() ?? 0
         let labelGap = scaledBarSpacing
         let rowHeight = max(scaledBarHeight, BitmapFont.glyphHeight)
-        let rowWidth = labelWidth + labelGap + scaledBarWidth
+        let rowWidth = Self.rowWidth(provider: provider)
         let barsHeight = Self.labels.count * rowHeight + (Self.labels.count - 1) * scaledBarSpacing
 
         let swatches = state.flaskContents.sorted { $0.key.rawValue < $1.key.rawValue }
         let swatchRowWidth = swatches.isEmpty
             ? 0 : swatches.count * scaledFlaskSize + (swatches.count - 1) * scaledFlaskSpacing
+
+        let statusLines = Self.statusLines(state.playerStatuses, maxWidth: rowWidth)
+        let statusHeight = Self.statusBlockHeight(state: state, provider: provider)
 
         let readoutLines = Self.readoutLines(state: state)
         let readoutWidths = readoutLines.map { BitmapFont.textWidth($0) }
@@ -156,8 +236,28 @@ public struct HudBar: UIComponent, Sendable {
             ))
         }
 
-        // Flask contents visual (small material swatches), right-aligned under the bars.
-        let flaskY = originY + barsHeight + scaledBarSpacing
+        // Status entries, right-aligned directly under the bars, one text per line.
+        let statusGap = String(repeating: " ", count: Self.statusGapGlyphs)
+        var statusY = originY + barsHeight
+        for line in statusLines {
+            var runs: [DisplayTextRun] = []
+            for status in line {
+                guard let effect = state.playerStatuses[status] else { continue }
+                if !runs.isEmpty { runs.append(DisplayTextRun(text: statusGap, color: DisplayColor.white, bold: true)) }
+                runs.append(DisplayTextRun(text: Self.statusText(effect), color: Self.statusColor(status), bold: true))
+            }
+            let width = runs.reduce(0) { $0 + BitmapFont.textWidth($1.text) }
+            statusY += provider.scaled(Self.readoutGap)
+            list.append(.text(
+                rect: DisplayRect(x: rightEdge - width, y: statusY, width: width, height: BitmapFont.glyphHeight),
+                runs: runs,
+                baselineFromTop: BitmapFont.centeredBaseline(inHeight: BitmapFont.glyphHeight)
+            ))
+            statusY += BitmapFont.glyphHeight
+        }
+
+        // Flask contents visual (small material swatches), right-aligned under the status lines.
+        let flaskY = originY + barsHeight + statusHeight + scaledBarSpacing
         var swatchX = rightEdge - swatchRowWidth
         for (material, count) in swatches {
             let swatchRect = DisplayRect(x: swatchX, y: flaskY, width: scaledFlaskSize, height: scaledFlaskSize)

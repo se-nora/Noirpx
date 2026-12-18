@@ -67,6 +67,42 @@ public struct StatusSlots: Equatable, Sendable {
         self[status] = nil
     }
 
+    /// Ticks a creature or the player stays wet after touching water.
+    static let waterWetTicks = 120
+
+    /// Body contact with water: puts out burning, then applies wet through the
+    /// refresh rule. The one water rule creatures and the player share.
+    public mutating func applyWaterContact() {
+        remove(.burning)
+        apply(StatusEffect(status: .wet, remainingTicks: Self.waterWetTicks, source: .materialWater, potency: 0))
+    }
+
+    /// What `status` stops while it is present: movement and attack. The one
+    /// blocking table creatures and the player share.
+    public static func blocks(_ status: CreatureStatus) -> (movement: Bool, attack: Bool) {
+        switch status {
+        case .frozen: return (movement: true, attack: true)
+        case .stunned: return (movement: true, attack: false)
+        case .burning, .wet, .poisoned, .electrified, .berserk: return (movement: false, attack: false)
+        }
+    }
+
+    /// Whether any present status blocks movement.
+    public var movementBlocked: Bool {
+        for status in CreatureStatus.allCases where self[status] != nil && Self.blocks(status).movement {
+            return true
+        }
+        return false
+    }
+
+    /// Whether any present status blocks attacks.
+    public var attackBlocked: Bool {
+        for status in CreatureStatus.allCases where self[status] != nil && Self.blocks(status).attack {
+            return true
+        }
+        return false
+    }
+
     /// Reads the burning and poisoned potencies, then counts every duration down
     /// by one tick and removes the statuses that reach 0. A status with
     /// `remainingTicks <= 0` never expires. Does not allocate.

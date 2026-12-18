@@ -107,7 +107,15 @@ catch clicks through it.
   death summary keep it.
   HP (health), MP (the active wand's current mana, `manaPool`), LV
   (levitation energy) and FL (flask fill) rows with a label left of each
-  bar, and flask material swatches under them. Current mana lives here
+  bar. Under the four bars the player's active statuses
+  (`state.playerStatuses`) list right-aligned, one `<Label> <seconds>` entry
+  each in its own color (`HudBar.statusLabel`, `statusColor`, `statusText`;
+  seconds left rounded up and shown at most 99), in `CreatureStatus` order,
+  two glyphs apart and wrapped at the bar row's width (`HudBar.statusLines`,
+  `rowWidth`); with no status the block is empty and the cluster is as
+  before. It never widens the cluster, and while a status shows the flask
+  swatches, readout, `WandSlotStrip` and `SanctuaryPanel` move down by its
+  height (`HudBar.statusBlockHeight`). Flask material swatches follow. Current mana lives here
   because it changes with every cast; the wand's mana cap is wand
   information and lives in the inventory. Under the swatches are
   right-aligned readout lines (`HudBar.readoutLines`). A cave run shows one,
@@ -125,7 +133,10 @@ catch clicks through it.
   scenario's world still shows the marker. The `WandSlotStrip` sits below the
   lines. Showcase videos of streamed scenarios, rendered outside sandbox
   playback, draw the two streamed lines alone with `HudBar` under their caption
-  (`ScenarioRender.readoutState`, `ScenarioRender.readoutUI`).
+  (`ScenarioRender.readoutState`, `ScenarioRender.readoutUI`). Showcase videos
+  of cave scenarios draw `HudBar`'s status lines alone under their caption
+  while the player carries a status (`ScenarioRender.caveStatusState`), and
+  no HUD otherwise. The streamed run publishes no statuses.
   Display-only: no hit regions, so clicks over it reach the world.
 - **`WandSlotStrip`**: a horizontal strip anchored at the safe-area
   left edge (`safeLeft`), 8 pt below the `HudBar` bottom, showing the active

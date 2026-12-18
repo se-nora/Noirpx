@@ -926,7 +926,7 @@ final class SimulationWorker {
         let isCasting: Bool
         if var wc = wandController {
             isCasting = !wc.isIdle
-            let shouldAttempt = held.shouldAttemptCast(isCasting: isCasting)
+            let shouldAttempt = held.shouldAttemptCast(isCasting: isCasting, attackBlocked: run.playerAttackBlocked)
             if shouldAttempt {
                 _ = wc.tryStartCast()
             }

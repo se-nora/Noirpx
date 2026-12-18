@@ -8,7 +8,9 @@ import SimulationCore
 /// `paint` enqueues cells (y then x),
 /// `paintedBlast` queues the paint tool's explosion-brush blast,
 /// `cast` spawns a projectile while the run is playing, `castWand` starts the
-/// loaded wand's cast sequence. The wand then ticks, and the casts it releases
+/// loaded wand's cast sequence; both are skipped, with no throw, while the
+/// player's statuses block attack (`CaveRun.playerAttackBlocked`: frozen). The
+/// wand then ticks, and the casts it releases
 /// spawn toward the latest `castWand` aim while the run is playing; an idle
 /// wand releases none, so scenarios without `castWand` never touch it. Then
 /// the cave run advances once over the whole world (no active-chunk
@@ -22,7 +24,8 @@ public struct SandboxRunner {
     public let scenario: SandboxScenario
     /// The scenario's Cave Run world.
     public let cave: SandboxCaveWorld
-    public private(set) var run: CaveRun
+    /// Settable inside the module so tests can apply statuses between steps.
+    public internal(set) var run: CaveRun
     /// Completed ticks, 0...scenario.durationTicks.
     public private(set) var tick: Int = 0
     private var heldMove: Int = 0
@@ -110,6 +113,7 @@ public struct SandboxRunner {
                     throw SandboxError.paintedBlastRejected(tick: tick)
                 }
             case .cast(let spell, let aim):
+                if run.playerAttackBlocked { continue }
                 guard run.outcome == .playing else { continue }
                 guard let blueprint = RecipeRegistry.blueprintById[spell] else {
                     throw SandboxError.spellNotCastable(spell)
@@ -117,6 +121,7 @@ public struct SandboxRunner {
                 let id = run.castSpell(blueprint: blueprint, origin: run.character.cameraCenter, toward: aim)
                 guard id != 0 else { throw SandboxError.castFailed(tick: tick, spell: spell) }
             case .castWand(let aim):
+                if run.playerAttackBlocked { continue }
                 wandAim = aim
                 let result = wandController.tryStartCast()
                 guard result == .started else { throw SandboxError.wandCastFailed(tick: tick, result: result) }

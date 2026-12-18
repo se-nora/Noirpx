@@ -115,4 +115,27 @@ final class UICatalogTests: XCTestCase {
         XCTAssertTrue(texts(local).contains("WORLD"), "\(texts(local))")
         XCTAssertFalse(drawsSpawnMarker(local), "the spawn is far above the local window")
     }
+
+    func testCatalogPlayerStatusesSceneCarriesStatuses() throws {
+        let canvas = try UICatalog.canvas().canvas
+        let entry = try XCTUnwrap(UICatalog.entries().first { $0.name == "hud-player-statuses" })
+        guard case .hud(let state) = entry.content else { return XCTFail("not a HUD entry") }
+        XCTAssertEqual(state.playerStatuses.count, 3)
+        XCTAssertEqual(state.playerStatuses[.burning],
+                       StatusEffect(status: .burning, remainingTicks: 180, source: .materialFire, potency: 5))
+        XCTAssertEqual(state.playerStatuses[.wet],
+                       StatusEffect(status: .wet, remainingTicks: 120, source: .materialWater, potency: 0))
+        XCTAssertEqual(state.playerStatuses[.stunned],
+                       StatusEffect(status: .stunned, remainingTicks: 60, source: .explosion, potency: 0))
+        XCTAssertTrue(state.playerBurning && state.playerStunned)
+
+        var ui = GameUI.standard(canvas: canvas)
+        let statusColors = CreatureStatus.allCases.map(HudBar.statusColor)
+        let lines = ui.displayList(state: state).items.compactMap { item -> [String]? in
+            guard case .text(_, let runs, _) = item,
+                  runs.contains(where: { statusColors.contains($0.color) }) else { return nil }
+            return runs.map(\.text)
+        }
+        XCTAssertEqual(lines, [["Burning 3", "  ", "Wet 2"], ["Stunned 1"]])
+    }
 }

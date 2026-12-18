@@ -1036,10 +1036,7 @@ extension Creature {
         // Material-derived status changes (from body scan)
         if materialScan.inWater {
             // Water clears burning, adds/refreshes wet(120)
-            if statuses[.burning] != nil {
-                statuses.remove(.burning)
-            }
-            statuses.apply(StatusEffect(status: .wet, remainingTicks: 120, source: .materialWater, potency: 0))
+            statuses.applyWaterContact()
         }
         if materialScan.inIce {
             // Ice contact applies frost; frost-on-wet→frozen is handled in applyDamage
@@ -1050,13 +1047,8 @@ extension Creature {
         }
 
         // Determine movement/attack block (from post-tick status state)
-        if statuses[.frozen] != nil {
-            result.movementBlocked = true
-            result.attackBlocked = true
-        }
-        if statuses[.stunned] != nil {
-            result.movementBlocked = true
-        }
+        result.movementBlocked = statuses.movementBlocked
+        result.attackBlocked = statuses.attackBlocked
 
         // Berserk doubles the bite (handled in CaveRun)
 

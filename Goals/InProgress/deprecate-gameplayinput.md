@@ -20,7 +20,7 @@ group: input-controls-core
 - New `scripts/legacy-input-check.sh` (POSIX sh, style of `scripts/simcore-layout.sh`): counts lines per file matching the whole words `GameplayInput`, `GameplayInputResult`, `GameplayControls`, `GameplayControl`, `HeldInput`, `ShimInputAdapter` in `*.swift` under `Sources/`, `AppleHost/`, `Tests/`, `AppleHostTests/`; compares with the committed baseline `Tests/LegacyInputBaseline.txt` (`path<TAB>count`). Fails on a file without an entry or with a count above its entry; a lower count or a vanished file passes with a "baseline can be lowered" note. `heldInput` and `releaseHeldInput` do not match.
 - New `scripts/test-legacy-input-check.sh` self-test against a scratch tree: new unlisted file fails, raised count fails, lowered count passes, vanished file passes, lowercase identifiers do not match.
 - `scripts/checks.sh`: run both next to `simcore-layout` / `edit-convention` in every mode that runs them.
-- Doc comments only (no attributes) marking the legacy types and `ShimInputAdapter` as legacy; one docs line naming the new check.
+- A doc comment on `ShimInputAdapter` (`Sources/InputAdapters/ShimInputAdapter.swift`) marks it and the types it wraps (`GameplayInput`, `GameplayInputResult`, `GameplayControls`, `GameplayControl`, `HeldInput`) as legacy, with no attribute; `Sources/GamePresentation/` stays untouched so the goal needs no visual check. One docs line names the new check.
 - Out of scope: any `@available` attribute, deleting any type, changing `GameModel`, the worker, `InputSlot`, `InputMetalView*`, `MetalSurface`, `PaintedBlastTrail` or tests; the warning baseline.
 
 ## Acceptance
@@ -29,7 +29,7 @@ group: input-controls-core
 - `sh scripts/test-legacy-input-check.sh` exits 0 and covers the five cases above.
 - Adding a `HeldInput` use to an unlisted file makes the script exit non-zero naming the file (throwaway run, reverted; command and output in `## Result`).
 - `grep -n legacy-input scripts/checks.sh` shows both steps in every mode that runs `simcore-layout`.
-- No other Swift file changes besides doc comments; zero new warnings; `Tests/WarningBaseline.txt` and `Tests/ScenarioFingerprints` unchanged; existing tests green.
+- The only Swift change is that doc comment; zero new warnings; `Tests/WarningBaseline.txt` and `Tests/ScenarioFingerprints` unchanged; existing tests green; `goalq.py visual-required deprecate-gameplayinput --worktree <wt>` answers not required.
 - `## Result` names `remove-legacy-gameplay-input` as the carrier of the original acceptance items not met here.
 
 ## Result

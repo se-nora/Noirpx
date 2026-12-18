@@ -94,6 +94,29 @@ public final class AudioRouter: @unchecked Sendable {
             case .spellHit: return false
             }
         }
+
+        /// Gain this sound adds to the music intensity: drained combat sounds
+        /// drive the second music layer.
+        public var musicIntensityContribution: Float {
+            switch self {
+            case .explosionHigh: return 0.5
+            case .explosionMedium: return 0.3
+            case .creatureDeath: return 0.3
+            case .creatureHurt: return 0.2
+            case .explosionLow: return 0
+            case .spellCast: return 0
+            case .materialContact: return 0
+            case .ambientBed: return 0
+            case .ambientStop: return 0
+            case .playerHurt: return 0
+            case .playerDeath: return 0
+            case .goldPickup: return 0
+            case .flaskCollect: return 0
+            case .flaskPour: return 0
+            case .flaskThrow: return 0
+            case .spellHit: return 0
+            }
+        }
     }
 
     /// Storage for persisted volume/mute settings. Inject an in-memory fake

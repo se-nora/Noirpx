@@ -26,7 +26,10 @@ import AppKit
 /// A drained `explosionMedium` or `explosionHigh` that gets a voice ducks the
 /// music, ambient and voice bus mixers through a `BusDucker`, stepped at 1/60 s
 /// by the same ticker as the music crossfade; the sfx and master mixers are
-/// never ducked. The router maps `.ambientBed` and `.ambientStop` to `.music`
+/// never ducked. Drained combat sounds (`SoundID.musicIntensityContribution`)
+/// raise a `MusicIntensity`, while a biome track with a layer 1 is live, that
+/// the same ticker steps; it scales each biome's layer 1 and resets on
+/// `.ambientStop` and on engine restart. The router maps `.ambientBed` and `.ambientStop` to `.music`
 /// and every other sound to `.sfx`, music players connect to the music mixer
 /// and the bed player to the ambient mixer: an `.ambientBed` trace reports the
 /// music gain while the bed is attenuated by the ambient gain, and no sound
@@ -365,6 +368,8 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     private let stepTickInterval: TimeInterval = 1.0 / 60.0
     // Ducks the music, ambient and voice buses; accessed ONLY on audioQueue.
     private var busDucker = BusDucker()
+    // Drives the music layer 1 gain; accessed ONLY on audioQueue.
+    private var musicIntensity = MusicIntensity()
     private var peakOpenMusicFileCount = 0
     private var musicChangeLog: [String] = []
     private var isInterrupted = false
@@ -763,6 +768,19 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         }
     }
 
+    /// Synchronously advance the music intensity by `steps` ticks (for .skipped mode tests).
+    func advanceMusicIntensityForTesting(steps: Int) {
+        precondition(steps >= 0, "steps must not be negative")
+        audioQueue.sync {
+            for _ in 0..<steps { stepMusicIntensity() }
+        }
+    }
+
+    /// The music intensity's current gain (for tests).
+    var musicIntensityGainForTesting: Float {
+        audioQueue.sync { musicIntensity.gain }
+    }
+
     /// The ducker's current gain for `bus` (for tests).
     func busDuckGainForTesting(_ bus: AudioRouter.Bus) -> Float {
         audioQueue.sync { busDucker.gain(for: bus) }
@@ -773,8 +791,8 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         audioQueue.sync { busDucker.isAtRest }
     }
 
-    /// Whether the step ticker has work to do: a crossfade or a duck in
-    /// progress. Pure predicate; does not read whether a tick is queued (for tests).
+    /// Whether the step ticker has work to do: a crossfade, a duck or a music
+    /// intensity above rest in progress. Pure predicate; does not read whether a tick is queued (for tests).
     var stepTickerWantsToRunForTesting: Bool {
         audioQueue.sync { stepTickerWantsToRun }
     }
@@ -904,6 +922,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
                 let allocation: VoiceAllocator.VoiceAllocation?
                 if item.soundID == .ambientBed || item.soundID == .ambientStop {
                     allocation = nil
+                    if item.soundID == .ambientStop { resetMusicIntensity() }
                 } else {
                     guard passesRetriggerCooldown(item) else { continue }
                     _ = pickTake(for: item)
@@ -926,6 +945,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
                     if allocation != nil && item.soundID.triggersDucking {
                         busDucker.noteTrigger()
                     }
+                    if allocation != nil { _ = addMusicIntensity(for: item.soundID) }
                 }
                 router.sink?(item.soundID, item.volume, item.pan)
 
@@ -1008,9 +1028,13 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             guard started else { return }
 
             var triggered = false
+            var intensityRaised = false
             for item in items {
                 switch item.soundID {
-                case .ambientBed, .ambientStop:
+                case .ambientBed:
+                    continue // the host drives setMusicCue and setAmbienceBed
+                case .ambientStop:
+                    resetMusicIntensity()
                     continue // the host drives setMusicCue and setAmbienceBed
                 default:
                     guard passesRetriggerCooldown(item),
@@ -1023,17 +1047,18 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
                         priority: item.soundID.priority,
                         tick: item.tick
                     )
-                    if schedule(request, rate: item.rate, volume: item.volume, pan: item.pan, buffer: buffer)
-                        && item.soundID.triggersDucking {
+                    guard schedule(request, rate: item.rate, volume: item.volume, pan: item.pan, buffer: buffer) else {
+                        continue
+                    }
+                    if item.soundID.triggersDucking {
                         busDucker.noteTrigger()
                         triggered = true
                     }
+                    if addMusicIntensity(for: item.soundID) { intensityRaised = true }
                 }
             }
-            if triggered {
-                applyBusDuckGains()
-                scheduleStepTick()
-            }
+            if triggered { applyBusDuckGains() }
+            if triggered || intensityRaised { scheduleStepTick() }
         }
     }
 
@@ -1332,14 +1357,15 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         }
     }
 
-    /// True while a crossfade or a duck is in progress, so the step ticker
-    /// must keep running.
+    /// True while a crossfade, a duck or a music intensity above rest is in
+    /// progress, so the step ticker must keep running.
     private var stepTickerWantsToRun: Bool {
-        crossfadeTargetKey != nil || !busDucker.isAtRest
+        crossfadeTargetKey != nil || !busDucker.isAtRest || !musicIntensity.isAtRest
     }
 
     /// Schedule the next step tick on audioQueue (real mode only). One chain
-    /// serves the crossfade and the bus ducker; it ends when neither has work.
+    /// serves the crossfade, the bus ducker and the music intensity; it ends
+    /// when none has work.
     private func scheduleStepTick() {
         guard engineStartMode == .real, !stepTickPending, stepTickerWantsToRun else { return }
         stepTickPending = true
@@ -1349,12 +1375,39 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         }
     }
 
-    /// Advance the crossfade and the bus ducker by one step (1/60 s). Called
-    /// from the ticker on audioQueue.
+    /// Advance the music intensity, the crossfade and the bus ducker by one step
+    /// (1/60 s). The intensity goes first so the crossfade's gain write in the
+    /// same tick uses the new intensity. Called from the ticker on audioQueue.
     private func runStepTick() {
+        stepMusicIntensity()
         stepCrossfade()
         stepBusDucker()
         scheduleStepTick()
+    }
+
+    /// Adds the sound's contribution while a live music track has a layer 1;
+    /// true when it added.
+    private func addMusicIntensity(for soundID: AudioRouter.SoundID) -> Bool {
+        let contribution = soundID.musicIntensityContribution
+        guard contribution > 0, musicTracks.values.contains(where: { $0.count > 1 }) else { return false }
+        musicIntensity.add(contribution)
+        return true
+    }
+
+    /// Drops the music intensity to rest and cuts layer 1 to silence.
+    private func resetMusicIntensity() {
+        musicIntensity = MusicIntensity()
+        applyCrossfadeGains()
+    }
+
+    /// Steps the music intensity and writes the layer gains only on a step that
+    /// moved the gain: nothing during the hold or at rest.
+    private func stepMusicIntensity() {
+        let before = musicIntensity.gainUnits
+        musicIntensity.step()
+        if musicIntensity.gainUnits != before {
+            applyCrossfadeGains()
+        }
     }
 
     /// Steps the ducker and writes its gains to the bus mixers, unless it was
@@ -1395,12 +1448,14 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         return (fading * fading + rising * rising).squareRoot()
     }
 
-    /// Apply the crossfade gains to every track's base layer; layer1 stays at 0.
+    /// Apply the crossfade gains to every track: the base layer at the music
+    /// volume times its crossfade gain, layer1 at that times the music intensity.
     private func applyCrossfadeGains() {
+        let layerGain = musicIntensity.gain
         for (key, track) in musicTracks {
             let volume = lastKnownMusicVolume * crossfadeGain(for: key)
             for (layer, stream) in track.enumerated() {
-                stream.player.volume = layer == 0 ? volume : 0
+                stream.player.volume = layer == 0 ? volume : volume * layerGain
             }
         }
     }
@@ -1660,6 +1715,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     /// sound on a voice then calls `play()` again) and the music and bed loops
     /// are started again at their current volumes. Called ONLY on audioQueue.
     private func restartPlayersAfterEngineRestart() {
+        musicIntensity = MusicIntensity()
         voicePool.forEach { $0.stop() }
         applyCrossfadeGains()
         musicTracks.values.forEach(startMusicTrack)

@@ -1,5 +1,6 @@
 import AVFoundation
 import XCTest
+@testable import SimulationCore
 @testable import Noirpx
 
 /// Serves no decoded buffers and only the music URLs it is given, recording
@@ -493,5 +494,212 @@ final class AudioEngineMusicLayersTests: XCTestCase {
         XCTAssertEqual(baseVolume(engine, titleB) ?? 0, 0.8, accuracy: 0.001)
         XCTAssertNil(engine.musicLayerState(forKey: titleA.key))
         XCTAssertEqual(engine.openMusicFileCountForTesting, 1)
+    }
+
+    // MARK: - Music intensity
+
+    private func explosionHigh(at x: Int, tick: UInt64) -> AudioEvent {
+        .explosion(center: CellPosition(x: x * 160, y: 0), power: 500, velocity: nil, tick: tick)
+    }
+
+    private func creatureHurt(at x: Int, tick: UInt64) -> AudioEvent {
+        .creatureHurt(creatureId: 1, position: CellPosition(x: x * 160, y: 0), damage: 1,
+                      velocity: nil, kind: Creature.Kind.allCases[0], tick: tick)
+    }
+
+    private func creatureDeath(at x: Int, tick: UInt64) -> AudioEvent {
+        .creatureDeath(creatureId: 1, position: CellPosition(x: x * 160, y: 0), velocity: nil,
+                       kind: Creature.Kind.allCases[0], tick: tick)
+    }
+
+    /// Plays `events` and drains them as one batch.
+    private func drain(_ engine: AudioEngine, _ events: [AudioEvent]) {
+        engine.setDrainEnabled(false)
+        events.forEach { engine.play($0) }
+        engine.setDrainEnabled(true)
+        engine.drainPendingForTesting()
+    }
+
+    private func layer1Volume(_ engine: AudioEngine, _ cue: MusicCue) -> Float? {
+        engine.musicLayerState(forKey: cue.key)?.last.flatMap { $0.layer == 1 ? $0.volume : nil }
+    }
+
+    /// An engine on coal at music volume 0.8, one `explosionHigh` drained and
+    /// the rise run: the music intensity is at 0.5.
+    private func makeEngineAtHalfIntensity() -> AudioEngine {
+        let engine = makeEngine()
+        engine.router.setMusicVolume(0.8)
+        settle(engine, on: coal)
+        drain(engine, [explosionHigh(at: 1, tick: 1)])
+        engine.advanceMusicIntensityForTesting(steps: 15)
+        return engine
+    }
+
+    func testLayer1SilentWithoutCombatEvents() {
+        let engine = makeEngine()
+        settle(engine, on: coal)
+
+        engine.advanceMusicIntensityForTesting(steps: 200)
+
+        XCTAssertEqual(layer1Volume(engine, coal), 0)
+        XCTAssertEqual(engine.musicIntensityGainForTesting, 0)
+        XCTAssertFalse(engine.stepTickerWantsToRunForTesting)
+    }
+
+    func testExplosionHighRaisesLayer1ToHalfTheMusicVolume() {
+        let engine = makeEngine()
+        engine.router.setMusicVolume(0.8)
+        settle(engine, on: coal)
+        let base = baseVolume(engine, coal)
+
+        drain(engine, [explosionHigh(at: 1, tick: 1)])
+        engine.advanceMusicIntensityForTesting(steps: 15)
+
+        let musicVolume = engine.router.effectiveVolume(for: .ambientBed)
+        XCTAssertEqual(layer1Volume(engine, coal) ?? -1, musicVolume * 0.5, accuracy: 0.001)
+        XCTAssertEqual(engine.musicIntensityGainForTesting, 0.5)
+        XCTAssertEqual(baseVolume(engine, coal), base)
+    }
+
+    func testLayer1MatchesBaseThroughCrossfadeAtFullIntensity() {
+        let engine = makeEngine()
+        engine.router.setMusicVolume(0.8)
+        settle(engine, on: coal)
+        drain(engine, [explosionHigh(at: 1, tick: 1), explosionHigh(at: 2, tick: 2)])
+        engine.advanceMusicIntensityForTesting(steps: 30)
+        XCTAssertEqual(engine.musicIntensityGainForTesting, 1.0)
+
+        func assertLayersMatch(_ label: String) {
+            for cue in [coal, mine] {
+                guard let layers = engine.musicLayerState(forKey: cue.key) else { continue }
+                XCTAssertEqual(layers.count, 2, "\(label): \(cue.key)")
+                XCTAssertEqual(layers[1].volume, layers[0].volume, "\(label): \(cue.key)")
+            }
+        }
+        engine.setMusicCue(mine)
+        assertLayersMatch("step 0")
+        XCTAssertNotNil(engine.musicLayerState(forKey: mine.key))
+        for step in 1...120 {
+            engine.advanceCrossfadeForTesting()
+            assertLayersMatch("step \(step)")
+        }
+        XCTAssertNil(engine.musicLayerState(forKey: coal.key))
+        XCTAssertEqual(layer1Volume(engine, mine), baseVolume(engine, mine))
+    }
+
+    func testMaterialContactDoesNotRaiseMusicIntensity() {
+        let engine = makeEngine()
+        settle(engine, on: coal)
+        let position = CellPosition(x: 160, y: 0)
+
+        drain(engine, [
+            .materialContact(material: Material.allCases[0], secondaryMaterial: nil,
+                             position: position, intensity: 255, tick: 1),
+            .spellCast(origin: position, spellId: "firebolt", velocity: nil, tick: 2),
+        ])
+        engine.advanceMusicIntensityForTesting(steps: 30)
+
+        XCTAssertEqual(engine.musicIntensityGainForTesting, 0)
+        XCTAssertEqual(layer1Volume(engine, coal), 0)
+        XCTAssertFalse(engine.stepTickerWantsToRunForTesting)
+    }
+
+    func testAmbientStopResetsMusicIntensity() {
+        let engine = makeEngineAtHalfIntensity()
+        XCTAssertEqual(engine.musicIntensityGainForTesting, 0.5)
+
+        drain(engine, [.ambientStop(tick: 9)])
+
+        XCTAssertEqual(engine.musicIntensityGainForTesting, 0)
+        XCTAssertEqual(layer1Volume(engine, coal), 0)
+        engine.advanceBusDuckerForTesting(steps: 200)
+        XCTAssertFalse(engine.stepTickerWantsToRunForTesting)
+    }
+
+    func testEngineRestartResetsMusicIntensity() {
+        let engine = makeEngineAtHalfIntensity()
+        XCTAssertEqual(engine.musicIntensityGainForTesting, 0.5)
+        let base = baseVolume(engine, coal)
+
+        engine.simulateInterruptionForTesting(began: true)
+        engine.simulateInterruptionForTesting(began: false)
+
+        XCTAssertEqual(engine.musicIntensityGainForTesting, 0)
+        XCTAssertEqual(layer1Volume(engine, coal), 0)
+        XCTAssertEqual(baseVolume(engine, coal), base)
+    }
+
+    func testStepTickerWantsToRunWhileMusicIntensityIsAboveRest() {
+        let engine = makeEngine()
+        settle(engine, on: coal)
+        XCTAssertFalse(engine.stepTickerWantsToRunForTesting)
+
+        drain(engine, [creatureDeath(at: 1, tick: 1)])
+
+        XCTAssertTrue(engine.isBusDuckerAtRestForTesting, "a creature death does not duck")
+        XCTAssertTrue(engine.stepTickerWantsToRunForTesting)
+        engine.advanceMusicIntensityForTesting(steps: 359)
+        XCTAssertTrue(engine.stepTickerWantsToRunForTesting)
+        engine.advanceMusicIntensityForTesting(steps: 1)
+        XCTAssertFalse(engine.stepTickerWantsToRunForTesting)
+    }
+
+    func testCombatSoundsWithoutLayeredMusicRaiseNoIntensity() {
+        let engine = makeEngine()
+
+        func drainCombatAndAssertNoIntensity(_ label: String, firstPosition: Int, firstTick: UInt64) {
+            drain(engine, [creatureDeath(at: firstPosition, tick: firstTick)])
+            XCTAssertEqual(engine.musicIntensityGainForTesting, 0, "\(label): death")
+            XCTAssertFalse(engine.stepTickerWantsToRunForTesting, "\(label): death leaves the ticker idle")
+            drain(engine, [explosionHigh(at: firstPosition + 1, tick: firstTick + 1)])
+            engine.advanceMusicIntensityForTesting(steps: 15)
+            XCTAssertEqual(engine.musicIntensityGainForTesting, 0, "\(label): explosion")
+            engine.advanceBusDuckerForTesting(steps: 200)
+            XCTAssertFalse(engine.stepTickerWantsToRunForTesting, "\(label): ticker idle after the duck")
+        }
+
+        drainCombatAndAssertNoIntensity("no cue", firstPosition: 1, firstTick: 1)
+
+        settle(engine, on: titleA)
+        let base = baseVolume(engine, titleA)
+        drainCombatAndAssertNoIntensity("single layer", firstPosition: 3, firstTick: 3)
+        XCTAssertEqual(engine.musicLayerState(forKey: titleA.key)?.count, 1)
+        XCTAssertEqual(baseVolume(engine, titleA), base)
+    }
+
+    func testRealModeNonDuckingSoundStartsTheTickerForMusicIntensity() throws {
+        let engine = AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()),
+                                 engineStartMode: .real, preloadSynchronously: true)
+        engine.router.setMusicVolume(0.8)
+        engine.configureGraphIfNeededForTesting()
+        engine.masterMixerNode.outputVolume = 0
+        let event = creatureHurt(at: 1, tick: 1)
+        let key = try XCTUnwrap(engine.soundKeyForTesting(event))
+        XCTAssertGreaterThan(engine.loadedTakeCountsForTesting[key] ?? 0, 0, "decoded takes")
+        engine.setMusicCue(coal)
+        try XCTSkipUnless(engine.isEngineRunningForTesting, "no audio output device")
+
+        var deadline = Date().addingTimeInterval(hostTestHangLimit)
+        while engine.crossfadeState().targetKey != nil && Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+        XCTAssertNil(engine.crossfadeState().targetKey)
+        XCTAssertFalse(engine.stepTickerWantsToRunForTesting, "no running crossfade masks the ticker start")
+
+        engine.play(event)
+        engine.drainPendingForTesting()
+        XCTAssertTrue(engine.isBusDuckerAtRestForTesting, "a creature hurt does not duck")
+
+        var sawGain = false
+        var sawLayer1 = false
+        deadline = Date().addingTimeInterval(hostTestHangLimit)
+        while !(sawGain && sawLayer1) && Date() < deadline {
+            sawGain = sawGain || engine.musicIntensityGainForTesting > 0
+            sawLayer1 = sawLayer1 || (layer1Volume(engine, coal) ?? 0) > 0
+            if !(sawGain && sawLayer1) { Thread.sleep(forTimeInterval: 0.005) }
+        }
+        XCTAssertTrue(sawGain, "the ticker raised the intensity gain")
+        XCTAssertTrue(sawLayer1, "the ticker wrote layer 1")
+        XCTAssertTrue(engine.stepTickerWantsToRunForTesting, "the hold keeps the ticker running")
     }
 }

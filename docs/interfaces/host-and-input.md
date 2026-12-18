@@ -375,7 +375,8 @@ select music.
   segments of the manifest's loop region queued (`music` in
   `AudioManifest.json`). A change of cue key is a 120-step (2 s) equal-power
   crossfade. `explore_a` starts its base and `layer1` files at one host time;
-  `layer1` plays at gain 0. At most four music files are open; the quietest
+  `layer1` follows the base's crossfade, scaled by the music intensity (see
+  "Music intensity"). At most four music files are open; the quietest
   track is dropped to stay within that. A cue whose files cannot be opened
   logs an error and plays silence. Music is mixed down to mono.
 - **Volume.** The master and music volume settings and mute apply to the live
@@ -383,7 +384,8 @@ select music.
   (`AudioRouter.startMutedOverride`) sets the starting mute state for one
   process without saving it.
 - **Engine modes.** `.skipped` engines (hosted tests) are muted and run no
-  step timer (tests step the crossfade and the bus ducking themselves),
+  step timer (tests step the crossfade, the bus ducking and the music
+  intensity themselves),
   `.disabled` (headless) ignores cues, and `.deterministic` records the cue
   and renders no music.
 
@@ -689,7 +691,8 @@ lands mid-release.
 The music, ambient and voice bus mixers' `outputVolume` carries only the duck
 gain; the bus and master volume settings stay in
 `AudioRouter.effectiveVolume` and the player volumes. One 1/60 s step timer
-(`.real` only) also steps the music crossfade and stops when both are idle.
+(`.real` only) also steps the music crossfade and the music intensity and
+stops when all three are idle.
 `MixerTrace.duckGain` is the duck gain of the drained item's own bus
 (test sink, `.skipped`).
 
@@ -698,6 +701,25 @@ sound to `.sfx`; nothing routes to `.ambient` or `.voice`. The voice duck is
 therefore inaudible, the ambient duck affects only the bed player, and an
 `.ambientBed` trace reports the music gain while the bed is attenuated by the
 ambient gain.
+
+#### Music intensity
+
+Combat sounds bring in a biome track's second layer.
+`SoundID.musicIntensityContribution` (an exhaustive switch) is 0.5 for `explosionHigh`, 0.3 for `explosionMedium`
+and `creatureDeath`, 0.2 for `creatureHurt`, and 0 for every other sound.
+`AudioEngine` adds it when a drained item gets a voice while a live music
+track has a `layer1` (a biome cue, including one still fading out); with none
+live, combat sounds raise nothing, and `.deterministic` and `.disabled` keep no
+intensity. `MusicIntensity` (`AppleHost/AudioMusicIntensity.swift`, no clock,
+mutated on `audioQueue`) keeps an integer gain and target in 600 units, so 0,
+0.5 and 1 are exact. An add raises the target (capped at 1) and restarts a
+180-step (3 s) hold; the gain rises toward the target by 1/30 per step (0 to 1
+in 30 steps), and once the hold ends the target falls 1/600 per step (1 to 0
+in 600 steps, 10 s) with the gain following it. Each live track's `layer1`
+volume is the music volume times the track's crossfade gain times the
+intensity gain; the base layer ignores it. Intensity resets to 0 on
+`.ambientStop` and on an engine restart. Explosions also duck the music bus,
+so the layer's onset is partly under the duck.
 
 #### Deterministic render mode
 

@@ -122,9 +122,18 @@ public struct Simulation {
         }
     }
 
+    /// One cell's stored per-cell data. `!=` is the did-it-change comparison of
+    /// both schedules: every future per-cell field must be added here.
+    struct StoredCell: Equatable {
+        let material: Material
+        let thermal: ThermalCellState
+        let velocityYQ8: Int32
+        let travelRemainderQ8: Int32
+    }
+
     /// Axis-aligned rectangle of dirty cells within a chunk, in local coordinates.
     /// All ranges are inclusive and clamped to [0, chunkWidth - 1].
-    struct ChunkRect {
+    struct ChunkRect: Equatable {
         var minX: Int, maxX: Int, minY: Int, maxY: Int
     }
     public static let chunkWidth = SimulationGrid.chunkSize
@@ -192,9 +201,12 @@ public struct Simulation {
     /// True only during `advance()`. When true, `set()` stamps `lastTouchedTick = tick &+ 1`
     /// so the end-of-tick sleep check can test `lastTouchedTick == tick`.
     private var isAdvancing: Bool = false
-    /// Set of chunk positions that were dirtied this tick (material, thermal, or entity change).
-    /// Populated by `markDirty(at:)` and `markDirtyEdgeNeighbor`. Cleared by `takeDirtyChunks()`
-    /// or at the start of the next tick (`advance()` line 413).
+    /// Set of chunk positions whose stored per-cell data changed this tick.
+    /// Cell writes publish only on a `StoredCell` change (`publishIfChanged`, or
+    /// `mergePhasedWorkers` for the phased pass); `installResidentChunk`,
+    /// `deallocateChunk` and `commitPhasedTable`'s provisional chunks publish too.
+    /// Waking (`wakeChunk`/`wakeEdgeNeighbour`) never publishes.
+    /// Cleared by `takeDirtyChunks()` or at the start of the next tick (`advance()`).
     private var dirtyChunks: Set<ChunkPosition> = []
     /// Bumped whenever `dirtyChunks` is cleared, so `SimulationChunk.dirtyGeneration`
     /// can prove membership without hashing on every cell write.
@@ -202,7 +214,7 @@ public struct Simulation {
 
     /// Set of chunk positions deallocated this tick (occupiedCount reached 0).
     /// Populated by `deallocateChunk(at:)`. Cleared by `takeRemovedChunks()` or at the
-    /// start of the next tick (`advance()` line 414).
+    /// start of the next tick (`advance()`).
     private var removedChunksThisTick: Set<ChunkPosition> = []
     /// Cache box for previous tick's published chunk snapshots (copy-on-write reuse).
     /// Clean chunks share these ChunkSnapshot values (arrays shared via Swift COW);
@@ -1409,6 +1421,8 @@ public struct Simulation {
         let thermal = move.thermalState == .zero
             ? MaterialBehavior.forMaterial(move.material).initialThermalState(mode: .deterministic)
             : move.thermalState
+        let previousSource = storedCell(of: c, at: sourceIndex)
+        let previousDestination = storedCell(of: c, at: destinationIndex)
         c.cells.write { $0[sourceIndex] = .empty; $0[destinationIndex] = move.material }
         c.thermalStates.write { $0[sourceIndex] = .zero; $0[destinationIndex] = thermal }
         c.velocityYQ8.write { $0[sourceIndex] = 0; $0[destinationIndex] = move.motion.velocityYQ8 }
@@ -1418,8 +1432,11 @@ public struct Simulation {
         }
         c.actingRows[sourceIndex / Self.chunkWidth] &= ~(UInt64(1) << UInt64(sourceIndex % Self.chunkWidth))
         c.actingRows[destinationIndex / Self.chunkWidth] |= UInt64(1) << UInt64(destinationIndex % Self.chunkWidth)
-        markDirty(at: move.source)
-        markDirty(at: move.destination)
+        publishIfChanged(chunk: c, at: sourceChunk, index: sourceIndex, previous: previousSource)
+        publishIfChanged(chunk: c, at: destinationChunk, index: destinationIndex, previous: previousDestination)
+        // Wake: expand dirty rect and flag external write for streamed residency
+        wakeChunk(at: move.source)
+        wakeChunk(at: move.destination)
     }
 
     mutating func setMotionState(_ state: MaterialMotionState, at position: CellPosition) {
@@ -1429,19 +1446,25 @@ public struct Simulation {
         guard c.velocityYQ8.storage[index] != state.velocityYQ8
                 || c.travelRemainderQ8.storage[index] != state.travelRemainderQ8 else { return }
         if isAdvancing { c.lastTouchedTick = tick &+ 1 }
+        let previous = storedCell(of: c, at: index)
         c.velocityYQ8.write { $0[index] = state.velocityYQ8 }
         c.travelRemainderQ8.write { $0[index] = state.travelRemainderQ8 }
-        markDirty(at: position)
+        publishIfChanged(chunk: c, at: chunkPos, index: index, previous: previous)
+        // Wake: expand dirty rect and flag external write for streamed residency
+        wakeChunk(at: position)
     }
 
     @discardableResult
     mutating func setThermalState(_ state: ThermalCellState, at position: CellPosition) throws -> Bool {
         try SimulationGrid.validate(position)
         guard material(at: position) != .empty else { return false }
-        let (chunk, index) = SimulationGrid.locate(position)
-        guard let c = chunkMutating(at: chunk, create: true) else { return false }
+        let (chunkPos, index) = SimulationGrid.locate(position)
+        guard let c = chunkMutating(at: chunkPos, create: true) else { return false }
+        let previous = storedCell(of: c, at: index)
         c.thermalStates.write { $0[index] = state }
-        markDirty(at: position)
+        publishIfChanged(chunk: c, at: chunkPos, index: index, previous: previous)
+        // Wake: expand dirty rect and flag external write for streamed residency
+        wakeChunk(at: position)
         return true
     }
 
@@ -1454,10 +1477,11 @@ public struct Simulation {
                       thermal: ThermalCellState = .zero) {
         let (chunkPos, index) = SimulationGrid.locate(position)
         guard let c = chunkMutating(at: chunkPos, create: material != .empty) else { return }
-        let previous = c.cells.storage[index]
+        let previous = storedCell(of: c, at: index)
+        let previousMaterial = previous.material
 
         // Indestructible guard: no-op if trying to overwrite an indestructible material.
-        if previous.isIndestructible {
+        if previousMaterial.isIndestructible {
             return
         }
         // Stamp only during advance (matches old touchedChunksThisTick semantics).
@@ -1474,20 +1498,25 @@ public struct Simulation {
         c.thermalStates.write { $0[index] = newThermal }
         c.velocityYQ8.write { $0[index] = 0 }
         c.travelRemainderQ8.write { $0[index] = 0 }
-        guard previous != material else {
+        guard previousMaterial != material else {
             // Thermal-only write: no material change, but thermal changes wake the chunk.
-            markDirty(at: position)
+            publishIfChanged(chunk: c, at: chunkPos, index: index, previous: previous)
+            // Wake: expand dirty rect and flag external write for streamed residency
+            wakeChunk(at: position)
             return
         }
         c.cells.write { $0[index] = material }
-        markDirty(at: position)
-        if previous == .empty {
+        publishIfChanged(chunk: c, at: chunkPos, index: index, previous: previous)
+        // Wake before any deallocation: a removed chunk would wake no neighbour
+        // and would not be flagged as externally written.
+        wakeChunk(at: position)
+        if previousMaterial == .empty {
             c.occupiedCount += 1
         } else if material == .empty {
             c.occupiedCount -= 1
         }
         // Track acting cell count for sleep eligibility.
-        if MaterialBehavior.acts(for: previous) {
+        if MaterialBehavior.acts(for: previousMaterial) {
             c.actingCellCount -= 1
             c.actingRows[index / Self.chunkWidth] &= ~(UInt64(1) << UInt64(index % Self.chunkWidth))
         }
@@ -1501,12 +1530,14 @@ public struct Simulation {
     }
 
     /// Marks `position`'s cell dirty (changed or may change next tick), expanding
-    /// by one cell in all directions and clamping to chunk bounds. If the expanded
-    /// rect touches a chunk edge, the neighbor chunk across that edge is woken
-    /// so boundary-crossing activity is simulated next tick; it is published as
-    /// dirty only when this write is next to that edge. Chunks
-    /// created here are lazy — same allocation discipline as `set()`.
-    private mutating func markDirty(at position: CellPosition) {
+    /// by one cell in all directions and clamping to chunk bounds. Waking does
+    /// NOT publish: a chunk enters `dirtyChunks` only when `publishIfChanged`
+    /// sees its stored per-cell data actually differ. If the expanded rect touches
+    /// a chunk edge, the neighbor chunk across that edge is also woken so
+    /// boundary-crossing activity is simulated next tick — but again not published
+    /// unless its own cells change. Chunks created here are lazy — same allocation
+    /// discipline as `set()`.
+    private mutating func wakeChunk(at position: CellPosition) {
         let (chunkPos, index) = SimulationGrid.locate(position)
         let localX = index % Self.chunkWidth
         let localY = index / Self.chunkWidth
@@ -1525,55 +1556,57 @@ public struct Simulation {
         rect.minY = max(rect.minY, 0)
         rect.maxY = min(rect.maxY, Self.chunkWidth - 1)
         c.dirtyRect = rect
-        insertDirty(c, at: chunkPos)
 
         // Edge wake: if rect touches a chunk boundary, wake the neighbor too.
-        // The neighbor's cells did not change, so it is published as dirty only
-        // when this write is next to that boundary, not when the accumulated
-        // rect reached it through an earlier one.
-        let nearMinX = localX <= 1
-        let nearMaxX = localX >= Self.chunkWidth - 2
-        let nearMinY = localY <= 1
-        let nearMaxY = localY >= Self.chunkWidth - 2
+        // The neighbour is published only when its own cells actually change
+        // (via publishIfChanged at its own write path), not here.
         if rect.minX == 0 {
-            markDirtyEdgeNeighbor(chunk: ChunkPosition(x: chunkPos.x - 1, y: chunkPos.y), localX: Self.chunkWidth - 1, localY: localY, publishes: nearMinX)
+            wakeEdgeNeighbour(chunk: ChunkPosition(x: chunkPos.x - 1, y: chunkPos.y), localX: Self.chunkWidth - 1, localY: localY)
         }
         if rect.maxX == Self.chunkWidth - 1 {
-            markDirtyEdgeNeighbor(chunk: ChunkPosition(x: chunkPos.x + 1, y: chunkPos.y), localX: 0, localY: localY, publishes: nearMaxX)
+            wakeEdgeNeighbour(chunk: ChunkPosition(x: chunkPos.x + 1, y: chunkPos.y), localX: 0, localY: localY)
         }
         if rect.minY == 0 {
-            markDirtyEdgeNeighbor(chunk: ChunkPosition(x: chunkPos.x, y: chunkPos.y - 1), localX: localX, localY: Self.chunkWidth - 1, publishes: nearMinY)
+            wakeEdgeNeighbour(chunk: ChunkPosition(x: chunkPos.x, y: chunkPos.y - 1), localX: localX, localY: Self.chunkWidth - 1)
         }
         if rect.maxY == Self.chunkWidth - 1 {
-            markDirtyEdgeNeighbor(chunk: ChunkPosition(x: chunkPos.x, y: chunkPos.y + 1), localX: localX, localY: 0, publishes: nearMaxY)
+            wakeEdgeNeighbour(chunk: ChunkPosition(x: chunkPos.x, y: chunkPos.y + 1), localX: localX, localY: 0)
         }
         // Diagonal neighbors: wake corner cells of diagonal chunks when the
         // rect touches a corner of this chunk.
         if rect.minX == 0 && rect.minY == 0 {
-            markDirtyEdgeNeighbor(chunk: ChunkPosition(x: chunkPos.x - 1, y: chunkPos.y - 1), localX: Self.chunkWidth - 1, localY: Self.chunkWidth - 1, publishes: nearMinX && nearMinY)
+            wakeEdgeNeighbour(chunk: ChunkPosition(x: chunkPos.x - 1, y: chunkPos.y - 1), localX: Self.chunkWidth - 1, localY: Self.chunkWidth - 1)
         }
         if rect.maxX == Self.chunkWidth - 1 && rect.minY == 0 {
-            markDirtyEdgeNeighbor(chunk: ChunkPosition(x: chunkPos.x + 1, y: chunkPos.y - 1), localX: 0, localY: Self.chunkWidth - 1, publishes: nearMaxX && nearMinY)
+            wakeEdgeNeighbour(chunk: ChunkPosition(x: chunkPos.x + 1, y: chunkPos.y - 1), localX: 0, localY: Self.chunkWidth - 1)
         }
         if rect.minX == 0 && rect.maxY == Self.chunkWidth - 1 {
-            markDirtyEdgeNeighbor(chunk: ChunkPosition(x: chunkPos.x - 1, y: chunkPos.y + 1), localX: Self.chunkWidth - 1, localY: 0, publishes: nearMinX && nearMaxY)
+            wakeEdgeNeighbour(chunk: ChunkPosition(x: chunkPos.x - 1, y: chunkPos.y + 1), localX: Self.chunkWidth - 1, localY: 0)
         }
         if rect.maxX == Self.chunkWidth - 1 && rect.maxY == Self.chunkWidth - 1 {
-            markDirtyEdgeNeighbor(chunk: ChunkPosition(x: chunkPos.x + 1, y: chunkPos.y + 1), localX: 0, localY: 0, publishes: nearMaxX && nearMaxY)
+            wakeEdgeNeighbour(chunk: ChunkPosition(x: chunkPos.x + 1, y: chunkPos.y + 1), localX: 0, localY: 0)
         }
     }
 
-    private mutating func insertDirty(_ chunk: SimulationChunk, at position: ChunkPosition) {
-        guard chunk.dirtyGeneration != dirtyGeneration else { return }
-        chunk.dirtyGeneration = dirtyGeneration
-        dirtyChunks.insert(position)
+    private func storedCell(of chunk: SimulationChunk, at index: Int) -> StoredCell {
+        StoredCell(material: chunk.cells.storage[index],
+                   thermal: chunk.thermalStates.storage[index],
+                   velocityYQ8: chunk.velocityYQ8.storage[index],
+                   travelRemainderQ8: chunk.travelRemainderQ8.storage[index])
     }
 
-    /// Widens a neighbor chunk's dirty rect at one cell (used for edge wake),
-    /// publishing the neighbor only when `publishes` is set.
-    /// Does NOT recursively wake further neighbors.
-    private mutating func markDirtyEdgeNeighbor(chunk: ChunkPosition, localX: Int, localY: Int,
-                                                publishes: Bool) {
+    /// Sole publication gate for scan-schedule cell writes (`set`,
+    /// `setThermalState`, `setMotionState`, `applyVerticalMove`): publishes the
+    /// chunk only when the cell differs from `previous`, captured before the write.
+    private mutating func publishIfChanged(chunk: SimulationChunk, at position: ChunkPosition,
+                                           index: Int, previous: StoredCell) {
+        guard storedCell(of: chunk, at: index) != previous else { return }
+        insertDirty(chunk, at: position)
+    }
+
+    /// Widens a neighbor chunk's dirty rect at one cell (used for edge wake).
+    /// Wakes only — does NOT call `insertDirty` or recursively wake further neighbors.
+    private mutating func wakeEdgeNeighbour(chunk: ChunkPosition, localX: Int, localY: Int) {
         guard let c = chunkMutating(at: chunk, create: false) else { return }
         var rect = c.dirtyRect ?? ChunkRect(
             minX: localX, maxX: localX, minY: localY, maxY: localY)
@@ -1586,9 +1619,14 @@ public struct Simulation {
         rect.minY = max(rect.minY, 0)
         rect.maxY = min(rect.maxY, Self.chunkWidth - 1)
         c.dirtyRect = rect
-        if publishes {
-            insertDirty(c, at: chunk)
-        }
+    }
+
+    /// Inserts `position` into `dirtyChunks` once per `dirtyGeneration`.
+    /// `deallocateChunk` also inserts, directly.
+    private mutating func insertDirty(_ chunk: SimulationChunk, at position: ChunkPosition) {
+        guard chunk.dirtyGeneration != dirtyGeneration else { return }
+        chunk.dirtyGeneration = dirtyGeneration
+        dirtyChunks.insert(position)
     }
 
     /// Spawns a new projectile from the given blueprint at the origin toward the target.
@@ -2921,6 +2959,7 @@ extension Simulation {
             var occupiedDelta = 0
             var rows: UInt64 = 0
             var delta = ChunkRect(minX: width, maxX: -1, minY: width, maxY: -1)
+            var anyCellChanged = false
             for worker in workers {
                 let accumulator = worker.accumulators[entryIndex]
                 guard accumulator.touched else { continue }
@@ -2930,6 +2969,7 @@ extension Simulation {
                 delta.maxX = max(delta.maxX, accumulator.maxX)
                 delta.minY = min(delta.minY, accumulator.minY)
                 delta.maxY = max(delta.maxY, accumulator.maxY)
+                anyCellChanged = anyCellChanged || accumulator.anyCellChanged
             }
             let chunk = table.chunks[entryIndex]
             let entry = table.entries[entryIndex]
@@ -2948,7 +2988,7 @@ extension Simulation {
             }
             chunk.lastTouchedTick = nextTick
             chunk.dirtyRect = Self.union(chunk.dirtyRect, delta)
-            if entry.access != .provisional {
+            if entry.access != .provisional && anyCellChanged {
                 insertDirty(chunk, at: entry.position)
             }
             wakePhasedEdgeNeighbours(of: entry.position, delta: delta, table: table)
@@ -3015,20 +3055,16 @@ extension Simulation {
     private mutating func wakePhasedNeighbour(at position: ChunkPosition, rect: ChunkRect,
                                               table: PhasedChunkTable) {
         let neighbour: SimulationChunk
-        let isProvisional: Bool
         if let index = table.index(of: position) {
             neighbour = table.chunks[index]
-            isProvisional = table.entries[index].access == .provisional
         } else if let existing = chunk(at: position) {
             neighbour = existing
-            isProvisional = false
         } else {
             return
         }
         neighbour.dirtyRect = Self.union(neighbour.dirtyRect, rect)
-        if !isProvisional {
-            insertDirty(neighbour, at: position)
-        }
+        // Wake only: publish only if the neighbour's own cells changed
+        // (gate at its write path / mergePhasedWorkers' anyCellChanged).
     }
 
     private static func union(_ rect: ChunkRect?, _ other: ChunkRect) -> ChunkRect {
@@ -3214,6 +3250,10 @@ extension Simulation {
     var currentDirtyChunks: Set<ChunkPosition> { dirtyChunks }
 
     var currentRemovedChunks: Set<ChunkPosition> { removedChunksThisTick }
+
+    /// The wake rect of the chunk at `position`; nil when it is asleep or not
+    /// allocated.
+    func currentDirtyRect(at position: ChunkPosition) -> ChunkRect? { chunk(at: position)?.dirtyRect }
 
     /// Rebuilds the allocated-slot index from the chunk table and compares;
     /// true when equal.

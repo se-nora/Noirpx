@@ -623,8 +623,11 @@ denominators:
 
 - `dirtyChunkRatioP50`/`P95`: published dirty chunks per active chunk slot
   passed to the tick. `IncrementalSnapshotTests` asserts P95 ≤ 0.05 for
-  cave_run; sand_avalanche holds a 0.15 baseline ratchet, because every live
-  chunk is dirty while its column collapses; reduced scenes report only.
+  cave_run; sand_avalanche holds a 0.15 baseline ratchet (per-scene limit in
+  `IncrementalSnapshotTests`; 0.10 is its spurious-fraction limit, not this
+  ratio). Every live chunk is dirty while its column collapses, so the
+  dirty/active ratio is binding and measures P95 0.108 on local M3 Release —
+  marking alone cannot reach the 5% target in sand_avalanche.
   `activeChunksMin` and `liveChunksMax` show whether the live chunks could
   reach the limit.
 - `dirtyLiveRatioP50`/`P95`: published dirty chunks per live chunk
@@ -633,8 +636,7 @@ denominators:
   A published dirty chunk is spurious when the previous tick's published
   chunk at its position exists and is equal; without a previous chunk it is
   non-comparable and excluded from both counts. Gated per scene in
-  `IncrementalSnapshotTests` at ≤ 0.10; the full sand_avalanche holds a 0.20
-  baseline ratchet.
+  `IncrementalSnapshotTests` at ≤ 0.10.
 
 Times are integer microseconds and are proxies, not app measurements.
 `publishTimeP50`/`P95` time `snapshot`, `incrementalSnapshot` and the

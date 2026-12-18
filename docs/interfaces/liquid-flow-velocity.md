@@ -51,7 +51,7 @@ All designs assume the query is **read-only** and **deterministic**. Consumers: 
 | **Per-tick cost** | ⚠️ Extra 2 × 4096 `Int32` writes per active chunk with moving liquid. Write bandwidth: ~32 KB/chunk. For 250 active chunks (sand_avalanche P95) = 8 MB writes/tick. Within 8 ms budget on M3 (~28 µs base), but adds allocation pressure if not COW-friendly. Must reuse arrays like `velocityYQ8`. |
 | **Memory** | +2 × 4096 × 4 B = 32 KB/chunk. 256 chunks = 8 MB. Acceptable for resident; streamed world caps at ~1,024 simulated chunks = 32 MB. |
 | **Snapshot/save/digest** | New arrays in `ChunkSnapshot` → `SimulationSnapshot` → digest. Requires `digestVersion` bump (v21). Save format: `SaveCodec.isValidMotion` must allow liquids to carry flow velocity (currently rejects non-zero on water). `rulesVersion` bump. Migration: reject old saves (per policy). |
-| **Chunk dirty tracking** | Writing `flowVXQ8`/`flowVYQ8` marks chunk dirty (via `markDirty` in `setMotionState`-like path). Clean chunks share COW buffers. No extra dirty churn if written same tick as material move. |
+| **Chunk dirty tracking** | Writing `flowVXQ8`/`flowVYQ8` publishes the chunk (via `publishIfChanged` in a `setMotionState`-like path, with both fields added to `StoredCell`). Clean chunks share COW buffers. No extra dirty churn if written same tick as material move. |
 | **Parallel chunk stepping** | Phased workers write disjoint cells → no conflicts. Merge phase (serial) just commits arrays already unique. |
 
 ---

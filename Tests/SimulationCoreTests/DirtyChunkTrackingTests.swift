@@ -138,6 +138,47 @@ final class DirtyChunkTrackingTests: XCTestCase {
         XCTAssertEqual(sim.takeDirtyChunks(), [ChunkPosition(x: 0, y: 0)])
     }
 
+    func testEmptyingTheLastCellOnAnEdgeWakesTheNeighbor() throws {
+        var sim = try sleepingWorld(sole: CellPosition(x: 63, y: 32), neighbors: [CellPosition(x: 96, y: 32)])
+
+        sim.set(.empty, at: CellPosition(x: 63, y: 32))
+
+        XCTAssertEqual(sim.allocatedChunkCount, 1, "the emptied chunk is deallocated")
+        XCTAssertEqual(sim.currentDirtyRect(at: ChunkPosition(x: 1, y: 0)),
+                       Simulation.ChunkRect(minX: 0, maxX: 1, minY: 31, maxY: 33))
+    }
+
+    func testEmptyingTheLastCellOnACornerWakesTheNeighbors() throws {
+        var sim = try sleepingWorld(sole: CellPosition(x: 63, y: 63), neighbors: [
+            CellPosition(x: 96, y: 32), CellPosition(x: 32, y: 96), CellPosition(x: 96, y: 96),
+        ])
+
+        sim.set(.empty, at: CellPosition(x: 63, y: 63))
+
+        XCTAssertEqual(sim.allocatedChunkCount, 3, "the emptied chunk is deallocated")
+        XCTAssertEqual(sim.currentDirtyRect(at: ChunkPosition(x: 1, y: 0)),
+                       Simulation.ChunkRect(minX: 0, maxX: 1, minY: 62, maxY: 63))
+        XCTAssertEqual(sim.currentDirtyRect(at: ChunkPosition(x: 0, y: 1)),
+                       Simulation.ChunkRect(minX: 62, maxX: 63, minY: 0, maxY: 1))
+        XCTAssertEqual(sim.currentDirtyRect(at: ChunkPosition(x: 1, y: 1)),
+                       Simulation.ChunkRect(minX: 0, maxX: 1, minY: 0, maxY: 1))
+    }
+
+    /// Solid cells at `sole` (the only cell of chunk (0, 0)) and at `neighbors`,
+    /// advanced until every chunk is asleep.
+    private func sleepingWorld(sole: CellPosition, neighbors: [CellPosition]) throws -> Simulation {
+        var sim = Simulation(seed: 42)
+        for position in [sole] + neighbors {
+            try sim.enqueue(SimulationCommand(tick: 1, position: position, material: .solid))
+        }
+        try sim.advance()
+        try sim.advance()
+        for position in neighbors {
+            XCTAssertNil(sim.currentDirtyRect(at: ChunkPosition(cell: position)), "chunks sleep before the write")
+        }
+        return sim
+    }
+
     func testDirtyChunksDeterministicAcrossSeeds() throws {
         // Same seed + same commands should produce identical dirtyChunks sequence tick by tick
         var first = Simulation(seed: 98765)

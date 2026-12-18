@@ -297,7 +297,7 @@ bounds; the ranking is the useful part.
 | `CaveWorldGenTests.testSpawnContractMatrix` | 32 s |
 | Other matrices and replays (8 tests) | 10–16 s each |
 | `SimBenchmark` five Release scenes (600 ticks each) | sand_avalanche: P50=26.8µs P95=28.2µs MAX=40.3µs PUBLISH=26.9µs RASTER=17µs; water_oil_pool: P50=9.8µs P95=10.2µs MAX=11.7µs PUBLISH=9.8µs RASTER=7µs; fire_oil_burn: P50=12.2µs P95=12.7µs MAX=15.0µs PUBLISH=12.2µs RASTER=7µs; idle_cave: P50=2.3µs P95=2.7µs MAX=3.1µs PUBLISH=2.3µs RASTER=47µs; cave_run: P50=2.0µs P95=2.7µs MAX=3.0µs PUBLISH=2.1µs RASTER=50µs |
-| `SimBenchmark --incremental` harness (1000 ticks; local M3 Release, proxy, not device) | sand_avalanche (seed 1001): spurious/comparable dirty 2475/16079 = 0.1539; dirty/active P50=0.0600 P95=0.1080, activeChunksMin=250, gateBinding=true; dirty/live P50=1.0000 P95=1.0000, liveChunksMax=27; publish proxy P50=44µs P95=70µs; draw proxy not recorded; digestMatch true for seeds 1001, 42, 123, 999 (1000/1000 each). cave_run (seed 42): spurious/comparable dirty 0/7148 = 0.0000; dirty/active P50=0.0350 P95=0.0350, activeChunksMin=200, gateBinding=false; dirty/live P50=0.8750 P95=1.0000, liveChunksMax=8; publish proxy P50=17µs P95=19µs; draw proxy P50=391µs P95=448µs; digestMatch true for seeds 42, 123 (1000/1000 each) |
+| `SimBenchmark --incremental` harness (1000 ticks; local M3 Release, proxy, not device) | sand_avalanche, spurious/comparable dirty for seeds 1001, 42, 123, 999 (the last three from the slow tier): 291/13895 = 0.0209, 36/13658 = 0.0026, 152/14200 = 0.0107, 131/13932 = 0.0094 (max 0.0209 ≤ 0.10 gate); all four seeds: dirty/active P95=0.1080, activeChunksMin=250, gateBinding=true, dirty/live P95=1.0000, liveChunksMax=27; seed 1001 only: dirty/active P50=0.0520, dirty/live P50=0.8667, publish proxy P50=28µs P95=41µs, draw proxy P50=314µs P95=645µs; digestMatch true for all 4 seeds (4000/4000). cave_run (seed 42): spurious/comparable dirty 0/7068 = 0.0000; dirty/active P50=0.0350 P95=0.0350, activeChunksMin=200, gateBinding=false; dirty/live P50=0.8750 P95=1.0000, liveChunksMax=8; publish proxy P50=8µs P95=12µs; draw proxy P50=149µs P95=196µs; digestMatch true for seeds 42, 123 (1000/1000 each, 2000/2000 total) |
 | `SimBenchmark --streaming` (Release; phased schedule, 2 workers; local Mac under other agents' load, load average 5.69/10.28/12.80, not device) | 7,193 ticks (4,096 descent, 2,048 traverse) on the 16,384 × 32,768 streamed world, one run: tick P50=137µs P95=443µs P99=656µs MAX=1,108µs; descent first/last 10% P95=496µs/421µs; publish proxy P50=59µs P95=76µs; generation per 64 × 64 chunk P50=73µs P95=80µs MAX=138µs (12,512 chunks, fastest of 3); initial fill 91 chunks in 7 ms; peaks 9/16 generation chunks, 221/1,024 resident and allocated simulation chunks (of 131,072 slots), 905,216/4,194,304 resident cells, 92/3,328 acting cells (P95 43); reaction growth (live / generated acting-cell peak, bands 0 to 7) 92/92, 14/14, 52/52, 41/41, 37/37, 35/35, 6/6, 92/74 (ratios 1.000 for bands 0 to 6, 1.244 for band 7); RSS 16 MiB after the fill, 45 MiB at the end (+29 MiB) |
 | `SimBenchmark --streaming-priority`, run without background pre-generation (Release; phased schedule, 2 workers; local Mac under other agents' load, load average 6.46/10.66/12.98, not device) | 4,096 descent ticks on the streamed world, 509 × 286-cell camera, seed 5717ea3d00000001, load gap 4, keep gap 5, cap 8, one run: tick P50=94µs P95=749µs P99=793µs MAX=1,391µs; camera step (viewport, keep rectangle, tracker update over at most 304 chunks) P50=9µs P95=11µs MAX=28µs; initial fill 119 chunks in 8 ms; residency peak 268, first-tenth peak 268, final 136 (slack 34), 9,639 installs, 9,622 evictions, 0 stored; peaks 12/16 generation chunks, 268/1,024 simulation chunks, 1,097,728/4,194,304 resident cells, 92/3,328 acting cells; 0 ticks with a visible or simulated chunk missing, 0 chunks beyond the keep gap at the end; RSS 19 MiB after the fill, 42 MiB at the end (+23 MiB) |
 | `SimBenchmark --streaming-priority`, background pre-generation on and off (Release; phased schedule, 2 workers; local Mac under other agents' load, load average 6.18/6.73/7.07, not device) | 4,096 descent ticks, one run, on then off: tick P50=84µs P95=151µs P99=268µs MAX=747µs on, P50=73µs P95=587µs P99=620µs MAX=953µs off; generation on the tick (re-timed after each tick on the tick thread, as SimulationCore reads no clock; an estimate) 235 chunks, 15,859µs total, P99=139µs MAX=419µs per tick on, 9,639 chunks, 544,881µs total, P99=512µs MAX=815µs per tick off; 9,404 cache hits (97.6%), cache peak 33/64, 10,480 worker generations; RSS 19 MiB after the fill, 43 MiB at the end (+24 MiB) on (the off run shares the process peak, so its growth is not independent); both PASS |
@@ -313,9 +313,9 @@ command per cell, and exhaustive seed × size matrices in the default suite.
 `scripts/checks.sh` additionally builds into a fresh temporary directory every
 run, so each check starts cold.
 
-The incremental-snapshot row was measured 2026-12-05 on fd8a9d2a plus the
-harness, in Release, through the `IncrementalSnapshotTests` slow tier, which
-runs the same `runIncrementalScene` as `SimBenchmark --incremental`. The
+The incremental-snapshot row was measured 2026-12-10 on the snapshot-dirty-precision branch, in Release,
+with `SimBenchmark --incremental`, which runs the same `runIncrementalScene` as
+the `IncrementalSnapshotTests` slow tier. The
 publish proxy times `snapshot`, `incrementalSnapshot` and the dirty/removed
 drain in `SimulationCore`; it excludes `SnapshotBundle` and render-frame
 construction, creature and character copies, and the double-buffer handoff.
@@ -325,8 +325,9 @@ viewport composite, overlays and all GPU work. Renderer draw ≤ 2 ms and
 `SnapshotBundle` publish ≤ 2 ms are therefore not verified. The active-region
 ratio is non-binding in cave_run (gateBinding false as measured) and binding
 in sand_avalanche (gateBinding true), where its P95 of 10.8% misses the 5%
-target; the slow tier asserts a 15% baseline ratchet there, beside the 20%
-spurious-dirty ratchet. The default tier runs cave_run (seed 42) and a reduced
+target; the slow tier asserts a 15% baseline ratchet there (dirty/active-chunk
+ratio; the 10% spurious-dirty gate needs no ratchet). The default tier runs
+cave_run (seed 42) and a reduced
 sand_avalanche (128-row column, 100 ticks, seed 1001); over seeds 1001, 42,
 123 and 999 that reduced scene measures 0 spurious of 1183–1191 comparable
 dirty chunks, so it gates at 10% and only prints its active-region ratio. The
@@ -1822,9 +1823,9 @@ Milestones group goals; the `Goals/` tree is the executable queue.
   benchmark scenes, with numbers recorded here; device runs remain a release
   gate. Incremental snapshots and atlas uploads are live. Dirty-tracking
   precision (spurious dirty chunks ≤ 10% of comparable dirty chunks per scene;
-  full sand_avalanche: baseline ratchet 20%, see Open decisions) and digest
-  invariance are gated in `IncrementalSnapshotTests`. The default tier covers
-  cave_run, a reduced sand_avalanche (128-row column, 100 ticks, precision
+  sand_avalanche max 2.09% across seeds 1001, 42, 123, 999; no ratchet needed)
+  and digest invariance are gated in `IncrementalSnapshotTests`. The default tier
+  covers cave_run, a reduced sand_avalanche (128-row column, 100 ticks, precision
   only) and the digest workload; the slow tier runs the full 1000-tick
   sand_avalanche and cave_run with digest checks. The dirty/active-chunk ratio
   (P95 ≤ 5%) is reported and asserted only as a tripwire. It is non-binding in
@@ -1832,10 +1833,10 @@ Milestones group goals; the `Goals/` tree is the executable queue.
   against at most 8 live chunks. In sand_avalanche it is binding (27 live
   chunks against 250 slots, gateBinding true, every live chunk dirty each tick
   while the column collapses) and measures P95 10.8%, so the 5% target is not
-  met there; the slow tier holds a baseline ratchet of 15% until dirty marking
-  is tightened (snapshot-dirty-precision). Publish and renderer-draw timings
-  are reported only, as proxies (`SimBenchmark --incremental`); the 2 ms
-  publish and draw budgets are not verified by them.
+  met there; the slow tier holds a baseline ratchet of 15% because marking
+  alone cannot reach 5% in sand_avalanche (snapshot-dirty-precision). Publish
+  and renderer-draw timings are reported only, as proxies (`SimBenchmark
+  --incremental`); the 2 ms publish and draw budgets are not verified by them.
 - **M4 Noita-like core loop.** Explosions, reactions, projectiles, health and
   status, levitation, creatures, pixel look. Exit: a Cave Run where the player
   fights creatures with projectile spells, can die to fire, acid, explosions,
@@ -2026,12 +2027,14 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   still generates on the tick, so generation on the tick must keep fitting the
   tick budget without them; and `SimBenchmark --streaming-priority` does not
   pace its ticks, so its hit rate is expected to understate a paced host's.
-- Dirty tracking over-reports in the full sand_avalanche scene: 15.8% of
-  comparable dirty chunks are spurious (at most 2552 of 16174 over 1000 ticks,
-  seeds 1001, 42, 123 and 999), and every live chunk is dirty each tick while
-  the column collapses, so the dirty/active-chunk ratio measures P95 10.8%
-  against the 5% target. The slow tier holds baseline ratchets of 20% spurious
-  and 15% dirty/active until dirty marking is tightened
+- Dirty tracking over-reports in the full sand_avalanche scene: up to 2.1% of
+  comparable dirty chunks are spurious (max 291 of 13895, seed 1001) after
+  separating wake from publish (`snapshot-dirty-precision`). The slow tier gates
+  sand_avalanche at ≤ 10% spurious with no ratchet needed; cave_run seeds 42
+  and 123 stay at 0%. The dirty/active-chunk ratio measures P95 10.8% against
+  the 5% target in sand_avalanche (binding; every live chunk is dirty each tick
+  while the column collapses). The slow tier holds a baseline ratchet of 15%
+  for dirty/active because marking alone cannot reach 5%
   (snapshot-dirty-precision).
 - cave_run is driven by one repeating 600-tick input script for every seed, so
   only a seed whose character stays alive for the whole incremental measurement

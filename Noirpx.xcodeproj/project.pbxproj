@@ -131,6 +131,8 @@
 		A100000000000000000000F8 /* WorkerWandOwnershipTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000000000000000000F8 /* WorkerWandOwnershipTests.swift */; };
 		A10000000000000000000064 /* AudioEngineMusicLayersTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000065 /* AudioEngineMusicLayersTests.swift */; };
 		A1000000000000000000F004 /* AudioEngineDopplerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000F004 /* AudioEngineDopplerTests.swift */; };
+		A1000000000000000000F006 /* AudioEngineListenerSmoothingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000F006 /* AudioEngineListenerSmoothingTests.swift */; };
+		A1000000000000000000F007 /* GameModelListenerWiringTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000F007 /* GameModelListenerWiringTests.swift */; };
 		A10000000000000000000044 /* SettingsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000044 /* SettingsStore.swift */; };
 		A10000000000000000000045 /* SettingsStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000045 /* SettingsStoreTests.swift */; };
 		A20000000000000000000054 /* InstanceLabel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000053 /* InstanceLabel.swift */; };
@@ -241,6 +243,8 @@
 		A20000000000000000000D07 /* LevelCompleteTransitionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LevelCompleteTransitionTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000D08 /* PublishedBundleRetentionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PublishedBundleRetentionTests.swift; sourceTree = "<group>"; };
 		A2000000000000000000F004 /* AudioEngineDopplerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioEngineDopplerTests.swift; sourceTree = "<group>"; };
+		A2000000000000000000F006 /* AudioEngineListenerSmoothingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioEngineListenerSmoothingTests.swift; sourceTree = "<group>"; };
+		A2000000000000000000F007 /* GameModelListenerWiringTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameModelListenerWiringTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000D09 /* LevelBuildFailureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LevelBuildFailureTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000D0A /* WandAssemblyHostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WandAssemblyHostTests.swift; sourceTree = "<group>"; };
 
@@ -484,6 +488,8 @@
 				A20000000000000000000D07 /* LevelCompleteTransitionTests.swift */,
 				A20000000000000000000D08 /* PublishedBundleRetentionTests.swift */,
 				A2000000000000000000F004 /* AudioEngineDopplerTests.swift */,
+				A2000000000000000000F006 /* AudioEngineListenerSmoothingTests.swift */,
+				A2000000000000000000F007 /* GameModelListenerWiringTests.swift */,
 				A20000000000000000000D09 /* LevelBuildFailureTests.swift */,
 				A20000000000000000000D0A /* WandAssemblyHostTests.swift */,
 				A20000000000000000000043 /* VoiceAllocatorTests.swift */,
@@ -811,6 +817,8 @@
 				A10000000000000000000D07 /* LevelCompleteTransitionTests.swift in Sources */,
 				A10000000000000000000D08 /* PublishedBundleRetentionTests.swift in Sources */,
 				A1000000000000000000F004 /* AudioEngineDopplerTests.swift in Sources */,
+				A1000000000000000000F006 /* AudioEngineListenerSmoothingTests.swift in Sources */,
+				A1000000000000000000F007 /* GameModelListenerWiringTests.swift in Sources */,
 				A10000000000000000000D09 /* LevelBuildFailureTests.swift in Sources */,
 				A10000000000000000000D0A /* WandAssemblyHostTests.swift in Sources */,
 				A10000000000000000000041 /* ChunkAtlasTests.swift in Sources */,

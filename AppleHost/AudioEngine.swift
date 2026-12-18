@@ -248,20 +248,146 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
 
     // Listener position and velocity (character body center). Updated from GameModel on the
     // main thread; read from play() on the tick thread. Protected by listenerLock.
+    // `_listenerPosition` and `_listenerVelocity` are the published values play() reads;
+    // the smoothed state below feeds them through `updateListener(target:tick:)`.
     private let listenerLock = NSLock()
     private var _listenerPosition: CellPosition?
     private var _listenerVelocity: CellVelocity = .zero
+    private var _listenerSmoothedPosition: SIMD2<Float>?
+    private var _listenerSmoothedVelocity: SIMD2<Float> = .zero
+    private var _listenerLastTick: UInt64?
+    private var _listenerSmoothingHalfLifeTicks = AudioEngine.defaultListenerSmoothingHalfLifeTicks
+    private var _listenerSmoothingAlpha = AudioEngine.smoothingAlpha(halfLifeTicks: AudioEngine.defaultListenerSmoothingHalfLifeTicks)
+
+    /// Half-life, in sim ticks, of the listener's approach to its target.
+    static let defaultListenerSmoothingHalfLifeTicks = 6
+    /// Accepted half-life range, in sim ticks.
+    private static let listenerSmoothingHalfLifeRange = 1...600
+    /// One `updateListener` call steps at most this many half-lives; a longer gap is
+    /// converged to within 2^-32 of the remaining distance anyway.
+    static let listenerCatchUpHalfLives = 32
+
+    private static func smoothingAlpha(halfLifeTicks: Int) -> Float {
+        1 - exp2f(-1 / Float(halfLifeTicks))
+    }
+
+    /// Rounds a smoothed coordinate to the published cell. The value is always finite
+    /// (seeds and targets are `Float(Int)`, alpha is in (0, 0.5]); the non-finite branch
+    /// is a last-line guard so the conversion never traps.
+    private static func publishedCoordinate(_ value: Float) -> Int {
+        value.isFinite ? Int(min(max(value.rounded(), -1.0e9), 1.0e9)) : 0
+    }
+
+    /// Rounds a smoothed velocity component to the published Int8 cells/tick. The value is
+    /// always finite (seeds and targets are `Float(Int)`, alpha is in (0, 0.5]); the
+    /// non-finite branch is a last-line guard so the conversion never traps.
+    private static func publishedVelocityComponent(_ value: Float) -> Int8 {
+        value.isFinite ? Int8(min(max(value.rounded(), -128), 127)) : 0
+    }
 
     /// Current listener position (character center). Thread-safe accessor.
+    /// Setting it is an immediate hard set: the smoothing state is cleared, so the next
+    /// `updateListener` call seeds from its target. Setting nil also zeroes the velocity;
+    /// a non-nil value leaves the velocity alone.
     var listenerPosition: CellPosition? {
         get { listenerLock.withLock { _listenerPosition } }
-        set { listenerLock.withLock { _listenerPosition = newValue } }
+        set {
+            listenerLock.withLock {
+                _listenerPosition = newValue
+                _listenerSmoothedPosition = nil
+                _listenerSmoothedVelocity = .zero
+                _listenerLastTick = nil
+                if newValue == nil { _listenerVelocity = .zero }
+            }
+        }
     }
 
     /// Current listener velocity in cells per tick. Thread-safe accessor.
     var listenerVelocity: CellVelocity {
         get { listenerLock.withLock { _listenerVelocity } }
         set { listenerLock.withLock { _listenerVelocity = newValue } }
+    }
+
+    /// Half-life, in sim ticks, of the listener smoothing. Clamped to 1...600; setting it
+    /// recomputes the per-tick factor and keeps the current smoothed state.
+    var listenerSmoothingHalfLifeTicks: Int {
+        get { listenerLock.withLock { _listenerSmoothingHalfLifeTicks } }
+        set {
+            let clamped = min(max(newValue, Self.listenerSmoothingHalfLifeRange.lowerBound),
+                              Self.listenerSmoothingHalfLifeRange.upperBound)
+            let alpha = Self.smoothingAlpha(halfLifeTicks: clamped)
+            listenerLock.withLock {
+                _listenerSmoothingHalfLifeTicks = clamped
+                _listenerSmoothingAlpha = alpha
+            }
+        }
+    }
+
+    /// Smoothed listener position before rounding to a cell; nil when unseeded. Test seam.
+    var smoothedListenerPosition: SIMD2<Float>? {
+        listenerLock.withLock { _listenerSmoothedPosition }
+    }
+
+    /// Smoothed listener velocity in cells per tick before rounding; the displacement of the
+    /// last stepped tick. Test seam.
+    var smoothedListenerVelocity: SIMD2<Float> {
+        listenerLock.withLock { _listenerSmoothedVelocity }
+    }
+
+    /// Moves the listener toward `target` (the character body center) for sim tick `tick`
+    /// and publishes the rounded position and the velocity of the smoothed motion.
+    ///
+    /// Each elapsed tick moves the smoothed position `alpha` of the remaining distance
+    /// (alpha = 1 - 2^(-1/halfLife)), so the motion follows sim time, not frame rate.
+    /// A nil target clears the listener. The first target, a target after a hard
+    /// `listenerPosition` set, and a tick lower than the previous one seed the listener
+    /// exactly at the target with zero velocity. The same tick again changes nothing.
+    ///
+    /// The velocity is the displacement of the last stepped tick, so one call spanning n
+    /// ticks equals n single-tick calls bit for bit while n is at most
+    /// `listenerCatchUpHalfLives * halfLife`; a longer gap steps that many ticks, by which
+    /// point the state is converged. alpha comes from `exp2f`, so the result is
+    /// deterministic on one architecture, not bit-identical across architectures.
+    func updateListener(target: CellPosition?, tick: UInt64) {
+        listenerLock.withLock {
+            guard let target else {
+                _listenerSmoothedPosition = nil
+                _listenerSmoothedVelocity = .zero
+                _listenerLastTick = nil
+                _listenerPosition = nil
+                _listenerVelocity = .zero
+                return
+            }
+            let targetPoint = SIMD2<Float>(Float(target.x), Float(target.y))
+            guard var smoothed = _listenerSmoothedPosition,
+                  let lastTick = _listenerLastTick,
+                  tick >= lastTick else {
+                _listenerSmoothedPosition = targetPoint
+                _listenerSmoothedVelocity = .zero
+                _listenerLastTick = tick
+                _listenerPosition = target
+                _listenerVelocity = .zero
+                return
+            }
+            guard tick > lastTick else { return }
+
+            let maxSteps = UInt64(Self.listenerCatchUpHalfLives * _listenerSmoothingHalfLifeTicks)
+            let steps = Int(min(tick - lastTick, maxSteps))
+            let alpha = _listenerSmoothingAlpha
+            var velocity = _listenerSmoothedVelocity
+            for _ in 0..<steps {
+                let previous = smoothed
+                smoothed += (targetPoint - smoothed) * alpha
+                velocity = smoothed - previous
+            }
+            _listenerSmoothedPosition = smoothed
+            _listenerSmoothedVelocity = velocity
+            _listenerLastTick = tick
+            _listenerPosition = CellPosition(x: Self.publishedCoordinate(smoothed.x),
+                                             y: Self.publishedCoordinate(smoothed.y))
+            _listenerVelocity = CellVelocity(dx: Self.publishedVelocityComponent(velocity.x),
+                                             dy: Self.publishedVelocityComponent(velocity.y))
+        }
     }
 
     // World read seam for occlusion; read once per play() for non-deterministic modes,

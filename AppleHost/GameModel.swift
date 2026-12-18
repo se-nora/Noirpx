@@ -1787,13 +1787,25 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
 
     private static let inputLog = Logger(subsystem: "Noirpx", category: "input")
 
+    /// The request's case name alone, for the log: its seed, modifiers and
+    /// offer id stay out of it.
+    private static func logName(of request: RunControlRequest) -> String {
+        switch request {
+        case .restart: "restart"
+        case .newRun: "newRun"
+        case .nextLevel: "nextLevel"
+        case .exitSanctuary: "exitSanctuary"
+        case .purchaseSanctuaryOffer: "purchaseSanctuaryOffer"
+        }
+    }
+
     /// Runs an adapter's run-control request through the matching run action.
     /// Called after tick; a dropped request is not re-delivered. A request is
     /// dropped while a load or a run start is in flight.
     private func dispatchRunControl(_ request: RunControlRequest) {
         let runStartInFlight = pendingRunRequest.map { simulationWorker.runStartsApplied() < $0 } ?? false
         guard !requestGate.isLoadPending, !runStartInFlight else {
-            Self.inputLog.notice("dropped run control \(String(describing: request), privacy: .public): a load or run start is in flight")
+            Self.inputLog.notice("dropped run control \(Self.logName(of: request), privacy: .public): a load or run start is in flight")
             return
         }
         switch request {
@@ -1841,10 +1853,10 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
             return
         }
 
-        // While paused, skip writing input to the worker and clear held input.
-        // Rendering still publishes the front buffer so the pause overlay draws.
-        // `pause()` resets the adapter once; the shim's held state is cleared
-        // every paused frame because the legacy setters keep driving it.
+        // `pause()` moves to `.paused`, which returned above, so this branch is
+        // only a guard for the paused flag on the playing screen: it writes no
+        // input and releases the shim's held paint and cast. The release on a
+        // real pause happens once, in `pause()`.
         if isPaused {
             shimInputAdapter?.heldInput.reset()
             lastInputSnapshot = .empty

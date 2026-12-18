@@ -143,6 +143,30 @@ final class GameModelInputAdapterTests: XCTestCase {
         commands.compactMap { if case .purchaseSanctuaryOffer(let id) = $0 { return id } else { return nil } }
     }
 
+    private func exitSanctuaryCount(_ commands: [Noirpx.SimulationCommand]) -> Int {
+        commands.filter { if case .exitSanctuary = $0 { return true } else { return false } }.count
+    }
+
+    /// Holds left, paint and cast on the default shim and checks they are held.
+    private func holdEverything(_ model: GameModel) {
+        model.setKeyboard(GameplayControls(left: true))
+        model.setPaintHeld(true, cell: CellPosition(x: 5, y: 6))
+        model.setCastHeld(true)
+        XCTAssertTrue(model.heldInput.paintHeld)
+        XCTAssertTrue(model.heldInput.castHeld)
+    }
+
+    /// After a frame, paint and cast are released and the keyboard still moves left.
+    private func assertPaintAndCastReleasedKeyboardKept(_ model: GameModel, _ context: String,
+                                                        file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertFalse(model.heldInput.paintHeld, "\(context): paint released", file: file, line: line)
+        XCTAssertFalse(model.heldInput.castHeld, "\(context): cast released", file: file, line: line)
+        frame(model)
+        XCTAssertFalse(model.lastInputSnapshot.paintHeld, "\(context): paint not written", file: file, line: line)
+        XCTAssertFalse(model.lastInputSnapshot.castHeld, "\(context): cast not written", file: file, line: line)
+        XCTAssertEqual(model.lastInputSnapshot.horizontal, -1, "\(context): keyboard kept", file: file, line: line)
+    }
+
     // MARK: - The tick contract
 
     func testOneAdapterTickPerPlayingUpdate() {
@@ -330,6 +354,32 @@ final class GameModelInputAdapterTests: XCTestCase {
         XCTAssertEqual(nextLevelCount(model.simulationWorker.drainTestCommands(upToTick: .max)), 0)
     }
 
+    func testExitSanctuaryRunControlEnqueuesOneExit() {
+        let stub = RecordingInputAdapter(bindings: .defaults)
+        let model = makeModel(adapter: stub)
+        startPlaying(model)
+        _ = model.simulationWorker.drainTestCommands(upToTick: .max)
+
+        stub.script = [InputSnapshot(runControl: .exitSanctuary)]
+        frame(model)
+        frame(model)
+
+        XCTAssertEqual(exitSanctuaryCount(model.simulationWorker.drainTestCommands(upToTick: .max)), 1)
+    }
+
+    func testNewRunRunControlStartsARunWhenNothingIsPending() {
+        let stub = RecordingInputAdapter(bindings: .defaults)
+        let model = makeModel(adapter: stub)
+        startPlaying(model)
+        let enqueued = model.simulationWorker.runStartsEnqueuedCount()
+
+        stub.script = [InputSnapshot(runControl: .newRun(seed: 9, modifiers: .none))]
+        frame(model)
+
+        XCTAssertEqual(model.simulationWorker.runStartsEnqueuedCount(), enqueued + 1)
+        XCTAssertEqual(model.appScreen, .playing)
+    }
+
     func testRestartClearsTheLastInputSnapshot() {
         let stub = RecordingInputAdapter(bindings: .defaults)
         let model = makeModel(adapter: stub)
@@ -500,5 +550,156 @@ final class GameModelInputAdapterTests: XCTestCase {
         XCTAssertEqual(consumed.selectedMaterial, .water)
         XCTAssertEqual(consumed.brushRadius, 1)
         XCTAssertFalse(consumed.explosionBrushSelected)
+    }
+
+    func testPauseReleasesPaintAndCastButKeepsTheKeyboard() throws {
+        let model = makeModel()
+        startPlaying(model)
+        holdEverything(model)
+
+        model.pause()
+        XCTAssertFalse(model.heldInput.paintHeld)
+        XCTAssertFalse(model.heldInput.castHeld)
+        model.resume()
+        frame(model)
+
+        let consumed = try consumedInput(model)
+        XCTAssertEqual(consumed.horizontal, -1, "the held key survives the pause")
+        XCTAssertFalse(consumed.paintHeld)
+        XCTAssertFalse(consumed.castHeld)
+        XCTAssertFalse(consumed.paintPressed)
+        XCTAssertFalse(consumed.castPressed)
+    }
+
+    func testPauseResetsAnotherAdapterOncePerPause() {
+        let stub = RecordingInputAdapter(bindings: .defaults)
+        let model = makeModel(adapter: stub)
+        startPlaying(model)
+        stub.script = [InputSnapshot(horizontal: 1)]
+        frame(model)
+        XCTAssertEqual(model.lastInputSnapshot.horizontal, 1)
+        let base = stub.resetCount
+
+        model.pause()
+        XCTAssertEqual(stub.resetCount, base + 1)
+        XCTAssertEqual(model.lastInputSnapshot, .empty)
+        frame(model)
+        frame(model)
+        XCTAssertEqual(stub.resetCount, base + 1, "paused frames do not reset it again")
+
+        model.resume()
+        model.pause()
+        XCTAssertEqual(stub.resetCount, base + 2)
+        XCTAssertEqual(model.heldInput, HeldInput(), "the legacy state stays empty")
+    }
+
+    func testSaveRunReleasesPaintAndCastButKeepsTheKeyboard() {
+        let model = makeModel()
+        startPlaying(model)
+        holdEverything(model)
+
+        model.saveRun(slot: 1)
+
+        assertPaintAndCastReleasedKeyboardKept(model, "save")
+    }
+
+    func testExitSanctuaryReleasesPaintAndCastButKeepsTheKeyboard() {
+        let model = makeModel()
+        startPlaying(model)
+        holdEverything(model)
+
+        model.exitSanctuary()
+
+        assertPaintAndCastReleasedKeyboardKept(model, "exit sanctuary")
+    }
+
+    func testNextLevelReleasesPaintAndCastButKeepsTheKeyboard() throws {
+        let model = makeModel()
+        startPlaying(model, modifiers: .noSanctuary)
+        let worker = model.simulationWorker
+        var run = try XCTUnwrap(worker.caveRunForTesting)
+        XCTAssertTrue(run.requestLevelComplete())
+        worker.caveRunForTesting = run
+        worker.pump(steps: 1)
+        _ = worker.drainTestCommands(upToTick: .max)
+        holdEverything(model)
+
+        frame(model)
+
+        XCTAssertEqual(nextLevelCount(worker.drainTestCommands(upToTick: .max)), 1, "the latch requested it")
+        assertPaintAndCastReleasedKeyboardKept(model, "next level")
+    }
+
+    func testSaveExitSanctuaryAndNextLevelResetAnotherAdapterOnce() {
+        let stub = RecordingInputAdapter(bindings: .defaults)
+        let model = makeModel(adapter: stub)
+        startPlaying(model)
+
+        var base = stub.resetCount
+        model.saveRun(slot: 1)
+        XCTAssertEqual(stub.resetCount, base + 1, "save")
+        XCTAssertEqual(model.lastInputSnapshot, .empty)
+
+        base = stub.resetCount
+        model.exitSanctuary()
+        XCTAssertEqual(stub.resetCount, base + 1, "exit sanctuary")
+        XCTAssertEqual(model.lastInputSnapshot, .empty)
+
+        base = stub.resetCount
+        stub.script = [InputSnapshot(horizontal: 1, runControl: .nextLevel)]
+        frame(model)
+        XCTAssertEqual(stub.resetCount, base + 1, "next level")
+        XCTAssertEqual(model.lastInputSnapshot, .empty)
+    }
+
+    func testResetClockClearsPaintCastAndTheKeyboard() {
+        let model = makeModel()
+        startPlaying(model)
+        holdEverything(model)
+
+        model.resetClock()
+        XCTAssertEqual(model.heldInput, HeldInput())
+        XCTAssertEqual(model.lastInputSnapshot, .empty)
+        frame(model)
+
+        XCTAssertEqual(model.lastInputSnapshot.horizontal, 0, "the keyboard is cleared too")
+        XCTAssertFalse(model.lastInputSnapshot.paintHeld)
+        XCTAssertFalse(model.lastInputSnapshot.castHeld)
+    }
+
+    func testResetClockResetsAnotherAdapterOnce() {
+        let stub = RecordingInputAdapter(bindings: .defaults)
+        let model = makeModel(adapter: stub)
+        startPlaying(model)
+        stub.script = [InputSnapshot(horizontal: 1)]
+        frame(model)
+        let base = stub.resetCount
+
+        model.resetClock()
+
+        XCTAssertEqual(stub.resetCount, base + 1)
+        XCTAssertEqual(model.lastInputSnapshot, .empty)
+    }
+
+    func testLeavingTheSandboxClearsTheKeyboardAndResetsAnotherAdapter() throws {
+        let model = makeModel()
+        let shim = try XCTUnwrap(model.inputAdapter as? ShimInputAdapter)
+        model.setKeyboard(GameplayControls(left: true))
+        XCTAssertEqual(shim.tick(previous: .empty).horizontal, -1)
+        model.openSandboxList()
+        XCTAssertEqual(model.appScreen, .sandboxList)
+
+        model.handleActionTag(.sandboxBack)
+
+        XCTAssertEqual(model.appScreen, .title)
+        XCTAssertEqual(shim.tick(previous: .empty).horizontal, 0, "the keyboard was cleared")
+
+        let stub = RecordingInputAdapter(bindings: .defaults)
+        let other = makeModel(adapter: stub)
+        other.openSandboxList()
+        let base = stub.resetCount
+        other.handleActionTag(.sandboxBack)
+        XCTAssertEqual(stub.resetCount, base + 1)
+        XCTAssertEqual(other.lastInputSnapshot, .empty)
     }
 }

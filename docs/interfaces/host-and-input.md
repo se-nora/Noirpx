@@ -258,10 +258,13 @@ midnight still belongs to the day whose seed it plays.
   `castHeld` stays false on iOS.
 - **Reset:** `clearControls()` (restart, focus loss, lifecycle reset) clears all
   held state. Starting or resetting a run resets the adapter and the last
-  written snapshot. `pause()` releases held paint and cast once, and each paused
-  frame releases the shim's held state again, since the legacy setters keep
-  driving it; a non-shim adapter is reset once per pause. Nothing is written to
-  the worker while paused.
+  written snapshot. `pause()` moves to `.paused`, where `update(at:)` returns
+  before the adapter is ticked, and releases held input once: the shim's held
+  paint and cast (its keyboard and touch controls stay), or one `reset()` of any
+  other adapter. The `.playing` screen with the paused flag set is a defensive
+  guard in `update(at:)` that writes nothing and releases the shim's held paint
+  and cast; a real pause does not rely on it. Nothing is written to the worker
+  while paused.
 - **Paint press latch:** `ShimInputAdapter.tick` reports `paintPressed` once and
   clears it, so `GameModel.update(at:)` writes it to the worker a single time.
   `InputSlot` keeps an unconsumed press and its cell

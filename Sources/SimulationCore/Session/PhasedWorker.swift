@@ -84,6 +84,12 @@ final class PhasedWorker {
     private var accumulatorCapacity = 0
     /// Entries with a touched accumulator this phase, in first-touch order.
     private(set) var touchedEntries: [Int] = []
+    /// Liquid moves this phase per destination entry, apart from the
+    /// accumulators: recording a move never touches or wakes a chunk.
+    private(set) var flowSums: UnsafeMutablePointer<FlowSum>
+    private var flowCapacity = 0
+    /// Entries with a non-zero `flowSums` count this phase, in first-move order.
+    private(set) var flowTouchedEntries: [Int] = []
     private(set) var explosions: [PendingExplosion] = []
     /// This phase's best `MaterialContact.eventCap` contact candidates in rank
     /// order; reserved on the first phase with a sink, never filled without one.
@@ -132,6 +138,9 @@ final class PhasedWorker {
         accumulators = UnsafeMutablePointer<Accumulator>.allocate(capacity: 1)
         accumulators.initialize(to: Accumulator())
         accumulatorCapacity = 1
+        flowSums = UnsafeMutablePointer<FlowSum>.allocate(capacity: 1)
+        flowSums.initialize(to: FlowSum())
+        flowCapacity = 1
         neighbourhood.initialize(repeating: -1, count: 9)
         canVisit = { [unowned(unsafe) self] position in
             Simulation.coordinateBounds.contains(position.x) && Simulation.coordinateBounds.contains(position.y)
@@ -163,28 +172,44 @@ final class PhasedWorker {
     deinit {
         accumulators.deinitialize(count: accumulatorCapacity)
         accumulators.deallocate()
+        flowSums.deinitialize(count: flowCapacity)
+        flowSums.deallocate()
         neighbourhood.deinitialize(count: 9)
         neighbourhood.deallocate()
     }
 
-    /// Grows the accumulators to cover `entryCount` entries. Serial, before a phase.
+    /// Grows the accumulators and flow sums to cover `entryCount` entries. Serial, before a phase.
     func prepare(entryCount: Int) {
-        guard entryCount > accumulatorCapacity else { return }
-        let capacity = max(entryCount, accumulatorCapacity * 2)
-        let grown = UnsafeMutablePointer<Accumulator>.allocate(capacity: capacity)
-        grown.moveInitialize(from: accumulators, count: accumulatorCapacity)
-        (grown + accumulatorCapacity).initialize(repeating: Accumulator(), count: capacity - accumulatorCapacity)
-        accumulators.deallocate()
-        accumulators = grown
-        accumulatorCapacity = capacity
+        if entryCount > accumulatorCapacity {
+            let capacity = max(entryCount, accumulatorCapacity * 2)
+            let grown = UnsafeMutablePointer<Accumulator>.allocate(capacity: capacity)
+            grown.moveInitialize(from: accumulators, count: accumulatorCapacity)
+            (grown + accumulatorCapacity).initialize(repeating: Accumulator(), count: capacity - accumulatorCapacity)
+            accumulators.deallocate()
+            accumulators = grown
+            accumulatorCapacity = capacity
+        }
+        if entryCount > flowCapacity {
+            let capacity = max(entryCount, flowCapacity * 2)
+            let grown = UnsafeMutablePointer<FlowSum>.allocate(capacity: capacity)
+            grown.moveInitialize(from: flowSums, count: flowCapacity)
+            (grown + flowCapacity).initialize(repeating: FlowSum(), count: capacity - flowCapacity)
+            flowSums.deallocate()
+            flowSums = grown
+            flowCapacity = capacity
+        }
     }
 
-    /// Clears this phase's accumulators, explosions, contacts and counters. Serial, after the merge.
+    /// Clears this phase's accumulators, flow sums, explosions, contacts and counters. Serial, after the merge.
     func reset() {
         for entry in touchedEntries {
             accumulators[entry] = Accumulator()
         }
         touchedEntries.removeAll(keepingCapacity: true)
+        for entry in flowTouchedEntries {
+            flowSums[entry] = FlowSum()
+        }
+        flowTouchedEntries.removeAll(keepingCapacity: true)
         explosions.removeAll(keepingCapacity: true)
         contacts.removeAll(keepingCapacity: true)
         processedUnitCount = 0
@@ -353,6 +378,9 @@ final class PhasedWorker {
 
         if let verticalMove = action.verticalMove {
             applyVerticalMove(verticalMove)
+            if verticalMove.material.isLiquid {
+                recordFlow(from: verticalMove.source, to: verticalMove.destination)
+            }
             if verticalMove.direction > 0 {
                 for step in 1...verticalMove.stepCount {
                     markMoved(CellPosition(x: verticalMove.source.x, y: verticalMove.source.y + step))
@@ -417,7 +445,8 @@ final class PhasedWorker {
             ($0.destination, thermal(x: $0.source.x, y: $0.source.y))
         })
         let motionTransfers = action.thermalTransfers.map {
-            (destination: $0.destination,
+            (source: $0.source,
+             destination: $0.destination,
              material: material(x: $0.source.x, y: $0.source.y),
              motion: motion(x: $0.source.x, y: $0.source.y))
         }
@@ -431,9 +460,13 @@ final class PhasedWorker {
         }
         // Motion follows its material only; a reaction that transformed the
         // destination must not inherit motion valid for the old material.
+        // The same test decides whether a liquid moved and feeds the flow field.
         for transfer in motionTransfers
         where material(x: transfer.destination.x, y: transfer.destination.y) == transfer.material {
             setMotionState(transfer.motion, x: transfer.destination.x, y: transfer.destination.y)
+            if transfer.material.isLiquid && transfer.source != transfer.destination {
+                recordFlow(from: transfer.source, to: transfer.destination)
+            }
         }
         for (writePosition, state) in action.motionWrites {
             setMotionState(state, x: writePosition.x, y: writePosition.y)
@@ -528,6 +561,21 @@ final class PhasedWorker {
             touchedEntries.append(entry)
         }
         return accumulator
+    }
+
+    /// Credits one liquid move to its destination's entry in `flowSums`. The
+    /// destination was just written, so its entry exists; the lookup reads the
+    /// neighbourhood directly so that recording is not a cell access for the
+    /// reach audit.
+    private func recordFlow(from source: CellPosition, to destination: CellPosition) {
+        let neighbourX = (destination.x >> Self.chunkShift) - unitChunkX + 1
+        let neighbourY = (destination.y >> Self.chunkShift) - unitChunkY + 1
+        let entry = Int(neighbourhood[neighbourY * 3 + neighbourX])
+        let sum = flowSums + entry
+        if sum.pointee.count == 0 {
+            flowTouchedEntries.append(entry)
+        }
+        sum.pointee.add(FlowSum(dx: destination.x - source.x, dy: destination.y - source.y, count: 1))
     }
 
     private func accumulateWakeRect(_ accumulator: UnsafeMutablePointer<Accumulator>, x: Int, y: Int) {

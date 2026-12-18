@@ -1377,6 +1377,7 @@ func withModifiedState(
         storedDigest: state.storedDigest,
         chunks: state.chunks,
         commands: state.commands,
+        chunkFlows: state.chunkFlows,
         characterPosition: state.characterPosition,
         characterGrounded: state.characterGrounded,
         characterVerticalVelocity: state.characterVerticalVelocity,

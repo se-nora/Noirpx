@@ -9,7 +9,7 @@ final class StreamedRunCodecTests: XCTestCase {
     private static let seed: UInt64 = 0x5717_EA3D_0000_00B2
     private static let start = StreamedRun.Start.corridor(depth: 2_000)
     private static let sections: [StreamedRunSaveSection] = [.header, .run, .character, .vitals, .commands, .brush,
-                                                             .resident, .store]
+                                                             .resident, .store, .flows]
     private typealias Encoded = (bytes: [UInt8], offsets: [StreamedRunSaveSection: Int])
     private typealias ResidentEntry = (position: ChunkPosition, externallyModified: Bool, content: ChunkSnapshot?)
 
@@ -65,12 +65,88 @@ final class StreamedRunCodecTests: XCTestCase {
         let residentCount = try freshRun().residentChunks.count
         XCTAssertEqual(encoded.offsets[.resident]! - encoded.offsets[.brush]!, 5, "no stroke, no blast")
         XCTAssertEqual(encoded.offsets[.store]! - encoded.offsets[.resident]!, 4 + residentCount * 10)
-        XCTAssertEqual(encoded.bytes.count - encoded.offsets[.store]!, 16)
+        XCTAssertEqual(encoded.offsets[.flows]! - encoded.offsets[.store]!, 16)
+        XCTAssertEqual(encoded.bytes.count - encoded.offsets[.flows]!, 4, "no tick, no flow")
     }
 
     func testMaximumEncodedByteCountValue() {
         XCTAssertEqual(StreamedRunCodec.maximumChunkContentBytes, 90_116)
-        XCTAssertEqual(StreamedRunCodec.maximumEncodedByteCount, 278_698_110)
+        XCTAssertEqual(StreamedRunCodec.maximumEncodedByteCount, 278_710_402)
+        let flowBound = 4 + StreamedWorld.maxResidentSimulationChunks * StreamedRunCodec.flowEntryByteCount
+        XCTAssertEqual(flowBound, 12_292)
+        XCTAssertEqual(StreamedRunCodec.maximumEncodedByteCount - 278_698_110, flowBound,
+                       "the flows section adds one entry per resident chunk to the version 3 bound")
+    }
+
+    /// A run saved on a tick with liquid moves keeps its flow field and its
+    /// digest, which hashes the field.
+    func testFlowFieldRoundTrips() throws {
+        let run = try flowingRun()
+        let flows = run.world.simulation.chunkFlows
+        XCTAssertFalse(flows.isEmpty, "the saved tick moved liquid")
+
+        let encoded = try codec.encodeWithSectionOffsets(run)
+        XCTAssertEqual(encoded.bytes.count - encoded.offsets[.flows]!, 4 + flows.count * 12)
+        let decoded = try codec.decode(encoded.bytes)
+        XCTAssertEqual(decoded.world.simulation.chunkFlows, flows)
+        XCTAssertEqual(decoded.snapshot.chunkFlows, run.snapshot.chunkFlows)
+        XCTAssertEqual(decoded.snapshot.digest, run.snapshot.digest)
+        XCTAssertEqual(try codec.encode(decoded), encoded.bytes)
+    }
+
+    func testRejectsMalformedFlows() throws {
+        let encoded = try baseEncoding()
+        let residents = try baseResidents()
+        let (first, second) = (residents[0], residents[1])
+        let far = ChunkPosition(x: 200, y: -400)
+        XCTAssertFalse(residents.contains(far))
+
+        let valid = try codec.decode(replacing(encoded, .flows, with: flowSection([(first, 2_048, -2_048),
+                                                                                   (second, -256, 1)])))
+        XCTAssertEqual(valid.world.simulation.chunkFlows, [first: FlowVelocity(dx: 2_048, dy: -2_048),
+                                                           second: FlowVelocity(dx: -256, dy: 1)])
+
+        assertDecodeThrows(replacing(encoded, .flows, with: flowSection([(first, 0, 1), (first, 0, 1)])),
+                           .invalidChunkFlow(first), "duplicate")
+        assertDecodeThrows(replacing(encoded, .flows, with: flowSection([(second, 0, 1), (first, 0, 1)])),
+                           .invalidChunkFlow(first), "unsorted")
+        assertDecodeThrows(replacing(encoded, .flows, with: flowSection([(far, 0, 1)])),
+                           .invalidChunkFlow(far), "not resident")
+        for (dx, dy) in [(0, 2_049), (0, -2_049), (2_049, 0), (-2_049, 0)] {
+            assertDecodeThrows(replacing(encoded, .flows, with: flowSection([(first, dx, dy)])),
+                               .invalidChunkFlow(first), "component (\(dx), \(dy))")
+        }
+
+        let oneEntry = flowSection([(first, 0, 1)])
+        for cut in 0..<oneEntry.count {
+            assertDecodeThrows(replacing(encoded, .flows, with: Array(oneEntry[..<cut])), .truncated(.flows),
+                               "cut at flow byte \(cut)")
+        }
+        assertDecodeThrows(replacing(encoded, .flows, with: oneEntry + [0]), .trailingBytes(1))
+        // A count the remaining bytes cannot hold is refused before reading entries.
+        assertDecodeThrows(replacing(encoded, .flows, with: u32(residents.count + 1) + Array(oneEntry.dropFirst(4))),
+                           .truncated(.flows))
+        assertDecodeThrows(patched(encoded, .flows, at: 0, u32(UInt32.max)), .truncated(.flows))
+    }
+
+    /// The encoder applies the decoder's flow checks to the live field.
+    func testEncodeRefusesInvalidFlows() throws {
+        let base = try freshRun()
+        let resident = try baseResidents()
+        let far = ChunkPosition(x: 200, y: -400)
+        let cases: [(flows: [ChunkPosition: FlowVelocity], rejected: ChunkPosition)] = [
+            ([far: FlowVelocity(dx: 0, dy: 256)], far),
+            ([resident[0]: FlowVelocity(dx: 0, dy: 2_049)], resident[0]),
+        ]
+        for (flows, rejected) in cases {
+            let entries: [ResidentEntry] = resident.map { ($0, false, nil) }
+            let world = try StreamedWorld(restoringSeed: Self.seed, workers: 1, tick: 0, randomState: Self.seed,
+                                          resident: entries, commands: [], store: ModifiedChunkStore(),
+                                          focus: base.focus, chunkFlows: flows)
+            let run = try StreamedRun(restoring: Self.start, world: world, character: base.character,
+                                      vitals: PlayerVitals(), usedSanctuaries: 0)
+            assertEncodeThrows(run, .invalidChunkFlow(rejected))
+        }
     }
 
     func testDecodeValidatesWorkerCountFirst() throws {
@@ -89,11 +165,12 @@ final class StreamedRunCodecTests: XCTestCase {
 
     // MARK: Header and envelope
 
-    /// Version 1 saves (no vitals section) and version 2 saves (no used
-    /// sanctuary byte) are rejected, not migrated.
+    /// Version 1 saves (no vitals section), version 2 saves (no used
+    /// sanctuary byte) and version 3 saves (no flows section) are rejected,
+    /// not migrated.
     func testRejectsUnknownFormatVersion() throws {
         let encoded = try baseEncoding()
-        XCTAssertEqual(Array(encoded.bytes[4..<6]), u16(3))
+        XCTAssertEqual(Array(encoded.bytes[4..<6]), u16(4))
         assertDecodeThrows(patched(encoded, .header, at: 4, u16(1)), .unknownFormatVersion(1))
         var versionOne = replacing(encoded, .vitals, with: [])
         versionOne.replaceSubrange(4..<6, with: u16(1))
@@ -102,7 +179,10 @@ final class StreamedRunCodecTests: XCTestCase {
         var versionTwo = replacing(encoded, .vitals, with: Array(vitals.dropLast()))
         versionTwo.replaceSubrange(4..<6, with: u16(2))
         assertDecodeThrows(versionTwo, .unknownFormatVersion(2), "a version 2 layout")
-        assertDecodeThrows(patched(encoded, .header, at: 4, u16(4)), .unknownFormatVersion(4))
+        var versionThree = replacing(encoded, .flows, with: [])
+        versionThree.replaceSubrange(4..<6, with: u16(3))
+        assertDecodeThrows(versionThree, .unknownFormatVersion(3), "a version 3 layout")
+        assertDecodeThrows(patched(encoded, .header, at: 4, u16(5)), .unknownFormatVersion(5))
     }
 
     func testRejectsOtherTerrainVersion() throws {
@@ -113,7 +193,7 @@ final class StreamedRunCodecTests: XCTestCase {
 
     func testRejectsCaveRunBytes() throws {
         let caveBytes = try SaveCodec().encodeCaveRun(
-            seed: Self.seed, tick: 0, randomState: 1, digest: 0, chunks: [], commands: [],
+            seed: Self.seed, tick: 0, randomState: 1, digest: 0, chunks: [], commands: [], chunkFlows: [],
             characterPosition: CellPosition(x: 0, y: 0), characterGrounded: true,
             characterVerticalVelocity: 0, characterVerticalRemainder: 0)
         assertDecodeThrows(caveBytes, .badMagic)
@@ -140,7 +220,7 @@ final class StreamedRunCodecTests: XCTestCase {
             assertDecodeThrows(Array(bytes[..<offset]), .truncated(section), "cut at the start of \(section)")
             assertDecodeThrows(Array(bytes[..<(offset + 1)]), .truncated(section), "cut inside \(section)")
         }
-        assertDecodeThrows(Array(bytes.dropLast()), .truncated(.store))
+        assertDecodeThrows(Array(bytes.dropLast()), .truncated(.flows))
 
         let residentContent = try XCTUnwrap(firstResidentContentOffset(encoded))
         assertDecodeThrows(Array(bytes[..<(residentContent + 2_048)]), .truncated(.resident), "mid resident chunk")
@@ -862,6 +942,23 @@ final class StreamedRunCodecTests: XCTestCase {
         return try codec.encodeWithSectionOffsets(restoredCopy(of: run, store: store))
     }
 
+    /// A fresh corridor run with water painted around the character, advanced
+    /// until a completed tick moved liquid and published a flow field.
+    private func flowingRun() throws -> StreamedRun {
+        var camera = StreamedRunCamera()
+        var run = try StreamedRun(seed: Self.seed, start: Self.start) { camera.residency(focus: $0) }
+        let center = run.character.cameraCenter
+        for dx in stride(from: -60, through: 60, by: 4) {
+            for dy in stride(from: -40, through: 40, by: 8) {
+                _ = try run.paint(.water, at: CellPosition(x: center.x + dx, y: center.y + dy))
+            }
+        }
+        for _ in 0..<10 where run.world.simulation.chunkFlows.isEmpty {
+            try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
+        }
+        return run
+    }
+
     /// `run` rebuilt through the restore hooks with `store`.
     private func restoredCopy(of run: StreamedRun, store: ModifiedChunkStore) throws -> StreamedRun {
         let simulation = run.world.simulation
@@ -873,7 +970,8 @@ final class StreamedRunCodecTests: XCTestCase {
         }
         let world = try StreamedWorld(restoringSeed: run.seed, workers: 1, tick: run.currentTick,
                                       randomState: simulation.currentRandomState, resident: resident,
-                                      commands: simulation.pendingCommands, store: store, focus: run.focus)
+                                      commands: simulation.pendingCommands, store: store, focus: run.focus,
+                                      chunkFlows: simulation.chunkFlows)
         return try StreamedRun(restoring: run.start, world: world, character: run.character, vitals: run.vitals,
                                usedSanctuaries: run.usedSanctuaries)
     }
@@ -981,6 +1079,16 @@ final class StreamedRunCodecTests: XCTestCase {
         var bytes = u32(ModifiedChunkStore.shippedBound) + u64(0) + u32(chunks.count)
         for (position, content) in chunks {
             bytes += i32(position.x) + i32(position.y) + content
+        }
+        return bytes
+    }
+
+    /// A flows section of `entries` given as (chunk, dx, dy) in written order.
+    private func flowSection(_ entries: [(ChunkPosition, Int, Int)]) -> [UInt8] {
+        var bytes = u32(entries.count)
+        for (position, dx, dy) in entries {
+            bytes += i32(position.x) + i32(position.y)
+                + u16(UInt16(bitPattern: Int16(dx))) + u16(UInt16(bitPattern: Int16(dy)))
         }
         return bytes
     }

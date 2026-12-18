@@ -18,9 +18,10 @@ final class SaveFormatValidationTests: XCTestCase {
 // rulesVersion is now 10, so version 8 and 9 should be rejected
         assertThrows(replaced16(8, at: 8, in: bytes), SaveError.unsupportedRulesVersion(8))
         assertThrows(replaced16(9, at: 8, in: bytes), SaveError.unsupportedRulesVersion(9))
-        // digestVersion is now 17, so version 10 and 12 should be rejected
+        // digestVersion is now 21, so version 10, 12 and the previous 20 should be rejected
         assertThrows(replaced16(10, at: 10, in: bytes), SaveError.unsupportedDigestVersion(10))
         assertThrows(replaced16(12, at: 10, in: bytes), SaveError.unsupportedDigestVersion(12))
+        assertThrows(replaced16(20, at: 10, in: bytes), SaveError.unsupportedDigestVersion(20))
         assertThrows(replaced16(1, at: 6, in: bytes), SaveError.unsupportedFlags(1))
         assertThrows(replaced16(.max, at: 6, in: bytes), SaveError.unsupportedFlags(.max))
     }
@@ -87,7 +88,7 @@ final class SaveFormatValidationTests: XCTestCase {
         var truncatedBytes = buildSaveWithChunks([
             (ChunkPosition(x: 1, y: 1), [CellEntry(localIndex: 0, material: .sand)])
         ])
-        // The payload includes world header + 1 chunk + commands + gameplay
+        // The payload includes world header + 1 chunk + commands + flow field + gameplay
         // We want to truncate after chunkCount but before chunk data
         // World header is 28 bytes. Chunk entry starts at offset 28.
         // Truncate to exactly 28 bytes (world header only)
@@ -364,8 +365,9 @@ final class SaveFormatValidationTests: XCTestCase {
         // 1 chunk: chunkX(4) + chunkY(4) + cellCount(4) + 1 cell * 20 = 32
         // Command count: 4
         // 0 commands: 0
-        // Total from start of save: 24 + 24 + 4 + 32 + 4 = 88
-        let gameplayOffset = 88
+        // Flow count: 4
+        // Total from start of save: 24 + 24 + 4 + 32 + 4 + 4 = 92
+        let gameplayOffset = 92
 
         // Gameplay block internal offsets (from gameplay block start):
         // runSeed: 0 (8 bytes)
@@ -658,6 +660,9 @@ final class SaveFormatValidationTests: XCTestCase {
             encoder.writeU8(cmd.material.rawValue)
             encoder.writeU8(0) // isSpellCommand = false (paint command)
         }
+
+        // Liquid flow field: no flowing chunk
+        encoder.writeU32(0)
 
         // Gameplay block - use a valid BeaconRun's gameplay data
         let gameplayRun = try! BeaconRun(seed: 42)

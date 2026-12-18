@@ -304,7 +304,7 @@ may yield fewer children than configured. Placement rejects out-of-world coordin
 overlap, and overlap with any alive creature.
 
 **Digest.** `sessionDigest` folds all creatures by ascending id — children are
-auto-included. `digestVersion` is 20. The digest excludes pickups and
+auto-included. `digestVersion` is 21. The digest excludes pickups and
 `carriedFlask`; `RunSaveState` saves creatures (`CreatureSaveState`) and
 pickups (in the run-state tail), and `carriedFlask` is derived on restore.
 Runs containing splitter species diverge from pre-split golden
@@ -387,7 +387,7 @@ with gold or magic liquid, more than 16 cells from spawn and goal. They are list
 
 ### Digest version
 
-`SimulationSnapshot.digestVersion` is 20; what each version covers is documented in
+`SimulationSnapshot.digestVersion` is 21; what each version covers is documented in
 [snapshots and digest](snapshots-digest.md). `SaveCodec` accepts only a save or replay
 whose stored digest version equals the current one and rejects any other, older or
 newer, with `SaveError.unsupportedDigestVersion`. Same seed + size + config →

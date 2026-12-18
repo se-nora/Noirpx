@@ -787,7 +787,7 @@ the title, and never saved. Layout and drawing are in
   included) is refused with "Save failed: resume a moment, then retry" and
   leaves the slot unchanged; the work clears within a few ticks.
 - The slot file is read on the main thread before the worker decodes it; a
-  streamed save can be up to 278,698,110 bytes, so the worst-case read stalls
+  streamed save can be up to 278,710,402 bytes, so the worst-case read stalls
   the main thread.
 - The core run takes creature, contact and fall damage and can die. The HUD
   and the published bundle carry its health, also after loading a hurt run,
@@ -831,7 +831,7 @@ character, resident set and store, and pins the state digest
 digest (snapshot, health, outcome, used sanctuaries, creature population),
 terrain version 2 (sanctuary rooms),
 load/keep gaps 4/5, priority cap 8, simulated radius 4, phased schedule, workers-independent,
-digest v20, 509 × 509 view focus clamp through `StreamedRunCamera`);
+digest v21, 509 × 509 view focus clamp through `StreamedRunCamera`);
 `scripts/replay-gate.sh` cross-checks it as a fifth absolute entry.
 
 **Verification status.** Tests cover the core (`StreamedRun`, the replay
@@ -1187,7 +1187,7 @@ what is simulated, so the digest depends on it.
 result nor a digest. `StreamedWorldReplayTests`
 compares two workers-1 runs and runs on 2 and 4 workers every tick, and pins
 a final digest (`GoldenDigests`: terrain version 2, radii 6/8/4, cap 4, phased
-schedule, workers-independent, digest v20).
+schedule, workers-independent, digest v21).
 
 A priority run is reproducible for a given seed, sequence of
 (call, focus, visible range, priority map), commands and build; its digest
@@ -1197,7 +1197,7 @@ sorted). `StreamedWorldPriorityReplayTests` pins a second final digest
 (`GoldenDigests`: terrain version 2, load and keep gaps 4/5, priority cap 8,
 simulated radius 4, view 509 × 286 through `GamePresentation`
 `FixtureViewport` and `ViewportTracker`, phased schedule, workers-independent,
-digest v20), and compares worker counts like `StreamedWorldReplayTests`. That
+digest v21), and compares worker counts like `StreamedWorldReplayTests`. That
 golden depends on the tracker's bands; `testTrackerBandsMatchPriorityGaps`
 pins them, so a band change fails that test first.
 

@@ -401,7 +401,8 @@ final class CreatureDefensesTests: XCTestCase {
         // Updated after material motion state, digest version 20 (was 0xfcf2f310863b8723)
         // Updated after the spawn landing floor and lava wall fix (was 0x2e197167ec5bd37c)
         // Updated after player health and creature bite pause joined the session digest (was 0x0701b53c10ec0728)
-        let expectedGolden: UInt64 = 0xcc3b522d23dbfc2e
+        // Updated after the chunk flow field joined the snapshot digest, digest version 21 (was 0xcc3b522d23dbfc2e)
+        let expectedGolden: UInt64 = 0x641c125a008ad1b5
         XCTAssertEqual(digests1.last, expectedGolden, "Golden digest changed")
     }
 

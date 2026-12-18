@@ -219,7 +219,7 @@ final class StreamedRunSaveResumeTests: XCTestCase {
     /// each: the store payload stays within `maximumPayloadBytes` and the
     /// run round-trips. Prints the measured size and Release timings.
     func testStoreAtShippedBoundEncodesWithinByteBound() throws {
-        XCTAssertEqual(StreamedRunCodec.maximumEncodedByteCount, 278_698_110)
+        XCTAssertEqual(StreamedRunCodec.maximumEncodedByteCount, 278_710_402)
         var camera = StreamedRunCamera()
         let fresh = try StreamedRun(seed: Self.seed) { camera.residency(focus: $0) }
         let generator = fresh.world.generator

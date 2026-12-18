@@ -53,6 +53,21 @@ public enum Material: UInt8, CaseIterable, Sendable, Codable {
 
     public var blocksCharacter: Bool { properties.tags.contains(.blocksCharacter) }
 
+    /// True for the liquid-phase materials (water, oil, lava, acid, blood, slime,
+    /// magicLiquid): the one definition of the set whose moves feed the chunk flow
+    /// field. Steam and fire are gases; pitch blocks the character like a solid.
+    public var isLiquid: Bool { Material.liquidByRawValue[Int(rawValue)] }
+
+    /// `isLiquid` per raw value, built once from the catalog so the per-move check
+    /// in the material pass is a table lookup.
+    private static let liquidByRawValue: [Bool] = {
+        var table = [Bool](repeating: false, count: 256)
+        for material in Material.allCases {
+            table[Int(material.rawValue)] = material.properties.phase == .liquid
+        }
+        return table
+    }()
+
     /// Canonical asset name for this material (single source of truth for audio keys).
     /// Preserves camelCase for `magicLiquid` and `sanctuaryWall` to match goal literals.
     public var assetName: String { properties.assetName.description }

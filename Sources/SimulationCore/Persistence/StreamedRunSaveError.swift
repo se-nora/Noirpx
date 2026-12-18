@@ -8,7 +8,7 @@ public enum StreamedRunSaveError: Error, Equatable, Sendable {
     case terrainVersionMismatch(UInt16)
     /// The input is longer than `StreamedRunCodec.maximumEncodedByteCount`.
     case oversizedInput(Int)
-    /// Bytes left after the store section.
+    /// Bytes left after the flows section.
     case trailingBytes(Int)
     case invalidStart
     case focusOutsideWorld
@@ -53,6 +53,10 @@ public enum StreamedRunSaveError: Error, Equatable, Sendable {
     /// A chunk entry or content breaks the layout (flag, kind, entry count
     /// or index).
     case malformedChunk(ChunkPosition)
+    /// A flow entry repeats a chunk or breaks (y, x) order, lies on a chunk
+    /// that is not resident, or has a component beyond
+    /// `±FlowVelocity.maximumMagnitudeQ8`.
+    case invalidChunkFlow(ChunkPosition)
     /// Validated values the world still refused to restore from.
     case restoreFailed(String)
 }

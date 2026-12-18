@@ -592,8 +592,8 @@ final class CaveWorldGenTests: XCTestCase {
     }
 
     func testShaftDeterministicReplayAndDigestVersion() throws {
-        XCTAssertEqual(SimulationSnapshot.digestVersion, 20,
-                       "Digest version must be 20 after material motion state was added")
+        XCTAssertEqual(SimulationSnapshot.digestVersion, 21,
+                       "Digest version must be 21 after the chunk flow field was added")
 
         let gen1 = CaveWorldGenerator(seed: 9, width: 256, height: 128)
         let gen2 = CaveWorldGenerator(seed: 9, width: 256, height: 128)

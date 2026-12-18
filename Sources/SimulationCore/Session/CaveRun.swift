@@ -640,9 +640,10 @@ public struct CaveRun {
     }
 
     /// Session-level digest for replay verification. `SimulationSnapshot.digest`
-    /// covers material/thermal/motion state only (digestVersion 20); creatures are
-    /// session state owned by `CaveRun`. This digest folds creature state so a
-    /// golden run can verify identical health/armor/statuses at every tick.
+    /// covers material/thermal/motion state and the liquid flow field only
+    /// (digestVersion 21); creatures are session state owned by `CaveRun`. This
+    /// digest folds creature state so a golden run can verify identical
+    /// health/armor/statuses at every tick.
     ///
     /// Layout (FNV-1a 64, little-endian words; uses fnv1aAppendWord which
     /// hashes one word per call with a single xor/multiply per word, starting
@@ -2075,7 +2076,8 @@ public struct CaveRun {
             worldRect: worldRect,
             chunksWithMotion: chunksDict,
             commands: commandsDict,
-            schedule: schedule
+            schedule: schedule,
+            chunkFlows: try SaveCodec.restorableChunkFlows(state.chunkFlows)
         )
         // Verify digest matches stored digest using the persisted-state digest (excludes rigid bodies).
         let codec = SaveCodec()
@@ -2083,7 +2085,8 @@ public struct CaveRun {
             seed: state.seed,
             tick: state.tick,
             randomState: state.randomState,
-            chunks: state.chunks
+            chunks: state.chunks,
+            chunkFlows: state.chunkFlows
         )
         guard recomputedDigest == state.storedDigest else {
             throw SaveError.digestMismatch(stored: state.storedDigest, recomputed: recomputedDigest)

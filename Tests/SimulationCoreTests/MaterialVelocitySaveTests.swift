@@ -21,7 +21,7 @@ final class MaterialVelocitySaveTests: XCTestCase {
     private func minimalState(chunks: [ChunkSnapshot]) -> RunSaveState {
         RunSaveState(
             seed: 1, tick: 0, randomState: 1, storedDigest: 0,
-            chunks: chunks, commands: [:],
+            chunks: chunks, commands: [:], chunkFlows: [],
             characterPosition: .init(x: 0, y: 0), characterGrounded: true,
             characterVerticalVelocity: 0, characterVerticalRemainder: 0,
             characterLastLandingImpactVelocity: 0,

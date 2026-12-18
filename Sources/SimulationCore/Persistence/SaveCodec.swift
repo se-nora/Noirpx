@@ -151,6 +151,79 @@ public struct SaveCodec: Sendable {
         }
     }
 
+    // MARK: - Liquid flow field block
+
+    /// Bytes of one saved flow entry: i32 chunk x, i32 chunk y, then dx and dy
+    /// as u16 two's-complement bit patterns.
+    static let chunkFlowEntryByteCount = 12
+
+    /// Checks a flow field for saving or restoring: entries strictly ascending
+    /// by (chunkY, chunkX), chunk coordinates in the save range, and both
+    /// components within `±FlowVelocity.maximumMagnitudeQ8`.
+    static func validateChunkFlows(_ flows: [ChunkFlowVelocity]) throws {
+        let maxChunkCoord = SimulationGrid.coordinateLimit / SimulationGrid.chunkSize
+        var previous: ChunkPosition?
+        for flow in flows {
+            let position = flow.position
+            if let previous {
+                guard (position.y, position.x) > (previous.y, previous.x) else {
+                    throw SaveError.invalidChunkFlow(position)
+                }
+            }
+            guard -maxChunkCoord...maxChunkCoord ~= position.x,
+                  -maxChunkCoord...maxChunkCoord ~= position.y,
+                  flow.velocity.isWithinBounds else {
+                throw SaveError.invalidChunkFlow(position)
+            }
+            previous = position
+        }
+    }
+
+    /// The restoring initializer's form of a saved flow field, after the same
+    /// checks as `validateChunkFlows`.
+    static func restorableChunkFlows(_ flows: [ChunkFlowVelocity]) throws -> [ChunkPosition: FlowVelocity] {
+        try validateChunkFlows(flows)
+        return Dictionary(uniqueKeysWithValues: flows.map { ($0.position, $0.velocity) })
+    }
+
+    /// Writes a flow block: u32 count, then the entries in their (chunkY, chunkX) order.
+    private func encodeChunkFlows(_ flows: [ChunkFlowVelocity], into encoder: Encoder) throws {
+        try Self.validateChunkFlows(flows)
+        encoder.writeU32(UInt32(flows.count))
+        for flow in flows {
+            encoder.writeI32(Int32(flow.position.x))
+            encoder.writeI32(Int32(flow.position.y))
+            encoder.writeU16(UInt16(bitPattern: flow.velocity.dx))
+            encoder.writeU16(UInt16(bitPattern: flow.velocity.dy))
+        }
+    }
+
+    /// Reads the `count` entries of a flow block with the caller's payload
+    /// readers. `offset` (the first entry byte) and `byteCount` (the end of the
+    /// input) are in the frame the caller's readers report truncation in, so a
+    /// count the remaining bytes cannot hold throws the same error before
+    /// anything is read or allocated.
+    private func decodeChunkFlows(
+        count: Int, offset: Int, byteCount: Int,
+        readI32: () throws -> Int32, readU16: () throws -> UInt16
+    ) throws -> [ChunkFlowVelocity] {
+        guard count <= (byteCount - offset) / Self.chunkFlowEntryByteCount else {
+            throw SaveError.truncatedInput(neededBytes: offset + count * Self.chunkFlowEntryByteCount,
+                                           availableBytes: byteCount)
+        }
+        var flows: [ChunkFlowVelocity] = []
+        for _ in 0..<count {
+            let x = Int(try readI32())
+            let y = Int(try readI32())
+            let dx = Int16(bitPattern: try readU16())
+            let dy = Int16(bitPattern: try readU16())
+            flows.append(ChunkFlowVelocity(position: ChunkPosition(x: x, y: y),
+                                           velocity: FlowVelocity(dx: dx, dy: dy)))
+        }
+        try Self.validateChunkFlows(flows)
+        return flows
+    }
+
     /// Encodes the run's authoritative state. Throws `SaveError` only for the
     /// size limits above.
     public func encode(_ run: BeaconRun) throws -> [UInt8] {
@@ -228,6 +301,9 @@ public struct SaveCodec: Sendable {
             encoder.writeU8(cmd.material.rawValue)
             encoder.writeU8(cmd.isSpellCommand ? 1 : 0)
         }
+
+        // Liquid flow field
+        try encodeChunkFlows(run.simulation.snapshot.chunkFlows, into: encoder)
 
         // Gameplay block
         encoder.writeU64(run.seed) // runSeed
@@ -548,6 +624,13 @@ public struct SaveCodec: Sendable {
             commands[cmdTick, default: []].append(SimulationCommand(tick: cmdTick, position: pos, material: material, isSpellCommand: isSpellCommand))
         }
 
+        // Liquid flow field (this format reports truncation relative to the read offset)
+        let chunkFlowCount = Int(try payloadU32())
+        let chunkFlows = try decodeChunkFlows(
+            count: chunkFlowCount, offset: 0, byteCount: bytes.count - offset,
+            readI32: payloadI32, readU16: payloadU16
+        )
+
         // Gameplay block
         let runSeed = try payloadU64()
         guard runSeed == seed else {
@@ -746,13 +829,15 @@ public struct SaveCodec: Sendable {
 
         // Build simulation
         let worldRect = ChunkRegion(x: -8...7, y: -8...7)
+        let restoredChunkFlows = try Self.restorableChunkFlows(chunkFlows)
         let simulation = Simulation(
             seed: seed,
             tick: tick,
             randomState: randomState,
             worldRect: worldRect,
             chunksWithMotion: chunks,
-            commands: commands
+            commands: commands,
+            chunkFlows: restoredChunkFlows
         )
 
         // Verify material digest matches header
@@ -806,7 +891,8 @@ public struct SaveCodec: Sendable {
     /// Returns the full file bytes (24-byte NRSV header + payload), formatVersion = 3 (v3 with steamDragPhase).
     /// Persists: seed, tick, randomState, character (position/grounded/verticalVelocity/verticalRemainder),
     /// all allocated chunks (position + non-empty cells with thermal state), and queued future commands
-    /// (tick-indexed, grouped per tick, enqueue order).
+    /// (tick-indexed, grouped per tick, enqueue order), then the completed tick's
+    /// liquid flow field.
     public func encodeCaveRun(
         seed: UInt64,
         tick: UInt64,
@@ -814,6 +900,7 @@ public struct SaveCodec: Sendable {
         digest: UInt64,
         chunks: [ChunkSnapshot],
         commands: [SimulationCommand],
+        chunkFlows: [ChunkFlowVelocity],
         characterPosition: CellPosition,
         characterGrounded: Bool,
         characterVerticalVelocity: Int,
@@ -888,6 +975,9 @@ public struct SaveCodec: Sendable {
             throw SaveError.oversizedCount(field: .commands, declared: totalCommands, limit: SaveCodec.maximumCommandCount)
         }
 
+        // Liquid flow field
+        try encodeChunkFlows(chunkFlows, into: encoder)
+
         let payloadByteCount = encoder.bytes.count
         guard payloadByteCount <= SaveCodec.maximumPayloadBytes else {
             throw SaveError.oversizedPayload(declaredBytes: payloadByteCount, limitBytes: SaveCodec.maximumPayloadBytes)
@@ -917,6 +1007,7 @@ public struct SaveCodec: Sendable {
         storedDigest: UInt64,
         chunks: [ChunkPosition: (cells: [Material], thermalStates: [ThermalCellState])],
         commands: [UInt64: [SimulationCommand]],
+        chunkFlows: [ChunkFlowVelocity],
         character: (position: CellPosition, grounded: Bool, verticalVelocity: Int, verticalRemainder: Int)
     ) {
         guard bytes.count >= SaveCodec.headerByteCount else {
@@ -1172,6 +1263,16 @@ public struct SaveCodec: Sendable {
             commands[cmdTick] = tickCommands
         }
 
+        // ---- Liquid flow field ----
+        let chunkFlowCount = Int(try payloadU32())
+        let chunkFlows = try decodeChunkFlows(
+            count: chunkFlowCount, offset: offset, byteCount: bytes.count,
+            readI32: payloadI32, readU16: payloadU16
+        )
+        guard offset == bytes.count else {
+            throw SaveError.payloadSizeMismatch(declaredBytes: bytes.count, actualBytes: offset)
+        }
+
         return (
             seed: seed,
             tick: tick,
@@ -1179,6 +1280,7 @@ public struct SaveCodec: Sendable {
             storedDigest: storedDigest,
             chunks: chunks,
             commands: commands,
+            chunkFlows: chunkFlows,
             character: (
                 position: CellPosition(x: charX, y: charY),
                 grounded: grounded,
@@ -1188,12 +1290,14 @@ public struct SaveCodec: Sendable {
         )
     }
 
-    /// Computes the persisted simulation digest, excluding transient rigid bodies.
+    /// Computes the persisted simulation digest, excluding transient rigid bodies
+    /// and ending with the liquid flow field block the snapshot digest ends with.
     package func computeV4Digest(
         seed: UInt64,
         tick: UInt64,
         randomState: UInt64,
-        chunks: [ChunkSnapshot]
+        chunks: [ChunkSnapshot],
+        chunkFlows: [ChunkFlowVelocity]
     ) -> UInt64 {
         var hash: UInt64 = 0xcbf29ce484222325
         func appendByte(_ byte: UInt8) {
@@ -1236,7 +1340,7 @@ public struct SaveCodec: Sendable {
                 }
             }
         }
-        return hash
+        return SimulationSnapshot.appendChunkFlows(chunkFlows, to: hash)
     }
 
     // MARK: - v7: encodeRun / decodeRun
@@ -1360,7 +1464,8 @@ public struct SaveCodec: Sendable {
             seed: run.seed,
             tick: run.currentTick,
             randomState: run.simulation.snapshot.randomState,
-            chunks: chunks
+            chunks: chunks,
+            chunkFlows: run.simulation.snapshot.chunkFlows
         )
         return RunSaveState(
             seed: run.seed,
@@ -1369,6 +1474,7 @@ public struct SaveCodec: Sendable {
             storedDigest: storedDigest,
             chunks: chunks,
             commands: commands,
+            chunkFlows: run.simulation.snapshot.chunkFlows,
             characterPosition: characterPosition,
             characterGrounded: characterGrounded,
             characterVerticalVelocity: characterVerticalVelocity,
@@ -1545,12 +1651,16 @@ public struct SaveCodec: Sendable {
             throw SaveError.oversizedCount(field: .commands, declared: totalCommands, limit: SaveCodec.maximumCommandCount)
         }
 
+        // ---- Liquid flow field ----
+        try encodeChunkFlows(state.chunkFlows, into: encoder)
+
         // ---- Digest ----
         let digest = computeV4Digest(
             seed: state.seed,
             tick: state.tick,
             randomState: state.randomState,
-            chunks: sortedChunks
+            chunks: sortedChunks,
+            chunkFlows: state.chunkFlows
         )
 
         // ---- Run-state block ----
@@ -2101,6 +2211,13 @@ public struct SaveCodec: Sendable {
             commands[cmdTick] = tickCommands
         }
 
+        // ---- Liquid flow field ----
+        let chunkFlowCount = Int(try payloadU32())
+        let chunkFlows = try decodeChunkFlows(
+            count: chunkFlowCount, offset: offset, byteCount: bytes.count,
+            readI32: payloadI32, readU16: payloadU16
+        )
+
         // ---- Run-state block ----
         let digestFromPayload = try payloadU64()
 
@@ -2149,6 +2266,7 @@ public struct SaveCodec: Sendable {
                 }
             }
         }
+        recomputedDigest = SimulationSnapshot.appendChunkFlows(chunkFlows, to: recomputedDigest)
         guard digestFromPayload == recomputedDigest else {
             throw SaveError.digestMismatch(stored: digestFromPayload, recomputed: recomputedDigest)
         }
@@ -2650,6 +2768,7 @@ public struct SaveCodec: Sendable {
             storedDigest: storedDigest,
             chunks: sortedChunks,
             commands: commands,
+            chunkFlows: chunkFlows,
             characterPosition: CellPosition(x: charX, y: charY),
             characterGrounded: grounded,
             characterVerticalVelocity: verticalVelocity,

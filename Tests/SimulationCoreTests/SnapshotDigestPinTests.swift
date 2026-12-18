@@ -4,7 +4,9 @@ import XCTest
 
 /// Literal digests of fixed scenarios, captured at commit bbb49d84, before any
 /// chunk array buffer was recycled. A difference means published or simulated
-/// bytes changed; never record these values again to make a change pass.
+/// bytes changed; never record these values again to make a change pass. The
+/// one re-record so far was the digest layout change of version 21, which
+/// appended the liquid flow field to every digest.
 ///
 /// Every scenario holds the last two published snapshots, as the app does, so a
 /// buffer reused while still referenced shows up in a digest.
@@ -14,16 +16,16 @@ final class SnapshotDigestPinTests: XCTestCase {
     private static let pinInterval: UInt64 = 50
 
     private static let caveScanPins: [UInt64] = [
-        10489012585511096295, 3252329119618391330, 15287096986072403794,
-        15505648746306375926, 10190357346113328401, 16788669466342428173,
+        16785531387011803528, 3622330193859565013, 12104168439912777508,
+        8500615483286413454, 10083013935657241564, 703914110478906566,
     ]
     private static let cavePhasedPins: [UInt64] = [
-        18381711293872879082, 10185394221077285637, 13824838870350063130,
-        1400362250349544953, 2478375319347218291, 11139529328981413214,
+        11937915512808083156, 14681890493844105841, 13352866538159187881,
+        16199552247666912775, 1614352335625294647, 9842957547855838351,
     ]
     private static let streamedPins: [UInt64] = [
-        9844296947702111445, 10087688337434195136, 14478284984590370336,
-        376942981725803075, 11739542903136404045, 12002741291941765228,
+        16165267331830945792, 3091772566723442693, 3972680653750216069,
+        1825483909121420018, 10507442168170001460, 1926476917709687649,
     ]
 
     func testCaveBasinPourKeepsPinnedDigestsOnTheScanSchedule() throws {

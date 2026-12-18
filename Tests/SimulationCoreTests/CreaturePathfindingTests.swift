@@ -449,7 +449,7 @@ final class CreaturePathfindingTests: XCTestCase {
             digests.append(run.sessionDigest)
             try run.advance(horizontal: 1, jump: false)
         }
-        XCTAssertEqual(digests.last, 0xcc3b522d23dbfc2e)
+        XCTAssertEqual(digests.last, 0x641c125a008ad1b5)
     }
 
     /// Advances `run` and a copy of it without pathing side by side, comparing

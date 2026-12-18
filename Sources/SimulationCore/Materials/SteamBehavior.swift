@@ -83,7 +83,7 @@ final class SteamBehavior: MovingBehavior, @unchecked Sendable {
         }
     }
 
-    private func isLiquid(_ material: Material) -> Bool {
+    private func isSteamDisplaceableLiquid(_ material: Material) -> Bool {
         material == .water || material == .oil
     }
 
@@ -111,7 +111,7 @@ final class SteamBehavior: MovingBehavior, @unchecked Sendable {
             let mat = material(above)
             if mat == .empty { return above }
             // Continue through liquids (water, oil) - they can be pushed up as a column
-            if isLiquid(mat) { continue }
+            if isSteamDisplaceableLiquid(mat) { continue }
             // Blocked by solid or other non-liquid - cannot displace through it
             return nil
         }
@@ -177,7 +177,7 @@ final class SteamBehavior: MovingBehavior, @unchecked Sendable {
             }
 
             // Try to displace liquid (water or oil) when moving upward.
-            if dy > 0 && isLiquid(targetMaterial) {
+            if dy > 0 && isSteamDisplaceableLiquid(targetMaterial) {
                 // Try to find displacement target for the liquid column.
                 if let displacedPos = findDisplacementTarget(
                     from: destination, direction: direction, maximumY: maximumY,

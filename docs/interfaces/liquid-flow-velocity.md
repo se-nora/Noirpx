@@ -17,14 +17,14 @@
 | Chunk storage of motion arrays | `Sources/SimulationCore/Session/Simulation.swift` | 13–18, 45–46 | `velocityYQ8: COWArray<Int32>`, `travelRemainderQ8: COWArray<Int32>` per `SimulationChunk` |
 | Scan pass cell processing order | `Sources/SimulationCore/Session/Simulation.swift` | 806–910 | Chunk-row-band-major: chunkY → localY → chunkX → localX (global y-then-x) |
 | Phased pass cell processing | `Sources/SimulationCore/Session/PhasedWorker.swift` | 203–341 | Same logic, checkerboard phases, worker-local RNG keyed by (tick, x, y, drawIndex) |
-| Snapshot publication (includes motion) | `Sources/SimulationCore/Session/SimulationSnapshot.swift` | 112–121, 169–172 | `motionState(at:)` lookup; digest v20 hashes both arrays per cell |
+| Snapshot publication (includes motion) | `Sources/SimulationCore/Session/SimulationSnapshot.swift` | 112–121, 169–172 | `motionState(at:)` lookup; the digest hashes both arrays per cell |
 | ChunkSnapshot storage | `Sources/SimulationCore/World/ChunkSnapshot.swift` | 6–17, 39–47 | COW arrays for `velocityYQ8`, `travelRemainderQ8` |
 
 ### 1.2 What Exists Today
 
 - **Vertical motion only**: `velocityYQ8` (signed Q8 cells/tick) and `travelRemainderQ8` carry sub-cell travel between ticks.
 - **No horizontal velocity**: `material-horizontal-velocity` (Goals/Todo/material-horizontal-velocity.md) plans to add `velocityXQ8` and `travelRemainderXQ8` for sand/water, with air drag and hard cap 2048 Q8.
-- **Liquid movement is discrete per tick**: water chooses from destinations (down, diag, horizontal) via `LiquidMovementBehavior.destinations()`. The *actual* move is a cell swap or vertical move of N steps (from `MaterialVelocityResolver`). No persistent flow vector is stored or published.
+- **Liquid movement is discrete per tick**: water chooses from destinations (down, diag, horizontal) via `LiquidMovementBehavior.destinations()`. The *actual* move is a cell swap or vertical move of N steps (from `MaterialVelocityResolver`). No per-cell flow vector is stored; the per-chunk field of section 4 records the displacements.
 - **Per-tick displacement is known during the pass**: in `applyVerticalMove` and `set()` the source→destination is explicit. In phased pass, `applyVerticalMove` (PhasedWorker.swift:524–552) does the same.
 - **Snapshot already publishes `velocityYQ8`/`travelRemainderQ8`** — but these are *per-cell persistent vertical motion state*, not the per-tick flow velocity a consumer would use to push a character.
 
@@ -50,7 +50,7 @@ All designs assume the query is **read-only** and **deterministic**. Consumers: 
 | **Determinism** | ✅ Same displacement logic in scan and phased; phased workers write disjoint cells (tile separation ≥32, reach ≤4). RNG draws identical (keyed by tick, cell, drawIndex). Digest identical per worker count. |
 | **Per-tick cost** | ⚠️ Extra 2 × 4096 `Int32` writes per active chunk with moving liquid. Write bandwidth: ~32 KB/chunk. For 250 active chunks (sand_avalanche P95) = 8 MB writes/tick. Within 8 ms budget on M3 (~28 µs base), but adds allocation pressure if not COW-friendly. Must reuse arrays like `velocityYQ8`. |
 | **Memory** | +2 × 4096 × 4 B = 32 KB/chunk. 256 chunks = 8 MB. Acceptable for resident; streamed world caps at ~1,024 simulated chunks = 32 MB. |
-| **Snapshot/save/digest** | New arrays in `ChunkSnapshot` → `SimulationSnapshot` → digest. Requires `digestVersion` bump (v21). Save format: `SaveCodec.isValidMotion` must allow liquids to carry flow velocity (currently rejects non-zero on water). `rulesVersion` bump. Migration: reject old saves (per policy). |
+| **Snapshot/save/digest** | New arrays in `ChunkSnapshot` → `SimulationSnapshot` → digest. Requires a `digestVersion` bump. Save format: `SaveCodec.isValidMotion` must allow liquids to carry flow velocity (currently rejects non-zero on water). `rulesVersion` bump. Migration: reject old saves (per policy). |
 | **Chunk dirty tracking** | Writing `flowVXQ8`/`flowVYQ8` publishes the chunk (via `publishIfChanged` in a `setMotionState`-like path, with both fields added to `StoredCell`). Clean chunks share COW buffers. No extra dirty churn if written same tick as material move. |
 | **Parallel chunk stepping** | Phased workers write disjoint cells → no conflicts. Merge phase (serial) just commits arrays already unique. |
 
@@ -65,7 +65,7 @@ All designs assume the query is **read-only** and **deterministic**. Consumers: 
 | **Determinism** | ✅ State updated in same deterministic resolution. Phased workers write disjoint cells. |
 | **Per-tick cost** | ✅ No extra writes beyond what behavior already does (one `setMotionState`-like call). But behavior logic must *compute* flow from pressure/density — adds CPU in `MaterialVelocityResolver` or behavior `resolve()`. |
 | **Memory** | Same as Design A (+32 KB/chunk). |
-| **Snapshot/save/digest** | Same impact as Design A (new fields in `MaterialMotionState`, `ChunkSnapshot`, digest v21, save `rulesVersion` bump). |
+| **Snapshot/save/digest** | Same impact as Design A (new fields in `MaterialMotionState`, `ChunkSnapshot`, a digest bump, save `rulesVersion` bump). |
 | **Chunk dirty tracking** | Same — writing motion state marks dirty. |
 | **Parallel chunk stepping** | Same — workers write disjoint cells. |
 | **Semantic difference** | This is *persistent flow state* (like vertical velocity), not per-tick displacement. Better for "flowing river" feel; worse for "splash pushed me once". |
@@ -74,14 +74,14 @@ All designs assume the query is **read-only** and **deterministic**. Consumers: 
 
 ### Design C — Coarse Per-Chunk Flow Field (Snapshot-Derived) ✅ **CHOSEN**
 
-**Mechanism:** No per-cell storage. After `advance()`, compute one `ChunkFlow { vx: Int16, vy: Int16 }` per dirty chunk by summing liquid displacements (recorded at each move-application site during the pass). Store in a `chunkFlows: [ChunkPosition: ChunkFlow]` map on `Simulation`. `SimulationSnapshot` publishes this map. `liquidVelocity(at:)` returns the chunk's flow (or (0,0) if no chunk/flow). Consumers see piecewise-constant field.
+**Mechanism:** No per-cell storage. While `advance()` runs, liquid displacements are recorded at each move-application site and summed per destination chunk; when the pass completes the sums become one `FlowVelocity { dx: Int16, dy: Int16 }` per chunk with moved liquid. `Simulation.chunkFlows: [ChunkPosition: FlowVelocity]` holds the map and `SimulationSnapshot` publishes it as a sorted array. `liquidVelocity(at:)` returns the chunk's flow for a liquid cell, zero otherwise. Consumers see a piecewise-constant field.
 
 | Criterion | Assessment |
 |-----------|------------|
 | **Determinism** | ✅ Computed from deterministic displacements recorded at move sites. Must be computed *after* material pass, before snapshot. Phased merge is serial → single thread computes. Worker-count independent (disjoint tiles, order-independent sums). |
 | **Per-tick cost** | ✅ Minimal: iterate dirty chunks (≤ active chunks), sum recorded displacements. ~250 iterations/tick. Negligible CPU. Recording adds O(moving cells) integer adds at move sites (already visited). |
 | **Memory** | ✅ Tiny: 1 × 4 B × active chunks. ~1 KB for 250 chunks. |
-| **Snapshot/save/digest** | ⚠️ New field in `SimulationSnapshot` (not `ChunkSnapshot`). Digest must include chunk flows → v21. Save: not persisted (transient like `blastFlash`/`projectiles`). Flow is derived from material state; a save/restore replays the same material moves → same flow. Avoids `SaveCodec` migration and `rulesVersion` bump. |
+| **Snapshot/save/digest** | ⚠️ New field in `SimulationSnapshot` (not `ChunkSnapshot`). The digest includes the chunk flows (digest v21) and every save format that restores a `Simulation` stores them, so a restored session reports the flows it was saved with. Older files are rejected by the exact digest-version check; `rulesVersion` is unchanged. |
 | **Chunk dirty tracking** | No per-cell writes → no extra dirty marks. Only the map update (serial). |
 | **Parallel chunk stepping** | ✅ Trivial — single-threaded after merge. |
 | **Resolution** | ⚠️ 64×64 cells share one vector. Character (≈10 cells wide) sees same push across body. Acceptable for "current pushes you" feel? Noita uses per-cell but coarse is defensible. |
@@ -98,7 +98,7 @@ All designs assume the query is **read-only** and **deterministic**. Consumers: 
 | **Determinism** | ✅ Reuses existing deterministic state. |
 | **Per-tick cost** | ✅ Zero extra. |
 | **Memory** | ✅ Zero extra. |
-| **Snapshot/save/digest** | ✅ Zero change — already in snapshot/digest v20. |
+| **Snapshot/save/digest** | ✅ Zero change — already in the snapshot and digest. |
 | **Chunk dirty tracking** | ✅ None. |
 | **Parallel chunk stepping** | ✅ None. |
 | **Fidelity** | ⚠️ Vertical flow only until horizontal velocity lands. `velocityYQ8` is *persistent terminal-clamped* state, not per-tick displacement. A water cell at terminal (-768 Q8) pushes down constantly even if blocked sideways. Not "flow along a channel". |
@@ -115,7 +115,7 @@ All designs assume the query is **read-only** and **deterministic**. Consumers: 
 | **Determinism** | Computed once per tick after serial merge; identical for all worker counts; no per-cell RNG or write ordering issues. Recording at move sites (scan + phased) is order-independent (sums) → worker-count digest independence (PLAN.md §408–410). |
 | **Per-tick cost (8 ms p95)** | Negligible: O(dirtyChunks) ≈ 200–250 iterations, integer adds. Recording at move sites adds O(moving cells) adds at sites already visited. PLAN.md §168 shows base tick 2–28 µs; this adds <1 µs. |
 | **Memory** | ~1 KB vs 8–32 MB for per-cell. Critical for streamed world's acting-cell budget (PLAN.md §205–211) — per-cell arrays would increase resident memory and eviction cost. |
-| **Snapshot/save/digest** | Transient field in `SimulationSnapshot` (like `blastFlash`, `projectiles`). Digest v21 includes chunk flows for replay verification. **Not saved** — flow is derived from material state; a save/restore replays the same material moves → same flow. Flow recomputed deterministically on each tick; load→advance reproduces identical flow and matching digest v21. Avoids `SaveCodec` migration and `rulesVersion` bump. |
+| **Snapshot/save/digest** | Observation-only field in `SimulationSnapshot`. Digest v21 includes chunk flows for replay verification, and the saves store them, so load then advance reproduces the never-saved run's digests. The field changes no cell state, so `rulesVersion` is unchanged. |
 | **Chunk dirty tracking** | Zero impact — no per-cell writes. |
 | **Parallel chunk stepping** | Trivial: single-threaded after phased merge. |
 | **Query resolution** | 64×64 chunk granularity. Character spans ~10 cells → samples 1–4 chunks. Acceptable for "river pushes you" feel; Noita's feel comes from *any* push, not per-pixel precision. Can refine later if needed (Design A as follow-up). |
@@ -124,203 +124,138 @@ All designs assume the query is **read-only** and **deterministic**. Consumers: 
 ### Risks accepted
 
 - Coarse resolution may feel "blocky" in narrow channels. Mitigation: if playtest shows issue, Design A follow-up adds per-cell refinement.
-- Transient field means digest v21 is computed from recomputed flow; load→advance reproduces identical flow and matching digest. Per PLAN.md §414–415, cross-device determinism is unverified and not relied on for saves; session digests are for golden replays *within* a run.
+- Per PLAN.md §414–415, cross-device determinism is unverified and not relied on for saves; session digests are for golden replays *within* a run.
 
 ---
 
 ## 4. Query Contract
 
-### 4.1 Signature
+### 4.1 Types and signature
 
 ```swift
-// In SimulationCore, on SimulationSnapshot
-public func liquidVelocity(at position: CellPosition) -> FlowVelocity
-```
-
-```swift
-// Shared type (SimulationCore/World/FlowVelocity.swift)
-// Distinct from audio's CellVelocity (Int8 cells/tick in SimulationCore/Session/CellVelocity.swift)
-// FlowVelocity uses Q8 (Int16) for sub-cell precision; cap 2048 Q8 fits in Int16.
-public struct FlowVelocity: Equatable, Sendable {
-    public var dx: Int16  // Q8 cells/tick, signed
-    public var dy: Int16  // Q8 cells/tick, signed
+// SimulationCore/Session/FlowVelocity.swift
+// Distinct from the audio-side CellVelocity (whole cells per tick, Int8).
+public struct FlowVelocity: Equatable, Hashable, Sendable {
+    public var dx: Int16  // Q8 cells per tick (256 = 1 cell/tick), positive = right
+    public var dy: Int16  // Q8 cells per tick, positive = up (CellPosition convention)
     public static let zero = FlowVelocity(dx: 0, dy: 0)
+    public static let maximumMagnitudeQ8: Int16 = 2048  // 8 cells per tick
 }
+
+public struct ChunkFlowVelocity: Equatable, Hashable, Sendable {
+    public var position: ChunkPosition
+    public var velocity: FlowVelocity
+}
+
+// On SimulationSnapshot
+public let chunkFlows: [ChunkFlowVelocity]  // sorted by (chunkY, chunkX)
+public func liquidVelocity(at position: CellPosition) -> FlowVelocity
+
+// On Simulation (read-only outside the type)
+public private(set) var chunkFlows: [ChunkPosition: FlowVelocity]
 ```
 
-### 4.2 Behavior
+Positive y is up, as in `CellPosition`. The audio-side `CellVelocity` uses
+"positive = down"; it is a different type and is not converted.
+
+### 4.2 Recording
+
+- Only moves whose moved material is a liquid count (`Material.isLiquid`).
+- A move is recorded where it is applied: the vertical move (`verticalMove`) and
+  each (source, destination) pair of the thermal transfers, in the scan pass of
+  `Simulation.advance` and in `PhasedWorker.apply` / `applyVerticalMove`.
+- The displacement (destination minus source, in whole cells) is credited to the
+  chunk of the destination cell. A steam column push (steam rising through a
+  liquid column moves the liquid above the steam into the first empty cell above
+  the column) under the scan schedule is recorded as one move of the column
+  depth, credited to the chunk of the destination cell, and can saturate the
+  clamp. Under
+  the phased schedule the steam reach limit (`PhasedChunkTable.maximumReach`,
+  4 cells) turns a deeper column into the unrecorded swap fallback, so a
+  recorded push is at most 3 cells.
+- Per chunk, the mean is `(sum * 256) / count` per component, with Swift's
+  truncating integer division, then clamped per component to
+  `+-maximumMagnitudeQ8` (2048). A chunk without a recorded move has no entry.
+- Phased workers keep private accumulators that `mergePhasedWorkers` adds to the
+  simulation's. The accumulators are integer sums, so the field does not depend
+  on the worker count or the order of the passes. The scan and the phased
+  schedule can differ where their material passes differ (see the steam column
+  push above).
+- Recording is observation only: it draws no random numbers, changes no write
+  order and no cell state.
+
+### 4.3 Query behavior
 
 | Input | Output |
 |-------|--------|
-| Position with liquid material (via `material.isLiquid`) in a chunk that has a computed flow | That chunk's mean displacement of moved liquid cells this tick, as `FlowVelocity` (Q8, clamped to Int16) |
-| Position with non-liquid material, or empty, or chunk without flow entry | `FlowVelocity.zero` |
-| Position out of coordinate bounds | Throws `SimulationError.positionOutOfBounds` (consistent with `material(at:)`) |
+| Position holding a liquid, in a chunk with a flow entry | That chunk's `FlowVelocity` |
+| Position holding a liquid, in a chunk without an entry | `FlowVelocity.zero` |
+| Position holding a non-liquid or empty cell | `FlowVelocity.zero` |
+| Position outside the coordinate bounds | `FlowVelocity.zero` (no throw) |
 
-### 4.3 Ownership and Layer
+The lookup is a binary search over the sorted array.
 
-- **Owning layer:** `SimulationCore` — `Simulation` computes flow during `advance()`, stores in `chunkFlows: [ChunkPosition: ChunkFlow]`, publishes via `SimulationSnapshot`.
-- **Map lifecycle:** The `chunkFlows` map is **cleared at the start of each `advance()`**. Only chunks with liquid movement that tick receive an entry. `liquidVelocity` returns zero for chunks without an entry.
-- **Consumers:** `CaveRun` (character), rigid bodies, creatures, audio — all read from `SimulationSnapshot` (immutable, `Sendable`).
-- **Not on `Simulation` (mutable)** — only on snapshot. Prevents mid-tick mutation and ensures consumers see completed-tick state.
+### 4.4 Lifecycle
 
-### 4.4 Presence in Snapshot / Save / Digest
+- `advance()` clears the field right after its tick-overflow guard and publishes
+  the recorded field when the material pass completes. A throwing `advance()`
+  changes nothing.
+- Flows restored from a save persist, unchanged, until the first completed
+  `advance()` after the restore.
+- Evicting a resident chunk drops its entry.
+- Consumers read the field from the immutable `SimulationSnapshot` of a completed
+  tick, so a query never sees a half-recorded tick.
+
+### 4.5 Presence in Snapshot / Save / Digest
 
 | Artifact | Included? | Notes |
 |----------|-----------|-------|
-| `SimulationSnapshot` | ✅ New field `chunkFlows: [ChunkPosition: ChunkFlow]` | `ChunkFlow { vx: Int16, vy: Int16 }` in Q8. Sorted by chunk position (chunkY, then chunkX) for determinism. |
-| `SimulationSnapshot.digest` | ✅ Digest version 21 | After v20's rigid bodies. Hash each chunk's flow (vx, vy as Int16 little-endian) in sorted chunk order. |
-| Cave Run save (`SaveCodec`) | ❌ Not saved | Transient like `blastFlash`/`projectiles`. Replay from save re-simulates → same flow. Flow recomputed deterministically on each tick; load→advance reproduces identical flow and matching digest v21. |
-| `SimulationSnapshot.IncrementalChunks` | ✅ Only dirty chunks' flows | `dirty` array includes `ChunkSnapshot`; flow map is separate. Could embed in `ChunkSnapshot` but separate keeps `ChunkSnapshot` pure. |
+| `SimulationSnapshot.chunkFlows` | yes | Sorted array, copied from the simulation without re-sorting. |
+| `SimulationSnapshot.digest` | yes, digest v21 | Appended after the rigid-body block: a count word, then per entry in (chunkY, chunkX) order the x word, the y word, dx and dy as two little-endian bytes each. See `snapshots-digest.md`. |
+| Persisted digests (`computeV4Digest`, run decode) | yes | The same block is the last thing hashed. |
+| Beacon v1, Cave Run v3, run v7, streamed-world NRSW v4 | yes | Every format that restores a `Simulation` stores the flow block, so a restored session continues with the digests of a never-saved run. See `save-format.md`. |
 
-### 4.5 Material.isLiquid Flag
+The flow field is saved because the first completed tick after a restore
+publishes a digest that includes it, and because a restored session must report
+the same flows as the session that was saved. The save formats reject every
+older digest version (`rulesVersion` stays 27 because the rules are unchanged).
 
-- **Canonical property:** `Material.isLiquid: Bool` (to be added by `liquid-chunk-flow-field`). The query returns zero for non-liquids by checking `material(at:).isLiquid`.
-- The liquid set is: `.water, .lava, .blood, .slime, .oil, .acid, .steam, .magicLiquid` (8 materials).
-- `character-liquid-coupling`'s Scope expected `Material.hasFlowVelocity` — this is replaced by the `isLiquid` check in the query implementation.
+### 4.6 Not recorded
 
----
+- The steam swap fallback in `SteamBehavior`: steam swaps with the liquid above
+  only when it cannot displace it. The action's only transfer has steam as the
+  moved material, so no liquid pair exists. Recording it would need a transfer
+  that also copies motion state, or a new action field.
+- Explosions.
+- Debris.
+- Rigid bodies.
+- Command writes (painting, digging, spells).
 
-## 5. Follow-Up Goals
+A test pins the steam swap fallback as unrecorded.
 
-### Goal 1: `Goals/Planning/liquid-chunk-flow-field.md`
+### 4.7 Material.isLiquid
 
-```markdown
----
-id: liquid-chunk-flow-field
-title: Coarse per-chunk liquid flow field for snapshot consumers
-status: planning
-priority: 28
-complexity: 4
-track: noita
-depends: []
-blocked-by: []
-areas: [sim-engine]
-runner: claude
----
-
-## Why
-
-`character-liquid-coupling`, rigid bodies, creatures, and audio need a read-only liquid flow velocity query. The design spike (`liquid-flow-velocity-exploration`) chose a coarse per-chunk flow field derived from per-tick liquid displacements, published in `SimulationSnapshot`, included in digest v21, not saved. This goal implements it.
-
-## Scope
-
-- Add `FlowVelocity { dx: Int16, dy: Int16 }` (Q8, cap 2048) and `chunkFlows: [ChunkPosition: FlowVelocity]` to `Simulation`.
-- Add `Material.isLiquid: Bool` (canonical property for the 8 liquid materials).
-- During `advance()`, after material pass (scan or phased merge), compute flow per dirty chunk:
-  - **Recording mechanism**: At each move-application site (`set()` for horizontal/swap moves, `applyVerticalMove` for vertical moves) in both scan and phased passes, record the cell's displacement `(dx, dy)` in Q8 into a per-chunk accumulator (thread-local in phased, per-chunk arrays in scan).
-  - **Aggregation**: Mean displacement of *moved liquid cells* in the chunk this tick, in Q8, clamped to Int16. (Sum of displacements ÷ count of moved liquid cells; if zero moved cells, no entry.)
-  - **Map lifecycle**: Clear `chunkFlows` at the start of `advance()`. Only chunks with ≥1 moved liquid cell get an entry.
-  - Phased: worker-local accumulators merged during serial `mergePhasedWorkers` (order-independent sums → worker-count digest independence per PLAN.md §408–410).
-- Publish in `SimulationSnapshot.chunkFlows` (sorted by chunk position: chunkY then chunkX).
-- Add `SimulationSnapshot.liquidVelocity(at:)` returning chunk's mean flow for liquid cells, zero otherwise.
-- Extend `SimulationSnapshot.digest` to v21: append chunk flows after rigid bodies (hashed in sorted chunk order).
-- Update `docs/interfaces/snapshots-digest.md` with v21 layout.
-- No `SaveCodec` changes (transient field).
-
-## Acceptance
-
-- `SimulationSnapshot.liquidVelocity(at:)` returns non-zero for flowing water/lava in manual test.
-- Mean displacement matches manual calculation in controlled scenario (e.g., 10 moving water cells in chunk with known displacements).
-- Digest v21: two runs with same seed/inputs produce byte-identical digests across worker counts (1, 2, 4, 8).
-- `SimBenchmark` p95 tick ≤ 8 ms on M3 Release (no regression vs baseline).
-- `SaveCodec` encodes/decodes without `chunkFlows`; load → advance → digest matches pre-save run's next tick.
-- Unit test: `liquidVelocity(at:)` zero for sand, non-zero for water in a flowing channel scenario.
-- No changes to `ChunkSnapshot` or per-cell storage.
-
-## Result
-```
+`Material.isLiquid` is `properties.phase == .liquid`. The seven liquids are
+water, oil, lava, acid, blood, slime and magicLiquid. Steam, fire and pitch are
+not liquids. `character-liquid-coupling` reads the field through this check; no
+`hasFlowVelocity` flag exists.
 
 ---
 
-## 6. Character-Liquid-Coupling Update
+## 5. Verification
 
-**File:** `Goals/Todo/character-liquid-coupling.md`
-
-### Changes to frontmatter:
-
-```diff
--depends: [material-reactions, liquid-flow-velocity-exploration]
-+depends: [liquid-chunk-flow-field]
--blocked-by: [material-reactions]
-+blocked-by: [liquid-chunk-flow-field]
-```
-
-### Changes to Why (lines 17-20):
-
-```diff
--Noita's liquids have velocity fields that push the player. This couples character movement to the material simulation's flow dynamics. Requires a liquid flow-velocity query per cell. `material-reactions` (merged)
--did not provide one and nothing on `main` exposes liquid flow yet;
--`liquid-flow-velocity-exploration` designs it and writes the goal(s) that
--implement it, which this goal will depend on.
-+Noita's liquids have velocity fields that push the player. This couples character movement to the material simulation's flow dynamics. Requires a liquid flow-velocity query per cell.
-+`liquid-chunk-flow-field` implements the per-chunk flow field and the `SimulationSnapshot.liquidVelocity(at:)` query.
-+This goal depends on it.
-```
-
-### Changes to Scope → Simulation Interface (lines 26-29):
-
-```diff
- ### Simulation Interface
- - New query: `Simulation.liquidVelocity(at: CellPosition) -> FixedPoint` (Q8 cells/tick)
- - Returns (0, 0) for non-liquid cells; for liquids, returns flow velocity from material step
- - Only active for materials with `Material.hasFlowVelocity == true` (water, lava, blood, slime, oil, acid, steam, magicLiquid)
-+### Simulation Interface
-+ - New query: `SimulationSnapshot.liquidVelocity(at: CellPosition) -> FlowVelocity` (Q8 cells/tick)
-+ - Returns (0, 0) for non-liquid cells; for liquids, returns mean displacement of moved liquid cells in the chunk this tick
-+ - Active for liquid materials: water, lava, blood, slime, oil, acid, steam, magicLiquid (via `material.isLiquid`, no `hasFlowVelocity` flag)
-```
+| Property | Test |
+|----------|------|
+| Mean, truncation, clamp, bounds | `FlowVelocityTests` |
+| Recording at every move site, destination credit, worker-count independence, query behavior, lifecycle, not-recorded cases | `ChunkFlowFieldTests` |
+| Save and restore in every format, flow-only digest difference, rejection of invalid blocks | `ChunkFlowSaveTests`, `StreamedRunCodecTests`, `SaveCodecTests` |
 
 ---
 
-## 7. Design Note Path
+## 6. Risks
 
-This document: `docs/interfaces/liquid-flow-velocity.md`
-
-(Following the existing interface-contract convention in `docs/interfaces/` alongside `core-grid-commands.md`, `world-streaming.md`, `snapshots-digest.md`.)
-
----
-
-## 8. Verification Plan
-
-| Acceptance Criterion | Verification Method |
-|---------------------|---------------------|
-| Design note in `docs/` with current liquid mapping, ≥3 candidates, chosen design, query contract | Read `docs/interfaces/liquid-flow-velocity.md`; verify file:line citations for current liquid movement |
-| Follow-up goal(s) in `Goals/Planning/` with Why, Scope, Acceptance, priority, areas | `cat Goals/Planning/liquid-chunk-flow-field.md` — check frontmatter and sections |
-| `character-liquid-coupling` depends/blocked-by/Scope updated | `git diff Goals/Todo/character-liquid-coupling.md` — verify `depends: [liquid-chunk-flow-field]`, `blocked-by: [liquid-chunk-flow-field]`, Scope references `SimulationSnapshot.liquidVelocity` and liquid material set |
-| No `Sources/` changes | `git status` — only `docs/` and `Goals/` modified |
-| PLAN.md budget lines cited in cost comparison | Design note cites PLAN.md §135–139 (8 ms p95), §168 (baseline tick times), §205–211 (acting-cell budget), §408–410 (phased digest independence) |
-
-**Reviewer checks:**
-1. `grep -r "liquidVelocity" Sources/` → no hits (not implemented)
-2. `git diff --name-only` → only `docs/interfaces/liquid-flow-velocity.md`, `Goals/Planning/liquid-chunk-flow-field.md`, `Goals/Todo/character-liquid-coupling.md`
-3. Design note contains file:line citations for all "Current Liquid Movement" claims
-4. Design note compares ≥3 designs with table covering all 6 criteria
-5. Follow-up goal has valid frontmatter (id, priority, complexity, track, depends, areas)
-6. `character-liquid-coupling` no longer references `material-reactions` or `hasFlowVelocity`
-7. `FlowVelocity` (not `CellVelocity`) used everywhere; `Material.isLiquid` referenced
-8. Aggregation = mean displacement of moved liquid cells; map cleared each tick; recording at move sites
-9. `IncrementalChunks` naming correct
-
----
-
-## 9. Risks and Rollback
-
-| Risk | Detection | Rollback |
+| Risk | Detection | Response |
 |------|-----------|----------|
-| Coarse chunk flow feels bad in playtest | `character-liquid-coupling` implementation reveals blocky push | Design A follow-up goal (`liquid-per-cell-flow-field`) adds per-cell refinement; chunk flow stays as fallback |
-| Digest v21 breaks golden replays | `PhasedScheduleTests` / `SimBenchmark --phased` digest mismatch | Revert digest to v20; keep flow field transient (not in digest) — but then replay verification loses flow. Acceptable per "no cross-device determinism". |
-| Save/load → advance digest diverges | `SaveCodecTests` round-trip test fails | Ensure flow field is truly transient (not in save); re-simulate produces same flow. If not, bug in flow computation — fix, not rollback. |
-| Phased merge computes different flow per worker count | `PhasedScheduleTests` compares digests across worker counts | Flow computation must run *after* serial merge (single-threaded). Recording at move sites is order-independent (sums). Verify in `commitPhasedTable` → `advance` flow computation. |
-| `liquidVelocity(at:)` called mid-tick by mistake | Audit: only `CaveRun` calls it on `snapshot` after `advance()` | Architecture enforces: snapshot published after tick; consumers read snapshot. No mid-tick access. |
-| Stale flow in stopped-liquid chunks | Character pushed through still water | Map cleared each `advance()`; only chunks with moved liquid cells get entries. |
-
----
-
-## 10. Blocking Questions
-
-None. All assumptions are defensible:
-
-- **Assumption:** Transient flow field (not saved) is acceptable because replay from save re-simulates identically. *If wrong*, follow-up goal adds save persistence with `rulesVersion` bump.
-- **Assumption:** Chunk granularity (64×64) is sufficient for character push feel. *If wrong*, Design A follow-up refines.
-- **Assumption:** `material-horizontal-velocity` (priority 26) is not a prerequisite — chunk flow uses per-tick displacement, not persistent horizontal velocity. *If horizontal velocity lands first*, Design D becomes viable and this spike's follow-up can switch to it. No conflict.
-- **Assumption:** Mean displacement (not sum) is the correct aggregation for consumer push feel. *If sum is needed*, `character-liquid-coupling` can multiply by count, but mean is more stable and matches "current pushes you" intuition.
+| Chunk resolution (64 x 64 cells) feels blocky in narrow channels | `character-liquid-coupling` playtest | A per-cell field (Design A) can refine it; the chunk field stays as the fallback |
+| Phased merge computes a different field per worker count | `PhasedScheduleTests` and the phased replay gate compare digests across workers 1, 2 and 4 | The accumulators are integer sums; a mismatch is a recording bug, not a reason to relax the gate |
+| Cross-device determinism | Not verified (PLAN.md); session digests are for golden replays within one build | Not relied on for saves |

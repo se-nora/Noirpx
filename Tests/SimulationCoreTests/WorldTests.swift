@@ -311,7 +311,7 @@ final class WorldTests: XCTestCase {
         XCTAssertEqual(try cell(first.snapshot, -1, -1), .sand)
         XCTAssertEqual(try cell(first.snapshot, 0, -1), .sand)
         XCTAssertEqual(try cell(first.snapshot, 1, -1), .empty)
-        XCTAssertEqual(first.snapshot.digest, 5_410_155_877_379_333_926)
+        XCTAssertEqual(first.snapshot.digest, 4_780_870_217_505_834_947)
     }
 
     /// The fixture under `.phased(workers:)`: the same 10 ticks give the same digest on

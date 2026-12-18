@@ -286,4 +286,29 @@ enum StreamedRunSaveLimits {
             }
         }
     }
+
+    /// One flow entry: its chunk resident and after `previous` in strictly
+    /// ascending (y, x) order, both components within
+    /// `±FlowVelocity.maximumMagnitudeQ8`.
+    static func validateChunkFlow(_ flow: ChunkFlowVelocity, after previous: ChunkPosition?,
+                                  resident: Set<ChunkPosition>) throws {
+        let position = flow.position
+        if let previous {
+            guard (previous.y, previous.x) < (position.y, position.x) else {
+                throw StreamedRunSaveError.invalidChunkFlow(position)
+            }
+        }
+        guard resident.contains(position), flow.velocity.isWithinBounds else {
+            throw StreamedRunSaveError.invalidChunkFlow(position)
+        }
+    }
+
+    /// Every entry of a flow field in its (y, x) order passes `validateChunkFlow`.
+    static func validateChunkFlows(_ flows: [ChunkFlowVelocity], resident: Set<ChunkPosition>) throws {
+        var previous: ChunkPosition?
+        for flow in flows {
+            try validateChunkFlow(flow, after: previous, resident: resident)
+            previous = flow.position
+        }
+    }
 }

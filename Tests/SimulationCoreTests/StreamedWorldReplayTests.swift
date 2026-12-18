@@ -123,8 +123,8 @@ final class StreamedWorldReplayTests: XCTestCase {
                       "the stroke's chunks reload from the store")
 
         // Generator v2, wanted/keep/simulated radii 6/8/4, install cap 4,
-        // `.phased`, workers-independent, digest v20.
-        let expectedStreamedGolden: UInt64 = 0xd8daadfde5e90e14
+        // `.phased`, workers-independent, digest v21.
+        let expectedStreamedGolden: UInt64 = 0x38d840f404a221a1
         XCTAssertEqual(first.last?.digest, expectedStreamedGolden)
     }
 

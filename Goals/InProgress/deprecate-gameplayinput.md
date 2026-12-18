@@ -27,7 +27,12 @@ group: input-controls-core
 
 - `sh scripts/legacy-input-check.sh` exits 0 and the baseline lists exactly today's matches; a grep reproduces each count.
 - `sh scripts/test-legacy-input-check.sh` exits 0 and covers the five cases above.
-- Adding a `HeldInput` use to an unlisted file makes the script exit non-zero naming the file (throwaway run, reverted; command and output in `## Result
+- Adding a `HeldInput` use to an unlisted file makes the script exit non-zero naming the file (throwaway run, reverted; command and output in `## Result`).
+- `grep -n legacy-input scripts/checks.sh` shows both steps in every mode that runs `simcore-layout`.
+- The only Swift change is that doc comment; zero new warnings; `Tests/WarningBaseline.txt` and `Tests/ScenarioFingerprints` unchanged; existing tests green; `goalq.py visual-required deprecate-gameplayinput --worktree <wt>` answers not required.
+- `## Result` names `remove-legacy-gameplay-input` as the carrier of the original acceptance items not met here.
+
+## Result
 
 `@available(*, deprecated)` was not added (warnings are errors, and the types are still the live input path), and nothing was deleted. Instead a ratchet check now fails on any new use:
 

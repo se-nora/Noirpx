@@ -100,4 +100,49 @@ Assumptions:
 
 ## Result
 
-Written at delivery.
+A run can now be saved and loaded while in the sanctuary.
+
+- Format: NRSV stays v7. Header flags bit 0 (`SaveCodec.sanctuaryBlockFlag`)
+  marks an optional sanctuary block (level, entry tick, generation seed, spell
+  offers, wand offer; offer ids are derived on decode). Old builds reject a
+  flagged file as `unsupportedFlags`; flag-0 saves are byte-identical (a
+  pre-change fixture still loads). Decision recorded in PLAN.md and
+  `docs/interfaces/save-format.md` ("flag, not v8").
+- Core: `makeSaveState` / `encodeRun` no longer refuse in the sanctuary;
+  `restore(from:)` rebuilds the world with `SanctuaryWorldGenerator` and
+  re-enters `.inSanctuary`. Hardcore stays unsaveable. Retired:
+  `SaveError.sanctuaryActive`, `RunSaveRefusal.sanctuary`,
+  `SlotPickerFlow.saveAllowed(inSanctuary:)`, with their tests and docs (grep
+  empty).
+- Host: Save & Quit is enabled in the sanctuary; a loaded sanctuary save shows
+  the sanctuary panel with the saved offers (bought offers stay gone) and
+  `.exitSanctuary` continues to the next level. The slot card shows
+  "Sanctuary  Next level N" (`slot-card-sanctuary` in UICatalog).
+- Checks: `NOIRPX_WARNING_GATE=1 scripts/checks.sh --quick` rc 0 (3565 xctest
+  passed, 47 skipped, 32 swift-testing, no new warnings); AppleHost hosted
+  tests 77 passed; code review APPROVE; QA ACCEPT WITH LIMITS; PO ACCEPT.
+  Delivery runs the full gate.
+- Showcase: none. Sandbox scenarios have no save slots, so no scenario fits.
+  QA evidence (macOS Release headless), all under
+  `/Users/nora/Noirpx-worktrees/sanctuary-run-save/build/launch/sanctuary-save-run/`:
+  `sanctuary-before-buy.png`, `sanctuary-save-1-panel-after-purchase.png`,
+  `sanctuary-save-2-save-picker.png`, `sanctuary-save-3-slot-card.png`,
+  `sanctuary-save-4-panel-after-load.png`.
+- Known limitation: a sanctuary save does not keep carried wand parts
+  (`carriedParts`) or the material palette; a player who saves there while
+  carrying parts loses them on load. Follow-ups:
+  `Goals/Todo/wand-component-assembly/wand-part-save-codec.md` (its text says
+  "v5", refresh to v7) and `Goals/Todo/flask-only-liquid-inventory.md`; the
+  planner should consider raising `wand-part-save-codec` now that this case is
+  reachable.
+- Follow-ups for the planner: the VoiceOver label of a sanctuary slot card
+  (`SlotPicker.swift` ~332) should say "Sanctuary, next level N"; PLAN.md
+  wording "shop offer ids are derived" could read "offer contents are stored;
+  their ids are derived".
+- Unverified: iOS runtime (build only, no launch); the Continue button click
+  after a load (the test sends `.exitSanctuary` directly); play time is
+  checked as `>=` the saved value; three reviewer minors left as-is
+  (restore doc comment names only `CaveWorldGenerator`, encoder
+  `Int32(sanctuary.level)` unguarded, the `>=` play-time check); PO could not
+  confirm the headless game process exit from artifacts (it was stopped with
+  `scripts/noirpx-headless stop`, PID confirmed gone).

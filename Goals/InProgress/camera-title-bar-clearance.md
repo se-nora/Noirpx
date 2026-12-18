@@ -1,7 +1,7 @@
 ---
 id: camera-title-bar-clearance
 title: Keep the character visible below the title bar at the world's top edge
-status: todo
+status: inprogress
 priority: 28
 track: noita
 depends: []

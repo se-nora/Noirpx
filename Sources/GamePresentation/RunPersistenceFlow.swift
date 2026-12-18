@@ -6,7 +6,6 @@ import SimulationCore
 /// are ASCII so they render in `BitmapFont` as they are.
 public enum RunSaveRefusal: Error, LocalizedError, Equatable, Sendable {
     case hardcore
-    case sanctuary
     case noActiveRun
     /// The character is dead; a save would resume a run that has ended.
     case died
@@ -15,7 +14,6 @@ public enum RunSaveRefusal: Error, LocalizedError, Equatable, Sendable {
     public var playerText: String {
         switch self {
         case .hardcore: return "Hardcore runs cannot be saved"
-        case .sanctuary: return "Cannot save inside a sanctuary"
         case .noActiveRun: return "No run to save"
         case .died: return "Run has ended"
         }

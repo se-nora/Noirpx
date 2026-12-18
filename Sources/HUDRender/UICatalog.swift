@@ -82,6 +82,10 @@ enum UICatalog {
                 $0.saveSlotStatuses = saveSlotsWithStreamedRun()
                 $0.slotPicker = .load
             },
+            menu("slot-card-sanctuary") {
+                $0.saveSlotStatuses = saveSlotsWithSanctuaryRun()
+                $0.slotPicker = .load
+            },
             try run("slot-picker-save") { $0.pauseOpen = true; $0.slotPicker = .save },
             try run("overwrite-dialog") {
                 $0.pauseOpen = true
@@ -115,7 +119,7 @@ enum UICatalog {
             try run("pause-status-error") {
                 $0.pauseOpen = true
                 $0.statusError = RunPersistenceMessages.message(
-                    operation: .save, slot: 1, error: RunSaveRefusal.sanctuary)
+                    operation: .save, slot: 1, error: RunSaveRefusal.hardcore)
             },
             try run("death-summary") { $0.died = true },
             try run("playing-hud") { _ in },
@@ -271,6 +275,19 @@ enum UICatalog {
             runGold: 0, playTimeTicks: 18_000, saveDate: cave.saveDate, formatVersion: StreamedRunCodec.formatVersion,
             fileSize: 4096, runKind: .streamed
         ))
+        return slots
+    }
+
+    /// `saveSlots(withPreview: true)` with a run saved in the sanctuary in slot 2:
+    /// its second line names the level the run enters next.
+    private static func saveSlotsWithSanctuaryRun() -> [SaveSlotStatus] {
+        var slots = saveSlots(withPreview: true)
+        guard case .occupied(let cave) = slots[0] else { preconditionFailure("slot 1 of the fixture is occupied") }
+        var sanctuary = cave
+        sanctuary.slotIndex = 2
+        sanctuary.level = 2
+        sanctuary.sanctuaryNextLevel = 3
+        slots[1] = .occupied(sanctuary)
         return slots
     }
 

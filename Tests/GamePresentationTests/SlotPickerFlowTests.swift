@@ -165,13 +165,11 @@ final class SlotPickerFlowTests: XCTestCase {
         XCTAssertEqual(saveAction(.slotPickerClose, picker: nil), .ignore)
     }
 
-    func testSaveAllowedOnlyOutsideSanctuaryWithoutHardcore() {
-        XCTAssertFalse(SlotPickerFlow.saveAllowed(inSanctuary: true, runModifiers: .none))
-        XCTAssertFalse(SlotPickerFlow.saveAllowed(inSanctuary: false, runModifiers: .hardcore))
-        XCTAssertFalse(SlotPickerFlow.saveAllowed(inSanctuary: true, runModifiers: .hardcore))
-        XCTAssertTrue(SlotPickerFlow.saveAllowed(inSanctuary: false, runModifiers: .none))
-        XCTAssertTrue(SlotPickerFlow.saveAllowed(inSanctuary: false, runModifiers: .noSanctuary))
-        XCTAssertTrue(SlotPickerFlow.saveAllowed(inSanctuary: false, runModifiers: .pacifist))
+    func testSaveAllowedUnlessHardcore() {
+        XCTAssertTrue(SlotPickerFlow.saveAllowed(runModifiers: .none))
+        XCTAssertTrue(SlotPickerFlow.saveAllowed(runModifiers: .noSanctuary))
+        XCTAssertTrue(SlotPickerFlow.saveAllowed(runModifiers: .pacifist))
+        XCTAssertFalse(SlotPickerFlow.saveAllowed(runModifiers: .hardcore))
     }
 
     // MARK: - Delete
@@ -287,5 +285,27 @@ final class SlotPickerFlowTests: XCTestCase {
             )
             XCTAssertEqual(saveAction(.slotDeleteCancel, picker: picker), .ignore, "no dialog")
         }
+    }
+
+    // MARK: - Summary lines
+
+    private func cardMetadata(sanctuaryNextLevel: Int? = nil) -> SaveSlotMetadata {
+        SaveSlotMetadata(
+            slotIndex: 1, seed: 4242, level: 2, biomeName: "fungal", depthY: 87, runGold: 256,
+            playTimeTicks: 18_000, saveDate: Date(timeIntervalSince1970: 1_765_000_000),
+            formatVersion: 1, fileSize: 100, sanctuaryNextLevel: sanctuaryNextLevel
+        )
+    }
+
+    func testSanctuarySlotCardNamesNextLevel() {
+        let time = HUDLayout.formatPlayTime(18_000)
+        let lines = SlotPickerStyle.summaryLines(cardMetadata(sanctuaryNextLevel: 3), maxWidth: 400)
+        XCTAssertEqual(lines, ["Seed 4242", "Sanctuary  Next level 3", "Gold 256  Time \(time)"])
+    }
+
+    func testCaveSlotCardUnchanged() {
+        let time = HUDLayout.formatPlayTime(18_000)
+        let lines = SlotPickerStyle.summaryLines(cardMetadata(), maxWidth: 400)
+        XCTAssertEqual(lines, ["Seed 4242", "Level 2  fungal  Depth 87", "Gold 256  Time \(time)"])
     }
 }

@@ -221,9 +221,9 @@ public struct DisplayListState: Equatable, Sendable {
         if case .inSanctuary = sanctuaryState { return true }
         return false
     }
-    /// Save & Quit is offered only outside the sanctuary and without hardcore.
+    /// Save & Quit is offered unless the run is hardcore.
     public var saveAllowed: Bool {
-        SlotPickerFlow.saveAllowed(inSanctuary: inSanctuary, runModifiers: runModifiers)
+        SlotPickerFlow.saveAllowed(runModifiers: runModifiers)
     }
 
     // Wand edit (sanctuary only)

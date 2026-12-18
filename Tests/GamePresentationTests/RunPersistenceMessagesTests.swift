@@ -72,7 +72,7 @@ final class RunPersistenceMessagesTests: XCTestCase {
         ]
     }
 
-    private var allRefusals: [RunSaveRefusal] { [.hardcore, .sanctuary, .noActiveRun, .died] }
+    private var allRefusals: [RunSaveRefusal] { [.hardcore, .noActiveRun, .died] }
 
     private var everyError: [any Error] {
         allSaveErrors + allStoreErrors + allRefusals + allStreamedErrors.map(\.error)

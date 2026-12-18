@@ -130,13 +130,21 @@ final class PauseSaveSlotsLayoutTests: XCTestCase {
         XCTAssertEqual(label?.color, .rgba(255, 255, 255, 255))
     }
 
-    func testSanctuaryAndHardcoreGreySaveQuitWithoutRegion() throws {
+    func testSanctuaryEnablesSaveQuitRegion() {
+        let list = HUDLayout.pauseOverlay(width: 480, height: 270, state: state(inSanctuary: true))
+        let tags = list.items.compactMap(\.actionTag)
+        XCTAssertEqual(tags.filter { $0 == .pauseSaveQuit }.count, 1)
+        XCTAssertEqual(tags, Self.normalSaveQuitTags)
+        let label = texts(list).first { $0.text == "Save & Quit" }
+        XCTAssertEqual(label?.color, .rgba(255, 255, 255, 255))
+    }
+
+    func testHardcoreGreysSaveQuitWithoutRegion() throws {
         let normal = HUDLayout.pauseOverlay(width: 480, height: 270, state: state())
         let expectedTags = Self.normalSaveQuitTags.filter { $0 != .pauseSaveQuit }
         let blocked: [(String, DisplayListState)] = [
-            ("sanctuary", state(inSanctuary: true)),
             ("hardcore", state(runModifiers: .hardcore)),
-            ("both", state(runModifiers: .hardcore, inSanctuary: true)),
+            ("hardcore in sanctuary", state(runModifiers: .hardcore, inSanctuary: true)),
         ]
         for (name, blockedState) in blocked {
             let list = HUDLayout.pauseOverlay(width: 480, height: 270, state: blockedState)

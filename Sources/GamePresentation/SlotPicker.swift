@@ -53,9 +53,9 @@ public enum SlotPickerAction: Equatable, Sendable {
 /// Pure decision rules for the slot picker, kept apart from the host so they
 /// are testable without a window.
 public enum SlotPickerFlow {
-    /// Whether the current run may be saved: not in the sanctuary and not hardcore.
-    public static func saveAllowed(inSanctuary: Bool, runModifiers: RunModifiers) -> Bool {
-        !inSanctuary && !runModifiers.contains(.hardcore)
+    /// Whether the current run may be saved: anywhere but a hardcore run.
+    public static func saveAllowed(runModifiers: RunModifiers) -> Bool {
+        !runModifiers.contains(.hardcore)
     }
 
     /// The action for `tag` given the open picker (nil when closed), the open
@@ -167,7 +167,8 @@ enum SlotPickerStyle {
     }
 
     /// The run-summary lines of an occupied slot: seed, then for a Cave Run
-    /// level with biome and depth and gold with play time, for a streamed run
+    /// level with biome and depth (a run saved in the sanctuary names the
+    /// level it leads to instead) and gold with play time, for a streamed run
     /// its kind with depth and biome with play time; then `previewLine` when
     /// the sidecar has one.
     static func summaryLines(_ metadata: SaveSlotMetadata, maxWidth: Int) -> [String] {
@@ -177,7 +178,8 @@ enum SlotPickerStyle {
         case .cave:
             lines = [
                 "Seed \(metadata.seed)",
-                "Level \(metadata.level)  \(metadata.biomeName)  Depth \(metadata.depthY)",
+                metadata.sanctuaryNextLevel.map { "Sanctuary  Next level \($0)" }
+                    ?? "Level \(metadata.level)  \(metadata.biomeName)  Depth \(metadata.depthY)",
                 "Gold \(metadata.runGold)  Time \(time)",
             ]
         case .streamed:

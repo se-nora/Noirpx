@@ -63,6 +63,7 @@ final class StreamedSaveSlotMetadataTests: XCTestCase {
         XCTAssertNil(atSpawn.health)
         XCTAssertNil(atSpawn.maxHealth)
         XCTAssertNil(atSpawn.wandSummary)
+        XCTAssertNil(atSpawn.sanctuaryNextLevel)
 
         for _ in 0..<30 {
             try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }

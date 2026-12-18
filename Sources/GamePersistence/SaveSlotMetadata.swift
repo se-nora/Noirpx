@@ -31,6 +31,9 @@ public struct SaveSlotMetadata: Codable, Equatable, Sendable {
     /// The run kind. A sidecar without the key is a Cave Run, and only
     /// `.streamed` writes the key, so Cave sidecars keep their bytes.
     public let runKind: SaveSlotRunKind
+    /// The level the run enters when it leaves the sanctuary it was saved in;
+    /// `nil` (no sidecar key) for a run saved anywhere else.
+    public var sanctuaryNextLevel: Int?
 
     public init(
         slotIndex: Int,
@@ -47,7 +50,8 @@ public struct SaveSlotMetadata: Codable, Equatable, Sendable {
         health: Int? = nil,
         maxHealth: Int? = nil,
         wandSummary: String? = nil,
-        runKind: SaveSlotRunKind = .cave
+        runKind: SaveSlotRunKind = .cave,
+        sanctuaryNextLevel: Int? = nil
     ) {
         self.slotIndex = slotIndex
         self.seed = seed
@@ -64,11 +68,12 @@ public struct SaveSlotMetadata: Codable, Equatable, Sendable {
         self.maxHealth = maxHealth
         self.wandSummary = wandSummary
         self.runKind = runKind
+        self.sanctuaryNextLevel = sanctuaryNextLevel
     }
 
     private enum CodingKeys: String, CodingKey {
         case slotIndex, seed, level, biomeName, depthY, runGold, playTimeTicks, saveDate, formatVersion, fileSize
-        case health, maxHealth, wandSummary, runKind, runIdentity
+        case health, maxHealth, wandSummary, runKind, runIdentity, sanctuaryNextLevel
     }
 
     public init(from decoder: Decoder) throws {
@@ -92,6 +97,7 @@ public struct SaveSlotMetadata: Codable, Equatable, Sendable {
         wandSummary = try container.decodeIfPresent(String.self, forKey: .wandSummary)
         runKind = try container.decodeIfPresent(SaveSlotRunKind.self, forKey: .runKind) ?? .cave
         runIdentity = try container.decodeIfPresent(UUID.self, forKey: .runIdentity)
+        sanctuaryNextLevel = try container.decodeIfPresent(Int.self, forKey: .sanctuaryNextLevel)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -113,5 +119,6 @@ public struct SaveSlotMetadata: Codable, Equatable, Sendable {
             try container.encode(runKind, forKey: .runKind)
         }
         try container.encodeIfPresent(runIdentity, forKey: .runIdentity)
+        try container.encodeIfPresent(sanctuaryNextLevel, forKey: .sanctuaryNextLevel)
     }
 }

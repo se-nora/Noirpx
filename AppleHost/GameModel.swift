@@ -2335,19 +2335,14 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
     /// Asks `SlotPickerFlow` what `tag` does given the current picker,
     /// dialog, slot statuses and pending requests.
     private func slotPickerAction(for tag: DisplayActionTag) -> SlotPickerAction {
-        var inSanctuary = false
-        if case .inSanctuary = sanctuaryState { inSanctuary = true }
-        return SlotPickerFlow.action(
+        SlotPickerFlow.action(
             for: tag,
             picker: slotPicker,
             confirmation: slotConfirmation,
             statuses: saveSlotStatuses,
             loadPending: requestGate.isLoadPending,
             savePending: requestGate.pendingSaveQuit != nil,
-            saveAllowed: SlotPickerFlow.saveAllowed(
-                inSanctuary: inSanctuary,
-                runModifiers: currentBundle?.runModifiers ?? .none
-            )
+            saveAllowed: SlotPickerFlow.saveAllowed(runModifiers: currentBundle?.runModifiers ?? .none)
         )
     }
 

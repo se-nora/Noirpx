@@ -78,7 +78,7 @@ public enum RunPersistenceMessages {
         }
         if let refusal = error as? RunSaveRefusal {
             switch refusal {
-            case .hardcore, .sanctuary, .noActiveRun, .died: return .refused(refusal)
+            case .hardcore, .noActiveRun, .died: return .refused(refusal)
             }
         }
         return .unknown

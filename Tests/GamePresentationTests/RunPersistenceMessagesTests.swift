@@ -24,7 +24,7 @@ final class RunPersistenceMessagesTests: XCTestCase {
             .outOfRangeChunk(chunk), .outOfRangeCell(CellPosition(x: 1, y: 2)), .unknownMaterial(250),
             .invalidCellEntry(chunk: chunk, localIndex: 1), .invalidMotionState(chunk: chunk, localIndex: 1),
             .commandTickNotInFuture(tick: 1, completedTick: 2), .invalidCommandFlag(9),
-            .invalidGameplayField(.health), .digestMismatch(stored: 1, recomputed: 2), .sanctuaryActive,
+            .invalidGameplayField(.health), .digestMismatch(stored: 1, recomputed: 2),
             .unsupportedWandCount(9), .invalidBlueprintId("x"), .worldMetadataMismatch,
             .creatureKindUnknown("x"), .biomeHazardKindUnknown("x"), .malformedChunk,
             .wandCountOutOfRange(count: 9, min: 1, max: 2), .levelOutOfRange(level: 0, min: 1),
@@ -72,7 +72,7 @@ final class RunPersistenceMessagesTests: XCTestCase {
         ]
     }
 
-    private var allRefusals: [RunSaveRefusal] { [.hardcore, .sanctuary, .noActiveRun, .died] }
+    private var allRefusals: [RunSaveRefusal] { [.hardcore, .noActiveRun, .died] }
 
     private var everyError: [any Error] {
         allSaveErrors + allStoreErrors + allRefusals + allStreamedErrors.map(\.error)
@@ -91,7 +91,7 @@ final class RunPersistenceMessagesTests: XCTestCase {
                  .oversizedCount, .chunkCountMismatch, .duplicateChunk, .nonCanonicalChunkOrder,
                  .nonCanonicalCommandOrder, .outOfRangeChunk, .outOfRangeCell, .unknownMaterial,
                  .invalidCellEntry, .invalidMotionState, .commandTickNotInFuture, .invalidCommandFlag,
-                 .invalidGameplayField, .digestMismatch, .sanctuaryActive, .unsupportedWandCount,
+                 .invalidGameplayField, .digestMismatch, .unsupportedWandCount,
                  .invalidBlueprintId, .worldMetadataMismatch, .creatureKindUnknown, .biomeHazardKindUnknown,
                  .malformedChunk, .wandCountOutOfRange, .levelOutOfRange, .worldHeightOutOfRange,
                  .worldWidthOutOfRange, .worldDimensionProductOutOfRange, .duplicateCreatureIds,

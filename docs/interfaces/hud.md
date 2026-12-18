@@ -335,12 +335,17 @@ opens the same picker in save mode, so the player chooses the slot to write.
   `slotConfirmation: SlotConfirmation?` (`nil` or an open question about one
   slot; `.overwrite` or `.delete`). `continueEnabled`
   is computed: false only when all three slots are `.empty`, so a corrupted slot
-  keeps Continue enabled and shows up in the picker. `saveAllowed` is computed:
-  false in the sanctuary and in hardcore runs.
+  keeps Continue enabled and shows up in the picker. `saveAllowed` is computed
+  from the run's modifiers alone (`SlotPickerFlow.saveAllowed(runModifiers:)`):
+  false only in hardcore runs, so the sanctuary saves like any level.
 - **Cards**: each shows "Slot N" and, when occupied, the save date, seed, level,
   biome, depth, gold and play time, and on a fifth row health and the active
   wand (`HP 73/100  Firebolt +2`: the first spell in slot order plus `+N`
-  others, or `No spells`). When that row is too wide only the spell name is
+  others, or `No spells`). A run saved in the sanctuary shows the line
+  `Sanctuary  Next level N` (the sidecar's `sanctuaryNextLevel`) in place of the
+  level, biome and depth line; its seed, gold, time and preview rows are as on
+  any Cave Run card, and the `slot-card-sanctuary` UICatalog entry shows it.
+  When that row is too wide only the spell name is
   shortened with "..."; HP and `+N` stay whole. A save whose sidecar has no
   preview fields leaves row five blank. A streamed run's card (sidecar
   `runKind` "streamed") shows the save date, `Seed S`, `Streamed run  Depth D`
@@ -378,9 +383,9 @@ opens the same picker in save mode, so the player chooses the slot to write.
   `.pauseResume`) while the picker or its dialog is open. The tag order is
   `.hudPanel`, `.slotPickerSelect(1...3)`, `.slotPickerClose`.
 - **Save & Quit availability**: the pause overlay's Save & Quit button is
-  enabled iff `DisplayListState.saveAllowed`; in the sanctuary and in hardcore
-  runs its label is grey and it has no hit region. The worker still refuses a
-  hardcore save as a backstop.
+  enabled iff `DisplayListState.saveAllowed`. Only a hardcore run greys its label
+  and drops its hit region; the sanctuary leaves it enabled. The worker still
+  refuses a hardcore save as a backstop.
 - **Overwrite dialog**: selecting an occupied or corrupted card in save mode
   sets `slotConfirmation` to `.overwrite` for that slot instead of saving; an
   empty card saves at once. `HUDLayout.slotConfirmDialog` (in

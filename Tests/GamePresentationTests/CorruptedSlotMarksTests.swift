@@ -51,7 +51,6 @@ final class CorruptedSlotMarksTests: XCTestCase {
             SaveError.unsupportedRulesVersion(99),
             SaveError.unsupportedDigestVersion(99),
             SaveError.unsupportedFlags(1),
-            SaveError.sanctuaryActive,
             SaveError.creatureKindUnknown("newer"),
             SaveError.biomeHazardKindUnknown("newer"),
             SaveError.invalidBlueprintId("newer"),

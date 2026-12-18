@@ -974,6 +974,14 @@ public struct CaveRun {
         return sanctuaryRun
     }
 
+    /// `biomeName` of every sanctuary world. A restored sanctuary save must carry it.
+    public static let sanctuaryBiomeName = "sanctuary"
+
+    /// `fallLimit` of a sanctuary world: a safety margin below the sanctuary room.
+    public static func sanctuaryFallLimit(for world: CaveWorld) -> Int {
+        world.extents.minY - 4
+    }
+
     /// Internal: creates the sanctuary CaveWorld, applies full heal, builds shop inventory.
     /// Clears all per-level state (creatures, biome hazards, excavation tracking) from the previous level.
     mutating func enterSanctuary(unlockedSpellIds: [String]) {
@@ -1016,8 +1024,8 @@ public struct CaveRun {
         // The tick count restarts, and the path search only runs forwards.
         resetCreaturePathing()
         character = FixtureCharacter(position: sanctuaryWorld.spawn)
-        fallLimit = sanctuaryWorld.extents.minY - 4 // safety margin below sanctuary room
-        biomeName = "sanctuary"
+        fallLimit = CaveRun.sanctuaryFallLimit(for: sanctuaryWorld)
+        biomeName = CaveRun.sanctuaryBiomeName
 
         // Stamp sanctuary world into simulation (same as normal level generation).
         let sortedCells = sanctuaryWorld.cells.keys.sorted { $0.y == $1.y ? $0.x < $1.x : $0.y < $1.y }
@@ -1614,7 +1622,7 @@ public struct CaveRun {
     /// simulation ticks can emit presentation-only audio events.
     public mutating func setAudioPlayback(_ playback: AudioPlayback?) {
         simulation.audioPlayback = playback
-        if biomeName != "sanctuary", playback != nil {
+        if biomeName != CaveRun.sanctuaryBiomeName, playback != nil {
             simulation.emitAmbientBedAudio(biome: biomeName)
         }
     }
@@ -1798,24 +1806,18 @@ public struct CaveRun {
     /// Encodes this cave run using the canonical v7 save format, including
     /// per-cell material motion state.
     /// - Returns: Full file bytes (24-byte NRSV header + v7 payload).
-    /// - Throws: `SaveError` for invalid state, size-limit violations, or if
-    ///   sanctuary state is active (sanctuary is not persisted).
+    /// - Throws: `SaveError` for invalid state or size-limit violations.
     @available(*, deprecated, message: "Use CaveRun.makeSaveState(wandRuntime:) for full run state")
     public func encodedCaveRun() throws -> [UInt8] {
-        guard sanctuaryState == .notInSanctuary else {
-            throw SaveError.sanctuaryActive
-        }
         return try SaveCodec().encodeRun(self)
     }
 
     /// Returns save bytes for this run, or `nil` when `.hardcore` is set.
     /// Hardcore runs cannot be saved or resumed.
-    /// - Throws: `SaveError` for size-limit violations or if sanctuary
-    ///   state is active (sanctuary is not persisted).
+    /// - Throws: `SaveError` for size-limit violations.
     @available(*, deprecated, message: "Use CaveRun.makeSaveState(wandRuntime:) for full run state")
     public func makeSaveState() throws -> [UInt8]? {
         guard !modifiers.contains(.hardcore) else { return nil }
-        guard sanctuaryState == .notInSanctuary else { throw SaveError.sanctuaryActive }
         return try encodedCaveRun()
     }
 
@@ -1853,14 +1855,12 @@ public struct CaveRun {
     ///   cooldowns, cast state, RNG, modifier queue, pending aim offsets).
     ///   Must be provided in the same order as `wands` (index 0 = active wand).
     /// - Returns: A `RunSaveState` containing all authoritative run fields.
-    /// - Throws: `SaveError.sanctuaryActive` if the run is currently in a sanctuary.
+    /// - Throws: `SaveError.invalidGameplayField(.sanctuaryOfferId)` for a sanctuary offer
+    ///   whose id does not derive from its content.
     public func makeSaveState(wandRuntime: [WandController.WandRuntimeState]) throws -> RunSaveState? {
         guard !modifiers.contains(.hardcore) else { return nil }
-        guard case SanctuaryState.notInSanctuary = sanctuaryState else {
-            throw SaveError.sanctuaryActive
-        }
         let codec = SaveCodec()
-        return codec.runSaveState(from: self, wandRuntimes: wandRuntime)
+        return try codec.runSaveState(from: self, wandRuntimes: wandRuntime)
     }
 
     /// Restores a fully decoded `RunSaveState` into a new `CaveRun`.
@@ -1972,17 +1972,35 @@ public struct CaveRun {
         // Match `CaveRun.init`'s per-level seed mixing: level 1 uses the raw seed,
         // level >= 2 mixes the seed with the level index. Restoring with the raw
         // seed would regenerate a different world (mismatched goal) for levels > 1.
-        let biomeConfig = CaveBiomeRoster.config(forLevel: state.level, height: state.worldHeight)
-        let generationSeed = state.level == 1
-            ? state.seed
-            : state.seed &+ 0x9e3779b97f4a7c15 &* UInt64(state.level)
-        let generator = CaveWorldGenerator(
-            seed: generationSeed,
-            width: state.worldWidth,
-            height: state.worldHeight,
-            biomeConfig: biomeConfig
-        )
-        let generatedWorld = generator.generate()
+        try RunSaveState.validateSanctuary(state.sanctuary, seed: state.seed, level: state.level,
+                                           tick: state.tick, modifiers: state.modifiers)
+        let generatedWorld: CaveWorld
+        if state.sanctuary != nil {
+            // The sanctuary world is generated exactly as `enterSanctuary` does.
+            generatedWorld = SanctuaryWorldGenerator(seed: state.seed, level: state.level,
+                                                     width: state.worldWidth,
+                                                     height: state.worldHeight).generate()
+            guard state.biomeName == sanctuaryBiomeName,
+                  state.fallLimit == sanctuaryFallLimit(for: generatedWorld) else {
+                throw SaveError.worldMetadataMismatch
+            }
+        } else {
+            // No cave level carries the sanctuary's name.
+            guard state.biomeName != sanctuaryBiomeName else {
+                throw SaveError.worldMetadataMismatch
+            }
+            let biomeConfig = CaveBiomeRoster.config(forLevel: state.level, height: state.worldHeight)
+            let generationSeed = state.level == 1
+                ? state.seed
+                : state.seed &+ 0x9e3779b97f4a7c15 &* UInt64(state.level)
+            let generator = CaveWorldGenerator(
+                seed: generationSeed,
+                width: state.worldWidth,
+                height: state.worldHeight,
+                biomeConfig: biomeConfig
+            )
+            generatedWorld = generator.generate()
+        }
         guard generatedWorld.spawn == state.worldSpawn else {
             throw SaveError.worldMetadataMismatch
         }
@@ -2102,30 +2120,7 @@ public struct CaveRun {
         result.lastDamageCause = state.lastDamageCause
 
         // Reconstruct wands (loadout).
-        result.wands = state.wands.map { wandState in
-            var slots: [Spell?] = []
-            for spellState in wandState.slots {
-                if let spellState = spellState,
-                   let blueprint = RecipeRegistry.blueprintById[spellState.blueprintId] {
-                    var spell = Spell(blueprint: blueprint)
-                    spell.cooldownRemaining = spellState.cooldownRemaining
-                    spell.modifierApplied = spellState.modifierApplied
-                    slots.append(spell)
-                } else {
-                    slots.append(nil)
-                }
-            }
-            return Wand(
-                slots: slots,
-                activeSlotIndex: Int(wandState.activeSlotIndex),
-                capacity: Int(wandState.capacity),
-                castDelayTicks: wandState.castDelayTicks,
-                rechargeTimeTicks: wandState.rechargeTimeTicks,
-                manaMax: wandState.manaMax,
-                manaRegenPerTick: wandState.manaRegenPerTick,
-                spreadDegrees: wandState.spreadDegrees
-            )
-        }
+        result.wands = state.wands.map { CaveRun.wand(from: $0) }
 
         // Note: wand runtimes are not restored here; caller must restore them
         // on WandController instances separately after this method returns.
@@ -2192,9 +2187,59 @@ public struct CaveRun {
         result.pickups = state.pickups
         result.nextPickupId = state.nextPickupId
 
-        // Sanctuary state is not persisted; always reset to notInSanctuary.
-        result.sanctuaryState = .notInSanctuary
+        if let block = state.sanctuary {
+            result.sanctuaryState = .inSanctuary(
+                level: block.level,
+                shopInventory: CaveRun.shopInventory(from: block),
+                enteredAtTick: block.enteredAtTick
+            )
+        } else {
+            result.sanctuaryState = .notInSanctuary
+        }
 
         return result
+    }
+
+    /// Rebuilds a wand from its save form. A slot whose blueprint is unknown
+    /// stays empty.
+    static func wand(from wandState: WandSaveState) -> Wand {
+        var slots: [Spell?] = []
+        for spellState in wandState.slots {
+            if let spellState = spellState,
+               let blueprint = RecipeRegistry.blueprintById[spellState.blueprintId] {
+                var spell = Spell(blueprint: blueprint)
+                spell.cooldownRemaining = spellState.cooldownRemaining
+                spell.modifierApplied = spellState.modifierApplied
+                slots.append(spell)
+            } else {
+                slots.append(nil)
+            }
+        }
+        return Wand(
+            slots: slots,
+            activeSlotIndex: Int(wandState.activeSlotIndex),
+            capacity: Int(wandState.capacity),
+            castDelayTicks: wandState.castDelayTicks,
+            rechargeTimeTicks: wandState.rechargeTimeTicks,
+            manaMax: wandState.manaMax,
+            manaRegenPerTick: wandState.manaRegenPerTick,
+            spreadDegrees: wandState.spreadDegrees
+        )
+    }
+
+    /// Rebuilds the open shop from a validated sanctuary block, deriving the
+    /// offer ids the way `SanctuaryShopGenerator` builds them.
+    private static func shopInventory(from block: SanctuarySaveState) -> SanctuaryShopInventory {
+        let spellOffers = block.spellOffers.compactMap { offer -> SanctuaryShopOffer? in
+            guard let blueprint = RecipeRegistry.blueprintById[offer.blueprintId] else { return nil }
+            return SanctuaryShopOffer(id: "spell:\(offer.blueprintId)", spell: Spell(blueprint: blueprint),
+                                      wand: nil, price: offer.price)
+        }
+        let wandOffer = block.wandOffer.map {
+            SanctuaryShopOffer(id: "wand:\($0.index)", spell: nil, wand: CaveRun.wand(from: $0.wand),
+                               price: $0.price)
+        }
+        return SanctuaryShopInventory(spellOffers: spellOffers, wandOffer: wandOffer,
+                                      generationSeed: block.generationSeed)
     }
 }

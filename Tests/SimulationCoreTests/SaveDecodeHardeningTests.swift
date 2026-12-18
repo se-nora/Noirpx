@@ -1363,7 +1363,12 @@ func withModifiedState(
     pickups: [PickupEntity]? = nil,
     nextPickupId: UInt64? = nil,
     creatures: [CreatureSaveState]? = nil,
-    nextCreatureId: UInt64? = nil
+    nextCreatureId: UInt64? = nil,
+    modifiers: RunModifiers? = nil,
+    biomeName: String? = nil,
+    fallLimit: Int? = nil,
+    sanctuary: SanctuarySaveState? = nil,
+    clearSanctuary: Bool = false
 ) -> RunSaveState {
     return RunSaveState(
         seed: state.seed,
@@ -1381,13 +1386,13 @@ func withModifiedState(
         runGold: state.runGold,
         runKills: state.runKills,
         level: level ?? state.level,
-        biomeName: state.biomeName,
+        biomeName: biomeName ?? state.biomeName,
         outcome: state.outcome,
         causeOfDeath: state.causeOfDeath,
         lastDamageCause: state.lastDamageCause,
         playerStatuses: state.playerStatuses,
         runStartTick: state.runStartTick,
-        fallLimit: state.fallLimit,
+        fallLimit: fallLimit ?? state.fallLimit,
         nextCreatureId: nextCreatureId ?? state.nextCreatureId,
         maxGlobalExcavations: state.maxGlobalExcavations,
         globalExcavatedCells: state.globalExcavatedCells,
@@ -1407,8 +1412,9 @@ func withModifiedState(
         creatures: creatures ?? state.creatures,
         biomeHazards: biomeHazards ?? state.biomeHazards,
         nextHazardId: state.nextHazardId,
-        modifiers: state.modifiers,
+        modifiers: modifiers ?? state.modifiers,
         pickups: pickups ?? state.pickups,
-        nextPickupId: nextPickupId ?? state.nextPickupId
+        nextPickupId: nextPickupId ?? state.nextPickupId,
+        sanctuary: clearSanctuary ? nil : sanctuary ?? state.sanctuary
     )
 }

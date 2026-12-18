@@ -148,6 +148,23 @@ final class LevelCompleteTransitionTests: XCTestCase {
         model.simulationWorker.drainTestCommands(upToTick: .max)
     }
 
+    /// Runs `request`, then steps the worker and the model until the request
+    /// settles (or the hang limit passes) and returns how it settled.
+    private func settle(_ model: GameModel,
+                        after request: () throws -> Void) rethrows -> GameModel.RunRequestEvent? {
+        var settled: GameModel.RunRequestEvent?
+        model.onRunRequestSettled = { settled = $0 }
+        defer { model.onRunRequestSettled = nil }
+        try request()
+        let deadline = Date().addingTimeInterval(hostTestHangLimit)
+        while settled == nil, Date() < deadline {
+            step(model, 0)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
+        step(model, 0)
+        return settled
+    }
+
     // MARK: - Tests
 
     func testCompletionSendsOneNextLevelThenSanctuaryThenLevelTwo() throws {
@@ -524,21 +541,26 @@ final class LevelCompleteTransitionTests: XCTestCase {
         XCTAssertEqual(drain(model).nextLevelCount, 1)
     }
 
-    func testSaveInSanctuaryKeepsRun() throws {
+    func testSaveInSanctuaryWritesSlotWithNextLevel() throws {
         let model = makeModel()
         startRun(model)
         try reachLatch(model)
         finishLevel(model)
         assertInSanctuary(model, level: 2)
-        let seed = try XCTUnwrap(model.currentBundle).seed
-        model.saveRun(slot: 1)
-        step(model, 0)
-        guard case .empty = try SaveStore.effectiveShared.load(slot: 1) else {
-            XCTFail("a sanctuary cannot be saved, so the slot must stay empty")
+        let sanctuary = try XCTUnwrap(model.currentBundle)
+
+        XCTAssertEqual(settle(model) { model.saveRun(slot: 1) }, .saveCompleted)
+        XCTAssertNil(model.saveError)
+        guard case .success(let data, let metadata) = try SaveStore.effectiveShared.load(slot: 1) else {
+            XCTFail("a sanctuary save must fill the slot")
             return
         }
+        XCTAssertFalse(data.isEmpty)
+        XCTAssertEqual(metadata.sanctuaryNextLevel, 2, "the sanctuary of level 1 leads to level 2")
+        XCTAssertEqual(metadata.seed, sanctuary.seed)
         assertInSanctuary(model, level: 2)
-        XCTAssertEqual(model.currentBundle?.seed, seed)
+        XCTAssertEqual(model.currentBundle?.seed, sanctuary.seed)
+        XCTAssertEqual(model.currentBundle?.runGeneration, sanctuary.runGeneration)
     }
 
     func testLevelTransitionsKeepRunIdentity() throws {
@@ -571,45 +593,72 @@ final class LevelCompleteTransitionTests: XCTestCase {
         XCTAssertEqual(try save(2), levelOne, "the next level and the sanctuary are the same run")
     }
 
-    func testSaveAndQuitInSanctuaryLeavesTheRunAndTheSlot() async throws {
+    #if os(macOS)
+    func testSaveAndQuitInSanctuaryLoadsBackAndExits() throws {
         let model = makeModel()
-        startRun(model)
-        try reachLatch(model)
-        finishLevel(model)
-        assertInSanctuary(model, level: 2)
-        let sanctuary = try XCTUnwrap(model.currentBundle)
+        try enterFirstSanctuary(model)
+        let stocked = try shopInventory(model)
+        XCTAssertTrue(model.grantHeadlessGold(1000))
+        step(model, 0)
 
-        // The pause menu's Save & Quit does not open the save picker here.
+        // A purchase before saving: the bought offer must stay gone.
+        let bought = try XCTUnwrap(stocked.spellOffers.first)
+        model.handleActionTag(.buySanctuarySpell(0))
+        step(model, 0)
+        let before = try XCTUnwrap(model.currentBundle)
+        let offersBefore = try shopInventory(model)
+        XCTAssertFalse(offersBefore.spellOffers.contains { $0.id == bought.id })
+        XCTAssertNotNil(offersBefore.wandOffer)
+        let rowsBefore = SanctuaryPanelComponent.rows(inventory: offersBefore, gold: before.runGold)
+
+        // The pause menu's Save & Quit opens the save picker in the sanctuary.
         model.pause()
         model.handleActionTag(.pauseSaveQuit)
         step(model, 0)
-        XCTAssertNil(model.slotPicker)
+        XCTAssertEqual(model.slotPicker, .save)
         XCTAssertEqual(model.appScreen, .paused)
-        model.resume()
-
-        // A save that gets through anyway is refused and does not quit.
-        let refused = expectation(description: "save refused")
-        model.onRunRequestSettled = { event in
-            XCTAssertEqual(event, .saveFailed)
-            refused.fulfill()
-        }
-        model.saveRun(slot: 1, quitOnSuccess: true)
-        step(model, 0)
-        await fulfillment(of: [refused], timeout: hostTestHangLimit)
-        model.onRunRequestSettled = nil
-        step(model, 0)
-
-        XCTAssertNotNil(model.saveError)
-        assertInSanctuary(model, level: 2)
-        XCTAssertEqual(model.currentBundle?.seed, sanctuary.seed)
-        XCTAssertEqual(model.currentBundle?.runGeneration, sanctuary.runGeneration)
-        guard case .empty = try SaveStore.effectiveShared.load(slot: 1) else {
-            XCTFail("a refused save must leave the slot empty")
+        XCTAssertEqual(settle(model) { model.handleActionTag(.slotPickerSelect(1)) }, .saveCompleted)
+        XCTAssertEqual(model.appScreen, .title)
+        XCTAssertNil(model.slotPicker)
+        guard case .success(_, let metadata) = try SaveStore.effectiveShared.load(slot: 1) else {
+            XCTFail("Save & Quit in the sanctuary must fill the slot")
             return
         }
+        XCTAssertEqual(metadata.sanctuaryNextLevel, 2)
+
+        // Loading the slot, as the title's Continue does, returns to the sanctuary.
+        XCTAssertEqual(try settle(model) { try model.loadRun(slot: 1) }, .loadCompleted)
+        assertInSanctuary(model, level: 2)
+        let loaded = try XCTUnwrap(model.currentBundle)
+        let offersLoaded = try shopInventory(model)
+        XCTAssertEqual(offersLoaded.spellOffers.map(\.id), offersBefore.spellOffers.map(\.id))
+        XCTAssertEqual(offersLoaded.spellOffers.map(\.price), offersBefore.spellOffers.map(\.price))
+        XCTAssertEqual(offersLoaded.wandOffer?.id, offersBefore.wandOffer?.id)
+        XCTAssertEqual(offersLoaded.wandOffer?.price, offersBefore.wandOffer?.price)
+        XCTAssertEqual(offersLoaded.wandOffer?.wand?.slots, offersBefore.wandOffer?.wand?.slots)
+        XCTAssertFalse(offersLoaded.spellOffers.contains { $0.id == bought.id }, "a bought offer stays gone")
+        XCTAssertEqual(loaded.runGold, before.runGold)
+        XCTAssertEqual(loaded.activeWand.slots, before.activeWand.slots)
+        XCTAssertTrue(try panelShown(model), "the sanctuary panel shows after the load")
+        XCTAssertEqual(SanctuaryPanelComponent.rows(inventory: offersLoaded, gold: loaded.runGold), rowsBefore)
+
+        // Leaving the loaded sanctuary reaches the next level with the same kit.
+        model.handleActionTag(.exitSanctuary)
+        step(model, 0)
+        let next = try XCTUnwrap(model.currentBundle)
+        XCTAssertEqual(next.level, 2)
+        XCTAssertEqual(next.sanctuaryState, .notInSanctuary)
+        XCTAssertNotEqual(next.biomeName, CaveRun.sanctuaryBiomeName)
+        XCTAssertEqual(next.activeWand.slots, before.activeWand.slots)
+        XCTAssertEqual(next.activeWand.capacity, before.activeWand.capacity)
+        XCTAssertEqual(next.secondaryWand?.slots, before.secondaryWand?.slots)
+        XCTAssertEqual(next.health, before.health)
+        XCTAssertEqual(next.maxHealth, before.maxHealth)
+        XCTAssertEqual(next.activePerks, before.activePerks)
+        XCTAssertEqual(next.runGold, before.runGold)
+        XCTAssertGreaterThanOrEqual(model.playTimeTicks, metadata.playTimeTicks)
     }
 
-    #if os(macOS)
     func testDigToExitRefusesTitlePausedAndSanctuary() throws {
         let model = makeModel()
         XCTAssertEqual(model.appScreen, .title)

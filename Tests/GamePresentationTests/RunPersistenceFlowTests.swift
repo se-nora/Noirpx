@@ -4,7 +4,7 @@ import GamePersistence
 @testable import SimulationCore
 
 /// Request bookkeeping for loading and saving a run (`RunRequestGate`) and the
-/// save-state preparation that refuses hardcore and sanctuary runs.
+/// save-state preparation that refuses hardcore runs and prepares sanctuary runs.
 final class RunPersistenceFlowTests: XCTestCase {
 
     // MARK: - Load
@@ -192,19 +192,6 @@ final class RunPersistenceFlowTests: XCTestCase {
         }
     }
 
-    func testSanctuaryRefused() throws {
-        var run = try smallRun()
-        run.sanctuaryState = .inSanctuary(
-            level: 1,
-            shopInventory: SanctuaryShopInventory(spellOffers: [], wandOffer: nil, generationSeed: 1),
-            enteredAtTick: 0
-        )
-        let controller = WandController(wand: run.activeWand, manaPool: ManaPool())
-        XCTAssertThrowsError(try RunSavePreparation.saveState(run: run, wandController: controller)) { error in
-            XCTAssertEqual(error as? RunSaveRefusal, .sanctuary)
-        }
-    }
-
     func testHardcoreIsCheckedBeforeSanctuary() throws {
         var run = try smallRun(modifiers: .hardcore)
         run.sanctuaryState = .inSanctuary(
@@ -216,6 +203,18 @@ final class RunPersistenceFlowTests: XCTestCase {
         XCTAssertThrowsError(try RunSavePreparation.saveState(run: run, wandController: controller)) { error in
             XCTAssertEqual(error as? RunSaveRefusal, .hardcore)
         }
+    }
+
+    func testSanctuaryRunPreparesSaveState() throws {
+        var run = try CaveRun(seed: 42, width: 256, height: 128, level: 1)
+        run.levelComplete = true
+        let sanctuary = try XCTUnwrap(run.nextLevel(unlockedSpellIds: RecipeRegistry.standard.recipes.map { $0.id }))
+        guard case .inSanctuary(let level, _, _) = sanctuary.sanctuaryState else {
+            return XCTFail("nextLevel should enter the sanctuary")
+        }
+        let controller = WandController(wand: sanctuary.activeWand, manaPool: ManaPool())
+        let state = try RunSavePreparation.saveState(run: sanctuary, wandController: controller)
+        XCTAssertEqual(try XCTUnwrap(state.sanctuary).level, level)
     }
 
     func testDeadCaveRunSaveIsRefused() throws {
@@ -300,7 +299,6 @@ final class RunPersistenceFlowTests: XCTestCase {
     func testRefusalMessagesNonEmpty() {
         let expected: [(RunSaveRefusal, String)] = [
             (.hardcore, "Hardcore runs cannot be saved"),
-            (.sanctuary, "Cannot save inside a sanctuary"),
             (.noActiveRun, "No run to save"),
             (.died, "Run has ended"),
         ]

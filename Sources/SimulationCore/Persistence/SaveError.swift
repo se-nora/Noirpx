@@ -9,6 +9,8 @@ public enum SaveCountField: Equatable, Sendable {
     case hazards
     /// Pickup count exceeds `CaveRun.maxLivePickups`.
     case pickups
+    /// Sanctuary spell offer count exceeds the shop's largest stock.
+    case sanctuarySpellOffers
 }
 
 /// Gameplay block fields whose decoded values can violate the run's invariants.
@@ -30,6 +32,21 @@ public enum SaveField: Equatable, Sendable {
     case nextPickupId
     /// A saved creature id is not below the creature allocator.
     case nextCreatureId
+    // Sanctuary block validation fields
+    /// The block's level is not the run's level plus one.
+    case sanctuaryLevel
+    /// The block's entry tick is after the run's tick.
+    case sanctuaryEnteredAtTick
+    /// The block's shop seed is not the run seed.
+    case sanctuaryGenerationSeed
+    /// A spell offer price is negative or does not fit a saved 32-bit price.
+    case sanctuaryOfferPrice
+    /// Spell offers repeat a blueprint, or a live offer's id does not derive from its content.
+    case sanctuaryOfferId
+    /// The wand offer flag or index is out of range, or its wand is missing.
+    case sanctuaryWandOffer
+    /// The run's modifiers never reach a sanctuary (hardcore, no sanctuary).
+    case sanctuaryModifiers
 }
 
 /// Saved pickup fields whose decoded values can violate the run's invariants.
@@ -67,8 +84,6 @@ public enum SaveError: Error, Equatable, Sendable {
     case invalidCommandFlag(UInt8)
     case invalidGameplayField(SaveField)
     case digestMismatch(stored: UInt64, recomputed: UInt64)
-    /// Save attempted while sanctuary is active. Sanctuary state is not persisted.
-    case sanctuaryActive
 
     // v4 additions
     case unsupportedWandCount(Int)

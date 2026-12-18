@@ -6,7 +6,6 @@ import SimulationCore
 /// are ASCII so they render in `BitmapFont` as they are.
 public enum RunSaveRefusal: Error, LocalizedError, Equatable, Sendable {
     case hardcore
-    case sanctuary
     case noActiveRun
     /// The character is dead; a save would resume a run that has ended.
     case died
@@ -15,7 +14,6 @@ public enum RunSaveRefusal: Error, LocalizedError, Equatable, Sendable {
     public var playerText: String {
         switch self {
         case .hardcore: return "Hardcore runs cannot be saved"
-        case .sanctuary: return "Cannot save inside a sanctuary"
         case .noActiveRun: return "No run to save"
         case .died: return "Run has ended"
         }
@@ -28,9 +26,8 @@ public enum RunSaveRefusal: Error, LocalizedError, Equatable, Sendable {
 /// controller, writes nothing.
 public enum RunSavePreparation {
     /// Builds per-wand runtime states and calls `run.makeSaveState`.
-    /// A hardcore run (`makeSaveState` returns nil) throws `.hardcore`;
-    /// `SaveError.sanctuaryActive` becomes `.sanctuary`; a dead run throws
-    /// `.died`. Other errors pass through.
+    /// A hardcore run (`makeSaveState` returns nil) throws `.hardcore`; a dead
+    /// run throws `.died`. Other errors pass through.
     public static func saveState(run: CaveRun, wandController wc: WandController) throws -> RunSaveState {
         // One runtime state per wand (wands[0] active, wands[1] secondary).
         // Active wand carries live runtime state; secondary wands use defaults.
@@ -54,15 +51,11 @@ public enum RunSavePreparation {
                 pendingAimOffsets: []
             )
         }
-        do {
-            guard let state = try run.makeSaveState(wandRuntime: runtimeStates) else {
-                throw RunSaveRefusal.hardcore
-            }
-            guard run.outcome == .playing else { throw RunSaveRefusal.died }
-            return state
-        } catch SaveError.sanctuaryActive {
-            throw RunSaveRefusal.sanctuary
+        guard let state = try run.makeSaveState(wandRuntime: runtimeStates) else {
+            throw RunSaveRefusal.hardcore
         }
+        guard run.outcome == .playing else { throw RunSaveRefusal.died }
+        return state
     }
 
     /// Encodes a live streamed run. A dead run throws `.died` before encoding,
@@ -97,7 +90,7 @@ public enum RunLoadFailureKind: Equatable, Sendable {
         // No `default`: a new `SaveError` case must be classified here.
         switch saveError {
         case .unknownFormatVersion, .unsupportedRulesVersion, .unsupportedDigestVersion,
-             .unsupportedFlags, .sanctuaryActive:
+             .unsupportedFlags:
             self = .notContent
         // New kinds and materials ship without a version bump (`Material.crystal` did), so an older build
         // sharing the save folder sees them in an intact save.

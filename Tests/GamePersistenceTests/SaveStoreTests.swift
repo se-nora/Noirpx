@@ -954,6 +954,36 @@ final class SaveStoreTests: XCTestCase {
         XCTAssertFalse(String(decoding: encoded, as: UTF8.self).contains("runKind"))
     }
 
+    func testMetadataWithoutSanctuaryKeyDecodesNil() throws {
+        let sidecar = """
+            {"slotIndex":1,"seed":"7","level":2,"biomeName":"caves","depthY":7,"runGold":30,\
+            "playTimeTicks":600,"saveDate":"2025-12-06T05:46:40Z","formatVersion":4,"fileSize":27}
+            """
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let metadata = try decoder.decode(SaveSlotMetadata.self, from: Data(sidecar.utf8))
+        XCTAssertNil(metadata.sanctuaryNextLevel)
+    }
+
+    func testSanctuaryNextLevelRoundTripsAndOnlyThatSidecarHasTheKey() throws {
+        let (store, dir) = makeStore()
+        defer { cleanup(dir) }
+        let plain = try saveValid(store, slot: 1)
+        XCTAssertNil(plain.sanctuaryNextLevel)
+        XCTAssertNil(try sidecarFields(store, slot: 1)["sanctuaryNextLevel"])
+        XCTAssertFalse(String(decoding: try JSONEncoder().encode(plain), as: UTF8.self).contains("sanctuary"))
+
+        var sanctuary = plain
+        sanctuary.sanctuaryNextLevel = 3
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let decoded = try decoder.decode(SaveSlotMetadata.self, from: try encoder.encode(sanctuary))
+        XCTAssertEqual(decoded.sanctuaryNextLevel, 3)
+        XCTAssertEqual(decoded, sanctuary)
+    }
+
     func testUnknownRunKindIsCorrupted() throws {
         let (store, dir) = makeStore()
         defer { cleanup(dir) }

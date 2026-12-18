@@ -53,6 +53,17 @@ final class SaveSlotMetadataExtractionTests: XCTestCase {
         XCTAssertEqual(metadata.wandSummary, SaveSlotMetadataExtraction.wandSummary(run.wands[0]))
     }
 
+    func testMetadataExtractionSetsSanctuaryNextLevel() throws {
+        var run = try CaveRun(seed: 42, width: 256, height: 128, level: 1)
+        XCTAssertNil(SaveSlotMetadata.from(run: run, slot: 1, date: .distantPast, fileSize: 1).sanctuaryNextLevel)
+
+        run.levelComplete = true
+        let sanctuary = try XCTUnwrap(run.nextLevel(unlockedSpellIds: RecipeRegistry.standard.recipes.map { $0.id }))
+        let metadata = SaveSlotMetadata.from(run: sanctuary, slot: 1, date: .distantPast, fileSize: 1)
+        XCTAssertEqual(metadata.sanctuaryNextLevel, 2)
+        XCTAssertEqual(metadata.level, sanctuary.level)
+    }
+
     func testWandSummaryWording() throws {
         func spell(_ id: String) throws -> Spell {
             Spell(blueprint: try XCTUnwrap(RecipeRegistry.blueprintById[id], id))

@@ -21,6 +21,8 @@ public struct SaveSlotMetadataExtraction {
         fileSize: Int
     ) -> SaveSlotMetadata {
         let depthY = run.character.position.y - run.world.spawn.y
+        var sanctuaryNextLevel: Int?
+        if case .inSanctuary(let level, _, _) = run.sanctuaryState { sanctuaryNextLevel = level }
         return SaveSlotMetadata(
             slotIndex: slot,
             seed: run.seed,
@@ -34,7 +36,8 @@ public struct SaveSlotMetadataExtraction {
             fileSize: fileSize,
             health: run.health,
             maxHealth: run.maxHealth + run.perkMaxHealthBonus,
-            wandSummary: run.wands.first.map(Self.wandSummary)
+            wandSummary: run.wands.first.map(Self.wandSummary),
+            sanctuaryNextLevel: sanctuaryNextLevel
         )
     }
 

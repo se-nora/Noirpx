@@ -252,10 +252,12 @@ case "$mode" in
     run_step "hosted-test-watchdog self-test" sh scripts/test-hosted-test-watchdog.sh
     run_step "footprint-run self-test" sh scripts/test-footprint-run.sh
     run_step "measure-audio-sink-cost self-test" sh scripts/test-measure-audio-sink-cost.sh
+    run_step "legacy-input self-test" sh scripts/test-legacy-input-check.sh
     run_step "test inventory" python3 scripts/check-test-inventory.py
     run_step "replay-gate" build_tool replay-gate sh scripts/replay-gate.sh "$wt" --cross-check-only
     run_step "simcore-layout" sh scripts/simcore-layout.sh
     run_step "edit-convention" sh scripts/edit-convention-check.sh
+    run_step "legacy-input" sh scripts/legacy-input-check.sh
     ;;
   --full)
     # The merge gate: every automated test in the repository except
@@ -284,6 +286,7 @@ case "$mode" in
     run_step "bundle-music-assets self-test" sh scripts/test-bundle-music-assets.sh
     run_step "bundle-sfx-assets self-test" sh scripts/test-bundle-sfx-assets.sh
     run_step "bundle audio origin self-test" sh scripts/test-check-bundle-audio-origin.sh
+    run_step "legacy-input self-test" sh scripts/test-legacy-input-check.sh
     # The app's Metal shaders compile only at run time, and a Release-only
     # break is the one a Debug build misses, so the hosted tests run against
     # a Release build (ENABLE_TESTABILITY for @testable import).
@@ -324,17 +327,20 @@ case "$mode" in
     run_step "headless smoke" sh scripts/headless-smoke.sh
     run_step "simcore-layout" sh scripts/simcore-layout.sh
     run_step "edit-convention" sh scripts/edit-convention-check.sh
+    run_step "legacy-input" sh scripts/legacy-input-check.sh
     run_step "test counts" python3 scripts/summarize-test-logs.py "$LOGS"
     ;;
   --ios)
     run_step "warning gate self-test" sh scripts/test-warning-gate.sh
     run_step "checks build gate self-test" sh scripts/test-checks-build-gate.sh
+    run_step "legacy-input self-test" sh scripts/test-legacy-input-check.sh
     build_and_gate mac-debug xcodebuild_mac build-for-testing
     build_and_gate ios-simulator xcodebuild_ios build
     build_and_gate package-debug swift_test_list debug
     run_step "unit tests" python3 scripts/run-unit-tests.py -c debug --scratch-path "$SCRATCH"
     run_step "simcore-layout" sh scripts/simcore-layout.sh
     run_step "edit-convention" sh scripts/edit-convention-check.sh
+    run_step "legacy-input" sh scripts/legacy-input-check.sh
     ;;
   *)
     echo "error: unknown mode $mode (use --quick, --full, or --ios)" >&2

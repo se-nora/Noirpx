@@ -4,6 +4,12 @@ import SimulationCore
 /// Transitional adapter over `GameplayInput` and `HeldInput`: the caller
 /// mutates those (and the selection properties), and `tick` reports them as a
 /// snapshot. It reads no device and ignores bindings.
+///
+/// Legacy, like the `GameplayInput`, `GameplayInputResult`,
+/// `GameplayControls`, `GameplayControl` and `HeldInput` types it wraps: the
+/// live input path until `remove-legacy-gameplay-input` deletes them. New input
+/// code uses `InputAdapter`; `scripts/legacy-input-check.sh` fails on any new
+/// line naming them beyond `Tests/LegacyInputBaseline.txt`.
 @MainActor public final class ShimInputAdapter: InputAdapter {
     public static let adapterID = "shim"
     public static let displayName = "Legacy input (shim)"

@@ -1,7 +1,7 @@
 ---
 id: deprecate-gameplayinput
 title: Mark GameplayInput, HeldInput deprecated in GamePresentation
-status: todo
+status: inprogress
 priority: 25
 complexity: 2
 track: cleanup

@@ -1,7 +1,7 @@
 ---
 id: showcase-frame-export
 title: CaptureComparison writes chosen showcase frames as PNG files
-status: todo
+status: inprogress
 priority: 40
 complexity: 3
 track: tooling

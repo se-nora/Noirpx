@@ -362,4 +362,62 @@ final class SimBenchmarkAllocationRunTests: XCTestCase {
         XCTAssertTrue(result(.stress, chunkArrays: 400).passes)
         XCTAssertTrue(result(.stress, chunkArrays: 400).line.hasSuffix("budget=none verdict=info"))
     }
+
+    /// A scene that throws `BenchmarkError.sceneNotPlaying` must propagate
+    /// the error without producing an unavailable or measured result.
+    func testSceneNotPlayingPropagatesError() throws {
+        class FailingScene: BenchmarkScene {
+            let name = "failing_scene"
+            let warmUpCount = 0
+            let measuredCount = 100
+            let recreatesViewportEachTick = false
+
+            func prepare() throws {}
+            func advanceTick(horizontal: Int, jump: Bool, activeChunks: ChunkRegion) throws {
+                throw BenchmarkError.sceneNotPlaying(scene: name, tick: 1)
+            }
+            func input(for index: Int) -> BenchmarkInput { BenchmarkInput(horizontal: 0, jump: false) }
+            func currentViewport() throws -> FixtureViewport { FixtureViewport(drawableWidth: 480, drawableHeight: 270)! }
+            func activeChunks(for viewport: FixtureViewport) -> ChunkRegion { viewport.activeChunks }
+            var snapshot: SimulationSnapshot {
+                SimulationSnapshot(tick: 0, seed: 1, randomState: 1, chunks: [], blastFlash: .init(cells: [], tick: 0),
+                                  projectiles: [], debris: [], rigidBodies: [])
+            }
+            var character: FixtureCharacter? { nil }
+            var finalDigest: UInt64 { 0 }
+            func validate() throws {}
+            func setAudioPlayback(_ playback: AudioPlayback?) {}
+        }
+
+        let meter = try AllocationMeter()
+        defer { meter.remove() }
+        let scene = FailingScene()
+
+        XCTAssertThrowsError(try runAllocationScene(scene, schedule: .scan, meter: meter)) { error in
+            guard case BenchmarkError.sceneNotPlaying(let sceneName, let tick)? = error as? BenchmarkError else {
+                return XCTFail("expected sceneNotPlaying, got \(error)")
+            }
+            XCTAssertEqual(sceneName, "failing_scene")
+            XCTAssertEqual(tick, 1)
+        }
+    }
+
+    /// Pin the expected scan digest and phased digest for cave_run_1024x512
+    /// to cover seeded replay and catch accidental script changes.
+    func testCaveRun1024x512DigestsPinned() throws {
+        // Scan schedule
+        let scanScene = try CaveRun1024x512Scene(schedule: .scan)
+        let scanRun = try runAllocationScene(scanScene, schedule: .scan, meter: try AllocationMeter())
+        XCTAssertEqual(scanRun.digest, 0x4593130902ecf9ac, "scan digest must match seeded replay")
+
+        // Phased-1 schedule
+        let phased1Scene = try CaveRun1024x512Scene(schedule: try .phased(workers: 1))
+        let phased1Run = try runAllocationScene(phased1Scene, schedule: try .phased(workers: 1), meter: try AllocationMeter())
+        XCTAssertEqual(phased1Run.digest, 0x5194f3b27e0d9940, "phased-1 digest must match seeded replay")
+
+        // Phased-4 schedule
+        let phased4Scene = try CaveRun1024x512Scene(schedule: try .phased(workers: 4))
+        let phased4Run = try runAllocationScene(phased4Scene, schedule: try .phased(workers: 4), meter: try AllocationMeter())
+        XCTAssertEqual(phased4Run.digest, 0x5194f3b27e0d9940, "phased-4 digest must match seeded replay")
+    }
 }

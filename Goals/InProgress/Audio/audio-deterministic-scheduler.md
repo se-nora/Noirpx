@@ -1,7 +1,7 @@
 ---
 id: audio-deterministic-scheduler
 title: Deterministic audio scheduler — bit-identical buffer rendering
-status: todo
+status: inprogress
 priority: 28
 complexity: 2
 track: noita

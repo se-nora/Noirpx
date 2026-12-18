@@ -302,8 +302,12 @@ consumes the key down, so no `^` is left pending to compose with the next key.
   bit per 16 × 16 cell block (1,024 × 2,048 blocks, 262,144 bytes, allocated
   once; `retainedByteCap` 524,288 bounds it). `GameModel` owns it through
   `StreamedWorldMapTracker`: each streamed bundle reveals the blocks under
-  the camera view clamped to the world as the renderer clamps it
-  (`StreamedWorldMap.visibleCells`), reading the published bundle only. A new
+  the camera view clamped to the world as the renderer clamps it, with a zero
+  safe-area inset (`StreamedWorldMap.visibleCells`), reading the published
+  bundle only. Near a world edge the screen may also show up to n band rows or
+  columns that hold no world cells (the renderer's clamp runs past the edge by
+  the inset), so the revealed cells and the drawn ones differ by at most those
+  n rows or columns. A new
   `runGeneration` (every Restart and New Run, even with the same seed and
   start) starts an empty map, a Cave Run bundle or leaving the run drops it,
   and it is never saved.

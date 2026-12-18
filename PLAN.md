@@ -158,7 +158,9 @@ Decisions for the streamed run in the app:
   at the top and sides of the world the camera clamp moves the view up to about
   250 cells from the character, so the raw center is not the center of the view
   on screen. The clamp is 1-Lipschitz, so the focus keeps within
-  `maxFocusStepPerTick`.
+  `maxFocusStepPerTick`. The focus uses the zero-inset clamp, so the
+  renderer's safe-area widening (see Camera clamp and safe area) never moves
+  the focus or residency.
 - **Residency follows the camera's chunk priorities.** The visible region is
   the 509-cell square around the focus, not the drawable's size, so replay and
   tick do not depend on the window size. `StreamedRunCamera` runs
@@ -1456,6 +1458,53 @@ emitter and are the same as without it.
   determines which regions advance — this is a deliberate simulation input, not
   a renderer mutation. This ensures a single simulation owner, deterministic
   tick order, and that the renderer itself never mutates state.
+
+### Camera clamp and safe area
+
+A window's title bar, a notch and a home indicator cover part of the
+drawable, and a camera clamped exactly to the world would leave the world's
+top row, or an edge column, under that chrome. So the renderer's clamp lets
+the view run past a world edge by the chrome's size, and the edge row can
+scroll into the clear part of the screen.
+
+- **The inset.** `FixtureViewport` takes `safeAreaInsets` in drawable pixels
+  (top, left, bottom, right). Per edge, the inset counts only past the
+  letterbox margin (the margin is already clear of the world), is converted to
+  whole cells at the viewport's scale, and is rounded up, ignoring
+  floating-point noise of 1e-6 cell. It is capped so at least one world row or
+  column stays visible. The center range of the world-bounds clamp widens by
+  that many cells on that edge (world y points up, so the top inset raises the
+  upper center limit). Without world bounds, or on an axis where the world is
+  smaller than the view and the center is pinned to the midpoint, insets do
+  nothing.
+- **Only the clamp changes.** The scale, the 509-cell long edge,
+  `LightingPass`'s projection and the HUD layout do not depend on the inset,
+  so lighting and the HUD frame the same cells as before; the band is extra
+  rows or columns of the same view.
+- **One viewport per frame.** The renderer builds the viewport once and hands
+  the same one to input, so pointer mapping matches what is drawn. A pointer in
+  the band, which lies outside the world bounds, maps to no cell.
+- **Who passes an inset.** `MetalRenderer.worldViewport` passes the view's
+  real safe area (points times the backing scale) for runs. Scenario playback
+  passes zero so that the app matches the headless render and
+  `CaptureComparison`: a scenario whose fixed camera is clamped at the world's
+  top still sits under the title bar, deliberately. Every simulation-side
+  caller (worker residency, the streamed run's focus, `GameModel`'s active
+  chunks, `RenderFrameBuilder`, the streamed world map's reveal, benchmarks,
+  capture tools) keeps the default zero inset, so simulation, replay and
+  residency do not depend on the window's chrome.
+- **The band.** It renders as the lit cave background, not as unloaded chunks:
+  `UnloadedChunkFill.unloadedChunks(viewport:worldBounds:residentChunks:)`
+  clips the unloaded-chunk fill to the world bounds, so the rows above a
+  streamed world are never painted as unloaded.
+- **Inset changes.** The camera moves by the change in whole rows or columns
+  when the inset changes (full-screen toggle, rotation, the first frame with
+  the real insets). The jump is accepted: it happens at a discrete window
+  event, only while the view is at an edge.
+- **Rejected: drawing the world inside the safe area.** Shrinking the drawn
+  region would ripple through the scale, the rasterizer, the lighting
+  projection, the HUD and input, and make the visible cell count depend on the
+  window's chrome. Widening only the clamp keeps all of them as they are.
 
 ### Light tint perceptibility candidates
 

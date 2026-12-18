@@ -54,6 +54,10 @@ soon as its condition holds, so a route whose event never comes fails with
   lowers `y`) and `health` (0 once dead). Take numbers from here, not from pixels in a capture.
   `footprintBytes` and `footprintPeakBytes` are the app's memory footprint.
 - The seed keypad also reports `title`; its `seedEntry` is not null.
+- Headless captures do not draw the title bar. At the world's top the camera
+  runs past the edge, so a band of lit background shows above the world; its
+  height is `manifest.json` `safeAreaInsets.top` (points) times the backing
+  scale.
 - `playing` covers cave, daily and streamed runs, and the map, inventory and
   material overlays. `key ^` opens the debug panel, which names the mode
   (`CAVE RUN`, `STREAMED RUN`), position and depth.

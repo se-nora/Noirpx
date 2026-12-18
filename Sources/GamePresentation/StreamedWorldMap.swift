@@ -48,8 +48,12 @@ public struct StreamedWorldMap: Equatable, Sendable {
 
     /// The cells a renderer shows for a `columns` x `rows` camera centered on
     /// `center`, with the center clamped to `worldBounds` the way the renderer
-    /// clamps its viewport (`FixtureViewport.init`), so the map reveals exactly
-    /// what the screen shows. Nil when no viewport can be built.
+    /// clamps its viewport (`FixtureViewport.init`) with a zero safe-area inset,
+    /// so the map reveals what the screen shows. The renderer's clamp also runs
+    /// past a world edge by the safe-area inset, so near an edge the screen may
+    /// show up to that many band rows or columns holding no world cells, and
+    /// the revealed cells differ from the drawn ones by at most that many rows
+    /// or columns. Nil when no viewport can be built.
     public static func visibleCells(center: CellPosition, columns: Int, rows: Int,
                                     worldBounds: FixtureViewport.CellRange) -> FixtureViewport.CellRange? {
         FixtureViewport(drawableWidth: Double(columns), drawableHeight: Double(rows), center: center,

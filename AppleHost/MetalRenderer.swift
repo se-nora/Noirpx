@@ -501,13 +501,15 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         entityInterpolationForTesting = (entityInterpolation.previous?.tick, entityInterpolation.alpha)
 
         // Use the camera for both rendering and input, clamping it to the world
-        // bounds so edge cells stay aligned with the visible chunks.
+        // bounds so edge cells stay aligned with the visible chunks; a run's
+        // clamp leaves room for the safe area so the world's edge row clears it.
         let currentWorldBounds = bundle.worldBounds ?? worldBounds
         guard let viewport = Self.worldViewport(
             drawableSize: view.drawableSize,
             followCenter: renderViewportCenter,
             sandbox: bundle.sandbox,
-            worldBounds: currentWorldBounds
+            worldBounds: currentWorldBounds,
+            safeAreaInsets: Self.drawableSafeAreaInsets(of: view)
         ) else {
             if let interval = frameIntervalUs { onFrameTime(interval) }
             return
@@ -748,26 +750,23 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             }
         }
 
-        // Streamed run: visible chunks the world does not hold as resident draw
-        // as an unloaded fill. Layer 1 is opaque over the viewport, so the fill
-        // goes after it and before the overlay layers.
+        // Streamed run: visible chunks inside the world that it does not hold as
+        // resident draw as an unloaded fill; the safe-area band past a world
+        // edge keeps the background. Layer 1 is opaque over the viewport, so the
+        // fill goes after it and before the overlay layers.
         if let residentChunks {
-            let unloaded = ChunkAtlasPlanner.plan(
-                removed: [],
-                dirty: [],
-                allKeys: [],
-                currentKeys: [],
-                visibleRegion: visibleRegion,
-                residentChunks: residentChunks
-            ).unloaded
-            UnloadedChunkFill.apply(
-                to: &composite,
-                columns: viewport.columns,
-                rows: viewport.rows,
-                cameraX: camX,
-                cameraY: camY,
-                chunks: unloaded
-            )
+            let unloaded = UnloadedChunkFill.unloadedChunks(viewport: viewport, worldBounds: currentWorldBounds,
+                                                            residentChunks: residentChunks)
+            if !unloaded.isEmpty {
+                UnloadedChunkFill.apply(
+                    to: &composite,
+                    columns: viewport.columns,
+                    rows: viewport.rows,
+                    cameraX: camX,
+                    cameraY: camY,
+                    chunks: unloaded
+                )
+            }
         }
 
         // Composite overlay layers (use 2..4 projectiles/particles/creatures, 6 UI).
@@ -1124,20 +1123,37 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     /// status bar, home indicator) in canvas pixels of `canvas` drawn at `destination`.
     @MainActor
     private func hudSafeAreaInsets(in view: MTKView, destination: CGRect, canvas: HUDCanvas) -> HUDInsets {
-        let bounds = view.bounds.size
-        guard bounds.width > 0, bounds.height > 0 else { return .zero }
-        // View points → drawable pixels (backing / content scale).
-        let scaleX = Double(view.drawableSize.width / bounds.width)
-        let scaleY = Double(view.drawableSize.height / bounds.height)
-        let insets = view.safeAreaInsets
+        let insets = Self.drawableSafeAreaInsets(of: view)
         return HUDInsets.canvasInsets(
-            top: Double(insets.top) * scaleY, left: Double(insets.left) * scaleX,
-            bottom: Double(insets.bottom) * scaleY, right: Double(insets.right) * scaleX,
+            top: insets.top, left: insets.left, bottom: insets.bottom, right: insets.right,
             drawableWidth: Double(view.drawableSize.width), drawableHeight: Double(view.drawableSize.height),
             destinationX: Double(destination.minX), destinationY: Double(destination.minY),
             destinationWidth: Double(destination.width), destinationHeight: Double(destination.height),
             canvasWidth: canvas.width, canvasHeight: canvas.height
         )
+    }
+
+    /// The view's safe area in drawable pixels: what the world camera clears
+    /// and the HUD converts to canvas pixels.
+    @MainActor
+    private static func drawableSafeAreaInsets(of view: MTKView) -> FixtureViewport.Insets {
+        let insets = view.safeAreaInsets
+        return drawableSafeAreaInsets(boundsSize: view.bounds.size, drawableSize: view.drawableSize,
+                                      top: Double(insets.top), left: Double(insets.left),
+                                      bottom: Double(insets.bottom), right: Double(insets.right))
+    }
+
+    /// Safe-area insets in view points converted to drawable pixels (backing /
+    /// content scale per axis: top and bottom by the height ratio, left and
+    /// right by the width ratio). `.zero` for an empty view.
+    static func drawableSafeAreaInsets(boundsSize: CGSize, drawableSize: CGSize,
+                                       top: Double, left: Double,
+                                       bottom: Double, right: Double) -> FixtureViewport.Insets {
+        guard boundsSize.width > 0, boundsSize.height > 0 else { return .zero }
+        let scaleX = Double(drawableSize.width / boundsSize.width)
+        let scaleY = Double(drawableSize.height / boundsSize.height)
+        return FixtureViewport.Insets(top: top * scaleY, left: left * scaleX,
+                                      bottom: bottom * scaleY, right: right * scaleX)
     }
 
     /// Uploads a raster to a canvas-sized texture, resampling only if the raster
@@ -1337,18 +1353,23 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     /// The world viewport for a drawable: scenario playback uses the scenario's
     /// fixed center and long edge, matching the headless showcase render; a run
     /// centers on `followCenter` with `FixtureViewport.longEdgeCells`. Both are
-    /// clamped to `worldBounds`. Only this viewport changes framing:
+    /// clamped to `worldBounds`; a run's clamp also lets the camera run past a
+    /// world edge by `safeAreaInsets` (drawable pixels) so the edge row clears
+    /// the title bar or notch. Scenario playback keeps a zero inset for parity
+    /// with the headless showcase render. Only this viewport changes framing:
     /// `RenderCamera.longEdgeCells` is unread and `LightingPass.projectionCamera`
     /// hardcodes 509.
     static func worldViewport(drawableSize: CGSize, followCenter: CellPosition,
                               sandbox: SandboxPlaybackState?,
-                              worldBounds: FixtureViewport.CellRange?) -> FixtureViewport? {
+                              worldBounds: FixtureViewport.CellRange?,
+                              safeAreaInsets: FixtureViewport.Insets = .zero) -> FixtureViewport? {
         FixtureViewport(
             drawableWidth: Double(drawableSize.width),
             drawableHeight: Double(drawableSize.height),
             center: sandbox?.cameraCenter ?? followCenter,
             longEdgeCells: sandbox?.cameraLongEdgeCells ?? FixtureViewport.longEdgeCells,
-            worldBounds: worldBounds
+            worldBounds: worldBounds,
+            safeAreaInsets: sandbox == nil ? safeAreaInsets : .zero
         )
     }
 

@@ -21,8 +21,9 @@ public struct FixtureViewport {
 
     /// World bounds in cell coordinates, used for camera clamping.
     /// When provided, the viewport center is clamped so the visible cell rectangle
-    /// stays fully inside these bounds. If the world is smaller than the viewport,
-    /// the center is clamped to the world center.
+    /// stays fully inside these bounds, except for the safe-area band past an
+    /// edge (see `Insets`). If the world is smaller than the viewport, the
+    /// center is clamped to the world center.
     public struct CellRange: Equatable, Sendable {
         public let x: ClosedRange<Int>
         public let y: ClosedRange<Int>
@@ -30,13 +31,41 @@ public struct FixtureViewport {
         public func contains(_ p: CellPosition) -> Bool { x.contains(p.x) && y.contains(p.y) }
     }
 
+    /// Drawable-pixel bands that host chrome covers (title bar, notch, home
+    /// indicator). With world bounds, the camera may run past a world edge by
+    /// the part of the band beyond the letterbox margin, in whole cells rounded
+    /// up, so the world's edge row or column clears the chrome.
+    public struct Insets: Equatable, Sendable {
+        public let top: Double
+        public let left: Double
+        public let bottom: Double
+        public let right: Double
+
+        public init(top: Double = 0, left: Double = 0, bottom: Double = 0, right: Double = 0) {
+            self.top = top
+            self.left = left
+            self.bottom = bottom
+            self.right = right
+        }
+
+        public static let zero = Insets()
+    }
+
+    /// - Parameter safeAreaInsets: Drawable pixels covered by host chrome on
+    ///   each edge. Negative or non-finite components make the initializer
+    ///   fail. They only widen the `worldBounds` clamp, on an axis where the
+    ///   world is at least as large as the view; without `worldBounds` they
+    ///   are ignored.
     public init?(drawableWidth: Double, drawableHeight: Double,
                  center: CellPosition = CellPosition(x: 0, y: 0),
                  longEdgeCells: Int = Self.longEdgeCells,
-                 worldBounds: CellRange? = nil) {
+                 worldBounds: CellRange? = nil,
+                 safeAreaInsets: Insets = .zero) {
         guard drawableWidth.isFinite, drawableHeight.isFinite,
               drawableWidth > 0, drawableHeight > 0,
               (1...Self.longEdgeCells).contains(longEdgeCells) else { return nil }
+        guard [safeAreaInsets.top, safeAreaInsets.left, safeAreaInsets.bottom, safeAreaInsets.right]
+            .allSatisfy({ $0.isFinite && $0 >= 0 }) else { return nil }
 
         let longEdge = max(drawableWidth, drawableHeight)
         let shortEdgeCells = max(1, Int((min(drawableWidth, drawableHeight) / longEdge
@@ -67,16 +96,33 @@ public struct FixtureViewport {
             let minCenterY = bounds.y.lowerBound + halfH
             let maxCenterY = bounds.y.upperBound - (rows / 2) + 1
 
+            // Cells the view may run past each world edge: the inset beyond the
+            // letterbox margin, rounded up (ignoring floating-point noise just
+            // above a whole cell). Capped in Double before the Int conversion so
+            // a huge inset cannot trap and at least one world row/column stays
+            // visible.
+            func insetCells(_ inset: Double, margin: Double, limit: Int) -> Int {
+                Int(min(Double(limit), max(0, ((inset - margin) / scale - 1e-6).rounded(.up))))
+            }
+            let insetTopCells = insetCells(safeAreaInsets.top, margin: y, limit: rows - 1)
+            let insetBottomCells = insetCells(safeAreaInsets.bottom, margin: drawableHeight - (y + height),
+                                              limit: rows - 1)
+            let insetLeftCells = insetCells(safeAreaInsets.left, margin: x, limit: columns - 1)
+            let insetRightCells = insetCells(safeAreaInsets.right, margin: drawableWidth - (x + width),
+                                             limit: columns - 1)
+
             let clampedX: Int
             let clampedY: Int
             if minCenterX <= maxCenterX {
-                clampedX = min(max(center.x, minCenterX), maxCenterX)
+                clampedX = min(max(center.x, minCenterX - insetLeftCells), maxCenterX + insetRightCells)
             } else {
                 // World smaller than viewport: center on world center (avoid truncation bias for negative ranges)
                 clampedX = bounds.x.lowerBound + (bounds.x.upperBound - bounds.x.lowerBound) / 2
             }
             if minCenterY <= maxCenterY {
-                clampedY = min(max(center.y, minCenterY), maxCenterY)
+                // World y points up and pixel row 0 shows the highest y, so a
+                // top inset raises the upper center limit.
+                clampedY = min(max(center.y, minCenterY - insetBottomCells), maxCenterY + insetTopCells)
             } else {
                 // World smaller than viewport: center on world center (avoid truncation bias for negative ranges)
                 clampedY = bounds.y.lowerBound + (bounds.y.upperBound - bounds.y.lowerBound) / 2
@@ -116,13 +162,35 @@ public struct FixtureViewport {
 
     /// Includes every chunk intersecting the camera.
     public var visibleChunks: ChunkRegion {
+        Self.chunkRegion(
+            x: (center.x - columns / 2)...(center.x + columns - 1 - columns / 2),
+            y: (center.y + rows / 2 - rows)...(center.y + rows / 2 - 1)
+        )
+    }
+
+    /// Every chunk intersecting both the camera and `bounds`, or `nil` when
+    /// they do not overlap (the safe-area band past a world edge holds no
+    /// world chunks).
+    public func visibleChunks(clippedTo bounds: CellRange) -> ChunkRegion? {
+        let visible = visibleCellRange
+        let lowerX = max(visible.x.lowerBound, bounds.x.lowerBound)
+        let upperX = min(visible.x.upperBound, bounds.x.upperBound)
+        let lowerY = max(visible.y.lowerBound, bounds.y.lowerBound)
+        let upperY = min(visible.y.upperBound, bounds.y.upperBound)
+        guard lowerX <= upperX, lowerY <= upperY else { return nil }
+        return Self.chunkRegion(x: lowerX...upperX, y: lowerY...upperY)
+    }
+
+    /// Chunks covering a cell rectangle (floor division, so negative cells
+    /// map to negative chunks).
+    private static func chunkRegion(x: ClosedRange<Int>, y: ClosedRange<Int>) -> ChunkRegion {
         func chunk(_ cell: Int) -> Int {
             let quotient = cell / Simulation.chunkWidth
             return cell % Simulation.chunkWidth < 0 ? quotient - 1 : quotient
         }
         return ChunkRegion(
-            x: chunk(center.x - columns / 2)...chunk(center.x + columns - 1 - columns / 2),
-            y: chunk(center.y + rows / 2 - rows)...chunk(center.y + rows / 2 - 1)
+            x: chunk(x.lowerBound)...chunk(x.upperBound),
+            y: chunk(y.lowerBound)...chunk(y.upperBound)
         )
     }
 

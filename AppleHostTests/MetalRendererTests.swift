@@ -684,6 +684,101 @@ final class MetalRendererTests: XCTestCase {
                 XCTAssertEqual(actual.map { max($0.columns, $0.rows) }, FixtureViewport.longEdgeCells)
             }
         }
+        // A zero safe area keeps the legacy framing, also where the clamp moves
+        // the camera (a follow center at the top edge).
+        for center in [follow, CellPosition(x: 700, y: 990)] {
+            for size in Self.drawableSizes {
+                for bounds in [nil, worldBounds] {
+                    let expected = FixtureViewport(drawableWidth: Double(size.width),
+                                                   drawableHeight: Double(size.height),
+                                                   center: center, longEdgeCells: FixtureViewport.longEdgeCells,
+                                                   worldBounds: bounds)
+                    let actual = MetalRenderer.worldViewport(drawableSize: size, followCenter: center,
+                                                             sandbox: nil, worldBounds: bounds,
+                                                             safeAreaInsets: .zero)
+                    assertSameViewport(actual, expected,
+                                       "\(center) at \(size) bounds \(String(describing: bounds))")
+                }
+            }
+        }
+    }
+
+    /// A run's camera clears the safe area past the world's top edge: at
+    /// 1018x574 a cell is 2 drawable pixels, so a 56-pixel title bar raises the
+    /// clamped center by 28 rows.
+    func testWorldViewportPassesSafeAreaInsetsForRuns() throws {
+        let size = CGSize(width: 1018, height: 574)
+        let caveBounds = FixtureViewport.CellRange(x: 0...511, y: 0...511)
+        let follow = CellPosition(x: 256, y: 511)
+        let insets = FixtureViewport.Insets(top: 56)
+        let expected = FixtureViewport(drawableWidth: Double(size.width), drawableHeight: Double(size.height),
+                                       center: follow, longEdgeCells: FixtureViewport.longEdgeCells,
+                                       worldBounds: caveBounds, safeAreaInsets: insets)
+        let actual = MetalRenderer.worldViewport(drawableSize: size, followCenter: follow, sandbox: nil,
+                                                 worldBounds: caveBounds, safeAreaInsets: insets)
+        assertSameViewport(actual, expected, "run with a 56-pixel top inset")
+        let zeroInset = try XCTUnwrap(MetalRenderer.worldViewport(drawableSize: size, followCenter: follow,
+                                                                  sandbox: nil, worldBounds: caveBounds))
+        XCTAssertEqual(try XCTUnwrap(actual).center.y, zeroInset.center.y + 28)
+    }
+
+    /// Scenario playback ignores the safe area, keeping the headless showcase framing.
+    func testWorldViewportIgnoresInsetsForScenarios() {
+        let worldBounds = FixtureViewport.CellRange(x: 0...511, y: 0...511)
+        let sandbox = SandboxPlaybackState(scenarioId: "inset-parity", cameraCenter: CellPosition(x: 256, y: 511),
+                                           cameraLongEdgeCells: FixtureViewport.longEdgeCells,
+                                           completedTicks: 0, durationTicks: 1)
+        let insets = FixtureViewport.Insets(top: 56, left: 44, bottom: 40, right: 34)
+        for size in Self.drawableSizes + [CGSize(width: 1018, height: 574)] {
+            let expected = MetalRenderer.worldViewport(drawableSize: size, followCenter: CellPosition(x: 3, y: 4),
+                                                       sandbox: sandbox, worldBounds: worldBounds,
+                                                       safeAreaInsets: .zero)
+            let actual = MetalRenderer.worldViewport(drawableSize: size, followCenter: CellPosition(x: 3, y: 4),
+                                                     sandbox: sandbox, worldBounds: worldBounds,
+                                                     safeAreaInsets: insets)
+            assertSameViewport(actual, expected, "scenario at \(size)")
+        }
+    }
+
+    /// The drawable-pixel safe area is the arithmetic the HUD used inline
+    /// (top/bottom by the height ratio, left/right by the width ratio), so the
+    /// HUD canvas insets stay identical.
+    func testDrawableSafeAreaInsetsMatchLegacyHUDArithmetic() {
+        let geometries = [(bounds: CGSize(width: 1180, height: 820), drawable: CGSize(width: 2360, height: 1640)),
+                          (bounds: CGSize(width: 1000, height: 700), drawable: CGSize(width: 1500, height: 1400))]
+        let top = 24.0, left = 44.0, bottom = 20.0, right = 34.0
+        for geometry in geometries {
+            let scaleX = Double(geometry.drawable.width / geometry.bounds.width)
+            let scaleY = Double(geometry.drawable.height / geometry.bounds.height)
+            let insets = MetalRenderer.drawableSafeAreaInsets(boundsSize: geometry.bounds,
+                                                              drawableSize: geometry.drawable,
+                                                              top: top, left: left, bottom: bottom, right: right)
+            XCTAssertEqual(insets, FixtureViewport.Insets(top: top * scaleY, left: left * scaleX,
+                                                          bottom: bottom * scaleY, right: right * scaleX),
+                           "\(geometry)")
+
+            let drawableWidth = Double(geometry.drawable.width)
+            let drawableHeight = Double(geometry.drawable.height)
+            func canvasInsets(top: Double, left: Double, bottom: Double, right: Double) -> HUDInsets {
+                HUDInsets.canvasInsets(top: top, left: left, bottom: bottom, right: right,
+                                       drawableWidth: drawableWidth, drawableHeight: drawableHeight,
+                                       destinationX: 10, destinationY: 6,
+                                       destinationWidth: drawableWidth - 20, destinationHeight: drawableHeight - 12,
+                                       canvasWidth: 320, canvasHeight: 200)
+            }
+            let legacy = canvasInsets(top: top * scaleY, left: left * scaleX,
+                                      bottom: bottom * scaleY, right: right * scaleX)
+            XCTAssertNotEqual(legacy, .zero, "\(geometry)")
+            XCTAssertEqual(canvasInsets(top: insets.top, left: insets.left,
+                                        bottom: insets.bottom, right: insets.right),
+                           legacy, "\(geometry)")
+        }
+        for bounds in [CGSize(width: 0, height: 820), CGSize(width: 1180, height: 0)] {
+            XCTAssertEqual(MetalRenderer.drawableSafeAreaInsets(boundsSize: bounds,
+                                                                drawableSize: CGSize(width: 2360, height: 1640),
+                                                                top: top, left: left, bottom: bottom, right: right),
+                           .zero, "\(bounds)")
+        }
     }
 
     // MARK: - Camera State Across setGameModel

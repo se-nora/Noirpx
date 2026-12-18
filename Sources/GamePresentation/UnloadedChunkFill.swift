@@ -7,6 +7,39 @@ import SimulationCore
 public enum UnloadedChunkFill {
     public static let rgba: (UInt8, UInt8, UInt8, UInt8) = (0x2b, 0x0d, 0x2b, 0xff)
 
+    /// The visible chunks to paint with the unloaded fill.
+    ///
+    /// - Without `worldBounds`, every chunk of `viewport.visibleChunks` that
+    ///   is not in `residentChunks`.
+    /// - With `worldBounds`, only chunks intersecting both the view and the
+    ///   bounds count: the safe-area band past a world edge (the rows above a
+    ///   streamed world, chunk row 0 and up) is never resident and must show
+    ///   the background, not the fill.
+    /// - With `worldBounds` disjoint from the view, no chunk.
+    ///
+    /// "Unloaded" is `ChunkAtlasPlanner.plan(...).unloaded` over that region.
+    public static func unloadedChunks(
+        viewport: FixtureViewport,
+        worldBounds: FixtureViewport.CellRange?,
+        residentChunks: Set<ChunkPosition>
+    ) -> Set<ChunkPosition> {
+        let region: ChunkRegion
+        if let worldBounds {
+            guard let clipped = viewport.visibleChunks(clippedTo: worldBounds) else { return [] }
+            region = clipped
+        } else {
+            region = viewport.visibleChunks
+        }
+        return ChunkAtlasPlanner.plan(
+            removed: [],
+            dirty: [],
+            allKeys: [],
+            currentKeys: [],
+            visibleRegion: region,
+            residentChunks: residentChunks
+        ).unloaded
+    }
+
     /// Fills the viewport pixels covered by each of `chunks` with `rgba`.
     ///
     /// `pixels` is `columns` x `rows` RGBA, row 0 = top. The projection matches

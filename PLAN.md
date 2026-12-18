@@ -392,7 +392,7 @@ resident throws `activeRegionNotResident` before any change. The proof is in
 
 ### Allocation baseline (development Mac: Apple M3, 8 cores, Swift 6.4.2)
 
-Measured 2026-12-18 on commit d0423cdbfa6c1e8b7c8a9d0e1f2a3b4c5d6e7f8a9 with
+Measured 2026-12-18 on commit d0423cdbfecd8163713fd518fd8df041dc67af1a with
 `SimBenchmark --allocations` in a Release build (Apple M3, Swift 6.4.2).
 Each value is heap allocations per tick over the 540 counted ticks that follow
 the warm-up and 60 uncounted scripted ticks.

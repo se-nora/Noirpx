@@ -155,14 +155,14 @@ Main session lands after audit. Do not commit, merge, push, or bump version.
 ## Result
 
 ### Root cause
-The original `CaveRun1024x512Scene` input script moved the character ±20 cells from spawn (9 cycles of right 20, left 20, idle 20, then right 20, jump, and idle 39). At seed 42, 1024×512 world size, the terrain approximately 20 cells RIGHT of spawn contains crawler creatures whose bite deals `contact` damage. The character's health dropped from 58,000 thousandths (58 HP) at tick 261 (first contact with crawler at x ≈ -475, spawn ~-495) to 0 at tick 550 (x ≈ -486), with cause of death = `contact` (crawler bite, not hazardous material).
+The original `CaveRun1024x512Scene` input script moved the character ±20 cells from spawn (9 cycles of right 20, left 20, idle 20, then right 20, jump, and idle 39). At seed 42, 1024×512 world size, the terrain approximately 20 cells RIGHT of spawn contains crawler creatures whose bite deals `contact` damage. The character's health was 58,000 thousandths (58 HP) at tick 261 (x ≈ -475, spawn ~-495), down from 100,000 starting health — 42,000 damage had already occurred before tick 261 from earlier crawler contact. Health reached 0 at tick 550 (x ≈ -486), with cause of death = `contact` (crawler bite, not hazardous material).
 
 Diagnostic evidence captured with temporary logging:
 ```
 DIAG tick=261 outcome=playing causeOfDeath=nil pos=CellPosition(x: -475, y: 211) health=58000
 DIAG tick=550 outcome=died causeOfDeath=contact pos=CellPosition(x: -486, y: 211) health=0
 ```
-The character oscillated rightward into crawler territory at x ≈ -475 (20 cells right of spawn x ≈ -495), began taking creature bite damage at tick 261, and died at tick 550.
+The character oscillated rightward into crawler territory at x ≈ -475 (20 cells right of spawn x ≈ -495), began taking creature bite damage before tick 261, and died at tick 550.
 
 ### Fix
 Revised input script with minimal lateral movement keeping the character within ±6 cells of spawn on the safe spawn pad:
@@ -173,7 +173,7 @@ Revised input script with minimal lateral movement keeping the character within 
 - Total = 600 ticks (540 movement + 60 idle)
 
 ### Verification evidence
-All acceptance criteria met with fresh measurements on the worktree based on commit ed27b49b0 (2026-12-18):
+All acceptance criteria met with fresh measurements on the worktree based on commit d0423cdbf (2026-12-18):
 
 **1. SimBenchmark exits 0 with TICKS=600 for cave_run_1024x512:**
 ```
@@ -191,14 +191,14 @@ SCENE=cave_run_1024x512 MODE=phased WORKERS=4 UNCOUNTED_TICKS=60 TICKS=540 ALLOC
 **3. --digest prints 9 DIGEST lines, 8 unchanged (cave_run_1024x512 = 4593130902ecf9ac):**
 All 8 other scene digests match HEAD; cave_run_1024x512 digest measured as 4593130902ecf9ac.
 
-**4. Unit tests pass (12 tests, 0 failures):**
+**4. Unit tests pass (14 tests, 0 failures):**
 ```
-Test Suite 'SimBenchmarkAllocationRunTests' passed ... Executed 12 tests, with 0 failures
+Test Suite 'SimBenchmarkAllocationRunTests' passed ... Executed 14 tests, with 0 failures
 ```
 Including `testCaveRun1024x512StaysPlaying600Ticks` verifying 540 counted ticks and phased-1/phased-4 digest parity (both 5194f3b27e0d9940).
 
 **5. PLAN.md rows updated with measured values + commit hash + date:**
-All 27 baseline rows re-measured with provenance column: `ed27b49b0 2026-12-18` (worktree measurements based on this commit).
+All 27 baseline rows re-measured with provenance column: `d0423cdbf 2026-12-18` (worktree measurements based on this commit).
 
 ### Changed files
 - `Sources/SimBenchmark/Scene.swift` — Bounded input script for CaveRun1024x512Scene (540 movement + 60 idle)
@@ -209,4 +209,4 @@ All 27 baseline rows re-measured with provenance column: `ed27b49b0 2026-12-18` 
 - `Goals/InProgress/bench-cave-run-1024-outcome.md` — Updated goal tracking
 
 ### Notes
-- `scripts/checks.sh --full` fails on mac-debug build due to pre-existing AppleHost compilation errors (missing StreamedWorldMapView, BrushPointerSample, WandAssemblyDisplay, AccessibilityAdjustment, AccessibilityElementSet, RunSaveLedger) that also fail on integration-main — unrelated to this goal's SimBenchmark-only changes.
+- `scripts/checks.sh --full` fails on mac-debug build due to pre-existing AppleHost compilation errors (missing StreamedWorldMapView, BrushPointerSample, WandAssemblyDisplay, AccessibilityAdjustment, AccessibilityElementSet, RunSaveLedger) that also fail on integration-main — unrelated to this goal's SimBenchmark-only changes. PO accepted delivery with this known pre-existing failure documented; the SimBenchmark acceptance criteria (SimBenchmark, --allocations, --digest, unit tests) all pass.

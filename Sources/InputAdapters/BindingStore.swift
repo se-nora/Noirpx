@@ -59,8 +59,9 @@ public struct BindingStore: Sendable, Equatable, Codable {
         touch = try sections.decode([InputAction: [String]].self, forKey: .touch)
     }
 
-    /// Keyboard entries follow the macOS host's keys. Gamepad and touch entries
-    /// are placeholder names for adapters that do not exist.
+    /// Keyboard entries follow the macOS host's keys. Gamepad entries are
+    /// placeholder names the stub GamepadAdapter does not read. Touch entries
+    /// are read by TouchAdapter.
     public static let defaults = BindingStore(
         keyboard: [
             .moveLeft: ["key:0", "key:123"],

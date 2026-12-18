@@ -1877,6 +1877,22 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   triggers a game action. Way back: move the AppKit files into their own target
   that depends on `InputAdapters`. See
   [input snapshot contract](docs/interfaces/host-and-input.md#input-snapshot-contract-carried-by-inputslot).
+- **Touch adapter:** the whole adapter is platform-free and builds and tests on
+  macOS; only the `UITouch` bridge (`TouchAdapterUIKit.swift`) is iOS-only, so
+  the gesture logic is tested without a device. The long press is counted in
+  ticks, 21 ticks (0.35 s at 60 Hz), not read from a wall clock, so a replay or
+  a test produces the same snapshots. The world-to-cell mapping is a
+  `cellResolver` property, as in `KeyboardMouseAdapter`, not the init closure
+  the goal text named, because the protocol's initializer is fixed to
+  `init(bindings:)`. A zone exists only while an action is bound to it, so the
+  `touch` bindings stay the single source of what a touch means. A drag paints
+  from the move that crosses `dragSlop`, so the first ~10 points of a drag
+  are not painted; painting from the touch-down point would also paint every
+  tap and long press. The bridge has no runtime test, because a `UITouch`
+  cannot be constructed; the iOS simulator build is its only check. The
+  adapter is registered but not yet wired into the host: that is the follow-up
+  goal `touch-adapter-host-wiring`. See
+  [touch adapter](docs/interfaces/host-and-input.md#input-snapshot-contract-carried-by-inputslot).
 - **Creature pathfinding grid:** A* runs on 8-cell tiles, and a tile is a wall
   below 24 open cells, so a stray rock cell does not close it and a 5-cell
   tunnel stays open. Tile classes are cached for 64 to 127 ticks (1 to 2 s),

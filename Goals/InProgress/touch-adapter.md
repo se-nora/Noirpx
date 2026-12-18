@@ -70,3 +70,59 @@ Create `Sources/InputAdapters/TouchAdapter.swift`:
 - Manual: iOS Simulator app launches, L/R/J zones move/jump, drag paints, long-press casts
 - No `UIKit` types leak into `SimulationCore` or `GamePresentation`
 - Works with existing `InputMetalView_iOS` touch event forwarding
+## Result
+
+Landed: platform-free `TouchAdapter` and `TouchInput`
+(`Sources/InputAdapters/TouchInput.swift`, `TouchAdapter.swift`) with
+bottom-30% left/centre/right zones (move left, jump, move right) and world
+touch gestures (tap -> paint click, drag past the 10-point slop -> paint, long
+press of 21 ticks = 0.35 s at 60 Hz -> cast), driven only by `touch:*` iOS
+bindings. `TouchAdapterUIKit.swift` is the only iOS-only file (`#if os(iOS)`,
+UITouch -> TouchInput). The adapter is registered in
+`InputAdapterFactory.allAdapters` on every platform. 18 `TouchAdapterTests` and
+`testMakeTouch` cover it; `docs/interfaces/host-and-input.md` and PLAN.md are
+updated and a BindingStore comment is fixed.
+
+Deviations from the goal text, decided in PLAN.md:
+
+- The core is platform-free (only the UIKit bridge is `#if os(iOS)`), so it is
+  tested on macOS.
+- The long press is counted in ticks (no wall clock).
+- `cellResolver` is a settable property because the `InputAdapter` protocol
+  init is fixed to `init(bindings:)`.
+- Host wiring (`InputMetalView_iOS` forwarding) and the manual iOS Simulator
+  acceptance are deferred to the follow-up `touch-adapter-host-wiring`.
+
+Evidence: reviewer APPROVE; `run-unit-tests.py --filter
+'TouchAdapterTests|InputAdapterFactoryTests'` 24 passed;
+`NOIRPX_WARNING_GATE=1 scripts/checks.sh --quick` exit 0 (the iOS Simulator
+build compiled the UIKit bridge, warning gates PASS, xctest 3592 passed); QA
+ACCEPT WITH LIMITS; PO ACCEPT.
+
+Showcase scenario: none, exempt. Nothing consumes the adapter yet, so there is
+no visible or behavioral change in the app (planned for
+`touch-adapter-host-wiring`).
+
+Visual check: UNVERIFIED. Smoke captures of the title and the cave run show the
+app builds and renders with the adapter registered; touch gestures cannot be
+driven because the adapter is unwired.
+
+Unverified dimensions:
+
+- The UIKit bridge has never run (a UITouch cannot be constructed in a test):
+  id stability via `ObjectIdentifier`, bounds-origin subtraction, and phases
+  that map to nil.
+- No gesture was driven in any app or simulator.
+- On-device feel of the 21-tick long press, the 10-point drag slop and the
+  bottom-30% thirds layout.
+- The goal file's manual acceptance (simulator launch, L/R/J zones, drag
+  paints, long press casts) and "works with existing `InputMetalView_iOS`
+  forwarding" are deferred, not met.
+
+Known edges left as they are (reviewer minors):
+
+- A huge finite `dragSlop` (above about 1e154) squares to infinity, so a drag
+  never starts.
+- A drag that crosses the slop off-grid gets no `paintPressed` edge but later
+  reports `paintHeld` without a press.
+- `Hashable` on the private Zone enum is redundant.

@@ -742,7 +742,7 @@ creates an adapter yet: the app feeds the slot through its own input path.
 - **Adapters:** `InputAdapter` implementations are main-actor bound, where raw
   input arrives; only the `Sendable` snapshot is meant to cross to another
   thread. `InputAdapterFactory` builds one by ID and returns nil for an unknown
-  ID. It registers `shim`, `gamepad` (a stub) and, on macOS only,
+  ID. It registers `shim`, `gamepad` (a stub), `touch` and, on macOS only,
   `keyboard-mouse`.
 - **Keyboard and mouse:** `KeyboardMouseAdapter` (ID `keyboard-mouse`, macOS
   only) turns `KeyboardMouseInput` events into one snapshot per `tick`.
@@ -780,6 +780,53 @@ creates an adapter yet: the app feeds the slot through its own input path.
   - **Unmapped:** a digit key and Escape have no action, because `InputAction`
     has no case for them, and `pause`, the map, the inventory and the analog
     actions are left unmapped.
+- **Touch:** `TouchAdapter` (ID `touch`, name "Touch Screen") turns
+  `TouchInput` events into one snapshot per `tick`. It is registered but
+  not yet wired into the host: the iOS view still uses its own touch handling.
+  The core has no platform code; only `init?(UITouch, in: UIView)` in
+  `TouchAdapterUIKit.swift` (iOS only) imports UIKit. It reads the `touch`
+  section. `TouchInput` is `began`, `moved`, `ended` (each with an `id` and a
+  view-local point, origin top left, y down) and `cancelled`; the host sets
+  `viewSize` in the same points, a `cellResolver` (point to `CellPosition?`) and
+  `dragSlop` (10 points; a value that is not finite or not positive counts as
+  0).
+  - **Bindings:** `touch:leftThird`, `touch:centerBottom` and
+    `touch:rightThird` bound to `moveLeft`, `moveRight` or `jump` make that zone
+    (the bottom 30 % of the view, in thirds, edges included); `touch:drag` on
+    `paint` and `touch:longPress` on `cast` enable those gestures. A malformed
+    string or one of the wrong kind is ignored, an empty section leaves
+    everything unbound, and a rectangle no action is bound to is a world touch.
+    Roles are fixed when a touch begins; the actions are looked up at each
+    `tick`, so `updateBindings` keeps held touches, without a press edge.
+  - **Zones:** a touch that begins in a zone holds that zone's actions until it
+    ends, wherever it moves. `horizontal` is the right-bound minus the
+    left-bound zone touches, clamped to -1...1, and `heldJump` is any jump
+    zone touch. `jump` fires when a jump-zone touch begins while none is held,
+    including a touch that begins and ends between ticks.
+  - **World touch:** the first touch that is not in a zone, until it ends;
+    later ones are ignored. It stays a pending tap within `dragSlop` of where
+    it began. Past the slop it is a drag: `paintPressed` and `paintPressCell`
+    fire on the move that crosses it (so the first ~`dragSlop` points of a drag
+    are not painted), and `paintHeld` with `paintCell` follow while the cell
+    resolves. A pending tap that ends within `longPressTicks` (21 ticks, 0.35 s
+    at 60 Hz) adds one `paintClick` at the release cell, with the previous
+    snapshot's `selectedMaterial`. A touch still pending at its 21st tick is a
+    long press: `castPressed` on that tick, `castHeld` and `castAim` while it
+    stays down, and it never paints. A drag never casts. The first tick after a
+    touch begins counts as 1; time is counted in ticks, never read from a
+    clock. Without a resolver nothing paints or aims, and a long press still
+    casts.
+  - **Events:** a began or moved point that is not finite is ignored; an ended
+    one ends the touch where it was. A began with a live id cancels that touch
+    first; an unknown id is ignored; `cancelled` ends a touch without a click
+    and keeps one-shots already set. `brushRadius`, `selectedMaterial` and
+    `explosionBrushSelected` carry over from the previous snapshot; the other
+    one-shots stay empty.
+  - **Lifecycle:** as for the keyboard adapter, a caller that stops ticking
+    calls `reset()` or `suspend()`, because records of touches that never get
+    `ended` or `cancelled` stay until then. `suspend()` resets and drops events
+    until `resume()` (`isSuspended`). The UIKit bridge has no runtime test,
+    since a `UITouch` cannot be constructed; the iOS simulator build compiles it.
 - **Shim:** `ShimInputAdapter` (ID `shim`) is transitional. Its caller mutates
   a `GameplayInput`, a `HeldInput`, the aim and the selections, and each tick
   consumes the pending jump, paint press and cast press. Its `reset()` also
@@ -792,9 +839,10 @@ creates an adapter yet: the app feeds the slot through its own input path.
   interprets it. Keyboard entries are `key:N`, with N the decimal macOS virtual
   key code (`key:49` is Space), or `mouse:left` / `mouse:right`. `defaults` use
   the current macOS keys for the actions that exist; keys with no `InputAction`
-  (F, Q, 1-0, debug and Sanctuary panel keys) are not in the file. Touch and
-  gamepad entries are placeholder names for adapters not yet written; current
-  iOS touch controls do not come from this file. The file is
+  (F, Q, 1-0, debug and Sanctuary panel keys) are not in the file. Touch
+  entries are read by `TouchAdapter` (see Touch); gamepad entries are placeholder
+  names the stub `GamepadAdapter` does not read. The iOS view does not read this
+  file yet and keeps its own touch handling. The file is
   `<Application Support>/Noirpx/bindings.json`, or
   `<NOIRPX_SAVE_DIR>/bindings.json` when that is set; an empty or relative
   override fails. Only a missing file yields the defaults, and nothing is

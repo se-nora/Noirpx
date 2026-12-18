@@ -1,7 +1,7 @@
 ---
 id: gamemodel-adapter
 title: GameModel holds InputAdapter; update() calls tick() → writeInput()
-status: todo
+status: inprogress
 priority: 44
 complexity: 7
 track: platform

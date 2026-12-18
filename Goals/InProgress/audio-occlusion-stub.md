@@ -64,8 +64,10 @@ production code changed.
 Checks: the focused run of `AudioEngineOcclusionTests` and
 `AudioOcclusionLiveWiringTests` passed (32 tests, 0 failures);
 `scripts/checks.sh --quick` with the warning gate passed (3662 package tests
-passed, 47 skipped; no new warnings). The existing pan, distance, volume and
-ambientBed tests ran in that pass unmodified.
+passed, 47 skipped; no new warnings). `--quick` only builds `AppleHostTests`:
+the existing pan, distance, volume and ambientBed suites were built but not
+executed in this pass, and are unmodified (no production code or other test
+body changed). The delivery `--checks full` run is the first to execute them.
 
 Showcase scenario: none; a tests-only change is exempt.
 

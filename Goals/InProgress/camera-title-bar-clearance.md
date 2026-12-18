@@ -65,9 +65,9 @@ Tests: FixtureViewportTests (top edge, mid-world, reference clamp over more than
 
 Verification: code review APPROVE; focused GamePresentation tests 1079 passed, 3 skipped; `NOIRPX_WARNING_GATE=1 scripts/checks.sh <worktree> --quick` exit 0 (3621 xctest passed, 47 skipped, 65 swift-testing passed, warning gate passed); xcodebuild Release build-for-testing OK and AppleHostTests/MetalRendererTests 19 tests, 0 failures. Red on main: `python3 scripts/run-unit-tests.py --filter TitleBarClearanceRedTests --scratch-path .build` gives `TitleBarClearanceRedTests.swift:20: error: testTopWorldRowClearsTitleBar : XCTAssertGreaterThanOrEqual failed: ("0.5") is less than ("56.0")`. The red test lives only in a detached main worktree; the branch carries the viewport tests above. The full delivery checks run in merge-goal.sh.
 
-Screenshots (headless, 2686x1534, manifest safeAreaInsets top 32 pt at scale 2, so the top 64 px is the region the title bar covers; the capture itself does not draw the title bar), QA evidence paths:
+Screenshots (headless, 2686x1534, manifest safeAreaInsets top 32 pt at scale 2, so the band is the inset rounded up to whole cells, about 68 px at scale 2, and covers the region the title bar covers; the capture itself does not draw the title bar), QA evidence paths:
 
-- build/launch/cave-seed1-spawn/spawn.png: Cave Run seed 1 spawn, empty dark 64 px band, world top edge about row 68, whole character below it.
+- build/launch/cave-seed1-spawn/spawn.png: Cave Run seed 1 spawn, empty dark band of about 68 px, world top edge about row 68, whole character below it.
 - build/launch/streamed-spawn/streamed-run.png: streamed run spawn, camera clamped at the top, band mean RGB 2,3,5, min G/R 1.33, not magenta.
 - build/launch/cave-jump-2/after-walk-left.png: after walking left, band still dark, character at the far left.
 
@@ -76,6 +76,8 @@ build/launch/cave-seed1-spawn/jump.png is identical to spawn and does not show a
 Showcase: no scenario added. Scenarios use a fixed camera with zero inset and no window chrome, so none can show the inset (`MetalRenderer.worldViewport` passes zero for scenarios; pinned by testWorldViewportIgnoresInsetsForScenarios). Scenario playback with a fixed camera clamped at the world's top therefore still sits under a title bar; that is deliberate parity with the headless scenario render.
 
 Accepted behavior: the camera snaps by n rows when the inset changes (full-screen toggle, rotation, first frame).
+
+The first delivery run failed only on HeadlessStateRouteTests.testEveryRouteReachesItsScreen: scripts/headless-states/died.script pours lava with fixed window-pixel drags at the spawn, which now sits one title-bar inset band lower. The drags were shifted by the band (y 35 to 67 at scale 1, 70 to 134 at scale 2); the died route reached the died screen at both scales (build/launch/died-fix1/died.png and build/launch/died-fix1-s1/died.png, lava-filled top-left chamber, cause: lava) and the focused route test passed (log .goal/route-test.log).
 
 Unverified:
 

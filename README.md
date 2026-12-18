@@ -686,7 +686,6 @@ schedule on one and four workers, with the same seeds, scripts, warm-up and
 
 ```text
 SCENE=<name> MODE=scan|phased WORKERS=0|1|4 UNCOUNTED_TICKS=<n> TICKS=<n> ALLOCS_PER_TICK_MEAN=<2 decimals> ALLOCS_PER_TICK_MAX=<n> DIGEST=<16 hex>
-SCENE=<name> MODE=scan|phased WORKERS=0|1|4 UNAVAILABLE=not_playing AT_TICK=<tick>
 ```
 
 For the run it installs a hook in libmalloc's `malloc_logger` slot and counts
@@ -699,16 +698,10 @@ fixed calibration workload when it installs and after the last run. `DIGEST`
 is the run's final digest: the scan runs match `--digest`, the dense phased
 runs match `--phased`, and phased-1 and phased-4 must agree.
 
-The second line format is for cave_run_1024x512 only, which already leaves
-`.playing` (at tick 261, under every schedule); its partial counts are
-discarded. The planned goal `bench-cave-run-1024-outcome` fixes the scene and
-removes that line.
-
 The mode exits 1 with `Error: ...` on stderr and nothing on stdout when the
-meter cannot be installed or misses its calibration, when any other scene
-leaves `.playing`, and on any other error, cave_run_1024x512's included. It
-exits 1 after printing every line when a scene's phased-1 and phased-4 results
-disagree (different digests, or not both unavailable at the same tick), and
+meter cannot be installed or misses its calibration, when any scene leaves
+`.playing`, and on any other error. It exits 1 after printing every line when
+a scene's phased-1 and phased-4 results disagree (different digests), and
 with the usage text when combined with another flag.
 
 Use a Release build (`swift build -c release`). A Debug build compiles with

@@ -9,6 +9,13 @@ final class InputAdapterFactoryTests: XCTestCase {
         XCTAssertTrue(adapter is ShimInputAdapter)
     }
 
+    func testMakeTouch() {
+        let adapter = InputAdapterFactory.make("touch", bindings: .defaults)
+        XCTAssertTrue(adapter is TouchAdapter)
+        XCTAssertEqual(TouchAdapter.adapterID, "touch")
+        XCTAssertEqual(TouchAdapter.displayName, "Touch Screen")
+    }
+
     func testMakeUnknownIDReturnsNil() {
         XCTAssertNil(InputAdapterFactory.make("no-such-adapter", bindings: BindingStore()))
         XCTAssertNil(InputAdapterFactory.make("", bindings: BindingStore()))

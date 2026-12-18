@@ -21,9 +21,9 @@
 @MainActor public enum InputAdapterFactory {
     public static var allAdapters: [any InputAdapter.Type] {
         #if os(macOS)
-        return [ShimInputAdapter.self, GamepadAdapter.self, KeyboardMouseAdapter.self]
+        return [ShimInputAdapter.self, GamepadAdapter.self, TouchAdapter.self, KeyboardMouseAdapter.self]
         #else
-        return [ShimInputAdapter.self, GamepadAdapter.self]
+        return [ShimInputAdapter.self, GamepadAdapter.self, TouchAdapter.self]
         #endif
     }
 

@@ -8,6 +8,8 @@
 /// - `ShimInputAdapter`: transitional adapter over GamePresentation's
 ///   `GameplayInput` and `HeldInput`.
 /// - `GamepadAdapter`: a stub that returns empty snapshots.
+/// - `TouchAdapter`: touch events to snapshots, platform-free; its `UITouch`
+///   bridge exists on iOS only.
 /// - `KeyboardMouseAdapter` (macOS only): keyboard and mouse events to
 ///   snapshots, with the AppKit `NSEvent` bridge in this target.
 /// - `ReplayRecorder`: JSON Lines recording of consumed snapshots.

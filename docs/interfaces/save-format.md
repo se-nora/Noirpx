@@ -105,6 +105,13 @@ written only when the run has one, so sidecars without it keep their bytes and
 decode with a `nil` identity. A value that is not a UUID fails the sidecar
 decode (`.jsonDecodeFailed`), so the slot is corrupted.
 
+The sidecar's optional `sanctuaryNextLevel` key (an integer) is the level the
+run enters when it leaves the sanctuary it was saved in. It is written only for
+a run saved in the sanctuary, so every other sidecar keeps its bytes and
+decodes with `nil`; the slot card shows it in place of the level line
+([hud.md](hud.md)). The slot metadata takes it from the run's sanctuary state
+when it is built; the payload does not carry it.
+
 The validation is per kind. The magic names the kind; any other magic is
 `.corruptedSave`. The kind's size cap applies next, then the sidecar's
 `runKind` must equal the kind the magic names, and its `formatVersion` must
@@ -152,7 +159,7 @@ Header, 24 bytes:
 | --- | --- | --- |
 | 0 | 4 | magic, ASCII `NRSV` = `0x4E 0x52 0x53 0x56` |
 | 4 | 2 | format version, `1` |
-| 6 | 2 | flags, `0` (reserved; nonzero is rejected) |
+| 6 | 2 | flags, defined per format version: format 1 defines none (`0`; nonzero is rejected), format 7 defines bit 0 (a sanctuary block follows the pickup block) |
 | 8 | 2 | rules version, `1` |
 | 10 | 2 | digest version, `10` |
 | 12 | 4 | payload byte count u32, excluding the header |
@@ -224,8 +231,8 @@ attempted. The counts exist to bound allocation before it happens, since Swift
 allocation failure is not recoverable. They must be revisited before saving
 larger worlds.
 
-Decode enforces: header magic, exact format/rules/digest versions, zero flags,
-`payloadByteCount == bytes.count - 24`, payload within the byte cap, every read
+Decode enforces: header magic, exact format/rules/digest versions, only the
+flag bits the format defines, `payloadByteCount == bytes.count - 24`, payload within the byte cap, every read
 inside the payload, canonical chunk order with no duplicate positions, chunk
 coordinates in `-15_625...15_625` on each axis, nonzero `cellCount` not above
 4,096, strictly increasing in-range local indices, nonempty known materials,
@@ -307,7 +314,8 @@ Three independent numbers appear in the header:
 - **Format version** (1): the byte layout above. Any field, order, or encoding
   change bumps it. A decoder supports exactly one version; unknown versions are
   rejected. Trailing bytes and unknown flags are rejected rather than skipped,
-  so v1 is deliberately not forward-compatible.
+  so v1 is deliberately not forward-compatible. Flags are defined per format
+  version; a bit the version does not define is rejected as `unsupportedFlags`.
 - **Rules version** (1): the deterministic ruleset. It must be bumped whenever
   the same seed, commands, and active region could produce a different state
   than under the previous rules (movement order, reaction order, thermal
@@ -468,7 +476,9 @@ unknown status and out-of-range values with
 `SaveError.truncatedInput`. `encodeRun` and `CaveRun.restore` apply the same
 range rule (`CaveRun.isValidPlayerStatus`) and fail with `.playerStatus`.
 
-The payload ends with the pickup block, little-endian: a u32 `pickupCount`
+The payload ends with the pickup block, or with the sanctuary block after it
+when header flag bit 0 is set ([Sanctuary block](#sanctuary-block)). The pickup
+block is little-endian: a u32 `pickupCount`
 (at most `CaveRun.maxLivePickups` = 24), one entry per pickup in array order,
 then the u64 `nextPickupId`. An entry is the u64 id, a u8 drop kind (1 gold,
 2 flask, 3 wand part), the drop (gold: i32 amount; flask: u8 material, i32
@@ -507,6 +517,87 @@ empty/non-profile cells require zeroes; sand velocity is [-512, 0], water
 [-768, 0], Steam [0, 1024], and remainders [-255, 255]. Invalid entries throw
 `SaveError.invalidMotionState`. `steamDragPhase` is thermal save state and is
 preserved verbatim; deterministic Steam movement does not consume it.
+
+### Sanctuary block
+
+A run saved in the sanctuary between two levels carries the open shop and the
+tick it entered. Header flag bit 0 (`SaveCodec.sanctuaryBlockFlag`, `0x0001`)
+says the block follows the pickup block; it is the last block of the payload.
+A run saved on a level writes flags `0`, so its bytes are those of a v7 file
+that has no sanctuary block. The version decision: flag, not v8: an older build
+rejects a flagged file as `unsupportedFlags` (`RunLoadFailureKind.notContent`)
+instead of misreading it, and unflagged saves stay byte-identical.
+
+Layout, little-endian, in file order (`SanctuarySaveState`):
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `level` | i32 | the level the run enters when it leaves: the saved `level` plus one |
+| `enteredAtTick` | u64 | the run tick the sanctuary was entered at |
+| `generationSeed` | u64 | the shop's generation seed: the run seed |
+| spell offer count | u8 | `0...5` (`SanctuarySaveState.maximumSpellOffers`, the shop's largest stock) |
+| spell offers | per offer: string `blueprintId` (u16 byte count, UTF-8), i32 `price` | the spell offers in shop order |
+| wand offer flag | u8 | `0` bought or absent, `1` present |
+| wand offer | when the flag is `1`: u8 `index`, i32 `price`, then a wand entry | the wand offer |
+
+The wand entry is the loadout's wand entry (capacity, active slot index, cast
+delay, recharge time, mana max, mana regen, spread, slot count, then one
+presence-flagged slot per capacity position), so a wand offer round-trips the
+same bytes a loadout wand does. Offer ids are not stored. They derive on load
+the way `SanctuaryShopGenerator` builds them: `"spell:" + blueprintId` for a
+spell offer and `"wand:\(index)"` for the wand offer. `encodeRun` refuses
+(`SaveError.invalidGameplayField(.sanctuaryOfferId)`) a live offer whose id does
+not derive from its content, so no saved block depends on a stored id.
+
+Decode reads the block in layout order and reports the first failure: a spell
+offer count above 5 is `SaveError.oversizedCount(field: .sanctuarySpellOffers,
+...)`, checked before any offer is read; a wand offer flag other than 0 or 1 is
+`.invalidGameplayField(.sanctuaryWandOffer)`; the wand entry's shape fails as a
+loadout wand's does (`.wandSlotCount`, `.wandCapacity`,
+`SaveError.wandActiveSlotIndexOutOfRange`); a short block is
+`SaveError.truncatedInput`. `RunSaveState.validateSanctuary` then checks the
+decoded block, and `encodeRun` and `CaveRun.restore` call it too, so all three
+apply the same rules in this order:
+
+1. the run's modifiers hold neither hardcore nor no-sanctuary
+   (`.invalidGameplayField(.sanctuaryModifiers)`);
+2. `level` equals the run's level plus one (`.sanctuaryLevel`);
+3. `enteredAtTick` is at most the run's tick (`.sanctuaryEnteredAtTick`);
+4. `generationSeed` equals the run seed (`.sanctuaryGenerationSeed`);
+5. at most 5 spell offers (`.oversizedCount`, `.sanctuarySpellOffers`);
+6. no two spell offers share a blueprint (`.sanctuaryOfferId`);
+7. every price is in `0...Int32.max` (`.sanctuaryOfferPrice`);
+8. every spell offer's blueprint is in the catalog
+   (`SaveError.invalidBlueprintId`);
+9. a wand offer's `index` is in `0...5` (`.sanctuaryWandOffer`), its wand shape
+   holds (capacity equals the slot count, capacity in `1...8`, active slot
+   below capacity) and every spell in its slots is in the catalog
+   (`.invalidBlueprintId`).
+
+After the last check `decodeRun` requires the payload to end exactly there: a
+byte left over is `SaveError.payloadSizeMismatch`. With the flag clear the
+decoder's tail behavior is as before the flag existed. Any flag bit other than
+bit 0 is `SaveError.unsupportedFlags`.
+
+`CaveRun.restore` validates the block again, then regenerates the world
+instead of reading it: a block makes `SanctuaryWorldGenerator` run with the raw
+run seed (no per-level seed mixing) and the previous level, the saved `level`.
+The saved `biomeName` must be `CaveRun.sanctuaryBiomeName` (`"sanctuary"`) and
+the saved `fallLimit` must equal `CaveRun.sanctuaryFallLimit(for:)` of the
+generated world; spawn and extents are compared as for a level. A mismatch is
+`SaveError.worldMetadataMismatch`. A save without a block whose `biomeName` is
+`"sanctuary"` is `.worldMetadataMismatch` too, since no cave level carries that
+name. The restored run is `.inSanctuary` with the saved next level, the
+`enteredAtTick` and a shop rebuilt from the block (spell offers in saved order,
+the wand offer with its derived id and wand, `generationSeed`); the world's
+chunks come from the save, not from the generator, which only supplies the
+metadata to compare. `CaveRun.makeSaveState` returns the block for a run in the
+sanctuary and `nil` for a hardcore run, which is never saved.
+
+Known limit: `CaveRun.carriedParts` and `CaveRun.materialPalette` are not
+persisted, so a restored run, in the sanctuary or not, starts with both empty;
+`Goals/Todo/wand-component-assembly/wand-part-save-codec.md` and
+`Goals/Todo/flask-only-liquid-inventory.md` own them.
 
 ## Streamed run (NRSW)
 

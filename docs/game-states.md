@@ -69,6 +69,8 @@ soon as its condition holds, so a route whose event never comes fails with
   `enterWandEdit` and `exitSanctuary`; its keys are `return` (Continue), `e`
   (Edit Wand), `p` (Assemble Wand) and `g h j k l u` (buy offer rows 1-6).
   `grant-gold N` (headless only) adds gold to buy with.
+  Save & Quit is available in the sanctuary (only hardcore runs lack it), and
+  loading a sanctuary save returns to the sanctuary panel.
 - The wand assembly panel replaces the sanctuary panel. `grant-wand-parts`
   (headless only) carries two parts of each type, and
   `goto sanctuary-wand-assembly` grants them and opens the panel. Its tags are

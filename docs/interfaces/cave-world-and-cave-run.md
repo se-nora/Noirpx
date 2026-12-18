@@ -953,11 +953,16 @@ it; the app's Cave Run controller keeps `.none`.
 `makeSaveState(wandRuntime:)` assembles the simulation (chunks, queued
 commands, random state), character, health, gold, kills, level, perks, flask,
 wands and their runtimes, creatures, biome hazards, modifiers, player
-statuses, live pickups and the next pickup id;
+statuses, live pickups, the next pickup id and, in the sanctuary, the open shop
+and the tick the run entered it (the sanctuary block);
 `SaveCodec.encodeRun`/`decodeRun` write and read it, and
 `CaveRun.restore(from:schedule:)` rebuilds the run, regenerating the world from
-the seed and size and rejecting a metadata mismatch. Hardcore runs return
-`nil`, and a run inside the sanctuary throws `SaveError.sanctuaryActive`.
+the seed and size and rejecting a metadata mismatch. A run in the sanctuary is
+saveable: `makeSaveState` returns the block, `restore` regenerates the sanctuary
+world and returns a run that is `.inSanctuary` with the shop as saved
+([sanctuary block](save-format.md#sanctuary-block)); `makeSaveState` throws
+`SaveError.invalidGameplayField(.sanctuaryOfferId)` for a shop offer whose id
+does not derive from its content. Hardcore runs return `nil`.
 
 Remains cells are ordinary material cells and round-trip with the chunks.
 Pickups round-trip with their ids, drops, positions and `remainingTicks`, and

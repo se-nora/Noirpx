@@ -603,6 +603,18 @@ final class GameModelInputAdapterTests: XCTestCase {
         assertPaintAndCastReleasedKeyboardKept(model, "save")
     }
 
+    func testLoadRunReleasesPaintAndCastButKeepsTheKeyboard() throws {
+        let model = makeModel()
+        startPlaying(model)
+        try writeSlotOne()
+        holdEverything(model)
+
+        try model.loadRun(slot: 1)
+
+        XCTAssertTrue(model.isRunLoadPending)
+        assertPaintAndCastReleasedKeyboardKept(model, "load")
+    }
+
     func testExitSanctuaryReleasesPaintAndCastButKeepsTheKeyboard() {
         let model = makeModel()
         startPlaying(model)
@@ -628,6 +640,20 @@ final class GameModelInputAdapterTests: XCTestCase {
 
         XCTAssertEqual(nextLevelCount(worker.drainTestCommands(upToTick: .max)), 1, "the latch requested it")
         assertPaintAndCastReleasedKeyboardKept(model, "next level")
+    }
+
+    func testLoadRunResetsAnotherAdapterOnce() throws {
+        let stub = RecordingInputAdapter(bindings: .defaults)
+        let model = makeModel(adapter: stub)
+        startPlaying(model)
+        try writeSlotOne()
+
+        let base = stub.resetCount
+        try model.loadRun(slot: 1)
+
+        XCTAssertTrue(model.isRunLoadPending)
+        XCTAssertEqual(stub.resetCount, base + 1)
+        XCTAssertEqual(model.lastInputSnapshot, .empty)
     }
 
     func testSaveExitSanctuaryAndNextLevelResetAnotherAdapterOnce() {

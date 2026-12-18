@@ -1867,8 +1867,9 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
 
         // One adapter tick per frame. Its press edges (a quick tap released
         // before this frame) reach the worker exactly once. The run control
-        // is dispatched before the write, so a run start's input reset makes
-        // this frame write `.empty`.
+        // is dispatched before the write, so a run start's input reset, or the
+        // held-input release of a dispatched next level or sanctuary exit,
+        // makes this frame write `.empty`.
         pushSelectionsToShim()
         var input = inputAdapter.tick(previous: lastInputSnapshot)
         let runControl = input.runControl

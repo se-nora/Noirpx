@@ -256,9 +256,13 @@ midnight still belongs to the day whose seed it plays.
   refund if no batch was placed.
 - **iOS:** touch hold drives material paint only; no right-button equivalent, so
   `castHeld` stays false on iOS.
-- **Reset:** `clearControls()` (restart, focus loss, lifecycle reset) clears all
-  held state. Starting or resetting a run resets the adapter and the last
-  written snapshot. `pause()` moves to `.paused`, where `update(at:)` returns
+- **Reset:** starting a run, resetting the clock and leaving the sandbox call
+  `resetInput()`, which resets the adapter (all held and pending input, the
+  keyboard included) and the last written snapshot. `pause()`, `nextLevel`,
+  `exitSanctuary`, `saveRun` and `loadRun` call `releaseHeldInput()`, which
+  releases the shim's held paint and cast (its keyboard and touch controls stay),
+  or resets any other adapter, and clears the last written snapshot.
+  `pause()` moves to `.paused`, where `update(at:)` returns
   before the adapter is ticked, and releases held input once: the shim's held
   paint and cast (its keyboard and touch controls stay), or one `reset()` of any
   other adapter. The `.playing` screen with the paused flag set is a defensive

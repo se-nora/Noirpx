@@ -95,17 +95,46 @@ final class MaterialCatalogTests: XCTestCase {
         Row(material: .ash, rawValue: 20, stepper: .ash, phase: .powder, hardness: 5, combustion: nil,
             corrodibility: 0, blastFire: 0, blastSteam: 0, meltPoint: nil, condensationPoint: nil,
             tags: "B", assetName: "ash", acts: true, usesDirection: true),
+        Row(material: .topsoil, rawValue: 21, stepper: .topsoil, phase: .powder, hardness: 15, combustion: nil,
+            corrodibility: 1, blastFire: 20, blastSteam: 0, meltPoint: nil, condensationPoint: nil,
+            tags: "B", assetName: "topsoil", acts: true, usesDirection: true),
+        Row(material: .sandstone, rawValue: 22, stepper: .sandstone, phase: .static, hardness: 70, combustion: nil,
+            corrodibility: 1, blastFire: 10, blastSteam: 0, meltPoint: nil, condensationPoint: nil,
+            tags: "B", assetName: "sandstone", acts: false, usesDirection: false),
+        Row(material: .denseRock, rawValue: 23, stepper: .denseRock, phase: .static, hardness: 95, combustion: nil,
+            corrodibility: 1, blastFire: 5, blastSteam: 0, meltPoint: nil, condensationPoint: nil,
+            tags: "B", assetName: "denseRock", acts: false, usesDirection: false),
+        Row(material: .volcanicRock, rawValue: 24, stepper: .volcanicRock, phase: .static, hardness: 85, combustion: nil,
+            corrodibility: 1, blastFire: 10, blastSteam: 20, meltPoint: nil, condensationPoint: nil,
+            tags: "B", assetName: "volcanicRock", acts: false, usesDirection: false),
+        Row(material: .permafrost, rawValue: 25, stepper: .permafrost, phase: .static, hardness: 30, combustion: nil,
+            corrodibility: 1, blastFire: 10, blastSteam: 40, meltPoint: 30, condensationPoint: nil,
+            tags: "B", assetName: "permafrost", acts: true, usesDirection: true),
+        Row(material: .coal, rawValue: 26, stepper: .coal, phase: .powder, hardness: 20, combustion: (80, 80),
+            corrodibility: 1, blastFire: 20, blastSteam: 0, meltPoint: nil, condensationPoint: nil,
+            tags: "BAC", assetName: "coal", acts: true, usesDirection: true),
+        Row(material: .wood, rawValue: 27, stepper: .wood, phase: .static, hardness: 35, combustion: (120, 100),
+            corrodibility: 1, blastFire: 30, blastSteam: 0, meltPoint: nil, condensationPoint: nil,
+            tags: "BAC", assetName: "wood", acts: true, usesDirection: false),
+        Row(material: .metal, rawValue: 28, stepper: .metal, phase: .static, hardness: 255, combustion: nil,
+            corrodibility: 0, blastFire: 0, blastSteam: 0, meltPoint: nil, condensationPoint: nil,
+            tags: "B", assetName: "metal", acts: false, usesDirection: false),
+        Row(material: .glass, rawValue: 29, stepper: .glass, phase: .static, hardness: 200, combustion: nil,
+            corrodibility: 0, blastFire: 0, blastSteam: 0, meltPoint: nil, condensationPoint: nil,
+            tags: "B", assetName: "glass", acts: false, usesDirection: false),
     ]
 
     private static let rawValueNames: [UInt8: String] = [
         0: "empty", 1: "solid", 2: "sand", 3: "water", 4: "fire", 5: "pitch", 6: "oil", 7: "steam",
         8: "lava", 9: "acid", 10: "blood", 11: "slime", 12: "ice", 13: "gunpowder", 14: "gold",
         15: "magicLiquid", 16: "sanctuaryWall", 17: "crystal", 18: "corpse", 19: "bone", 20: "ash",
+        21: "topsoil", 22: "sandstone", 23: "denseRock", 24: "volcanicRock", 25: "permafrost",
+        26: "coal", 27: "wood", 28: "metal", 29: "glass",
     ]
 
     func testEveryMaterialHasOneRowWithBoundedValues() {
-        XCTAssertEqual(Material.allCases.count, 21)
-        XCTAssertEqual(Self.rows.count, 21)
+        XCTAssertEqual(Material.allCases.count, 30)
+        XCTAssertEqual(Self.rows.count, 30)
         XCTAssertEqual(Self.rows.map(\.material), Material.allCases)
         for material in Material.allCases {
             XCTAssertEqual(Self.rawValueNames[material.rawValue], "\(material)")
@@ -124,7 +153,7 @@ final class MaterialCatalogTests: XCTestCase {
             }
         }
         let flammable = Material.allCases.filter { $0.properties.combustion != nil }
-        XCTAssertEqual(flammable, [.pitch, .oil, .blood, .corpse])
+        XCTAssertEqual(flammable, [.pitch, .oil, .blood, .corpse, .coal, .wood])
     }
 
     func testRowsMatchTheLiteralTable() {
@@ -183,14 +212,17 @@ final class MaterialCatalogTests: XCTestCase {
         XCTAssertEqual(MaterialBehavior.oil.burnoutAge, 48)
         XCTAssertEqual(MaterialBehavior.blood.burnoutAge, 24)
         XCTAssertEqual(MaterialBehavior.corpse.burnoutAge, 40)
+        XCTAssertEqual(MaterialBehavior.coal.burnoutAge, 80)
+        XCTAssertEqual(MaterialBehavior.wood.burnoutAge, 100)
     }
 
     func testCorrodibleSetAndHeatThresholds() {
         let corrodible = Material.allCases.filter { $0.properties.corrodibility > 0 }
-        XCTAssertEqual(corrodible, [.solid, .sand, .corpse])
+        XCTAssertEqual(corrodible, [.solid, .sand, .corpse, .topsoil, .sandstone, .denseRock, .volcanicRock, .permafrost, .coal, .wood])
         XCTAssertEqual(IceBehavior.meltThreshold, 50)
         XCTAssertEqual(SteamBehavior.condensationThreshold, 50)
         XCTAssertEqual(Material.slime.properties.viscosity, 3)
+        XCTAssertEqual(PermafrostBehavior.meltThreshold, 30)
     }
 
     func testDiggabilityMatchesTheOriginalGuardChain() {

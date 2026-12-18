@@ -8,6 +8,7 @@ public enum PathTerrainClass: UInt8, Sendable, Comparable, CaseIterable {
     public init(_ material: Material) {
         switch material {
         case .solid, .sand, .pitch, .ice, .gunpowder, .gold, .sanctuaryWall, .crystal,
+             .topsoil, .sandstone, .denseRock, .volcanicRock, .permafrost, .coal, .wood, .metal, .glass,
              .corpse, .bone, .ash:
             self = .blocking
         case .water, .oil, .blood, .slime, .magicLiquid:

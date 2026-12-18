@@ -577,8 +577,8 @@ final class LightingMetalTests: XCTestCase {
         // Update these when the light model or a scene changes.
         let expectedDigests: [(name: String, bytes: [UInt8], digest: String)] = [
             ("fixture", fixtureCPU, "9c616d4722ebd604b6883cf81106980a54571d06209107946a3ab0c18cc21925"),
-            ("cave", caveCPU, "8977212b51f79e032977ee5954874c3cecdbe76d42ef484cc45f3e9b8396c2bd"),
-            ("lava", lavaCPU, "056c8dc43acf9965932f3e00625c933e3d7a6f303f8ff9990d2d880a958a65ee"),
+            ("cave", caveCPU, "08d4e6c4201d4dae05095381da6539da617592911efe5a47f5de70bd241acf1f"),
+            ("lava", lavaCPU, "1423ff8ee28dc09605363a1649082c7e16d047016e13a505fcda403b22fee449"),
             ("seeded", seededCPU, "fc471e969da699c6a7f050c1e7389ad9b91305669d5d6d3dfef2fa148dada493")
         ]
 

@@ -269,6 +269,78 @@ struct MaterialPresentation: Sendable {
                 wandName: "Ash",
                 accessibilityName: "Ash"
             )
+        case .topsoil:
+            return MaterialPresentation(
+                overlayColor: 0xff2e3d4a,  // RGB (74, 61, 46)
+                palette: [0xff4a3d2e, 0xff554433, 0xff3f3327, 0xff483a2a],
+                optics: MaterialOptics(1.5, .one),  // loose soil, like sand
+                wandName: "Topsoil",
+                accessibilityName: "Topsoil"
+            )
+        case .sandstone:
+            return MaterialPresentation(
+                overlayColor: 0xffcca888,  // RGB (136, 168, 204)
+                palette: [0xff88aacc, 0xff99bbdd, 0xff7a9bb8, 0xff82a4c8],
+                optics: MaterialOptics(1, .one),  // sedimentary rock, like solid
+                wandName: "Sandstone",
+                accessibilityName: "Sandstone"
+            )
+        case .denseRock:
+            return MaterialPresentation(
+                overlayColor: 0xff554433,  // RGB (51, 68, 85)
+                palette: [0xff334455, 0xff3d4e5f, 0xff2a3a4a, 0xff314152],
+                optics: MaterialOptics(1, .one),  // hard rock, like solid
+                wandName: "Dense rock",
+                accessibilityName: "Dense Rock"
+            )
+        case .volcanicRock:
+            return MaterialPresentation(
+                overlayColor: 0xff55334a,  // RGB (74, 51, 85)
+                palette: [0xff4a3355, 0xff553d66, 0xff3d2e4a, 0xff483858],
+                optics: MaterialOptics(1, .one),  // lava-adjacent rock, like solid
+                wandName: "Volcanic rock",
+                accessibilityName: "Volcanic Rock"
+            )
+        case .permafrost:
+            return MaterialPresentation(
+                overlayColor: 0xffffeecc,  // RGB (204, 238, 255)
+                palette: [0xffcceeff, 0xffd5f2ff, 0xffc2e6f0, 0xffcceeff],
+                optics: MaterialOptics(3, SIMD3(0.990, 0.996, 1.000)),  // frozen ground, like ice
+                wandName: "Permafrost",
+                accessibilityName: "Permafrost"
+            )
+        case .coal:
+            return MaterialPresentation(
+                overlayColor: 0xff1a1a1a,  // RGB (26, 26, 26)
+                palette: [0xff1a1a1a, 0xff222222, 0xff141414, 0xff1c1c1c],
+                optics: MaterialOptics(1.5, .one),  // loose carbon, like ash/sand
+                wandName: "Coal",
+                accessibilityName: "Coal"
+            )
+        case .wood:
+            return MaterialPresentation(
+                overlayColor: 0xff22334a,  // RGB (74, 51, 34)
+                palette: [0xff4a3322, 0xff554433, 0xff3d2a1e, 0xff443328],
+                optics: MaterialOptics(1.5, .one),  // fibrous solid, like corpse/bone
+                wandName: "Wood",
+                accessibilityName: "Wood"
+            )
+        case .metal:
+            return MaterialPresentation(
+                overlayColor: 0xffcca888,  // RGB (136, 168, 204)
+                palette: [0xff88aacc, 0xff99bbdd, 0xff7a9bb8, 0xff82a4c8],
+                optics: MaterialOptics(1, .one),  // dense metal, like gold
+                wandName: "Metal",
+                accessibilityName: "Metal"
+            )
+        case .glass:
+            return MaterialPresentation(
+                overlayColor: 0xffffffee,  // RGB (238, 255, 255)
+                palette: [0xffeeffff, 0xfff5ffff, 0xffe6ffff, 0xffeeffff],
+                optics: MaterialOptics(4, SIMD3(0.980, 0.990, 1.000)),  // semi-transparent, refracts like water
+                wandName: "Glass",
+                accessibilityName: "Glass"
+            )
         }
     }
 

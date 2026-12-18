@@ -21,6 +21,15 @@ class MaterialBehavior: @unchecked Sendable {
     static let corpse = CorpseBehavior(material: .corpse)
     static let bone = BoneBehavior(material: .bone)
     static let ash = AshBehavior(material: .ash)
+    static let topsoil = TopsoilBehavior(material: .topsoil)
+    static let sandstone = SandstoneBehavior(material: .sandstone)
+    static let denseRock = DenseRockBehavior(material: .denseRock)
+    static let volcanicRock = VolcanicRockBehavior(material: .volcanicRock)
+    static let permafrost = PermafrostBehavior(material: .permafrost)
+    static let coal = CoalBehavior(material: .coal)
+    static let wood = WoodBehavior(material: .wood)
+    static let metal = MetalBehavior(material: .metal)
+    static let glass = GlassBehavior(material: .glass)
 
     /// The material whose `MaterialCatalog` row this instance reads.
     let material: Material

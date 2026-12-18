@@ -123,7 +123,9 @@ public enum SpatialAudio {
     /// collision and hardness.
     public static func occludesAudio(_ material: Material) -> Bool {
         switch material {
-        case .solid, .sanctuaryWall, .crystal, .gold:
+        case .solid, .sanctuaryWall, .crystal, .gold,
+             .denseRock, .volcanicRock, .permafrost, .metal, .glass,
+             .sandstone, .topsoil, .coal, .wood:
             return true
         case .empty, .sand, .water, .fire, .pitch, .oil, .steam, .lava, .acid, .blood,
              .slime, .ice, .gunpowder, .magicLiquid, .corpse, .bone, .ash:

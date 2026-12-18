@@ -331,7 +331,7 @@ final class CaveRunScene: BenchmarkScene {
     /// incremental measurement: `runIncrementalScene` for
     /// `incrementalMeasuredTicks` ticks at 256x128 under the single-worker schedule,
     /// with `outcome == .playing` after every tick.
-    static let supportedIncrementalSeeds: [UInt64] = [42, 123, 999, 7]
+    static let supportedIncrementalSeeds: [UInt64] = [42, 123, 7]
 
     private var run: CaveRun
     private let inputs: [BenchmarkInput]

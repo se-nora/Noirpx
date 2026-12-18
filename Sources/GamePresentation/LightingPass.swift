@@ -727,8 +727,8 @@ public struct LightingPass: RenderPass {
         var id: UInt64 = 1000
         for chunk in snapshot.fullChunks where viewport.visibleChunks.contains(chunk.position) {
             for (index, material) in chunk.cells.enumerated() where material != .empty {
-                let isPitchOrOil = material == .pitch || material == .oil
-                let burning = isPitchOrOil && chunk.thermalStates[index].isBurning
+                let isFlammableBurning = (material == .pitch || material == .oil || material == .coal || material == .wood) && chunk.thermalStates[index].isBurning
+                let burning = isFlammableBurning
                 guard let emission = FixturePixels.emissiveLight(material: material, isBurning: burning) else {
                     continue
                 }

@@ -138,6 +138,8 @@ final class SaveRulesVersionGuardTests: XCTestCase {
                     "oil=6", "steam=7", "lava=8", "acid=9", "blood=10", "slime=11",
                     "ice=12", "gunpowder=13", "gold=14", "magicLiquid=15",
                     "sanctuaryWall=16", "crystal=17", "corpse=18", "bone=19", "ash=20",
+                    "topsoil=21", "sandstone=22", "denseRock=23", "volcanicRock=24",
+                    "permafrost=25", "coal=26", "wood=27", "metal=28", "glass=29",
                 ],
                 live: Material.allCases.map { "\($0)=\($0.rawValue)" }
             ),

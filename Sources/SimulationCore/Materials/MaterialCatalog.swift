@@ -114,6 +114,53 @@ enum MaterialCatalog {
             return MaterialProperties(
                 stepper: .ash, phase: .powder, hardness: 5, density: 15,
                 tags: [.blocksCharacter], assetName: "ash")
+        case .topsoil:
+            return MaterialProperties(
+                stepper: .topsoil, phase: .powder, hardness: 15, density: 40,
+                tags: [.blocksCharacter], assetName: "topsoil",
+                corrodibility: 1, blastFireChance: 20)
+        case .sandstone:
+            return MaterialProperties(
+                stepper: .sandstone, phase: .static, hardness: 70, density: 85,
+                tags: [.blocksCharacter], assetName: "sandstone",
+                corrodibility: 1, blastFireChance: 10)
+        case .denseRock:
+            return MaterialProperties(
+                stepper: .denseRock, phase: .static, hardness: 95, density: 100,
+                tags: [.blocksCharacter], assetName: "denseRock",
+                corrodibility: 1, blastFireChance: 5)
+        case .volcanicRock:
+            return MaterialProperties(
+                stepper: .volcanicRock, phase: .static, hardness: 85, density: 95,
+                tags: [.blocksCharacter], assetName: "volcanicRock",
+                corrodibility: 1, blastFireChance: 10, blastSteamChance: 20)
+        case .permafrost:
+            return MaterialProperties(
+                stepper: .permafrost, phase: .static, hardness: 30, density: 40,
+                tags: [.blocksCharacter], assetName: "permafrost",
+                corrodibility: 1, blastFireChance: 10, blastSteamChance: 40, meltPoint: 30)
+        case .coal:
+            return MaterialProperties(
+                stepper: .coal, phase: .powder, hardness: 20, density: 55,
+                tags: [.blocksCharacter, .contactActor, .canBurn], assetName: "coal",
+                combustion: .init(ignitionThreshold: 80, burnoutAge: 80),
+                corrodibility: 1, blastFireChance: 20)
+        case .wood:
+            return MaterialProperties(
+                stepper: .wood, phase: .static, hardness: 35, density: 60,
+                tags: [.blocksCharacter, .contactActor, .canBurn], assetName: "wood",
+                combustion: .init(ignitionThreshold: 120, burnoutAge: 100),
+                corrodibility: 1, blastFireChance: 30)
+        case .metal:
+            return MaterialProperties(
+                stepper: .metal, phase: .static, hardness: 255, density: 100,
+                tags: [.blocksCharacter], assetName: "metal",
+                corrodibility: 0, blastFireChance: 0)
+        case .glass:
+            return MaterialProperties(
+                stepper: .glass, phase: .static, hardness: 200, density: 80,
+                tags: [.blocksCharacter], assetName: "glass",
+                corrodibility: 0, blastFireChance: 0)
         }
     }
 
@@ -151,6 +198,15 @@ enum MaterialCatalog {
         case .corpse: return body(MaterialBehavior.corpse)
         case .bone: return body(MaterialBehavior.bone)
         case .ash: return body(MaterialBehavior.ash)
+        case .topsoil: return body(MaterialBehavior.topsoil)
+        case .sandstone: return body(MaterialBehavior.sandstone)
+        case .denseRock: return body(MaterialBehavior.denseRock)
+        case .volcanicRock: return body(MaterialBehavior.volcanicRock)
+        case .permafrost: return body(MaterialBehavior.permafrost)
+        case .coal: return body(MaterialBehavior.coal)
+        case .wood: return body(MaterialBehavior.wood)
+        case .metal: return body(MaterialBehavior.metal)
+        case .glass: return body(MaterialBehavior.glass)
         }
     }
 }

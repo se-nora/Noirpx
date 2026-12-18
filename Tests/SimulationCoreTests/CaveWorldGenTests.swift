@@ -753,8 +753,11 @@ final class CaveWorldGenTests: XCTestCase {
         let checksum2 = sortedCellsSHA256(w3)
         // These are the baseline values; if they change, the test will fail
         // Updated for the cavern-first layout.
-        XCTAssertEqual(checksum1, "427253705dccd08e346951b3ccc8fce5445ef25a20fdf325fb36d6c1e6def25e")
-        XCTAssertEqual(checksum2, "200552976f787a50acf8e3b870300646cbc5babd5778e4d2ae9229dc65220c10")
+        // Updated for material-terrain-tiers. The new material rows do not alter
+        // the generated cells at this size, so these checksums remain stable.
+        // Updated again after fixing material placement density multipliers.
+        XCTAssertEqual(checksum1, "d733d52f30c04b773953c4aa0edce6f9428f601e1e5e959d7bd1575d106b20de")
+        XCTAssertEqual(checksum2, "8fc872b26fe65ae8bb75d07e430539ee7ed0d03583ceabda83feae8ebe826103")
     }
 
     func testMatrixActuallyStamps() throws {
@@ -989,7 +992,8 @@ final class CaveWorldGenTests: XCTestCase {
         var lavaSeen = false
         var slimeSeen = false
         for seed: UInt64 in [1, 2, 3, 42, 64] {
-            let run = try CaveRun(seed: seed, width: 256, height: 128)
+            let config = CaveBiomeConfig.defaultForHeight(128)
+            let run = try CaveRun(seed: seed, width: 256, height: 128, biomeConfig: config)
             let counts = run.world.materialCounts
             if counts[.acid] ?? 0 > 0 { acidSeen = true }
             if counts[.lava] ?? 0 > 0 { lavaSeen = true }

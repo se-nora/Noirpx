@@ -31,6 +31,15 @@ final class OverlayColorTests: XCTestCase {
         case .corpse:        return [140, 58, 58]
         case .bone:          return [236, 228, 216]
         case .ash:           return [128, 125, 122]
+        case .topsoil:       return [74, 61, 46]
+        case .sandstone:     return [136, 168, 204]
+        case .denseRock:     return [51, 68, 85]
+        case .volcanicRock:  return [74, 51, 85]
+        case .permafrost:    return [204, 238, 255]
+        case .coal:          return [26, 26, 26]
+        case .wood:          return [74, 51, 34]
+        case .metal:         return [136, 168, 204]
+        case .glass:         return [238, 255, 255]
         }
     }
 

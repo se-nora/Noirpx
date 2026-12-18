@@ -21,6 +21,15 @@ public enum Material: UInt8, CaseIterable, Sendable, Codable {
     case corpse = 18
     case bone = 19
     case ash = 20
+    case topsoil = 21
+    case sandstone = 22
+    case denseRock = 23
+    case volcanicRock = 24
+    case permafrost = 25
+    case coal = 26
+    case wood = 27
+    case metal = 28
+    case glass = 29
 
     /// Whether this material cannot be destroyed by paint, dig, or explosion.
     /// Only `sanctuaryWall` is indestructible.

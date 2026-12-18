@@ -148,6 +148,16 @@ public struct CaveWorldGenerator: Sendable {
             .acid: max(1, (w * h) / 1800),
             .lava: max(1, (w * h) / 2500),
             .blood: max(2, (w * h) / 800),
+            // New terrain tier materials — tighter caps to preserve 95% clearance
+            .topsoil: max(2, (w * h) / 2000),
+            .sandstone: max(2, (w * h) / 2500),
+            .denseRock: max(2, (w * h) / 2500),
+            .volcanicRock: max(2, (w * h) / 2500),
+            .permafrost: max(1, (w * h) / 4000),
+            .coal: max(1, (w * h) / 4000),
+            .wood: max(1, (w * h) / 4000),
+            .metal: max(1, (w * h) / 8000),
+            .glass: max(1, (w * h) / 8000),
         ]
         budget.initializeGlobalQuotas(bands: biomeConfig.bands, width: w, height: h, globalCaps: globalCaps)
 
@@ -366,6 +376,53 @@ public struct CaveWorldGenerator: Sendable {
 
         // Blood: small pools next to oil pockets.
         placeBlood(grid: &grid, width: w, height: h, originX: originX, originY: originY,
+                   tunnelCells: tunnelCells, spawn: spawnCell, goal: goalCell, budget: &budget,
+                   shaftCells: shaftCells,
+                   vaultCells: vaultCells)
+
+        // New terrain tier materials
+        placeTopsoil(grid: &grid, width: w, height: h, originX: originX, originY: originY,
+                     tunnelCells: tunnelCells, spawn: spawnCell, goal: goalCell, budget: &budget,
+                     shaftCells: shaftCells,
+                     vaultCells: vaultCells)
+
+        placeSandstone(grid: &grid, width: w, height: h, originX: originX, originY: originY,
+                       tunnelCells: tunnelCells, spawn: spawnCell, goal: goalCell, budget: &budget,
+                       shaftCells: shaftCells,
+                       vaultCells: vaultCells)
+
+        placeDenseRock(grid: &grid, width: w, height: h, originX: originX, originY: originY,
+                       tunnelCells: tunnelCells, spawn: spawnCell, goal: goalCell, budget: &budget,
+                       shaftCells: shaftCells,
+                       vaultCells: vaultCells)
+
+        placeVolcanicRock(grid: &grid, width: w, height: h, originX: originX, originY: originY,
+                          tunnelCells: tunnelCells, spawn: spawnCell, goal: goalCell, budget: &budget,
+                          shaftCells: shaftCells,
+                          vaultCells: vaultCells,
+                          lavaCells: Set(lavaCells.map { $0.1 * w + $0.0 }))
+
+        placePermafrost(grid: &grid, width: w, height: h, originX: originX, originY: originY,
+                        tunnelCells: tunnelCells, spawn: spawnCell, goal: goalCell, budget: &budget,
+                        shaftCells: shaftCells,
+                        vaultCells: vaultCells)
+
+        placeCoal(grid: &grid, width: w, height: h, originX: originX, originY: originY,
+                  tunnelCells: tunnelCells, spawn: spawnCell, goal: goalCell, budget: &budget,
+                  shaftCells: shaftCells,
+                  vaultCells: vaultCells)
+
+        placeWood(grid: &grid, width: w, height: h, originX: originX, originY: originY,
+                  tunnelCells: tunnelCells, spawn: spawnCell, goal: goalCell, budget: &budget,
+                  shaftCells: shaftCells,
+                  vaultCells: vaultCells)
+
+        placeMetal(grid: &grid, width: w, height: h, originX: originX, originY: originY,
+                   tunnelCells: tunnelCells, spawn: spawnCell, goal: goalCell, budget: &budget,
+                   shaftCells: shaftCells,
+                   vaultCells: vaultCells)
+
+        placeGlass(grid: &grid, width: w, height: h, originX: originX, originY: originY,
                    tunnelCells: tunnelCells, spawn: spawnCell, goal: goalCell, budget: &budget,
                    shaftCells: shaftCells,
                    vaultCells: vaultCells)
@@ -692,12 +749,20 @@ public struct CaveWorldGenerator: Sendable {
     }
 
     /// Effective density multiplier for `material` at the given context (interpolated across transitions).
+    /// Returns 0 if the material is not defined in the current band,
+    /// preventing placement in bands where the material is not configured.
+    /// During transitions, if the material is only in one band, uses that band's multiplier.
     private func effectiveMultiplier(for material: Material, context: BandContext) -> Double {
-        let base = context.band.densities[material]?.multiplier ?? 1.0
+        guard let base = context.band.densities[material]?.multiplier else { return 0 }
         guard let adj = context.adjacentBand,
-              let adjMult = adj.densities[material]?.multiplier,
               context.weight < 1.0 else { return base }
-        return base * (1.0 - context.weight) + adjMult * context.weight
+        // Material exists in current band; check if also in adjacent band
+        if let adjMult = adj.densities[material]?.multiplier {
+            return base * (1.0 - context.weight) + adjMult * context.weight
+        } else {
+            // Material not in adjacent band; use current band's multiplier throughout transition
+            return base
+        }
     }
 
     /// Openness bias of a row for the cavern layout: bands with a higher carve
@@ -1483,6 +1548,588 @@ public struct CaveWorldGenerator: Sendable {
                 budget.consumeQuota(material: .blood, band: info.index)
                 budget.record(material: .blood, band: info.index)
                 poolCount += 1
+            }
+        }
+    }
+
+    // MARK: - New Terrain Tier Materials
+
+    private func placeTopsoil(grid: inout [[Material]], width: Int, height: Int,
+                              originX: Int, originY: Int, tunnelCells: Set<Int>,
+                              spawn: (Int, Int), goal: (Int, Int),
+                              budget: inout PlacementBudget,
+                              shaftCells: Set<Int>,
+                              vaultCells: Set<Int>) {
+        // Topsoil: powder that falls, placed on cavern floors in upper/mid bands
+        let maxClusters = max(3, (width * height) / 500)
+        var clusterCount = 0
+        let order = scanOrder(height: height, config: biomeConfig, baseOrder: .bottomUp)
+        for gy in order {
+            if clusterCount >= maxClusters { break }
+            guard gy < height - 1 else { continue }
+            let info = bandInfo(for: gy, height: height)
+            let mult = effectiveMultiplier(for: .topsoil, context: info.context)
+            guard mult > 0 else { continue }
+            guard budget.hasQuota(material: .topsoil, band: info.index) else { continue }
+            let div = effectiveDivisor(9, multiplier: mult)
+            for gx in 1..<(width - 1) {
+                if clusterCount >= maxClusters { break }
+                let hsh = hash2(originX + gx * 109, originY + gy * 83)
+                guard hsh % UInt64(div) == 0 else { continue }
+                guard canPlace(material: .topsoil, index: info.index, context: info.context, budget: budget) else { continue }
+                guard grid[gy][gx] == .empty else { continue }
+                guard !tunnelCells.contains(gy * width + gx) else { continue }
+                guard Self.cellDistance((gx, gy), spawn) > Self.safetyRadius,
+                      Self.cellDistance((gx, gy), goal) > Self.safetyRadius else { continue }
+                // Only place on cavern floor (empty below is solid/rock)
+                guard gy + 1 < height, grid[gy + 1][gx] != .empty else { continue }
+                // Place a small cluster (2-5 cells)
+                let targetSize = 2 + Int(hsh % 4)
+                var cluster: [(Int, Int)] = [(gx, gy)]
+                var frontier: [(Int, Int)] = [(gx, gy)]
+                var inCluster = Set<Int>()
+                inCluster.insert(gy * width + gx)
+                while cluster.count < targetSize, !frontier.isEmpty {
+                    let (cx, cy) = frontier.removeFirst()
+                    for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                        let nx = cx + dx
+                        let ny = cy + dy
+                        guard nx >= 1, ny >= 1, nx < width - 1, ny < height - 1 else { continue }
+                        let key = ny * width + nx
+                        guard grid[ny][nx] == .empty else { continue }
+                        guard !tunnelCells.contains(key) else { continue }
+                        guard !inCluster.contains(key) else { continue }
+                        inCluster.insert(key)
+                        cluster.append((nx, ny))
+                        frontier.append((nx, ny))
+                        if cluster.count >= targetSize { break }
+                    }
+                }
+                guard cluster.count >= 2 else { continue }
+                for (cx, cy) in cluster {
+                    guard !shaftCells.contains(cy * width + cx) else { continue }
+                    guard !vaultCells.contains(cy * width + cx) else { continue }
+                    grid[cy][cx] = .topsoil
+                }
+                budget.consumeQuota(material: .topsoil, band: info.index)
+                budget.record(material: .topsoil, band: info.index)
+                clusterCount += 1
+            }
+        }
+    }
+
+    private func placeSandstone(grid: inout [[Material]], width: Int, height: Int,
+                                originX: Int, originY: Int, tunnelCells: Set<Int>,
+                                spawn: (Int, Int), goal: (Int, Int),
+                                budget: inout PlacementBudget,
+                                shaftCells: Set<Int>,
+                                vaultCells: Set<Int>) {
+        // Sandstone: static sedimentary rock, placed in mid/deep bands
+        let maxClusters = max(2, (width * height) / 1200)
+        var clusterCount = 0
+        let order = scanOrder(height: height, config: biomeConfig, baseOrder: .bottomUp)
+        for gy in order {
+            if clusterCount >= maxClusters { break }
+            let info = bandInfo(for: gy, height: height)
+            let mult = effectiveMultiplier(for: .sandstone, context: info.context)
+            guard mult > 0 else { continue }
+            guard budget.hasQuota(material: .sandstone, band: info.index) else { continue }
+            let div = effectiveDivisor(15, multiplier: mult)
+            for gx in 1..<(width - 1) {
+                if clusterCount >= maxClusters { break }
+                let hsh = hash2(originX + gx * 109, originY + gy * 83)
+                guard hsh % UInt64(div) == 0 else { continue }
+                guard canPlace(material: .sandstone, index: info.index, context: info.context, budget: budget) else { continue }
+                guard grid[gy][gx] == .empty else { continue }
+                guard !tunnelCells.contains(gy * width + gx) else { continue }
+                guard Self.cellDistance((gx, gy), spawn) > Self.safetyRadius,
+                      Self.cellDistance((gx, gy), goal) > Self.safetyRadius else { continue }
+                // Place a cluster (3-7 cells)
+                let targetSize = 3 + Int(hsh % 5)
+                var cluster: [(Int, Int)] = [(gx, gy)]
+                var frontier: [(Int, Int)] = [(gx, gy)]
+                var inCluster = Set<Int>()
+                inCluster.insert(gy * width + gx)
+                while cluster.count < targetSize, !frontier.isEmpty {
+                    let (cx, cy) = frontier.removeFirst()
+                    for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                        let nx = cx + dx
+                        let ny = cy + dy
+                        guard nx >= 1, ny >= 1, nx < width - 1, ny < height - 1 else { continue }
+                        let key = ny * width + nx
+                        guard grid[ny][nx] == .empty else { continue }
+                        guard !tunnelCells.contains(key) else { continue }
+                        guard !inCluster.contains(key) else { continue }
+                        inCluster.insert(key)
+                        cluster.append((nx, ny))
+                        frontier.append((nx, ny))
+                        if cluster.count >= targetSize { break }
+                    }
+                }
+                guard cluster.count >= 3 else { continue }
+                for (cx, cy) in cluster {
+                    guard !shaftCells.contains(cy * width + cx) else { continue }
+                    guard !vaultCells.contains(cy * width + cx) else { continue }
+                    grid[cy][cx] = .sandstone
+                }
+                budget.consumeQuota(material: .sandstone, band: info.index)
+                budget.record(material: .sandstone, band: info.index)
+                clusterCount += 1
+            }
+        }
+    }
+
+    private func placeDenseRock(grid: inout [[Material]], width: Int, height: Int,
+                                originX: Int, originY: Int, tunnelCells: Set<Int>,
+                                spawn: (Int, Int), goal: (Int, Int),
+                                budget: inout PlacementBudget,
+                                shaftCells: Set<Int>,
+                                vaultCells: Set<Int>) {
+        // DenseRock: very hard static rock, placed in deepest bands only
+        let maxClusters = max(1, (width * height) / 2000)
+        var clusterCount = 0
+        let order = scanOrder(height: height, config: biomeConfig, baseOrder: .bottomUp)
+        for gy in order {
+            if clusterCount >= maxClusters { break }
+            let info = bandInfo(for: gy, height: height)
+            let mult = effectiveMultiplier(for: .denseRock, context: info.context)
+            guard mult > 0 else { continue }
+            guard budget.hasQuota(material: .denseRock, band: info.index) else { continue }
+            let div = effectiveDivisor(20, multiplier: mult)
+            for gx in 1..<(width - 1) {
+                if clusterCount >= maxClusters { break }
+                let hsh = hash2(originX + gx * 109, originY + gy * 83)
+                guard hsh % UInt64(div) == 0 else { continue }
+                guard canPlace(material: .denseRock, index: info.index, context: info.context, budget: budget) else { continue }
+                guard grid[gy][gx] == .empty else { continue }
+                guard !tunnelCells.contains(gy * width + gx) else { continue }
+                guard Self.cellDistance((gx, gy), spawn) > Self.safetyRadius,
+                      Self.cellDistance((gx, gy), goal) > Self.safetyRadius else { continue }
+                // Place a cluster (4-8 cells)
+                let targetSize = 4 + Int(hsh % 5)
+                var cluster: [(Int, Int)] = [(gx, gy)]
+                var frontier: [(Int, Int)] = [(gx, gy)]
+                var inCluster = Set<Int>()
+                inCluster.insert(gy * width + gx)
+                while cluster.count < targetSize, !frontier.isEmpty {
+                    let (cx, cy) = frontier.removeFirst()
+                    for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                        let nx = cx + dx
+                        let ny = cy + dy
+                        guard nx >= 1, ny >= 1, nx < width - 1, ny < height - 1 else { continue }
+                        let key = ny * width + nx
+                        guard grid[ny][nx] == .empty else { continue }
+                        guard !tunnelCells.contains(key) else { continue }
+                        guard !inCluster.contains(key) else { continue }
+                        inCluster.insert(key)
+                        cluster.append((nx, ny))
+                        frontier.append((nx, ny))
+                        if cluster.count >= targetSize { break }
+                    }
+                }
+                guard cluster.count >= 4 else { continue }
+                for (cx, cy) in cluster {
+                    guard !shaftCells.contains(cy * width + cx) else { continue }
+                    guard !vaultCells.contains(cy * width + cx) else { continue }
+                    grid[cy][cx] = .denseRock
+                }
+                budget.consumeQuota(material: .denseRock, band: info.index)
+                budget.record(material: .denseRock, band: info.index)
+                clusterCount += 1
+            }
+        }
+    }
+
+    private func placeVolcanicRock(grid: inout [[Material]], width: Int, height: Int,
+                                   originX: Int, originY: Int, tunnelCells: Set<Int>,
+                                   spawn: (Int, Int), goal: (Int, Int),
+                                   budget: inout PlacementBudget,
+                                   shaftCells: Set<Int>,
+                                   vaultCells: Set<Int>,
+                                   lavaCells: Set<Int>) {
+        // VolcanicRock: hard rock near lava, placed in deep bands adjacent to lava
+        let maxClusters = max(2, (width * height) / 1500)
+        var clusterCount = 0
+        let order = scanOrder(height: height, config: biomeConfig, baseOrder: .bottomUp)
+        for gy in order {
+            if clusterCount >= maxClusters { break }
+            let info = bandInfo(for: gy, height: height)
+            let mult = effectiveMultiplier(for: .volcanicRock, context: info.context)
+            guard mult > 0 else { continue }
+            guard budget.hasQuota(material: .volcanicRock, band: info.index) else { continue }
+            let div = effectiveDivisor(12, multiplier: mult)
+            for gx in 1..<(width - 1) {
+                if clusterCount >= maxClusters { break }
+                let hsh = hash2(originX + gx * 109, originY + gy * 83)
+                guard hsh % UInt64(div) == 0 else { continue }
+                guard canPlace(material: .volcanicRock, index: info.index, context: info.context, budget: budget) else { continue }
+                guard grid[gy][gx] == .empty else { continue }
+                guard !tunnelCells.contains(gy * width + gx) else { continue }
+                guard Self.cellDistance((gx, gy), spawn) > Self.safetyRadius,
+                      Self.cellDistance((gx, gy), goal) > Self.safetyRadius else { continue }
+                // Prefer placement near lava
+                var nearLava = false
+                for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1)] {
+                    let nx = gx + dx
+                    let ny = gy + dy
+                    if nx >= 0 && ny >= 0 && nx < width && ny < height {
+                        if lavaCells.contains(ny * width + nx) { nearLava = true; break }
+                    }
+                }
+                guard nearLava else { continue }
+                // Place a cluster (3-6 cells)
+                let targetSize = 3 + Int(hsh % 4)
+                var cluster: [(Int, Int)] = [(gx, gy)]
+                var frontier: [(Int, Int)] = [(gx, gy)]
+                var inCluster = Set<Int>()
+                inCluster.insert(gy * width + gx)
+                while cluster.count < targetSize, !frontier.isEmpty {
+                    let (cx, cy) = frontier.removeFirst()
+                    for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                        let nx = cx + dx
+                        let ny = cy + dy
+                        guard nx >= 1, ny >= 1, nx < width - 1, ny < height - 1 else { continue }
+                        let key = ny * width + nx
+                        guard grid[ny][nx] == .empty else { continue }
+                        guard !tunnelCells.contains(key) else { continue }
+                        guard !inCluster.contains(key) else { continue }
+                        inCluster.insert(key)
+                        cluster.append((nx, ny))
+                        frontier.append((nx, ny))
+                        if cluster.count >= targetSize { break }
+                    }
+                }
+                guard cluster.count >= 3 else { continue }
+                for (cx, cy) in cluster {
+                    guard !shaftCells.contains(cy * width + cx) else { continue }
+                    guard !vaultCells.contains(cy * width + cx) else { continue }
+                    grid[cy][cx] = .volcanicRock
+                }
+                budget.consumeQuota(material: .volcanicRock, band: info.index)
+                budget.record(material: .volcanicRock, band: info.index)
+                clusterCount += 1
+            }
+        }
+    }
+
+    private func placePermafrost(grid: inout [[Material]], width: Int, height: Int,
+                                 originX: Int, originY: Int, tunnelCells: Set<Int>,
+                                 spawn: (Int, Int), goal: (Int, Int),
+                                 budget: inout PlacementBudget,
+                                 shaftCells: Set<Int>,
+                                 vaultCells: Set<Int>) {
+        // Permafrost: frozen soil that melts near heat, placed in upper/mid bands on cavern floors
+        let maxClusters = max(2, (width * height) / 1000)
+        var clusterCount = 0
+        let order = scanOrder(height: height, config: biomeConfig, baseOrder: .topDown)
+        for gy in order {
+            if clusterCount >= maxClusters { break }
+            let info = bandInfo(for: gy, height: height)
+            let mult = effectiveMultiplier(for: .permafrost, context: info.context)
+            guard mult > 0 else { continue }
+            guard budget.hasQuota(material: .permafrost, band: info.index) else { continue }
+            let div = effectiveDivisor(14, multiplier: mult)
+            for gx in 1..<(width - 1) {
+                if clusterCount >= maxClusters { break }
+                let hsh = hash2(originX + gx * 109, originY + gy * 83)
+                guard hsh % UInt64(div) == 0 else { continue }
+                guard canPlace(material: .permafrost, index: info.index, context: info.context, budget: budget) else { continue }
+                guard grid[gy][gx] == .empty else { continue }
+                guard !tunnelCells.contains(gy * width + gx) else { continue }
+                guard Self.cellDistance((gx, gy), spawn) > Self.safetyRadius,
+                      Self.cellDistance((gx, gy), goal) > Self.safetyRadius else { continue }
+                // Only place on cavern floor
+                guard gy + 1 < height, grid[gy + 1][gx] != .empty else { continue }
+                // Place a cluster (2-5 cells)
+                let targetSize = 2 + Int(hsh % 4)
+                var cluster: [(Int, Int)] = [(gx, gy)]
+                var frontier: [(Int, Int)] = [(gx, gy)]
+                var inCluster = Set<Int>()
+                inCluster.insert(gy * width + gx)
+                while cluster.count < targetSize, !frontier.isEmpty {
+                    let (cx, cy) = frontier.removeFirst()
+                    for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                        let nx = cx + dx
+                        let ny = cy + dy
+                        guard nx >= 1, ny >= 1, nx < width - 1, ny < height - 1 else { continue }
+                        let key = ny * width + nx
+                        guard grid[ny][nx] == .empty else { continue }
+                        guard !tunnelCells.contains(key) else { continue }
+                        guard !inCluster.contains(key) else { continue }
+                        inCluster.insert(key)
+                        cluster.append((nx, ny))
+                        frontier.append((nx, ny))
+                        if cluster.count >= targetSize { break }
+                    }
+                }
+                guard cluster.count >= 2 else { continue }
+                for (cx, cy) in cluster {
+                    guard !shaftCells.contains(cy * width + cx) else { continue }
+                    guard !vaultCells.contains(cy * width + cx) else { continue }
+                    grid[cy][cx] = .permafrost
+                }
+                budget.consumeQuota(material: .permafrost, band: info.index)
+                budget.record(material: .permafrost, band: info.index)
+                clusterCount += 1
+            }
+        }
+    }
+
+    private func placeCoal(grid: inout [[Material]], width: Int, height: Int,
+                           originX: Int, originY: Int, tunnelCells: Set<Int>,
+                           spawn: (Int, Int), goal: (Int, Int),
+                           budget: inout PlacementBudget,
+                           shaftCells: Set<Int>,
+                           vaultCells: Set<Int>) {
+        // Coal: flammable powder, placed in mid/deep bands on cavern floors
+        let maxClusters = max(2, (width * height) / 1200)
+        var clusterCount = 0
+        let order = scanOrder(height: height, config: biomeConfig, baseOrder: .bottomUp)
+        for gy in order {
+            if clusterCount >= maxClusters { break }
+            let info = bandInfo(for: gy, height: height)
+            let mult = effectiveMultiplier(for: .coal, context: info.context)
+            guard mult > 0 else { continue }
+            guard budget.hasQuota(material: .coal, band: info.index) else { continue }
+            let div = effectiveDivisor(16, multiplier: mult)
+            for gx in 1..<(width - 1) {
+                if clusterCount >= maxClusters { break }
+                let hsh = hash2(originX + gx * 109, originY + gy * 83)
+                guard hsh % UInt64(div) == 0 else { continue }
+                guard canPlace(material: .coal, index: info.index, context: info.context, budget: budget) else { continue }
+                guard grid[gy][gx] == .empty else { continue }
+                guard !tunnelCells.contains(gy * width + gx) else { continue }
+                guard Self.cellDistance((gx, gy), spawn) > Self.safetyRadius,
+                      Self.cellDistance((gx, gy), goal) > Self.safetyRadius else { continue }
+                // Only place on cavern floor
+                guard gy + 1 < height, grid[gy + 1][gx] != .empty else { continue }
+                // Place a cluster (2-4 cells)
+                let targetSize = 2 + Int(hsh % 3)
+                var cluster: [(Int, Int)] = [(gx, gy)]
+                var frontier: [(Int, Int)] = [(gx, gy)]
+                var inCluster = Set<Int>()
+                inCluster.insert(gy * width + gx)
+                while cluster.count < targetSize, !frontier.isEmpty {
+                    let (cx, cy) = frontier.removeFirst()
+                    for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                        let nx = cx + dx
+                        let ny = cy + dy
+                        guard nx >= 1, ny >= 1, nx < width - 1, ny < height - 1 else { continue }
+                        let key = ny * width + nx
+                        guard grid[ny][nx] == .empty else { continue }
+                        guard !tunnelCells.contains(key) else { continue }
+                        guard !inCluster.contains(key) else { continue }
+                        inCluster.insert(key)
+                        cluster.append((nx, ny))
+                        frontier.append((nx, ny))
+                        if cluster.count >= targetSize { break }
+                    }
+                }
+                guard cluster.count >= 2 else { continue }
+                for (cx, cy) in cluster {
+                    guard !shaftCells.contains(cy * width + cx) else { continue }
+                    guard !vaultCells.contains(cy * width + cx) else { continue }
+                    grid[cy][cx] = .coal
+                }
+                budget.consumeQuota(material: .coal, band: info.index)
+                budget.record(material: .coal, band: info.index)
+                clusterCount += 1
+            }
+        }
+    }
+
+    private func placeWood(grid: inout [[Material]], width: Int, height: Int,
+                           originX: Int, originY: Int, tunnelCells: Set<Int>,
+                           spawn: (Int, Int), goal: (Int, Int),
+                           budget: inout PlacementBudget,
+                           shaftCells: Set<Int>,
+                           vaultCells: Set<Int>) {
+        // Wood: flammable static, placed in upper/mid bands on cavern ceilings/walls
+        let maxClusters = max(2, (width * height) / 1500)
+        var clusterCount = 0
+        let order = scanOrder(height: height, config: biomeConfig, baseOrder: .topDown)
+        for gy in order {
+            if clusterCount >= maxClusters { break }
+            let info = bandInfo(for: gy, height: height)
+            let mult = effectiveMultiplier(for: .wood, context: info.context)
+            guard mult > 0 else { continue }
+            guard budget.hasQuota(material: .wood, band: info.index) else { continue }
+            let div = effectiveDivisor(18, multiplier: mult)
+            for gx in 1..<(width - 1) {
+                if clusterCount >= maxClusters { break }
+                let hsh = hash2(originX + gx * 109, originY + gy * 83)
+                guard hsh % UInt64(div) == 0 else { continue }
+                guard canPlace(material: .wood, index: info.index, context: info.context, budget: budget) else { continue }
+                guard grid[gy][gx] == .empty else { continue }
+                guard !tunnelCells.contains(gy * width + gx) else { continue }
+                guard Self.cellDistance((gx, gy), spawn) > Self.safetyRadius,
+                      Self.cellDistance((gx, gy), goal) > Self.safetyRadius else { continue }
+                // Only place against solid (cavern ceiling/wall)
+                var againstSolid = false
+                for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                    let nx = gx + dx
+                    let ny = gy + dy
+                    if nx >= 0 && ny >= 0 && nx < width && ny < height {
+                        let m = grid[ny][nx]
+                        if m != .empty && m != .water && m != .oil && m != .fire {
+                            againstSolid = true; break
+                        }
+                    }
+                }
+                guard againstSolid else { continue }
+                // Place a cluster (2-4 cells)
+                let targetSize = 2 + Int(hsh % 3)
+                var cluster: [(Int, Int)] = [(gx, gy)]
+                var frontier: [(Int, Int)] = [(gx, gy)]
+                var inCluster = Set<Int>()
+                inCluster.insert(gy * width + gx)
+                while cluster.count < targetSize, !frontier.isEmpty {
+                    let (cx, cy) = frontier.removeFirst()
+                    for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                        let nx = cx + dx
+                        let ny = cy + dy
+                        guard nx >= 1, ny >= 1, nx < width - 1, ny < height - 1 else { continue }
+                        let key = ny * width + nx
+                        guard grid[ny][nx] == .empty else { continue }
+                        guard !tunnelCells.contains(key) else { continue }
+                        guard !inCluster.contains(key) else { continue }
+                        inCluster.insert(key)
+                        cluster.append((nx, ny))
+                        frontier.append((nx, ny))
+                        if cluster.count >= targetSize { break }
+                    }
+                }
+                guard cluster.count >= 2 else { continue }
+                for (cx, cy) in cluster {
+                    guard !shaftCells.contains(cy * width + cx) else { continue }
+                    guard !vaultCells.contains(cy * width + cx) else { continue }
+                    grid[cy][cx] = .wood
+                }
+                budget.consumeQuota(material: .wood, band: info.index)
+                budget.record(material: .wood, band: info.index)
+                clusterCount += 1
+            }
+        }
+    }
+
+    private func placeMetal(grid: inout [[Material]], width: Int, height: Int,
+                            originX: Int, originY: Int, tunnelCells: Set<Int>,
+                            spawn: (Int, Int), goal: (Int, Int),
+                            budget: inout PlacementBudget,
+                            shaftCells: Set<Int>,
+                            vaultCells: Set<Int>) {
+        // Metal: hardest tier, acid-resistant, placed in deepest bands as rare veins
+        let maxClusters = max(1, (width * height) / 3000)
+        var clusterCount = 0
+        let order = scanOrder(height: height, config: biomeConfig, baseOrder: .bottomUp)
+        for gy in order {
+            if clusterCount >= maxClusters { break }
+            let info = bandInfo(for: gy, height: height)
+            let mult = effectiveMultiplier(for: .metal, context: info.context)
+            guard mult > 0 else { continue }
+            guard budget.hasQuota(material: .metal, band: info.index) else { continue }
+            let div = effectiveDivisor(25, multiplier: mult)
+            for gx in 1..<(width - 1) {
+                if clusterCount >= maxClusters { break }
+                let hsh = hash2(originX + gx * 109, originY + gy * 83)
+                guard hsh % UInt64(div) == 0 else { continue }
+                guard canPlace(material: .metal, index: info.index, context: info.context, budget: budget) else { continue }
+                guard grid[gy][gx] == .empty else { continue }
+                guard !tunnelCells.contains(gy * width + gx) else { continue }
+                guard Self.cellDistance((gx, gy), spawn) > Self.safetyRadius,
+                      Self.cellDistance((gx, gy), goal) > Self.safetyRadius else { continue }
+                // Place a small vein (2-3 cells)
+                let targetSize = 2 + Int(hsh % 2)
+                var cluster: [(Int, Int)] = [(gx, gy)]
+                var frontier: [(Int, Int)] = [(gx, gy)]
+                var inCluster = Set<Int>()
+                inCluster.insert(gy * width + gx)
+                while cluster.count < targetSize, !frontier.isEmpty {
+                    let (cx, cy) = frontier.removeFirst()
+                    for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                        let nx = cx + dx
+                        let ny = cy + dy
+                        guard nx >= 1, ny >= 1, nx < width - 1, ny < height - 1 else { continue }
+                        let key = ny * width + nx
+                        guard grid[ny][nx] == .empty else { continue }
+                        guard !tunnelCells.contains(key) else { continue }
+                        guard !inCluster.contains(key) else { continue }
+                        inCluster.insert(key)
+                        cluster.append((nx, ny))
+                        frontier.append((nx, ny))
+                        if cluster.count >= targetSize { break }
+                    }
+                }
+                guard cluster.count >= 2 else { continue }
+                for (cx, cy) in cluster {
+                    guard !shaftCells.contains(cy * width + cx) else { continue }
+                    guard !vaultCells.contains(cy * width + cx) else { continue }
+                    grid[cy][cx] = .metal
+                }
+                budget.consumeQuota(material: .metal, band: info.index)
+                budget.record(material: .metal, band: info.index)
+                clusterCount += 1
+            }
+        }
+    }
+
+    private func placeGlass(grid: inout [[Material]], width: Int, height: Int,
+                            originX: Int, originY: Int, tunnelCells: Set<Int>,
+                            spawn: (Int, Int), goal: (Int, Int),
+                            budget: inout PlacementBudget,
+                            shaftCells: Set<Int>,
+                            vaultCells: Set<Int>) {
+        // Glass: brittle acid-proof, placed in mid bands as rare veins
+        let maxClusters = max(1, (width * height) / 2500)
+        var clusterCount = 0
+        let order = scanOrder(height: height, config: biomeConfig, baseOrder: .bottomUp)
+        for gy in order {
+            if clusterCount >= maxClusters { break }
+            let info = bandInfo(for: gy, height: height)
+            let mult = effectiveMultiplier(for: .glass, context: info.context)
+            guard mult > 0 else { continue }
+            guard budget.hasQuota(material: .glass, band: info.index) else { continue }
+            let div = effectiveDivisor(22, multiplier: mult)
+            for gx in 1..<(width - 1) {
+                if clusterCount >= maxClusters { break }
+                let hsh = hash2(originX + gx * 109, originY + gy * 83)
+                guard hsh % UInt64(div) == 0 else { continue }
+                guard canPlace(material: .glass, index: info.index, context: info.context, budget: budget) else { continue }
+                guard grid[gy][gx] == .empty else { continue }
+                guard !tunnelCells.contains(gy * width + gx) else { continue }
+                guard Self.cellDistance((gx, gy), spawn) > Self.safetyRadius,
+                      Self.cellDistance((gx, gy), goal) > Self.safetyRadius else { continue }
+                // Place a small vein (2-3 cells)
+                let targetSize = 2 + Int(hsh % 2)
+                var cluster: [(Int, Int)] = [(gx, gy)]
+                var frontier: [(Int, Int)] = [(gx, gy)]
+                var inCluster = Set<Int>()
+                inCluster.insert(gy * width + gx)
+                while cluster.count < targetSize, !frontier.isEmpty {
+                    let (cx, cy) = frontier.removeFirst()
+                    for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                        let nx = cx + dx
+                        let ny = cy + dy
+                        guard nx >= 1, ny >= 1, nx < width - 1, ny < height - 1 else { continue }
+                        let key = ny * width + nx
+                        guard grid[ny][nx] == .empty else { continue }
+                        guard !tunnelCells.contains(key) else { continue }
+                        guard !inCluster.contains(key) else { continue }
+                        inCluster.insert(key)
+                        cluster.append((nx, ny))
+                        frontier.append((nx, ny))
+                        if cluster.count >= targetSize { break }
+                    }
+                }
+                guard cluster.count >= 2 else { continue }
+                for (cx, cy) in cluster {
+                    guard !shaftCells.contains(cy * width + cx) else { continue }
+                    guard !vaultCells.contains(cy * width + cx) else { continue }
+                    grid[cy][cx] = .glass
+                }
+                budget.consumeQuota(material: .glass, band: info.index)
+                budget.record(material: .glass, band: info.index)
+                clusterCount += 1
             }
         }
     }

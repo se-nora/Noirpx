@@ -110,5 +110,14 @@ final class MaterialBlastConversionTests: XCTestCase {
         .corpse: [.empty: 45, .fire: 13, .corpse: 23],
         .bone: [.empty: 54, .bone: 27],
         .ash: [.empty: 58, .ash: 23],
+        .topsoil: [.empty: 48, .fire: 9, .topsoil: 24],
+        .sandstone: [.empty: 36, .fire: 4, .sandstone: 41],
+        .denseRock: [.empty: 28, .fire: 1, .denseRock: 52],
+        .volcanicRock: [.empty: 29, .fire: 4, .steam: 3, .volcanicRock: 45],
+        .permafrost: [.empty: 33, .fire: 5, .steam: 17, .permafrost: 26],
+        .coal: [.empty: 48, .fire: 9, .coal: 24],
+        .wood: [.empty: 32, .fire: 13, .wood: 36],
+        .metal: [.metal: 81],
+        .glass: [.glass: 81],
     ]
 }

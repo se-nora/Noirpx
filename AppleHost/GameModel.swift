@@ -868,6 +868,7 @@ final class GameModel: ObservableObject {
 
         // Inject audio engine into worker BEFORE starting, so the first run gets it.
         simulationWorker.setAudioPlayback(audioEngine)
+        simulationWorker.setAudioOcclusionSink(audioEngine)
         if craftAnywhere {
             simulationWorker.grantCraftAnywhere()
         }

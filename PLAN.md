@@ -2065,6 +2065,16 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   palette, because neither is persisted (`wand-part-save-codec`,
   `flask-only-liquid-inventory` own them). See
   [sanctuary block](docs/interfaces/save-format.md#sanctuary-block).
+- **Audio occlusion world:** the audio engine's occlusion world is the
+  published snapshot, at most one tick stale, installed by the simulation
+  worker per Cave Run pump through the `AudioOcclusionWorldSink` seam; there is
+  no live chunk reader. Tradeoff: same-tick changes are not heard. Rejected
+  `Simulation: WorldProvider`: `Simulation` is a non-Sendable struct, its
+  `Material` does not match the provider's `Material?`, the core must not
+  depend on the host protocol, and a per-tick copy shares the ChunkTable and
+  phasedScratch and forces a detach. Way back: remove the
+  `setAudioOcclusionSink` line in `GameModel`. See
+  [occlusion](docs/interfaces/host-and-input.md#listener-relative-spatial-audio-this-increment).
 
 ## Open decisions and risks
 

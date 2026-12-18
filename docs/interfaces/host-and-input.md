@@ -332,7 +332,8 @@ midnight still belongs to the day whose seed it plays.
 - **Spatial audio constants** (defined in `AppleHost/SpatialAudio.swift`):
   - `panRadius: Float = 24.0` — horizontal distance in cells at which pan saturates to ±1.0 (hard left/right). Pan is linear in x only: `pan = clamp((eventX - listenerX) / panRadius, -1, 1)`.
   - `maxDistance: Float = 60.0` — Euclidean distance in cells at which gain reaches 0 (silent). Gain is linear falloff: `gain = clamp(1 - distance / maxDistance, 0, 1)`, where `distance = hypotf(eventX - listenerX, eventY - listenerY)`.
-- **Occlusion** (`SpatialAudio.occlusionGain`): applies only while `AudioEngine.worldProvider` is set; the app sets none, so its occlusion factor is 1.0 and playback depends on distance alone.
+- **Occlusion** (`SpatialAudio.occlusionGain`): applies only while `AudioEngine.worldProvider` is set, and the factor is 1.0 while it is nil.
+  - During each Cave Run pump the simulation worker installs a `SnapshotWorldProvider` over the last published snapshot, which is the previous tick's completed state, through `AudioOcclusionWorldSink.setTickOcclusionWorld`; cells changed earlier in the same tick are not seen, so an explosion's sound plays before its cells are destroyed. The worker clears the provider when the pump ends. The provider returns nil for cells outside `Simulation.coordinateBounds` and `.empty` for chunks the snapshot lacks; both are open. In `.deterministic` and `.disabled` the per-tick install is a no-op and only a directly assigned provider applies. Streamed runs and the sandbox get no live occlusion.
   - The occluding materials (`SpatialAudio.occludesAudio`) are solid, sanctuaryWall, crystal and gold; sand, pitch, ice and gunpowder, among others, do not occlude. This rule is separate from collision and hardness.
   - Each occluding cell multiplies gain by 0.5. The walk counts the cells the centre-to-centre segment crosses, both end cells excluded. At an exact corner crossing it steps diagonally and counts neither side cell, so a wall whose cells touch only at corners does not block a ray passing exactly through those corners.
   - Gain becomes 0 once below 1/1024. Cells for which the provider returns nil are open. The result is the same in both directions.
@@ -623,7 +624,7 @@ A take that fails to decode is left out, and a key with no take stays silent.
   loaded is silent and logged once (`.skipped` engines still report it to
   sinks). Volume is the router's effective volume times the spatial gain
   (distance falloff, and in non-deterministic modes times occlusion
-  when a `worldProvider` is set; the app sets none, so the factor is 1.0), and
+  when a `worldProvider` is set; the simulation worker installs one per Cave Run pump, otherwise the factor is 1.0), and
   for a material contact times `intensity / 255`. In `.deterministic` mode,
   `play()` computes pan, gain (distance attenuation) and the Doppler rate
   (`mix3D` `dopplerShift`) at play time from the play-time listener position

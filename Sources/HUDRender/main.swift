@@ -62,6 +62,8 @@ struct HUDRender {
         /// A streamed scene's character stands on the hall floor of the first
         /// sanctuary room instead of at `streamedPosition`.
         var streamedSanctuary = false
+        /// Statuses the player carries, applied after the advance loop.
+        var playerStatuses: [StatusEffect] = []
     }
 
     /// A streamed scene's spawn pad and character cell.
@@ -271,6 +273,7 @@ struct HUDRender {
         for _ in 0..<scene.tick {
             try run.advance(horizontal: 0, jump: false)
         }
+        for effect in scene.playerStatuses { run.applyPlayerStatus(effect) }
 
         // Delegate to the internal seam which contains all mapping logic
         return try buildState(from: run, scene: scene, canvas: canvas)
@@ -423,6 +426,7 @@ struct HUDRender {
             playerPoisoned: run.playerStatuses[.poisoned] != nil,
             playerFrozen: run.playerStatuses[.frozen] != nil,
             playerStunned: run.playerStatuses[.stunned] != nil,
+            playerStatuses: run.playerStatuses,
             brushPointer: scene.brushOutline ? restingPointer(on: position, canvas: canvas) : nil
         )
     }

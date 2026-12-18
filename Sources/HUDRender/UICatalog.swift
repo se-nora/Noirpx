@@ -123,6 +123,14 @@ enum UICatalog {
             },
             try run("death-summary") { $0.died = true },
             try run("playing-hud") { _ in },
+            // Burning 3 s and wet 2 s share a line; stunned 1 s wraps to the next.
+            try run("hud-player-statuses") {
+                $0.playerStatuses = [
+                    StatusEffect(status: .burning, remainingTicks: 180, source: .materialFire, potency: 5),
+                    StatusEffect(status: .wet, remainingTicks: 120, source: .materialWater, potency: 0),
+                    StatusEffect(status: .stunned, remainingTicks: 60, source: .explosion, potency: 0),
+                ]
+            },
             try run("brush-outline-small") { $0.brushOutline = true; $0.brushRadius = 6 },
             try run("brush-outline-large") {
                 $0.brushOutline = true

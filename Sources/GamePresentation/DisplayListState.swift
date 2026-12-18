@@ -86,6 +86,9 @@ public struct DisplayListState: Equatable, Sendable {
     public let playerFrozen: Bool
     /// True when the player has the stunned status active.
     public let playerStunned: Bool
+    /// The player's active statuses with the ticks left; `HudBar` lists them
+    /// under the bars. Empty outside a cave run.
+    public let playerStatuses: StatusSlots
     public let outcome: DisplayOutcome?
     /// True once the run is over and the death summary is on screen.
     public var runEnded: Bool { outcome == .died }
@@ -331,6 +334,7 @@ public struct DisplayListState: Equatable, Sendable {
         playerPoisoned: Bool = false,
         playerFrozen: Bool = false,
         playerStunned: Bool = false,
+        playerStatuses: StatusSlots = StatusSlots(),
         brushPointer: BrushPointer? = nil
     ) {
         self.version = version
@@ -347,6 +351,7 @@ public struct DisplayListState: Equatable, Sendable {
         self.playerPoisoned = playerPoisoned
         self.playerFrozen = playerFrozen
         self.playerStunned = playerStunned
+        self.playerStatuses = playerStatuses
         self.level = level
         self.biomeName = biomeName
         self.inStreamedSanctuary = inStreamedSanctuary

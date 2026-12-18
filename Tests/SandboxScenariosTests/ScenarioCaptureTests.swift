@@ -440,6 +440,9 @@ final class ScenarioCaptureTests: XCTestCase {
                                                      center: cave.camera.center,
                                                      longEdgeCells: cave.camera.longEdgeCells,
                                                      worldBounds: worldBounds))
+        let canvas = try XCTUnwrap(HUDCanvas(destinationWidth: width, destinationHeight: height))
+        let band = ScenarioRender.captionBandHeight(title: scenario.title, width: width, height: height)
+        let topInset = (band + canvas.pixelScale - 1) / canvas.pixelScale
         var mirror = try SandboxRunner(scenario: scenario)
         var frames = 0
         var shownHealth: Set<Int> = []
@@ -452,6 +455,10 @@ final class ScenarioCaptureTests: XCTestCase {
                                           toWidth: width, toHeight: height)
             let title = ScenarioRender.captionTitle(scenario, health: run.health)
             DisplayListRaster.composite(onto: &expected, ScenarioRender.captionList(title: title, width: width, height: height))
+            if let statusState = ScenarioRender.caveStatusState(run: run, canvas: canvas, topInset: topInset) {
+                HeadlessHUD.composite(state: statusState, canvas: canvas, ui: ScenarioRender.readoutUI(canvas: canvas),
+                                      onto: &expected, width: width, height: height)
+            }
             XCTAssertEqual(frame, expected, "frame \(frames), health \(run.health)")
             shownHealth.insert(run.health)
             frames += 1

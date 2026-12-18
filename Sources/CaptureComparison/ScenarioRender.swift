@@ -11,7 +11,8 @@ import SimulationCore
 /// a Cave Run's exit boundary marker drawn after lighting,
 /// the scenario title burned in as a caption; a streamed run, which has no
 /// exit, shows the app's place and `Depth <n>` readout (`HudBar`) under the
-/// caption.
+/// caption, and a Cave Run frame shows the player's statuses there (`HudBar`)
+/// while it carries one.
 /// Frames go to `sink` one at a time; none are kept.
 enum ScenarioRender {
     static let ticksPerFrame = 2
@@ -52,9 +53,13 @@ enum ScenarioRender {
     private static func renderCave(_ scenario: SandboxScenario, width: Int, height: Int,
                                    sink: ([UInt8]) throws -> Void) throws -> Result {
         var runner = try SandboxRunner(scenario: scenario)
-        guard let viewport = caveViewport(runner.cave, width: width, height: height) else {
+        guard let viewport = caveViewport(runner.cave, width: width, height: height),
+              let canvas = HUDCanvas(destinationWidth: width, destinationHeight: height) else {
             throw viewportFailure(scenario)
         }
+        let readout = readoutUI(canvas: canvas)
+        let captionBand = captionBandHeight(title: scenario.title, width: width, height: height)
+        let topInset = (captionBand + canvas.pixelScale - 1) / canvas.pixelScale
         var frameCount = 0
         while !runner.isFinished {
             try runner.step()
@@ -65,6 +70,10 @@ enum ScenarioRender {
                                         toWidth: width, toHeight: height)
             let caption = captionList(title: captionTitle(scenario, health: run.health), width: width, height: height)
             DisplayListRaster.composite(onto: &pixels, caption)
+            if let statusState = caveStatusState(run: run, canvas: canvas, topInset: topInset) {
+                HeadlessHUD.composite(state: statusState, canvas: canvas, ui: readout,
+                                      onto: &pixels, width: width, height: height)
+            }
             try sink(pixels)
             frameCount += 1
         }
@@ -209,7 +218,34 @@ enum ScenarioRender {
         )
     }
 
-    /// The part of `GameUI.standard` a streamed capture draws: `HudBar`
+    /// The HUD state of a Cave Run frame while the player carries a status: its
+    /// statuses on `canvas`, below a `topInset` (canvas pixels) that clears the
+    /// caption band, with no meters, flask or readout, so `HudBar` draws the
+    /// status lines alone. Nil without a status: the frame draws no HUD.
+    static func caveStatusState(run: CaveRun, canvas: HUDCanvas, topInset: Int) -> DisplayListState? {
+        guard run.playerStatuses.count > 0 else { return nil }
+        return DisplayListState(
+            version: "",
+            worldKind: .cave,
+            seed: 0,
+            worldWidth: run.size.width,
+            worldHeight: run.size.height,
+            position: run.character.position,
+            tick: 0,
+            health: nil,
+            maxHealth: nil,
+            energy: nil,
+            maxEnergy: nil,
+            selectedMaterial: .sand,
+            manaPool: ManaPool(maximum: 0, regenerationPerTick: 0, startingMana: 0),
+            viewportWidth: canvas.width,
+            viewportHeight: canvas.height,
+            safeAreaInsets: HUDInsets(top: topInset),
+            playerStatuses: run.playerStatuses
+        )
+    }
+
+    /// The part of `GameUI.standard` a capture draws: `HudBar`
     /// alone, built at scale 1 on `canvas` as the standard tree is.
     static func readoutUI(canvas: HUDCanvas) -> GameUI {
         var ui = GameUI(outputHeight: canvas.height, designHeight: canvas.height)

@@ -50,11 +50,13 @@ Blocking material paint inside the character body is rejected by `CaveRun.paint`
   center (`GameModel.renderCameraCenter`, matching `MetalRenderer`'s
   `Int(renderCamera.position.rounded())`) with
   `longEdgeCells: FixtureViewport.longEdgeCells` (509). The renderer constructs
-  a separate **render viewport** (same center, no world bounds) each frame and
+  a separate **render viewport** each frame (`MetalRenderer.worldViewport`: the
+  render camera's center, the world bounds, and the view's safe-area insets) and
   delivers it to `InputMetalView` via `renderViewport` on `InputMetalViewProtocol`.
-  Input mapping uses this render viewport through `InputViewport.cell(...)`. The
-  simulation viewport (with `worldBounds`) remains separate and drives
-  `activeChunks` (300 cells per edge) independently of render viewport scale.
+  Input mapping uses this render viewport through `InputViewport.cell(...)`, so it
+  is the viewport the frame draws. The simulation viewport (world bounds, zero
+  inset) remains separate and drives `activeChunks` (300 cells per edge)
+  independently of render viewport scale.
 - **Pointer location:** `InputMetalViewProtocol.pointerLocation` is the mouse
   or painting touch in view points from the top-left, set from input events and
   nil once the pointer leaves the view or the paint touch ends.
@@ -178,7 +180,9 @@ the running app cover is in that section's "Verification status" paragraph.
   neither steps nor publishes, so the died bundle stays until Restart or New
   Run; commands still apply.
 - **Camera and input:** `FixtureViewport` clamps against `worldBounds`
-  (negative y, floor division throughout); the clamp is the one the focus uses.
+  (negative y, floor division throughout); the focus uses the same clamp with a
+  zero safe-area inset (the renderer's clamp may also run past a world edge by
+  the inset, see World-bounded camera).
 - **Renderer:** `MetalRenderer` passes `bundle.residentChunks` to
   `ChunkAtlas.retainOnly`, restricts the shimmer re-upload to the visible
   chunks, and draws `UnloadedChunkFill` over `plan.unloaded` after the base
@@ -261,14 +265,22 @@ midnight still belongs to the day whose seed it plays.
 - **Bounds source:** `GameModel` derives `FixtureViewport.CellRange` from the
   active `CaveRun.world.extents` and publishes it as `worldBounds` (cleared if
   no world is active or the viewport cannot be constructed).
-- **Clamping:** `FixtureViewport(..., worldBounds:)` clamps the camera center so
-  the visible cell rectangle stays inside those bounds. When the world is
+- **Clamping:** `FixtureViewport(..., worldBounds:, safeAreaInsets:)` clamps the
+  camera center so the visible cell rectangle stays inside those bounds, except
+  for the safe-area band: `safeAreaInsets` (`FixtureViewport.Insets`, drawable
+  pixels, default `.zero`) lets the view run past a world edge by the part of
+  the inset beyond the letterbox margin, in whole cells rounded up (1e-6
+  guard), capped so one world row or column stays visible. When the world is
   smaller than the viewport on an axis, the center is pinned to that axis's
-  world midpoint instead of clamping to a truncated edge.
-- **Shared by input:** `InputMetalView` receives the same `worldBounds` (and the
-  renderer coordinator updates it on every SwiftUI update), so mouse/touch
-  mapping and rasterization use the same clamped viewport. Input outside the
-  visible rectangle returns `nil`; resolved cells stay inside the world.
+  world midpoint instead, and the inset does nothing there. Negative or
+  non-finite inset components make the initializer return `nil`. Only the clamp
+  changes: scale, the 509 long edge, the lighting projection and the HUD do not.
+- **Shared by input:** `InputMetalView` receives the renderer's viewport of the
+  frame (`renderViewport`) and the same `worldBounds` (the renderer coordinator
+  updates it on every SwiftUI update), so mouse/touch mapping and
+  rasterization use the same clamped viewport. Input outside the visible
+  rectangle returns `nil`, as does input in the band past a world edge;
+  resolved cells stay inside the world.
 - **Frame source:** `MetalRenderer` passes `snapshot.tick` as the shimmer
   `frame:` argument, so one snapshot always rasterizes to the same pixels
   regardless of display callback rate.
@@ -401,11 +413,15 @@ decides whether the worker is unpaused.
   installed: `pause()`, `resume()`, `togglePause()`, `newRun`, `saveRun`, and
   `loadRun` return at once on the sandbox screens, `Esc` leaves instead of
   pausing, and every path to a run first ends the sandbox on the worker.
-- **Framing.** `MetalRenderer.worldViewport(drawableSize:followCenter:sandbox:worldBounds:)`
+- **Framing.** `MetalRenderer.worldViewport(drawableSize:followCenter:sandbox:worldBounds:safeAreaInsets:)`
   builds the world `FixtureViewport`: with a sandbox state it uses the
   scenario's `cameraCenter` and `cameraLongEdgeCells`, otherwise the follow
   camera's center and `FixtureViewport.longEdgeCells`; both clamp to the world
-  bounds, and a test checks it equals the headless `ScenarioRender` viewport.
+  bounds. `safeAreaInsets` (drawable pixels, default `.zero`; the renderer passes
+  the view's safe area times the backing scale, `drawableSafeAreaInsets`) widens
+  the clamp for a run only: with a sandbox state the inset is zero whatever is
+  passed, so the viewport equals the headless `ScenarioRender` viewport (a test
+  checks it), and a scenario clamped at the world's top still sits under the title bar.
   Playback does not run `CameraController` (no follow, shake, or zoom), and
   the viewport is not delivered through `onViewport` (only a run's frame
   records the drawable size and reports it). `RenderCamera.longEdgeCells` is

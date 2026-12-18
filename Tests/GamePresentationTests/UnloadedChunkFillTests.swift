@@ -101,4 +101,66 @@ final class UnloadedChunkFillTests: XCTestCase {
             XCTAssertNotEqual(FixturePixels.materialColor(material), packed, "\(material)")
         }
     }
+
+    // MARK: - unloadedChunks
+
+    /// Streamed world: x 0...16383, y -32768...-1 (chunk rows -512...-1).
+    private static let streamedBounds = FixtureViewport.CellRange(x: 0...16_383, y: (-32_768)...(-1))
+
+    /// 1018x574 is scale 2.0 with no letterbox, so a 56 px top inset lets the
+    /// view run 28 rows above the world, into chunk row 0.
+    private func makeTopViewport(worldBounds: FixtureViewport.CellRange?) throws -> FixtureViewport {
+        try XCTUnwrap(FixtureViewport(drawableWidth: 1018, drawableHeight: 574,
+                                      center: CellPosition(x: 8_192, y: 0),
+                                      worldBounds: worldBounds,
+                                      safeAreaInsets: FixtureViewport.Insets(top: 56)))
+    }
+
+    private func inWorldVisibleChunks(_ viewport: FixtureViewport) -> Set<ChunkPosition> {
+        Set(viewport.visibleChunks.positions.filter { $0.y <= -1 })
+    }
+
+    func testUnloadedChunksExcludeBandAboveStreamedWorld() throws {
+        let viewport = try makeTopViewport(worldBounds: Self.streamedBounds)
+        XCTAssertTrue(viewport.visibleChunks.positions.contains { $0.y == 0 },
+                      "precondition: the band above the world reaches chunk row 0")
+        let unloaded = UnloadedChunkFill.unloadedChunks(viewport: viewport,
+                                                        worldBounds: Self.streamedBounds,
+                                                        residentChunks: inWorldVisibleChunks(viewport))
+        XCTAssertTrue(unloaded.isEmpty, "\(unloaded)")
+        XCTAssertFalse(unloaded.contains { $0.y >= 0 })
+    }
+
+    func testUnloadedChunksReportNonResidentChunkInsideWorld() throws {
+        let viewport = try makeTopViewport(worldBounds: Self.streamedBounds)
+        var resident = inWorldVisibleChunks(viewport)
+        let missing = ChunkPosition(x: 128, y: -1)
+        XCTAssertNotNil(resident.remove(missing))
+        let unloaded = UnloadedChunkFill.unloadedChunks(viewport: viewport,
+                                                        worldBounds: Self.streamedBounds,
+                                                        residentChunks: resident)
+        XCTAssertEqual(unloaded, [missing])
+    }
+
+    func testUnloadedChunksWithoutBoundsUseFullVisibleRegion() throws {
+        let viewport = try makeTopViewport(worldBounds: Self.streamedBounds)
+        let resident = inWorldVisibleChunks(viewport)
+        let unloaded = UnloadedChunkFill.unloadedChunks(viewport: viewport,
+                                                        worldBounds: nil,
+                                                        residentChunks: resident)
+        let expected = Set(viewport.visibleChunks.positions).subtracting(resident)
+        XCTAssertEqual(unloaded, expected)
+        XCTAssertFalse(unloaded.isEmpty)
+        XCTAssertTrue(unloaded.allSatisfy { $0.y == 0 }, "\(unloaded)")
+    }
+
+    func testUnloadedChunksEmptyWhenClipIsEmpty() throws {
+        let viewport = try makeTopViewport(worldBounds: nil)
+        let disjoint = FixtureViewport.CellRange(x: 100_000...100_063, y: 100_000...100_063)
+        XCTAssertNil(viewport.visibleChunks(clippedTo: disjoint))
+        let unloaded = UnloadedChunkFill.unloadedChunks(viewport: viewport,
+                                                        worldBounds: disjoint,
+                                                        residentChunks: [])
+        XCTAssertEqual(unloaded, [])
+    }
 }

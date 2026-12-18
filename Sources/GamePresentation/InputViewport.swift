@@ -10,7 +10,9 @@ public enum InputViewport {
     ///   - viewport: The `FixtureViewport` constructed from the render camera
     ///     (integer-rounded position, no world bounds).
     ///   - worldBounds: Optional world bounds for additional clamping. When
-    ///     provided, cells outside these bounds return `nil`.
+    ///     provided, the returned cell lies inside `worldBounds`, so a point in
+    ///     the safe-area band the camera shows past a world edge returns `nil`,
+    ///     as does a point in the letterbox margin.
     ///   - viewX: View-space X coordinate (view bounds origin).
     ///   - viewY: View-space Y coordinate (view bounds origin).
     ///   - viewWidth: View bounds width.

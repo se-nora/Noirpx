@@ -1,7 +1,7 @@
 ---
 id: audio-listener-camera-smooth
 title: Listener camera smoothing + velocity integration
-status: todo
+status: inprogress
 priority: 30
 complexity: 5
 track: noita

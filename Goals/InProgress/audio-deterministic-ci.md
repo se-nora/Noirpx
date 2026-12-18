@@ -55,3 +55,13 @@ Out of scope: Cross-platform hash stability (Apple-only), perceptual audio compa
 - Running in `--quick` tier (budget guard)
 
 ## Result
+
+What shipped: the hosted test class AudioDeterministicGoldenTests (8 tests) in AppleHostTests pins the SHA256 of the deterministic audio render (1000 fixed events, AudioEngine .deterministic, channel-0 float32, 383439 frames) to the golden 2c5905a7c80292565f5838ec10f4baa8fff5870e5ff14191972b78ad274e30ae. docs/audio-deterministic.md explains the inputs, regeneration (paste one constant) and limits. The test file is registered in Noirpx.xcodeproj. No change to AppleHost/, Sources/, scripts/ or Tests/.
+
+Gate: the existing `--full` step "hosted tests macOS Release (all AppleHostTests)" in scripts/checks.sh runs the new class, so checks.sh and `--quick` are unchanged. No separate named audio-deterministic step was added; the goal's wording to add one was redundant. Until the delivery run of `merge-goal.sh --checks full`, the claim that `--full` passes the class rests on the checks.sh wiring (scripts/checks.sh lines 294-304) and the hand runs above.
+
+Evidence: 8 tests, 0 failures in three separate Release processes. A Debug build gives the same hash. Changing deterministicSamplesPerTick from 735 to 736 failed only the golden test (reverted). check-test-inventory ok. `NOIRPX_WARNING_GATE=1 scripts/checks.sh --quick` exit 0 (twice). Code review APPROVE, QA PASS, visual check PASS (title screen, no app change). Regeneration was exercised: a run with an all-zeros constant failed and printed the actual hash and frameLength 383439; pasting that value passed in three separate Release processes (about 0.6 to 0.9 s per class run).
+
+Showcase scenario: none, exempt (tests, docs and CI only).
+
+Unverified: `--full` was not run by the loop passes; merge-goal.sh runs it at delivery. The hash was recorded on arm64 Release, Darwin kernel 27.2.0 (the macOS product version could not be read; regenerate with sw_vers in the commit message when the OS changes). The hash depends on the OS AAC decoder for the bundled .m4a takes, so a macOS update can require regeneration. Only one machine was used, with no run under CPU load or on a second machine.

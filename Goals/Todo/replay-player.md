@@ -5,7 +5,7 @@ status: todo
 priority: 41
 complexity: 5
 track: feature
-depends: [replay-recorder]
+depends: [replay-recorder, gamemodel-adapter]
 blocked-by: []
 areas: [replay]
 runner: claude

@@ -5,7 +5,7 @@ status: planning
 priority: 45
 complexity: 6
 track: platform
-depends: [keyboard-mouse-adapter, input-slot-migration, simulation-worker-input]
+depends: [keyboard-mouse-adapter, input-slot-migration, simulation-worker-input, gamemodel-adapter]
 blocked-by: []
 areas: [input-adapters-macos, host, app-host]
 runner: claude

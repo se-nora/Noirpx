@@ -303,8 +303,8 @@ final class AudioOcclusionLiveWiringTests: XCTestCase {
 
     /// A worker over a real (`.skipped`) engine as playback and, unless
     /// `installsWorld` is false, as occlusion sink; one medium explosion at
-    /// `blastCell`, with `wallCells` solid cells on the straight row between
-    /// it and the listener.
+    /// `blastCell`, with `wallCells` cells of `wallMaterial` on the straight row
+    /// between it and the listener.
     private struct Blast {
         let worker: SimulationWorker
         /// The queued volume of the explosion.
@@ -313,7 +313,8 @@ final class AudioOcclusionLiveWiringTests: XCTestCase {
         let unoccluded: Float
     }
 
-    private func blastScenario(wallCells: Int, installsWorld: Bool = true) throws -> Blast {
+    private func blastScenario(wallCells: Int, wallMaterial: Material = .solid,
+                               installsWorld: Bool = true) throws -> Blast {
         let engine = makeEngine(.skipped)
         engine.setDrainEnabled(false)
         engine.router.setMasterVolume(1.0)
@@ -331,9 +332,21 @@ final class AudioOcclusionLiveWiringTests: XCTestCase {
         worker.pump(steps: 1)
         for index in 0..<wallCells {
             worker.enqueueCommand(.paint(at: CellPosition(x: front.position.x - 8 - index, y: row),
-                                         material: .solid), targetTick: 2)
+                                         material: wallMaterial), targetTick: 2)
+        }
+        if wallCells > 0 {
+            // A solid floor one cell wider than the wall each side keeps a
+            // falling wall material (gold, ice) in place; it is off the ray.
+            for x in (front.position.x - 8 - wallCells)...(front.position.x - 7) {
+                worker.enqueueCommand(.paint(at: CellPosition(x: x, y: row - 1), material: .solid), targetTick: 2)
+            }
         }
         worker.pump(steps: 1)
+        let painted = SnapshotWorldProvider(snapshot: worker.readFront().snapshot)
+        for index in 0..<wallCells {
+            let cell = CellPosition(x: front.position.x - 8 - index, y: row)
+            XCTAssertEqual(painted.material(at: cell), wallMaterial, "the \(wallMaterial) wall cell \(index) is still in place")
+        }
 
         engine.listenerPosition = listener
         var payload = InputPayload()
@@ -356,6 +369,24 @@ final class AudioOcclusionLiveWiringTests: XCTestCase {
         let blast = try blastScenario(wallCells: 2)
         XCTAssertGreaterThan(blast.unoccluded, 0)
         XCTAssertEqual(blast.volume, blast.unoccluded * Float(pow(0.5, 2.0)), accuracy: 1e-6)
+    }
+
+    func testExplosionBehindTwoWallCellsOfEachOccludingMaterialIsAttenuated() throws {
+        for material in [Material.solid, .sanctuaryWall, .crystal, .gold] {
+            let blast = try blastScenario(wallCells: 2, wallMaterial: material)
+            XCTAssertGreaterThan(blast.unoccluded, 0, "\(material)")
+            XCTAssertEqual(blast.volume, blast.unoccluded * Float(pow(0.5, 2.0)), accuracy: 1e-6,
+                           "two \(material) cells attenuate by half per cell")
+        }
+    }
+
+    /// Ice is a non-occluding material (`SpatialAudio.occludesAudio` is false
+    /// for it), held on the ray by the support floor under the wall, like gold.
+    func testExplosionBehindTwoIceCellsIsNotAttenuated() throws {
+        XCTAssertFalse(SpatialAudio.occludesAudio(.ice))
+        let blast = try blastScenario(wallCells: 2, wallMaterial: .ice)
+        XCTAssertGreaterThan(blast.unoccluded, 0)
+        XCTAssertEqual(blast.volume, blast.unoccluded, accuracy: 1e-6)
     }
 
     func testExplosionOnAClearLineIsNotAttenuated() throws {

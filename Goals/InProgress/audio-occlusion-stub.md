@@ -43,3 +43,33 @@ Sounds should be attenuated by solid materials between the source and listener. 
 - Listener smoothing (handled by `audio-listener-camera-smooth`)
 
 ## Result
+
+Both slices were already on main when this umbrella ran:
+`audio-occlusion-interface` (0.288.0: `WorldProvider`, `occludesAudio`, DDA
+`occlusionGain`, the multiply in `play()`) and `audio-occlusion-live-wiring`
+(0.383.0: `SnapshotWorldProvider` installed by the simulation worker per pump).
+This pass added the missing proof for the umbrella's second acceptance line:
+only `.solid` had been driven through the live worker path. `blastScenario`
+in `AppleHostTests/AudioOcclusionLiveWiringTests.swift` now takes a
+`wallMaterial` (default `.solid`) and paints a `.solid` support row under the
+wall, because gold and ice fall into the cleared cave air otherwise; it asserts
+each wall cell survives to the tick the sound is queued. A new test drives an
+explosion behind two wall cells of each of `.solid`, `.sanctuaryWall`,
+`.crystal` and `.gold` through the worker and engine and checks the queued
+volume is the clear-line volume times 0.25. A control with `.ice` (not
+occluding) checks the volume is unattenuated. Removing `.gold` from
+`occludesAudio` makes the new test fail ("0.5 is not equal to 0.125"). No
+production code changed.
+
+Checks: the focused run of `AudioEngineOcclusionTests` and
+`AudioOcclusionLiveWiringTests` passed (32 tests, 0 failures);
+`scripts/checks.sh --quick` with the warning gate passed (3662 package tests
+passed, 47 skipped; no new warnings). The existing pan, distance, volume and
+ambientBed tests ran in that pass unmodified.
+
+Showcase scenario: none; a tests-only change is exempt.
+
+Unverified: the audible muffling itself (needs `--sound` and a listener;
+headless audio is disabled), so the visual-check record is UNVERIFIED by
+design. Occlusion reads the previous tick's state, and streamed runs and the
+sandbox get no live occlusion (both out of scope, as before).

@@ -113,7 +113,7 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
 
 | Pillar | Have | Missing (goal ids in Goals/) |
 | --- | --- | --- |
-| Living material world | 16 materials, heat, burning, density | Reactions between materials (`material-reactions`), explosions (`explosions`), flying debris (`particles-debris`), rigid bodies (not yet queued) |
+| Living material world | 16 materials, heat, burning, density, reactions between materials, round shadowed chain explosions, flying debris, rigid bodies | Tag-based reactions instead of hardcoded pairs (`material-reaction-graph`), rigid bodies that float and sink in liquids (`rigid-body-buoyancy`) |
 | Spellcraft | Recipes, mana, cooldown, crafting grid, instant ray-cast | Projectiles (`projectile-entities`), wand stats and modifiers (`wand-stats`), terrain-shaping spells (`digging-spells`) |
 | Hostile caves | One scripted Beacon Run enemy | Creature framework and cave enemies (`creatures`), per-biome rosters (`biome-creature-rosters`), gold drops (`gold-pickups`) |
 | Descent and run structure | One shaft, per-level regeneration, restart/new run; a Cave Run saved in the sanctuary resumes there with its shop as it was; the Streamed Run descends one continuous world with a sanctuary room at each of its seven band boundaries that restores health once, with no shop or perks | Levels and biomes (`biome-descent`), eight-biome roster (`biome-roster-expansion`), optional branches and secrets (`cave-side-areas`), safe zone and shop (`sanctuary`), perks (`perks`), death summary (`run-summary`), persistence of runs (streamed-run save in place: `streamed-world-save-codec`, `streamed-run-save-slots`; wand state in `streamed-save-wand-state`; autosave is not yet queued) |
@@ -1289,7 +1289,14 @@ emitter and are the same as without it.
   (`ExplosionInput.blastOrigin`); the event center (damage, audio, flash,
   impulse) stays the impact cell. A blast damages a creature whose center is
   within Chebyshev 4 of the event center or inside the blast disk, so along an
-  axis the reach is `explosionDamageReach(radius:)` = `max(radius, 4)`.
+  axis the reach is `explosionDamageReach(radius:)` = `max(radius, 4)`. Every
+  explosion of a tick damages creatures and the player through that tick's
+  `explosionDamageEvents`, in list order with the painted blast first. A
+  creature killed by an earlier event takes no later one, so a creature in
+  reach of an event dies from it when the blast power exceeds its health, and a
+  later event reaches only the creatures the earlier ones did not kill. The
+  render frame carries one explosion camera event on the tick a blast's flash is
+  created.
   Contract:
   [explosions](docs/interfaces/materials-reactions.md#explosions).
 - **Brush work is transient input.** The paint tool queues strokes and one
@@ -1909,7 +1916,12 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   = 250). A member whose way is blocked skips to the next waypoint instead of
   searching around the obstacle. See
   [territories](docs/interfaces/world-streaming.md#territories).
-- **Explosion camera shake radius formula (goal `explosion-camera-shake`, 2026-12-09):** The shake radius is computed from the blast flash bounding box as half the larger side, minimum 1.0 cell. No additional scale factor is applied. The raw radius is passed to CameraController, which applies its own trauma formula. If the radius formula changes, update `RenderFrameBuilder.computeExplosionCameraEvent` and re-verify with `CameraInterpolationTests.testExplosionTraumaFalloff`.
+- **Explosion camera shake radius is half the larger side of the blast flash:**
+  the radius is half the larger side of the flash's bounding box, at least 1.0
+  cell, with no additional scale factor. The raw radius goes to
+  `CameraController`, which applies its own trauma formula. If the radius
+  formula changes, update `RenderFrameBuilder.computeExplosionCameraEvent` and
+  re-verify with `CameraInterpolationTests.testExplosionTraumaFalloff`.
 - **Streamed world bands and pocket palette:** the streamed world stacks one
   band per `CaveBiomeRoster` biome, in roster order, with hard boundaries and
   seams of rock between materials. Each band's two pocket materials come from a

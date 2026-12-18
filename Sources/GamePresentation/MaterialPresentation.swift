@@ -315,6 +315,7 @@ struct MaterialPresentation: Sendable {
                 palette: [0xff1a1a1a, 0xff222222, 0xff141414, 0xff1c1c1c],
                 burningEmissiveLight: (1.00, 0.45, 0.10, 0.08, 8),
                 optics: MaterialOptics(1.5, .one),  // loose carbon, like ash/sand
+                lightType: .fire,
                 wandName: "Coal",
                 accessibilityName: "Coal"
             )
@@ -324,6 +325,7 @@ struct MaterialPresentation: Sendable {
                 palette: [0xff4a3322, 0xff554433, 0xff3d2a1e, 0xff443328],
                 burningEmissiveLight: (1.00, 0.45, 0.10, 0.08, 8),
                 optics: MaterialOptics(1.5, .one),  // fibrous solid, like corpse/bone
+                lightType: .fire,
                 wandName: "Wood",
                 accessibilityName: "Wood"
             )

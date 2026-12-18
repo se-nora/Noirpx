@@ -155,14 +155,14 @@ Main session lands after audit. Do not commit, merge, push, or bump version.
 ## Result
 
 ### Root cause
-The original `CaveRun1024x512Scene` input script moved the character ±20 cells from spawn (9 cycles of right 20, left 20, idle 20, then right 20, jump, and idle 39). At seed 42, 1024×512 world size, the terrain approximately 20 cells RIGHT of spawn contains hazardous materials (lava/fire/acid) that deal contact damage. The character's health dropped from 58,000 thousandths (58 HP) at tick 261 (first contact with hazard at x ≈ -475, spawn ~-495) to 0 at tick 550 (x ≈ -486), with cause of death = `contact`.
+The original `CaveRun1024x512Scene` input script moved the character ±20 cells from spawn (9 cycles of right 20, left 20, idle 20, then right 20, jump, and idle 39). At seed 42, 1024×512 world size, the terrain approximately 20 cells RIGHT of spawn contains crawler creatures whose bite deals `contact` damage. The character's health dropped from 58,000 thousandths (58 HP) at tick 261 (first contact with crawler at x ≈ -475, spawn ~-495) to 0 at tick 550 (x ≈ -486), with cause of death = `contact` (crawler bite, not hazardous material).
 
 Diagnostic evidence captured with temporary logging:
 ```
 DIAG tick=261 outcome=playing causeOfDeath=nil pos=CellPosition(x: -475, y: 211) health=58000
 DIAG tick=550 outcome=died causeOfDeath=contact pos=CellPosition(x: -486, y: 211) health=0
 ```
-The character oscillated rightward into hazardous terrain at x ≈ -475 (20 cells right of spawn x ≈ -495), began taking contact damage at tick 261, and died at tick 550.
+The character oscillated rightward into crawler territory at x ≈ -475 (20 cells right of spawn x ≈ -495), began taking creature bite damage at tick 261, and died at tick 550.
 
 ### Fix
 Revised input script with minimal lateral movement keeping the character within ±6 cells of spawn on the safe spawn pad:
@@ -205,7 +205,7 @@ All 27 baseline rows re-measured with provenance column: `ed27b49b0 2026-12-18` 
 - `Sources/SimBenchmark/AllocationBenchmark.swift` — Removed `allocationNotPlayingExemptScenes`, `UNAVAILABLE=not_playing` case
 - `Tests/SimulationCoreTests/SimBenchmarkAllocationRunTests.swift` — Removed 3 exemption tests; updated assertions
 - `PLAN.md` — Re-measured all 27 allocation rows with proper provenance column
-- `README.md` — Updated baseline table to match PLAN.md
+- `README.md` — Removed unavailable-output contract paragraph and second output line format (cave_run_1024x512 exemption)
 - `Goals/InProgress/bench-cave-run-1024-outcome.md` — Updated goal tracking
 
 ### Notes

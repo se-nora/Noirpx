@@ -255,7 +255,7 @@ final class SimulationResidencyTests: XCTestCase {
 
     /// Otherwise eviction would drop the chunk and its terrain would regenerate.
     func testExternalWriteThatEmptiesAChunkFlagsItAndStaysEmptyAfterReload() throws {
-        var simulation = gatedSimulation()
+        var simulation = try gatedSimulation()
         let target = ChunkPosition(x: 1, y: -2)
         let terrain = cell(target, 20, 20)
         try simulation.installResidentChunk(content(target) { x, y in x == 20 && y == 20 ? .solid : .empty },

@@ -84,9 +84,18 @@ final class LightSelfFloorTests: XCTestCase {
         let emitterTexels = Set(emitting.map { Self.texel(viewport, at: $0) })
         let pixelCount = viewport.columns * viewport.rows
 
+        // Build expected floor per texel based on material's lightType (only fire, lava, spell get floor)
+        var texelHasLightType: [Int: Bool] = [:]
+        for (cell, material) in cells {
+            let texel = Self.texel(viewport, at: cell)
+            let row = MaterialPresentation.of(material)
+            texelHasLightType[texel] = (row.lightType != nil)
+        }
+
         let dark = Self.lightMap(snapshot, viewport: viewport, lights: [])
         for index in 0..<pixelCount {
-            let expected: [UInt8] = emitterTexels.contains(index) ? [128, 128, 128, 255] : [0, 0, 0, 0]
+            let hasFloor = texelHasLightType[index] == true
+            let expected: [UInt8] = hasFloor ? [Self.floorByte, Self.floorByte, Self.floorByte, 255] : [0, 0, 0, 0]
             XCTAssertEqual(Array(dark[index * 4..<index * 4 + 4]), expected, "texel \(index)")
         }
 
@@ -104,8 +113,14 @@ final class LightSelfFloorTests: XCTestCase {
                 XCTAssertEqual(texel, plain, "non-emitter texel \(index)")
                 continue
             }
-            XCTAssertEqual(texel, plain.prefix(3).map { max($0, Self.floorByte) } + [255], "emitter texel \(index)")
-            aboveFloor += texel.prefix(3).filter { $0 > Self.floorByte }.count
+            let hasFloor = texelHasLightType[index] == true
+            if hasFloor {
+                XCTAssertEqual(texel, plain.prefix(3).map { max($0, Self.floorByte) } + [255], "emitter texel \(index)")
+                aboveFloor += texel.prefix(3).filter { $0 > Self.floorByte }.count
+            } else {
+                // Emitters without lightType (coal, wood burning) get no floor
+                XCTAssertEqual(texel, plain, "emitter texel without floor \(index)")
+            }
         }
         XCTAssertGreaterThan(aboveFloor, 0, "the light must raise some emitter channel above the floor")
     }

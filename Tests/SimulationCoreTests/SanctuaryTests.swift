@@ -641,6 +641,28 @@ extension SanctuaryTests {
         XCTAssertEqual(restoredNext.sanctuaryState, .notInSanctuary)
     }
 
+    func testExitSanctuaryAfterPurchaseAndRestoreMatchesControl() throws {
+        var control = try enterSanctuary()
+        control.testSetRunGold(500)
+        let bought = try XCTUnwrap(inventory(of: control).spellOffers.first)
+        XCTAssertEqual(control.purchaseSanctuaryOffer(bought.id), .success(offer: bought))
+        var restored = try roundTrip(control)
+        XCTAssertEqual(restored.sessionDigest, control.sessionDigest)
+
+        var controlNext = try XCTUnwrap(control.exitSanctuary())
+        var restoredNext = try XCTUnwrap(restored.exitSanctuary())
+        XCTAssertEqual(restoredNext.sessionDigest, controlNext.sessionDigest)
+        for tick in 0..<100 {
+            let horizontal = tick % 40 < 20 ? 1 : -1
+            let jump = tick % 17 == 0
+            try controlNext.advance(horizontal: horizontal, jump: jump, heldJump: jump)
+            try restoredNext.advance(horizontal: horizontal, jump: jump, heldJump: jump)
+            XCTAssertEqual(restoredNext.sessionDigest, controlNext.sessionDigest, "Digest diverged at tick \(tick)")
+        }
+        XCTAssertEqual(restoredNext.runGold, controlNext.runGold)
+        XCTAssertEqual(restoredNext.wands.map(WandSaveState.init(fromWand:)), controlNext.wands.map(WandSaveState.init(fromWand:)))
+    }
+
     func testPurchasedOffersStayGoneAfterRestore() throws {
         var run = try enterSanctuary()
         run.testSetRunGold(1000)

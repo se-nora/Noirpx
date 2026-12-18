@@ -1,7 +1,7 @@
 ---
 id: audio-deterministic-doppler
 title: Deterministic audio — Doppler shift during deterministic mixing
-status: todo
+status: inprogress
 priority: 30
 complexity: 6
 track: noita

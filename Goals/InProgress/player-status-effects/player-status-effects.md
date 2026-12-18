@@ -1,7 +1,7 @@
 ---
 id: player-status-effects
 title: Player statuses gate movement and casting, include wet, and show in the HUD
-status: todo
+status: inprogress
 priority: 19
 complexity: 6
 track: noita

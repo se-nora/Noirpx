@@ -23,6 +23,23 @@ Usage (from the worktree root, after `swift build -c release --product SimBenchm
   python3 scripts/measure-audio-sink-cost.py allocation-table OFF ON [PARENT]
       Markdown table of `SimBenchmark --allocations` outputs: sink off, sink on
       (`--allocations --audio-sink`) and optionally the parent tree's.
+  python3 scripts/measure-audio-sink-cost.py instructions-pair --out DIR
+                                          [--binary .build/release/SimBenchmark]
+      Runs `SimBenchmark --phased` and `SimBenchmark --phased --audio-sink` once
+      each, in alternating order (even pair index: plain first), checks both
+      outputs (digests equal, INSTRUCTIONS above zero on every line) and appends
+      the dense-scene instructions-retired counts at 4 and 1 workers to
+      DIR/instructions-ledger.tsv. Instructions retired do not depend on machine
+      load, so there is no load gate, no priority check and no waiting.
+  python3 scripts/measure-audio-sink-cost.py instructions-summary --out DIR
+      Per worker count (4 required, 1 supplementary) a Markdown table of the
+      instructions ledger: per dense scene the per-pair counts, the plain spread,
+      the median per-pair sink-plain delta and a verdict (resolved when the
+      delta exceeds the spread, with at least 3 pairs). The last line is
+      `RESULT workers=4 ...`. Exits 3 (after printing everything) unless all
+      three dense scenes are resolved at 4 workers, then 0.
+
+`pair` and `timing-summary` stay load-gated wall-clock measurements.
 
 Exit codes: 0 ok, 1 measurement error or bad input (`error: <reason>` on stderr),
 2 usage, 3 unresolved.
@@ -45,11 +62,19 @@ POLL_SECONDS = 15
 OPTIMIZE_THRESHOLD_MS = 0.2
 VARIANTS = ("plain", "sink")
 TIME_LINE = re.compile(r"([\d.]+) real\s+([\d.]+) user\s+([\d.]+) sys")
+INSTRUCTION_LEDGER = "instructions-ledger.tsv"
+MIN_INSTRUCTION_PAIRS = 3
+INSTRUCTION_WORKERS = ("4", "1")
 PAIR_FIELDS = (
     ["pair", "order", "wait_s"]
     + [f"{variant}_{field}" for variant in VARIANTS
        for field in ("real", "user", "sys", "pri", "load_start", "load_end")]
     + [f"{variant}_p95_{scene}" for variant in VARIANTS for scene in DENSE_SCENES]
+)
+INSTRUCTION_PAIR_FIELDS = (
+    ["pair", "order"]
+    + [f"{variant}_instructions_{scene}_w{workers}" for variant in VARIANTS
+       for workers in INSTRUCTION_WORKERS for scene in DENSE_SCENES]
 )
 
 
@@ -120,8 +145,8 @@ def parse_phased_output(text, label):
     return runs, summaries
 
 
-def check_phased_pair(plain_text, sink_text):
-    """Dense-scene 4-worker P95 values (plain, sink) after the fail-closed checks."""
+def checked_phased_runs(plain_text, sink_text):
+    """(plain runs, sink runs) of a `--phased` pair after the fail-closed checks."""
     parsed = {}
     for label, text in (("plain", plain_text), ("sink", sink_text)):
         runs, summaries = parse_phased_output(text, label)
@@ -145,6 +170,12 @@ def check_phased_pair(plain_text, sink_text):
     for key, plain_fields in plain_runs.items():
         if plain_fields.get("DIGEST") != sink_runs[key].get("DIGEST"):
             raise MeasurementError(f"SINK_CHANGED_DIGEST {key}")
+    return plain_runs, sink_runs
+
+
+def check_phased_pair(plain_text, sink_text):
+    """Dense-scene 4-worker P95 values (plain, sink) after the fail-closed checks."""
+    plain_runs, sink_runs = checked_phased_runs(plain_text, sink_text)
     result = {}
     for scene in DENSE_SCENES:
         for label, runs in (("plain", plain_runs), ("sink", sink_runs)):
@@ -155,6 +186,34 @@ def check_phased_pair(plain_text, sink_text):
             if value is None or not value.isdigit():
                 raise MeasurementError(f"{label}: {scene} has no numeric P95_TICK_US")
             result[(label, scene)] = int(value)
+    return result
+
+
+def instruction_pair_values(plain_text, sink_text):
+    """{(variant, scene, workers): instructions} of the dense scenes at every
+    instructions worker count, after the fail-closed checks of both outputs."""
+    plain_runs, sink_runs = checked_phased_runs(plain_text, sink_text)
+    runs_by_label = {"plain": plain_runs, "sink": sink_runs}
+    for label, runs in runs_by_label.items():
+        for key, fields in runs.items():
+            value = fields.get("INSTRUCTIONS")
+            if value is None:
+                raise MeasurementError(f"{label}: {key} has no INSTRUCTIONS")
+            if not (value.isascii() and value.isdigit()):
+                raise MeasurementError(
+                    f"{label}: {key} INSTRUCTIONS={value!r} is not a whole number")
+            if int(value) == 0:
+                raise MeasurementError(
+                    f"{label}: {key} INSTRUCTIONS=0; the counter must read above zero")
+    result = {}
+    for scene in DENSE_SCENES:
+        for workers in INSTRUCTION_WORKERS:
+            key = (scene, "phased", workers)
+            for label, runs in runs_by_label.items():
+                if key not in runs:
+                    raise MeasurementError(
+                        f"{label}: no MODE=phased WORKERS={workers} line for {scene}")
+                result[(label, scene, workers)] = int(runs[key]["INSTRUCTIONS"])
     return result
 
 
@@ -185,9 +244,13 @@ def read_ledger(out):
     return pairs, unresolved
 
 
-def append_row(out, columns):
-    with open(ledger_path(out), "a") as handle:
+def append_row_to(path, columns):
+    with open(path, "a") as handle:
         handle.write("\t".join(str(column) for column in columns) + "\n")
+
+
+def append_row(out, columns):
+    append_row_to(ledger_path(out), columns)
 
 
 def unresolved_message(row):
@@ -291,6 +354,163 @@ def command_pair(args):
     append_row(args.out, row)
     print(f"PAIR {index + 1} recorded")
     return 0
+
+
+# MARK: instructions-pair
+
+def instruction_ledger_path(out):
+    return os.path.join(out, INSTRUCTION_LEDGER)
+
+
+def read_instruction_ledger(out):
+    """PAIR rows of the instructions ledger as dicts; [] when there is no file."""
+    path = instruction_ledger_path(out)
+    if not os.path.exists(path):
+        return []
+    pairs = []
+    with open(path) as handle:
+        for line in handle.read().splitlines():
+            columns = line.split("\t")
+            if columns[0] == "PAIR":
+                if len(columns) - 1 != len(INSTRUCTION_PAIR_FIELDS):
+                    raise MeasurementError(
+                        f"{path}: malformed PAIR row (expected "
+                        f"{len(INSTRUCTION_PAIR_FIELDS) + 1} columns, found {len(columns)})")
+                pairs.append(dict(zip(INSTRUCTION_PAIR_FIELDS, columns[1:])))
+            elif line:
+                raise MeasurementError(f"{path}: unknown row kind {columns[0]!r}")
+    return pairs
+
+
+def ledger_instruction_count(pair, column):
+    """One instruction column of a ledger row: ASCII digits only, above zero."""
+    text = pair[column]
+    where = f"ledger PAIR {pair['pair']} {column}"
+    if not (text.isascii() and text.isdigit()):
+        raise MeasurementError(f"{where}: {text!r} is not a whole number")
+    if int(text) == 0:
+        raise MeasurementError(f"{where}: 0; the counter must read above zero")
+    return int(text)
+
+
+def untimed_run(binary, flags, stdout_path, stderr_path):
+    with open(stdout_path, "w") as stdout, open(stderr_path, "w") as stderr:
+        completed = subprocess.run([binary] + flags, stdout=stdout, stderr=stderr)
+    if completed.returncode != 0:
+        with open(stderr_path) as handle:
+            lines = [line.strip() for line in handle.read().splitlines() if line.strip()]
+        detail = f": {lines[-1]}" if lines else ""
+        raise MeasurementError(f"{' '.join(flags)} exited {completed.returncode} "
+                               f"(see {stderr_path}){detail}")
+
+
+def command_instructions_pair(args):
+    binary = args.binary
+    if not (os.path.isfile(binary) and os.access(binary, os.X_OK)):
+        print(f"error: {binary} is not an executable file", file=sys.stderr)
+        return 2
+    os.makedirs(args.out, exist_ok=True)
+    index = len(read_instruction_ledger(args.out))
+    number = f"{index + 1:02d}"
+    order = VARIANTS if index % 2 == 0 else tuple(reversed(VARIANTS))
+    outputs = {}
+    for variant in order:
+        flags = ["--phased"] + (["--audio-sink"] if variant == "sink" else [])
+        out_path = os.path.join(args.out, f"instructions-pair-{number}-{variant}.out")
+        untimed_run(binary, flags, out_path,
+                    os.path.join(args.out, f"instructions-pair-{number}-{variant}.err"))
+        with open(out_path) as handle:
+            outputs[variant] = handle.read()
+    values = instruction_pair_values(outputs["plain"], outputs["sink"])
+    row = ["PAIR", index + 1, "-".join(order)]
+    row += [values[(variant, scene, workers)] for variant in VARIANTS
+            for workers in INSTRUCTION_WORKERS for scene in DENSE_SCENES]
+    append_row_to(instruction_ledger_path(args.out), row)
+    print(f"PAIR {index + 1} recorded")
+    return 0
+
+
+# MARK: instructions-summary
+
+def number_text(value, signed=False):
+    """Whole values as integers, a median of two counts that ends in .5 with one decimal."""
+    if value is None:
+        return "n/a"
+    if value == int(value):
+        return f"{int(value):+}" if signed else f"{int(value)}"
+    return f"{value:+.1f}" if signed else f"{value:.1f}"
+
+
+def instruction_verdict(plain, sink):
+    """Figures and verdict of one scene's per-pair instruction counts."""
+    count = len(plain)
+    result = {"pairs": count, "spread": None, "delta": None, "median_plain": None,
+              "percent": "n/a", "verdict": "", "optimize": "no", "resolved": False}
+    if count:
+        result["spread"] = max(plain) - min(plain)
+        result["delta"] = statistics.median([s - p for p, s in zip(plain, sink)])
+        result["median_plain"] = statistics.median(plain)
+        result["percent"] = f"{100 * result['delta'] / result['median_plain']:+.4f}%"
+    if count < MIN_INSTRUCTION_PAIRS:
+        result["verdict"] = f"unresolved (pairs {count} < {MIN_INSTRUCTION_PAIRS})"
+        return result
+    delta, spread = result["delta"], result["spread"]
+    if abs(delta) <= spread:
+        result["verdict"] = "unresolved (spread)"
+        return result
+    result["resolved"] = True
+    result["verdict"] = ("resolved, anomalous (sink below plain)" if delta < 0
+                         else "resolved")
+    if delta > 0 and delta * 100 > result["median_plain"]:
+        result["optimize"] = "yes"
+    return result
+
+
+def command_instructions_summary(args):
+    pairs = read_instruction_ledger(args.out)
+    if not pairs:
+        print(f"error: no PAIR rows in {instruction_ledger_path(args.out)}", file=sys.stderr)
+        return 1
+    series = {}
+    for workers in INSTRUCTION_WORKERS:
+        for scene in DENSE_SCENES:
+            series[(scene, workers)] = tuple(
+                [ledger_instruction_count(
+                    pair, f"{variant}_instructions_{scene}_w{workers}")
+                 for pair in pairs] for variant in VARIANTS)
+    required = INSTRUCTION_WORKERS[0]
+    required_result = None
+    for workers in INSTRUCTION_WORKERS:
+        role = "required" if workers == required else "supplementary"
+        noun = "worker" if workers == "1" else "workers"
+        print(f"## {workers} {noun} ({role})")
+        print()
+        print("| Scene | pairs | plain instructions | sink instructions | plain spread "
+              "| median delta sink-plain | median plain | delta % of median plain "
+              "| verdict | optimize |")
+        print("|---|---|---|---|---|---|---|---|---|---|")
+        resolved, optimize, anomalous = [], [], []
+        for scene in DENSE_SCENES:
+            plain, sink = series[(scene, workers)]
+            figures = instruction_verdict(plain, sink)
+            if figures["resolved"]:
+                resolved.append(scene)
+                if figures["delta"] < 0:
+                    anomalous.append(scene)
+            if figures["optimize"] == "yes":
+                optimize.append(scene)
+            print(f"| {scene} | {figures['pairs']} | {', '.join(map(str, plain))} "
+                  f"| {', '.join(map(str, sink))} | {number_text(figures['spread'])} "
+                  f"| {number_text(figures['delta'], signed=True)} "
+                  f"| {number_text(figures['median_plain'])} | {figures['percent']} "
+                  f"| {figures['verdict']} | {figures['optimize']} |")
+        print()
+        if workers == required:
+            required_result = (len(resolved), optimize, anomalous)
+    count, optimize, anomalous = required_result
+    print(f"RESULT workers={required} resolved={count}/{len(DENSE_SCENES)} "
+          f"optimize={','.join(optimize) or 'none'} anomalous={','.join(anomalous) or 'none'}")
+    return 0 if count == len(DENSE_SCENES) else 3
 
 
 # MARK: timing-summary
@@ -522,6 +742,13 @@ def build_parser():
     pair.add_argument("--wait-cap-seconds", type=float, default=1200)
     summary = commands.add_parser("timing-summary", help="Markdown table of the recorded pairs")
     summary.add_argument("--out", required=True)
+    instructions_pair = commands.add_parser(
+        "instructions-pair", help="run one plain/sink pair and record instructions retired")
+    instructions_pair.add_argument("--out", required=True)
+    instructions_pair.add_argument("--binary", default=".build/release/SimBenchmark")
+    instructions_summary = commands.add_parser(
+        "instructions-summary", help="Markdown tables of the instructions ledger")
+    instructions_summary.add_argument("--out", required=True)
     table = commands.add_parser("allocation-table", help="Markdown table of --allocations outputs")
     table.add_argument("off")
     table.add_argument("on")
@@ -532,7 +759,9 @@ def build_parser():
 def main(argv):
     args = build_parser().parse_args(argv)
     handlers = {"pair": command_pair, "timing-summary": command_timing_summary,
-                "allocation-table": command_allocation_table}
+                "allocation-table": command_allocation_table,
+                "instructions-pair": command_instructions_pair,
+                "instructions-summary": command_instructions_summary}
     try:
         return handlers[args.command](args)
     except KeyError as error:

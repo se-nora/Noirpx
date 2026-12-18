@@ -2175,5 +2175,13 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   which is nondeterministic and costs an audio tap. Open: the zipper noise
   from the 3-step music attack and the audible dip and recovery have not been
   heard on a device.
+- **Music intensity:** drained combat sounds (`SoundID.musicIntensityContribution`)
+  raise an integer-unit `MusicIntensity` stepped by the same shared ticker; it
+  scales each biome track's `layer1` (`docs/interfaces/host-and-input.md`,
+  "Music intensity"). It is raised only while a layered track is live, so other
+  music leaves the ticker idle. Chosen over a Float ramp for exact endpoints and
+  over a separate timer for one ticker chain. Open: the audibility and mix
+  balance of the layer and zipper noise from its steps have not been heard on a
+  device.
 - Scope can grow without bound. Each goal must be the smallest coherent,
   mergeable step; protect a playable, stable build on `main`.

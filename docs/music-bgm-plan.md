@@ -61,7 +61,7 @@ surface, mine, coal, flooded, frozen, fungal, ember or crystallab.
 | Track | Asset | Plays |
 |---|---|---|
 | `biome/<slug>/explore_a` | `music-<slug>-base` | Level in that biome, for the seeds and levels that do not pick explore_b |
-| `biome/<slug>/combat` | `music-<slug>-layer1` | In sync with explore_a, at gain 0 |
+| `biome/<slug>/combat` | `music-<slug>-layer1` | In sync with explore_a, at the music intensity |
 | `biome/<slug>/explore_b` | `music-<slug>-base-b` | Level in that biome, for the other seeds and levels |
 | `title/main_theme`, `title/nocturne` | `music-title-a`, `music-title-b` | Title screen, alternating per launch |
 | `loading/descent_hum` | `music-loading` | Loading screen of a run |
@@ -79,13 +79,14 @@ setup and workflow in [audio-generation.md](audio-generation.md)). Key and tempo
 major and minor keys, so dorian and phrygian biomes are passed as their minor
 key and keep the mode word in the prompt.
 
-- **Layering.** The engine plays base and layer1 in sync, with layer1 at gain
-  0. Each `combat` track is a cover of its biome's `explore_a` take
+- **Layering.** The engine plays base and layer1 in sync; layer1's gain
+  follows combat intensity (`docs/interfaces/host-and-input.md`, "Music
+  intensity"). Each `combat` track is a cover of its biome's `explore_a` take
   (`--source explore_a.raw.wav`, strength 0.3, noise 0; at 0.7 the combat take
   stayed as calm as explore_a, and doubling the bpm made no audible
   difference). It reuses the explore_a loop point, so both tracks have the same
   length and beat grid. If they still clash when layered, crossfade between
-  them instead (a change to `audio-music-layer-intensity`'s mixing rule).
+  them instead (a change to the music intensity's mixing rule).
 - **Length.** Because combat reuses explore_a's loop point, it is as long as
   explore_a (about 120 s), not the 90 s the table lists.
 - **Format.** Output is 48 kHz stereo WAV. The repo keeps the tracks as AAC

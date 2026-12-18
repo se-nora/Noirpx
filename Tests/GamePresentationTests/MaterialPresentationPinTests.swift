@@ -585,8 +585,8 @@ final class MaterialPresentationPinTests: XCTestCase {
             palette: [0xffeeffff, 0xfff5ffff, 0xffe6ffff, 0xffeeffff],
             burningPalette: [0xffeeffff, 0xfff5ffff, 0xffe6ffff, 0xffeeffff],
             hasPalettePointer: true,
-            shimmers: false,
-            shimmersWhileBurning: false,
+            shimmers: true,
+            shimmersWhileBurning: true,
             light: nil,
             burningLight: nil,
             penetrationDepth: 4.0,
@@ -601,7 +601,7 @@ final class MaterialPresentationPinTests: XCTestCase {
         ),
     ]
 
-    static let expectedCellColorGridDigest: UInt64 = 14901185046119784020
+    static let expectedCellColorGridDigest: UInt64 = 17226391383559684708
 
     private func expectation(for material: Material) throws -> Expected {
         try XCTUnwrap(Self.expected[material], "no pinned values for \(material)")

@@ -78,12 +78,12 @@ final class LightSelfFloorTests: XCTestCase {
                 if isEmitting {
                     emitting.append(cell)
                 }
-                // Floor applies to the original eight emitters only.
+                // Floor applies to fire, lava, magicLiquid in both states; pitch, oil, coal, wood burning only.
                 let getsFloor: Bool
                 switch (material, burning) {
                 case (.fire, _), (.lava, _), (.magicLiquid, _):
                     getsFloor = true
-                case (.pitch, true), (.oil, true):
+                case (.pitch, true), (.oil, true), (.coal, true), (.wood, true):
                     getsFloor = true
                 default:
                     getsFloor = false
@@ -96,8 +96,8 @@ final class LightSelfFloorTests: XCTestCase {
         XCTAssertLessThan(cells.last?.0.x ?? .max, 64, "every cell inside the viewport")
         // Fire, lava and magic liquid in both states; pitch, oil, coal, and wood burning only.
         XCTAssertEqual(emitting.count, 10)
-        // Floor applies to the original eight emitters (fire/lava/magicLiquid ×2 + pitch/oil burning).
-        XCTAssertEqual(floorCells.count, 8)
+        // Floor applies to fire/lava/magicLiquid (both states) + pitch/oil/coal/wood (burning).
+        XCTAssertEqual(floorCells.count, 10)
         let snapshot = try Self.snapshot(cells, burning: burningCells)
         let viewport = try EmitterLightReductionTests.viewport(center: CellPosition(x: 0, y: 0))
         let emitterTexels = Set(emitting.map { Self.texel(viewport, at: $0) })

@@ -44,3 +44,19 @@ All sub-goals merged and passing their acceptance criteria:
 - Stereo panning in buffer (mono + pan metadata is sufficient for verification)
 
 ## Result
+
+Closure of the umbrella: no source change. Each acceptance bullet was checked on current `main` against its merged sub-goals (`Goals/Merged/Audio/0.256.0.audio-deterministic-core.md`, `0.342.0.audio-deterministic-occlusion.md`, `0.374.0.audio-deterministic-doppler.md`). The diff is this file only.
+
+| Acceptance bullet | Evidence (all in `AppleHostTests/`, hosted xcodebuild run) |
+| --- | --- |
+| `.deterministic` initializes without `AVAudioEngine.start()` | `AudioEngineDeterministicTests`: `testDeterministicModeConstructsPlaysAndRendersWithoutRunningTheEngine` (engine never running; 44.1 kHz mono float32), `testRenderReturnsNilOutsideDeterministicMode` |
+| `drainPending()` mixes at tick-derived sample positions | `testEventTenTicksAfterFirstStartsAtTenTimesDefaultSamplesPerTick` (frame 7350), the 800 samples-per-tick variant (frame 8000), `testBufferGrowthKeepsEarlierSamplesAndMixesTheLateEventInFull`, `testDrainBatchSizeDoesNotChangeTheBuffer`, `testMovingOneEventToAnotherTickChangesTheBuffer` |
+| Bit-identical output, memcmp = 0 | `testSameThousandEventSequenceIsByteIdenticalAcrossEngines`, `testSameVelocitySequenceIsByteIdenticalAcrossEngines` (Doppler), `testBitIdenticalSameLayout` (occlusion); negative control `testDifferentLayoutDifferentBuffer` |
+| Doppler and occlusion reflected in buffer amplitude | `testShiftedBufferIsResampledTakeTimesVolume`, `testOcclusionAndDopplerCombine` (samples = resampled take x 0.6 x 0.25), `testDeterministicSinkReceivesOccludedVolumeAtDrain`, `testProviderInstalledAfterPlayAttenuatesDrain` |
+| `swift test` and macOS Debug `xcodebuild` green | `NOIRPX_WARNING_GATE=1 scripts/checks.sh <wt> --quick` exit 0 (unit tests 3600 passed, 47 skipped; swift-testing 65 passed; macOS Debug build-for-testing, iOS Simulator and package-release builds, warning gate PASS); `--full` runs at delivery in `merge-goal.sh` |
+
+Hosted run: `xcodebuild ... test -only-testing:AppleHostTests/AudioEngineDeterministic{,Doppler,Occlusion}Tests` (macOS Debug) -> `** TEST SUCCEEDED **`, 33 executed (12 + 11 + 10), 0 failures. AppleHostTests are not Swift package tests, so `swift test` never runs them; the two commands prove different bullets.
+
+No showcase scenario: docs-only closure with no player-visible behavior (deterministic test-render mode), so the exemption applies and no scenario fingerprint changed. No visual check: no app, rendering or UI source changed.
+
+Unverified: the literal `swift test --parallel -c release` (the repo gate `scripts/checks.sh` ran instead); the Release hosted run (`--full`, left to `merge-goal.sh`); any physical device, audible quality, or `.real` playback; bit-identity across architectures or Swift toolchains (documented non-goal). No occlusion-only test asserts exact buffer sample amplitude (the combined Doppler plus occlusion test covers that mixing path); an optional follow-up. `audio-deterministic-ci` (hash-golden CI gate) stays a separate open goal, no work done on it here.

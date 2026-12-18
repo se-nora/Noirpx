@@ -46,16 +46,18 @@ import AppKit
 ///
 /// `engineStartMode: .deterministic` is the third hardware-free test mode: no
 /// AVAudioSession, no graph, no engine start. drainPending mixes each drained
-/// event into one mono float32 44.1 kHz in-memory buffer at a sample offset
-/// derived from the event tick, so `renderDeterministicBuffer()` is byte
-/// identical for identical event sequences, and reports every mixed event to
-/// `router.deterministicSink`.
+/// event, resampled by its play-time Doppler rate, into one mono float32
+/// 44.1 kHz in-memory buffer at a sample offset derived from the event tick,
+/// so `renderDeterministicBuffer()` is byte identical for identical event
+/// sequences, and reports every mixed event to `router.deterministicSink`.
 ///
 /// While `worldProvider` is set, `play(_:)` also muffles a positioned sound by
 /// the occluding cells between it and the listener. In `.deterministic` mode
 /// occlusion is NOT applied at play time; it is computed in `drainPending()`
 /// using the provider and listener position captured at drain time, so that
 /// `renderDeterministicBuffer()` reflects occlusion identically across runs.
+/// Pan, gain and the Doppler rate are computed at play time from the
+/// play-time listener position and velocity.
 /// In `.deterministic` mode, `router.deterministicSink` receives the
 /// **occluded** effective volume; in other modes it receives the pre-occlusion volume.
 
@@ -563,23 +565,25 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         // taken once under their own lock; no engine lock is held while the
         // provider is called. In .deterministic mode occlusion is deferred to
         // drainPending() so that renderDeterministicBuffer() reflects occlusion
-        // identically across runs.
+        // identically across runs; pan, gain and the Doppler rate are still
+        // computed here from the play-time listener position and velocity.
         // ambientBed is positionless → pan 0, gain 1.
         var pan: Float = 0
         var gain: Float = 1
         var rate: Float = 1
         if soundID != .ambientBed, let eventPos = event.position {
             if engineStartMode == .deterministic {
-                // Deterministic mode: compute only spatial gain (no Doppler, no occlusion at play time).
-                // Use listener position at play time for spatial gain; occlusion will be
-                // applied at drain time with the drain-time listener position.
-                let listener = listenerPosition
+                // Deterministic mode: pan, gain and Doppler rate from the play-time listener
+                // position and velocity; the rate is fixed here and mixed at drain.
+                // Occlusion is NOT applied here; deferred to drainPending() with the
+                // drain-time listener position.
+                let (listener, listenerVel) = listenerLock.withLock { (_listenerPosition, _listenerVelocity) }
                 let listenerPos = listener ?? eventPos // no listener → at-listener
-                let mix = SpatialAudio.mix(eventPos: eventPos, listenerPos: listenerPos)
+                let mix = SpatialAudio.mix3D(eventPos: eventPos, eventVel: event.velocity ?? .zero,
+                                             listenerPos: listenerPos, listenerVel: listenerVel)
                 pan = mix.pan
                 gain = mix.gain
-                // rate stays 1.0 (no Doppler in deterministic mode)
-                // Occlusion is NOT applied here; deferred to drainPending().
+                rate = mix.dopplerShift
             } else {
                 // Non-deterministic modes (.real, .skipped): compute full 3D mix with Doppler
                 // and apply occlusion at play time using the live provider.
@@ -993,9 +997,8 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
                             effectiveVolume = 0
                         }
                     }
-                    mixDeterministic(item, buffer: buffer, volume: effectiveVolume)
-                    // Doppler shift 1.0 is the neutral pitch multiplier.
-                    router.deterministicSink?(item.soundID, effectiveVolume, item.pan, item.tick, 1.0)
+                    mixDeterministic(item, take: buffer, volume: effectiveVolume)
+                    router.deterministicSink?(item.soundID, effectiveVolume, item.pan, item.tick, item.rate)
                 }
             }
         case .real:
@@ -1045,7 +1048,8 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         return sound.takes[index]
     }
 
-    /// The buffer a pooled voice schedules to play `buffer` at pitch `rate`:
+    /// The buffer a pooled voice (`.real`) or the deterministic mix
+    /// (`.deterministic`) plays for `buffer` at pitch `rate`:
     /// the same instance at exactly 1.0, otherwise a resampled copy, or nil
     /// when `AudioRateResampler` rejects the input. Records `rate` in the
     /// playback rate log. Called ONLY on audioQueue.
@@ -1058,18 +1062,25 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         return resampled
     }
 
-    /// Adds `source` (channel 0, times `volume`) into the
+    /// Adds `take` resampled by `item.rate` (channel 0, times `volume`) into the
     /// deterministic mix at `(item.tick - firstTick) * deterministicSamplesPerTick`,
-    /// where `firstTick` is the tick of the first item ever mixed. The storage
-    /// doubles until the item fits; earlier samples are kept and the new
-    /// region is zero. An item older than the first mixed tick would need a
-    /// negative offset and is a precondition failure. Called ONLY on audioQueue.
-    private func mixDeterministic(_ item: PendingItem, buffer source: AVAudioPCMBuffer, volume: Float) {
-        guard source.format.commonFormat == .pcmFormatFloat32,
-              source.format.channelCount >= 1,
-              source.format.sampleRate == bufferFormat.sampleRate,
-              let channels = source.floatChannelData else {
-            preconditionFailure("AudioEngine.deterministic: \(item.soundID) buffer is not float32 PCM at \(bufferFormat.sampleRate) Hz (format \(source.format))")
+    /// where `firstTick` is the tick of the first item ever mixed. The shifted
+    /// length is `max(1, floor(frames / rate))` frames; a rate of exactly 1.0
+    /// mixes the take unmodified, and a silenced event (volume 0) still mixes
+    /// 0 over the shifted length. A take of zero frames at a rate other than
+    /// 1.0 cannot be resampled and is a precondition failure (no shipped take
+    /// is empty). The storage doubles until the item fits; earlier samples are
+    /// kept and the new region is zero. An item older than the first mixed tick
+    /// would need a negative offset and is a precondition failure. Called ONLY
+    /// on audioQueue.
+    private func mixDeterministic(_ item: PendingItem, take: AVAudioPCMBuffer, volume: Float) {
+        guard take.format.commonFormat == .pcmFormatFloat32,
+              take.format.channelCount >= 1,
+              take.format.sampleRate == bufferFormat.sampleRate else {
+            preconditionFailure("AudioEngine.deterministic: \(item.soundID) buffer is not float32 PCM at \(bufferFormat.sampleRate) Hz (format \(take.format))")
+        }
+        guard let source = playbackBuffer(take, rate: item.rate), let channels = source.floatChannelData else {
+            preconditionFailure("AudioEngine.deterministic: \(item.soundID) at tick \(item.tick) cannot be resampled at rate \(item.rate)")
         }
         let firstTick = deterministicFirstTick ?? item.tick
         deterministicFirstTick = firstTick

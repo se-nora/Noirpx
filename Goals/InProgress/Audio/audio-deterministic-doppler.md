@@ -50,3 +50,11 @@ Once `audio-deterministic-core` provides the fixed-buffer deterministic renderer
 - Changing `audio-spatial-3d-doppler` API — consumes its existing `Mix3D`
 
 ## Result
+
+Deterministic mixing now applies Doppler pitch shift. `AudioEngine.play()` in `.deterministic` mode computes pan, gain and rate with `SpatialAudio.mix3D` from the play-time listener position and velocity (no listener: the event's own cell, rate 1.0) and stores the rate in the pending item; the drain reports it to `deterministicSink` and `mixDeterministic` mixes the take resampled by that rate (`max(1, floor(frames/rate))` frames, times volume; a rate of exactly 1.0 mixes the unmodified take, so existing renders are byte-identical). Ambient bed and stop events report 1.0. The rate is fixed at play time, so drain batching cannot change it. `.real` and `.skipped` are untouched. Docs (`docs/interfaces/host-and-input.md`, `AudioRouter.swift` doc comment) describe the new behaviour. The goal text's "dopplerShift == 0" is read as the neutral multiplier 1.0.
+
+Evidence: code review APPROVE (opus); hosted AppleHostTests 127 tests 0 failures (new `AudioEngineDeterministicDopplerTests`, 11 tests, plus 8 existing audio suites unedited); `NOIRPX_WARNING_GATE=1 scripts/checks.sh --quick` exit 0 with the warning gate passing; Release build and headless smoke of title and cave run (build/launch captures); QA PASS; PO ACCEPT.
+
+No showcase scenario: this is a hardware-free deterministic test-render mode with no player-visible change, so no scenario can show it; scenario fingerprints are unchanged.
+
+Unverified: how the shift sounds in `.real` playback or on a device (`.real` is covered only by the existing suites; no audible-quality claim is made); `--full` checks (run by `merge-goal.sh` at delivery); bit-identity across CPU architectures and toolchains (documented as same architecture and toolchain only). Older deterministic recordings differ from new renders only when an event or the listener has a nonzero velocity (by design, documented).

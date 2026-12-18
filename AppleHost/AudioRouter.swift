@@ -141,9 +141,9 @@ public final class AudioRouter: @unchecked Sendable {
     /// `(soundID, effectiveVolume, pan, eventTick, dopplerShift)` for every
     /// event `AudioEngine.drainPending` mixes into the deterministic buffer,
     /// and for every ambient bed/stop control event (which is not mixed).
-    /// `dopplerShift` is the pitch multiplier; it is `1.0` (neutral) because the
-    /// deterministic renderer does not apply Doppler yet
-    /// (`audio-deterministic-doppler`). Production leaves it `nil`.
+    /// `dopplerShift` is the pitch multiplier the event was mixed at (`mix3D`
+    /// at play time; `1.0` for ambient bed and stop events). Production leaves
+    /// it `nil`.
     private var _deterministicSink: (@Sendable (SoundID, Float, Float, UInt64, Float) -> Void)?
 
     public var deterministicSink: (@Sendable (SoundID, Float, Float, UInt64, Float) -> Void)? {

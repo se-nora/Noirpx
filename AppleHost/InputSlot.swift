@@ -111,13 +111,13 @@ final class InputSlot: @unchecked Sendable {
 }
 
 // Legacy bridge: remove in remove-inputpayload-shim.
-/// The input state `GameModel` accumulates each frame, in the legacy shape.
-/// `GameModel` builds an `InputPayload` and passes `payload.snapshot` to
-/// `SimulationWorker.writeInput`; the worker reads the consumed snapshot and
-/// builds its `HeldInput` with `HeldInput(snapshot:)`. `init(snapshot:)` only
-/// backs the bridge tests in `InputSlotTests`. `InputPayload` and
-/// `payload.snapshot` stay until `remove-inputpayload-shim`, after
-/// `gamemodel-adapter`.
+/// One tick's input in the legacy shape. `GameModel` no longer builds one: it
+/// writes its `InputAdapter`'s snapshot to `SimulationWorker.writeInput`, and
+/// the worker builds its `HeldInput` with `HeldInput(snapshot:)`.
+/// `payload.snapshot` documents the snapshot `ShimInputAdapter.tick` reports
+/// for the same state, and `init(snapshot:)` backs the bridge tests in
+/// `InputSlotTests`. Both stay for the shim equivalence and legacy tests
+/// until `remove-inputpayload-shim`.
 struct InputPayload: Equatable, @unchecked Sendable {
     /// Aggregated keyboard/touch controls for this tick.
     var controls: GameplayInputResult = GameplayInputResult(horizontal: 0, jump: false, heldJump: false)

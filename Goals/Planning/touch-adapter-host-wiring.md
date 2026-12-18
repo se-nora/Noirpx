@@ -5,7 +5,7 @@ status: planning
 priority: 46
 complexity: 6
 track: platform
-depends: [touch-adapter, input-slot-migration, simulation-worker-input]
+depends: [touch-adapter, input-slot-migration, simulation-worker-input, gamemodel-adapter]
 blocked-by: []
 areas: [input-adapters-ios, host, app-host]
 runner: claude

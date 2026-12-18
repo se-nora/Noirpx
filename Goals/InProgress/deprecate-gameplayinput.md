@@ -1,9 +1,9 @@
 ---
 id: deprecate-gameplayinput
-title: Mark GameplayInput, HeldInput deprecated in GamePresentation
+title: Ratchet check against new GameplayInput/HeldInput/GameplayControls/ShimInputAdapter use
 status: inprogress
 priority: 25
-complexity: 2
+complexity: 3
 track: cleanup
 depends: [gamemodel-adapter]
 blocked-by: []
@@ -13,37 +13,25 @@ group: input-controls-core
 
 ## Why
 
-`GameplayInput` and `HeldInput` in `GamePresentation` are now replaced by the `InputAdapters` module. They should be marked deprecated to prevent new usage and allow removal in a future slice.
+`GameplayInput`, `HeldInput`, `GameplayControls` and `ShimInputAdapter` are replaced by `InputAdapters`, but they are still the live input path on macOS and iOS (`GameModel` defaults to the shim; `InputMetalView*` build `GameplayControls`). `@available(*, deprecated)` cannot ship: every Swift warning is an error (AGENTS.md "Build warnings"), so any remaining use would break every build. They cannot be deleted yet either: that waits for `keyboard-mouse-host-wiring`, `touch-adapter-host-wiring` and `remove-inputpayload-shim`. This slice turns "no new use, enforced by review" into a failing check. Deletion is carried by `remove-legacy-gameplay-input`.
 
 ## Scope
 
-Modify `Sources/GamePresentation/GameplayInput.swift` and `Sources/GamePresentation/HeldInput.swift`:
-
-1. **Add deprecation attributes**:
-   ```swift
-   @available(*, deprecated, message: "Use InputAdapters.InputSnapshot and InputAdapter instead")
-   public struct GameplayInput { ... }
-   
-   @available(*, deprecated, message: "Use InputAdapters.InputSnapshot and InputAdapter instead")
-   public struct GameplayInputResult { ... }
-   
-   @available(*, deprecated, message: "Use InputAdapters.InputSnapshot and InputAdapter instead")
-   public struct HeldInput { ... }
-   ```
-
-2. **Keep implementation for backward compatibility**:
-   - Existing tests using them still compile
-   - No behavior changes
-
-3. **Update `InputMetalView_macOS.swift` and `InputMetalView_iOS.swift`**:
-   - Remove `GameplayControls` callback protocol (was used by old input system)
-   - They now forward raw events to `KeyboardMouseAdapter` / `TouchAdapter` via `GameModel`
+- New `scripts/legacy-input-check.sh` (POSIX sh, style of `scripts/simcore-layout.sh`): counts lines per file matching the whole words `GameplayInput`, `GameplayInputResult`, `GameplayControls`, `GameplayControl`, `HeldInput`, `ShimInputAdapter` in `*.swift` under `Sources/`, `AppleHost/`, `Tests/`, `AppleHostTests/`; compares with the committed baseline `Tests/LegacyInputBaseline.txt` (`path<TAB>count`). Fails on a file without an entry or with a count above its entry; a lower count or a vanished file passes with a "baseline can be lowered" note. `heldInput` and `releaseHeldInput` do not match.
+- New `scripts/test-legacy-input-check.sh` self-test against a scratch tree: new unlisted file fails, raised count fails, lowered count passes, vanished file passes, lowercase identifiers do not match.
+- `scripts/checks.sh`: run both next to `simcore-layout` / `edit-convention` in every mode that runs them.
+- Doc comments only (no attributes) marking the legacy types and `ShimInputAdapter` as legacy; one docs line naming the new check.
+- Out of scope: any `@available` attribute, deleting any type, changing `GameModel`, the worker, `InputSlot`, `InputMetalView*`, `MetalSurface`, `PaintedBlastTrail` or tests; the warning baseline.
 
 ## Acceptance
 
-- `GameplayInput`, `GameplayInputResult`, `HeldInput` marked `@available(*, deprecated, ...)`
-- Code using them compiles with deprecation warnings
-- `GameModel` no longer uses `GameplayInput` / `HeldInput` (verified in `gamemodel-adapter`)
-- `InputMetalView_macOS` / `InputMetalView_iOS` no longer reference `GameplayControls`
-- All existing tests still pass (they may show deprecation warnings)
-- No new code imports `GameplayInput` or `HeldInput` (enforced by review)
+- `sh scripts/legacy-input-check.sh` exits 0 and the baseline lists exactly today's matches; a grep reproduces each count.
+- `sh scripts/test-legacy-input-check.sh` exits 0 and covers the five cases above.
+- Adding a `HeldInput` use to an unlisted file makes the script exit non-zero naming the file (throwaway run, reverted; command and output in `## Result`).
+- `grep -n legacy-input scripts/checks.sh` shows both steps in every mode that runs `simcore-layout`.
+- No other Swift file changes besides doc comments; zero new warnings; `Tests/WarningBaseline.txt` and `Tests/ScenarioFingerprints` unchanged; existing tests green.
+- `## Result` names `remove-legacy-gameplay-input` as the carrier of the original acceptance items not met here.
+
+## Result
+
+Pending.

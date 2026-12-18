@@ -267,6 +267,18 @@ step (`edit-convention`). The pre-flight checklist is in the global
 `~/.config/opencode/AGENTS.md` ("File editing"); AGENTS.md "File Editing
 Conventions" adds the Noirpx goal-pass rules.
 
+`scripts/legacy-input-check.sh` (step `legacy-input` in every
+`scripts/checks.sh` mode, self-test `scripts/test-legacy-input-check.sh`) keeps
+the legacy input path (`GameplayInput`, `GameplayInputResult`,
+`GameplayControls`, `GameplayControl`, `HeldInput`, `ShimInputAdapter`) from
+spreading until `remove-legacy-gameplay-input` deletes it: a Swift file under
+`Sources/`, `AppleHost/`, `Tests/` or `AppleHostTests/` that names them on more
+lines than `Tests/LegacyInputBaseline.txt` allows fails, and a comment naming
+one counts as a line. When a change removes uses, moves or renames a file, or
+after updating from `main` leaves the baseline in conflict, regenerate it with
+`sh scripts/legacy-input-check.sh --print > Tests/LegacyInputBaseline.txt`;
+never hand-merge it. Raising an entry is an owner decision.
+
 The package unit tests run in **Release** configuration by default:
 `scripts/checks.sh` and `scripts/test-timings.sh` both run them through
 `scripts/run-unit-tests.py` (`-c release` unless given `-c debug`). It builds

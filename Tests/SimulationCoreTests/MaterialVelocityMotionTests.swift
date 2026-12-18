@@ -139,7 +139,7 @@ final class MaterialVelocityMotionTests: XCTestCase {
         XCTAssertThrowsError(try first.motionState(at: .init(x: Simulation.coordinateBounds.upperBound + 1, y: 0)))
     }
 
-    func testDigestV20GoldenCanonicalByteOrder() {
+    func testDigestV21GoldenCanonicalByteOrder() {
         var leftCells = [Material](repeating: .empty, count: SimulationGrid.cellCount)
         var leftThermals = [ThermalCellState](repeating: .zero, count: SimulationGrid.cellCount)
         var leftVelocity = [Int32](repeating: 0, count: SimulationGrid.cellCount)
@@ -173,8 +173,22 @@ final class MaterialVelocityMotionTests: XCTestCase {
             chunks: [right, left], blastFlash: .init(cells: [], tick: 0),
             projectiles: [], debris: [], rigidBodies: []
         )
-        XCTAssertEqual(SimulationSnapshot.digestVersion, 20)
-        XCTAssertEqual(snapshot.digest, 0x73c9e7a5e46253f0)
+        XCTAssertEqual(SimulationSnapshot.digestVersion, 21)
+        // The canonical bytes end with the flow block: a count word of zero here.
+        XCTAssertEqual(snapshot.digest, 0xbed040861b0610a1)
+
+        // Two flows: count word 2, then per entry the x and y words and dx, dy as
+        // two little-endian bytes each (negative components as two's complement).
+        let flowing = SimulationSnapshot(
+            tick: 9, seed: 0x0102030405060708, randomState: 0x1112131415161718,
+            chunks: [right, left], blastFlash: .init(cells: [], tick: 0),
+            projectiles: [], debris: [], rigidBodies: [],
+            chunkFlows: [
+                ChunkFlowVelocity(position: .init(x: 2, y: -1), velocity: FlowVelocity(dx: -2048, dy: 7)),
+                ChunkFlowVelocity(position: .init(x: -3, y: 2), velocity: FlowVelocity(dx: 300, dy: -1))
+            ]
+        )
+        XCTAssertEqual(flowing.digest, 0x0bf405a6724db46b)
     }
 
     func testSameSeedReplayComparesMotionStateEachTick() throws {

@@ -12,6 +12,9 @@ public struct SimulationSnapshot: Equatable, Sendable {
     public let debris: [DebrisParticleSnapshot]
     /// Rigid bodies from the completed tick. Included in digest.
     public let rigidBodies: [RigidBodySnapshot]
+    /// Mean liquid displacement per chunk over the completed tick, one entry per
+    /// chunk with a liquid move, sorted by (chunkY, chunkX). Included in digest.
+    public let chunkFlows: [ChunkFlowVelocity]
 
     public struct IncrementalChunks: Sendable {
         /// Chunks that changed this tick, fresh copies from live data.
@@ -56,7 +59,8 @@ public struct SimulationSnapshot: Equatable, Sendable {
         blastFlash: BlastFlash,
         projectiles: [ProjectileSnapshot],
         debris: [DebrisParticleSnapshot],
-        rigidBodies: [RigidBodySnapshot]
+        rigidBodies: [RigidBodySnapshot],
+        chunkFlows: [ChunkFlowVelocity] = []
     ) {
         self.tick = tick
         self.seed = seed
@@ -66,6 +70,7 @@ public struct SimulationSnapshot: Equatable, Sendable {
         self.projectiles = projectiles
         self.debris = debris
         self.rigidBodies = rigidBodies
+        self.chunkFlows = chunkFlows
     }
 
     // Legacy initializer for tests that still pass [ChunkSnapshot]
@@ -77,7 +82,8 @@ public struct SimulationSnapshot: Equatable, Sendable {
         blastFlash: BlastFlash,
         projectiles: [ProjectileSnapshot],
         debris: [DebrisParticleSnapshot],
-        rigidBodies: [RigidBodySnapshot]
+        rigidBodies: [RigidBodySnapshot],
+        chunkFlows: [ChunkFlowVelocity] = []
     ) {
         let fullKeys = Set(chunks.map { $0.position })
         var all: [ChunkPosition: ChunkSnapshot] = [:]
@@ -91,11 +97,12 @@ public struct SimulationSnapshot: Equatable, Sendable {
             blastFlash: blastFlash,
             projectiles: projectiles,
             debris: debris,
-            rigidBodies: rigidBodies
+            rigidBodies: rigidBodies,
+            chunkFlows: chunkFlows
         )
     }
 
-    public static let digestVersion: UInt64 = 20
+    public static let digestVersion: UInt64 = 21
 
     public func material(at position: CellPosition) throws -> Material {
         try SimulationGrid.validate(position)
@@ -118,6 +125,27 @@ public struct SimulationSnapshot: Equatable, Sendable {
             velocityYQ8: snapshot.velocityYQ8[index],
             travelRemainderQ8: snapshot.travelRemainderQ8[index]
         )
+    }
+
+    /// The flow of the liquid at `position`: its chunk's entry in `chunkFlows`
+    /// when the cell holds a liquid, zero for any other cell, a chunk without an
+    /// entry, or a position outside the world.
+    public func liquidVelocity(at position: CellPosition) -> FlowVelocity {
+        guard (try? material(at: position))?.isLiquid == true else { return .zero }
+        let (chunk, _) = SimulationGrid.locate(position)
+        var low = 0
+        var high = chunkFlows.count
+        while low < high {
+            let middle = (low + high) / 2
+            let candidate = chunkFlows[middle].position
+            if (candidate.y, candidate.x) < (chunk.y, chunk.x) {
+                low = middle + 1
+            } else {
+                high = middle
+            }
+        }
+        guard low < chunkFlows.count, chunkFlows[low].position == chunk else { return .zero }
+        return chunkFlows[low].velocity
     }
 
     /// O(1) lookup of a chunk by position.
@@ -183,6 +211,35 @@ public struct SimulationSnapshot: Equatable, Sendable {
             appendWord(UInt64(bitPattern: Int64(body.velocity.y)))
             appendWord(UInt64(bitPattern: Int64(body.angle.x)))
             appendWord(UInt64(bitPattern: Int64(body.angularVelocity.x)))
+        }
+        return Self.appendChunkFlows(chunkFlows, to: hash)
+    }
+
+    /// Folds a flow field into an FNV-1a `hash`: a count word, then per entry in
+    /// the given (chunkY, chunkX) order the chunk x and y words and dx, dy as two
+    /// little-endian bytes each. The snapshot digest and the persisted save
+    /// digests end with this block, so they hash identical bytes.
+    static func appendChunkFlows(_ flows: [ChunkFlowVelocity], to hash: UInt64) -> UInt64 {
+        var hash = hash
+        func appendByte(_ byte: UInt8) {
+            hash = (hash ^ UInt64(byte)) &* 0x100000001b3
+        }
+        func appendWord(_ word: UInt64) {
+            for shift in stride(from: 0, to: 64, by: 8) {
+                appendByte(UInt8(truncatingIfNeeded: word >> shift))
+            }
+        }
+        func appendComponent(_ component: Int16) {
+            let bits = UInt16(bitPattern: component)
+            appendByte(UInt8(truncatingIfNeeded: bits))
+            appendByte(UInt8(truncatingIfNeeded: bits >> 8))
+        }
+        appendWord(UInt64(flows.count))
+        for flow in flows {
+            appendWord(UInt64(bitPattern: Int64(flow.position.x)))
+            appendWord(UInt64(bitPattern: Int64(flow.position.y)))
+            appendComponent(flow.velocity.dx)
+            appendComponent(flow.velocity.dy)
         }
         return hash
     }

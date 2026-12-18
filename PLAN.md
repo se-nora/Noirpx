@@ -2075,6 +2075,18 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   phasedScratch and forces a detach. Way back: remove the
   `setAudioOcclusionSink` line in `GameModel`. See
   [occlusion](docs/interfaces/host-and-input.md#listener-relative-spatial-audio-this-increment).
+- **The chunk flow field is saved, hashed and observation-only:** each
+  completed advance records, per chunk, the mean displacement of the liquid
+  cells that moved into it (Q8 cells per tick, `Simulation.chunkFlows`). It
+  never feeds back into material rules, so `rulesVersion` stays 27, but it is
+  hashed (digest version 21) and saved in Beacon v1, Cave Run v3, run v7 and
+  NRSW v4, so a restored session reports the same field until its first
+  advance and the digests of a resumed run match an uninterrupted one. The
+  steam swap fallback, explosions, debris, rigid bodies and command writes are
+  not recorded. Tradeoff: every digest and save changed once, and an older
+  digest-version file is rejected rather than migrated. Way back: drop the flow
+  block and the digest suffix and restore digest version 20. See
+  [liquid flow velocity](docs/interfaces/liquid-flow-velocity.md).
 
 ## Open decisions and risks
 

@@ -17,6 +17,9 @@ result in the deterministic mode. It persists:
 - Every queued future command (`SimulationCommand`: tick, position, material),
   including the per-tick enqueue order, because commands for one tick apply in
   that order and the last write wins.
+- The completed tick's liquid flow field (`Simulation.chunkFlows`), because the
+  digests of the next completed tick are hashed with it and a restored session
+  reports it until then.
 - Character `FixtureCharacter` state: `position`, `grounded`, and the private
   `verticalVelocity` and `verticalRemainder`, which determine later jumps and
   falls.
@@ -126,7 +129,7 @@ refuses, before it writes anything, bytes whose magic is not that of
 Each kind has a size cap. A Cave Run's is `SaveStore.maximumDataFileBytes` =
 16_777_240 bytes (the 24-byte header plus `SaveCodec.maximumPayloadBytes`,
 16 MiB); a streamed run's is `SaveStore.maximumStreamedDataFileBytes` =
-278_698_110 bytes (`StreamedRunCodec.maximumEncodedByteCount`). `SimulationCore`
+278_710_402 bytes (`StreamedRunCodec.maximumEncodedByteCount`). `SimulationCore`
 tests pin both, because `GamePersistence` cannot import the codecs. A file past
 the streamed cap could never decode as either kind, so it is
 `.corrupted(.corruptedSave)` from its size alone: the check is the first one in
@@ -160,10 +163,10 @@ Header, 24 bytes:
 | 0 | 4 | magic, ASCII `NRSV` = `0x4E 0x52 0x53 0x56` |
 | 4 | 2 | format version, `1` |
 | 6 | 2 | flags, defined per format version: format 1 defines none (`0`; nonzero is rejected), format 7 defines bit 0 (a sanctuary block follows the pickup block) |
-| 8 | 2 | rules version, `1` |
-| 10 | 2 | digest version, `10` |
+| 8 | 2 | rules version, `27` |
+| 10 | 2 | digest version, `21` |
 | 12 | 4 | payload byte count u32, excluding the header |
-| 16 | 8 | material digest u64 of the saved world (digest version 3) |
+| 16 | 8 | material digest u64 of the saved world (digest version 21) |
 
 The payload, in this order:
 
@@ -177,7 +180,11 @@ The payload, in this order:
 3. Commands: `commandCount` u32, then entries in nondecreasing `tick` order and,
    within a tick, enqueue order. Each is `tick` u64, `x` i32, `y` i32,
    `material` u8.
-4. Gameplay, in this fixed order:
+4. Liquid flow field: `flowCount` u32, then entries in strictly ascending
+   chunk `y` then `x` order, each chunk `x` i32, chunk `y` i32, `dx` u16 and
+   `dy` u16 (the two's-complement bit patterns of the Q8 components, within
+   ±2,048).
+5. Gameplay, in this fixed order:
    `runSeed` u64; course `gap.lower`, `gap.upper`, `step.lower`, `step.upper`,
    `sand.lower`, `sand.upper`, `sandHeight` (i32 each); exactly two beacon
    positions as `x` i32, `y` i32; `ventX.lower`, `ventX.upper`; `goal.x`,
@@ -204,9 +211,9 @@ decoder still materializes full 4,096-entry arrays so the restored `Simulation`
 is byte-for-byte equivalent in layout to one built by gameplay.
 
 The material digest in the header is the existing `SimulationSnapshot.digest`
-(FNV-1a, digest version 3) of the reconstructed world. It intentionally covers
-only the completed world and RNG state; it does not cover queued commands or the
-gameplay block. It detects accidental world corruption and mismatched
+(FNV-1a, digest version 21) of the reconstructed world. It intentionally covers
+only the completed world, RNG state and liquid flow field; it does not cover
+queued commands or the gameplay block. It detects accidental world corruption and mismatched
 version/layout, not tampering with gameplay scalars.
 
 ### Validation, limits, and errors
@@ -316,18 +323,18 @@ Three independent numbers appear in the header:
   rejected. Trailing bytes and unknown flags are rejected rather than skipped,
   so v1 is deliberately not forward-compatible. Flags are defined per format
   version; a bit the version does not define is rejected as `unsupportedFlags`.
-- **Rules version** (1): the deterministic ruleset. It must be bumped whenever
+- **Rules version** (27): the deterministic ruleset. It must be bumped whenever
   the same seed, commands, and active region could produce a different state
   than under the previous rules (movement order, reaction order, thermal
   constants, RNG, material identifier reuse, character/course/warden behavior).
   A save resumed under different rules is rejected instead of silently
   producing a different game.
-- **Digest version** (3): the existing FNV-1a layout for `SimulationSnapshot`
-  and the header's `materialDigest`. The coding stage adds
-  `SimulationSnapshot.digestVersion: UInt64 = 3`, uses it in place of the
-  current literal in `digest`, and derives `SaveCodec.digestVersion` from it, so
-  the header cannot drift from the hash. That refactor must not change any
-  digest bytes.
+- **Digest version** (21): the FNV-1a layout for `SimulationSnapshot` and the
+  header's `materialDigest`. `SaveCodec.digestVersion` derives from
+  `SimulationSnapshot.digestVersion`, so the header cannot drift from the hash.
+  A change that only adds observation state to the digest (the liquid flow
+  field) bumps the digest version and not the rules version; the exact
+  digest-version check rejects every older file.
 
 There is no v0 save and no migration: nothing has shipped, and no earlier save
 format exists. For future versions, migration is an explicit, tested transform
@@ -355,8 +362,8 @@ log; it records no input history.
 public struct SaveCodec: Sendable {
     public static let headerByteCount = 24
     public static let formatVersion: UInt16 = 1
-    public static let rulesVersion: UInt16 = 1
-    public static let digestVersion = UInt16(SimulationSnapshot.digestVersion)
+    public static let rulesVersion: UInt16 = 27
+    public static let digestVersion = UInt16(SimulationSnapshot.digestVersion)  // 21
 
     public static let maximumPayloadBytes = 16 * 1024 * 1024
     public static let maximumChunkCount = 1_024
@@ -426,7 +433,7 @@ command-enqueueing API other than validated restoration.
 ## Version 7: canonical run format
 
 The canonical `encodeRun`/`decodeRun` format is v7 (`SaveCodec.v7FormatVersion`)
-with `rulesVersion = 27` and `digestVersion = 20`. Material identifiers run
+with `rulesVersion = 27` and `digestVersion = 21`. Material identifiers run
 0-20; the remains materials `corpse`, `bone` and `ash` (18-20) are ordinary
 cells and round-trip with the chunks. The damage-cause codes (u8) are 0 none,
 1 contact, 2 explosion, 3 fire, 4 lava, 5 acid, 6 fall damage, 7 fell below the
@@ -463,6 +470,35 @@ chunk snapshot and the saved-world digest.
 The Beacon Run v1 layout appends the same two motion fields after `fireElapsed`
 (20 bytes per nonempty cell) and shares `rulesVersion = 27` with the canonical
 run format. The legacy Cave Run v3 encoder does not carry motion.
+
+### Liquid flow block
+
+Beacon Run v1, Cave Run v3 and run v7 each store the completed tick's liquid
+flow field (`SimulationSnapshot.chunkFlows`, see
+[liquid flow velocity](liquid-flow-velocity.md)) as a block placed after the
+command queue: u32 count, then per entry in strictly ascending (chunk y, chunk
+x) order x i32, y i32, dx u16 and dy u16 (the `FlowVelocity` components'
+two's-complement bit patterns, 12 bytes). In Beacon v1 the gameplay block
+follows it; in Cave Run v3 it ends the payload; in run v7 the digest and run
+state block follow it.
+
+The digest in the header ends with the same flow block bytes the snapshot
+digest ends with (`SimulationSnapshot.appendChunkFlows`), so a flow-only
+difference changes the digest. Restoring a Simulation passes the saved field to
+its restoring initializer, and the field stays published until the first
+completed `advance`, after which the restored session matches a session that was
+never saved.
+
+Decode is fail-closed: a count the remaining bytes cannot hold throws
+`SaveError.truncatedInput` before anything is read or allocated; entries out of
+(y, x) order or repeated, a chunk coordinate beyond the save range, or a
+component beyond `FlowVelocity.maximumMagnitudeQ8` (2,048) throw
+`SaveError.invalidChunkFlow(ChunkPosition)`. Encode validates the same way.
+`rulesVersion` stays 27 because the rules are unchanged; the exact
+`digestVersion` check (21) rejects every older file with
+`SaveError.unsupportedDigestVersion`, and no migration exists. The streamed run
+format (NRSW version 4) stores the same field as its flows section, see
+below.
 
 The player's status block follows the u16 modifiers: seven
 records in `CreatureStatus` raw-value order (0 burning to 6 berserk), 7 to 77
@@ -618,16 +654,17 @@ The app never saves a dead run: the worker refuses it before encoding
 was, so a dead run never resumes in the app although the codec holds one.
 A format, terrain or material the build does not know reads as "save is from
 another game version", which includes a version-1 file (it has no vitals
-section) and a version-2 file (its vitals have no used sanctuaries and its
-terrain has no sanctuary rooms); such a slot keeps its files and is not
+section), a version-2 file (its vitals have no used sanctuaries and its
+terrain has no sanctuary rooms) and a version-3 file (it has no flows
+section); such a slot keeps its files and is not
 marked damaged. Any other
 decode error, `invalidVitals` among them, reads as "save is damaged".
 
 ### Layout
 
-Little-endian, version 3:
+Little-endian, version 4:
 
-1. **header** (8 B): magic `4E 52 53 57`, `formatVersion` u16 = 3,
+1. **header** (8 B): magic `4E 52 53 57`, `formatVersion` u16 = 4,
    `StreamedWorldGenerator.terrainVersion` u16 = 2.
 2. **run** (37 B): seed u64, completed tick u64, random state u64, start tag
    u8 (0 spawn pad with parameter 0, 1 corridor with its depth, 2 gallery with
@@ -661,14 +698,18 @@ Little-endian, version 3:
    emptied chunk is all-empty content.
 8. **store**: bound u32, reverted count u64, count u32, then per stored chunk
    in storage order (oldest first) x i32, y i32 and content.
+9. **flows** (`Simulation.chunkFlows`, the completed tick's liquid flow
+   field): count u32, then per entry in strictly ascending (y, x) order x i32,
+   y i32, dx u16 and dy u16 (the `FlowVelocity` components' two's-complement
+   bit patterns, 12 B). Every entry is on a resident chunk.
 
 Content: 4,096 material bytes, then the non-zero thermal states (count u16;
 index u16, heat u16, burning u8, burn elapsed u16, fire elapsed u16, steam
 drag phase u16) and the non-zero motion states (count u16; index u16,
 velocity i32, remainder i32), each by strictly increasing index. The encoding
-is canonical: residents by (y, x), the store in storage order, commands and
-strokes in queue order, sparse entries by index; no set or dictionary order
-reaches the bytes.
+is canonical: residents and flows by (y, x), the store in storage order,
+commands and strokes in queue order, sparse entries by index; no set or
+dictionary order reaches the bytes.
 
 ### Limits and errors
 
@@ -680,9 +721,9 @@ its limit and the remaining bytes before anything is allocated).
 | Check | Limit | Error |
 |---|---|---|
 | Workers | `1...SimulationSchedule.maximumWorkerCount` contains `decode(_:workers:)`'s `workers`, checked before any byte | `SimulationError.invalidWorkerCount` |
-| Input length | `maximumEncodedByteCount` = 278,698,110 (every section at its limit) | `oversizedInput` |
+| Input length | `maximumEncodedByteCount` = 278,710,402 (every section at its limit) | `oversizedInput` |
 | Any read past the end | | `truncated(section)` |
-| Magic, version, terrain | NRSW, 3, `terrainVersion` | `badMagic`, `unknownFormatVersion`, `terrainVersionMismatch` |
+| Magic, version, terrain | NRSW, 4, `terrainVersion` | `badMagic`, `unknownFormatVersion`, `terrainVersionMismatch` |
 | Start | known tag, start position computable | `invalidStart` |
 | Focus | inside `StreamedWorld.worldCells`; equal to `StreamedRun.focus(forCameraCenter:)` of the character | `focusOutsideWorld`, `focusMismatch` |
 | Character body | every cell of the 5 × 9 body within `Simulation.coordinateBounds` (±1,000,000) | `characterOutOfBounds` |
@@ -698,7 +739,8 @@ its limit and the remaining bytes before anything is allocated).
 | Resident entry | flag 0/1, kind 0/1, a flagged chunk has content | `malformedChunk` |
 | Content | known materials; indices strictly increasing below 4,096; thermal and motion entries only on occupied cells, non-zero, burning 0/1, motion within the material's profile | `unknownMaterial`, `malformedChunk`, `invalidThermalState`, `invalidMotionState` |
 | Store | bound = `shippedBound`; reverted count ≤ `Int64.max`; count ≤ bound; inside `worldChunks`; no position twice in the store or also resident | `storeBoundMismatch`, `invalidRevertedCount`, `storedCountAboveBound`, `chunkOutsideWorld`, `duplicateChunk` |
-| After the store | no byte left | `trailingBytes` |
+| Flows | count entries fit in the remaining bytes; strictly ascending (y, x); each on a resident chunk; dx and dy within ±2,048 (`FlowVelocity.maximumMagnitudeQ8`) | `truncated(.flows)`, `invalidChunkFlow` |
+| After the flows | no byte left | `trailingBytes` |
 | Restore | any error of the restore hooks (unreachable after the checks above) | `restoreFailed` |
 
 **Encode implies decode.** Whatever encodes decodes to an equal run. Encoder
@@ -736,7 +778,8 @@ input plus the 152 MiB store it rebuilds.
   landing impact velocity, fall start, landed-this-tick, landing fall distance
   and levitation energy; the vitals (health, outcome, cause of death and last
   damage cause) and the used sanctuary rooms; the store's chunks, storage
-  order, bound and reverted count.
+  order, bound and reverted count; the liquid flow field, published until the
+  first step after the restore.
 - **Derived on restore:** the generator, the spawn (from the start), a fresh
   pre-generator, the shipped install budget and ceilings; the simulation's
   world rect, phased schedule on the worker count the caller passes to

@@ -249,6 +249,26 @@ final class IncrementalSnapshotTests: XCTestCase {
         XCTAssertTrue(foundIgnoredRemovalCase, "Workload must produce a tick with a removed chunk")
     }
 
+    func testReconstructionCarriesTheLiveFlowField() throws {
+        var sim = Simulation(seed: 42)
+        for y in 0..<8 {
+            for x in -8..<8 {
+                try sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: x, y: y), material: .water))
+            }
+        }
+        var ticksWithFlow = 0
+        for tick in 1...10 {
+            try sim.advance()
+            let live = sim.snapshot
+            let reconstructed = IncrementalReconstruction.snapshot(
+                chunks: IncrementalReconstruction.chunksByPosition(live), copyingNonChunkFieldsFrom: live)
+            XCTAssertEqual(reconstructed.chunkFlows, live.chunkFlows,
+                "Tick \(tick): reconstruction must carry the live flow field")
+            if !live.chunkFlows.isEmpty { ticksWithFlow += 1 }
+        }
+        XCTAssertGreaterThan(ticksWithFlow, 0, "Falling water must publish a flow field")
+    }
+
     func testDirtyChunkCountEqualsPublishedDirtyPlusRemoved() throws {
         var sim = try makeDigestWorkload(seed: 42)
         var ticksWithRemovals = 0

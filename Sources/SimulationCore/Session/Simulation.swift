@@ -197,6 +197,15 @@ public struct Simulation {
     private var streamedResidency: StreamedResidency? = nil
     /// True while the material pass runs; writes outside it are external.
     private var isRunningMaterialPass = false
+    /// Mean displacement of the liquid cells that moved in each chunk during the
+    /// last completed tick, credited to the destination cell's chunk. A chunk
+    /// without a liquid move has no entry. Cleared at the start of every
+    /// completed `advance()`; restored state keeps its flows until then.
+    public private(set) var chunkFlows: [ChunkPosition: FlowVelocity] = [:]
+    /// `chunkFlows` sorted by (chunkY, chunkX), the order the snapshot publishes.
+    private var sortedChunkFlows: [ChunkFlowVelocity] = []
+    /// The running material pass's liquid moves; empty between ticks.
+    private var flowRecorder: ChunkFlowRecorder
     private var commands: [UInt64: [SimulationCommand]] = [:]
     /// True only during `advance()`. When true, `set()` stamps `lastTouchedTick = tick &+ 1`
     /// so the end-of-tick sleep check can test `lastTouchedTick == tick`.
@@ -335,6 +344,7 @@ public struct Simulation {
         self.worldRect = worldRect
         self.schedule = schedule
         self.chunkTable = ChunkTable(slots: [SimulationChunk?](repeating: nil, count: worldRect.chunkCount))
+        self.flowRecorder = ChunkFlowRecorder(worldRect: worldRect)
     }
 
     /// Gives this value its own chunk table before a write. `advance()` calls it
@@ -425,7 +435,8 @@ public struct Simulation {
     /// Internal restoring initializer for save decoding.
     init(seed: UInt64, tick: UInt64, randomState: UInt64, worldRect: ChunkRegion,
          chunks: [ChunkPosition: (cells: [Material], thermalStates: [ThermalCellState])],
-         commands: [UInt64: [SimulationCommand]], schedule: SimulationSchedule = .scan) {
+         commands: [UInt64: [SimulationCommand]], schedule: SimulationSchedule = .scan,
+         chunkFlows: [ChunkPosition: FlowVelocity] = [:]) {
         let restoredChunks = chunks.mapValues { entry in
             (
                 cells: entry.cells,
@@ -436,7 +447,7 @@ public struct Simulation {
         }
         self.init(seed: seed, tick: tick, randomState: randomState,
                   worldRect: worldRect, chunksWithMotion: restoredChunks, commands: commands,
-                  schedule: schedule)
+                  schedule: schedule, chunkFlows: chunkFlows)
     }
 
     /// Internal restoring initializer for save decoding.
@@ -448,17 +459,22 @@ public struct Simulation {
     ///   - chunks: Dictionary of chunk positions to their cell and thermal arrays.
     ///   - commands: Grouped pending commands keyed by tick, already in enqueue order per tick.
     ///   - schedule: How `advance` runs the material pass; not stored in saves.
+    ///   - chunkFlows: The completed tick's liquid flow field, published until the next
+    ///     completed `advance()`; the decoder validates it.
     init(seed: UInt64, tick: UInt64, randomState: UInt64, worldRect: ChunkRegion,
          chunksWithMotion: [ChunkPosition: (cells: [Material], thermalStates: [ThermalCellState],
                                             velocityYQ8: [Int32], travelRemainderQ8: [Int32])],
-         commands: [UInt64: [SimulationCommand]], schedule: SimulationSchedule = .scan) {
+         commands: [UInt64: [SimulationCommand]], schedule: SimulationSchedule = .scan,
+         chunkFlows: [ChunkPosition: FlowVelocity] = [:]) {
         self.seed = seed
         self.tick = tick
         self.randomState = randomState
         self.worldRect = worldRect
         self.schedule = schedule
         self.chunkTable = ChunkTable(slots: [SimulationChunk?](repeating: nil, count: worldRect.chunkCount))
+        self.flowRecorder = ChunkFlowRecorder(worldRect: worldRect)
         self.commands = commands
+        restoreChunkFlows(chunkFlows)
 
         for (position, (cells, thermalStates, velocityYQ8, travelRemainderQ8)) in chunksWithMotion {
             // Decoder guarantees cells/thermalStates are exactly SimulationGrid.cellCount
@@ -499,6 +515,20 @@ public struct Simulation {
         commands.keys.sorted().flatMap { tick in
             commands[tick] ?? []
         }
+    }
+
+    /// Replaces the published flow field with restored state.
+    mutating func restoreChunkFlows(_ flows: [ChunkPosition: FlowVelocity]) {
+        publishChunkFlows(flows.map { ChunkFlowVelocity(position: $0.key, velocity: $0.value) }
+            .sorted { ($0.position.y, $0.position.x) < ($1.position.y, $1.position.x) })
+    }
+
+    /// The one writer of `chunkFlows` and `sortedChunkFlows`; `sorted` is in
+    /// (chunkY, chunkX) order with one entry per chunk.
+    private mutating func publishChunkFlows(_ sorted: [ChunkFlowVelocity]) {
+        guard !sorted.isEmpty || !sortedChunkFlows.isEmpty else { return }
+        sortedChunkFlows = sorted
+        chunkFlows = Dictionary(uniqueKeysWithValues: sorted.map { ($0.position, $0.velocity) })
     }
 
     public var snapshot: SimulationSnapshot {
@@ -581,7 +611,8 @@ public struct Simulation {
             blastFlash: lastBlastFlash,
             projectiles: projectiles.map { $0.snapshot() },
             debris: debris.map { $0.snapshot() },
-            rigidBodies: rigidBodies.map { RigidBodySnapshot(from: $0) }
+            rigidBodies: rigidBodies.map { RigidBodySnapshot(from: $0) },
+            chunkFlows: sortedChunkFlows
         )
     }
 
@@ -684,6 +715,7 @@ public struct Simulation {
             digest: digest,
             chunks: snapshot.fullChunks,
             commands: pendingCommands,
+            chunkFlows: snapshot.chunkFlows,
             characterPosition: characterPosition,
             characterGrounded: characterGrounded,
             characterVerticalVelocity: characterVerticalVelocity,
@@ -718,7 +750,8 @@ public struct Simulation {
             worldRect: worldRect,
             chunks: decoded.chunks,
             commands: decoded.commands,
-            schedule: schedule
+            schedule: schedule,
+            chunkFlows: Dictionary(uniqueKeysWithValues: decoded.chunkFlows.map { ($0.position, $0.velocity) })
         )
         let recomputedDigest = restored.snapshot.digest
         guard recomputedDigest == decoded.storedDigest else {
@@ -751,7 +784,8 @@ public struct Simulation {
             worldRect: worldRect,
             chunksWithMotion: restoredChunks,
             commands: state.commands,
-            schedule: schedule
+            schedule: schedule,
+            chunkFlows: try SaveCodec.restorableChunkFlows(state.chunkFlows)
         )
         self = restored
     }
@@ -791,6 +825,7 @@ public struct Simulation {
         guard !overflow else {
             throw SimulationError.tickOverflow
         }
+        publishChunkFlows([])
         var tickCommands = commands.removeValue(forKey: nextTick) ?? []
 
         // Apply command budget: sort spell commands first, then truncate to maxSpellCommandsPerTick.
@@ -1150,6 +1185,9 @@ public struct Simulation {
 
                             if let verticalMove = action.verticalMove {
                                 applyVerticalMove(verticalMove)
+                                if verticalMove.material.isLiquid {
+                                    flowRecorder.add(from: verticalMove.source, to: verticalMove.destination)
+                                }
                                 if verticalMove.direction > 0 {
                                     for step in 1...verticalMove.stepCount {
                                         moved.insert(CellPosition(
@@ -1200,7 +1238,8 @@ public struct Simulation {
                                 ($0.destination, thermalUnchecked(at: $0.source))
                             })
                             let motionTransfers = action.thermalTransfers.map {
-                                (destination: $0.destination, material: materialAt($0.source), motion: motionAt($0.source))
+                                (source: $0.source, destination: $0.destination, material: materialAt($0.source),
+                                 motion: motionAt($0.source))
                             }
                             for (writePos, writeMat) in action.writes {
                                 let state = transfers[writePos] ?? thermalUnchecked(at: writePos)
@@ -1211,9 +1250,13 @@ public struct Simulation {
                             }
                             // Motion follows its material only; a reaction that transformed the
                             // destination must not inherit motion valid for the old material.
+                            // The same test decides whether a liquid moved and feeds the flow field.
                             for transfer in motionTransfers
                             where material(at: transfer.destination) == transfer.material {
                                 setMotionState(transfer.motion, at: transfer.destination)
+                                if transfer.material.isLiquid && transfer.source != transfer.destination {
+                                    flowRecorder.add(from: transfer.source, to: transfer.destination)
+                                }
                             }
                             for (writePos, state) in action.motionWrites {
                                 setMotionState(state, at: writePos)
@@ -1226,6 +1269,7 @@ public struct Simulation {
             }
         }
         isRunningMaterialPass = false
+        publishChunkFlows(flowRecorder.finish())
         if collectsContacts { drainContactCandidates(nextTick: nextTick) }
 
         // Process pending explosions FIFO after material pass, before tick publish.
@@ -2942,7 +2986,8 @@ extension Simulation {
     /// occupancy, acting rows rebuilt from the cells, touch stamps, dirty rects
     /// and edge wakes from each entry's merged delta rect, then the phase's
     /// explosions in (unit, sequence) order, then every worker's contact
-    /// candidates folded into the tick buffer. Provisional chunks join the dirty
+    /// candidates folded into the tick buffer, then every worker's liquid-flow
+    /// sums added to the tick's recorder. Provisional chunks join the dirty
     /// set only when they are committed.
     private mutating func mergePhasedWorkers(_ scratch: PhasedScratch, nextTick: UInt64) {
         let table = scratch.table
@@ -3002,6 +3047,11 @@ extension Simulation {
         pendingExplosions.append(contentsOf: explosions.map(\.input))
         for worker in workers {
             MaterialContact.fold(worker.contacts, into: &contactCandidates)
+        }
+        for worker in workers {
+            for entryIndex in worker.flowTouchedEntries {
+                flowRecorder.add(worker.flowSums[entryIndex], at: table.entries[entryIndex].position)
+            }
         }
         for worker in workers {
             worker.reset()
@@ -3214,6 +3264,9 @@ extension Simulation {
         let content = residentChunkContent(at: position)
         if content != nil {
             deallocateChunk(at: position)
+        }
+        if chunkFlows[position] != nil {
+            publishChunkFlows(sortedChunkFlows.filter { $0.position != position })
         }
         let externallyModified = streamedResidency!.markEvicted(position)
         return RemovedChunk(position: position, content: content, externallyModified: externallyModified)

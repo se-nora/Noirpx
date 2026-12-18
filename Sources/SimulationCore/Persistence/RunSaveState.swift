@@ -190,6 +190,11 @@ public struct RunSaveState: Equatable, Sendable {
     /// Future commands grouped by tick, enqueue order preserved within each tick.
     public let commands: [UInt64: [SimulationCommand]]
 
+    // MARK: - Liquid Flow Field
+    /// The completed tick's per-chunk liquid flow velocities in (chunkY, chunkX)
+    /// order; part of the persisted digest.
+    public let chunkFlows: [ChunkFlowVelocity]
+
     // MARK: - Character
     public let characterPosition: CellPosition
     public let characterGrounded: Bool
@@ -270,6 +275,7 @@ public struct RunSaveState: Equatable, Sendable {
         storedDigest: UInt64,
         chunks: [ChunkSnapshot],
         commands: [UInt64: [SimulationCommand]],
+        chunkFlows: [ChunkFlowVelocity],
         characterPosition: CellPosition,
         characterGrounded: Bool,
         characterVerticalVelocity: Int,
@@ -317,6 +323,7 @@ public struct RunSaveState: Equatable, Sendable {
         self.storedDigest = storedDigest
         self.chunks = chunks
         self.commands = commands
+        self.chunkFlows = chunkFlows
         self.characterPosition = characterPosition
         self.characterGrounded = characterGrounded
         self.characterVerticalVelocity = characterVerticalVelocity

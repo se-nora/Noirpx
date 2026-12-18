@@ -219,8 +219,8 @@ final class CreatureSpawnTests: XCTestCase {
 
     // MARK: - Comprehensive new spawn system tests
 
-    /// Helper to check if a material is liquid.
-    private func isLiquidMaterial(_ m: Material) -> Bool {
+    /// Helper to check if a material is a fluid (liquid or steam) a spawn may stand over.
+    private func isFluidFloorMaterial(_ m: Material) -> Bool {
         switch m {
         case .water, .oil, .steam, .lava, .acid, .blood, .slime, .magicLiquid:
             return true
@@ -484,7 +484,7 @@ final class CreatureSpawnTests: XCTestCase {
                     // Check solid floor under full species width
                     for dx in 0..<species.width {
                         let floorMat = materialAt(wx + dx, wy - 1)
-                        XCTAssertTrue(floorMat.blocksCharacter || isLiquidMaterial(floorMat),
+                        XCTAssertTrue(floorMat.blocksCharacter || isFluidFloorMaterial(floorMat),
                             "Biome \(biomeName) seed \(seed) kind \(spawn.kind): no valid floor at (\(wx + dx), \(wy - 1))")
                     }
 

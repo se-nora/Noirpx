@@ -35,7 +35,7 @@ enum IncrementalReconstruction {
     }
 
     /// Chunk payload from `chunks`; tick, seed, randomState, blastFlash, projectiles,
-    /// debris and rigidBodies copied from `live`. Only the chunk payload is under test.
+    /// debris, rigidBodies and chunkFlows copied from `live`. Only the chunk payload is under test.
     static func snapshot(chunks: [ChunkPosition: ChunkSnapshot],
                          copyingNonChunkFieldsFrom live: SimulationSnapshot) -> SimulationSnapshot {
         SimulationSnapshot(
@@ -51,7 +51,8 @@ enum IncrementalReconstruction {
             blastFlash: live.blastFlash,
             projectiles: live.projectiles,
             debris: live.debris,
-            rigidBodies: live.rigidBodies
+            rigidBodies: live.rigidBodies,
+            chunkFlows: live.chunkFlows
         )
     }
 

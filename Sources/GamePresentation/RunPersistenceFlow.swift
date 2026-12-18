@@ -100,7 +100,7 @@ public enum RunLoadFailureKind: Equatable, Sendable {
              .chunkCountMismatch, .duplicateChunk, .nonCanonicalChunkOrder, .nonCanonicalCommandOrder,
              .outOfRangeChunk, .outOfRangeCell, .invalidCellEntry, .invalidMotionState,
              .commandTickNotInFuture, .invalidCommandFlag, .invalidGameplayField, .digestMismatch,
-             .unsupportedWandCount, .worldMetadataMismatch, .malformedChunk, .wandCountOutOfRange, .levelOutOfRange,
+             .invalidChunkFlow, .unsupportedWandCount, .worldMetadataMismatch, .malformedChunk, .wandCountOutOfRange, .levelOutOfRange,
              .worldHeightOutOfRange, .worldWidthOutOfRange, .worldDimensionProductOutOfRange,
              .duplicateCreatureIds, .flaskCountOutOfRange, .flaskEntryCountOutOfRange,
              .flaskTotalCountOutOfRange, .wandNextSlotIndexOutOfRange, .wandActiveSlotIndexOutOfRange,
@@ -135,7 +135,8 @@ extension StreamedRunSaveError {
              .focusMismatch, .simulatedRegionNotResident, .characterOutOfBounds, .invalidCharacterField,
              .invalidVitals, .invalidCommand, .commandNotResident, .chunkOutsideWorld, .duplicateChunk,
              .nonCanonicalChunkOrder, .residentAboveCeiling, .storeBoundMismatch, .storedCountAboveBound,
-             .invalidRevertedCount, .invalidThermalState, .invalidMotionState, .malformedChunk, .restoreFailed:
+             .invalidRevertedCount, .invalidThermalState, .invalidMotionState, .malformedChunk, .invalidChunkFlow,
+             .restoreFailed:
             return .damagedBytes
         }
     }

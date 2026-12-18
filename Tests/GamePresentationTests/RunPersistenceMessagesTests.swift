@@ -25,7 +25,7 @@ final class RunPersistenceMessagesTests: XCTestCase {
             .invalidCellEntry(chunk: chunk, localIndex: 1), .invalidMotionState(chunk: chunk, localIndex: 1),
             .commandTickNotInFuture(tick: 1, completedTick: 2), .invalidCommandFlag(9),
             .invalidGameplayField(.health), .digestMismatch(stored: 1, recomputed: 2),
-            .unsupportedWandCount(9), .invalidBlueprintId("x"), .worldMetadataMismatch,
+            .invalidChunkFlow(chunk), .unsupportedWandCount(9), .invalidBlueprintId("x"), .worldMetadataMismatch,
             .creatureKindUnknown("x"), .biomeHazardKindUnknown("x"), .malformedChunk,
             .wandCountOutOfRange(count: 9, min: 1, max: 2), .levelOutOfRange(level: 0, min: 1),
             .worldHeightOutOfRange(height: 1, min: 2, max: 3), .worldWidthOutOfRange(width: 1, min: 2, max: 3),
@@ -68,7 +68,7 @@ final class RunPersistenceMessagesTests: XCTestCase {
             (.storedCountAboveBound(9), .damagedBytes), (.invalidRevertedCount, .damagedBytes),
             (.unknownMaterial(250), .otherGameVersion), (.invalidThermalState(chunk), .damagedBytes),
             (.invalidMotionState(chunk), .damagedBytes), (.malformedChunk(chunk), .damagedBytes),
-            (.restoreFailed("x"), .damagedBytes),
+            (.invalidChunkFlow(chunk), .damagedBytes), (.restoreFailed("x"), .damagedBytes),
         ]
     }
 
@@ -91,7 +91,7 @@ final class RunPersistenceMessagesTests: XCTestCase {
                  .oversizedCount, .chunkCountMismatch, .duplicateChunk, .nonCanonicalChunkOrder,
                  .nonCanonicalCommandOrder, .outOfRangeChunk, .outOfRangeCell, .unknownMaterial,
                  .invalidCellEntry, .invalidMotionState, .commandTickNotInFuture, .invalidCommandFlag,
-                 .invalidGameplayField, .digestMismatch, .unsupportedWandCount,
+                 .invalidGameplayField, .digestMismatch, .invalidChunkFlow, .unsupportedWandCount,
                  .invalidBlueprintId, .worldMetadataMismatch, .creatureKindUnknown, .biomeHazardKindUnknown,
                  .malformedChunk, .wandCountOutOfRange, .levelOutOfRange, .worldHeightOutOfRange,
                  .worldWidthOutOfRange, .worldDimensionProductOutOfRange, .duplicateCreatureIds,
@@ -120,7 +120,7 @@ final class RunPersistenceMessagesTests: XCTestCase {
                  .commandNotResident, .paintStrokeCountAboveLimit, .brushCostAboveLimit, .invalidBrush,
                  .chunkOutsideWorld, .duplicateChunk, .nonCanonicalChunkOrder, .residentAboveCeiling,
                  .storeBoundMismatch, .storedCountAboveBound, .invalidRevertedCount, .unknownMaterial,
-                 .invalidThermalState, .invalidMotionState, .malformedChunk, .restoreFailed:
+                 .invalidThermalState, .invalidMotionState, .malformedChunk, .invalidChunkFlow, .restoreFailed:
                 break
             }
         }

@@ -48,6 +48,17 @@ final class PhasedScheduleTests: XCTestCase {
         ])
     }
 
+    /// Water falls onto an oil layer and sinks through it, so liquid moves in
+    /// every measured tick; eight workers split the phases finer than four.
+    func testOneTwoFourAndEightWorkersPublishTheSameFlowFieldEveryTickOnReducedWaterIntoOil() throws {
+        try assertWorkerCountsAgreeEveryTick(seed: 1009, workerCounts: [1, 2, 4, 8], fills: [
+            Fill(material: .oil, x: -64..<64, y: -128 ..< -112),
+            Fill(material: .water, x: -32..<32, y: 0..<32),
+        ]) { simulation in
+            XCTAssertFalse(simulation.chunkFlows.isEmpty, "liquid must move in every measured tick")
+        }
+    }
+
     func testOneTwoAndFourWorkersPublishTheSameDigestEveryTickOnReducedFireOilBurn() throws {
         try assertWorkerCountsAgreeEveryTick(seed: 1003, fills: [
             Fill(material: .oil, x: -48..<48, y: -128 ..< -96),
@@ -151,7 +162,8 @@ final class PhasedScheduleTests: XCTestCase {
     }
 
     /// Builds the same world under each worker count and requires equal
-    /// snapshot digests after setup and after every measured tick, a raw dirty
+    /// snapshot digests after setup, equal snapshot digests and liquid flow
+    /// fields after every measured tick, a raw dirty
     /// set equal to the published dirty plus removed chunks after every tick,
     /// a digest that changes while measured, and material accesses within the
     /// reach. `inspect` sees the first worker count's simulation after every
@@ -189,6 +201,12 @@ final class PhasedScheduleTests: XCTestCase {
             where simulations[index].snapshot.digest != simulations[0].snapshot.digest {
                 XCTFail("\(workerCounts[index]) workers differ from \(workerCounts[0]) at measured tick \(tick)",
                         file: file, line: line)
+                return
+            }
+            for index in simulations.indices.dropFirst()
+            where simulations[index].snapshot.chunkFlows != simulations[0].snapshot.chunkFlows {
+                XCTFail("\(workerCounts[index]) workers publish a flow field different from \(workerCounts[0]) "
+                        + "at measured tick \(tick)", file: file, line: line)
                 return
             }
         }

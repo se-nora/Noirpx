@@ -326,6 +326,7 @@ final class SaveCodecTests: XCTestCase {
             digest: sim.snapshot.digest,
             chunks: sim.snapshot.fullChunks,
             commands: sim.pendingCommands,
+            chunkFlows: sim.snapshot.chunkFlows,
             characterPosition: CellPosition(x: 0, y: 0),
             characterGrounded: true,
             characterVerticalVelocity: 0,
@@ -347,7 +348,8 @@ final class SaveCodecTests: XCTestCase {
             randomState: decoded.randomState,
             worldRect: ChunkRegion(x: -8...7, y: -8...7),
             chunks: decoded.chunks,
-            commands: decoded.commands
+            commands: decoded.commands,
+            chunkFlows: Dictionary(uniqueKeysWithValues: decoded.chunkFlows.map { ($0.position, $0.velocity) })
         )
         XCTAssertEqual(persistedSnapshotParts(decodedSim.snapshot),
                        persistedSnapshotParts(sim.snapshot))
@@ -383,6 +385,7 @@ final class SaveCodecTests: XCTestCase {
             digest: control.snapshot.digest,
             chunks: control.snapshot.fullChunks,
             commands: control.pendingCommands,
+            chunkFlows: control.snapshot.chunkFlows,
             characterPosition: CellPosition(x: 3, y: 4),
             characterGrounded: true,
             characterVerticalVelocity: 0,
@@ -397,7 +400,8 @@ final class SaveCodecTests: XCTestCase {
             randomState: decoded.randomState,
             worldRect: ChunkRegion(x: -8...7, y: -8...7),
             chunks: decoded.chunks,
-            commands: decoded.commands
+            commands: decoded.commands,
+            chunkFlows: Dictionary(uniqueKeysWithValues: decoded.chunkFlows.map { ($0.position, $0.velocity) })
         )
         XCTAssertEqual(decodedSim.snapshot.tick, tickM)
 
@@ -425,6 +429,7 @@ final class SaveCodecTests: XCTestCase {
             digest: sim.snapshot.digest,
             chunks: sim.snapshot.fullChunks,
             commands: sim.pendingCommands,
+            chunkFlows: sim.snapshot.chunkFlows,
             characterPosition: CellPosition(x: 0, y: 0),
             characterGrounded: true,
             characterVerticalVelocity: 0,
@@ -442,7 +447,7 @@ final class SaveCodecTests: XCTestCase {
         let digestVersion = UInt16(bytes[10]) | UInt16(bytes[11]) << 8
         XCTAssertEqual(formatVersion, SaveCodec.v3FormatVersion) // v3 = 3
         XCTAssertEqual(rulesVersion, SaveCodec.v3RulesVersion)   // 11 (pressure avalanche)
-        XCTAssertEqual(digestVersion, SaveCodec.digestVersion)   // 20
+        XCTAssertEqual(digestVersion, SaveCodec.digestVersion)   // 21
     }
 
     func testCaveRunV2DecodeAboveSupportedFormatVersionThrows() throws {
@@ -455,6 +460,7 @@ final class SaveCodecTests: XCTestCase {
             digest: sim.snapshot.digest,
             chunks: sim.snapshot.fullChunks,
             commands: sim.pendingCommands,
+            chunkFlows: sim.snapshot.chunkFlows,
             characterPosition: CellPosition(x: 0, y: 0),
             characterGrounded: true,
             characterVerticalVelocity: 0,
@@ -506,6 +512,7 @@ final class SaveCodecTests: XCTestCase {
                 digest: 0,
                 chunks: [],
                 commands: cmds,
+                chunkFlows: [],
                 characterPosition: CellPosition(x: 0, y: 0),
                 characterGrounded: true,
                 characterVerticalVelocity: 0,
@@ -531,6 +538,7 @@ final class SaveCodecTests: XCTestCase {
                 digest: 0,
                 chunks: [],
                 commands: [] as [SimulationCommand],
+                chunkFlows: [],
                 characterPosition: CellPosition(x: 0, y: 0),
                 characterGrounded: true,
                 characterVerticalVelocity: 0,
@@ -703,6 +711,8 @@ final class SaveCodecTests: XCTestCase {
             }
         }
 
+        writeU32(0) // liquid flow field: no flowing chunk
+
         return payload
     }
 
@@ -716,8 +726,8 @@ final class SaveCodecTests: XCTestCase {
         header[6] = 0; header[7] = 0
         // rulesVersion = 11 at offset 8 (pressure avalanche)
         header[8] = 11; header[9] = 0
-        // digestVersion = 20 at offset 10
-        header[10] = 20; header[11] = 0
+        // digestVersion = 21 at offset 10
+        header[10] = 21; header[11] = 0
         // payloadByteCount at offset 12
         let payloadCount = UInt32(payload.count)
         header[12] = UInt8(truncatingIfNeeded: payloadCount)
@@ -924,9 +934,9 @@ final class SaveCodecTests: XCTestCase {
         // rulesVersion = 27 (creature chase pathing)
         let rulesVersion = UInt16(bytes[8]) | (UInt16(bytes[9]) << 8)
         XCTAssertEqual(rulesVersion, 27)
-        // digestVersion = 20
+        // digestVersion = 21
         let digestVersion = UInt16(bytes[10]) | (UInt16(bytes[11]) << 8)
-        XCTAssertEqual(digestVersion, 20)
+        XCTAssertEqual(digestVersion, 21)
     }
 
     /// Round-trip simulation-only fields (seed, tick, randomState, chunks, commands, character).
@@ -948,7 +958,8 @@ final class SaveCodecTests: XCTestCase {
             seed: run.seed,
             tick: run.currentTick,
             randomState: run.simulation.snapshot.randomState,
-            chunks: run.simulation.snapshot.fullChunks
+            chunks: run.simulation.snapshot.fullChunks,
+            chunkFlows: run.simulation.snapshot.chunkFlows
         )
         XCTAssertEqual(decoded.storedDigest, expectedDigest)
         XCTAssertEqual(decoded.characterPosition, run.character.position)
@@ -1160,6 +1171,7 @@ final class SaveCodecTests: XCTestCase {
                 return a.position.x < b.position.x
             },
             commands: Dictionary(grouping: run.simulation.pendingCommands) { $0.tick },
+            chunkFlows: run.simulation.snapshot.chunkFlows,
             characterPosition: CellPosition(x: run.character.position.x, y: run.character.position.y),
             characterGrounded: run.character.grounded,
             characterVerticalVelocity: run.character.verticalVelocity,
@@ -1282,6 +1294,7 @@ final class SaveCodecTests: XCTestCase {
             digest: 0,
             chunks: [],
             commands: [],
+            chunkFlows: [],
             characterPosition: CellPosition(x: 3, y: 4),
             characterGrounded: true,
             characterVerticalVelocity: -2,
@@ -1337,6 +1350,7 @@ final class SaveCodecTests: XCTestCase {
                 storedDigest: 0,
                 chunks: emptyChunks,
                 commands: emptyCommands,
+                chunkFlows: [],
                 characterPosition: CellPosition(x: 0, y: 0),
                 characterGrounded: true,
                 characterVerticalVelocity: 0,
@@ -1742,6 +1756,7 @@ final class SaveCodecTests: XCTestCase {
         badState = RunSaveState(
             seed: state.seed, tick: state.tick, randomState: state.randomState,
             storedDigest: state.storedDigest, chunks: state.chunks, commands: state.commands,
+            chunkFlows: state.chunkFlows,
             characterPosition: state.characterPosition, characterGrounded: state.characterGrounded,
             characterVerticalVelocity: state.characterVerticalVelocity,
             characterVerticalRemainder: state.characterVerticalRemainder,
@@ -1774,6 +1789,7 @@ final class SaveCodecTests: XCTestCase {
         badState = RunSaveState(
             seed: state.seed, tick: state.tick, randomState: state.randomState,
             storedDigest: state.storedDigest, chunks: state.chunks, commands: state.commands,
+            chunkFlows: state.chunkFlows,
             characterPosition: state.characterPosition, characterGrounded: state.characterGrounded,
             characterVerticalVelocity: state.characterVerticalVelocity,
             characterVerticalRemainder: state.characterVerticalRemainder,
@@ -1841,6 +1857,7 @@ final class SaveCodecTests: XCTestCase {
         badState = RunSaveState(
             seed: state.seed, tick: state.tick, randomState: state.randomState,
             storedDigest: state.storedDigest, chunks: mutatedChunks, commands: state.commands,
+            chunkFlows: state.chunkFlows,
             characterPosition: state.characterPosition, characterGrounded: state.characterGrounded,
             characterVerticalVelocity: state.characterVerticalVelocity,
             characterVerticalRemainder: state.characterVerticalRemainder,

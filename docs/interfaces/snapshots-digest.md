@@ -57,7 +57,7 @@ alongside the full `SimulationSnapshot`. It contains three fields:
    removed sets, bumping `dirtyGeneration`. These must be called after both
    snapshots are captured, exactly once per tick.
 
-The `SimulationSnapshot.digest` (FNV-1a v20) is computed from the full snapshot
+The `SimulationSnapshot.digest` (FNV-1a v21) is computed from the full snapshot
 only. The incremental path does not affect the digest; equal full snapshots
 always produce equal digests regardless of whether an incremental snapshot was
 also published.
@@ -85,19 +85,16 @@ Each `ChunkSnapshot.thermalStates` array uses the same indices and length as
 have value semantics and do not share mutable per-cell objects with the world.
 
 The `digest` is FNV-1a 64-bit, wrapping modulo 2^64. It hashes little-endian
-64-bit words: digest version 20, seed, completed tick, RNG state, chunk count,
+64-bit words: digest version 21, seed, completed tick, RNG state, chunk count,
 then for each sorted chunk signed two's-complement x and y as 64-bit words,
 followed by 4,096 material identifier bytes in row-major order, then 4,096
 thermal records in the same order. Each record is seven bytes: heat as a
 little-endian UInt16, burning as 0 or 1, burn elapsed as a little-endian UInt16,
-and fire elapsed as a little-endian UInt16. Version 20 differs from earlier
-versions even for zero-thermal worlds; earlier versions distinguished the
-64-wide layout from version 1's 16-wide layout. The material motion change
-keeps the v20 byte layout but changes the simulation rules and therefore is not
-replay compatible; old digests are not comparable as evidence of equal future
-behavior. The later target-side water-priority correction, oil addition and
-liquid-density rules also change replay outcomes
-without changing the v20 byte layout.
+and fire elapsed as a little-endian UInt16. Then the two Int32 motion arrays,
+the rigid bodies and the liquid flow block (see Digest Version 21 below).
+A change of simulation rules changes replay outcomes without changing the byte
+layout, so digests of different rule sets are not comparable as evidence of
+equal future behavior.
 Prior digest versions are not compatible. It includes the
 completed world and RNG state, **not queued future commands**; equal digests
 alone do not establish equal future inputs. It is not a cryptographic hash,
@@ -108,8 +105,8 @@ There is no save migration.
 
 ## Cave Run session digest (creatures)
 
-`SimulationSnapshot.digest` covers material/thermal/motion state only (digestVersion
-20); creatures are session state owned by `CaveRun`. A
+`SimulationSnapshot.digest` covers material/thermal/motion state, rigid bodies and
+the liquid flow field only (digestVersion 21); creatures are session state owned by `CaveRun`. A
 separately computed `CaveRun.sessionDigest` folds creature state so golden
 replay runs can verify identical health, armor, and statuses at every tick
 without touching the snapshot contract or forcing a `digestVersion` bump.
@@ -142,7 +139,7 @@ for each active status, rawValue order:
 ```
 
 **Version note:** `sessionDigest` has no version of its own and does not modify
-`digestVersion` (in code `20`, see Digest version 20 below). Runs containing
+`digestVersion` (in code `21`, see Digest Version 21 below). Runs containing
 splitter species diverge from pre-split golden sessionDigests (expected rule
 change); non-splitter replays are unaffected because appended catalog entries
 keep `species(for:)` indices 0-16 stable.
@@ -151,7 +148,7 @@ keep `species(for:)` indices 0-16 stable.
 death fluid) are material cells, so they reach both digests through the
 snapshot. Loot pickups (`CaveRun.pickups`) and a creature's `carriedFlask` are
 in neither the snapshot, `SimulationSnapshot.digest` nor `sessionDigest`;
-digest version 20 is unchanged by them. Pickup replay equality is checked by
+digest version 21 is unchanged by them. Pickup replay equality is checked by
 comparing `pickups` directly (`CreatureCorpseReplayTests`).
 
 Presentation-only rasterization (`FixturePixels.rasterize` / `rgba`) accepts an
@@ -162,42 +159,56 @@ affect the digest or snapshot equality.
 
 ---
 
-## Digest Version 20 (material motion)
+## Digest Version 21 (liquid flow field)
 
-**Digest version 20** extends v19 by appending material motion state after chunk data.
-Each chunk snapshot includes row-major `velocityYQ8` and
-`travelRemainderQ8` Int32 arrays and checked `SimulationSnapshot.motionState(at:)`
-lookup. Missing and empty cells read as zero. The arrays share copy-on-write
+**Digest version 21** hashes, after the chunk data, the rigid bodies and the
+liquid flow field. Each chunk snapshot includes row-major `velocityYQ8` and
+`travelRemainderQ8` Int32 arrays and a checked `SimulationSnapshot.motionState(at:)`
+lookup; missing and empty cells read as zero. The arrays share copy-on-write
 storage with deterministic chunk state; retaining an older snapshot isolates
 both motion arrays from subsequent updates. Snapshot equality includes them.
 
-**v20 layout (additional words after v19 chunk data):**
+**Layout** (after the header words and the sorted chunk records):
 
 ```
 for each cell in row-major order within the chunk:
-    velocityYQ8 (Int32 as 32-bit little-endian, sign-extended to 64 bits)
-    travelRemainderQ8 (Int32 as 32-bit little-endian, sign-extended to 64 bits)
+    velocityYQ8 (Int32, 4 little-endian bytes)
+    travelRemainderQ8 (Int32, 4 little-endian bytes)
+rigid body count (word)
+for each rigid body, snapshot order:
+    id, width, height, position x, position y, velocity x, velocity y,
+    angle x, angular velocity x (words, two's-complement bit patterns)
+flow count (word)
+for each flow entry, ascending (chunkY, chunkX):
+    chunk x (word, two's-complement Int64 bit pattern)
+    chunk y (word, two's-complement Int64 bit pattern)
+    dx (Int16, 2 little-endian bytes)
+    dy (Int16, 2 little-endian bytes)
 ```
 
-All words FNV-1a hashed in little-endian byte order using the same `appendWord`
-function as v19.
+The flow block is the last thing hashed. Its entries are the published
+`SimulationSnapshot.chunkFlows`, one per chunk with moved liquid; see
+[liquid flow velocity](liquid-flow-velocity.md). Snapshot equality includes
+`chunkFlows`.
 
-**Snapshot fields:** `SimulationSnapshot.chunks` now includes `velocityYQ8` and
-`travelRemainderQ8` Int32 arrays per chunk. The snapshot also includes
-`SimulationSnapshot.digestVersion = 20`.
+**Snapshot fields:** `SimulationSnapshot.chunks` carries the motion arrays,
+`SimulationSnapshot.chunkFlows` the flow field, and
+`SimulationSnapshot.digestVersion = 21`.
 
-**Compatibility:** v20 digests are not comparable with v19 digests. Equal v20
-digests imply equal material motion state (velocity and travel remainder) in
-addition to equal material/thermal state.
+**Compatibility:** digests of different versions are not comparable. Equal v21
+digests imply equal material, thermal and motion state, rigid bodies and flow
+field.
 
-**Save format impact:** `SaveCodec.rulesVersion = 10`, `SaveCodec.digestVersion = 20`.
-Material motion arrays are **not saved** (transient simulation state, like debris).
-Old saves (rulesVersion 9) are rejected with `SaveError.unsupportedRulesVersion(9)`.
+**Save format impact:** `SaveCodec.digestVersion = 21` and every save format
+that restores a `Simulation` stores the flow block, so the persisted digests
+hash the same bytes. The exact digest-version check rejects every older file;
+`rulesVersion` stays 27 because the rules are unchanged. See
+[save format](save-format.md).
 
 ## Streamed-world snapshots
 
 A `StreamedWorld` publishes its simulation's ordinary `SimulationSnapshot`
-with the same digest (v20): it holds the resident allocated chunks only. An
+with the same digest (v21): it holds the resident allocated chunks only. An
 eviction is a removed chunk of the step's tick and an install is a dirty chunk
 of the same tick, so both reach a publish taken after the step; the following
 tick clears them. A resident chunk without cells is absent from the snapshot like

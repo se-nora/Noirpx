@@ -2,7 +2,7 @@
 /// ("NRSW"), separate from the Cave and Beacon formats ("NRSV"): each rejects
 /// the other's bytes by magic.
 ///
-/// Little-endian layout, version 3:
+/// Little-endian layout, version 4:
 /// 1. header (8 B): magic, format version u16, terrain version u16;
 /// 2. run (37 B): seed, tick and random state u64, start tag u8 and
 ///    parameter i32, focus x and y i32;
@@ -22,7 +22,11 @@
 ///    x i32, y i32, external-write flag u8 and kind u8 (0: the generated
 ///    chunk; 1: content follows);
 /// 8. store: bound u32, reverted count u64, count u32, then x i32, y i32 and
-///    content per stored chunk, oldest first.
+///    content per stored chunk, oldest first;
+/// 9. flows (the completed tick's liquid flow field): count u32, then per
+///    resident chunk with an entry in strictly ascending (y, x) order x i32,
+///    y i32, dx u16 and dy u16 (two's-complement bit patterns, each within
+///    `±FlowVelocity.maximumMagnitudeQ8`).
 ///
 /// Content: materials[4,096] u8, then the non-zero thermal states (count u16;
 /// index u16, heat u16, burning u8, burn and fire elapsed u16, steam drag
@@ -44,7 +48,7 @@
 /// `.validateVitals`), and a dead run holds no queued writes.
 public struct StreamedRunCodec: Sendable {
     public static let magic: [UInt8] = [0x4E, 0x52, 0x53, 0x57] // NRSW
-    public static let formatVersion: UInt16 = 3
+    public static let formatVersion: UInt16 = 4
     /// Most queued commands a save holds. Painting has no per-tick cap, so the
     /// encoder refuses a run past it.
     public static let maximumCommandCount = 65_536
@@ -61,18 +65,20 @@ public struct StreamedRunCodec: Sendable {
     static let storeEntryByteCount = 8
     static let thermalEntryByteCount = 11
     static let motionEntryByteCount = 10
+    static let flowEntryByteCount = 12
     /// Content with no thermal or motion entry.
     static let minimumChunkContentBytes = SimulationGrid.cellCount + 4
     /// Content with a thermal and a motion entry for every cell (90,116).
     public static let maximumChunkContentBytes = SimulationGrid.cellCount
         * (1 + thermalEntryByteCount + motionEntryByteCount) + 4
-    /// The longest save: every section at its limit (278,698,110).
+    /// The longest save: every section at its limit (278,710,402).
     public static let maximumEncodedByteCount = headerByteCount + runByteCount + characterByteCount
         + vitalsByteCount
         + (4 + maximumCommandCount * commandByteCount)
         + (4 + StreamedRunSaveLimits.maximumPaintStrokeCount * strokeByteCount + 1 + blastByteCount)
         + (4 + StreamedWorld.maxResidentSimulationChunks * (residentEntryByteCount + maximumChunkContentBytes))
         + (storeHeaderByteCount + ModifiedChunkStore.shippedBound * (storeEntryByteCount + maximumChunkContentBytes))
+        + (4 + StreamedWorld.maxResidentSimulationChunks * flowEntryByteCount)
 
     public init() {}
 
@@ -138,6 +144,9 @@ public struct StreamedRunCodec: Sendable {
             try StreamedRunSaveLimits.validateChunkContent(content)
             stored.append(content)
         }
+        let flows = simulation.chunkFlows.map { ChunkFlowVelocity(position: $0.key, velocity: $0.value) }
+            .sorted { ($0.position.y, $0.position.x) < ($1.position.y, $1.position.x) }
+        try StreamedRunSaveLimits.validateChunkFlows(flows, resident: resident)
 
         let encoder = SaveCodec.Encoder()
         var offsets: [StreamedRunSaveSection: Int] = [:]
@@ -227,6 +236,15 @@ public struct StreamedRunCodec: Sendable {
             encoder.writeI32(Int32(content.position.x))
             encoder.writeI32(Int32(content.position.y))
             Self.writeContent(content, to: encoder)
+        }
+
+        offsets[.flows] = encoder.bytes.count
+        encoder.writeU32(UInt32(flows.count))
+        for flow in flows {
+            encoder.writeI32(Int32(flow.position.x))
+            encoder.writeI32(Int32(flow.position.y))
+            encoder.writeU16(UInt16(bitPattern: flow.velocity.dx))
+            encoder.writeU16(UInt16(bitPattern: flow.velocity.dy))
         }
         return (encoder.bytes, offsets)
     }
@@ -460,12 +478,30 @@ public struct StreamedRunCodec: Sendable {
         }
         try StreamedRunSaveLimits.validateStore(stored.map(\.position), bound: bound, resident: resident)
 
+        reader.section = .flows
+        let flowCount = Int(try reader.u32())
+        try reader.require(count: flowCount, byteCount: Self.flowEntryByteCount)
+        // Entries are strictly ascending resident chunks, so at most `resident.count` are valid.
+        var flows: [ChunkPosition: FlowVelocity] = [:]
+        flows.reserveCapacity(min(flowCount, resident.count))
+        var previousFlow: ChunkPosition?
+        for _ in 0..<flowCount {
+            let flow = ChunkFlowVelocity(
+                position: ChunkPosition(x: try reader.i32(), y: try reader.i32()),
+                velocity: FlowVelocity(dx: Int16(bitPattern: try reader.u16()),
+                                       dy: Int16(bitPattern: try reader.u16())))
+            try StreamedRunSaveLimits.validateChunkFlow(flow, after: previousFlow, resident: resident)
+            flows[flow.position] = flow.velocity
+            previousFlow = flow.position
+        }
+
         guard reader.remaining == 0 else { throw StreamedRunSaveError.trailingBytes(reader.remaining) }
 
         let store = ModifiedChunkStore(bound: bound, ordered: stored, revertedCount: Int(revertedCountBits))
         do {
             let world = try StreamedWorld(restoringSeed: seed, workers: workers, tick: tick, randomState: randomState,
-                                          resident: residentEntries, commands: commands, store: store, focus: focus)
+                                          resident: residentEntries, commands: commands, store: store, focus: focus,
+                                          chunkFlows: flows)
             var run = try StreamedRun(restoring: start, world: world, character: character, vitals: vitals,
                                       usedSanctuaries: usedSanctuaries)
             for stroke in strokes {

@@ -1,4 +1,5 @@
-// Constants recorded on unmodified code at commit f7329aadc.
+// Constants recorded on unmodified code at commit 8fefafa89 plus the chunk flow
+// field change (digestVersion 21, flow block in the run save).
 // Re-record protocol: only a commit that bumps rulesVersion or digestVersion may
 // re-record, taking values from the failure message and updating this SHA; no
 // other change may touch them.
@@ -14,10 +15,10 @@ final class SanctuarySaveFixtureTests: XCTestCase {
     private let fixtureSeed: UInt64 = 7
     private let fixtureTicks = 120
 
-    private let expectedByteCount = 902_414
-    private let expectedByteHash: UInt64 = 3_734_458_474_545_984_709
-    private let expectedSessionDigest: UInt64 = 18_065_663_551_503_524_547
-    private let expectedRestoredSessionDigest: UInt64 = 18_065_663_551_503_524_547
+    private let expectedByteCount = 902_538
+    private let expectedByteHash: UInt64 = 6_115_324_739_243_794_789
+    private let expectedSessionDigest: UInt64 = 14_496_035_099_068_995_478
+    private let expectedRestoredSessionDigest: UInt64 = 14_496_035_099_068_995_478
 
     /// FNV-1a 64-bit over the bytes.
     private func fnv1a64(_ bytes: [UInt8]) -> UInt64 {
@@ -52,7 +53,7 @@ final class SanctuarySaveFixtureTests: XCTestCase {
         return run
     }
 
-    func testPreChangeCaveSaveStillLoads() throws {
+    func testCaveRunSaveBytesAndDigestsMatchPins() throws {
         let run = try makeFixtureRun()
         XCTAssertEqual(run.level, 1)
         XCTAssertGreaterThan(run.runGold, 0, "the fixture collects a gold pickup")
@@ -61,7 +62,7 @@ final class SanctuarySaveFixtureTests: XCTestCase {
         let flags = UInt16(bytes[6]) | UInt16(bytes[7]) << 8
         XCTAssertEqual(flags, 0, "no optional blocks")
         XCTAssertEqual(SaveCodec.rulesVersion, 27)
-        XCTAssertEqual(SaveCodec.digestVersion, 20)
+        XCTAssertEqual(SaveCodec.digestVersion, 21)
 
         let restored = try CaveRun.restore(from: try codec.decodeRun(bytes))
         XCTAssertEqual(restored.sessionDigest, run.sessionDigest)
@@ -70,5 +71,14 @@ final class SanctuarySaveFixtureTests: XCTestCase {
         XCTAssertEqual(fnv1a64(bytes), expectedByteHash, "byte hash")
         XCTAssertEqual(run.sessionDigest, expectedSessionDigest, "session digest")
         XCTAssertEqual(restored.sessionDigest, expectedRestoredSessionDigest, "restored session digest")
+    }
+
+    func testSaveFromThePreviousDigestVersionIsRejected() throws {
+        var bytes = try codec.encodeRun(try saveState(of: try makeFixtureRun()))
+        bytes[10] = 20
+        bytes[11] = 0
+        XCTAssertThrowsError(try codec.decodeRun(bytes)) { error in
+            XCTAssertEqual(error as? SaveError, .unsupportedDigestVersion(20))
+        }
     }
 }

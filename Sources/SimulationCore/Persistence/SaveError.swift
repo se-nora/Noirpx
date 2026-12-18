@@ -84,6 +84,10 @@ public enum SaveError: Error, Equatable, Sendable {
     case invalidCommandFlag(UInt8)
     case invalidGameplayField(SaveField)
     case digestMismatch(stored: UInt64, recomputed: UInt64)
+    /// A saved flow entry repeats a chunk or breaks (chunkY, chunkX) order, lies
+    /// outside the chunk coordinate range, or has a component beyond
+    /// `±FlowVelocity.maximumMagnitudeQ8`.
+    case invalidChunkFlow(ChunkPosition)
 
     // v4 additions
     case unsupportedWandCount(Int)

@@ -128,6 +128,40 @@ protocol WorldProvider: Sendable {
     func material(at position: CellPosition) -> Material?
 }
 
+/// Occlusion view over a published snapshot: the previous tick's completed
+/// state. Nil outside `Simulation.coordinateBounds`; a chunk the snapshot does
+/// not hold reads `.empty` (open).
+final class SnapshotWorldProvider: WorldProvider {
+    let snapshot: SimulationSnapshot
+
+    init(snapshot: SimulationSnapshot) {
+        self.snapshot = snapshot
+    }
+
+    func material(at position: CellPosition) -> Material? {
+        guard Simulation.coordinateBounds.contains(position.x),
+              Simulation.coordinateBounds.contains(position.y) else { return nil }
+        // Cannot throw after the bounds check.
+        return try? snapshot.material(at: position)
+    }
+}
+
+/// Worker-to-engine seam: the worker installs a world for one tick, then nil.
+protocol AudioOcclusionWorldSink: AnyObject, Sendable {
+    func setTickOcclusionWorld(_ world: (any WorldProvider)?)
+}
+
+extension AudioEngine: AudioOcclusionWorldSink {
+    /// Stores `world` into `worldProvider` in `.real` and `.skipped`; no-op in
+    /// `.deterministic` (drain-time occlusion would depend on worker timing)
+    /// and `.disabled` (wasted walks). A directly assigned provider is never
+    /// replaced or cleared there.
+    func setTickOcclusionWorld(_ world: (any WorldProvider)?) {
+        guard engineStartMode == .real || engineStartMode == .skipped else { return }
+        worldProvider = world
+    }
+}
+
 final class AudioEngine: AudioPlayback, @unchecked Sendable {
 
     enum EngineStartMode: Sendable {

@@ -79,6 +79,14 @@ final class SimulationWorker {
     /// new `CaveRun` instances in `applyRunControl`.
     private var audioPlayback: AudioPlayback?
 
+    /// Receives, for the duration of one tick, an occlusion view over the last
+    /// published snapshot (`refreshOcclusionWorld`). Set once before `start()`
+    /// from the main thread; thereafter used only on the worker thread.
+    private var occlusionSink: (any AudioOcclusionWorldSink)?
+    /// Run generation of the world this worker last installed into
+    /// `occlusionSink`; non-nil iff the worker has a world installed.
+    private var installedOcclusionGeneration: UInt64?
+
     // Viewport (write from main thread, read on worker to compute activeChunks)
     private var viewport: FixtureViewport?
     private let viewportLock = OSAllocatedUnfairLock()
@@ -148,6 +156,12 @@ final class SimulationWorker {
     /// the first run-control command is processed.
     func setAudioPlayback(_ playback: AudioPlayback?) {
         audioPlayback = playback
+    }
+
+    /// Injects the engine that receives the per-tick occlusion world. Must be
+    /// called before `start()`.
+    func setAudioOcclusionSink(_ sink: (any AudioOcclusionWorldSink)?) {
+        occlusionSink = sink
     }
 
     /// Grants `.craftAnywhere` to every run this worker starts or loads (the
@@ -431,6 +445,8 @@ final class SimulationWorker {
     /// `runLoop` calls it on the worker thread; tests call it on a worker whose
     /// thread was never started.
     func pump(steps: Int) {
+        defer { clearOcclusionWorld() }
+        refreshOcclusionWorld()
         condition.lock()
         let paused = isPaused
         condition.unlock()
@@ -455,6 +471,7 @@ final class SimulationWorker {
         let commands = inputSlot.drainCommands(upToTick: upToTick)
         // if !commands.isEmpty { NSLog("[Worker] draining %d commands, upToTick=%llu", commands.count, upToTick) }
         for command in commands {
+            syncOcclusionWorld()
             switch command {
             case .restart(let newSeed):
                 endSandbox()
@@ -640,6 +657,39 @@ final class SimulationWorker {
                 }
             }
         }
+        syncOcclusionWorld()
+    }
+
+    /// Installs the world of the last published bundle into `occlusionSink`
+    /// when it belongs to the current run, else clears what this worker
+    /// installed. A streamed run, a sandbox and the title have no `caveRun`
+    /// and so no world. The bundle read is one tick stale at most.
+    private func refreshOcclusionWorld() {
+        guard let occlusionSink else { return }
+        guard caveRun != nil else {
+            clearOcclusionWorld()
+            return
+        }
+        let bundle = doubleBuffer.read()
+        guard bundle.runGeneration == runGeneration else {
+            clearOcclusionWorld()
+            return
+        }
+        occlusionSink.setTickOcclusionWorld(SnapshotWorldProvider(snapshot: bundle.snapshot))
+        installedOcclusionGeneration = runGeneration
+    }
+
+    /// Re-installs after a run control command changed `runGeneration`.
+    private func syncOcclusionWorld() {
+        if installedOcclusionGeneration != runGeneration {
+            refreshOcclusionWorld()
+        }
+    }
+
+    private func clearOcclusionWorld() {
+        guard installedOcclusionGeneration != nil else { return }
+        occlusionSink?.setTickOcclusionWorld(nil)
+        installedOcclusionGeneration = nil
     }
 
     /// Puts a crafted spell into the firing wand's `slotIndexForNewSpell`. In a
@@ -906,6 +956,8 @@ final class SimulationWorker {
     /// edges (jump press, cast press) do not repeat on catch-up ticks. Drains commands due at or
     /// before the next worker tick (`totalSteps + 1`).
     private func advanceRun() {
+        refreshOcclusionWorld()
+        defer { clearOcclusionWorld() }
         if streamedRun != nil {
             advanceStreamedRun()
             return

@@ -78,19 +78,130 @@ public struct CaveBiomeBand: Equatable, Sendable {
     public let maxPools: Int                       // band-local water pool budget
     public let maxPockets: Int                     // band-local pitch/oil pocket budget
     public let maxVeins: Int                       // band-local gold vein budget
+    /// Canonical biome name for registry lookup (e.g., "Mossy Surface").
+    /// Distinct from `name` which is band-specific (e.g., "Mossy Surface deep").
+    public let biomeName: String
+    /// Ambient color (linear sRGB) resolved at config build time from one of three sources:
+    //   1. Roster `BiomeSpec` fields for the eight main-path biomes.
+    //   2. `BiomeRegistry.defaultEntry` for synthetic bands (`defaultForHeight`).
+    //   3. The Collapsed Mine registry entry for `collapsedMine`.
+    public let ambientColor: SIMD3<Float>
+    /// Ambient light level (0–1) resolved at config build time from one of three sources:
+    //   1. Roster `BiomeSpec` fields for the eight main-path biomes.
+    //   2. `BiomeRegistry.defaultEntry` for synthetic bands (`defaultForHeight`).
+    //   3. The Collapsed Mine registry entry for `collapsedMine`.
+    public let ambientLight: Float
     public init(name: String, rowRange: ClosedRange<Int>,
                 densities: [Material: CaveBiomeDensity] = [:],
                 carveThreshold: Double = 0.42, carveFrequency: Double = 0.07,
-                maxPools: Int = 0, maxPockets: Int = 0, maxVeins: Int = 0)
+                maxPools: Int = 0, maxPockets: Int = 0, maxVeins: Int = 0,
+                biomeName: String = "Default",
+                ambientColor: SIMD3<Float> = BiomeRegistry.defaultEntry.ambientColor,
+                ambientLight: Float = BiomeRegistry.defaultEntry.ambientLight)
 }
 
 public struct CaveBiomeConfig: Equatable, Sendable {
     public let bands: [CaveBiomeBand]              // bottom-to-top order
     public let transitionRows: Int                  // 1 or 2, clamped in init
     public init(bands: [CaveBiomeBand], transitionRows: Int = 1)
-    
+
     public static func defaultForHeight(_ height: Int) -> CaveBiomeConfig
+
+    /// Returns the interpolated ambient color and light for the given world row.
+    /// - Row 0 = top of world. Bands ordered deep→surface (increasing row): `bands[0]` = deep (highest row indices), `bands[last]` = surface (lowest row indices).
+    /// - `transitionRows` (1 or 2) = blend rows on each side of boundary.
+    /// - Transition zone for boundary `shallowerBand (above) → deeperBand (below)` is `[shallowerBand.rowRange.upper - transitionRows + 1 … shallowerBand.rowRange.upper + transitionRows - 1]` centered on `boundary = shallowerBand.rowRange.upper`.
+    ///   - `transitionRows = 1`: zone = `[boundary, boundary]` (single row). Returns `shallowerBand` ambient (boundary assigned to upper band). No divide-by-zero.
+    ///   - `transitionRows = 2`: zone = `[boundary-1, boundary, boundary+1]` (3 rows). Row `boundary-1` (shallower side) → `t=0` → shallower band. Row `boundary+1` (deeper side) → `t=1` → deeper band. Row `boundary` → `t=0.5` → 50/50 blend.
+    /// - Interpolation factor `t` (when `transitionRows >= 2`): `t = (r - transitionStart) / (transitionEnd - transitionStart)` where `transitionStart = boundary - transitionRows + 1`, `transitionEnd = boundary + transitionRows - 1`. `t=0` at shallow side → shallower band; `t=1` at deep side → deeper band.
+    /// - Blend: `mix(shallower, deeper, t) = shallower * (1-t) + deeper * t` per component for `SIMD3<Float>`, scalar for `Float`.
+    /// - Rows outside zones → that band's ambient.
+    /// - Single band config → that band's ambient for all rows.
+    /// - Out-of-range rows (row < 0 or row >= height) → clamp to nearest band (row < 0 → surface band; row >= height → deep band).
+    /// - No registry lookup at query time — ambient stored on bands at `buildConfig` time.
+    public func ambientAt(row: Int) -> (SIMD3<Float>, Float)
 }
+### Biome registry
+
+`BiomeRegistry` (in `Sources/SimulationCore/World/BiomeRegistry.swift`) is a unified,
+dictionary-backed registry keyed by biome canonical name (displayName). It is a
+value type with fail-closed lookups.
+
+```swift
+public struct BiomeRegistry: Equatable, Sendable {
+    public let entries: [String: BiomeRegistryEntry]
+    public init(entries: [BiomeRegistryEntry])
+    public func entry(for name: String) -> BiomeRegistryEntry?
+    public var allBiomeNames: [String]
+    public static let defaultEntry: BiomeRegistryEntry
+}
+```
+
+```swift
+public struct BiomeRegistryEntry: Equatable, Sendable {
+    public let displayName: String          // canonical name (e.g., "Mossy Surface")
+    public let ambientColor: SIMD3<Float>   // linear sRGB
+    public let ambientLight: Float          // 0–1, precondition enforced
+    public let hazards: [BiomeHazardKind]   // currently only .fallingIce
+    public let motifs: [String]             // free-form tags for host UI
+    public let palette: [Material]          // decorative material set
+    public init(displayName: String, ambientColor: SIMD3<Float>, ambientLight: Float,
+                hazards: [BiomeHazardKind], motifs: [String], palette: [Material])
+}
+```
+
+- `BiomeRegistryEntry` enforces `ambientLight ∈ [0, 1]` via `precondition`.
+- `entry(for:)` returns `nil` for unknown biomes (fail-closed).
+- `defaultEntry` is a built-in fallback with `ambientLight = 0.5`,
+  `ambientColor = (0.4, 0.4, 0.45)`, empty hazards/motifs/palette.
+  It is used directly by `CaveBiomeConfig.defaultForHeight` for all three
+  synthetic bands, and as the default for `CaveBiomeBand` initializer params.
+- Production registry is built once at module load by
+  `CaveBiomeRoster.registry` (internal `static let`) from the eight private
+  `BiomeSpec` entries. It is not a public singleton; host code accesses it
+  via `CaveBiomeRoster.registry` if needed (internal to the package).
+- `CaveBiomeRoster.config(forLevel:height:)` and `collapsedMine(height:)`
+  resolve ambient at build time from the registry and store the values on
+  `CaveBiomeBand` fields; `ambientAt(row:)` interpolates from those stored
+  fields without any registry lookup.
+
+```swift
+internal static let registry: BiomeRegistry = {
+    var entries = [String: BiomeRegistryEntry]()
+    for spec in allSpecs {
+        entries[spec.displayName] = BiomeRegistryEntry(
+            displayName: spec.displayName,
+            ambientColor: spec.ambientColor,
+            ambientLight: spec.ambientLight,
+            hazards: spec.hazards,
+            motifs: spec.motifs,
+            palette: spec.palette
+        )
+    }
+    // Collapsed Mine is its own registry entry (distinct from roster main path)
+    entries["Collapsed Mine"] = BiomeRegistryEntry(
+        displayName: "Collapsed Mine",
+        ambientColor: SIMD3<Float>(0.6, 0.3, 0.15),
+        ambientLight: 0.55,
+        hazards: [],
+        motifs: ["underground", "ruined"],
+        palette: [.pitch, .oil, .gunpowder, .gold]
+    )
+    return BiomeRegistry(entries: Array(entries.values))
+}()
+```
+
+Three ambient sources exist in the system:
+1. **Roster BiomeSpec** — the eight main-path biomes (levels 1–8) provide
+   `ambientColor`, `ambientLight`, `hazards`, `motifs`, `palette` via their
+   private spec fields, copied into the registry at init.
+2. **Collapsed Mine registry entry** — a dedicated registry entry distinct from
+   the roster, used by `CaveBiomeConfig.collapsedMine`.
+3. **`BiomeRegistry.defaultEntry`** — fallback used by `defaultForHeight` for
+   all three synthetic bands, and as the default for `CaveBiomeBand` init.
+
+```
+
 ```
 
 ### Default bands (height = 512; bands scale proportionally to height)

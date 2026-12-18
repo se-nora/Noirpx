@@ -5,10 +5,11 @@
 /// Selection is a pure function of level + height; no RNG involved.
 /// All configs use the existing `CaveBiomeConfig` / `CaveBiomeBand` / `CaveBiomeDensity` types.
 import Foundation
+import simd
 
 public struct CaveBiomeRoster: Sendable {
 
-    // MARK: - Private spec type
+    // MARK: - Spec type (private implementation detail)
 
     private struct BiomeSpec: Sendable {
         let name: String
@@ -20,6 +21,11 @@ public struct CaveBiomeRoster: Sendable {
         let midCarve: (threshold: Double, frequency: Double, maxPools: Int, maxPockets: Int, maxVeins: Int)
         let surfaceCarve: (threshold: Double, frequency: Double, maxPools: Int, maxPockets: Int, maxVeins: Int)
         let creatureRoster: [CreatureRosterEntry]
+        let ambientColor: SIMD3<Float>
+        let ambientLight: Float
+        let hazards: [BiomeHazard.Kind]
+        let motifs: [String]
+        let palette: [Material]
     }
 
     // MARK: - Eight biome specs
@@ -69,7 +75,12 @@ public struct CaveBiomeRoster: Sendable {
             CreatureRosterEntry(kind: .scuttler, countBudget: 2, depthScaling: 1.0, spawnRules: ["validFloor"]),
             CreatureRosterEntry(kind: .bounder, countBudget: 1, depthScaling: 0.8, spawnRules: ["validFloor"]),
             CreatureRosterEntry(kind: .slimeskimmer, countBudget: 1, depthScaling: 1.0, spawnRules: ["validFloor", "inSlime"]),
-        ]
+        ],
+        ambientColor: SIMD3<Float>(0.35, 0.45, 0.30),
+        ambientLight: 0.65,
+        hazards: [],
+        motifs: ["mossColumn", "rootCanopy", "glowingPool"],
+        palette: [.slime, .gold, .pitch, .ice, .water]
     )
 
     // Level 2 — Collapsed Mine (preserves existing collapsedMine exactly)
@@ -117,7 +128,12 @@ public struct CaveBiomeRoster: Sendable {
             CreatureRosterEntry(kind: .crawler, countBudget: 2, depthScaling: 1.2, spawnRules: ["validFloor", "nearLava"]),
             CreatureRosterEntry(kind: .skitter, countBudget: 1, depthScaling: 0.5, spawnRules: ["validFloor"]),
             CreatureRosterEntry(kind: .emberwing, countBudget: 1, depthScaling: 0.8, spawnRules: ["validFloor", "nearLava", "air"]),
-        ]
+        ],
+        ambientColor: SIMD3<Float>(0.55, 0.50, 0.40),
+        ambientLight: 0.55,
+        hazards: [],
+        motifs: ["timberSupport", "minecartTrack", "oreVein"],
+        palette: [.pitch, .gold, .lava, .slime, .acid]
     )
 
     // Level 3 — Coal Works
@@ -162,7 +178,12 @@ public struct CaveBiomeRoster: Sendable {
             CreatureRosterEntry(kind: .basher, countBudget: 2, depthScaling: 1.0, spawnRules: ["validFloor"]),
             CreatureRosterEntry(kind: .bounder, countBudget: 2, depthScaling: 1.0, spawnRules: ["validFloor"]),
             CreatureRosterEntry(kind: .emberwing, countBudget: 1, depthScaling: 0.5, spawnRules: ["validFloor", "nearLava", "air"]),
-        ]
+        ],
+        ambientColor: SIMD3<Float>(0.20, 0.20, 0.20),
+        ambientLight: 0.45,
+        hazards: [],
+        motifs: ["coalSeam", "shaftElevator", "sootVent"],
+        palette: [.pitch, .gold, .lava, .slime, .ash]
     )
 
     // Level 4 — Flooded Galleries
@@ -207,7 +228,12 @@ public struct CaveBiomeRoster: Sendable {
             CreatureRosterEntry(kind: .crawler, countBudget: 2, depthScaling: 1.0, spawnRules: ["validFloor"]),
             CreatureRosterEntry(kind: .scuttler, countBudget: 2, depthScaling: 1.0, spawnRules: ["validFloor"]),
             CreatureRosterEntry(kind: .slimeskimmer, countBudget: 2, depthScaling: 1.2, spawnRules: ["validFloor", "inSlime"]),
-        ]
+        ],
+        ambientColor: SIMD3<Float>(0.25, 0.35, 0.55),
+        ambientLight: 0.50,
+        hazards: [],
+        motifs: ["stalactiteForest", "crystalPool", "submergedRuins"],
+        palette: [.water, .ice, .pitch, .slime, .gold]
     )
 
     // Level 5 — Frozen Vault
@@ -250,7 +276,12 @@ public struct CaveBiomeRoster: Sendable {
             CreatureRosterEntry(kind: .basher, countBudget: 1, depthScaling: 1.0, spawnRules: ["validFloor"]),
             CreatureRosterEntry(kind: .crawler, countBudget: 2, depthScaling: 1.2, spawnRules: ["validFloor"]),
             CreatureRosterEntry(kind: .crystalstalker, countBudget: 1, depthScaling: 0.8, spawnRules: ["validFloor", "onCeiling", "inIce"]),
-        ]
+        ],
+        ambientColor: SIMD3<Float>(0.30, 0.50, 0.75),
+        ambientLight: 0.35,
+        hazards: [.fallingIce],
+        motifs: ["iceSpear", "frostCrystal", "glacialCrevasse"],
+        palette: [.ice, .pitch, .gold, .slime, .crystal]
     )
 
     // Level 6 — Fungal Hollow
@@ -293,7 +324,12 @@ public struct CaveBiomeRoster: Sendable {
         creatureRoster: [
             CreatureRosterEntry(kind: .scuttler, countBudget: 3, depthScaling: 1.0, spawnRules: ["validFloor"]),
             CreatureRosterEntry(kind: .slimeskimmer, countBudget: 2, depthScaling: 1.0, spawnRules: ["validFloor", "inSlime"]),
-        ]
+        ],
+        ambientColor: SIMD3<Float>(0.45, 0.30, 0.50),
+        ambientLight: 0.50,
+        hazards: [],
+        motifs: ["mushroomCap", "myceliumWeb", "sporeVent"],
+        palette: [.slime, .pitch, .gold, .lava, .blood]
     )
 
     // Level 7 — Ember Shafts
@@ -336,7 +372,12 @@ public struct CaveBiomeRoster: Sendable {
         creatureRoster: [
             CreatureRosterEntry(kind: .basher, countBudget: 1, depthScaling: 1.0, spawnRules: ["validFloor"]),
             CreatureRosterEntry(kind: .emberwing, countBudget: 2, depthScaling: 1.2, spawnRules: ["validFloor", "nearLava", "air"]),
-        ]
+        ],
+        ambientColor: SIMD3<Float>(0.80, 0.40, 0.15),
+        ambientLight: 0.70,
+        hazards: [],
+        motifs: ["basaltColumn", "magmaVein", "ashDune"],
+        palette: [.lava, .pitch, .gold, .slime, .acid]
     )
 
     // Level 8 — Crystal Lab
@@ -379,7 +420,12 @@ public struct CaveBiomeRoster: Sendable {
         creatureRoster: [
             CreatureRosterEntry(kind: .bounder, countBudget: 1, depthScaling: 1.0, spawnRules: ["validFloor"]),
             CreatureRosterEntry(kind: .crystalstalker, countBudget: 2, depthScaling: 1.0, spawnRules: ["validFloor", "onCeiling", "inCrystal"]),
-        ]
+        ],
+        ambientColor: SIMD3<Float>(0.60, 0.50, 0.90),
+        ambientLight: 0.80,
+        hazards: [],
+        motifs: ["crystalCluster", "resonantChamber", "prismWall"],
+        palette: [.gold, .ice, .lava, .pitch, .slime]
     )
 
     // Ordered roster (index 0 = level 1)
@@ -452,7 +498,10 @@ public struct CaveBiomeRoster: Sendable {
             carveFrequency: spec.deepCarve.frequency,
             maxPools: spec.deepCarve.maxPools,
             maxPockets: spec.deepCarve.maxPockets,
-            maxVeins: spec.deepCarve.maxVeins
+            maxVeins: spec.deepCarve.maxVeins,
+            biomeName: spec.name,
+            ambientColor: spec.ambientColor,
+            ambientLight: spec.ambientLight
         )
 
         let mid = CaveBiomeBand(
@@ -463,7 +512,10 @@ public struct CaveBiomeRoster: Sendable {
             carveFrequency: spec.midCarve.frequency,
             maxPools: spec.midCarve.maxPools,
             maxPockets: spec.midCarve.maxPockets,
-            maxVeins: spec.midCarve.maxVeins
+            maxVeins: spec.midCarve.maxVeins,
+            biomeName: spec.name,
+            ambientColor: spec.ambientColor,
+            ambientLight: spec.ambientLight
         )
 
         let surface = CaveBiomeBand(
@@ -474,7 +526,10 @@ public struct CaveBiomeRoster: Sendable {
             carveFrequency: spec.surfaceCarve.frequency,
             maxPools: spec.surfaceCarve.maxPools,
             maxPockets: spec.surfaceCarve.maxPockets,
-            maxVeins: spec.surfaceCarve.maxVeins
+            maxVeins: spec.surfaceCarve.maxVeins,
+            biomeName: spec.name,
+            ambientColor: spec.ambientColor,
+            ambientLight: spec.ambientLight
         )
 
         let config = CaveBiomeConfig(bands: [deep, mid, surface], transitionRows: 1, creatureRoster: spec.creatureRoster)
@@ -482,5 +537,42 @@ public struct CaveBiomeRoster: Sendable {
         precondition(config.bands.first?.rowRange.upperBound == h - 1 && config.bands.last?.rowRange.lowerBound == 0,
                      "Biome \(spec.name) bands must cover [0, h-1] at height \(h)")
         return config
+    }
+
+    // MARK: - BiomeRegistry integration
+
+    /// Production registry built from allSpecs at static init.
+    /// Internal access only; tests use @testable import.
+    internal static let registry: BiomeRegistry = {
+        let entries = allSpecs.map { spec in
+            BiomeRegistryEntry(
+                displayName: spec.name,
+                ambientColor: spec.ambientColor,
+                ambientLight: spec.ambientLight,
+                hazards: spec.hazards,
+                motifs: spec.motifs,
+                palette: spec.palette
+            )
+        }
+        validateRegistry(entries)
+        return BiomeRegistry(entries: entries)
+    }()
+
+    /// Validates that the registry has all biomes from allSpecs and no missing ambient data.
+    /// Called once at static init; fatalError if validation fails.
+    private static func validateRegistry(_ entries: [BiomeRegistryEntry]) {
+        // Construct the registry first, then validate the dictionary
+        let dict = Dictionary(entries.map { ($0.displayName, $0) }, uniquingKeysWith: { _, new in new })
+        
+        // Derive required names from allSpecs to maintain single source of truth
+        let requiredNames = allSpecs.map { $0.name }
+        for name in requiredNames {
+            if dict[name] == nil {
+                fatalError("BiomeRegistry validation failed: missing required biome '\(name)'")
+            }
+        }
+        if dict.count != allSpecs.count {
+            fatalError("BiomeRegistry validation failed: expected \(allSpecs.count) entries, got \(dict.count) (duplicate roster names)")
+        }
     }
 }

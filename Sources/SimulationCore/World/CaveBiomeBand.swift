@@ -1,3 +1,5 @@
+import simd
+
 /// One vertical biome band.
 public struct CaveBiomeBand: Equatable, Sendable {
     public let name: String
@@ -10,6 +12,17 @@ public struct CaveBiomeBand: Equatable, Sendable {
     public let maxPools: Int
     public let maxPockets: Int
     public let maxVeins: Int
+    /// Canonical biome name for registry lookup (e.g., "Mossy Surface").
+    /// Distinct from `name` which is band-specific (e.g., "Mossy Surface deep").
+    public let biomeName: String
+    /// Ambient color (linear sRGB) — canonical roster-derived data.
+    /// For roster biomes, set explicitly from BiomeSpec fields at buildConfig time.
+    /// For synthetic bands, defaults to BiomeRegistry.defaultEntry values.
+    public let ambientColor: SIMD3<Float>
+    /// Ambient light level (0–1) — canonical roster-derived data.
+    /// For roster biomes, set explicitly from BiomeSpec fields at buildConfig time.
+    /// For synthetic bands, defaults to BiomeRegistry.defaultEntry values.
+    public let ambientLight: Float
 
     public init(
         name: String,
@@ -19,8 +32,12 @@ public struct CaveBiomeBand: Equatable, Sendable {
         carveFrequency: Double = 0.07,
         maxPools: Int = 0,
         maxPockets: Int = 0,
-        maxVeins: Int = 0
+        maxVeins: Int = 0,
+        biomeName: String = "Default",
+        ambientColor: SIMD3<Float> = BiomeRegistry.defaultEntry.ambientColor,
+        ambientLight: Float = BiomeRegistry.defaultEntry.ambientLight
     ) {
+        precondition(ambientLight >= 0 && ambientLight <= 1, "ambientLight must be in [0, 1]")
         self.name = name
         self.rowRange = rowRange
         self.densities = densities
@@ -29,5 +46,8 @@ public struct CaveBiomeBand: Equatable, Sendable {
         self.maxPools = maxPools
         self.maxPockets = maxPockets
         self.maxVeins = maxVeins
+        self.biomeName = biomeName
+        self.ambientColor = ambientColor
+        self.ambientLight = ambientLight
     }
 }

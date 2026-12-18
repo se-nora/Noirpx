@@ -1,3 +1,5 @@
+import simd
+
 /// Vertical biome bands covering [0, height-1], stored bottom-to-top.
 public struct CaveBiomeConfig: Equatable, Sendable {
     /// Bands in bottom-to-top order: bands[0] = bottom (high gy), bands[last] = top (low gy).
@@ -42,6 +44,8 @@ public struct CaveBiomeConfig: Equatable, Sendable {
         let deepTop = undergroundBottom + 1
         let deepBottom = deepTop + deepHeight - 1
 
+        let defaultEntry = BiomeRegistry.defaultEntry
+
         let deep = CaveBiomeBand(
             name: "deep",
             rowRange: deepTop...deepBottom,
@@ -61,7 +65,10 @@ public struct CaveBiomeConfig: Equatable, Sendable {
             carveFrequency: 0.03,
             maxPools: 4,
             maxPockets: 4,
-            maxVeins: 4
+            maxVeins: 4,
+            biomeName: defaultEntry.displayName,
+            ambientColor: defaultEntry.ambientColor,
+            ambientLight: defaultEntry.ambientLight
         )
 
         let underground = CaveBiomeBand(
@@ -83,7 +90,10 @@ public struct CaveBiomeConfig: Equatable, Sendable {
             carveFrequency: 0.025,
             maxPools: 3,
             maxPockets: 5,
-            maxVeins: 3
+            maxVeins: 3,
+            biomeName: defaultEntry.displayName,
+            ambientColor: defaultEntry.ambientColor,
+            ambientLight: defaultEntry.ambientLight
         )
 
         let surface = CaveBiomeBand(
@@ -105,7 +115,10 @@ public struct CaveBiomeConfig: Equatable, Sendable {
             carveFrequency: 0.02,
             maxPools: 2,
             maxPockets: 3,
-            maxVeins: 2
+            maxVeins: 2,
+            biomeName: defaultEntry.displayName,
+            ambientColor: defaultEntry.ambientColor,
+            ambientLight: defaultEntry.ambientLight
         )
 
         let config = CaveBiomeConfig(bands: [deep, underground, surface], transitionRows: 1)
@@ -138,6 +151,10 @@ public struct CaveBiomeConfig: Equatable, Sendable {
         let deepTop = undergroundBottom + 1
         let deepBottom = deepTop + deepHeight - 1
 
+        guard let collapsedEntry = CaveBiomeRoster.registry.entry(for: "Collapsed Mine") else {
+            fatalError("Collapsed Mine biome not found in registry")
+        }
+
         let deep = CaveBiomeBand(
             name: "collapsed mine deep",
             rowRange: deepTop...deepBottom,
@@ -153,7 +170,10 @@ public struct CaveBiomeConfig: Equatable, Sendable {
             carveFrequency: 0.04,
             maxPools: 6,
             maxPockets: 8,
-            maxVeins: 6
+            maxVeins: 6,
+            biomeName: "Collapsed Mine",
+            ambientColor: collapsedEntry.ambientColor,
+            ambientLight: collapsedEntry.ambientLight
         )
 
         let mid = CaveBiomeBand(
@@ -163,16 +183,19 @@ public struct CaveBiomeConfig: Equatable, Sendable {
                 .pitch: CaveBiomeDensity(multiplier: 3.0, maxPlacements: nil, edgeMargin: 1),
                 .oil: CaveBiomeDensity(multiplier: 2.5, maxPlacements: nil, edgeMargin: 1),
                 .slime: CaveBiomeDensity(multiplier: 2.0, maxPlacements: nil, edgeMargin: 1),
-                .blood: CaveBiomeDensity(multiplier: 1.5, maxPlacements: nil, edgeMargin: 1),
                 .acid: CaveBiomeDensity(multiplier: 0.6, maxPlacements: nil, edgeMargin: 1),
                 .lava: CaveBiomeDensity(multiplier: 0.8, maxPlacements: nil, edgeMargin: 1),
                 .gold: CaveBiomeDensity(multiplier: 1.0, maxPlacements: nil, edgeMargin: 1),
+                .blood: CaveBiomeDensity(multiplier: 1.5, maxPlacements: nil, edgeMargin: 1),
             ],
             carveThreshold: 0.34,
             carveFrequency: 0.03,
             maxPools: 5,
             maxPockets: 6,
-            maxVeins: 4
+            maxVeins: 4,
+            biomeName: "Collapsed Mine",
+            ambientColor: collapsedEntry.ambientColor,
+            ambientLight: collapsedEntry.ambientLight
         )
 
         let surface = CaveBiomeBand(
@@ -191,12 +214,84 @@ public struct CaveBiomeConfig: Equatable, Sendable {
             carveFrequency: 0.025,
             maxPools: 3,
             maxPockets: 4,
-            maxVeins: 3
+            maxVeins: 3,
+            biomeName: "Collapsed Mine",
+            ambientColor: collapsedEntry.ambientColor,
+            ambientLight: collapsedEntry.ambientLight
         )
 
         let config = CaveBiomeConfig(bands: [deep, mid, surface], transitionRows: 1)
         precondition(config.bands.first?.rowRange.upperBound == h - 1 && config.bands.last?.rowRange.lowerBound == 0,
                      "Bands must cover [0, h-1]")
         return config
+    }
+
+    /// Returns the interpolated ambient color and light for the given world row.
+    /// - Row 0 = top of world. Bands ordered deep→surface (increasing row): bands[0] = deep (highest row indices), bands[last] = surface (lowest row indices).
+    /// - `transitionRows` (1 or 2) = blend rows on each side of boundary.
+    /// - Transition zone for boundary `shallowerBand (above) → deeperBand (below)` is `[shallowerBand.rowRange.upper - transitionRows + 1 … shallowerBand.rowRange.upper + transitionRows - 1]` centered on `boundary = shallowerBand.rowRange.upper`.
+    ///   - `transitionRows = 1`: zone = `[boundary, boundary]` (single row). Returns `shallowerBand` ambient (boundary assigned to upper band). No divide-by-zero.
+    ///   - `transitionRows = 2`: zone = `[boundary-1, boundary, boundary+1]` (3 rows). Row `boundary-1` (shallower side) → `t=0` → shallower band. Row `boundary+1` (deeper side) → `t=1` → deeper band. Row `boundary` → `t=0.5` → 50/50 blend.
+    /// - Interpolation factor `t` (when `transitionRows >= 2`): `t = (r - transitionStart) / (transitionEnd - transitionStart)` where `transitionStart = boundary - transitionRows + 1`, `transitionEnd = boundary + transitionRows - 1`. `t=0` at shallow side → shallower band; `t=1` at deep side → deeper band.
+    /// - Blend: `mix(shallower, deeper, t) = shallower * (1-t) + deeper * t` per component for `SIMD3<Float>`, scalar for `Float`.
+    /// - Rows outside zones → that band's ambient.
+    /// - Single band config → that band's ambient for all rows.
+    /// - Out-of-range rows (row < 0 or row >= height) → clamp to nearest band (row < 0 → surface band; row >= height → deep band).
+    /// - No registry lookup at query time — ambient stored on bands at `buildConfig` time.
+    public func ambientAt(row: Int) -> (SIMD3<Float>, Float) {
+        let height = (bands.first?.rowRange.upperBound ?? 0) + 1
+
+        // Out-of-range rows: clamp semantically to surface/deep band before interpolation
+        if row < 0 {
+            // row < 0 → surface band (topmost band)
+            let surfaceBand = bands.last!
+            return (surfaceBand.ambientColor, surfaceBand.ambientLight)
+        }
+        if row >= height {
+            // row >= height → deep band (bottommost band)
+            let deepBand = bands[0]
+            return (deepBand.ambientColor, deepBand.ambientLight)
+        }
+
+        let clampedRow = row // now guaranteed 0 <= row < height
+
+        if bands.count == 1 {
+            let band = bands[0]
+            return (band.ambientColor, band.ambientLight)
+        }
+
+        // Iterate boundaries from SHALLOW to DEEP (surface→deep), since bands are stored bottom-to-top (deep→surface).
+        // bands[last] = surface (shallowest), bands[0] = deep (deepest).
+        // We check boundaries from top to bottom so shallower band takes precedence.
+        for i in stride(from: bands.count - 1, to: 0, by: -1) {
+            let shallower = bands[i]     // bands[i] is shallower (closer to surface)
+            let deeper = bands[i - 1]    // bands[i-1] is deeper
+            let boundary = shallower.rowRange.upperBound
+
+            let transitionStart = boundary - transitionRows + 1
+            let transitionEnd = boundary + transitionRows - 1
+
+            if clampedRow >= transitionStart && clampedRow <= transitionEnd {
+                // In transition zone
+                if transitionRows == 1 {
+                    // Single row zone: return shallower band ambient
+                    return (shallower.ambientColor, shallower.ambientLight)
+                } else {
+                    // transitionRows == 2: three-row blend
+                    let t = Float(clampedRow - transitionStart) / Float(transitionEnd - transitionStart)
+                    let color = shallower.ambientColor * (1 - t) + deeper.ambientColor * t
+                    let light = shallower.ambientLight * (1 - t) + deeper.ambientLight * t
+                    return (color, light)
+                }
+            } else if clampedRow < transitionStart {
+                // Row is in shallower band (above transition zone)
+                return (shallower.ambientColor, shallower.ambientLight)
+            }
+            // Otherwise continue to check next boundary (row is deeper)
+        }
+
+        // Row is in or below the deepest band
+        let deepest = bands[0]
+        return (deepest.ambientColor, deepest.ambientLight)
     }
 }

@@ -77,8 +77,8 @@ final class LightSelfFloorTests: XCTestCase {
             }
         }
         XCTAssertLessThan(cells.last?.0.x ?? .max, 64, "every cell inside the viewport")
-        // Fire, lava and magic liquid in both states; pitch and oil burning only.
-        XCTAssertEqual(emitting.count, 8)
+        // Fire, lava and magic liquid in both states; pitch, oil, coal, and wood burning only.
+        XCTAssertEqual(emitting.count, 10)
         let snapshot = try Self.snapshot(cells, burning: burningCells)
         let viewport = try EmitterLightReductionTests.viewport(center: CellPosition(x: 0, y: 0))
         let emitterTexels = Set(emitting.map { Self.texel(viewport, at: $0) })

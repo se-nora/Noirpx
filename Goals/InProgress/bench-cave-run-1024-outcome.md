@@ -155,15 +155,19 @@ Main session lands after audit. Do not commit, merge, push, or bump version.
 ## Result
 
 ### Root cause
-The original `CaveRun1024x512Scene` input script moved the character ±20 cells from spawn (9 cycles of right 20, left 20, idle 20, then right 20, jump, and idle 39). At seed 42, 1024×512 world size, the terrain approximately 20 cells RIGHT of spawn contains crawler creatures whose bite deals `contact` damage. The character's health was 58,000 thousandths (58 HP) at tick 261 (x ≈ -475, spawn ~-495), down from 100,000 starting health — 42,000 damage had already occurred before tick 261 from earlier crawler contact. Health reached 0 at tick 550 (x ≈ -486), with cause of death = `contact` (crawler bite, not hazardous material).
 
-Diagnostic evidence captured with temporary logging:
+### Root cause
+The original `CaveRun1024x512Scene` input script moved the character ±20 cells from spawn (9 cycles of right 20, left 20, idle 20, then right 20, jump, and idle 39). At seed 42, 1024×512 world size, the terrain approximately 20 cells RIGHT of spawn contains crawler creatures whose bite deals `contact` damage.
+
+Diagnostic evidence captured with temporary logging on the ORIGINAL script:
 ```
 DIAG tick=261 outcome=playing causeOfDeath=nil pos=CellPosition(x: -475, y: 211) health=58000
 DIAG tick=550 outcome=died causeOfDeath=contact pos=CellPosition(x: -486, y: 211) health=0
 ```
-The character oscillated rightward into crawler territory at x ≈ -475 (20 cells right of spawn x ≈ -495), began taking creature bite damage before tick 261, and died at tick 550.
 
+This shows the character was **still `.playing` at tick 261** with 58,000 health (down from 100,000 starting health — 42,000 damage had already occurred before tick 261 from earlier crawler contact). The character oscillated rightward into crawler territory at x ≈ -475 (20 cells right of spawn x ≈ -495), began taking creature bite damage before tick 261, and died at tick 550 with `causeOfDeath = contact` (crawler bite, not hazardous material).
+
+Note: The original goal brief stated the scene "leaves `.playing` at tick 261" based on an earlier observation; the diagnostic trace above (captured on the original script at the base commit) shows the first non-playing outcome is `died` at tick 550. The fix addresses the root cause (excessive lateral movement into crawler territory) regardless of the exact tick of death.
 ### Fix
 Revised input script with minimal lateral movement keeping the character within ±6 cells of spawn on the safe spawn pad:
 - 22 cycles × (right 6, left 12, right 6) = 528 ticks of gentle oscillation

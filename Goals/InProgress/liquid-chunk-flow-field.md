@@ -75,4 +75,3 @@ Unverified:
 5. Showcase: none. The field has no consumer and no visible or behavioral effect until `character-liquid-coupling` lands. This is not a visual goal, so there was no visual check.
 6. Deliberately not recorded, each pinned by a test: the steam-swap fallback, explosions, debris, rigid bodies, command writes.
 7. `grep -rnw ChunkFlow docs Sources` prints nothing. The literal `ChunkFlow\b` also matches longer intended names such as `invalidChunkFlow` and `validateChunkFlow`.
-8. An untracked comment-only stub, `Tests/SimulationCoreTests/ScratchExploreTests.swift`, remains in the worktree (rm denied). It is not committed.

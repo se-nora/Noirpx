@@ -5,12 +5,8 @@ final class AcidBehavior: LiquidMovementBehavior, @unchecked Sendable {
         material == .oil && dy < 0
     }
 
-    /// Acid dissolves materials with hardness less than acid's strength.
-    /// Set high enough to dissolve solid (90) and corpse (20) per existing behavior
-    /// and spec's hardness-scaled dissolution, while preserving resistance of
-    /// denseRock (95), volcanicRock (85), glass (200), metal (255).
-    private static let acidStrength: Int = 100
-
+    /// Acid dissolves materials with corrodibility == 1.
+    /// Binary property replaces the old hardness threshold.
     override func resolve(source: CellPosition, current: Material, destinations: [CellPosition],
                           direction: Int, maximumY: Int, canVisit: (CellPosition) -> Bool,
                           material: (CellPosition) -> Material,
@@ -23,7 +19,7 @@ final class AcidBehavior: LiquidMovementBehavior, @unchecked Sendable {
             .filter { (pos: CellPosition) in
                 guard canVisit(pos) else { return false }
                 let m = material(pos)
-                return m != .empty && m.properties.phase != .liquid && m.hardness < Self.acidStrength
+                return m != .empty && m.properties.phase != .liquid && m.properties.corrodibility == 1
             }
         let dissolve = !candidates.isEmpty
             && ((source.x & 3) == 0)

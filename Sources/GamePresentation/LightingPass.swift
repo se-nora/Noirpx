@@ -201,9 +201,9 @@ public struct LightingPass: RenderPass {
                                     guard cachedChunkIsResident else { continue }
                                 }
                                 grid[y * width + x] = material.rawValue
-                                // Only pitch and oil emit depending on their
+                                // Pitch, oil, coal, and wood emit depending on their
                                 // thermal state, so only they read it.
-                                let isBurning = (material == .pitch || material == .oil)
+                                let isBurning = (material == .pitch || material == .oil || material == .coal || material == .wood)
                                     && (try? snapshot.thermalState(at: cell))?.isBurning == true
                                 emitterGrid[y * width + x] =
                                     FixturePixels.emissiveLight(material: material, isBurning: isBurning) != nil

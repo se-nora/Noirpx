@@ -903,8 +903,8 @@ func testPermafrostMeltsBelowIceThreshold() {
 }
 
 func testHardnessTiersOrder() {
-    XCTAssertLessThan(Material.glass.hardness, Material.topsoil.hardness)
-    XCTAssertLessThan(Material.topsoil.hardness, Material.sandstone.hardness)
+    XCTAssertLessThan(Material.topsoil.hardness, Material.glass.hardness)
+    XCTAssertLessThan(Material.glass.hardness, Material.sandstone.hardness)
     XCTAssertLessThan(Material.sandstone.hardness, Material.volcanicRock.hardness)
     XCTAssertLessThan(Material.volcanicRock.hardness, Material.denseRock.hardness)
     XCTAssertLessThan(Material.denseRock.hardness, Material.metal.hardness)

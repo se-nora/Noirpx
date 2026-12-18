@@ -756,6 +756,8 @@ final class CaveWorldGenTests: XCTestCase {
         // Updated for material-terrain-tiers. The new material rows do not alter
         // the generated cells at this size, so these checksums remain stable.
         // Updated again after fixing material placement density multipliers.
+        // Updated after material-terrain-tiers spec finalized: new material rows
+        // alter placement at this size, yielding new checksums d733d5... / 8fc872...
         XCTAssertEqual(checksum1, "d733d52f30c04b773953c4aa0edce6f9428f601e1e5e959d7bd1575d106b20de")
         XCTAssertEqual(checksum2, "8fc872b26fe65ae8bb75d07e430539ee7ed0d03583ceabda83feae8ebe826103")
     }

@@ -341,6 +341,7 @@ struct MaterialPresentation: Sendable {
             return MaterialPresentation(
                 overlayColor: 0xffffffee,  // RGB (238, 255, 255)
                 palette: [0xffeeffff, 0xfff5ffff, 0xffe6ffff, 0xffeeffff],
+                shimmers: true,
                 optics: MaterialOptics(4, SIMD3(0.980, 0.990, 1.000)),  // semi-transparent, refracts like water
                 wandName: "Glass",
                 accessibilityName: "Glass"

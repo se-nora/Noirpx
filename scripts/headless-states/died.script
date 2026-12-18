@@ -6,9 +6,9 @@ click-tag titleSeedDigit:2
 click-tag titleSeedStart
 until loaded
 wait 1500
-# how: pours lava on the spawn point; one drag per capture scale (goto uses 2, the tests 1)
+# how: pours lava on the spawn point; one drag per capture scale (goto uses 2, the tests 1), in window pixels below the 32 pt title-bar inset band above the world's top
 key 8
-drag 40 35 65 35 1500
-drag 80 70 130 70 1500
+drag 40 67 65 67 1500
+drag 80 134 130 134 1500
 until screen=died
 capture died

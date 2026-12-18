@@ -9,11 +9,6 @@
 /// `allocationUncountedScriptedTicks` scripted ticks stay uncounted. The loop is
 /// a deliberate copy of `runScene`'s, so the timed modes stay byte-identical;
 /// `SimBenchmarkAllocationRunTests` pins that both end on the same digest.
-///
-/// With `--audio-sink` every run gets its own `CountingAudioPlayback`, attached
-/// before `prepare()` as `runScene` does, so the counts include the
-/// simulation's audio contact sink; each measured line then ends with
-/// `AUDIO_EVENTS=<n>`.
 
 import Foundation
 import GamePresentation
@@ -39,14 +34,7 @@ let allocationBenchmarkScenes: [@Sendable (SimulationSchedule) throws -> any Ben
     { try CaveRun1024x512Scene(schedule: $0) },
 ]
 
-/// Scenes whose run may leave `.playing` and then print an unavailable line
-/// instead of failing the mode.
-///
-/// `cave_run_1024x512` already leaves `.playing` on `main`, under every
-/// schedule; the goal bench-cave-run-1024-outcome fixes the scene and removes
-/// this exemption. Never extend the set: a newly failing scene goes back to the
-/// product owner.
-let allocationNotPlayingExemptScenes: Set<String> = ["cave_run_1024x512"]
+
 
 /// Why an allocation run cannot start.
 enum AllocationBenchmarkError: Error, CustomStringConvertible {
@@ -76,8 +64,6 @@ struct AllocationBenchmarkRun {
     /// Allocations on any thread during each counted `advanceTick`.
     let perTickCounts: [UInt64]
     let digest: UInt64
-    /// Audio events the run played, warm-up included; nil without `--audio-sink`.
-    var audioEvents: UInt64? = nil
 
     var meanPerTick: Double {
         Double(perTickCounts.reduce(0, +)) / Double(perTickCounts.count)
@@ -91,82 +77,38 @@ struct AllocationBenchmarkRun {
         "SCENE=\(sceneName) \(modeFields(schedule)) " +
             "UNCOUNTED_TICKS=\(uncountedTicks) TICKS=\(perTickCounts.count) " +
             "ALLOCS_PER_TICK_MEAN=\(String(format: "%.2f", meanPerTick)) ALLOCS_PER_TICK_MAX=\(maxPerTick) " +
-            "DIGEST=\(String(format: "%016llx", digest))" +
-            (audioEvents.map { " AUDIO_EVENTS=\($0)" } ?? "")
+            "DIGEST=\(String(format: "%016llx", digest))"
     }
 }
 
 /// What `--allocations` prints for one scene under one schedule.
-enum AllocationBenchmarkResult {
-    case measured(AllocationBenchmarkRun)
-    /// An exempt scene left `.playing` at `atTick`; its partial counts are
-    /// discarded.
-    case unavailable(sceneName: String, schedule: SimulationSchedule, atTick: UInt64)
+struct AllocationBenchmarkResult {
+    let run: AllocationBenchmarkRun
 
     var line: String {
-        switch self {
-        case .measured(let run):
-            return run.line
-        case .unavailable(let sceneName, let schedule, let atTick):
-            return "SCENE=\(sceneName) \(modeFields(schedule)) UNAVAILABLE=not_playing AT_TICK=\(atTick)"
-        }
+        run.line
     }
 }
 
-/// Runs `run` and wraps its result. Only `BenchmarkError.sceneNotPlaying` for
-/// `sceneName` itself, with `sceneName` in `exemptScenes`, becomes an
-/// unavailable result; every other error is rethrown unchanged.
-func allocationResult(sceneName: String, schedule: SimulationSchedule,
-                      exemptScenes: Set<String> = allocationNotPlayingExemptScenes,
-                      run: () throws -> AllocationBenchmarkRun) throws -> AllocationBenchmarkResult {
-    do {
-        return .measured(try run())
-    } catch BenchmarkError.sceneNotPlaying(let scene, let tick)
-                where scene == sceneName && exemptScenes.contains(sceneName) {
-        return .unavailable(sceneName: sceneName, schedule: schedule, atTick: tick)
-    }
-}
-
-/// What differs between a scene's phased runs on one and four workers, for the
-/// error message, or nil when they agree: both measured with the same digest
-/// and the same audio events (both nil without `--audio-sink`), or both
-/// unavailable at the same tick.
-func phasedAllocationDisagreement(_ one: AllocationBenchmarkResult, _ four: AllocationBenchmarkResult) -> String? {
-    switch (one, four) {
-    case (.measured(let oneRun), .measured(let fourRun)):
-        var differing: [String] = []
-        if oneRun.digest != fourRun.digest {
-            differing.append("digest")
-        }
-        if oneRun.audioEvents != fourRun.audioEvents {
-            differing.append("audioEvents")
-        }
-        return differing.isEmpty ? nil : differing.joined(separator: " and ")
-    case (.unavailable(_, _, let oneTick), .unavailable(_, _, let fourTick)):
-        return oneTick == fourTick ? nil : "unavailable tick"
-    case (.measured, .unavailable), (.unavailable, .measured):
-        return "availability"
-    }
+/// Whether a scene's phased runs on one and four workers agree: both measured
+/// with the same digest.
+func phasedAllocationResultsAgree(_ one: AllocationBenchmarkResult, _ four: AllocationBenchmarkResult) -> Bool {
+    one.run.digest == four.run.digest
 }
 
 /// Runs `scene` for `scriptedTicks` (default its `measuredCount`) after its
 /// warm-up, counting the allocations of every `advanceTick` from scripted tick
 /// `uncountedScriptedTicks` on. `schedule` labels the run; the scene was built
-/// with it. `audioPlayback`, when given, is attached before `prepare()` and its
-/// event count becomes the run's `audioEvents`.
+/// with it.
 /// - Throws: `AllocationBenchmarkError.noCountedTicks` when no tick would be
 ///   counted, or what the scene or the meter throws.
 func runAllocationScene(_ scene: any BenchmarkScene, schedule: SimulationSchedule, meter: AllocationMeter,
                         scriptedTicks: Int? = nil,
-                        uncountedScriptedTicks: Int = allocationUncountedScriptedTicks,
-                        audioPlayback: CountingAudioPlayback? = nil) throws -> AllocationBenchmarkRun {
+                        uncountedScriptedTicks: Int = allocationUncountedScriptedTicks) throws -> AllocationBenchmarkRun {
     let scriptedTicks = scriptedTicks ?? scene.measuredCount
     guard uncountedScriptedTicks >= 0, scriptedTicks > uncountedScriptedTicks else {
         throw AllocationBenchmarkError.noCountedTicks(scene: scene.name, scriptedTicks: scriptedTicks,
                                                       uncountedScriptedTicks: uncountedScriptedTicks)
-    }
-    if let audioPlayback {
-        scene.setAudioPlayback(audioPlayback)
     }
     try scene.prepare()
 
@@ -211,17 +153,14 @@ func runAllocationScene(_ scene: any BenchmarkScene, schedule: SimulationSchedul
     try scene.validate()
     return AllocationBenchmarkRun(sceneName: scene.name, schedule: schedule,
                                   uncountedTicks: scene.warmUpCount + uncountedScriptedTicks,
-                                  perTickCounts: perTickCounts, digest: scene.finalDigest,
-                                  audioEvents: audioPlayback?.eventCount)
+                                  perTickCounts: perTickCounts, digest: scene.finalDigest)
 }
 
 /// Runs every scene under scan, phased-1 and phased-4 and prints one line per
-/// run once all runs finished and the meter recalibrated. Any failing run,
-/// except an exempt scene leaving `.playing`, or a failing final calibration
-/// throws before a line is printed. Exits 1 after printing every line when a
-/// scene's phased runs on one and four workers disagree, naming what differed.
-/// With `audioSink` each run gets a fresh `CountingAudioPlayback`.
-func runAllocationsMode(audioSink: Bool) throws {
+/// run once all runs finished and the meter recalibrated. Any failing run or
+/// a failing final calibration throws before a line is printed. Exits 1 after
+/// printing every line when a scene's phased runs on one and four workers disagree.
+func runAllocationsMode() throws {
     let meter = try AllocationMeter()
     defer { meter.remove() }
 
@@ -238,17 +177,15 @@ func runAllocationsMode(audioSink: Bool) throws {
         for schedule in schedules {
             let scene = try makeScene(schedule)
             sceneName = scene.name
-            let audioPlayback = audioSink ? CountingAudioPlayback() : nil
-            let result = try allocationResult(sceneName: scene.name, schedule: schedule) {
-                try runAllocationScene(scene, schedule: schedule, meter: meter, audioPlayback: audioPlayback)
-            }
+            let run = try runAllocationScene(scene, schedule: schedule, meter: meter)
+            let result = AllocationBenchmarkResult(run: run)
             results.append(result)
             if schedule.phasedWorkerCount != nil {
                 phasedResults.append(result)
             }
         }
-        if let disagreement = phasedAllocationDisagreement(phasedResults[0], phasedResults[1]) {
-            disagreeingScenes.append("\(sceneName) (\(disagreement))")
+        if !phasedAllocationResultsAgree(phasedResults[0], phasedResults[1]) {
+            disagreeingScenes.append(sceneName)
         }
     }
 

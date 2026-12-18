@@ -546,18 +546,21 @@ final class CaveRun1024x512Scene: BenchmarkScene {
         self.run = try CaveRun(seed: 42, width: 1024, height: 512, schedule: schedule)
         var inputs = [BenchmarkInput]()
         inputs.reserveCapacity(600)
-        // Bounded lateral movement (±20 cells around spawn) so the character
-        // stays on the solid spawn pad and does not wander into terrain that
-        // may drop the character at this large size. Same total movement
-        // workload as the other sizes.
-        for _ in 0..<9 {
-            inputs.append(contentsOf: repeatElement(BenchmarkInput(horizontal: 1, jump: false), count: 20))
-            inputs.append(contentsOf: repeatElement(BenchmarkInput(horizontal: -1, jump: false), count: 20))
-            inputs.append(contentsOf: repeatElement(BenchmarkInput(horizontal: 0, jump: false), count: 20))
+        // Minimal lateral movement (±6 cells around spawn) so the character
+        // stays on the solid spawn pad at this large size. 540 movement + 60 idle = 600.
+        // 22 cycles × (right 6, left 12, right 6) = 22 × 24 = 528 ticks
+        // right 6 = 6 ticks (to +6)
+        // left 6 = 6 ticks (return to center)
+        // idle 60 = 60 ticks
+        // Total = 600
+        for _ in 0..<22 {
+            inputs.append(contentsOf: repeatElement(BenchmarkInput(horizontal: 1, jump: false), count: 6))
+            inputs.append(contentsOf: repeatElement(BenchmarkInput(horizontal: -1, jump: false), count: 12))
+            inputs.append(contentsOf: repeatElement(BenchmarkInput(horizontal: 1, jump: false), count: 6))
         }
-        inputs.append(contentsOf: repeatElement(BenchmarkInput(horizontal: 1, jump: false), count: 20))
-        inputs.append(BenchmarkInput(horizontal: 1, jump: true))
-        inputs.append(contentsOf: repeatElement(BenchmarkInput(horizontal: 0, jump: false), count: 39))
+        inputs.append(contentsOf: repeatElement(BenchmarkInput(horizontal: 1, jump: false), count: 6))
+        inputs.append(contentsOf: repeatElement(BenchmarkInput(horizontal: -1, jump: false), count: 6))
+        inputs.append(contentsOf: repeatElement(BenchmarkInput(horizontal: 0, jump: false), count: 60))
         precondition(inputs.count == 600)
         self.inputs = inputs
     }

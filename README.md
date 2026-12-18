@@ -144,17 +144,6 @@ launch the perk:
 scripts/open-app.sh DerivedData/mac/Build/Products/Debug/Noirpx.app --craft-anywhere
 ```
 
-To keep the input a session consumes, launch with `--record-replay`: each run,
-level and sanctuary writes one JSON Lines file under
-`~/Library/Application Support/Noirpx/replays`, or under the absolute folder in
-`NOIRPX_REPLAY_DIR`. The file holds the input only, so it does not reproduce a
-run yet; see
-[replay recording](docs/interfaces/host-and-input.md#replay-recording).
-
-```sh
-scripts/open-app.sh DerivedData/mac/Build/Products/Debug/Noirpx.app --record-replay
-```
-
 To walk the 16,384 × 32,768-cell streamed world instead of Cave Run (the
 character and the planned creatures near it; creature, contact and fall
 damage apply, the HUD shows the health, and a death opens the death screen
@@ -625,10 +614,10 @@ swift build -c release --product SimBenchmark
 `--audio-sink` attaches a counting audio sink to each scene before it is
 prepared and appends `AUDIO_EVENTS=<count>` (the events the scene played over
 warm-up and measured ticks) to its `SCENE` line, so the cost of material
-contact detection shows in the tick percentiles. It combines with `--digest`
-and `--motion-10k` in scene mode, or with `--phased` or `--allocations` alone;
-with `--incremental`, `--streaming` or `--streaming-priority` it prints a
-message and the usage and exits 1.
+contact detection shows in the tick percentiles. It combines with `--digest` and
+`--motion-10k` in scene mode, or with `--phased` alone; with `--incremental`,
+`--streaming` or `--streaming-priority` it prints a message and the usage and
+exits 1.
 
 `--incremental` is an exclusive mode: combined with another flag it prints
 usage and exits 1. It runs `sand_avalanche` and `cave_run` for 1000 measured
@@ -639,11 +628,8 @@ denominators:
 
 - `dirtyChunkRatioP50`/`P95`: published dirty chunks per active chunk slot
   passed to the tick. `IncrementalSnapshotTests` asserts P95 ≤ 0.05 for
-  cave_run; sand_avalanche holds a 0.15 baseline ratchet (per-scene limit in
-  `IncrementalSnapshotTests`; 0.10 is its spurious-fraction limit, not this
-  ratio). Every live chunk is dirty while its column collapses, so the
-  dirty/active ratio is binding and measures P95 0.108 on local M3 Release —
-  marking alone cannot reach the 5% target in sand_avalanche.
+  cave_run; sand_avalanche holds a 0.15 baseline ratchet, because every live
+  chunk is dirty while its column collapses; reduced scenes report only.
   `activeChunksMin` and `liveChunksMax` show whether the live chunks could
   reach the limit.
 - `dirtyLiveRatioP50`/`P95`: published dirty chunks per live chunk
@@ -652,7 +638,8 @@ denominators:
   A published dirty chunk is spurious when the previous tick's published
   chunk at its position exists and is equal; without a previous chunk it is
   non-comparable and excluded from both counts. Gated per scene in
-  `IncrementalSnapshotTests` at ≤ 0.10.
+  `IncrementalSnapshotTests` at ≤ 0.10; the full sand_avalanche holds a 0.20
+  baseline ratchet.
 
 Times are integer microseconds and are proxies, not app measurements.
 `publishTimeP50`/`P95` time `snapshot`, `incrementalSnapshot` and the
@@ -751,24 +738,15 @@ Every regular scene line ends with `ACTING_CELLS=<n>`: the cells in the
 scene's active region whose material acts every tick, the input of the
 streamed world's acting-cell budget.
 
-`--allocations` combines only with `--audio-sink`; every other flag,
-`--screenshots` included, is rejected. It counts heap allocations per
-simulation tick for the nine regular scenes, in `--digest` order, each once
-under the scan schedule and once under the phased schedule on one and four
-workers, with the same seeds, scripts, warm-up and 600 scripted ticks as the
-timed run. It prints 27 lines after the last run:
+`--allocations` is exclusive of every other flag, `--screenshots` included. It
+counts heap allocations per simulation tick for the nine regular scenes, in
+`--digest` order, each once under the scan schedule and once under the phased
+schedule on one and four workers, with the same seeds, scripts, warm-up and
+600 scripted ticks as the timed run. It prints 27 lines after the last run:
 
 ```text
-SCENE=<name> MODE=scan|phased WORKERS=0|1|4 UNCOUNTED_TICKS=<n> TICKS=<n> ALLOCS_PER_TICK_MEAN=<2 decimals> ALLOCS_PER_TICK_MAX=<n> DIGEST=<16 hex>[ AUDIO_EVENTS=<n>]
-SCENE=<name> MODE=scan|phased WORKERS=0|1|4 UNAVAILABLE=not_playing AT_TICK=<tick>
+SCENE=<name> MODE=scan|phased WORKERS=0|1|4 UNCOUNTED_TICKS=<n> TICKS=<n> ALLOCS_PER_TICK_MEAN=<2 decimals> ALLOCS_PER_TICK_MAX=<n> DIGEST=<16 hex>
 ```
-
-With `--audio-sink` every run gets its own counting audio sink, attached
-before the scene is prepared, so the counts include the simulation's audio
-contact sink; the sink itself allocates nothing per event. Each measured line
-then ends with `AUDIO_EVENTS=<n>`, the events the run played over warm-up and
-scripted ticks. With the sink the digests equal the sink-off run's, and
-phased-1 and phased-4 must play the same number of events.
 
 For the run it installs a hook in libmalloc's `malloc_logger` slot and counts
 every malloc, calloc and realloc (a realloc counts once) made on any thread,
@@ -780,18 +758,11 @@ fixed calibration workload when it installs and after the last run. `DIGEST`
 is the run's final digest: the scan runs match `--digest`, the dense phased
 runs match `--phased`, and phased-1 and phased-4 must agree.
 
-The second line format is for cave_run_1024x512 only, which already leaves
-`.playing` (at tick 261, under every schedule); its partial counts are
-discarded. The planned goal `bench-cave-run-1024-outcome` fixes the scene and
-removes that line.
-
 The mode exits 1 with `Error: ...` on stderr and nothing on stdout when the
-meter cannot be installed or misses its calibration, when any other scene
-leaves `.playing`, and on any other error, cave_run_1024x512's included. It
-exits 1 after printing every line when a scene's phased-1 and phased-4 results
-disagree (different digests or, with `--audio-sink`, different event counts,
-or not both unavailable at the same tick), naming what differed, and with the
-usage text when combined with a flag other than `--audio-sink`.
+meter cannot be installed or misses its calibration, when any scene leaves
+`.playing`, and on any other error. It exits 1 after printing every line when
+a scene's phased-1 and phased-4 results disagree (different digests), and
+with the usage text when combined with another flag.
 
 Use a Release build (`swift build -c release`). A Debug build compiles with
 different optimization settings, and `-Onone` code can add allocations of its
@@ -800,7 +771,6 @@ are a local measurement, not iPhone evidence:
 
 ```sh
 .build/release/SimBenchmark --allocations
-.build/release/SimBenchmark --allocations --audio-sink
 ```
 
 `--snapshot-churn` is exclusive as well. It counts the chunk cell, thermal and

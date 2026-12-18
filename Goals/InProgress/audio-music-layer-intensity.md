@@ -1,7 +1,7 @@
 ---
 id: audio-music-layer-intensity
 title: Second music layer follows combat intensity
-status: todo
+status: inprogress
 priority: 20
 complexity: 5
 track: noita

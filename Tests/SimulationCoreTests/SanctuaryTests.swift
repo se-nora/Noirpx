@@ -546,4 +546,172 @@ extension SanctuaryTests {
             XCTAssertEqual(snapA.tick, snapB.tick, "Snapshot ticks should match")
         }
     }
+
+    // MARK: - Saving in the sanctuary
+
+    private func wandRuntimes(for run: CaveRun) -> [WandController.WandRuntimeState] {
+        run.wands.map { wand in
+            WandController.WandRuntimeState(
+                manaCurrent: 0,
+                cooldowns: Array(repeating: 0, count: wand.capacity),
+                castState: .idle,
+                nextSlotIndex: 0,
+                rngState: 0,
+                modifierQueue: [],
+                pendingAimOffsets: []
+            )
+        }
+    }
+
+    private func enterSanctuary(seed: UInt64 = 42, modifiers: RunModifiers = []) throws -> CaveRun {
+        var run = try CaveRun(seed: seed, width: 256, height: 128, level: 1, modifiers: modifiers)
+        run.levelComplete = true
+        return try XCTUnwrap(run.nextLevel(unlockedSpellIds: unlockAllSpells()))
+    }
+
+    private func saveState(of run: CaveRun) throws -> RunSaveState {
+        try XCTUnwrap(run.makeSaveState(wandRuntime: wandRuntimes(for: run)))
+    }
+
+    /// Encodes, decodes and restores `run` through the byte format.
+    private func roundTrip(_ run: CaveRun) throws -> CaveRun {
+        let codec = SaveCodec()
+        let bytes = try codec.encodeRun(saveState(of: run))
+        return try CaveRun.restore(from: codec.decodeRun(bytes))
+    }
+
+    private func inventory(of run: CaveRun) throws -> SanctuaryShopInventory {
+        guard case .inSanctuary(_, let inventory, _) = run.sanctuaryState else {
+            XCTFail("Expected a sanctuary run")
+            throw XCTestError(.failureWhileWaiting)
+        }
+        return inventory
+    }
+
+    func testSanctuarySaveRoundTripRestoresEqualRun() throws {
+        var run = try enterSanctuary()
+        XCTAssertTrue(run.carriedParts.isEmpty, "Control run carries no wand parts (not persisted)")
+        XCTAssertTrue(run.materialPalette.isEmpty, "Control run has an empty palette (not persisted)")
+        for _ in 0..<5 { try run.advance(horizontal: 0, jump: false) }
+        run.testSetRunGold(500)
+        let bought = try XCTUnwrap(inventory(of: run).spellOffers.first)
+        XCTAssertEqual(run.purchaseSanctuaryOffer(bought.id), .success(offer: bought))
+
+        let restored = try roundTrip(run)
+
+        guard case .inSanctuary(let level, let shop, let enteredAtTick) = run.sanctuaryState,
+              case .inSanctuary(let restoredLevel, let restoredShop, let restoredEnteredAtTick) = restored.sanctuaryState
+        else { return XCTFail("Both runs must be in the sanctuary") }
+        XCTAssertEqual(restoredLevel, level)
+        XCTAssertEqual(restoredEnteredAtTick, enteredAtTick)
+        XCTAssertEqual(restoredShop, shop, "Remaining offers: ids, prices, blueprints, wand and seed")
+        XCTAssertEqual(restoredShop.generationSeed, shop.generationSeed)
+        XCTAssertFalse(restoredShop.spellOffers.contains { $0.id == bought.id })
+        XCTAssertEqual(restored.runGold, run.runGold)
+        XCTAssertEqual(restored.wands.map(WandSaveState.init(fromWand:)), run.wands.map(WandSaveState.init(fromWand:)))
+        XCTAssertEqual(restored.health, run.health)
+        XCTAssertEqual(restored.activePerks, run.activePerks)
+        XCTAssertEqual(restored.flask, run.flask)
+        XCTAssertEqual(restored.level, run.level)
+        XCTAssertEqual(restored.biomeName, CaveRun.sanctuaryBiomeName)
+        XCTAssertEqual(restored.fallLimit, run.fallLimit)
+        XCTAssertEqual(restored.isLevelComplete, run.isLevelComplete)
+        XCTAssertEqual(restored.sessionDigest, run.sessionDigest)
+    }
+
+    func testExitSanctuaryAfterRestoreMatchesControl() throws {
+        var control = try enterSanctuary()
+        for _ in 0..<5 { try control.advance(horizontal: 0, jump: false) }
+        var restored = try roundTrip(control)
+        XCTAssertEqual(restored.sessionDigest, control.sessionDigest)
+
+        var controlNext = try XCTUnwrap(control.exitSanctuary())
+        var restoredNext = try XCTUnwrap(restored.exitSanctuary())
+        XCTAssertEqual(restoredNext.level, controlNext.level)
+        XCTAssertEqual(restoredNext.sessionDigest, controlNext.sessionDigest)
+        for tick in 0..<100 {
+            let horizontal = tick % 40 < 20 ? 1 : -1
+            let jump = tick % 17 == 0
+            try controlNext.advance(horizontal: horizontal, jump: jump, heldJump: jump)
+            try restoredNext.advance(horizontal: horizontal, jump: jump, heldJump: jump)
+            XCTAssertEqual(restoredNext.sessionDigest, controlNext.sessionDigest, "Digest diverged at tick \(tick)")
+        }
+        XCTAssertEqual(restoredNext.character.position, controlNext.character.position)
+        XCTAssertEqual(restoredNext.runStartTick, controlNext.runStartTick)
+        XCTAssertEqual(restoredNext.sanctuaryState, .notInSanctuary)
+    }
+
+    func testPurchasedOffersStayGoneAfterRestore() throws {
+        var run = try enterSanctuary()
+        run.testSetRunGold(1000)
+        let before = try inventory(of: run)
+        let spellOffer = try XCTUnwrap(before.spellOffers.first)
+        let wandOffer = try XCTUnwrap(before.wandOffer)
+        XCTAssertEqual(run.purchaseSanctuaryOffer(spellOffer.id), .success(offer: spellOffer))
+        XCTAssertEqual(run.purchaseSanctuaryOffer(wandOffer.id), .success(offer: wandOffer))
+
+        let after = try inventory(of: roundTrip(run))
+
+        XCTAssertFalse(after.allOffers.contains { $0.id == spellOffer.id || $0.id == wandOffer.id })
+        XCTAssertNil(after.wandOffer)
+        XCTAssertEqual(after.spellOffers, Array(before.spellOffers.dropFirst()), "Other offers unchanged")
+    }
+
+    func testHardcoreSanctuaryRunIsNotSaveable() throws {
+        let run = try enterSanctuary(modifiers: .hardcore)
+        XCTAssertNotEqual(run.sanctuaryState, .notInSanctuary)
+        XCTAssertNil(try run.makeSaveState(wandRuntime: wandRuntimes(for: run)))
+    }
+
+    func testRestoreRejectsSanctuaryBiomeWithoutBlock() throws {
+        let state = try saveState(of: enterSanctuary())
+        XCTAssertNotNil(state.sanctuary)
+        XCTAssertThrowsError(try CaveRun.restore(from: withModifiedState(state, clearSanctuary: true))) {
+            XCTAssertEqual($0 as? SaveError, .worldMetadataMismatch)
+        }
+    }
+
+    func testRestoreRejectsBlockWithCaveFallLimit() throws {
+        let state = try saveState(of: enterSanctuary())
+        let caveState = try saveState(of: CaveRun(seed: 42, width: 256, height: 128, level: 1))
+        XCTAssertNotEqual(caveState.fallLimit, state.fallLimit)
+        XCTAssertThrowsError(try CaveRun.restore(from: withModifiedState(state, fallLimit: caveState.fallLimit))) {
+            XCTAssertEqual($0 as? SaveError, .worldMetadataMismatch)
+        }
+    }
+
+    func testRestoreRejectsBlockWithCaveBiomeName() throws {
+        let state = try saveState(of: enterSanctuary())
+        XCTAssertThrowsError(try CaveRun.restore(from: withModifiedState(state, biomeName: "Mossy Surface"))) {
+            XCTAssertEqual($0 as? SaveError, .worldMetadataMismatch)
+        }
+    }
+
+    func testEncodeRejectsMismatchedSpellOfferId() throws {
+        var run = try enterSanctuary()
+        let blueprint = try XCTUnwrap(RecipeRegistry.blueprintById["firebolt"])
+        let wrong = SanctuaryShopOffer(id: "spell:waterjet", spell: Spell(blueprint: blueprint), wand: nil, price: 10)
+        run.sanctuaryState = .inSanctuary(
+            level: 2,
+            shopInventory: SanctuaryShopInventory(spellOffers: [wrong], wandOffer: nil, generationSeed: run.seed),
+            enteredAtTick: 0
+        )
+        XCTAssertThrowsError(try SaveCodec().encodeRun(run)) {
+            XCTAssertEqual($0 as? SaveError, .invalidGameplayField(.sanctuaryOfferId))
+        }
+        XCTAssertThrowsError(try run.makeSaveState(wandRuntime: wandRuntimes(for: run))) {
+            XCTAssertEqual($0 as? SaveError, .invalidGameplayField(.sanctuaryOfferId))
+        }
+    }
+
+    func testCaveRunEncodeInSanctuarySetsFlag() throws {
+        let run = try enterSanctuary()
+        let codec = SaveCodec()
+        let bytes = try codec.encodeRun(run)
+        let flags = UInt16(bytes[6]) | UInt16(bytes[7]) << 8
+        XCTAssertEqual(flags, SaveCodec.sanctuaryBlockFlag)
+        let decoded = try codec.decodeRun(bytes)
+        XCTAssertEqual(decoded, try codec.runSaveState(from: run, wandRuntimes: wandRuntimes(for: run)))
+        XCTAssertNotNil(decoded.sanctuary)
+    }
 }

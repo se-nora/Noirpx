@@ -1365,7 +1365,10 @@ func withModifiedState(
     creatures: [CreatureSaveState]? = nil,
     nextCreatureId: UInt64? = nil,
     modifiers: RunModifiers? = nil,
-    sanctuary: SanctuarySaveState? = nil
+    biomeName: String? = nil,
+    fallLimit: Int? = nil,
+    sanctuary: SanctuarySaveState? = nil,
+    clearSanctuary: Bool = false
 ) -> RunSaveState {
     return RunSaveState(
         seed: state.seed,
@@ -1383,13 +1386,13 @@ func withModifiedState(
         runGold: state.runGold,
         runKills: state.runKills,
         level: level ?? state.level,
-        biomeName: state.biomeName,
+        biomeName: biomeName ?? state.biomeName,
         outcome: state.outcome,
         causeOfDeath: state.causeOfDeath,
         lastDamageCause: state.lastDamageCause,
         playerStatuses: state.playerStatuses,
         runStartTick: state.runStartTick,
-        fallLimit: state.fallLimit,
+        fallLimit: fallLimit ?? state.fallLimit,
         nextCreatureId: nextCreatureId ?? state.nextCreatureId,
         maxGlobalExcavations: state.maxGlobalExcavations,
         globalExcavatedCells: state.globalExcavatedCells,
@@ -1412,6 +1415,6 @@ func withModifiedState(
         modifiers: modifiers ?? state.modifiers,
         pickups: pickups ?? state.pickups,
         nextPickupId: nextPickupId ?? state.nextPickupId,
-        sanctuary: sanctuary ?? state.sanctuary
+        sanctuary: clearSanctuary ? nil : sanctuary ?? state.sanctuary
     )
 }

@@ -1,7 +1,7 @@
 ---
 id: audio-sink-cost-instructions-per-scene
 title: Measure the audio sink's cost per scene in instructions retired
-status: todo
+status: inprogress
 priority: 12
 complexity: 4
 track: perf

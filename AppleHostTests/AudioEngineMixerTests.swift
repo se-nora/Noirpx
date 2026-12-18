@@ -291,6 +291,155 @@ final class AudioEngineMixerTests: XCTestCase {
         XCTAssertEqual(traces[0].tick, 1)
     }
 
+    // MARK: - Voice stealing (.skipped mode)
+
+    /// One event per `n`. Position (n * 16, 0) puts every event in its own 16x16
+    /// retrigger bucket, so the cooldown never swallows one; the positionless
+    /// ambient events carry none.
+    private func scriptEvent(_ kind: AudioRouter.SoundID, n: Int) -> AudioEvent {
+        let position = CellPosition(x: n * 16, y: 0)
+        let tick = UInt64(n + 1)
+        switch kind {
+        case .explosionHigh: return .explosion(center: position, power: 500, velocity: nil, tick: tick)
+        case .explosionMedium: return .explosion(center: position, power: 150, velocity: nil, tick: tick)
+        case .playerDeath: return .playerDeath(position: position, tick: tick)
+        case .playerHurt: return .playerHurt(position: position, damage: 1, tick: tick)
+        case .spellCast: return .spellCast(origin: position, spellId: "x", velocity: nil, tick: tick)
+        case .spellHit: return .spellHit(position: position, tick: tick)
+        case .materialContact:
+            return .materialContact(material: .sand, secondaryMaterial: nil, position: position, intensity: 200, tick: tick)
+        case .goldPickup: return .goldPickup(position: position, cells: 1, tick: tick)
+        case .ambientBed: return .ambientBed(biome: "cave", tick: tick)
+        case .ambientStop: return .ambientStop(tick: tick)
+        default: preconditionFailure("no script event for \(kind)")
+        }
+    }
+
+    /// Plays `kinds` as one drain batch (global script index `firstIndex + i`) and
+    /// returns the traces that batch emitted.
+    private func playBatch(_ engine: AudioEngine, _ collector: TraceCollector,
+                           _ kinds: [AudioRouter.SoundID], firstIndex: Int) -> [AudioEngine.MixerTrace] {
+        engine.setDrainEnabled(false)
+        collector.removeAll()
+        for (offset, kind) in kinds.enumerated() {
+            engine.play(scriptEvent(kind, n: firstIndex + offset))
+        }
+        XCTAssertEqual(engine.pendingCount, kinds.count)
+        engine.setDrainEnabled(true)
+        engine.drainPendingForTesting()
+        return collector.all
+    }
+
+    /// Within one batch, a voice index granted again goes to a request whose priority
+    /// is at least that of the request holding the index before.
+    private func assertStealsNeverDemote(_ batch: [AudioEngine.MixerTrace],
+                                         file: StaticString = #filePath, line: UInt = #line) {
+        var holderPriority: [Int: UInt8] = [:]
+        for (position, trace) in batch.enumerated() {
+            guard let index = trace.voiceIndex else { continue }
+            let priority = trace.soundID.priority
+            if let previous = holderPriority[index] {
+                XCTAssertGreaterThanOrEqual(priority, previous,
+                                            "trace \(position) took voice \(index) from a higher priority holder",
+                                            file: file, line: line)
+            }
+            holderPriority[index] = priority
+        }
+    }
+
+    func testSkippedDrainStealsLowestPriorityThenHighestIndex() throws {
+        let engine = makeEngine()
+        let captured = TraceCollector()
+        engine.mixerSink = { trace in captured.append(trace) }
+        let sfxCap = try XCTUnwrap(VoiceAllocator.busCaps[.sfx])
+        XCTAssertEqual(sfxCap, 64)
+
+        // One batch: the .skipped drain releases its voices only when the batch ends.
+        // 64 equal-priority contacts fill the sfx cap; the three loud sounds then steal.
+        let kinds: [AudioRouter.SoundID] = Array(repeating: .materialContact, count: sfxCap)
+            + [.explosionHigh, .playerDeath, .spellCast]
+        let traces = playBatch(engine, captured, kinds, firstIndex: 0)
+
+        XCTAssertEqual(traces.count, 67)
+        XCTAssertTrue(traces.allSatisfy { $0.bus == .sfx })
+        XCTAssertEqual(traces.prefix(sfxCap).map(\.voiceIndex), (0..<sfxCap).map { Optional($0) })
+        // Equal priorities: the highest voice index goes first.
+        XCTAssertEqual(traces.suffix(3).map(\.voiceIndex), [63, 62, 61])
+        XCTAssertTrue(traces.allSatisfy { ($0.voiceIndex ?? 0) < sfxCap })
+        assertStealsNeverDemote(traces)
+        XCTAssertFalse(engine.isBusDuckerAtRestForTesting)
+    }
+
+    func testSkippedDrainDropsLowerPriorityAndStealsForHigherOrEqual() throws {
+        let engine = makeEngine()
+        let captured = TraceCollector()
+        engine.mixerSink = { trace in captured.append(trace) }
+        let sfxCap = try XCTUnwrap(VoiceAllocator.busCaps[.sfx])
+
+        // 64 spellCast (priority 180) fill the cap. Then: materialContact (100) is
+        // dropped; explosionHigh (255) steals; spellHit (170) is dropped; playerDeath
+        // (250) steals; goldPickup (120) is dropped; spellCast (180, equal) steals.
+        let kinds: [AudioRouter.SoundID] = Array(repeating: .spellCast, count: sfxCap)
+            + [.materialContact, .explosionHigh, .spellHit, .playerDeath, .goldPickup, .spellCast]
+        let traces = playBatch(engine, captured, kinds, firstIndex: 0)
+
+        XCTAssertEqual(traces.count, 70)
+        XCTAssertEqual(traces.suffix(6).map(\.voiceIndex), [nil, 63, nil, 62, nil, 61])
+        XCTAssertTrue(traces.allSatisfy { ($0.voiceIndex ?? 0) < sfxCap })
+        assertStealsNeverDemote(traces)
+    }
+
+    func testSkippedMixedPriorityRunIsIdenticalAcrossFreshEngines() throws {
+        let sfxCap = try XCTUnwrap(VoiceAllocator.busCaps[.sfx])
+        let fillKinds: [AudioRouter.SoundID] = [.playerDeath, .playerHurt, .explosionMedium, .spellCast]
+        let fill = (0..<sfxCap).map { fillKinds[$0 % fillKinds.count] }
+        let contend: [AudioRouter.SoundID] = [.explosionHigh, .materialContact, .ambientBed, .spellHit,
+                                              .explosionHigh, .goldPickup, .ambientStop, .playerDeath]
+        let batchKinds = fill + contend
+        let batchCount = 3
+        let stepsAfterBatch = [2, 40, 0]
+
+        func runOnce() -> [[AudioEngine.MixerTrace]] {
+            let engine = makeEngine()
+            let captured = TraceCollector()
+            engine.mixerSink = { trace in captured.append(trace) }
+            var batches: [[AudioEngine.MixerTrace]] = []
+            for batch in 0..<batchCount {
+                batches.append(playBatch(engine, captured, batchKinds, firstIndex: batch * batchKinds.count))
+                engine.advanceBusDuckerForTesting(steps: stepsAfterBatch[batch])
+            }
+            return batches
+        }
+
+        let run1 = runOnce()
+        let run2 = runOnce()
+        XCTAssertEqual(run1, run2)
+        XCTAssertEqual(run1.flatMap { $0 }.count, 216)
+
+        // After batch 1 two steps run (music depth 120 of 180); the batch-2 explosions
+        // keep it attacking for 30 steps, so 40 steps end at depth 150 (10 releases of 3).
+        let musicGain: [Float] = [1.0, 1 - 0.8 * 120 / 180, 1 - 0.8 * 150 / 180]
+        let expectedVoices: [Int?] = Array(0..<sfxCap).map { Optional($0) } + [63, nil, nil, nil, 59, nil, nil, 55]
+        for (batch, traces) in run1.enumerated() {
+            XCTAssertEqual(traces.map(\.soundID), batchKinds, "batch \(batch) sounds")
+            XCTAssertTrue(traces.allSatisfy { $0.tick == UInt64(batch + 1) }, "batch \(batch) tick")
+            XCTAssertEqual(traces.map(\.voiceIndex), expectedVoices, "batch \(batch) voices")
+            XCTAssertTrue(traces.allSatisfy { ($0.voiceIndex ?? 0) < sfxCap }, "batch \(batch) sfx cap")
+            assertStealsNeverDemote(traces)
+            for trace in traces {
+                switch trace.bus {
+                case .sfx:
+                    XCTAssertEqual(trace.duckGain, 1.0, "batch \(batch) \(trace.soundID) duckGain")
+                case .music:
+                    XCTAssertEqual(trace.duckGain, musicGain[batch], accuracy: 1e-6, "batch \(batch) \(trace.soundID) duckGain")
+                default:
+                    XCTFail("unexpected bus \(trace.bus)")
+                }
+            }
+            XCTAssertEqual(traces.filter { $0.bus == .music }.count, 2)
+        }
+    }
+
     // MARK: - Bus ducking (.skipped mode)
 
     private let ducksBuses: [AudioRouter.Bus] = [.music, .ambient, .voice]

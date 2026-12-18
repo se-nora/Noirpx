@@ -1,7 +1,7 @@
 ---
 id: liquid-chunk-flow-field
 title: Coarse per-chunk liquid flow field for snapshot consumers
-status: inprogress
+status: todo
 priority: 28
 complexity: 6
 track: noita

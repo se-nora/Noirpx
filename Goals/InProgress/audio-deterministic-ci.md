@@ -1,7 +1,7 @@
 ---
 id: audio-deterministic-ci
 title: Deterministic audio CI — buffer hash regression gate
-status: todo
+status: inprogress
 priority: 25
 complexity: 4
 track: infra

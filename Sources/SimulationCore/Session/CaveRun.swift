@@ -1798,24 +1798,18 @@ public struct CaveRun {
     /// Encodes this cave run using the canonical v7 save format, including
     /// per-cell material motion state.
     /// - Returns: Full file bytes (24-byte NRSV header + v7 payload).
-    /// - Throws: `SaveError` for invalid state, size-limit violations, or if
-    ///   sanctuary state is active (sanctuary is not persisted).
+    /// - Throws: `SaveError` for invalid state or size-limit violations.
     @available(*, deprecated, message: "Use CaveRun.makeSaveState(wandRuntime:) for full run state")
     public func encodedCaveRun() throws -> [UInt8] {
-        guard sanctuaryState == .notInSanctuary else {
-            throw SaveError.sanctuaryActive
-        }
         return try SaveCodec().encodeRun(self)
     }
 
     /// Returns save bytes for this run, or `nil` when `.hardcore` is set.
     /// Hardcore runs cannot be saved or resumed.
-    /// - Throws: `SaveError` for size-limit violations or if sanctuary
-    ///   state is active (sanctuary is not persisted).
+    /// - Throws: `SaveError` for size-limit violations.
     @available(*, deprecated, message: "Use CaveRun.makeSaveState(wandRuntime:) for full run state")
     public func makeSaveState() throws -> [UInt8]? {
         guard !modifiers.contains(.hardcore) else { return nil }
-        guard sanctuaryState == .notInSanctuary else { throw SaveError.sanctuaryActive }
         return try encodedCaveRun()
     }
 
@@ -1853,14 +1847,12 @@ public struct CaveRun {
     ///   cooldowns, cast state, RNG, modifier queue, pending aim offsets).
     ///   Must be provided in the same order as `wands` (index 0 = active wand).
     /// - Returns: A `RunSaveState` containing all authoritative run fields.
-    /// - Throws: `SaveError.sanctuaryActive` if the run is currently in a sanctuary.
+    /// - Throws: `SaveError.invalidGameplayField(.sanctuaryOfferId)` for a sanctuary offer
+    ///   whose id does not derive from its content.
     public func makeSaveState(wandRuntime: [WandController.WandRuntimeState]) throws -> RunSaveState? {
         guard !modifiers.contains(.hardcore) else { return nil }
-        guard case SanctuaryState.notInSanctuary = sanctuaryState else {
-            throw SaveError.sanctuaryActive
-        }
         let codec = SaveCodec()
-        return codec.runSaveState(from: self, wandRuntimes: wandRuntime)
+        return try codec.runSaveState(from: self, wandRuntimes: wandRuntime)
     }
 
     /// Restores a fully decoded `RunSaveState` into a new `CaveRun`.

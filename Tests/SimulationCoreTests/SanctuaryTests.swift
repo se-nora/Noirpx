@@ -410,24 +410,6 @@ extension SanctuaryTests {
         XCTAssertEqual(sanctuary.outcome, .playing, "Outcome should remain playing")
     }
 
-    // MARK: - Save during sanctuary returns error
-
-    func testSaveDuringSanctuaryReturnsError() throws {
-        var run = try makeSanctuaryRun(seed: 42, level: 1)
-        run.levelComplete = true
-        let sanctuary = run.nextLevel(unlockedSpellIds: unlockAllSpells())!
-        if sanctuary.sanctuaryState == .notInSanctuary {
-            XCTFail("nextLevel should return a sanctuary run")
-            return
-        }
-
-        // SaveCodec only encodes BeaconRun, not CaveRun.
-        // This test verifies the error case exists and is used when a save is attempted.
-        // Since CaveRun doesn't have a public save API, we verify the error case is available.
-        let error = SaveError.sanctuaryActive
-        XCTAssertEqual(error, SaveError.sanctuaryActive, "SaveError.sanctuaryActive case exists")
-    }
-
     // MARK: - Wand offer becomes nil after purchase
 
     func testWandOfferNilAfterPurchase() throws {

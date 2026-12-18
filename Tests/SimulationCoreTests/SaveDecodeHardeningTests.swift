@@ -1363,7 +1363,9 @@ func withModifiedState(
     pickups: [PickupEntity]? = nil,
     nextPickupId: UInt64? = nil,
     creatures: [CreatureSaveState]? = nil,
-    nextCreatureId: UInt64? = nil
+    nextCreatureId: UInt64? = nil,
+    modifiers: RunModifiers? = nil,
+    sanctuary: SanctuarySaveState? = nil
 ) -> RunSaveState {
     return RunSaveState(
         seed: state.seed,
@@ -1407,8 +1409,9 @@ func withModifiedState(
         creatures: creatures ?? state.creatures,
         biomeHazards: biomeHazards ?? state.biomeHazards,
         nextHazardId: state.nextHazardId,
-        modifiers: state.modifiers,
+        modifiers: modifiers ?? state.modifiers,
         pickups: pickups ?? state.pickups,
-        nextPickupId: nextPickupId ?? state.nextPickupId
+        nextPickupId: nextPickupId ?? state.nextPickupId,
+        sanctuary: sanctuary ?? state.sanctuary
     )
 }

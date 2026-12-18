@@ -192,19 +192,6 @@ final class RunPersistenceFlowTests: XCTestCase {
         }
     }
 
-    func testSanctuaryRefused() throws {
-        var run = try smallRun()
-        run.sanctuaryState = .inSanctuary(
-            level: 1,
-            shopInventory: SanctuaryShopInventory(spellOffers: [], wandOffer: nil, generationSeed: 1),
-            enteredAtTick: 0
-        )
-        let controller = WandController(wand: run.activeWand, manaPool: ManaPool())
-        XCTAssertThrowsError(try RunSavePreparation.saveState(run: run, wandController: controller)) { error in
-            XCTAssertEqual(error as? RunSaveRefusal, .sanctuary)
-        }
-    }
-
     func testHardcoreIsCheckedBeforeSanctuary() throws {
         var run = try smallRun(modifiers: .hardcore)
         run.sanctuaryState = .inSanctuary(

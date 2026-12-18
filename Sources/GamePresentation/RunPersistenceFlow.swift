@@ -28,9 +28,8 @@ public enum RunSaveRefusal: Error, LocalizedError, Equatable, Sendable {
 /// controller, writes nothing.
 public enum RunSavePreparation {
     /// Builds per-wand runtime states and calls `run.makeSaveState`.
-    /// A hardcore run (`makeSaveState` returns nil) throws `.hardcore`;
-    /// `SaveError.sanctuaryActive` becomes `.sanctuary`; a dead run throws
-    /// `.died`. Other errors pass through.
+    /// A hardcore run (`makeSaveState` returns nil) throws `.hardcore`; a dead
+    /// run throws `.died`. Other errors pass through.
     public static func saveState(run: CaveRun, wandController wc: WandController) throws -> RunSaveState {
         // One runtime state per wand (wands[0] active, wands[1] secondary).
         // Active wand carries live runtime state; secondary wands use defaults.
@@ -54,15 +53,11 @@ public enum RunSavePreparation {
                 pendingAimOffsets: []
             )
         }
-        do {
-            guard let state = try run.makeSaveState(wandRuntime: runtimeStates) else {
-                throw RunSaveRefusal.hardcore
-            }
-            guard run.outcome == .playing else { throw RunSaveRefusal.died }
-            return state
-        } catch SaveError.sanctuaryActive {
-            throw RunSaveRefusal.sanctuary
+        guard let state = try run.makeSaveState(wandRuntime: runtimeStates) else {
+            throw RunSaveRefusal.hardcore
         }
+        guard run.outcome == .playing else { throw RunSaveRefusal.died }
+        return state
     }
 
     /// Encodes a live streamed run. A dead run throws `.died` before encoding,
@@ -97,7 +92,7 @@ public enum RunLoadFailureKind: Equatable, Sendable {
         // No `default`: a new `SaveError` case must be classified here.
         switch saveError {
         case .unknownFormatVersion, .unsupportedRulesVersion, .unsupportedDigestVersion,
-             .unsupportedFlags, .sanctuaryActive:
+             .unsupportedFlags:
             self = .notContent
         // New kinds and materials ship without a version bump (`Material.crystal` did), so an older build
         // sharing the save folder sees them in an intact save.

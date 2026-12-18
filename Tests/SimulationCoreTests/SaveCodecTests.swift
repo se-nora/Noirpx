@@ -613,48 +613,6 @@ final class SaveCodecTests: XCTestCase {
         XCTAssertEqual(restored.simulation.snapshot.digest, control.simulation.snapshot.digest)
     }
 
-    // MARK: - Sanctuary guard
-
-    @available(*, deprecated) // exercises the deprecated save/course API on purpose
-    func testCaveRunV2EncodeThrowsSanctuaryActive() throws {
-        // CaveRun.encodedCaveRun() must throw SaveError.sanctuaryActive
-        // while sanctuaryState == .inSanctuary.
-        var run = try CaveRun(seed: 1)
-        run.sanctuaryState = .inSanctuary(
-            level: 1,
-            shopInventory: SanctuaryShopInventory(spellOffers: [], wandOffer: nil, generationSeed: 1),
-            enteredAtTick: 0
-        )
-        do {
-            _ = try run.encodedCaveRun()
-            XCTFail("Expected SaveError.sanctuaryActive")
-        } catch SaveError.sanctuaryActive {
-            // OK
-        } catch {
-            XCTFail("Expected SaveError.sanctuaryActive, got \(error)")
-        }
-    }
-
-    func testV4SanctuaryThrows() throws {
-        // CaveRun.makeSaveState(wandRuntime:) must throw SaveError.sanctuaryActive
-        // while sanctuaryState == .inSanctuary.
-        var run = try CaveRun(seed: 1)
-        run.sanctuaryState = .inSanctuary(
-            level: 1,
-            shopInventory: SanctuaryShopInventory(spellOffers: [], wandOffer: nil, generationSeed: 1),
-            enteredAtTick: 0
-        )
-        let wandRuntime: [WandController.WandRuntimeState] = []
-        do {
-            _ = try run.makeSaveState(wandRuntime: wandRuntime)
-            XCTFail("Expected SaveError.sanctuaryActive")
-        } catch SaveError.sanctuaryActive {
-            // OK
-        } catch {
-            XCTFail("Expected SaveError.sanctuaryActive, got \(error)")
-        }
-    }
-
     // MARK: - v2 decode canonical order & validation tests
 
     // Byte-level payload layout (after 24-byte header):

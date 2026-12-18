@@ -22,6 +22,8 @@ public struct SaveCodec: Sendable {
     private static let goldDropKindCode: UInt8 = 1
     private static let flaskDropKindCode: UInt8 = 2
     private static let wandPartDropKindCode: UInt8 = 3
+    /// Header flag bit 0 of a v7 run save: a sanctuary block follows the next pickup id.
+    static let sanctuaryBlockFlag: UInt16 = 0x0001
 
     /// Not saved (intentionally excluded from save payload):
     /// - In-flight spell projectiles (SpellProjectileState)
@@ -1241,7 +1243,9 @@ public struct SaveCodec: Sendable {
 
     /// Builds a `RunSaveState` from a `CaveRun` with the given wand runtime states.
     /// Internal helper for `CaveRun.makeSaveState(wandRuntime:)`.
-    internal func runSaveState(from run: CaveRun, wandRuntimes: [WandController.WandRuntimeState]) -> RunSaveState {
+    /// - Throws: `SaveError.invalidGameplayField(.sanctuaryOfferId)` for a sanctuary offer
+    ///   whose id does not derive from its content.
+    internal func runSaveState(from run: CaveRun, wandRuntimes: [WandController.WandRuntimeState]) throws -> RunSaveState {
         // Chunks
         let chunks = run.simulation.snapshot.fullChunks.sorted { a, b in
             if a.position.y != b.position.y { return a.position.y < b.position.y }
@@ -1403,8 +1407,35 @@ public struct SaveCodec: Sendable {
             nextHazardId: run.nextHazardId,
             modifiers: run.modifiers,
             pickups: run.pickups,
-            nextPickupId: run.nextPickupId
+            nextPickupId: run.nextPickupId,
+            sanctuary: try sanctuarySaveState(of: run.sanctuaryState)
         )
+    }
+
+    /// Projects the open sanctuary shop into its save form, or `nil` on a level.
+    /// Offer ids are derived on load, so an offer whose id does not derive from
+    /// its content (`"spell:" + blueprint id`, `"wand:0"` to `"wand:5"`) cannot be saved.
+    private func sanctuarySaveState(of state: SanctuaryState) throws -> SanctuarySaveState? {
+        guard case .inSanctuary(let level, let inventory, let enteredAtTick) = state else { return nil }
+        let spellOffers = try inventory.spellOffers.map { offer in
+            guard let spell = offer.spell, offer.wand == nil,
+                  offer.id == "spell:" + spell.blueprint.id else {
+                throw SaveError.invalidGameplayField(.sanctuaryOfferId)
+            }
+            return SanctuarySpellOfferSaveState(blueprintId: spell.blueprint.id, price: offer.price)
+        }
+        var wandOffer: SanctuaryWandOfferSaveState?
+        if let offer = inventory.wandOffer {
+            guard let wand = offer.wand, offer.spell == nil,
+                  let index = (0...SanctuarySaveState.maximumSpellOffers).first(where: { offer.id == "wand:\($0)" }) else {
+                throw SaveError.invalidGameplayField(.sanctuaryOfferId)
+            }
+            wandOffer = SanctuaryWandOfferSaveState(index: index, price: offer.price,
+                                                    wand: WandSaveState(fromWand: wand))
+        }
+        return SanctuarySaveState(level: level, enteredAtTick: enteredAtTick,
+                                  generationSeed: inventory.generationSeed,
+                                  spellOffers: spellOffers, wandOffer: wandOffer)
     }
 
     /// Encodes a full Cave Run state into v7 format payload (simulation header +
@@ -1414,11 +1445,6 @@ public struct SaveCodec: Sendable {
     /// - Throws: `SaveError` for invalid state, size caps, unsupported values,
     ///   or world metadata mismatch.
     public func encodeRun(_ run: CaveRun) throws -> [UInt8] {
-        // Sanctuary is not persisted.
-        guard case SanctuaryState.notInSanctuary = run.sanctuaryState else {
-            throw SaveError.sanctuaryActive
-        }
-
         // Build RunSaveState with empty wand runtimes (one zeroed per wand)
         let emptyWandRuntimes = run.wands.map { wand in
             WandController.WandRuntimeState(
@@ -1432,7 +1458,7 @@ public struct SaveCodec: Sendable {
             )
         }
 
-        let state = runSaveState(from: run, wandRuntimes: emptyWandRuntimes)
+        let state = try runSaveState(from: run, wandRuntimes: emptyWandRuntimes)
         return try encodeRun(state)
     }
 
@@ -1440,9 +1466,6 @@ public struct SaveCodec: Sendable {
     /// This is the canonical encoder for pause/resume; `encodeRun(_: CaveRun)` builds a partial state
     /// (with empty wand runtime) and delegates here.
     public func encodeRun(_ state: RunSaveState) throws -> [UInt8] {
-        // Sanctuary is not persisted.
-        // (RunSaveState doesn't carry sanctuary state; callers must ensure not in sanctuary)
-
         let encoder = Encoder()
 
         // ---- Simulation header ----
@@ -1543,7 +1566,7 @@ public struct SaveCodec: Sendable {
         let magic: [UInt8] = [0x4E, 0x52, 0x53, 0x56] // NRSV
         header[0] = magic[0]; header[1] = magic[1]; header[2] = magic[2]; header[3] = magic[3]
         writeU16(SaveCodec.v7FormatVersion, into: &header, at: 4)
-        writeU16(0, into: &header, at: 6) // flags
+        writeU16(state.sanctuary == nil ? 0 : SaveCodec.sanctuaryBlockFlag, into: &header, at: 6) // flags
         writeU16(SaveCodec.rulesVersion, into: &header, at: 8)
         writeU16(SaveCodec.digestVersion, into: &header, at: 10)
         writeU32(UInt32(encoder.bytes.count), into: &header, at: 12)
@@ -1597,30 +1620,7 @@ public struct SaveCodec: Sendable {
         }
         encoder.writeU32(UInt32(state.wands.count))
         for wand in state.wands {
-            guard Int(wand.capacity) <= SaveCodec.maximumSpellSlots else {
-                throw SaveError.oversizedCount(field: .wands, declared: Int(wand.capacity), limit: SaveCodec.maximumSpellSlots)
-            }
-            encoder.writeU8(wand.capacity)
-            encoder.writeU8(wand.activeSlotIndex)
-            encoder.writeI32(Int32(wand.castDelayTicks))
-            encoder.writeI32(Int32(wand.rechargeTimeTicks))
-            encoder.writeU8(wand.manaMax)
-            encoder.writeU8(wand.manaRegenPerTick)
-            encoder.writeI32(Int32(wand.spreadDegrees))
-            encoder.writeU8(UInt8(wand.slots.count))
-            for slot in wand.slots {
-                if let spell = slot {
-                    encoder.writeU8(1)
-                    encoder.writeString(spell.blueprintId)
-                    encoder.writeU16(spell.cooldownRemaining)
-                    // Reserved byte, always 0: formerly mana held for a
-                    // refund on cast release, which no longer exists.
-                    encoder.writeU8(0)
-                    encoder.writeU8(spell.modifierApplied ? 1 : 0)
-                } else {
-                    encoder.writeU8(0)
-                }
-            }
+            try encoder.writeWandEntry(wand)
         }
 
         // ---- Wand Runtime (parallel to wands) ----
@@ -1797,6 +1797,28 @@ public struct SaveCodec: Sendable {
             encoder.writeI32(Int32(pickup.remainingTicks))
         }
         encoder.writeU64(state.nextPickupId)
+
+        // ---- Sanctuary (header flag bit 0) ----
+        try RunSaveState.validateSanctuary(state.sanctuary, seed: state.seed, level: state.level,
+                                           tick: state.tick, modifiers: state.modifiers)
+        if let sanctuary = state.sanctuary {
+            encoder.writeI32(Int32(sanctuary.level))
+            encoder.writeU64(sanctuary.enteredAtTick)
+            encoder.writeU64(sanctuary.generationSeed)
+            encoder.writeU8(UInt8(sanctuary.spellOffers.count))
+            for offer in sanctuary.spellOffers {
+                encoder.writeString(offer.blueprintId)
+                encoder.writeI32(Int32(offer.price))
+            }
+            if let wandOffer = sanctuary.wandOffer {
+                encoder.writeU8(1)
+                encoder.writeU8(UInt8(wandOffer.index))
+                encoder.writeI32(Int32(wandOffer.price))
+                try encoder.writeWandEntry(wandOffer.wand)
+            } else {
+                encoder.writeU8(0)
+            }
+        }
     }
 
     /// Decodes a v7 Cave Run save blob into a full `RunSaveState`.
@@ -1815,7 +1837,7 @@ public struct SaveCodec: Sendable {
             throw SaveError.unknownFormatVersion(formatVersion)
         }
         let flags = readU16(bytes, at: 6)
-        guard flags == 0 else {
+        guard flags & ~SaveCodec.sanctuaryBlockFlag == 0 else {
             throw SaveError.unsupportedFlags(flags)
         }
         let rulesVersion = readU16(bytes, at: 8)
@@ -2201,14 +2223,11 @@ public struct SaveCodec: Sendable {
         }
 
         // ---- Wands (loadout) ----
-        let wandCount = Int(try payloadU32())
-        try validateWandCount(wandCount)
-        var wands: [Wand] = []
-        var wandRuntimes: [WandController.WandRuntimeState] = []
-        var wandCapacities: [Int] = []
-        for _ in 0..<wandCount {
+        /// One wand entry: a loadout wand, or the sanctuary's wand offer. The
+        /// shape is checked before the slots are read; a slot's blueprint id is
+        /// kept as read (checked against the catalog by the restore).
+        func readWandEntry() throws -> Wand {
             let capacity = Int(try payloadU8())
-            wandCapacities.append(capacity)
             let activeSlotIndex = Int(try payloadU8())
             let castDelayTicks = Int(try payloadI32())
             let rechargeTimeTicks = Int(try payloadI32())
@@ -2216,15 +2235,8 @@ public struct SaveCodec: Sendable {
             let manaRegenPerTick = try payloadU8()
             let spreadDegrees = Int(try payloadI32())
             let slotCount = Int(try payloadU8())
-            guard slotCount == capacity else {
-                throw SaveError.invalidGameplayField(.wandSlotCount)
-            }
-            guard capacity >= 1 && capacity <= SaveCodec.maximumSpellSlots else {
-                throw SaveError.invalidGameplayField(.wandCapacity)
-            }
-            guard activeSlotIndex < capacity else {
-                throw SaveError.wandActiveSlotIndexOutOfRange(index: activeSlotIndex, capacity: capacity)
-            }
+            try RunSaveState.validateWandShape(capacity: capacity, activeSlotIndex: activeSlotIndex,
+                                               slotCount: slotCount)
 
             var slots: [Spell?] = []
             for _ in 0..<capacity {
@@ -2254,7 +2266,7 @@ public struct SaveCodec: Sendable {
                     slots.append(nil)
                 }
             }
-            wands.append(Wand(
+            return Wand(
                 slots: slots,
                 activeSlotIndex: activeSlotIndex,
                 capacity: capacity,
@@ -2263,7 +2275,15 @@ public struct SaveCodec: Sendable {
                 manaMax: manaMax,
                 manaRegenPerTick: manaRegenPerTick,
                 spreadDegrees: spreadDegrees
-            ))
+            )
+        }
+
+        let wandCount = Int(try payloadU32())
+        try validateWandCount(wandCount)
+        var wands: [Wand] = []
+        var wandRuntimes: [WandController.WandRuntimeState] = []
+        for _ in 0..<wandCount {
+            wands.append(try readWandEntry())
         }
 
         // ---- Wand Runtime (parallel to wands) ----
@@ -2571,6 +2591,46 @@ public struct SaveCodec: Sendable {
                                                                    minY: worldExtentsMinY,
                                                                    maxY: worldExtentsMaxY))
 
+        // ---- Sanctuary (header flag bit 0) ----
+        var sanctuary: SanctuarySaveState?
+        if flags & SaveCodec.sanctuaryBlockFlag != 0 {
+            let sanctuaryLevel = Int(try payloadI32())
+            let enteredAtTick = try payloadU64()
+            let generationSeed = try payloadU64()
+            // Checked before any entry is read, so a damaged count allocates nothing.
+            let spellOfferCount = Int(try payloadU8())
+            guard spellOfferCount <= SanctuarySaveState.maximumSpellOffers else {
+                throw SaveError.oversizedCount(field: .sanctuarySpellOffers, declared: spellOfferCount,
+                                               limit: SanctuarySaveState.maximumSpellOffers)
+            }
+            var spellOffers: [SanctuarySpellOfferSaveState] = []
+            for _ in 0..<spellOfferCount {
+                let blueprintId = try payloadString()
+                spellOffers.append(SanctuarySpellOfferSaveState(blueprintId: blueprintId,
+                                                                price: Int(try payloadI32())))
+            }
+            var wandOffer: SanctuaryWandOfferSaveState?
+            switch try payloadU8() {
+            case 0:
+                break
+            case 1:
+                let index = Int(try payloadU8())
+                let price = Int(try payloadI32())
+                wandOffer = SanctuaryWandOfferSaveState(index: index, price: price,
+                                                        wand: WandSaveState(fromWand: try readWandEntry()))
+            default:
+                throw SaveError.invalidGameplayField(.sanctuaryWandOffer)
+            }
+            let block = SanctuarySaveState(level: sanctuaryLevel, enteredAtTick: enteredAtTick,
+                                           generationSeed: generationSeed, spellOffers: spellOffers,
+                                           wandOffer: wandOffer)
+            try RunSaveState.validateSanctuary(block, seed: seed, level: level, tick: tick, modifiers: modifiers)
+            guard offset == bytes.count else {
+                throw SaveError.payloadSizeMismatch(declaredBytes: bytes.count, actualBytes: offset)
+            }
+            sanctuary = block
+        }
+
         // Build chunks array in canonical (y, x) order for deterministic round-trips.
         let sortedChunkKeys = chunks.keys.sorted { posA, posB in
             if posA.y != posB.y { return posA.y < posB.y }
@@ -2628,7 +2688,8 @@ public struct SaveCodec: Sendable {
             nextHazardId: nextHazardId,
             modifiers: modifiers,
             pickups: pickups,
-            nextPickupId: nextPickupId
+            nextPickupId: nextPickupId,
+            sanctuary: sanctuary
         )
     }
 
@@ -2705,6 +2766,34 @@ public struct SaveCodec: Sendable {
         func writeI32(_ value: Int32) {
             let u32 = UInt32(bitPattern: value)
             writeU32(u32)
+        }
+
+        /// One wand entry: a loadout wand, or the sanctuary's wand offer.
+        func writeWandEntry(_ wand: WandSaveState) throws {
+            guard Int(wand.capacity) <= SaveCodec.maximumSpellSlots else {
+                throw SaveError.oversizedCount(field: .wands, declared: Int(wand.capacity), limit: SaveCodec.maximumSpellSlots)
+            }
+            writeU8(wand.capacity)
+            writeU8(wand.activeSlotIndex)
+            writeI32(Int32(wand.castDelayTicks))
+            writeI32(Int32(wand.rechargeTimeTicks))
+            writeU8(wand.manaMax)
+            writeU8(wand.manaRegenPerTick)
+            writeI32(Int32(wand.spreadDegrees))
+            writeU8(UInt8(wand.slots.count))
+            for slot in wand.slots {
+                if let spell = slot {
+                    writeU8(1)
+                    writeString(spell.blueprintId)
+                    writeU16(spell.cooldownRemaining)
+                    // Reserved byte, always 0: formerly mana held for a
+                    // refund on cast release, which no longer exists.
+                    writeU8(0)
+                    writeU8(spell.modifierApplied ? 1 : 0)
+                } else {
+                    writeU8(0)
+                }
+            }
         }
 
         // v4 helpers

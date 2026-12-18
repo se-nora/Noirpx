@@ -92,6 +92,70 @@ public struct RunSaveState: Equatable, Sendable {
         }
     }
 
+    /// Fails closed on a wand's shape no live wand can have. Shared by the wand
+    /// entries of the loadout and of the sanctuary wand offer, in the order the
+    /// reader meets the fields.
+    static func validateWandShape(capacity: Int, activeSlotIndex: Int, slotCount: Int) throws {
+        guard slotCount == capacity else {
+            throw SaveError.invalidGameplayField(.wandSlotCount)
+        }
+        guard capacity >= 1 && capacity <= SaveCodec.maximumSpellSlots else {
+            throw SaveError.invalidGameplayField(.wandCapacity)
+        }
+        guard activeSlotIndex < capacity else {
+            throw SaveError.wandActiveSlotIndexOutOfRange(index: activeSlotIndex, capacity: capacity)
+        }
+    }
+
+    /// Fails closed on a sanctuary block no live run can hold. Shared by
+    /// `SaveCodec.decodeRun`, `SaveCodec.encodeRun` and `CaveRun.restore`;
+    /// the first failure throws. `nil` (not in the sanctuary) is always valid.
+    static func validateSanctuary(_ sanctuary: SanctuarySaveState?, seed: UInt64, level: Int,
+                                  tick: UInt64, modifiers: RunModifiers) throws {
+        guard let sanctuary else { return }
+        guard !modifiers.contains(.hardcore), !modifiers.contains(.noSanctuary) else {
+            throw SaveError.invalidGameplayField(.sanctuaryModifiers)
+        }
+        guard sanctuary.level == level + 1 else {
+            throw SaveError.invalidGameplayField(.sanctuaryLevel)
+        }
+        guard sanctuary.enteredAtTick <= tick else {
+            throw SaveError.invalidGameplayField(.sanctuaryEnteredAtTick)
+        }
+        guard sanctuary.generationSeed == seed else {
+            throw SaveError.invalidGameplayField(.sanctuaryGenerationSeed)
+        }
+        let maximumOffers = SanctuarySaveState.maximumSpellOffers
+        guard sanctuary.spellOffers.count <= maximumOffers else {
+            throw SaveError.oversizedCount(field: .sanctuarySpellOffers,
+                                           declared: sanctuary.spellOffers.count, limit: maximumOffers)
+        }
+        var blueprintIds: Set<String> = []
+        for offer in sanctuary.spellOffers where !blueprintIds.insert(offer.blueprintId).inserted {
+            throw SaveError.invalidGameplayField(.sanctuaryOfferId)
+        }
+        let prices = 0...Int(Int32.max)
+        for offer in sanctuary.spellOffers where !prices.contains(offer.price) {
+            throw SaveError.invalidGameplayField(.sanctuaryOfferPrice)
+        }
+        if let wandOffer = sanctuary.wandOffer, !prices.contains(wandOffer.price) {
+            throw SaveError.invalidGameplayField(.sanctuaryOfferPrice)
+        }
+        for offer in sanctuary.spellOffers where RecipeRegistry.blueprintById[offer.blueprintId] == nil {
+            throw SaveError.invalidBlueprintId(offer.blueprintId)
+        }
+        guard let wandOffer = sanctuary.wandOffer else { return }
+        guard (0...maximumOffers).contains(wandOffer.index) else {
+            throw SaveError.invalidGameplayField(.sanctuaryWandOffer)
+        }
+        let wand = wandOffer.wand
+        try validateWandShape(capacity: Int(wand.capacity), activeSlotIndex: Int(wand.activeSlotIndex),
+                              slotCount: wand.slots.count)
+        for spell in wand.slots.compactMap({ $0 }) where RecipeRegistry.blueprintById[spell.blueprintId] == nil {
+            throw SaveError.invalidBlueprintId(spell.blueprintId)
+        }
+    }
+
     /// Fails closed on creature ids no live run can hold: every id is unique
     /// and below `nextCreatureId`, so no later spawn or split reuses one.
     /// Shared by `SaveCodec.decodeRun` and `CaveRun.restore`.
@@ -195,6 +259,10 @@ public struct RunSaveState: Equatable, Sendable {
     /// Next pickup id the run will assign.
     public let nextPickupId: UInt64
 
+    // MARK: - Sanctuary
+    /// The open shop of a run saved in the sanctuary; `nil` on a level.
+    public let sanctuary: SanctuarySaveState?
+
     public init(
         seed: UInt64,
         tick: UInt64,
@@ -240,7 +308,8 @@ public struct RunSaveState: Equatable, Sendable {
         nextHazardId: UInt64,
         modifiers: RunModifiers = .none,
         pickups: [PickupEntity] = [],
-        nextPickupId: UInt64 = 1
+        nextPickupId: UInt64 = 1,
+        sanctuary: SanctuarySaveState? = nil
     ) {
         self.seed = seed
         self.tick = tick
@@ -287,5 +356,6 @@ public struct RunSaveState: Equatable, Sendable {
         self.modifiers = modifiers
         self.pickups = pickups
         self.nextPickupId = nextPickupId
+        self.sanctuary = sanctuary
     }
 }

@@ -64,6 +64,9 @@ final class LightSelfFloorTests: XCTestCase {
         var cells: [(CellPosition, Material)] = []
         var burningCells: [CellPosition] = []
         var emitting: [CellPosition] = []
+        // Track which cells should receive the self-light floor (historically: fire,
+        /// lava, magicLiquid in both states; pitch and oil burning only).
+        var floorCells: Set<CellPosition> = []
         for (index, material) in Material.allCases.filter({ $0 != .empty }).enumerated() {
             for burning in [false, true] {
                 let cell = CellPosition(x: -60 + 3 * index, y: burning ? -3 : 3)
@@ -71,30 +74,39 @@ final class LightSelfFloorTests: XCTestCase {
                 if burning {
                     burningCells.append(cell)
                 }
-                if FixturePixels.emissiveLight(material: material, isBurning: burning) != nil {
+                let isEmitting = FixturePixels.emissiveLight(material: material, isBurning: burning) != nil
+                if isEmitting {
                     emitting.append(cell)
+                }
+                // Floor applies to the original eight emitters only.
+                let getsFloor: Bool
+                switch (material, burning) {
+                case (.fire, _), (.lava, _), (.magicLiquid, _):
+                    getsFloor = true
+                case (.pitch, true), (.oil, true):
+                    getsFloor = true
+                default:
+                    getsFloor = false
+                }
+                if getsFloor {
+                    floorCells.insert(cell)
                 }
             }
         }
         XCTAssertLessThan(cells.last?.0.x ?? .max, 64, "every cell inside the viewport")
         // Fire, lava and magic liquid in both states; pitch, oil, coal, and wood burning only.
         XCTAssertEqual(emitting.count, 10)
+        // Floor applies to the original eight emitters (fire/lava/magicLiquid ×2 + pitch/oil burning).
+        XCTAssertEqual(floorCells.count, 8)
         let snapshot = try Self.snapshot(cells, burning: burningCells)
         let viewport = try EmitterLightReductionTests.viewport(center: CellPosition(x: 0, y: 0))
         let emitterTexels = Set(emitting.map { Self.texel(viewport, at: $0) })
+        let floorTexels = Set(floorCells.map { Self.texel(viewport, at: $0) })
         let pixelCount = viewport.columns * viewport.rows
-
-        // Build expected floor per texel based on material's lightType (only fire, lava, spell get floor)
-        var texelHasLightType: [Int: Bool] = [:]
-        for (cell, material) in cells {
-            let texel = Self.texel(viewport, at: cell)
-            let row = MaterialPresentation.of(material)
-            texelHasLightType[texel] = (row.lightType != nil)
-        }
 
         let dark = Self.lightMap(snapshot, viewport: viewport, lights: [])
         for index in 0..<pixelCount {
-            let hasFloor = texelHasLightType[index] == true
+            let hasFloor = floorTexels.contains(index)
             let expected: [UInt8] = hasFloor ? [Self.floorByte, Self.floorByte, Self.floorByte, 255] : [0, 0, 0, 0]
             XCTAssertEqual(Array(dark[index * 4..<index * 4 + 4]), expected, "texel \(index)")
         }
@@ -113,12 +125,12 @@ final class LightSelfFloorTests: XCTestCase {
                 XCTAssertEqual(texel, plain, "non-emitter texel \(index)")
                 continue
             }
-            let hasFloor = texelHasLightType[index] == true
+            let hasFloor = floorTexels.contains(index)
             if hasFloor {
                 XCTAssertEqual(texel, plain.prefix(3).map { max($0, Self.floorByte) } + [255], "emitter texel \(index)")
                 aboveFloor += texel.prefix(3).filter { $0 > Self.floorByte }.count
             } else {
-                // Emitters without lightType (coal, wood burning) get no floor
+                // Emitters without floor (coal, wood burning) get no floor
                 XCTAssertEqual(texel, plain, "emitter texel without floor \(index)")
             }
         }

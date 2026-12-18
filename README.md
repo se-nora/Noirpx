@@ -667,7 +667,7 @@ under the scan schedule and once under the phased schedule on one, two and four
 workers, and prints one line per run and one per scene:
 
 ```text
-SCENE=<name> MODE=scan|phased WORKERS=0|1|2|4 TICKS=<n> P50_TICK_US=<us> P95_TICK_US=<us> MAX_TICK_US=<us> ACTING_CELLS=<n> DIGEST=<16 hex> COUNTS=<material:count,...>
+SCENE=<name> MODE=scan|phased WORKERS=0|1|2|4 TICKS=<n> P50_TICK_US=<us> P95_TICK_US=<us> MAX_TICK_US=<us> ACTING_CELLS=<n> DIGEST=<16 hex> INSTRUCTIONS=<n> COUNTS=<material:count,...>
 SCENE=<name> SPEEDUP_P1_OVER_P2=<ratio> SPEEDUP_P1_OVER_P4=<ratio> SCAN_OVER_P1=<ratio> SCAN_OVER_P2=<ratio> SCAN_OVER_P4=<ratio> PHASED_DIGEST_MATCH=yes|no
 ```
 
@@ -686,6 +686,50 @@ local measurement, not an iPhone result:
 .build/release/SimBenchmark --phased
 .build/release/SimBenchmark --phased --audio-sink
 ```
+
+`INSTRUCTIONS` is the number of instructions the whole process retired, all
+threads included, between two `proc_pid_rusage` reads (`RUSAGE_INFO_V6`,
+`ri_instructions`) around the run: scene preparation, warm-up, the measured
+ticks with their rasterisation and the final checks. Scene construction is
+outside it. Unlike tick times it does not depend on machine load. A failed
+read, a zero delta or a counter that went backwards fails the benchmark with
+exit 1 and `no instructions-retired count for SCENE=<name> schedule <label>:
+<reason>` (`<label>` is `scan` or `phased-<workers>`); there is no wall-clock
+fallback. The figure was measured on an Apple silicon (arm64) Mac only; no
+other hardware is claimed.
+
+`scripts/measure-audio-sink-cost.py` turns the figure into the audio sink's
+cost per dense scene. `instructions-pair` runs `--phased` and
+`--phased --audio-sink` once each, in alternating order, and appends the
+instructions of sand_avalanche, water_oil_pool and fire_oil_burn at four and
+one workers to `instructions-ledger.tsv` in its `--out` directory; it checks
+that the digests with and without the sink are equal and that every
+`INSTRUCTIONS` is above zero. It has no load gate: it neither waits for an
+idle machine nor checks the process priority. `instructions-summary` prints one
+table per worker count, four workers required and one worker supplementary,
+and ends with
+`RESULT workers=4 resolved=<k>/3 optimize=<scenes|none> anomalous=<scenes|none>`:
+
+```sh
+python3 scripts/measure-audio-sink-cost.py instructions-pair --out .goal/instructions
+python3 scripts/measure-audio-sink-cost.py instructions-summary --out .goal/instructions
+```
+
+A scene's delta of a pair is the sink count minus the plain count of the same
+pair index; its plain spread is the largest minus the smallest plain count
+over the pairs. With at least three pairs the scene is resolved when the
+absolute median delta exceeds the plain spread; fewer pairs, or a median delta
+within the spread (a spread and a delta of 0 included), leave it unresolved. A
+negative median delta that exceeds the spread is reported as resolved and
+anomalous (sink below plain) and never calls for optimisation. The scene is
+marked for optimisation only when it is resolved, the median delta is positive
+and exceeds 1% of the median plain count. The summary exits 0 when all three
+dense scenes are resolved at four workers, 3 when any is not and 1 on bad
+input; the one-worker table never changes the exit code. The counted section
+includes preparation, warm-up and rasterisation, which enlarges the 1%
+denominator and biases the rule toward not optimising. The figures are for an
+arm64 Mac and say nothing about wall-clock time or an iPhone. The load-gated
+`pair` and `timing-summary` commands stay the wall-clock measurement.
 
 Every regular scene line ends with `ACTING_CELLS=<n>`: the cells in the
 scene's active region whose material acts every tick, the input of the

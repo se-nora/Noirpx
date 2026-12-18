@@ -3,7 +3,7 @@
 /// one, two and four workers, with unchanged seeds, geometry and tick counts.
 ///
 /// Each run prints one line with its tick timings, final acting-cell count,
-/// final digest and material counts; each scene then prints the P50 ratios (phased-1 over phased-2,
+/// final digest, instructions retired and material counts; each scene then prints the P50 ratios (phased-1 over phased-2,
 /// phased-1 over phased-4, scan over phased-1/2/4) and whether all phased runs
 /// ended on the same digest as phased-1. The two schedules are different rule
 /// sets, so scan digests are reported, not compared. With `--audio-sink` every
@@ -24,6 +24,8 @@ struct PhasedBenchmarkRun {
     /// Acting cells in the scene's active region at its final tick.
     let actingCells: Int
     let digest: UInt64
+    /// Instructions the whole process retired over the run (see `runPhasedMode`).
+    let instructions: UInt64
     let materialCounts: [(material: Material, count: Int)]
     /// Audio events the run played, warm-up included; nil without `--audio-sink`.
     var audioEvents: UInt64? = nil
@@ -33,9 +35,63 @@ struct PhasedBenchmarkRun {
         let counts = materialCounts.map { "\($0.material):\($0.count)" }.joined(separator: ",")
         return "SCENE=\(sceneName) MODE=\(mode) WORKERS=\(schedule.phasedWorkerCount ?? 0) " +
             "TICKS=\(tickCount) P50_TICK_US=\(tick.p50) P95_TICK_US=\(tick.p95) MAX_TICK_US=\(tick.max) " +
-            "ACTING_CELLS=\(actingCells) DIGEST=\(String(format: "%016llx", digest)) COUNTS=\(counts)" +
+            "ACTING_CELLS=\(actingCells) DIGEST=\(String(format: "%016llx", digest)) INSTRUCTIONS=\(instructions) COUNTS=\(counts)" +
             (audioEvents.map { " AUDIO_EVENTS=\($0)" } ?? "")
     }
+}
+
+/// `scan` or `phased-<workers>`: the schedule's name in a failed run's error.
+func phasedScheduleLabel(_ schedule: SimulationSchedule) -> String {
+    schedule.phasedWorkerCount.map { "phased-\($0)" } ?? "scan"
+}
+
+/// A run's instructions-retired figure could not be taken; the benchmark
+/// fails rather than print a run line without it.
+struct PhasedInstructionsError: Error, Equatable, CustomStringConvertible {
+    let sceneName: String
+    let scheduleLabel: String
+    let reason: String
+
+    var description: String {
+        "no instructions-retired count for SCENE=\(sceneName) schedule \(scheduleLabel): \(reason)"
+    }
+}
+
+/// Runs `section` between two reads of the process work counters and returns
+/// its value with the instructions retired in between. A failed read, a counter
+/// that went backwards and a zero delta throw `PhasedInstructionsError`; the
+/// section does not run when the first read fails, and its own errors pass
+/// through unwrapped. There is no time-based fallback.
+func measuringInstructions<Value>(
+    sceneName: String,
+    scheduleLabel: String,
+    read: () throws -> StreamingBenchmark.ProcessWorkCounters = StreamingBenchmark.ProcessWorkCounters.current,
+    section: () throws -> Value
+) throws -> (value: Value, instructions: UInt64) {
+    func failure(_ reason: String) -> PhasedInstructionsError {
+        PhasedInstructionsError(sceneName: sceneName, scheduleLabel: scheduleLabel, reason: reason)
+    }
+    let before: StreamingBenchmark.ProcessWorkCounters
+    do {
+        before = try read()
+    } catch {
+        throw failure("counter read failed before the section: \(error)")
+    }
+    let value = try section()
+    let after: StreamingBenchmark.ProcessWorkCounters
+    do {
+        after = try read()
+    } catch {
+        throw failure("counter read failed after the section: \(error)")
+    }
+    guard after.instructions >= before.instructions else {
+        throw failure("the instruction counter went backwards (before \(before.instructions), after \(after.instructions))")
+    }
+    let instructions = after.instructions - before.instructions
+    guard instructions > 0 else {
+        throw failure("proc_pid_rusage reported 0 instructions retired; no wall-clock fallback")
+    }
+    return (value, instructions)
 }
 
 /// Non-empty cell counts of every published chunk, by material raw value.
@@ -71,6 +127,12 @@ func summaryLine(sceneName: String, scanP50: UInt64, oneWorkerP50: UInt64, twoWo
 /// Runs every scene under scan, phased-1, phased-2 and phased-4 and
 /// prints the run and scene lines. Exits 1 after printing every line when a
 /// scene's phased runs end on different digests from phased-1.
+///
+/// Each run line's `INSTRUCTIONS` is the process-wide `ri_instructions` delta
+/// (all threads) over `runScene`: prepare, warm-up, the measured ticks
+/// (rasterisation included) and the final checks. Scene construction is
+/// outside it. There is no time fallback: a failed or zero counter read throws,
+/// and the top-level handler exits 1.
 func runPhasedMode(audioSink: Bool) throws {
     let scenes: [(SimulationSchedule) throws -> any BenchmarkScene] = [
         { try SandAvalancheScene(schedule: $0) },
@@ -89,8 +151,11 @@ func runPhasedMode(audioSink: Bool) throws {
         for schedule in schedules {
             let scene = try makeScene(schedule)
             let audioPlayback = audioSink ? CountingAudioPlayback() : nil
-            let result = try runScene(scene, measuredTicks: scene.measuredCount,
-                                      audioPlayback: audioPlayback)
+            let (result, instructions) = try measuringInstructions(
+                sceneName: scene.name, scheduleLabel: phasedScheduleLabel(schedule),
+                section: {
+                    try runScene(scene, measuredTicks: scene.measuredCount, audioPlayback: audioPlayback)
+                })
             let run = PhasedBenchmarkRun(
                 sceneName: scene.name,
                 schedule: schedule,
@@ -98,6 +163,7 @@ func runPhasedMode(audioSink: Bool) throws {
                 tick: Metrics.percentiles(result.tickSamples),
                 actingCells: result.actingCells,
                 digest: scene.finalDigest,
+                instructions: instructions,
                 materialCounts: materialCounts(scene.snapshot),
                 audioEvents: audioPlayback?.eventCount
             )

@@ -559,7 +559,8 @@ public struct CharacterInput: Equatable, Sendable {
 `CharacterInput` is the character's movement input for one tick, the values
 `FixtureCharacter.advance` reads. The initializer clamps `horizontal` to
 -1...1 (-1 left, 0 none, 1 right); the properties are immutable, so no
-assignment bypasses the clamp. `jump` is a one-tick press; `heldJump` is the
+assignment bypasses the clamp. `jump` is a one-tick press (buffered, see
+[character](character.md)); `heldJump` is the
 held state that drives levitation. The core defines the type because host
 input types (`InputSnapshot` in `InputAdapters`) depend on `SimulationCore`;
 `InputSnapshot.characterInput` bridges to it (see

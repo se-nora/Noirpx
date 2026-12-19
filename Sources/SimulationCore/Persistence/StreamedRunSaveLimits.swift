@@ -26,7 +26,8 @@ enum StreamedRunSaveLimits {
 
     /// Every body cell lies within `Simulation.coordinateBounds` (what the
     /// character's collision enforces), every saved field within its live
-    /// range, and the unsaved id and perks hold the defaults a restore gives.
+    /// range, and the unsaved id, perks and an empty jump buffer hold the
+    /// defaults a restore gives.
     static func validateCharacter(_ character: FixtureCharacter) throws {
         let bounds = Simulation.coordinateBounds
         let position = character.position
@@ -55,7 +56,9 @@ enum StreamedRunSaveLimits {
                                         fallStartY: character.fallStartY,
                                         landedThisTick: character.landedThisTick,
                                         lastLandingFallDistance: character.lastLandingFallDistance)
-        guard restored == character else { throw StreamedRunSaveError.invalidCharacterField(.perks) }
+        var unsaved = character
+        unsaved.clearJumpBuffer()
+        guard restored == unsaved else { throw StreamedRunSaveError.invalidCharacterField(.perks) }
     }
 
     /// Vitals a streamed run reaches: health within `0...baseMaxHealth`

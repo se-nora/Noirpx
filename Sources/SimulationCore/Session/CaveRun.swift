@@ -857,7 +857,9 @@ public struct CaveRun {
 
         // 3. Character physics on the completed snapshot. FixtureCharacter.advance
         //    owns the single landing event (landedThisTick, lastLandingFallDistance).
-        //    A blocking status zeroes the input; gravity and landing still run.
+        //    A blocking status zeroes the input and drops any buffered jump press;
+        //    gravity and landing still run.
+        if movementBlocked { character.clearJumpBuffer() }
         try character.advance(snapshot: simulation.snapshot,
                               horizontal: movementBlocked ? 0 : input.horizontal,
                               jump: movementBlocked ? false : input.jump,

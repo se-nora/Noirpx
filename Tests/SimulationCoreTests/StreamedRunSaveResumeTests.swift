@@ -109,7 +109,8 @@ final class StreamedRunSaveResumeTests: XCTestCase {
         // The save point: the first tick that holds a stored chunk, a flagged
         // resident chunk, an unflagged resident chunk differing from its
         // generated content, pending priority installs, and an airborne
-        // character that has spent levitation.
+        // character that has spent levitation and holds no buffered jump press
+        // (a save does not keep it, so a restored run would diverge).
         var unflaggedChanged: ChunkPosition?
         for _ in 0..<Self.legTickLimit {
             let input = left.input(for: run.character)
@@ -118,7 +119,7 @@ final class StreamedRunSaveResumeTests: XCTestCase {
             guard run.world.store.chunk(at: rChunk) != nil,
                   run.residentChunks.contains(pChunk), run.world.isExternallyModified(pChunk),
                   priorityInstallsPending(run, driver.last),
-                  !run.character.grounded,
+                  !run.character.grounded, run.character.jumpBuffer.isEmpty,
                   run.character.levitationEnergy < FixtureCharacter.maxLevitationEnergy else { continue }
             unflaggedChanged = unflaggedResidentChunkDifferingFromGeneration(in: run)
             if unflaggedChanged != nil { break }
@@ -150,6 +151,7 @@ final class StreamedRunSaveResumeTests: XCTestCase {
                       "an unflagged resident chunk differing from generation")
         XCTAssertTrue(priorityInstallsPending(run, driver.last), "priority installs are pending")
         XCTAssertFalse(run.character.grounded)
+        XCTAssertTrue(run.character.jumpBuffer.isEmpty, "no buffered jump press")
         XCTAssertLessThan(run.character.levitationEnergy, FixtureCharacter.maxLevitationEnergy)
         XCTAssertEqual(run.world.simulation.pendingCommands.count, 1, "a queued paint")
         XCTAssertTrue(run.world.simulation.hasPendingBrushWork, "a queued stroke and blast")

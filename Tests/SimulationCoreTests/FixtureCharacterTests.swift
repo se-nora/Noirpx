@@ -52,7 +52,8 @@ final class FixtureCharacterTests: XCTestCase {
         XCTAssertTrue(character.grounded)
     }
 
-    func testAirborneJumpIsIgnoredAndCommandsAreRepeatable() throws {
+    // The tick-1 press expires before the character first lands (tick 7).
+    func testExpiredAirbornePressIsIgnoredAndCommandsAreRepeatable() throws {
         let snapshot = try world()
         var first = FixtureCharacter()
         var second = FixtureCharacter()

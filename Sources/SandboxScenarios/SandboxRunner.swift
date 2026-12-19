@@ -4,7 +4,8 @@ import SimulationCore
 /// (`StreamedSandboxRunner` plays a streamed one).
 ///
 /// Per tick, in declaration order, the tick's actions apply: `move` sets the
-/// held direction, `jump` jumps this tick, `levitate` sets the held jump,
+/// held direction, `jump` presses jump this tick (buffered, see character.md),
+/// `levitate` sets the held jump,
 /// `paint` enqueues cells (y then x),
 /// `paintedBlast` queues the paint tool's explosion-brush blast,
 /// `cast` spawns a projectile while the run is playing, `castWand` starts the

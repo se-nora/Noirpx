@@ -1315,4 +1315,58 @@ final class SandboxShowcaseTests: XCTestCase {
         XCTAssertLessThan(runner.run.health, runner.run.maxHealth, "the bite lands")
         XCTAssertEqual(runner.run.outcome, .playing)
     }
+
+    // MARK: - jump-buffer-landing
+
+    /// What a run of `scenario` shows: the advance index of each landing, of each
+    /// jump (a tick that rose after the previous tick ended grounded) and the
+    /// first completed tick at the highest y.
+    private func jumpTimeline(_ scenario: SandboxScenario) throws -> (landings: [Int], jumps: [Int], apexTick: Int) {
+        var runner = try SandboxRunner(scenario: scenario)
+        var landings: [Int] = []
+        var jumps: [Int] = []
+        var previous = runner.run.character
+        var apexY = previous.position.y
+        var apexTick = 0
+        while !runner.isFinished {
+            try runner.step()
+            let character = runner.run.character
+            let advance = runner.tick - 1
+            if character.landedThisTick { landings.append(advance) }
+            if previous.grounded, character.position.y > previous.position.y { jumps.append(advance) }
+            if character.position.y > apexY {
+                apexY = character.position.y
+                apexTick = runner.tick
+            }
+            previous = character
+        }
+        return (landings, jumps, apexTick)
+    }
+
+    func testJumpBufferLandingJumpsOnFirstGroundedTick() throws {
+        let scenario = SandboxScenario.jumpBufferLanding
+        let timeline = try jumpTimeline(scenario)
+        let landing = 10
+        let firstGrounded = 11
+        XCTAssertEqual(timeline.landings, [landing], "one drop, one landing, advance index the rationale names")
+        XCTAssertEqual(timeline.jumps.first, firstGrounded, "the buffered press fires on the first grounded tick")
+        XCTAssertEqual(firstGrounded, landing + 1)
+        XCTAssertLessThan(firstGrounded, scenario.durationTicks)
+        XCTAssertEqual(scenario.inputs.map(\.tick), [firstGrounded - 4], "pressed while airborne, the oldest tick the buffer still holds")
+        XCTAssertEqual(timeline.apexTick, 22, "tick the rationale names")
+        XCTAssertEqual(scenario.durationTicks, timeline.apexTick + 2, "no idle tail")
+        XCTAssertLessThan(try XCTUnwrap(scenario.cave).layout.player.y - 11, CaveRun.safeFallCells, "an unharmed drop")
+
+        let cave = try XCTUnwrap(scenario.cave)
+        let tooEarly = SandboxScenario(
+            id: scenario.id, title: scenario.title, summary: scenario.summary,
+            durationTicks: scenario.durationTicks, durationRationale: scenario.durationRationale,
+            worldWidth: cave.worldWidth, worldHeight: cave.worldHeight, seed: scenario.seed,
+            layout: cave.layout, inputs: [SandboxInput(tick: firstGrounded - 6, action: .jump)],
+            camera: cave.camera
+        )
+        let early = try jumpTimeline(tooEarly)
+        XCTAssertEqual(early.landings, [landing])
+        XCTAssertEqual(early.jumps, [], "a press 6 ticks before the first grounded tick has left the buffer and never jumps")
+    }
 }

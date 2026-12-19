@@ -4,7 +4,8 @@ import SimulationCore
 /// (`SandboxRunner` plays a Cave Run one).
 ///
 /// Per tick, in declaration order, the tick's actions apply: `move` sets the
-/// held direction, `jump` jumps this tick, `levitate` sets the held jump,
+/// held direction, `jump` presses jump this tick (buffered, see character.md),
+/// `levitate` sets the held jump,
 /// `cast` fires the spell from the character's body center toward its aim
 /// while the character lives. Then the streamed run advances once: the
 /// character moves, the world ticks and streams the chunks the runner's

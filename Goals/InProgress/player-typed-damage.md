@@ -38,9 +38,9 @@ group: health-damage-system
 
 ## Result
 
-Added `DamageCause.damageType` (exhaustive switch, `DamageCause: CaseIterable`) and the derived read-only `CaveRun.lastDamageType`. Observation only: HP amounts, immunity gates, raw values, `SaveCodec`, `sessionDigest` and scenario fingerprints are unchanged. `PlayerDamageTypeTests` (22 tests) covers the mapping over `allCases`, every `advance` call site, immunities, lethal clamp, replay, save/restore and the digest. `docs/interfaces/cave-world-and-cave-run.md` documents the table and how the type carries across levels and the sanctuary.
+Added `DamageCause.damageType` (in `PlayerVitals.swift`, an exhaustive switch) and the derived read-only `CaveRun.lastDamageType`. Observation only: HP amounts, immunity gates, raw values, `SaveCodec`, `sessionDigest` and scenario fingerprints are unchanged. `PlayerDamageTypeTests` (22 tests) covers the mapping over `allCases`, every damage call site except falling ice driven through `advance` (falling ice is tested through `damagePlayer` and the sink), immunities, lethal clamp, replay, save/restore and the digest. `docs/interfaces/cave-world-and-cave-run.md` documents the table and how the type carries across levels and the sanctuary.
 
-Review: opus APPROVE (4 minor findings fixed, focused re-review APPROVE). Tester PASS: `PlayerDamageTypeTests` 18 passed before the rebase onto main, 22 passed after it, `checks.sh --quick` 2103 passed, warning-gate PASS. PO ACCEPT.
+Review: approved by an opus reviewer, first on the old base (minor findings fixed), then again after the rebase onto main (four wording findings fixed). Tester PASS: `PlayerDamageTypeTests` 22 tests passed, `checks.sh --quick` 2103 passed, warning-gate PASS. PO ACCEPT.
 
 QA skipped: areas are sim-rules, the diff touches no AppleHost/, Noirpx.xcodeproj/, Sources/GamePresentation/ or .metal file, and reviewer APPROVE plus tester PASS give command evidence for every criterion. Showcase scenario: none, an internal read-only mapping with no visible effect (fingerprints did not move). Visual check not required.
 

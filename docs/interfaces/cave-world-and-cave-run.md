@@ -924,7 +924,7 @@ Tests spawn a pickup through the same path with the internal
   down first. A wet player touching fire starts burning and stays wet (the
   creature rule in `Creature.applyDamage`).
 - **Damage type.** Every `DamageCause` has a `DamageType`
-  (`DamageCause.damageType`, an exhaustive switch over `DamageCause.allCases`).
+  (`DamageCause.damageType`, an exhaustive switch over every `DamageCause`).
   It names the hit and changes no amount; statuses come from the contacts above,
   not from this type:
 
@@ -941,7 +941,8 @@ Tests spawn a pickup through the same path with the internal
   recorded, and a loss an immunity perk blocks is never applied, so none of them
   changes it. A burning loss reports `.fire` and a poisoned loss
   `.poison`; a damaging acid contact that does not end the run is followed by
-  the poisoned loss of the same tick, so the tick ends on `.poison`. A fall-limit
+  the poisoned loss of the same tick, so the material and status steps end on
+  `.poison` (a damaging landing in the same tick then records `.fallDamage`). A fall-limit
   death records `.fellBelowLimit`, so `.physical`. It is derived, not stored: it
   is not in `sessionDigest`, and the save holds `lastDamageCause`, from which a
   restored run derives it. Entering the sanctuary heals but keeps it, and

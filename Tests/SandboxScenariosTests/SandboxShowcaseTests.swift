@@ -1422,4 +1422,56 @@ final class SandboxShowcaseTests: XCTestCase {
         let dryCarry = try currentCarry(dry, target: target)
         XCTAssertEqual(Set(dryCarry.displacements), [0], "the same hops without water never move sideways")
     }
+
+    // MARK: - draw-many-volley
+
+    func testDrawManyVolleyFiresTwoSpellsTogetherAndThirdOneStepLater() throws {
+        let scenario = SandboxScenario.drawManyVolley
+        var runner = try SandboxRunner(scenario: scenario)
+        var firstSeen: [String: Int] = [:]
+        var projectileIds: [String: Set<UInt64>] = [:]
+        var lastInFlightTick = 0
+        var lastFireTick = 0
+        var sawWater = false
+        var sawIce = false
+
+        while !runner.isFinished {
+            try runner.step()
+            assertPlayerUnharmed(runner)
+            let snapshot = runner.run.simulation.snapshot
+            for projectile in snapshot.projectiles {
+                projectileIds[projectile.blueprintId, default: []].insert(projectile.id)
+                if firstSeen[projectile.blueprintId] == nil {
+                    firstSeen[projectile.blueprintId] = runner.tick
+                    XCTAssertEqual(projectile.age, 1, "\(projectile.blueprintId) is seen on its first tick of flight")
+                }
+            }
+            let counts = materialCounts(snapshot)
+            sawWater = sawWater || counts[.water, default: 0] > 0
+            sawIce = sawIce || counts[.ice, default: 0] > 0
+            if !snapshot.projectiles.isEmpty { lastInFlightTick = runner.tick }
+            if counts[.fire, default: 0] > 0 { lastFireTick = runner.tick }
+        }
+
+        // The wand casts at tick 10; the sandbox wand has no cast delay, so
+        // draw_many fires the two spells after it in that one step and the
+        // third slot follows one step later.
+        XCTAssertEqual(firstSeen["firebolt"], 11)
+        XCTAssertEqual(firstSeen["ice_shard"], 11, "drawn together with the firebolt")
+        XCTAssertEqual(firstSeen["waterjet"], 12, "the third spell is one step later")
+        XCTAssertEqual(Set(projectileIds.keys), ["firebolt", "ice_shard", "waterjet"])
+        for (blueprint, ids) in projectileIds {
+            XCTAssertEqual(ids.count, 1, "\(blueprint) is cast exactly once")
+        }
+        XCTAssertTrue(sawWater, "the waterjet left water")
+        XCTAssertTrue(sawIce, "the ice shard left ice")
+        let final = runner.run.simulation.snapshot
+        XCTAssertTrue(final.projectiles.isEmpty, "nothing is left in flight")
+        XCTAssertEqual(materialCounts(final)[.fire, default: 0], 0, "the fire is out at the end of the time box")
+        // Measured: the last projectile (the firebolt) is in flight at tick 46
+        // and the fire it lights is last alight at tick 78.
+        XCTAssertEqual(lastInFlightTick, 46)
+        XCTAssertEqual(scenario.durationTicks, max(lastInFlightTick, lastFireTick) + 1,
+                       "the time box ends on the first tick with nothing in flight and no fire")
+    }
 }

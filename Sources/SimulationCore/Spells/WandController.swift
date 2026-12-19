@@ -256,12 +256,35 @@ public struct WandController: Equatable, Sendable {
         manaPool.regenerate(amount: wand.manaRegenPerTick, cap: wand.manaMax)
     }
 
+    /// Blueprint id of the draw_many modifier: when the sequence reaches it,
+    /// the same step also resolves the next `drawManyWindowSize` occupied slots.
+    private static let drawManyId = "draw_many"
+    private static let drawManyWindowSize = 2
+
+    /// What resolving one slot did; the caller advances the cast state from it.
+    private enum SlotOutcome: Equatable {
+        case skipped                        // slot on cooldown: consumed, nothing spent
+        case drawMany                       // draw_many slot: nothing spent, no cast
+        case queuedModifier                 // modifier queued for the next spell
+        case fired(lastConsumed: Int)       // spell fired; last slot consumed (payload or itself)
+        case aborted                        // unaffordable or empty slot: sequence ends
+    }
+
     /// Main per-tick update. Returns all projectiles to spawn this tick (origin/target supplied by host).
     /// Handles cast state machine: fires spells, applies castDelay/recharge, consumes modifiers.
     /// A carrier with a payload trigger (trigger/timer/death) takes the next
     /// non-modifier slot as its payload: that slot's mana and cooldown are spent
     /// at the carrier's fire, every carrier copy carries its id, and the
-    /// sequence continues after it. `CastEvent.manaCost` stays the carrier's cost.
+    /// sequence continues after it. A payload slot beyond a draw_many window is
+    /// consumed by its carrier and the sequence continues after it.
+    /// `CastEvent.manaCost` stays the carrier's cost.
+    ///
+    /// A draw_many slot (cost 0, no cooldown, never queued, no cast event) also
+    /// resolves the next two occupied slots in this same tick with no castDelay
+    /// between them; slots beyond that window fire later as ordinary steps.
+    /// `[draw_many, X, Y]` returns `.started` from `tryStartCast` and then ends
+    /// the sequence with no cast if X is unaffordable, like a modifier-first
+    /// sequence does.
     ///
     /// **RNG contract** (determinism): each wand owns exactly one `SplitMix64`.
     ///   - Spread: exactly 1 draw per fired non-modifier spell (consumed before spawning).
@@ -269,6 +292,8 @@ public struct WandController: Equatable, Sendable {
     ///   - Divide By: exactly 1 draw per copy (3 draws total for N=3).
     ///   - Total per cast with multicast/divide_by: 1 (spread) + 3×(modifier applications).
     ///   - A payload spell attached by trigger/timer/death draws nothing.
+    ///   - draw_many draws nothing; the spells fired in its window draw in
+    ///     ascending slot order, each its modifier draws then its spread draw.
     /// No other code path consumes from this stream.
     public mutating func tick() -> [PendingCast] {
         tickCooldowns()
@@ -288,131 +313,23 @@ public struct WandController: Equatable, Sendable {
             }
 
             // Fire the spell at spellIndex
-            guard spellIndex < wand.capacity, var spell = wand.slots[spellIndex] else {
+            guard spellIndex < wand.capacity, wand.slots[spellIndex] != nil else {
                 // Slot became empty; go to recharge
                 endSequence()
                 break
             }
 
-            // Skip if on cooldown
-            if spell.cooldownRemaining > 0 {
-                advanceToNextSlot(after: spellIndex)
-                break
-            }
-
-            // Check mana at fire time
-            let cost = perkValues.manaCost(spell.blueprint.manaCost)
-            if !manaPool.canAfford(cost) {
-                // Insufficient mana: abort sequence → recharge
+            switch fireSlot(at: spellIndex, into: &pending) {
+            case .aborted:
                 endSequence()
-                break
-            }
-
-            // Deduct mana and set cooldown
-            _ = manaPool.spend(cost)
-            spell.cooldownRemaining = spell.blueprint.cooldownTicks
-
-            // Check if this spell is a modifier
-            if spell.blueprint.flags.contains(.isModifier) {
-                // Queue modifier, do not spawn projectile
-                modifierQueue.append(spell.blueprint)
-                spell.modifierApplied = false  // not a target spell
-                wand.slots[spellIndex] = spell
+            case .skipped, .queuedModifier:
                 advanceToNextSlot(after: spellIndex)
-                break
+            case .fired(let lastConsumed):
+                // Past a consumed payload slot
+                advanceToNextSlot(after: lastConsumed)
+            case .drawMany:
+                resolveDrawMany(at: spellIndex, into: &pending)
             }
-
-            // Apply queued modifiers to this spell (in order)
-            var blueprintsToSpawn: [ProjectileBlueprint] = [spell.blueprint]
-            let modifiersApplied = !modifierQueue.isEmpty
-            for modifier in modifierQueue {
-                blueprintsToSpawn = applyModifier(modifier, to: blueprintsToSpawn)
-            }
-            modifierQueue.removeAll()
-            spell.modifierApplied = modifiersApplied
-            wand.slots[spellIndex] = spell
-
-            // Payload: a trigger/timer/death modifier attaches the next spell
-            // slot as the carrier's payload. That slot is consumed now (mana,
-            // cooldown) and skipped by the sequence; modifier slots between
-            // carrier and payload are skipped too, neither firing nor applying
-            // to the payload (nested payloads belong to modifier chaining).
-            // Without an available payload the carrier fires plain.
-            var payloadIndex: Int?
-            if blueprintsToSpawn.contains(where: { $0.payloadTrigger != nil }) {
-                if let index = payloadSlotIndex(after: spellIndex),
-                   var payload = wand.slots[index],
-                   payload.cooldownRemaining == 0,
-                   manaPool.canAfford(perkValues.manaCost(payload.blueprint.manaCost)) {
-                    _ = manaPool.spend(perkValues.manaCost(payload.blueprint.manaCost))
-                    payload.cooldownRemaining = payload.blueprint.cooldownTicks
-                    payload.modifierApplied = false
-                    wand.slots[index] = payload
-                    let payloadId = payload.blueprint.id
-                    blueprintsToSpawn = blueprintsToSpawn.map { blueprint in
-                        var copy = blueprint
-                        copy.payloadBlueprintId = payloadId
-                        return copy
-                    }
-                    payloadIndex = index
-                } else {
-                    blueprintsToSpawn = blueprintsToSpawn.map { blueprint in
-                        var copy = blueprint
-                        copy.payloadTrigger = nil
-                        return copy
-                    }
-                }
-            }
-
-            // Compute spread aim offset using per-wand RNG (one draw per fired spell).
-            // Integer-only, aim-relative: one signed Q8 scalar in [-spread/2, +spread/2].
-            let spreadScalar: Int8
-            if wand.spreadDegrees > 0 {
-                let raw = Int64(bitPattern: rng.next())
-                let halfCone = Int(wand.spreadDegrees) / 2
-                let scalar = Int(raw % Int64(2 * halfCone + 1)) - halfCone  // -spread/2 ... +spread/2
-                spreadScalar = Int8(clamping: scalar)
-            } else {
-                spreadScalar = 0
-            }
-
-            // Queue all resulting blueprints for spawn.
-            // Apply aimOffsets: multicast offsets come from pendingAimOffsets (jittered),
-            // spread offset applies only to the first spawn when spreadDegrees > 0.
-            var offsetIndex = 0
-            for (index, bp) in blueprintsToSpawn.enumerated() {
-                let aimOffset: CellPosition
-                if index == 0 && !pendingAimOffsets.isEmpty {
-                    // Consume multicast offset for first spawn
-                    aimOffset = pendingAimOffsets[offsetIndex]
-                    offsetIndex += 1
-                } else if index > 0 && offsetIndex < pendingAimOffsets.count {
-                    // Consume remaining multicast offsets
-                    aimOffset = pendingAimOffsets[offsetIndex]
-                    offsetIndex += 1
-                } else if wand.spreadDegrees > 0 && index == 0 {
-                    aimOffset = CellPosition(x: Int(spreadScalar), y: 0)
-                } else {
-                    aimOffset = CellPosition(x: 0, y: 0)
-                }
-                pending.append(PendingCast(blueprint: bp, slotIndex: spellIndex, aimOffset: aimOffset))
-            }
-            pendingAimOffsets.removeAll()
-
-            // Record cast event for the fired spell (recoil consumers take first spawn).
-            // projectileId=0 is patched by host after spawn; recorded here with projectileId=0.
-            castEvents.append(CastEvent(
-                wandId: 0,         // patched by caller to actual wand index before emission
-                tick: 0,           // patched by caller to actual tick before emission
-                origin: CellPosition(x: 0, y: 0),
-                direction: CellPosition(x: Int(spreadScalar), y: 0),
-                projectileId: 0,
-                spellId: spell.blueprint.id,
-                manaCost: cost
-            ))
-
-            // Advance to next slot, past a consumed payload slot
-            advanceToNextSlot(after: payloadIndex ?? spellIndex)
 
         case .recharging(var remaining):
             if remaining > 1 {
@@ -426,6 +343,174 @@ public struct WandController: Equatable, Sendable {
         }
 
         return pending
+    }
+
+    /// Resolves one occupied slot of the sequence: the single-slot rules shared
+    /// by an ordinary step and every slot of a draw_many window. Never advances
+    /// the cast state; the caller does that from the outcome.
+    private mutating func fireSlot(at slotIndex: Int, into pending: inout [PendingCast]) -> SlotOutcome {
+        guard slotIndex < wand.capacity, var spell = wand.slots[slotIndex] else {
+            return .aborted
+        }
+
+        // Skip if on cooldown
+        if spell.cooldownRemaining > 0 {
+            return .skipped
+        }
+
+        // draw_many is inert here: it costs nothing and sets no cooldown. The
+        // caller decides what a draw_many slot means (window at top level,
+        // counted but inert inside a window).
+        if spell.blueprint.id == Self.drawManyId {
+            return .drawMany
+        }
+
+        // Check mana at fire time
+        let cost = perkValues.manaCost(spell.blueprint.manaCost)
+        if !manaPool.canAfford(cost) {
+            // Insufficient mana: the caller aborts the sequence → recharge
+            return .aborted
+        }
+
+        // Deduct mana and set cooldown
+        _ = manaPool.spend(cost)
+        spell.cooldownRemaining = spell.blueprint.cooldownTicks
+
+        // Check if this spell is a modifier
+        if spell.blueprint.flags.contains(.isModifier) {
+            // Queue modifier, do not spawn projectile
+            modifierQueue.append(spell.blueprint)
+            spell.modifierApplied = false  // not a target spell
+            wand.slots[slotIndex] = spell
+            return .queuedModifier
+        }
+
+        // Apply queued modifiers to this spell (in order)
+        var blueprintsToSpawn: [ProjectileBlueprint] = [spell.blueprint]
+        let modifiersApplied = !modifierQueue.isEmpty
+        for modifier in modifierQueue {
+            blueprintsToSpawn = applyModifier(modifier, to: blueprintsToSpawn)
+        }
+        modifierQueue.removeAll()
+        spell.modifierApplied = modifiersApplied
+        wand.slots[slotIndex] = spell
+
+        // Payload: a trigger/timer/death modifier attaches the next spell
+        // slot as the carrier's payload. That slot is consumed now (mana,
+        // cooldown) and skipped by the sequence; modifier slots between
+        // carrier and payload are skipped too, neither firing nor applying
+        // to the payload (nested payloads belong to modifier chaining).
+        // Without an available payload the carrier fires plain.
+        var payloadIndex: Int?
+        if blueprintsToSpawn.contains(where: { $0.payloadTrigger != nil }) {
+            if let index = payloadSlotIndex(after: slotIndex),
+               var payload = wand.slots[index],
+               payload.cooldownRemaining == 0,
+               manaPool.canAfford(perkValues.manaCost(payload.blueprint.manaCost)) {
+                _ = manaPool.spend(perkValues.manaCost(payload.blueprint.manaCost))
+                payload.cooldownRemaining = payload.blueprint.cooldownTicks
+                payload.modifierApplied = false
+                wand.slots[index] = payload
+                let payloadId = payload.blueprint.id
+                blueprintsToSpawn = blueprintsToSpawn.map { blueprint in
+                    var copy = blueprint
+                    copy.payloadBlueprintId = payloadId
+                    return copy
+                }
+                payloadIndex = index
+            } else {
+                blueprintsToSpawn = blueprintsToSpawn.map { blueprint in
+                    var copy = blueprint
+                    copy.payloadTrigger = nil
+                    return copy
+                }
+            }
+        }
+
+        // Compute spread aim offset using per-wand RNG (one draw per fired spell).
+        // Integer-only, aim-relative: one signed Q8 scalar in [-spread/2, +spread/2].
+        let spreadScalar: Int8
+        if wand.spreadDegrees > 0 {
+            let raw = Int64(bitPattern: rng.next())
+            let halfCone = Int(wand.spreadDegrees) / 2
+            let scalar = Int(raw % Int64(2 * halfCone + 1)) - halfCone  // -spread/2 ... +spread/2
+            spreadScalar = Int8(clamping: scalar)
+        } else {
+            spreadScalar = 0
+        }
+
+        // Queue all resulting blueprints for spawn.
+        // Apply aimOffsets: multicast offsets come from pendingAimOffsets (jittered),
+        // spread offset applies only to the first spawn when spreadDegrees > 0.
+        var offsetIndex = 0
+        for (index, bp) in blueprintsToSpawn.enumerated() {
+            let aimOffset: CellPosition
+            if index == 0 && !pendingAimOffsets.isEmpty {
+                // Consume multicast offset for first spawn
+                aimOffset = pendingAimOffsets[offsetIndex]
+                offsetIndex += 1
+            } else if index > 0 && offsetIndex < pendingAimOffsets.count {
+                // Consume remaining multicast offsets
+                aimOffset = pendingAimOffsets[offsetIndex]
+                offsetIndex += 1
+            } else if wand.spreadDegrees > 0 && index == 0 {
+                aimOffset = CellPosition(x: Int(spreadScalar), y: 0)
+            } else {
+                aimOffset = CellPosition(x: 0, y: 0)
+            }
+            pending.append(PendingCast(blueprint: bp, slotIndex: slotIndex, aimOffset: aimOffset))
+        }
+        pendingAimOffsets.removeAll()
+
+        // Record cast event for the fired spell (recoil consumers take first spawn).
+        // projectileId=0 is patched by host after spawn; recorded here with projectileId=0.
+        castEvents.append(CastEvent(
+            wandId: 0,         // patched by caller to actual wand index before emission
+            tick: 0,           // patched by caller to actual tick before emission
+            origin: CellPosition(x: 0, y: 0),
+            direction: CellPosition(x: Int(spreadScalar), y: 0),
+            projectileId: 0,
+            spellId: spell.blueprint.id,
+            manaCost: cost
+        ))
+
+        return .fired(lastConsumed: payloadIndex ?? slotIndex)
+    }
+
+    /// Resolves a draw_many slot at `drawIndex`: the next `drawManyWindowSize`
+    /// occupied slots (ascending, no wrap) fire within this step with no
+    /// castDelay between them, then the sequence advances past the highest
+    /// slot consumed (window end or a payload slot beyond it). Window slots at
+    /// or before an earlier carrier's payload index are skipped but still
+    /// count; a nested draw_many is inert but counts; an empty window ends the
+    /// sequence.
+    private mutating func resolveDrawMany(at drawIndex: Int, into pending: inout [PendingCast]) {
+        var window: [Int] = []
+        var candidate = drawIndex + 1
+        while candidate < wand.capacity, window.count < Self.drawManyWindowSize {
+            if wand.slots[candidate] != nil {
+                window.append(candidate)
+            }
+            candidate += 1
+        }
+
+        var highestConsumed = drawIndex
+        var skipThrough = drawIndex
+        for index in window {
+            highestConsumed = max(highestConsumed, index)
+            if index <= skipThrough { continue }
+            switch fireSlot(at: index, into: &pending) {
+            case .aborted:
+                endSequence()
+                return
+            case .fired(let lastConsumed):
+                skipThrough = max(skipThrough, lastConsumed)
+                highestConsumed = max(highestConsumed, lastConsumed)
+            case .skipped, .drawMany, .queuedModifier:
+                break
+            }
+        }
+        advanceToNextSlot(after: highestConsumed)
     }
 
     /// Helper: advance to next occupied slot after `index` (no wrap) or enter recharge.

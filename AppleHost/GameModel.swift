@@ -80,6 +80,9 @@ final class GameModel: ObservableObject {
     /// re-latch in `update()`; play time is the wrapping difference from
     /// `SnapshotBundle.runStartTick`.
     private var observedStartTick: UInt64 = 0
+    /// `runGeneration` of the last run frame fed to the audio listener; a
+    /// change re-seeds the listener filter.
+    private var listenerRunGeneration: UInt64?
     /// Seed entry keypad open state (title screen).
     @Published var seedEntryOpen: Bool = false
     /// Current seed entry value (string for display/backspace).
@@ -1911,8 +1914,13 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
 
         acceptRunFrame(MusicBundleInput(bundle))
 
-        // Feed listener position (character body center) to audio engine.
-        audioEngine.listenerPosition = bundle.character.cameraCenter
+        // Feed listener position (character body center) to audio engine,
+        // which smooths it per tick; a new run re-seeds the filter.
+        if listenerRunGeneration != bundle.runGeneration {
+            listenerRunGeneration = bundle.runGeneration
+            audioEngine.listenerPosition = nil
+        }
+        audioEngine.updateListener(target: bundle.character.cameraCenter, tick: bundle.tick)
 
         // Track run start for sim/wall ratio: initialize on first bundle,
         // reset when seed changes (newRun) or tick resets backward (restart).

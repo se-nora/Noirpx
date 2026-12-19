@@ -9,7 +9,9 @@ import SimulationCore
 /// kept within each array, not across arrays.
 ///
 /// The initializer clamps `horizontal` and `brushRadius`. Assigning a property
-/// and decoding do not, so consumers clamp before use.
+/// and decoding do not, so consumers clamp before use. Decoding takes a missing
+/// or `null` key as the `.empty` value and ignores unknown keys, so recordings
+/// stay readable across field changes; a wrong type throws.
 public struct InputSnapshot: Sendable, Equatable, Codable {
     /// One paint of the single cell `cell`.
     public struct PaintClick: Sendable, Equatable, Codable {
@@ -105,6 +107,44 @@ public struct InputSnapshot: Sendable, Equatable, Codable {
         self.wandSlotDelta = wandSlotDelta
         self.craftingActions = craftingActions
         self.runControl = runControl
+    }
+
+    /// Decodes without clamping. A missing or `null` key keeps the value of
+    /// `.empty`, and unknown keys are ignored; a wrong type throws.
+    public init(from decoder: any Decoder) throws {
+        self = InputSnapshot()
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        if let value = try container.decodeIfPresent(Int8.self, forKey: .horizontal) { horizontal = value }
+        if let value = try container.decodeIfPresent(Bool.self, forKey: .heldJump) { heldJump = value }
+        if let value = try container.decodeIfPresent(Bool.self, forKey: .paintHeld) { paintHeld = value }
+        paintCell = try container.decodeIfPresent(CellPosition.self, forKey: .paintCell)
+        if let value = try container.decodeIfPresent(Bool.self, forKey: .castHeld) { castHeld = value }
+        castAim = try container.decodeIfPresent(CellPosition.self, forKey: .castAim)
+        if let value = try container.decodeIfPresent(UInt8.self, forKey: .brushRadius) { brushRadius = value }
+        if let value = try container.decodeIfPresent(Material.self, forKey: .selectedMaterial) {
+            selectedMaterial = value
+        }
+        if let value = try container.decodeIfPresent(Bool.self, forKey: .explosionBrushSelected) {
+            explosionBrushSelected = value
+        }
+        if let value = try container.decodeIfPresent(Bool.self, forKey: .jump) { jump = value }
+        if let value = try container.decodeIfPresent(Bool.self, forKey: .paintPressed) { paintPressed = value }
+        paintPressCell = try container.decodeIfPresent(CellPosition.self, forKey: .paintPressCell)
+        if let value = try container.decodeIfPresent(Bool.self, forKey: .castPressed) { castPressed = value }
+        if let value = try container.decodeIfPresent([PaintClick].self, forKey: .paintClicks) {
+            paintClicks = value
+        }
+        if let value = try container.decodeIfPresent([PaintStroke].self, forKey: .paintStrokes) {
+            paintStrokes = value
+        }
+        if let value = try container.decodeIfPresent([FluidAction].self, forKey: .fluidActions) {
+            fluidActions = value
+        }
+        if let value = try container.decodeIfPresent(Int8.self, forKey: .wandSlotDelta) { wandSlotDelta = value }
+        if let value = try container.decodeIfPresent([CraftingAction].self, forKey: .craftingActions) {
+            craftingActions = value
+        }
+        runControl = try container.decodeIfPresent(RunControlRequest.self, forKey: .runControl)
     }
 
     /// Resets the one-shot fields and leaves the held fields unchanged.

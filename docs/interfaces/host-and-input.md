@@ -815,10 +815,12 @@ shim is the only adapter the app creates.
   only the `InputSlotTests` bridge tests use it. `HeldInput(snapshot:)`,
   `InputPayload`, `InputPayload(snapshot:)` and `payload.snapshot` stay for the
   shim equivalence and legacy tests until `remove-inputpayload-shim`.
-- **JSON:** synthesized `Codable`. Keys are property names and nil optionals
+- **JSON:** encoding is synthesized: keys are property names and nil optionals
   are omitted. `CellPosition` is `{"x":…,"y":…}`, `Material` is its raw number,
   and a `FluidAction`, `CraftingAction` or `RunControlRequest` is an object
-  keyed by its case name. An unknown material or case name fails to decode.
+  keyed by its case name. Decoding is custom: a missing or `null` key takes the
+  `.empty` value and unknown keys are ignored, while a wrong type, an unknown
+  material or an unknown case name fails to decode.
 - **Not carried:** wand edit commit and discard, save and load, sandbox
   playback, streamed-run start, the headless gold grant and the clock reset.
   `CraftingAction.tryCraft` has no spell or request id.
@@ -1031,8 +1033,9 @@ sanctuary and save requests) travel through the command queue, not the
 snapshot, and are not in the file. The worker clears the paint press of a run
 started inside the same drain; the file holds the value consumed, before that
 clear. Carried state (health, wands, gold) and the run's saved state are not
-written either. A file alone therefore does not reproduce a run; playback and
-digest verification are future work.
+written either. A file alone therefore does not reproduce a run. `ReplayPlayer`
+reads a file back (see [Replay playback](#replay-playback)); playing it into a
+hosted run is future work.
 
 **Durability.** Each line is one `write(2)` straight to the file with no
 buffer, so a quit or crash loses nothing already recorded. A last line without
@@ -1052,6 +1055,59 @@ Recording adds one JSON encode and one `write(2)` per consumed input on the
 worker thread; a local measurement on a development Mac gave a median of about
 91 microseconds per `record()` for a fully populated snapshot, which is not
 iPhone evidence.
+
+### Replay playback
+
+`ReplayPlayer` (`Sources/InputAdapters/ReplayPlayer.swift`) reads a version-1
+file made by `ReplayRecorder` and returns its header and its `InputSnapshot`s
+in tick order. It is pure: it reads only the file it is given, uses no clock
+and no randomness, and one lock serializes its calls, so a player may be shared
+between threads. Nothing in the app plays a file into a run yet.
+
+```swift
+let player = ReplayPlayer()
+let header = try player.startPlayback(url: url)   // reads the file and the header
+while let snapshot = try player.nextSnapshot() { /* one tick of input */ }
+player.stopPlayback()                             // no-op when already stopped
+```
+
+- `startPlayback(url:)` returns the `ReplayHeader` and throws while a file is
+  already open. `isPlaying` is true from a successful start until the end of
+  the file, an error or `stopPlayback()`. `header` is nil whenever the player is
+  not playing.
+- `ReplayHeader` holds `version` (1), `timestamp` (whole seconds) and `runInfo`,
+  the `ReplayRunInfo` the recorder was given; `seed`, `width`, `height`,
+  `level`, `biome`, `startTick` and `modifiers` forward to it. The player does
+  not check the header against a live run.
+- `nextSnapshot()` returns the snapshot as written, without clamping, and nil at
+  the end of the file, which ends playback. A last line without its final `\n`
+  is a truncated write (see Durability above) and counts as the end.
+- The first error ends playback: a replay that skips a tick diverges without a
+  trace, so the player never skips a line. Each tick line must carry the
+  previous tick plus one, starting at `startTick + 1`.
+
+| Error | When |
+|---|---|
+| `notFound(path:)` | No file at the URL. |
+| `cannotRead(path:reason:)` | The file exists but cannot be read (a folder, no permission). |
+| `corrupted(path:line:reason:)` | A line that is not valid JSON of its shape, a header timestamp that is not ISO-8601, or a tick that is not the previous plus one. `line` is 1-based and the header is line 1; an empty file or a header without `\n` is line 1. |
+| `unsupportedVersion(path:version:)` | The header's `version` is not 1. The version is read before the rest of the header, so a later format with another shape is unsupported, not corrupted. |
+| `alreadyPlaying` | `startPlayback` while a file is open; the open file is unchanged. |
+| `notPlaying` | `nextSnapshot` with no file open. |
+
+A failed start leaves the player stopped. The whole file is read into memory on
+start and each line is decoded on demand, so an error is reported at its line.
+That is fine for tests and inspection (tens of megabytes per recorded hour) and
+not meant for streaming. Stopping frees the data; a restart reads the file
+fresh.
+
+Compatibility lives in `InputSnapshot` decoding (see the JSON bullet of the
+input snapshot contract): a missing or `null` key takes the `.empty` value and
+unknown keys are ignored, so adding or removing a snapshot field needs no format
+version; an unknown header or tick key is ignored too. A changed line shape
+needs a new format version.
+
+**What playback cannot reproduce yet.** A file holds only the consumed snapshot. The worker still takes paint clicks and strokes, fluid, wand-slot, crafting and run-control one-shots from the `SimulationCommand` queue, so a hosted replay needs one of two routes: the worker applies those snapshot fields itself (`worker-snapshot-one-shots`), which makes the recorded snapshot authoritative for them with no format change, or the recorder also writes the drained commands (`replay-record-commands`). Actions the snapshot has no field for (wand edit commit and discard, save and load, streamed-run start, the headless gold grant, the clock reset) bypass the file on either route. `CaveRun` driven by `characterInput` alone replays tick for tick; a test checks digest, position, health and outcome per tick.
 
 ## Headless mode (macOS)
 

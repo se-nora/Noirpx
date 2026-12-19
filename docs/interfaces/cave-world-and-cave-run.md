@@ -666,7 +666,8 @@ tick ends after step 7):
    It is also set at takeoff for walking off a ledge. While
    `playerMovementBlocked` (a frozen or stunned status present when the call
    begins), `horizontal`, `jump` and `heldJump` are passed as `0`/`false`.
-   Gravity, landing, the landing event and the contact impulse still run.
+   Gravity, the liquid current push (see [character](character.md)), landing,
+   the landing event and the contact impulse still run.
    A `kick(facing:)` call, like `dig(at:)` and the paint calls, is made by the
    host between ticks, not by `advance`; it queues its impulses for the next
    tick, beside the contact impulse (see "Kick").

@@ -115,10 +115,10 @@ All designs assume the query is **read-only** and **deterministic**. Consumers: 
 | **Determinism** | Computed once per tick after serial merge; identical for all worker counts; no per-cell RNG or write ordering issues. Recording at move sites (scan + phased) is order-independent (sums) → worker-count digest independence (PLAN.md §408–410). |
 | **Per-tick cost (8 ms p95)** | Negligible: O(dirtyChunks) ≈ 200–250 iterations, integer adds. Recording at move sites adds O(moving cells) adds at sites already visited. PLAN.md §168 shows base tick 2–28 µs; this adds <1 µs. |
 | **Memory** | ~1 KB vs 8–32 MB for per-cell. Critical for streamed world's acting-cell budget (PLAN.md §205–211) — per-cell arrays would increase resident memory and eviction cost. |
-| **Snapshot/save/digest** | Observation-only field in `SimulationSnapshot`. Digest v21 includes chunk flows for replay verification, and the saves store them, so load then advance reproduces the never-saved run's digests. The field changes no cell state, so `rulesVersion` is unchanged. |
+| **Snapshot/save/digest** | Saved and hashed field in `SimulationSnapshot` that feeds the character push ([4.8](#48-character-coupling)) and no material rule. Digest v21 includes chunk flows, and the saves store them, so load then advance reproduces the never-saved run's digests unless the character was saved mid-push (4.8). Recording changes no cell state and leaves `rulesVersion` alone. The push that reads it is rules version 29. |
 | **Chunk dirty tracking** | Zero impact — no per-cell writes. |
 | **Parallel chunk stepping** | Trivial: single-threaded after phased merge. |
-| **Query resolution** | 64×64 chunk granularity. Character spans ~10 cells → samples 1–4 chunks. Acceptable for "river pushes you" feel; Noita's feel comes from *any* push, not per-pixel precision. Can refine later if needed (Design A as follow-up). |
+| **Query resolution** | 64×64 chunk granularity. The character samples one chunk: the one holding its body-centre cell. Acceptable for "river pushes you" feel; Noita's feel comes from *any* push, not per-pixel precision. Can refine later if needed (Design A as follow-up). |
 | **Mid-tick staleness** | Not an issue: consumers query `SimulationSnapshot` (published after tick). `CaveRun` flow: `advance()` → `snapshot` → `FixtureCharacter.advance(snapshot)`. |
 
 ### Risks accepted
@@ -213,7 +213,7 @@ The lookup is a binary search over the sorted array.
 | `SimulationSnapshot.chunkFlows` | yes | Sorted array, copied from the simulation without re-sorting. |
 | `SimulationSnapshot.digest` | yes, digest v21 | Appended after the rigid-body block: a count word, then per entry in (chunkY, chunkX) order the x word, the y word, dx and dy as two little-endian bytes each. See `snapshots-digest.md`. |
 | Persisted digests (`computeV4Digest`, run decode) | yes | The same block is the last thing hashed. |
-| Beacon v1, Cave Run v3, run v7, streamed-world NRSW v4 | yes | Every format that restores a `Simulation` stores the flow block, so a restored session continues with the digests of a never-saved run. See `save-format.md`. |
+| Beacon v1, Cave Run v3, run v7, streamed-world NRSW v4 | yes | Every format that restores a `Simulation` stores the flow block, so a restored session continues with the digests of a never-saved run unless the character was saved mid-push ([4.8](#48-character-coupling)). See `save-format.md`. |
 
 The flow field is saved because the first completed tick after a restore
 publishes a digest that includes it, and because a restored session must report
@@ -237,8 +237,62 @@ A test pins the steam swap fallback as unrecorded.
 
 `Material.isLiquid` is `properties.phase == .liquid`. The seven liquids are
 water, oil, lava, acid, blood, slime and magicLiquid. Steam, fire and pitch are
-not liquids. `character-liquid-coupling` reads the field through this check; no
+not liquids. The character push ([4.8](#48-character-coupling)) reads the field through this check; no
 `hasFlowVelocity` flag exists.
+
+### 4.8 Character coupling
+
+`FixtureCharacter.advance` pushes the character with the chunk flow. The push is
+the field's only consumer; no material rule reads it.
+
+- **Rule.** While the character is airborne (the tick a jump fires counts) and
+  the cell at its body centre, `(position.x + width / 2, position.y + height / 2)`,
+  holds a liquid, `snapshot.liquidVelocity(at:)` of that cell drives the push.
+  Grounded, a non-liquid centre cell and a chunk without a flow entry give zero
+  flow and reset the carry.
+- **Constants.** The drag is a quarter of the flow per axis
+  (`FixtureCharacter.liquidDragFactorQ8` = 64 of 256), clamped to
+  `maxLiquidPush` = 4 quarter-cells (1 cell) per tick. A liquid moves at most
+  one cell per tick, so a chunk mean rarely exceeds 256 Q8 and the push is
+  usually a fraction of a cell per tick.
+- **Carry.** The character has no horizontal velocity, so the push moves its
+  position through two Q8 carries. `liquidRemainderXQ8` releases whole cells
+  (256 = 1 cell), one cell at a time through the blocked check and without
+  step-up; a blocked cell stops the push and zeroes the carry. `liquidRemainderYQ8`
+  releases whole quarter-cells (64 = 1 quarter-cell) into `verticalRemainder`.
+  A tick with zero drag on an axis resets that axis's carry. The carry truncates
+  toward zero, so opposite flows cancel exactly.
+- **Vertical speed.** The push never writes `verticalVelocity`, so
+  `impactVelocity`, `lastLandingImpactVelocity` and the safe-speed rule are
+  unchanged. `lastLandingFallDistance` counts the cells actually moved, push
+  included. At safe speed `fallStartY` follows the character, so a push in that
+  phase moves where the counted fall starts: a downward push shortens the count,
+  an upward push lengthens it. In a fast fall `fallStartY` is fixed and the count
+  ends at the landing cell, so the push makes the character land sooner but
+  leaves the counted distance alone, unless it carries the character sideways
+  over a different floor. Fall damage follows the distance.
+- **Order.** The push runs after walking and step-up and before the vertical move,
+  so one tick can move the character two cells sideways. `CaveRun` and
+  `BeaconRun` advance the character after the material tick and read the tick
+  that just completed. `StreamedRun` advances the character before the world
+  tick and reads the previous completed tick, so its push lags the flow by one
+  tick, as all its character physics do. A movement-blocking status zeroes the
+  input but not the push, as with gravity.
+- **Determinism.** The rule reads only the snapshot argument, draws no random
+  number and uses integers. The flow is computed after the serial merge, so it
+  does not depend on the worker count.
+- **Not saved.** The carry (`liquidRemainderXQ8`, `liquidRemainderYQ8`) is not
+  saved. A run restored while the character is airborne in a flowing liquid
+  restarts it at 0, so it trails or leads the never-saved run by under 1 cell
+  horizontally and under 1 qc vertically, and its digests diverge from there
+  (the jump-buffer precedent). The whole quarter-cells already released live in
+  `verticalRemainder`, which is saved. The streamed save validator compares a
+  restored character with the carry cleared.
+- **Rules version.** The push is rules version 29; saves recorded under 28 are
+  rejected.
+- **Caveat.** The sample is one chunk of 64 x 64 cells, so the push is blocky: a
+  channel narrower than the chunk gets the mean of every liquid move in it, and
+  the character feels the same push anywhere in the chunk's liquid.
 
 ---
 
@@ -249,6 +303,7 @@ not liquids. `character-liquid-coupling` reads the field through this check; no
 | Mean, truncation, clamp, bounds | `FlowVelocityTests` |
 | Recording at every move site, destination credit, worker-count independence, query behavior, lifecycle, not-recorded cases | `ChunkFlowFieldTests` |
 | Save and restore in every format, flow-only digest difference, rejection of invalid blocks | `ChunkFlowSaveTests`, `StreamedRunCodecTests`, `SaveCodecTests` |
+| Character push | `CharacterLiquidCouplingTests` |
 
 ---
 
@@ -256,6 +311,6 @@ not liquids. `character-liquid-coupling` reads the field through this check; no
 
 | Risk | Detection | Response |
 |------|-----------|----------|
-| Chunk resolution (64 x 64 cells) feels blocky in narrow channels | `character-liquid-coupling` playtest | A per-cell field (Design A) can refine it; the chunk field stays as the fallback |
+| Chunk resolution (64 x 64 cells) feels blocky in narrow channels | the `liquid-current-carry` showcase and playtest | A per-cell field (Design A) can refine it; the chunk field stays as the fallback |
 | Phased merge computes a different field per worker count | `PhasedScheduleTests` and the phased replay gate compare digests across workers 1, 2 and 4 | The accumulators are integer sums; a mismatch is a recording bug, not a reason to relax the gate |
 | Cross-device determinism | Not verified (PLAN.md); session digests are for golden replays within one build | Not relied on for saves |

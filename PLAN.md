@@ -236,8 +236,8 @@ Decisions for the streamed run in the app:
   and its vitals, and the modified chunk store, and drops in-flight entities. Worker count
   and camera are not saved: results do not depend on the worker count, and
   residency follows the focus sequence, so a save resumes on any worker
-  count with a fresh camera and matches the uninterrupted run. The store is
-  bounded at 2,048
+  count with a fresh camera and, while no dropped state is live, matches the
+  uninterrupted run. The store is bounded at 2,048
   chunks (152 MiB of cell buffers, 159,383,552 bytes): past the bound, the
   last store change of a step forgets the stored chunk farthest from the
   focus (earliest stored on a tie), which then regenerates. The owner prefers
@@ -1943,10 +1943,10 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   world change and every movement-blocking status clears it. Way back: delete
   the field, restore `jump && grounded` in `FixtureCharacter.advance`, remove
   the `CaveRun` clear and the copy in `StreamedRunSaveLimits.validateCharacter`.
-  Compatibility: the same seed, commands and region now jump on a press up to 4
-  ticks before landing, so `SaveCodec.rulesVersion` is 28; saves and replays
-  recorded under 27 are rejected (`SaveError.unsupportedRulesVersion`) and are
-  not replayed bit-identically. `BeaconRun` shares `FixtureCharacter`, so its
+  Compatibility: the same seed, commands and region jump on a press up to 4
+  ticks before landing (a rules-version bump); saves and replays recorded
+  before it are rejected (`SaveError.unsupportedRulesVersion`) and are not
+  replayed bit-identically. `BeaconRun` shares `FixtureCharacter`, so its
   behavior changes under the same version.
 - **Keyboard and mouse adapter:** AppKit lives inside the `InputAdapters`
   target behind `#if os(macOS)`, not in a separate target: one adapter and one
@@ -2112,18 +2112,43 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   phasedScratch and forces a detach. Way back: remove the
   `setAudioOcclusionSink` line in `GameModel`. See
   [occlusion](docs/interfaces/host-and-input.md#listener-relative-spatial-audio-this-increment).
-- **The chunk flow field is saved, hashed and observation-only:** each
+- **The chunk flow field is saved and hashed, and feeds no material rule:** each
   completed advance records, per chunk, the mean displacement of the liquid
   cells that moved into it (Q8 cells per tick, `Simulation.chunkFlows`). It
-  never feeds back into material rules, so it does not move `rulesVersion`, but it is
-  hashed (digest version 21) and saved in Beacon v1, Cave Run v3, run v7 and
-  NRSW v4, so a restored session reports the same field until its first
-  advance and the digests of a resumed run match an uninterrupted one. The
+  never feeds back into material rules (its one consumer is the character's
+  liquid current push, see "Character liquid coupling"), so recording it does
+  not move `rulesVersion`, but it is hashed (digest version 21) and saved in
+  Beacon v1, Cave Run v3, run v7 and NRSW v4, so a restored session reports the
+  same field until its first advance and the digests of a resumed run match an
+  uninterrupted one unless the character was saved mid-push (see "Character
+  liquid coupling"). The
   steam swap fallback, explosions, debris, rigid bodies and command writes are
   not recorded. Tradeoff: every digest and save changed once, and an older
   digest-version file is rejected rather than migrated. Way back: drop the flow
   block and the digest suffix and restore digest version 20. See
   [liquid flow velocity](docs/interfaces/liquid-flow-velocity.md).
+- **Character liquid coupling:** while the character is airborne and its
+  body-centre cell holds a liquid, a quarter of that chunk's flow
+  (`SimulationSnapshot.liquidVelocity(at:)`) pushes it, at most 1 cell per tick
+  per axis. The push is remainder-only: the character has no horizontal
+  velocity and the push never writes `verticalVelocity`, so it moves the
+  position through Q8 carries (`liquidRemainderXQ8` whole cells without
+  step-up, `liquidRemainderYQ8` whole quarter-cells into `verticalRemainder`).
+  Q8 keeps the carry fractional, because a liquid moves at most one cell per
+  tick and a truncating quarter-cell clamp would fire only when every move in
+  the chunk went one way. One sample at the centre costs one lookup per
+  airborne tick, where sampling every body cell would cost 45 for the same
+  chunk-resolution answer. The carry is not saved (the jump-buffer precedent):
+  a restored run differs from the never-saved run by under 1 cell horizontally
+  and under 1 quarter-cell vertically, and `StreamedRunSaveLimits.validateCharacter`
+  compares without it. Impact velocity is unchanged; the fall distance counts
+  the cells the push moved. Tradeoffs: the sample is one 64 x 64 chunk, so the
+  push is blocky in narrow channels, and `StreamedRun` advances the character
+  before the world tick, so its push lags the flow by one tick. Compatibility:
+  `SaveCodec.rulesVersion` is 29; saves recorded under 28 are rejected. Way
+  back: revert the push and bump `rulesVersion` to 30. See
+  [liquid flow velocity](docs/interfaces/liquid-flow-velocity.md#48-character-coupling)
+  and [character](docs/interfaces/character.md).
 
 ## Open decisions and risks
 

@@ -1,7 +1,7 @@
 ---
 id: sanctuary-shop-mix
 title: Sanctuary shop sells three wands, two filled flasks and three perks
-status: todo
+status: inprogress
 priority: 22
 complexity: 6
 track: noita

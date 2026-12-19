@@ -543,6 +543,7 @@ final class GameModel: ObservableObject {
                 causeOfDeath: bundle.causeOfDeath?.displayName,
                 sessionBestLevel: sessionBestLevel,
                 sessionBestDepth: sessionBestDepth,
+                activePerks: bundle.activePerks,
                 collectedBeacons: 0,
                 warden: nil,
                 selectedMaterial: selectedMaterial,

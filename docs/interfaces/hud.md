@@ -649,6 +649,54 @@ sanctuary panel's conditions).
   (`.exitSanctuary`; the Continue button and its key are not on screen while the
   panel is) and a new run close it without changing the wand or the parts.
 
+## Death summary
+
+`HUDLayout.summaryOverlay` draws the summary of an ended run
+(`DisplayListState.outcome == .died`): a dimmed scrim, a centered panel, the
+text lines, then the `Return to Title` and `New Run` buttons. It is a pure
+function of the `DisplayListState`. The lines, in order:
+
+1. `RUN ENDED - DIED`
+2. `Level <n> . <biome>` (or `Level <n>`; absent without a level)
+3. `Depth <n>` (absent without a depth)
+4. `Gold <n>`, 5. `Time <MM:SS>`, 6. `Kills <n>`
+7. `Cause: <cause>`
+8. `Session Best: Level <n> / Depth <n>`
+9. `Modifiers: <names>` or `Modifiers: none`
+10. `Perks: <names>` or `Perks: none`
+11. `Wand: <names>` or `Wand: none`
+
+**Perks.** `DisplayListState.activePerks` (the run's `SnapshotBundle.activePerks`)
+as `PerkText.name` display names. The run holds perks in a `Set` and no
+acquisition order is published, so the names follow `PerkType.allCases`
+declaration order: equal sets give the same text. This is a fallback; it
+becomes acquisition order if a source for it is ever published.
+
+**Wand.** The active wand (`DisplayListState.wand`): the `Spell.blueprint.name`
+of each slot in slot order, empty slots skipped, no stats. A wand without
+spells reads `Wand: none`. The secondary wand is not listed.
+
+**Wrapping.** Each list is measured with `BitmapFont.textWidth` against the
+panel's text width, `panelWidth - 2 * outerPadding`; no glyph count is fixed.
+A line breaks after a comma (the comma counts toward the fit check; the last
+item of the list has none) and continuation lines start with two spaces. The
+Perks list takes at most 3 lines and the Wand list at most 2. A list that does
+not fit ends its last line with `+N more`, N being the names left out, after as
+many names as fit. A name wider than a whole line is cut with `...`.
+
+**Panel height.** The panel is exactly its content:
+`outerPadding + lines * lineHeight + outerPadding / 2 + buttonHeight + outerPadding`,
+with `buttonHeight = lineHeight + 8`. The text starts `outerPadding` below the
+panel top and the buttons `outerPadding / 2` below the last line.
+
+**Fit at 480x270.** There `lineHeight` is 14, `outerPadding` 13, the panel
+300 wide and the text 274 px wide (45 glyphs). The panel is `14 * lines + 54`
+px high, so it stays inside the canvas up to 14 lines: the 9 fixed lines plus
+the capped 3 and 2. At 14 lines the panel spans y 13 to 263, the text y 26 to
+222 and the buttons y 228 to 250, below every text line and inside the panel.
+The layout is verified to fit at 480x270; on a canvas whose height is smaller
+the panel can exceed it.
+
 ## Headless renderers
 
 - **`CaptureComparison --hud`**: composites the standard HUD on every captured

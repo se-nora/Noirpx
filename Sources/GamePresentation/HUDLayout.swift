@@ -962,10 +962,12 @@ public enum HUDLayout {
         let lh = lineHeight(forFontSize: fontSize(forHeight: height))
         let op = outerPadding(forHeight: height)
 
-        // Panel sized to fit all lines plus padding.
-        let lineCount = summaryLines(state: state).count + 3 // header + buttons spacing
+        // Panel sized to its content: the padded lines, then the buttons.
         let panelWidth = min(300, width - 2 * op)
-        let panelHeight = lineCount * lh + 4 * op
+        let lines = summaryLines(state: state, maxTextWidth: panelWidth - 2 * op)
+        let buttonHeight = lh + 8
+        let buttonGap: Int = 8
+        let panelHeight = op + lines.count * lh + op / 2 + buttonHeight + op
         let panelX = max(op, (width - panelWidth) / 2)
         let panelY = max(op, (height - panelHeight) / 2)
         let panelRect = DisplayRect(x: panelX, y: panelY, width: panelWidth, height: panelHeight)
@@ -974,15 +976,13 @@ public enum HUDLayout {
         // Text lines inside the panel.
         let contentX = panelX + op
         var lineTop = panelY + op
-        for line in summaryLines(state: state) {
+        for line in lines {
             let textRect = DisplayRect(x: contentX, y: lineTop, width: max(line.totalWidth, 1), height: lh)
             list.append(.text(rect: textRect, runs: line.runs, baselineFromTop: 6))
             lineTop += lh
         }
 
         // Buttons: Return to Title, New Run (fresh seed).
-        let buttonHeight = lh + 8
-        let buttonGap: Int = 8
         let buttonY = lineTop + op / 2
         let buttons: [(String, DisplayActionTag)] = [
             ("Return to Title", .deathToTitle),
@@ -1003,7 +1003,7 @@ public enum HUDLayout {
         return list
     }
 
-    private static func summaryLines(state: DisplayListState) -> [HUDLine] {
+    private static func summaryLines(state: DisplayListState, maxTextWidth: Int) -> [HUDLine] {
         let red = DisplayColor.rgba(255, 0, 0, 255)
 
         var lines: [HUDLine] = []
@@ -1031,7 +1031,77 @@ public enum HUDLayout {
         let active: [String] = state.runModifiers.modifierNames
         lines.append(HUDLine(text: active.isEmpty ? "Modifiers: none" : "Modifiers: \(active.joined(separator: ", "))"))
 
+        // Acquisition order is not published (runs hold perks in a Set), so the
+        // perks follow PerkType declaration order: the same list for equal sets.
+        // It becomes acquisition order if a source for it is ever published.
+        let perks = PerkType.allCases.filter { state.activePerks.contains($0) }.map(PerkText.name)
+        for text in summaryListLines(label: "Perks:", items: perks,
+                                     maxLines: summaryPerkLineCap, maxWidth: maxTextWidth) {
+            lines.append(HUDLine(text: text))
+        }
+        let spells = state.wand.slots.compactMap { $0?.blueprint.name }
+        for text in summaryListLines(label: "Wand:", items: spells,
+                                     maxLines: summaryWandLineCap, maxWidth: maxTextWidth) {
+            lines.append(HUDLine(text: text))
+        }
+
         return lines
+    }
+
+    private static let summaryContinuationIndent = "  "
+    /// Lines the perk and wand lists take at most; 9 fixed lines plus these 5 are
+    /// the most the panel holds on a 480x270 canvas.
+    private static let summaryPerkLineCap = 3
+    private static let summaryWandLineCap = 2
+
+    /// `label` and `items` joined by ", " in at most `maxLines` lines, each at
+    /// most `maxWidth` px wide (`BitmapFont.textWidth`); "\(label) none" when
+    /// `items` is empty. Continuation lines start with two spaces. A line break
+    /// falls after a comma, which counts toward the fit check; the overall last
+    /// item has none. A list that does not fit ends its last line with
+    /// "+N more", N counting the items left out.
+    private static func summaryListLines(label: String, items: [String],
+                                         maxLines: Int, maxWidth: Int) -> [String] {
+        guard !items.isEmpty else { return [fittedLine("\(label) none", maxWidth: maxWidth)] }
+        let lastIndex = items.count - 1
+        var lines: [String] = []
+        var next = 0
+        while next < items.count {
+            let lead = lines.isEmpty ? label + " " : summaryContinuationIndent
+            if lines.count == maxLines - 1 {
+                lines.append(summaryFinalListLine(lead: lead, rest: Array(items[next...]), maxWidth: maxWidth))
+                break
+            }
+            var line = lead + items[next] + (next < lastIndex ? "," : "")
+            if BitmapFont.textWidth(line) > maxWidth {
+                // Not even one item fits: cut it, which still makes progress.
+                lines.append(fittedLine(line, maxWidth: maxWidth))
+                next += 1
+                continue
+            }
+            next += 1
+            while next < items.count {
+                let candidate = line + " " + items[next] + (next < lastIndex ? "," : "")
+                guard BitmapFont.textWidth(candidate) <= maxWidth else { break }
+                line = candidate
+                next += 1
+            }
+            lines.append(line)
+        }
+        return lines
+    }
+
+    /// The last line a list may take: all of `rest` if it fits, else the most
+    /// items of it that leave room for "+N more".
+    private static func summaryFinalListLine(lead: String, rest: [String], maxWidth: Int) -> String {
+        let all = lead + rest.joined(separator: ", ")
+        if BitmapFont.textWidth(all) <= maxWidth { return all }
+        for kept in stride(from: rest.count - 1, through: 0, by: -1) {
+            let shown = rest[0..<kept].joined(separator: ", ")
+            let text = lead + shown + (kept > 0 ? " " : "") + "+\(rest.count - kept) more"
+            if BitmapFont.textWidth(text) <= maxWidth { return text }
+        }
+        return fittedLine(lead + "+\(rest.count) more", maxWidth: maxWidth)
     }
 
     static func formatPlayTime(_ ticks: UInt64) -> String {

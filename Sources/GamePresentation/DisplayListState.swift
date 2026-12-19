@@ -115,6 +115,8 @@ public struct DisplayListState: Equatable, Sendable {
     public let sessionBestDepth: Int
     /// Today's daily-run best depth; set on the title screen, 0 when none.
     public let dailyBestDepth: Int
+    /// Perks the run holds (SnapshotBundle.activePerks); the death summary lists them.
+    public let activePerks: Set<PerkType>
 
     // Beacon HUD
     public let collectedBeacons: Int
@@ -274,6 +276,7 @@ public struct DisplayListState: Equatable, Sendable {
         sessionBestLevel: Int = 1,
         sessionBestDepth: Int = 0,
         dailyBestDepth: Int = 0,
+        activePerks: Set<PerkType> = [],
         collectedBeacons: Int = 0,
         warden: DisplayWarden? = nil,
         selectedMaterial: Material,
@@ -369,6 +372,7 @@ public struct DisplayListState: Equatable, Sendable {
         self.sessionBestLevel = sessionBestLevel
         self.sessionBestDepth = sessionBestDepth
         self.dailyBestDepth = dailyBestDepth
+        self.activePerks = activePerks
         self.collectedBeacons = collectedBeacons
         self.warden = warden
         self.selectedMaterial = selectedMaterial

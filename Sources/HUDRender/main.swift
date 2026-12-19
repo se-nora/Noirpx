@@ -68,6 +68,10 @@ struct HUDRender {
         var streamedSanctuary = false
         /// Statuses the player carries, applied after the advance loop.
         var playerStatuses: [StatusEffect] = []
+        /// Perks the run holds besides its own (a fresh run has none).
+        var activePerks: Set<PerkType> = []
+        /// The active wand; the run's first wand when nil.
+        var wand: Wand?
     }
 
     /// A streamed scene's spawn pad and character cell.
@@ -359,7 +363,7 @@ struct HUDRender {
         let room = scene.streamedSanctuary ? streamedWorld?.sanctuaries[0] : nil
         let position = !scene.streamed ? run.character.position
             : room.map { CellPosition(x: $0.centerX, y: $0.hallFloorTopY + 1) } ?? streamedPosition
-        let wand = run.wands.first ?? Wand()
+        let wand = scene.wand ?? run.wands.first ?? Wand()
 
         return DisplayListState(
             version: scene.version,
@@ -388,6 +392,7 @@ struct HUDRender {
             causeOfDeath: died ? "fire" : run.causeOfDeath?.displayName,
             sessionBestLevel: died ? 3 : 1,
             sessionBestDepth: died ? 212 : 0,
+            activePerks: run.activePerks.union(scene.activePerks),
             collectedBeacons: 0,
             warden: nil,
             selectedMaterial: scene.material,

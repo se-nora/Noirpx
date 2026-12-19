@@ -72,6 +72,12 @@ enum UICatalog {
                          content: .hud(try HUDRender.buildState(scene, canvas: screenCanvas ?? canvas)),
                          canvas: screenCanvas)
         }
+        func spell(_ id: String) throws -> Spell {
+            guard let blueprint = RecipeRegistry.blueprintById[id] else {
+                throw CatalogError("no spell \(id) in the recipe registry")
+            }
+            return Spell(blueprint: blueprint)
+        }
         /// The sanctuary of the `sanctuary-panel` picture: its shop at the
         /// second-lowest price, so affordable and dimmed rows both show.
         func sanctuaryScene(_ scene: inout HUDRender.RunScene) {
@@ -142,7 +148,18 @@ enum UICatalog {
                 $0.statusError = RunPersistenceMessages.message(
                     operation: .save, slot: 1, error: RunSaveRefusal.hardcore)
             },
-            try run("death-summary") { $0.died = true },
+            // Two perks and a wand with a gap between its spells, so both lists show.
+            try run("death-summary") {
+                $0.died = true
+                $0.activePerks = [.maxHealth, .fasterManaRegen]
+                $0.wand = Wand(slots: [try spell("firebolt"), nil, try spell("ice_shard"), try spell("bomb")],
+                               capacity: 4)
+            },
+            // No perks and no spells: the two lists read "none".
+            try run("death-summary-empty") {
+                $0.died = true
+                $0.wand = Wand()
+            },
             try run("playing-hud") { _ in },
             // Burning 3 s and wet 2 s share a line; stunned 1 s wraps to the next.
             try run("hud-player-statuses") {

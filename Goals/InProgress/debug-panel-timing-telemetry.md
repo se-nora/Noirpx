@@ -1,7 +1,7 @@
 ---
 id: debug-panel-timing-telemetry
 title: Make the debug panel's tick and publish times measure what they name
-status: todo
+status: inprogress
 priority: 20
 complexity: 3
 track: perf

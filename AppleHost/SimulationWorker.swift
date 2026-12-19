@@ -369,6 +369,10 @@ final class SimulationWorker {
     /// failing step would. Valid only while the thread is not running.
     internal var failsNextAdvanceForTesting = false
 
+    /// Called inside every timed publish window, after the bundle is built and
+    /// before it is written, so a test can make the build take time.
+    internal var onPublishBuildForTesting: (() -> Void)?
+
     private struct InjectedAdvanceFailure: Error {}
 
     /// Number of run-start commands enqueued so far (for testing).
@@ -1102,6 +1106,7 @@ final class SimulationWorker {
                 previousSnapshot: previousSnapshot,
                 runGeneration: runGeneration
             )
+            onPublishBuildForTesting?()
             doubleBuffer.write(errorBundle)
             timingLog.record(publishMicroseconds: timingClock() - errorPublishStartUs,
                              tickMicroseconds: tickMicroseconds)
@@ -1132,6 +1137,7 @@ final class SimulationWorker {
             previousSnapshot: prevSnapshot,
             runGeneration: runGeneration
         )
+        onPublishBuildForTesting?()
         doubleBuffer.write(bundle)
         timingLog.record(publishMicroseconds: timingClock() - publishStartUs,
                          tickMicroseconds: tickMicroseconds)
@@ -1281,6 +1287,7 @@ final class SimulationWorker {
             simulatedToWallRatio: scheduler.simulatedToWallRatio,
             runGeneration: runGeneration
         )
+        onPublishBuildForTesting?()
         doubleBuffer.write(bundle)
         timingLog.record(publishMicroseconds: timingClock() - publishStartUs,
                          tickMicroseconds: tickMicroseconds)
@@ -1368,6 +1375,7 @@ final class SimulationWorker {
                 durationTicks: scenario.durationTicks
             )
         )
+        onPublishBuildForTesting?()
         doubleBuffer.write(bundle)
         timingLog.record(publishMicroseconds: timingClock() - publishStartUs,
                          tickMicroseconds: tickMicroseconds)

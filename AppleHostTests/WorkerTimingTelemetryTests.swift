@@ -31,6 +31,14 @@ final class SteppingClock: @unchecked Sendable {
         }
     }
 
+    /// Moves the clock forward without consuming a read, as work between two
+    /// reads would.
+    func advance(by microseconds: UInt64) {
+        lock.lock()
+        value += microseconds
+        lock.unlock()
+    }
+
     func read() -> UInt64 {
         lock.lock()
         defer { lock.unlock() }
@@ -248,6 +256,78 @@ final class WorkerTimingTelemetryTests: XCTestCase {
         log.drain(into: &drain)
         XCTAssertEqual(drain.ticks, [], "a drain replaces the previous samples")
         XCTAssertEqual(drain.publishes, [])
+    }
+
+    // MARK: - Publish covers the bundle build
+
+    /// A bundle build that takes `buildMicroseconds` must show up in the
+    /// publish sample: the clock moves inside the publish window, between the
+    /// start read and the end read. These tests fail if the end read is taken
+    /// before the bundle is built, as the one-sample-per-frame field once did.
+    private static let buildMicroseconds: UInt64 = 1000
+
+    private func makeSlowBuildWorker(_ clock: SteppingClock) -> SimulationWorker {
+        let worker = makeWorker(clock)
+        worker.onPublishBuildForTesting = { clock.advance(by: Self.buildMicroseconds) }
+        return worker
+    }
+
+    func testCaveRunPublishSampleIncludesTheBundleBuild() {
+        let clock = SteppingClock()
+        let worker = makeSlowBuildWorker(clock)
+        worker.enqueueRunStart(.newRun(seed: 7, modifiers: .none))
+        worker.pump(steps: 0)
+        _ = drain(worker)
+
+        worker.pump(steps: 1)
+        assertDrain(worker, ticks: [7], publishes: [7 + Self.buildMicroseconds],
+                    "the publish sample includes the build, the tick sample does not")
+    }
+
+    func testCaveRunAdvanceErrorPublishSampleIncludesTheBundleBuild() {
+        let clock = SteppingClock()
+        let worker = makeSlowBuildWorker(clock)
+        worker.enqueueRunStart(.newRun(seed: 7, modifiers: .none))
+        worker.pump(steps: 0)
+        _ = drain(worker)
+
+        worker.failsNextAdvanceForTesting = true
+        worker.pump(steps: 1)
+        assertDrain(worker, ticks: [7], publishes: [7 + Self.buildMicroseconds],
+                    "the error bundle's build is in the publish sample")
+    }
+
+    func testStreamedRunPublishSampleIncludesTheBundleBuild() {
+        let clock = SteppingClock()
+        let worker = makeSlowBuildWorker(clock)
+        worker.enqueueRunStart(.newStreamedRun(seed: Self.streamedSeed, start: .spawnPad))
+        worker.pump(steps: 0)
+        _ = drain(worker)
+
+        worker.pump(steps: 1)
+        assertDrain(worker, ticks: [7], publishes: [7 + Self.buildMicroseconds],
+                    "the publish sample includes the build, the tick sample does not")
+    }
+
+    func testSandboxStartPublishSampleIncludesTheBundleBuild() {
+        let clock = SteppingClock()
+        let worker = makeSlowBuildWorker(clock)
+        worker.enqueueRunStart(.startSandbox(fixture()))
+        worker.pump(steps: 0)
+        assertDrain(worker, ticks: [], publishes: [7 + Self.buildMicroseconds],
+                    "the reset bundle's build is in the publish sample")
+    }
+
+    func testSandboxTickPublishSampleIncludesTheBundleBuild() {
+        let clock = SteppingClock()
+        let worker = makeSlowBuildWorker(clock)
+        worker.enqueueRunStart(.startSandbox(fixture()))
+        worker.pump(steps: 0)
+        _ = drain(worker)
+
+        worker.pump(steps: 1)
+        assertDrain(worker, ticks: [7], publishes: [7 + Self.buildMicroseconds],
+                    "the publish sample includes the build, the tick sample does not")
     }
 
     // MARK: - GameModel

@@ -475,7 +475,11 @@ PLAN.md "Sandbox scenarios") render from the current build and take no `--ref`.
 through `ffmpeg` (on `PATH`, with libx264): one frame per two ticks at 30 fps,
 the title burned in as a caption, 800×450 unless `--width`/`--height` (positive,
 even) say otherwise. An unknown id, a missing id, or `--scenario` with `--ref`
-exits non-zero without writing a file.
+exits non-zero without writing a file. `--frames <list>` (for example
+`0,15,30-32`, zero-based video frames) also writes those frames as
+`<out stem>.frame-<NN>.png` beside the MP4, the pixels the encoder received;
+an index past the last frame is an error after the render, with the MP4 kept
+and no PNG left.
 
 A scenario has one of two run kinds. A Cave Run plays on an authored cave
 with a fixed camera. A streamed run plays on the generated streamed world, one

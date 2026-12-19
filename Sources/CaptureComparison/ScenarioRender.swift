@@ -25,6 +25,11 @@ enum ScenarioRender {
     /// ambient.
     static let ambientLevel: Float = 0.5
 
+    /// Frames `render` produces for a time box of `durationTicks`.
+    static func frameCount(durationTicks: Int) -> Int {
+        (durationTicks + ticksPerFrame - 1) / ticksPerFrame
+    }
+
     struct Result: Equatable {
         let frameCount: Int
         /// The runner's `fingerprint` after the last tick (the scenario's
@@ -392,7 +397,7 @@ extension ScenarioCommand {
             let changed = try FingerprintRecorder.record(into: directory)
             let summary = changed.isEmpty ? "fingerprints unchanged\n" : changed.map { "recorded \($0)\n" }.joined()
             FileHandle.standardOutput.write(Data(summary.utf8))
-        case .render(let id, let outPath, let width, let height):
+        case .render(let id, let outPath, let width, let height, let frames):
             guard let scenario = SandboxCatalog.scenario(id: id) else {
                 throw ScenarioCommandError.unknownScenario(id)
             }
@@ -401,15 +406,32 @@ extension ScenarioCommand {
             signal(SIGPIPE, SIG_IGN)
             let stream = try FFmpegStream(ffmpegPath: ffmpeg, width: width, height: height,
                                           framesPerSecond: ScenarioRender.framesPerSecond, outPath: outPath)
+            var export = FrameExport(outPath: outPath, indices: frames,
+                                     frameCount: ScenarioRender.frameCount(durationTicks: scenario.durationTicks))
             let result: ScenarioRender.Result
             do {
-                result = try ScenarioRender.render(scenario, width: width, height: height, sink: stream.write)
+                var frameIndex = 0
+                result = try ScenarioRender.render(scenario, width: width, height: height) { pixels in
+                    try stream.write(pixels)
+                    try export.capture(frameIndex: frameIndex, pixels: pixels, width: width, height: height)
+                    frameIndex += 1
+                }
                 try stream.finish()
             } catch {
+                export.discard()
                 throw stream.abort(after: error)
             }
             let summary = "wrote \(outPath): \(scenario.id), \(result.frameCount) frames at \(ScenarioRender.framesPerSecond) fps\n"
             FileHandle.standardError.write(Data(summary.utf8))
+            if let largest = frames.last, largest >= result.frameCount {
+                export.discard()
+                let first = frames.first { $0 >= result.frameCount } ?? largest
+                throw ScenarioCommandError.frameIndexOutOfRange(index: first, frameCount: result.frameCount)
+            }
+            if !frames.isEmpty {
+                let lines = zip(frames, export.writtenPaths).map { "wrote \($1): frame \($0)\n" }.joined()
+                FileHandle.standardError.write(Data(lines.utf8))
+            }
         }
     }
 }

@@ -30,6 +30,10 @@ private struct FFmpegStub {
         /// Becomes `sleep` (same pid), so the renderer's write stays blocked
         /// until someone kills it.
         case neverReadsOrExits
+        /// Copies its whole input into the output file it was given and exits
+        /// 0, so `finish()` renames the raw RGBA stream ffmpeg would have
+        /// received to the output path.
+        case copyInputThenSucceed
     }
 
     let root: String
@@ -240,9 +244,67 @@ final class ScenarioCaptureTests: XCTestCase {
     func testRenderParsesWithDefaultsAndExplicitSize() throws {
         let out = outDirectory + "/x.mp4"
         XCTAssertEqual(try ScenarioCommand.parse(["--scenario", "lava-meets-water", "--out", out]),
-                       .render(id: "lava-meets-water", outPath: out, width: 800, height: 450))
+                       .render(id: "lava-meets-water", outPath: out, width: 800, height: 450, frames: []))
         XCTAssertEqual(try ScenarioCommand.parse(["--out", out, "--height", "180", "--scenario", "a", "--width", "320"]),
-                       .render(id: "a", outPath: out, width: 320, height: 180))
+                       .render(id: "a", outPath: out, width: 320, height: 180, frames: []))
+    }
+
+    func testFramesParseToSortedExpandedIndices() throws {
+        let out = outDirectory + "/x.mp4"
+        func frames(_ list: String, orderedAfterOut: Bool = true) throws -> [Int]? {
+            let arguments = orderedAfterOut
+                ? ["--scenario", "a", "--out", out, "--frames", list]
+                : ["--frames", list, "--out", out, "--scenario", "a"]
+            guard case .render(_, _, _, _, let frames)? = try ScenarioCommand.parse(arguments) else { return nil }
+            return frames
+        }
+        XCTAssertEqual(try frames("0,15,30-32"), [0, 15, 30, 31, 32])
+        XCTAssertEqual(try frames("5,3"), [3, 5])
+        XCTAssertEqual(try frames("2-2"), [2])
+        XCTAssertEqual(try frames("007"), [7])
+        XCTAssertEqual(try frames("0,15,30-32", orderedAfterOut: false), [0, 15, 30, 31, 32])
+    }
+
+    func testFramesListErrorsHaveTheirOwnCase() {
+        let base = ["--scenario", "a", "--out", outDirectory + "/x.mp4"]
+        assertParseFails(base + ["--frames", "0", "--frames", "1"], .repeatedArgument("--frames"))
+        assertParseFails(base + ["--frames", ""], .emptyFrameList)
+        assertParseFails(base + ["--frames"], .emptyFrameList)
+        assertParseFails(["--scenario", "a", "--frames", "--out", outDirectory + "/x.mp4"], .emptyFrameList)
+        assertParseFails(base + ["--frames", "0,"], .invalidFrameEntry(""))
+        assertParseFails(base + ["--frames", "0,,3"], .invalidFrameEntry(""))
+        for entry in ["a", "-3", "+3", "1-2-3", "100000"] {
+            assertParseFails(base + ["--frames", entry], .invalidFrameEntry(entry))
+        }
+        assertParseFails(base + ["--frames", "5-3"], .descendingFrameRange("5-3"))
+        assertParseFails(base + ["--frames", "1,1"], .duplicateFrameIndex(1))
+        assertParseFails(base + ["--frames", "2,1-3"], .duplicateFrameIndex(2))
+    }
+
+    func testFramesRejectedOutsideRenderMode() throws {
+        assertParseFails(["--list-scenarios", "--frames", "0"], .listTakesNoArguments)
+        assertParseFails(["--record-fingerprints", outDirectory, "--frames", "0"], .recordTakesOneDirectory)
+        assertParseFails(["--scenario", "a", "--out", outDirectory + "/x.mp4", "--ref", "main", "--frames", "0"],
+                         .scenarioWithRef)
+        XCTAssertNil(try ScenarioCommand.parse(["--frames", "0"]))
+
+        let process = Process()
+        process.executableURL = try captureComparisonExecutable()
+        process.arguments = ["--frames", "0"]
+        let errorPipe = Pipe()
+        process.standardError = errorPipe
+        process.standardOutput = FileHandle.nullDevice
+        try withWatchdog(workRunsInChild: true) {
+            try process.run()
+            process.waitUntilExit()
+        }
+        let text = String(decoding: errorPipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        XCTAssertEqual(process.terminationStatus, 1, text)
+        XCTAssertTrue(text.contains("unknown option: --frames"), text)
+    }
+
+    func testUnknownArgumentListsFrames() {
+        XCTAssertTrue(String(describing: ScenarioCommandError.unknownArgument("--ticks")).contains("--frames"))
     }
 
     func testMissingScenarioIdRejected() {
@@ -570,6 +632,7 @@ final class ScenarioCaptureTests: XCTestCase {
         case .exitBeforeReading: failure
         case .drainThenExit: "wc -c > \"$rec/bytes\"\n" + failure
         case .neverReadsOrExits: "exec /bin/sleep 3600"
+        case .copyInputThenSucceed: "cat > \"$last\"\nexit 0"
         }
         let script = """
             #!/bin/sh
@@ -673,9 +736,9 @@ final class ScenarioCaptureTests: XCTestCase {
 
     /// Renders through a failing stub; the error names ffmpeg and its status,
     /// and nothing is left: no output, no partial file, no log, no process.
-    private func assertStubRenderFailsCleanly(_ stub: FFmpegStub,
+    private func assertStubRenderFailsCleanly(_ stub: FFmpegStub, extraArguments: [String] = [],
                                               file: StaticString = #filePath, line: UInt = #line) throws {
-        let command = try XCTUnwrap(ScenarioCommand.parse(renderArguments(stub)))
+        let command = try XCTUnwrap(ScenarioCommand.parse(renderArguments(stub) + extraArguments))
         let logsBefore = ffmpegLogs(pid: getpid())
         try preservingSignalDispositions(file: file, line: line) {
             try withWatchdog(file: file, line: line) {
@@ -761,6 +824,135 @@ final class ScenarioCaptureTests: XCTestCase {
         try assertStubRenderFailsCleanly(stub)
         let frames = (shortestScenario.durationTicks + 1) / 2
         XCTAssertEqual(stub.recorded("bytes").flatMap { Int($0) }, frames * 320 * 180 * 4)
+    }
+
+    /// The PNGs of frames 0 and 3 are written while the stub drains the stream
+    /// and deleted when `finish()` fails; the early exit writes none.
+    func testRenderWithFFmpegThatDrainsInputThenFailsLeavesNoPNG() throws {
+        let stub = try makeStub(.drainThenExit)
+        defer { try? FileManager.default.removeItem(atPath: stub.root) }
+        try assertStubRenderFailsCleanly(stub, extraArguments: ["--frames", "0,3"])
+    }
+
+    func testRenderWithFFmpegThatExitsBeforeReadingLeavesNoPNG() throws {
+        let stub = try makeStub(.exitBeforeReading)
+        defer { try? FileManager.default.removeItem(atPath: stub.root) }
+        try assertStubRenderFailsCleanly(stub, extraArguments: ["--frames", "0,3"])
+    }
+
+    // MARK: - Frame export
+
+    /// explosion-flash: 21 ticks, so 11 frames (0...10), at 160x90.
+    private func frameExportArguments(_ stub: FFmpegStub, out: String? = nil, frames: String? = nil) -> [String] {
+        ["--scenario", "explosion-flash", "--out", (out ?? stub.out) + "/x.mp4", "--width", "160", "--height", "90"]
+            + (frames.map { ["--frames", $0] } ?? [])
+    }
+
+    private func executeFrameExport(_ stub: FFmpegStub, arguments: [String]) throws {
+        let command = try XCTUnwrap(ScenarioCommand.parse(arguments))
+        try preservingSignalDispositions {
+            try withWatchdog {
+                try command.execute(ffmpegPath: stub.ffmpeg)
+            }
+        }
+    }
+
+    private func frameBytes(_ stream: [UInt8], index: Int) -> [UInt8] {
+        let size = 160 * 90 * 4
+        return Array(stream[index * size ..< (index + 1) * size])
+    }
+
+    func testFramesWriteChosenFramesBesideTheMP4() throws {
+        let stub = try makeStub(.copyInputThenSucceed)
+        defer { try? FileManager.default.removeItem(atPath: stub.root) }
+        let unrelated = stub.out + "/x.frame-07.png"
+        try "keep".write(toFile: unrelated, atomically: true, encoding: .utf8)
+        try executeFrameExport(stub, arguments: frameExportArguments(stub, frames: "0,3,5"))
+
+        XCTAssertEqual(Set(stub.outContents()),
+                       ["x.mp4", "x.frame-00.png", "x.frame-03.png", "x.frame-05.png", "x.frame-07.png"])
+        XCTAssertEqual(try String(contentsOfFile: unrelated, encoding: .utf8), "keep")
+
+        let stream = [UInt8](try Data(contentsOf: URL(fileURLWithPath: stub.out + "/x.mp4")))
+        var reference: [[UInt8]] = []
+        let scenario = try XCTUnwrap(SandboxCatalog.scenario(id: "explosion-flash"))
+        _ = try ScenarioRender.render(scenario, width: 160, height: 90) { reference.append($0) }
+        XCTAssertEqual(stream.count, 11 * 160 * 90 * 4)
+        for index in [0, 3, 5] {
+            let file = try Data(contentsOf: URL(fileURLWithPath: stub.out + String(format: "/x.frame-%02d.png", index)))
+            XCTAssertEqual(Array(file[16 ..< 20]), [0, 0, 0, 160], "frame \(index) width")
+            XCTAssertEqual(Array(file[20 ..< 24]), [0, 0, 0, 90], "frame \(index) height")
+            XCTAssertEqual(file, PNGWriter.pngData(frameBytes(stream, index: index), width: 160, height: 90),
+                           "frame \(index) is the stream's frame")
+            XCTAssertEqual(file, PNGWriter.pngData(reference[index], width: 160, height: 90),
+                           "frame \(index) is the rendered frame")
+        }
+    }
+
+    func testFrameIndexPastTheEndFailsAfterRenderAndKeepsTheMP4() throws {
+        for (list, named) in [("0,11", 11), ("12,50", 12), ("3,50", 50)] {
+            let stub = try makeStub(.copyInputThenSucceed)
+            defer { try? FileManager.default.removeItem(atPath: stub.root) }
+            let command = try XCTUnwrap(ScenarioCommand.parse(frameExportArguments(stub, frames: list)))
+            try preservingSignalDispositions {
+                try withWatchdog {
+                    XCTAssertThrowsError(try command.execute(ffmpegPath: stub.ffmpeg), list) { error in
+                        XCTAssertEqual(error as? ScenarioCommandError,
+                                       .frameIndexOutOfRange(index: named, frameCount: 11), list)
+                        XCTAssertTrue(String(describing: error).contains("11 frames"), list)
+                    }
+                }
+            }
+            XCTAssertEqual(stub.outContents(), ["x.mp4"], list)
+        }
+    }
+
+    /// The PNG write fails on a directory at the final path: the render stops,
+    /// the encode is abandoned (no MP4, no partial), the error is not ffmpeg's,
+    /// and the earlier PNG of the run is deleted.
+    func testPNGWriteFailureAbortsTheRender() throws {
+        let stub = try makeStub(.copyInputThenSucceed)
+        defer { try? FileManager.default.removeItem(atPath: stub.root) }
+        let blocker = stub.out + "/x.frame-03.png"
+        try FileManager.default.createDirectory(atPath: blocker, withIntermediateDirectories: false)
+        let command = try XCTUnwrap(ScenarioCommand.parse(frameExportArguments(stub, frames: "0,3")))
+        try preservingSignalDispositions {
+            try withWatchdog {
+                XCTAssertThrowsError(try command.execute(ffmpegPath: stub.ffmpeg)) { error in
+                    XCTAssertFalse(error is FFmpegFailure, "\(error)")
+                }
+            }
+        }
+        XCTAssertEqual(stub.outContents(), ["x.frame-03.png"])
+        var isDirectory: ObjCBool = false
+        XCTAssertTrue(FileManager.default.fileExists(atPath: blocker, isDirectory: &isDirectory))
+        XCTAssertTrue(isDirectory.boolValue)
+        let pid = try XCTUnwrap(stub.recorded("pid").flatMap { pid_t($0) })
+        assertProcessGone(pid)
+    }
+
+    func testFramesLeaveTheStreamBytesAndFileSetUnchanged() throws {
+        let plain = try makeStub(.copyInputThenSucceed)
+        let chosen = try makeStub(.copyInputThenSucceed)
+        defer {
+            try? FileManager.default.removeItem(atPath: plain.root)
+            try? FileManager.default.removeItem(atPath: chosen.root)
+        }
+        try executeFrameExport(plain, arguments: frameExportArguments(plain))
+        try executeFrameExport(chosen, arguments: frameExportArguments(chosen, frames: "0,5,10"))
+        XCTAssertEqual(plain.outContents(), ["x.mp4"])
+        XCTAssertEqual(Set(chosen.outContents()), ["x.mp4", "x.frame-00.png", "x.frame-05.png", "x.frame-10.png"])
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: plain.out + "/x.mp4")),
+                       try Data(contentsOf: URL(fileURLWithPath: chosen.out + "/x.mp4")))
+    }
+
+    func testFrameCountMatchesTheRenderedCount() throws {
+        for ticks in [1, 2, 3, 21] {
+            let result = try ScenarioRender.render(SandboxFixture.scenario(durationTicks: ticks), width: 64, height: 64) { _ in }
+            XCTAssertEqual(ScenarioRender.frameCount(durationTicks: ticks), result.frameCount, "\(ticks) ticks")
+        }
+        XCTAssertEqual(ScenarioRender.frameCount(durationTicks: 0), 0)
+        XCTAssertThrowsError(try ScenarioRender.render(SandboxFixture.scenario(durationTicks: 0), width: 64, height: 64) { _ in })
     }
 
     func testRenderWithMissingFFmpegOverrideFailsBeforeAnyFile() throws {

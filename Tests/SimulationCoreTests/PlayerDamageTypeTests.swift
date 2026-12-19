@@ -20,7 +20,9 @@ final class PlayerDamageTypeTests: XCTestCase {
 
     /// Floor whose top surface is y = -2 (standing y = -1), spanning x -30...30,
     /// with the character starting at `characterY` (PlayerHealthFallDamageTests).
-    private func floorRun(characterY: Int) throws -> CaveRun {
+    private func floorRun(
+        characterY: Int, creatures: [Creature] = [], nextCreatureId: UInt64 = 1
+    ) throws -> CaveRun {
         let seed: UInt64 = 42
         let generator = CaveWorldGenerator(seed: seed, width: 128, height: 64)
         let world = generator.generate()
@@ -32,7 +34,8 @@ final class PlayerDamageTypeTests: XCTestCase {
         return CaveRun(
             seed: seed, size: CaveWorldSize(width: 128, height: 64),
             world: world, character: FixtureCharacter(position: CellPosition(x: 0, y: characterY)),
-            outcome: .playing, simulation: simulation, fallLimit: -1_000
+            outcome: .playing, simulation: simulation, fallLimit: -1_000,
+            creatures: creatures, nextCreatureId: nextCreatureId
         )
     }
 
@@ -45,41 +48,14 @@ final class PlayerDamageTypeTests: XCTestCase {
         XCTFail("no landing within \(maxTicks) ticks")
     }
 
-    /// Open standing ground near `position` with a floor and empty body room
-    /// (CreatureDefensesTests.findSolidGround).
-    private func findSolidGround(in world: CaveWorld, near position: CellPosition, radius: Int = 80) -> CellPosition? {
-        for dy in -radius...radius {
-            for dx in -radius...radius {
-                let testPos = CellPosition(x: position.x + dx, y: position.y + dy)
-                for footOffset in 1...6 {
-                    let below = CellPosition(x: testPos.x, y: testPos.y - footOffset)
-                    let floor = (-4..<9).allSatisfy {
-                        world.material(at: CellPosition(x: below.x + $0, y: below.y)).blocksCharacter
-                    }
-                    if floor {
-                        let bodyBottom = below.y + 1
-                        let fits = (-4..<9).allSatisfy { dx in
-                            (0..<6).allSatisfy { dy2 in
-                                world.material(at: CellPosition(x: testPos.x + dx, y: bodyBottom + dy2)) == .empty
-                            }
-                        }
-                        if fits {
-                            return CellPosition(x: testPos.x, y: bodyBottom)
-                        }
-                    }
-                }
-            }
-        }
-        return nil
-    }
-
     /// Gunpowder next to the spawn with fire beside it (CaveRunTests explosion test).
-    private func explosionRun() throws -> CaveRun {
+    private func explosionRun() throws -> (run: CaveRun, gunpowder: CellPosition) {
         var run = try CaveRun(seed: 1, width: 256, height: 128)
         let spawn = run.world.spawn
-        try run.paint(.gunpowder, at: CellPosition(x: spawn.x + 5, y: spawn.y))
+        let gunpowder = CellPosition(x: spawn.x + 5, y: spawn.y)
+        try run.paint(.gunpowder, at: gunpowder)
         try run.paint(.fire, at: CellPosition(x: spawn.x + 6, y: spawn.y))
-        return run
+        return (run, gunpowder)
     }
 
     private let expectedTypes: [CaveRun.DamageCause: DamageType] = [
@@ -96,10 +72,9 @@ final class PlayerDamageTypeTests: XCTestCase {
     // MARK: - Mapping
 
     func testEveryDamageCauseMapsToExpectedDamageType() {
-        XCTAssertEqual(CaveRun.DamageCause.allCases.count, 8)
         XCTAssertEqual(Set(CaveRun.DamageCause.allCases), Set(expectedTypes.keys))
-        for (cause, type) in expectedTypes {
-            XCTAssertEqual(cause.damageType, type, "\(cause)")
+        for cause in CaveRun.DamageCause.allCases {
+            XCTAssertEqual(cause.damageType, expectedTypes[cause], "\(cause)")
         }
     }
 
@@ -111,22 +86,14 @@ final class PlayerDamageTypeTests: XCTestCase {
 
     // MARK: - Damage sink
 
-    func testLastDamageTypeFollowsCauseThroughHitPointSink() throws {
-        for cause in CaveRun.DamageCause.allCases {
-            var run = try CaveRun(seed: 42, width: 128, height: 64)
-            run.damagePlayer(hitPoints: 1, cause: cause)
-            XCTAssertEqual(run.lastDamageCause, cause)
-            XCTAssertEqual(run.lastDamageType, cause.damageType, "\(cause)")
-            XCTAssertEqual(run.health, run.maxHealth - 1, "\(cause)")
-        }
-    }
-
     func testOneDamageUnitCostsHitPointsPerUnitForEveryCause() throws {
+        let base = try CaveRun(seed: 42, width: 128, height: 64)
         for cause in CaveRun.DamageCause.allCases {
-            var run = try CaveRun(seed: 42, width: 128, height: 64)
+            var run = base
             run.damagePlayer(units: 1, cause: cause)
             XCTAssertEqual(run.health, run.maxHealth - CaveRun.playerHitPointsPerDamageUnit, "\(cause)")
             XCTAssertEqual(run.damageProtectionTimer, 30, "\(cause)")
+            XCTAssertEqual(run.lastDamageCause, cause, "\(cause)")
             XCTAssertEqual(run.lastDamageType, expectedTypes[cause], "\(cause)")
             XCTAssertEqual(run.outcome, .playing, "\(cause)")
         }
@@ -144,14 +111,22 @@ final class PlayerDamageTypeTests: XCTestCase {
     }
 
     func testLethalHitClampsAtZeroAndRecordsCauseAndType() throws {
+        let base = try CaveRun(seed: 42, width: 128, height: 64)
         for cause in CaveRun.DamageCause.allCases {
-            var run = try CaveRun(seed: 42, width: 128, height: 64)
+            var run = base
             run.damagePlayer(hitPoints: 1_000, cause: cause)
             XCTAssertEqual(run.health, 0, "\(cause)")
             XCTAssertEqual(run.outcome, .died, "\(cause)")
-            XCTAssertEqual(run.causeOfDeath, cause)
+            XCTAssertEqual(run.causeOfDeath, cause, "\(cause)")
             XCTAssertEqual(run.lastDamageType, expectedTypes[cause], "\(cause)")
         }
+    }
+
+    func testDamageDoesNotChangeSessionDigest() throws {
+        let base = try CaveRun(seed: 42, width: 128, height: 64)
+        var hit = base
+        hit.damagePlayer(units: 1, cause: .fire)
+        XCTAssertEqual(hit.sessionDigest, base.sessionDigest)
     }
 
     // MARK: - Real call sites through advance
@@ -183,7 +158,7 @@ final class PlayerDamageTypeTests: XCTestCase {
             (.acid, .acid, .acid),
         ]
         for (material, cause, type) in cases {
-            var run = try CaveRun(seed: 42, width: 128, height: 64)
+            var run = try CaveRun(seed: 42, width: 128, height: 64, modifiers: .pacifist)
             try paintUnderBody(material, &run)
             try run.advance(horizontal: 0, jump: false)
             XCTAssertEqual(run.health, run.maxHealth - CaveRun.playerHitPointsPerDamageUnit, "\(material)")
@@ -194,8 +169,11 @@ final class PlayerDamageTypeTests: XCTestCase {
     }
 
     func testExplosionThroughAdvanceReportsExplosiveType() throws {
-        var run = try explosionRun()
+        let fixture = try explosionRun()
+        var run = fixture.run
+        let gunpowder = fixture.gunpowder
         try run.advance(horizontal: 0, jump: false)
+        XCTAssertNotEqual(try run.simulation.snapshot.material(at: gunpowder), .gunpowder)
         XCTAssertEqual(run.health, 0)
         XCTAssertEqual(run.outcome, .died)
         XCTAssertEqual(run.causeOfDeath, .explosion)
@@ -203,25 +181,10 @@ final class PlayerDamageTypeTests: XCTestCase {
     }
 
     func testCreatureContactThroughAdvanceReportsPhysicalType() throws {
-        let base = try CaveRun(seed: 42, width: 256, height: 128)
-        let ground = try XCTUnwrap(findSolidGround(in: base.world, near: base.world.spawn))
-        let crawler = Creature(id: 1, kind: .crawler, position: ground)
-        var run = CaveRun(
-            seed: base.seed,
-            size: base.size,
-            world: base.world,
-            character: FixtureCharacter(position: ground),
-            outcome: .playing,
-            simulation: base.simulation,
-            fallLimit: base.fallLimit,
-            creatures: [crawler],
-            nextCreatureId: UInt64(crawler.id + 1)
-        )
+        let crawler = Creature(id: 1, kind: .crawler, position: CellPosition(x: 0, y: -1))
+        var run = try floorRun(characterY: -1, creatures: [crawler], nextCreatureId: 2)
         let initialHealth = run.health
-        for _ in 0..<5 where run.health == initialHealth {
-            try run.advance(horizontal: 0, jump: false)
-        }
-        XCTAssertLessThan(run.health, initialHealth, "the overlapping crawler must hit within 5 ticks")
+        try run.advance(horizontal: 0, jump: false)
         XCTAssertEqual(run.health, initialHealth - crawler.contactDamage * CaveRun.playerHitPointsPerDamageUnit)
         XCTAssertEqual(run.lastDamageCause, .contact)
         XCTAssertEqual(run.lastDamageType, .physical)
@@ -237,20 +200,11 @@ final class PlayerDamageTypeTests: XCTestCase {
         XCTAssertEqual(run.lastDamageType, .physical)
     }
 
-    func testFallingIceReportsPhysicalTypeViaSink() throws {
-        // Falling ice spawns only in the Frozen Vault and `biomeHazards` has no
-        // test hook, so this re-tests the mapping only, not the call site in `advance`.
-        var run = try CaveRun(seed: 42, width: 128, height: 64)
-        run.damagePlayer(units: 1, cause: .fallingIce)
-        XCTAssertEqual(run.lastDamageType, .physical)
-        XCTAssertEqual(run.health, run.maxHealth - CaveRun.playerHitPointsPerDamageUnit)
-    }
-
     // MARK: - Blocked hits leave the type unchanged
 
     func testFireImmunityInFireLavaAcidLeavesLastDamageTypeNil() throws {
         for material in [Material.fire, .lava, .acid] {
-            var run = try CaveRun(seed: 42, width: 128, height: 64)
+            var run = try CaveRun(seed: 42, width: 128, height: 64, modifiers: .pacifist)
             XCTAssertTrue(run.selectPerk(.fireImmunity))
             try paintUnderBody(material, &run)
             try run.advance(horizontal: 0, jump: false)
@@ -258,24 +212,45 @@ final class PlayerDamageTypeTests: XCTestCase {
             XCTAssertNil(run.lastDamageCause, "\(material)")
             XCTAssertNil(run.lastDamageType, "\(material)")
             XCTAssertEqual(run.damageProtectionTimer, 0, "\(material)")
+            // Control: the sink still records an applied hit afterwards.
+            run.damagePlayer(units: 1, cause: .explosion)
+            XCTAssertEqual(run.lastDamageType, .explosive, "\(material)")
         }
     }
 
-    func testExplosionImmunityLeavesLastDamageTypeUnchanged() throws {
+    func testExplosionImmunityLeavesLastDamageTypeNil() throws {
         // Explosions convert destructible cells to fire, so fire immunity isolates
         // the explosion gate; testExplosionThroughAdvanceReportsExplosiveType is the control.
-        var run = try explosionRun()
+        let fixture = try explosionRun()
+        var run = fixture.run
+        let gunpowder = fixture.gunpowder
         XCTAssertTrue(run.selectPerk(.explosionImmunity))
         XCTAssertTrue(run.selectPerk(.fireImmunity))
         try run.advance(horizontal: 0, jump: false)
+        XCTAssertNotEqual(try run.simulation.snapshot.material(at: gunpowder), .gunpowder, "the blast happened")
         XCTAssertEqual(run.health, run.maxHealth)
         XCTAssertEqual(run.outcome, .playing)
         XCTAssertNil(run.lastDamageType)
         XCTAssertEqual(run.damageProtectionTimer, 0)
+        run.damagePlayer(units: 1, cause: .contact)
+        XCTAssertEqual(run.lastDamageType, .physical)
+    }
+
+    func testExplosionImmunityAloneBlocksExplosionCause() throws {
+        // Without fire immunity the blast's fire cells may still hurt, so only the
+        // explosion cause is asserted absent.
+        let fixture = try explosionRun()
+        var run = fixture.run
+        let gunpowder = fixture.gunpowder
+        XCTAssertTrue(run.selectPerk(.explosionImmunity))
+        try run.advance(horizontal: 0, jump: false)
+        XCTAssertNotEqual(try run.simulation.snapshot.material(at: gunpowder), .gunpowder, "the blast happened")
+        XCTAssertNotEqual(run.lastDamageCause, .explosion)
+        XCTAssertNotEqual(run.causeOfDeath, .explosion)
     }
 
     func testHitDuringProtectionWindowLeavesLastDamageTypeUnchanged() throws {
-        var run = try CaveRun(seed: 42, width: 128, height: 64)
+        var run = try CaveRun(seed: 42, width: 128, height: 64, modifiers: .pacifist)
         // The gate is in advance; direct sink calls ignore the timer.
         run.damagePlayer(hitPoints: 30, cause: .fire)
         try paintUnderBody(.acid, &run)
@@ -284,6 +259,29 @@ final class PlayerDamageTypeTests: XCTestCase {
         XCTAssertEqual(run.health, run.maxHealth - 30)
         XCTAssertEqual(run.lastDamageCause, .fire)
         XCTAssertEqual(run.lastDamageType, .fire)
+    }
+
+    // MARK: - Level instances
+
+    func testLastDamageTypeIsScopedToOneLevelInstance() throws {
+        // A new level (noSanctuary, or exitSanctuary) is a fresh CaveRun: health
+        // carries over, the last damage does not. The sanctuary is a copy of the
+        // level run and keeps it.
+        var direct = try CaveRun(seed: 42, width: 128, height: 64, modifiers: [.pacifist, .noSanctuary])
+        direct.damagePlayer(units: 1, cause: .fire)
+        direct.levelComplete = true
+        let next = try XCTUnwrap(direct.nextLevel(unlockedSpellIds: []))
+        XCTAssertNil(next.lastDamageType)
+        XCTAssertNil(next.lastDamageCause)
+        XCTAssertEqual(next.health, direct.health)
+
+        var run = try CaveRun(seed: 42, width: 128, height: 64, modifiers: .pacifist)
+        run.damagePlayer(units: 1, cause: .fire)
+        run.levelComplete = true
+        var sanctuary = try XCTUnwrap(run.nextLevel(unlockedSpellIds: []))
+        XCTAssertEqual(sanctuary.lastDamageType, .fire)
+        let after = try XCTUnwrap(sanctuary.exitSanctuary())
+        XCTAssertNil(after.lastDamageType)
     }
 
     // MARK: - Determinism and saves

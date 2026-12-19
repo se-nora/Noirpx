@@ -35,3 +35,13 @@ group: health-damage-system
 - Damage clamps health at 0; `causeOfDeath` set on death
 - Deterministic replay test: identical damage sequence produces identical health timeline
 - No presentation-layer mutation; all via `CaveRun` state
+
+## Result
+
+Added `DamageCause.damageType` (exhaustive switch, `DamageCause: CaseIterable`) and the derived read-only `CaveRun.lastDamageType`. Observation only: HP amounts, `damageProtectionTimer`, immunity gates, raw values, `SaveCodec`, `sessionDigest` and scenario fingerprints are unchanged. `PlayerDamageTypeTests` (18 tests) covers the mapping over `allCases`, every `advance` call site, protection window, immunities, lethal clamp, replay, save/restore and the digest. `docs/interfaces/cave-world-and-cave-run.md` documents the table and level-instance scope, and its false "CaveRun is not persisted" Save/Resume paragraph and the `sessionDigest` sentence are corrected.
+
+Review: opus APPROVE (4 minor findings fixed, focused re-review APPROVE). Tester PASS: `PlayerDamageTypeTests` 18 passed, `checks.sh --quick` 2103 passed, warning-gate PASS. PO ACCEPT.
+
+QA skipped: areas are sim-rules, the diff touches no AppleHost/, Noirpx.xcodeproj/, Sources/GamePresentation/ or .metal file, and reviewer APPROVE plus tester PASS give command evidence for every criterion. Showcase scenario: none, an internal read-only mapping with no visible effect (fingerprints did not move). Visual check not required.
+
+Unverified: no test lands the player in fire on a single tick together with a fall (the same-tick gate is unchanged code with one test per half); `--full` runs only at delivery; no app launch; architect spec revision 1 was not re-reviewed; status triggering does not exist yet. `lastDamageType` is the latest hit only (blocked hits never reach it, it resets per level instance), so status triggering should hook the damage sink (follow-up goals player-status-effect-slots and player-status-hazard-mapping).

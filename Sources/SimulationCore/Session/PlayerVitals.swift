@@ -35,6 +35,20 @@ public struct PlayerVitals: Equatable, Sendable {
             case .poison: return "poison"
             }
         }
+
+        /// Damage type of this cause, the type that triggers player statuses
+        /// (burning from `.fire`, poisoned from `.acid`, stunned from
+        /// `.explosive`). Lava maps to `.fire` by owner decision. Exhaustive on
+        /// purpose: a new cause must pick its type here.
+        public var damageType: DamageType {
+            switch self {
+            case .fire, .lava: return .fire
+            case .acid: return .acid
+            case .explosion: return .explosive
+            case .poison: return .poison
+            case .contact, .fallDamage, .fellBelowLimit, .fallingIce, .creatureProjectile: return .physical
+            }
+        }
     }
 
     /// How much a run's damage is raised before it lands (glass cannon raises

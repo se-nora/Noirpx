@@ -1,6 +1,5 @@
 /// Unit tests for `SimBenchmark --allocations`: the run list, the line format,
-/// digest parity with the timed `runScene` loop, which work and ticks are
-/// counted, the not-playing exemption and the phased agreement rule.
+/// which work and ticks are counted, and the phased agreement rule.
 import Dispatch
 import Foundation
 import GamePresentation
@@ -168,67 +167,6 @@ final class SimBenchmarkAllocationRunTests: XCTestCase {
                              + "ALLOCS_PER_TICK_MEAN=2.33 ALLOCS_PER_TICK_MAX=4 DIGEST=00000000000000ab")
     }
 
-    func testLineFormatAppendsAudioEventsOnlyWithSink() throws {
-        let scan = AllocationBenchmarkRun(sceneName: "cave_run", schedule: .scan, uncountedTicks: 60,
-                                          perTickCounts: [1, 2, 4], digest: 0xab, audioEvents: 7)
-        XCTAssertEqual(scan.line, "SCENE=cave_run MODE=scan WORKERS=0 UNCOUNTED_TICKS=60 TICKS=3 "
-                           + "ALLOCS_PER_TICK_MEAN=2.33 ALLOCS_PER_TICK_MAX=4 DIGEST=00000000000000ab"
-                           + " AUDIO_EVENTS=7")
-        let phased = AllocationBenchmarkRun(sceneName: "sand_avalanche", schedule: try .phased(workers: 4),
-                                            uncountedTicks: 61, perTickCounts: [1, 2, 4], digest: 0xab,
-                                            audioEvents: 7)
-        XCTAssertEqual(phased.line, "SCENE=sand_avalanche MODE=phased WORKERS=4 UNCOUNTED_TICKS=61 TICKS=3 "
-                             + "ALLOCS_PER_TICK_MEAN=2.33 ALLOCS_PER_TICK_MAX=4 DIGEST=00000000000000ab"
-                             + " AUDIO_EVENTS=7")
-        let withoutSink = AllocationBenchmarkRun(sceneName: "cave_run", schedule: .scan, uncountedTicks: 60,
-                                                 perTickCounts: [1, 2, 4], digest: 0xab)
-        XCTAssertFalse(withoutSink.line.contains("AUDIO_EVENTS"), withoutSink.line)
-    }
-
-    /// `play` must not allocate, or `--allocations --audio-sink` would charge
-    /// the counting sink's own allocations to the simulation.
-    func testCountingAudioPlaybackPlayDoesNotAllocate() throws {
-        let meter = try AllocationMeter()
-        defer { meter.remove() }
-        let counting = CountingAudioPlayback()
-        let sink: any AudioPlayback = counting
-        let event = AudioEvent.materialContact(material: .water, secondaryMaterial: .sand,
-                                               position: CellPosition(x: 3, y: 4), intensity: 90, tick: 12)
-
-        let count = try meter.count {
-            var played = 0
-            while played < 1_000 {
-                sink.play(event)
-                played += 1
-            }
-        }
-
-        XCTAssertLessThanOrEqual(count.total, Self.backgroundAllocationSlack)
-        XCTAssertEqual(counting.eventCount, 1_000)
-    }
-
-    /// The sink only listens: the digest is the sink-off run's, and the run
-    /// reports the events it played. 120 scripted ticks are the smallest of
-    /// the candidate tick counts (120, 300, 600) and already give idle_cave
-    /// more than zero events on four workers.
-    func testAudioSinkLeavesDigestAndCountsEvents() throws {
-        let meter = try AllocationMeter()
-        defer { meter.remove() }
-        let schedule = try SimulationSchedule.phased(workers: 4)
-
-        let withoutSink = try runAllocationScene(try IdleCaveScene(schedule: schedule), schedule: schedule,
-                                                 meter: meter, scriptedTicks: 120, uncountedScriptedTicks: 20)
-        let audioPlayback = CountingAudioPlayback()
-        let withSink = try runAllocationScene(try IdleCaveScene(schedule: schedule), schedule: schedule,
-                                              meter: meter, scriptedTicks: 120, uncountedScriptedTicks: 20,
-                                              audioPlayback: audioPlayback)
-
-        XCTAssertEqual(withSink.digest, withoutSink.digest)
-        XCTAssertNil(withoutSink.audioEvents)
-        XCTAssertEqual(withSink.audioEvents, audioPlayback.eventCount)
-        XCTAssertGreaterThan(withSink.audioEvents ?? 0, 0)
-    }
-
     func testDigestMatchesRunScene() throws {
         let meter = try AllocationMeter()
         defer { meter.remove() }
@@ -361,107 +299,40 @@ final class SimBenchmarkAllocationRunTests: XCTestCase {
         }
     }
 
-    func testNotPlayingExemptSetIsExactlyCaveRun1024() {
-        XCTAssertEqual(allocationNotPlayingExemptScenes, ["cave_run_1024x512"])
-    }
-
-    func testExemptSceneNotPlayingBecomesUnavailableLine() throws {
-        let expectedLines: [(SimulationSchedule, String)] = [
-            (.scan, "SCENE=cave_run_1024x512 MODE=scan WORKERS=0 UNAVAILABLE=not_playing AT_TICK=261"),
-            (try .phased(workers: 1), "SCENE=cave_run_1024x512 MODE=phased WORKERS=1 UNAVAILABLE=not_playing AT_TICK=261"),
-            (try .phased(workers: 4), "SCENE=cave_run_1024x512 MODE=phased WORKERS=4 UNAVAILABLE=not_playing AT_TICK=261"),
-        ]
-        for (schedule, expectedLine) in expectedLines {
-            let result = try allocationResult(sceneName: "cave_run_1024x512", schedule: schedule) {
-                throw BenchmarkError.sceneNotPlaying(scene: "cave_run_1024x512", tick: 261)
-            }
-            guard case .unavailable = result else {
-                return XCTFail("expected an unavailable result, got \(result.line)")
-            }
-            XCTAssertEqual(result.line, expectedLine)
-        }
-    }
-
-    func testOtherSceneNotPlayingIsNotAbsorbed() {
-        XCTAssertThrowsError(try allocationResult(sceneName: "cave_run_512x256", schedule: .scan) {
-            throw BenchmarkError.sceneNotPlaying(scene: "cave_run_512x256", tick: 100)
-        }) { error in
-            guard case .sceneNotPlaying("cave_run_512x256", 100)? = error as? BenchmarkError else {
-                return XCTFail("unexpected error \(error)")
-            }
-        }
-    }
-
-    func testExemptSceneIsNotAbsorbedWhenErrorNamesAnotherScene() {
-        XCTAssertThrowsError(try allocationResult(sceneName: "cave_run_1024x512", schedule: .scan) {
-            throw BenchmarkError.sceneNotPlaying(scene: "cave_run_512x256", tick: 100)
-        }) { error in
-            guard case .sceneNotPlaying("cave_run_512x256", 100)? = error as? BenchmarkError else {
-                return XCTFail("unexpected error \(error)")
-            }
-        }
-    }
-
-    func testOtherErrorFromExemptSceneIsNotAbsorbed() {
-        XCTAssertThrowsError(try allocationResult(sceneName: "cave_run_1024x512", schedule: .scan) {
-            throw BenchmarkError.viewportCreationFailed
-        }) { error in
-            guard case .viewportCreationFailed? = error as? BenchmarkError else {
-                return XCTFail("unexpected error \(error)")
-            }
-        }
-    }
-
-    func testMeasuredRunPassesThrough() throws {
-        let run = AllocationBenchmarkRun(sceneName: "cave_run_1024x512", schedule: .scan, uncountedTicks: 60,
-                                         perTickCounts: [3, 5], digest: 0x1f)
-        let result = try allocationResult(sceneName: "cave_run_1024x512", schedule: .scan) { run }
-        guard case .measured(let passed) = result else {
-            return XCTFail("expected a measured result, got \(result.line)")
-        }
-        XCTAssertEqual(passed.perTickCounts, [3, 5])
-        XCTAssertEqual(result.line, run.line)
-    }
-
     func testPhasedAgreementRule() throws {
         let one = try SimulationSchedule.phased(workers: 1)
         let four = try SimulationSchedule.phased(workers: 4)
         func measured(_ schedule: SimulationSchedule, digest: UInt64) -> AllocationBenchmarkResult {
-            .measured(AllocationBenchmarkRun(sceneName: "idle_cave", schedule: schedule, uncountedTicks: 60,
+            AllocationBenchmarkResult(run: AllocationBenchmarkRun(sceneName: "idle_cave", schedule: schedule, uncountedTicks: 60,
                                              perTickCounts: [1], digest: digest))
         }
-        func unavailable(_ schedule: SimulationSchedule, atTick: UInt64) -> AllocationBenchmarkResult {
-            .unavailable(sceneName: "cave_run_1024x512", schedule: schedule, atTick: atTick)
-        }
 
-        XCTAssertNil(phasedAllocationDisagreement(measured(one, digest: 7), measured(four, digest: 7)))
-        XCTAssertEqual(phasedAllocationDisagreement(measured(one, digest: 7), measured(four, digest: 8)), "digest")
-        XCTAssertNil(phasedAllocationDisagreement(unavailable(one, atTick: 261), unavailable(four, atTick: 261)))
-        XCTAssertEqual(phasedAllocationDisagreement(unavailable(one, atTick: 261), unavailable(four, atTick: 262)),
-                       "unavailable tick")
-        XCTAssertEqual(phasedAllocationDisagreement(measured(one, digest: 7), unavailable(four, atTick: 261)),
-                       "availability")
-        XCTAssertEqual(phasedAllocationDisagreement(unavailable(one, atTick: 261), measured(four, digest: 7)),
-                       "availability")
+        XCTAssertTrue(phasedAllocationResultsAgree(measured(one, digest: 7), measured(four, digest: 7)))
+        XCTAssertFalse(phasedAllocationResultsAgree(measured(one, digest: 7), measured(four, digest: 8)))
     }
 
-    func testPhasedAgreementRequiresEqualAudioEvents() throws {
-        let one = try SimulationSchedule.phased(workers: 1)
-        let four = try SimulationSchedule.phased(workers: 4)
-        func measured(_ schedule: SimulationSchedule, digest: UInt64, audioEvents: UInt64?) -> AllocationBenchmarkResult {
-            .measured(AllocationBenchmarkRun(sceneName: "fire_oil_burn", schedule: schedule, uncountedTicks: 60,
-                                             perTickCounts: [1], digest: digest, audioEvents: audioEvents))
+    /// cave_run_1024x512 stays in `.playing` for all 600 scripted ticks under
+    /// every schedule. Allocation runs under scan, phased-1, phased-4 each
+    /// count 540 ticks (600 - 60 uncounted), match the scene name, and the
+    /// phased-1 and phased-4 digests agree (determinism across worker counts).
+    func testCaveRun1024x512StaysPlaying600Ticks() throws {
+        let schedules: [SimulationSchedule] = [
+            .scan,
+            try .phased(workers: 1),
+            try .phased(workers: 4),
+        ]
+        var phasedDigests: [UInt64] = []
+        for schedule in schedules {
+            let scene = try CaveRun1024x512Scene(schedule: schedule)
+            let run = try runAllocationScene(scene, schedule: schedule, meter: try AllocationMeter())
+            XCTAssertEqual(run.perTickCounts.count, 540, "expected 540 counted ticks (600 - 60 uncounted)")
+            XCTAssertEqual(run.sceneName, "cave_run_1024x512")
+            if schedule.phasedWorkerCount != nil {
+                phasedDigests.append(run.digest)
+            }
         }
-
-        XCTAssertEqual(phasedAllocationDisagreement(measured(one, digest: 7, audioEvents: 3),
-                                                    measured(four, digest: 7, audioEvents: 4)), "audioEvents")
-        XCTAssertNil(phasedAllocationDisagreement(measured(one, digest: 7, audioEvents: 3),
-                                                  measured(four, digest: 7, audioEvents: 3)))
-        XCTAssertNil(phasedAllocationDisagreement(measured(one, digest: 7, audioEvents: nil),
-                                                  measured(four, digest: 7, audioEvents: nil)))
-        XCTAssertEqual(phasedAllocationDisagreement(measured(one, digest: 7, audioEvents: 3),
-                                                    measured(four, digest: 8, audioEvents: 4)),
-                       "digest and audioEvents")
+        // Phased-1 and phased-4 digests must agree (determinism).
+        XCTAssertEqual(phasedDigests[0], phasedDigests[1], "phased-1 and phased-4 digests must match")
     }
 
     func testShortSnapshotChurnRunReportsEverySceneAndRetention() throws {
@@ -490,5 +361,63 @@ final class SimBenchmarkAllocationRunTests: XCTestCase {
         XCTAssertTrue(result(.app, chunkArrays: 400).line.hasSuffix("verdict=FAIL"))
         XCTAssertTrue(result(.stress, chunkArrays: 400).passes)
         XCTAssertTrue(result(.stress, chunkArrays: 400).line.hasSuffix("budget=none verdict=info"))
+    }
+
+    /// A scene that throws `BenchmarkError.sceneNotPlaying` must propagate
+    /// the error without producing an unavailable or measured result.
+    func testSceneNotPlayingPropagatesError() throws {
+        class FailingScene: BenchmarkScene {
+            let name = "failing_scene"
+            let warmUpCount = 0
+            let measuredCount = 100
+            let recreatesViewportEachTick = false
+
+            func prepare() throws {}
+            func advanceTick(horizontal: Int, jump: Bool, activeChunks: ChunkRegion) throws {
+                throw BenchmarkError.sceneNotPlaying(scene: name, tick: 1)
+            }
+            func input(for index: Int) -> BenchmarkInput { BenchmarkInput(horizontal: 0, jump: false) }
+            func currentViewport() throws -> FixtureViewport { FixtureViewport(drawableWidth: 480, drawableHeight: 270)! }
+            func activeChunks(for viewport: FixtureViewport) -> ChunkRegion { viewport.activeChunks }
+            var snapshot: SimulationSnapshot {
+                SimulationSnapshot(tick: 0, seed: 1, randomState: 1, chunks: [], blastFlash: .init(cells: [], tick: 0),
+                                  projectiles: [], debris: [], rigidBodies: [])
+            }
+            var character: FixtureCharacter? { nil }
+            var finalDigest: UInt64 { 0 }
+            func validate() throws {}
+            func setAudioPlayback(_ playback: AudioPlayback?) {}
+        }
+
+        let meter = try AllocationMeter()
+        defer { meter.remove() }
+        let scene = FailingScene()
+
+        XCTAssertThrowsError(try runAllocationScene(scene, schedule: .scan, meter: meter)) { error in
+            guard case BenchmarkError.sceneNotPlaying(let sceneName, let tick)? = error as? BenchmarkError else {
+                return XCTFail("expected sceneNotPlaying, got \(error)")
+            }
+            XCTAssertEqual(sceneName, "failing_scene")
+            XCTAssertEqual(tick, 1)
+        }
+    }
+
+    /// Pin the expected scan digest and phased digest for cave_run_1024x512
+    /// to cover seeded replay and catch accidental script changes.
+    func testCaveRun1024x512DigestsPinned() throws {
+        // Scan schedule
+        let scanScene = try CaveRun1024x512Scene(schedule: .scan)
+        let scanRun = try runAllocationScene(scanScene, schedule: .scan, meter: try AllocationMeter())
+        XCTAssertEqual(scanRun.digest, 0x6a61179a6dbbdb18, "scan digest must match seeded replay")
+
+        // Phased-1 schedule
+        let phased1Scene = try CaveRun1024x512Scene(schedule: try .phased(workers: 1))
+        let phased1Run = try runAllocationScene(phased1Scene, schedule: try .phased(workers: 1), meter: try AllocationMeter())
+        XCTAssertEqual(phased1Run.digest, 0x2f7a55f9cee23e07, "phased-1 digest must match seeded replay")
+
+        // Phased-4 schedule
+        let phased4Scene = try CaveRun1024x512Scene(schedule: try .phased(workers: 4))
+        let phased4Run = try runAllocationScene(phased4Scene, schedule: try .phased(workers: 4), meter: try AllocationMeter())
+        XCTAssertEqual(phased4Run.digest, 0x2f7a55f9cee23e07, "phased-4 digest must match seeded replay")
     }
 }

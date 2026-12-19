@@ -392,49 +392,41 @@ resident throws `activeRegionNotResident` before any change. The proof is in
 
 ### Allocation baseline (development Mac: Apple M3, 8 cores, Swift 6.4.2)
 
-Measured 2026-12-10 with `SimBenchmark --allocations` in a Release build on
-90013ae0 (the meter leaves `SimulationCore` untouched): MacBook Air with Apple
-M3 (Darwin 27.2.0), Apple Swift 6.4.2 (swiftlang-6.4.2.1.9), macOS SDK 27.2.
-Local Mac, not iPhone evidence. Each value is heap allocations per tick over
-the 540 counted ticks that follow the warm-up and 60 uncounted scripted ticks.
-Two consecutive runs (1,015 and 1,307 s, with other work on the machine)
-printed byte-identical scan, phased-1 and unavailable lines; the phased-4 lines
-differed by at most 2.49 in the mean and 2 in the max, and those rows give the
-first run's values. cave_run_1024x512 leaves `.playing` at tick 261 under
-every schedule on 90013ae0; the planned goal `bench-cave-run-1024-outcome`
-fixes the scene and replaces its three rows with measured values.
+Measured 2026-12-18 on commit d0423cdbfecd8163713fd518fd8df041dc67af1a with
+`SimBenchmark --allocations` in a Release build (Apple M3, Swift 6.4.2).
+Each value is heap allocations per tick over the 540 counted ticks that follow
+the warm-up and 60 uncounted scripted ticks.
 
-| Scene | MODE | WORKERS | ALLOCS_PER_TICK_MEAN | ALLOCS_PER_TICK_MAX |
-| --- | --- | --- | --- | --- |
-| sand_avalanche | scan | 0 | 147488.86 | 170419 |
-| sand_avalanche | phased | 1 | 69997.81 | 87354 |
-| sand_avalanche | phased | 4 | 70033.64 | 87389 |
-| water_oil_pool | scan | 0 | 3425029.19 | 4113705 |
-| water_oil_pool | phased | 1 | 1723702.14 | 2193732 |
-| water_oil_pool | phased | 4 | 1723744.20 | 2193776 |
-| fire_oil_burn | scan | 0 | 3862198.30 | 4911290 |
-| fire_oil_burn | phased | 1 | 1705865.26 | 2900040 |
-| fire_oil_burn | phased | 4 | 1705903.41 | 2900078 |
-| idle_cave | scan | 0 | 4495.91 | 4709 |
-| idle_cave | phased | 1 | 2076.81 | 2345 |
-| idle_cave | phased | 4 | 2111.64 | 2380 |
-| cave_run | scan | 0 | 4581.93 | 4955 |
-| cave_run | phased | 1 | 1990.63 | 2395 |
-| cave_run | phased | 4 | 2026.05 | 2430 |
-| idle_cave_512x256 | scan | 0 | 17736.31 | 19399 |
-| idle_cave_512x256 | phased | 1 | 7960.92 | 9790 |
-| idle_cave_512x256 | phased | 4 | 7998.79 | 9829 |
-| cave_run_512x256 | scan | 0 | 17302.31 | 18695 |
-| cave_run_512x256 | phased | 1 | 8021.20 | 9449 |
-| cave_run_512x256 | phased | 4 | 8058.94 | 9487 |
-| idle_cave_1024x512 | scan | 0 | 37899.32 | 40445 |
-| idle_cave_1024x512 | phased | 1 | 17427.83 | 20465 |
-| idle_cave_1024x512 | phased | 4 | 17466.14 | 20502 |
-| cave_run_1024x512 | scan | 0 | unavailable (left .playing at tick 261) | unavailable (left .playing at tick 261) |
-| cave_run_1024x512 | phased | 1 | unavailable (left .playing at tick 261) | unavailable (left .playing at tick 261) |
-| cave_run_1024x512 | phased | 4 | unavailable (left .playing at tick 261) | unavailable (left .playing at tick 261) |
-
-Phased on four workers counts 34 to 42 more allocations per tick in the mean
+| Scene | MODE | WORKERS | ALLOCS_PER_TICK_MEAN | ALLOCS_PER_TICK_MAX | PROVENANCE |
+| --- | --- | --- | --- | --- | --- |
+| sand_avalanche | scan | 0 | 147338.10 | 170203 | d0423cdbf 2026-12-18 |
+| sand_avalanche | phased | 1 | 69828.25 | 87138 | d0423cdbf 2026-12-18 |
+| sand_avalanche | phased | 4 | 69866.04 | 87175 | d0423cdbf 2026-12-18 |
+| water_oil_pool | scan | 0 | 2442386.35 | 3130660 | d0423cdbf 2026-12-18 |
+| water_oil_pool | phased | 1 | 1150646.69 | 1620125 | d0423cdbf 2026-12-18 |
+| water_oil_pool | phased | 4 | 1150688.92 | 1620169 | d0423cdbf 2026-12-18 |
+| fire_oil_burn | scan | 0 | 2878987.99 | 3927931 | d0423cdbf 2026-12-18 |
+| fire_oil_burn | phased | 1 | 1319549.64 | 2429800 | d0423cdbf 2026-12-18 |
+| fire_oil_burn | phased | 4 | 1319587.63 | 2429840 | d0423cdbf 2026-12-18 |
+| idle_cave | scan | 0 | 3709.21 | 4003 | d0423cdbf 2026-12-18 |
+| idle_cave | phased | 1 | 1856.91 | 2216 | d0423cdbf 2026-12-18 |
+| idle_cave | phased | 4 | 1889.24 | 2248 | d0423cdbf 2026-12-18 |
+| cave_run | scan | 0 | 3734.78 | 4128 | d0423cdbf 2026-12-18 |
+| cave_run | phased | 1 | 1722.18 | 2194 | d0423cdbf 2026-12-18 |
+| cave_run | phased | 4 | 1754.63 | 2227 | d0423cdbf 2026-12-18 |
+| idle_cave_512x256 | scan | 0 | 14361.52 | 16396 | d0423cdbf 2026-12-18 |
+| idle_cave_512x256 | phased | 1 | 6889.03 | 9078 | d0423cdbf 2026-12-18 |
+| idle_cave_512x256 | phased | 4 | 6922.66 | 9110 | d0423cdbf 2026-12-18 |
+| cave_run_512x256 | scan | 0 | 14446.91 | 15984 | d0423cdbf 2026-12-18 |
+| cave_run_512x256 | phased | 1 | 7319.31 | 8943 | d0423cdbf 2026-12-18 |
+| cave_run_512x256 | phased | 4 | 7352.70 | 8976 | d0423cdbf 2026-12-18 |
+| idle_cave_1024x512 | scan | 0 | 31119.51 | 34356 | d0423cdbf 2026-12-18 |
+| idle_cave_1024x512 | phased | 1 | 15333.62 | 19089 | d0423cdbf 2026-12-18 |
+| idle_cave_1024x512 | phased | 4 | 15368.09 | 19127 | d0423cdbf 2026-12-18 |
+| cave_run_1024x512 | scan | 0 | 31253.70 | 35735 | ca79db9e0 2026-12-19 |
+| cave_run_1024x512 | phased | 1 | 15466.87 | 19994 | ca79db9e0 2026-12-19 |
+| cave_run_1024x512 | phased | 4 | 15501.36 | 20030 | ca79db9e0 2026-12-19 |
+Phased on four workers counts approximately 32 to 42 more allocations per tick in the mean
 than on one in every scene, and only that excess moves between runs, which points at the
 worker dispatch rather than the simulation (not diagnosed); compare allocation
 work against the scan and phased-1 rows. The cave scenes' ticks include the `CaveRun` game logic.

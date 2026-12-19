@@ -211,8 +211,8 @@ func main() throws {
     case .success(.streamingPriority):
         try runStreamingPriorityMode()
         return
-    case .success(.allocations(let audioSink)):
-        try runAllocationsMode(audioSink: audioSink)
+    case .success(.allocations):
+        try runAllocationsMode()
         return
     case .success(.snapshotChurn):
         try runSnapshotChurnMode()

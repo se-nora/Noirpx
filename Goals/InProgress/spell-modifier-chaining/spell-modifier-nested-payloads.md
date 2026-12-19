@@ -1,7 +1,7 @@
 ---
 id: spell-modifier-nested-payloads
 title: Recursive/nested payload modifiers
-status: todo
+status: inprogress
 priority: 32
 complexity: 5
 track: noita

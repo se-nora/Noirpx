@@ -1,7 +1,7 @@
 ---
 id: sanctuary-perk-choice
 title: Each sanctuary offers one free perk out of three
-status: todo
+status: inprogress
 priority: 22
 complexity: 6
 track: noita

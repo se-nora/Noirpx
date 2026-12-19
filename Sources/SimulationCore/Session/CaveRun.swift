@@ -101,6 +101,13 @@ public struct CaveRun {
         get { vitals.lastDamageCause }
         set { vitals.lastDamageCause = newValue }
     }
+    /// `DamageType` of the most recent applied player damage
+    /// (`lastDamageCause?.damageType`); nil until the first hit. Hits blocked by
+    /// an immunity perk never reach the damage sink, so they leave it unchanged.
+    /// A fall-limit death records `.physical`. Lava reports `.fire`. Derived, not
+    /// stored: saves carry it through `lastDamageCause`; it is not part of
+    /// `sessionDigest`.
+    public var lastDamageType: DamageType? { lastDamageCause?.damageType }
     /// The player's inventory flask. Session state only (like `runGold`): it is
     /// applied through ordinary enqueued material commands, so it is not part of
     /// the simulation snapshot digest.

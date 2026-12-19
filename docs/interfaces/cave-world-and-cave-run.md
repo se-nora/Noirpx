@@ -541,6 +541,15 @@ public struct CaveRun {
     @discardableResult
     public mutating func dig(at position: CellPosition) -> Bool
 
+    /// Kicks the rigid bodies in front of the character on the next tick. See "Kick".
+    @discardableResult
+    public mutating func kick(facing: Int) -> Bool
+
+    /// Impulse magnitude of a kick along its facing axis, Q8 (512 = 2 cells/tick).
+    public static let kickImpulseMagnitude: Int32 = 512
+    /// Ticks after an accepted kick before the next one is accepted.
+    public static let kickCooldownTicks: UInt64 = 15
+
     /// Brush strokes and painted blasts for the next tick. See "Paint rules".
     public mutating func enqueuePaintStroke(from: CellPosition, to: CellPosition, radius: Int,
                                             material: Material, clip: ChunkRegion? = nil) throws
@@ -658,6 +667,9 @@ tick ends after step 7):
    `playerMovementBlocked` (a frozen or stunned status present when the call
    begins), `horizontal`, `jump` and `heldJump` are passed as `0`/`false`.
    Gravity, landing, the landing event and the contact impulse still run.
+   A `kick(facing:)` call, like `dig(at:)` and the paint calls, is made by the
+   host between ticks, not by `advance`; it queues its impulses for the next
+   tick, beside the contact impulse (see "Kick").
 7. **Sanctuary early return**: in the sanctuary the tick ends; the creature
    pass, pickups, material damage, player statuses, fall damage, fall limit and
    completion steps below do not run.
@@ -1255,6 +1267,43 @@ radius `r` disk (along an axis, `max(r, 4)` cells).
   not credited.
 - Guards read the pre-tick snapshot, so repeated calls on one target within a
   tick each return `true` and enqueue; they all write `.empty`.
+
+**Kick** (`kick(facing:)`):
+
+- A kick needs `outcome == .playing`, completion not latched, `facing != 0` and
+  no tick-counter overflow, and the current tick must be at least `kickReadyTick`.
+  Otherwise it returns `false`, changes nothing and starts no cooldown. Like the
+  other actions it works in a sanctuary. It does not read the status effects:
+  a frozen player can kick (the planned `player-kick` goal adds the
+  `playerAttackBlocked` gate).
+- The kick rectangle is `FixtureCharacter.width` by `FixtureCharacter.height`
+  cells directly in front of the character: the character's rectangle shifted
+  by plus or minus its width in x (the sign of `facing`), same y. A rigid body is
+  hit when its cell box overlaps the rectangle, edges included.
+- Each hit body, in id order, gets one `RigidBodyCommand.applyImpulse` at its
+  center of mass for tick `currentTick + 1`; the body's velocity gains the
+  impulse (mass is ignored). The x component is `sign(facing) *
+  kickImpulseMagnitude`. The y component is 0 while the character is grounded.
+  While airborne it is the vertical part of the direction from the character
+  center to the body center, scaled so the larger axis has magnitude
+  `kickImpulseMagnitude` and rounded: straight up gives +512, straight down
+  gives -511, and 0 when the centers coincide. It never exceeds +/-512; there is
+  no clamp.
+- The ordinary character contact impulse still runs, so a body that touches both
+  the character and the kick rectangle gets both impulses.
+- The commands are queued whatever the chunk activity of the tick. On a tick
+  already holding `Simulation.maxEntityCommandsPerTick` (256) entity commands the
+  excess is silently dropped, so `true` means issued, not that a body moved, and
+  a partly queued kick is not rolled back.
+- An accepted call returns `true` even when no body is hit (a whiff) and sets
+  `kickReadyTick = currentTick + kickCooldownTicks` (an absolute tick).
+- A kick queues no cell command and touches no flask, palette, gold or audio.
+  It moves rigid bodies only; an impulse on sand, water or oil is not
+  implemented (see the `character-kick-material-impulse` goal).
+- `kickReadyTick` is session state: it is in no snapshot, `sessionDigest` or
+  save (`digestVersion` is unchanged), and it is 0 in every new `CaveRun`, after
+  `CaveRun.restore` or a save load, and on sanctuary entry. A restored run can
+  therefore kick up to 14 ticks earlier than the original.
 
 ### Touches hazard
 

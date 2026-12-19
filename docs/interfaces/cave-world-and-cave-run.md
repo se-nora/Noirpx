@@ -533,6 +533,10 @@ public struct CaveRun {
     @discardableResult
     public mutating func paintFromPalette(material: Material, at position: CellPosition) -> Bool
 
+    /// Removes the cell at `position` on the next tick. See "Paint rules".
+    @discardableResult
+    public mutating func dig(at position: CellPosition) -> Bool
+
     /// Brush strokes and painted blasts for the next tick. See "Paint rules".
     public mutating func enqueuePaintStroke(from: CellPosition, to: CellPosition, radius: Int,
                                             material: Material, clip: ChunkRegion? = nil) throws
@@ -1192,6 +1196,22 @@ radius `r` disk (along an axis, `max(r, 4)` cells).
   can be lost after it was spent.
 - Guards read the pre-tick snapshot, so repeated calls on one target within a
   tick each spend a cell.
+
+**Dig** (`dig(at:)`):
+
+- Digging needs `outcome == .playing`, completion not latched, a target in
+  coordinate bounds and flask reach, a target outside the character body, and a
+  non-empty, destructible target. Otherwise it returns `false` and changes
+  nothing. Like the other cell actions it works in a sanctuary, while frozen and
+  while attacks are blocked.
+- A dig enqueues `.empty` at `simulation.currentTick + 1` as an ordinary
+  (non-spell) command, so on a tick after 1 with more than
+  `Simulation.maxSpellCommandsPerTick` (148) commands it can be dropped. `true`
+  means enqueued, not that the cell is gone.
+- A dig touches no flask, palette, gold or audio. A dug gold cell is removed and
+  not credited.
+- Guards read the pre-tick snapshot, so repeated calls on one target within a
+  tick each return `true` and enqueue; they all write `.empty`.
 
 ### Touches hazard
 

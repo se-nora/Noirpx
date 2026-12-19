@@ -185,56 +185,79 @@ public struct HoverLabelComponent: UIComponent {
 /// subtle highlight fill; and a cooldown bar appears at the bottom of cells
 /// whose spell is on cooldown. Display-only, no hit regions. Scenario playback
 /// draws no wand strip, and the strip gives way to the wand panels (inventory
-/// and wand edit), which cover its place and list the same slots.
+/// and wand edit), which cover its place and list the same slots, and to the
+/// sanctuary perk panel where that panel takes its place.
 public struct WandSlotStrip: UIComponent, Sendable {
     public let id: String = "wandSlotStrip"
     public var frame: ComponentFrame = ComponentFrame()
 
     /// Cell side in logical pixels.
-    private let cellSize: Int = 18
+    private static let cellSize: Int = 18
     /// Horizontal gap between cells in logical pixels.
-    private let cellGap: Int = 2
+    private static let cellGap: Int = 2
     /// Horizontal padding inside the strip frame (left & right).
-    private let hPad: Int = 6
+    private static let hPad: Int = 6
     /// Vertical padding inside the strip frame (top & bottom).
-    private let vPad: Int = 4
+    private static let vPad: Int = 4
     /// Gap between the rightmost cell and the spell-name column.
-    private let labelGap: Int = 6
+    private static let labelGap: Int = 6
     /// Vertical gap between HudBar bottom and strip top in logical pixels.
-    private let barGap: Int = 8
+    private static let barGap: Int = 8
 
     public init() {}
 
-    public mutating func renderScaled(into list: inout DisplayList, state: DisplayListState, provider: ScaledFrameProvider) {
-        frame = ComponentFrame()
-        guard state.sandboxPlayback == nil else { return }
-        guard state.outcome == .playing, !state.inventoryOpen, !state.wandEditMode else { return }
-        let wand = state.wand
-        let capacity = wand.capacity
-        guard capacity > 0 else { return }
+    /// Whether the strip draws on `state`: not during scenario playback, only
+    /// while playing, with the inventory and wand edit closed, and for a wand
+    /// with slots.
+    static func isDrawn(state: DisplayListState) -> Bool {
+        state.sandboxPlayback == nil && state.outcome == .playing
+            && !state.inventoryOpen && !state.wandEditMode && state.wand.capacity > 0
+    }
 
-        let sCellSize = provider.scaled(cellSize)
-        let sCellGap = provider.scaled(cellGap)
-        let sHPad = provider.scaled(hPad)
-        let sVPad = provider.scaled(vPad)
-        let sLabelGap = provider.scaled(labelGap)
-        let sBarGap = provider.scaled(barGap)
+    /// The bottom of whatever the strip sits under: the `HudBar` cluster and,
+    /// with touch controls, their top-left area (two rows), like
+    /// `InventoryPanelComponent` clears.
+    static func edge(state: DisplayListState, provider: ScaledFrameProvider) -> Int {
         let outerPadding = provider.scaled(provider.outerPadding)
-        let safeTop = provider.scaled(state.safeAreaInsets.top)
-        let safeLeft = provider.scaled(state.safeAreaInsets.left)
-        let safeRight = provider.scaled(state.safeAreaInsets.right)
-
-        let hudBarHeight = HudBar.clusterHeight(state: state, provider: provider)
-        let hudBarOriginY = safeTop + outerPadding
-        let hudBarBottom = hudBarOriginY + hudBarHeight
-
-        // Also clear touch controls' top-left area (two rows) when enabled,
-        // like InventoryPanelComponent does.
+        let hudBarOriginY = provider.scaled(state.safeAreaInsets.top) + outerPadding
+        let hudBarBottom = hudBarOriginY + HudBar.clusterHeight(state: state, provider: provider)
         let touchControlsTop = state.touchControls
             ? TouchControlsComponent.topLeftBottom(state: state, provider: provider) + outerPadding
             : hudBarOriginY
+        return max(hudBarBottom, touchControlsTop)
+    }
 
-        let originY = max(hudBarBottom, touchControlsTop) + sBarGap
+    /// Where the strip's frame starts, whether it draws or not.
+    static func topEdge(state: DisplayListState, provider: ScaledFrameProvider) -> Int {
+        edge(state: state, provider: provider) + provider.scaled(barGap)
+    }
+
+    /// Where the strip's frame ends: its top plus its height while it draws,
+    /// else the edge it would hang from.
+    static func bottomEdge(state: DisplayListState, provider: ScaledFrameProvider) -> Int {
+        guard isDrawn(state: state) else { return edge(state: state, provider: provider) }
+        return topEdge(state: state, provider: provider) + provider.scaled(cellSize) + 2 * provider.scaled(vPad)
+    }
+
+    public mutating func renderScaled(into list: inout DisplayList, state: DisplayListState, provider: ScaledFrameProvider) {
+        frame = ComponentFrame()
+        guard Self.isDrawn(state: state) else { return }
+        // The sanctuary perk panel takes the strip's place on a screen with no
+        // other room for it.
+        if case .stripPlace = SanctuaryPerkPanelComponent.placement(
+            state: state, provider: provider, width: list.width, height: list.height) { return }
+        let wand = state.wand
+        let capacity = wand.capacity
+
+        let sCellSize = provider.scaled(Self.cellSize)
+        let sCellGap = provider.scaled(Self.cellGap)
+        let sHPad = provider.scaled(Self.hPad)
+        let sVPad = provider.scaled(Self.vPad)
+        let sLabelGap = provider.scaled(Self.labelGap)
+        let safeLeft = provider.scaled(state.safeAreaInsets.left)
+        let safeRight = provider.scaled(state.safeAreaInsets.right)
+
+        let originY = Self.topEdge(state: state, provider: provider)
 
         // Total cell width (cells + gaps between them)
         let totalCellWidth = capacity * sCellSize + (capacity - 1) * sCellGap

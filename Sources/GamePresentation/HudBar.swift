@@ -156,7 +156,7 @@ public struct HudBar: UIComponent, Sendable {
     }
 
     public mutating func render(into list: inout DisplayList, state: DisplayListState) {
-        renderScaled(into: &list, state: state, provider: ScaledFrameProvider(scale: 1, outerPadding: 8, fontSize: 12, lineHeight: 14))
+        renderScaled(into: &list, state: state, provider: .standard)
     }
 
     public mutating func renderScaled(into list: inout DisplayList, state: DisplayListState, provider: ScaledFrameProvider) {

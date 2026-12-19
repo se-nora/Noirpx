@@ -90,7 +90,15 @@ Blocking material paint inside the character body is rejected by `CaveRun.paint`
   `CaveRun.maxCarriedParts` cap. `.assembleWand(coreId:gripId:emitterId:)` is
   the wand assembly panel's confirm: the worker calls `CaveRun.assembleWand`
   only in the sanctuary and republishes only when it assembled, which leaves
-  the wand controller idle with full mana. `.clearExitShaft(runGeneration:)` is headless tooling
+  the wand controller idle with full mana. `.takeSanctuaryPerk(_:)` is the
+  perk panel's take: the worker calls `CaveRun.takeSanctuaryPerk` only in the
+  sanctuary and republishes only when it returned `.taken`, so a second take,
+  an unoffered perk or a call on a level changes nothing. The republish
+  rebuilds the wand controller with the run's wand perk values
+  (`CaveRun.wandPerkValues`) and mana regeneration, so wand perks act from the
+  next cast; it does not rotate the replay recording, as a purchase does not.
+  `GameModel.handleActionTag(.takeSanctuaryPerk(_:))` sends it only while the
+  visit's choice is open and offers that perk. `.clearExitShaft(runGeneration:)` is headless tooling
   too: `GameModel.digToExit()` (macOS) is its one sender, and it returns false
   unless a Cave Run is being played above the exit band. The worker drops the
   command when its generation is not the current run's; otherwise it clears a
@@ -98,8 +106,8 @@ Blocking material paint inside the character body is rejected by `CaveRun.paint`
   latches the exit band, dies, or is replaced, so the character falls through
   the band whatever the tick it was sent on.
 - **Sanctuary panel keys (macOS):** after its other keys, the view's key monitor
-  offers a key to `onPanelKey` as a `SanctuaryPanelKey` (Return, E, P, and one
-  letter per shop row). Movement keys and Command, Control or Option chords are
+  offers a key to `onPanelKey` as a `SanctuaryPanelKey` (Return, E, P, one
+  letter per shop row and Y, I, O for the three perk rows). Movement keys and Command, Control or Option chords are
   never offered. `GameModel.handleSanctuaryPanelKey(_:fire:)` claims the key
   only while `SanctuaryPanelComponent.isShown` holds for the current display
   state; otherwise the event passes through. A claimed key is consumed, and only
@@ -148,7 +156,7 @@ the running app cover is in that section's "Verification status" paragraph.
   installs the run with a fresh `StreamedRunCamera` through the same install
   step as a new streamed run (a new `runGeneration`, the seed's starting wand,
   one published bundle). A decode error leaves the current run as it was.
-  `.nextLevel`, `.exitSanctuary`, `.purchaseSanctuaryOffer`, `.assembleWand`,
+  `.nextLevel`, `.exitSanctuary`, `.purchaseSanctuaryOffer`, `.takeSanctuaryPerk`, `.assembleWand`,
   `.grantGold`, `.grantWandParts` and `.clearExitShaft` do nothing.
   The streamed run is mutated in place (never copied: its chunk table has
   131,072 slots). Beside it the worker owns the run's `StreamedRunCamera`,

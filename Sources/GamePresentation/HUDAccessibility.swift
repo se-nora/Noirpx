@@ -121,6 +121,7 @@ public enum HUDAccessibility {
         case .clearCraftingSlot(let i): return "Clear crafting slot \(i + 1)"
         case .buySanctuarySpell(let i): return "Buy sanctuary spell \(i + 1)"
         case .buySanctuaryWand: return "Buy sanctuary wand"
+        case .takeSanctuaryPerk(let perk): return "Take perk \(PerkText.name(perk))"
         case .exitSanctuary: return "Continue"
         case .wandSlot(let i): return "Wand slot \(i + 1)"
         case .wandDropTarget(let i): return "Wand drop target \(i + 1)"
@@ -212,6 +213,7 @@ public enum HUDAccessibility {
         case .clearCraftingSlot(let i): return "Clears crafting slot \(i + 1)"
         case .buySanctuarySpell(let i): return "Purchases sanctuary spell \(i + 1)"
         case .buySanctuaryWand: return "Purchases the sanctuary wand"
+        case .takeSanctuaryPerk(let perk): return PerkText.effect(perk)
         case .exitSanctuary: return "Exits the sanctuary"
         case .wandSlot(let i): return "Drags wand slot \(i + 1)"
         case .wandDropTarget(let i): return "Drops spell into wand slot \(i + 1)"
@@ -358,7 +360,7 @@ public enum HUDAccessibility {
              .titleSandbox, .sandboxScenario(_), .sandboxPage(_),
              .sandboxBack, .sandboxRestart, .sandboxToTitle,
              .deathToTitle,
-             .buySanctuarySpell(_), .buySanctuaryWand,
+             .buySanctuarySpell(_), .buySanctuaryWand, .takeSanctuaryPerk(_),
              .exitSanctuary,
              .slotPickerClose, .slotOverwriteConfirm, .slotOverwriteCancel,
              .slotDeleteRequest(_), .slotDeleteConfirm, .slotDeleteCancel,

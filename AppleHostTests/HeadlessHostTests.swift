@@ -458,7 +458,8 @@ final class HeadlessHostTests: XCTestCase {
         XCTAssertEqual(watch.verdict(watchedBundle(generation: 4)), .replaced,
                        "a restart: a new generation, level 1, playing, not in the sanctuary")
         XCTAssertEqual(watch.verdict(watchedBundle(
-            generation: 4, level: 1, sanctuaryState: .inSanctuary(level: 2, shopInventory: shop, enteredAtTick: 9))),
+            generation: 4, level: 1, sanctuaryState: .inSanctuary(SanctuaryVisit(
+                level: 2, shopInventory: shop, enteredAtTick: 9, perkChoice: .empty)))),
             .arrived)
         XCTAssertEqual(watch.verdict(watchedBundle(generation: 4, level: 2)), .arrived,
                        "a world without a sanctuary goes straight to the next level")

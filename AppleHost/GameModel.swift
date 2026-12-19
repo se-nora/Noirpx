@@ -1260,6 +1260,11 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
         simulationWorker.enqueueCommand(.purchaseSanctuaryOffer(offerId: id), targetTick: 0)
     }
 
+    /// Core-owned take of the sanctuary's free perk.
+    func takeSanctuaryPerk(_ perk: PerkType) {
+        simulationWorker.enqueueCommand(.takeSanctuaryPerk(perk), targetTick: 0)
+    }
+
     /// Sanctuary panel keys. While the panel shows it claims its keys, whether
     /// or not the key has anything to act on.
     /// - Parameter fire: true on the key's first key-down; repeats and releases
@@ -2336,13 +2341,18 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
 
         // Sanctuary
         case .buySanctuarySpell(let index):
-            if case .inSanctuary(_, let inventory, _) = sanctuaryState,
-               inventory.spellOffers.indices.contains(index) {
-                purchaseSanctuaryOffer(inventory.spellOffers[index].id)
+            if case .inSanctuary(let visit) = sanctuaryState,
+               visit.shopInventory.spellOffers.indices.contains(index) {
+                purchaseSanctuaryOffer(visit.shopInventory.spellOffers[index].id)
             }
         case .buySanctuaryWand:
-            if case .inSanctuary(_, let inventory, _) = sanctuaryState, let offer = inventory.wandOffer {
+            if case .inSanctuary(let visit) = sanctuaryState, let offer = visit.shopInventory.wandOffer {
                 purchaseSanctuaryOffer(offer.id)
+            }
+        case .takeSanctuaryPerk(let perk):
+            if case .inSanctuary(let visit) = sanctuaryState,
+               visit.perkChoice.isOpen, visit.perkChoice.offers.contains(perk) {
+                takeSanctuaryPerk(perk)
             }
         case .exitSanctuary:
             exitSanctuary()

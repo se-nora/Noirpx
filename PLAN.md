@@ -2079,6 +2079,36 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   palette, because neither is persisted (`wand-part-save-codec`,
   `flask-only-liquid-inventory` own them). See
   [sanctuary block](docs/interfaces/save-format.md#sanctuary-block).
+- **Each sanctuary offers one free perk out of three:** the visit is the
+  struct payload `SanctuaryVisit` (level, shop, entry tick and `perkChoice`)
+  instead of loose associated values, so the next visit field is one property.
+  The choice is generated from the run seed, the level and the perks already
+  held (never one the run has), and one take per visit applies it through
+  `selectPerk`. The take is the direct `SimulationCommand.takeSanctuaryPerk`,
+  not a `RunControlRequest`: that type is the Codable input-adapter contract
+  and no adapter emits perk picks, the same as a shop purchase. A take does not
+  rotate the replay recording, as a purchase does not, and the replay that
+  starts at the exit does not carry the active perks. The save stays v7:
+  header flag bit 1 (`0x0002`, written with bit 0) says the sanctuary block
+  ends with the perk offers and the taken perk, and a legacy `0x0001` file
+  regenerates its choice from the seed, level and active perks, so no version
+  bump or migration is needed (flag, not v8). The saved wands carry the
+  perk-free mana regen while the faster-mana-regen perk is active (the one
+  perk that edits it), and a restore sets the wands before it reapplies the
+  perks, so the perk is never applied twice. The wand perks that act on casting
+  (`quickHands`, `spellEfficiency`) are set on the `WandController` in
+  `SimulationWorker.applyNewRun`, for every run start, load and take. The choice
+  is its own panel (`SanctuaryPerkPanelComponent`), not a section of the shop:
+  in Noita's Holy Mountain the perk altar stands apart from the wand and spell
+  shop, taking a perk does not touch the shop, and the shop never moves for it.
+  An in-panel section would also push the shop off-screen on phones (on an
+  852x393 iPhone the shop fallback would sit at y = -62). The panel sits under
+  the wand slot strip, takes the strip's place where it does not fit, and only
+  on screens with room for neither does the shop show the perks in place of its
+  offers. Way back: remove the component from `GameUI.standard`; the shop is
+  unaffected. See
+  [sanctuary perk](docs/interfaces/cave-world-and-cave-run.md) and
+  [perk panel](docs/interfaces/hud.md).
 - **Audio occlusion world:** the audio engine's occlusion world is the
   published snapshot, at most one tick stale, installed by the simulation
   worker per Cave Run pump through the `AudioOcclusionWorldSink` seam; there is

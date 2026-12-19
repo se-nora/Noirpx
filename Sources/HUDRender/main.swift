@@ -40,6 +40,8 @@ struct HUDRender {
         var wandAssembly: WandAssemblyDisplay?
         var touchControls = false
         var minimumTouchTarget = 44
+        /// The screen's safe area; the whole canvas by default.
+        var safeAreaInsets = HUDInsets.zero
         var pauseOpen = false
         var saveSlotStatuses = SaveSlotStatus.allEmpty
         var slotPicker: SlotPickerMode?
@@ -47,6 +49,8 @@ struct HUDRender {
         var statusError: String?
         /// The sanctuary's offers; an empty shop when nil.
         var shop: SanctuaryShopInventory?
+        /// The sanctuary's free perk choice; no perks offered by default.
+        var perkChoice: SanctuaryPerkChoice = .empty
         /// Gold carried; the run's own when nil.
         var gold: Int?
         /// The Exit line under the HUD bar.
@@ -342,10 +346,12 @@ struct HUDRender {
         }
 
         let sanctuary: SanctuaryState? = scene.wandEdit || scene.inSanctuary
-            ? .inSanctuary(level: run.level,
-                           shopInventory: scene.shop ?? SanctuaryShopInventory(
-                               spellOffers: [], wandOffer: nil, generationSeed: scene.seed),
-                           enteredAtTick: scene.tick)
+            ? .inSanctuary(SanctuaryVisit(
+                level: run.level,
+                shopInventory: scene.shop ?? SanctuaryShopInventory(
+                    spellOffers: [], wandOffer: nil, generationSeed: scene.seed),
+                enteredAtTick: scene.tick,
+                perkChoice: scene.perkChoice))
             : nil
         let died = scene.died
 
@@ -421,7 +427,7 @@ struct HUDRender {
             slotConfirmation: scene.slotConfirmation,
             viewportWidth: canvas.width,
             viewportHeight: canvas.height,
-            safeAreaInsets: .zero,
+            safeAreaInsets: scene.safeAreaInsets,
             playerBurning: run.playerStatuses[.burning] != nil,
             playerPoisoned: run.playerStatuses[.poisoned] != nil,
             playerFrozen: run.playerStatuses[.frozen] != nil,

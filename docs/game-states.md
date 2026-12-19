@@ -62,16 +62,22 @@ soon as its condition holds, so a route whose event never comes fails with
   material overlays. `key ^` opens the debug panel, which names the mode
   (`CAVE RUN`, `STREAMED RUN`), position and depth.
 - The sanctuary is `screen=playing` with the sanctuary panel (gold, one row per
-  offer, Assemble Wand, Edit Wand and Continue), reached by descending to the
-  cave's exit band.
+  offer, Assemble Wand, Edit Wand and Continue) and the free perk choice (up to
+  three perks, one to take), reached by descending to the cave's exit band.
   `goto sanctuary` gets there: its `dig-to-exit` command (headless only) has the
   worker clear a shaft under the character every simulation tick until it falls
   into the exit band, and returns once the run is in the sanctuary (or on the
   next level in worlds without one); it fails if the character dies, the run is
   replaced, or after 600 s (the shared hang limit). The panel's tags are
-  `buySanctuarySpell:<i>`, `buySanctuaryWand`, `openWandAssembly`,
-  `enterWandEdit` and `exitSanctuary`; its keys are `return` (Continue), `e`
-  (Edit Wand), `p` (Assemble Wand) and `g h j k l u` (buy offer rows 1-6).
+  `buySanctuarySpell:<i>`, `buySanctuaryWand`, `takeSanctuaryPerk:<perk>`,
+  `openWandAssembly`, `enterWandEdit` and `exitSanctuary`; its keys are `return`
+  (Continue), `e` (Edit Wand), `p` (Assemble Wand), `g h j k l u` (buy offer
+  rows 1-6) and `y i o` (take perk 1-3). The perk choice is its own panel under
+  the wand slot strip, or in the strip's place; on a screen with room for
+  neither, the shop lists the perks instead of its offers (and `g h j k l u`
+  buy nothing until a perk is taken). One perk can be taken per visit; the panel
+  then reads `Perk taken`. `goto sanctuary-perk-taken` takes the first one with
+  `key y`.
   `grant-gold N` (headless only) adds gold to buy with.
   Save & Quit is available in the sanctuary (only hardcore runs lack it), and
   loading a sanctuary save returns to the sanctuary panel.

@@ -11,6 +11,8 @@ public enum SaveCountField: Equatable, Sendable {
     case pickups
     /// Sanctuary spell offer count exceeds the shop's largest stock.
     case sanctuarySpellOffers
+    /// Sanctuary perk offer count exceeds the generator's offer count.
+    case sanctuaryPerkOffers
 }
 
 /// Gameplay block fields whose decoded values can violate the run's invariants.
@@ -47,6 +49,12 @@ public enum SaveField: Equatable, Sendable {
     case sanctuaryWandOffer
     /// The run's modifiers never reach a sanctuary (hardcore, no sanctuary).
     case sanctuaryModifiers
+    /// The perk offers repeat a perk.
+    case sanctuaryPerkOffer
+    /// An untaken perk offer is a perk the run already holds.
+    case sanctuaryPerkOfferActive
+    /// The taken flag is not 0 or 1, or the taken perk is not an offer the run holds.
+    case sanctuaryPerkTaken
 }
 
 /// Saved pickup fields whose decoded values can violate the run's invariants.

@@ -73,6 +73,8 @@ final class AccessibilityVoiceOverTests: XCTestCase {
             .clearCraftingSlot(0),
             .buySanctuarySpell(0),
             .buySanctuaryWand,
+            .takeSanctuaryPerk(.fireImmunity),
+            .takeSanctuaryPerk(.glassCannon),
             .exitSanctuary,
             .wandSlot(0),
             .wandDropTarget(0),

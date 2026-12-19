@@ -1058,21 +1058,26 @@ public struct CaveRun {
         reapplyActivePerks()
         character.levitationEnergy = character.effectiveMaxLevitationEnergy
 
+        // The free perks come from the same seed and level as the shop and from
+        // the perks held now; they are stored, never recomputed.
+        let perkChoice = SanctuaryPerkChoice.generate(seed: seed, level: level, activePerks: activePerks)
+
         // Set sanctuary state with entered tick (using CaveRun.currentTick getter).
-        sanctuaryState = .inSanctuary(
+        sanctuaryState = .inSanctuary(SanctuaryVisit(
             level: level + 1, // sanctuary sits between current level and next
             shopInventory: shopInventory,
-            enteredAtTick: currentTick
-        )
+            enteredAtTick: currentTick,
+            perkChoice: perkChoice
+        ))
     }
 
     /// Exits the sanctuary, generating the actual next level.
     /// Returns the new CaveRun for the next level, or nil if generation fails.
     public mutating func exitSanctuary() -> CaveRun? {
-        guard case .inSanctuary(let sanctuaryLevel, _, _) = sanctuaryState else { return nil }
+        guard case .inSanctuary(let visit) = sanctuaryState else { return nil }
 
         // Generate the actual next level.
-        let nextLevelIndex = sanctuaryLevel
+        let nextLevelIndex = visit.level
         let newConfig = CaveBiomeRoster.config(forLevel: nextLevelIndex, height: size.height)
         let mixedSeed = seed &+ 0x9e3779b97f4a7c15 &* UInt64(nextLevelIndex)
         guard var next = try? CaveRun(seed: mixedSeed, width: size.width, height: size.height,
@@ -1185,6 +1190,19 @@ public struct CaveRun {
     /// changes no stat, so it leaves the wand regen baseline alone.
     public mutating func grantCraftAnywhere() {
         activePerks.insert(.craftAnywhere)
+    }
+
+    /// The wands as a save writes them: perk-free mana regen. Only faster mana
+    /// regen changes a wand's regen, and it boosts just the wands the base
+    /// captured; a restore reapplies it from this value. Without that perk the
+    /// wands are returned as they are.
+    func wandsWithoutPerkRegen() -> [Wand] {
+        guard activePerks.contains(.fasterManaRegen) else { return wands }
+        var result = wands
+        for (index, baseRegen) in baseWandManaRegen.enumerated() where index < result.count {
+            result[index].manaRegenPerTick = baseRegen
+        }
+        return result
     }
 
     /// Reapplies all active perk effects from scratch (idempotent).
@@ -1342,9 +1360,10 @@ public struct CaveRun {
     /// Validates gold, deducts, grants spell/wand to first wand, removes offer from inventory.
     /// Returns .success, .insufficientGold, or .invalidOffer.
     public mutating func purchaseSanctuaryOffer(_ id: String) -> SanctuaryPurchaseResult {
-        guard case .inSanctuary(let level, var inventory, let enteredAtTick) = sanctuaryState else {
+        guard case .inSanctuary(var visit) = sanctuaryState else {
             return .invalidOffer
         }
+        var inventory = visit.shopInventory
 
         // Find the offer by ID.
         if let spellIndex = inventory.spellOffers.firstIndex(where: { $0.id == id }) {
@@ -1360,7 +1379,8 @@ public struct CaveRun {
 
             // Remove offer from inventory (no restock).
             inventory.spellOffers.remove(at: spellIndex)
-            sanctuaryState = .inSanctuary(level: level, shopInventory: inventory, enteredAtTick: enteredAtTick)
+            visit.shopInventory = inventory
+            sanctuaryState = .inSanctuary(visit)
             return .success(offer: offer)
         }
 
@@ -1372,15 +1392,37 @@ public struct CaveRun {
             runGold -= offer.price
             if let wand = offer.wand {
                 wands[0] = wand
+                // The bought wand's own regen is the new base, as in `assembleWand`.
+                if !baseWandManaRegen.isEmpty {
+                    baseWandManaRegen[0] = wand.manaRegenPerTick
+                }
+                if activePerks.contains(.fasterManaRegen) {
+                    wands[0].manaRegenPerTick = FasterManaRegenEffect.boostedRegen(wand.manaRegenPerTick)
+                }
             }
 
             // Remove wand offer (nil after purchase, no restock).
             inventory.wandOffer = nil
-            sanctuaryState = .inSanctuary(level: level, shopInventory: inventory, enteredAtTick: enteredAtTick)
+            visit.shopInventory = inventory
+            sanctuaryState = .inSanctuary(visit)
             return .success(offer: offer)
         }
 
         return .invalidOffer
+    }
+
+    /// Takes the free perk of the current sanctuary visit: one of its offers,
+    /// once. The perk applies at once through `selectPerk`. Every check runs
+    /// before anything changes, so a refused call leaves the run as it was.
+    @discardableResult
+    public mutating func takeSanctuaryPerk(_ type: PerkType) -> SanctuaryPerkTakeResult {
+        guard case .inSanctuary(var visit) = sanctuaryState else { return .notInSanctuary }
+        guard visit.perkChoice.taken == nil else { return .alreadyTaken }
+        guard visit.perkChoice.offers.contains(type) else { return .notOffered }
+        guard !activePerks.contains(type), selectPerk(type) else { return .alreadyActive }
+        visit.perkChoice.taken = type
+        sanctuaryState = .inSanctuary(visit)
+        return .taken(type)
     }
 
     /// Longest fall, in cells, that does no damage (`PlayerVitals.safeFallCells`).
@@ -2031,7 +2073,8 @@ public struct CaveRun {
         // level >= 2 mixes the seed with the level index. Restoring with the raw
         // seed would regenerate a different world (mismatched goal) for levels > 1.
         try RunSaveState.validateSanctuary(state.sanctuary, seed: state.seed, level: state.level,
-                                           tick: state.tick, modifiers: state.modifiers)
+                                           tick: state.tick, modifiers: state.modifiers,
+                                           activePerks: Set(state.activePerks))
         let generatedWorld: CaveWorld
         if state.sanctuary != nil {
             // The sanctuary world is generated exactly as `enterSanctuary` does.
@@ -2152,6 +2195,10 @@ public struct CaveRun {
         result.globalExcavatedCells = state.globalExcavatedCells
         result.wormExcavationTotals = Dictionary(uniqueKeysWithValues: state.wormExcavations.map { ($0.creatureId, $0.count) })
 
+        // Reconstruct wands (loadout) before the perks: the saved regen is
+        // perk-free, and the faster mana regen effect captures it as its base.
+        result.wands = state.wands.map { CaveRun.wand(from: $0) }
+
         // Reconstruct perks.
         result.activePerks = Set(state.activePerks)
         result.perkMaxHealthGrant = 0
@@ -2178,9 +2225,6 @@ public struct CaveRun {
         result.runStartTick = state.runStartTick
         result.causeOfDeath = state.causeOfDeath
         result.lastDamageCause = state.lastDamageCause
-
-        // Reconstruct wands (loadout).
-        result.wands = state.wands.map { CaveRun.wand(from: $0) }
 
         // Note: wand runtimes are not restored here; caller must restore them
         // on WandController instances separately after this method returns.
@@ -2248,11 +2292,12 @@ public struct CaveRun {
         result.nextPickupId = state.nextPickupId
 
         if let block = state.sanctuary {
-            result.sanctuaryState = .inSanctuary(
+            result.sanctuaryState = .inSanctuary(SanctuaryVisit(
                 level: block.level,
                 shopInventory: CaveRun.shopInventory(from: block),
-                enteredAtTick: block.enteredAtTick
-            )
+                enteredAtTick: block.enteredAtTick,
+                perkChoice: block.perkChoice
+            ))
         } else {
             result.sanctuaryState = .notInSanctuary
         }

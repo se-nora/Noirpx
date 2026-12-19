@@ -77,7 +77,8 @@ final class SanctuaryPanelLayoutTests: XCTestCase {
                        hoverLabel: String? = nil,
                        wand carried: Wand? = nil) -> DisplayListState {
         let wand = carried ?? Wand(slots: [Spell(blueprint: .placeholder), nil, nil, nil], activeSlotIndex: 0)
-        let sanctuary = SanctuaryState.inSanctuary(level: 1, shopInventory: shop ?? fullShop, enteredAtTick: 10)
+        let sanctuary = SanctuaryState.inSanctuary(SanctuaryVisit(
+            level: 1, shopInventory: shop ?? fullShop, enteredAtTick: 10, perkChoice: .empty))
         return DisplayListState(
             version: "0.0.0",
             worldKind: .cave,
@@ -334,6 +335,9 @@ final class SanctuaryPanelLayoutTests: XCTestCase {
         let characters: [Character] = ["\r", "e", "p", "g", "h", "j", "k", "l", "u"]
         XCTAssertEqual(characters.map { SanctuaryPanelKey(character: $0) }, keys)
         XCTAssertEqual(keys.map(\.label), ["Return", "E", "P", "G", "H", "J", "K", "L", "U"])
+        XCTAssertEqual(["y", "i", "o"].map { SanctuaryPanelKey(character: $0) },
+                       [.takePerk(row: 0), .takePerk(row: 1), .takePerk(row: 2)])
+        XCTAssertEqual((0..<3).map { SanctuaryPanelKey.takePerk(row: $0).label }, ["Y", "I", "O"])
         for character in "0123456789wasd" {
             XCTAssertNil(SanctuaryPanelKey(character: character), "\(character)")
         }

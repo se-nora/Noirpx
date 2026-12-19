@@ -464,6 +464,26 @@ final class ReplayRecorderHostTests: XCTestCase {
         XCTAssertEqual(try ticks(of: urls[1]), [1, 2, 3, 4])
     }
 
+    func testSanctuaryPerkTakeDoesNotRotate() throws {
+        let (worker, recorder, directory) = try makeWorker()
+        startCaveRun(worker)
+        try completeLevel(worker)
+        worker.pump(steps: 2)
+        guard case .inSanctuary(let visit) = try XCTUnwrap(worker.caveRunForTesting).sanctuaryState else {
+            return XCTFail("expected the sanctuary")
+        }
+        let offered = try XCTUnwrap(visit.perkChoice.offers.first)
+        worker.enqueueCommand(.takeSanctuaryPerk(offered), targetTick: 0)
+        worker.pump(steps: 2)
+        XCTAssertEqual(worker.caveRunForTesting?.activePerks.contains(offered), true, "the take applied")
+        XCTAssertTrue(recorder.isRecording)
+
+        let urls = try files(in: directory)
+        XCTAssertEqual(urls.count, 2, "the level file and the sanctuary file")
+        XCTAssertEqual(try header(of: urls[1]).biome, "sanctuary")
+        XCTAssertEqual(try ticks(of: urls[1]), [1, 2, 3, 4])
+    }
+
     func testStartSandboxFinishesTheRecording() throws {
         let (worker, recorder, directory) = try makeWorker()
         startCaveRun(worker)

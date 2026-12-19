@@ -24,6 +24,9 @@ public struct SaveCodec: Sendable {
     private static let wandPartDropKindCode: UInt8 = 3
     /// Header flag bit 0 of a v7 run save: a sanctuary block follows the next pickup id.
     static let sanctuaryBlockFlag: UInt16 = 0x0001
+    /// Header flag bit 1 of a v7 run save: the sanctuary block ends with its perk
+    /// block. Only valid with bit 0; a sanctuary save without it is a legacy one.
+    static let sanctuaryPerkChoiceFlag: UInt16 = 0x0002
 
     /// Not saved (intentionally excluded from save payload):
     /// - In-flight spell projectiles (SpellProjectileState)
@@ -1378,7 +1381,7 @@ public struct SaveCodec: Sendable {
         let flaskSorted = run.flask.orderedContents
 
         // Wands loadout
-        let wands = run.wands.map { WandSaveState(fromWand: $0) }
+        let wands = run.wandsWithoutPerkRegen().map { WandSaveState(fromWand: $0) }
 
         // World meta
         let world = run.world
@@ -1522,7 +1525,8 @@ public struct SaveCodec: Sendable {
     /// Offer ids are derived on load, so an offer whose id does not derive from
     /// its content (`"spell:" + blueprint id`, `"wand:0"` to `"wand:5"`) cannot be saved.
     private func sanctuarySaveState(of state: SanctuaryState) throws -> SanctuarySaveState? {
-        guard case .inSanctuary(let level, let inventory, let enteredAtTick) = state else { return nil }
+        guard case .inSanctuary(let visit) = state else { return nil }
+        let inventory = visit.shopInventory
         let spellOffers = try inventory.spellOffers.map { offer in
             guard let spell = offer.spell, offer.wand == nil,
                   offer.id == "spell:" + spell.blueprint.id else {
@@ -1539,9 +1543,10 @@ public struct SaveCodec: Sendable {
             wandOffer = SanctuaryWandOfferSaveState(index: index, price: offer.price,
                                                     wand: WandSaveState(fromWand: wand))
         }
-        return SanctuarySaveState(level: level, enteredAtTick: enteredAtTick,
+        return SanctuarySaveState(level: visit.level, enteredAtTick: visit.enteredAtTick,
                                   generationSeed: inventory.generationSeed,
-                                  spellOffers: spellOffers, wandOffer: wandOffer)
+                                  spellOffers: spellOffers, wandOffer: wandOffer,
+                                  perkChoice: visit.perkChoice)
     }
 
     /// Encodes a full Cave Run state into v7 format payload (simulation header +
@@ -1676,7 +1681,8 @@ public struct SaveCodec: Sendable {
         let magic: [UInt8] = [0x4E, 0x52, 0x53, 0x56] // NRSV
         header[0] = magic[0]; header[1] = magic[1]; header[2] = magic[2]; header[3] = magic[3]
         writeU16(SaveCodec.v7FormatVersion, into: &header, at: 4)
-        writeU16(state.sanctuary == nil ? 0 : SaveCodec.sanctuaryBlockFlag, into: &header, at: 6) // flags
+        let flags = state.sanctuary == nil ? 0 : SaveCodec.sanctuaryBlockFlag | SaveCodec.sanctuaryPerkChoiceFlag
+        writeU16(flags, into: &header, at: 6)
         writeU16(SaveCodec.rulesVersion, into: &header, at: 8)
         writeU16(SaveCodec.digestVersion, into: &header, at: 10)
         writeU32(UInt32(encoder.bytes.count), into: &header, at: 12)
@@ -1908,9 +1914,10 @@ public struct SaveCodec: Sendable {
         }
         encoder.writeU64(state.nextPickupId)
 
-        // ---- Sanctuary (header flag bit 0) ----
+        // ---- Sanctuary (header flags bits 0 and 1) ----
         try RunSaveState.validateSanctuary(state.sanctuary, seed: state.seed, level: state.level,
-                                           tick: state.tick, modifiers: state.modifiers)
+                                           tick: state.tick, modifiers: state.modifiers,
+                                           activePerks: Set(state.activePerks))
         if let sanctuary = state.sanctuary {
             encoder.writeI32(Int32(sanctuary.level))
             encoder.writeU64(sanctuary.enteredAtTick)
@@ -1925,6 +1932,17 @@ public struct SaveCodec: Sendable {
                 encoder.writeU8(UInt8(wandOffer.index))
                 encoder.writeI32(Int32(wandOffer.price))
                 try encoder.writeWandEntry(wandOffer.wand)
+            } else {
+                encoder.writeU8(0)
+            }
+            // Perk block (flag bit 1): offers, then the taken perk if any.
+            encoder.writeU8(UInt8(sanctuary.perkChoice.offers.count))
+            for perk in sanctuary.perkChoice.offers {
+                encoder.writePerkCode(perk)
+            }
+            if let taken = sanctuary.perkChoice.taken {
+                encoder.writeU8(1)
+                encoder.writePerkCode(taken)
             } else {
                 encoder.writeU8(0)
             }
@@ -1947,7 +1965,10 @@ public struct SaveCodec: Sendable {
             throw SaveError.unknownFormatVersion(formatVersion)
         }
         let flags = readU16(bytes, at: 6)
-        guard flags & ~SaveCodec.sanctuaryBlockFlag == 0 else {
+        // The perk block comes with the sanctuary block, never alone.
+        let knownFlags = SaveCodec.sanctuaryBlockFlag | SaveCodec.sanctuaryPerkChoiceFlag
+        guard flags & ~knownFlags == 0,
+              flags & SaveCodec.sanctuaryPerkChoiceFlag == 0 || flags & SaveCodec.sanctuaryBlockFlag != 0 else {
             throw SaveError.unsupportedFlags(flags)
         }
         let rulesVersion = readU16(bytes, at: 8)
@@ -2016,6 +2037,14 @@ public struct SaveCodec: Sendable {
             }
             offset += len
             return str
+        }
+        func readPerkCode() throws -> PerkType {
+            let raw = try payloadU8()
+            let allCases = PerkType.allCases
+            guard Int(raw) < allCases.count else {
+                throw SaveError.invalidGameplayField(.perkType)
+            }
+            return allCases[Int(raw)]
         }
         func payloadMaterial() throws -> Material {
             let raw = try payloadU8()
@@ -2314,12 +2343,7 @@ public struct SaveCodec: Sendable {
         let perkCount = Int(try payloadU32())
         var activePerks: [PerkType] = []
         for _ in 0..<perkCount {
-            let raw = try payloadU8()
-            let allCases = PerkType.allCases
-            guard Int(raw) < allCases.count else {
-                throw SaveError.invalidGameplayField(.perkType)
-            }
-            activePerks.append(allCases[Int(raw)])
+            activePerks.append(try readPerkCode())
         }
 
         // ---- Flask ----
@@ -2739,10 +2763,39 @@ public struct SaveCodec: Sendable {
             default:
                 throw SaveError.invalidGameplayField(.sanctuaryWandOffer)
             }
+            let perkChoice: SanctuaryPerkChoice
+            if flags & SaveCodec.sanctuaryPerkChoiceFlag != 0 {
+                // Checked before any entry is read, so a damaged count allocates nothing.
+                let perkOfferCount = Int(try payloadU8())
+                guard perkOfferCount <= SanctuarySaveState.maximumPerkOffers else {
+                    throw SaveError.oversizedCount(field: .sanctuaryPerkOffers, declared: perkOfferCount,
+                                                   limit: SanctuarySaveState.maximumPerkOffers)
+                }
+                var perkOffers: [PerkType] = []
+                for _ in 0..<perkOfferCount {
+                    perkOffers.append(try readPerkCode())
+                }
+                var takenPerk: PerkType?
+                switch try payloadU8() {
+                case 0:
+                    break
+                case 1:
+                    takenPerk = try readPerkCode()
+                default:
+                    throw SaveError.invalidGameplayField(.sanctuaryPerkTaken)
+                }
+                perkChoice = SanctuaryPerkChoice(offers: perkOffers, taken: takenPerk)
+            } else {
+                // A save from before the perk block: the run held its entry perks
+                // when it was saved, so the generator returns the visit's offers.
+                perkChoice = SanctuaryPerkChoice.generate(seed: seed, level: level,
+                                                          activePerks: Set(activePerks))
+            }
             let block = SanctuarySaveState(level: sanctuaryLevel, enteredAtTick: enteredAtTick,
                                            generationSeed: generationSeed, spellOffers: spellOffers,
-                                           wandOffer: wandOffer)
-            try RunSaveState.validateSanctuary(block, seed: seed, level: level, tick: tick, modifiers: modifiers)
+                                           wandOffer: wandOffer, perkChoice: perkChoice)
+            try RunSaveState.validateSanctuary(block, seed: seed, level: level, tick: tick, modifiers: modifiers,
+                                               activePerks: Set(activePerks))
             guard offset == bytes.count else {
                 throw SaveError.payloadSizeMismatch(declaredBytes: bytes.count, actualBytes: offset)
             }

@@ -81,7 +81,8 @@ final class MusicDirectorTests: XCTestCase {
     func testBundleInputReadsSanctuaryAndStreamedState() {
         let shop = SanctuaryShopInventory(spellOffers: [], wandOffer: nil, generationSeed: 7)
         let sanctuary = MusicBundleInput(bundle(
-            sanctuaryState: .inSanctuary(level: 2, shopInventory: shop, enteredAtTick: 5)))
+            sanctuaryState: .inSanctuary(SanctuaryVisit(
+                level: 2, shopInventory: shop, enteredAtTick: 5, perkChoice: .empty))))
         XCTAssertEqual(sanctuary, input(seed: 11, level: 2, inSanctuary: true))
 
         let level = MusicBundleInput(bundle(sanctuaryState: .notInSanctuary))

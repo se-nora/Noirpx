@@ -17,6 +17,8 @@ enum UICatalog {
         /// Kebab-case; the PNG file name.
         let name: String
         let content: Content
+        /// The canvas the picture is drawn on; the windowed game's when nil.
+        var canvas: HUDCanvas?
     }
 
     /// Never the app's version, so a version bump changes no picture.
@@ -44,6 +46,11 @@ enum UICatalog {
     static func entries() throws -> [Entry] {
         let (canvas, minimumTouchTarget) = try canvas()
         let slots = saveSlots(withPreview: true)
+        // An iPhone in landscape (852x393 points, 1:1), the screen where the perk
+        // choice leaves the wand slot strip's place.
+        guard let phoneCanvas = HUDCanvas(destinationWidth: 852, destinationHeight: 393) else {
+            throw CatalogError("no HUD canvas for an 852x393 phone")
+        }
 
         /// A screen without a run (title, seed entry, title settings).
         func menu(_ name: String, _ configure: (inout MenuScene) -> Void) -> Entry {
@@ -51,8 +58,9 @@ enum UICatalog {
             configure(&scene)
             return Entry(name: name, content: .hud(menuState(scene, canvas: canvas)))
         }
-        /// A screen over a run.
-        func run(_ name: String, _ configure: (inout HUDRender.RunScene) throws -> Void) throws -> Entry {
+        /// A screen over a run, on `screenCanvas` when given.
+        func run(_ name: String, canvas screenCanvas: HUDCanvas? = nil,
+                 _ configure: (inout HUDRender.RunScene) throws -> Void) throws -> Entry {
             var scene = HUDRender.RunScene()
             scene.version = versionString
             scene.versionString = versionString
@@ -60,8 +68,21 @@ enum UICatalog {
             scene.minimumTouchTarget = minimumTouchTarget
             scene.saveSlotStatuses = slots
             try configure(&scene)
-            return Entry(name: name, content: .hud(try HUDRender.buildState(scene, canvas: canvas)))
+            return Entry(name: name,
+                         content: .hud(try HUDRender.buildState(scene, canvas: screenCanvas ?? canvas)),
+                         canvas: screenCanvas)
         }
+        /// The sanctuary of the `sanctuary-panel` picture: its shop at the
+        /// second-lowest price, so affordable and dimmed rows both show.
+        func sanctuaryScene(_ scene: inout HUDRender.RunScene) {
+            let shop = SanctuaryShopGenerator.generate(
+                seed: 42, level: 1,
+                unlockedSpellIds: RecipeRegistry.standard.recipes.map { $0.id })
+            scene.inSanctuary = true
+            scene.shop = shop
+            scene.gold = shop.allOffers.map(\.price).sorted().dropFirst().first
+        }
+        let perkOffers = SanctuaryPerkChoice.generate(seed: 42, level: 1, activePerks: []).offers
 
         return [
             menu("title") { _ in },
@@ -143,14 +164,24 @@ enum UICatalog {
             try run("debug-panel") { $0.openDebug = true; $0.framesPerSecond = 60; $0.renderedChunks = 12 },
             try run("world-map") { $0.includeMap = true },
             try run("wand-edit") { $0.wandEdit = true },
-            try run("sanctuary-panel") {
-                let shop = SanctuaryShopGenerator.generate(
-                    seed: 42, level: 1,
-                    unlockedSpellIds: RecipeRegistry.standard.recipes.map { $0.id })
-                $0.inSanctuary = true
-                $0.shop = shop
-                // The second-lowest price, so affordable and dimmed rows both show.
-                $0.gold = shop.allOffers.map(\.price).sorted().dropFirst().first
+            try run("sanctuary-panel") { sanctuaryScene(&$0) },
+            // The free perk choice beside the shop: open, with the first
+            // offer taken, and on an iPhone in landscape, where it takes the
+            // wand slot strip's place.
+            try run("sanctuary-perk-choice") {
+                sanctuaryScene(&$0)
+                $0.perkChoice = SanctuaryPerkChoice(offers: perkOffers, taken: nil)
+            },
+            try run("sanctuary-perk-taken") {
+                sanctuaryScene(&$0)
+                $0.perkChoice = SanctuaryPerkChoice(offers: perkOffers, taken: perkOffers.first)
+            },
+            try run("sanctuary-perk-choice-phone", canvas: phoneCanvas) {
+                sanctuaryScene(&$0)
+                $0.perkChoice = SanctuaryPerkChoice(offers: perkOffers, taken: nil)
+                $0.touchControls = true
+                $0.minimumTouchTarget = 44
+                $0.safeAreaInsets = HUDInsets(left: 59, bottom: 21, right: 59)
             },
             try run("sanctuary-wand-assembly") {
                 $0.inSanctuary = true
@@ -187,7 +218,7 @@ enum UICatalog {
 
     /// PNG bytes of one entry over opaque black.
     static func png(for entry: Entry) throws -> Data {
-        let canvas = try canvas().canvas
+        let canvas = try entry.canvas ?? canvas().canvas
         var pixels: [UInt8]
         switch entry.content {
         case .hud(let state):

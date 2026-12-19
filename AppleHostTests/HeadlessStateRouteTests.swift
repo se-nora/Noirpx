@@ -112,6 +112,16 @@ final class HeadlessStateRouteTests: XCTestCase {
                 XCTAssertTrue(session.clickableElements().map(\.tag).contains(.exitSanctuary))
                 try await buyWithPanelKey(session, host)
             }
+            if route.name == "sanctuary-perk-taken" {
+                let bundle = try XCTUnwrap(host.model.currentBundle)
+                guard case .inSanctuary(let visit) = bundle.sanctuaryState else {
+                    return XCTFail("not in the sanctuary: \(state)")
+                }
+                let taken = try XCTUnwrap(visit.perkChoice.taken, "the choice is taken")
+                XCTAssertFalse(visit.perkChoice.isOpen)
+                XCTAssertTrue(bundle.activePerks.contains(taken), "the taken perk is active")
+                XCTAssertFalse(bundle.activePerks.isEmpty)
+            }
         }
     }
 
@@ -124,10 +134,10 @@ final class HeadlessStateRouteTests: XCTestCase {
         }
         func shop() throws -> (gold: Int, rows: [SanctuaryPanelRow]) {
             let bundle = try XCTUnwrap(host.model.currentBundle)
-            guard case .inSanctuary(_, let inventory, _) = bundle.sanctuaryState else {
+            guard case .inSanctuary(let visit) = bundle.sanctuaryState else {
                 return try XCTUnwrap(nil as (Int, [SanctuaryPanelRow])?, "not in the sanctuary")
             }
-            return (bundle.runGold, SanctuaryPanelComponent.rows(inventory: inventory, gold: bundle.runGold))
+            return (bundle.runGold, SanctuaryPanelComponent.rows(inventory: visit.shopInventory, gold: bundle.runGold))
         }
 
         await run("grant-gold 1000")

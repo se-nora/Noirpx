@@ -22,7 +22,7 @@ without a window and identical on macOS and iOS.
 - **Tree**: `GameUI.standard` lays out its children at scale 1 on the canvas,
   in draw order: `HudBar`, `WandSlotStrip`, `HoverLabel`, `InventoryPanel`,
   `MaterialPicker`, `DebugPanel`, `WandEditPanel`, `WorldMap`, `TouchControls`,
-  `SanctuaryPanel`, `WandAssemblyPanel`, `SandboxPlayback`, then the screens
+  `SanctuaryPanel`, `SanctuaryPerkPanel`, `WandAssemblyPanel`, `SandboxPlayback`, then the screens
   `TitleScreen`, `SeedEntry`,
   `SandboxList`, `DeathSummary`, `CraftingPanel`, `PauseOverlay`,
   `SlotPicker`, `SlotConfirmDialog`, `SettingsScreen`. The brush outline
@@ -563,13 +563,59 @@ back when that closes.
   `DisplayActionTag.buySanctuarySpell(index)` (`"buySanctuarySpell:0"`) or
   `.buySanctuaryWand`, the buttons `.openWandAssembly`, `.enterWandEdit` and
   `.exitSanctuary`; `GameModel` buys the offer (`purchaseSanctuaryOffer`), opens
-  wand assembly or wand edit, or leaves the sanctuary.
+  wand assembly or wand edit, or leaves the sanctuary. The perk rows of the
+  choice below send `.takeSanctuaryPerk(perk)`
+  (`"takeSanctuaryPerk:<PerkType.description>"`, e.g.
+  `"takeSanctuaryPerk:fireImmunity"`); a name that is no perk does not decode.
 - **Keys** (`SanctuaryPanelKey`): `Return` Continue, `E` Edit Wand, `P`
   Assemble Wand, and `G`, `H`, `J`, `K`, `L`, `U` buy the first six rows from the top; a row past those
   has no key and is click-only. The panel prints each key beside its row or
   button, except with touch controls. `actionTag(for:state:)` gives the tag a
   key stands for, nil when the panel is hidden or the row is missing or
-  unaffordable.
+  unaffordable. While the shop shows the perk page (below) the buy keys give
+  nil, because no offer is on screen to buy.
+
+### Perk choice
+
+A sanctuary visit offers one free perk out of up to three
+(`SanctuaryVisit.perkChoice`). `SanctuaryPerkPanelComponent` draws it wherever
+the shop is shown, for a visit with offers; a visit with none draws nothing
+and the HUD is what it was without the choice. `PerkText` holds each perk's
+name (at most 18 glyphs) and one effect line (at most 28 glyphs) that names a
+downside the perk carries.
+
+- **Panel**: titled `Free perk`, then one row per offer, two lines tall: the
+  name with its key (not with touch controls) and `Free` on the right, then
+  the effect, dim. Rows are as tall as the shop's rows (a touch button) and
+  are hit regions while the choice is open. After a take the title reads `Perk
+  taken`, the taken row is marked (selected colour, row fill, `Taken`), the
+  others go dim, and no row has a hit region or a key.
+- **Placement**: left-aligned in the safe area, 204 pixels wide. The first
+  candidate that ends above the shop's bottom edge, stays inside the safe
+  width and clears both the player's screen rect and the shop takes it
+  (`SanctuaryPerkPanelComponent.placement`, which the panel, the strip and the
+  shop all read):
+  1. **Below the strip**: one outer padding under the `WandSlotStrip`'s
+     bottom edge (its `bottomEdge`; a strip that is not drawn, such as a wand
+     with no slots, leaves the edge of the HUD bar and touch buttons above
+     it).
+  2. **Strip place**: where the strip starts, the strip then drawing nothing.
+     Only this placement yields the strip; with any other the strip is as
+     before.
+  3. **In the shop**: the panel draws nothing and the shop shows the three
+     rows in place of its offers while the choice is open. The 3x phone and
+     the iPad in portrait take this. The page keeps the shop's bottom edge and
+     grows it upward by what the rows take beyond the offers' height (a shop
+     with fewer offer lines than perks, or `Sold out`), never higher than one outer padding below the top of
+     the safe area; its buttons stay. After a take the shop shows its offers
+     again with the header `Gold N, took <name>`.
+  The shop's own layout never depends on the choice except for that page: the
+  shop of a screen with a panel is the shop of a visit with no choice.
+- **Keys**: `Y`, `I`, `O` take the first, second and third row
+  (`SanctuaryPanelKey.takePerk(row:)`) while the choice is open, whichever
+  placement. `actionTag(for:state:)` gives nil for them after a take or for a
+  row the choice lacks. With the page in the shop the buy keys `G` to `U` are
+  inactive, so each key does what the row beside its hint does.
 
 ## Wand assembly panel
 

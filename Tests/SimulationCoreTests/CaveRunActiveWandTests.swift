@@ -209,10 +209,10 @@ final class CaveRunActiveWandTests: XCTestCase {
         let edit = try buffer(["ice_shard", nil, "firebolt"], slotCount: sanctuary.wands[0].slots.count)
         XCTAssertEqual(sanctuary.commitActiveWandSlots(edit), .applied)
 
-        guard case .inSanctuary(_, let inventory, _) = sanctuary.sanctuaryState else {
+        guard case .inSanctuary(let visit) = sanctuary.sanctuaryState else {
             return XCTFail("expected a sanctuary run")
         }
-        let offer = try XCTUnwrap(inventory.spellOffers.first)
+        let offer = try XCTUnwrap(visit.shopInventory.spellOffers.first)
         let bought = try XCTUnwrap(offer.spell)
         sanctuary.testSetRunGold(10_000)
         XCTAssertEqual(sanctuary.purchaseSanctuaryOffer(offer.id), .success(offer: offer))

@@ -8,5 +8,5 @@ public enum SanctuaryState: Equatable, Sendable {
     /// Not currently in a sanctuary (normal level play).
     case notInSanctuary
     /// Inside a sanctuary between levels.
-    case inSanctuary(level: Int, shopInventory: SanctuaryShopInventory, enteredAtTick: UInt64)
+    case inSanctuary(SanctuaryVisit)
 }

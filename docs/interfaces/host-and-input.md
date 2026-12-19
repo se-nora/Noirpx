@@ -902,6 +902,16 @@ shim is the only adapter the app creates.
     `ended` or `cancelled` stay until then. `suspend()` resets and drops events
     until `resume()` (`isSuspended`). The UIKit bridge has no runtime test,
     since a `UITouch` cannot be constructed; the iOS simulator build compiles it.
+  - **Aim drag (not routed):** `TouchAimDrag` is a separate, platform-free
+    component, not an `InputAdapter` and not part of `TouchAdapter`; no host or
+    factory uses it. The first touch that begins in the right half of
+    `viewSize` (x at least half the width, inside the view, edges included) is
+    its aim touch until it ends; other touches are ignored. Its began, moved
+    and ended points set the aim to the `cellResolver` cell (a nil result or a
+    non-finite point keeps the last aim), and the aim persists after `ended` or
+    `cancelled` until `reset()`. `tick(previous:)` returns `previous` with only
+    `castAim` replaced, and only while an aim exists. How it combines with
+    `TouchAdapter`'s zones, paint and long-press `castAim` is not decided.
 - **Shim:** `ShimInputAdapter` (ID `shim`) is the transitional adapter
   `GameModel` uses by default. Its caller mutates a `GameplayInput`, a
   `HeldInput`, the aim and the selections, and each tick consumes the pending

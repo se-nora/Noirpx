@@ -161,12 +161,11 @@ public final class AudioRouter: @unchecked Sendable {
     }
 
     /// Injectable trace for `.deterministic` mode: captures
-    /// `(soundID, effectiveVolume, pan, eventTick, dopplerShift)` for every
+    /// `(soundID, effectiveVolume, pan, eventTick, rate)` for every
     /// event `AudioEngine.drainPending` mixes into the deterministic buffer,
     /// and for every ambient bed/stop control event (which is not mixed).
-    /// `dopplerShift` is the pitch multiplier the event was mixed at (`mix3D`
-    /// at play time; `1.0` for ambient bed and stop events). Production leaves
-    /// it `nil`.
+    /// `rate` is the combined pitch multiplier = Doppler shift × creature vocal
+    /// pitch. For ambient beds and stops it is `1.0`. Production leaves it `nil`.
     private var _deterministicSink: (@Sendable (SoundID, Float, Float, UInt64, Float) -> Void)?
 
     public var deterministicSink: (@Sendable (SoundID, Float, Float, UInt64, Float) -> Void)? {

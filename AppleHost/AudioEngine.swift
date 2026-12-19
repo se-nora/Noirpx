@@ -187,7 +187,8 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         let soundKey: String?
         let position: CellPosition?
         let tick: UInt64
-        /// Doppler pitch multiplier (1.0 = no shift). Computed at play time.
+        /// Combined Doppler × vocal pitch multiplier (clamped to [0.5, 2.0]).
+        /// Vocal pitch variation applies to `.creatureHurt`/`.creatureDeath` only.
         let rate: Float
     }
 
@@ -202,7 +203,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         /// Duck gain of the item's own bus when it was drained.
         public let duckGain: Float
         public let effectiveVolume: Float
-        /// Doppler pitch multiplier the drained item carries (`PendingItem.rate`); `.skipped` never resamples.
+        /// Combined Doppler × vocal pitch multiplier (clamped to [0.5, 2.0]) the drained item carries (`PendingItem.rate`); `.skipped` never resamples.
         public let rate: Float
 
         public init(soundID: AudioRouter.SoundID, bus: AudioRouter.Bus, priority: UInt8,
@@ -448,6 +449,10 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     private var deterministicFirstTick: UInt64?
     private var deterministicLastWrittenFrame = 0
     private static let deterministicInitialCapacity = 44_100
+    // Test-only override: when non-nil, forces all events to resample at this
+    // rate instead of their combined Doppler × vocal rate. Used by tests to
+    // render the same event sequence at a fixed rate (e.g., 1.0).
+    private var deterministicForcedRate: Float? = nil
 
     // MARK: - Internal test accessors
 
@@ -768,6 +773,19 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             }
         }
 
+        // Only creature hurt/death events get vocal pitch variation; every other
+        // event keeps Doppler-only rate.
+        switch event {
+        case .creatureHurt(let creatureId, _, _, _, _, let tick):
+            let vocalRate = VocalPitchVariation.vocalRate(creatureId: creatureId, tick: tick, isDeath: false)
+            rate = min(max(rate * vocalRate, SpatialAudio.minDopplerShift), SpatialAudio.maxDopplerShift)
+        case .creatureDeath(let creatureId, _, _, _, let tick):
+            let vocalRate = VocalPitchVariation.vocalRate(creatureId: creatureId, tick: tick, isDeath: true)
+            rate = min(max(rate * vocalRate, SpatialAudio.minDopplerShift), SpatialAudio.maxDopplerShift)
+        default:
+            break
+        }
+
         let intensityScale: Float = {
             if case .materialContact(_, _, _, let intensity, _) = event {
                 return Float(intensity) / 255.0
@@ -791,7 +809,9 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         let needsDrain = wasEmpty && !pending.isEmpty
         pendingLock.unlock()
 
-        if needsDrain {
+        // In .deterministic mode, skip async drain - renderDeterministicBuffer()
+        // will drain synchronously with the correct forcedRate.
+        if needsDrain && engineStartMode != .deterministic {
             audioQueue.async { [weak self] in self?.drainPending() }
         }
     }
@@ -1048,7 +1068,8 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         pendingLock.lock()
         // When the test-only drain switch is off, leave the queue untouched and
         // emit nothing (tests inspect the queue, then re-enable and drain once).
-        guard drainEnabled else {
+        // Exception: .deterministic mode always drains (used by renderDeterministicBuffer).
+        guard drainEnabled || engineStartMode == .deterministic else {
             pendingLock.unlock()
             return
         }
@@ -1147,7 +1168,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
                 switch item.soundID {
                 case .ambientBed, .ambientStop:
                     // Looping music is not rendered; report it only.
-                    router.deterministicSink?(item.soundID, item.volume, item.pan, item.tick, 1.0)
+                    router.deterministicSink?(item.soundID, item.volume, item.pan, item.tick, item.rate)
                 default:
                     guard passesRetriggerCooldown(item) else { continue }
                     guard let buffer = pickTake(for: item) else {
@@ -1177,8 +1198,22 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
                             effectiveVolume = 0
                         }
                     }
-                    mixDeterministic(item, take: buffer, volume: effectiveVolume)
-                    router.deterministicSink?(item.soundID, effectiveVolume, item.pan, item.tick, item.rate)
+                    // Resample at the combined Doppler × vocal rate before mixing so the
+                    // rendered output reflects the rate (rate == 1.0 returns the same buffer).
+                    // In test mode, forcedRate overrides the per-event rate.
+                    let forcedRateVal = deterministicForcedRate
+                    let rate: Float
+                    if let forced = forcedRateVal {
+                        rate = forced
+                    } else {
+                        rate = item.rate
+                    }
+                    guard let playedBuffer = playbackBuffer(buffer, rate: rate) else {
+                        preconditionFailure("AudioEngine.deterministic: \(item.soundID) at tick \(item.tick) cannot resample at rate \(rate)")
+                    }
+                    mixDeterministic(item, take: playedBuffer, rate: rate, volume: effectiveVolume)
+                    // Report the actual rate used for resampling (forced rate if set).
+                    router.deterministicSink?(item.soundID, effectiveVolume, item.pan, item.tick, rate)
                 }
             }
         case .real:
@@ -1258,14 +1293,17 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     /// kept and the new region is zero. An item older than the first mixed tick
     /// would need a negative offset and is a precondition failure. Called ONLY
     /// on audioQueue.
-    private func mixDeterministic(_ item: PendingItem, take: AVAudioPCMBuffer, volume: Float) {
+    ///
+    /// - Parameter take: The already-resampled buffer (resampled at `rate` by the caller).
+    /// - Parameter rate: The rate that was used to resample `take` (for logging/precondition).
+    private func mixDeterministic(_ item: PendingItem, take: AVAudioPCMBuffer, rate: Float, volume: Float) {
         guard take.format.commonFormat == .pcmFormatFloat32,
               take.format.channelCount >= 1,
               take.format.sampleRate == bufferFormat.sampleRate else {
             preconditionFailure("AudioEngine.deterministic: \(item.soundID) buffer is not float32 PCM at \(bufferFormat.sampleRate) Hz (format \(take.format))")
         }
-        guard let source = playbackBuffer(take, rate: item.rate), let channels = source.floatChannelData else {
-            preconditionFailure("AudioEngine.deterministic: \(item.soundID) at tick \(item.tick) cannot be resampled at rate \(item.rate)")
+        guard let channels = take.floatChannelData else {
+            preconditionFailure("AudioEngine.deterministic: \(item.soundID) at tick \(item.tick) has no float channel data")
         }
         let firstTick = deterministicFirstTick ?? item.tick
         deterministicFirstTick = firstTick
@@ -1273,7 +1311,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             preconditionFailure("AudioEngine.deterministic: \(item.soundID) at tick \(item.tick) precedes the first mixed tick \(firstTick); ticks must not run backwards within one engine")
         }
         let offset = Int(item.tick - firstTick) * deterministicSamplesPerTick
-        let frames = Int(source.frameLength)
+        let frames = Int(take.frameLength)
         let end = offset + frames
 
         if end > deterministicSamples.count {
@@ -1295,9 +1333,16 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     /// deterministic mix as a new float32 44.1 kHz mono buffer whose
     /// `frameLength` is the last written frame (0 if nothing was mixed).
     /// Returns `nil` outside `.deterministic` mode.
-    func renderDeterministicBuffer() -> AVAudioPCMBuffer? {
+    ///
+    /// - Parameter forcedRate: If non-nil, overrides the per-event combined rate
+    ///   (Doppler × vocal) for all events during resampling. Used by tests to
+    ///   render the same event sequence at a fixed rate (e.g., 1.0) and compare
+    ///   against the varied-rate render.
+    func renderDeterministicBuffer(forcedRate: Float? = nil) -> AVAudioPCMBuffer? {
         guard engineStartMode == .deterministic else { return nil }
         return audioQueue.sync {
+            deterministicForcedRate = forcedRate
+            defer { deterministicForcedRate = nil }
             drainPending()
             let frameCount = deterministicLastWrittenFrame
             guard let buffer = AVAudioPCMBuffer(pcmFormat: bufferFormat,

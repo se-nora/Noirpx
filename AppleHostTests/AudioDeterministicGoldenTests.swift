@@ -10,7 +10,7 @@ private struct GoldenRecord: Equatable {
     let volume: Float
     let pan: Float
     let tick: UInt64
-    let dopplerShift: Float
+    let rate: Float
 }
 
 /// Thread-safe collector for `AudioRouter.deterministicSink` (invoked on audioQueue).
@@ -79,15 +79,15 @@ final class AudioDeterministicGoldenTests: XCTestCase {
     private func render(_ events: [AudioEvent]) -> (AVAudioPCMBuffer, [GoldenRecord]) {
         let router = AudioRouter(storage: InMemoryAudioSettingsStorage())
         let collector = GoldenCollector()
-        router.deterministicSink = { soundID, volume, pan, tick, dopplerShift in
+        router.deterministicSink = { soundID, volume, pan, tick, rate in
             collector.append(GoldenRecord(soundID: soundID, volume: volume, pan: pan,
-                                          tick: tick, dopplerShift: dopplerShift))
+                                          tick: tick, rate: rate))
         }
         let engine = AudioEngine(router: router, engineStartMode: .deterministic)
         engine.setDrainEnabled(false)
         for event in events { engine.play(event) }
-        engine.setDrainEnabled(true)
-        return (engine.renderDeterministicBuffer()!, collector.all)
+        // In .deterministic mode, renderDeterministicBuffer() drains regardless of drainEnabled.
+        return (engine.renderDeterministicBuffer(forcedRate: 1.0)!, collector.all)
     }
 
     static func pcmBytes(_ buffer: AVAudioPCMBuffer) -> Data {
@@ -147,7 +147,7 @@ final class AudioDeterministicGoldenTests: XCTestCase {
         for soundID in expected {
             XCTAssertTrue(soundIDs.contains(soundID), "\(soundID) is missing from the trace")
         }
-        XCTAssertTrue(firstTrace.allSatisfy { $0.dopplerShift == 1.0 })
+        XCTAssertTrue(firstTrace.allSatisfy { $0.rate == 1.0 })
     }
 
     /// The later tick is legal: only `tick >= first tick` is enforced and the

@@ -707,6 +707,84 @@ final class SandboxShowcaseTests: XCTestCase {
         XCTAssertEqual(explosion, 77)
     }
 
+    // MARK: - nested-payload-chain
+
+    func testNestedPayloadChainReleasesBothHopsInsideTimeBox() throws {
+        let scenario = SandboxScenario.nestedPayloadChain
+        var runner = try SandboxRunner(scenario: scenario)
+        var firebolts: Set<UInt64> = []
+        var goldenTouches: Set<UInt64> = []
+        var bombs: Set<UInt64> = []
+        var firstReleaseTick: Int?
+        var secondReleaseTick: Int?
+        var explosionTick: Int?
+        var lastGoldenTouchCell: CellPosition?
+        var lastInFlightTick = 0
+        var lastFlashTick = 0
+
+        while !runner.isFinished {
+            try runner.step()
+            assertPlayerUnharmed(runner)
+            let snapshot = runner.run.simulation.snapshot
+            for projectile in snapshot.projectiles {
+                if projectile.blueprintId == "firebolt" { firebolts.insert(projectile.id) }
+                if projectile.blueprintId == "golden_touch" { goldenTouches.insert(projectile.id) }
+                if projectile.blueprintId == "bomb" { bombs.insert(projectile.id) }
+            }
+            if !snapshot.projectiles.isEmpty { lastInFlightTick = runner.tick }
+            if !snapshot.blastFlash.cells.isEmpty { lastFlashTick = runner.tick }
+            if firstReleaseTick == nil,
+               let golden = snapshot.projectiles.first(where: { $0.blueprintId == "golden_touch" }) {
+                firstReleaseTick = runner.tick
+                let carrier = try XCTUnwrap(snapshot.projectiles.first { $0.blueprintId == "firebolt" })
+                XCTAssertEqual(golden.age, 0, "the golden touch is released fresh")
+                XCTAssertEqual(carrier.age, 60, "the timer releases at the carrier's 60th tick of flight")
+                XCTAssertEqual(golden.position.cell(), carrier.position.cell(),
+                               "the golden touch starts in the firebolt's cell")
+                XCTAssertFalse(snapshot.projectiles.contains { $0.blueprintId == "bomb" }, "no bomb yet")
+            }
+            if let golden = snapshot.projectiles.first(where: { $0.blueprintId == "golden_touch" }) {
+                lastGoldenTouchCell = golden.position.cell()
+            }
+            if secondReleaseTick == nil, let bomb = snapshot.projectiles.first(where: { $0.blueprintId == "bomb" }) {
+                secondReleaseTick = runner.tick
+                let lastGolden = try XCTUnwrap(lastGoldenTouchCell, "the golden touch flew before the release")
+                XCTAssertEqual(bomb.age, 0, "the bomb is released fresh")
+                XCTAssertFalse(snapshot.projectiles.contains { $0.blueprintId == "golden_touch" },
+                               "the golden touch ended where it released the bomb")
+                XCTAssertEqual(bomb.position.cell().x, 82, "the bomb starts in the wall cell the golden touch hit")
+                XCTAssertLessThanOrEqual(abs(bomb.position.cell().x - lastGolden.x), 2,
+                                         "the golden touch flies 2 cells a tick, so the impact cell is at most 2 further")
+                XCTAssertLessThanOrEqual(abs(bomb.position.cell().y - lastGolden.y), 1)
+                XCTAssertTrue(snapshot.blastFlash.cells.isEmpty, "nothing has exploded yet")
+            }
+            if secondReleaseTick != nil, explosionTick == nil, !snapshot.blastFlash.cells.isEmpty {
+                explosionTick = runner.tick
+            }
+        }
+
+        XCTAssertEqual(firebolts.count, 1, "one carrier")
+        XCTAssertEqual(goldenTouches.count, 1, "one released golden touch")
+        XCTAssertEqual(bombs.count, 1, "one released bomb")
+        let first = try XCTUnwrap(firstReleaseTick)
+        let second = try XCTUnwrap(secondReleaseTick, "the golden touch released the bomb")
+        let explosion = try XCTUnwrap(explosionTick, "a blast flash is created after the second release")
+        XCTAssertGreaterThan(second, first)
+        XCTAssertGreaterThan(explosion, second)
+        XCTAssertLessThan(second, scenario.durationTicks)
+        let final = runner.run.simulation.snapshot
+        XCTAssertTrue(final.projectiles.isEmpty, "nothing is left in flight")
+        XCTAssertTrue(final.blastFlash.cells.isEmpty, "the flash is gone at the end of the time box")
+        // Measured: the flash (created at tick 79, 12 ticks long) last shows at
+        // tick 90; the firebolt hits the wall that survives the blast and is
+        // last in flight at tick 88.
+        XCTAssertEqual(scenario.durationTicks, max(lastInFlightTick, lastFlashTick) + 1,
+                       "the time box ends on the first tick with nothing in flight and no flash")
+        XCTAssertEqual(first, 71)
+        XCTAssertEqual(second, 78)
+        XCTAssertEqual(explosion, 79)
+    }
+
     // MARK: - light-through-liquids
 
     /// Every cell's material with fire read as empty (lava keeps lighting and

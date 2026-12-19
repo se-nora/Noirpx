@@ -423,9 +423,9 @@ the warm-up and 60 uncounted scripted ticks.
 | idle_cave_1024x512 | scan | 0 | 31119.51 | 34356 | d0423cdbf 2026-12-18 |
 | idle_cave_1024x512 | phased | 1 | 15333.62 | 19089 | d0423cdbf 2026-12-18 |
 | idle_cave_1024x512 | phased | 4 | 15368.09 | 19127 | d0423cdbf 2026-12-18 |
-| cave_run_1024x512 | scan | 0 | 31250.53 | 35729 | d0423cdbf 2026-12-18 |
-| cave_run_1024x512 | phased | 1 | 15463.75 | 19988 | d0423cdbf 2026-12-18 |
-| cave_run_1024x512 | phased | 4 | 15497.68 | 20022 | d0423cdbf 2026-12-18 |
+| cave_run_1024x512 | scan | 0 | 31253.70 | 35735 | ca79db9e0 2026-12-19 |
+| cave_run_1024x512 | phased | 1 | 15466.87 | 19994 | ca79db9e0 2026-12-19 |
+| cave_run_1024x512 | phased | 4 | 15501.36 | 20030 | ca79db9e0 2026-12-19 |
 Phased on four workers counts approximately 32 to 42 more allocations per tick in the mean
 than on one in every scene, and only that excess moves between runs, which points at the
 worker dispatch rather than the simulation (not diagnosed); compare allocation

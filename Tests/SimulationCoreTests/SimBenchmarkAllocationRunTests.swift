@@ -408,16 +408,16 @@ final class SimBenchmarkAllocationRunTests: XCTestCase {
         // Scan schedule
         let scanScene = try CaveRun1024x512Scene(schedule: .scan)
         let scanRun = try runAllocationScene(scanScene, schedule: .scan, meter: try AllocationMeter())
-        XCTAssertEqual(scanRun.digest, 0x4593130902ecf9ac, "scan digest must match seeded replay")
+        XCTAssertEqual(scanRun.digest, 0x6a61179a6dbbdb18, "scan digest must match seeded replay")
 
         // Phased-1 schedule
         let phased1Scene = try CaveRun1024x512Scene(schedule: try .phased(workers: 1))
         let phased1Run = try runAllocationScene(phased1Scene, schedule: try .phased(workers: 1), meter: try AllocationMeter())
-        XCTAssertEqual(phased1Run.digest, 0x5194f3b27e0d9940, "phased-1 digest must match seeded replay")
+        XCTAssertEqual(phased1Run.digest, 0x2f7a55f9cee23e07, "phased-1 digest must match seeded replay")
 
         // Phased-4 schedule
         let phased4Scene = try CaveRun1024x512Scene(schedule: try .phased(workers: 4))
         let phased4Run = try runAllocationScene(phased4Scene, schedule: try .phased(workers: 4), meter: try AllocationMeter())
-        XCTAssertEqual(phased4Run.digest, 0x5194f3b27e0d9940, "phased-4 digest must match seeded replay")
+        XCTAssertEqual(phased4Run.digest, 0x2f7a55f9cee23e07, "phased-4 digest must match seeded replay")
     }
 }

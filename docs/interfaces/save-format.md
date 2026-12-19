@@ -45,6 +45,9 @@ state:
   pulse presses, accessibility one-shots, window focus, and the scheduler's
   accumulator and time baseline. These live in the host and are consumed per
   tick; `BeaconRun` stores no buffered input.
+- `CaveRun.kickReadyTick`, the tick from which the next `kick(facing:)` is
+  accepted: a restored or loaded run starts it at 0 and can kick up to 14 ticks
+  earlier than the original ("Kick" in [Cave world and Cave Run](cave-world-and-cave-run.md)).
 - The character's jump buffer (`FixtureCharacter.jumpBuffer`, see
   [Character](character.md)): a restored run starts with it empty.
 - The host-supplied `activeChunks` region. It is derived from the camera each

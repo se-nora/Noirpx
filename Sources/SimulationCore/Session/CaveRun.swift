@@ -108,6 +108,14 @@ public struct CaveRun {
     /// Collected cells per material, filled by `collectFluid` and spent by `paintFromPalette`.
     /// Session state: not in the snapshot, its digest, `sessionDigest` or saves; carried across levels.
     public private(set) var materialPalette: [Material: Int] = [:]
+    /// Impulse magnitude of a kick along its facing axis, in Q8 (512 = 2 cells/tick).
+    public static let kickImpulseMagnitude: Int32 = 512
+    /// Ticks after a kick before the next one is accepted.
+    public static let kickCooldownTicks: UInt64 = 15
+    /// First simulation tick at which `kick(facing:)` is accepted again.
+    /// Session state: not in the snapshot, its digest, `sessionDigest` or saves;
+    /// reset to 0 whenever the character is replaced.
+    private(set) var kickReadyTick: UInt64 = 0
     public func paletteCount(for material: Material) -> Int { materialPalette[material] ?? 0 }
     /// Palette keys by ascending `rawValue` (deterministic order for hosts).
     public var paletteMaterials: [Material] { materialPalette.keys.sorted { $0.rawValue < $1.rawValue } }
@@ -1043,6 +1051,7 @@ public struct CaveRun {
         // The tick count restarts, and the path search only runs forwards.
         resetCreaturePathing()
         character = FixtureCharacter(position: sanctuaryWorld.spawn)
+        kickReadyTick = 0
         fallLimit = CaveRun.sanctuaryFallLimit(for: sanctuaryWorld)
         biomeName = CaveRun.sanctuaryBiomeName
 
@@ -1609,6 +1618,38 @@ public struct CaveRun {
         return true
     }
 
+    /// Kicks the rigid bodies in the rectangle directly in front of the character, on the next tick.
+    /// The rectangle is one character width and height, adjacent to the `facing` side (sign of `facing`).
+    /// Each overlapped body, in id order, gets a horizontal impulse of `kickImpulseMagnitude` in the
+    /// facing direction, plus a vertical push away from the character center while airborne. It sums
+    /// with the contact impulse of a body that also touches the character. Moves no material cells.
+    /// Requires: playing, completion not latched, `facing` not 0, no tick overflow, and the
+    /// `kickCooldownTicks` cooldown elapsed. A kick that hits nothing still returns `true` and
+    /// starts the cooldown; a rejected call starts none.
+    /// The command is dropped when the tick already holds `Simulation.maxEntityCommandsPerTick`
+    /// entity commands, so `true` means issued, not that a body moved.
+    @discardableResult
+    public mutating func kick(facing: Int) -> Bool {
+        guard outcome == .playing, !levelComplete, facing != 0 else { return false }
+        let tick = simulation.currentTick
+        let (readyTick, overflow) = tick.addingReportingOverflow(CaveRun.kickCooldownTicks)
+        let (nextTick, nextOverflow) = tick.addingReportingOverflow(1)
+        guard !overflow, !nextOverflow, tick >= kickReadyTick else { return false }
+        do {
+            try simulation.enqueueCharacterKickImpulse(
+                characterMin: character.position,
+                width: FixtureCharacter.width,
+                height: FixtureCharacter.height,
+                direction: facing > 0 ? 1 : -1,
+                grounded: character.grounded,
+                magnitude: CaveRun.kickImpulseMagnitude,
+                nextTick: nextTick
+            )
+        } catch { return false }  // Defensive: nextTick is always in the future.
+        kickReadyTick = readyTick
+        return true
+    }
+
     /// Adds one cell: an existing slot grows up to the per-material cap; a new
     /// material takes a slot only while fewer than 8 are used. Otherwise no-op.
     private mutating func addToPalette(_ material: Material) {
@@ -1801,6 +1842,13 @@ public struct CaveRun {
         try simulation.enqueue(SimulationCommand(tick: tick, position: position, material: material))
     }
 
+    /// Test-only: inserts a rigid body into the simulation at its sorted-by-id position.
+    mutating func testInsertRigidBody(_ body: RigidBodyEntity) {
+        precondition(!simulation.rigidBodies.contains { $0.id == body.id }, "duplicate rigid body id")
+        let insertIndex = simulation.rigidBodies.firstIndex { $0.id > body.id } ?? simulation.rigidBodies.count
+        simulation.rigidBodies.insert(body, at: insertIndex)
+    }
+
     /// Test-only: mutates a creature at `index` via closure.
     mutating func testMutateCreature(at index: Int, _ mutate: (inout Creature) -> Void) {
         mutate(&creatures[index])
@@ -1944,6 +1992,7 @@ public struct CaveRun {
             lastLandingImpactVelocity: state.characterLastLandingImpactVelocity,
             fallStartY: state.characterFallStartY
         )
+        kickReadyTick = 0
         return character
     }
 

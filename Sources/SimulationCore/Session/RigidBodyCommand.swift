@@ -76,34 +76,95 @@ extension Simulation {
         nextTick: UInt64,
         impulseMagnitude: FixedPoint = FixedPoint(x: 256, y: 512)
     ) throws {
-        let charCenterX = FixedPoint.fromCells(x: rectMin.x + width / 2, y: 0).x
-        let charCenterY = FixedPoint.fromCells(x: 0, y: rectMin.y + height / 2).y
+        let charCenter = Self.characterCenterQ8(rectMin: rectMin, width: width, height: height)
 
         for body in rigidBodies {
-            let bodyMinX = body.position.x >> 8
-            let bodyMaxX = (body.position.x + Int32(body.width) * 256 - 1) >> 8
-            let bodyMinY = body.position.y >> 8
-            let bodyMaxY = (body.position.y + Int32(body.height) * 256 - 1) >> 8
-
-            // Check AABB overlap
-            if bodyMaxX < rectMin.x || bodyMinX > rectMin.x + width - 1 ||
-               bodyMaxY < rectMin.y || bodyMinY > rectMin.y + height - 1 {
-                continue
-            }
+            guard Self.rigidBody(body, overlaps: rectMin, width: width, height: height) else { continue }
 
             // Compute impulse direction away from character center
             let bodyComX = body.position.x + (Int32(body.width) << 7)
             let bodyComY = body.position.y + (Int32(body.height) << 7)
-            let dx = bodyComX - charCenterX
-            let dy = bodyComY - charCenterY
+            let dx = bodyComX - charCenter.x
+            let dy = bodyComY - charCenter.y
             let dist = max(abs(dx), abs(dy))
             if dist == 0 { continue }
 
-            let ix = (dx * impulseMagnitude.x + dist / 2) / dist
-            let iy = (dy * impulseMagnitude.y + dist / 2) / dist
-            let impulse = FixedPoint(x: ix, y: iy)
+            let impulse = FixedPoint(
+                x: Self.awayComponent(dx, magnitude: impulseMagnitude.x, distance: dist),
+                y: Self.awayComponent(dy, magnitude: impulseMagnitude.y, distance: dist)
+            )
 
             try enqueueEntityCommand(.applyImpulse(id: body.id, impulse: impulse, worldPoint: body.centerOfMass), forTick: nextTick)
         }
+    }
+
+    /// Enqueues a forward kick impulse for every rigid body overlapping the rectangle directly in
+    /// front of the character (one character width/height, adjacent to the facing side), in body id order.
+    /// - Parameters:
+    ///   - characterMin: Min corner of the character AABB in cell coordinates.
+    ///   - width: Character width in cells.
+    ///   - height: Character height in cells.
+    ///   - direction: Facing, `1` (right) or `-1` (left).
+    ///   - grounded: A grounded kick is purely horizontal; an airborne kick also pushes away from the character center vertically.
+    ///   - magnitude: Impulse magnitude in Q8 along the kick axis.
+    ///   - nextTick: The tick at which impulses should apply (must be > current tick).
+    mutating func enqueueCharacterKickImpulse(
+        characterMin: CellPosition,
+        width: Int,
+        height: Int,
+        direction: Int32,
+        grounded: Bool,
+        magnitude: Int32,
+        nextTick: UInt64
+    ) throws {
+        let kickMin = CellPosition(
+            x: direction > 0 ? characterMin.x + width : characterMin.x - width,
+            y: characterMin.y
+        )
+        let charCenter = Self.characterCenterQ8(rectMin: characterMin, width: width, height: height)
+
+        for body in rigidBodies {
+            guard Self.rigidBody(body, overlaps: kickMin, width: width, height: height) else { continue }
+
+            var verticalImpulse: Int32 = 0
+            if !grounded {
+                let dx = body.position.x + (Int32(body.width) << 7) - charCenter.x
+                let dy = body.position.y + (Int32(body.height) << 7) - charCenter.y
+                let dist = max(abs(dx), abs(dy))
+                // |dy| <= dist, so the result stays within +/-magnitude without a clamp.
+                if dist > 0 {
+                    verticalImpulse = Self.awayComponent(dy, magnitude: magnitude, distance: dist)
+                }
+            }
+
+            try enqueueEntityCommand(
+                .applyImpulse(
+                    id: body.id,
+                    impulse: FixedPoint(x: direction * magnitude, y: verticalImpulse),
+                    worldPoint: body.centerOfMass
+                ),
+                forTick: nextTick
+            )
+        }
+    }
+
+    /// Whether the body's cell box overlaps the rectangle (inclusive edges).
+    private static func rigidBody(_ body: RigidBodyEntity, overlaps rectMin: CellPosition, width: Int, height: Int) -> Bool {
+        let bodyMinX = body.position.x >> 8
+        let bodyMaxX = (body.position.x + Int32(body.width) * 256 - 1) >> 8
+        let bodyMinY = body.position.y >> 8
+        let bodyMaxY = (body.position.y + Int32(body.height) * 256 - 1) >> 8
+        return !(bodyMaxX < rectMin.x || bodyMinX > rectMin.x + width - 1 ||
+                 bodyMaxY < rectMin.y || bodyMinY > rectMin.y + height - 1)
+    }
+
+    /// Character AABB center in Q8, rounded down to a whole cell.
+    private static func characterCenterQ8(rectMin: CellPosition, width: Int, height: Int) -> FixedPoint {
+        FixedPoint.fromCells(x: rectMin.x + width / 2, y: rectMin.y + height / 2)
+    }
+
+    /// `delta * magnitude / distance` with `distance / 2` added before the truncating division.
+    private static func awayComponent(_ delta: Int32, magnitude: Int32, distance: Int32) -> Int32 {
+        (delta * magnitude + distance / 2) / distance
     }
 }

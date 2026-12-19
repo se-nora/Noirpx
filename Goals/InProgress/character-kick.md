@@ -36,3 +36,13 @@ Add a `kick` input to `CaveRun.advance` that applies an impulse to rigid bodies 
 - Deterministic replay test passes
 - `health-damage-system` (creature knockback) and `spell-system` (spell recoil) can consume the same impulse path
 - No presentation-layer mutation; all via `CaveRun` commands
+## Result
+
+Core slice delivered. `CaveRun.kick(facing:) -> Bool` queues a forward-rectangle impulse (x = facing * 512 Q8, i.e. 2 cells/tick; y = 0 when grounded, else the away-from-center vertical component) as `RigidBodyCommand.applyImpulse` for the next tick on every overlapping rigid body, in id order, with an absolute 15-tick cooldown (`kickReadyTick`; a whiff starts it, a rejected call does not). The cooldown is session-only (not in snapshot, `sessionDigest` or saves; `digestVersion` unchanged) and resets on sanctuary entry and load. The contact-impulse function was refactored onto shared helpers behind a pin test (`CharacterContactImpulseTests`, green before and after); the kick adds `CharacterKickTests` (25). Docs: `docs/interfaces/cave-world-and-cave-run.md`, `docs/interfaces/save-format.md`; `player-kick` reworded to the real API.
+
+- The goal text's "input to `CaveRun.advance`" became a separate `kick(facing:)` method, following `dig(at:)`; `advance` is unchanged.
+- QA skipped: area is `character`, no AppleHost, Xcode project, GamePresentation or `.metal` path is touched, and the reviewer's APPROVE plus the tester's PASS (207 focused tests passed; `checks.sh --quick` exit 0 with the warning gate green) cover every criterion.
+- No visual check: no visible surface changed.
+- No showcase scenario: no host or `SandboxStep` can reach `kick(facing:)` and no scenario can spawn a rigid body yet; the scenario moves to `character-kick-input`.
+- Unverified: feel of 2 cells/tick and the 15-tick cooldown; the tick-overflow guard (no cheap fixture); a run restored from a save can kick up to 14 ticks earlier than the original (documented); no host wiring, so nothing in the running app can kick yet.
+- Follow-ups: `character-kick-input` (host binding, `SandboxStep.kick`, rigid-body spawn, showcase scenario), `character-kick-material-impulse` (sand, water and oil impulse spike, "future" in the goal text), and `player-kick` (status gate).

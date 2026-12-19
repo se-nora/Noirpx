@@ -1,7 +1,7 @@
 ---
 id: character-kick
 title: Character kick action
-status: todo
+status: inprogress
 priority: 50
 complexity: 5
 track: noita

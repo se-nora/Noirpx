@@ -473,7 +473,7 @@ public struct CaveRun {
     public init(seed: UInt64, width: Int = 1024, height: Int = 512, level: Int = 1,
                 biomeConfig: CaveBiomeConfig? = nil, modifiers: RunModifiers = .none,
                 progressCallback: (@Sendable (SimulationProgress) -> Void)? = nil,
-                schedule: SimulationSchedule = .scan) throws
+                schedule: SimulationSchedule = .singleWorker) throws
 
     // Authored run (sandbox)
     public static func authored(seed: UInt64, width: Int, height: Int,
@@ -587,7 +587,7 @@ input types (`InputSnapshot` in `InputAdapters`) depend on `SimulationCore`;
   `simulation.advance()` once.
 - `CaveRun.init(..., schedule:)` builds its simulation with that
   [material pass schedule](core-grid-commands.md#material-pass-schedule)
-  (default `.scan`) before the world-stamping tick, and `schedule` reports it.
+  (default `.singleWorker`) before the world-stamping tick, and `schedule` reports it.
   `nextLevel`, the sanctuary and `exitSanctuary` carry it into the runs they
   build; a host restarting a run passes the old run's `schedule` to the new
   one, and `restore(from:schedule:)` takes it because saves do not store it.

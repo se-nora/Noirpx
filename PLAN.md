@@ -62,9 +62,6 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
   **Beacon Run** course (markers, gate, heat vent, Silt Pulse, Chime Warden
   enemy). Beacon Run remains in the core, tests, and the capture tool, but is
   no longer reachable from the app.
-- **Resident world:** an opt-in, sparse 64,000 × 128,000 parallel prototype
-  with sleeping chunks and host deadlines. It is not connected to the app and
-  does not promise determinism.
 - **Streamed world (`StreamedWorld`):** a finite 16,384 × 32,768-cell world
   from a stateless integer generator (eight depth bands, one per cave biome),
   held in memory only inside a bounded window: chunks install under a
@@ -303,8 +300,8 @@ bounds; the ranking is the useful part.
 | `SimBenchmark --streaming` (Release; phased schedule, 2 workers; local Mac under other agents' load, load average 5.69/10.28/12.80, not device) | 7,193 ticks (4,096 descent, 2,048 traverse) on the 16,384 × 32,768 streamed world, one run: tick P50=137µs P95=443µs P99=656µs MAX=1,108µs; descent first/last 10% P95=496µs/421µs; publish proxy P50=59µs P95=76µs; generation per 64 × 64 chunk P50=73µs P95=80µs MAX=138µs (12,512 chunks, fastest of 3); initial fill 91 chunks in 7 ms; peaks 9/16 generation chunks, 221/1,024 resident and allocated simulation chunks (of 131,072 slots), 905,216/4,194,304 resident cells, 92/3,328 acting cells (P95 43); reaction growth (live / generated acting-cell peak, bands 0 to 7) 92/92, 14/14, 52/52, 41/41, 37/37, 35/35, 6/6, 92/74 (ratios 1.000 for bands 0 to 6, 1.244 for band 7); RSS 16 MiB after the fill, 45 MiB at the end (+29 MiB) |
 | `SimBenchmark --streaming-priority`, run without background pre-generation (Release; phased schedule, 2 workers; local Mac under other agents' load, load average 6.46/10.66/12.98, not device) | 4,096 descent ticks on the streamed world, 509 × 286-cell camera, seed 5717ea3d00000001, load gap 4, keep gap 5, cap 8, one run: tick P50=94µs P95=749µs P99=793µs MAX=1,391µs; camera step (viewport, keep rectangle, tracker update over at most 304 chunks) P50=9µs P95=11µs MAX=28µs; initial fill 119 chunks in 8 ms; residency peak 268, first-tenth peak 268, final 136 (slack 34), 9,639 installs, 9,622 evictions, 0 stored; peaks 12/16 generation chunks, 268/1,024 simulation chunks, 1,097,728/4,194,304 resident cells, 92/3,328 acting cells; 0 ticks with a visible or simulated chunk missing, 0 chunks beyond the keep gap at the end; RSS 19 MiB after the fill, 42 MiB at the end (+23 MiB) |
 | `SimBenchmark --streaming-priority`, background pre-generation on and off (Release; phased schedule, 2 workers; local Mac under other agents' load, load average 6.18/6.73/7.07, not device) | 4,096 descent ticks, one run, on then off: tick P50=84µs P95=151µs P99=268µs MAX=747µs on, P50=73µs P95=587µs P99=620µs MAX=953µs off; generation on the tick (re-timed after each tick on the tick thread, as SimulationCore reads no clock; an estimate) 235 chunks, 15,859µs total, P99=139µs MAX=419µs per tick on, 9,639 chunks, 544,881µs total, P99=512µs MAX=815µs per tick off; 9,404 cache hits (97.6%), cache peak 33/64, 10,480 worker generations; RSS 19 MiB after the fill, 43 MiB at the end (+24 MiB) on (the off run shares the process peak, so its growth is not independent); both PASS |
-| `SimBenchmark --phased` acting-cell budget measurement (Release; phased schedule, WORKERS=2, median of 5 whole runs; Apple M3, 8 cores, macOS 27.2.1, 1-minute load average 5.6 to 24 across the runs, normal priority (ps PRI 31, nice 0); host wall-clock, not device; 2026-12-17) | idle_cave (600 ticks): 309 acting cells, P95 448µs (samples 351, 822, 892, 232, 448), c_cell 1.45µs/cell, 3,448 cells in 5,000µs; cave_run_512x256: 1,168 acting cells, P95 1,629µs (samples 1,596, 2,881, 2,158, 670, 1,629), c_cell 1.39µs/cell, 3,585 cells; deciding scene idle_cave, budget 3,328 (largest-sample sensitivity: 1,536); same session on the scan (WORKERS=0), for information: idle_cave 305 cells, P95 626µs, 2.05µs/cell; cave_run_512x256 1,178 cells, P95 2,563µs, 2.18µs/cell, would give 2,048; the five P95 samples of a scene vary 3 to 4 times |
-| Headless app, Streamed Run and Cave Run (Release with temporary stderr timing lines; local Mac, headless, not device, background priority; 1343 × 767 points at scale 2; each walking right for 13 s) | Streamed Run figures measured on the scan schedule (`gallery:0`, seed 2234898074736690163, start (9214, −4073), ticks 332–1319, load average 11.81/29.30/31.05): worker tick P50=259µs P95=300µs; worker publish (bundle build + buffer write) P50=467µs P95=494µs (600 ticks); `GameModel.update` frame work P50=4,890µs P95=5,260µs (600 frames); app publish telemetry 1µs (168 of 600 frames had a sample; measured when publishTimeUs was taken before the bundle was built). Cave Run (seed 42, start (−495, 234), ticks 221–1174, load average 10.46/27.59/30.39): worker tick P50=6,920µs P95=7,966µs; worker publish P50=364µs P95=548µs (600 ticks); frame work P50=4,105µs P95=5,019µs (600 frames); app publish telemetry 1–2µs (measured the same way as the streamed figure); both app publish figures came from the retired one-sample-per-frame bundle field and are not comparable with `state.workerTiming`. Frames come from a 60 Hz offscreen timer; presentation, vsync and GPU compositing are not measured |
+| `SimBenchmark --phased` acting-cell budget measurement (Release; phased schedule, WORKERS=2, median of 5 whole runs; Apple M3, 8 cores, macOS 27.2.1, 1-minute load average 5.6 to 24 across the runs, normal priority (ps PRI 31, nice 0); host wall-clock, not device; 2026-12-17) | idle_cave (600 ticks): 309 acting cells, P95 448µs (samples 351, 822, 892, 232, 448), c_cell 1.45µs/cell, 3,448 cells in 5,000µs; cave_run_512x256: 1,168 acting cells, P95 1,629µs (samples 1,596, 2,881, 2,158, 670, 1,629), c_cell 1.39µs/cell, 3,585 cells; deciding scene idle_cave, budget 3,328 (largest-sample sensitivity: 1,536); same session on the removed scan pass (WORKERS=0), for information: idle_cave 305 cells, P95 626µs, 2.05µs/cell; cave_run_512x256 1,178 cells, P95 2,563µs, 2.18µs/cell, would give 2,048; the five P95 samples of a scene vary 3 to 4 times |
+| Headless app, Streamed Run and Cave Run (Release with temporary stderr timing lines; local Mac, headless, not device, background priority; 1343 × 767 points at scale 2; each walking right for 13 s) | Streamed Run and Cave Run figures measured against the removed scan pass. Streamed Run (`gallery:0`, seed 2234898074736690163, start (9214, −4073), ticks 332–1319, load average 11.81/29.30/31.05): worker tick P50=259µs P95=300µs; worker publish (bundle build + buffer write) P50=467µs P95=494µs (600 ticks); `GameModel.update` frame work P50=4,890µs P95=5,260µs (600 frames); app publish telemetry 1µs (168 of 600 frames had a sample; measured when publishTimeUs was taken before the bundle was built). Cave Run (seed 42, start (−495, 234), ticks 221–1174, load average 10.46/27.59/30.39): worker tick P50=6,920µs P95=7,966µs; worker publish P50=364µs P95=548µs (600 ticks); frame work P50=4,105µs P95=5,019µs (600 frames); app publish telemetry 1–2µs (measured the same way as the streamed figure); both app publish figures came from the retired one-sample-per-frame bundle field and are not comparable with `state.workerTiming`. Frames come from a 60 Hz offscreen timer; presentation, vsync and GPU compositing are not measured |
 | Worker tick and publish telemetry (headless Release; local Mac only, not iPhone; load average about 5/6/8 from other sessions) | Cave Run (seed 42, tick 1291, 600-sample window): tick P50=2,377µs P95=2,806µs; publish P50=326µs P95=363µs. Streamed Run (`gallery:0`, tick 1274, 600-sample window): tick P50=391µs P95=467µs; publish P50=411µs P95=518µs. Publish covers the bundle build plus the buffer write |
 
 `SimBenchmark` numbers are Release; idle_cave and cave_run include character
@@ -396,7 +393,8 @@ resident throws `activeRegionNotResident` before any change. The proof is in
 Measured 2026-12-18 on commit d0423cdbfecd8163713fd518fd8df041dc67af1a with
 `SimBenchmark --allocations` in a Release build (Apple M3, Swift 6.4.2).
 Each value is heap allocations per tick over the 540 counted ticks that follow
-the warm-up and 60 uncounted scripted ticks.
+the warm-up and 60 uncounted scripted ticks. The `scan` rows are measured
+against the removed scan pass.
 
 | Scene | MODE | WORKERS | ALLOCS_PER_TICK_MEAN | ALLOCS_PER_TICK_MAX | PROVENANCE |
 | --- | --- | --- | --- | --- | --- |
@@ -430,7 +428,7 @@ the warm-up and 60 uncounted scripted ticks.
 Phased on four workers counts approximately 32 to 42 more allocations per tick in the mean
 than on one in every scene, and only that excess moves between runs, which points at the
 worker dispatch rather than the simulation (not diagnosed); compare allocation
-work against the scan and phased-1 rows. The cave scenes' ticks include the `CaveRun` game logic.
+work against the phased-1 rows. The cave scenes' ticks include the `CaveRun` game logic.
 
 Decision (`sim-allocation-meter`): the meter hooks libmalloc's `malloc_logger`
 slot, found with `dlsym`; `libsystem_malloc.tbd` exports `_malloc_logger`, but
@@ -570,7 +568,7 @@ Limits of these numbers:
 
 ### Device runs (iPhone 16 Pro, iOS 27.3, measured 2026-12-07)
 
-Release build on a physical iPhone; local Mac numbers are not device evidence. The run covers the three dense scenes plus `cave_run` (CaveRun seed 42, 256×128, 600-tick scripted input), each under scan and phased on 1, 2 and 4 workers (WORKERS=0|1|2|4), recording P50/P95 tick time and thermal state before and after each run. The host `--phased` run has no `cave_run`; its sparse scenes are `idle_cave` and `cave_run_512x256`. The rows come from `iOSDeviceTests` ([procedure](docs/device-benchmark-procedure.md)). Its workloads are not the host `--phased` scenes (narrower water and oil, fixed active regions, no following camera in `cave_run`), so do not compare these rows with host rows.
+Release build on a physical iPhone; local Mac numbers are not device evidence. The run covers the three dense scenes plus `cave_run` (CaveRun seed 42, 256×128, 600-tick scripted input), each phased on 1, 2 and 4 workers (the `scan` rows, WORKERS 0, are measured against the removed scan pass), recording P50/P95 tick time and thermal state before and after each run. The host `--phased` run has no `cave_run`; its sparse scenes are `idle_cave` and `cave_run_512x256`. The rows come from `iOSDeviceTests` ([procedure](docs/device-benchmark-procedure.md)). Its workloads are not the host `--phased` scenes (narrower water and oil, fixed active regions, no following camera in `cave_run`), so do not compare these rows with host rows.
 
 | Scene | Schedule | WORKERS | P50_TICK_US | P95_TICK_US | Thermal |
 | --- | --- | --- | --- | --- | --- |
@@ -593,6 +591,8 @@ Release build on a physical iPhone; local Mac numbers are not device evidence. T
 
 ### Device speedup summary (iPhone 16 Pro, 2026-12-07)
 
+The Scan/P1, Scan/P2 and Scan/P4 columns are measured against the removed scan pass.
+
 | Scene | P1/P2 | P1/P4 | Scan/P1 | Scan/P2 | Scan/P4 | Phased digest match |
 | --- | --- | --- | --- | --- | --- | --- |
 | sand_avalanche | 1.58 | 1.38 | 2.18 | 3.44 | 3.01 | yes |
@@ -600,7 +600,7 @@ Release build on a physical iPhone; local Mac numbers are not device evidence. T
 | fire_oil_burn | 1.35 | 1.61 | 1.90 | 2.57 | 3.06 | yes |
 | cave_run | 1.30 | 1.11 | 1.52 | 1.98 | 1.70 | yes |
 
-A second run on the same phone and date, P50_TICK_US:
+A second run on the same phone and date, P50_TICK_US (the `scan` column is measured against the removed scan pass):
 
 | Scene | scan | phased 1 | phased 2 | phased 4 |
 | --- | --- | --- | --- | --- |
@@ -609,7 +609,7 @@ A second run on the same phone and date, P50_TICK_US:
 | fire_oil_burn | 29345 | 15436 | 10126 | 10226 |
 | cave_run | 349 | 228 | 190 | 241 |
 
-**Interpretation:** Across both runs, phased with 2 workers is 1.8× to 3.7× faster than scan at P50. Two workers beat 4 on `sand_avalanche` and `cave_run` in both runs. On `water_oil_pool` and `fire_oil_burn`, 4 won the first run and 2 was level or ahead in the second, so run-to-run variation is as large as the gap. Thermal state stayed nominal in every run, which says nothing about sustained load. Phased runs end on the same digest at every worker count; scan digests differ from phased in all four scenes.
+**Interpretation:** Across both runs, phased with 2 workers is 1.8× to 3.7× faster than the removed scan pass at P50. Two workers beat 4 on `sand_avalanche` and `cave_run` in both runs. On `water_oil_pool` and `fire_oil_burn`, 4 won the first run and 2 was level or ahead in the second, so run-to-run variation is as large as the gap. Thermal state stayed nominal in every run, which says nothing about sustained load. Phased runs end on the same digest at every worker count; scan digests differ from phased in all four scenes.
 
 Phased digests of both runs (same at 1, 2 and 4 workers): `sand_avalanche` 596690AE648FBAAF, `water_oil_pool` 8AB9C497AEB91B40, `fire_oil_burn` 962CB9C7D70A9E7B, `cave_run` 5716F942E0A055C7. The harness on the iOS Simulator reproduces them.
 
@@ -617,7 +617,7 @@ Phased digests of both runs (same at 1, 2 and 4 workers): `sand_avalanche` 59669
 
 ### Local Release results (Apple M3, 8 cores, macOS 27.2.1, Xcode 27.2, measured 2026-12-11)
 
-Release `SimBenchmark --phased --audio-sink` on macOS, so both schedules collect material contacts as the app host does; these are local Mac numbers, not device evidence. Fifteen whole invocations ran back to back at normal priority (31, nice 0) while other worktrees' builds and tests loaded the machine (1-minute load average mostly 5 to 15 at invocation start and end, peaks 29 and 49); the first five were warm-ups and are discarded. Each value is the median over the ten measured invocations of that invocation's 600-tick P50, P95 or maximum tick time in µs; P95 spread is (largest − smallest) / median of those ten P95 values. Every invocation ended each phased scene on one digest at 1, 2 and 4 workers, and each configuration played the same number of audio events in every invocation (phased identical at 1, 2 and 4 workers: 3744 on `fire_oil_burn`, 57 on `idle_cave`, 332 on `cave_run_512x256`). The host world is 1024×512; `idle_cave` is 256×128 and `cave_run_512x256` 512×256.
+Release `SimBenchmark --phased --audio-sink` on macOS, so the runs collect material contacts as the app host does (the `scan` rows are measured against the removed scan pass); these are local Mac numbers, not device evidence. Fifteen whole invocations ran back to back at normal priority (31, nice 0) while other worktrees' builds and tests loaded the machine (1-minute load average mostly 5 to 15 at invocation start and end, peaks 29 and 49); the first five were warm-ups and are discarded. Each value is the median over the ten measured invocations of that invocation's 600-tick P50, P95 or maximum tick time in µs; P95 spread is (largest − smallest) / median of those ten P95 values. Every invocation ended each phased scene on one digest at 1, 2 and 4 workers, and each configuration played the same number of audio events in every invocation (phased identical at 1, 2 and 4 workers: 3744 on `fire_oil_burn`, 57 on `idle_cave`, 332 on `cave_run_512x256`). The host world is 1024×512; `idle_cave` is 256×128 and `cave_run_512x256` 512×256.
 
 | Scene | Schedule | Workers | P50_TICK_US | P95_TICK_US | MAX_TICK_US | P95 spread |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -642,11 +642,11 @@ Release `SimBenchmark --phased --audio-sink` on macOS, so both schedules collect
 | cave_run_512x256 | phased | 2 | 700 | 1031 | 4030 | 2639.7% |
 | cave_run_512x256 | phased | 4 | 777 | 940 | 1618 | 3066.6% |
 
-**Sparse regression gate** (phased-2 P95 ≤ scan P95 × 1.05 on `idle_cave` and `cave_run_512x256`): the medians give 449 / 646 = 0.70 and 1031 / 2340 = 0.44, and each half of the measured invocations alone also puts phased-2 below scan (0.67 and 0.41, then 0.65 and 0.46). Within single invocations, phased-2 P95 exceeded scan P95 × 1.05 three times in ten on `idle_cave` (16434 against 12548, 1.31; 2993 against 1763, 1.70; 1176 against 909, 1.29) and once on `cave_run_512x256` (27851 against 4459, 6.25), always in invocations where scan P95 itself was 1.4 to 19 times its median, so load hit both schedules; in the other invocations phased-2 P95 was 0.54 to 0.81 of scan on `idle_cave` and 0.34 to 0.79 on `cave_run_512x256`. The spread between invocations of the same configuration is 82% to 3607%, far wider than the gate's 5% margin, so this measurement neither passes nor fails the gate; the host runs on 2 workers.
+**Sparse regression gate, measured against the removed scan pass** (phased-2 P95 ≤ scan P95 × 1.05 on `idle_cave` and `cave_run_512x256`): the medians give 449 / 646 = 0.70 and 1031 / 2340 = 0.44, and each half of the measured invocations alone also puts phased-2 below scan (0.67 and 0.41, then 0.65 and 0.46). Within single invocations, phased-2 P95 exceeded scan P95 × 1.05 three times in ten on `idle_cave` (16434 against 12548, 1.31; 2993 against 1763, 1.70; 1176 against 909, 1.29) and once on `cave_run_512x256` (27851 against 4459, 6.25), always in invocations where scan P95 itself was 1.4 to 19 times its median, so load hit both schedules; in the other invocations phased-2 P95 was 0.54 to 0.81 of scan on `idle_cave` and 0.34 to 0.79 on `cave_run_512x256`. The spread between invocations of the same configuration is 82% to 3607%, far wider than the gate's 5% margin, so this measurement neither passes nor fails the gate; the host runs on 2 workers.
 
 ### Audio sink cost on the phased schedule (local Mac, arm64, macOS 27.2.0, Swift 6.4.2, measured 2026-12-15)
 
-Release `SimBenchmark --allocations` and `SimBenchmark --allocations --audio-sink` on 84f0edc5 plus the working-tree changes of `audio-contact-phased-overhead`, run one after the other with `swift run -c release --scratch-path .build SimBenchmark ...`; the second command attaches `CountingAudioPlayback`, whose `play` makes no heap allocation, so the difference is the simulation's own cost of collecting and emitting material contacts. Apple Swift 6.4.2 (swiftlang-6.4.2.1.9), target arm64-apple-macosx27.2.0; the CPU brand string was not captured. Local Mac, not iPhone evidence. Each value is heap allocations per tick over 540 counted ticks after 60 to 70 uncounted ticks, depending on the scene (61 for the three dense scenes, 70 for the idle_cave scenes, 60 for the cave_run scenes), and the table comes from `python3 scripts/measure-audio-sink-cost.py allocation-table .goal/alloc/tree-off.txt .goal/alloc/tree-on.txt` (exit 0). The digest of every row with the sink equals the digest without it, and phased-1 and phased-4 play the same number of events in every scene.
+Release `SimBenchmark --allocations` and `SimBenchmark --allocations --audio-sink` on 84f0edc5 plus the working-tree changes of `audio-contact-phased-overhead`, run one after the other with `swift run -c release --scratch-path .build SimBenchmark ...`; the second command attaches `CountingAudioPlayback`, whose `play` makes no heap allocation, so the difference is the simulation's own cost of collecting and emitting material contacts. Apple Swift 6.4.2 (swiftlang-6.4.2.1.9), target arm64-apple-macosx27.2.0; the CPU brand string was not captured. Local Mac, not iPhone evidence. Each value is heap allocations per tick over 540 counted ticks after 60 to 70 uncounted ticks, depending on the scene (61 for the three dense scenes, 70 for the idle_cave scenes, 60 for the cave_run scenes), and the table comes from `python3 scripts/measure-audio-sink-cost.py allocation-table .goal/alloc/tree-off.txt .goal/alloc/tree-on.txt` (exit 0). The digest of every row with the sink equals the digest without it, and phased-1 and phased-4 play the same number of events in every scene. The `scan` rows are measured against the removed scan pass.
 
 | Scene | MODE | WORKERS | off mean | off max | on mean | on max | delta mean | AUDIO_EVENTS |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -680,7 +680,7 @@ Release `SimBenchmark --allocations` and `SimBenchmark --allocations --audio-sin
 
 At one worker the sink adds 0.00 allocations per tick on `sand_avalanche`, `water_oil_pool`, `idle_cave` and `idle_cave_512x256`, and 0.01 to 0.07 on `fire_oil_burn` (+0.06), `cave_run` (+0.02), `cave_run_512x256` (+0.01), `idle_cave_1024x512` (+0.01) and `cave_run_1024x512` (+0.07); at four workers every delta lies between -1.83 and +1.34, within 2 allocations per tick. The parent of the `host-phased-schedule` delivery (`fef8921d^` = ab501c07, built in its own detached worktree, `SimBenchmark --allocations` exit 0) differs from the tree without the sink (84f0edc5 plus the working-tree changes) on 27 of 27 rows (`PARENT_DIFFERS 27 rows`, `.goal/alloc/table-with-parent.md`), and its mean is above the tree's on every row. At 1 worker the parent mean exceeds the tree mean by 169.56 (`sand_avalanche`) to 573055.45 (`water_oil_pool`) allocations per tick, and the 4-worker mean by 167.39 (`sand_avalanche`) to 573055.67 (`water_oil_pool`); the scan rows differ by 150.76 to 983210.31. The digests of the parent and the tree equal each other on all 27 rows. `SaveCodec.rulesVersion` is 22 on the parent and 25 here, across 93 changed `SimulationCore` files since `fef8921d^`, so equal rows were not expected, and the premise that the plain 1-worker rows equal the parent's does not hold; the 4-worker means are not within 2 of the parent's either. The parent comparison therefore gives no information about the sink; the sink's own cost is the sink-on minus sink-off delta above.
 
-The sink's cost in instructions retired does not depend on machine load, so it needs no idle machine. `python3 scripts/measure-audio-sink-cost.py instructions-pair --out .goal/instructions` runs `SimBenchmark --phased` and `SimBenchmark --phased --audio-sink` once each, in alternating order, and appends the dense-scene counts at 4 and 1 workers to `instructions-ledger.tsv`; it has no load gate and no priority check. `INSTRUCTIONS=<n>` on a run line is the process-wide `ri_instructions` delta (`proc_pid_rusage`, `RUSAGE_INFO_V6`, all threads) around `runScene`: scene preparation, warm-up, the measured ticks with their rasterisation, and the final checks; scene construction is outside it. A failed read, a zero delta or a backwards counter fails the run with `no instructions-retired count for SCENE=<name> schedule <label>: <reason>`; there is no wall-clock fallback. `python3 scripts/measure-audio-sink-cost.py instructions-summary --out .goal/instructions` prints the tables below and a last line `RESULT workers=4 resolved=<k>/3 optimize=<scenes|none> anomalous=<scenes|none>`; it exits 0 only when all three dense scenes are resolved at 4 workers, 3 otherwise and 1 on bad input, and the 1-worker table never changes the exit code. The rules: at least 3 pairs; a pair's delta is the sink count minus the plain count of the same pair index; the plain spread is the largest minus the smallest plain count over the pairs; a scene is resolved when the absolute median delta exceeds the plain spread, so a spread of 0 with a delta of 0 is unresolved. A negative median delta that exceeds the spread is reported as resolved and anomalous (sink below plain) and never calls for optimisation. A scene is marked for optimisation only when it is resolved, the median delta is positive and the delta exceeds 1% of the median plain count. Because the counted section includes preparation, warm-up and rasterisation, the 1% denominator is larger than the simulation ticks alone would give, which biases the rule toward not optimising. When the rule fires, the sink is left untouched here and a follow-up goal takes it. The instruction figures are arm64 Mac counts, not wall-clock time and not iPhone evidence; the digests with and without the sink stay equal. The tables below come from five interleaved pairs (`python3 scripts/measure-audio-sink-cost.py instructions-pair --out .goal/instr2`, run five times in sequence, then `instructions-summary --out .goal/instr2`, last line `RESULT workers=4 resolved=3/3 optimize=none anomalous=none`) on an arm64 Apple silicon Mac, Apple Swift 6.4.2, macOS 27.2.0, commit 5c6fafe09 plus the working-tree changes of this goal. The machine was loaded during the run (`uptime` at the end reported high load averages; the output was not archived, and the idle state and `hw.ncpu` were not recorded), which does not change instructions retired. In pair 1 the plain and `--audio-sink` runs print equal digests per scene and schedule (`sand_avalanche`: scan `578a144553938018`, phased at 1, 2 and 4 workers `4112c34acd1c08a5`), and the script requires that equality in every pair; the scan digest differs from the phased digest by the schedule, not by the sink. Counts are totals over the whole counted section, plain and sink instructions each; delta % is the median delta over the median plain count.
+The sink's cost in instructions retired does not depend on machine load, so it needs no idle machine. `python3 scripts/measure-audio-sink-cost.py instructions-pair --out .goal/instructions` runs `SimBenchmark --phased` and `SimBenchmark --phased --audio-sink` once each, in alternating order, and appends the dense-scene counts at 4 and 1 workers to `instructions-ledger.tsv`; it has no load gate and no priority check. `INSTRUCTIONS=<n>` on a run line is the process-wide `ri_instructions` delta (`proc_pid_rusage`, `RUSAGE_INFO_V6`, all threads) around `runScene`: scene preparation, warm-up, the measured ticks with their rasterisation, and the final checks; scene construction is outside it. A failed read, a zero delta or a backwards counter fails the run with `no instructions-retired count for SCENE=<name> schedule <label>: <reason>`; there is no wall-clock fallback. `python3 scripts/measure-audio-sink-cost.py instructions-summary --out .goal/instructions` prints the tables below and a last line `RESULT workers=4 resolved=<k>/3 optimize=<scenes|none> anomalous=<scenes|none>`; it exits 0 only when all three dense scenes are resolved at 4 workers, 3 otherwise and 1 on bad input, and the 1-worker table never changes the exit code. The rules: at least 3 pairs; a pair's delta is the sink count minus the plain count of the same pair index; the plain spread is the largest minus the smallest plain count over the pairs; a scene is resolved when the absolute median delta exceeds the plain spread, so a spread of 0 with a delta of 0 is unresolved. A negative median delta that exceeds the spread is reported as resolved and anomalous (sink below plain) and never calls for optimisation. A scene is marked for optimisation only when it is resolved, the median delta is positive and the delta exceeds 1% of the median plain count. Because the counted section includes preparation, warm-up and rasterisation, the 1% denominator is larger than the simulation ticks alone would give, which biases the rule toward not optimising. When the rule fires, the sink is left untouched here and a follow-up goal takes it. The instruction figures are arm64 Mac counts, not wall-clock time and not iPhone evidence; the digests with and without the sink stay equal. The tables below come from five interleaved pairs (`python3 scripts/measure-audio-sink-cost.py instructions-pair --out .goal/instr2`, run five times in sequence, then `instructions-summary --out .goal/instr2`, last line `RESULT workers=4 resolved=3/3 optimize=none anomalous=none`) on an arm64 Apple silicon Mac, Apple Swift 6.4.2, macOS 27.2.0, commit 5c6fafe09 plus the working-tree changes of this goal. The machine was loaded during the run (`uptime` at the end reported high load averages; the output was not archived, and the idle state and `hw.ncpu` were not recorded), which does not change instructions retired. In pair 1 the plain and `--audio-sink` runs print equal digests per scene and schedule (`sand_avalanche`: the removed scan pass `578a144553938018`, phased at 1, 2 and 4 workers `4112c34acd1c08a5`), and the script requires that equality in every pair; the scan digest differs from the phased digest by the schedule, not by the sink. Counts are totals over the whole counted section, plain and sink instructions each; delta % is the median delta over the median plain count.
 
 Instructions retired, 4 workers (required):
 
@@ -736,14 +736,6 @@ instances and builds arrays and closures per cell, dictionary-hashed chunks,
 `CaveRun` setup that enqueues one command per cell, and exhaustive seed × size
 matrices in the default suite. `scripts/checks.sh` additionally builds into a
 fresh temporary directory every run, so each check starts cold.
-
-The earlier synthetic resident-scheduling microbenchmark (Release, 1,024
-chunks with one sand cell each) measured full ticks of 2.8–10.9 ms for chunk
-widths 16–128; repeat it with
-`NOIRPX_BENCHMARK=1 swift test -c release --filter ResidentSchedulingBenchmark/testSchedulingOverhead`.
-It does not represent the game's deterministic mode. The
-`sim-benchmark-harness` goal adds representative Release scenes; record their
-baseline here when it lands.
 
 ### Lighting pass baseline (measured 2026-12-06 on agent/lighting-tile-light-culling)
 
@@ -1272,27 +1264,25 @@ emitter and are the same as without it.
 - One simulation owner and a deterministic update order. Movement,
   collisions, and competing reactions are explicit, and a moved cell cannot
   advance twice in a tick.
-- **Material pass schedule.** `SimulationSchedule.scan`, the core default, is
-  the serial reference: the Cave Run golden digests, replays and saves run on
-  it. The streamed world always runs the phased schedule, and its goldens hold
-  for every worker count. The app host runs the phased schedule with the host
-  worker count (2 on 2+ core, 1 otherwise).
-  `SimulationSchedule.phased(workers:)` (1...64 workers) runs the material
-  pass in four checkerboard phases of 32 × 32 tiles; tiles of a phase are at
-  least 32 cells apart and a cell reaches at most four cells, so the workers
-  of a phase never touch the same cell, and every other pass stays serial.
-  Its draws are keyed by tick, cell and draw index instead of stream
-  position, so its digests are identical for every worker count but differ
-  from scan's: it is a separate rule set, chosen because reproducing the
-  serial scan order bit for bit would serialize the pass. The schedule is not
-  part of snapshots, digests or saves. Phased is to be the only material
-  pass and scan is to be removed (`sim-retire-scan-schedule`): two rule sets
-  that cannot check each other cost every rule change twice. Contract:
+- **Material pass schedule.** `advance` runs one material pass: four
+  checkerboard phases of 32 × 32 tiles. Tiles of a phase are at least 32 cells
+  apart and a cell reaches at most four cells, so the workers of a phase never
+  touch the same cell; every other pass stays serial. Draws are keyed by the
+  tick, the cell and the draw's index rather than by stream position, so
+  digests are identical for every worker count. A single serial cell order was
+  rejected because reproducing it bit for bit would serialize the pass, and
+  there is one rule set so that a rule change is made once and every digest,
+  replay and save checks it. `SimulationSchedule` sets only the worker count
+  (1...64, `.phased(workers:)`): the core default, `.singleWorker`, runs on the
+  calling thread; the app host runs the host worker count (2 on machines with
+  2+ active cores, otherwise 1); `StreamedWorld` and `StreamedRun` take
+  `workers:`. The schedule is not part of snapshots, digests or saves.
+  `SaveCodec.rulesVersion` is 31; saves recorded under 30 or earlier are
+  rejected. Contract:
   [core grid](docs/interfaces/core-grid-commands.md#material-pass-schedule).
-- The deterministic mode reproduces the same state for the same initial
-  state, seed, tick-indexed inputs, and simulation version. Rule changes may
-  change old replays; document them in the interface contract. The resident
-  mode intentionally depends on host deadlines. Cross-device determinism is
+- The simulation reproduces the same state for the same initial state, seed,
+  tick-indexed inputs, and simulation version. Rule changes may change old
+  replays; document them in the interface contract. Cross-device determinism is
   unverified and must not be relied on for saves or networking.
 - World generation, entities, spells, and tools act on the world only through
   explicit simulation commands or documented core APIs. Prefer data
@@ -1340,9 +1330,8 @@ emitter and are the same as without it.
   cells it destroys or crumbles, so overlapping blasts in one tick do not
   depend on queue order for a cell the first one merely reaches (open-rock
   craters stay symmetric). Accepted limits: the
-  512-cell cap truncates a blast in y-then-x order, a diagonal staircase wall
-  may leak power between its cells, and `ResidentSimulation` keeps the square
-  rule until it is removed. An explosive projectile that hits an indestructible
+  512-cell cap truncates a blast in y-then-x order, and a diagonal staircase
+  wall may leak power between its cells. An explosive projectile that hits an indestructible
   cell blasts from the last free cell of its path
   (`ExplosionInput.blastOrigin`); the event center (damage, audio, flash,
   impulse) stays the impact cell. A blast damages a creature whose center is
@@ -1386,8 +1375,8 @@ emitter and are the same as without it.
   and upload changed regions; it can never change the authoritative grid. The
   snapshot contract covers ownership through GPU completion, full sync, chunk
   removal, and skipped revisions.
-- A render frame never causes a simulation update. In the deterministic mode,
-  display frequency cannot change tick results.
+- A render frame never causes a simulation update, and display frequency
+  cannot change tick results.
 - UI, lighting, effects, and audio consume game state; they are not sources
   of physics.
 - **Entity interpolation:** creatures and projectiles are drawn between the
@@ -2078,7 +2067,7 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   authoring, and is not hashed. Saves carry
   the relation state (`provoked`, the lock and the pack id) in a flagged
   block (`0x0008`) of the run payload, so runs without any of it keep the old
-  layout; the rules version is 30. Morale beyond the existing flee threshold (enraging on an
+  layout; the relations are rules version 30. Morale beyond the existing flee threshold (enraging on an
   ally's death) is deferred: the flee rule reads only the species' threshold,
   and a fight's target choice is left to relations. Residual:
   a healer restores any living creature within 8 cells, hostile ones included,
@@ -2285,8 +2274,8 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   the cells the push moved. Tradeoffs: the sample is one 64 x 64 chunk, so the
   push is blocky in narrow channels, and `StreamedRun` advances the character
   before the world tick, so its push lags the flow by one tick. Compatibility:
-  `SaveCodec.rulesVersion` is 29; saves recorded under 28 are rejected. Way
-  back: revert the push and bump `rulesVersion` to 30. See
+  the push belongs to `SaveCodec.rulesVersion` 29, so saves recorded under 28
+  are rejected. Way back: revert the push and bump `rulesVersion`. See
   [liquid flow velocity](docs/interfaces/liquid-flow-velocity.md#48-character-coupling)
   and [character](docs/interfaces/character.md).
 - **Slot reads off the main thread:** `GameModel.loadRun(slot:)` opens the slot
@@ -2357,7 +2346,7 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   (snapshot-dirty-precision).
 - cave_run is driven by one repeating 600-tick input script for every seed, so
   only a seed whose character stays alive for the whole incremental measurement
-  (1000 ticks at 256x128, scan schedule) is supported: a run that ends early
+  (1000 ticks at 256x128, single-worker schedule) is supported: a run that ends early
   measures a different workload. `CaveRunScene.supportedIncrementalSeeds` is
   the list. The default tier fails with the seed number when a listed seed
   dies, and the slow-tier precision gate runs cave_run on the list. A listed
@@ -2369,7 +2358,7 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   | 42   | survives | |
   | 123  | survives | |
   | 7    | survives | |
-  | 2026 | dies at tick 981 at (-47, -45) | creature contact (crawler) |
+  | 2026 | dies at tick 981 at (-47, -45), measured against the removed scan pass | creature contact (crawler) |
 
 - Fixed-tick scheduling alone does not ensure determinism; rule ordering, RNG
   consumption, numeric behavior, and inputs all matter. The phased schedule

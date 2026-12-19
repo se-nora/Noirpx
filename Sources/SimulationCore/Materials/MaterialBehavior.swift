@@ -1,5 +1,5 @@
 // The shared instances are final, stateless subclasses. Keep the hierarchy immutable:
-// resident workers invoke these definitions concurrently, and per-cell state lives in the world.
+// phased workers invoke these definitions concurrently, and per-cell state lives in the world.
 class MaterialBehavior: @unchecked Sendable {
     static let empty = EmptyBehavior(material: .empty)
     static let solid = SolidBehavior(material: .solid)
@@ -106,16 +106,6 @@ class MaterialBehavior: @unchecked Sendable {
 
     // MARK: - Initial thermal state
 
-    /// Which simulation is placing a fresh cell and asking for its initial
-    /// thermal state. Kept internal to SimulationCore; renderer and
-    /// presentation never see it.
-    enum ThermalSeedMode {
-        /// `Simulation` (fixed-tick, digest-pinned replay).
-        case deterministic
-        /// `ResidentSimulation` (parallel resident world).
-        case resident
-    }
-
     /// Initial thermal state for a freshly placed cell of this material.
     /// Default is `.zero` (cold, not burning). Override per material so a
     /// material's initial heat/flags live in exactly one file — its behavior
@@ -123,7 +113,7 @@ class MaterialBehavior: @unchecked Sendable {
     ///
     /// - Note: Only applied when the caller passes the default `.zero` thermal
     ///   state; an explicit thermal value always wins.
-    func initialThermalState(mode: ThermalSeedMode) -> ThermalCellState { .zero }
+    func initialThermalState() -> ThermalCellState { .zero }
 
     func heated(_ state: ThermalCellState, amount: UInt16) -> ThermalCellState {
         guard let threshold = ignitionThreshold, !state.isBurning else { return state }

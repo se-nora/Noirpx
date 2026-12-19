@@ -1,6 +1,5 @@
 /// `SimBenchmark --allocations`: heap allocations per simulation tick for every
-/// regular scene under the scan schedule and the phased schedule on one and four
-/// workers.
+/// regular scene under the phased schedule on one and four workers.
 ///
 /// Each run follows `runScene` step for step (prepare, warm-up, viewport, input,
 /// active chunks, advance, publish, rasterize) with the same seeds, scripts and
@@ -51,8 +50,7 @@ enum AllocationBenchmarkError: Error, CustomStringConvertible {
 
 /// `MODE=` and `WORKERS=` fields of an allocation line.
 private func modeFields(_ schedule: SimulationSchedule) -> String {
-    let mode = schedule.phasedWorkerCount == nil ? "scan" : "phased"
-    return "MODE=\(mode) WORKERS=\(schedule.phasedWorkerCount ?? 0)"
+    "MODE=phased WORKERS=\(schedule.phasedWorkerCount)"
 }
 
 /// One counted run of a scene under one schedule.
@@ -156,18 +154,15 @@ func runAllocationScene(_ scene: any BenchmarkScene, schedule: SimulationSchedul
                                   perTickCounts: perTickCounts, digest: scene.finalDigest)
 }
 
-/// Runs every scene under scan, phased-1 and phased-4 and prints one line per
-/// run once all runs finished and the meter recalibrated. Any failing run or
-/// a failing final calibration throws before a line is printed. Exits 1 after
-/// printing every line when a scene's phased runs on one and four workers disagree.
+/// Runs every scene under phased-1 and phased-4 and prints one line per run
+/// once all runs finished and the meter recalibrated. Any failing run or a
+/// failing final calibration throws before a line is printed. Exits 1 after
+/// printing every line when a scene's runs on one and four workers disagree.
 func runAllocationsMode() throws {
     let meter = try AllocationMeter()
     defer { meter.remove() }
 
-    var schedules: [SimulationSchedule] = [.scan]
-    for workers in allocationBenchmarkWorkerCounts {
-        schedules.append(try .phased(workers: workers))
-    }
+    let schedules = try allocationBenchmarkWorkerCounts.map { try SimulationSchedule.phased(workers: $0) }
 
     var results: [AllocationBenchmarkResult] = []
     var disagreeingScenes: [String] = []
@@ -180,9 +175,7 @@ func runAllocationsMode() throws {
             let run = try runAllocationScene(scene, schedule: schedule, meter: meter)
             let result = AllocationBenchmarkResult(run: run)
             results.append(result)
-            if schedule.phasedWorkerCount != nil {
-                phasedResults.append(result)
-            }
+            phasedResults.append(result)
         }
         if !phasedAllocationResultsAgree(phasedResults[0], phasedResults[1]) {
             disagreeingScenes.append(sceneName)

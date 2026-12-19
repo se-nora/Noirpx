@@ -14,7 +14,7 @@ public struct SaveCodec: Sendable {
     /// Canonical run format; v7 ends with the live pickups and the next pickup id.
     public static let v7FormatVersion: UInt16 = 7
     /// Rules version for the canonical save format.
-    public static let rulesVersion: UInt16 = 30
+    public static let rulesVersion: UInt16 = 31
     /// Rules version used by v3 format saves.
     public static let v3RulesVersion: UInt16 = 11
     public static let digestVersion = UInt16(SimulationSnapshot.digestVersion)

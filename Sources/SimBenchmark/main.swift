@@ -9,8 +9,8 @@
 /// Pass --incremental alone to run sand_avalanche and cave_run for 1000 ticks
 /// each and print one JSON line per scene with incremental-snapshot metrics.
 /// Pass --phased, optionally with --audio-sink, to run the five phased-benchmark
-/// scenes (three dense plus idle_cave and cave_run_512x256) under the scan
-/// schedule and the phased schedule on one, two and four workers; each run line
+/// scenes (three dense plus idle_cave and cave_run_512x256) under the phased
+/// schedule on one, two and four workers; each run line
 /// carries the run's final acting-cell count and INSTRUCTIONS=<n>, the
 /// instructions the whole process retired over the run (prepare, warm-up,
 /// measured ticks, all threads); a failed or zero counter read exits 1
@@ -20,8 +20,8 @@
 /// Pass --streaming-priority alone to drive the streamed world's descent with
 /// priority-driven residency (StreamingPriorityBenchmark.swift).
 /// Pass --allocations, optionally with --audio-sink, to count heap allocations
-/// per tick for the regular scenes under scan and phased on one and four
-/// workers (AllocationBenchmark.swift).
+/// per tick for the regular scenes under phased on one and four workers
+/// (AllocationBenchmark.swift).
 /// Pass --snapshot-churn alone to check chunk-array allocations per tick on the
 /// publish path against their budget; exits 1 when a scene is over it
 /// (SnapshotChurnBenchmark.swift).
@@ -159,11 +159,11 @@ Usage: SimBenchmark [--digest] [--motion-10k] [--audio-sink] | --incremental | -
   --motion-10k   Run only the warmed 10,000-cell material-motion workload
   --audio-sink   Count each scene's audio events and append AUDIO_EVENTS=<n> to its SCENE line (scene, --phased and --allocations modes)
   --incremental   Print incremental-snapshot JSON lines for sand_avalanche and cave_run (exclusive)
-  --phased   Time the three dense scenes, idle_cave and cave_run_512x256 under scan, phased on 1, 2 and 4 workers; each run line carries its final ACTING_CELLS=<n> and INSTRUCTIONS=<n>, the instructions the whole process retired over the run (prepare, warm-up, measured ticks, all threads); a failed or zero counter read exits 1 (combines only with --audio-sink)
+  --phased   Time the three dense scenes, idle_cave and cave_run_512x256 under phased on 1, 2 and 4 workers; each run line carries its final ACTING_CELLS=<n> and INSTRUCTIONS=<n>, the instructions the whole process retired over the run (prepare, warm-up, measured ticks, all threads); a failed or zero counter read exits 1 (combines only with --audio-sink)
   --streaming   Drive the streamed world's descent and traverse against its budget (exclusive)
   --screenshots <dir>   With --streaming, also write PNG views of the live snapshot into <dir>
   --streaming-priority   Drive the streamed world's descent with priority-driven residency (exclusive)
-  --allocations   Count heap allocations per tick for the regular scenes under scan, phased on 1 and 4 workers (combines only with --audio-sink)
+  --allocations   Count heap allocations per tick for the regular scenes under phased on 1 and 4 workers (combines only with --audio-sink)
   --snapshot-churn   Check chunk-array allocations per tick on the publish path of a cave and a streamed scene against the budget (exclusive)
   --snapshot-attribution   Print heap allocations and bytes per tick of each window of that publish path, with the size sequences of the last tick (exclusive, informational)
 """

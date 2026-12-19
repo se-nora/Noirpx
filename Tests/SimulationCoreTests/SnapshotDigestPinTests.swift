@@ -15,10 +15,6 @@ final class SnapshotDigestPinTests: XCTestCase {
     private static let tickCount: UInt64 = 300
     private static let pinInterval: UInt64 = 50
 
-    private static let caveScanPins: [UInt64] = [
-        16785531387011803528, 3622330193859565013, 12104168439912777508,
-        8500615483286413454, 10083013935657241564, 703914110478906566,
-    ]
     private static let cavePhasedPins: [UInt64] = [
         11937915512808083156, 14681890493844105841, 13352866538159187881,
         16199552247666912775, 1614352335625294647, 9842957547855838351,
@@ -27,10 +23,6 @@ final class SnapshotDigestPinTests: XCTestCase {
         16165267331830945792, 3091772566723442693, 3972680653750216069,
         1825483909121420018, 10507442168170001460, 1926476917709687649,
     ]
-
-    func testCaveBasinPourKeepsPinnedDigestsOnTheScanSchedule() throws {
-        XCTAssertEqual(try caveDigests(schedule: .scan), Self.caveScanPins)
-    }
 
     func testCaveBasinPourKeepsPinnedDigestsOnFourPhasedWorkers() throws {
         XCTAssertEqual(try caveDigests(schedule: .phased(workers: 4)), Self.cavePhasedPins)

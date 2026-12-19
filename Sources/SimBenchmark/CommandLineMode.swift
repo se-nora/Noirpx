@@ -9,9 +9,9 @@ enum CommandLineMode: Equatable {
     case scenes(motionOnly: Bool, printsDigests: Bool, audioSink: Bool)
     /// `--incremental`: one incremental-snapshot JSON line per scene. Exclusive.
     case incremental
-    /// `--phased`: the dense scenes under the scan schedule and the phased
-    /// schedule on one, two and four workers. Combines only with
-    /// `--audio-sink`, which counts each run's audio events.
+    /// `--phased`: the dense scenes under the phased schedule on one, two and
+    /// four workers. Combines only with `--audio-sink`, which counts each run's
+    /// audio events.
     case phased(audioSink: Bool)
     /// `--streaming [--screenshots <dir>]`: the streamed-world descent and
     /// traverse, with PNG screenshots written into the directory when given.
@@ -21,7 +21,7 @@ enum CommandLineMode: Equatable {
     /// residency. Exclusive of every other flag.
     case streamingPriority
     /// `--allocations`: heap allocations per tick for the regular scenes under
-    /// scan and phased on one and four workers. Combines only with
+    /// phased on one and four workers. Combines only with
     /// `--audio-sink`, which attaches a counting sink to every run and appends
     /// `AUDIO_EVENTS=<n>` to each measured line.
     case allocations(audioSink: Bool)

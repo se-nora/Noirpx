@@ -5,9 +5,9 @@ test-measure-audio-sink-cost.sh. It accepts only those two argument lists.
 FAKE_STATE is a directory holding a call counter and `invocations.log` (one line
 per call: `plain` or `sink`); call c belongs to pair c // 2. FAKE_MODE picks the
 output: resolved, unresolved, zero-cost, two-pairs (the resolved numbers),
-zero-instructions (sink idle_cave scan reads INSTRUCTIONS=0), missing-instructions
+zero-instructions (sink idle_cave phased-1 reads INSTRUCTIONS=0), missing-instructions
 (plain cave_run_512x256 phased-2 has no INSTRUCTIONS), nondigit-instructions,
-signed-instructions and nonascii-instructions (sink idle_cave scan reads
+signed-instructions and nonascii-instructions (sink idle_cave phased-1 reads
 INSTRUCTIONS=12a, -5 or two Arabic-Indic digits), digest-differs (sink
 fire_oil_burn phased-4 digest differs), four-only (the resolved deltas at 4
 workers, the unresolved ones at 1 and 2), one-only (the reverse) or fails (the
@@ -23,7 +23,7 @@ import os
 import sys
 
 SCENES = ("sand_avalanche", "water_oil_pool", "fire_oil_burn", "idle_cave", "cave_run_512x256")
-SCHEDULES = (("scan", 0), ("phased", 1), ("phased", 2), ("phased", 4))
+SCHEDULES = (("phased", 1), ("phased", 2), ("phased", 4))
 DELTAS = {
     "resolved": {"sand_avalanche": 5_000, "water_oil_pool": 50_000_000, "fire_oil_burn": -10_000},
     "unresolved": {"sand_avalanche": 500, "water_oil_pool": 500, "fire_oil_burn": 500},
@@ -58,9 +58,9 @@ def run_line(mode, sink, pair, scene_index, schedule, workers):
     if mode == "digest-differs" and sink and scene == "fire_oil_burn" and schedule == "phased" and workers == 4:
         digest = f"{0xdeadbeefdeadbeef:016x}"
     instruction_field = f" INSTRUCTIONS={value}"
-    if mode == "zero-instructions" and sink and scene == "idle_cave" and schedule == "scan":
+    if mode == "zero-instructions" and sink and scene == "idle_cave" and workers == 1:
         instruction_field = " INSTRUCTIONS=0"
-    if mode in BAD_INSTRUCTION_VALUES and sink and scene == "idle_cave" and schedule == "scan":
+    if mode in BAD_INSTRUCTION_VALUES and sink and scene == "idle_cave" and workers == 1:
         instruction_field = f" INSTRUCTIONS={BAD_INSTRUCTION_VALUES[mode]}"
     if mode == "missing-instructions" and not sink and scene == "cave_run_512x256" \
             and schedule == "phased" and workers == 2:
@@ -72,8 +72,7 @@ def run_line(mode, sink, pair, scene_index, schedule, workers):
 
 
 def summary_line(scene):
-    return (f"SCENE={scene} SPEEDUP_P1_OVER_P2=1.00 SPEEDUP_P1_OVER_P4=1.00 SCAN_OVER_P1=1.00 "
-            f"SCAN_OVER_P2=1.00 SCAN_OVER_P4=1.00 PHASED_DIGEST_MATCH=yes")
+    return f"SCENE={scene} SPEEDUP_P1_OVER_P2=1.00 SPEEDUP_P1_OVER_P4=1.00 PHASED_DIGEST_MATCH=yes"
 
 
 def main():
@@ -98,7 +97,7 @@ def main():
     with open(os.path.join(state, "invocations.log"), "a") as handle:
         handle.write("sink\n" if sink else "plain\n")
     if mode == "fails":
-        print("Error: no instructions-retired count for SCENE=sand_avalanche schedule scan: "
+        print("Error: no instructions-retired count for SCENE=sand_avalanche schedule phased-1: "
               "proc_pid_rusage reported 0 instructions retired", file=sys.stderr)
         return 1
     pair = call // 2

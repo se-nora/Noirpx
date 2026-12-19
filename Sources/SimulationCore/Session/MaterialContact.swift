@@ -1,4 +1,4 @@
-/// Detection rules for material-contact audio on both schedules.
+/// Detection rules for material-contact audio.
 enum MaterialContact {
     /// Maximum material-contact events played per tick.
     static let eventCap = 16
@@ -119,16 +119,6 @@ extension Simulation {
         if contactCandidates.capacity < MaterialContact.eventCap {
             contactCandidates.reserveCapacity(MaterialContact.eventCap)
         }
-    }
-
-    /// Whether a burning event of `bucket` may play on `nextTick`.
-    func isFireDue(_ bucket: ContactBucket, nextTick: UInt64) -> Bool {
-        MaterialContact.isFireDue(lastPlayed: fireCadence[bucket], nextTick: nextTick)
-    }
-
-    /// Offers a scan candidate into the tick's buffer (see `MaterialContact.offer`).
-    mutating func offerContact(_ candidate: ContactCandidate) {
-        MaterialContact.offer(candidate, into: &contactCandidates)
     }
 
     /// Plays the buffered candidates in rank order after the material pass and

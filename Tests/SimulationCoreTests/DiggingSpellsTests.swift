@@ -184,16 +184,31 @@ final class DiggingSpellsTests: XCTestCase {
         let target = center
         _ = sim.spawnProjectile(blueprint: bp, origin: origin, target: target)
 
+        // The unsupported block falls while the bomb flies, so single cells
+        // witness the fall as much as the blast: count the sand in a window
+        // the falling block cannot leave within the test.
+        func sandCount() -> Int {
+            var count = 0
+            for x in -20...30 {
+                for y in -60...20 where sim.material(at: CellPosition(x: x, y: y)) == .sand {
+                    count += 1
+                }
+            }
+            return count
+        }
+        XCTAssertEqual(sandCount(), 49)
+
         // Advance until impact
         for _ in 0..<8 {
             try sim.advance()
         }
 
-        // Explosion radius 4 centered at impact cell destroys sand cells
-        XCTAssertNotEqual(sim.material(at: CellPosition(x: center.x + 1, y: center.y)), .sand,
-                          "Sand near explosion should be destroyed")
-        XCTAssertNotEqual(sim.material(at: CellPosition(x: center.x - 1, y: center.y)), .sand,
-                          "Sand near explosion should be destroyed")
+        // The bomb hits the block's near face in the first tick; its radius-4
+        // blast destroys sand cells there.
+        XCTAssertTrue(sim.projectiles.isEmpty, "The bomb is consumed by its detonation")
+        XCTAssertEqual(sim.lastBlastFlash.tick, 1)
+        XCTAssertFalse(sim.lastBlastFlash.cells.isEmpty)
+        XCTAssertEqual(sandCount(), 37, "Sand near explosion should be destroyed")
     }
 
     func testRangedBombFuseDetonatesOnExpiry() throws {

@@ -4,11 +4,9 @@
 /// Chunks inside `worldRect` find their sum through a slot index (one `Int32`
 /// per world-rect slot, allocated on the first move) into compact `sums` and
 /// `positions`; chunks outside it use a dictionary. Integer sums do not depend
-/// on the order of `add` calls, so the field does not depend on the schedule's
-/// visiting order or on how phased workers split the moves.
+/// on the order of `add` calls, so the field does not depend on how phased
+/// workers split the moves.
 struct ChunkFlowRecorder {
-    private static let chunkShift = SimulationGrid.chunkSize.trailingZeroBitCount
-
     let worldRect: ChunkRegion
     /// Index into `sums` per world-rect slot, -1 for none; empty until the
     /// first move inside the rect.
@@ -19,13 +17,6 @@ struct ChunkFlowRecorder {
 
     init(worldRect: ChunkRegion) {
         self.worldRect = worldRect
-    }
-
-    /// Records one liquid cell moving from `source` to `destination`, credited
-    /// to the destination cell's chunk.
-    mutating func add(from source: CellPosition, to destination: CellPosition) {
-        add(FlowSum(dx: destination.x - source.x, dy: destination.y - source.y, count: 1),
-            at: ChunkPosition(x: destination.x >> Self.chunkShift, y: destination.y >> Self.chunkShift))
     }
 
     /// Records one move of (`dx`, `dy`) whole cells credited to `chunk`.

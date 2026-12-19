@@ -190,8 +190,8 @@ From `sh scripts/measure-fire-oil-watchdog.sh profile`
 5000-tick run of the fire scene, started about 1 s after the timed region
 begins. It is a profile, not a timing measurement.
 
-The dominant cost is the material pass of `Simulation.advance` (scan schedule)
-evaluating the oil cells. Of 3361 main-thread samples under the probe:
+The dominant cost is the material pass of `Simulation.advance` (measured against
+the removed scan pass) evaluating the oil cells. Of 3361 main-thread samples under the probe:
 
 | called from `advance` | samples | share |
 |---|---|---|

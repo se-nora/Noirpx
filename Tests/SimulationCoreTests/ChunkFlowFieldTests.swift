@@ -116,7 +116,7 @@ final class ChunkFlowFieldTests: XCTestCase {
     /// only transfer is the steam's, so the water's one-cell drop is not
     /// recorded.
     func testSteamSwapFallbackIsNotRecorded() throws {
-        for schedule in try [SimulationSchedule.scan, .phased(workers: 2)] {
+        for schedule in try [SimulationSchedule.singleWorker, .phased(workers: 2)] {
             var simulation = Simulation(seed: 123, schedule: schedule)
             let cells: [(CellPosition, Material)] = [
                 (CellPosition(x: -1, y: 0), .solid), (CellPosition(x: 1, y: 0), .solid),
@@ -159,28 +159,10 @@ final class ChunkFlowFieldTests: XCTestCase {
         return simulation
     }
 
-    /// Under the scan schedule, steam rising into a water column that cannot
-    /// move aside moves the water above the steam into the first empty cell
-    /// above the column. That one move spans the column depth, is credited to
-    /// the chunk of the cell it lands in, and is the only liquid move in the
-    /// chunk, so the mean reaches the clamp.
-    func testSteamPushingUpAWaterColumnSaturatesTheChunkFlowClampUnderScan() throws {
-        let columnDepth = 10
-        let simulation = try advanceSteamUnderWaterColumn(schedule: .scan, columnDepth: columnDepth)
-        let top = CellPosition(x: 0, y: columnDepth + 1)
-        XCTAssertEqual(simulation.material(at: CellPosition(x: 0, y: 1)), .steam)
-        XCTAssertEqual(simulation.material(at: top), .water)
-        let saturated = FlowVelocity(dx: 0, dy: FlowVelocity.maximumMagnitudeQ8)
-        let chunk = ChunkPosition(x: 0, y: 0)
-        XCTAssertEqual(simulation.chunkFlows, [chunk: saturated])
-        XCTAssertEqual(simulation.snapshot.chunkFlows, [ChunkFlowVelocity(position: chunk, velocity: saturated)])
-        XCTAssertEqual(simulation.snapshot.liquidVelocity(at: top), saturated)
-    }
-
-    /// Under the phased schedule the steam climb stops at
-    /// `PhasedChunkTable.maximumReach` (4 cells), so a column deeper than the
-    /// reach finds no empty cell and the unrecorded swap fallback runs: the
-    /// steam trades places with the water above it and no flow is recorded.
+    /// The steam climb stops at `PhasedChunkTable.maximumReach` (4 cells), so
+    /// a column deeper than the reach finds no empty cell and the unrecorded
+    /// swap fallback runs: the steam trades places with the water above it and
+    /// no flow is recorded.
     func testPhasedReachCapsTheSteamColumnPush() throws {
         let columnDepth = 10
         let simulation = try advanceSteamUnderWaterColumn(schedule: .phased(workers: 2), columnDepth: columnDepth)
@@ -326,12 +308,10 @@ final class ChunkFlowFieldTests: XCTestCase {
 
     // MARK: - Recorder arithmetic
 
-    /// The recorder-level and `FlowVelocity.mean` tests pin the clamp for both
-    /// schedules. Ordinary moves stay far below it (water falls at most 3 cells
-    /// per tick, any other liquid moves one cell). In a simulation tick the
-    /// clamp is reachable only through the scan schedule's steam column push,
-    /// which moves a liquid by the depth of its column in one move; under the
-    /// phased schedule the reach limit caps a column push at 3 cells.
+    /// The recorder-level and `FlowVelocity.mean` tests pin the clamp. A
+    /// simulation tick does not reach it: water falls at most 3 cells per
+    /// tick, any other liquid moves one cell, and the reach limit caps a steam
+    /// column push at 3 cells.
     func testRecorderTruncatesTheMeanAndClampsIt() {
         var recorder = ChunkFlowRecorder(worldRect: ChunkRegion(x: -1...1, y: -1...1))
         let chunk = ChunkPosition(x: 0, y: 0)
@@ -350,7 +330,7 @@ final class ChunkFlowFieldTests: XCTestCase {
         recorder.add(dx: 0, dy: 1, at: ChunkPosition(x: 1, y: 0))
         recorder.add(dx: -1, dy: 0, at: ChunkPosition(x: -3, y: 0))
         recorder.add(dx: 0, dy: -1, at: ChunkPosition(x: 0, y: 1))
-        recorder.add(from: CellPosition(x: 70, y: 3), to: CellPosition(x: 63, y: 2))
+        recorder.add(dx: -7, dy: -1, at: ChunkPosition(x: 0, y: 0))
         XCTAssertEqual(recorder.finish(), [
             ChunkFlowVelocity(position: ChunkPosition(x: -3, y: 0), velocity: FlowVelocity(dx: -256, dy: 0)),
             ChunkFlowVelocity(position: ChunkPosition(x: 0, y: 0), velocity: FlowVelocity(dx: -1792, dy: -256)),
@@ -454,9 +434,9 @@ final class ChunkFlowFieldTests: XCTestCase {
         XCTAssertTrue(simulation.snapshot.chunkFlows.isEmpty)
     }
 
-    /// Water poured into oil under the scan schedule publishes the same flow
-    /// field on every tick of two runs.
-    func testScanFlowFieldIsReproducible() throws {
+    /// Water poured into oil under the default schedule publishes the same
+    /// flow field on every tick of two runs.
+    func testDefaultScheduleFlowFieldIsReproducible() throws {
         func run() throws -> [[ChunkPosition: FlowVelocity]] {
             var simulation = Simulation(seed: 42)
             for x in -32..<32 {

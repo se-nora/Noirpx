@@ -16,7 +16,7 @@ Usage (from the worktree root, after `swift build -c release --product SimBenchm
   python3 scripts/measure-audio-sink-cost.py timing-summary --out DIR
       Markdown table of the ledger: per dense scene the 4-worker P95 values and
       the verdict, then the whole-invocation CPU line and the load line.
-      Process CPU is per `--phased` invocation (5 scenes x 4 schedules), so it
+      Process CPU is per `--phased` invocation (5 scenes x 3 worker counts), so it
       is not separable per scene and is printed once. Exits 3 (after printing
       everything) when any scene verdict is unresolved, 0 only when all are
       resolved.

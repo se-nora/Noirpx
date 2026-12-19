@@ -414,6 +414,10 @@ final class SnapshotAssemblyCacheTests: XCTestCase {
         _ = simulation.takeDirtyChunks()
         let first = simulation.snapshot
         XCTAssertFalse(first.chunks.fullKeys.isEmpty)
+        // The first clean build is the first to run the live-set check's
+        // loops over the chunk table, which makes one 48-byte allocation that
+        // no later build repeats.
+        _ = simulation.snapshot
         let meter = try AllocationMeter()
         defer { meter.remove() }
         // A meter's first window makes one allocation of its own.

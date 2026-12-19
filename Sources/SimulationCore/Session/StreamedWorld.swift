@@ -235,12 +235,7 @@ public struct StreamedWorld {
     }
 
     /// Workers of the phased material pass; results do not depend on it.
-    public var workerCount: Int {
-        guard let count = simulation.schedule.phasedWorkerCount else {
-            preconditionFailure("streamed simulation is always phased")
-        }
-        return count
-    }
+    public var workerCount: Int { simulation.schedule.phasedWorkerCount }
 
     /// A world restored from a streamed run save, built as
     /// `init(seed:workers:)` builds one (shipped ceilings and install budget,

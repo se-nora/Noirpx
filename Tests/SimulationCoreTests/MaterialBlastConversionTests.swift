@@ -1,11 +1,10 @@
 import XCTest
 @testable import SimulationCore
 
-/// Pins what an explosion leaves of a block of each material, in both
-/// schedulers. The expected counts were recorded from the sources before the
-/// material catalog existed, so they guard the catalog's hardness,
-/// indestructible tag and blast fire and steam chances against any change in
-/// behaviour. Block sizes, seeds and power are coverage choices.
+/// Pins what an explosion leaves of a block of each material. The expected
+/// counts guard the material catalog's hardness, indestructible tag and blast
+/// fire and steam chances against any change in behaviour. Block sizes, seeds
+/// and power are coverage choices.
 final class MaterialBlastConversionTests: XCTestCase {
     private func p(_ x: Int, _ y: Int) -> CellPosition { .init(x: x, y: y) }
 
@@ -60,57 +59,6 @@ final class MaterialBlastConversionTests: XCTestCase {
         assertCounts(actual, equal: Self.deterministicExpected, scheduler: "deterministic")
     }
 
-    /// A 7x7 block of the material with gunpowder at its centre and fire beside
-    /// it; one resident tick ignites the gunpowder, whose radius-3 blast covers
-    /// the block. Blast rolls depend only on position and tick; at this centre
-    /// every material with a blast fire chance yields blast fire and water,
-    /// ice, acid and lava yield steam.
-    func testResidentBlastConversionPerMaterial() throws {
-        var actual: [Material: [Material: Int]] = [:]
-        for material in Material.allCases {
-            let blockCounts = try residentBlast(of: material, center: p(-14, -1))
-            if material != .gunpowder {
-                XCTAssertNil(blockCounts[.gunpowder], "\(material): the gunpowder trigger did not go off")
-            }
-            actual[material] = blockCounts
-        }
-        assertCounts(actual, equal: Self.residentExpected, scheduler: "resident")
-    }
-
-    /// One resident tick of a 7x7 block of `material` around `center`, with
-    /// gunpowder at the centre, fire to its left and the cells stepped before
-    /// the gunpowder that touch it or the fire left empty, so no material
-    /// (magic liquid) consumes the trigger first.
-    private func residentBlast(of material: Material, center: CellPosition) throws -> [Material: Int] {
-        let cleared: Set<CellPosition> = [
-            p(center.x - 2, center.y - 1), p(center.x - 1, center.y - 1),
-            p(center.x, center.y - 1), p(center.x + 1, center.y - 1),
-            p(center.x - 2, center.y),
-        ]
-        var simulation = try ResidentSimulation(seed: 7, chunkWidth: 16)
-        for y in -3...3 {
-            for x in -3...3 {
-                let position = p(center.x + x, center.y + y)
-                let placed: Material
-                if position == center {
-                    placed = .gunpowder
-                } else if position == p(center.x - 1, center.y) {
-                    placed = .fire
-                } else if cleared.contains(position) {
-                    placed = .empty
-                } else {
-                    placed = material
-                }
-                try simulation.enqueue(SimulationCommand(
-                    tick: 1, position: position, material: placed
-                ))
-            }
-        }
-        try simulation.advance(focus: center) { true }
-        let snapshot = simulation.snapshot
-        return try counts(around: center, halfSide: 3) { try snapshot.material(at: $0) }
-    }
-
     private func assertCounts(
         _ actual: [Material: [Material: Int]],
         equal expected: [Material: [Material: Int]],
@@ -143,48 +91,24 @@ final class MaterialBlastConversionTests: XCTestCase {
     private static let deterministicExpected: [Material: [Material: Int]] = [
         .empty: [.empty: 81],
         .solid: [.empty: 30, .solid: 33, .sand: 14, .fire: 4],
-        .sand: [.empty: 40, .sand: 27, .fire: 14],
-        .water: [.empty: 35, .water: 25, .steam: 21],
+        .sand: [.empty: 40, .sand: 28, .fire: 13],
+        .water: [.empty: 34, .water: 28, .steam: 19],
         .fire: [.fire: 81],
         .pitch: [.empty: 34, .fire: 15, .pitch: 32],
-        .oil: [.empty: 42, .fire: 15, .oil: 24],
+        .oil: [.empty: 43, .fire: 13, .oil: 25],
         .steam: [.empty: 8, .steam: 73],
-        .lava: [.empty: 26, .fire: 17, .steam: 14, .lava: 24],
-        .acid: [.empty: 34, .steam: 23, .acid: 24],
-        .blood: [.empty: 42, .fire: 15, .blood: 24],
+        .lava: [.empty: 26, .fire: 17, .steam: 13, .lava: 25],
+        .acid: [.empty: 36, .steam: 20, .acid: 25],
+        .blood: [.empty: 43, .fire: 13, .blood: 25],
         .slime: [.empty: 34, .fire: 15, .slime: 32],
-        .ice: [.empty: 33, .steam: 21, .ice: 27],
-        .gunpowder: [.empty: 42, .fire: 15, .gunpowder: 24],
-        .gold: [.empty: 47, .fire: 4, .gold: 30],
+        .ice: [.empty: 31, .steam: 18, .ice: 32],
+        .gunpowder: [.empty: 45, .fire: 13, .gunpowder: 23],
+        .gold: [.empty: 49, .fire: 4, .gold: 28],
         .magicLiquid: [.empty: 34, .fire: 15, .magicLiquid: 32],
         .sanctuaryWall: [.sanctuaryWall: 81],
         .crystal: [.crystal: 81],
-        .corpse: [.empty: 42, .fire: 15, .corpse: 24],
-        .bone: [.empty: 53, .bone: 28],
-        .ash: [.empty: 57, .ash: 24],
-    ]
-
-    private static let residentExpected: [Material: [Material: Int]] = [
-        .empty: [.empty: 48, .fire: 1],
-        .solid: [.empty: 8, .solid: 38, .fire: 3],
-        .sand: [.empty: 32, .sand: 8, .fire: 9],
-        .water: [.empty: 35, .fire: 1, .steam: 13],
-        .fire: [.empty: 6, .fire: 43],
-        .pitch: [.empty: 28, .fire: 16, .pitch: 5],
-        .oil: [.empty: 35, .fire: 14],
-        .steam: [.empty: 6, .fire: 1, .steam: 42],
-        .lava: [.empty: 15, .fire: 20, .steam: 3, .lava: 11],
-        .acid: [.empty: 35, .fire: 1, .steam: 10, .acid: 3],
-        .blood: [.empty: 35, .fire: 14],
-        .slime: [.empty: 25, .fire: 15, .slime: 9],
-        .ice: [.empty: 31, .fire: 1, .steam: 7, .ice: 10],
-        .gunpowder: [.empty: 37, .fire: 12],
-        .gold: [.empty: 29, .fire: 3, .gold: 17],
-        .magicLiquid: [.empty: 29, .fire: 15, .magicLiquid: 5],
-        .sanctuaryWall: [.empty: 6, .fire: 1, .sanctuaryWall: 42],
-        .crystal: [.empty: 6, .fire: 1, .crystal: 42],
-        .corpse: [.empty: 35, .fire: 9, .corpse: 5],
-        .bone: [.empty: 34, .fire: 1, .bone: 14],
-        .ash: [.empty: 48, .fire: 1],
+        .corpse: [.empty: 45, .fire: 13, .corpse: 23],
+        .bone: [.empty: 54, .bone: 27],
+        .ash: [.empty: 58, .ash: 23],
     ]
 }

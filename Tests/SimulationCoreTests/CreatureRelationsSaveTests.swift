@@ -186,7 +186,7 @@ final class CreatureRelationsSaveTests: XCTestCase {
 
     func testFlagValuesAndRulesVersion() {
         XCTAssertEqual(SaveCodec.creatureRelationsBlockFlag, 0x0008)
-        XCTAssertEqual(SaveCodec.rulesVersion, 30)
+        XCTAssertEqual(SaveCodec.rulesVersion, 31)
     }
 
     func testBlockLayoutIsCountThenAscendingEntries() throws {
@@ -323,16 +323,19 @@ final class CreatureRelationsSaveTests: XCTestCase {
         }
         // Pinned before the relations block existed, over the bytes with the
         // header's rulesVersion field zeroed: the only change of a run without
-        // relation state is that field.
+        // relation state is that field. Re-pinned for rulesVersion 31, where the
+        // phased material pass moves both runs' cells; the fixture's byte count
+        // and session digest equal those the phased pass gave before the
+        // relations block (SanctuarySaveFixtureTests).
         let pins: [(run: CaveRun, byteCount: Int, hash: UInt64)] = [
-            (fixture, 902_538, 6_197_096_357_361_801_642),
-            (seed42, 900_072, 18_228_183_175_888_725_971)
+            (fixture, 902_636, 8_165_317_082_611_828_314),
+            (seed42, 899_820, 6_320_586_584_088_857_295)
         ]
         for pin in pins {
             var bytes = try codec.encodeRun(try saveState(of: pin.run))
             XCTAssertEqual(bytes.count, pin.byteCount)
             XCTAssertEqual(flagsWord(bytes), 0)
-            XCTAssertEqual(rulesWord(bytes), 30)
+            XCTAssertEqual(rulesWord(bytes), 31)
             bytes[8] = 0
             bytes[9] = 0
             XCTAssertEqual(fnv1a64(bytes), pin.hash)

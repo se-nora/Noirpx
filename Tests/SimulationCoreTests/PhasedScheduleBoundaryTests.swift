@@ -19,9 +19,10 @@ final class PhasedScheduleBoundaryTests: XCTestCase {
 
     /// Chunks outside `activeChunks` next to a chunk with moving sand and
     /// water: they are read-only table entries. Their cells and buffers stay
-    /// untouched, edge wakes reach the existing ones (including the corner one)
-    /// and skip the missing corner, and one and four workers agree.
-    func testFrozenChunksNextToTheActiveRegionKeepCellsAndBuffersAndAreWoken() throws {
+    /// untouched, edge wakes reach the existing ones (the corner one included)
+    /// without publishing them, no chunk appears outside the table, and one
+    /// and four workers agree.
+    func testFrozenChunksNextToTheActiveRegionKeepCellsAndBuffersAndAreWokenUnpublished() throws {
         let active = ChunkRegion(x: 0...0, y: 0...0)
         let frozenPositions = [ChunkPosition(x: 1, y: 0), ChunkPosition(x: 0, y: -1), ChunkPosition(x: 1, y: -1)]
         let fills = [
@@ -69,9 +70,7 @@ final class PhasedScheduleBoundaryTests: XCTestCase {
                 let incremental = simulations[index].incrementalSnapshot
                 XCTAssertEqual(simulations[index].dirtyChunkCount, incremental.dirty.count + incremental.removed.count,
                                "raw dirty set differs from published dirty plus removed at tick \(tick)")
-                if index == 0 {
-                    publishedFrozen.formUnion(incremental.dirty.map(\.position).filter(frozenPositions.contains))
-                }
+                publishedFrozen.formUnion(incremental.dirty.map(\.position).filter(frozenPositions.contains))
                 _ = simulations[index].takeDirtyChunks()
                 _ = simulations[index].takeRemovedChunks()
                 for position in frozenPositions {

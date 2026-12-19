@@ -1,13 +1,12 @@
 /// `SimBenchmark --phased`: five scenes (three dense plus idle_cave and
-/// cave_run_512x256) under the scan schedule and under the phased schedule on
-/// one, two and four workers, with unchanged seeds, geometry and tick counts.
+/// cave_run_512x256) under the phased schedule on one, two and four workers,
+/// with unchanged seeds, geometry and tick counts.
 ///
 /// Each run prints one line with its tick timings, final acting-cell count,
-/// final digest, instructions retired and material counts; each scene then prints the P50 ratios (phased-1 over phased-2,
-/// phased-1 over phased-4, scan over phased-1/2/4) and whether all phased runs
-/// ended on the same digest as phased-1. The two schedules are different rule
-/// sets, so scan digests are reported, not compared. With `--audio-sink` every
-/// run line, the scan one included, ends with the run's audio event count.
+/// final digest, instructions retired and material counts; each scene then
+/// prints the P50 ratios (phased-1 over phased-2, phased-1 over phased-4) and
+/// whether all runs ended on the same digest as phased-1. With `--audio-sink`
+/// every run line ends with the run's audio event count.
 
 import Foundation
 import SimulationCore
@@ -31,18 +30,17 @@ struct PhasedBenchmarkRun {
     var audioEvents: UInt64? = nil
 
     var line: String {
-        let mode = schedule.phasedWorkerCount == nil ? "scan" : "phased"
         let counts = materialCounts.map { "\($0.material):\($0.count)" }.joined(separator: ",")
-        return "SCENE=\(sceneName) MODE=\(mode) WORKERS=\(schedule.phasedWorkerCount ?? 0) " +
+        return "SCENE=\(sceneName) MODE=phased WORKERS=\(schedule.phasedWorkerCount) " +
             "TICKS=\(tickCount) P50_TICK_US=\(tick.p50) P95_TICK_US=\(tick.p95) MAX_TICK_US=\(tick.max) " +
             "ACTING_CELLS=\(actingCells) DIGEST=\(String(format: "%016llx", digest)) INSTRUCTIONS=\(instructions) COUNTS=\(counts)" +
             (audioEvents.map { " AUDIO_EVENTS=\($0)" } ?? "")
     }
 }
 
-/// `scan` or `phased-<workers>`: the schedule's name in a failed run's error.
+/// `phased-<workers>`: the schedule's name in a failed run's error.
 func phasedScheduleLabel(_ schedule: SimulationSchedule) -> String {
-    schedule.phasedWorkerCount.map { "phased-\($0)" } ?? "scan"
+    "phased-\(schedule.phasedWorkerCount)"
 }
 
 /// A run's instructions-retired figure could not be taken; the benchmark
@@ -114,19 +112,16 @@ func formattedRatio(_ numerator: UInt64, _ denominator: UInt64) -> String {
 }
 
 /// The per-scene comparison line `runPhasedMode` prints after a scene's runs.
-func summaryLine(sceneName: String, scanP50: UInt64, oneWorkerP50: UInt64, twoWorkerP50: UInt64,
+func summaryLine(sceneName: String, oneWorkerP50: UInt64, twoWorkerP50: UInt64,
                  fourWorkerP50: UInt64, digestsMatch: Bool) -> String {
     "SCENE=\(sceneName) SPEEDUP_P1_OVER_P2=\(formattedRatio(oneWorkerP50, twoWorkerP50)) " +
         "SPEEDUP_P1_OVER_P4=\(formattedRatio(oneWorkerP50, fourWorkerP50)) " +
-        "SCAN_OVER_P1=\(formattedRatio(scanP50, oneWorkerP50)) " +
-        "SCAN_OVER_P2=\(formattedRatio(scanP50, twoWorkerP50)) " +
-        "SCAN_OVER_P4=\(formattedRatio(scanP50, fourWorkerP50)) " +
         "PHASED_DIGEST_MATCH=\(digestsMatch ? "yes" : "no")"
 }
 
-/// Runs every scene under scan, phased-1, phased-2 and phased-4 and
-/// prints the run and scene lines. Exits 1 after printing every line when a
-/// scene's phased runs end on different digests from phased-1.
+/// Runs every scene under phased-1, phased-2 and phased-4 and prints the run
+/// and scene lines. Exits 1 after printing every line when a scene's runs end
+/// on different digests from phased-1.
 ///
 /// Each run line's `INSTRUCTIONS` is the process-wide `ri_instructions` delta
 /// (all threads) over `runScene`: prepare, warm-up, the measured ticks
@@ -143,10 +138,7 @@ func runPhasedMode(audioSink: Bool) throws {
     ]
     var mismatchedScenes: [String] = []
     for makeScene in scenes {
-        var schedules: [SimulationSchedule] = [.scan]
-        for workers in phasedBenchmarkWorkerCounts {
-            schedules.append(try .phased(workers: workers))
-        }
+        let schedules = try phasedBenchmarkWorkerCounts.map { try SimulationSchedule.phased(workers: $0) }
         var runs: [PhasedBenchmarkRun] = []
         for schedule in schedules {
             let scene = try makeScene(schedule)
@@ -170,16 +162,14 @@ func runPhasedMode(audioSink: Bool) throws {
             print(run.line)
             runs.append(run)
         }
-        let scan = runs[0]
-        let oneWorker = runs[1]
-        let twoWorkers = runs[2]
-        let fourWorkers = runs[3]
-        let digestsMatch =
-            oneWorker.digest == twoWorkers.digest && twoWorkers.digest == fourWorkers.digest
+        let oneWorker = runs[0]
+        let twoWorkers = runs[1]
+        let fourWorkers = runs[2]
+        let digestsMatch = runs.allSatisfy { $0.digest == oneWorker.digest }
         if !digestsMatch {
-            mismatchedScenes.append(scan.sceneName)
+            mismatchedScenes.append(oneWorker.sceneName)
         }
-        print(summaryLine(sceneName: scan.sceneName, scanP50: scan.tick.p50,
+        print(summaryLine(sceneName: oneWorker.sceneName,
                           oneWorkerP50: oneWorker.tick.p50, twoWorkerP50: twoWorkers.tick.p50,
                           fourWorkerP50: fourWorkers.tick.p50, digestsMatch: digestsMatch))
     }

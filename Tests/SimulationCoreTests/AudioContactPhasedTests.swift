@@ -3,7 +3,7 @@ import XCTest
 
 /// Material-contact audio on the phased schedule: the same event sequence at every
 /// worker count, the earliest key's candidate for a group offered more than once,
-/// the scan's events in small scenes, the fire cadence and the per-tick cap, and
+/// the expected events in small scenes, the fire cadence and the per-tick cap, and
 /// contact buffers that are reserved only with a sink and never grow.
 final class AudioContactPhasedTests: XCTestCase {
     private let workerCounts = [1, 2, 4]
@@ -262,10 +262,10 @@ final class AudioContactPhasedTests: XCTestCase {
 
         // (c) Equal keys keep the first offer.
         buffer = []
-        let firstScan = lavaWater(1, 1, .scan)
-        MaterialContact.offer(firstScan, into: &buffer)
-        MaterialContact.offer(lavaWater(2, 2, .scan), into: &buffer)
-        XCTAssertEqual(buffer, [firstScan])
+        let firstOffer = lavaWater(1, 1, key(0, 4, 0))
+        MaterialContact.offer(firstOffer, into: &buffer)
+        MaterialContact.offer(lavaWater(2, 2, key(0, 4, 0)), into: &buffer)
+        XCTAssertEqual(buffer, [firstOffer])
 
         // (d) A replacement keeps the group's place in rank order.
         buffer = []
@@ -324,7 +324,7 @@ final class AudioContactPhasedTests: XCTestCase {
         let phaseZeroContact = Contact(tick: 1, material: .lava, secondary: .water, position: p(27, 10), intensity: 200)
         XCTAssertEqual(ContactBucket(containing: p(31, 4)), ContactBucket(containing: p(27, 10)))
         let phased = try workerCounts.map { try SimulationSchedule.phased(workers: $0) }
-        for schedule in [SimulationSchedule.scan] + phased {
+        for schedule in phased {
             XCTAssertEqual(try firstTickContacts(schedule: schedule, cupInPhaseOne), [phaseOneContact], "\(schedule)")
             XCTAssertEqual(try firstTickContacts(schedule: schedule, cupInPhaseZero), [phaseZeroContact], "\(schedule)")
         }
@@ -333,16 +333,14 @@ final class AudioContactPhasedTests: XCTestCase {
             self.cupInPhaseOne(&sim)
             self.cupInPhaseZero(&sim)
         }
-        // The scan visits row 4 first, so its first candidate is the phase-1 cup's.
-        XCTAssertEqual(try firstTickContacts(schedule: .scan, both), [phaseOneContact])
         for schedule in phased {
             XCTAssertEqual(try firstTickContacts(schedule: schedule, both), [phaseZeroContact], "\(schedule)")
         }
     }
 
-    // MARK: - Small scenes emit as on the scan
+    // MARK: - Small scenes emit the expected contacts
 
-    func testPhasedLavaWaterCupEmitsAsScan() throws {
+    func testPhasedLavaWaterCupEmitsExpectedContacts() throws {
         for workers in workerCounts {
             var sim = Simulation(seed: 1, schedule: try .phased(workers: workers))
             lavaWaterCup(&sim, x: 20, y: 4)
@@ -355,7 +353,7 @@ final class AudioContactPhasedTests: XCTestCase {
         }
     }
 
-    func testPhasedFireQuenchEmitsAsScan() throws {
+    func testPhasedFireQuenchEmitsExpectedContacts() throws {
         for workers in workerCounts {
             var sim = Simulation(seed: 1, schedule: try .phased(workers: workers))
             fill(&sim, .solid, x: 3...6, y: 3...3)
@@ -374,14 +372,14 @@ final class AudioContactPhasedTests: XCTestCase {
 
     /// Cups at negative coordinates, one per bucket, with water cells at x = -1 and
     /// x = 0 on either side of the bucket boundary at zero.
-    func testPhasedCupsAtNegativeCoordinatesEmitAsScan() throws {
+    func testPhasedCupsAtNegativeCoordinatesEmitExpectedContacts() throws {
         let positions = [p(-33, -20), p(-1, -12), p(0, -4)]
         XCTAssertEqual(positions.map { bucketX($0.x) }, [-3, -1, 0])
         let expected = positions.map {
             Contact(tick: 1, material: .lava, secondary: .water, position: $0, intensity: 200)
         }
         let phased = try workerCounts.map { try SimulationSchedule.phased(workers: $0) }
-        for schedule in [SimulationSchedule.scan] + phased {
+        for schedule in phased {
             var sim = Simulation(seed: 1, schedule: schedule)
             for position in positions {
                 lavaWaterCup(&sim, x: position.x - 1, y: position.y)
@@ -393,7 +391,7 @@ final class AudioContactPhasedTests: XCTestCase {
         }
     }
 
-    func testPhasedBurningBucketEmitsAsScan() throws {
+    func testPhasedBurningBucketEmitsExpectedContacts() throws {
         for workers in workerCounts {
             var sim = Simulation(seed: 1, schedule: try .phased(workers: workers))
             burningPitch(&sim, at: p(8, 8))

@@ -81,7 +81,8 @@ final class FireContactTests: XCTestCase {
             }
             try run.paint(.fire, at: .init(x: -1, y: 12))
             try run.paint(.oil, at: .init(x: 0, y: 12))
-            for _ in 0..<3 { try run.advance(horizontal: 0, jump: false) }
+            // The fire ignites the oil in the fourth tick.
+            for _ in 0..<4 { try run.advance(horizontal: 0, jump: false) }
             XCTAssertTrue(try run.simulation.snapshot.thermalState(at: .init(x: 0, y: 12)).isBurning)
             XCTAssertEqual(run.health, 3)
             return run

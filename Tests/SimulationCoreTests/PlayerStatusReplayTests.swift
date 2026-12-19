@@ -190,11 +190,16 @@ final class PlayerStatusReplayTests: XCTestCase {
         runA.advanceCreatures()
         runB.advanceCreatures()
 
-        // Clear acid cell so Phase 4 poisoned counts down without further refresh
-        // Note: character feet remain on this cell for one more advance() call,
-        // so poisoned refreshes once more on the first tail tick, then counts down.
-        try runA.paint(.blood, at: acidCell)
-        try runB.paint(.blood, at: acidCell)
+        // Replace every acid cell the acid phase left on the floor, so Phase 4
+        // poisoned counts down without further refresh
+        for y in spawn.y..<64 {
+            for x in 0..<128 {
+                let cell = CellPosition(x: x, y: y)
+                guard runA.simulation.materialForGameplay(at: cell) == .acid else { continue }
+                try runA.paint(.blood, at: cell)
+                try runB.paint(.blood, at: cell)
+            }
+        }
 
         XCTAssertEqual(runA.character.position, runB.character.position, "Explosion tick 0: position diverged")
         // advanceCreatures applies stun but does NOT count down other statuses
@@ -209,8 +214,8 @@ final class PlayerStatusReplayTests: XCTestCase {
 
         // Phase 4: 60 ticks with no input — verify exact status values and cross-run equality
         // At start of Phase 4: burning=179, poisoned=239, stunned=60
-        // Tick 1: character still on acid cell (now blood) → poisoned refreshes to 239, burning→178, stunned→59
-        // Tick 2-60: all three count down by 1 each tick
+        // Ticks 1-60: no acid touches the character any more, so all three
+        // count down by 1 each tick
         for tick in 1..<61 {
             try advance(&runA)
             try advance(&runB)
@@ -219,15 +224,10 @@ final class PlayerStatusReplayTests: XCTestCase {
 
             // After `tick` advances from start of Phase 4:
             // burning: 179 - tick
-            // poisoned: 239 on tick 1 (refreshed), then 239 - (tick - 1) for tick >= 2
+            // poisoned: 239 - tick
             // stunned: 60 - tick
             let expectedBurning = effect(.burning, 179 - tick, 5, .materialFire)
-            let expectedPoisoned: StatusEffect
-            if tick == 1 {
-                expectedPoisoned = effect(.poisoned, 239, 3, .materialAcid) // refreshed on first tail tick
-            } else {
-                expectedPoisoned = effect(.poisoned, 239 - (tick - 1), 3, .materialAcid)
-            }
+            let expectedPoisoned = effect(.poisoned, 239 - tick, 3, .materialAcid)
             let expectedStunned: StatusEffect?
             if 60 - tick > 0 {
                 expectedStunned = effect(.stunned, 60 - tick, 0, .explosion)
@@ -246,10 +246,10 @@ final class PlayerStatusReplayTests: XCTestCase {
         }
 
         // Final: verify all statuses at expected values, and sessionDigest matches
-        // After 60 tail advances: burning=119, poisoned=180 (239 - 59), stunned=0 (nil)
+        // After 60 tail advances: burning=119, poisoned=179 (239 - 60), stunned=0 (nil)
         XCTAssertEqual(runA.character.position, runB.character.position, "Final: position diverged")
         XCTAssertEqual(runA.playerStatuses[.burning], effect(.burning, 119, 5, .materialFire), "Final: burning")
-        XCTAssertEqual(runA.playerStatuses[.poisoned], effect(.poisoned, 180, 3, .materialAcid), "Final: poisoned")
+        XCTAssertEqual(runA.playerStatuses[.poisoned], effect(.poisoned, 179, 3, .materialAcid), "Final: poisoned")
         XCTAssertNil(runA.playerStatuses[.stunned], "Final: stun should expire")
         XCTAssertNil(runB.playerStatuses[.stunned], "Final: stun should expire")
         XCTAssertEqual(runA.playerStatuses[.burning], runB.playerStatuses[.burning], "Final: burning slots differ")

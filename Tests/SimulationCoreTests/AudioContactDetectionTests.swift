@@ -1,7 +1,7 @@
 import XCTest
 @testable import SimulationCore
 
-/// Material-contact audio detected on the scan schedule: what counts as a contact,
+/// Material-contact audio detected on the default schedule: what counts as a contact,
 /// what never does, the per-bucket fire cadence, the per-tick cap and its ranking,
 /// and that detection never changes the simulated world.
 final class AudioContactDetectionTests: XCTestCase {
@@ -602,7 +602,7 @@ final class AudioContactDetectionTests: XCTestCase {
     // MARK: - C9: determinism
 
     /// Lava falling into a water pool and an oil pool: reactions, ignition and burning.
-    private func mixedScene(schedule: SimulationSchedule) throws -> Simulation {
+    private func mixedScene(schedule: SimulationSchedule = .singleWorker) throws -> Simulation {
         var sim = Simulation(seed: 7, schedule: schedule)
         var cells: [(CellPosition, Material)] = []
         for x in 0...40 { cells.append((p(x, 0), .solid)) }
@@ -627,8 +627,8 @@ final class AudioContactDetectionTests: XCTestCase {
     }
 
     func testSameSeedAndCommandsGiveSameEventSequence() throws {
-        var first = try mixedScene(schedule: .scan)
-        var second = try mixedScene(schedule: .scan)
+        var first = try mixedScene()
+        var second = try mixedScene()
         let firstPlayback = sink(&first)
         let secondPlayback = sink(&second)
         try advance(&first, ticks: 120)
@@ -638,9 +638,9 @@ final class AudioContactDetectionTests: XCTestCase {
         XCTAssertEqual(contacts(firstPlayback), contacts(secondPlayback))
     }
 
-    func testScanDigestsIdenticalWithAndWithoutSink() throws {
-        var withSink = try mixedScene(schedule: .scan)
-        var withoutSink = try mixedScene(schedule: .scan)
+    func testDigestsIdenticalWithAndWithoutSink() throws {
+        var withSink = try mixedScene()
+        var withoutSink = try mixedScene()
         let playback = sink(&withSink)
         for tick in 1...120 {
             try withSink.advance()

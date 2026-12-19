@@ -2,7 +2,6 @@ import XCTest
 @testable import SimulationCore
 
 final class PitchTests: XCTestCase {
-    let focus = CellPosition(x: 0, y: 0)
     func p(_ x: Int, _ y: Int = 0) -> CellPosition { .init(x: x, y: y) }
 
     func testIdentifiersThresholdAndReplay() throws {
@@ -89,47 +88,30 @@ final class PitchTests: XCTestCase {
     }
 
     func testHeatingCreatesSteamAndExtinguishesPitch() throws {
-        var deterministic = Simulation(seed: 0)
-        var resident = try ResidentSimulation(seed: 0, chunkWidth: 16)
+        var s = Simulation(seed: 0)
         for (material, position) in [(Material.fire, p(0)), (.pitch, p(1))] {
-            let command = SimulationCommand(tick: 1, position: position, material: material)
-            try deterministic.enqueue(command)
-            try resident.enqueue(command)
+            try s.enqueue(SimulationCommand(tick: 1, position: position, material: material))
         }
-        for _ in 0..<2 {
-            try deterministic.advance()
-            try resident.advance(focus: focus) { true }
-        }
-        XCTAssertEqual(try deterministic.snapshot.thermalState(at: p(1)).heat, 40)
-        XCTAssertEqual(try resident.snapshot.thermalState(at: p(1)).heat, 40)
-        let water = SimulationCommand(tick: 3, position: p(1, 1), material: .water)
-        try deterministic.enqueue(water)
-        try resident.enqueue(water)
-        try deterministic.advance()
-        try resident.advance(focus: focus) { true }
-        for snapshot in [deterministic.snapshot.material, resident.snapshot.material] {
-            XCTAssertEqual(try snapshot(p(1)), .pitch)
-            // Water becomes steam
-            XCTAssertEqual(try snapshot(p(1, 1)), .steam)
-            XCTAssertEqual(try snapshot(p(2)), .empty)
-            XCTAssertEqual(try snapshot(p(0)), .fire)
-        }
-        for state in [deterministic.snapshot.thermalState, resident.snapshot.thermalState] {
-            // Pitch is extinguished, burnElapsed preserved (was 0)
-            let pitchThermal = try state(p(1))
-            XCTAssertEqual(pitchThermal.heat, 0)
-            XCTAssertFalse(pitchThermal.isBurning)
-            XCTAssertEqual(pitchThermal.burnElapsed, 0)
-            // Steam has heat 200
-            XCTAssertEqual(try state(p(1, 1)).heat, 200)
-        }
-        try deterministic.advance()
-        try resident.advance(focus: focus) { true }
+        for _ in 0..<2 { try s.advance() }
+        XCTAssertEqual(try s.snapshot.thermalState(at: p(1)).heat, 40)
+        try s.enqueue(SimulationCommand(tick: 3, position: p(1, 1), material: .water))
+        try s.advance()
+        XCTAssertEqual(try s.snapshot.material(at: p(1)), .pitch)
+        // Water becomes steam
+        XCTAssertEqual(try s.snapshot.material(at: p(1, 1)), .steam)
+        XCTAssertEqual(try s.snapshot.material(at: p(2)), .empty)
+        XCTAssertEqual(try s.snapshot.material(at: p(0)), .fire)
+        // Pitch is extinguished, burnElapsed preserved (was 0)
+        let pitchThermal = try s.snapshot.thermalState(at: p(1))
+        XCTAssertEqual(pitchThermal.heat, 0)
+        XCTAssertFalse(pitchThermal.isBurning)
+        XCTAssertEqual(pitchThermal.burnElapsed, 0)
+        // Steam has heat 200
+        XCTAssertEqual(try s.snapshot.thermalState(at: p(1, 1)).heat, 200)
+        try s.advance()
         // Pitch remains extinguished, continues heating from fire
-        XCTAssertEqual(try deterministic.snapshot.thermalState(at: p(1)).heat, 40)
-        XCTAssertEqual(try resident.snapshot.thermalState(at: p(1)).heat, 40)
-        XCTAssertFalse(try deterministic.snapshot.thermalState(at: p(1)).isBurning)
-        XCTAssertFalse(try resident.snapshot.thermalState(at: p(1)).isBurning)
+        XCTAssertEqual(try s.snapshot.thermalState(at: p(1)).heat, 40)
+        XCTAssertFalse(try s.snapshot.thermalState(at: p(1)).isBurning)
     }
 
     func testColdPitchCreatesSteamAndExtinguishesOnWaterContact() throws {
@@ -202,59 +184,35 @@ final class PitchTests: XCTestCase {
     }
 
     func testQuenchedTargetCannotBeClaimedBySecondFlame() throws {
-        var deterministic = Simulation(seed: 0)
-        var resident = try ResidentSimulation(seed: 0, chunkWidth: 16)
+        var s = Simulation(seed: 0)
         for (material, position) in [(Material.fire, p(0)), (.pitch, p(1)), (.fire, p(2))] {
-            let command = SimulationCommand(tick: 1, position: position, material: material)
-            try deterministic.enqueue(command)
-            try resident.enqueue(command)
+            try s.enqueue(SimulationCommand(tick: 1, position: position, material: material))
         }
-        for _ in 0..<2 {
-            try deterministic.advance()
-            try resident.advance(focus: focus) { true }
-        }
-        let water = SimulationCommand(tick: 3, position: p(1, 1), material: .water)
-        try deterministic.enqueue(water)
-        try resident.enqueue(water)
-        try deterministic.advance()
-        try resident.advance(focus: focus) { true }
-        for state in [deterministic.snapshot.thermalState, resident.snapshot.thermalState] {
-            XCTAssertEqual(try state(p(1)), .zero)
-        }
-        for material in [deterministic.snapshot.material, resident.snapshot.material] {
-            XCTAssertEqual(try material(p(1, 1)), .steam)
-            XCTAssertEqual(try material(p(0)), .fire)
-            XCTAssertEqual(try material(p(2)), .fire)
-        }
+        for _ in 0..<2 { try s.advance() }
+        try s.enqueue(SimulationCommand(tick: 3, position: p(1, 1), material: .water))
+        try s.advance()
+        XCTAssertEqual(try s.snapshot.thermalState(at: p(1)), .zero)
+        XCTAssertEqual(try s.snapshot.material(at: p(1, 1)), .steam)
+        XCTAssertEqual(try s.snapshot.material(at: p(0)), .fire)
+        XCTAssertEqual(try s.snapshot.material(at: p(2)), .fire)
     }
 
-    func testHeatQuenchSeesWaterMovedEarlierInSameBatch() throws {
-        var deterministic = Simulation(seed: 0)
-        var resident = try ResidentSimulation(seed: 0, chunkWidth: 16)
+    func testHeatQuenchSeesWaterMovedEarlierInSameTick() throws {
+        var s = Simulation(seed: 0)
         let positions: [(Material, CellPosition)] = [
             (.fire, p(15, 2)), (.pitch, p(16, 2)), (.water, p(17, 1)),
             (.solid, p(16, 0)), (.solid, p(17, 0)), (.solid, p(18, 1))
         ]
         for (material, position) in positions {
-            let command = SimulationCommand(tick: 1, position: position, material: material)
-            try deterministic.enqueue(command)
-            try resident.enqueue(command)
+            try s.enqueue(SimulationCommand(tick: 1, position: position, material: material))
         }
-        try deterministic.advance(activeChunks: .init(x: 10...10, y: 10...10))
-        try resident.advance(focus: focus) { false }
-        try deterministic.setThermalState(.init(fireElapsed: 1), at: p(15, 2))
-        try resident.setThermalState(.init(fireElapsed: 1), at: p(15, 2))
-        try deterministic.setThermalState(.init(heat: 40), at: p(16, 2))
-        try resident.setThermalState(.init(heat: 40), at: p(16, 2))
-        try deterministic.advance()
-        try resident.advance(focus: p(15, 2), batchSize: 8) { true }
-        for material in [deterministic.snapshot.material, resident.snapshot.material] {
-            XCTAssertEqual(try material(p(17, 1)), .empty)
-            XCTAssertEqual(try material(p(16, 1)), .steam)
-        }
-        for state in [deterministic.snapshot.thermalState, resident.snapshot.thermalState] {
-            XCTAssertEqual(try state(p(16, 2)), .zero)
-        }
+        try s.advance(activeChunks: .init(x: 10...10, y: 10...10))
+        try s.setThermalState(.init(fireElapsed: 1), at: p(15, 2))
+        try s.setThermalState(.init(heat: 40), at: p(16, 2))
+        try s.advance()
+        XCTAssertEqual(try s.snapshot.material(at: p(17, 1)), .empty)
+        XCTAssertEqual(try s.snapshot.material(at: p(16, 1)), .steam)
+        XCTAssertEqual(try s.snapshot.thermalState(at: p(16, 2)), .zero)
     }
 
     func testMultipleSourcesConflictAndCoolingOrdering() throws {
@@ -268,7 +226,11 @@ final class PitchTests: XCTestCase {
         XCTAssertEqual(try s.snapshot.thermalState(at: p(-1)).fireElapsed, 2)
         XCTAssertEqual(try s.snapshot.thermalState(at: p(1)).fireElapsed, 2)
         try s.advance()
-        XCTAssertEqual(try s.snapshot.thermalState(at: p(0)).heat, 80)
+        // The pitch and the fire at x 1 share tile 0 (phase 0); the fire at x -1
+        // is in tile -1 (phase 1). The pitch cools 40 -> 39 on its own turn, the
+        // fire at x 1 then heats it to 79 and marks it moved, so the fire at x -1
+        // cannot heat it again this tick.
+        XCTAssertEqual(try s.snapshot.thermalState(at: p(0)).heat, 79)
     }
 
     func testBurnedSourceWaitsAndTransfersOnlyAfterDelay() throws {
@@ -300,122 +262,27 @@ final class PitchTests: XCTestCase {
         XCTAssertEqual(try s.snapshot.thermalState(at: p(64)).heat, 39)
     }
 
-    func testResidentCrossBatchDeferredWakeAndNoDoubleUpdate() throws {
-        for (fireX, pitchX) in [(15, 16), (16, 15)] {
-            var s = try ResidentSimulation(seed: 0, chunkWidth: 16)
+    func testFireIgnitesPitchAcrossChunkEdgeInBothDirectionsAndBurnsOut() throws {
+        for (fireX, pitchX) in [(63, 64), (64, 63)] {
+            var s = Simulation(seed: 0)
             try s.enqueue(.init(tick: 1, position: p(fireX), material: .fire))
             try s.enqueue(.init(tick: 1, position: p(pitchX), material: .pitch))
-            try s.advance(focus: p(fireX), batchSize: 1) { false }
-            XCTAssertEqual(try s.snapshot.thermalState(at: p(fireX)), .zero)
-            for _ in 0..<20 { try s.advance(focus: p(fireX), batchSize: 1) { true } }
-            XCTAssertTrue(try s.snapshot.thermalState(at: p(pitchX)).isBurning)
-            XCTAssertLessThan(try s.snapshot.thermalState(at: p(pitchX)).burnElapsed, 20)
-            for _ in 0..<80 { try s.advance(focus: p(fireX), batchSize: 1) { true } }
-            XCTAssertEqual(try s.snapshot.material(at: p(pitchX)), .empty)
+            for _ in 0..<20 { try s.advance() }
+            XCTAssertTrue(try s.snapshot.thermalState(at: p(pitchX)).isBurning, "fire at \(fireX)")
+            XCTAssertLessThan(try s.snapshot.thermalState(at: p(pitchX)).burnElapsed, 20, "fire at \(fireX)")
+            for _ in 0..<80 { try s.advance() }
+            XCTAssertEqual(try s.snapshot.material(at: p(pitchX)), .empty, "fire at \(fireX)")
         }
     }
 
-    func testResidentCrossBatchHeatingWakesDeferredChunk() throws {
-        var s = try ResidentSimulation(seed: 0, chunkWidth: 16)
-        try s.enqueue(.init(tick: 1, position: p(15), material: .fire))
-        try s.enqueue(.init(tick: 1, position: p(16), material: .pitch))
-        try s.advance(focus: p(15), batchSize: 1) { true }
-        var starts = 0
-        try s.advance(focus: p(15), batchSize: 1) { starts += 1; return starts == 1 }
-        XCTAssertEqual(try s.snapshot.thermalState(at: p(16)).heat, 40)
-        let before = try s.snapshot.thermalState(at: p(16))
-        try s.advance(focus: p(16), batchSize: 1) { false }
-        XCTAssertEqual(try s.snapshot.thermalState(at: p(16)), before)
-        let report = try s.advance(focus: p(16), batchSize: 1) { true }
-        XCTAssertGreaterThan(report.chunksProcessed, 0)
-        XCTAssertGreaterThan(try s.snapshot.thermalState(at: p(16)).heat, 0)
-    }
-
-    func testResidentHeatQuenchAcrossDeferredBatchAndNoDoubleUpdate() throws {
-        for (fireX, pitchX) in [(15, 16), (16, 15)] {
-            var s = try ResidentSimulation(seed: 0, chunkWidth: 16)
-            for (material, position) in [(Material.fire, p(fireX)), (.pitch, p(pitchX))] {
-                try s.enqueue(.init(tick: 1, position: position, material: material))
-            }
-            try s.advance(focus: p(fireX), batchSize: 1) { true }
-            try s.advance(focus: p(fireX), batchSize: 1) { true }
-            XCTAssertEqual(try s.snapshot.thermalState(at: p(pitchX)).heat, 40)
-            try s.enqueue(.init(tick: 3, position: p(pitchX, 1), material: .water))
-            var starts = 0
-            let report = try s.advance(focus: p(fireX), batchSize: 1) {
-                starts += 1
-                return starts == 1
-            }
-            XCTAssertEqual(report.chunksProcessed, 1)
-            XCTAssertEqual(try s.snapshot.thermalState(at: p(pitchX)), .zero)
-            XCTAssertEqual(try s.snapshot.material(at: p(pitchX, 1)), .steam)
-            XCTAssertEqual(try s.snapshot.material(at: p(fireX)), .fire)
-            try s.advance(focus: p(pitchX), batchSize: 1) { true }
-            let after = try s.snapshot.thermalState(at: p(pitchX))
-            XCTAssertFalse(after.isBurning)
-            XCTAssertLessThanOrEqual(after.heat, 40)
-        }
-    }
-
-    func testResidentHeatQuenchAcrossBothBatchOrders() throws {
-        for fireFirst in [true, false] {
-            var s = try ResidentSimulation(seed: 0, chunkWidth: 16)
-            for (material, position) in [(Material.fire, p(15)), (.pitch, p(16))] {
-                try s.enqueue(.init(tick: 1, position: position, material: material))
-            }
-            try s.advance(focus: p(15), batchSize: 1) { true }
-            try s.advance(focus: p(15), batchSize: 1) { true }
-            try s.enqueue(.init(tick: 3, position: p(16, 1), material: .water))
-            let report = try s.advance(focus: fireFirst ? p(15) : p(16), batchSize: 1) { true }
-            XCTAssertEqual(report.batchesProcessed, 2)
-            XCTAssertEqual(try s.snapshot.thermalState(at: p(16)), .zero)
-            XCTAssertEqual(try s.snapshot.material(at: p(16, 1)), .steam)
-            XCTAssertEqual(try s.snapshot.material(at: p(15)), .fire)
-        }
-    }
-
-    func testResidentCrossBatchIgnitionDoesNotAdvanceOrReigniteAfterQuench() throws {
-        for (fireX, pitchX) in [(15, 16), (16, 15)] {
-            var s = try ResidentSimulation(seed: 0, chunkWidth: 16)
-            try s.enqueue(.init(tick: 1, position: p(fireX), material: .fire))
-            try s.enqueue(.init(tick: 1, position: p(pitchX), material: .pitch))
-            try s.advance(focus: p(fireX)) { false }
-            try s.setThermalState(.init(fireElapsed: 1), at: p(fireX))
-            try s.setThermalState(.init(heat: 80), at: p(pitchX))
-            try s.advance(focus: p(fireX), batchSize: 1) { true }
-            let ignition = try s.snapshot.thermalState(at: p(pitchX))
-            XCTAssertTrue(ignition.isBurning)
-            XCTAssertEqual(ignition.burnElapsed, 0)
-            try s.enqueue(.init(tick: 3, position: p(pitchX, 1), material: .water))
-            try s.advance(focus: p(pitchX), batchSize: 1) { true }
-            XCTAssertEqual(try s.snapshot.thermalState(at: p(pitchX)), .zero)
-            XCTAssertEqual(try s.snapshot.material(at: p(pitchX)), .pitch)
-        }
-    }
-
-    func testResidentSameBatchConflictHasStableSingleHeatClaim() throws {
-        func run() throws -> ResidentSnapshot {
-            var s = try ResidentSimulation(seed: 7, chunkWidth: 16)
-            for (material, position) in [(Material.fire, p(-1)), (.pitch, p(0)), (.fire, p(1))] {
-                try s.enqueue(.init(tick: 1, position: position, material: material))
-            }
-            try s.advance(focus: focus) { true }
-            try s.advance(focus: focus) { true }
-            XCTAssertEqual(try s.snapshot.thermalState(at: p(0)).heat, 40)
-            return s.snapshot
-        }
-        let expected = try run()
-        for _ in 0..<4 { XCTAssertEqual(try run(), expected) }
-    }
-
-    func testResidentBranchSpreadAcrossChunks() throws {
-        var s = try ResidentSimulation(seed: 2, chunkWidth: 16)
-        let pitches = [p(15), p(16), p(17), p(16, 1), p(16, -1), p(18)]
-        try s.enqueue(.init(tick: 1, position: p(14), material: .fire))
+    func testBranchSpreadAcrossChunks() throws {
+        var s = Simulation(seed: 2)
+        let pitches = [p(63), p(64), p(65), p(64, 1), p(64, -1), p(66)]
+        try s.enqueue(.init(tick: 1, position: p(62), material: .fire))
         for position in pitches { try s.enqueue(.init(tick: 1, position: position, material: .pitch)) }
         var ignited = Set<CellPosition>()
         for _ in 0..<250 {
-            try s.advance(focus: p(15), batchSize: 1) { true }
+            try s.advance()
             for position in pitches where try s.snapshot.thermalState(at: position).isBurning {
                 ignited.insert(position)
             }
@@ -423,6 +290,7 @@ final class PitchTests: XCTestCase {
         XCTAssertEqual(ignited, Set(pitches))
         for position in pitches { XCTAssertEqual(try s.snapshot.material(at: position), .empty) }
     }
+
     func testPulseStillTreatsPitchAsBlocking() {
         let obstacle = p(6, 2)
         let trace = BeaconRun.tracePulse(from: p(0), facing: 1) { $0 == obstacle ? .pitch : .empty }

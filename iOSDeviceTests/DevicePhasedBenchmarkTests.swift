@@ -2,7 +2,7 @@
 //  DevicePhasedBenchmarkTests.swift
 //  iOSDeviceTests
 //
-//  On-device tick timing for scan and phased (1, 2, 4 workers) over
+//  On-device tick timing for the phased pass (1, 2, 4 workers) over
 //  sand_avalanche, water_oil_pool, fire_oil_burn and cave_run, through public
 //  SimulationCore API only. Runs only through the iOSDeviceTests scheme; see
 //  docs/device-benchmark-procedure.md.
@@ -30,8 +30,7 @@ private func thermalStateString() -> String {
 /// One measured run result.
 private struct RunResult {
     let sceneName: String
-    let mode: String        // "scan" or "phased"
-    let workers: Int        // 0 for scan, 1/2/4 for phased
+    let workers: Int        // 1, 2 or 4 phased workers
     let tickTimes: [UInt64] // microseconds per tick
     let digest: UInt64
     let thermalBefore: String
@@ -79,7 +78,6 @@ private func runScene(
     let thermalAfter = thermalStateString()
     return RunResult(
         sceneName: name,
-        mode: workers == 0 ? "scan" : "phased",
         workers: workers,
         tickTimes: times,
         digest: sim.snapshot.digest,
@@ -129,7 +127,6 @@ private func runCaveRun(
     let thermalAfter = thermalStateString()
     return RunResult(
         sceneName: "cave_run",
-        mode: workers == 0 ? "scan" : "phased",
         workers: workers,
         tickTimes: times,
         digest: run.simulation.snapshot.digest,
@@ -156,8 +153,8 @@ final class DevicePhasedBenchmarkTests: XCTestCase {
         // sand_avalanche: seed 1001, sand column x 0..63 y -256..255 at tick 1.
         // Host viewport center (32, 0), longEdgeCells 200 → activeChunks ≈ x: -4...8, y: -3...3
         let sandActiveChunks = ChunkRegion(x: -4...8, y: -3...3)
-        for workers in [0, 1, 2, 4] {
-            let schedule = try scheduleFor(workers: workers)
+        for workers in [1, 2, 4] {
+            let schedule = try SimulationSchedule.phased(workers: workers)
             let result = try runScene(name: "sand_avalanche", seed: 1001, schedule: schedule, workers: workers, ticks: ticks, activeChunks: sandActiveChunks,
                 prepare: { sim in
                     // Enqueue sand at tick 1
@@ -176,14 +173,14 @@ final class DevicePhasedBenchmarkTests: XCTestCase {
             allResults.append(result)
             print("THERMAL=\(result.thermalBefore)")
             print("THERMAL=\(result.thermalAfter)")
-            print("SCENE=\(result.sceneName) MODE=\(result.mode) WORKERS=\(result.workers) TICKS=\(ticks) P50_TICK_US=\(result.p50) P95_TICK_US=\(result.p95) DIGEST=\(String(result.digest, radix: 16, uppercase: true))")
+            print("SCENE=\(result.sceneName) MODE=phased WORKERS=\(result.workers) TICKS=\(ticks) P50_TICK_US=\(result.p50) P95_TICK_US=\(result.p95) DIGEST=\(String(result.digest, radix: 16, uppercase: true))")
         }
 
         // water_oil_pool: seed 1002, oil y -128..-65, water y -64..-1.
         // Host viewport center (0, -64), longEdgeCells 200 → activeChunks ≈ x: -6...6, y: -7...-1
         let waterActiveChunks = ChunkRegion(x: -6...6, y: -7...(-1))
-        for workers in [0, 1, 2, 4] {
-            let schedule = try scheduleFor(workers: workers)
+        for workers in [1, 2, 4] {
+            let schedule = try SimulationSchedule.phased(workers: workers)
             let result = try runScene(name: "water_oil_pool", seed: 1002, schedule: schedule, workers: workers, ticks: ticks, activeChunks: waterActiveChunks,
                 prepare: { sim in
                     // Use a reasonable active width; host uses viewport.activeChunks.
@@ -213,14 +210,14 @@ final class DevicePhasedBenchmarkTests: XCTestCase {
             allResults.append(result)
             print("THERMAL=\(result.thermalBefore)")
             print("THERMAL=\(result.thermalAfter)")
-            print("SCENE=\(result.sceneName) MODE=\(result.mode) WORKERS=\(result.workers) TICKS=\(ticks) P50_TICK_US=\(result.p50) P95_TICK_US=\(result.p95) DIGEST=\(String(result.digest, radix: 16, uppercase: true))")
+            print("SCENE=\(result.sceneName) MODE=phased WORKERS=\(result.workers) TICKS=\(ticks) P50_TICK_US=\(result.p50) P95_TICK_US=\(result.p95) DIGEST=\(String(result.digest, radix: 16, uppercase: true))")
         }
 
         // fire_oil_burn: seed 1003, oil y -128..-1, fire y=0.
         // Host viewport center (0, -64), longEdgeCells 200 → activeChunks ≈ x: -6...6, y: -7...-1
         let fireActiveChunks = ChunkRegion(x: -6...6, y: -7...(-1))
-        for workers in [0, 1, 2, 4] {
-            let schedule = try scheduleFor(workers: workers)
+        for workers in [1, 2, 4] {
+            let schedule = try SimulationSchedule.phased(workers: workers)
             let result = try runScene(name: "fire_oil_burn", seed: 1003, schedule: schedule, workers: workers, ticks: ticks, activeChunks: fireActiveChunks,
                 prepare: { sim in
                     let xRange = -64..<64
@@ -246,7 +243,7 @@ final class DevicePhasedBenchmarkTests: XCTestCase {
             allResults.append(result)
             print("THERMAL=\(result.thermalBefore)")
             print("THERMAL=\(result.thermalAfter)")
-            print("SCENE=\(result.sceneName) MODE=\(result.mode) WORKERS=\(result.workers) TICKS=\(ticks) P50_TICK_US=\(result.p50) P95_TICK_US=\(result.p95) DIGEST=\(String(result.digest, radix: 16, uppercase: true))")
+            print("SCENE=\(result.sceneName) MODE=phased WORKERS=\(result.workers) TICKS=\(ticks) P50_TICK_US=\(result.p50) P95_TICK_US=\(result.p95) DIGEST=\(String(result.digest, radix: 16, uppercase: true))")
         }
 
         // --- cave_run ---
@@ -254,19 +251,18 @@ final class DevicePhasedBenchmarkTests: XCTestCase {
         // This harness keeps one fixed region over the 256x128 world instead:
         // chunks x -2...13, y -2...5.
         let caveActiveChunks = ChunkRegion(x: -2...13, y: -2...5)
-        for workers in [0, 1, 2, 4] {
-            let schedule = try scheduleFor(workers: workers)
+        for workers in [1, 2, 4] {
+            let schedule = try SimulationSchedule.phased(workers: workers)
             let result = try runCaveRun(schedule: schedule, workers: workers, ticks: ticks, activeChunks: caveActiveChunks)
             allResults.append(result)
             print("THERMAL=\(result.thermalBefore)")
             print("THERMAL=\(result.thermalAfter)")
-            print("SCENE=\(result.sceneName) MODE=\(result.mode) WORKERS=\(result.workers) TICKS=\(ticks) P50_TICK_US=\(result.p50) P95_TICK_US=\(result.p95) DIGEST=\(String(result.digest, radix: 16, uppercase: true))")
+            print("SCENE=\(result.sceneName) MODE=phased WORKERS=\(result.workers) TICKS=\(ticks) P50_TICK_US=\(result.p50) P95_TICK_US=\(result.p95) DIGEST=\(String(result.digest, radix: 16, uppercase: true))")
         }
 
         // --- Summary lines per scene ---
         let scenes = ["sand_avalanche", "water_oil_pool", "fire_oil_burn", "cave_run"]
         for scene in scenes {
-            let scan = allResults.first { $0.sceneName == scene && $0.workers == 0 }!
             let p1 = allResults.first { $0.sceneName == scene && $0.workers == 1 }!
             let p2 = allResults.first { $0.sceneName == scene && $0.workers == 2 }!
             let p4 = allResults.first { $0.sceneName == scene && $0.workers == 4 }!
@@ -280,17 +276,7 @@ final class DevicePhasedBenchmarkTests: XCTestCase {
             }
             print("SCENE=\(scene) SPEEDUP_P1_OVER_P2=\(ratio(p1.p50, p2.p50)) " +
                   "SPEEDUP_P1_OVER_P4=\(ratio(p1.p50, p4.p50)) " +
-                  "SCAN_OVER_P1=\(ratio(scan.p50, p1.p50)) " +
-                  "SCAN_OVER_P2=\(ratio(scan.p50, p2.p50)) " +
-                  "SCAN_OVER_P4=\(ratio(scan.p50, p4.p50)) " +
                   "PHASED_DIGEST_MATCH=\(digestsMatch ? "yes" : "no")")
         }
-    }
-
-    private func scheduleFor(workers: Int) throws -> SimulationSchedule {
-        if workers == 0 {
-            return .scan
-        }
-        return try .phased(workers: workers)
     }
 }

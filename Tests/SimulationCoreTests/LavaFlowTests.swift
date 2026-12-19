@@ -2,27 +2,17 @@ import XCTest
 @testable import SimulationCore
 
 final class LavaFlowTests: XCTestCase {
-    private let focus = CellPosition(x: 0, y: 0)
     private func p(_ x: Int, _ y: Int) -> CellPosition { CellPosition(x: x, y: y) }
 
     /// The eight cells around the origin.
     private let ring = [(0, -1), (1, 0), (-1, 0), (0, 1), (-1, -1), (1, -1), (-1, 1), (1, 1)]
 
-    private func lavaCount(x: ClosedRange<Int>, y: ClosedRange<Int>,
-                           material: (CellPosition) throws -> Material) throws -> Int {
+    private func lavaCount(_ snapshot: SimulationSnapshot, x: ClosedRange<Int>, y: ClosedRange<Int>) throws -> Int {
         var count = 0
         for cy in y {
-            for cx in x where try material(p(cx, cy)) == .lava { count += 1 }
+            for cx in x where try snapshot.material(at: p(cx, cy)) == .lava { count += 1 }
         }
         return count
-    }
-
-    private func lavaCount(_ snapshot: SimulationSnapshot, x: ClosedRange<Int>, y: ClosedRange<Int>) throws -> Int {
-        try lavaCount(x: x, y: y, material: snapshot.material(at:))
-    }
-
-    private func lavaCount(_ snapshot: ResidentSnapshot, x: ClosedRange<Int>, y: ClosedRange<Int>) throws -> Int {
-        try lavaCount(x: x, y: y, material: snapshot.material(at:))
     }
 
     /// Lava at the origin enclosed by solid, enqueued for tick 1.
@@ -31,15 +21,6 @@ final class LavaFlowTests: XCTestCase {
         try sim.enqueue(.init(tick: 1, position: p(0, 0), material: .lava))
         for (x, y) in ring { try sim.enqueue(.init(tick: 1, position: p(x, y), material: .solid)) }
         return sim
-    }
-
-    private func boxedResidentLava() throws -> ResidentSimulation {
-        var resident = try ResidentSimulation(seed: 0, chunkWidth: 16)
-        try resident.enqueue(SimulationCommand(tick: 1, position: p(0, 0), material: .lava))
-        for (x, y) in ring {
-            try resident.enqueue(SimulationCommand(tick: 1, position: p(x, y), material: .solid))
-        }
-        return resident
     }
 
     // MARK: - Flowing through fire
@@ -91,18 +72,18 @@ final class LavaFlowTests: XCTestCase {
         XCTAssertEqual(try lavaCount(snapshot, x: -2...2, y: -2...2), 1)
     }
 
-    /// ResidentSimulation rule coverage: lava falls into a live fire cell.
-    /// Commands apply before the tick's proposals, and fire younger than two
-    /// turns does not spread, so nothing else writes (0, 0).
-    func testLavaFallsIntoFireOnResidentSimulation() throws {
-        var resident = try ResidentSimulation(seed: 0, chunkWidth: 16)
-        try resident.enqueue(SimulationCommand(tick: 1, position: p(0, 0), material: .fire))
-        try resident.advance(focus: focus) { true }
-        XCTAssertEqual(try resident.snapshot.material(at: p(0, 0)), .fire)
-        XCTAssertEqual(try resident.snapshot.material(at: p(0, 1)), .empty)
-        try resident.enqueue(SimulationCommand(tick: 2, position: p(0, 1), material: .lava))
-        try resident.advance(focus: focus) { true }
-        let snapshot = resident.snapshot
+    /// Lava falls into a live fire cell placed by command. Commands apply
+    /// before the tick's material pass, and fire younger than two turns does
+    /// not spread, so nothing else writes (0, 0).
+    func testLavaFallsIntoFreshlyPlacedFire() throws {
+        var sim = Simulation(seed: 0)
+        try sim.enqueue(.init(tick: 1, position: p(0, 0), material: .fire))
+        try sim.advance()
+        XCTAssertEqual(try sim.snapshot.material(at: p(0, 0)), .fire)
+        XCTAssertEqual(try sim.snapshot.material(at: p(0, 1)), .empty)
+        try sim.enqueue(.init(tick: 2, position: p(0, 1), material: .lava))
+        try sim.advance()
+        let snapshot = sim.snapshot
         XCTAssertEqual(try snapshot.material(at: p(0, 0)), .lava, "lava must fall into the fire cell")
         XCTAssertNotEqual(try snapshot.material(at: p(0, 1)), .lava)
         XCTAssertEqual(try lavaCount(snapshot, x: -2...2, y: -2...2), 1)
@@ -126,26 +107,18 @@ final class LavaFlowTests: XCTestCase {
         XCTAssertEqual(try sim.snapshot.thermalState(at: p(0, 0)).heat, 30000 - 10000 / 4)
     }
 
-    func testLavaSeedsAt30000OnResidentSimulation() throws {
-        var resident = try boxedResidentLava()
-        try resident.advance(focus: focus) { true }
-        XCTAssertEqual(try resident.snapshot.material(at: p(0, 0)), .lava)
-        // One processed turn only advances the cooling phase.
-        let thermal = try resident.snapshot.thermalState(at: p(0, 0))
-        XCTAssertEqual(thermal.heat, 30000)
-        XCTAssertEqual(thermal.burnElapsed, 1)
-    }
-
     func testHeatOneLavaSolidifiesWithinCoolingInterval() throws {
-        var resident = try boxedResidentLava()
-        try resident.advance(focus: focus) { true }
-        try resident.setThermalState(ThermalCellState(heat: 1), at: p(0, 0))
+        var sim = try boxedLava(seed: 0)
+        try sim.advance()
+        // Placed lava seeds at 30000; one processed turn only advances the cooling phase.
+        XCTAssertEqual(try sim.snapshot.thermalState(at: p(0, 0)), ThermalCellState(heat: 30000, burnElapsed: 1))
+        try sim.setThermalState(ThermalCellState(heat: 1), at: p(0, 0))
         for _ in 0..<(LavaBehavior.coolingInterval - 1) {
-            try resident.advance(focus: focus) { true }
+            try sim.advance()
         }
-        XCTAssertEqual(try resident.snapshot.material(at: p(0, 0)), .lava)
-        try resident.advance(focus: focus) { true }
-        XCTAssertEqual(try resident.snapshot.material(at: p(0, 0)), .solid)
+        XCTAssertEqual(try sim.snapshot.material(at: p(0, 0)), .lava)
+        try sim.advance()
+        XCTAssertEqual(try sim.snapshot.material(at: p(0, 0)), .solid)
     }
 
     // MARK: - Determinism

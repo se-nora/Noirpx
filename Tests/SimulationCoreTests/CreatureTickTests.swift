@@ -15,7 +15,7 @@ final class CreatureTickTests: XCTestCase {
         var thermal = [ThermalCellState](repeating: .zero, count: 4_096)
         cells[40 * 64 + 5] = .solid
         for index in 0..<4_096 {
-            thermal[index] = MaterialBehavior.forMaterial(cells[index]).initialThermalState(mode: .deterministic)
+            thermal[index] = MaterialBehavior.forMaterial(cells[index]).initialThermalState()
         }
         try simulation.installResidentChunk(ChunkSnapshot(position: resident, cells: cells, thermalStates: thermal),
                                             externallyModified: false)

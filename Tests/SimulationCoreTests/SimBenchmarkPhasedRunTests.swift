@@ -23,9 +23,9 @@ final class SimBenchmarkPhasedRunTests: XCTestCase {
         XCTAssertEqual(phasedBenchmarkWorkerCounts, [1, 2, 4])
     }
 
-    func testScanRunLineReportsScanModeAtWorkersZero() {
-        let line = run(schedule: .scan).line
-        XCTAssertTrue(line.contains("SCENE=sand_avalanche MODE=scan WORKERS=0"), line)
+    func testSingleWorkerRunLineReportsSceneTicksAndTimings() {
+        let line = run(schedule: .singleWorker).line
+        XCTAssertTrue(line.contains("SCENE=sand_avalanche MODE=phased WORKERS=1"), line)
         XCTAssertTrue(line.contains("TICKS=600 P50_TICK_US=100 P95_TICK_US=200 MAX_TICK_US=300"), line)
     }
 
@@ -35,7 +35,7 @@ final class SimBenchmarkPhasedRunTests: XCTestCase {
     }
 
     func testRunLineEmitsDigestAsSixteenHexDigits() {
-        let line = run(schedule: .scan, digest: 0xABCDEF0123456789).line
+        let line = run(schedule: .singleWorker, digest: 0xABCDEF0123456789).line
         XCTAssertTrue(line.contains("DIGEST=abcdef0123456789"), line)
     }
 
@@ -44,50 +44,39 @@ final class SimBenchmarkPhasedRunTests: XCTestCase {
         XCTAssertTrue(line.contains("MAX_TICK_US=300 ACTING_CELLS=1159 DIGEST="), line)
     }
 
-    func testScanRunLineAlsoReportsActingCells() {
-        let line = run(schedule: .scan, actingCells: 1_159).line
-        XCTAssertTrue(line.contains("WORKERS=0"), line)
-        XCTAssertTrue(line.contains("MAX_TICK_US=300 ACTING_CELLS=1159 DIGEST="), line)
-    }
-
     func testRunLineListsEveryNonEmptyMaterialCount() {
-        let line = run(schedule: .scan, counts: [(.sand, 42), (.water, 7)]).line
+        let line = run(schedule: .singleWorker, counts: [(.sand, 42), (.water, 7)]).line
         XCTAssertTrue(line.hasSuffix("COUNTS=sand:42,water:7"), line)
     }
 
     func testRunLineOmitsCountsFieldContentWhenNoMaterials() {
-        let line = run(schedule: .scan, counts: []).line
+        let line = run(schedule: .singleWorker, counts: []).line
         XCTAssertTrue(line.hasSuffix("COUNTS="), line)
     }
 
     func testRunLineAppendsAudioEventsOnlyWhenCounted() {
-        var counted = run(schedule: .scan)
+        var counted = run(schedule: .singleWorker)
         XCTAssertFalse(counted.line.contains("AUDIO_EVENTS"), counted.line)
         counted.audioEvents = 12
         XCTAssertTrue(counted.line.hasSuffix("INSTRUCTIONS=123456789 COUNTS=sand:42,water:7 AUDIO_EVENTS=12"),
                       counted.line)
     }
 
-    func testScanRunLineWithoutSinkHasEveryFieldInOrder() {
-        XCTAssertEqual(run(schedule: .scan).line,
-                       "SCENE=sand_avalanche MODE=scan WORKERS=0 TICKS=600 P50_TICK_US=100 P95_TICK_US=200 " +
+    func testRunLineWithoutSinkHasEveryFieldInOrder() {
+        XCTAssertEqual(run(schedule: .singleWorker).line,
+                       "SCENE=sand_avalanche MODE=phased WORKERS=1 TICKS=600 P50_TICK_US=100 P95_TICK_US=200 " +
                        "MAX_TICK_US=300 ACTING_CELLS=1159 DIGEST=abcdef0123456789 INSTRUCTIONS=123456789 " +
                        "COUNTS=sand:42,water:7")
     }
 
     func testEveryScheduleRunLineCarriesInstructionsBetweenDigestAndCounts() throws {
-        var schedules: [SimulationSchedule] = [.scan]
         for workers in phasedBenchmarkWorkerCounts {
-            schedules.append(try .phased(workers: workers))
-        }
-        for schedule in schedules {
-            let line = run(schedule: schedule).line
+            let line = run(schedule: try .phased(workers: workers)).line
             XCTAssertTrue(line.contains("DIGEST=abcdef0123456789 INSTRUCTIONS=123456789 COUNTS="), line)
         }
     }
 
-    func testScheduleLabelNamesScanAndPhasedWorkerCount() throws {
-        XCTAssertEqual(phasedScheduleLabel(.scan), "scan")
+    func testScheduleLabelNamesPhasedWorkerCount() throws {
         for workers in phasedBenchmarkWorkerCounts {
             XCTAssertEqual(phasedScheduleLabel(try .phased(workers: workers)), "phased-\(workers)")
         }
@@ -145,7 +134,7 @@ final class SimBenchmarkPhasedRunTests: XCTestCase {
     func testMeasuringInstructionsReadsTheCounterExactlyTwice() throws {
         var reads = 0
         let result = try measuringInstructions(
-            sceneName: "sand_avalanche", scheduleLabel: "scan",
+            sceneName: "sand_avalanche", scheduleLabel: "phased-1",
             read: {
                 reads += 1
                 return counters(UInt64(reads) * 1_000)
@@ -193,7 +182,7 @@ final class SimBenchmarkPhasedRunTests: XCTestCase {
         struct SectionFailure: Error, Equatable {}
         var reads = 0
         XCTAssertThrowsError(try measuringInstructions(
-            sceneName: "sand_avalanche", scheduleLabel: "scan",
+            sceneName: "sand_avalanche", scheduleLabel: "phased-1",
             read: {
                 reads += 1
                 return counters(1_000)
@@ -214,15 +203,15 @@ final class SimBenchmarkPhasedRunTests: XCTestCase {
         XCTAssertEqual(formattedRatio(0, 0), "0.00")
     }
 
-    func testSummaryLineEmitsFiveRatiosAndDigestMatch() {
-        let line = summaryLine(sceneName: "sand_avalanche", scanP50: 200, oneWorkerP50: 100,
+    func testSummaryLineEmitsTwoSpeedupRatiosAndDigestMatch() {
+        let line = summaryLine(sceneName: "sand_avalanche", oneWorkerP50: 100,
                                twoWorkerP50: 80, fourWorkerP50: 60, digestsMatch: true)
         XCTAssertEqual(line, "SCENE=sand_avalanche SPEEDUP_P1_OVER_P2=1.25 SPEEDUP_P1_OVER_P4=1.67 " +
-            "SCAN_OVER_P1=2.00 SCAN_OVER_P2=2.50 SCAN_OVER_P4=3.33 PHASED_DIGEST_MATCH=yes")
+            "PHASED_DIGEST_MATCH=yes")
     }
 
     func testSummaryLineEmitsNoWhenPhasedDigestsDiffer() {
-        let line = summaryLine(sceneName: "sand_avalanche", scanP50: 200, oneWorkerP50: 100,
+        let line = summaryLine(sceneName: "sand_avalanche", oneWorkerP50: 100,
                                twoWorkerP50: 80, fourWorkerP50: 60, digestsMatch: false)
         XCTAssertTrue(line.hasSuffix("PHASED_DIGEST_MATCH=no"), line)
     }

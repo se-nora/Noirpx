@@ -10,24 +10,18 @@ final class DiagonalFireTests: XCTestCase {
         material == .fire ? .init(fireElapsed: 1) : .init(heat: 100, isBurning: true, burnElapsed: 1)
     }
 
-    func testAllDiagonalTargetsFromEveryFlameInBothModes() throws {
+    func testAllDiagonalTargetsFromEveryFlame() throws {
         for source in [Material.fire, .pitch, .oil] {
             for offset in diagonals {
                 var s = Simulation(seed: 9)
-                var r = try ResidentSimulation(seed: 9, chunkWidth: 16)
                 let origin = CellPosition(x: 0, y: 0)
                 for (material, position) in [(source, origin), (.pitch, offset)] {
-                    let command = SimulationCommand(tick: 1, position: position, material: material)
-                    try s.enqueue(command); try r.enqueue(command)
+                    try s.enqueue(SimulationCommand(tick: 1, position: position, material: material))
                 }
                 try s.advance(activeChunks: frozen)
-                try r.advance(focus: origin) { false }
                 try s.setThermalState(ready(source), at: origin)
-                try r.setThermalState(ready(source), at: origin)
                 try s.advance()
-                try r.advance(focus: origin, batchSize: 1) { true }
                 XCTAssertEqual(try s.snapshot.thermalState(at: offset).heat, 40, "\(source) \(offset)")
-                XCTAssertEqual(try r.snapshot.thermalState(at: offset).heat, 40, "\(source) \(offset)")
             }
         }
     }
@@ -86,19 +80,13 @@ final class DiagonalFireTests: XCTestCase {
             }
         }
         var s = Simulation(seed: 2)
-        var r = try ResidentSimulation(seed: 2, chunkWidth: 16)
         let target = CellPosition(x: 1, y: 1)
         for (material, position) in [(Material.fire, origin), (.oil, target), (.solid, CellPosition(x: 1, y: 0)),
                                      (.solid, CellPosition(x: 0, y: 1)), (.solid, CellPosition(x: 2, y: 1))] {
-            let command = SimulationCommand(tick: 1, position: position, material: material)
-            try s.enqueue(command); try r.enqueue(command)
+            try s.enqueue(SimulationCommand(tick: 1, position: position, material: material))
         }
-        for _ in 0..<3 {
-            try s.advance()
-            try r.advance(focus: origin) { true }
-        }
+        for _ in 0..<3 { try s.advance() }
         XCTAssertTrue(try s.snapshot.thermalState(at: target).isBurning)
-        XCTAssertTrue(try r.snapshot.thermalState(at: target).isBurning)
     }
 
     func testWaterQuenchesOnlyAcrossEdgesEvenAfterProposalChanges() {
@@ -172,41 +160,20 @@ final class DiagonalFireTests: XCTestCase {
         XCTAssertEqual(try run(), try run())
     }
 
-    func testResidentDiagonalBatchesConflictAndDeferredWake() throws {
-        for batchSize in [1, 8] {
-            var r = try ResidentSimulation(seed: 4, chunkWidth: 16)
-            let a = CellPosition(x: 15, y: 15), b = CellPosition(x: 17, y: 15)
-            let target = CellPosition(x: 16, y: 16)
-            for (material, position) in [(Material.fire, a), (.fire, b), (.pitch, target)] {
-                try r.enqueue(.init(tick: 1, position: position, material: material))
-            }
-            try r.advance(focus: a) { false }
-            try r.setThermalState(ready(.fire), at: a)
-            try r.setThermalState(ready(.fire), at: b)
-            try r.advance(focus: a, batchSize: batchSize) { true }
-            XCTAssertEqual(try r.snapshot.thermalState(at: target).heat, 40)
-            try r.advance(focus: a, batchSize: batchSize) { false }
-            XCTAssertEqual(try r.snapshot.thermalState(at: target).heat, 40)
-            try r.advance(focus: a, batchSize: batchSize) { true }
-            XCTAssertGreaterThan(try r.snapshot.thermalState(at: target).heat, 40)
+    func testTwoDiagonalFlamesAcrossChunkEdgesMakeOneHeatClaimPerTick() throws {
+        var s = Simulation(seed: 4)
+        let a = CellPosition(x: 63, y: 63), b = CellPosition(x: 65, y: 63)
+        let target = CellPosition(x: 64, y: 64)
+        for (material, position) in [(Material.fire, a), (.fire, b), (.pitch, target)] {
+            try s.enqueue(.init(tick: 1, position: position, material: material))
         }
-    }
-
-    func testResidentDiagonalHeatingWakesDeferredChunk() throws {
-        var r = try ResidentSimulation(seed: 0, chunkWidth: 16)
-        let source = CellPosition(x: 15, y: 15), target = CellPosition(x: 16, y: 16)
-        try r.enqueue(.init(tick: 1, position: source, material: .fire))
-        try r.enqueue(.init(tick: 1, position: target, material: .pitch))
-        try r.advance(focus: source, batchSize: 1) { true }
-        var starts = 0
-        let report = try r.advance(focus: source, batchSize: 1) { starts += 1; return starts == 1 }
-        XCTAssertEqual(report.chunksProcessed, 1)
-        XCTAssertEqual(try r.snapshot.thermalState(at: target).heat, 40)
-        try r.advance(focus: target, batchSize: 1) { false }
-        XCTAssertEqual(try r.snapshot.thermalState(at: target).heat, 40)
-        let resumed = try r.advance(focus: target, batchSize: 1) { true }
-        XCTAssertGreaterThan(resumed.chunksProcessed, 0)
-        XCTAssertGreaterThan(try r.snapshot.thermalState(at: target).heat, 0)
+        try s.advance(activeChunks: frozen)
+        try s.setThermalState(ready(.fire), at: a)
+        try s.setThermalState(ready(.fire), at: b)
+        try s.advance()
+        XCTAssertEqual(try s.snapshot.thermalState(at: target).heat, 40)
+        try s.advance()
+        XCTAssertGreaterThan(try s.snapshot.thermalState(at: target).heat, 40)
     }
 
     func testWorldBoundaryDiagonals() throws {
@@ -223,18 +190,6 @@ final class DiagonalFireTests: XCTestCase {
             try s.setThermalState(ready(.fire), at: source)
             try s.advance()
             XCTAssertEqual(try s.snapshot.thermalState(at: target).heat, 40)
-        }
-        for (source, target) in [
-            (CellPosition(x: -32_000, y: -64_000), CellPosition(x: -31_999, y: -63_999)),
-            (CellPosition(x: 31_999, y: 63_999), CellPosition(x: 31_998, y: 63_998))
-        ] {
-            var r = try ResidentSimulation(seed: 1, chunkWidth: 16)
-            try r.enqueue(.init(tick: 1, position: source, material: .fire))
-            try r.enqueue(.init(tick: 1, position: target, material: .pitch))
-            try r.advance(focus: source) { false }
-            try r.setThermalState(ready(.fire), at: source)
-            try r.advance(focus: source) { true }
-            XCTAssertEqual(try r.snapshot.thermalState(at: target).heat, 40)
         }
     }
 }

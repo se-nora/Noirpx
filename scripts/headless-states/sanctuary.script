@@ -1,8 +1,8 @@
 # screen: playing
 # shows: the sanctuary panel, reached by falling to the cave's exit band
+# why: seed 1, where nothing loose falls into the shaft, so the fall reaches the band whatever tick the dig starts on (`wait` is wall-clock, so that tick varies)
 click-tag titleNewRun
-click-tag titleSeedDigit:4
-click-tag titleSeedDigit:2
+click-tag titleSeedDigit:1
 click-tag titleSeedStart
 until loaded
 wait 1500

@@ -4,9 +4,9 @@ import Synchronization
 /// One worker of the phased material pass.
 ///
 /// The owner keeps one worker per worker index. During a phase a worker claims
-/// units from a shared cursor and runs each unit's cells through the same
-/// material resolution as the scan pass, reading and writing cells only through
-/// the table's base addresses. It never touches `Simulation`; everything the
+/// units from a shared cursor and runs each unit's cells through the material
+/// resolution, reading and writing cells only through the table's base
+/// addresses. It never touches `Simulation`; everything the
 /// owner must apply to shared chunk metadata (occupancy, acting rows, dirty
 /// rects, explosions) or to the tick's contact buffer is accumulated here and
 /// merged serially after the phase.
@@ -285,8 +285,8 @@ final class PhasedWorker {
         }
     }
 
-    /// One cell's turn: the scan pass's per-cell resolution with phased draws,
-    /// a capped climb and the worker's own write helpers.
+    /// One cell's turn: the per-cell resolution with phased draws, a capped
+    /// climb and the worker's own write helpers.
     private func processCell(_ entry: PhasedChunkTable.Entry, localX: Int, localY: Int) {
         let index = localY * SimulationGrid.chunkSize + localX
         let cellMaterial = entry.cells[index]
@@ -405,8 +405,8 @@ final class PhasedWorker {
         apply(action)
     }
 
-    /// The scan pass's contact detection for one acting cell, offering into this
-    /// worker's buffer with the key (phase, unit ordinal, index within the unit).
+    /// Contact detection for one acting cell, offering into this worker's buffer
+    /// with the key (phase, unit ordinal, index within the unit).
     private func offerContact(of cellMaterial: Material, at position: CellPosition,
                               writes: [(CellPosition, Material)], sourceThermal: ThermalCellState) {
         let sourceIsBurning = MaterialContact.canBurn(cellMaterial) && sourceThermal.isBurning
@@ -439,7 +439,8 @@ final class PhasedWorker {
         return ContactKey(phase: phase, unitOrdinal: unitOrdinal, index: contactIndex)
     }
 
-    /// Applies a resolved action in the scan pass's order.
+    /// Applies a resolved action: material writes, thermal writes, transferred
+    /// motion, motion writes, moved cells, explosions.
     private func apply(_ action: MaterialAction) {
         let transfers = Dictionary(uniqueKeysWithValues: action.thermalTransfers.map {
             ($0.destination, thermal(x: $0.source.x, y: $0.source.y))
@@ -587,7 +588,7 @@ final class PhasedWorker {
         accumulator.pointee.maxY = max(accumulator.pointee.maxY, min(localY + 1, Self.localMask))
     }
 
-    // MARK: - Writes (scan semantics, metadata deferred to the merge)
+    // MARK: - Writes (metadata deferred to the merge)
 
     private func storedCell(of entry: PhasedChunkTable.Entry, at index: Int) -> Simulation.StoredCell {
         Simulation.StoredCell(material: entry.cells[index],

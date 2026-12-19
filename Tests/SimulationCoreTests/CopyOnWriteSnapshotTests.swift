@@ -8,11 +8,14 @@ final class CopyOnWriteSnapshotTests: XCTestCase {
         try sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: 32, y: 32), material: .solid))
         try sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: 96, y: 32), material: .solid))
         try sim.advance()
+        // Tick 2 keeps both painted chunks in the active region, whose arrays the
+        // phased pass makes unique; from tick 3 chunk B is asleep.
+        try sim.advance()
         let snap1 = sim.snapshot
         let chunkA1 = snap1.fullChunks.first { $0.position == ChunkPosition(x: 0, y: 0) }!
         let chunkB1 = snap1.fullChunks.first { $0.position == ChunkPosition(x: 1, y: 0) }!
 
-        try sim.enqueue(SimulationCommand(tick: 2, position: CellPosition(x: 33, y: 32), material: .sand))
+        try sim.enqueue(SimulationCommand(tick: 3, position: CellPosition(x: 33, y: 32), material: .sand))
         try sim.advance()
         let snap2 = sim.snapshot
         let chunkA2 = snap2.fullChunks.first { $0.position == ChunkPosition(x: 0, y: 0) }!
@@ -96,13 +99,16 @@ final class CopyOnWriteSnapshotTests: XCTestCase {
         // Place material outside worldRect to trigger overflow chunk (negative coords)
         try sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: -32, y: -32), material: .solid))
         try sim.advance()
+        // Tick 2 keeps the painted chunk in the active region, whose arrays the
+        // phased pass makes unique; from tick 3 it is asleep.
+        try sim.advance()
         let snap1 = sim.snapshot
         let pos = ChunkPosition(x: -1, y: -1)
         let chunk1 = snap1.fullChunks.first { $0.position == pos }!
         XCTAssertEqual(chunk1.cells.first { $0 != .empty }, .solid)
 
-        // Tick 2: no change to overflow chunk — should reuse via COW
-        try sim.enqueue(SimulationCommand(tick: 2, position: CellPosition(x: 32, y: 32), material: .sand))
+        // Tick 3: no change to overflow chunk — should reuse via COW
+        try sim.enqueue(SimulationCommand(tick: 3, position: CellPosition(x: 32, y: 32), material: .sand))
         try sim.advance()
         let snap2 = sim.snapshot
         let chunk2 = snap2.fullChunks.first { $0.position == pos }!
@@ -114,8 +120,8 @@ final class CopyOnWriteSnapshotTests: XCTestCase {
         XCTAssertEqual(baseAddress(of: chunk1.thermalStates), baseAddress(of: chunk2.thermalStates),
                        "Clean overflow chunk thermalStates must reuse COW buffer")
 
-        // Tick 3: modify overflow chunk — must get fresh copy
-        try sim.enqueue(SimulationCommand(tick: 3, position: CellPosition(x: -33, y: -32), material: .water))
+        // Tick 4: modify overflow chunk — must get fresh copy
+        try sim.enqueue(SimulationCommand(tick: 4, position: CellPosition(x: -33, y: -32), material: .water))
         try sim.advance()
         let snap3 = sim.snapshot
         let chunk3 = snap3.fullChunks.first { $0.position == pos }!

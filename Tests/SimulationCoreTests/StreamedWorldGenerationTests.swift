@@ -307,7 +307,7 @@ final class StreamedWorldGenerationTests: XCTestCase {
             return XCTFail("no lava chunk in band 6")
         }
         for (index, material) in lavaChunk.cells.enumerated() {
-            let expected = MaterialBehavior.forMaterial(material).initialThermalState(mode: .deterministic)
+            let expected = MaterialBehavior.forMaterial(material).initialThermalState()
             XCTAssertEqual(lavaChunk.thermalStates[index], expected)
             XCTAssertEqual(lavaChunk.velocityYQ8[index], 0)
             XCTAssertEqual(lavaChunk.travelRemainderQ8[index], 0)

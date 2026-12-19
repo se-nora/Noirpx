@@ -317,7 +317,7 @@ final class CaveRunTests: XCTestCase {
     ///   - recordDigests: Whether to read `simulation.snapshot.digest` after every tick.
     ///   - horizontal: The horizontal input for the 1-based tick.
     private func scriptedCaveRun(seed: UInt64, width: Int, height: Int, ticks: Int,
-                                 schedule: SimulationSchedule = .scan, recordDigests: Bool,
+                                 schedule: SimulationSchedule = .singleWorker, recordDigests: Bool,
                                  horizontal: (Int) -> Int) throws -> ScriptedCaveRunRecord {
         var run = try CaveRun(seed: seed, width: width, height: height, schedule: schedule)
         var record = ScriptedCaveRunRecord()
@@ -337,22 +337,23 @@ final class CaveRunTests: XCTestCase {
         let width = 128
         let height = 64
 
-        func runPositions(seed: UInt64) throws -> ([CellPosition], [UInt64]) {
-            let record = try scriptedCaveRun(seed: seed, width: width, height: height, ticks: 20,
-                                             recordDigests: true) { $0 <= 7 ? -1 : 0 }
-            return (record.positions, record.digests)
+        func runRecord(seed: UInt64) throws -> ScriptedCaveRunRecord {
+            try scriptedCaveRun(seed: seed, width: width, height: height, ticks: 20,
+                                recordDigests: true) { $0 <= 7 ? -1 : 0 }
         }
 
-        let (positionsA, digestsA) = try runPositions(seed: 1)
-        let (positionsB, digestsB) = try runPositions(seed: 1)
-        XCTAssertEqual(positionsA, positionsB, "Character positions diverge for same seed")
-        XCTAssertEqual(digestsA, digestsB, "Snapshot digests diverge for same seed")
+        let recordA = try runRecord(seed: 1)
+        let recordB = try runRecord(seed: 1)
+        XCTAssertEqual(recordA.positions, recordB.positions, "Character positions diverge for same seed")
+        XCTAssertEqual(recordA.digests, recordB.digests, "Snapshot digests diverge for same seed")
 
-        let (_, digestsC) = try runPositions(seed: 42)
+        let recordC = try runRecord(seed: 42)
         // Cross-seed divergence: digests differ (worlds are different). Character
         // positions stay identical at this size because both fall out of bounds the
         // same way; position divergence is covered by the 256×128 method below.
-        XCTAssertNotEqual(digestsA, digestsC, "Different seeds (1 vs 42) produced identical snapshot digests")
+        XCTAssertNotEqual(recordA.digests, recordC.digests, "Different seeds (1 vs 42) produced identical snapshot digests")
+        assertDefaultTraceMatchesPhasedTable(key: "CaveRunTests/testPhasedReplayQuick_128x64",
+                                             trace: recordA.replayTrace + recordC.replayTrace)
     }
 
     /// Default-tier deterministic-replay proxy: cross-seed divergence at 256×128.
@@ -361,16 +362,17 @@ final class CaveRunTests: XCTestCase {
         let width = 256
         let height = 128
 
-        func runPositions(seed: UInt64) throws -> ([CellPosition], [UInt64]) {
-            let record = try scriptedCaveRun(seed: seed, width: width, height: height, ticks: 120,
-                                             recordDigests: true) { $0 <= 7 ? -1 : 0 }
-            return (record.positions, record.digests)
+        func runRecord(seed: UInt64) throws -> ScriptedCaveRunRecord {
+            try scriptedCaveRun(seed: seed, width: width, height: height, ticks: 120,
+                                recordDigests: true) { $0 <= 7 ? -1 : 0 }
         }
 
-        let (positionsA, digestsA) = try runPositions(seed: 1)
-        let (positionsC, digestsC) = try runPositions(seed: 42)
-        XCTAssertNotEqual(positionsA, positionsC, "Different seeds (1 vs 42) produced identical positions")
-        XCTAssertNotEqual(digestsA, digestsC, "Different seeds (1 vs 42) produced identical snapshot digests")
+        let recordA = try runRecord(seed: 1)
+        let recordC = try runRecord(seed: 42)
+        XCTAssertNotEqual(recordA.positions, recordC.positions, "Different seeds (1 vs 42) produced identical positions")
+        XCTAssertNotEqual(recordA.digests, recordC.digests, "Different seeds (1 vs 42) produced identical snapshot digests")
+        assertDefaultTraceMatchesPhasedTable(key: "CaveRunTests/testPhasedReplayCrossSeed_256x128",
+                                             trace: recordA.replayTrace)
     }
 
     /// Quick scenario under `.phased(workers:)`: walk then fall, seeds 1 then 42,
@@ -971,16 +973,17 @@ final class CaveRunTests: XCTestCase {
         let width = 128
         let height = 64
 
-        func healthTrajectory(seed: UInt64) throws -> ([Int], CaveRun.Outcome) {
+        func healthTrajectory(seed: UInt64) throws -> ([Int], CaveRun.Outcome, ReplayTrace) {
             let record = try scriptedCaveRun(seed: seed, width: width, height: height, ticks: 60,
-                                             recordDigests: false) { _ in 0 }
-            return (record.healths, record.outcome)
+                                             recordDigests: true) { _ in 0 }
+            return (record.healths, record.outcome, record.replayTrace)
         }
 
-        let (h1, o1) = try healthTrajectory(seed: 42)
-        let (h2, o2) = try healthTrajectory(seed: 42)
+        let (h1, o1, trace1) = try healthTrajectory(seed: 42)
+        let (h2, o2, _) = try healthTrajectory(seed: 42)
         XCTAssertEqual(h1, h2, "Health trajectory must be deterministic for same seed")
         XCTAssertEqual(o1, o2, "Outcome must be deterministic for same seed")
+        assertDefaultTraceMatchesPhasedTable(key: "CaveRunTests/testPhasedReplayWithHealth", trace: trace1)
     }
 
     /// The health scenario under `.phased(workers:)`: idle for 60 ticks, seed 42 at 128×64.

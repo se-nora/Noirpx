@@ -10,8 +10,8 @@ final class SnapshotBufferRecyclingTests: XCTestCase {
 
     // MARK: Held snapshots
 
-    func testHeldSnapshotStaysUnchangedOnTheScanSchedule() throws {
-        try assertHeldSnapshotStaysUnchanged(schedule: .scan)
+    func testHeldSnapshotStaysUnchangedOnOnePhasedWorker() throws {
+        try assertHeldSnapshotStaysUnchanged(schedule: .singleWorker)
     }
 
     func testHeldSnapshotStaysUnchangedOnFourPhasedWorkers() throws {
@@ -181,16 +181,17 @@ final class SnapshotBufferRecyclingTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(try run.buffers().allSpares.count, 4)
         try run.finishOnAnEmptyWrite()
 
-        var spares: [Simulation.WeakObjectReference] = []
         for _ in 0..<600 {
             if try run.buffers().isAwake == false { break }
-            // The tick that puts the chunk to sleep writes nothing, so these
-            // stay spares through it.
-            spares = try run.buffers().allSpares
             try run.advance(toggling: false)
         }
         XCTAssertFalse(try run.buffers().isAwake, "the chunk did not sleep within 600 ticks")
+        // The phased pass held the chunk writable through the tick that put it
+        // to sleep, so it keeps its spares until the first tick it sleeps
+        // through, which writes nothing.
+        let spares = try run.buffers().allSpares
         XCTAssertGreaterThanOrEqual(spares.count, 4)
+        try run.advance(toggling: false)
         XCTAssertEqual(try run.buffers().allSpares.count, 0)
 
         run.ring.removeAll()
@@ -279,8 +280,8 @@ final class SnapshotBufferRecyclingTests: XCTestCase {
 
     // MARK: Determinism
 
-    func testRecyclingMatchesARunThatNeverRecyclesOnTheScanSchedule() throws {
-        try assertMatchesARunThatNeverRecycles(schedule: .scan)
+    func testRecyclingMatchesARunThatNeverRecyclesOnOnePhasedWorker() throws {
+        try assertMatchesARunThatNeverRecycles(schedule: .singleWorker)
     }
 
     func testRecyclingMatchesARunThatNeverRecyclesOnFourPhasedWorkers() throws {
@@ -422,7 +423,7 @@ final class SnapshotBufferRecyclingTests: XCTestCase {
         /// recycles one.
         private let publishes: Bool
 
-        init(schedule: SimulationSchedule = .scan, floorChunks: [ChunkPosition] = [Fixture.chunk],
+        init(schedule: SimulationSchedule = .singleWorker, floorChunks: [ChunkPosition] = [Fixture.chunk],
              publishes: Bool = true) throws {
             simulation = Simulation(seed: 42, schedule: schedule)
             self.floorChunks = floorChunks

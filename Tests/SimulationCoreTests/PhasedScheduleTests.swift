@@ -29,8 +29,27 @@ final class PhasedScheduleTests: XCTestCase {
         XCTAssertEqual(try SimulationSchedule.phased(workers: 1).phasedWorkerCount, 1)
         XCTAssertEqual(try SimulationSchedule.phased(workers: SimulationSchedule.maximumWorkerCount).phasedWorkerCount,
                        SimulationSchedule.maximumWorkerCount)
-        XCTAssertNil(SimulationSchedule.scan.phasedWorkerCount)
-        XCTAssertEqual(Simulation(seed: 1).schedule, .scan)
+        XCTAssertEqual(SimulationSchedule.singleWorker.phasedWorkerCount, 1)
+        XCTAssertEqual(SimulationSchedule.singleWorker, try .phased(workers: 1))
+        XCTAssertEqual(Simulation(seed: 1).schedule, .singleWorker)
+    }
+
+    /// Every session the app and the tests start without naming a schedule
+    /// runs the phased pass on one inline worker.
+    func testDefaultSessionsUseOneInlineWorker() throws {
+        let simulation = Simulation(seed: 1)
+        XCTAssertEqual(simulation.schedule, .singleWorker)
+        XCTAssertEqual(simulation.schedule.phasedWorkerCount, 1)
+
+        var run = try CaveRun(seed: 1, width: 128, height: 64)
+        XCTAssertEqual(run.schedule, .singleWorker)
+        XCTAssertEqual(run.schedule.phasedWorkerCount, 1)
+        try run.advance(horizontal: 1, jump: false)
+
+        let codec = SaveCodec()
+        let restored = try CaveRun.restore(from: try codec.decodeRun(try codec.encodeRun(run)))
+        XCTAssertEqual(restored.schedule, .singleWorker)
+        XCTAssertEqual(restored.schedule.phasedWorkerCount, 1)
     }
 
     // MARK: - Worker-count independence
@@ -335,7 +354,7 @@ final class PhasedScheduleTests: XCTestCase {
         let codec = SaveCodec()
         let state = try codec.decodeRun(try codec.encodeRun(run))
         XCTAssertEqual(try CaveRun.restore(from: state, schedule: phased).schedule, phased)
-        XCTAssertEqual(try CaveRun.restore(from: state).schedule, .scan)
+        XCTAssertEqual(try CaveRun.restore(from: state).schedule, .singleWorker)
         var simulation = run.simulation
         try simulation.loadRunSaveState(state)
         XCTAssertEqual(simulation.schedule, phased, "loadRunSaveState keeps the session's schedule")
@@ -367,25 +386,27 @@ final class PhasedScheduleTests: XCTestCase {
     }
 
     /// Saves and digests describe world state only: the same state under the
-    /// scan and phased schedules encodes to the same bytes and digests.
+    /// default one-worker and four-worker schedules encodes to the same bytes
+    /// and digests.
     func testScheduleIsNotPartOfSaveOrDigest() throws {
         let codec = SaveCodec()
-        var run = try CaveRun(seed: 9, width: 128, height: 64, schedule: try .phased(workers: 4))
+        let fourWorkers = try SimulationSchedule.phased(workers: 4)
+        var run = try CaveRun(seed: 9, width: 128, height: 64, schedule: fourWorkers)
         for tick in 0..<20 {
             try run.advance(horizontal: tick % 2, jump: tick == 10)
         }
         let bytes = try codec.encodeRun(run)
         let state = try codec.decodeRun(bytes)
-        let asScan = try CaveRun.restore(from: state)
-        let asPhased = try CaveRun.restore(from: state, schedule: try .phased(workers: 1))
-        XCTAssertEqual(asScan.schedule, .scan)
-        XCTAssertEqual(asPhased.schedule, try .phased(workers: 1))
-        XCTAssertEqual(asScan.simulation.snapshot.digest, run.simulation.snapshot.digest)
-        XCTAssertEqual(asPhased.simulation.snapshot.digest, run.simulation.snapshot.digest)
-        XCTAssertEqual(asPhased.sessionDigest, asScan.sessionDigest)
-        XCTAssertEqual(try codec.encodeRun(asScan), bytes)
-        XCTAssertEqual(try codec.encodeRun(asPhased), bytes)
-        XCTAssertEqual(asPhased.simulation.snapshot, asScan.simulation.snapshot)
+        let asDefault = try CaveRun.restore(from: state)
+        let asFourWorkers = try CaveRun.restore(from: state, schedule: fourWorkers)
+        XCTAssertEqual(asDefault.schedule, .singleWorker)
+        XCTAssertEqual(asFourWorkers.schedule, fourWorkers)
+        XCTAssertEqual(asDefault.simulation.snapshot.digest, run.simulation.snapshot.digest)
+        XCTAssertEqual(asFourWorkers.simulation.snapshot.digest, run.simulation.snapshot.digest)
+        XCTAssertEqual(asFourWorkers.sessionDigest, asDefault.sessionDigest)
+        XCTAssertEqual(try codec.encodeRun(asDefault), bytes)
+        XCTAssertEqual(try codec.encodeRun(asFourWorkers), bytes)
+        XCTAssertEqual(asFourWorkers.simulation.snapshot, asDefault.simulation.snapshot)
     }
 
     // MARK: - Threads

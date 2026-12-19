@@ -44,12 +44,12 @@ player test with the same status sequence giving the same statuses every tick
 
 Wet resists fire, fire dries wet, wet extinguishes fire:
 - While wet, touching fire starts no burning. Fire contact drains the wet
-  duration faster than normal (the drying rate is a tuning value, set in the
-  refinement and pinned by a test).
+  duration faster than normal: about 5 seconds of continuous fire contact dries
+  a fully wet body (slow drying; owner's choice). Pinned by a test in ticks.
 - When wet has run out, the next fire contact starts burning.
 - Gaining wet while burning extinguishes the burning immediately.
 - Burning and Wet are therefore never active together; the HUD cannot show both.
 
 Open for refinement (assumed, not asked): whether the extinguish also applies on
-the tick wet is gained by entering water, and the drying rate per fire tick.
+the tick wet is gained by entering water.
 Acceptance still to be written from this rule.

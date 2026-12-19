@@ -1540,6 +1540,31 @@ public struct CaveRun {
         return true
     }
 
+    /// Removes the cell at `position` on the next tick.
+    /// Requires: playing, completion not latched, position in coordinate bounds and flask reach,
+    /// outside the character body, and a non-empty, destructible cell there.
+    /// Touches no flask, palette, gold or audio; a dug gold cell is removed without gold credit.
+    /// Repeated same-tick calls on one target each enqueue (all write `.empty`, so it is idempotent).
+    /// The command is dropped when a tick after 1 holds more than
+    /// `Simulation.maxSpellCommandsPerTick` commands (spell commands are kept first), so
+    /// `true` means enqueued, not that the cell is gone.
+    @discardableResult
+    public mutating func dig(at position: CellPosition) -> Bool {
+        guard outcome == .playing, !levelComplete else { return false }
+        guard Simulation.coordinateBounds.contains(position.x),
+              Simulation.coordinateBounds.contains(position.y) else { return false }
+        guard withinFlaskReach(position) else { return false }
+        guard !character.contains(position) else { return false }
+        let material = simulation.materialForGameplay(at: position)
+        guard material != .empty, !material.isIndestructible else { return false }
+        let (nextTick, overflow) = simulation.currentTick.addingReportingOverflow(1)
+        guard !overflow else { return false }
+        do {
+            try simulation.enqueue(SimulationCommand(tick: nextTick, position: position, material: .empty))
+        } catch { return false }
+        return true
+    }
+
     /// Adds one cell: an existing slot grows up to the per-material cap; a new
     /// material takes a slot only while fewer than 8 are used. Otherwise no-op.
     private mutating func addToPalette(_ material: Material) {

@@ -1,7 +1,7 @@
 ---
 id: creature-factions-and-packs
 title: Factions, infighting, pack alerts, and morale
-status: inprogress
+status: todo
 priority: 39
 complexity: 7
 track: noita

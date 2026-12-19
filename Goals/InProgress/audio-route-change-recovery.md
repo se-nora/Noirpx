@@ -1,7 +1,7 @@
 ---
 id: audio-route-change-recovery
 title: Recover audio after route and engine configuration changes
-status: todo
+status: inprogress
 priority: 25
 complexity: 4
 track: noita

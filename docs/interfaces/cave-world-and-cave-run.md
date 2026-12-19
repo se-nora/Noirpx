@@ -923,6 +923,31 @@ Tests spawn a pickup through the same path with the internal
   the countdown follows. A creature's wet reads 120, because creatures count
   down first. A wet player touching fire starts burning and stays wet (the
   creature rule in `Creature.applyDamage`).
+- **Damage type.** Every `DamageCause` has a `DamageType`
+  (`DamageCause.damageType`, an exhaustive switch over `DamageCause.allCases`).
+  It names the hit and changes no amount; statuses come from the contacts above,
+  not from this type:
+
+  | `DamageCause` | `DamageType` |
+  |---|---|
+  | `fire`, `lava` | `.fire` (lava burns) |
+  | `acid` | `.acid` |
+  | `explosion` | `.explosive` |
+  | `poison` | `.poison` |
+  | `contact`, `creatureProjectile`, `fallDamage`, `fellBelowLimit`, `fallingIce` | `.physical` |
+
+  `lastDamageType` is `lastDamageCause?.damageType`, nil before the first
+  applied loss. A zero amount and a loss after the run has ended are not
+  recorded, and a loss an immunity perk blocks is never applied, so none of them
+  changes it. A burning loss reports `.fire` and a poisoned loss
+  `.poison`; a damaging acid contact that does not end the run is followed by
+  the poisoned loss of the same tick, so the tick ends on `.poison`. A fall-limit
+  death records `.fellBelowLimit`, so `.physical`. It is derived, not stored: it
+  is not in `sessionDigest`, and the save holds `lastDamageCause`, from which a
+  restored run derives it. Entering the sanctuary heals but keeps it, and
+  `nextLevel` (with or without a sanctuary) and `exitSanctuary()` carry
+  `lastDamageCause` and `causeOfDeath` into the new level's run with the
+  health.
 - **Sound.** A hurt sound plays when the shown health dropped in the tick, at
   most once per 20 ticks ([host and input](host-and-input.md)).
 

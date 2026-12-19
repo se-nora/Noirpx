@@ -36,9 +36,9 @@ public struct PlayerVitals: Equatable, Sendable {
             }
         }
 
-        /// Damage type of this cause, the type that triggers player statuses
-        /// (burning from `.fire`, poisoned from `.acid`, stunned from
-        /// `.explosive`). Lava maps to `.fire` by owner decision. Exhaustive on
+        /// Damage type of this cause: `.fire` for fire and lava, `.acid`,
+        /// `.explosive`, `.poison`, and `.physical` for bites, shots, falls and
+        /// falling ice. It names the hit and changes no amount. Exhaustive on
         /// purpose: a new cause must pick its type here.
         public var damageType: DamageType {
             switch self {

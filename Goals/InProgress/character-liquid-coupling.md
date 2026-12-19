@@ -1,7 +1,7 @@
 ---
 id: character-liquid-coupling
 title: Character pushed by liquid currents
-status: todo
+status: inprogress
 priority: 30
 complexity: 8
 runner: claude

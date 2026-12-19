@@ -2057,10 +2057,11 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   is set before the first run. Nil
   fields are left out instead of written as `null`. Each window has its own
   recorder, so windows never share a file. Commands are not recorded, so a file
-  does not reproduce a run; playback and digest checks are later goals. Way
+  alone does not reproduce a hosted run (see replay playback). Way
   back: remove the `HostView` argument, or revert the recorder and worker
   files. See
   [replay recording](docs/interfaces/host-and-input.md#replay-recording).
+- **Replay playback:** `ReplayPlayer` (`InputAdapters`) reads a version-1 file into its header and snapshots, lazily, failing closed at the first bad or out-of-order line, because a replay that silently skips a tick diverges without a trace. `InputSnapshot` decoding defaults missing keys and ignores unknown ones, so a field change needs no format version; a changed line shape does. It is not wired into the host: a hosted replay needs the snapshot to be authoritative for one-shots (`worker-snapshot-one-shots`) or the commands recorded (`replay-record-commands`); `replay-host-playback` follows whichever lands. Way back: delete `ReplayPlayer.swift` and the decoder. See [replay playback](docs/interfaces/host-and-input.md#replay-playback).
 - **A sanctuary save is a flag in v7, not v8:** header flag bit 0 says a
   sanctuary block (next level, entry tick, the open shop's offers) follows the
   pickup block. An older build rejects a flagged file as `unsupportedFlags`,

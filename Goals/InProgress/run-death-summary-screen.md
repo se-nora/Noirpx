@@ -1,7 +1,7 @@
 ---
 id: run-death-summary-screen
 title: Death summary lists the run's perks and final wand
-status: todo
+status: inprogress
 priority: 26
 complexity: 3
 track: noita

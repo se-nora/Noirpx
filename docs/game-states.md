@@ -53,6 +53,10 @@ soon as its condition holds, so a route whose event never comes fails with
   also gives `world` (`cave` or `streamed`), `position` (`x`, `y`; falling
   lowers `y`) and `health` (0 once dead). Take numbers from here, not from pixels in a capture.
   `footprintBytes` and `footprintPeakBytes` are the app's memory footprint.
+  `workerTiming` holds `tickP50Us`, `tickP95Us`, `publishP50Us`, `publishP95Us`
+  (microseconds) and `tickWindowSamples`, `publishWindowSamples` (capped at
+  600). It refreshes every 30 playing frames, so it lags up to 29 frames; it is
+  zero or stale on the title and sandbox screens, and a clock reset clears it.
 - The seed keypad also reports `title`; its `seedEntry` is not null.
 - Headless captures do not draw the title bar. At the world's top the camera
   runs past the edge, so a band of lit background shows above the world; its

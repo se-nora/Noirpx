@@ -1101,7 +1101,12 @@ process's physical footprint in bytes: `footprintBytes` now and
 `footprintPeakBytes`, its highest so far (`MemoryFootprint`, from
 `task_info(TASK_VM_INFO)`, so Metal and every other charge to the process
 count). When the footprint cannot be read, `state` fails instead of omitting
-the fields. `dig-to-exit`
+the fields. `state` also reports `workerTiming`: `tickP50Us`, `tickP95Us`,
+`publishP50Us`, `publishP95Us` (microseconds, from `GameModel.telemetrySummary`)
+and `tickWindowSamples`, `publishWindowSamples` (the samples in those windows,
+capped at 600). The summary refreshes every 30 playing frames, so the values
+lag by up to 29 frames; they are zero or stale on the title and sandbox
+screens, and a clock reset clears them. `dig-to-exit`
 has the worker clear a shaft under a Cave Run's character on every simulation
 tick until it falls into the exit band, and returns (`elapsedMs`) once the run
 is in the sanctuary, or on the next level in a world without one. It fails

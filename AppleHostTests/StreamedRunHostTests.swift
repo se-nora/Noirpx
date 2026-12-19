@@ -107,8 +107,6 @@ final class StreamedRunHostTests: XCTestCase {
         let bundle = SnapshotBundle.from(
             streamed: run,
             wandController: wandController,
-            tickTimeUs: 11,
-            publishTimeUs: 22,
             totalSteps: 3,
             simulatedToWallRatio: 1.0,
             runGeneration: 0
@@ -147,8 +145,6 @@ final class StreamedRunHostTests: XCTestCase {
         XCTAssertEqual(bundle.worldSpawn, run.spawn)
         XCTAssertNil(bundle.cellsToExit)
         XCTAssertNotNil(bundle.renderFrame)
-        XCTAssertEqual(bundle.tickTimeUs, 11)
-        XCTAssertEqual(bundle.publishTimeUs, 22)
         XCTAssertEqual(bundle.totalSteps, 3)
         // The spawn pad lies in band 0.
         XCTAssertEqual(bundle.biomeName, "Mossy Surface")
@@ -182,8 +178,6 @@ final class StreamedRunHostTests: XCTestCase {
         SnapshotBundle.from(
             streamed: run,
             wandController: makeWandController(seed: run.seed),
-            tickTimeUs: 0,
-            publishTimeUs: 0,
             totalSteps: run.currentTick,
             simulatedToWallRatio: 1.0,
             runGeneration: 0
@@ -261,8 +255,6 @@ final class StreamedRunHostTests: XCTestCase {
             wandController: wandController,
             snapshot: snapshot,
             incrementalSnapshot: incremental,
-            tickTimeUs: 0,
-            publishTimeUs: 0,
             totalSteps: 3,
             simulatedToWallRatio: 1.0,
             worldBounds: nil,
@@ -273,8 +265,6 @@ final class StreamedRunHostTests: XCTestCase {
         let baseline = SnapshotBundle.from(
             &run,
             wandController: wandController,
-            tickTimeUs: 0,
-            publishTimeUs: 0,
             totalSteps: 3,
             simulatedToWallRatio: 1.0,
             worldBounds: nil,
@@ -645,8 +635,6 @@ final class StreamedRunHostTests: XCTestCase {
         let caveBundle = SnapshotBundle.from(
             &cave,
             wandController: makeWandController(seed: Self.seed),
-            tickTimeUs: 0,
-            publishTimeUs: 0,
             totalSteps: 0,
             simulatedToWallRatio: 1.0,
             worldBounds: nil,
@@ -759,8 +747,7 @@ final class StreamedRunHostTests: XCTestCase {
             isLevelComplete: bundle.isLevelComplete, tick: bundle.tick, runStartTick: bundle.runStartTick,
             outcome: bundle.outcome, causeOfDeath: bundle.causeOfDeath, worldBounds: bundle.worldBounds,
             worldSize: bundle.worldSize, worldSpawnY: bundle.worldSpawnY, worldSpawn: bundle.worldSpawn,
-            cellsToExit: bundle.cellsToExit, tickTimeUs: bundle.tickTimeUs,
-            publishTimeUs: bundle.publishTimeUs, totalSteps: bundle.totalSteps,
+            cellsToExit: bundle.cellsToExit, totalSteps: bundle.totalSteps,
             simulatedToWallRatio: bundle.simulatedToWallRatio, seed: bundle.seed,
             runModifiers: bundle.runModifiers, renderFrame: bundle.renderFrame,
             incrementalSnapshot: bundle.incrementalSnapshot, residentChunks: bundle.residentChunks,
@@ -1003,32 +990,6 @@ final class StreamedRunHostTests: XCTestCase {
         XCTAssertEqual(reusedCamera.residency(focus: endFocus).priorities,
                        referenceCamera.residency(focus: endFocus).priorities)
         print("second run descent moved from \(second.character.position) to \(reused.character.position)")
-    }
-
-    /// `publishTimeUs` is the previous tick's bundle build and write: 0 on a
-    /// run's baseline and first tick (the baseline is not timed), a sample
-    /// from tick 2. A restart resets it, so the old run's last publish time
-    /// does not appear in the new run's first tick.
-    func testPublishTimeIsPreviousPublishAndResetsAtRunStart() {
-        let worker = SimulationWorker()
-        var baseline = startResidencyRun(worker, start: .spawnPad)
-        for pass in ["first start", "restart"] {
-            XCTAssertEqual(baseline.tick, 0, pass)
-            XCTAssertNotNil(baseline.residentChunks, pass)
-            XCTAssertEqual(baseline.publishTimeUs, 0, "\(pass) baseline")
-
-            let first = step(worker, (0, false, false))
-            XCTAssertEqual(first.tick, 1, pass)
-            XCTAssertEqual(first.publishTimeUs, 0, "\(pass) tick 1")
-
-            let second = step(worker, (0, false, false))
-            XCTAssertEqual(second.tick, 2, pass)
-            XCTAssertGreaterThan(second.publishTimeUs, 0, "\(pass) tick 2")
-
-            worker.enqueueRunStart(.restart(newSeed: false))
-            worker.pump(steps: 0)
-            baseline = worker.readFront()
-        }
     }
 
     // MARK: - Worker vitals

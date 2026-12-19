@@ -454,8 +454,6 @@ final class LevelCompleteTransitionTests: XCTestCase {
                 wandController: wandController,
                 snapshot: run.simulation.snapshot,
                 incrementalSnapshot: run.incrementalSnapshot,
-                tickTimeUs: 0,
-                publishTimeUs: 0,
                 totalSteps: 0,
                 simulatedToWallRatio: 1.0,
                 worldBounds: nil,
@@ -464,8 +462,6 @@ final class LevelCompleteTransitionTests: XCTestCase {
             let full = SnapshotBundle.from(
                 &run,
                 wandController: wandController,
-                tickTimeUs: 0,
-                publishTimeUs: 0,
                 totalSteps: 0,
                 simulatedToWallRatio: 1.0,
                 worldBounds: nil,
@@ -491,8 +487,6 @@ final class LevelCompleteTransitionTests: XCTestCase {
         let streamed = SnapshotBundle.from(
             streamed: try StreamedRun(seed: Self.seed) { camera.residency(focus: $0) },
             wandController: wandController,
-            tickTimeUs: 0,
-            publishTimeUs: 0,
             totalSteps: 0,
             simulatedToWallRatio: 1.0,
             runGeneration: 0

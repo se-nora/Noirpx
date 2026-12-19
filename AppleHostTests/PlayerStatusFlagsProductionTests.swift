@@ -20,8 +20,6 @@ final class PlayerStatusFlagsProductionTests: XCTestCase {
         let bundle = SnapshotBundle.from(
             &run,
             wandController: wandController,
-            tickTimeUs: 0,
-            publishTimeUs: 0,
             totalSteps: run.currentTick,
             simulatedToWallRatio: 1.0,
             worldBounds: nil,
@@ -48,8 +46,6 @@ final class PlayerStatusFlagsProductionTests: XCTestCase {
             wandController: wandController,
             snapshot: run.simulation.snapshot,
             incrementalSnapshot: run.incrementalSnapshot,
-            tickTimeUs: 0,
-            publishTimeUs: 0,
             totalSteps: run.currentTick,
             simulatedToWallRatio: 1.0,
             worldBounds: nil,
@@ -83,8 +79,6 @@ final class PlayerStatusFlagsProductionTests: XCTestCase {
         let bundle = SnapshotBundle.from(
             streamed: run,
             wandController: wandController,
-            tickTimeUs: 0,
-            publishTimeUs: 0,
             totalSteps: 0,
             simulatedToWallRatio: 1.0,
             runGeneration: 1
@@ -149,8 +143,6 @@ final class PlayerStatusFlagsProductionTests: XCTestCase {
         let bundle = SnapshotBundle.from(
             &run,
             wandController: wandController,
-            tickTimeUs: 0,
-            publishTimeUs: 0,
             totalSteps: run.currentTick,
             simulatedToWallRatio: 1.0,
             worldBounds: nil,
@@ -210,8 +202,6 @@ final class PlayerStatusFlagsProductionTests: XCTestCase {
         let bundle = SnapshotBundle.from(
             &run,
             wandController: wandController,
-            tickTimeUs: 0,
-            publishTimeUs: 0,
             totalSteps: run.currentTick,
             simulatedToWallRatio: 1.0,
             worldBounds: nil,

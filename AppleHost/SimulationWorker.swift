@@ -49,9 +49,6 @@ final class SimulationWorker {
     /// every run start and load; a level change or sanctuary keeps it.
     private var runSaveLedger = RunSaveLedger(identity: nil)
     private var currentSeed: UInt64 = 42
-    /// Build-and-write time of the previous tick's bundle, published by the next
-    /// one: a bundle cannot hold its own. Zero at a run start (not a sample).
-    private var lastPublishTimeUs: UInt64 = 0
     private var caveRunSession: CaveRunSession
     
     // Previous snapshot for dirty rect computation
@@ -121,6 +118,19 @@ final class SimulationWorker {
     /// worker thread only (the test thread for a worker never started).
     private var replayTick: UInt64 = 0
 
+    /// Microsecond clock every tick and publish sample reads. Precondition:
+    /// monotonic, never decreasing (interval subtraction traps otherwise).
+    private let timingClock: @Sendable () -> UInt64
+    /// One tick and one publish sample per published tick, recorded on the
+    /// publishing thread and drained by the main thread each frame.
+    private let timingLog = WorkerTimingLog(capacity: 600)
+
+    /// Monotonic microseconds since boot. Never decreases, as `timingClock`
+    /// requires.
+    static let uptimeMicroseconds: @Sendable () -> UInt64 = {
+        UInt64(ProcessInfo.processInfo.systemUptime * 1_000_000)
+    }
+
     /// Worker count of the phased schedule every Cave Run of the app host
     /// runs on: 2 on a machine with 2 or more active cores, otherwise 1.
     static let hostPhasedWorkerCount = ProcessInfo.processInfo.activeProcessorCount >= 2 ? 2 : 1
@@ -137,11 +147,15 @@ final class SimulationWorker {
     ///   every Cave Run this worker builds or restores; tests pass their own.
     /// - Parameter replayRecorder: Records the input each tick of each run
     ///   consumes into one file per run; nil records nothing.
+    /// - Parameter timingClock: Microseconds read around each tick and each
+    ///   publish; must never decrease. Tests pass a scripted clock.
     init(
         phasedWorkerCount: Int = SimulationWorker.hostPhasedWorkerCount,
-        replayRecorder: ReplayRecorder? = nil
+        replayRecorder: ReplayRecorder? = nil,
+        timingClock: @escaping @Sendable () -> UInt64 = SimulationWorker.uptimeMicroseconds
     ) {
         self.replayRecorder = replayRecorder
+        self.timingClock = timingClock
         self.doubleBuffer = DoubleBuffer(initial: .empty)
         self.inputSlot = InputSlot()
         self.threadExitSemaphore = DispatchSemaphore(value: 0)
@@ -302,6 +316,18 @@ final class SimulationWorker {
         return (bundle: published.value, publishedAt: published.publishedAt)
     }
 
+    /// Moves the tick and publish samples recorded since the last drain into
+    /// `drain`, oldest first, and empties the store. Called from MainActor
+    /// each frame; never waits on the worker beyond a short lock.
+    func drainTimingSamples(into drain: inout WorkerTimingDrain) {
+        timingLog.drain(into: &drain)
+    }
+
+    /// Drops the samples not yet drained (telemetry reset).
+    func discardTimingSamples() {
+        timingLog.discardAll()
+    }
+
     /// Enqueues a world-mutating command with a target tick (main thread).
     func enqueueCommand(_ command: SimulationCommand, targetTick: UInt64) {
         inputSlot.enqueueCommand(command, targetTick: targetTick)
@@ -338,6 +364,16 @@ final class SimulationWorker {
     /// When true, `.nextLevel` treats the build as failed. Valid only while
     /// the thread is not running.
     internal var failsNextLevelBuildForTesting = false
+
+    /// When true, the next Cave Run advance throws before stepping, as a
+    /// failing step would. Valid only while the thread is not running.
+    internal var failsNextAdvanceForTesting = false
+
+    /// Called inside every timed publish window, after the bundle is built and
+    /// before it is written, so a test can make the build take time.
+    internal var onPublishBuildForTesting: (() -> Void)?
+
+    private struct InjectedAdvanceFailure: Error {}
 
     /// Number of run-start commands enqueued so far (for testing).
     internal func runStartsEnqueuedCount() -> UInt64 {
@@ -475,7 +511,7 @@ final class SimulationWorker {
             switch command {
             case .restart(let newSeed):
                 endSandbox()
-                runGeneration &+= 1
+                beginRunGeneration()
                 if let start = activeStreamedStart {
                     if applyStreamedRunControl(seed: newSeed ? nextSessionSeed(nil) : caveRunSession.seed, start: start) {
                         restartReplayRecording()
@@ -487,7 +523,7 @@ final class SimulationWorker {
                 markRunStartApplied()
             case let .newRun(seed, modifiers):
                 endSandbox()
-                runGeneration &+= 1
+                beginRunGeneration()
                 activeStreamedStart = nil
                 if applyRunControl({ try caveRunSession.newRun(seed: seed, modifiers: modifiers) }) {
                     runSaveLedger = RunSaveLedger(identity: UUID())
@@ -496,14 +532,14 @@ final class SimulationWorker {
                 markRunStartApplied()
             case let .newStreamedRun(seed, start):
                 endSandbox()
-                runGeneration &+= 1
+                beginRunGeneration()
                 activeStreamedStart = start
                 if applyStreamedRunControl(seed: nextSessionSeed(seed), start: start) {
                     restartReplayRecording()
                 }
                 markRunStartApplied()
             case .startSandbox(let scenario):
-                runGeneration &+= 1
+                beginRunGeneration()
                 applySandboxStart(scenario)
                 finishReplayRecording()
                 markRunStartApplied()
@@ -515,7 +551,7 @@ final class SimulationWorker {
                     let unlockedSpellIds = RecipeRegistry.standard.recipes.map { $0.id }
                     let next = failsNextLevelBuildForTesting ? nil : run.nextLevel(unlockedSpellIds: unlockedSpellIds)
                     if let next {
-                        runGeneration &+= 1
+                        beginRunGeneration()
                         if applyRunControl({ next }) {
                             restartReplayRecording()
                         }
@@ -525,7 +561,7 @@ final class SimulationWorker {
                 }
             case .exitSanctuary:
                 if var run = caveRun, case .inSanctuary = run.sanctuaryState {
-                    runGeneration &+= 1
+                    beginRunGeneration()
                     if applyRunControl({ run.exitSanctuary() }) {
                         restartReplayRecording()
                     }
@@ -599,7 +635,7 @@ final class SimulationWorker {
                     do {
                         let run = try StreamedRunCodec().decode(bytes, workers: caveRunSession.phasedWorkerCount)
                         endSandbox()
-                        runGeneration &+= 1
+                        beginRunGeneration()
                         installStreamedRun(run, camera: StreamedRunCamera())
                         restartReplayRecording()
                         runSaveLedger.recordLoaded(slot: slot)
@@ -611,7 +647,7 @@ final class SimulationWorker {
                     break
                 }
                 endSandbox()
-                runGeneration &+= 1
+                beginRunGeneration()
                 do {
                     let state = try SaveCodec().decodeRun([UInt8](bytes))
                     var newRun = try CaveRun.restore(from: state, schedule: caveRunSession.schedule())
@@ -830,7 +866,6 @@ final class SimulationWorker {
         streamedRunFailureLogged = false
         scheduler.reset()
         totalSteps = 0
-        lastPublishTimeUs = 0
         let wand = WandFactory.startingWand(seed: run.seed)
         let wc = WandController(
             wand: wand,
@@ -847,8 +882,6 @@ final class SimulationWorker {
             streamed: run,
             wandController: wc,
             activePerks: grantedPerks,
-            tickTimeUs: 0,
-            publishTimeUs: 0,
             totalSteps: 0,
             simulatedToWallRatio: scheduler.simulatedToWallRatio,
             runGeneration: runGeneration
@@ -863,6 +896,13 @@ final class SimulationWorker {
     private func resetPaintedBlast() {
         inputSlot.clearPaintPress()
         paintedBlastTrail.reset()
+    }
+
+    /// Starts a new run generation: a run start, level change or sanctuary
+    /// exit. Samples of the previous generation not yet drained are dropped.
+    private func beginRunGeneration() {
+        runGeneration &+= 1
+        timingLog.discardAll()
     }
 
     /// Applies a run-control command that produces a new `CaveRun`. Writes a
@@ -909,7 +949,6 @@ final class SimulationWorker {
         currentSeed = newRun.seed
         scheduler.reset()
         totalSteps = 0
-        lastPublishTimeUs = 0
         // Initialize wandController unconditionally — safe even in sanctuary
         // (no aim/cast commands are sent there), avoids nil on edge paths.
         let activeWand = newRun.wands[0]
@@ -935,8 +974,6 @@ final class SimulationWorker {
         let bundle = SnapshotBundle.from(
             &newRun,
             wandController: self.wandController ?? WandController(),
-            tickTimeUs: 0,
-            publishTimeUs: 0,
             totalSteps: 0,
             simulatedToWallRatio: scheduler.simulatedToWallRatio,
             worldBounds: computeWorldBounds(run: newRun),
@@ -1049,27 +1086,34 @@ final class SimulationWorker {
         enqueueExitShaft(into: &run)
 
         // Tick the simulation
-        let tickStartUs = nowUs()
+        let tickStartUs = timingClock()
         do {
+            if failsNextAdvanceForTesting {
+                failsNextAdvanceForTesting = false
+                throw InjectedAdvanceFailure()
+            }
             try run.advance(input: movement, activeChunks: activeChunks)
         } catch {
+            let tickMicroseconds = timingClock() - tickStartUs
             exitShaftGeneration = nil
+            let errorPublishStartUs = timingClock()
             let errorBundle = SnapshotBundle.from(
                 &run,
                 wandController: wandController ?? WandController(),
-                tickTimeUs: nowUs() - tickStartUs,
-                publishTimeUs: 0,
                 totalSteps: totalSteps + 1,
                 simulatedToWallRatio: scheduler.simulatedToWallRatio,
                 worldBounds: worldBounds,
                 previousSnapshot: previousSnapshot,
                 runGeneration: runGeneration
             )
+            onPublishBuildForTesting?()
             doubleBuffer.write(errorBundle)
+            timingLog.record(publishMicroseconds: timingClock() - errorPublishStartUs,
+                             tickMicroseconds: tickMicroseconds)
             onBundlePublished?(errorBundle)
             return
         }
-        let tickTimeUs = nowUs() - tickStartUs
+        let tickMicroseconds = timingClock() - tickStartUs
 
         totalSteps += 1
 
@@ -1078,8 +1122,8 @@ final class SimulationWorker {
         worldSize = (run.world.size.width, run.world.size.height)
 
         // Build and publish snapshot bundle
-        let publishStartUs = nowUs()
-        
+        let publishStartUs = timingClock()
+
         // Store previous snapshot for next frame's dirty rect diff
         let prevSnapshot = self.previousSnapshot
 
@@ -1087,16 +1131,16 @@ final class SimulationWorker {
         let bundle = SnapshotBundle.from(
             &run,
             wandController: wandController ?? WandController(),
-            tickTimeUs: tickTimeUs,
-            publishTimeUs: lastPublishTimeUs,
             totalSteps: totalSteps,
             simulatedToWallRatio: scheduler.simulatedToWallRatio,
             worldBounds: worldBounds,
             previousSnapshot: prevSnapshot,
             runGeneration: runGeneration
         )
+        onPublishBuildForTesting?()
         doubleBuffer.write(bundle)
-        lastPublishTimeUs = nowUs() - publishStartUs
+        timingLog.record(publishMicroseconds: timingClock() - publishStartUs,
+                         tickMicroseconds: tickMicroseconds)
         onBundlePublished?(bundle)
 
         caveRun = run
@@ -1213,7 +1257,7 @@ final class SimulationWorker {
 
         // The camera's view and priorities are built inside the timed step;
         // a throwing step drops the advanced copy with the step.
-        let tickStartUs = nowUs()
+        let tickStartUs = timingClock()
         var camera = streamedRunCamera
         do {
             try streamedRun?.advance(
@@ -1229,24 +1273,24 @@ final class SimulationWorker {
             }
             return
         }
-        let tickTimeUs = nowUs() - tickStartUs
+        let tickMicroseconds = timingClock() - tickStartUs
 
         totalSteps += 1
 
         guard let run = streamedRun else { return }
-        let publishStartUs = nowUs()
+        let publishStartUs = timingClock()
         let bundle = SnapshotBundle.from(
             streamed: run,
             wandController: wandController ?? WandController(),
             activePerks: grantedPerks,
-            tickTimeUs: tickTimeUs,
-            publishTimeUs: lastPublishTimeUs,
             totalSteps: totalSteps,
             simulatedToWallRatio: scheduler.simulatedToWallRatio,
             runGeneration: runGeneration
         )
+        onPublishBuildForTesting?()
         doubleBuffer.write(bundle)
-        lastPublishTimeUs = nowUs() - publishStartUs
+        timingLog.record(publishMicroseconds: timingClock() - publishStartUs,
+                         tickMicroseconds: tickMicroseconds)
         onBundlePublished?(bundle)
         deleteRunSavesIfDead()
     }
@@ -1269,10 +1313,9 @@ final class SimulationWorker {
         resetPaintedBlast()
         scheduler.reset()
         totalSteps = 0
-        lastPublishTimeUs = 0
         do {
             sandboxRunner = try SandboxRunner(scenario: scenario)
-            publishSandbox(tickTimeUs: 0)
+            publishSandbox(tickMicroseconds: nil)
         } catch {
             sandboxRunner = nil
             doubleBuffer.write(.empty)
@@ -1289,7 +1332,7 @@ final class SimulationWorker {
     private func advanceSandbox(steps: Int) {
         for _ in 0..<steps {
             guard sandboxFailure == nil, let finished = sandboxRunner?.isFinished, !finished else { return }
-            let tickStartUs = nowUs()
+            let tickStartUs = timingClock()
             do {
                 try sandboxRunner?.step()
             } catch {
@@ -1298,25 +1341,26 @@ final class SimulationWorker {
                 onSandboxFailed?(sandboxScenarioId ?? "", message)
                 return
             }
+            let tickMicroseconds = timingClock() - tickStartUs
             totalSteps += 1
-            publishSandbox(tickTimeUs: nowUs() - tickStartUs)
+            publishSandbox(tickMicroseconds: tickMicroseconds)
         }
     }
 
     /// Publishes the runner's current state with the scenario's fixed camera.
     /// Builds the bundle from a copy of the run: draining the copy's dirty sets
-    /// leaves the runner's state (and digest) untouched.
-    private func publishSandbox(tickTimeUs: UInt64) {
+    /// leaves the runner's state (and digest) untouched. Records one publish
+    /// sample and, unless `tickMicroseconds` is nil (the reset bundle), one
+    /// tick sample.
+    private func publishSandbox(tickMicroseconds: UInt64?) {
         guard let runner = sandboxRunner else { return }
         let scenario = runner.scenario
         let cave = runner.cave
-        let publishStartUs = nowUs()
+        let publishStartUs = timingClock()
         var run = runner.run
         let bundle = SnapshotBundle.from(
             &run,
             wandController: WandController(),
-            tickTimeUs: tickTimeUs,
-            publishTimeUs: lastPublishTimeUs,
             totalSteps: totalSteps,
             simulatedToWallRatio: scheduler.simulatedToWallRatio,
             worldBounds: FixtureViewport.CellRange(x: 0...cave.worldWidth - 1,
@@ -1331,8 +1375,10 @@ final class SimulationWorker {
                 durationTicks: scenario.durationTicks
             )
         )
+        onPublishBuildForTesting?()
         doubleBuffer.write(bundle)
-        lastPublishTimeUs = nowUs() - publishStartUs
+        timingLog.record(publishMicroseconds: timingClock() - publishStartUs,
+                         tickMicroseconds: tickMicroseconds)
         onBundlePublished?(bundle)
     }
 
@@ -1522,10 +1568,6 @@ final class SimulationWorker {
             x: extents.minX...extents.maxX,
             y: extents.minY...extents.maxY
         )
-    }
-
-    private func nowUs() -> UInt64 {
-        UInt64(ProcessInfo.processInfo.systemUptime * 1_000_000)
     }
 
     // MARK: - Session State

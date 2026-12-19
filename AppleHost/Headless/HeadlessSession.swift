@@ -488,6 +488,7 @@ final class HeadlessSession {
         let model = host.model
         let inRun = [AppScreen.playing, .paused, .died].contains(model.appScreen)
         let run = inRun ? model.currentBundle : nil
+        let timing = model.telemetrySummary
         return [
             "screen": model.appScreen.rawValue,
             "world": run.map { String(describing: $0.runWorldKind) as Any } ?? NSNull(),
@@ -510,6 +511,14 @@ final class HeadlessSession {
             "recording": recorder.map { $0.url.lastPathComponent as Any } ?? NSNull(),
             "footprintBytes": footprint.currentBytes,
             "footprintPeakBytes": footprint.peakBytes,
+            "workerTiming": [
+                "tickP50Us": Int(timing.tickP50),
+                "tickP95Us": Int(timing.tickP95),
+                "tickWindowSamples": timing.tickSampleCount,
+                "publishP50Us": Int(timing.publishP50),
+                "publishP95Us": Int(timing.publishP95),
+                "publishWindowSamples": timing.publishSampleCount,
+            ] as [String: Any],
         ]
     }
 

@@ -104,7 +104,7 @@ final class MusicDirectorTests: XCTestCase {
             secondaryWand: nil, mana: 0, maxMana: 0, isCasting: false, isLevelComplete: false,
             tick: 0, outcome: .playing, causeOfDeath: nil, worldBounds: nil, worldSize: (0, 0),
             worldSpawnY: 0, worldSpawn: empty.worldSpawn,
-            tickTimeUs: 0, publishTimeUs: 0, totalSteps: 0, simulatedToWallRatio: 1,
+            totalSteps: 0, simulatedToWallRatio: 1,
             seed: 11, runModifiers: .none, renderFrame: nil, residentChunks: residentChunks)
     }
 

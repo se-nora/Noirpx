@@ -642,6 +642,9 @@ final class GameModel: ObservableObject {
         var publishP50: UInt64 = 0
         var publishP95: UInt64 = 0
         var publishMax: UInt64 = 0
+        /// Samples in the tick and publish windows (at most 600 each).
+        var tickSampleCount: Int = 0
+        var publishSampleCount: Int = 0
         var frameP50: UInt64 = 0
         var frameP95: UInt64 = 0
         var frameMax: UInt64 = 0
@@ -661,6 +664,8 @@ final class GameModel: ObservableObject {
     private var frameWorkRing = RingBuffer<UInt64>(capacity: 600, defaultValue: 0)
     private var rasterizeRing = RingBuffer<UInt64>(capacity: 600, defaultValue: 0)
     private var lightMapRing = RingBuffer<UInt64>(capacity: 600, defaultValue: 0)
+    /// Reused each frame to take the worker's tick and publish samples.
+    private var workerTimingDrain = WorkerTimingDrain()
 
     private var percentileScratch: [UInt64] = []
     private var updatesSinceSummary = 0
@@ -704,6 +709,7 @@ final class GameModel: ObservableObject {
         telemetrySummary = TelemetrySummary(
             tickP50: tickP50, tickP95: tickP95, tickMax: tickMax,
             publishP50: pubP50, publishP95: pubP95, publishMax: pubMax,
+            tickSampleCount: tickRing.currentCount, publishSampleCount: publishRing.currentCount,
             frameP50: frameP50, frameP95: frameP95, frameMax: frameMax,
             frameWorkP50: frameWorkP50, frameWorkP95: frameWorkP95, frameWorkMax: frameWorkMax,
             rasterizeP50: rasterP50, lightMapP50: lightP50,
@@ -722,7 +728,22 @@ final class GameModel: ObservableObject {
         percentileScratch.removeAll(keepingCapacity: true)
         updatesSinceSummary = 0
         telemetrySummary = TelemetrySummary()
+        simulationWorker.discardTimingSamples()
     }
+
+    /// Moves the worker's tick and publish samples recorded since the last
+    /// frame into the rings. Every value is a sample, zero included.
+    private func absorbWorkerTiming() {
+        simulationWorker.drainTimingSamples(into: &workerTimingDrain)
+        for tick in workerTimingDrain.ticks { tickRing.append(tick) }
+        for publish in workerTimingDrain.publishes { publishRing.append(publish) }
+    }
+
+    /// Tick samples in the window, oldest first (for testing).
+    internal var tickTimingSamplesForTesting: [UInt64] { tickRing.elements }
+
+    /// Publish samples in the window, oldest first (for testing).
+    internal var publishTimingSamplesForTesting: [UInt64] { publishRing.elements }
 
     /// Called by MetalRenderer to record rasterize time (µs).
     func recordRasterizeTime(_ us: UInt64) {
@@ -838,6 +859,8 @@ final class GameModel: ObservableObject {
     ///     is for the next launch.
     ///   - replayRecorder: Records the input each run consumes (the
     ///     `--record-replay` launch argument); nil records nothing.
+    ///   - workerTimingClock: Microsecond clock of the worker's tick and
+    ///     publish samples; must never decrease. Tests pass a fixed clock.
     ///   - inputAdapter: The source of each tick's input; nil uses a
     ///     `ShimInputAdapter` with the default bindings, which the legacy
     ///     input setters drive.
@@ -848,6 +871,7 @@ final class GameModel: ObservableObject {
          craftAnywhere: Bool = false,
          advancesTitleTrack: Bool = true,
          replayRecorder: ReplayRecorder? = nil,
+         workerTimingClock: @escaping @Sendable () -> UInt64 = SimulationWorker.uptimeMicroseconds,
          inputAdapter: (any InputAdapter)? = nil) {
         // No loading screen at launch: the app opens on the title screen and
         // no world is generated until a run starts (see `beginRunLoading`).
@@ -866,7 +890,8 @@ final class GameModel: ObservableObject {
         self.sandboxCatalog = sandboxCatalog
         self.audioRouter = audioEngine.router
         self.settingsStore = SettingsStore(storage: settingsStorage, audioRouter: audioRouter)
-        self.simulationWorker = SimulationWorker(replayRecorder: replayRecorder)
+        self.simulationWorker = SimulationWorker(replayRecorder: replayRecorder,
+                                                 timingClock: workerTimingClock)
         self.versionString = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown"
 
         // Inject audio engine into worker BEFORE starting, so the first run gets it.
@@ -1844,6 +1869,7 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
             frameRing.append(frameUs)
         }
         wallStart = now
+        absorbWorkerTiming()
 
         // Only advance the simulation when a run is active. Menu screens keep
         // the worker paused and do not consume tick input. Scenario playback
@@ -2003,10 +2029,6 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
         )
         flaskContents = bundle.flask.contents
         flaskCapacity = bundle.flask.capacity
-
-        // Record worker telemetry
-        if bundle.tickTimeUs > 0 { tickRing.append(bundle.tickTimeUs) }
-        if bundle.publishTimeUs > 0 { publishRing.append(bundle.publishTimeUs) }
 
         // Update material discovery from snapshot
         scanAndDiscover(bundle: bundle)

@@ -429,6 +429,37 @@ final class HeadlessHostTests: XCTestCase {
         XCTAssertTrue(message.contains("TASK_VM_INFO"), message)
     }
 
+    private func workerTiming() async throws -> [String: Int] {
+        let reply = await run("state")
+        let timing = try XCTUnwrap(reply.fields["workerTiming"] as? [String: Any])
+        return try timing.mapValues { try XCTUnwrap($0 as? Int) }
+    }
+
+    func testStateReportsEmptyWorkerTimingWindowsOnTheTitle() async throws {
+        try await startOnTitle()
+        let timing = try await workerTiming()
+        XCTAssertEqual(timing["tickWindowSamples"], 0)
+        XCTAssertEqual(timing["publishWindowSamples"], 0)
+    }
+
+    func testStateReportsWorkerTimingPercentilesOfARun() async throws {
+        try await startRun()
+        let deadline = Date().addingTimeInterval(60)
+        var timing = try await workerTiming()
+        while timing["tickWindowSamples"] == 0, Date() < deadline {
+            await run("frames 30")
+            timing = try await workerTiming()
+        }
+        let tickSamples = try XCTUnwrap(timing["tickWindowSamples"])
+        let publishSamples = try XCTUnwrap(timing["publishWindowSamples"])
+        XCTAssertGreaterThan(tickSamples, 0, "the run published ticks within the deadline")
+        XCTAssertGreaterThanOrEqual(publishSamples, tickSamples)
+        XCTAssertLessThanOrEqual(tickSamples, 600)
+        XCTAssertLessThanOrEqual(publishSamples, 600)
+        XCTAssertLessThanOrEqual(try XCTUnwrap(timing["tickP50Us"]), try XCTUnwrap(timing["tickP95Us"]))
+        XCTAssertLessThanOrEqual(try XCTUnwrap(timing["publishP50Us"]), try XCTUnwrap(timing["publishP95Us"]))
+    }
+
     /// `SnapshotBundle.empty` with the fields `DigToExitWatch` reads set.
     private func watchedBundle(generation: UInt64, level: Int = 1,
                                sanctuaryState: SanctuaryState = .notInSanctuary,
@@ -443,7 +474,7 @@ final class HeadlessHostTests: XCTestCase {
             secondaryWand: nil, mana: 0, maxMana: 0, isCasting: false, isLevelComplete: false,
             tick: 0, outcome: outcome, causeOfDeath: causeOfDeath, worldBounds: nil, worldSize: (0, 0),
             worldSpawnY: 0, worldSpawn: empty.worldSpawn,
-            tickTimeUs: 0, publishTimeUs: 0, totalSteps: 0, simulatedToWallRatio: 1,
+            totalSteps: 0, simulatedToWallRatio: 1,
             seed: 0, runModifiers: .none, renderFrame: nil, runGeneration: generation)
     }
 

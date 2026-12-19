@@ -564,6 +564,12 @@ world, and `until depth=N` for one whose character is at HUD depth N or deeper.
 `state` also replies with `health` (a run's health, else null), and
 `footprintBytes` and `footprintPeakBytes`, the app
 process's physical memory footprint now and at its highest.
+`state` also replies with `workerTiming`: `tickP50Us`, `tickP95Us`,
+`publishP50Us` and `publishP95Us` (microseconds, from the worker's tick and
+publish samples) with `tickWindowSamples` and `publishWindowSamples` (the
+samples they cover, capped at 600). The percentiles refresh every 30 playing
+frames, so they lag by up to 29 frames; on the title and sandbox screens they
+are zero or stale, and a clock reset clears them.
 `python3 scripts/footprint-run.py cave-run|streamed-run --out <new dir>` drives
 one of those states for `--seconds` (default 420), painting water or sand on
 the left and right of the screen (a spawn showing neither is first painted with

@@ -109,15 +109,6 @@ public struct SnapshotBundle: Sendable {
     /// exit to reach (sanctuary and streamed runs).
     public let cellsToExit: Int?
 
-    /// Worker telemetry: tick time in microseconds. The advance; for a streamed
-    /// run it includes the camera's viewport and tracker step.
-    public let tickTimeUs: UInt64
-
-    /// Worker telemetry: bundle construction + double-buffer write time of the
-    /// previous publish, in microseconds (a bundle cannot hold its own). Reset
-    /// at every run start; 0 is no sample.
-    public let publishTimeUs: UInt64
-
     /// Total simulation steps executed since run start (for sim/wall ratio).
     public let totalSteps: UInt64
 
@@ -189,8 +180,6 @@ public struct SnapshotBundle: Sendable {
         worldSpawnY: Int,
         worldSpawn: CellPosition,
         cellsToExit: Int? = nil,
-        tickTimeUs: UInt64,
-        publishTimeUs: UInt64,
         totalSteps: UInt64,
         simulatedToWallRatio: Double,
         seed: UInt64,
@@ -235,8 +224,6 @@ public struct SnapshotBundle: Sendable {
         self.worldSpawnY = worldSpawnY
         self.worldSpawn = worldSpawn
         self.cellsToExit = cellsToExit
-        self.tickTimeUs = tickTimeUs
-        self.publishTimeUs = publishTimeUs
         self.totalSteps = totalSteps
         self.simulatedToWallRatio = simulatedToWallRatio
         self.seed = seed
@@ -288,8 +275,6 @@ public struct SnapshotBundle: Sendable {
             worldSize: (0, 0),
             worldSpawnY: 0,
             worldSpawn: CellPosition(x: 0, y: 0),
-            tickTimeUs: 0,
-            publishTimeUs: 0,
             totalSteps: 0,
             simulatedToWallRatio: 1.0,
             seed: 0,
@@ -310,8 +295,6 @@ public struct SnapshotBundle: Sendable {
     public static func from(
         _ run: inout CaveRun,
         wandController: WandController,
-        tickTimeUs: UInt64,
-        publishTimeUs: UInt64,
         totalSteps: UInt64,
         simulatedToWallRatio: Double,
         worldBounds: FixtureViewport.CellRange?,
@@ -378,8 +361,6 @@ public struct SnapshotBundle: Sendable {
             worldSpawnY: run.world.spawn.y,
             worldSpawn: run.world.spawn,
             cellsToExit: run.sanctuaryState == .notInSanctuary ? max(0, run.cellsToExitBand) : nil,
-            tickTimeUs: tickTimeUs,
-            publishTimeUs: publishTimeUs,
             totalSteps: totalSteps,
             simulatedToWallRatio: simulatedToWallRatio,
             seed: run.seed,
@@ -401,8 +382,6 @@ public struct SnapshotBundle: Sendable {
         wandController: WandController,
         snapshot: SimulationSnapshot,              // pre-computed full snapshot (digest source)
         incrementalSnapshot: IncrementalSnapshot,  // pre-computed incremental payload
-        tickTimeUs: UInt64,
-        publishTimeUs: UInt64,
         totalSteps: UInt64,
         simulatedToWallRatio: Double,
         worldBounds: FixtureViewport.CellRange?,
@@ -460,8 +439,6 @@ public struct SnapshotBundle: Sendable {
             worldSpawnY: run.world.spawn.y,
             worldSpawn: run.world.spawn,
             cellsToExit: run.sanctuaryState == .notInSanctuary ? max(0, run.cellsToExitBand) : nil,
-            tickTimeUs: tickTimeUs,
-            publishTimeUs: publishTimeUs,
             totalSteps: totalSteps,
             simulatedToWallRatio: simulatedToWallRatio,
             seed: run.seed,
@@ -487,8 +464,6 @@ public struct SnapshotBundle: Sendable {
         streamed run: StreamedRun,
         wandController: WandController,
         activePerks: Set<PerkType> = [],
-        tickTimeUs: UInt64,
-        publishTimeUs: UInt64,
         totalSteps: UInt64,
         simulatedToWallRatio: Double,
         runGeneration: UInt64
@@ -541,8 +516,6 @@ public struct SnapshotBundle: Sendable {
             worldSize: (cells.maxX - cells.minX + 1, cells.maxY - cells.minY + 1),
             worldSpawnY: cells.maxY,
             worldSpawn: run.spawn,
-            tickTimeUs: tickTimeUs,
-            publishTimeUs: publishTimeUs,
             totalSteps: totalSteps,
             simulatedToWallRatio: simulatedToWallRatio,
             seed: run.seed,

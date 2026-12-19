@@ -41,6 +41,7 @@ public enum SandboxCatalog {
         .jumpBufferLanding,
         .liquidCurrentCarry,
         .drawManyVolley,
+        .nestedPayloadChain,
     ]
 
     /// The scenarios the app's sandbox screen plays, in catalog order: its

@@ -50,6 +50,9 @@ public struct ProjectileBlueprint: Equatable, Sendable {
     public let explosionPower: Int           // blast power vs hardness (0 = none), max 500
     public var payloadTrigger: PayloadTrigger?   // when this projectile releases its payload; nil = none
     public var payloadBlueprintId: String?       // registry id of the payload spell, attached by the wand at fire
+    public var nestedPayloads: [PayloadLink]     // links after hop 1: the trigger each payload flies with and its payload
+
+    public static let maxPayloadDepth: UInt8 = 2 // most payload hops a chain releases
 
     public init(id: String,
                 name: String,
@@ -66,13 +69,19 @@ public struct ProjectileBlueprint: Equatable, Sendable {
                 explosionRadius: Int = 0,
                 explosionPower: Int = 0,
                 payloadTrigger: PayloadTrigger? = nil,
-                payloadBlueprintId: String? = nil)
+                payloadBlueprintId: String? = nil,
+                nestedPayloads: [PayloadLink] = [])
 }
 
 public enum PayloadTrigger: Equatable, Sendable {
     case onImpact              // release at the impact cell; a bounce counts as an impact
     case afterTicks(UInt16)    // release at the carrier's cell once its age reaches the given ticks
     case onDeath               // release where the carrier ends: impact, lifetime expiry, or range expiry
+}
+
+public struct PayloadLink: Equatable, Sendable {
+    public let trigger: PayloadTrigger   // the trigger a payload flies with
+    public let blueprintId: String       // registry id of the spell that payload releases
 }
 
 public struct Flags: OptionSet, Sendable {
@@ -292,16 +301,16 @@ Modifier spells (no footprint, no mana cost, no cooldown):
 
 The timer delay is a fixed 60 ticks. When several payload modifiers precede one carrier, the last one applied wins.
 
-**Choosing the payload.** When the carrier fires, `WandController.tick()` takes the first non-modifier slot after the carrier's slot, with no wrap past the last slot: a single-level lookahead. Modifier slots between the carrier and the payload are consumed by the sequence and do not apply to the payload; nested payloads belong to spell-modifier-chaining. The payload slot's mana cost and cooldown are spent once, at the carrier's fire, and the sequence continues after the payload slot. Every carrier copy of a `multicast`, `double_cast` or `divide_by` cast carries the payload id, so each copy releases its own payload; `CastEvent.manaCost` stays the carrier's cost. The carrier fires as a plain spell, and the payload slot is not consumed, when no non-modifier slot follows it, when the payload slot is on cooldown, or when its mana cost is unaffordable. The sequence then reaches the payload slot under the normal rules: a slot on cooldown is skipped without firing and the sequence continues after it, and an unaffordable slot ends the sequence into recharge.
+**Choosing the payload.** When the carrier fires, `WandController.tick()` scans the slots after the carrier's slot in ascending order, with no wrap past the last slot, and builds up to `ProjectileBlueprint.maxPayloadDepth` (2) hops. Each hop takes the first non-modifier slot after the previous one. A payload modifier in the gap before a payload is that payload's own trigger, and the last one in a gap wins; the carrier's own trigger is the one applied from the sequence's modifier queue. Other modifiers in a gap are skipped, never applied or queued. A payload with no payload modifier before the next slot flies plain and ends the chain. Mana and cooldown are spent in slot order at the carrier's fire, and the sequence continues after the chain's last slot. The first hop is the carrier's `payloadBlueprintId`; later hops are its `nestedPayloads`, each link pairing the trigger a payload flies with and the spell it releases. Every carrier copy of a `multicast`, `double_cast` or `divide_by` cast carries the chain, so each copy releases its own; `CastEvent.manaCost` stays the carrier's cost. A slot that is on cooldown, unaffordable or missing truncates the chain before it, and the slots already attached keep their spend with no rollback. When the first hop truncates, the carrier fires as a plain spell and the slots after it are reached under the normal rules: a slot on cooldown is skipped without firing and the sequence continues after it, and an unaffordable slot ends the sequence into recharge. A payload modifier with no payload after it is dropped.
 
 **Release.**
-- A carrier releases at most once. The payload spawns at the carrier's cell at release and flies along the carrier's velocity direction at its own speed, as the registry's unmodified blueprint with the carrier's owner. It has no trigger of its own, so payloads do not nest.
+- A carrier releases at most once. The payload spawns at the carrier's cell at release and flies along the carrier's velocity direction at its own speed, as the registry blueprint with no other modifiers applied, with the carrier's owner. The released payload takes the carrier's first `nestedPayloads` link as its own trigger and payload, and the rest as its own links. It spawns with `ProjectileEntity.payloadDepth` one lower than the carrier's: a carrier spawned through `spawnProjectile` starts at depth 2, and a projectile at depth 0 never releases. A release that cannot spawn ends the chain.
 - Releases collect during `Simulation.advanceProjectiles` and spawn after the projectile loop, in carrier order. The payload starts at age 0 and first moves on the next tick, so a payload released into a blocking cell usually impacts on its first advance.
 - Nothing spawns when the carrier's velocity is zero (for example at the apex of a gravity arc), when the release cell is outside the world (an impact or expiry at the world edge), or when the payload id is unknown. A release that cannot spawn still counts as the carrier's one release.
 - A creature hit is not an impact: `CaveRun` reads `lastProjectilePaths` only to apply creature damage, and the carrier keeps flying, so only terrain impact, the world edge, a bounce, or expiry trigger a release.
 - The payload spawns through `Simulation.spawnProjectile`, which emits the normal spell-cast audio event for the payload spell.
 - The payload spell draws no RNG; the wand's spread draw is taken once per fired non-modifier spell, so a carrier with a payload draws once.
-- `payloadTrigger`, `payloadBlueprintId` and the carrier's release state (`ProjectileEntity.payloadFired`, the last bounce cell) are session-only: they are neither saved nor part of `ProjectileSnapshot`.
+- `payloadTrigger`, `payloadBlueprintId`, `nestedPayloads`, `ProjectileEntity.payloadDepth` and the carrier's release state (`ProjectileEntity.payloadFired`, the last bounce cell) are session-only: they are neither saved nor part of `ProjectileSnapshot`.
 
 ### Draw many
 
@@ -314,7 +323,7 @@ The timer delay is a fixed 60 ticks. When several payload modifiers precede one 
 - A spell whose mana cost is unaffordable aborts the sequence: casts of earlier window slots stay fired, queued modifiers are dropped, and the wand enters its recharge. When the window's first spell is unaffordable, the sequence ends with no cast from the window.
 - A modifier queued before the `draw_many` slot or inside the window applies to the next spell that fires. A modifier that trails the window stays queued for the next step.
 - A nested `draw_many` inside the window is inert, with no cast and no cost, but counts toward the window.
-- A window slot at or before the payload index of an earlier carrier in the window is skipped but counts. A payload slot beyond the window is consumed by its carrier, and the sequence continues after it.
+- A window slot at or before the payload index of an earlier carrier in the window is skipped but counts. A payload slot beyond the window is consumed by its carrier, and the sequence continues after it. A payload chain reaching past the window is consumed by its carrier the same way, and the sequence continues after the chain's last slot.
 
 **Cost and RNG.** `draw_many` spends no mana and sets no cooldown, and draws no RNG. Each window spell and payload pays its `perkValues`-adjusted cost, as in an ordinary step. Fired spells draw in slot order: a spell's modifier draws (one per copy) first, then its one spread draw.
 
@@ -351,7 +360,7 @@ The timer delay is a fixed 60 ticks. When several payload modifiers precede one 
 4. Each simulation tick the projectile moves `speed` (Q8 cells per tick) along a Bresenham segment, with gravity applied after the move. It impacts on a solid cell, on a non-empty cell unless piercing, or at the world edge. A shot with an owner (player or creature, `ProjectileOwner`) passes through the player's body unless it has `friendlyFire`; a world-owned shot does not.
 5. A projectile has no range unless its blueprint sets `maxRange`: it flies until it impacts. Its lifetime is then only a safety cap (`ProjectileBlueprint.unrangedLifetimeTicks`, 65,535 ticks) that ends one which never hits anything, such as a bomb thrown into open void. With a range it expires after that many cells. Lifetime expiry without impact detonates an explosive projectile and removes any other.
 6. On impact an explosive projectile enqueues an explosion; any other applies its `footprint` at the impact cell.
-6a. A carrier with a payload releases it as described under [Payload modifiers](#payload-modifiers): after the carrier's advance in the same tick, `Simulation.advanceProjectiles` collects the release, and the payload spawns after the projectile loop and moves from the next tick.
+6a. A carrier with a payload releases it as described under [Payload modifiers](#payload-modifiers): after the carrier's advance in the same tick, `Simulation.advanceProjectiles` collects the release, and the payload spawns after the projectile loop with the carrier's next link and depth - 1, and moves from the next tick.
 7. Releasing cast calls `WandController.cancelCast()`: the remaining slots do not fire, spent mana stays spent, and the wand enters its recharge. A release while recharging or idle changes nothing.
 
 ## Cooldown & Mana Rules
@@ -419,6 +428,7 @@ The `craftAnywhere` perk has no other effect and is never offered by a sanctuary
 - `CommandBudgetTests` — Spell command precedence over paint, budget cap (real pipeline)
 - `DeterministicReplayTests` — Seeded reproducibility with spell commands
 - `PayloadModifierTests` — trigger/timer/death recipes and modifier application, next-spell payload attachment and slot consumption, mana and cooldown spent once, fallbacks (nothing follows, cooldown, unaffordable), multicast copies, last modifier wins, release cell and tick per trigger (impact, age 60, range expiry, death, bounce once, digging carrier), no spawn for unknown id, zero velocity and world edge, owner inheritance, replay determinism
+- `NestedPayloadTests` — two-hop chain, depth cap in wand and sim, truncation fallbacks, gap trigger kinds and last-wins, skipped gap modifiers, bounce and copies release each level once, draw_many window, replay and RNG. The showcase scenario `nested-payload-chain` (`SandboxCatalog`) plays a two-hop chain.
 - `DrawManyModifierTests` — window of the next 2 occupied slots in the first tick, each slot spawned once, slots beyond the window after one castDelay, empty slots not counted, lone and trailing draw_many as no-ops, modifiers before, inside and trailing the window, cooldown slot skipped but counted, unaffordable drawn and first spell, abort dropping queued modifiers, payload carriers inside and beyond the window, nested draw_many, cancel, RNG draw order, replay determinism, unchanged sequences without draw_many, runtime-state round trip, a second draw_many opening its own window, spell efficiency scaling window, payload and abort costs, quick hands recharge after the window. The showcase scenario `draw-many-volley` (`SandboxCatalog`) plays a draw_many volley.
 - `DiggingSpellsTests` — Digging bolt path/removal, bomb fuse+impact detonation, gunpowder chain, digestVersion 8
 - `ProjectileEntityTests` — digestVersion assertion updated to 8

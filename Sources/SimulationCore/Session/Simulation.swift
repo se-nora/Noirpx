@@ -1676,6 +1676,14 @@ public struct Simulation {
     /// Spawns a new projectile from the given blueprint at the origin toward the target.
     /// Returns the projectile ID if successful.
     public mutating func spawnProjectile(blueprint: ProjectileBlueprint, origin: CellPosition, target: CellPosition, owner: ProjectileOwner = .world) -> UInt64 {
+        spawnProjectile(blueprint: blueprint, origin: origin, target: target, owner: owner,
+                        payloadDepth: ProjectileBlueprint.maxPayloadDepth)
+    }
+
+    /// Spawns a projectile that may release `payloadDepth` more payload hops;
+    /// a released payload spawns one hop lower.
+    mutating func spawnProjectile(blueprint: ProjectileBlueprint, origin: CellPosition, target: CellPosition,
+                                  owner: ProjectileOwner, payloadDepth: UInt8) -> UInt64 {
         let dx = target.x - origin.x
         let dy = target.y - origin.y
         let distance = max(abs(dx), abs(dy))
@@ -1702,7 +1710,9 @@ public struct Simulation {
             flags: blueprint.flags,
             maxRange: blueprint.maxRange,
             payloadTrigger: blueprint.payloadTrigger,
-            payloadBlueprintId: blueprint.payloadBlueprintId
+            payloadBlueprintId: blueprint.payloadBlueprintId,
+            nestedPayloads: blueprint.nestedPayloads,
+            payloadDepth: payloadDepth
         )
         nextProjectileId &+= 1
         projectiles.append(entity)
@@ -1805,11 +1815,13 @@ public struct Simulation {
     ///
     /// Payloads: a carrier with a payload trigger releases its payload spell at
     /// most once (`ProjectileEntity.takePayloadRelease`). Releases are collected
-    /// during the loop and spawned after it, in carrier order, as the unmodified
-    /// registry blueprint flying along the carrier's velocity with the carrier's
-    /// owner. A payload starts at age 0 and first moves on the next tick; it has
-    /// no trigger of its own, so payloads do not nest. A release outside the
-    /// world, with an unknown id, or with zero velocity spawns nothing.
+    /// during the loop and spawned after it, in carrier order, as the registry
+    /// blueprint flying along the carrier's velocity with the carrier's owner.
+    /// A payload starts at age 0 and first moves on the next tick. It takes the
+    /// carrier's first `nestedPayloads` link as its own trigger and payload and
+    /// the remaining links as its own, and spawns one `payloadDepth` lower; at
+    /// depth 0 it releases nothing. A release outside the world, with an
+    /// unknown id, or with zero velocity spawns nothing and ends the chain.
     mutating func advanceProjectiles(tick: UInt64, moved: inout MovedTracker, activeChunks: ChunkRegion?) -> [CellPosition] {
         guard !projectiles.isEmpty else { return [] }
 
@@ -1827,7 +1839,8 @@ public struct Simulation {
         var impactedEntities: [(projectile: ProjectileEntity, impactCell: CellPosition, blueprint: ProjectileBlueprint)] = []
         var stillActive: [ProjectileEntity] = []
         stillActive.reserveCapacity(projectiles.count)
-        var payloadReleases: [(blueprintId: String, cell: CellPosition, velocity: FixedPoint, owner: ProjectileOwner)] = []
+        var payloadReleases: [(blueprintId: String, cell: CellPosition, velocity: FixedPoint, owner: ProjectileOwner,
+                               nested: [PayloadLink], depth: UInt8)] = []
 
         for var entity in projectiles {
             guard let blueprint = RecipeRegistry.blueprintById[entity.blueprintId] else {
@@ -1853,7 +1866,8 @@ public struct Simulation {
                 // Before the copy is stored, so `payloadFired` persists.
                 if let cell = entity.takePayloadRelease(impactCell: impact),
                    let payloadId = entity.payloadBlueprintId {
-                    payloadReleases.append((payloadId, cell, entity.velocity, entity.owner))
+                    payloadReleases.append((payloadId, cell, entity.velocity, entity.owner,
+                                            entity.nestedPayloads, entity.payloadDepth))
                 }
                 if let impactCell = impact {
                     impactedEntities.append((entity, impactCell, blueprint))
@@ -1880,7 +1894,8 @@ public struct Simulation {
                 // Before the copy is stored, so `payloadFired` persists.
                 if let cell = entity.takePayloadRelease(impactCell: impact),
                    let payloadId = entity.payloadBlueprintId {
-                    payloadReleases.append((payloadId, cell, entity.velocity, entity.owner))
+                    payloadReleases.append((payloadId, cell, entity.velocity, entity.owner,
+                                            entity.nestedPayloads, entity.payloadDepth))
                 }
                 if let impactCell = impact {
                     impactedEntities.append((entity, impactCell, blueprint))
@@ -1908,11 +1923,16 @@ public struct Simulation {
         // the payload flies along the carrier's direction at its own speed.
         for release in payloadReleases {
             guard isInBounds(release.cell),
-                  let payload = RecipeRegistry.blueprintById[release.blueprintId] else { continue }
+                  var payload = RecipeRegistry.blueprintById[release.blueprintId] else { continue }
+            if let next = release.nested.first {
+                payload.payloadTrigger = next.trigger
+                payload.payloadBlueprintId = next.blueprintId
+                payload.nestedPayloads = Array(release.nested.dropFirst())
+            }
             let target = CellPosition(x: release.cell.x + Int(release.velocity.x),
                                       y: release.cell.y + Int(release.velocity.y))
             _ = spawnProjectile(blueprint: payload, origin: release.cell, target: target,
-                                owner: release.owner)
+                                owner: release.owner, payloadDepth: release.depth - 1)
         }
 
         // Impact handling: explosive projectiles enqueue to pendingExplosions;

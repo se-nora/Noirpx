@@ -33,6 +33,13 @@ public struct ProjectileEntity: Sendable {
     public let payloadTrigger: PayloadTrigger?
     /// Registry id of the payload spell, captured at spawn.
     public let payloadBlueprintId: String?
+    /// Links after the first hop, captured at spawn; the released payload takes
+    /// the first as its own trigger and payload.
+    public let nestedPayloads: [PayloadLink]
+    /// Payload hops this projectile may still release: a spawned carrier starts
+    /// at `ProjectileBlueprint.maxPayloadDepth`, each released payload one lower,
+    /// and a projectile at 0 never releases.
+    public let payloadDepth: UInt8
     /// True once the payload was released; a carrier releases at most once.
     public private(set) var payloadFired = false
     /// Cell the projectile bounced off during the most recent advance, or nil.
@@ -50,7 +57,9 @@ public struct ProjectileEntity: Sendable {
                 flags: ProjectileBlueprint.Flags = [],
                 maxRange: Int? = nil,
                 payloadTrigger: PayloadTrigger? = nil,
-                payloadBlueprintId: String? = nil) {
+                payloadBlueprintId: String? = nil,
+                nestedPayloads: [PayloadLink] = [],
+                payloadDepth: UInt8 = ProjectileBlueprint.maxPayloadDepth) {
         self.id = id
         self.blueprintId = blueprintId
         self.position = position
@@ -64,6 +73,8 @@ public struct ProjectileEntity: Sendable {
         self.maxRange = maxRange
         self.payloadTrigger = payloadTrigger
         self.payloadBlueprintId = payloadBlueprintId
+        self.nestedPayloads = nestedPayloads
+        self.payloadDepth = payloadDepth
         self.distanceTraveled = 0
     }
 
@@ -76,11 +87,11 @@ public struct ProjectileEntity: Sendable {
     ///     carrier is still in flight; a carrier that ends first releases nothing.
     ///   - `.onDeath`: where the carrier ends: the impact cell, or the current
     ///     cell on lifetime or range expiry.
-    /// A carrier without a trigger or payload id, or one that already
-    /// released, returns nil. Any release marks `payloadFired`, even if the
-    /// caller then cannot spawn the payload.
+    /// A carrier without a trigger or payload id, one at depth 0, or one that
+    /// already released, returns nil. Any release marks `payloadFired`, even if
+    /// the caller then cannot spawn the payload.
     mutating func takePayloadRelease(impactCell: CellPosition?) -> CellPosition? {
-        guard let payloadTrigger, payloadBlueprintId != nil, !payloadFired else { return nil }
+        guard let payloadTrigger, payloadBlueprintId != nil, payloadDepth > 0, !payloadFired else { return nil }
         let alive = impactCell == nil && !hasImpacted && lifetimeTicks > 0
         let release: CellPosition?
         switch payloadTrigger {

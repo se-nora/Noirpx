@@ -26,6 +26,14 @@ public struct ProjectileBlueprint: Equatable, Sendable {
     /// Registry id of the spell released as payload; attached by the wand when
     /// the carrier fires. Released only when `payloadTrigger` is set too.
     public var payloadBlueprintId: String?
+    /// Links after the first hop: `nestedPayloads[0]` is the trigger the first
+    /// payload flies with and the payload it releases, and so on. Empty for a
+    /// single-hop payload or none.
+    public var nestedPayloads: [PayloadLink]
+
+    /// Most payload hops a chain releases: a carrier releases its payload, and
+    /// that payload releases one more.
+    public static let maxPayloadDepth: UInt8 = 2
 
     /// Lifetime cap for a projectile without a range: the most ticks a
     /// `UInt16` lifetime holds (about 18 minutes at 60 Hz). Not a range — it
@@ -65,7 +73,8 @@ public struct ProjectileBlueprint: Equatable, Sendable {
                 damageBonus: Int = 0,
                 recoil: Int = 0,
                 payloadTrigger: PayloadTrigger? = nil,
-                payloadBlueprintId: String? = nil) {
+                payloadBlueprintId: String? = nil,
+                nestedPayloads: [PayloadLink] = []) {
         precondition(maxRange.map { (1...Self.unrangedLifetimeTicks).contains($0) } ?? true,
                      "maxRange must be 1…\(Self.unrangedLifetimeTicks) cells when set")
         precondition(budgetPerTick >= 1 && budgetPerTick <= 8, "budgetPerTick must be 1…8")
@@ -95,6 +104,7 @@ public struct ProjectileBlueprint: Equatable, Sendable {
         self.recoil = recoil
         self.payloadTrigger = payloadTrigger
         self.payloadBlueprintId = payloadBlueprintId
+        self.nestedPayloads = nestedPayloads
     }
 
     public struct Flags: OptionSet, Sendable {

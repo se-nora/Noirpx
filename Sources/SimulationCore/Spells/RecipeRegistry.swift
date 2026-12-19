@@ -558,6 +558,27 @@ public extension RecipeRegistry {
                 )
             ),
 
+            // draw_many: [.magicLiquid, nil, nil, .magicLiquid, .magicLiquid, nil, nil, nil, nil] — marks modifier spells
+            Recipe(
+                id: "draw_many",
+                pattern: [.magicLiquid, nil, nil, .magicLiquid, .magicLiquid, nil, nil, nil, nil],
+                output: ProjectileBlueprint(
+                    id: "draw_many",
+                    name: "Draw Many",
+                    primaryMaterial: .magicLiquid,
+                    secondaryMaterial: nil,
+                    budgetPerTick: 1,
+                    cooldownTicks: 0,
+                    manaCost: 0,
+                    flags: [.isModifier],
+                    footprint: SpellFootprint(id: "modifier_draw_many", cells: []),
+                    gravityFactor: 0,
+                    speed: 0,
+                    explosionRadius: 0,
+                    explosionPower: 0
+                )
+            ),
+
             // dig_bolt: [.sand, .sand, .sand, nil, .ice, nil, nil, nil, .gunpowder] — gravityFactor=128 (0.5), speed=384 (1.5)
             Recipe(
                 id: "dig_bolt",

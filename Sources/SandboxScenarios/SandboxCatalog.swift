@@ -40,6 +40,7 @@ public enum SandboxCatalog {
         .playerStatusEffects,
         .jumpBufferLanding,
         .liquidCurrentCarry,
+        .drawManyVolley,
     ]
 
     /// The scenarios the app's sandbox screen plays, in catalog order: its

@@ -127,13 +127,13 @@ final class ModifierSpellTests: XCTestCase {
         let registry = RecipeRegistry.standard
 
         // Base recipes = 10 (firebolt through magic_missile)
-        // Plus bomb and dig_bolt = 12 base-like, then 9 modifiers (double_cast, speed_up, heavy_shot, damage_plus, multicast, divide_by, trigger, timer, death), then dig_bolt
+        // Plus bomb and dig_bolt = 12 base-like, then 10 modifiers (double_cast, speed_up, heavy_shot, damage_plus, multicast, divide_by, trigger, timer, death, draw_many), then dig_bolt
         let baseCount = 10
-        XCTAssertEqual(registry.recipes.count, 21)
+        XCTAssertEqual(registry.recipes.count, 22)
 
-        // Modifier recipes are at indices 11 through 19 (after 10 base + bomb inserted before gunpowder_blast)
+        // Modifier recipes are at indices 11 through 20 (after 10 base + bomb inserted before gunpowder_blast)
         let modifierIds = ["double_cast", "speed_up", "heavy_shot", "damage_plus", "multicast", "divide_by",
-                           "trigger", "timer", "death"]
+                           "trigger", "timer", "death", "draw_many"]
         for (index, id) in modifierIds.enumerated() {
             let recipe = registry.recipes[baseCount + 1 + index] // +1 for bomb inserted before gunpowder_blast
             XCTAssertEqual(recipe.id, id)

@@ -171,7 +171,7 @@ public struct RecipePlacement: Equatable, Sendable {
     public let cells: [Int]   // grid indices the shape occupies, ascending
 }
 ```
-- `RecipeRegistry.standard` contains 21 recipes (see table below). Their shapes allow 61 placements, and no grid matches two recipes.
+- `RecipeRegistry.standard` contains 22 recipes (see table below). Their shapes allow 65 placements, and no grid matches two recipes.
 - `tryCraft` consumes the cells of the matched placement.
 
 ### `ManaPool`
@@ -245,7 +245,7 @@ Manages in-flight spell casts, advances them each tick via `WandCastProgress`, r
 | `wandSlotCount` | 4 | `Wand.slots` capacity |
 | `craftingGridSize` | 9 | `CraftingGrid.slots` count |
 
-## Recipe Registry (Standard — 21 Recipes)
+## Recipe Registry (Standard — 22 Recipes)
 
 | ID | Name | Shape (row-major, nil=empty) | Primary | Secondary | Range | Budget | Cooldown | Mana | Flags |
 |----|------|-----------------------------------|---------|-----------|-------|--------|----------|------|-------|
@@ -275,8 +275,10 @@ Modifier spells (no footprint, no mana cost, no cooldown):
 | trigger | [magicLiquid, nil, nil, gunpowder, nil, nil, nil, nil, nil] |
 | timer | [magicLiquid, nil, nil, sand, nil, nil, nil, nil, nil] |
 | death ("Death Trigger") | [magicLiquid, nil, nil, blood, nil, nil, nil, nil, nil] |
+| draw_many ("Draw Many") | [magicLiquid, nil, nil, magicLiquid, magicLiquid, nil, nil, nil, nil] |
 
 - Every shape cell consumes 1 count per craft.
+- `draw_many` is an L-shape of magicLiquid on grid cells {0, 3, 4}, costs 0 mana and sets no cooldown. Its effect: the next 2 occupied wand slots resolve in the same tick (see [Draw many](#draw-many)).
 
 ### Payload modifiers
 
@@ -300,6 +302,23 @@ The timer delay is a fixed 60 ticks. When several payload modifiers precede one 
 - The payload spawns through `Simulation.spawnProjectile`, which emits the normal spell-cast audio event for the payload spell.
 - The payload spell draws no RNG; the wand's spread draw is taken once per fired non-modifier spell, so a carrier with a payload draws once.
 - `payloadTrigger`, `payloadBlueprintId` and the carrier's release state (`ProjectileEntity.payloadFired`, the last bounce cell) are session-only: they are neither saved nor part of `ProjectileSnapshot`.
+
+### Draw many
+
+`draw_many` makes the sequence resolve a window of the next 2 occupied slots in one tick. `WandController` implements it (`fireSlot` resolves a single slot, `resolveDrawMany` the window). Multi-slot multicast, which consumes several slots per cast, is a separate follow-up (`spell-multicast-consume-slots`).
+
+**Window.** The window is the next 2 occupied slots after the `draw_many` slot, in ascending order with no wrap; empty slots do not count. The whole window resolves inside one tick: no `castDelay` separates the drawn slots. Afterwards the sequence advances past the highest consumed slot, which is the window's last slot or a payload slot beyond it, and slots beyond the window fire as ordinary steps one `castDelay` later. Without any occupied slot after it, `draw_many` ends the sequence into recharge.
+
+**Per-slot rules.** Each window slot is resolved as it would be in an ordinary step, with these cases:
+- A slot on cooldown is skipped without firing but still counts toward the window.
+- A spell whose mana cost is unaffordable aborts the sequence: casts of earlier window slots stay fired, queued modifiers are dropped, and the wand enters its recharge. When the window's first spell is unaffordable, the sequence ends with no cast from the window.
+- A modifier queued before the `draw_many` slot or inside the window applies to the next spell that fires. A modifier that trails the window stays queued for the next step.
+- A nested `draw_many` inside the window is inert, with no cast and no cost, but counts toward the window.
+- A window slot at or before the payload index of an earlier carrier in the window is skipped but counts. A payload slot beyond the window is consumed by its carrier, and the sequence continues after it.
+
+**Cost and RNG.** `draw_many` spends no mana and sets no cooldown, and draws no RNG. Each window spell and payload pays its `perkValues`-adjusted cost, as in an ordinary step. Fired spells draw in slot order: a spell's modifier draws (one per copy) first, then its one spread draw.
+
+**State.** The window is atomic within one tick, so `WandRuntimeState` and the save format carry no draw-many state.
 
 ## Crafting Delivery
 
@@ -400,6 +419,7 @@ The `craftAnywhere` perk has no other effect and is never offered by a sanctuary
 - `CommandBudgetTests` — Spell command precedence over paint, budget cap (real pipeline)
 - `DeterministicReplayTests` — Seeded reproducibility with spell commands
 - `PayloadModifierTests` — trigger/timer/death recipes and modifier application, next-spell payload attachment and slot consumption, mana and cooldown spent once, fallbacks (nothing follows, cooldown, unaffordable), multicast copies, last modifier wins, release cell and tick per trigger (impact, age 60, range expiry, death, bounce once, digging carrier), no spawn for unknown id, zero velocity and world edge, owner inheritance, replay determinism
+- `DrawManyModifierTests` — window of the next 2 occupied slots in the first tick, each slot spawned once, slots beyond the window after one castDelay, empty slots not counted, lone and trailing draw_many as no-ops, modifiers before, inside and trailing the window, cooldown slot skipped but counted, unaffordable drawn and first spell, abort dropping queued modifiers, payload carriers inside and beyond the window, nested draw_many, cancel, RNG draw order, replay determinism, unchanged sequences without draw_many, runtime-state round trip, a second draw_many opening its own window, spell efficiency scaling window, payload and abort costs, quick hands recharge after the window. The showcase scenario `draw-many-volley` (`SandboxCatalog`) plays a draw_many volley.
 - `DiggingSpellsTests` — Digging bolt path/removal, bomb fuse+impact detonation, gunpowder chain, digestVersion 8
 - `ProjectileEntityTests` — digestVersion assertion updated to 8
 - `SaveFormatValidationTests` — rulesVersion 7 / digestVersion 8 rejection tests

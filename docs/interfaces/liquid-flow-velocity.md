@@ -218,7 +218,7 @@ The lookup is a binary search over the sorted array.
 The flow field is saved because the first completed tick after a restore
 publishes a digest that includes it, and because a restored session must report
 the same flows as the session that was saved. The save formats reject every
-older digest version (`rulesVersion` stays 27 because the rules are unchanged).
+older digest version (the digest change leaves `rulesVersion` as it was because the rules are unchanged).
 
 ### 4.6 Not recorded
 

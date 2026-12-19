@@ -1942,6 +1942,19 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   migrating about 575 call sites, and gives identical state. Way back: migrate
   the call sites and delete the forwarder in one later goal. See
   [character input](docs/interfaces/cave-world-and-cave-run.md#character-input).
+- **Jump input buffer:** the simulation owns the jump buffer
+  (`JumpInputBuffer`, held by `FixtureCharacter`), so a replay logs raw input
+  and needs no host state. A press stays available for 5 character ticks (its
+  own tick and the 4 after it), the oldest pending press fires first, and the
+  buffer is not persisted: a restored run starts empty, and every level or
+  world change and every movement-blocking status clears it. Way back: delete
+  the field, restore `jump && grounded` in `FixtureCharacter.advance`, remove
+  the `CaveRun` clear and the copy in `StreamedRunSaveLimits.validateCharacter`.
+  Compatibility: the same seed, commands and region now jump on a press up to 4
+  ticks before landing, so `SaveCodec.rulesVersion` is 28; saves and replays
+  recorded under 27 are rejected (`SaveError.unsupportedRulesVersion`) and are
+  not replayed bit-identically. `BeaconRun` shares `FixtureCharacter`, so its
+  behavior changes under the same version.
 - **Keyboard and mouse adapter:** AppKit lives inside the `InputAdapters`
   target behind `#if os(macOS)`, not in a separate target: one adapter and one
   small `NSEvent` bridge do not justify manifest and Xcode project edits. The
@@ -2079,7 +2092,7 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
 - **The chunk flow field is saved, hashed and observation-only:** each
   completed advance records, per chunk, the mean displacement of the liquid
   cells that moved into it (Q8 cells per tick, `Simulation.chunkFlows`). It
-  never feeds back into material rules, so `rulesVersion` stays 27, but it is
+  never feeds back into material rules, so it does not move `rulesVersion`, but it is
   hashed (digest version 21) and saved in Beacon v1, Cave Run v3, run v7 and
   NRSW v4, so a restored session reports the same field until its first
   advance and the digests of a resumed run match an uninterrupted one. The

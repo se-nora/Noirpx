@@ -45,6 +45,8 @@ state:
   pulse presses, accessibility one-shots, window focus, and the scheduler's
   accumulator and time baseline. These live in the host and are consumed per
   tick; `BeaconRun` stores no buffered input.
+- The character's jump buffer (`FixtureCharacter.jumpBuffer`, see
+  [Character](character.md)): a restored run starts with it empty.
 - The host-supplied `activeChunks` region. It is derived from the camera each
   tick and passed into `advance`; it is an input to the next tick, not state.
   A resumed session reproduces the original only if the host supplies the same
@@ -163,7 +165,7 @@ Header, 24 bytes:
 | 0 | 4 | magic, ASCII `NRSV` = `0x4E 0x52 0x53 0x56` |
 | 4 | 2 | format version, `1` |
 | 6 | 2 | flags, defined per format version: format 1 defines none (`0`; nonzero is rejected), format 7 defines bit 0 (a sanctuary block follows the pickup block) |
-| 8 | 2 | rules version, `27` |
+| 8 | 2 | rules version, `28` |
 | 10 | 2 | digest version, `21` |
 | 12 | 4 | payload byte count u32, excluding the header |
 | 16 | 8 | material digest u64 of the saved world (digest version 21) |
@@ -323,7 +325,7 @@ Three independent numbers appear in the header:
   rejected. Trailing bytes and unknown flags are rejected rather than skipped,
   so v1 is deliberately not forward-compatible. Flags are defined per format
   version; a bit the version does not define is rejected as `unsupportedFlags`.
-- **Rules version** (27): the deterministic ruleset. It must be bumped whenever
+- **Rules version** (28): the deterministic ruleset. It must be bumped whenever
   the same seed, commands, and active region could produce a different state
   than under the previous rules (movement order, reaction order, thermal
   constants, RNG, material identifier reuse, character/course/warden behavior).
@@ -362,7 +364,7 @@ log; it records no input history.
 public struct SaveCodec: Sendable {
     public static let headerByteCount = 24
     public static let formatVersion: UInt16 = 1
-    public static let rulesVersion: UInt16 = 27
+    public static let rulesVersion: UInt16 = 28
     public static let digestVersion = UInt16(SimulationSnapshot.digestVersion)  // 21
 
     public static let maximumPayloadBytes = 16 * 1024 * 1024
@@ -433,7 +435,7 @@ command-enqueueing API other than validated restoration.
 ## Version 7: canonical run format
 
 The canonical `encodeRun`/`decodeRun` format is v7 (`SaveCodec.v7FormatVersion`)
-with `rulesVersion = 27` and `digestVersion = 21`. Material identifiers run
+with `rulesVersion = 28` and `digestVersion = 21`. Material identifiers run
 0-20; the remains materials `corpse`, `bone` and `ash` (18-20) are ordinary
 cells and round-trip with the chunks. The damage-cause codes (u8) are 0 none,
 1 contact, 2 explosion, 3 fire, 4 lava, 5 acid, 6 fall damage, 7 fell below the
@@ -468,7 +470,7 @@ omitted and therefore have zero motion on restore. The arrays are part of the
 chunk snapshot and the saved-world digest.
 
 The Beacon Run v1 layout appends the same two motion fields after `fireElapsed`
-(20 bytes per nonempty cell) and shares `rulesVersion = 27` with the canonical
+(20 bytes per nonempty cell) and shares `rulesVersion = 28` with the canonical
 run format. The legacy Cave Run v3 encoder does not carry motion.
 
 ### Liquid flow block
@@ -494,7 +496,7 @@ Decode is fail-closed: a count the remaining bytes cannot hold throws
 (y, x) order or repeated, a chunk coordinate beyond the save range, or a
 component beyond `FlowVelocity.maximumMagnitudeQ8` (2,048) throw
 `SaveError.invalidChunkFlow(ChunkPosition)`. Encode validates the same way.
-`rulesVersion` stays 27 because the rules are unchanged; the exact
+The change adds no rules, so it leaves `rulesVersion` as it was; the exact
 `digestVersion` check (21) rejects every older file with
 `SaveError.unsupportedDigestVersion`, and no migration exists. The streamed run
 format (NRSW version 4) stores the same field as its flows section, see
@@ -547,8 +549,10 @@ starts with both empty.
 
 Decode rejects other canonical run formats and rules rather than migrating
 them: a format 6 save fails with `SaveError.unknownFormatVersion(6)`, and a save
-at `rulesVersion` 26 or earlier (Beacon Run v1 included) fails with
-`SaveError.unsupportedRulesVersion`. Motion is validated, never clamped:
+at `rulesVersion` 27 or earlier (Beacon Run v1 included) fails with
+`SaveError.unsupportedRulesVersion`. Version 28 is the jump input buffer: a
+Jump pressed up to 4 character ticks before landing now jumps, so the same
+seed, commands and region no longer reproduce a run recorded under 27. Motion is validated, never clamped:
 empty/non-profile cells require zeroes; sand velocity is [-512, 0], water
 [-768, 0], Steam [0, 1024], and remainders [-255, 255]. Invalid entries throw
 `SaveError.invalidMotionState`. `steamDragPhase` is thermal save state and is

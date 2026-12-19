@@ -1,5 +1,8 @@
 // Constants recorded on unmodified code at commit 8fefafa89 plus the chunk flow
-// field change (digestVersion 21, flow block in the run save).
+// field change (digestVersion 21, flow block in the run save). Re-recorded for
+// rulesVersion 28 (jump input buffer) at commit 5c4cc6285 plus that change: the
+// run states and digests did not move, only the rules version in the header
+// bytes did, so only the byte hash changed.
 // Re-record protocol: only a commit that bumps rulesVersion or digestVersion may
 // re-record, taking values from the failure message and updating this SHA; no
 // other change may touch them.
@@ -16,7 +19,7 @@ final class SanctuarySaveFixtureTests: XCTestCase {
     private let fixtureTicks = 120
 
     private let expectedByteCount = 902_538
-    private let expectedByteHash: UInt64 = 6_115_324_739_243_794_789
+    private let expectedByteHash: UInt64 = 15_836_354_613_911_941_686
     private let expectedSessionDigest: UInt64 = 14_496_035_099_068_995_478
     private let expectedRestoredSessionDigest: UInt64 = 14_496_035_099_068_995_478
 
@@ -61,7 +64,7 @@ final class SanctuarySaveFixtureTests: XCTestCase {
         let bytes = try codec.encodeRun(try saveState(of: run))
         let flags = UInt16(bytes[6]) | UInt16(bytes[7]) << 8
         XCTAssertEqual(flags, 0, "no optional blocks")
-        XCTAssertEqual(SaveCodec.rulesVersion, 27)
+        XCTAssertEqual(SaveCodec.rulesVersion, 28)
         XCTAssertEqual(SaveCodec.digestVersion, 21)
 
         let restored = try CaveRun.restore(from: try codec.decodeRun(bytes))

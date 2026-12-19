@@ -8,9 +8,14 @@ blocked, the character can step up at most three cells, provided the upward and
 horizontal paths are clear and the destination has support. Movement checks each newly entered edge,
 including intermediate vertical cells, against rock, sand, pitch, and world bounds.
 Empty space, water, fire and oil do not block the character; the character does not affect
-material rules. Jump presses are buffered until the next tick and only take
-effect while grounded. Simultaneous opposite directions cancel. Controls reset
-on lifecycle changes and window focus loss. Painting a blocking material inside the
+material rules. A jump press stays buffered for 5 character ticks (its own
+tick and the 4 after it) and fires on the first of those whose jump check finds
+the character grounded; the oldest pending press fires first, one press per
+jump. Held jump never buffers. Movement-blocking statuses clear the buffer. The
+buffer counts character ticks, not wall-clock time: it is frozen while the run
+does not advance. It is not saved: a restored run starts empty. Simultaneous
+opposite directions cancel. Controls reset on lifecycle changes and window
+focus loss. Painting a blocking material inside the
 character is ignored, but an earlier queued edit or moving sand can overlap it;
 edge-only collision permits it to leave such an overlap.
 

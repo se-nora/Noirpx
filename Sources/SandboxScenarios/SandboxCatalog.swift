@@ -38,6 +38,7 @@ public enum SandboxCatalog {
         .creatureUnderpassChase,
         .explosionPropagation,
         .playerStatusEffects,
+        .jumpBufferLanding,
     ]
 
     /// The scenarios the app's sandbox screen plays, in catalog order: its

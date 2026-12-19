@@ -202,7 +202,7 @@ field.
 **Save format impact:** `SaveCodec.digestVersion = 21` and every save format
 that restores a `Simulation` stores the flow block, so the persisted digests
 hash the same bytes. The exact digest-version check rejects every older file;
-`rulesVersion` stays 27 because the rules are unchanged. See
+the digest change leaves `rulesVersion` as it was because the rules are unchanged. See
 [save format](save-format.md).
 
 ## Streamed-world snapshots

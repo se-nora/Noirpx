@@ -42,6 +42,9 @@ public struct FixtureCharacter: Equatable, Sendable {
     /// under the character). This is the single landing event consumers read.
     /// Not in Cave saves; streamed run saves (`StreamedRunCodec`) keep it.
     public private(set) var landedThisTick = false
+    /// Jump presses made in the last `JumpInputBuffer.windowTicks` ticks and not
+    /// yet used. Part of equality; not in saves, snapshots or digests.
+    private(set) var jumpBuffer = JumpInputBuffer()
     /// Cells from `fallStartY` down to the landing cell on the most recent
     /// landing: the distance fallen since the character was last airborne at or
     /// below `safeLandingSpeed` (at most about a cell for a braked landing).
@@ -127,11 +130,21 @@ public struct FixtureCharacter: Equatable, Sendable {
         self.lastLandingFallDistance = lastLandingFallDistance
     }
 
-    /// Advances after the material tick. Jump is a one-tick press, not a held state.
+    /// Drops every buffered jump press. Called by `CaveRun` while a status blocks
+    /// movement, and by `StreamedRunSaveLimits.validateCharacter` on the copy it
+    /// validates, because the buffer is not saved.
+    mutating func clearJumpBuffer() {
+        jumpBuffer.clear()
+    }
+
+    /// Advances after the material tick. Jump is a one-tick press, not a held
+    /// state: a press is buffered for `JumpInputBuffer.windowTicks` character
+    /// ticks and jumps on the first of them that finds the character grounded.
     ///
     /// Owns the one landing event: `landedThisTick` and `lastLandingFallDistance`
     /// (measured from `fallStartY`) are set here and nowhere else.
     public mutating func advance(snapshot: SimulationSnapshot, horizontal: Int, jump: Bool, heldJump: Bool = false) throws {
+        jumpBuffer.record(jump)
         // The stored state from the previous tick is the reference for both the
         // takeoff and the landing transition, so a sideways move or material that
         // puts the character on a surface before the vertical step still counts
@@ -155,7 +168,7 @@ public struct FixtureCharacter: Equatable, Sendable {
             verticalVelocity = 0
             verticalRemainder = 0
         }
-        if jump && grounded {
+        if grounded && jumpBuffer.consumeOldest() {
             verticalVelocity = 12
             grounded = false
         } else if !grounded {

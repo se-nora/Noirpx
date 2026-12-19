@@ -67,3 +67,50 @@ other summary lines use; no simulation change is needed.
   says so and cites the catalog pictures instead.
 
 ## Result
+
+The death summary now lists `Perks:` and `Wand:` after `Modifiers:`.
+
+- Perks: display names from `PerkText.name`, in `PerkType` declaration order,
+  or `none`. Deviation from "acquisition order": nothing publishes that order
+  (the snapshot holds a `Set`, the save sorts it), so declaration order is the
+  documented fallback. Equal sets give identical text.
+- Wand: the active wand's spell names in slot order, empty slots omitted, or
+  `none`. No capacity or stat numbers.
+- Lists wrap to the panel's measured text width (`BitmapFont.textWidth`, no
+  glyph count hardcoded): perks take at most 3 lines, the wand at most 2, and a
+  cut list ends in `+N more`. The panel height now fits its content
+  (`HUDLayout.summaryOverlay`), so with every perk and a full wand it holds 14
+  lines at 480x270 with the buttons clear. Intended picture drift: the
+  `death-summary`, `died` and `streamed-died` pictures change.
+- `DisplayListState.activePerks` carries `SnapshotBundle.activePerks`
+  (`GameModel`); `docs/interfaces/hud.md` describes the section.
+- Catalog: `death-summary` (2 perks, 3-spell wand with a gap) and
+  `death-summary-empty` (`Perks: none`, `Wand: none`). Pictures:
+  `build/launch/catalog-2/death-summary.png` and
+  `build/launch/catalog-2/death-summary-empty.png`.
+- Showcase scenario: exempt. The sandbox has no death summary (scenarios end at
+  the time box and do not present run overlays); the catalog pictures above
+  stand in.
+
+Checks: `RunSummaryTests` 12 passed, `UICatalogTests` 7 passed,
+`AppleHostTests/GameModelDisplayStateTests` 10 passed (xcodebuild
+`-only-testing`), `NOIRPX_WARNING_GATE=1 scripts/checks.sh --quick` exit 0
+(3902 xctest passed, 65 swift-testing passed, warning gate PASS). Code review
+APPROVE; QA accept with limits; PO ACCEPT.
+
+Unverified:
+- How the wrapped `+N more` layout looks (13 perks, 8-spell wand): asserted only
+  by unit tests with exact strings, no picture.
+- Canvases shorter than 270 px: the panel height is not clamped and can pass
+  the canvas, as before. 480x270 is verified to fit, not a documented minimum.
+- iOS and a physical device (rendering, touch targets, phone legibility).
+- A real app run that dies holding perks: the headless `died` and
+  `streamed-died` routes reach only `Perks: none` (`Wand: Water Jet` and
+  `Wand: Ice Shard, Steam Cloud`); the mapping is covered by
+  `testDisplayStateCarriesTheRunsPerks`. The visual check is recorded
+  UNVERIFIED because no headless route shows both lists empty.
+
+Follow-ups: publish ordered perk acquisition in the snapshot and list it in
+that order; a headless route or seam to die with perks; a catalog entry for the
+long-list case; clamp the panel for canvases under 270 px and document the
+minimum HUD size; show the secondary wand and a wand name or stat line.

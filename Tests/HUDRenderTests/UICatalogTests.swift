@@ -139,6 +139,29 @@ final class UICatalogTests: XCTestCase {
         XCTAssertEqual(lines, [["Burning 3", "  ", "Wet 2"], ["Stunned 1"]])
     }
 
+    func testDeathSummaryEntriesListPerksAndWand() throws {
+        let canvas = try UICatalog.canvas().canvas
+        let entries = try UICatalog.entries()
+        func summaryTexts(_ name: String) throws -> [String] {
+            let entry = try XCTUnwrap(entries.first { $0.name == name }, name)
+            guard case .hud(let state) = entry.content else {
+                XCTFail("\(name) is not a HUD entry")
+                return []
+            }
+            return HUDLayout.summaryOverlay(width: canvas.width, height: canvas.height, state: state)
+                .items.compactMap { item in
+                    guard case .text(_, let runs, _) = item else { return nil }
+                    return runs.map(\.text).joined()
+                }
+        }
+        let full = try summaryTexts("death-summary")
+        XCTAssertTrue(full.contains("Perks: Max Health, Mana Regen"), "\(full)")
+        XCTAssertTrue(full.contains("Wand: Firebolt, Ice Shard, Bomb"), "\(full)")
+        let empty = try summaryTexts("death-summary-empty")
+        XCTAssertTrue(empty.contains("Perks: none"), "\(empty)")
+        XCTAssertTrue(empty.contains("Wand: none"), "\(empty)")
+    }
+
     func testSanctuaryPerkEntriesShowTheChoice() throws {
         let entries = try UICatalog.entries()
         func scene(_ name: String) throws -> (canvas: HUDCanvas, state: DisplayListState) {

@@ -27,13 +27,15 @@ final class GameModelDisplayStateTests: XCTestCase {
     }
 
     /// Creates a GameModel with a never-started worker (synchronous pump)
-    /// and a temporary save store.
-    private func makeModel(catalog: [SandboxScenario] = SandboxCatalog.appPlayable) -> GameModel {
+    /// and a temporary save store; `craftAnywhere` grants the perk of that name.
+    private func makeModel(catalog: [SandboxScenario] = SandboxCatalog.appPlayable,
+                           craftAnywhere: Bool = false) -> GameModel {
         SaveStore.setSharedForTesting(SaveStore(directory: tempDir))
         return GameModel(
             settingsStorage: InMemorySettingsStorage(),
             sandboxCatalog: catalog,
-            startsSimulationThread: false
+            startsSimulationThread: false,
+            craftAnywhere: craftAnywhere
         )
     }
 
@@ -87,6 +89,20 @@ final class GameModelDisplayStateTests: XCTestCase {
         XCTAssertEqual(state.outcome, .playing, "Active run must map to .playing")
         XCTAssertFalse(state.runEnded, "runEnded must be false while playing")
         XCTAssertNil(state.sandboxPlayback, "Active run must not be sandbox playback")
+    }
+
+    func testDisplayStateCarriesTheRunsPerks() throws {
+        let plain = makeModel()
+        plain.startTitleRun(seed: 12345)
+        pumpUntilLoaded(plain, expectedSeed: 12345)
+        plain.updateHUDCanvas(width: 480, height: 270, safeAreaInsets: .zero)
+        XCTAssertEqual(try XCTUnwrap(plain.displayState).activePerks, [])
+
+        let granted = makeModel(craftAnywhere: true)
+        granted.startTitleRun(seed: 12345)
+        pumpUntilLoaded(granted, expectedSeed: 12345)
+        granted.updateHUDCanvas(width: 480, height: 270, safeAreaInsets: .zero)
+        XCTAssertEqual(try XCTUnwrap(granted.displayState).activePerks, [.craftAnywhere])
     }
 
     func testWandSlotStripRendersNonEmptyFromActiveRunDisplayState() throws {

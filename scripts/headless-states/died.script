@@ -1,5 +1,5 @@
 # screen: died
-# shows: RUN ENDED - DIED summary with Return to Title and New Run
+# shows: RUN ENDED - DIED summary (with Perks and Wand lines) with Return to Title and New Run
 click-tag titleNewRun
 click-tag titleSeedDigit:4
 click-tag titleSeedDigit:2

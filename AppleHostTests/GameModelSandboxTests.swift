@@ -367,7 +367,7 @@ final class GameModelSandboxTests: XCTestCase {
             "hazard-damage-ticks", "painted-blast-creature-reach", "player-hazard-statuses",
             "level-exit-band", "water-glint", "perk-glass-cannon-melee-immunity", "emissive-self-light",
             "bomb-crater", "creature-underpass-chase", "explosion-propagation", "player-status-effects",
-            "jump-buffer-landing", "liquid-current-carry",
+            "jump-buffer-landing", "liquid-current-carry", "draw-many-volley",
         ])
         XCTAssertFalse(model.sandboxCatalog.map(\.id).contains("guide-corridor-descent"))
     }

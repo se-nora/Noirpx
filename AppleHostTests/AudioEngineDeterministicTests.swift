@@ -9,7 +9,7 @@ private struct DeterministicRecord: Equatable {
     let volume: Float
     let pan: Float
     let tick: UInt64
-    let dopplerShift: Float
+    let rate: Float
 }
 
 /// Thread-safe collector for `AudioRouter.deterministicSink` (invoked on audioQueue).
@@ -55,9 +55,9 @@ final class AudioEngineDeterministicTests: XCTestCase {
     ) -> (AudioEngine, DeterministicCollector) {
         let router = AudioRouter(storage: InMemoryAudioSettingsStorage())
         let collector = DeterministicCollector()
-        router.deterministicSink = { soundID, volume, pan, tick, dopplerShift in
+        router.deterministicSink = { soundID, volume, pan, tick, rate in
             collector.append(DeterministicRecord(soundID: soundID, volume: volume, pan: pan,
-                                                 tick: tick, dopplerShift: dopplerShift))
+                                                 tick: tick, rate: rate))
         }
         let engine = AudioEngine(router: router, engineStartMode: .deterministic,
                                  assetLoader: assetLoader,
@@ -144,7 +144,7 @@ final class AudioEngineDeterministicTests: XCTestCase {
         XCTAssertEqual(buffer?.format.channelCount, 1)
         XCTAssertGreaterThan(buffer?.frameLength ?? 0, 0, "the explosion asset is mixed")
         XCTAssertEqual(collector.all.map(\.tick), [7])
-        XCTAssertEqual(collector.all.map(\.dopplerShift), [1.0], "Doppler shift is the neutral multiplier")
+        XCTAssertEqual(collector.all.map(\.rate), [1.0], "rate is the neutral multiplier")
     }
 
     func testRenderWithNothingMixedReturnsZeroLengthBuffer() {

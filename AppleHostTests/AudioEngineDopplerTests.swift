@@ -112,7 +112,7 @@ final class AudioEngineDopplerTests: XCTestCase {
         XCTAssertEqual(items[0].rate, 0.75, accuracy: 0.001, "Rate should match mix3D dopplerShift for receding spell cast")
     }
 
-    /// Creature hurt with velocity and listener set → rate equals mix3D dopplerShift
+    /// Creature hurt with velocity and listener set → rate equals clamped Doppler × vocal rate
     func testCreatureHurtWithVelocityListenerSetRateMatchesMix3D() async throws {
         let engine = makeEngine()
         engine.setDrainEnabled(false)
@@ -122,16 +122,19 @@ final class AudioEngineDopplerTests: XCTestCase {
         engine.listenerPosition = CellPosition(x: 10, y: 10)
         engine.listenerVelocity = CellVelocity.zero
 
-        // Creature 24 cells to the right, approaching at 20 cells/tick → 1.5
+        // Creature 24 cells to the right, approaching at 20 cells/tick → Doppler 1.5
         engine.play(.creatureHurt(creatureId: 1, position: CellPosition(x: 34, y: 10), damage: 5, velocity: CellVelocity(dx: -20, dy: 0), kind: .crawler, tick: 1))
 
+        let expected = min(max(1.5 * VocalPitchVariation.vocalRate(creatureId: 1, tick: 1, isDeath: false),
+                               SpatialAudio.minDopplerShift),
+                           SpatialAudio.maxDopplerShift)
         let items = engine.pendingItems
         XCTAssertEqual(items.count, 1)
         XCTAssertEqual(items[0].soundID, .creatureHurt)
-        XCTAssertEqual(items[0].rate, 1.5, accuracy: 0.001, "Rate should match mix3D dopplerShift for approaching creature")
+        XCTAssertEqual(items[0].rate, expected, accuracy: 0.001, "Rate should match clamped Doppler × vocal rate for approaching creature")
     }
 
-    /// Creature death with velocity and listener set → rate equals mix3D dopplerShift
+    /// Creature death with velocity and listener set → rate equals clamped Doppler × vocal rate
     func testCreatureDeathWithVelocityListenerSetRateMatchesMix3D() async throws {
         let engine = makeEngine()
         engine.setDrainEnabled(false)
@@ -146,13 +149,110 @@ final class AudioEngineDopplerTests: XCTestCase {
 
         engine.play(.creatureDeath(creatureId: 1, position: position, velocity: velocity, kind: .crawler, tick: 1))
 
-        let expected = SpatialAudio.mix3D(eventPos: position, eventVel: velocity, listenerPos: listener, listenerVel: .zero).dopplerShift
-        XCTAssertNotEqual(expected, 1.0, accuracy: 0.001)
+        let doppler = SpatialAudio.mix3D(eventPos: position, eventVel: velocity, listenerPos: listener, listenerVel: .zero).dopplerShift
+        XCTAssertNotEqual(doppler, 1.0, accuracy: 0.001)
+        let expected = min(max(doppler * VocalPitchVariation.vocalRate(creatureId: 1, tick: 1, isDeath: true),
+                               SpatialAudio.minDopplerShift),
+                           SpatialAudio.maxDopplerShift)
 
         let items = engine.pendingItems
         XCTAssertEqual(items.count, 1)
         XCTAssertEqual(items[0].soundID, .creatureDeath)
-        XCTAssertEqual(items[0].rate, expected, accuracy: 0.001, "Rate should match mix3D dopplerShift for approaching creature death")
+        XCTAssertEqual(items[0].rate, expected, accuracy: 0.001, "Rate should match clamped Doppler × vocal rate for approaching creature death")
+    }
+
+    /// Creature hurt rate equals Doppler × vocal rate.
+    func testCreatureHurtCombinedRateEqualsDopplerTimesVocal() async throws {
+        let engine = makeEngine()
+        engine.setDrainEnabled(false)
+        engine.router.setMasterVolume(1.0)
+        engine.router.setSfxVolume(1.0)
+
+        let listener = CellPosition(x: 10, y: 10)
+        let position = CellPosition(x: 34, y: 10)
+        let velocity = CellVelocity(dx: 10, dy: 0)
+        engine.listenerPosition = listener
+        engine.listenerVelocity = CellVelocity.zero
+
+        engine.play(.creatureHurt(creatureId: 77, position: position, damage: 3, velocity: velocity, kind: .crawler, tick: 42))
+
+        let doppler = SpatialAudio.mix3D(eventPos: position, eventVel: velocity, listenerPos: listener, listenerVel: .zero).dopplerShift
+        let vocal = VocalPitchVariation.vocalRate(creatureId: 77, tick: 42, isDeath: false)
+        let expected = min(max(doppler * vocal, SpatialAudio.minDopplerShift), SpatialAudio.maxDopplerShift)
+
+        let items = engine.pendingItems
+        XCTAssertEqual(items.count, 1)
+        XCTAssertEqual(items[0].rate, expected, accuracy: 0.0001, "Hurt rate must be Doppler × vocal rate")
+    }
+
+    /// Creature death rate equals Doppler × vocal rate.
+    func testCreatureDeathCombinedRateEqualsDopplerTimesVocal() async throws {
+        let engine = makeEngine()
+        engine.setDrainEnabled(false)
+        engine.router.setMasterVolume(1.0)
+        engine.router.setSfxVolume(1.0)
+
+        let listener = CellPosition(x: 10, y: 10)
+        let position = CellPosition(x: 34, y: 10)
+        let velocity = CellVelocity(dx: 10, dy: 0)
+        engine.listenerPosition = listener
+        engine.listenerVelocity = CellVelocity.zero
+
+        engine.play(.creatureDeath(creatureId: 77, position: position, velocity: velocity, kind: .crawler, tick: 42))
+
+        let doppler = SpatialAudio.mix3D(eventPos: position, eventVel: velocity, listenerPos: listener, listenerVel: .zero).dopplerShift
+        let vocal = VocalPitchVariation.vocalRate(creatureId: 77, tick: 42, isDeath: true)
+        let expected = min(max(doppler * vocal, SpatialAudio.minDopplerShift), SpatialAudio.maxDopplerShift)
+
+        let items = engine.pendingItems
+        XCTAssertEqual(items.count, 1)
+        XCTAssertEqual(items[0].rate, expected, accuracy: 0.0001, "Death rate must be Doppler × vocal rate")
+    }
+
+    /// Non-creature events keep Doppler-only rate (vocal rate 1.0).
+    func testNonCreatureEventsGetDopplerOnly() async throws {
+        let engine = makeEngine()
+        engine.setDrainEnabled(false)
+        engine.router.setMasterVolume(1.0)
+        engine.router.setSfxVolume(1.0)
+
+        let listener = CellPosition(x: 10, y: 10)
+        let position = CellPosition(x: 34, y: 10)
+        let velocity = CellVelocity(dx: -20, dy: 0)
+        engine.listenerPosition = listener
+        engine.listenerVelocity = CellVelocity.zero
+
+        engine.play(.explosion(center: position, power: 50, velocity: velocity, tick: 1))
+
+        let doppler = SpatialAudio.mix3D(eventPos: position, eventVel: velocity, listenerPos: listener, listenerVel: .zero).dopplerShift
+        let items = engine.pendingItems
+        XCTAssertEqual(items.count, 1)
+        XCTAssertEqual(items[0].rate, doppler, accuracy: 0.0001, "Non-creature events use Doppler only")
+    }
+
+    /// The combined rate never leaves the Doppler clamp bounds.
+    func testCombinedRateClampedToDopplerBounds() async throws {
+        let engine = makeEngine()
+        engine.setDrainEnabled(false)
+        engine.router.setMasterVolume(1.0)
+        engine.router.setSfxVolume(1.0)
+
+        let listener = CellPosition(x: 10, y: 10)
+        let position = CellPosition(x: 34, y: 10)
+        // Source moving toward the listener at the speed of sound → Doppler 2.0.
+        let velocity = CellVelocity(dx: -60, dy: 0)
+        engine.listenerPosition = listener
+        engine.listenerVelocity = CellVelocity.zero
+
+        engine.play(.creatureHurt(creatureId: 9, position: position, damage: 3, velocity: velocity, kind: .crawler, tick: 3))
+        engine.play(.creatureDeath(creatureId: 9, position: position, velocity: velocity, kind: .crawler, tick: 9))
+
+        let items = engine.pendingItems
+        XCTAssertEqual(items.count, 2)
+        for item in items {
+            XCTAssertGreaterThanOrEqual(item.rate, SpatialAudio.minDopplerShift)
+            XCTAssertLessThanOrEqual(item.rate, SpatialAudio.maxDopplerShift)
+        }
     }
 
     /// MaterialContact with listener set → rate = 1.0 (no velocity in event)

@@ -6,7 +6,7 @@ priority: 34
 complexity: 4
 track: noita
 depends: [player-status-effects]
-blocked-by: [nora-decision-wet-fire-rule]
+blocked-by: []
 areas: [sim-rules, entities]
 runner: claude
 ---
@@ -40,16 +40,16 @@ Filled in once the owner chooses. It will contain at least: a creature test and 
 player test with the same status sequence giving the same statuses every tick
 (test named for intent), a replay determinism test, and the showcase test.
 
-## Blocked
+## Decision (project owner)
 
-The project owner chooses what a wet body does when it touches fire:
-1. Keep today's rule: burning starts and wet stays; the HUD may show both.
-2. Wet resists catching fire: no burning starts while wet; wet stays until it
-   runs out.
-3. Fire removes wet: the body loses wet and does not start burning on that tick
-   (the original expectation of `player-status-effects`); a second contact
-   burns it.
-4. Fire removes wet and the body starts burning on the same tick.
+Wet resists fire, fire dries wet, wet extinguishes fire:
+- While wet, touching fire starts no burning. Fire contact drains the wet
+  duration faster than normal (the drying rate is a tuning value, set in the
+  refinement and pinned by a test).
+- When wet has run out, the next fire contact starts burning.
+- Gaining wet while burning extinguishes the burning immediately.
+- Burning and Wet are therefore never active together; the HUD cannot show both.
 
-Nothing is lost by waiting: today's behaviour (option 1) is shipped,
-deterministic and tested.
+Open for refinement (assumed, not asked): whether the extinguish also applies on
+the tick wet is gained by entering water, and the drying rate per fire tick.
+Acceptance still to be written from this rule.

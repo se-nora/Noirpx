@@ -69,4 +69,39 @@ the MP4 from the same render, make the video's content readable with the
 
 ## Result
 
-Written at delivery.
+`CaptureComparison --scenario <id> --out <dir>/<stem>.mp4 --frames 0,15,30-32`
+now writes the chosen zero-based video frames as `<stem>.frame-<NN>.png` beside
+the MP4 (index zero-padded to the digit width of the frame count). Each PNG is
+the pixel array the FFmpeg stream received (after upscale and caption), written
+with `PNGWriter` right after the stream write. Parse errors (repeated option,
+empty list, non-numeric entry, descending range, duplicate index) have their own
+`ScenarioCommandError` cases, `unknownArgument` lists `--frames`, and the option
+is rejected with `--list-scenarios`, `--record-fingerprints` and `--ref`. An
+index past the last frame is an error after the render naming the smallest such
+index; the PNGs written by the run are unlinked and the MP4 stays. The command
+is documented in AGENTS.md "Showcase scenarios", README, PLAN.md and the usage
+text; `scripts/showcase-videos.sh` is unchanged. New code:
+`Sources/CaptureComparison/FrameExport.swift`.
+
+Evidence: `ScenarioCaptureTests` 34 passed (parse, render beside the MP4 with
+pixel equality to the stream bytes, out-of-range, ffmpeg failure, PNG write
+failure, MP4 invariance, frame count); `scripts/checks.sh --quick` passed with 0
+warnings; delivery runs `--checks full`. Release run on explosion-flash with
+`--frames 0,5,10` wrote
+`/Users/nora/Noirpx-worktrees/showcase-frame-export/.goal/showcase/explosion-flash.mp4`
+and `explosion-flash.frame-00.png`, `-05.png`, `-10.png` in the same directory
+(800x450; caption band, blast absent at 0, red dome at 5, embers at 10); the MP4
+was `cmp`-identical to a run without `--frames`; `--frames 0,11` exited 1 after
+the summary line and left only the MP4.
+
+Goal text correction: the acceptance evidence used `--frames 0,10,20`, but
+explosion-flash is 21 ticks = 11 frames (indices 0-10), so `0,5,10` was used.
+
+No showcase scenario: tooling goal, exempt. QA ran (PASS); no visual check
+record needed (`goalq visual-required`: not required).
+
+Unverified: PNG pixels compared with frames decoded from the real MP4 (the tests
+compare against the bytes sent to a stub encoder); the real-ffmpeg `cmp` comes
+from the implementer's run. Known tradeoffs, documented in `FrameExport.swift`:
+a SIGINT leaves the final-named PNGs of frames already rendered, and a failed
+run deletes a same-name PNG it had overwritten.

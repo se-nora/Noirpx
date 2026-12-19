@@ -1757,7 +1757,8 @@ scenarios instead.
   the app fills them, and the app's `HudBar` draws its readout, the biome name
   or `Sanctuary` above `Depth <n>`, under the caption through `HeadlessHUD`),
   frames streamed to ffmpeg one at a time and the output
-  replaced only after a clean encode. `scripts/showcase-videos.sh` renders the
+  replaced only after a clean encode; `--frames <list>` also writes the chosen
+  video frames as PNG files beside the MP4. `scripts/showcase-videos.sh` renders the
   scenarios a commit range touched or whose fingerprint it moved, at most
   three.
   `NOIRPX_FFMPEG` is the render's test seam for ffmpeg; the script's tests stub

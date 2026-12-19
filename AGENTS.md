@@ -105,6 +105,9 @@ pure refactor/performance passes are exempt.
 - Render with
   `.build/release/CaptureComparison --scenario <id> --out .goal/showcase/<id>.mp4`
   and put the absolute MP4 path in the QA evidence.
+- To look at single frames, add `--frames 0,15,30-32` to that command: it
+  writes those zero-based video frames (one per two ticks) as
+  `<id>.frame-<NN>.png` beside the MP4, to open with Read.
 - `Tests/ScenarioFingerprints/<id>.txt` holds each scenario's end-state
   fingerprint, and a test fails when it is stale. When the move is intended,
   record with

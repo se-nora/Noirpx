@@ -4,12 +4,12 @@ import Foundation
 /// only: no `--ref`, no git checkout.
 ///
 ///     CaptureComparison --list-scenarios
-///     CaptureComparison --scenario <id> --out <path.mp4> [--width <even>] [--height <even>]
+///     CaptureComparison --scenario <id> --out <path.mp4> [--width <even>] [--height <even>] [--frames <list>]
 ///     CaptureComparison --record-fingerprints <directory>
 enum ScenarioCommand: Equatable {
     case list
     case recordFingerprints(directory: String)
-    case render(id: String, outPath: String, width: Int, height: Int)
+    case render(id: String, outPath: String, width: Int, height: Int, frames: [Int])
 
     static let defaultWidth = 800
     static let defaultHeight = 450
@@ -38,7 +38,7 @@ enum ScenarioCommand: Equatable {
         var index = 0
         while index < arguments.count {
             let option = arguments[index]
-            guard ["--scenario", "--out", "--width", "--height"].contains(option) else {
+            guard ["--scenario", "--out", "--width", "--height", "--frames"].contains(option) else {
                 throw ScenarioCommandError.unknownArgument(option)
             }
             guard values[option] == nil else { throw ScenarioCommandError.repeatedArgument(option) }
@@ -49,6 +49,7 @@ enum ScenarioCommand: Equatable {
                 switch option {
                 case "--scenario": throw ScenarioCommandError.missingScenarioId
                 case "--out": throw ScenarioCommandError.missingOut
+                case "--frames": throw ScenarioCommandError.emptyFrameList
                 default: throw ScenarioCommandError.invalidSize(option, nil)
                 }
             }
@@ -66,7 +67,32 @@ enum ScenarioCommand: Equatable {
         }
         let width = try size(values["--width"], option: "--width", default: defaultWidth)
         let height = try size(values["--height"], option: "--height", default: defaultHeight)
-        return .render(id: id, outPath: outPath, width: width, height: height)
+        let frames = try values["--frames"].map(frameIndices) ?? []
+        return .render(id: id, outPath: outPath, width: width, height: height, frames: frames)
+    }
+
+    /// Expands a `--frames` list such as `0,15,30-32` into sorted, distinct
+    /// zero-based frame indices. An entry is `N` or an ascending `N-M`, each
+    /// number 1 to 5 digits.
+    private static func frameIndices(_ list: String) throws -> [Int] {
+        guard !list.isEmpty else { throw ScenarioCommandError.emptyFrameList }
+        var seen = Set<Int>()
+        for entry in list.split(separator: ",", omittingEmptySubsequences: false).map(String.init) {
+            let bounds = entry.split(separator: "-", omittingEmptySubsequences: false).map(String.init)
+            guard bounds.count <= 2, bounds.allSatisfy(isFrameNumber),
+                  let first = Int(bounds[0]), let last = Int(bounds[bounds.count - 1]) else {
+                throw ScenarioCommandError.invalidFrameEntry(entry)
+            }
+            guard first <= last else { throw ScenarioCommandError.descendingFrameRange(entry) }
+            for index in first...last {
+                guard seen.insert(index).inserted else { throw ScenarioCommandError.duplicateFrameIndex(index) }
+            }
+        }
+        return seen.sorted()
+    }
+
+    private static func isFrameNumber(_ text: String) -> Bool {
+        (1...5).contains(text.utf8.count) && text.utf8.allSatisfy { (48...57).contains($0) }
     }
 
     /// A frame side: positive and even (yuv420p halves both sides).
@@ -92,6 +118,11 @@ enum ScenarioCommandError: Error, Equatable, CustomStringConvertible {
     case unknownArgument(String)
     case repeatedArgument(String)
     case unknownScenario(String)
+    case emptyFrameList
+    case invalidFrameEntry(String)
+    case descendingFrameRange(String)
+    case duplicateFrameIndex(Int)
+    case frameIndexOutOfRange(index: Int, frameCount: Int)
 
     var description: String {
         switch self {
@@ -114,11 +145,21 @@ enum ScenarioCommandError: Error, Equatable, CustomStringConvertible {
         case .invalidSize(let option, let value):
             return "\(option) needs a positive even integer, got \(value ?? "nothing")"
         case .unknownArgument(let argument):
-            return "unknown argument for --scenario: \(argument) (allowed: --scenario --out --width --height)"
+            return "unknown argument for --scenario: \(argument) (allowed: --scenario --out --width --height --frames)"
         case .repeatedArgument(let option):
             return "\(option) given more than once"
         case .unknownScenario(let id):
             return "unknown scenario \"\(id)\"; run --list-scenarios"
+        case .emptyFrameList:
+            return "--frames needs a list of zero-based frame indices, for example 0,15,30-32"
+        case .invalidFrameEntry(let entry):
+            return "--frames entry \"\(entry)\" is not a frame index (N) or an ascending range (N-M) of up to 5 digits"
+        case .descendingFrameRange(let range):
+            return "--frames range \"\(range)\" descends; write it as N-M with N not above M"
+        case .duplicateFrameIndex(let index):
+            return "--frames names frame \(index) more than once"
+        case .frameIndexOutOfRange(let index, let frameCount):
+            return "--frames index \(index) is past the end: the video has \(frameCount) frames (0-\(frameCount - 1)); the MP4 was written, no PNG kept"
         }
     }
 }

@@ -6,7 +6,7 @@
 /// version label.
 ///
 /// Usage: CaptureComparison --ref <git-ref> [--seed <uint64>] [--ticks <int>] [--fps <int>] [--width <int>] [--height <int>] [--worktree <path>] [--world-type beacon|cave] [--hud] [--info]
-///        CaptureComparison --list-scenarios | --scenario <id> --out <path.mp4> [--width <even>] [--height <even>] | --record-fingerprints <dir>
+///        CaptureComparison --list-scenarios | --scenario <id> --out <path.mp4> [--width <even>] [--height <even>] [--frames <list>] | --record-fingerprints <dir>
 
 import Foundation
 import SimulationCore
@@ -507,7 +507,7 @@ func printUsage() {
     let stderr = FileHandle.standardError
     let msg = """
 Usage: CaptureComparison --ref <git-ref> [--seed <uint64>] [--ticks <int>] [--fps <int>] [--width <int>] [--height <int>] [--worktree <path>] [--world-type beacon|cave] [--hud] [--info]
-       CaptureComparison --list-scenarios | --scenario <id> --out <path.mp4> [--width <even>] [--height <even>] | --record-fingerprints <dir>
+       CaptureComparison --list-scenarios | --scenario <id> --out <path.mp4> [--width <even>] [--height <even>] [--frames <list>] | --record-fingerprints <dir>
   --ref           Required; selects this capture mode. Ignored otherwise: no git command runs; the binary renders the code it was built from
   --seed          Simulation seed (default: 42)
   --ticks         Ticks to simulate (default: 300)
@@ -518,6 +518,7 @@ Usage: CaptureComparison --ref <git-ref> [--seed <uint64>] [--ticks <int>] [--fp
   --world-type    World type: beacon or cave (default: beacon)
   --hud           Draw the app's HUD (GameUI.standard) onto every captured frame (default: off)
   --info          Print viewport info and exit
+  --frames        With --scenario: also write the listed zero-based video frames (e.g. 0,15,30-32) as <out stem>.frame-<NN>.png beside the MP4
 """
     stderr.write(msg.data(using: .utf8)!)
 }

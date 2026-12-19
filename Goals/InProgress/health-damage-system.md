@@ -38,3 +38,13 @@ Out of scope: UI health bar, damage numbers rendering, specific creature resista
 - Healing restores health up to max (sanctuary full heal persists); max health increases via perks
 - Creatures (already implemented) use the same damage pipeline types/structs (`DamageType`, `CreatureStatus`, `StatusEffect`)
 - Deterministic replay: identical damage sequence = identical health timeline
+
+## Result
+
+Verification-only pass; no source changes. All M4 minimum acceptance criteria were already satisfied on main at `dd47e9129` by the three merged sub-goals: `player-typed-damage` (0.392.0: `DamageCause` → `DamageType` exhaustive mapping at `PlayerVitals.swift:43-51`), `player-status-effect-slots` (0.290.0: `StatusSlots` tickdown/expiry + periodic damage), `player-status-hazard-mapping` (0.291.0: hazard contact → burning/poisoned/stunned with max-duration refresh). Healing pre-exists on main: sanctuary full heal to `effectiveMaxHealth` (`CaveRun.swift:1049`), `selectPerk(.maxHealth)` +30 HP heal capped at `effectiveMaxHealth` (`CaveRun.swift:1196-1201`, `maxHealthPerkBonus = 30` at `:25`), `effectiveMaxHealth` at `:274`.
+
+Tester evidence (on main, no code changed): `swift test --filter PlayerDamageTypeTests -c release` 22 passed, 0 failures; `swift test --filter "PlayerStatus|PlayerHazardStatus" -c release` all pass (PlayerHazardStatusTests 30, PlayerStatus family 68 across seven classes), 0 failures; `NOIRPX_WARNING_GATE=1 scripts/checks.sh --quick` EXIT_CODE=0 (629s, all gates PASS). QA verdict ACCEPT (all five criteria mapped to passing suites and source anchors). PO acceptance ACCEPT.
+
+Unverified (outside the five criteria): `--full` gate (hosted `AppleHostTests`, TSan phased replay, headless smoke) runs only at delivery; the showcase MP4 was not visually reviewed; physical iPhone and sustained performance not measured; QA verified evidence by inspection without independently re-running commands. PO brief cited a stale "PlayerStatus 29" count (main has 23; 29 was from 0.290.0); no coverage loss.
+
+Remaining work is out of scope for this parent goal and is post-M4: knockback impulse (depends on `character-kick`), healing beyond perk/sanctuary, `ResistanceProfile` (M5), UI health bar / damage numbers, frozen/wet/levitation statuses.

@@ -50,6 +50,10 @@ state:
   earlier than the original ("Kick" in [Cave world and Cave Run](cave-world-and-cave-run.md)).
 - The character's jump buffer (`FixtureCharacter.jumpBuffer`, see
   [Character](character.md)): a restored run starts with it empty.
+- The character's liquid carry
+  (`FixtureCharacter.liquidRemainderXQ8`/`liquidRemainderYQ8`, see
+  [Character](character.md)): a restored run starts both at 0, under 1 cell
+  horizontally and under 1 quarter-cell vertically from the never-saved run.
 - The host-supplied `activeChunks` region. It is derived from the camera each
   tick and passed into `advance`; it is an input to the next tick, not state.
   A resumed session reproduces the original only if the host supplies the same
@@ -168,7 +172,7 @@ Header, 24 bytes:
 | 0 | 4 | magic, ASCII `NRSV` = `0x4E 0x52 0x53 0x56` |
 | 4 | 2 | format version, `1` |
 | 6 | 2 | flags, defined per format version: format 1 defines none (`0`; nonzero is rejected), format 7 defines bit 0 (a sanctuary block follows the pickup block) and bit 1 (a perk block ends the sanctuary block; valid only with bit 0, so the accepted values are `0x0000`, `0x0001` and `0x0003`) |
-| 8 | 2 | rules version, `28` |
+| 8 | 2 | rules version, `29` |
 | 10 | 2 | digest version, `21` |
 | 12 | 4 | payload byte count u32, excluding the header |
 | 16 | 8 | material digest u64 of the saved world (digest version 21) |
@@ -328,7 +332,7 @@ Three independent numbers appear in the header:
   rejected. Trailing bytes and unknown flags are rejected rather than skipped,
   so v1 is deliberately not forward-compatible. Flags are defined per format
   version; a bit the version does not define is rejected as `unsupportedFlags`.
-- **Rules version** (28): the deterministic ruleset. It must be bumped whenever
+- **Rules version** (29): the deterministic ruleset. It must be bumped whenever
   the same seed, commands, and active region could produce a different state
   than under the previous rules (movement order, reaction order, thermal
   constants, RNG, material identifier reuse, character/course/warden behavior).
@@ -337,8 +341,8 @@ Three independent numbers appear in the header:
 - **Digest version** (21): the FNV-1a layout for `SimulationSnapshot` and the
   header's `materialDigest`. `SaveCodec.digestVersion` derives from
   `SimulationSnapshot.digestVersion`, so the header cannot drift from the hash.
-  A change that only adds observation state to the digest (the liquid flow
-  field) bumps the digest version and not the rules version; the exact
+  A change that only adds state to the digest without changing what any rule
+  computes (recording the liquid flow field) bumps the digest version and not the rules version; the exact
   digest-version check rejects every older file.
 
 There is no v0 save and no migration: nothing has shipped, and no earlier save
@@ -367,7 +371,7 @@ log; it records no input history.
 public struct SaveCodec: Sendable {
     public static let headerByteCount = 24
     public static let formatVersion: UInt16 = 1
-    public static let rulesVersion: UInt16 = 28
+    public static let rulesVersion: UInt16 = 29
     public static let digestVersion = UInt16(SimulationSnapshot.digestVersion)  // 21
 
     public static let maximumPayloadBytes = 16 * 1024 * 1024
@@ -438,7 +442,7 @@ command-enqueueing API other than validated restoration.
 ## Version 7: canonical run format
 
 The canonical `encodeRun`/`decodeRun` format is v7 (`SaveCodec.v7FormatVersion`)
-with `rulesVersion = 28` and `digestVersion = 21`. Material identifiers run
+with `rulesVersion = 29` and `digestVersion = 21`. Material identifiers run
 0-20; the remains materials `corpse`, `bone` and `ash` (18-20) are ordinary
 cells and round-trip with the chunks. The damage-cause codes (u8) are 0 none,
 1 contact, 2 explosion, 3 fire, 4 lava, 5 acid, 6 fall damage, 7 fell below the
@@ -473,7 +477,7 @@ omitted and therefore have zero motion on restore. The arrays are part of the
 chunk snapshot and the saved-world digest.
 
 The Beacon Run v1 layout appends the same two motion fields after `fireElapsed`
-(20 bytes per nonempty cell) and shares `rulesVersion = 28` with the canonical
+(20 bytes per nonempty cell) and shares `rulesVersion = 29` with the canonical
 run format. The legacy Cave Run v3 encoder does not carry motion.
 
 ### Liquid flow block
@@ -492,7 +496,8 @@ digest ends with (`SimulationSnapshot.appendChunkFlows`), so a flow-only
 difference changes the digest. Restoring a Simulation passes the saved field to
 its restoring initializer, and the field stays published until the first
 completed `advance`, after which the restored session matches a session that was
-never saved.
+never saved, unless unsaved state was live (for example the character's liquid
+carry).
 
 Decode is fail-closed: a count the remaining bytes cannot hold throws
 `SaveError.truncatedInput` before anything is read or allocated; entries out of
@@ -552,10 +557,11 @@ starts with both empty.
 
 Decode rejects other canonical run formats and rules rather than migrating
 them: a format 6 save fails with `SaveError.unknownFormatVersion(6)`, and a save
-at `rulesVersion` 27 or earlier (Beacon Run v1 included) fails with
-`SaveError.unsupportedRulesVersion`. Version 28 is the jump input buffer: a
-Jump pressed up to 4 character ticks before landing now jumps, so the same
-seed, commands and region no longer reproduce a run recorded under 27. Motion is validated, never clamped:
+at `rulesVersion` 28 or earlier (Beacon Run v1 included) fails with
+`SaveError.unsupportedRulesVersion`. Version 29 is the liquid current push: an
+airborne character whose body centre is in a liquid is pushed by the chunk
+flow, so the same seed, commands and region no longer reproduce a run recorded
+under 28. Motion is validated, never clamped:
 empty/non-profile cells require zeroes; sand velocity is [-512, 0], water
 [-768, 0], Steam [0, 1024], and remainders [-255, 255]. Invalid entries throw
 `SaveError.invalidMotionState`. `steamDragPhase` is thermal save state and is

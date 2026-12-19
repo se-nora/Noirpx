@@ -39,6 +39,7 @@ public enum SandboxCatalog {
         .explosionPropagation,
         .playerStatusEffects,
         .jumpBufferLanding,
+        .liquidCurrentCarry,
     ]
 
     /// The scenarios the app's sandbox screen plays, in catalog order: its

@@ -22,6 +22,17 @@ public struct FixtureCharacter: Equatable, Sendable {
     /// (levitation) discards the fall so far. A third of the terminal speed 12.
     public static let safeLandingSpeed = 4
 
+    /// Liquid drag: a quarter of the chunk flow (64/256), Q8 cells per tick.
+    static let liquidDragFactorQ8 = 64
+    /// Largest liquid push per axis, quarter-cells per tick (4 qc = 1 cell).
+    static let maxLiquidPush = 4
+
+    /// Drag on one axis in Q8 cells per tick, clamped to +/- maxLiquidPush * 64.
+    static func liquidDragQ8(flowQ8: Int) -> Int {
+        let limit = maxLiquidPush * 64
+        return min(max(flowQ8 * liquidDragFactorQ8 / 256, -limit), limit)
+    }
+
     /// Unique entity ID for the character (1 = player, >1 = other entities if used).
     public var id: UInt64 = 1
 
@@ -50,6 +61,11 @@ public struct FixtureCharacter: Equatable, Sendable {
     /// below `safeLandingSpeed` (at most about a cell for a braked landing).
     /// Not in Cave saves; streamed run saves (`StreamedRunCodec`) keep it.
     public private(set) var lastLandingFallDistance = 0
+    /// Sub-cell liquid carry, Q8. Part of equality; not in saves, snapshots or
+    /// digests; 0 after every restore or fresh construction.
+    internal var liquidRemainderXQ8 = 0
+    /// Sub-quarter-cell liquid carry, Q8 (64 = 1 qc). Same rules as X.
+    internal var liquidRemainderYQ8 = 0
 
     /// Current levitation energy in ticks (0...maxLevitationEnergy). Drains
     /// while holding jump airborne; recharges while grounded.
@@ -137,6 +153,12 @@ public struct FixtureCharacter: Equatable, Sendable {
         jumpBuffer.clear()
     }
 
+    /// Drops the unsaved liquid carry (the save validator compares without it).
+    internal mutating func clearLiquidRemainders() {
+        liquidRemainderXQ8 = 0
+        liquidRemainderYQ8 = 0
+    }
+
     /// Advances after the material tick. Jump is a one-tick press, not a held
     /// state: a press is buffered for `JumpInputBuffer.windowTicks` character
     /// ticks and jumps on the first of them that finds the character grounded.
@@ -201,6 +223,36 @@ public struct FixtureCharacter: Equatable, Sendable {
         if !grounded && fallStartY == nil {
             fallStartY = position.y
         }
+
+        // Liquid current: while airborne (a jump tick included) with the body
+        // centre in a liquid, a quarter of its chunk flow pushes the character
+        // through the Q8 carries: X in whole cells without step-up, Y as whole
+        // quarter-cells into verticalRemainder. verticalVelocity is untouched.
+        if grounded {
+            clearLiquidRemainders()
+        } else {
+            let flow = snapshot.liquidVelocity(at: CellPosition(
+                x: position.x + Self.width / 2, y: position.y + Self.height / 2))
+            let dragX = Self.liquidDragQ8(flowQ8: Int(flow.dx))
+            let dragY = Self.liquidDragQ8(flowQ8: Int(flow.dy))
+            liquidRemainderXQ8 = dragX == 0 ? 0 : liquidRemainderXQ8 + dragX
+            let cellsX = liquidRemainderXQ8 / 256
+            liquidRemainderXQ8 %= 256
+            if cellsX != 0 {
+                let sign = cellsX > 0 ? 1 : -1
+                for _ in 0..<abs(cellsX) {
+                    if try blocked(dx: sign, dy: 0, snapshot: snapshot) {
+                        liquidRemainderXQ8 = 0
+                        break
+                    }
+                    position = CellPosition(x: position.x + sign, y: position.y)
+                }
+            }
+            liquidRemainderYQ8 = dragY == 0 ? 0 : liquidRemainderYQ8 + dragY
+            verticalRemainder += liquidRemainderYQ8 / 64
+            liquidRemainderYQ8 %= 64
+        }
+
         verticalRemainder += verticalVelocity
         let steps = verticalRemainder / 4
         verticalRemainder %= 4
@@ -213,6 +265,7 @@ public struct FixtureCharacter: Equatable, Sendable {
                     }
                     verticalVelocity = 0
                     verticalRemainder = 0
+                    liquidRemainderYQ8 = 0
                     break
                 }
                 position = CellPosition(x: position.x, y: position.y + direction)

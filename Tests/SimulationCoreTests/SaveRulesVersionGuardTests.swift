@@ -26,7 +26,7 @@ import XCTest
 final class SaveRulesVersionGuardTests: XCTestCase {
 
     /// `SaveCodec.rulesVersion` the pinned tables below were last checked against.
-    static let recordedRulesVersion: UInt16 = 28
+    static let recordedRulesVersion: UInt16 = 29
 
     struct PersistedTable {
         let name: String

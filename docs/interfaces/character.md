@@ -2,7 +2,8 @@
 
 `FixtureCharacter` starts at (-2, 6), has a 5 × 9-cell body, and advances once
 after each completed material tick using that tick's snapshot. One horizontal
-cell is attempted per tick; vertical velocity uses quarter-cell integer units,
+walking cell is attempted per tick (a liquid current can add one more, see
+"Liquid current"); vertical velocity uses quarter-cell integer units,
 with gravity and a bounded fall speed. When grounded horizontal movement is
 blocked, the character can step up at most three cells, provided the upward and
 horizontal paths are clear and the destination has support. Movement checks each newly entered edge,
@@ -27,6 +28,22 @@ edge-only collision permits it to leave such an overlap.
 - Character advances *after* each material tick using that tick's snapshot.
 - Hazards (lava, acid, fire, magicLiquid) are detected by the test harness
   but do not affect cave character outcome in this increment (accepted gap).
+
+Liquid current: while the character is airborne (the tick a jump fires counts)
+and the cell at its body centre holds a liquid (`Material.isLiquid`: water, oil,
+lava, acid, blood, slime, magicLiquid), a quarter of that cell's chunk flow
+(`SimulationSnapshot.liquidVelocity(at:)`) pushes it, at most 4 quarter-cells
+(one cell) per tick per axis. The push never changes `verticalVelocity`: it
+moves the position through two Q8 carries, whole cells horizontally (no
+step-up; a blocked cell stops it) and whole quarter-cells into
+`verticalRemainder`. Landing impact velocity is unchanged, while
+`lastLandingFallDistance` counts the cells moved, push included. The push
+applies while a movement-blocking status zeroes the input, as gravity does.
+`StreamedRun` advances the character before the world tick, so its push reads
+the previous completed tick. The carry (`liquidRemainderXQ8`,
+`liquidRemainderYQ8`) is not saved: a restored run starts both at 0 and differs
+from the never-saved run by under 1 cell horizontally and under 1 quarter-cell
+vertically. See [liquid-flow-velocity.md](liquid-flow-velocity.md) 4.8.
 
 ### Levitation energy
 

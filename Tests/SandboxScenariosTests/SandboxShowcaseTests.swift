@@ -1369,4 +1369,57 @@ final class SandboxShowcaseTests: XCTestCase {
         XCTAssertEqual(early.landings, [landing])
         XCTAssertEqual(early.jumps, [], "a press 6 ticks before the first grounded tick has left the buffer and never jumps")
     }
+
+    // MARK: - liquid-current-carry
+
+    /// The player's x displacement from the start after each completed tick,
+    /// the completed tick of each landing, and the completed tick of the first
+    /// displacement of at least `target` cells.
+    private func currentCarry(_ scenario: SandboxScenario, target: Int) throws
+        -> (displacements: [Int], landings: [Int], reachedTick: Int?) {
+        var runner = try SandboxRunner(scenario: scenario)
+        let startX = runner.run.character.position.x
+        var displacements: [Int] = []
+        var landings: [Int] = []
+        var reachedTick: Int?
+        while !runner.isFinished {
+            try runner.step()
+            let displacement = runner.run.character.position.x - startX
+            displacements.append(displacement)
+            if runner.run.character.landedThisTick { landings.append(runner.tick) }
+            if reachedTick == nil, displacement >= target { reachedTick = runner.tick }
+        }
+        return (displacements, landings, reachedTick)
+    }
+
+    func testLiquidCurrentCarryMovesTheAirbornePlayerDownstream() throws {
+        let scenario = SandboxScenario.liquidCurrentCarry
+        let target = 9
+        let carry = try currentCarry(scenario, target: target)
+        for input in scenario.inputs {
+            if case .move = input.action { XCTFail("the scenario scripts no move input: tick \(input.tick)") }
+        }
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(carry.displacements.last), target, "carried downstream by the current alone")
+        XCTAssertEqual(carry.reachedTick, 39, "tick the rationale names")
+        XCTAssertEqual(carry.landings, [25], "tick the rationale names")
+        XCTAssertEqual(scenario.durationTicks, 40, "the measured tick rounded up to an even tick, no idle tail")
+        XCTAssertEqual(scenario.durationTicks, ((try XCTUnwrap(carry.reachedTick) + 1) / 2) * 2)
+        XCTAssertEqual(carry.displacements.first(where: { $0 > 0 }), 1, "the carry moves one cell at a time")
+        XCTAssertEqual(carry.displacements, carry.displacements.sorted(), "downstream only")
+
+        let cave = try XCTUnwrap(scenario.cave)
+        let dryLayout = SandboxLayout(
+            shapes: cave.layout.shapes.filter { $0.material != .water },
+            player: cave.layout.player
+        )
+        let dry = SandboxScenario(
+            id: scenario.id, title: scenario.title, summary: scenario.summary,
+            durationTicks: scenario.durationTicks, durationRationale: scenario.durationRationale,
+            worldWidth: cave.worldWidth, worldHeight: cave.worldHeight, seed: scenario.seed,
+            layout: dryLayout, inputs: scenario.inputs.filter { $0.action == .jump },
+            camera: cave.camera
+        )
+        let dryCarry = try currentCarry(dry, target: target)
+        XCTAssertEqual(Set(dryCarry.displacements), [0], "the same hops without water never move sideways")
+    }
 }

@@ -1372,13 +1372,13 @@ extension CaveRunTests {
         let sanctuaryRun = runNormal.nextLevel(unlockedSpellIds: [])
 
         XCTAssertNotNil(sanctuaryRun, "nextLevel should return sanctuary run for normal run")
-        guard case .inSanctuary(let level, let shopInventory, let enteredAtTick) = sanctuaryRun?.sanctuaryState else {
+        guard case .inSanctuary(let visit) = sanctuaryRun?.sanctuaryState else {
             XCTFail("Normal run should enter sanctuary state")
             return
         }
-        XCTAssertEqual(level, 2)
-        XCTAssertEqual(shopInventory.generationSeed, seed)
-        XCTAssertEqual(enteredAtTick, sanctuaryRun?.currentTick)
+        XCTAssertEqual(visit.level, 2)
+        XCTAssertEqual(visit.shopInventory.generationSeed, seed)
+        XCTAssertEqual(visit.enteredAtTick, sanctuaryRun?.currentTick)
         XCTAssertEqual(sanctuaryRun?.biomeName, "sanctuary", "Biome should be sanctuary")
     }
 

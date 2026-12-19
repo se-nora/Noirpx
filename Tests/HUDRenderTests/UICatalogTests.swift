@@ -138,4 +138,37 @@ final class UICatalogTests: XCTestCase {
         }
         XCTAssertEqual(lines, [["Burning 3", "  ", "Wet 2"], ["Stunned 1"]])
     }
+
+    func testSanctuaryPerkEntriesShowTheChoice() throws {
+        let entries = try UICatalog.entries()
+        func scene(_ name: String) throws -> (canvas: HUDCanvas, state: DisplayListState) {
+            let entry = try XCTUnwrap(entries.first { $0.name == name }, name)
+            guard case .hud(let state) = entry.content else {
+                XCTFail("\(name) is not a HUD entry")
+                throw CancellationError()
+            }
+            return (try entry.canvas ?? UICatalog.canvas().canvas, state)
+        }
+        func perkTags(_ name: String) throws -> [DisplayActionTag] {
+            let (canvas, state) = try scene(name)
+            var ui = GameUI.standard(canvas: canvas)
+            return ui.displayList(state: state).items.compactMap { item in
+                guard case .hitRegion(_, let tag) = item, case .takeSanctuaryPerk = tag else { return nil }
+                return tag
+            }
+        }
+        XCTAssertEqual(try perkTags("sanctuary-panel"), [], "the picture without a choice is unchanged")
+        XCTAssertEqual(try perkTags("sanctuary-perk-choice").count, 3)
+        XCTAssertEqual(try perkTags("sanctuary-perk-taken"), [], "a taken choice has nothing to click")
+        XCTAssertEqual(try perkTags("sanctuary-perk-choice-phone").count, 3)
+
+        let (canvas, state) = try scene("sanctuary-perk-choice-phone")
+        XCTAssertEqual(canvas.width, 852)
+        XCTAssertEqual(canvas.height, 393)
+        let placement = SanctuaryPerkPanelComponent.placement(
+            state: state, provider: .standard, width: canvas.width, height: canvas.height)
+        guard case .stripPlace = placement else {
+            return XCTFail("the phone shows the strip's place: \(String(describing: placement))")
+        }
+    }
 }

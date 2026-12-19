@@ -7,15 +7,16 @@ import GamePresentation
 
 final class CraftingGatingTests: XCTestCase {
 
-    private let sanctuary = SanctuaryState.inSanctuary(
+    private let sanctuary = SanctuaryState.inSanctuary(SanctuaryVisit(
         level: 2,
         shopInventory: SanctuaryShopInventory(
             spellOffers: [],
             wandOffer: SanctuaryShopOffer(id: "wand:0", spell: nil, wand: Wand(), price: 50),
             generationSeed: 42
         ),
-        enteredAtTick: 100
-    )
+        enteredAtTick: 100,
+        perkChoice: .empty
+    ))
 
     func testAllowedInSanctuaryWithoutThePerk() {
         XCTAssertTrue(CraftingGating.isAllowed(outcome: .playing, sanctuaryState: sanctuary, perks: []))

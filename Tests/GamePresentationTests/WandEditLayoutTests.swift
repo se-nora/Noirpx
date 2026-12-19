@@ -53,7 +53,8 @@ struct WandEditLayoutTests {
             craftingAllowed: false,
             craftingGrid: CraftingGrid(),
             worldMap: nil,
-            sanctuaryState: .inSanctuary(level: 1, shopInventory: inventory, enteredAtTick: 0),
+            sanctuaryState: .inSanctuary(SanctuaryVisit(
+                level: 1, shopInventory: inventory, enteredAtTick: 0, perkChoice: .empty)),
             wandEditMode: wandEditMode,
             wandEditBuffer: buffer
         )

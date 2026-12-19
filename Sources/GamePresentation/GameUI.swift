@@ -58,12 +58,8 @@ public struct GameUI: Sendable {
         // (`viewportWidth/Height`, see `HUDCanvas`), the list covers exactly
         // that canvas. States without a canvas (headless tests, early init)
         // size the list from the world.
-        let hasCanvas = state.viewportWidth > 0 && state.viewportHeight > 0
-        let baseW = hasCanvas ? state.viewportWidth : state.worldWidth
-        let baseH = hasCanvas ? state.viewportHeight : state.worldHeight
-        let width = Int(Float(baseW) * scale)
-        let height = Int(Float(baseH) * scale)
-        var list = DisplayList(width: max(1, width), height: max(1, height))
+        let size = Self.listSize(state: state, scale: scale)
+        var list = DisplayList(width: size.width, height: size.height)
         hitRegistry = HitRectRegistry()
 
         // Create a scaled frame provider for children
@@ -112,6 +108,20 @@ public struct GameUI: Sendable {
         return framed
     }
 
+    /// The display list's size in pixels for `state` at `scale`. The HUD is
+    /// screen-space: when the host has published its HUD canvas
+    /// (`viewportWidth/Height`, see `HUDCanvas`), the list covers exactly that
+    /// canvas. States without a canvas (headless tests, early init) size the
+    /// list from the world.
+    public static func listSize(state: DisplayListState, scale: Float) -> (width: Int, height: Int) {
+        let hasCanvas = state.viewportWidth > 0 && state.viewportHeight > 0
+        let baseW = hasCanvas ? state.viewportWidth : state.worldWidth
+        let baseH = hasCanvas ? state.viewportHeight : state.worldHeight
+        let width = Int(Float(baseW) * scale)
+        let height = Int(Float(baseH) * scale)
+        return (max(1, width), max(1, height))
+    }
+
     /// Hit-test against the interactive regions registered during the last render.
     ///
     /// Returns the action tag of the topmost region containing (x, y) in
@@ -132,7 +142,7 @@ extension GameUI {
     /// in-game HUD (`HudBar`, wand slot strip, hover label, then the panels
     /// that open on their own triggers: inventory, material picker, debug
     /// panel; the wand edit panel, the world map, the touch controls, and the
-    /// sanctuary and wand assembly panels), the sandbox playback panel, then the title,
+    /// sanctuary, sanctuary perk and wand assembly panels), the sandbox playback panel, then the title,
     /// seed entry, and sandbox scenario list screens, the death summary, the
     /// crafting panel (open only during play, over the in-game HUD), the pause
     /// overlay, the slot picker (over the title, or over the pause overlay in
@@ -150,6 +160,7 @@ extension GameUI {
         ui.addChild(WorldMapComponent())
         ui.addChild(TouchControlsComponent())
         ui.addChild(SanctuaryPanelComponent())
+        ui.addChild(SanctuaryPerkPanelComponent())
         ui.addChild(WandAssemblyPanelComponent())
         ui.addChild(SandboxPlaybackComponent())
         ui.addChild(TitleScreenComponent())
@@ -171,6 +182,10 @@ public struct ScaledFrameProvider: Sendable {
     public let outerPadding: Int
     public let fontSize: Int
     public let lineHeight: Int
+
+    /// The provider of the app's HUD: scale 1 on the canvas, with `GameUI`'s
+    /// default padding, font and line height.
+    public static let standard = ScaledFrameProvider(scale: 1, outerPadding: 8, fontSize: 12, lineHeight: 14)
 
     /// Convert a logical size to display-list pixels.
     public func scaled(_ logical: Int) -> Int {

@@ -128,6 +128,7 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
     // Sanctuary shop actions
     case buySanctuarySpell(Int)
     case buySanctuaryWand
+    case takeSanctuaryPerk(PerkType)
     case exitSanctuary
 
     // Wand edit actions (sanctuary wand arrangement)
@@ -232,6 +233,7 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         case .clearCraftingSlot(let i): return "clearCraftingSlot:\(i)"
         case .buySanctuarySpell(let i): return "buySanctuarySpell:\(i)"
         case .buySanctuaryWand: return "buySanctuaryWand"
+        case .takeSanctuaryPerk(let perk): return "takeSanctuaryPerk:\(perk.description)"
         case .exitSanctuary: return "exitSanctuary"
         case .wandSlot(let i): return "wandSlot:\(i)"
         case .wandDropTarget(let i): return "wandDropTarget:\(i)"
@@ -385,6 +387,8 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
             case "craftingSlot": return .craftingSlot(Int(suffix)!)
             case "clearCraftingSlot": return .clearCraftingSlot(Int(suffix)!)
             case "buySanctuarySpell": return .buySanctuarySpell(Int(suffix)!)
+            case "takeSanctuaryPerk":
+                return PerkType.allCases.first { $0.description == suffix }.map { .takeSanctuaryPerk($0) }
             case "wandSlot": return .wandSlot(Int(suffix)!)
             case "wandDropTarget": return .wandDropTarget(Int(suffix)!)
             case "removeWandSpell": return .removeWandSpell(Int(suffix)!)

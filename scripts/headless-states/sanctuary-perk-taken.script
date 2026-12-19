@@ -1,0 +1,15 @@
+# screen: playing
+# shows: the sanctuary after the free perk was taken: the perk panel reads "Perk taken" with the taken row marked
+click-tag titleNewRun
+click-tag titleSeedDigit:4
+click-tag titleSeedDigit:2
+click-tag titleSeedStart
+until loaded
+wait 1500
+dig-to-exit
+# how: dig-to-exit returns once the run is in the sanctuary; 60 frames let the panel draw.
+frames 60
+# how: key y takes the first offered perk (the panel's first take key).
+key y
+frames 60
+capture sanctuary-perk-taken

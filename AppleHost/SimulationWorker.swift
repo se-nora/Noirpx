@@ -535,6 +535,12 @@ final class SimulationWorker {
                     _ = run.purchaseSanctuaryOffer(offerId)
                     applyRunControl { run }
                 }
+            case .takeSanctuaryPerk(let perk):
+                // Applying the run rebuilds the wand controller, so wand perks act on the next cast.
+                if var run = caveRun, case .inSanctuary = run.sanctuaryState,
+                   case .taken = run.takeSanctuaryPerk(perk) {
+                    applyRunControl { run }
+                }
             case let .assembleWand(coreId, gripId, emitterId):
                 // Applying the run rebuilds the wand controller: idle, full mana.
                 if var run = caveRun, case .inSanctuary = run.sanctuaryState,
@@ -921,6 +927,9 @@ final class SimulationWorker {
                 wandIndex: 0
             )
         }
+        // The controller never stores the perks: the run's wand perks reach it here,
+        // for every run start, load and perk take.
+        self.wandController?.perkValues = newRun.wandPerkValues
         // Publish baseline bundle immediately, from the controller just installed
         // (the parameter is nil for every run but a load).
         let bundle = SnapshotBundle.from(
@@ -1349,7 +1358,7 @@ final class SimulationWorker {
     /// Applies a world-mutating command to the run. Called on the worker thread
     /// before each tick's `advance`. Commands are applied in FIFO order.
     /// Run-control commands (.restart, .newRun, .newStreamedRun, .nextLevel, .exitSanctuary,
-    /// .purchaseSanctuaryOffer, .assembleWand, .grantWandParts, .grantGold) are handled in
+    /// .purchaseSanctuaryOffer, .takeSanctuaryPerk, .assembleWand, .grantWandParts, .grantGold) are handled in
     /// `drainAndProcessCommands` and are not passed here.
     private func applyCommand(_ command: SimulationCommand, run: inout CaveRun) {
         switch command {
@@ -1421,7 +1430,7 @@ final class SimulationWorker {
             totalSteps = 0
 
         case .restart, .newRun, .newStreamedRun, .nextLevel, .exitSanctuary, .purchaseSanctuaryOffer, .grantGold,
-             .assembleWand, .grantWandParts, .saveRun, .loadRun,
+             .takeSanctuaryPerk, .assembleWand, .grantWandParts, .saveRun, .loadRun,
              .startSandbox, .endSandbox, .tryCraft, .clearExitShaft:
             // Handled in drainAndProcessCommands; should not reach here.
             break

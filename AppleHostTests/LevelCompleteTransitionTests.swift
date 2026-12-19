@@ -113,11 +113,11 @@ final class LevelCompleteTransitionTests: XCTestCase {
 
     private func assertInSanctuary(_ model: GameModel, level expected: Int,
                                    file: StaticString = #filePath, line: UInt = #line) {
-        guard case .inSanctuary(let level, _, _) = model.sanctuaryState else {
+        guard case .inSanctuary(let visit) = model.sanctuaryState else {
             XCTFail("expected the sanctuary, got \(model.sanctuaryState)", file: file, line: line)
             return
         }
-        XCTAssertEqual(level, expected, file: file, line: line)
+        XCTAssertEqual(visit.level, expected, file: file, line: line)
         XCTAssertEqual(model.appScreen, .playing, file: file, line: line)
     }
 
@@ -133,10 +133,10 @@ final class LevelCompleteTransitionTests: XCTestCase {
     private func shopInventory(_ model: GameModel,
                                file: StaticString = #filePath,
                                line: UInt = #line) throws -> SanctuaryShopInventory {
-        guard case .inSanctuary(_, let inventory, _) = model.sanctuaryState else {
+        guard case .inSanctuary(let visit) = model.sanctuaryState else {
             return try XCTUnwrap(nil as SanctuaryShopInventory?, "not in the sanctuary", file: file, line: line)
         }
-        return inventory
+        return visit.shopInventory
     }
 
     private func panelShown(_ model: GameModel) throws -> Bool {
@@ -736,7 +736,7 @@ final class LevelCompleteTransitionTests: XCTestCase {
             }
         }
         let end = try XCTUnwrap(model.currentBundle, file: file, line: line)
-        guard case .inSanctuary(let level, _, _) = model.sanctuaryState else {
+        guard case .inSanctuary(let visit) = model.sanctuaryState else {
             let outcome = end.outcome == .playing
                 ? "never reached the sanctuary within 2000 ticks"
                 : "ended \(end.outcome), cause \(end.causeOfDeath.map { "\($0)" } ?? "none")"
@@ -745,7 +745,7 @@ final class LevelCompleteTransitionTests: XCTestCase {
                     + " lowest \(lowestHealth)", file: file, line: line)
             return
         }
-        XCTAssertEqual(level, 2, cell, file: file, line: line)
+        XCTAssertEqual(visit.level, 2, cell, file: file, line: line)
         XCTAssertEqual(model.appScreen, .playing, cell, file: file, line: line)
         XCTAssertNil(end.causeOfDeath, cell, file: file, line: line)
         XCTAssertEqual(lowestHealth, start.health, "\(cell): hurt on the way down", file: file, line: line)

@@ -3,12 +3,16 @@ import SimulationCore
 
 /// A key that acts on the sanctuary panel.
 public enum SanctuaryPanelKey: Equatable, Sendable {
-    case continueRun, editWand, assembleWand, buy(row: Int)
+    case continueRun, editWand, assembleWand, buy(row: Int), takePerk(row: Int)
 
     /// Buy keys, one per offer row from the top.
     private static let rowKeys: [Character] = ["g", "h", "j", "k", "l", "u"]
     /// Offer rows that have a buy key.
     static let keyedRows = rowKeys.indices
+    /// Take keys, one per perk row from the top.
+    private static let perkRowKeys: [Character] = ["y", "i", "o"]
+    /// Perk rows that have a take key.
+    static let keyedPerkRows = perkRowKeys.indices
 
     public init?(character: Character) {
         switch character {
@@ -16,8 +20,13 @@ public enum SanctuaryPanelKey: Equatable, Sendable {
         case "e": self = .editWand
         case "p": self = .assembleWand
         default:
-            guard let row = Self.rowKeys.firstIndex(of: character) else { return nil }
-            self = .buy(row: row)
+            if let row = Self.rowKeys.firstIndex(of: character) {
+                self = .buy(row: row)
+            } else if let row = Self.perkRowKeys.firstIndex(of: character) {
+                self = .takePerk(row: row)
+            } else {
+                return nil
+            }
         }
     }
 
@@ -28,6 +37,7 @@ public enum SanctuaryPanelKey: Equatable, Sendable {
         case .editWand: return "E"
         case .assembleWand: return "P"
         case .buy(let row): return Self.rowKeys[row].uppercased()
+        case .takePerk(let row): return Self.perkRowKeys[row].uppercased()
         }
     }
 }
@@ -53,7 +63,9 @@ public struct SanctuaryPanelRow: Equatable, Sendable {
 /// of these fits keeps the panel centred at the bottom, where it can cover the
 /// room. Shown only while the player is playing in a sanctuary with no menu,
 /// panel, or map open over the game, and it gives way to the wand assembly
-/// panel.
+/// panel. The free perk choice has its own panel
+/// (`SanctuaryPerkPanelComponent`); where that panel has no room, the shop
+/// shows the perk rows in place of its offers until a perk is taken.
 public struct SanctuaryPanelComponent: UIComponent {
     public let id: String = "sanctuaryPanel"
     public var frame: ComponentFrame = ComponentFrame()
@@ -126,32 +138,83 @@ public struct SanctuaryPanelComponent: UIComponent {
     }
 
     /// What `key` does on the panel of `state`: nil when the panel is hidden,
-    /// or the key's row is missing or unaffordable.
+    /// or the key's row is missing or unaffordable. A perk key takes the row's
+    /// perk while the choice is open. While the shop shows the perk page, the
+    /// buy keys do nothing, because the offers are not drawn.
     public static func actionTag(for key: SanctuaryPanelKey, state: DisplayListState) -> DisplayActionTag? {
         guard isShown(for: state),
-              case .inSanctuary(_, let inventory, _) = state.sanctuaryState else { return nil }
+              case .inSanctuary(let visit) = state.sanctuaryState else { return nil }
+        let inventory = visit.shopInventory
         switch key {
         case .continueRun: return .exitSanctuary
         case .editWand: return .enterWandEdit
         case .assembleWand: return .openWandAssembly
         case .buy(let row):
+            if SanctuaryPerkPanelComponent.shopShowsPerkPage(state: state) { return nil }
             let offers = rows(inventory: inventory, gold: state.runGold)
             guard offers.indices.contains(row), offers[row].affordable else { return nil }
             return offers[row].tag
+        case .takePerk(let row):
+            let perkRows = SanctuaryPerkPanelComponent.perkRows(choice: visit.perkChoice)
+            guard perkRows.indices.contains(row) else { return nil }
+            return perkRows[row].tag
         }
     }
 
-    public mutating func renderScaled(into list: inout DisplayList, state: DisplayListState, provider: ScaledFrameProvider) {
-        frame = ComponentFrame()
-        guard Self.isShown(for: state),
-              case .inSanctuary(_, let inventory, _) = state.sanctuaryState else { return }
+    /// One button of the shop: Assemble Wand, Edit Wand or Continue.
+    struct ShopButton {
+        let label: String
+        let tag: DisplayActionTag
+        let width: Int
+    }
+
+    /// One offer of the shop with the text it prints.
+    struct ShopOffer {
+        let row: SanctuaryPanelRow
+        let title: String
+        let price: String
+    }
+
+    /// Where the shop goes on a screen and what it holds, without any perk page.
+    struct Layout {
+        let panel: DisplayRect
+        let header: String
+        let offers: [ShopOffer]
+        let offerLines: Int
+        let contentWidth: Int
+        let columnWidth: Int
+        let columnSeparation: Int
+        let buttonRows: [[ShopButton]]
+        let inner: Int
+        let lineHeight: Int
+        let rowHeight: Int
+        let columnGap: Int
+
+        /// The height of the area under the header that the offer rows (or
+        /// `Sold out`) take.
+        var offersHeight: Int { offers.isEmpty ? lineHeight : offerLines * rowHeight }
+
+        /// The width of one row of buttons, one inner padding between them.
+        static func rowWidth(_ row: [ShopButton], inner: Int) -> Int {
+            row.map(\.width).reduce(0, +) + inner * (row.count - 1)
+        }
+    }
+
+    /// The shop of `state` on a `width` x `height` screen, nil when the panel
+    /// is hidden. The perk choice does not change it; `renderScaled` applies
+    /// the perk page of a `SanctuaryPerkPlacement.inShop` screen on top.
+    static func layout(state: DisplayListState, provider: ScaledFrameProvider,
+                       width screenWidth: Int, height screenHeight: Int) -> Layout? {
+        guard isShown(for: state),
+              case .inSanctuary(let visit) = state.sanctuaryState else { return nil }
+        let inventory = visit.shopInventory
         let padding = provider.scaled(provider.outerPadding)
         let inner = provider.scaled(HUDPanelStyle.innerPadding)
         let lineHeight = provider.scaled(HUDPanelStyle.lineHeight)
         let rowHeight = TouchControlsComponent.buttonSide(state: state, provider: provider)
         let safe = state.safeAreaInsets
         let safeLeft = provider.scaled(safe.left), safeRight = provider.scaled(safe.right)
-        let safeWidth = list.width - safeLeft - safeRight
+        let safeWidth = screenWidth - safeLeft - safeRight
 
         // Touch devices have no keys to name.
         func hinted(_ text: String, _ key: SanctuaryPanelKey?) -> String {
@@ -162,22 +225,24 @@ public struct SanctuaryPanelComponent: UIComponent {
         let soldOut = "Sold out"
         let columnGap = 2 * inner
         let offers = Self.rows(inventory: inventory, gold: state.runGold).map { row in
-            (row: row, title: hinted(row.title, row.key), price: "\(row.price) gold")
+            ShopOffer(row: row, title: hinted(row.title, row.key), price: "\(row.price) gold")
         }
-        typealias Button = (label: String, tag: DisplayActionTag, width: Int)
+        typealias Button = ShopButton
         let buttons: [Button] = [
             (hinted("Assemble Wand", .assembleWand), DisplayActionTag.openWandAssembly),
             (hinted("Edit Wand", .editWand), DisplayActionTag.enterWandEdit),
             (hinted("Continue", .continueRun), DisplayActionTag.exitSanctuary),
-        ].map { label, tag in (label, tag, max(rowHeight, BitmapFont.textWidth(label) + 2 * padding)) }
+        ].map { label, tag in
+            Button(label: label, tag: tag, width: max(rowHeight, BitmapFont.textWidth(label) + 2 * padding))
+        }
         func rowWidth(_ row: [Button]) -> Int {
-            row.map(\.width).reduce(0, +) + inner * (row.count - 1)
+            Layout.rowWidth(row, inner: inner)
         }
         let offerWidth = offers.map {
             BitmapFont.textWidth($0.title) + columnGap + BitmapFont.textWidth($0.price)
         }.max() ?? BitmapFont.textWidth(soldOut)
         let maxPriceWidth = offers.map { BitmapFont.textWidth($0.price) }.max() ?? 0
-        let bottom = Self.bottomEdge(height: list.height, state: state, provider: provider)
+        let bottom = Self.bottomEdge(height: screenHeight, state: state, provider: provider)
 
         // One arrangement of the panel within `maxWidth` pixels.
         struct Arrangement {
@@ -218,10 +283,10 @@ public struct SanctuaryPanelComponent: UIComponent {
         }
 
         // The first placement that clears the player takes the panel.
-        let room = Self.playerScreenRect(width: list.width, height: list.height)
+        let room = Self.playerScreenRect(width: screenWidth, height: screenHeight)
         let rightEdge = safeLeft + safeWidth - padding
         var placements: [(maxWidth: Int, columnCounts: [Int], clearTop: Int, titleGlyphs: Int, rightAligned: Bool)] = []
-        if list.width > list.height {
+        if screenWidth > screenHeight {
             let clusterBottom = provider.scaled(safe.top) + padding
                 + HudBar.clusterHeight(state: state, provider: provider)
             placements.append((rightEdge - (room.x + room.width), [1, 2], clusterBottom + padding,
@@ -254,14 +319,44 @@ public struct SanctuaryPanelComponent: UIComponent {
                 ? arrange(maxWidth: fallbackWidth, columns: 2) : oneColumn
             rightAligned = false
         }
-        let offerLines = arrangement.offerLines
-        let width = arrangement.width
-        let contentWidth = arrangement.contentWidth
-        let columnWidth = arrangement.columnWidth
-        let columnSeparation = arrangement.columnSeparation
-        let buttonRows = arrangement.buttonRows
-        let panel = DisplayRect(x: rightAligned ? rightEdge - width : safeLeft + (safeWidth - width) / 2,
-                                y: bottom - arrangement.height, width: width, height: arrangement.height)
+        let panel = DisplayRect(x: rightAligned ? rightEdge - arrangement.width
+                                    : safeLeft + (safeWidth - arrangement.width) / 2,
+                                y: bottom - arrangement.height, width: arrangement.width,
+                                height: arrangement.height)
+        return Layout(panel: panel, header: header, offers: offers, offerLines: arrangement.offerLines,
+                      contentWidth: arrangement.contentWidth, columnWidth: arrangement.columnWidth,
+                      columnSeparation: arrangement.columnSeparation, buttonRows: arrangement.buttonRows,
+                      inner: inner, lineHeight: lineHeight, rowHeight: rowHeight, columnGap: columnGap)
+    }
+
+    public mutating func renderScaled(into list: inout DisplayList, state: DisplayListState, provider: ScaledFrameProvider) {
+        frame = ComponentFrame()
+        guard let layout = Self.layout(state: state, provider: provider, width: list.width, height: list.height),
+              case .inSanctuary(let visit) = state.sanctuaryState else { return }
+        let choice = visit.perkChoice
+        let inner = layout.inner
+        let lineHeight = layout.lineHeight
+        let rowHeight = layout.rowHeight
+        let offerLines = layout.offerLines
+        let contentWidth = layout.contentWidth
+        let columnWidth = layout.columnWidth
+        let columnSeparation = layout.columnSeparation
+
+        // Where the perk panel has no room, the shop shows the perk rows in
+        // place of the offers until a perk is taken, then names it in the
+        // header. The page grows the shop upward when it has fewer offer
+        // lines than perks, but never below the top of the safe area.
+        let onPerkPage = SanctuaryPerkPanelComponent.placement(
+            state: state, provider: provider, width: list.width, height: list.height) == .inShop
+        let perkRows = onPerkPage && choice.isOpen ? SanctuaryPerkPanelComponent.perkRows(choice: choice) : []
+        var panel = layout.panel
+        if perkRows.count * rowHeight > layout.offersHeight {
+            let top = provider.scaled(state.safeAreaInsets.top) + provider.scaled(provider.outerPadding)
+            let height = panel.height + perkRows.count * rowHeight - layout.offersHeight
+            panel = DisplayRect(x: panel.x, y: max(panel.y + panel.height - height, top),
+                                width: panel.width, height: height)
+        }
+        let offersHeight = max(layout.offersHeight, perkRows.count * rowHeight)
         let contentX = panel.x + inner
 
         var items = HUDPanelStyle.backing(panel)
@@ -270,18 +365,28 @@ public struct SanctuaryPanelComponent: UIComponent {
         }
 
         var y = panel.y + inner
+        var header = layout.header
+        if onPerkPage, let taken = choice.taken {
+            header = Self.truncated("\(header), took \(PerkText.name(taken))", maxWidth: contentWidth)
+        }
         text(header, x: contentX, y: y, height: lineHeight, color: HUDPanelStyle.text, bold: true)
         y += lineHeight
-        if offers.isEmpty {
-            text(soldOut, x: contentX, y: y, height: lineHeight, color: HUDPanelStyle.dim)
-            y += lineHeight
+        if !perkRows.isEmpty {
+            for (index, row) in perkRows.enumerated() {
+                let rect = DisplayRect(x: contentX, y: y + index * rowHeight, width: contentWidth, height: rowHeight)
+                items.append(contentsOf: SanctuaryPerkPanelComponent.rowItems(
+                    row, rect: rect, touchControls: state.touchControls, lineHeight: lineHeight,
+                    columnGap: layout.columnGap))
+            }
+        } else if layout.offers.isEmpty {
+            text("Sold out", x: contentX, y: y, height: lineHeight, color: HUDPanelStyle.dim)
         }
-        for (index, offer) in offers.enumerated() {
+        for (index, offer) in layout.offers.enumerated() where perkRows.isEmpty {
             let color = offer.row.affordable ? HUDPanelStyle.text : HUDPanelStyle.dim
             let priceWidth = BitmapFont.textWidth(offer.price)
             let rowX = contentX + index / offerLines * (columnWidth + columnSeparation)
             let rowY = y + index % offerLines * rowHeight
-            text(Self.truncated(offer.title, maxWidth: columnWidth - columnGap - priceWidth),
+            text(Self.truncated(offer.title, maxWidth: columnWidth - layout.columnGap - priceWidth),
                  x: rowX, y: rowY, height: rowHeight, color: color)
             text(offer.price, x: rowX + columnWidth - priceWidth, y: rowY, height: rowHeight, color: color)
             if offer.row.affordable {
@@ -290,9 +395,9 @@ public struct SanctuaryPanelComponent: UIComponent {
             }
         }
 
-        y += offerLines * rowHeight + inner
-        for row in buttonRows {
-            var x = contentX + (contentWidth - rowWidth(row)) / 2
+        y += offersHeight + inner
+        for row in layout.buttonRows {
+            var x = contentX + (contentWidth - Layout.rowWidth(row, inner: inner)) / 2
             for button in row {
                 let rect = DisplayRect(x: x, y: y, width: button.width, height: rowHeight)
                 items.append(.strokeRect(rect: rect, color: HUDPanelStyle.border, lineWidth: 1))
@@ -311,7 +416,7 @@ public struct SanctuaryPanelComponent: UIComponent {
 
     /// `text` in the bitmap font, cut to `maxWidth` pixels and ended with ".."
     /// when it was cut.
-    private static func truncated(_ text: String, maxWidth: Int) -> String {
+    static func truncated(_ text: String, maxWidth: Int) -> String {
         let normalized = BitmapFont.normalize(text)
         if BitmapFont.textWidth(normalized) <= maxWidth { return normalized }
         return String(normalized.prefix(max(0, maxWidth / BitmapFont.glyphWidth - 2))) + ".."

@@ -504,6 +504,10 @@ public struct CaveRun {
     /// Core-owned shop purchase while in sanctuary.
     public mutating func purchaseSanctuaryOffer(_ id: String) -> SanctuaryPurchaseResult
 
+    /// Takes the visit's free perk (one offer, once) and applies it through `selectPerk`.
+    @discardableResult
+    public mutating func takeSanctuaryPerk(_ perk: PerkType) -> SanctuaryPerkTakeResult
+
     /// Assembles carried parts into `wands[0]` while in sanctuary; anything but
     /// `.assembled` leaves the run unchanged.
     public mutating func assembleWand(coreId: String, gripId: String,
@@ -1010,7 +1014,29 @@ damage, and a gold shop offers spells and a wand for purchase.
 ```swift
 public enum SanctuaryState: Equatable, Sendable {
     case notInSanctuary
-    case inSanctuary(level: Int, shopInventory: SanctuaryShopInventory, enteredAtTick: UInt64)
+    case inSanctuary(SanctuaryVisit)
+}
+
+public struct SanctuaryVisit: Equatable, Sendable {
+    public let level: Int                          // the level the run enters on exit
+    public internal(set) var shopInventory: SanctuaryShopInventory
+    public let enteredAtTick: UInt64
+    public internal(set) var perkChoice: SanctuaryPerkChoice
+}
+
+/// The free perks one visit offers (0...3) and the one the player took.
+public struct SanctuaryPerkChoice: Equatable, Sendable {
+    public let offers: [PerkType]
+    public internal(set) var taken: PerkType?
+    public var isOpen: Bool                        // nothing taken and offers non-empty
+}
+
+public enum SanctuaryPerkTakeResult: Equatable, Sendable {
+    case taken(PerkType)
+    case notInSanctuary
+    case alreadyTaken
+    case notOffered
+    case alreadyActive
 }
 
 public struct SanctuaryShopInventory: Equatable, Sendable {
@@ -1072,7 +1098,23 @@ public struct SanctuaryShopOffer: Equatable, Sendable {
   gold and replaces `wands[0]`. Returns `.success(offer:)`,
   `.insufficientGold` or `.invalidOffer` (unknown id, or not in sanctuary).
   The host actions `buySanctuarySpell` and `buySanctuaryWand`
-  ([hud.md](hud.md)) call it.
+  ([hud.md](hud.md)) call it. The bought wand's regen becomes
+  `baseWandManaRegen[0]` (once a base is captured), and `wands[0]` is boosted
+  once while faster mana regen is active.
+
+- **`takeSanctuaryPerk(_ perk:)`** — the free perk of the visit. Entry
+  generates `perkChoice` with `SanctuaryPerkChoice.generate(seed:level:activePerks:)`:
+  the generator's offers (up to 3, never `craftAnywhere`) from the run seed, the
+  run level at entry (the level just completed, which is the visit's `level`
+  minus one) and the perks the run already holds, which are never offered. An
+  empty pool gives an empty choice. The call checks, in this order, `.notInSanctuary`,
+  `.alreadyTaken` (one take per visit), `.notOffered` and `.alreadyActive`;
+  every check runs before anything changes, so a refusal leaves the run as it
+  was. Otherwise it applies the perk with `selectPerk`, stores it in
+  `perkChoice.taken` and returns `.taken(perk)`. Exit keeps the perk; a visit
+  left without taking keeps nothing, and the next sanctuary generates a fresh
+  choice. Purchases leave `perkChoice` alone. A save in the sanctuary persists
+  it ([save-format.md](save-format.md#sanctuary-block)).
 
 - **`assembleWand(coreId:gripId:emitterId:)`** — plans with
   `WandAssembly.plan` from the carried parts, `wands[0]`, the sanctuary run's

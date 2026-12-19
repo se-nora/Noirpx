@@ -1368,7 +1368,8 @@ func withModifiedState(
     biomeName: String? = nil,
     fallLimit: Int? = nil,
     sanctuary: SanctuarySaveState? = nil,
-    clearSanctuary: Bool = false
+    clearSanctuary: Bool = false,
+    activePerks: [PerkType]? = nil
 ) -> RunSaveState {
     return RunSaveState(
         seed: state.seed,
@@ -1398,7 +1399,7 @@ func withModifiedState(
         maxGlobalExcavations: state.maxGlobalExcavations,
         globalExcavatedCells: state.globalExcavatedCells,
         wormExcavations: wormExcavations ?? state.wormExcavations,
-        activePerks: state.activePerks,
+        activePerks: activePerks ?? state.activePerks,
         flaskCapacity: flaskCapacity ?? state.flaskCapacity,
         flaskContents: flaskContents ?? state.flaskContents,
         wands: wands ?? state.wands,

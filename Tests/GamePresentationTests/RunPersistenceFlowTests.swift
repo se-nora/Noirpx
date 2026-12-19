@@ -194,11 +194,12 @@ final class RunPersistenceFlowTests: XCTestCase {
 
     func testHardcoreIsCheckedBeforeSanctuary() throws {
         var run = try smallRun(modifiers: .hardcore)
-        run.sanctuaryState = .inSanctuary(
+        run.sanctuaryState = .inSanctuary(SanctuaryVisit(
             level: 1,
             shopInventory: SanctuaryShopInventory(spellOffers: [], wandOffer: nil, generationSeed: 1),
-            enteredAtTick: 0
-        )
+            enteredAtTick: 0,
+            perkChoice: .empty
+        ))
         let controller = WandController(wand: run.activeWand, manaPool: ManaPool())
         XCTAssertThrowsError(try RunSavePreparation.saveState(run: run, wandController: controller)) { error in
             XCTAssertEqual(error as? RunSaveRefusal, .hardcore)
@@ -209,12 +210,24 @@ final class RunPersistenceFlowTests: XCTestCase {
         var run = try CaveRun(seed: 42, width: 256, height: 128, level: 1)
         run.levelComplete = true
         let sanctuary = try XCTUnwrap(run.nextLevel(unlockedSpellIds: RecipeRegistry.standard.recipes.map { $0.id }))
-        guard case .inSanctuary(let level, _, _) = sanctuary.sanctuaryState else {
+        guard case .inSanctuary(let visit) = sanctuary.sanctuaryState else {
             return XCTFail("nextLevel should enter the sanctuary")
         }
         let controller = WandController(wand: sanctuary.activeWand, manaPool: ManaPool())
         let state = try RunSavePreparation.saveState(run: sanctuary, wandController: controller)
-        XCTAssertEqual(try XCTUnwrap(state.sanctuary).level, level)
+        XCTAssertEqual(try XCTUnwrap(state.sanctuary).level, visit.level)
+    }
+
+    func testNewPerkSaveFieldsReadAsDamagedContent() {
+        let errors: [SaveError] = [
+            .invalidGameplayField(.sanctuaryPerkOffer),
+            .invalidGameplayField(.sanctuaryPerkOfferActive),
+            .invalidGameplayField(.sanctuaryPerkTaken),
+            .oversizedCount(field: .sanctuaryPerkOffers, declared: 4, limit: 3)
+        ]
+        for error in errors {
+            XCTAssertEqual(RunLoadFailureKind(error), .damagedContent, "\(error)")
+        }
     }
 
     func testDeadCaveRunSaveIsRefused() throws {

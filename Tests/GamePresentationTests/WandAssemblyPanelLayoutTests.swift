@@ -92,7 +92,8 @@ final class WandAssemblyPanelLayoutTests: XCTestCase {
             hoverLabel: hoverLabel,
             touchControls: touchControls,
             minimumTouchTarget: screen.minimumTouchTarget,
-            sanctuaryState: sanctuaryState ?? .inSanctuary(level: 1, shopInventory: shop, enteredAtTick: 10),
+            sanctuaryState: sanctuaryState ?? .inSanctuary(SanctuaryVisit(
+                level: 1, shopInventory: shop, enteredAtTick: 10, perkChoice: .empty)),
             wandEditMode: wandEditMode,
             wandEditBuffer: wandEditMode ? wand.slots : [],
             wandAssembly: assembly,

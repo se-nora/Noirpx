@@ -22,7 +22,7 @@ public struct SaveSlotMetadataExtraction {
     ) -> SaveSlotMetadata {
         let depthY = run.character.position.y - run.world.spawn.y
         var sanctuaryNextLevel: Int?
-        if case .inSanctuary(let level, _, _) = run.sanctuaryState { sanctuaryNextLevel = level }
+        if case .inSanctuary(let visit) = run.sanctuaryState { sanctuaryNextLevel = visit.level }
         return SaveSlotMetadata(
             slotIndex: slot,
             seed: run.seed,

@@ -164,7 +164,7 @@ Header, 24 bytes:
 | --- | --- | --- |
 | 0 | 4 | magic, ASCII `NRSV` = `0x4E 0x52 0x53 0x56` |
 | 4 | 2 | format version, `1` |
-| 6 | 2 | flags, defined per format version: format 1 defines none (`0`; nonzero is rejected), format 7 defines bit 0 (a sanctuary block follows the pickup block) |
+| 6 | 2 | flags, defined per format version: format 1 defines none (`0`; nonzero is rejected), format 7 defines bit 0 (a sanctuary block follows the pickup block) and bit 1 (a perk block ends the sanctuary block; valid only with bit 0, so the accepted values are `0x0000`, `0x0001` and `0x0003`) |
 | 8 | 2 | rules version, `28` |
 | 10 | 2 | digest version, `21` |
 | 12 | 4 | payload byte count u32, excluding the header |
@@ -560,9 +560,12 @@ preserved verbatim; deterministic Steam movement does not consume it.
 
 ### Sanctuary block
 
-A run saved in the sanctuary between two levels carries the open shop and the
-tick it entered. Header flag bit 0 (`SaveCodec.sanctuaryBlockFlag`, `0x0001`)
-says the block follows the pickup block; it is the last block of the payload.
+A run saved in the sanctuary between two levels carries the open shop, the free
+perk choice and the tick it entered. Header flag bit 0
+(`SaveCodec.sanctuaryBlockFlag`, `0x0001`) says the block follows the pickup
+block; it is the last block of the payload. Header flag bit 1
+(`SaveCodec.sanctuaryPerkChoiceFlag`, `0x0002`) says the block ends with the
+perk fields; the codec always writes both bits together.
 A run saved on a level writes flags `0`, so its bytes are those of a v7 file
 that has no sanctuary block. The version decision: flag, not v8: an older build
 rejects a flagged file as `unsupportedFlags` (`RunLoadFailureKind.notContent`)
@@ -579,11 +582,19 @@ Layout, little-endian, in file order (`SanctuarySaveState`):
 | spell offers | per offer: string `blueprintId` (u16 byte count, UTF-8), i32 `price` | the spell offers in shop order |
 | wand offer flag | u8 | `0` bought or absent, `1` present |
 | wand offer | when the flag is `1`: u8 `index`, i32 `price`, then a wand entry | the wand offer |
+| perk offer count | u8 | `0...3` (`SanctuarySaveState.maximumPerkOffers`); present when header flag bit 1 is set |
+| perk offers | u8 each | the free perks offered, as `PerkType.allCases` indices, in offer order |
+| perk taken flag | u8 | `0` nothing taken yet, `1` the offer was taken |
+| perk taken | when the flag is `1`: u8 | the taken perk, as a `PerkType.allCases` index |
 
 The wand entry is the loadout's wand entry (capacity, active slot index, cast
 delay, recharge time, mana max, mana regen, spread, slot count, then one
 presence-flagged slot per capacity position), so a wand offer round-trips the
-same bytes a loadout wand does. Offer ids are not stored. They derive on load
+same bytes a loadout wand does. A wand's `manaRegenPerTick` is the perk-free
+value; perks are reapplied on load. Only the faster-mana-regen perk changes it:
+while that perk is active the save writes each wand's base regen
+(`CaveRun.baseWandManaRegen`), and a restore boosts it once. Offer ids are not
+stored. They derive on load
 the way `SanctuaryShopGenerator` builds them: `"spell:" + blueprintId` for a
 spell offer and `"wand:\(index)"` for the wand offer. `encodeRun` refuses
 (`SaveError.invalidGameplayField(.sanctuaryOfferId)`) a live offer whose id does
@@ -612,12 +623,32 @@ apply the same rules in this order:
 9. a wand offer's `index` is in `0...5` (`.sanctuaryWandOffer`), its wand shape
    holds (capacity equals the slot count, capacity in `1...8`, active slot
    below capacity) and every spell in its slots is in the catalog
-   (`.invalidBlueprintId`).
+   (`.invalidBlueprintId`);
+10. at most 3 perk offers (`.oversizedCount`, `.sanctuaryPerkOffers`; the
+    reader checks it before any offer is read);
+11. every perk index is a `PerkType` (`.invalidGameplayField(.perkType)`);
+12. no two perk offers are the same perk (`.sanctuaryPerkOffer`);
+13. while nothing is taken, no offered perk is already one of the run's active
+    perks (`.sanctuaryPerkOfferActive`);
+14. a taken perk is one of the offers and one of the run's active perks
+    (`.sanctuaryPerkTaken`); a taken flag other than 0 or 1 is
+    `.sanctuaryPerkTaken` too.
+
+None of these perk errors is a new `SaveError` case, so every one of them
+classifies as `RunLoadFailureKind.damagedContent`.
+
+A file with header flags `0x0001` and no perk block (written before the perk
+block existed) loads: the decoder regenerates the choice with
+`SanctuaryPerkChoice.generate` from the run seed, the run's level and the run's
+active perks, which are the perks it held on entry; the choice is open. The
+restored run offers the same perks a new save would have written, and
+re-encoding it writes flags `0x0003` and the perk block.
 
 After the last check `decodeRun` requires the payload to end exactly there: a
 byte left over is `SaveError.payloadSizeMismatch`. With the flag clear the
-decoder's tail behavior is as before the flag existed. Any flag bit other than
-bit 0 is `SaveError.unsupportedFlags`.
+decoder's tail behavior is as before the flag existed. Any flag value other
+than `0x0000`, `0x0001` and `0x0003` (so bit 1 without bit 0, and every other
+bit) is `SaveError.unsupportedFlags`.
 
 `CaveRun.restore` validates the block again, then regenerates the world
 instead of reading it: a block makes `SanctuaryWorldGenerator` run with the raw

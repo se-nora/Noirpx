@@ -110,8 +110,11 @@ public struct RunSaveState: Equatable, Sendable {
     /// Fails closed on a sanctuary block no live run can hold. Shared by
     /// `SaveCodec.decodeRun`, `SaveCodec.encodeRun` and `CaveRun.restore`;
     /// the first failure throws. `nil` (not in the sanctuary) is always valid.
+    /// `activePerks` are the run's perks: an untaken offer is never one of them
+    /// and the taken perk always is.
     static func validateSanctuary(_ sanctuary: SanctuarySaveState?, seed: UInt64, level: Int,
-                                  tick: UInt64, modifiers: RunModifiers) throws {
+                                  tick: UInt64, modifiers: RunModifiers,
+                                  activePerks: Set<PerkType>) throws {
         guard let sanctuary else { return }
         guard !modifiers.contains(.hardcore), !modifiers.contains(.noSanctuary) else {
             throw SaveError.invalidGameplayField(.sanctuaryModifiers)
@@ -144,15 +147,41 @@ public struct RunSaveState: Equatable, Sendable {
         for offer in sanctuary.spellOffers where RecipeRegistry.blueprintById[offer.blueprintId] == nil {
             throw SaveError.invalidBlueprintId(offer.blueprintId)
         }
-        guard let wandOffer = sanctuary.wandOffer else { return }
-        guard (0...maximumOffers).contains(wandOffer.index) else {
-            throw SaveError.invalidGameplayField(.sanctuaryWandOffer)
+        if let wandOffer = sanctuary.wandOffer {
+            guard (0...maximumOffers).contains(wandOffer.index) else {
+                throw SaveError.invalidGameplayField(.sanctuaryWandOffer)
+            }
+            let wand = wandOffer.wand
+            try validateWandShape(capacity: Int(wand.capacity), activeSlotIndex: Int(wand.activeSlotIndex),
+                                  slotCount: wand.slots.count)
+            for spell in wand.slots.compactMap({ $0 }) where RecipeRegistry.blueprintById[spell.blueprintId] == nil {
+                throw SaveError.invalidBlueprintId(spell.blueprintId)
+            }
         }
-        let wand = wandOffer.wand
-        try validateWandShape(capacity: Int(wand.capacity), activeSlotIndex: Int(wand.activeSlotIndex),
-                              slotCount: wand.slots.count)
-        for spell in wand.slots.compactMap({ $0 }) where RecipeRegistry.blueprintById[spell.blueprintId] == nil {
-            throw SaveError.invalidBlueprintId(spell.blueprintId)
+        try validatePerkChoice(sanctuary.perkChoice, activePerks: activePerks)
+    }
+
+    /// Fails closed on a perk choice no live visit can hold: at most
+    /// `PerkGenerator.offerCount` distinct offers, none of them held before the
+    /// take, and a taken perk that is an offer and held. The saved offers
+    /// decode through `PerkType.allCases`, so their indices are known to be valid.
+    private static func validatePerkChoice(_ choice: SanctuaryPerkChoice, activePerks: Set<PerkType>) throws {
+        let maximumOffers = SanctuarySaveState.maximumPerkOffers
+        guard choice.offers.count <= maximumOffers else {
+            throw SaveError.oversizedCount(field: .sanctuaryPerkOffers,
+                                           declared: choice.offers.count, limit: maximumOffers)
+        }
+        guard Set(choice.offers).count == choice.offers.count else {
+            throw SaveError.invalidGameplayField(.sanctuaryPerkOffer)
+        }
+        guard let taken = choice.taken else {
+            guard choice.offers.allSatisfy({ !activePerks.contains($0) }) else {
+                throw SaveError.invalidGameplayField(.sanctuaryPerkOfferActive)
+            }
+            return
+        }
+        guard choice.offers.contains(taken), activePerks.contains(taken) else {
+            throw SaveError.invalidGameplayField(.sanctuaryPerkTaken)
         }
     }
 

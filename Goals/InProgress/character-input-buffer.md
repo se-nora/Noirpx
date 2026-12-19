@@ -1,7 +1,7 @@
 ---
 id: character-input-buffer
 title: Character input buffer (jump)
-status: todo
+status: inprogress
 priority: 50
 complexity: 4
 track: noita

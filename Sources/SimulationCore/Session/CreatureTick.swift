@@ -27,6 +27,11 @@ enum CreatureTick {
         var maxAlive: Int
         /// Most cells all worms may excavate.
         var maxGlobalExcavations: Int
+        /// Who fights whom among creatures and which kinds are neutral to the player.
+        var relations = CreatureRelations.shipped
+        /// Creature shots and blasts hurt creatures that are not hostile to
+        /// their shooter.
+        var creatureFriendlyFire = false
     }
 
     /// What one creature tick did to the player and which creatures died.
@@ -42,19 +47,65 @@ enum CreatureTick {
         var deaths: [Creature] = []
         /// Creature blasts queued on the simulation for its next tick.
         var queuedExplosions: [ExplosionInput] = []
+        /// Distance checks target selection made against creature candidates.
+        var targetCandidateEvaluations = 0
+    }
+
+    /// What one creature aims at for a tick.
+    private enum Target: Equatable {
+        case player
+        /// The creature at this index of the creature list.
+        case creature(index: Int)
+        case none
+    }
+
+    /// Who hurt one pack creature this tick, for the alert to its mates.
+    private struct AlertSource {
+        /// A player projectile or blast hurt the creature.
+        var player = false
+        /// The ids of the hostile creatures whose bite, shot or blast hurt it,
+        /// in the order they landed.
+        var creatureIds: [UInt64] = []
+
+        var isEmpty: Bool { !player && creatureIds.isEmpty }
+
+        mutating func addCreature(_ id: UInt64) {
+            creatureIds.append(id)
+        }
+    }
+
+    /// A creature's bite on another creature, applied after every creature moved.
+    private struct CreatureBite {
+        let attackerId: UInt64
+        let victimId: UInt64
+        let victimIndex: Int
+        let hitPoints: Int
     }
 
     /// Most cells one worm excavates in a tick.
     static let perWormPerTickCap = 3
     /// Most cells one worm excavates in its life.
     static let perWormTotalCap = 5000
+    /// Cells around a living creature's body that a bite death's remains
+    /// leave free. A bite needs contact, so the remains land against the
+    /// killer, and corpse and bone are powders that slide into its body on
+    /// the step that writes them, where the ground death rule kills it. One
+    /// cell is not enough: grains still settling reach a killer that steps
+    /// toward the pile a few ticks later.
+    static let biteRemainsClearance = 3
 
-    /// Advances every creature one tick: movement and material hazards,
-    /// projectile and blast damage, charge dashes, ally healing, bites, deaths
-    /// and split children, then excavation, creature shots and blasts, and
-    /// remains of the dead. Reads `simulation`'s projectile paths and blast
-    /// events of the completed tick and leaves them for the caller's player
-    /// damage. Every write goes through `cells.acceptsWrite` first.
+    /// Advances every creature one tick: target selection, movement and
+    /// material hazards, projectile and blast damage, charge dashes, ally
+    /// healing, bites, deaths and split children, then bites on creatures,
+    /// excavation, creature shots and blasts, remains of the dead,
+    /// provocation and stale target locks. Reads `simulation`'s projectile
+    /// paths and blast events of the completed tick and leaves them for the
+    /// caller's player damage. Every write goes through `cells.acceptsWrite`
+    /// first.
+    ///
+    /// Each living creature aims at the player or at one creature hostile to
+    /// it (`selectTarget`). Unless `rules.creatureFriendlyFire` is on,
+    /// creature shots and blasts hurt only creatures hostile to their shooter.
     ///
     /// - Parameters:
     ///   - bounds: Valid x coordinates for a creature's body and a charge dash.
@@ -69,6 +120,8 @@ enum CreatureTick {
         var outcome = Outcome()
         func materialAt(_ pos: CellPosition) -> Material { cells.material(at: pos, in: simulation) }
         let characterBody = creatures.isEmpty ? [] : character.bodyCells
+        let relations = rules.relations
+        let creatureFriendlyFire = rules.creatureFriendlyFire
 
         // Projectiles that traversed a creature body this tick. Each projectile
         // contributes one hit; the path includes the origin and impact cells.
@@ -80,13 +133,21 @@ enum CreatureTick {
         // creature-owned shots in the same tick are not doubled.
         var playerHitsByType: [UInt64: [DamageType: Int]] = [:]
         var playerDamageBonusByType: [UInt64: [DamageType: Int]] = [:]
+        // Damage types of the player's own hits on each creature: a hit of one
+        // that hurts provokes the creature.
+        var playerShotTypes: [UInt64: Set<DamageType>] = [:]
+        // The ids of the hostile creatures whose shots hit each creature, by
+        // damage type: the candidate attackers of an alert.
+        var shooterIdsByType: [UInt64: [DamageType: [UInt64]]] = [:]
         let glassCannon = rules.glassCannon
         // Player damage from creature shots that newly crossed the character body.
         let playerBody = simulation.ownerBodyCells
         for path in simulation.lastProjectilePaths {
             var shooterId: UInt64? = nil
+            var shooterKind: Creature.Kind? = nil
             if case .creature(let id, let kind) = path.owner {
                 shooterId = id
+                shooterKind = kind
                 if !state.playerHitProjectileIds.contains(path.projectileId),
                    path.cells.contains(where: playerBody.contains) {
                     outcome.shotThousandths += species(for: kind).shotHitPoints * 1000
@@ -94,12 +155,20 @@ enum CreatureTick {
                 }
             }
             for creature in creatures where creature.alive && creature.id != shooterId {
+                if let shooterKind, !creatureFriendlyFire,
+                   relations.relation(shooterKind, creature.kind) != .hostile { continue }
                 if creature.bodyCells.contains(where: path.cells.contains) {
+                    if let shooterId, let shooterKind, relations.relation(shooterKind, creature.kind) == .hostile {
+                        shooterIdsByType[creature.id, default: [:]][path.damageType, default: []].append(shooterId)
+                    }
                     projectileHitsByType[creature.id, default: [:]][path.damageType, default: 0] += 1
                     projectileDamageBonusByType[creature.id, default: [:]][path.damageType, default: 0] += path.damageBonus
-                    if glassCannon && path.owner == .player {
-                        playerHitsByType[creature.id, default: [:]][path.damageType, default: 0] += 1
-                        playerDamageBonusByType[creature.id, default: [:]][path.damageType, default: 0] += path.damageBonus
+                    if path.owner == .player {
+                        playerShotTypes[creature.id, default: []].insert(path.damageType)
+                        if glassCannon {
+                            playerHitsByType[creature.id, default: [:]][path.damageType, default: 0] += 1
+                            playerDamageBonusByType[creature.id, default: [:]][path.damageType, default: 0] += path.damageBonus
+                        }
                     }
                 }
             }
@@ -112,18 +181,53 @@ enum CreatureTick {
         let explosions = simulation.explosionDamageEvents
         var deathIndices: [Int] = []
         var pendingProjectiles: [Creature.ProjectileSpawn] = []
-        var pendingExplosions: [Creature.ExplosionSpawn] = []
+        var pendingExplosions: [(spawn: Creature.ExplosionSpawn, owner: ProjectileOwner)] = []
         // Excavation tracking for this tick (per worm) and persistent totals.
         var excavationTrackerThisTick: [UInt64: Int] = [:]
         var allExcavations: [(creatureId: UInt64, cells: [CellPosition])] = []
+        // Bites on creatures, applied once every creature has moved.
+        var pendingBites: [CreatureBite] = []
+        pendingBites.reserveCapacity(creatures.count)
+        // Body of a creature target, passed in place of the character's.
+        var targetBody: Set<CellPosition> = []
+        targetBody.reserveCapacity(creatures.count)
+        // Creatures the player hurt this tick, by index.
+        var playerHurtIndices: [Int] = []
+        // Who hurt each creature of the list at the start of the tick; split
+        // children spawned this tick take no damage in it.
+        var alertSources = [AlertSource](repeating: AlertSource(), count: creatures.count)
+
+        // Targets are chosen from positions at the end of the previous tick,
+        // before any creature moves, in ascending index order.
+        let characterCenter = CellPosition(x: character.position.x + FixtureCharacter.width / 2,
+                                           y: character.position.y + FixtureCharacter.height / 2)
+        var targets: [Target] = []
+        targets.reserveCapacity(creatures.count)
+        for index in creatures.indices {
+            targets.append(selectTarget(index: index, creatures: &creatures, relations: relations,
+                                        characterCenter: characterCenter,
+                                        evaluations: &outcome.targetCandidateEvaluations))
+        }
 
         // Path followers get this tick's path, searched from their positions and
         // states at the end of the previous tick, before any of them moves. The
-        // target column is the one the horizontal stepper aims at.
-        state.pathing?.step(tick: tick, creatures: &creatures,
-                            target: CellPosition(x: character.position.x + FixtureCharacter.width / 2,
-                                                 y: character.position.y),
-                            materialAt: materialAt)
+        // player goal column is the one the horizontal stepper aims at; a
+        // creature target's goal is its center; a creature without a target
+        // asks for no path.
+        if state.pathing != nil {
+            let playerGoal = CellPosition(x: character.position.x + FixtureCharacter.width / 2,
+                                          y: character.position.y)
+            var goals: [CellPosition?] = []
+            goals.reserveCapacity(targets.count)
+            for target in targets {
+                switch target {
+                case .player: goals.append(playerGoal)
+                case .creature(let targetIndex): goals.append(creatures[targetIndex].center)
+                case .none: goals.append(nil)
+                }
+            }
+            state.pathing?.step(tick: tick, creatures: &creatures, goal: { goals[$0] }, materialAt: materialAt)
+        }
 
         // Iterate over all creatures to handle both advancement (for alive)
         // and death/split logic (for creatures that died this tick or were already dead).
@@ -132,13 +236,36 @@ enum CreatureTick {
             let wasAlive = creature.alive
 
             if creature.alive {
-                let result = creature.advance(
-                    bounds: bounds,
-                    materialAt: materialAt,
-                    characterPosition: character.position,
-                    characterBody: characterBody,
-                    territory: territories[creature.id]
-                )
+                var target = targets[index]
+                // A creature target killed earlier in this loop: aim as if no
+                // creature had been chosen.
+                if case .creature(let targetIndex) = target, !creatures[targetIndex].alive {
+                    target = isPlayerCandidate(creature, relations: relations) ? .player : .none
+                    creature.lockedTargetId = nil
+                }
+                let result: Creature.TickResult
+                if case .creature(let targetIndex) = target {
+                    // The target stands in for the character: its center sits
+                    // where the character's would.
+                    let targetCreature = creatures[targetIndex]
+                    let pseudoPosition = CellPosition(x: targetCreature.center.x - FixtureCharacter.width / 2,
+                                                      y: targetCreature.center.y - FixtureCharacter.height / 2)
+                    targetBody.removeAll(keepingCapacity: true)
+                    targetBody.formUnion(targetCreature.bodyCells)
+                    result = creature.advance(bounds: bounds, materialAt: materialAt,
+                                              characterPosition: pseudoPosition, characterBody: targetBody,
+                                              territory: territories[creature.id], targetMode: .creature)
+                } else {
+                    result = creature.advance(bounds: bounds, materialAt: materialAt,
+                                              characterPosition: character.position, characterBody: characterBody,
+                                              territory: territories[creature.id],
+                                              targetMode: target == .player ? .player : .none)
+                }
+                // A creature that stopped hunting lets go of its target.
+                if creature.state == .idle || creature.state == .wander {
+                    creature.lockedTargetId = nil
+                }
+                var hurtByPlayer = false
 
                 // Material-hazard damage (fire, acid, lava, etc.) applied inside creature.advance.
                 if result.materialDamage > 0 {
@@ -150,7 +277,9 @@ enum CreatureTick {
 
                 // Collect attack outputs from the creature.
                 pendingProjectiles.append(contentsOf: result.projectileSpawns)
-                pendingExplosions.append(contentsOf: result.explosionSpawns)
+                for spawn in result.explosionSpawns {
+                    pendingExplosions.append((spawn, .creature(id: creature.id, kind: creature.kind)))
+                }
 
                 // Collect burrower excavations.
                 if let excavations = result.excavations, !excavations.isEmpty {
@@ -167,6 +296,16 @@ enum CreatureTick {
                             + (creature.projectileDamage + playerBonus) * playerHits
                         let result = creature.applyDamage(damage, type: type,
                                                           source: .projectile, statusSource: .projectile)
+                        if result.scaledDamage > 0 {
+                            if playerShotTypes[creature.id]?.contains(type) == true {
+                                hurtByPlayer = true
+                                alertSources[index].player = true
+                            } else {
+                                for shooterId in shooterIdsByType[creature.id]?[type] ?? [] {
+                                    alertSources[index].addCreature(shooterId)
+                                }
+                            }
+                        }
                         if result.healthDamage > 0 {
                             projectileHurt = true
                             let velocity = CellVelocity(dx: Int8(clamping: creature.velocity.x),
@@ -187,8 +326,23 @@ enum CreatureTick {
                     guard explosionReachesCreature(dx: creature.center.x - explosion.center.x,
                                                    dy: creature.center.y - explosion.center.y,
                                                    radius: explosion.radius) else { continue }
+                    if case .creature(_, let ownerKind) = explosion.owner, !creatureFriendlyFire,
+                       relations.relation(ownerKind, creature.kind) != .hostile { continue }
                     let result = creature.applyDamage(explosion.power, type: explosion.damageType,
                                                       source: .explosion, statusSource: .explosion)
+                    if result.scaledDamage > 0 {
+                        switch explosion.owner {
+                        case .player:
+                            hurtByPlayer = true
+                            alertSources[index].player = true
+                        case .creature(let ownerId, let ownerKind):
+                            if relations.relation(ownerKind, creature.kind) == .hostile {
+                                alertSources[index].addCreature(ownerId)
+                            }
+                        default:
+                            break
+                        }
+                    }
                     if result.healthDamage > 0 {
                         let velocity = CellVelocity(dx: Int8(clamping: creature.velocity.x),
                                                     dy: Int8(clamping: creature.velocity.y))
@@ -240,51 +394,59 @@ enum CreatureTick {
                     let spec = species(for: creature.kind)
                     if spec.biteHitPoints > 0 {
                         let multiplier = creature.statuses[.berserk] != nil ? 2 : 1
-                        outcome.biteThousandths += multiplier * spec.biteHitPoints * 1000
+                        if case .creature(let victimIndex) = target {
+                            pendingBites.append(CreatureBite(attackerId: creature.id,
+                                                             victimId: creatures[victimIndex].id,
+                                                             victimIndex: victimIndex,
+                                                             hitPoints: multiplier * spec.biteHitPoints))
+                        } else {
+                            outcome.biteThousandths += multiplier * spec.biteHitPoints * 1000
+                        }
                         creature.bitePauseRemaining = spec.bitePauseTicks
                     }
+                }
+                if hurtByPlayer {
+                    playerHurtIndices.append(index)
                 }
             }
 
             // Death handling: runs for creatures that died this tick (wasAlive && !creature.alive)
             // or were already dead at start of tick (!wasAlive && !creature.alive).
             if !creature.alive {
-                // Only process death effects once - use diedThisTick for creatures that died this tick,
-                // and a separate flag for creatures that were already dead.
-                // For manually killed creatures (tests), we process split on first advance call.
-                let shouldProcessDeath = wasAlive || (creature.diedThisTick == false && creature.health <= 0)
-                if shouldProcessDeath {
-                    outcome.kills += 1
-
-                    // Death audio for alive->dead transition (wasAlive && !creature.alive)
-                    if wasAlive {
-                        let velocity = CellVelocity(dx: Int8(clamping: creature.velocity.x),
-                                                    dy: Int8(clamping: creature.velocity.y))
-                        simulation.emitCreatureDeathAudio(creatureId: creature.id, position: creature.position, velocity: velocity, kind: creature.kind)
-                    }
-
-                    deathIndices.append(index)
-
-                    // Split-on-death: spawn children of this species' split profile.
-                    let speciesProfile = species(for: creature.kind).splitProfile
-                    if let profile = speciesProfile {
-                        let parentPos = creature.position
-                        var childrenSpawned = 0
-                        for offset in profile.childOffsets where childrenSpawned < profile.childCount {
-                            let childPos = CellPosition(x: parentPos.x + offset.x, y: parentPos.y + offset.y)
-                            if requestSpawn(kind: profile.childKind, at: childPos, creatures: &creatures,
-                                            nextCreatureId: &state.nextCreatureId, character: character,
-                                            bounds: extents, maxAlive: rules.maxAlive) != nil {
-                                childrenSpawned += 1
-                            }
-                        }
-                    }
-                    // Mark as processed so we don't double-split if the tick runs again.
-                    creature.diedThisTick = true
-                }
+                processDeath(&creature, index: index, wasAlive: wasAlive, creatures: &creatures,
+                             state: &state, simulation: &simulation, rules: rules, character: character,
+                             extents: extents, outcome: &outcome, deathIndices: &deathIndices)
             }
 
             creatures[index] = creature
+        }
+
+        // Bites on creatures, by victim then attacker id, once every creature
+        // has moved: the bite order cannot depend on which creature moved first.
+        pendingBites.sort { ($0.victimId, $0.attackerId) < ($1.victimId, $1.attackerId) }
+        var biteDeathIds: Set<UInt64> = []
+        for bite in pendingBites {
+            var victim = creatures[bite.victimIndex]
+            guard victim.alive else { continue }
+            let result = victim.applyDamage(bite.hitPoints, type: .physical,
+                                            source: .contact, statusSource: .contact)
+            if result.healthDamage > 0 {
+                let velocity = CellVelocity(dx: Int8(clamping: victim.velocity.x),
+                                            dy: Int8(clamping: victim.velocity.y))
+                simulation.emitCreatureHurtAudio(creatureId: victim.id, position: victim.position,
+                                                 damage: result.healthDamage, velocity: velocity, kind: victim.kind)
+            }
+            victim.hitFlashTicksRemaining = Creature.hitFlashDurationTicks
+            if result.scaledDamage > 0 {
+                alertSources[bite.victimIndex].addCreature(bite.attackerId)
+            }
+            if !victim.alive {
+                processDeath(&victim, index: bite.victimIndex, wasAlive: true, creatures: &creatures,
+                             state: &state, simulation: &simulation, rules: rules, character: character,
+                             extents: extents, outcome: &outcome, deathIndices: &deathIndices)
+                biteDeathIds.insert(victim.id)
+            }
+            creatures[bite.victimIndex] = victim
         }
 
         // Enforce excavation caps (per-tick per worm, per-worm total, global run cap)
@@ -319,26 +481,35 @@ enum CreatureTick {
         }
 
         // Queue collected explosions (applied next simulation tick).
-        for explosion in pendingExplosions where cells.acceptsWrite(at: explosion.center, in: simulation) {
-            let input = ExplosionInput(center: explosion.center, radius: explosion.radius, power: explosion.power)
+        for (explosion, owner) in pendingExplosions where cells.acceptsWrite(at: explosion.center, in: simulation) {
+            let input = ExplosionInput(center: explosion.center, radius: explosion.radius, power: explosion.power,
+                                       owner: owner)
             simulation.pendingExplosions.append(input)
             outcome.queuedExplosions.append(input)
         }
 
         // Remains of the dead, in ascending id order. A claimed set keeps
-        // same-tick deaths from painting the same cell.
+        // same-tick deaths from painting the same cell. A bite death's
+        // remains also keep `biteRemainsClearance` cells from every living
+        // body and stay within the dead body's height, so the pile is too low
+        // to topple into the killer; cells that do not fit are dropped. Every
+        // other death's remains are laid out as they always were.
         let characterCells = character.bodyCells
         var claimed: Set<CellPosition> = []
         for index in deathIndices.sorted(by: { creatures[$0].id < creatures[$1].id }) {
             let dead = creatures[index]
             outcome.deaths.append(dead)
-            let remains = CreatureRemains.layout(species: species(for: dead.kind), origin: dead.position) { cell in
+            let deadSpecies = species(for: dead.kind)
+            let biteDeath = biteDeathIds.contains(dead.id)
+            let clearance = biteDeath ? biteRemainsClearance : 0
+            let rowLimit = biteDeath ? dead.position.y + deadSpecies.height : Int.max
+            let remains = CreatureRemains.layout(species: deadSpecies, origin: dead.position) { cell in
                 guard cell.x >= extents.minX, cell.x <= extents.maxX,
-                      cell.y >= extents.minY, cell.y <= extents.maxY else { return false }
+                      cell.y >= extents.minY, cell.y <= extents.maxY, cell.y < rowLimit else { return false }
                 let material = cells.material(at: cell, in: simulation)
                 guard material == .empty || Material.isPassThrough(material) else { return false }
                 guard !characterCells.contains(cell), !claimed.contains(cell) else { return false }
-                return !creatures.contains { $0.contains(cell) }
+                return !creatures.contains { bodyReaches($0, cell, clearance: clearance) }
             }
             for cell in remains {
                 claimed.insert(cell.position)
@@ -346,7 +517,200 @@ enum CreatureTick {
             enqueueRemains(remains, simulation: &simulation, cells: cells, tick: tick)
             creatures[index].carriedFlask = nil
         }
+
+        // A creature that leaves the player alone turns on the player once the
+        // player hurts it, and stays turned.
+        for index in playerHurtIndices where relations.playerRelation(creatures[index].kind) == .neutral {
+            creatures[index].provoked = true
+        }
+
+        alertPackMates(creatures: &creatures, sources: alertSources, relations: relations)
+
+        // A lock on a creature that died or is gone, or held by a dead
+        // creature, is dropped.
+        for index in creatures.indices {
+            guard let lockedId = creatures[index].lockedTargetId else { continue }
+            if !creatures[index].alive || !creatures.contains(where: { $0.id == lockedId && $0.alive }) {
+                creatures[index].lockedTargetId = nil
+            }
+        }
         return outcome
+    }
+
+    /// Pack alerts of the end of a tick, by ascending victim id. A creature
+    /// with a pack id that a hostile source hurt this tick (`sources`, by
+    /// index) alerts every living mate of its pack, other than itself,
+    /// within `Creature.packAlertRadius` of its center (Chebyshev). The
+    /// attacker is the player if a player projectile or blast hurt it,
+    /// otherwise the lowest-id creature among those that hurt it by bite,
+    /// shot or blast and are still alive; with none alive there is no alert.
+    /// A creature attacker becomes the lock of each mate hostile to it that
+    /// aims at creatures (a melee biter; no other mate reads a lock); a
+    /// player attacker provokes each mate that is neutral to the player. An
+    /// idle or wandering mate then starts chasing. Alerts come only from
+    /// damage taken this tick, so a mate acts on one from the next tick and
+    /// never relays it.
+    private static func alertPackMates(creatures: inout [Creature], sources: [AlertSource],
+                                       relations: CreatureRelations) {
+        for victimIndex in sources.indices where !sources[victimIndex].isEmpty {
+            let victim = creatures[victimIndex]
+            guard let packId = victim.packId else { continue }
+            let source = sources[victimIndex]
+            var attacker: (id: UInt64, kind: Creature.Kind)? = nil
+            if !source.player {
+                for candidate in creatures where candidate.alive && source.creatureIds.contains(candidate.id) {
+                    if attacker.map({ candidate.id < $0.id }) ?? true {
+                        attacker = (candidate.id, candidate.kind)
+                    }
+                }
+                guard attacker != nil else { continue }
+            }
+            let center = victim.center
+            for mateIndex in creatures.indices where mateIndex != victimIndex {
+                let mate = creatures[mateIndex]
+                guard mate.alive, mate.packId == packId, mate.id != attacker?.id,
+                      max(abs(mate.center.x - center.x), abs(mate.center.y - center.y)) <= Creature.packAlertRadius
+                else { continue }
+                if source.player {
+                    if relations.playerRelation(mate.kind) == .neutral {
+                        creatures[mateIndex].provoked = true
+                    }
+                } else if let attacker {
+                    guard relations.relation(attacker.kind, mate.kind) == .hostile else { continue }
+                    let spec = species(for: mate.kind)
+                    if spec.attackMode == .melee, spec.biteHitPoints > 0 {
+                        creatures[mateIndex].lockedTargetId = attacker.id
+                    }
+                }
+                if mate.state == .idle || mate.state == .wander {
+                    creatures[mateIndex].state = .chase
+                    creatures[mateIndex].stateTicks = 0
+                }
+            }
+        }
+    }
+
+    /// Counts a death once, plays its sound, and spawns the split children of
+    /// its species. `creature` is the dead creature at `index`, not yet
+    /// written back to `creatures`.
+    private static func processDeath(_ creature: inout Creature, index: Int, wasAlive: Bool,
+                                     creatures: inout [Creature], state: inout State,
+                                     simulation: inout Simulation, rules: Rules,
+                                     character: FixtureCharacter, extents: CellRect,
+                                     outcome: inout Outcome, deathIndices: inout [Int]) {
+        // Only process death effects once - use diedThisTick for creatures that died this tick,
+        // and a separate flag for creatures that were already dead.
+        // For manually killed creatures (tests), we process split on first advance call.
+        let shouldProcessDeath = wasAlive || (creature.diedThisTick == false && creature.health <= 0)
+        guard shouldProcessDeath else { return }
+        outcome.kills += 1
+
+        // Death audio for alive->dead transition (wasAlive && !creature.alive)
+        if wasAlive {
+            let velocity = CellVelocity(dx: Int8(clamping: creature.velocity.x),
+                                        dy: Int8(clamping: creature.velocity.y))
+            simulation.emitCreatureDeathAudio(creatureId: creature.id, position: creature.position, velocity: velocity, kind: creature.kind)
+        }
+
+        deathIndices.append(index)
+
+        // Split-on-death: spawn children of this species' split profile.
+        let speciesProfile = species(for: creature.kind).splitProfile
+        if let profile = speciesProfile {
+            let parentPos = creature.position
+            var childrenSpawned = 0
+            for offset in profile.childOffsets where childrenSpawned < profile.childCount {
+                let childPos = CellPosition(x: parentPos.x + offset.x, y: parentPos.y + offset.y)
+                if requestSpawn(kind: profile.childKind, at: childPos, creatures: &creatures,
+                                nextCreatureId: &state.nextCreatureId, character: character,
+                                bounds: extents, maxAlive: rules.maxAlive) != nil {
+                    childrenSpawned += 1
+                }
+            }
+        }
+        // Mark as processed so we don't double-split if the tick runs again.
+        creature.diedThisTick = true
+    }
+
+    /// Whether `creature` aims at the player when no creature target wins:
+    /// it is hostile to the player, or the player provoked it.
+    private static func isPlayerCandidate(_ creature: Creature, relations: CreatureRelations) -> Bool {
+        relations.playerRelation(creature.kind) == .hostile || creature.provoked
+    }
+
+    /// Chooses the target of the creature at `index` from positions at the
+    /// end of the previous tick, and keeps its `lockedTargetId` current:
+    /// 1. A living lock that is still hostile and within the holder's
+    ///    lose-interest radius (Chebyshev between centers) wins.
+    /// 2. Otherwise the nearest candidate within the detection radius wins:
+    ///    the player if it is a candidate, and every living creature hostile
+    ///    to the holder. On a tie the player wins, then the lower id. A
+    ///    creature winner becomes the new lock.
+    /// 3. Without a winner the creature aims at the player if it is a
+    ///    candidate (its own chase rules decide whether it notices), else at
+    ///    nothing.
+    /// 4. Only melee biters aim at creatures; the rest aim as in rule 3.
+    /// Each distance check against a creature candidate adds one to
+    /// `evaluations`.
+    private static func selectTarget(index: Int, creatures: inout [Creature], relations: CreatureRelations,
+                                     characterCenter: CellPosition, evaluations: inout Int) -> Target {
+        let holder = creatures[index]
+        guard holder.alive else { return .none }
+        let fallback: Target = isPlayerCandidate(holder, relations: relations) ? .player : .none
+        let spec = species(for: holder.kind)
+        guard spec.attackMode == .melee, spec.biteHitPoints > 0 else { return fallback }
+        let center = holder.center
+
+        if let lockedId = holder.lockedTargetId {
+            if let lockedIndex = creatures.firstIndex(where: { $0.id == lockedId }), lockedIndex != index {
+                let locked = creatures[lockedIndex]
+                let distance = max(abs(locked.center.x - center.x), abs(locked.center.y - center.y))
+                if locked.alive, relations.relation(holder.kind, locked.kind) == .hostile,
+                   distance <= spec.loseInterestRadius {
+                    return .creature(index: lockedIndex)
+                }
+            }
+            creatures[index].lockedTargetId = nil
+        }
+
+        var nearest: (target: Target, distance: Int, id: UInt64)? = nil
+        if fallback == .player {
+            let distance = max(abs(characterCenter.x - center.x), abs(characterCenter.y - center.y))
+            if distance <= spec.detectionRadius {
+                nearest = (.player, distance, 0)
+            }
+        }
+        for candidateIndex in creatures.indices where candidateIndex != index {
+            let candidate = creatures[candidateIndex]
+            guard candidate.alive, relations.relation(holder.kind, candidate.kind) == .hostile else { continue }
+            evaluations += 1
+            let distance = max(abs(candidate.center.x - center.x), abs(candidate.center.y - center.y))
+            guard distance <= spec.detectionRadius else { continue }
+            if let current = nearest {
+                let closer = distance < current.distance
+                let tieWin = distance == current.distance && current.target != .player && candidate.id < current.id
+                guard closer || tieWin else { continue }
+            }
+            nearest = (.creature(index: candidateIndex), distance, candidate.id)
+        }
+
+        guard let winner = nearest else { return fallback }
+        if case .creature(let winnerIndex) = winner.target {
+            creatures[index].lockedTargetId = creatures[winnerIndex].id
+        }
+        return winner.target
+    }
+
+    /// Whether `cell` lies in `creature`'s living body or within `clearance`
+    /// cells of it (Chebyshev); a clearance of 0 is the body alone.
+    private static func bodyReaches(_ creature: Creature, _ cell: CellPosition, clearance: Int) -> Bool {
+        guard clearance > 0 else { return creature.contains(cell) }
+        for dy in -clearance...clearance {
+            for dx in -clearance...clearance where creature.contains(CellPosition(x: cell.x + dx, y: cell.y + dy)) {
+                return true
+            }
+        }
+        return false
     }
 
     /// Writes a death's remains through the ordinary material command path
@@ -432,7 +796,11 @@ enum CreatureTick {
     ///     direction (word, two's-complement Int64 bit pattern),
     ///     health (word), armor (word),
     ///     damageCooldown (word), stateTicks (word), phase (word), movementPhase (word),
-    ///     bitePauseRemaining (word), then its statuses (`appendStatuses`)
+    ///     bitePauseRemaining (word), then its statuses (`appendStatuses`),
+    ///     then, only for a creature that is provoked or holds a target lock,
+    ///     the tag `0x5245_4C54` ("RELT"), provoked (1 or 0) and
+    ///     lockedTargetId (0 for none; creature ids start at 1)
+    /// `packId` is not hashed: it is spawn data, fixed for the creature's life.
     /// `currentPath` and `pathGoal` are deliberately not hashed. They change
     /// future ticks only through positions, which are hashed; they are session
     /// state that a restore resets (`resetCreaturePathing()`).
@@ -461,6 +829,11 @@ enum CreatureTick {
             digest = fnv1aAppendWord(digest, UInt64(bitPattern: Int64(creature.movementPhase)))
             digest = fnv1aAppendWord(digest, UInt64(bitPattern: Int64(creature.bitePauseRemaining)))
             digest = appendStatuses(digest, creature.statuses)
+            if creature.provoked || creature.lockedTargetId != nil {
+                digest = fnv1aAppendWord(digest, 0x5245_4C54)
+                digest = fnv1aAppendWord(digest, creature.provoked ? 1 : 0)
+                digest = fnv1aAppendWord(digest, creature.lockedTargetId ?? 0)
+            }
         }
         return digest
     }

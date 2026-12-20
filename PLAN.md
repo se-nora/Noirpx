@@ -2006,6 +2006,39 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   movement changed, the save rules version moved with it. Rollback: leave
   `CaveRun.creaturePathing` nil; no save data depends on it. See
   [chase pathing](docs/interfaces/cave-world-and-cave-run.md#chase-pathing-in-a-cave-run).
+- **Creature relations and packs:** who fights whom is a pure function of
+  species data (`CreatureRelations`), not run state, so every run resolves a
+  pair the same way and no RNG is involved. Each species names a faction,
+  `cavern` or `brood`; equal factions are allied, the one listed pair
+  (`cavern` against `brood`) is hostile and a species without a faction is
+  hostile to every other kind. Only melee biters pick a creature target, and
+  they bite it through the same damage path as the player's hits. A target
+  lock wins over the player until the lock dies or the holder goes idle, so a
+  fight does not flip between targets each tick. Rosters stay all-cavern and
+  the brood species stay out of every biome roster: brood creatures reach a
+  run through authored placement and splitting, so no shipped band mixes the
+  factions unasked and generated worlds keep their creature mix. The skitter
+  is the neutral species: it leaves the player alone until the player hurts
+  it, because the cavern needs one harmless creature that shows a
+  creature-versus-creature rule without a player check, and it keeps the
+  cavern's relations with every other species. Creature shots and blasts hurt
+  only creatures hostile to their shooter; `creatureFriendlyFire` (default
+  off, internal to the run) lifts that gate. A creature with a pack id that is
+  hurt alerts living pack mates within 32 cells (Chebyshev, center to center):
+  mates lock on a creature attacker, or turn on the player when a neutral mate
+  is alerted by the player's hit. An alert lands at the end of the hit tick, so
+  a mate acts on it one tick later, and it is never relayed. A pack id
+  is the id of the pack's lead creature, set by the spawn plan or by
+  authoring, and is not hashed. Saves carry
+  the relation state (`provoked`, the lock and the pack id) in a flagged
+  block (`0x0008`) of the run payload, so runs without any of it keep the old
+  layout; the rules version is 30. Morale beyond the existing flee threshold (enraging on an
+  ally's death) is deferred: the flee rule reads only the species' threshold,
+  and a fight's target choice is left to relations. Residual:
+  a healer restores any living creature within 8 cells, hostile ones included,
+  so a healer beside two warring factions heals both. See
+  [creature relations](docs/interfaces/cave-world-and-cave-run.md#creature-relations-and-pack-alerts)
+  and [the relations block](docs/interfaces/save-format.md).
 - **Territorial patrol and defense are steering, not path search:** streamed
   runs step no pathfinder, so territorial patrol and defense never contend
   with Cave Run's per-tick node cap (`Pathfinder.defaultMaxSearchNodesPerTick`

@@ -202,6 +202,23 @@ public struct RunSaveState: Equatable, Sendable {
         }
     }
 
+    /// Fails closed on relation state that refers to no creature: a pack id is
+    /// the id of a saved creature (a dead leader stays saved until the level
+    /// changes), and a locked target is a living saved creature other than the
+    /// holder. Shared by `SaveCodec` encode and decode and `CaveRun.restore`.
+    static func validateCreatureRelations(_ creatures: [CreatureSaveState]) throws {
+        let ids = Set(creatures.map(\.id))
+        let livingIds = Set(creatures.filter { $0.state != .dead && $0.health > 0 }.map(\.id))
+        for creature in creatures {
+            if let packId = creature.packId, !ids.contains(packId) {
+                throw SaveError.invalidGameplayField(.creaturePackId)
+            }
+            if let lockedId = creature.lockedTargetId, lockedId == creature.id || !livingIds.contains(lockedId) {
+                throw SaveError.invalidGameplayField(.creatureLockedTargetId)
+            }
+        }
+    }
+
     /// Seed used for world generation and global RNG.
     public let seed: UInt64
     /// Completed simulation tick count.

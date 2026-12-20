@@ -14,7 +14,7 @@ public struct SaveCodec: Sendable {
     /// Canonical run format; v7 ends with the live pickups and the next pickup id.
     public static let v7FormatVersion: UInt16 = 7
     /// Rules version for the canonical save format.
-    public static let rulesVersion: UInt16 = 29
+    public static let rulesVersion: UInt16 = 30
     /// Rules version used by v3 format saves.
     public static let v3RulesVersion: UInt16 = 11
     public static let digestVersion = UInt16(SimulationSnapshot.digestVersion)
@@ -27,6 +27,9 @@ public struct SaveCodec: Sendable {
     /// Header flag bit 1 of a v7 run save: the sanctuary block ends with its perk
     /// block. Only valid with bit 0; a sanctuary save without it is a legacy one.
     static let sanctuaryPerkChoiceFlag: UInt16 = 0x0002
+    /// Header flag bit 3 of a v7 run save: a creature-relations block ends the
+    /// payload (after the sanctuary block, if any). Bit 2 stays unassigned.
+    static let creatureRelationsBlockFlag: UInt16 = 0x0008
 
     /// Not saved (intentionally excluded from save payload):
     /// - In-flight spell projectiles (SpellProjectileState)
@@ -1442,7 +1445,10 @@ public struct SaveCodec: Sendable {
                 chargeDirection: creature.chargeDirection,
                 segmentedBody: segmentedBody,
                 velocityX: Int(creature.velocity.x),
-                velocityY: Int(creature.velocity.y)
+                velocityY: Int(creature.velocity.y),
+                packId: creature.packId,
+                provoked: creature.provoked,
+                lockedTargetId: creature.lockedTargetId
             )
         }
 
@@ -1681,7 +1687,13 @@ public struct SaveCodec: Sendable {
         let magic: [UInt8] = [0x4E, 0x52, 0x53, 0x56] // NRSV
         header[0] = magic[0]; header[1] = magic[1]; header[2] = magic[2]; header[3] = magic[3]
         writeU16(SaveCodec.v7FormatVersion, into: &header, at: 4)
-        let flags = state.sanctuary == nil ? 0 : SaveCodec.sanctuaryBlockFlag | SaveCodec.sanctuaryPerkChoiceFlag
+        var flags: UInt16 = 0
+        if state.sanctuary != nil {
+            flags |= SaveCodec.sanctuaryBlockFlag | SaveCodec.sanctuaryPerkChoiceFlag
+        }
+        if state.creatures.contains(where: \.hasRelationState) {
+            flags |= SaveCodec.creatureRelationsBlockFlag
+        }
         writeU16(flags, into: &header, at: 6)
         writeU16(SaveCodec.rulesVersion, into: &header, at: 8)
         writeU16(SaveCodec.digestVersion, into: &header, at: 10)
@@ -1947,6 +1959,19 @@ public struct SaveCodec: Sendable {
                 encoder.writeU8(0)
             }
         }
+
+        // ---- Creature relations (header flag bit 3) ----
+        try RunSaveState.validateCreatureRelations(state.creatures)
+        let related = state.creatures.filter(\.hasRelationState).sorted { $0.id < $1.id }
+        if !related.isEmpty {
+            encoder.writeU32(UInt32(related.count))
+            for creature in related {
+                encoder.writeU64(creature.id)
+                encoder.writeOptionalU64(creature.packId)
+                encoder.writeU8(creature.provoked ? 1 : 0)
+                encoder.writeOptionalU64(creature.lockedTargetId)
+            }
+        }
     }
 
     /// Decodes a v7 Cave Run save blob into a full `RunSaveState`.
@@ -1967,6 +1992,7 @@ public struct SaveCodec: Sendable {
         let flags = readU16(bytes, at: 6)
         // The perk block comes with the sanctuary block, never alone.
         let knownFlags = SaveCodec.sanctuaryBlockFlag | SaveCodec.sanctuaryPerkChoiceFlag
+            | SaveCodec.creatureRelationsBlockFlag
         guard flags & ~knownFlags == 0,
               flags & SaveCodec.sanctuaryPerkChoiceFlag == 0 || flags & SaveCodec.sanctuaryBlockFlag != 0 else {
             throw SaveError.unsupportedFlags(flags)
@@ -2796,11 +2822,65 @@ public struct SaveCodec: Sendable {
                                            wandOffer: wandOffer, perkChoice: perkChoice)
             try RunSaveState.validateSanctuary(block, seed: seed, level: level, tick: tick, modifiers: modifiers,
                                                activePerks: Set(activePerks))
-            guard offset == bytes.count else {
+            // The relations block, when flagged, follows and owns the tail check.
+            guard flags & SaveCodec.creatureRelationsBlockFlag != 0 || offset == bytes.count else {
                 throw SaveError.payloadSizeMismatch(declaredBytes: bytes.count, actualBytes: offset)
             }
             sanctuary = block
         }
+
+        // ---- Creature relations (header flag bit 3) ----
+        if flags & SaveCodec.creatureRelationsBlockFlag != 0 {
+            let entryCount = Int(try payloadU32())
+            guard entryCount > 0 else {
+                throw SaveError.invalidGameplayField(.creatureRelationCount)
+            }
+            // Checked before any entry is read, so a damaged count allocates nothing.
+            let entryLimit = min(creatures.count, SaveCodec.maximumCreatureCount)
+            guard entryCount <= entryLimit else {
+                throw SaveError.oversizedCount(field: .creatureRelations, declared: entryCount, limit: entryLimit)
+            }
+            func payloadOptionalU64() throws -> UInt64? {
+                switch try payloadU8() {
+                case 0: return nil
+                case 1: return try payloadU64()
+                default: throw SaveError.invalidGameplayField(.creatureRelationFlag)
+                }
+            }
+            var relationIndexById: [UInt64: Int] = [:]
+            for (index, creature) in creatures.enumerated() {
+                relationIndexById[creature.id] = index
+            }
+            var previousId: UInt64?
+            for _ in 0..<entryCount {
+                let creatureId = try payloadU64()
+                if let previousId, creatureId <= previousId {
+                    throw SaveError.invalidGameplayField(.creatureRelationOrder)
+                }
+                previousId = creatureId
+                guard let creatureIndex = relationIndexById[creatureId] else {
+                    throw SaveError.invalidGameplayField(.creatureRelationId)
+                }
+                let packId = try payloadOptionalU64()
+                let provoked: Bool
+                switch try payloadU8() {
+                case 0: provoked = false
+                case 1: provoked = true
+                default: throw SaveError.invalidGameplayField(.creatureRelationFlag)
+                }
+                let lockedTargetId = try payloadOptionalU64()
+                guard packId != nil || provoked || lockedTargetId != nil else {
+                    throw SaveError.invalidGameplayField(.creatureRelationEmpty)
+                }
+                creatures[creatureIndex].packId = packId
+                creatures[creatureIndex].provoked = provoked
+                creatures[creatureIndex].lockedTargetId = lockedTargetId
+            }
+            guard offset == bytes.count else {
+                throw SaveError.payloadSizeMismatch(declaredBytes: bytes.count, actualBytes: offset)
+            }
+        }
+        try RunSaveState.validateCreatureRelations(creatures)
 
         // Build chunks array in canonical (y, x) order for deterministic round-trips.
         let sortedChunkKeys = chunks.keys.sorted { posA, posB in
@@ -2932,6 +3012,16 @@ public struct SaveCodec: Sendable {
         func writeU64(_ value: UInt64) {
             for shift in stride(from: 0, to: 64, by: 8) {
                 bytes.append(UInt8(truncatingIfNeeded: value >> shift))
+            }
+        }
+
+        /// A presence byte (0 or 1), then the value if present.
+        func writeOptionalU64(_ value: UInt64?) {
+            if let value {
+                writeU8(1)
+                writeU64(value)
+            } else {
+                writeU8(0)
             }
         }
 

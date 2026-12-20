@@ -243,6 +243,9 @@ public struct CaveRun {
     var globalExcavatedCells: Int = 0
     /// Maximum cells any worm may excavate this run; guarantees >= 50% of world cells stay non-empty.
     var maxGlobalExcavations: Int
+    /// Creature shots and blasts also hurt creatures that are not hostile to
+    /// their shooter. Off in every shipped run; tests turn it on. Not saved.
+    internal var creatureFriendlyFire = false
 
     /// Biome hazards (e.g., falling ice). Session state only, not in snapshot/digest.
     internal var biomeHazards: [BiomeHazard] = []
@@ -516,8 +519,13 @@ public struct CaveRun {
             level: level,
             biomeName: biomeName
         )
+        // Ids are handed out in list order, so a pack's id is the id of the
+        // creature at its leader's index.
+        let firstId = nextCreatureId
         for spawn in spawns {
-            creatures.append(Creature(id: nextCreatureId, kind: spawn.kind, position: spawn.position))
+            var creature = Creature(id: nextCreatureId, kind: spawn.kind, position: spawn.position)
+            creature.packId = spawn.packLeader.map { firstId &+ UInt64($0) }
+            creatures.append(creature)
             nextCreatureId &+= 1
         }
     }
@@ -589,7 +597,8 @@ public struct CaveRun {
         creaturePathing = nil
         let rules = CreatureTick.Rules(glassCannon: activePerks.contains(.glassCannon),
                                        maxAlive: maxAliveCreatures,
-                                       maxGlobalExcavations: maxGlobalExcavations)
+                                       maxGlobalExcavations: maxGlobalExcavations,
+                                       creatureFriendlyFire: creatureFriendlyFire)
         let extents = worldCells
         let tick = simulation.snapshot.tick
         let creatureOutcome = CreatureTick.advance(creatures: &creatures, state: &state, simulation: &simulation,
@@ -1711,17 +1720,30 @@ public struct CaveRun {
     /// Enqueues a spell command (with isSpellCommand=true for precedence).
     /// Public: injects a creature of `kind` at `position` with facing `direction` (-1 left, +1 right).
     /// Validates `position` is within the world rect (world.extents). Returns the assigned creature ID,
-    /// or `nil` if position is invalid.
-    public mutating func addCreature(kind: Creature.Kind, at position: CellPosition, direction: Int = 1) -> UInt64? {
+    /// or `nil` if position is invalid. `packId` is the id of the creature that leads the
+    /// pack it joins; creatures with the same `packId` alert each other when hurt.
+    public mutating func addCreature(kind: Creature.Kind, at position: CellPosition, direction: Int = 1,
+                                     packId: UInt64? = nil) -> UInt64? {
         let ext = world.extents
         guard position.x >= ext.minX && position.x <= ext.maxX && position.y >= ext.minY && position.y <= ext.maxY else { return nil }
         let id = nextCreatureId
         nextCreatureId &+= 1
         var c = Creature(id: id, kind: kind, position: position, direction: direction)
+        c.packId = packId
         // Ensure the species matches the catalog (for segmented body).
         c.movementStepper = MovementStepperFactory.stepper(for: species(for: kind))
         creatures.append(c)
         return id
+    }
+
+    /// Public: makes the creature `id` the leader of a pack of its own, so its
+    /// `packId` is its own id. Creatures added with that id as their `packId`
+    /// join the pack. Returns `false` if no creature has that id.
+    @discardableResult
+    public mutating func makePackLeader(creatureId id: UInt64) -> Bool {
+        guard let index = creatures.firstIndex(where: { $0.id == id }) else { return false }
+        creatures[index].packId = id
+        return true
     }
 
     /// Internal test helper: kills the creature with the given ID by setting its health to 0
@@ -2123,6 +2145,7 @@ public struct CaveRun {
         }
         // Creature ids: the path search needs them unique.
         try RunSaveState.validateCreatureIds(state.creatures.map(\.id), nextCreatureId: state.nextCreatureId)
+        try RunSaveState.validateCreatureRelations(state.creatures)
 
         // Validate world metadata against generator output.
         // Match `CaveRun.init`'s per-level seed mixing: level 1 uses the raw seed,
@@ -2316,6 +2339,9 @@ public struct CaveRun {
             creature.windUpRemaining = creatureState.windUpRemaining
             creature.windUpTarget = creatureState.windUpTarget
             creature.chargeDirection = creatureState.chargeDirection
+            creature.packId = creatureState.packId
+            creature.provoked = creatureState.provoked
+            creature.lockedTargetId = creatureState.lockedTargetId
             if let segmentedBodyState = creatureState.segmentedBody {
                 let segments = segmentedBodyState.segments.map { Creature.WormSegment(position: $0.position) }
                 creature.segmentedBody = Creature.SegmentedBody(segments: segments)

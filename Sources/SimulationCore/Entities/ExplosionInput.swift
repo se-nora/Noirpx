@@ -10,13 +10,19 @@ public struct ExplosionInput: Equatable, Sendable {
     /// `center` unless the explosion was set off inside an indestructible cell
     /// (a projectile hitting a wall), where it is the cell in front of it.
     public let blastOrigin: CellPosition
+    /// Who set the blast off: the shooter of the projectile or the creature
+    /// that burst. Creature blasts spare creatures that are not hostile to
+    /// it unless the run turns on creature friendly fire.
+    public let owner: ProjectileOwner
 
-    public init(center: CellPosition, radius: Int, power: Int, blastOrigin: CellPosition? = nil) {
+    public init(center: CellPosition, radius: Int, power: Int, blastOrigin: CellPosition? = nil,
+                owner: ProjectileOwner = .world) {
         precondition(radius >= 0, "Explosion radius must be non-negative")
         precondition(power >= 0, "Explosion power must be non-negative")
         self.center = center
         self.radius = radius
         self.power = power
         self.blastOrigin = blastOrigin ?? center
+        self.owner = owner
     }
 }

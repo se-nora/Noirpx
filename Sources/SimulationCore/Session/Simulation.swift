@@ -1912,7 +1912,8 @@ public struct Simulation {
                 pendingExplosions.append(ExplosionInput(
                     center: entity.position.cell(),
                     radius: blueprint.explosionRadius,
-                    power: blueprint.explosionPower
+                    power: blueprint.explosionPower,
+                    owner: entity.owner
                 ))
             }
         }
@@ -1950,7 +1951,8 @@ public struct Simulation {
                     center: impactCell,
                     radius: blueprint.explosionRadius,
                     power: blueprint.explosionPower,
-                    blastOrigin: blastOrigin
+                    blastOrigin: blastOrigin,
+                    owner: projectile.owner
                 ))
             } else if self.isInBounds(impactCell) {
                 let characterBody: Set<CellPosition> = [] // Simulation doesn't know character; CaveRun will handle body rejection
@@ -2444,7 +2446,7 @@ extension Simulation {
 
         // Record damage event for this explosion regardless of destruction.
         let damageEvent = ExplosionDamageEvent(center: input.center, power: input.power, radius: input.radius,
-                                               tick: tick, damageType: .explosive)
+                                               tick: tick, damageType: .explosive, owner: input.owner)
         explosionDamageEvents.append(damageEvent)
 
         // Emit audio event for explosion (non-blocking, host handles playback).

@@ -820,6 +820,71 @@ renderers draw them after the creatures and never write back.
 Tests spawn a pickup through the same path with the internal
 `testAppendPickup(_:at:remainingTicks:)` seam.
 
+### Creature relations and pack alerts
+
+`CreatureRelations.shipped` answers `relation(kindA, kindB)` (`.hostile`,
+`.neutral` or `.allied`, the same in both directions) and
+`playerRelation(kind)` from the species data: `faction` (`cavern` or `brood`)
+and `neutralToPlayer`. Equal factions are allied, `cavern` against `brood` is
+hostile and a species without a faction is hostile to every other kind and
+allied to its own. The `skitter` is the only species neutral to the player;
+it turns hostile (`Creature.provoked`) once the player hurts it. Rosters are
+all-cavern and the brood species are placed by authoring or by splitting.
+A pure function of species data, it holds no state and uses no RNG.
+
+**Tick order inside `CreatureTick.advance`.** Each creature aims at the
+player or at one creature hostile to it:
+
+1. Target selection for every living creature, from the positions at the end
+   of the previous tick. A living lock that is still hostile and within the
+   holder's lose-interest radius (Chebyshev between centers) wins; otherwise
+   the nearest candidate within the detection radius wins (the player if it is
+   a candidate, and every living creature hostile to the holder), with a tie
+   going to the player, then the lower id; a creature winner becomes the lock.
+   Only melee biters aim at creatures; the rest aim at the player or at
+   nothing. Every distance check against a creature candidate adds one to
+   `Outcome.targetCandidateEvaluations`, at most the melee count times the
+   live count minus one per tick.
+2. Movement, hazards, projectile and blast damage, charge dashes and ally
+   healing, in ascending id order; a bite on a creature is collected, not
+   applied.
+3. Bites on creatures, once every creature has moved, ordered by victim id,
+   then attacker id, through `Creature.applyDamage` (the player's damage
+   path); a victim that dies is processed as any death.
+4. Excavation caps, creature shots and queued blasts. Unless
+   `CaveRun.creatureFriendlyFire` is on (default off, not saved), a shot or
+   blast hurts only creatures hostile to its shooter.
+5. Remains of the dead.
+6. Provocation: a neutral creature the player hurt this tick is `provoked`.
+7. Pack alerts (`alertPackMates`): a creature with a `packId` that a hostile
+   source hurt this tick alerts every living mate of its pack, other than
+   itself, within `Creature.packAlertRadius` = 32 (Chebyshev, center to
+   center). The attacker is the player if a player projectile or blast hurt
+   the victim, otherwise the lowest-id creature that bit it, shot it or
+   blasted it and is still alive when the alerts run (a creature that died
+   the same tick is passed over for a higher-id living attacker); no living
+   attacker means no alert. A creature attacker becomes the `lockedTargetId`
+   of each mate hostile to it that is a melee biter (`attackMode == .melee`
+   and `biteHitPoints > 0`; no other mate reads a lock, so none is set); a
+   player attacker provokes each mate that is neutral to the player. An idle or wandering mate then chases. The alert
+   lands at the end of the hit tick, so a mate acts on it from the next tick,
+   and alerts are never relayed.
+8. Stale locks: a lock on a dead or missing creature, or held by a dead one,
+   is cleared.
+
+`Creature.packId` is the id of the creature that leads the pack, set by the
+spawn plan's `packLeader` or by authoring (`SandboxCreature(pack:)` takes a
+label; the first creature added with that label leads). It is not in the
+digest.
+
+**Digest.** `CreatureTick.appendCreatures` appends the relation words
+after a creature's other fields only when `provoked || lockedTargetId != nil`:
+the tag `0x5245_4C54` ("RELT"), `provoked ? 1 : 0` and `lockedTargetId ?? 0`.
+A creature with neither adds nothing, so a population without relation state
+digests as before. `packId` is not hashed. Saves carry `packId`, `provoked`
+and `lockedTargetId` in the creature relations block
+([save format](save-format.md#creature-relations-block)).
+
 ### Health and damage
 
 - Health is stored as `healthThousandths`, in thousandths of a hit point, so

@@ -171,8 +171,8 @@ Header, 24 bytes:
 | --- | --- | --- |
 | 0 | 4 | magic, ASCII `NRSV` = `0x4E 0x52 0x53 0x56` |
 | 4 | 2 | format version, `1` |
-| 6 | 2 | flags, defined per format version: format 1 defines none (`0`; nonzero is rejected), format 7 defines bit 0 (a sanctuary block follows the pickup block) and bit 1 (a perk block ends the sanctuary block; valid only with bit 0, so the accepted values are `0x0000`, `0x0001` and `0x0003`) |
-| 8 | 2 | rules version, `29` |
+| 6 | 2 | flags, defined per format version: format 1 defines none (`0`; nonzero is rejected), format 7 defines bit 0 (a sanctuary block follows the pickup block), bit 1 (a perk block ends the sanctuary block; valid only with bit 0) and bit 3 (a creature-relations block ends the payload); bit 2 is unassigned and rejected, so the accepted values are `0x0000`, `0x0001`, `0x0003`, `0x0008`, `0x0009` and `0x000B` |
+| 8 | 2 | rules version, `30` |
 | 10 | 2 | digest version, `21` |
 | 12 | 4 | payload byte count u32, excluding the header |
 | 16 | 8 | material digest u64 of the saved world (digest version 21) |
@@ -332,7 +332,7 @@ Three independent numbers appear in the header:
   rejected. Trailing bytes and unknown flags are rejected rather than skipped,
   so v1 is deliberately not forward-compatible. Flags are defined per format
   version; a bit the version does not define is rejected as `unsupportedFlags`.
-- **Rules version** (29): the deterministic ruleset. It must be bumped whenever
+- **Rules version** (30): the deterministic ruleset. It must be bumped whenever
   the same seed, commands, and active region could produce a different state
   than under the previous rules (movement order, reaction order, thermal
   constants, RNG, material identifier reuse, character/course/warden behavior).
@@ -371,7 +371,7 @@ log; it records no input history.
 public struct SaveCodec: Sendable {
     public static let headerByteCount = 24
     public static let formatVersion: UInt16 = 1
-    public static let rulesVersion: UInt16 = 29
+    public static let rulesVersion: UInt16 = 30
     public static let digestVersion = UInt16(SimulationSnapshot.digestVersion)  // 21
 
     public static let maximumPayloadBytes = 16 * 1024 * 1024
@@ -442,7 +442,7 @@ command-enqueueing API other than validated restoration.
 ## Version 7: canonical run format
 
 The canonical `encodeRun`/`decodeRun` format is v7 (`SaveCodec.v7FormatVersion`)
-with `rulesVersion = 29` and `digestVersion = 21`. Material identifiers run
+with `rulesVersion = 30` and `digestVersion = 21`. Material identifiers run
 0-20; the remains materials `corpse`, `bone` and `ash` (18-20) are ordinary
 cells and round-trip with the chunks. The damage-cause codes (u8) are 0 none,
 1 contact, 2 explosion, 3 fire, 4 lava, 5 acid, 6 fall damage, 7 fell below the
@@ -477,7 +477,7 @@ omitted and therefore have zero motion on restore. The arrays are part of the
 chunk snapshot and the saved-world digest.
 
 The Beacon Run v1 layout appends the same two motion fields after `fireElapsed`
-(20 bytes per nonempty cell) and shares `rulesVersion = 29` with the canonical
+(20 bytes per nonempty cell) and shares `rulesVersion = 30` with the canonical
 run format. The legacy Cave Run v3 encoder does not carry motion.
 
 ### Liquid flow block
@@ -522,8 +522,10 @@ unknown status and out-of-range values with
 `SaveError.truncatedInput`. `encodeRun` and `CaveRun.restore` apply the same
 range rule (`CaveRun.isValidPlayerStatus`) and fail with `.playerStatus`.
 
-The payload ends with the pickup block, or with the sanctuary block after it
-when header flag bit 0 is set ([Sanctuary block](#sanctuary-block)). The pickup
+The payload ends with the pickup block, then the sanctuary block when header
+flag bit 0 is set ([Sanctuary block](#sanctuary-block)), then the
+creature-relations block when header flag bit 3 is set
+([Creature relations block](#creature-relations-block)). The pickup
 block is little-endian: a u32 `pickupCount`
 (at most `CaveRun.maxLivePickups` = 24), one entry per pickup in array order,
 then the u64 `nextPickupId`. An entry is the u64 id, a u8 drop kind (1 gold,
@@ -557,11 +559,11 @@ starts with both empty.
 
 Decode rejects other canonical run formats and rules rather than migrating
 them: a format 6 save fails with `SaveError.unknownFormatVersion(6)`, and a save
-at `rulesVersion` 28 or earlier (Beacon Run v1 included) fails with
-`SaveError.unsupportedRulesVersion`. Version 29 is the liquid current push: an
-airborne character whose body centre is in a liquid is pushed by the chunk
-flow, so the same seed, commands and region no longer reproduce a run recorded
-under 28. Motion is validated, never clamped:
+at `rulesVersion` 29 or earlier (Beacon Run v1 included) fails with
+`SaveError.unsupportedRulesVersion`. Version 30 is the creature relations:
+creature factions, packs, provocation and target locks decide whom a creature
+attacks, so the same seed, commands and region no longer reproduce a run
+recorded under 29. Motion is validated, never clamped:
 empty/non-profile cells require zeroes; sand velocity is [-512, 0], water
 [-768, 0], Steam [0, 1024], and remainders [-255, 255]. Invalid entries throw
 `SaveError.invalidMotionState`. `steamDragPhase` is thermal save state and is
@@ -572,7 +574,7 @@ preserved verbatim; deterministic Steam movement does not consume it.
 A run saved in the sanctuary between two levels carries the open shop, the free
 perk choice and the tick it entered. Header flag bit 0
 (`SaveCodec.sanctuaryBlockFlag`, `0x0001`) says the block follows the pickup
-block; it is the last block of the payload. Header flag bit 1
+block; only the creature-relations block can follow it. Header flag bit 1
 (`SaveCodec.sanctuaryPerkChoiceFlag`, `0x0002`) says the block ends with the
 perk fields; the codec always writes both bits together.
 A run saved on a level writes flags `0`, so its bytes are those of a v7 file
@@ -653,11 +655,12 @@ active perks, which are the perks it held on entry; the choice is open. The
 restored run offers the same perks a new save would have written, and
 re-encoding it writes flags `0x0003` and the perk block.
 
-After the last check `decodeRun` requires the payload to end exactly there: a
-byte left over is `SaveError.payloadSizeMismatch`. With the flag clear the
-decoder's tail behavior is as before the flag existed. Any flag value other
-than `0x0000`, `0x0001` and `0x0003` (so bit 1 without bit 0, and every other
-bit) is `SaveError.unsupportedFlags`.
+After the last check `decodeRun` requires the payload to end exactly there,
+unless header flag bit 3 is set (the creature-relations block follows and
+checks the end itself): a byte left over is `SaveError.payloadSizeMismatch`.
+With bit 0 clear the decoder's tail behavior is as before the flag existed.
+Bit 1 without bit 0 and every bit other than 0, 1 and 3 (bit 2 included) is
+`SaveError.unsupportedFlags`.
 
 `CaveRun.restore` validates the block again, then regenerates the world
 instead of reading it: a block makes `SanctuaryWorldGenerator` run with the raw
@@ -678,6 +681,57 @@ Known limit: `CaveRun.carriedParts` and `CaveRun.materialPalette` are not
 persisted, so a restored run, in the sanctuary or not, starts with both empty;
 `Goals/Todo/wand-component-assembly/wand-part-save-codec.md` and
 `Goals/Todo/flask-only-liquid-inventory.md` own them.
+
+### Creature relations block
+
+A creature's relations are three fields of `CreatureSaveState`: `packId` (the
+creature that leads its pack), `provoked` (the player's hit turned it hostile)
+and `lockedTargetId` (the creature it keeps fighting). They decide whom it
+attacks and enter the session digest, so a restored run needs them to continue
+as the saved run would have. Header flag bit 3
+(`SaveCodec.creatureRelationsBlockFlag`, `0x0008`) says a block with the
+creatures that hold any of them ends the payload, after the sanctuary block if
+there is one. A run in which no creature holds relation state writes no block
+and no flag, so its bytes are those of a save without the feature except for
+the header's rules version. Bit 2 (`0x0004`) stays unassigned: it is
+`SaveError.unsupportedFlags`.
+
+Layout, little-endian, in file order:
+
+| Field | Type | Meaning |
+|---|---|---|
+| entry count | u32 | `1...` the saved creature count (`SaveCountField.creatureRelations`) |
+| entry id | u64 | the creature; ids ascend strictly across entries |
+| pack flag | u8 | `0` no pack, `1` a pack; then a u64 pack id when `1` |
+| provoked | u8 | `0` or `1` |
+| lock flag | u8 | `0` no lock, `1` a lock; then a u64 target id when `1` |
+
+An entry holds at least one non-default field. `encodeRun` writes the entries
+in ascending id order. `decodeRun` rejects the whole save as
+`SaveError.invalidGameplayField` for an entry count of 0
+(`.creatureRelationCount`), an id that is not above the previous one
+(`.creatureRelationOrder`), an id that is not a saved creature
+(`.creatureRelationId`), a pack, provoked or lock byte other than 0 or 1
+(`.creatureRelationFlag`) and an entry with every field at its default
+(`.creatureRelationEmpty`). An entry count above the saved creature count is
+`SaveError.oversizedCount(field: .creatureRelations, ...)`, checked before any
+entry is read. A short block is `SaveError.truncatedInput` and a byte left
+after the last entry is `SaveError.payloadSizeMismatch`, with or without the
+sanctuary block before it.
+
+After the block, `encodeRun`, `decodeRun` and `CaveRun.restore` apply one rule
+(`RunSaveState.validateCreatureRelations`): a `packId` is the id of a saved
+creature, a leader that has died included, since a dead creature stays in the
+array (`.creaturePackId`); a `lockedTargetId` is the id of a living saved
+creature other than the holder (`.creatureLockedTargetId`). The creature pass
+drops a lock on a dead target at the end of each tick, so a saved lock always
+meets the rule. `CaveRun.restore` copies the three fields onto the restored
+creatures, and the recomputed session digest, which holds them, then has to
+match the saved one.
+
+A streamed run (NRSW) does not save creatures, so it carries no relation state:
+its format version stays 4, and a resumed streamed run repopulates creatures
+from the spawn plan with no pack, provocation or lock.
 
 ## Streamed run (NRSW)
 

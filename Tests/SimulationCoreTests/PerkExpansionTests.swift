@@ -459,8 +459,10 @@ final class PerkExpansionTests: XCTestCase {
     /// Runs one creature pass over the injected damage against a lone creature
     /// and returns it with what was played.
     private func resolve(kind: Creature.Kind, perks: [PerkType], explosionPower: Int? = nil,
+                         creatureFriendlyFire: Bool = false,
                          paths: (Creature) -> [ShotPath]) throws -> (before: Creature, after: Creature, played: [AudioEvent]) {
         var run = try flatRun(perks: perks)
+        run.creatureFriendlyFire = creatureFriendlyFire
         XCTAssertNotNil(run.addCreature(kind: kind, at: CellPosition(x: 60, y: 11), direction: 1))
         let target = try XCTUnwrap(run.creatures.first)
         let audio = MockAudioPlayback()
@@ -501,7 +503,9 @@ final class PerkExpansionTests: XCTestCase {
 
     func testGlassCannonDoesNotDoubleCreatureShotsOrExplosions() throws {
         for perks in [[PerkType](), [.glassCannon]] {
-            let creatureShot = try resolve(kind: .crawler, perks: perks) {
+            // Pins shot damage, not faction policy: a turretmoth shot hurts a
+            // crawler only with creature friendly fire on.
+            let creatureShot = try resolve(kind: .crawler, perks: perks, creatureFriendlyFire: true) {
                 [self.shot(at: $0, owner: .creature(id: 999, kind: .turretmoth))]
             }
             XCTAssertEqual(creatureShot.after.health,
@@ -518,7 +522,9 @@ final class PerkExpansionTests: XCTestCase {
 
     func testGlassCannonDoublesOnlyThePlayerShareOfAMixedTick() throws {
         for (perks, playerShare) in [([PerkType](), 0), ([.glassCannon], 1)] {
-            let result = try resolve(kind: .largeWorm, perks: perks) {
+            // Pins shot damage, not faction policy: the turretmoth share hurts
+            // a large worm only with creature friendly fire on.
+            let result = try resolve(kind: .largeWorm, perks: perks, creatureFriendlyFire: true) {
                 [self.shot(at: $0, owner: .player, damageBonus: 2),
                  self.shot(at: $0, owner: .creature(id: 999, kind: .turretmoth), projectileId: 2)]
             }

@@ -155,6 +155,20 @@ public struct Creature: Sendable {
     /// `StreamedCreatures.appendCreatureDigest`.
     public internal(set) var patrolStep: Int = 0
 
+    /// Id of the leader of this creature's pack; nil for a creature that
+    /// spawned alone. Spawn data: not digested.
+    public internal(set) var packId: UInt64?
+    /// Set for the rest of the run once the player hurts a creature that is
+    /// neutral to the player, which then treats the player as hostile.
+    public internal(set) var provoked: Bool = false
+    /// Id of the creature this one keeps fighting while it stays hostile,
+    /// alive and within `loseInterestRadius`; never the player.
+    public internal(set) var lockedTargetId: UInt64?
+
+    /// Chebyshev radius, center to center, within which a hurt pack member
+    /// alerts its mates.
+    static let packAlertRadius = 32
+
     public init(id: UInt64, kind: Kind, position: CellPosition) {
         self.init(id: id, kind: kind, position: position, direction: 1)
     }
@@ -264,7 +278,10 @@ extension Creature: Equatable {
         lhs.windUpTarget == rhs.windUpTarget &&
         lhs.chargeDirection == rhs.chargeDirection &&
         lhs.segmentedBody == rhs.segmentedBody &&
-        lhs.carriedFlask == rhs.carriedFlask
+        lhs.carriedFlask == rhs.carriedFlask &&
+        lhs.packId == rhs.packId &&
+        lhs.provoked == rhs.provoked &&
+        lhs.lockedTargetId == rhs.lockedTargetId
     }
 }
 
@@ -360,6 +377,20 @@ extension Creature {
                                  characterPosition: CellPosition,
                                  characterBody: Set<CellPosition>,
                                  territory: TerritoryComponent? = nil) -> TickResult {
+        advance(bounds: bounds, materialAt: materialAt, characterPosition: characterPosition,
+                characterBody: characterBody, territory: territory, targetMode: .player)
+    }
+
+    /// Advances the creature one gameplay tick against `targetMode`: the
+    /// player, or a creature passed as `characterPosition` and
+    /// `characterBody` (`CreatureTargetMode`).
+    @discardableResult
+    mutating func advance(bounds: ClosedRange<Int>,
+                          materialAt: (CellPosition) -> Material,
+                          characterPosition: CellPosition,
+                          characterBody: Set<CellPosition>,
+                          territory: TerritoryComponent?,
+                          targetMode: CreatureTargetMode) -> TickResult {
         var result = TickResult()
         guard alive else { return result }
 
@@ -400,11 +431,11 @@ extension Creature {
         // 4. AI state update (unchanged logic; skipped transitions if attackBlocked).
         if !statusResult.attackBlocked {
             updateState(cells: cells, characterPosition: characterPosition, characterBody: characterBody,
-                        territory: territory)
+                        territory: territory, targetMode: targetMode)
         }
 
         // 5. Attack state machine (wind-up, cooldown, telegraph, projectile/explosion/heal).
-        if !statusResult.attackBlocked {
+        if !statusResult.attackBlocked, targetMode != .none {
             updateAttackState(cells: cells, characterPosition: characterPosition, characterBody: characterBody,
                               materialAt: materialAt, bounds: bounds, result: &result)
         }
@@ -467,7 +498,7 @@ extension Creature {
         }
 
         // Contact evaluation uses the current body (segments included).
-        result.contact = bodyCells.contains { characterBody.contains($0) }
+        result.contact = targetMode != .none && bodyCells.contains { characterBody.contains($0) }
         result.attackBlocked = statusResult.attackBlocked
         if result.contact, state == .chase, !statusResult.attackBlocked {
             state = .attack
@@ -1103,17 +1134,30 @@ extension Creature {
     private mutating func updateState(cells: [CellPosition],
                                       characterPosition: CellPosition,
                                       characterBody: Set<CellPosition>,
-                                      territory: TerritoryComponent?) {
+                                      territory: TerritoryComponent?,
+                                      targetMode: CreatureTargetMode) {
         // Stationary turrets do not move or chase; they stay in place and attack.
         if species(for: kind).attackMode == .stationaryTurret {
             return
         }
 
+        // With no target nothing is noticed and a chase or attack ends.
+        if targetMode == .none {
+            switch state {
+            case .chase, .attack:
+                state = .wander
+                stateTicks = 0
+                return
+            default:
+                break
+            }
+        }
+
         let playerCenter = characterCenter(characterPosition)
         let distance = chebyshev(center, playerCenter)
-        let playerInTerritory = territory?.cells.contains(playerCenter) ?? false
-        let noticesPlayer = distance <= detectionRadius || playerInTerritory
-        let melee = cells.contains { characterBody.contains($0) }
+        let playerInTerritory = targetMode == .player && (territory?.cells.contains(playerCenter) ?? false)
+        let noticesPlayer = targetMode != .none && (distance <= detectionRadius || playerInTerritory)
+        let melee = targetMode != .none && cells.contains { characterBody.contains($0) }
 
         switch state {
         case .dead:

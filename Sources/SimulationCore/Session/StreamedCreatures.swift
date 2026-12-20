@@ -68,6 +68,9 @@ public struct StreamedCreatures {
                                                wormExcavationTotals: [:], globalExcavatedCells: 0)
     /// Creature blasts the previous step queued on the simulation.
     private var pendingBlasts: [ExplosionInput] = []
+    /// Creature shots and blasts also hurt creatures that are not hostile to
+    /// their shooter. Off in every shipped run; tests turn it on. Not saved.
+    internal var creatureFriendlyFire = false
 
     public init() {
         self.init(maxLive: Self.maxLiveCreatures, maxKilled: Self.maxKilledSpawns)
@@ -143,7 +146,8 @@ public struct StreamedCreatures {
         guard stepCreatures else { return Damage() }
 
         let cells = StreamedWorld.worldCells
-        let rules = CreatureTick.Rules(glassCannon: false, maxAlive: maxLive, maxGlobalExcavations: .max)
+        let rules = CreatureTick.Rules(glassCannon: false, maxAlive: maxLive, maxGlobalExcavations: .max,
+                                       creatureFriendlyFire: creatureFriendlyFire)
         let memberships = territoryMemberships
         let outcome = world.withSimulation { simulation in
             CreatureTick.advance(creatures: &creatures, state: &tickState, simulation: &simulation,
@@ -171,6 +175,7 @@ public struct StreamedCreatures {
             for event in simulation.explosionDamageEvents {
                 guard let index = unmatched.firstIndex(where: {
                     $0.center == event.center && $0.radius == event.radius && $0.power == event.power
+                        && $0.owner == event.owner
                 }) else { continue }
                 unmatched.remove(at: index)
                 guard CreatureTick.blastReachesBody(center: event.center, radius: event.radius,
@@ -296,11 +301,16 @@ public struct StreamedCreatures {
     }
 
     /// Test helper: spawns a creature with no planned identity through the
-    /// run's spawn rules. Returns its id, or 0 when the spawn is refused.
-    mutating func testAdd(kind: Creature.Kind, position: CellPosition, character: FixtureCharacter) -> UInt64 {
-        CreatureTick.requestSpawn(kind: kind, at: position, creatures: &creatures,
-                                  nextCreatureId: &tickState.nextCreatureId, character: character,
-                                  bounds: StreamedWorld.worldCells, maxAlive: maxLive) ?? 0
+    /// run's spawn rules, in the pack `packId` if given. Returns its id, or 0
+    /// when the spawn is refused.
+    mutating func testAdd(kind: Creature.Kind, position: CellPosition, character: FixtureCharacter,
+                          packId: UInt64? = nil) -> UInt64 {
+        guard let id = CreatureTick.requestSpawn(kind: kind, at: position, creatures: &creatures,
+                                                 nextCreatureId: &tickState.nextCreatureId, character: character,
+                                                 bounds: StreamedWorld.worldCells, maxAlive: maxLive),
+              let index = creatures.firstIndex(where: { $0.id == id }) else { return 0 }
+        creatures[index].packId = packId
+        return id
     }
 
     /// Test helper: moves the listed creature `id` to `position`.

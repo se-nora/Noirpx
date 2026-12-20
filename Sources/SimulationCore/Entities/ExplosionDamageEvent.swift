@@ -8,12 +8,16 @@ public struct ExplosionDamageEvent: Equatable, Sendable {
     public let radius: Int
     public let tick: UInt64
     public let damageType: DamageType
+    /// Who set the blast off (`ExplosionInput.owner`).
+    public let owner: ProjectileOwner
 
-    public init(center: CellPosition, power: Int, radius: Int, tick: UInt64, damageType: DamageType = .explosive) {
+    public init(center: CellPosition, power: Int, radius: Int, tick: UInt64, damageType: DamageType = .explosive,
+                owner: ProjectileOwner = .world) {
         self.center = center
         self.power = power
         self.radius = radius
         self.tick = tick
         self.damageType = damageType
+        self.owner = owner
     }
 }

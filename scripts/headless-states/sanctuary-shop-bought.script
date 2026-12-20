@@ -14,8 +14,7 @@ key y
 frames 60
 grant-gold 1000
 frames 30
-# how: seed 42 level 1 sells 11 offers (spells 0-2, wands 3-5, flask fills 6-7, perks 8-10), pinned by
-# SanctuaryShopTests.testSeed42Level1ShopKindsUsedByTheBoughtRoute. The highest index goes first so the others keep theirs.
+# how: seed 42 level 1 sells 11 offers (spells 0-2, wands 3-5, flask fills 6-7, perks 8-10), pinned by SanctuaryShopTests.testSeed42Level1ShopKindsUsedByTheBoughtRoute. The highest index goes first so the others keep theirs.
 click-tag buySanctuaryOffer:10
 frames 30
 click-tag buySanctuaryOffer:7

@@ -347,8 +347,8 @@ final class LevelCompleteTransitionTests: XCTestCase {
         guard case .wand(let wand) = soldWand.item else { return XCTFail(soldWand.id) }
         XCTAssertEqual(model.currentBundle?.activeWand.slots, wand.slots, "the wand is carried")
 
-        let spellOffer = try buyFirst(.spell)
-        guard case .spell(let spell) = spellOffer.item else { return XCTFail(spellOffer.id) }
+        let soldSpell = try buyFirst(.spell)
+        guard case .spell(let spell) = soldSpell.item else { return XCTFail(soldSpell.id) }
         XCTAssertTrue(try XCTUnwrap(model.currentBundle).activeWand.slots.contains(spell), "the spell is slotted")
 
         let flaskOffer = try buyFirst(.flaskFill)

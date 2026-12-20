@@ -205,7 +205,7 @@ final class SanctuaryShopTests: XCTestCase {
         }
     }
 
-    /// Brief 4's `sanctuary-panel-bought` route clicks `buySanctuaryOffer:<i>`
+    /// The headless route `sanctuary-shop-bought` clicks `buySanctuaryOffer:<i>`
     /// for the last perk, the last flask fill, the last wand and spell 0,
     /// highest index first, in the seed-42 level-1 shop the host generates.
     func testSeed42Level1ShopKindsUsedByTheBoughtRoute() throws {

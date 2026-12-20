@@ -552,8 +552,12 @@ back when that closes.
      top. A shop of 13 offers takes 3 or 4 columns on a landscape phone and 2
      on a portrait one. It can cover the room.
 
-  Two columns read down the left one first: it holds the first half of the
-  rows, rounded up, and the right column the rest. In placements 1 to 3 the
+  Columns read left to right, each filled top to bottom: offer `index` sits
+  in column `index / offerLines` at line `index % offerLines`, `offerLines`
+  being the offer count over the column count, rounded up. When no column
+  count fits (a canvas far smaller than any phone), the shop is one line of
+  one column per offer; every offer keeps its hit region, but titles and
+  prices are clipped or unreadable there. In placements 1 to 3 the
   columns sit one inner padding apart, so a phone's two columns keep whole
   titles; the fallback keeps the wider column gap. Row order, and so each row's
   key and tag, is the same in every placement. The 3x phone in portrait and
@@ -568,7 +572,11 @@ back when that closes.
 - **Clicks**: the panel backing is a `.hudPanel` hit region, so a click on the
   panel never reaches the world. Rows send
   `DisplayActionTag.buySanctuaryOffer(index)` (`"buySanctuaryOffer:0"`, the
-  offer's position in the visit's list, whatever its kind), the buttons `.openWandAssembly`, `.enterWandEdit` and
+  offer's position in the visit's list, whatever its kind). Indices are
+  re-derived from the current inventory on every frame, so after a purchase
+  the next offer of that position moves into the bought index and a second
+  quick tap on the same row buys that next offer (the same as for spells
+  before). The buttons send `.openWandAssembly`, `.enterWandEdit` and
   `.exitSanctuary`; `GameModel` buys the offer (`purchaseSanctuaryOffer`), opens
   wand assembly or wand edit, or leaves the sanctuary. The perk rows of the
   choice below send `.takeSanctuaryPerk(perk)`

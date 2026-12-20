@@ -765,8 +765,8 @@ final class SanctuaryPanelLayoutTests: XCTestCase {
             switch offer.item {
             case .spell(let spell): XCTAssertEqual(row.title, spell.blueprint.name)
             case .wand: XCTAssertEqual(row.title, "Wand (5 slots)")
-            case .flaskFill: XCTAssertTrue(row.title.hasPrefix("Flask: 16 "), row.title)
-            case .perk: XCTAssertTrue(row.title.hasPrefix("Perk: "), row.title)
+            case .flaskFill(let fill): XCTAssertEqual(row.title, "Flask: 16 \(fill.material.materialName)")
+            case .perk(let perk): XCTAssertEqual(row.title, "Perk: \(PerkText.name(perk))")
             }
             XCTAssertEqual(row.price, offer.price)
         }
@@ -839,6 +839,10 @@ final class SanctuaryPanelLayoutTests: XCTestCase {
         }
         XCTAssertNil(DisplayActionTag.from(json: "buySanctuaryOffer:x"))
         XCTAssertNil(DisplayActionTag.from(json: "buySanctuaryOffer:"))
+        XCTAssertNil(DisplayActionTag.from(json: "buySanctuaryOffer:1:2"))
+        XCTAssertNil(DisplayActionTag.from(json: "buySanctuaryOffer"))
+        XCTAssertEqual(DisplayActionTag.from(json: "buySanctuaryOffer:-1"), .buySanctuaryOffer(-1),
+                       "a negative index parses; only GameModel ignores it")
     }
 
     /// The four-column fallback of a landscape phone may cover the HUD bar, but

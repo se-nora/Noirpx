@@ -49,6 +49,33 @@ final class UICatalogTests: XCTestCase {
         XCTAssertFalse(tags.contains(.exitSanctuary), "the sanctuary panel gives way")
     }
 
+    func testBoughtSanctuaryEntryLacksTheFirstOfferOfEachKind() throws {
+        let entries = try UICatalog.entries()
+        func scene(_ name: String) throws -> (offers: [SanctuaryShopOffer], perks: Set<PerkType>) {
+            let entry = try XCTUnwrap(entries.first { $0.name == name }, name)
+            guard case .hud(let state) = entry.content,
+                  case .inSanctuary(let visit) = state.sanctuaryState else {
+                throw XCTSkip("\(name) is not a sanctuary HUD entry")
+            }
+            return (visit.shopInventory.offers, state.activePerks)
+        }
+        let full = try scene("sanctuary-panel")
+        let bought = try scene("sanctuary-panel-bought")
+        var firstOfKind: [SanctuaryShopOffer] = []
+        var kinds = Set<SanctuaryShopItem.Kind>()
+        for offer in full.offers where kinds.insert(offer.kind).inserted { firstOfKind.append(offer) }
+        XCTAssertEqual(firstOfKind.count, 4)
+        XCTAssertEqual(bought.offers.count, full.offers.count - 4)
+        XCTAssertEqual(bought.offers, full.offers.filter { offer in !firstOfKind.contains { $0.id == offer.id } })
+        let boughtPerks = firstOfKind.compactMap { offer -> PerkType? in
+            if case .perk(let perk) = offer.item { return perk }
+            return nil
+        }
+        XCTAssertEqual(boughtPerks.count, 1)
+        XCTAssertTrue(bought.perks.isSuperset(of: boughtPerks), "\(bought.perks)")
+        XCTAssertTrue(full.perks.isDisjoint(with: boughtPerks))
+    }
+
     func testStreamedEntriesShowDepthAndMap() throws {
         let canvas = try UICatalog.canvas().canvas
         let entries = try UICatalog.entries()

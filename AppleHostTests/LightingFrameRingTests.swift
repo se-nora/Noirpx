@@ -283,14 +283,35 @@ final class LightingFrameRingTests: XCTestCase {
         try await assertFourthFrameBlocks(model, scenario: index, hudOnly: true)
     }
 
-    /// The fourth frame can start only after the first frame's completion
-    /// handler returned its permit: a ring slot is never reused while its
-    /// snapshot is still in flight, so GPU completion precedes snapshot
-    /// recycle (AppleHost only — the gate and ring import Metal/MetalKit).
     func testGpuCompletionBeforeSnapshotRecycle() async throws {
         let model = makeModel()
-        let index = try enterLitScenario(model)
-        try await assertFourthFrameBlocks(model, scenario: index, hudOnly: false)
+        let _ = try enterLitScenario(model)
+        let recorder = Recorder()
+        let renderer = makeRenderer(model, recorder)
+        let view = makeView()
+        let event = try XCTUnwrap(device.makeSharedEvent())
+        defer { event.signaledValue = 1 }
+        try hold(recorder, on: event)
+
+        // Three draws fill slots 0, 1, 2; the ring wraps back to slot 0.
+        for _ in 0..<3 { renderer.draw(in: view) }
+        XCTAssertEqual(renderer.frameGate.inFlightCount, 3, "Three held frames are in flight")
+        XCTAssertEqual(renderer.lightingRing.slotIndex, 0,
+                       "After 3 draws with 3 slots the ring wraps to slot 0 before the 4th draw")
+
+        // The 4th draw reuses slot 0, so it blocks until frame 1 (slot 0's
+        // owner) completes and the gate returns its permit.
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.3) { event.signaledValue = 1 }
+        let start = ProcessInfo.processInfo.systemUptime
+        renderer.draw(in: view)
+        let elapsed = ProcessInfo.processInfo.systemUptime - start
+
+        XCTAssertGreaterThanOrEqual(elapsed, 0.25, "The 4th draw blocked for a GPU completion")
+        XCTAssertEqual(renderer.lightingRing.slotReusedWhileBusyCount, 0,
+                       "Slot 0 was reused only after frame 1's GPU completion")
+        XCTAssertEqual(recorder.errors, [], "No GPU error while recycling slot 0")
+
+        try await idle(renderer.frameGate)
     }
 
     /// Three held lit frames fill the gate; the fourth (lit or HUD-only) frame

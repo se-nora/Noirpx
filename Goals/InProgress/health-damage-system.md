@@ -1,7 +1,7 @@
 ---
 id: health-damage-system
 title: Health and damage system
-status: todo
+status: inprogress
 priority: 48
 complexity: 3
 track: noita

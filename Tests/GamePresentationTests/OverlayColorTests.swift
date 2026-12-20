@@ -147,6 +147,62 @@ final class OverlayColorTests: XCTestCase {
         XCTAssertEqual(explosion.params.color, SIMD3<Float>(231, 76, 60) / 255, "Explosion emitter colour")
     }
 
+    /// A debris overlay keeps its displayed RGB over a biome background, which
+    /// shows on the cell beside it, on both rasterize paths and the graph.
+    func testOverlayDrawsOverBiomeBackground() throws {
+        let viewport = try XCTUnwrap(FixtureViewport(drawableWidth: 200, drawableHeight: 200, center: .init(x: 0, y: 0)))
+        let camera = RenderCamera(
+            position: SIMD2<Float>(0, 0),
+            columns: viewport.columns,
+            rows: viewport.rows,
+            longEdgeCells: FixtureViewport.longEdgeCells
+        )
+        let style = try XCTUnwrap(BackgroundPattern.styleIndex(forBiome: "Ember Shafts"))
+        let background = BackgroundBiomeSource.uniform(style: style)
+        let character = FixtureCharacter(position: CellPosition(x: 1000, y: 1000))
+        let debris = DebrisParticleSnapshot(from: DebrisParticle(
+            id: 1, material: .fire, position: FixedPoint.fromCells(x: 0, y: 0),
+            velocity: .zero, gravityFactor: 128, lifetimeTicks: 120
+        ))
+        let snapshot = SimulationSnapshot(
+            tick: 1, seed: 42, randomState: 42,
+            chunks: [], blastFlash: BlastFlash(cells: [], tick: 0),
+            projectiles: [], debris: [debris], rigidBodies: []
+        )
+        var deadTracking: RenderFrameBuilder.DeadCreatureTracking = [:]
+        let frame = RenderFrameBuilder.make(
+            snapshot: snapshot,
+            previousSnapshot: nil,
+            character: character,
+            creatures: [],
+            blastFlash: snapshot.blastFlash,
+            projectileSnapshots: [],
+            debrisSnapshots: snapshot.debris,
+            rigidBodySnapshots: [],
+            deadCreatureTracking: &deadTracking,
+            background: background
+        )
+        let centerOffset = ((viewport.rows / 2 - 1) * viewport.columns + viewport.columns / 2) * 4
+        let besideOffset = centerOffset + 4
+        let besideColor = BackgroundPattern.color(worldX: 1, worldY: 0, style: style)
+        let besideBackground = withUnsafeBytes(of: besideColor) { Array($0) }
+        let layers = RenderGraph.defaultGraph.execute(
+            frame: frame, viewport: viewport, camera: camera, snapshot: snapshot, includeLighting: false
+        )
+        let paths: [(name: String, pixels: [UInt8])] = [
+            ("rasterize", FixturePixels.rasterize(snapshot: snapshot, viewport: viewport, character: character,
+                                                  background: background).pixels),
+            ("rasterizeFromRenderFrame", FixturePixels.rasterizeFromRenderFrame(
+                renderFrame: frame, viewport: viewport, camera: camera, snapshot: snapshot
+            ).pixels),
+            ("graph", RenderGraph.composite(layers, viewport: viewport, frame: frame, camera: camera)),
+        ]
+        for (name, pixels) in paths {
+            XCTAssertEqual(Array(pixels[centerOffset..<centerOffset + 3]), expectedRGB(.fire), "\(name) debris over the background")
+            XCTAssertEqual(Array(pixels[besideOffset..<besideOffset + 4]), besideBackground, "\(name) background beside the debris")
+        }
+    }
+
     func testBlastFlashFadeOverBlack() throws {
         let viewport = try XCTUnwrap(FixtureViewport(
             drawableWidth: 160, drawableHeight: 160, center: CellPosition(x: 0, y: 0), longEdgeCells: 16

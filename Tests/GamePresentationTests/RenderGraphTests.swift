@@ -204,6 +204,41 @@ final class RenderGraphTests: XCTestCase {
         XCTAssertEqual(mismatchCount, 0, "\(mismatchCount) pixel mismatches between RenderGraph and monolithic pipeline")
     }
 
+    /// The cave biome background reaches the graph composite and matches the
+    /// monolithic raster of the same frame.
+    func testBiomeBackgroundReachesComposite() throws {
+        let (snapshot, legacyFrame, viewport, character) = try makeTestFrame(seed: 0x1234_5678_9ABC_DEF0)
+        let camera = makeCamera(viewport: viewport, character: character)
+        let background = BackgroundBiomeSource.cave(CaveBiomeRoster.biomeName(forLevel: 1))
+        guard case .uniform = background else { return XCTFail("level 1 has a background style") }
+        let frame = RenderFrame(
+            materialDirtyRects: legacyFrame.materialDirtyRects,
+            creatures: legacyFrame.creatures,
+            particleEmitters: legacyFrame.particleEmitters,
+            lightSources: legacyFrame.lightSources,
+            camera: legacyFrame.camera,
+            tick: legacyFrame.tick,
+            projectiles: legacyFrame.projectiles,
+            debris: legacyFrame.debris,
+            blastFlash: legacyFrame.blastFlash,
+            pickups: legacyFrame.pickups,
+            exitBoundaryRow: legacyFrame.exitBoundaryRow,
+            background: background
+        )
+        func composite(_ frame: RenderFrame) -> [UInt8] {
+            let outputs = RenderGraph.defaultGraph.execute(
+                frame: frame, viewport: viewport, camera: camera, snapshot: snapshot, includeLighting: false
+            )
+            return RenderGraph.composite(outputs, viewport: viewport, frame: frame, camera: camera)
+        }
+        let biome = composite(frame)
+        let raster = FixturePixels.rasterizeFromRenderFrame(
+            renderFrame: frame, viewport: viewport, camera: camera, snapshot: snapshot
+        )
+        XCTAssertEqual(biome, raster.pixels, "graph composite matches the monolithic raster")
+        XCTAssertNotEqual(biome, composite(legacyFrame), "the biome background reaches the composite")
+    }
+
     // MARK: - Lit composite
 
     /// `.lit(ambient:)` is the unlit composite with `FixturePixels.applyLightMap`

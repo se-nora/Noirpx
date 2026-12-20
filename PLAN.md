@@ -1504,7 +1504,9 @@ scroll into the clear part of the screen.
   chunks, `RenderFrameBuilder`, the streamed world map's reveal, benchmarks,
   capture tools) keeps the default zero inset, so simulation, replay and
   residency do not depend on the window's chrome.
-- **The band.** It renders as the lit cave background, not as unloaded chunks:
+- **The band.** It renders as the lit biome background (in a streamed run the
+  top resident band's style, by the background's clamp outside the resident
+  span), not as unloaded chunks:
   `UnloadedChunkFill.unloadedChunks(viewport:worldBounds:residentChunks:)`
   clips the unloaded-chunk fill to the world bounds, so the rows above a
   streamed world are never painted as unloaded.
@@ -2076,6 +2078,37 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   shell removes the choice to dig around it. Shop and perks in these rooms are
   separate goals. See
   [sanctuary rooms](docs/interfaces/world-streaming.md#sanctuary-rooms).
+- **World background is one pure fill:** `BackgroundPattern.fill` paints the
+  background on every composition path (the CPU material pass, the chunk
+  rasterizer and the GPU path), in place of the flat prefill. Its source is
+  `.none` (byte-identical to the flat colour), `.uniform(style:)` (Cave Run,
+  one style for the level) or `.columns` (streamed runs, one style per band).
+  Only empty cells show it; layer 1 stays opaque, so terrain, liquids and
+  creatures cover it exactly as before. Each biome has one of eight motifs,
+  locked to world cells, so it scrolls 1:1 with the camera. Fire and steam
+  cells keep the flat colour until `world-background-biome-blend`. Band edges
+  are hard: `depth >= boundary` is the new band. A column outside the resident
+  span clamps to the edge column. There is no atlas reset key: layer 1
+  overwrites every atlas pixel in the viewport, a cave biome change coincides
+  with a level change or sanctuary restart, and a streamed chunk's pixels are a
+  pure function of its cells and the generator. Hosted GPU-versus-CPU
+  comparisons use full ambient lighting because the CPU light layer has no
+  residency mask (`Sources/GamePresentation/LightingPass.swift:37-41`), so a
+  whole-viewport lit parity over a streamed viewport is not covered. Sky,
+  parallax and the surface region are separate goals:
+  `world-background-biome-blend`, `world-surface-opening` and
+  `world-sky-parallax-stack`. Cost (local Mac under background-priority load,
+  noisy, no iPhone numbers): `rasterizeChunk` median per chunk 6.4 to 6.9 µs
+  with `.none`, 6.6 to 6.9 µs with `.uniform`, 13.3 to 14.1 µs with `.columns`
+  (2.04 to 2.08 times, only for a streamed view that spans a band boundary);
+  the 509 × 318 `MaterialPassCPU` median 591 to 629 µs with `.none`, 556 to
+  584 µs with `.uniform`, 783 to 821 µs with `.columns` (1.3 times); building
+  the `.columns` source for 80 chunks 31 to 36 µs per published bundle;
+  `SimBenchmark --incremental` drawProxy (cave background style) p50 for
+  `sand_avalanche` 152/154/158 µs against 161/218/231 µs before, and for
+  `cave_run` 66/66/66 µs against 74/90/86 µs before. Tradeoff: a per-chunk
+  background cache would remove the boundary-view cost and is not added;
+  revisit if iPhone measurements need it.
 - **Replay recording:** the worker records the input snapshot each tick
   consumes (not `GameModel.update`, which runs at display rate), numbered by a
   worker-owned consumed-input counter instead of `totalSteps`, which resets on a

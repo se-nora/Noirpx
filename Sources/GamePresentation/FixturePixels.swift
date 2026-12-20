@@ -171,11 +171,24 @@ public enum FixturePixels {
         return isBurning ? burningCellPaletteColors[slot] : cellPaletteColors[slot]
     }
 
+    /// The background prefill, packed like the pixel buffers below: pixel
+    /// (col, row) shows world cell (originX + col, topY - row).
+    static func backgroundPixels(width: Int, height: Int, originX: Int, topY: Int,
+                                 source: BackgroundBiomeSource) -> [UInt32] {
+        let count = width * height
+        var bytes = [UInt8](repeating: 0, count: count * 4)
+        BackgroundPattern.fill(&bytes, width: width, height: height, originX: originX, topY: topY, source: source)
+        return [UInt32](unsafeUninitializedCapacity: count) { buffer, initializedCount in
+            bytes.withUnsafeBytes { UnsafeMutableRawBufferPointer(buffer).copyMemory(from: $0) }
+            initializedCount = count
+        }
+    }
+
     /// Counts chunks with at least one nonempty cell in the camera.
     public static func rasterize(snapshot: SimulationSnapshot, viewport: FixtureViewport,
                                  character: FixtureCharacter? = nil,
                                  creatures: [Creature] = [], pickups: [PickupEntity] = [],
-                                 frame: UInt64 = 0)
+                                 frame: UInt64 = 0, background: BackgroundBiomeSource = .none)
         -> (pixels: [UInt8], renderedChunks: Int) {
         let width = viewport.columns
         let height = viewport.rows
@@ -188,7 +201,8 @@ public enum FixturePixels {
                 + 0.7152 * linear((base >> 8) & 0xff)
                 + 0.0722 * linear((base >> 16) & 0xff)
         }
-        var pixels = [UInt32](repeating: UInt32(0xff1f140f).littleEndian, count: width * height)
+        var pixels = backgroundPixels(width: width, height: height, originX: viewport.center.x - width / 2,
+                                      topY: viewport.center.y + height / 2 - 1, source: background)
         var hazardMarks: [(index: Int, parity: Int)] = []
         var renderedChunks = 0
         let visibleChunks = viewport.visibleChunks
@@ -344,21 +358,23 @@ public enum FixturePixels {
     /// Rasterizes a single chunk into a 64x64 RGBA pixel buffer.
     /// Matches `rasterize` material coloring for the chunk's cells exactly.
     /// Pixels are ordered top-to-bottom (row 0 = top of chunk = localY 63),
-    /// alpha=255 for every cell (background uses the dark cave color).
+    /// alpha=255 for every cell (empty cells show `background`).
     /// Returns exactly 64*64*4 = 16384 bytes.
     public static func rasterizeChunk(
         chunk: ChunkSnapshot,
-        frame: UInt64
+        frame: UInt64,
+        background: BackgroundBiomeSource = .none
     ) -> [UInt8] {
         let width = Simulation.chunkWidth
         let height = Simulation.chunkWidth
-        let pixelCount = width * height
-
-        // Start with background color (dark cave), fully opaque.
-        var pixels = [UInt32](repeating: UInt32(0xff1f140f).littleEndian, count: pixelCount)
 
         let cx = chunk.position.x
         let cy = chunk.position.y
+
+        // Start with the background, fully opaque.
+        var pixels = backgroundPixels(width: width, height: height, originX: cx * Simulation.chunkWidth,
+                                      topY: cy * Simulation.chunkWidth + Simulation.chunkWidth - 1,
+                                      source: background)
 
         for (index, material) in chunk.cells.enumerated() where material != .empty {
             let localX = index % Simulation.chunkWidth
@@ -588,12 +604,13 @@ public enum FixturePixels {
                 + 0.7152 * linear((base >> 8) & 0xff)
                 + 0.0722 * linear((base >> 16) & 0xff)
         }
-        var pixels = [UInt32](repeating: UInt32(0xff1f140f).littleEndian, count: width * height)
         var hazardMarks: [(index: Int, parity: Int)] = []
         var renderedChunks = 0
         let visibleChunks = viewport.visibleChunks
         let camX = Int(camera.position.x.rounded())
         let camY = Int(camera.position.y.rounded())
+        var pixels = backgroundPixels(width: width, height: height, originX: camX - width / 2,
+                                      topY: camY + height / 2 - 1, source: renderFrame.background)
 
         // Render material from visible chunks using snapshot data (for Phase 1 parity)
         if let snapshot = snapshot {

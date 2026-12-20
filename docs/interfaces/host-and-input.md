@@ -125,6 +125,31 @@ Blocking material paint inside the character body is rejected by `CaveRun.paint`
   after completion latches, and in streamed runs); the renderer draws
   `ExitBandMarker` on that row after lighting and under the HUD, projected
   with the frame's camera and stepped by `RenderFrame.tick`.
+- **Background:** `RenderFrame.background` (a `BackgroundBiomeSource`, passed
+  as `RenderFrameBuilder.make(..., background:)`) names the biome background
+  that `.empty` cells show; every other material keeps its colour.
+  `SnapshotBundle` sets `.cave(run.biomeName)` for a Cave Run (a roster
+  biome's `.uniform(style:)`; `.none`, the legacy `0xff1f140f`, for the
+  sanctuary and any name without a style) and
+  `.streamed(generator:residentChunks:)` for a streamed run: `.uniform` when
+  the resident span lies inside one depth band, otherwise `.columns`, a
+  `BackgroundBiomeColumns` table of each column's band per depth with hard
+  edges at `StreamedWorldGenerator.bandBoundaryDepth(_:atX:)` (a cell at the
+  boundary depth or deeper is in the deeper band). Outside the resident span
+  the lookup clamps to the nearest edge column and to the span's first or
+  last band. `BackgroundPattern` holds one `BackgroundStyle` (base and accent
+  colour, a `BackgroundMotif`) per roster biome, indexed by
+  `BackgroundPattern.styleIndex(forBiome:)`; its 128-cell tile is keyed by
+  world cell, so the background is world-locked: the CPU paths
+  (`FixturePixels.rasterizeChunk(chunk:frame:background:)`,
+  `FixturePixels.backgroundPixels`, `MaterialPassCPU`) and the Metal base seed
+  (`BackgroundPattern.fill`) paint the same pixel for the same cell. The
+  background sits in layer 1 under lighting, so lights and their soft shadows
+  shade it like any material; layer 1 stays opaque and overwrites every
+  atlas pixel in view, so the background is not a chunk-atlas reset key (a
+  cave biome changes only with a level change or a sanctuary restart, which
+  reset the atlas, and streamed chunk pixels depend only on cell and
+  generator).
 - **Error handling:** `CaveRun(seed:, width:, height:)` throws
   `SimulationError.worldGenerationFailed` on invalid size (< 128×64) or layout
   failure; host surfaces error in HUD, clears on Restart/New Run.

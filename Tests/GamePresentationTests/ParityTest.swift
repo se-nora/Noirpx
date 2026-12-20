@@ -310,4 +310,55 @@ final class ParityTest: XCTestCase {
         }
         print("Full pipeline parity: PASS")
     }
+
+    /// Both rasterize paths draw the cave biome's background identically.
+    func testRasterizeParityWithBiomeBackground() throws {
+        let config = CaveBiomeRoster.config(forLevel: 1, height: 256)
+        var run = try CaveRun(seed: 0x1234_5678_9ABC_DEF0, width: 512, height: 256, level: 1, biomeConfig: config)
+        let character = FixtureCharacter(position: run.world.spawn)
+        var deadTracking: [UInt64: UInt64] = [:]
+        try run.advance(horizontal: 0, jump: false, heldJump: false, activeChunks: nil)
+        let snapshot = run.simulation.snapshot
+        let background = BackgroundBiomeSource.cave(run.biomeName)
+        guard case .uniform = background else {
+            return XCTFail("level 1 biome \(run.biomeName) has a background style")
+        }
+        let frame = RenderFrameBuilder.make(
+            snapshot: snapshot,
+            previousSnapshot: nil,
+            character: run.character,
+            creatures: run.creatures,
+            blastFlash: snapshot.blastFlash,
+            projectileSnapshots: snapshot.projectiles,
+            debrisSnapshots: snapshot.debris,
+            rigidBodySnapshots: snapshot.rigidBodies,
+            deadCreatureTracking: &deadTracking,
+            background: background
+        )
+        let viewport = try XCTUnwrap(FixtureViewport(
+            drawableWidth: Double(FixtureViewport.longEdgeCells),
+            drawableHeight: Double(FixtureViewport.longEdgeCells),
+            center: character.cameraCenter,
+            longEdgeCells: FixtureViewport.longEdgeCells,
+            worldBounds: nil
+        ))
+        let renderCamera = RenderCamera(
+            position: SIMD2<Float>(Float(character.cameraCenter.x), Float(character.cameraCenter.y)),
+            columns: viewport.columns,
+            rows: viewport.rows,
+            longEdgeCells: FixtureViewport.longEdgeCells
+        )
+        let legacy = FixturePixels.rasterize(
+            snapshot: snapshot, viewport: viewport, character: character, creatures: run.creatures, frame: snapshot.tick
+        )
+        let old = FixturePixels.rasterize(
+            snapshot: snapshot, viewport: viewport, character: character, creatures: run.creatures,
+            frame: snapshot.tick, background: background
+        )
+        let new = FixturePixels.rasterizeFromRenderFrame(
+            renderFrame: frame, viewport: viewport, camera: renderCamera, snapshot: snapshot
+        )
+        XCTAssertEqual(old.pixels, new.pixels, "rasterize and rasterizeFromRenderFrame agree with the biome background")
+        XCTAssertNotEqual(old.pixels, legacy.pixels, "the biome background reaches the raster")
+    }
 }

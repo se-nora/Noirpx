@@ -41,6 +41,10 @@ public struct RenderFrame: Equatable, Sendable {
     /// as `ExitBandMarker`; nil when the run has no exit row.
     public let exitBoundaryRow: Int?
 
+    /// Which biome background empty cells show (`BackgroundPattern.fill`);
+    /// `.none` keeps the legacy colour.
+    public let background: BackgroundBiomeSource
+
     public init(
         materialDirtyRects: [CellRect],
         creatures: [RenderCreature],
@@ -52,7 +56,8 @@ public struct RenderFrame: Equatable, Sendable {
         debris: [DebrisParticleSnapshot] = [],
         blastFlash: BlastFlash = BlastFlash(cells: [], tick: 0),
         pickups: [RenderPickup] = [],
-        exitBoundaryRow: Int? = nil
+        exitBoundaryRow: Int? = nil,
+        background: BackgroundBiomeSource = .none
     ) {
         self.materialDirtyRects = materialDirtyRects
         self.creatures = creatures
@@ -65,6 +70,7 @@ public struct RenderFrame: Equatable, Sendable {
         self.blastFlash = blastFlash
         self.pickups = pickups
         self.exitBoundaryRow = exitBoundaryRow
+        self.background = background
     }
 }
 

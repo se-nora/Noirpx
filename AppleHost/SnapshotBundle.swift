@@ -325,7 +325,8 @@ public struct SnapshotBundle: Sendable {
             rigidBodySnapshots: fullSnapshot.rigidBodies,
             deadCreatureTracking: &deadTracking,
             pickups: run.pickups,
-            exitBoundaryRow: run.exitBoundaryRow
+            exitBoundaryRow: run.exitBoundaryRow,
+            background: .cave(run.biomeName)
         )
 
         return SnapshotBundle(
@@ -403,7 +404,8 @@ public struct SnapshotBundle: Sendable {
             rigidBodySnapshots: snapshot.rigidBodies,
             deadCreatureTracking: &deadTracking,
             pickups: run.pickups,
-            exitBoundaryRow: run.exitBoundaryRow
+            exitBoundaryRow: run.exitBoundaryRow,
+            background: .cave(run.biomeName)
         )
 
         return SnapshotBundle(
@@ -452,8 +454,9 @@ public struct SnapshotBundle: Sendable {
     }
 
     /// Builds a bundle from a `StreamedRun`: its snapshot, character,
-    /// creatures, incremental snapshot and residency mask, the streamed
-    /// world's bounds, and its vitals (health out of
+    /// creatures, incremental snapshot and residency mask, the depth bands'
+    /// background over the resident chunks, the streamed world's bounds, and
+    /// its vitals (health out of
     /// `PlayerVitals.baseMaxHealth`, outcome and cause of death). The outcome
     /// and cause are assigned as they are, without a switch:
     /// `CaveRun.Outcome` and `CaveRun.DamageCause` are the `PlayerVitals`
@@ -481,7 +484,8 @@ public struct SnapshotBundle: Sendable {
             projectileSnapshots: snapshot.projectiles,
             debrisSnapshots: snapshot.debris,
             rigidBodySnapshots: snapshot.rigidBodies,
-            deadCreatureTracking: &deadTracking
+            deadCreatureTracking: &deadTracking,
+            background: .streamed(generator: run.world.generator, residentChunks: run.residentChunks)
         )
 
         return SnapshotBundle(

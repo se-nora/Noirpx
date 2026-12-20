@@ -282,15 +282,17 @@ func runIncrementalScene(_ scene: some IncrementalPublishingScene,
 /// (AppleHost/MetalRenderer.swift:402-427): rasterize every dirty chunk, then
 /// rescan `snapshot.fullChunks` filtered by `allKeys` for shimmer materials or
 /// burning pitch/oil and re-rasterize those. Excludes texture uploads, atlas
-/// bookkeeping, the viewport composite, overlays and all GPU work. Returns a
-/// data-dependent sink so the raster work cannot be discarded.
+/// bookkeeping, the viewport composite, overlays and all GPU work. Empty
+/// cells show the first cave level's biome background, as the app's Cave Run
+/// does. Returns a data-dependent sink so the raster work cannot be discarded.
 func rendererCPUProxy(snapshot: SimulationSnapshot, incremental: IncrementalSnapshot) -> UInt64 {
+    let background = BackgroundBiomeSource.cave(CaveBiomeRoster.biomeName(forLevel: 1))
     var sink: UInt64 = 0
     func consume(_ pixels: [UInt8]) {
         sink &+= UInt64(pixels.count) &+ UInt64(pixels[0]) &+ UInt64(pixels[pixels.count - 1])
     }
     for chunk in incremental.dirty {
-        consume(FixturePixels.rasterizeChunk(chunk: chunk, frame: snapshot.tick))
+        consume(FixturePixels.rasterizeChunk(chunk: chunk, frame: snapshot.tick, background: background))
     }
     for chunk in snapshot.fullChunks where incremental.allKeys.contains(chunk.position) {
         var hasShimmer = false
@@ -306,7 +308,7 @@ func rendererCPUProxy(snapshot: SimulationSnapshot, incremental: IncrementalSnap
             }
         }
         if hasShimmer {
-            consume(FixturePixels.rasterizeChunk(chunk: chunk, frame: snapshot.tick))
+            consume(FixturePixels.rasterizeChunk(chunk: chunk, frame: snapshot.tick, background: background))
         }
     }
     return sink

@@ -43,6 +43,7 @@ public enum SandboxCatalog {
         .drawManyVolley,
         .nestedPayloadChain,
         .creatureFactionBrawl,
+        .streamedLitBackground,
     ]
 
     /// The scenarios the app's sandbox screen plays, in catalog order: its

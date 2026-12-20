@@ -739,8 +739,8 @@ safety net does not apply, and the chunk is evicted the same tick it is removed
 or leaves the mask or the snapshot, even inside the visible region. Only
 chunks the snapshot holds are uploaded. `unloaded` is the visible region minus
 the mask; `UnloadedChunkFill` paints those chunks dark magenta
-(`0x2b0d2bff`, distinct from the cave background, every material and an empty
-resident chunk) after the base layer and before the overlays. Under a mask the
+(`0x2b0d2bff`, distinct from every biome background, every material and an
+empty resident chunk) after the base layer and before the overlays. Under a mask the
 shimmer re-upload is limited to the chunks of the drawn view, and the material
 discovery scan to those of the 509-cell view around the focus
 (`StreamedRunCamera.visibleChunks`).

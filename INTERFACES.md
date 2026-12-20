@@ -19,6 +19,7 @@ This file is an index. Each contract lives in one subsystem document under
   simulation mode and its scheduling rules.
 - [World streaming](docs/interfaces/world-streaming.md) - the finite
   16,384 × 32,768-cell streamed world: stateless generator, residency gate,
+  the public band boundary depth (`StreamedWorldGenerator.bandBoundaryDepth`),
   install and eviction rules, priority-driven residency, modified-chunk store,
   per-chunk creature spawn plan and territories, acting-cell budget,
   `SimBenchmark --streaming`, `SimBenchmark --streaming-priority`, and the
@@ -42,6 +43,11 @@ This file is an index. Each contract lives in one subsystem document under
   crafting system, recipes, and cast resolution.
 - [Host and input](docs/interfaces/host-and-input.md) - host timing, renderer,
   camera, brush, input mapping, and the `InputSnapshot` contract (carried by `InputSlot`).
+  Its "Background" rule covers the biome background behind empty cells:
+  `BackgroundPattern`, `BackgroundStyle`, `BackgroundMotif`,
+  `BackgroundBiomeSource`, `BackgroundBiomeColumns`, `RenderFrame.background`
+  and the `background:` parameters of `RenderFrameBuilder.make`,
+  `RenderFrame.init` and `FixturePixels.rasterizeChunk`.
   Its "Sandbox playback" section covers in-app scenario playback: worker
   sandbox mode, `runGeneration`, framing, and the atlas rule.
 - [HUD](docs/interfaces/hud.md) - the shared Metal HUD tree, hit-testing and

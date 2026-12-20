@@ -804,10 +804,9 @@ scenes under app retention and prints, for each window of the publish path
 advance, incrementalSnapshot, retention), the heap allocations and bytes per
 tick, the allocations made on other threads, and the window's share of the
 total bytes (`snapshot-attribution <scene> phase=<p> ...`), the scene total, one
-extra probe build (allocations, bytes, chunk count, dirty count), the number of
-snapshot builds inside `advance` matched by their allocation signature next to
-the number of call sites, and the allocation sizes of the last counted tick per
-window. It exits 0 unless a run check fails and is not part of `scripts/checks.sh`:
+extra probe build (allocations, bytes, chunk count, dirty count), and the
+allocation sizes of the last counted tick per window. It exits 0 unless a run
+check fails and is not part of `scripts/checks.sh`:
 
 ```sh
 .build/release/SimBenchmark --snapshot-attribution

@@ -248,7 +248,113 @@ final class SnapshotAssemblyCacheTests: XCTestCase {
         assertBuilds("BAB", deallocating: true)
     }
 
+    private let overflowOnlyA = ChunkPosition(x: 20, y: -30)
+
+    /// Like `fork(deallocating: false)`, but copy A allocates an overflow
+    /// chunk (outside the world rect) and copy B an in-rect chunk.
+    private func forkWithOverflow() -> Fork {
+        func base(_ simulation: inout Simulation) {
+            simulation.set(.solid, at: cell(in: shared))
+        }
+        func opsA(_ simulation: inout Simulation) {
+            simulation.set(.solid, at: cell(in: overflowOnlyA))
+        }
+        func opsB(_ simulation: inout Simulation) {
+            simulation.set(.solid, at: cell(in: onlyB))
+        }
+        var origin = Simulation(seed: 22)
+        base(&origin)
+        _ = origin.snapshot
+        var a = origin
+        var b = origin
+        opsA(&a)
+        opsB(&b)
+        var twinA = Simulation(seed: 22)
+        base(&twinA)
+        opsA(&twinA)
+        var twinB = Simulation(seed: 22)
+        base(&twinB)
+        opsB(&twinB)
+        return Fork(a: a, b: b, twinA: twinA, twinB: twinB,
+                    expectedA: [shared, overflowOnlyA], expectedB: [shared, onlyB])
+    }
+
+    private func assertBuildsWithOverflow(_ order: String, file: StaticString = #filePath, line: UInt = #line) {
+        let fork = forkWithOverflow()
+        XCTAssertFalse(fork.a.worldRect.contains(overflowOnlyA), file: file, line: line)
+        for copy in order {
+            let (simulation, twin, expected) = copy == "A"
+                ? (fork.a, fork.twinA, fork.expectedA) : (fork.b, fork.twinB, fork.expectedB)
+            let snapshot = simulation.snapshot
+            let reference = twin.snapshot
+            XCTAssertEqual(snapshot.digest, reference.digest, "\(order) build \(copy)", file: file, line: line)
+            XCTAssertEqual(snapshot.chunks.fullKeys, reference.chunks.fullKeys, file: file, line: line)
+            XCTAssertEqual(snapshot, reference, file: file, line: line)
+            assertPublishes(expected, simulation, file: file, line: line)
+        }
+    }
+
+    func testCopiesWithAnOverflowChunkAndAnInRectChunkBuildCorrectlyInEitherOrder() {
+        assertBuildsWithOverflow("ABA")
+        assertBuildsWithOverflow("BAB")
+    }
+
     // MARK: - Build order and skipped builds
+
+    func testWriteAfterTheDirtyDrainIsPublishedByTheNextSnapshot() {
+        func ops(_ simulation: inout Simulation) {
+            simulation.set(.solid, at: cell(in: shared))
+            simulation.set(.solid, at: cell(in: onlyA))
+            _ = simulation.snapshot
+            XCTAssertEqual(simulation.takeDirtyChunks(), [shared, onlyA])
+            simulation.set(.sand, at: cell(in: shared, x: 9, y: 9))
+        }
+        var simulation = Simulation(seed: 31)
+        var twin = Simulation(seed: 31)
+        ops(&simulation)
+        ops(&twin)
+        let snapshot = simulation.snapshot
+        let reference = twin.snapshot
+        XCTAssertEqual(snapshot.chunks.dirty.map(\.position), [shared])
+        XCTAssertEqual(snapshot.chunks.chunk(at: shared)?.cells[9 * SimulationGrid.chunkSize + 9], .sand)
+        XCTAssertEqual(snapshot.digest, reference.digest)
+        XCTAssertEqual(snapshot, reference)
+        assertPublishes([shared, onlyA], simulation)
+    }
+
+    func testIncrementalSnapshotLeavesTheSharedCacheUntouchedAcrossALiveSetChange() {
+        func base(_ simulation: inout Simulation) {
+            simulation.set(.solid, at: cell(in: shared))
+        }
+        func change(_ simulation: inout Simulation) {
+            simulation.set(.solid, at: cell(in: onlyA))
+        }
+        var simulation = Simulation(seed: 32)
+        var twin = Simulation(seed: 32)
+        var untouchedTwin = Simulation(seed: 32)
+        base(&simulation)
+        base(&twin)
+        base(&untouchedTwin)
+        let held = simulation.snapshot
+        let sibling = simulation
+        change(&simulation)
+        change(&twin)
+
+        let first = simulation.incrementalSnapshot
+        let second = simulation.incrementalSnapshot
+        XCTAssertEqual(first.allKeys, [shared, onlyA])
+        XCTAssertEqual(second.allKeys, first.allKeys)
+        XCTAssertEqual(held.chunks.fullKeys, [shared])
+
+        XCTAssertEqual(sibling.snapshot, untouchedTwin.snapshot)
+        assertPublishes([shared], sibling)
+        let snapshot = simulation.snapshot
+        let reference = twin.snapshot
+        XCTAssertEqual(snapshot.digest, reference.digest)
+        XCTAssertEqual(snapshot, reference)
+        assertPublishes([shared, onlyA], simulation)
+        XCTAssertEqual(simulation.incrementalSnapshot.allKeys, [shared, onlyA])
+    }
 
     func testIncrementalSnapshotFirstAfterALiveSetChange() {
         var simulation = Simulation(seed: 4)

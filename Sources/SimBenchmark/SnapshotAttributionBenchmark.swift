@@ -10,13 +10,7 @@
 ///   incrementalSnapshot, retention.
 ///
 /// After the last counted tick's publish, one more snapshot build runs in a
-/// window of its own (the probe) and gives the cost of one build. Its first two
-/// requested sizes (the build's position lookup and its position array, both
-/// sized by the live chunk count) form a signature; counting the signature in
-/// the advance window's size sequence gives the snapshot builds inside
-/// advance. The signature holds only for the snapshot getter it was written
-/// against: a rewritten getter prints `matched=-` or a count that no longer
-/// means builds.
+/// window of its own (the probe) and gives the cost of one build.
 ///
 /// Exits 0 unless the meter or a run check fails; nothing is budgeted.
 
@@ -44,19 +38,6 @@ enum SnapshotAttributionBenchmark {
     static let meterRecordedSizeCapacity = SnapshotAttributionPhase.allCases
         .map(\.recordedSizeCapacity).max() ?? 0
     static let probeRecordedSizeCapacity = 4_096
-
-    /// Snapshot builds the scene's advance makes on every tick, by reading the
-    /// sources: cave `CaveRun.advanceCreatures` (`let tick =
-    /// simulation.snapshot.tick`) and `character.advance(snapshot:)` in
-    /// `CaveRun.advance` (reads that only run on some ticks, such as gold
-    /// collection, are not counted); streamed `snapshot = world.snapshot` in
-    /// `StreamedRun.advance`.
-    static func advanceBuildCallSites(_ kind: SnapshotChurnBenchmark.SceneKind) -> Int {
-        switch kind {
-        case .cave: return 2
-        case .streamed: return 1
-        }
-    }
 
     /// One phase's counts summed over the counted ticks, with the last counted
     /// tick's requested sizes on the owning thread.
@@ -93,22 +74,6 @@ enum SnapshotAttributionBenchmark {
             windows.values.reduce(0) { $0 + $1.bytes }
         }
 
-        /// Occurrences of the probe's first two sizes, in order, in the last
-        /// counted tick's advance sizes; nil when the probe made fewer than two
-        /// allocations.
-        var matchedAdvanceBuilds: Int? {
-            guard probe.sizes.count >= 2 else {
-                return nil
-            }
-            let advance = windows[.advance]?.lastSizes ?? []
-            guard advance.count >= 2 else {
-                return 0
-            }
-            return (0..<(advance.count - 1)).filter {
-                advance[$0] == probe.sizes[0] && advance[$0 + 1] == probe.sizes[1]
-            }.count
-        }
-
         var lines: [String] {
             let prefix = "snapshot-attribution \(scene.rawValue)"
             let total = totalBytes
@@ -131,9 +96,6 @@ enum SnapshotAttributionBenchmark {
             lines.append("\(prefix) total bytesPerTick=\(perTick(total))")
             lines.append("\(prefix) probe-build allocs=\(probe.allocations) bytes=\(probe.bytes) "
                 + "chunks=\(probe.chunks) dirty=\(probe.dirty)")
-            lines.append("\(prefix) builds-in-advance matched=\(matchedAdvanceBuilds.map(String.init) ?? "-") "
-                + "callSites=\(SnapshotAttributionBenchmark.advanceBuildCallSites(scene)) "
-                + "truncated=\(windows[.advance]?.lastTruncated ?? false)")
             lines.append("\(prefix) live-set-changes counted=\(countedLiveSetChanges) warmup=\(warmupLiveSetChanges)")
             for (phase, window) in measured {
                 lines.append("\(prefix) sizes phase=\(phase.rawValue) \(sizes(window.lastSizes))"

@@ -48,27 +48,42 @@ Stereo buses and audible SFX pan, verified by offline render (not by ear).
   Voices still enter their bus mono, so `pan` now acts at the mixer input.
   `bufferFormat`, the `.deterministic` mono mix and its golden hashes are unchanged
   by design.
-- Offline render, unchanged engine vs fixed engine: left-only music peak |R|
-  0.25 to 0.0 (rms L 0.177 to 0.354); hard-left voice energy L=R=99.2 to L=198.5,
-  R=0.0. Centered music and centered voice are unchanged (0.0000 dB). Before the
-  fix 8 of the new tests failed, as intended (pan had no effect).
+- Rebase: the branch was rebased onto main after music-stinger-playback landed.
+  Conflicts in `AppleHost/AudioEngine.swift`, `PLAN.md` and
+  `docs/interfaces/host-and-input.md` were resolved keeping both sides. The stinger
+  player connects to `masterMixer` at its file's processing format, so it works with
+  the stereo master (the 14 AudioEngineStingerTests pass; there is no
+  stereo-specific stinger render test).
+- Before/after evidence (earlier pass, offline render): 8 new tests failed on the
+  old mono graph; left-only music peak |R| 0.25 to 0.0; hard-left voice energy
+  L=R=99.2 to L=198.5, R=0.0; centred music and voice unchanged (0.0000 dB).
 - Loudness: no gain compensation. A hard-panned voice is +3 dB on its side vs the
   same voice centered; a one-sided music file is +6 dB on its side vs the old mono
   mix. Deliberate change, not yet judged by ear.
 - Tests: 5 new tests in `AppleHostTests/AudioEngineMixerTests.swift`, additions
-  only. Hosted run 157 tests, 0 failures (AudioEngineMixerTests plus the 11 audio,
-  music and deterministic regression classes). `scripts/checks.sh --quick` with the
-  warning gate passed; no new warnings (only the baselined AppIntents tool line).
+  only. Hosted Release run on the rebased branch: 227 tests, 0 failures, across 16
+  audio classes (AudioEngineMixerTests 25 incl. the 5 new, AudioEngineStingerTests
+  14, AudioEngineTests 16, AudioEngineMusicLayersTests 31, AudioEngineDopplerTests
+  19, MusicStreamTests 4, the deterministic classes 12/11/10,
+  AudioDeterministicGoldenTests 8, SpatialAudioEngineTests 8,
+  AudioEngineRegressionTests 3, GameModelMusicTests 12, AudioBusDuckerTests 21,
+  AudioEngineOcclusionTests 15, AudioEngineListenerSmoothingTests 18).
+- `NOIRPX_WARNING_GATE=1 scripts/checks.sh <worktree> --quick` on the rebased
+  branch: exit 0, 4174 xctest passed, 65 swift-testing passed, warning gate PASS
+  (only baselined warnings). Eleven runtime priority-inversion lines in
+  AudioEngineStingerTests belong to the stinger goal's code.
 - PLAN.md "Music is mixed to mono; stereo is deferred" rewritten as a present-tense
   "Stereo output" bullet; `docs/interfaces/host-and-input.md` updated to match.
 - No showcase scenario: audio only.
-- Visual check recorded UNVERIFIED: the Release app launched muted-headless and the
-  title and cave-run screens rendered normally, but the `AVAudioEngine start failed`
-  log check was denied in unattended mode, so a live-engine start is not confirmed.
+- Visual check recorded PASS with 2 captures (title screen and cave run render
+  normally; Release app, headless, muted). Live audio-engine start and audible
+  stereo cannot be observed muted headless.
+- Reviewer: APPROVE. QA: ACCEPT WITH LIMITS.
 
-Unverified dimensions: stereo and pan on a real Mac, iPhone or headphones; live
-engine start after the format change; the ambience bed stereo path (structural
-only, no render test); the music cue path through `applyMusicCue`/`MusicStream`
-(the left-only test plays a file through a fresh player on `musicMixer`); the
-equal-power pan law is inferred from the measured ratio, not documented; the
-hosted run covered 157 selected tests, the merge gate runs everything.
+Unverified dimensions: stereo and pan heard on a real Mac output, iPhone or
+headphones; live engine start after the format change; the ambience bed stereo path
+(structural only, no render test); the `applyMusicCue`/`MusicStream` cue path (the
+test plays a fresh player on `musicMixer`); a stereo stinger render through the
+master; the equal-power pan law is inferred from a measured ratio, not documented;
+loudness (+3 dB for a hard-panned voice, +6 dB for a one-sided music file, no gain
+compensation) not judged by ear.

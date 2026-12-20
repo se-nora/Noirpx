@@ -99,3 +99,18 @@ The player's light (and other lights) should illuminate the underground backgrou
    - Equip wand/torch in dark cave: verify the background lights up and walls cast soft shadows on it.
 
 3. **Performance**: run `HeadlessBenchTests` with background enabled; report frame time delta vs background disabled, with sky layers broken out separately from the underground background.
+
+## Result
+
+Slice 1 delivered: empty cells in Cave Run and Streamed Run show a world-locked, textured, biome-themed underground background (8 styles, one per roster biome; streamed runs switch style at band boundaries), lit by the existing lit composite with no new light math. Same colour per world cell on every path (scenario capture, RenderGraph/FixturePixels, chunk atlas, Metal). No biome keeps the legacy colour byte for byte. SimulationCore only gains `bandBoundaryDepth` visibility; no digest/save/replay change; no existing scenario fingerprint moved. Showcase scenario `streamed-lit-background` added (time-boxed, tested). Not delivered here: sky gradient, sun, parallax mountains/clouds, surface opening and biome blending; they are the follow-ups `world-background-biome-blend` (Todo), `world-surface-opening` and `world-sky-parallax-stack` (Planning).
+
+Checks: review APPROVE; tester PASS (BackgroundPattern 11, BackgroundBiomeSource 9, RenderFrameBuilderBackground 8, BackgroundComposition 6, StreamedLitBackground 3, ScenarioCaptureLighting 7; `scripts/checks.sh --quick` exit 0, 4137 passed, warning gate PASS); QA ACCEPT WITH LIMITS; PO ACCEPT. Visual check PASS (streamed galleries bands 0, 2, 4, 6 and cave run; showcase MP4 and stills reviewed).
+
+Unverified dimensions:
+- World-lock is proven by tests (`testBackgroundIsWorldLockedWhenTheCameraMoves`), not by a screenshot pair: the cave before/after capture did not move the camera.
+- Metal vs CPU compared only at full ambient (the CPU light layer has no residency mask); the hosted MetalRendererTests 22/22 run predates a later crash fix, so the delivery checks are the evidence of record.
+- Only 5 of the 8 biome backgrounds were captured on screen; the rest and cave levels beyond 1 are covered by mapping tests only.
+- Texture is readable mainly inside the light cone; readability at underground ambient was not judged in play.
+- Streamed `.columns` `rasterizeChunk` costs 2.04-2.08x of `.none` per chunk (over the self-set 2x gate; 1.3x on the full viewport pass, drawProxy not slower); accepted, recorded in PLAN.md. Local Mac numbers are noisy; no iPhone numbers.
+- Fire and steam cells keep the flat legacy colour and band edges are hard (both in `world-background-biome-blend`).
+- The showcase has a 30-tick still tail after the last measured event.

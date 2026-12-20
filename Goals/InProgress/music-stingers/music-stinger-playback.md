@@ -1,7 +1,7 @@
 ---
 id: music-stinger-playback
 title: Play a stinger over ducked music in the audio engine
-status: todo
+status: inprogress
 priority: 30
 complexity: 5
 track: noita

@@ -438,6 +438,18 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     private var graphConfigured = false
     private var started = false
     private var failed = false
+    // Engine restarts attempted and failed; accessed only on audioQueue.
+    private var engineRestartAttemptCount = 0
+    private var engineRestartFailureCount = 0
+    // Test seam: engine starts still to fail; accessed only on audioQueue.
+    private var forcedEngineStartFailureCount = 0
+    private struct ForcedEngineStartFailure: Error {}
+    // Last cue and bed key asked for, replayed by the restart that ends a
+    // failure; accessed only on audioQueue.
+    private var requestedMusicCue = MusicCue.silence
+    private var requestedBedKey: String? = nil
+    // Started and not stopped by the system since.
+    private var isOutputRunning: Bool { started && engine.isRunning }
 
     // Deterministic mode: frames per simulation tick (44100 / 60 by default).
     private let deterministicSamplesPerTick: Int
@@ -499,6 +511,21 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         audioQueue.sync { drainPending() }
     }
 
+    /// Lifecycle notification tokens this engine registered.
+    internal var lifecycleObserverCountForTesting: Int { lifecycleObservers.count }
+
+    /// Engine restarts attempted and failed so far.
+    internal var engineRestartCountsForTesting: (attempts: Int, failures: Int) {
+        audioQueue.sync { (engineRestartAttemptCount, engineRestartFailureCount) }
+    }
+
+    /// The next `count` engine starts (first start or restart) fail as if
+    /// `AVAudioEngine.start()` threw.
+    internal func failNextEngineStartsForTesting(_ count: Int) {
+        precondition(count >= 0, "count must not be negative")
+        audioQueue.sync { forcedEngineStartFailureCount = count }
+    }
+
     // mixerSink — separate from router.sink; invoked only from audioQueue (serial).
     private let mixerSinkLock = NSLock()
     private var _mixerSink: (@Sendable (MixerTrace) -> Void)?
@@ -549,7 +576,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     private var bedLogSink: (@Sendable (String) -> Void)?
 
     // Lifecycle observers removed in deinit.
-    private var interruptionObservers: [Any] = []
+    private var lifecycleObservers: [Any] = []
 
     // 44.1 kHz mono float32 — matches AVAudioEngine output format; one
     // concrete format for every synthetic buffer (see PLAN.md spec §2.5).
@@ -704,7 +731,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     }
 
     deinit {
-        NotificationCenter.default.removeObserver(self)
+        lifecycleObservers.forEach { NotificationCenter.default.removeObserver($0) }
     }
 
     // MARK: - AudioPlayback
@@ -1220,7 +1247,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             guard !failed else { return }
             configureGraphIfNeeded()
             startIfNeeded()
-            guard started else { return }
+            guard isOutputRunning else { return }
 
             var triggered = false
             var intensityRaised = false
@@ -1455,6 +1482,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     }
 
     private func applyMusicCue(_ cue: MusicCue) {
+        requestedMusicCue = cue
         let effectiveKey = crossfadeTargetKey ?? currentMusicKey
         if engineStartMode != .deterministic {
             configureGraphIfNeeded()
@@ -1492,7 +1520,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         crossfadeStep = 0
         // Gains first: a new player is at full volume until then.
         applyCrossfadeGains()
-        if let openedTrack, started, !failed, !isInterrupted {
+        if let openedTrack, isOutputRunning, !failed, !isInterrupted {
             startMusicTrack(openedTrack)
         }
         logMusicChange(cue.key)
@@ -1679,6 +1707,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     }
 
     private func applyAmbienceBed(_ key: String?) {
+        requestedBedKey = key
         if engineStartMode != .deterministic {
             configureGraphIfNeeded()
             if !isInterrupted { startIfNeeded() }
@@ -1703,7 +1732,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         currentBedKey = key.flatMap { openBed($0) ? $0 : nil }
         // Volume first: a new player is at full volume until then.
         applyBedVolume()
-        if started, !isInterrupted { startBedIfLoaded() }
+        if isOutputRunning, !isInterrupted { startBedIfLoaded() }
         logBedChange(from: previousKey, to: currentBedKey)
     }
 
@@ -1789,13 +1818,22 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     private func startIfNeeded() {
         guard !started, !failed else { return }
         do {
-            try engine.start()
+            try startOutputEngine()
             started = true
         } catch {
             started = false
             failed = true
             Logger.audio.error("AVAudioEngine start failed: \(error.localizedDescription)")
         }
+    }
+
+    /// The one call that starts `engine`; a forced test failure throws first.
+    private func startOutputEngine() throws {
+        if forcedEngineStartFailureCount > 0 {
+            forcedEngineStartFailureCount -= 1
+            throw ForcedEngineStartFailure()
+        }
+        try engine.start()
     }
 
     private func setupAudioSession() {
@@ -1809,9 +1847,18 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         #endif
     }
 
+    /// Registered once per init in every mode; the handlers check the mode.
     private func registerLifecycleObservers() {
+        lifecycleObservers.append(
+            NotificationCenter.default.addObserver(
+                forName: .AVAudioEngineConfigurationChange,
+                object: engine,
+                queue: nil
+            ) { [weak self] _ in
+                self?.handleEngineConfigurationChange()
+            })
         #if os(iOS)
-        interruptionObservers.append(
+        lifecycleObservers.append(
             NotificationCenter.default.addObserver(
                 forName: AVAudioSession.interruptionNotification,
                 object: nil,
@@ -1819,8 +1866,16 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             ) { [weak self] note in
                 self?.handleInterruptionNotification(note)
             })
+        lifecycleObservers.append(
+            NotificationCenter.default.addObserver(
+                forName: AVAudioSession.routeChangeNotification,
+                object: nil,
+                queue: nil
+            ) { [weak self] note in
+                self?.handleRouteChangeNotification(note)
+            })
         #elseif os(macOS)
-        interruptionObservers.append(
+        lifecycleObservers.append(
             NotificationCenter.default.addObserver(
                 forName: NSApplication.didResignActiveNotification,
                 object: nil,
@@ -1828,7 +1883,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             ) { [weak self] _ in
                 self?.handleAppResignActive()
             })
-        interruptionObservers.append(
+        lifecycleObservers.append(
             NotificationCenter.default.addObserver(
                 forName: NSApplication.didBecomeActiveNotification,
                 object: nil,
@@ -1870,6 +1925,35 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     }
     #endif
 
+    #if os(iOS)
+    // Called on the posting thread; only dispatches to audioQueue.
+    private func handleRouteChangeNotification(_ note: Notification) {
+        guard let value = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
+              let reason = AVAudioSession.RouteChangeReason(rawValue: value) else { return }
+        handleRouteChange(reason: reason)
+    }
+
+    /// A device left or arrived, or the route was overridden: recover a stopped
+    /// engine on the audio queue. Every other reason is ignored. Only
+    /// dispatches; safe on any thread.
+    func handleRouteChange(reason: AVAudioSession.RouteChangeReason) {
+        guard engineStartMode == .real else { return }
+        switch reason {
+        case .oldDeviceUnavailable, .newDeviceAvailable, .override:
+            audioQueue.async { [weak self] in self?.recoverStoppedEngine() }
+        default:
+            return
+        }
+    }
+    #endif
+
+    /// Engine configuration change → restart on the audio queue if the system
+    /// stopped the engine. Only dispatches; safe on any thread.
+    func handleEngineConfigurationChange() {
+        guard engineStartMode == .real else { return }
+        audioQueue.async { [weak self] in self?.recoverStoppedEngine() }
+    }
+
     /// Interruption begin → pause engine on the audio queue. Hardware-free in
     /// skipped mode (no engine interaction).
     func handleInterruptionBegan() {
@@ -1892,27 +1976,73 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
 
     private func resumeAfterInterruption() {
         isInterrupted = false
-        guard !failed else { return }
-        guard started else {
-            // At launch, didBecomeActive fires before any sound plays, so the
-            // graph is unconfigured. Starting an unconfigured engine crashes.
-            guard graphConfigured else { return }
-            startIfNeeded()
-            if started { musicTracks.values.forEach(startMusicTrack) }
-            if started { startBedIfLoaded() }
-            return
+        restartEngine()
+    }
+
+    /// Restarts an engine the system stopped. A running engine is left alone,
+    /// so all notifications for one change, and any a restart posts itself,
+    /// restart it at most once. Called ONLY on audioQueue.
+    private func recoverStoppedEngine() {
+        guard !engine.isRunning, !isInterrupted, graphConfigured else { return }
+        activateAudioSession()
+        restartEngine()
+    }
+
+    /// iOS: reactivates the session before a restart; no-op on macOS.
+    private func activateAudioSession() {
+        #if os(iOS)
+        do {
+            try AVAudioSession.sharedInstance().setActive(true)
+        } catch {
+            Logger.audio.error("AVAudioSession activation failed: \(error.localizedDescription)")
         }
-        // On macOS, isRunning is true even when paused. Stop first to ensure
-        // a clean restart — AVAudioEngine.start() can crash if graph is in
-        // an invalid state after pause/resume cycles.
+        #endif
+    }
+
+    /// Stops the engine, starts it and restarts every player: the one recovery
+    /// path for an interruption's end, a configuration change and an iOS route
+    /// change. Skipped while interrupted and before the graph is configured:
+    /// at launch, didBecomeActive fires before any sound plays, and starting
+    /// an unconfigured engine crashes. Stopping first also gives a clean start
+    /// after pause/resume cycles (on macOS a paused engine still reports
+    /// isRunning). A failed start logs once and leaves the engine stopped
+    /// (started false, failed true). The restart that ends a failure replays
+    /// the requests recorded meanwhile from silence. Called ONLY on audioQueue.
+    private func restartEngine() {
+        guard !isInterrupted, graphConfigured else { return }
+        engineRestartAttemptCount += 1
         engine.stop()
         do {
-            try engine.start()
+            try startOutputEngine()
+            started = true
+            let replaysRequests = failed
+            failed = false
+            if replaysRequests { discardMusicAndBedPlayback() }
             restartPlayersAfterEngineRestart()
+            if replaysRequests {
+                applyMusicCue(requestedMusicCue)
+                applyAmbienceBed(requestedBedKey)
+            }
         } catch {
+            started = false
             failed = true
+            engineRestartFailureCount += 1
             Logger.audio.error("AVAudioEngine restart failed: \(error.localizedDescription)")
         }
+    }
+
+    /// Drops every music track and the bed stream and resets the recorded keys
+    /// and the crossfade, so recorded requests can be applied again from
+    /// silence. Called ONLY on audioQueue.
+    private func discardMusicAndBedPlayback() {
+        for key in Array(musicTracks.keys) { removeMusicTrack(key) }
+        currentMusicKey = MusicCue.silenceKey
+        crossfadeTargetKey = nil
+        crossfadeStartGains = [:]
+        crossfadeStep = 0
+        bedStream?.stop()
+        bedStream = nil
+        currentBedKey = nil
     }
 
     /// A player node that lived through `engine.stop()` still reports

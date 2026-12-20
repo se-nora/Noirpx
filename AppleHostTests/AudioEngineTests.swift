@@ -257,6 +257,246 @@ final class AudioEngineTests: XCTestCase {
             XCTAssertGreaterThan(awaitSignal(effects), 0.01, "effect \(index) after resume")
         }
     }
+
+    // MARK: - Route and configuration changes
+
+    private let biomeCue = MusicCue(key: "biome/surface/explore_a",
+                                    baseAsset: "music-surface-base", layerAsset: "music-surface-layer1")
+    private let titleCue = MusicCue(key: "title/a", baseAsset: "music-title-a", layerAsset: nil)
+
+    /// Highest peak once `meter` is heard, or whatever was measured at the hang limit.
+    private func awaitPeak(_ meter: PeakMeter) -> Float {
+        var peak = meter.take()
+        let deadline = Date().addingTimeInterval(hostTestHangLimit)
+        while peak <= 0.01, Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.01)
+            peak = max(peak, meter.take())
+        }
+        return peak
+    }
+
+    // Timing assertion: a short settle is a fixed timing window, not a hang guard.
+    private func settleRunLoop(_ seconds: Double) {
+        RunLoop.current.run(until: Date().addingTimeInterval(seconds))
+    }
+
+    /// Stops the engine as the system does for a route change: `started` stays true.
+    private func stopEngineAsTheSystemDoes(_ engine: AudioEngine) {
+        engine.audioQueue.sync { engine.avEngine.stop() }
+    }
+
+    private func requireRunningEngine(_ engine: AudioEngine) throws {
+        try XCTSkipUnless(engine.isEngineRunningForTesting, "no audio output device")
+    }
+
+    /// A real engine with its graph configured and a tap on the music bus; no cue yet.
+    private func makeRealEngine() -> (engine: AudioEngine, music: PeakMeter) {
+        let engine = AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()), engineStartMode: .real)
+        engine.waitForPreloadForTesting()
+        engine.router.setMasterVolume(1)
+        engine.router.setMusicVolume(1)
+        engine.router.setSfxVolume(1)
+        engine.configureGraphIfNeededForTesting()
+        // Mute downstream of the tap so the test makes no sound.
+        engine.masterMixerNode.outputVolume = 0
+        let music = PeakMeter()
+        engine.musicMixerNode.installTap(onBus: 0, bufferSize: 1024, format: nil) { buffer, _ in music.record(buffer) }
+        return (engine, music)
+    }
+
+    /// A real engine playing `biomeCue`, music heard on the tap.
+    private func makeAudibleRealEngine(file: StaticString = #filePath,
+                                       line: UInt = #line) throws -> (engine: AudioEngine, music: PeakMeter) {
+        let (engine, music) = makeRealEngine()
+        engine.setMusicCue(biomeCue)
+        engine.flushMusicForTesting()
+        try requireRunningEngine(engine)
+        XCTAssertGreaterThan(awaitPeak(music), 0.01, "music before the change", file: file, line: line)
+        return (engine, music)
+    }
+
+    private func assertMusicAudible(_ music: PeakMeter, _ message: String,
+                                    file: StaticString = #filePath, line: UInt = #line) {
+        settleRunLoop(0.5) // discard window around the restart transition
+        _ = music.take()
+        XCTAssertGreaterThan(awaitPeak(music), 0.01, message, file: file, line: line)
+    }
+
+    private func assertRestartCounts(_ engine: AudioEngine, attempts: Int, failures: Int,
+                                     file: StaticString = #filePath, line: UInt = #line) {
+        let counts = engine.engineRestartCountsForTesting
+        XCTAssertEqual(counts.attempts, attempts, "restart attempts", file: file, line: line)
+        XCTAssertEqual(counts.failures, failures, "restart failures", file: file, line: line)
+    }
+
+    private func postConfigurationChange(of engine: AudioEngine) {
+        NotificationCenter.default.post(name: .AVAudioEngineConfigurationChange, object: engine.avEngine)
+    }
+
+    func testConfigurationChangeNotificationRestartsAStoppedEngineWithMusicAudible() throws {
+        let (engine, music) = try makeAudibleRealEngine()
+
+        stopEngineAsTheSystemDoes(engine)
+        XCTAssertFalse(engine.isEngineRunningForTesting)
+        postConfigurationChange(of: engine)
+        engine.flushMusicForTesting()
+
+        XCTAssertTrue(engine.isEngineRunningForTesting)
+        assertRestartCounts(engine, attempts: 1, failures: 0)
+        assertMusicAudible(music, "music after the configuration change")
+    }
+
+    func testRepeatedConfigurationChangesRestartAStoppedEngineOnce() throws {
+        let (engine, _) = try makeAudibleRealEngine()
+        let openFiles = engine.openMusicFileCountForTesting
+        XCTAssertEqual(engine.lifecycleObserverCountForTesting, 3)
+        let startTimes = engine.musicStartTimesForTesting(key: biomeCue.key)
+        XCTAssertEqual(startTimes.count, 2)
+
+        for _ in 0..<5 { engine.handleEngineConfigurationChange() }
+        engine.flushMusicForTesting()
+        assertRestartCounts(engine, attempts: 0, failures: 0)
+
+        stopEngineAsTheSystemDoes(engine)
+        for _ in 0..<5 { engine.handleEngineConfigurationChange() }
+        engine.flushMusicForTesting()
+
+        XCTAssertTrue(engine.isEngineRunningForTesting)
+        assertRestartCounts(engine, attempts: 1, failures: 0)
+        XCTAssertEqual(engine.openMusicFileCountForTesting, openFiles)
+        XCTAssertEqual(engine.lifecycleObserverCountForTesting, 3)
+        let restartedTimes = engine.musicStartTimesForTesting(key: biomeCue.key)
+        XCTAssertEqual(restartedTimes.count, 2)
+        XCTAssertNotEqual(restartedTimes, startTimes, "the layers were started again")
+    }
+
+    func testConfigurationChangeDoesNothingWithoutRealOutput() throws {
+        // `.skipped` last: it may skip the test when the machine has no output device.
+        for mode in [AudioEngine.EngineStartMode.disabled, .deterministic, .skipped] {
+            let engine = AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()),
+                                     engineStartMode: mode)
+            if mode == .skipped {
+                // A skipped engine starts on a cue; the system then stops it.
+                engine.setMusicCue(.silence)
+                engine.flushMusicForTesting()
+                try requireRunningEngine(engine)
+                stopEngineAsTheSystemDoes(engine)
+            }
+            engine.configureGraphIfNeededForTesting()
+
+            postConfigurationChange(of: engine)
+            engine.flushMusicForTesting()
+            assertRestartCounts(engine, attempts: 0, failures: 0)
+
+            engine.handleEngineConfigurationChange()
+            engine.flushMusicForTesting()
+            assertRestartCounts(engine, attempts: 0, failures: 0)
+            XCTAssertFalse(engine.isEngineRunningForTesting, "\(mode) engine stays stopped")
+        }
+    }
+
+    func testConfigurationChangeDuringAnInterruptionWaitsForItsEnd() throws {
+        let (engine, music) = try makeAudibleRealEngine()
+
+        engine.handleInterruptionBegan()
+        engine.flushMusicForTesting()
+        stopEngineAsTheSystemDoes(engine)
+        postConfigurationChange(of: engine)
+        engine.flushMusicForTesting()
+        XCTAssertFalse(engine.isEngineRunningForTesting)
+        assertRestartCounts(engine, attempts: 0, failures: 0)
+
+        engine.handleInterruptionEnded(shouldResume: true)
+        engine.flushMusicForTesting()
+        XCTAssertTrue(engine.isEngineRunningForTesting)
+        assertRestartCounts(engine, attempts: 1, failures: 0)
+        assertMusicAudible(music, "music after the interruption")
+    }
+
+    func testFailedRestartStaysStoppedAndRetriesOnTheNextTrigger() throws {
+        let (engine, music) = try makeAudibleRealEngine()
+
+        engine.failNextEngineStartsForTesting(2)
+        stopEngineAsTheSystemDoes(engine)
+        engine.handleEngineConfigurationChange()
+        engine.flushMusicForTesting()
+        XCTAssertFalse(engine.isEngineRunningForTesting)
+        assertRestartCounts(engine, attempts: 1, failures: 1)
+
+        // A drain does not retry the start.
+        engine.play(.explosion(center: center, power: 50, velocity: nil, tick: 100))
+        engine.drainPendingForTesting()
+        XCTAssertFalse(engine.isEngineRunningForTesting)
+        assertRestartCounts(engine, attempts: 1, failures: 1)
+
+        engine.handleEngineConfigurationChange()
+        engine.flushMusicForTesting()
+        XCTAssertFalse(engine.isEngineRunningForTesting)
+        assertRestartCounts(engine, attempts: 2, failures: 2)
+
+        engine.handleInterruptionEnded(shouldResume: true)
+        engine.flushMusicForTesting()
+        XCTAssertTrue(engine.isEngineRunningForTesting)
+        assertRestartCounts(engine, attempts: 3, failures: 2)
+        assertMusicAudible(music, "music replayed after the failure")
+    }
+
+    func testCueChosenWhileTheRestartFailedPlaysAfterRecovery() throws {
+        let (engine, music) = try makeAudibleRealEngine()
+
+        engine.failNextEngineStartsForTesting(1)
+        stopEngineAsTheSystemDoes(engine)
+        engine.handleEngineConfigurationChange()
+        engine.flushMusicForTesting()
+        assertRestartCounts(engine, attempts: 1, failures: 1)
+
+        let openFiles = engine.openMusicFileCountForTesting
+        engine.setMusicCue(titleCue)
+        engine.flushMusicForTesting()
+        XCTAssertEqual(engine.openMusicFileCountForTesting, openFiles, "the cue is only recorded")
+        XCTAssertTrue(engine.musicStartTimesForTesting(key: titleCue.key).isEmpty)
+        engine.setAmbienceBed("surface")
+        engine.flushMusicForTesting()
+        XCTAssertEqual(engine.ambienceBedStateForTesting.scheduledSegments, 0, "the bed is only recorded")
+
+        engine.handleEngineConfigurationChange()
+        engine.flushMusicForTesting()
+        XCTAssertTrue(engine.isEngineRunningForTesting)
+        assertRestartCounts(engine, attempts: 2, failures: 1)
+        XCTAssertEqual(engine.ambienceBedStateForTesting.key, "ambientBed-surface")
+        XCTAssertGreaterThan(engine.ambienceBedStateForTesting.scheduledSegments, 0, "the bed plays after recovery")
+        XCTAssertEqual(engine.musicStartTimesForTesting(key: titleCue.key).count, 1)
+        XCTAssertTrue(engine.musicStartTimesForTesting(key: biomeCue.key).isEmpty)
+        assertMusicAudible(music, "the cue chosen during the failure")
+    }
+
+    func testDrainWhileTheSystemStoppedTheEngineDropsTheSoundWithoutRestarting() throws {
+        let (engine, _) = try makeAudibleRealEngine()
+
+        stopEngineAsTheSystemDoes(engine)
+        engine.play(.explosion(center: center, power: 50, velocity: nil, tick: 100))
+        engine.drainPendingForTesting()
+
+        XCTAssertFalse(engine.isEngineRunningForTesting)
+        assertRestartCounts(engine, attempts: 0, failures: 0)
+    }
+
+    func testCueChosenWhenTheFirstStartFailedPlaysAfterRecovery() throws {
+        let (engine, music) = makeRealEngine()
+
+        engine.failNextEngineStartsForTesting(1)
+        engine.setMusicCue(biomeCue)
+        engine.flushMusicForTesting()
+        XCTAssertFalse(engine.isEngineRunningForTesting)
+        XCTAssertEqual(engine.openMusicFileCountForTesting, 0)
+
+        engine.handleEngineConfigurationChange()
+        engine.flushMusicForTesting()
+        try requireRunningEngine(engine)
+        assertRestartCounts(engine, attempts: 1, failures: 0)
+        XCTAssertEqual(engine.musicStartTimesForTesting(key: biomeCue.key).count, 2)
+        assertMusicAudible(music, "the cue chosen before the first start")
+    }
 }
 
 private final class PeakMeter: @unchecked Sendable {

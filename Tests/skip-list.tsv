@@ -5,7 +5,7 @@
 # checks.sh --full sets NOIRPX_SLOW_TESTS=1 and NOIRPX_BENCHMARK=1, so the
 # env-gated skips below do not trigger in the gate.
 AppleHostTests/AudioEngineDopplerTests.swift	1	machine has no audio output device (hardware)
-AppleHostTests/AudioEngineTests.swift	1	machine has no audio output device (hardware)
+AppleHostTests/AudioEngineTests.swift	2	machine has no audio output device (hardware)
 AppleHostTests/AudioEngineMixerTests.swift	1	machine has no audio output device (hardware)
 AppleHostTests/AudioEngineMusicLayersTests.swift	1	machine has no audio output device (hardware)
 AppleHostTests/AudioRateResamplerTests.swift	1	machine has no audio output device (hardware)

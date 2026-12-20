@@ -85,3 +85,52 @@ routes.
   iPhone is reported as unverified.
 - No showcase scenario: the change is audio lifecycle only. Say so in
   `## Result`.
+
+## Result
+
+`AudioEngine` now recovers from output configuration and route changes.
+It observes `AVAudioEngineConfigurationChange` for its own engine on macOS
+and iOS, and on iOS also `AVAudioSession.routeChangeNotification` for
+`oldDeviceUnavailable`, `newDeviceAvailable` and `override` only. All
+recovery goes through one `restartEngine()` on `audioQueue`, which
+interruption-end also uses. A change restarts only an engine that is not
+running, and does nothing while interrupted, before the graph is configured,
+or outside `.real` mode. Observer tokens are kept in `lifecycleObservers` and
+each is removed in `deinit`. `docs/interfaces/host-and-input.md` has an
+"Engine lifecycle" paragraph.
+
+Behaviour changes: a failed start, the first one included, no longer
+silences the engine for the session. The next configuration change, route
+change or interruption end retries it and replays the last requested music
+cue and ambience bed from silence. Sounds drained while the engine is stopped
+are dropped and do not trigger a restart.
+
+Evidence: 8 new `AudioEngineTests` (existing tests untouched; skip-list
+count for `AudioEngineTests.swift` 1 to 2 for one new skip helper); 55 hosted
+tests (AudioEngineTests 16, MusicLayers 8, AmbienceBed 31) pass, 0 skipped;
+`NOIRPX_WARNING_GATE=1 scripts/checks.sh --quick` exit 0 with the warning
+gate passing on mac-debug, ios-simulator and package-release; the `--ios`
+app build has 0 warnings; Release headless launch reached the title screen
+and stayed up. Code reviews APPROVE, QA PASS-WITH-UNVERIFIED, PO ACCEPT.
+`checks --full` is the delivery gate run by `merge-goal.sh`.
+
+No showcase scenario: the change is host audio lifecycle only, and
+CaptureComparison has no output device to show it with.
+
+Unverified: a real output-device switch on macOS; a physical iPhone; the iOS
+runtime of the route-reason filter and session reactivation (criterion is
+compile-checked only, no test calls `handleRouteChange`); assumption that a
+failed `start()` posts no configuration-change notification (so no retry
+loop); observer removal in `deinit` (review only); a real
+`AVAudioEngine.start()` failure (a test seam stands in); "failed start is
+logged once" (the failure counter is asserted, no test reads the log line);
+iOS sounds drained during an interruption are now dropped (believed
+inaudible, not observed); the `--ios` run exited 1 only on three debug-build
+SimulationCore timing and allocation tests this diff does not touch
+(`HeadlessWatchdogTests/testFiveThousandTicksIdleCaveCompletes`,
+`PlayerStatusAllocationTests/testAdvancePlayerStatusesDoesNotAllocate`,
+`PlayerStatusConsequenceTests/testWaterContactStepDoesNotAllocate`), not
+checked on main.
+
+Follow-up ideas: run `AppleHostTests/AudioEngine*` on the iOS simulator in
+`checks.sh --ios`; check the three SimulationCore debug tests on main.

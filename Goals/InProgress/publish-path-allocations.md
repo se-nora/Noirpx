@@ -1,7 +1,7 @@
 ---
 id: publish-path-allocations
 title: Cut the remaining per-tick allocations on the snapshot publish path
-status: todo
+status: inprogress
 priority: 20
 complexity: 5
 track: perf

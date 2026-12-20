@@ -164,13 +164,17 @@ final class StreamedRunSaveResumeTests: XCTestCase {
                       "the simulated window is resident while priority installs are pending")
         XCTAssertEqual(run.vitals.outcome, .playing, "the run is alive at the save point")
 
-        let bytes = try codec.encode(run)
+        let uninterruptedWand = WandController.streamedRunStart(seed: run.seed)
+        let bytes = try codec.encode(run, wands: uninterruptedWand)
         var uninterrupted = run
-        var restored = try codec.decode(bytes, workers: 4)
+        let decoded = try codec.decode(bytes, workers: 4)
+        var restored = decoded.run
+        let restoredWand = decoded.wand
         restored.testDisableCreatures()
         XCTAssertEqual(uninterrupted.workerCount, 1)
         XCTAssertEqual(restored.workerCount, 4)
-        XCTAssertEqual(try codec.encode(restored), bytes, "the decoded run encodes to the saved bytes")
+        XCTAssertEqual(try codec.encode(restored, wands: restoredWand), bytes,
+                       "the decoded run and wand encode to the saved bytes")
         XCTAssertEqual(restored.snapshot.digest, uninterrupted.snapshot.digest)
         XCTAssertEqual(restored.vitals, uninterrupted.vitals)
         XCTAssertEqual(restored.world.simulation.pendingCommands, uninterrupted.world.simulation.pendingCommands)
@@ -218,14 +222,15 @@ final class StreamedRunSaveResumeTests: XCTestCase {
         XCTAssertEqual(restored.world.focus, uninterrupted.world.focus)
         XCTAssertEqual(restored.residentChunks, uninterrupted.residentChunks)
         XCTAssertEqual(restored.world.store, uninterrupted.world.store)
-        XCTAssertEqual(try codec.encode(restored), try codec.encode(uninterrupted))
+        XCTAssertEqual(try codec.encode(restored, wands: restoredWand),
+                       try codec.encode(uninterrupted, wands: uninterruptedWand))
     }
 
     /// 2,048 stored chunks of far generated content with one painted cell
     /// each: the store payload stays within `maximumPayloadBytes` and the
     /// run round-trips. Prints the measured size and Release timings.
     func testStoreAtShippedBoundEncodesWithinByteBound() throws {
-        XCTAssertEqual(StreamedRunCodec.maximumEncodedByteCount, 278_710_402)
+        XCTAssertEqual(StreamedRunCodec.maximumEncodedByteCount, 278_710_596)
         var camera = StreamedRunCamera()
         let fresh = try StreamedRun(seed: Self.seed) { camera.residency(focus: $0) }
         let generator = fresh.world.generator
@@ -254,13 +259,14 @@ final class StreamedRunSaveResumeTests: XCTestCase {
 
         let clock = ContinuousClock()
         var bytes: [UInt8] = []
-        let encodeDuration = try clock.measure { bytes = try codec.encode(run) }
+        let wand = WandController.streamedRunStart(seed: run.seed)
+        let encodeDuration = try clock.measure { bytes = try codec.encode(run, wands: wand) }
         var decoded: StreamedRun?
-        let decodeDuration = try clock.measure { decoded = try codec.decode(bytes) }
+        let decodeDuration = try clock.measure { decoded = try codec.decode(bytes).run }
         let restored = try XCTUnwrap(decoded)
         XCTAssertEqual(restored.world.store, store)
         XCTAssertEqual(restored.snapshot.digest, run.snapshot.digest)
-        XCTAssertEqual(try codec.encode(restored), bytes)
+        XCTAssertEqual(try codec.encode(restored, wands: .streamedRunStart(seed: restored.seed)), bytes)
         XCTAssertLessThanOrEqual(bytes.count, StreamedRunCodec.maximumEncodedByteCount)
 
         func milliseconds(_ duration: Duration) -> Int {
@@ -287,10 +293,10 @@ final class StreamedRunSaveResumeTests: XCTestCase {
         XCTAssertEqual(run.usedSanctuaries, 0b1)
         run.testDamage(60, cause: .fallDamage)
 
-        let bytes = try codec.encode(run)
-        var restored = try codec.decode(bytes)
+        let bytes = try codec.encode(run, wands: .streamedRunStart(seed: run.seed))
+        var restored = try codec.decode(bytes).run
         restored.testDisableCreatures()
-        XCTAssertEqual(try codec.encode(restored), bytes)
+        XCTAssertEqual(try codec.encode(restored, wands: .streamedRunStart(seed: restored.seed)), bytes)
         XCTAssertEqual(restored.usedSanctuaries, 0b1)
         XCTAssertEqual(restored.vitals, run.vitals)
         var uninterrupted = run

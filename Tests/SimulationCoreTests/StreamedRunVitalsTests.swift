@@ -420,10 +420,10 @@ final class StreamedRunVitalsTests: XCTestCase {
         XCTAssertEqual(run.vitals.lastDamageCause, .fallDamage)
         XCTAssertNil(run.vitals.causeOfDeath)
 
-        let bytes = try codec.encode(run)
-        var decoded = try codec.decode(bytes)
+        let bytes = try codec.encode(run, wands: .streamedRunStart(seed: run.seed))
+        var decoded = try codec.decode(bytes).run
         decoded.testDisableCreatures()
-        XCTAssertEqual(try codec.encode(decoded), bytes)
+        XCTAssertEqual(try codec.encode(decoded, wands: .streamedRunStart(seed: decoded.seed)), bytes)
         XCTAssertEqual(decoded.vitals, run.vitals)
 
         var decodedCamera = StreamedRunCamera()
@@ -440,9 +440,9 @@ final class StreamedRunVitalsTests: XCTestCase {
         let run = try makeLandedRun(hitPoints: 1, camera: &camera)
         XCTAssertEqual(run.vitals.outcome, .died)
 
-        let bytes = try codec.encode(run)
-        let decoded = try codec.decode(bytes)
-        XCTAssertEqual(try codec.encode(decoded), bytes)
+        let bytes = try codec.encode(run, wands: .streamedRunStart(seed: run.seed))
+        let decoded = try codec.decode(bytes).run
+        XCTAssertEqual(try codec.encode(decoded, wands: .streamedRunStart(seed: decoded.seed)), bytes)
         XCTAssertEqual(decoded.vitals, run.vitals)
         XCTAssertEqual(decoded.stateDigest, run.stateDigest)
         XCTAssertEqual(decoded.character, run.character)
@@ -454,7 +454,7 @@ final class StreamedRunVitalsTests: XCTestCase {
         var camera = StreamedRunCamera()
         var run = try makeLandedRun(hitPoints: 1, camera: &camera)
         let cause = try XCTUnwrap(run.vitals.causeOfDeath)
-        var decoded = try codec.decode(try codec.encode(run))
+        var decoded = try codec.decode(try codec.encode(run, wands: .streamedRunStart(seed: run.seed))).run
         decoded.testDisableCreatures()
 
         var decodedCamera = StreamedRunCamera()

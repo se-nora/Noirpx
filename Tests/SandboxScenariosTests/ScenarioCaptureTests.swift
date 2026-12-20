@@ -455,7 +455,8 @@ final class ScenarioCaptureTests: XCTestCase {
         let run = mirror.run
         let snapshot = run.simulation.snapshot
         let unlit = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport, character: run.character,
-                                            creatures: run.creatures, pickups: run.pickups, frame: 0).pixels
+                                            creatures: run.creatures, pickups: run.pickups, frame: 0,
+                                            background: .cave(run.biomeName)).pixels
         let light = ScenarioRender.frameLightMap(snapshot: snapshot, viewport: viewport, character: run.character,
                                                  creatures: run.creatures, residentChunks: nil)
         let lit = ScenarioRender.litCells(run, viewport: viewport, frame: 0)

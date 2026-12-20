@@ -12,17 +12,30 @@ final class StreamedSaveSlotMetadataTests: XCTestCase {
         XCTAssertEqual(SaveStore.maximumStreamedDataFileBytes, UInt64(StreamedRunCodec.maximumEncodedByteCount))
     }
 
+    /// The version 5 cap is the version 4 cap plus the largest wand section:
+    /// eight slots, each holding the longest shipped blueprint id.
+    func testStreamedCapIsOldCapPlusWandSection() {
+        XCTAssertEqual(StreamedRunCodec.maximumBlueprintIdByteCount, 15)
+        XCTAssertEqual(StreamedRunCodec.maximumWandSectionByteCount, 194)
+        XCTAssertEqual(StreamedRunCodec.maximumEncodedByteCount, 278_710_402 + 194)
+    }
+
     func testStoreStreamedMagicEqualsCodecMagic() {
         XCTAssertEqual(SaveStore.streamedMagic, StreamedRunCodec.magic)
     }
 
     /// The app refuses a dead run before encoding although the codec holds
     /// one, so a dead run never reaches a slot; a live run saves the codec's
-    /// bytes unchanged.
+    /// bytes unchanged, and a live run without a wand is refused.
     func testAppSaveRefusesDeadRunButCodecEncodesIt() throws {
         var camera = StreamedRunCamera()
         var run = try StreamedRun(seed: Self.seed) { camera.residency(focus: $0) }
-        XCTAssertEqual(try RunSavePreparation.streamedSaveBytes(run: run), try StreamedRunCodec().encode(run))
+        let wand = WandController.streamedRunStart(seed: run.seed)
+        XCTAssertEqual(try RunSavePreparation.streamedSaveBytes(run: run, wands: wand),
+                       try StreamedRunCodec().encode(run, wands: wand))
+        XCTAssertThrowsError(try RunSavePreparation.streamedSaveBytes(run: run, wands: nil)) { error in
+            XCTAssertEqual(error as? StreamedRunSaveError, .missingWand)
+        }
 
         let origin = run.character.position
         for y in (origin.y - 1)...(origin.y + FixtureCharacter.height) {
@@ -35,8 +48,12 @@ final class StreamedSaveSlotMetadataTests: XCTestCase {
         try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
         XCTAssertEqual(run.vitals.outcome, .died)
 
-        XCTAssertFalse(try StreamedRunCodec().encode(run).isEmpty)
-        XCTAssertThrowsError(try RunSavePreparation.streamedSaveBytes(run: run)) { error in
+        XCTAssertFalse(try StreamedRunCodec().encode(run, wands: wand).isEmpty)
+        XCTAssertThrowsError(try RunSavePreparation.streamedSaveBytes(run: run, wands: wand)) { error in
+            XCTAssertEqual(error as? RunSaveRefusal, .died)
+        }
+        XCTAssertThrowsError(try RunSavePreparation.streamedSaveBytes(run: run, wands: nil),
+                             "death is checked before the wand") { error in
             XCTAssertEqual(error as? RunSaveRefusal, .died)
         }
     }
@@ -56,7 +73,7 @@ final class StreamedSaveSlotMetadataTests: XCTestCase {
         XCTAssertEqual(atSpawn.saveDate, date)
         XCTAssertEqual(atSpawn.fileSize, 1_234)
         XCTAssertEqual(atSpawn.runKind, .streamed)
-        XCTAssertEqual(atSpawn.formatVersion, 4)
+        XCTAssertEqual(atSpawn.formatVersion, 5)
         XCTAssertEqual(atSpawn.formatVersion, StreamedRunCodec.formatVersion)
         XCTAssertEqual(atSpawn.level, 0)
         XCTAssertEqual(atSpawn.runGold, 0)

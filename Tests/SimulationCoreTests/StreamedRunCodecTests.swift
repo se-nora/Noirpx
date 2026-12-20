@@ -8,8 +8,8 @@ import GamePresentation
 final class StreamedRunCodecTests: XCTestCase {
     private static let seed: UInt64 = 0x5717_EA3D_0000_00B2
     private static let start = StreamedRun.Start.corridor(depth: 2_000)
-    private static let sections: [StreamedRunSaveSection] = [.header, .run, .character, .vitals, .commands, .brush,
-                                                             .resident, .store, .flows]
+    private static let sections: [StreamedRunSaveSection] = [.header, .run, .character, .vitals, .wand, .commands,
+                                                             .brush, .resident, .store, .flows]
     private typealias Encoded = (bytes: [UInt8], offsets: [StreamedRunSaveSection: Int])
     private typealias ResidentEntry = (position: ChunkPosition, externallyModified: Bool, content: ChunkSnapshot?)
 
@@ -33,9 +33,9 @@ final class StreamedRunCodecTests: XCTestCase {
                                        ordered: [ChunkSnapshot(position: far, cells: farCells)], revertedCount: 7)
         let run = try restoredCopy(of: played, store: store)
 
-        let bytes = try codec.encode(run)
-        let decoded = try codec.decode(bytes)
-        XCTAssertEqual(try codec.encode(decoded), bytes)
+        let bytes = try encode(run)
+        let decoded = try decodeRun(bytes)
+        XCTAssertEqual(try encode(decoded), bytes)
         XCTAssertEqual(decoded.snapshot.digest, run.snapshot.digest)
         XCTAssertEqual(decoded.character, run.character)
         XCTAssertEqual(decoded.focus, run.focus)
@@ -71,11 +71,15 @@ final class StreamedRunCodecTests: XCTestCase {
 
     func testMaximumEncodedByteCountValue() {
         XCTAssertEqual(StreamedRunCodec.maximumChunkContentBytes, 90_116)
-        XCTAssertEqual(StreamedRunCodec.maximumEncodedByteCount, 278_710_402)
+        XCTAssertEqual(StreamedRunCodec.maximumEncodedByteCount, 278_710_596)
         let flowBound = 4 + StreamedWorld.maxResidentSimulationChunks * StreamedRunCodec.flowEntryByteCount
         XCTAssertEqual(flowBound, 12_292)
-        XCTAssertEqual(StreamedRunCodec.maximumEncodedByteCount - 278_698_110, flowBound,
+        XCTAssertEqual(StreamedRunCodec.maximumEncodedByteCount - StreamedRunCodec.maximumWandSectionByteCount
+                       - 278_698_110, flowBound,
                        "the flows section adds one entry per resident chunk to the version 3 bound")
+        XCTAssertEqual(StreamedRunCodec.maximumEncodedByteCount - 278_710_402,
+                       StreamedRunCodec.maximumWandSectionByteCount,
+                       "the wand section adds its largest size to the version 4 bound")
     }
 
     /// A run saved on a tick with liquid moves keeps its flow field and its
@@ -85,13 +89,13 @@ final class StreamedRunCodecTests: XCTestCase {
         let flows = run.world.simulation.chunkFlows
         XCTAssertFalse(flows.isEmpty, "the saved tick moved liquid")
 
-        let encoded = try codec.encodeWithSectionOffsets(run)
+        let encoded = try encodeWithSectionOffsets(run)
         XCTAssertEqual(encoded.bytes.count - encoded.offsets[.flows]!, 4 + flows.count * 12)
-        let decoded = try codec.decode(encoded.bytes)
+        let decoded = try decodeRun(encoded.bytes)
         XCTAssertEqual(decoded.world.simulation.chunkFlows, flows)
         XCTAssertEqual(decoded.snapshot.chunkFlows, run.snapshot.chunkFlows)
         XCTAssertEqual(decoded.snapshot.digest, run.snapshot.digest)
-        XCTAssertEqual(try codec.encode(decoded), encoded.bytes)
+        XCTAssertEqual(try encode(decoded), encoded.bytes)
     }
 
     func testRejectsMalformedFlows() throws {
@@ -101,7 +105,7 @@ final class StreamedRunCodecTests: XCTestCase {
         let far = ChunkPosition(x: 200, y: -400)
         XCTAssertFalse(residents.contains(far))
 
-        let valid = try codec.decode(replacing(encoded, .flows, with: flowSection([(first, 2_048, -2_048),
+        let valid = try decodeRun(replacing(encoded, .flows, with: flowSection([(first, 2_048, -2_048),
                                                                                    (second, -256, 1)])))
         XCTAssertEqual(valid.world.simulation.chunkFlows, [first: FlowVelocity(dx: 2_048, dy: -2_048),
                                                            second: FlowVelocity(dx: -256, dy: 1)])
@@ -153,36 +157,36 @@ final class StreamedRunCodecTests: XCTestCase {
         let bytes = try baseEncoding().bytes
         for workers in [0, SimulationSchedule.maximumWorkerCount + 1] {
             for input in [bytes, []] {
-                XCTAssertThrowsError(try codec.decode(input, workers: workers)) { error in
+                XCTAssertThrowsError(try decodeRun(input, workers: workers)) { error in
                     XCTAssertEqual(error as? SimulationError, .invalidWorkerCount(workers))
                 }
             }
         }
-        let decoded = try codec.decode(bytes, workers: SimulationSchedule.maximumWorkerCount)
+        let decoded = try decodeRun(bytes, workers: SimulationSchedule.maximumWorkerCount)
         XCTAssertEqual(decoded.workerCount, SimulationSchedule.maximumWorkerCount)
-        XCTAssertEqual(try codec.encode(decoded), bytes)
+        XCTAssertEqual(try encode(decoded), bytes)
     }
 
     // MARK: Header and envelope
 
     /// Version 1 saves (no vitals section), version 2 saves (no used
-    /// sanctuary byte) and version 3 saves (no flows section) are rejected,
-    /// not migrated.
+    /// sanctuary byte) and version 3 saves (no flows section), none of them
+    /// with a wand section, are rejected, not migrated.
     func testRejectsUnknownFormatVersion() throws {
         let encoded = try baseEncoding()
-        XCTAssertEqual(Array(encoded.bytes[4..<6]), u16(4))
+        XCTAssertEqual(Array(encoded.bytes[4..<6]), u16(5))
         assertDecodeThrows(patched(encoded, .header, at: 4, u16(1)), .unknownFormatVersion(1))
-        var versionOne = replacing(encoded, .vitals, with: [])
+        var versionOne = replacing(encoded, [.vitals: [], .wand: []])
         versionOne.replaceSubrange(4..<6, with: u16(1))
         assertDecodeThrows(versionOne, .unknownFormatVersion(1), "a version 1 layout")
         let vitals = Array(encoded.bytes[sectionRange(.vitals, in: encoded)])
-        var versionTwo = replacing(encoded, .vitals, with: Array(vitals.dropLast()))
+        var versionTwo = replacing(encoded, [.vitals: Array(vitals.dropLast()), .wand: []])
         versionTwo.replaceSubrange(4..<6, with: u16(2))
         assertDecodeThrows(versionTwo, .unknownFormatVersion(2), "a version 2 layout")
-        var versionThree = replacing(encoded, .flows, with: [])
+        var versionThree = replacing(encoded, [.wand: [], .flows: []])
         versionThree.replaceSubrange(4..<6, with: u16(3))
         assertDecodeThrows(versionThree, .unknownFormatVersion(3), "a version 3 layout")
-        assertDecodeThrows(patched(encoded, .header, at: 4, u16(5)), .unknownFormatVersion(5))
+        assertDecodeThrows(patched(encoded, .header, at: 4, u16(6)), .unknownFormatVersion(6))
     }
 
     func testRejectsOtherTerrainVersion() throws {
@@ -237,7 +241,7 @@ final class StreamedRunCodecTests: XCTestCase {
 
     func testTruncationAtEveryBrushByte() throws {
         var camera = StreamedRunCamera()
-        let encoded = try codec.encodeWithSectionOffsets(brushRun(camera: &camera))
+        let encoded = try encodeWithSectionOffsets(brushRun(camera: &camera))
         let brush = encoded.offsets[.brush]!..<encoded.offsets[.resident]!
         XCTAssertEqual(brush.count, 4 + 3 * 18 + 1 + 9)
         for cut in brush {
@@ -319,7 +323,7 @@ final class StreamedRunCodecTests: XCTestCase {
         assertDecodeThrows(patched(encoded, .store, at: 12, u32(2_049)), .storedCountAboveBound(2_049))
         assertDecodeThrows(patched(encoded, .store, at: 0, u32(4)), .storeBoundMismatch(4))
         assertDecodeThrows(patched(encoded, .store, at: 4, u64(UInt64(Int64.max) + 1)), .invalidRevertedCount)
-        XCTAssertNoThrow(try codec.decode(patched(encoded, .store, at: 4, u64(UInt64(Int64.max)))))
+        XCTAssertNoThrow(try decodeRun(patched(encoded, .store, at: 4, u64(UInt64(Int64.max)))))
     }
 
     func testRejectsMalformedResidentEntry() throws {
@@ -360,7 +364,7 @@ final class StreamedRunCodecTests: XCTestCase {
             replacing(encoded, .resident,
                       with: residentSection(window, content: [chunk: contentBytes(cells: cells, thermal: thermal)]))
         }
-        XCTAssertNoThrow(try codec.decode(decodeWith([thermalEntry(10, heat: 40)])))
+        XCTAssertNoThrow(try decodeRun(decodeWith([thermalEntry(10, heat: 40)])))
         assertDecodeThrows(decodeWith([thermalEntry(11, heat: 40)]), .invalidThermalState(chunk), "on an empty cell")
         assertDecodeThrows(decodeWith([thermalEntry(10, heat: 0)]), .invalidThermalState(chunk), "an all-zero entry")
         assertDecodeThrows(decodeWith([thermalEntry(10, heat: 40, burning: 2)]), .invalidThermalState(chunk))
@@ -380,7 +384,7 @@ final class StreamedRunCodecTests: XCTestCase {
             replacing(encoded, .resident,
                       with: residentSection(window, content: [chunk: contentBytes(cells: cells, motion: motion)]))
         }
-        XCTAssertNoThrow(try codec.decode(decodeWith([motionEntry(10, velocity: -256, remainder: 12)])))
+        XCTAssertNoThrow(try decodeRun(decodeWith([motionEntry(10, velocity: -256, remainder: 12)])))
         assertDecodeThrows(decodeWith([motionEntry(10, velocity: 1, remainder: 0)]), .invalidMotionState(chunk),
                            "sand never rises")
         assertDecodeThrows(decodeWith([motionEntry(10, velocity: 0, remainder: 256)]), .invalidMotionState(chunk))
@@ -407,7 +411,7 @@ final class StreamedRunCodecTests: XCTestCase {
             (0..<count).map { ChunkPosition(x: 8 * $0, y: -500) }
         }
         let atCeiling = canonical(window + farChunks(StreamedWorld.maxResidentGenerationChunks - generationChunks))
-        XCTAssertNoThrow(try codec.decode(replacing(encoded, .resident, with: residentSection(atCeiling))))
+        XCTAssertNoThrow(try decodeRun(replacing(encoded, .resident, with: residentSection(atCeiling))))
         let aboveCeiling = canonical(window + farChunks(StreamedWorld.maxResidentGenerationChunks + 1
                                                          - generationChunks))
         assertDecodeThrows(replacing(encoded, .resident, with: residentSection(aboveCeiling)), .residentAboveCeiling)
@@ -421,12 +425,12 @@ final class StreamedRunCodecTests: XCTestCase {
         assertDecodeThrows(replacing(encoded, .resident, with: residentSection(window.filter { $0 != focusChunk })),
                            .simulatedRegionNotResident(focusChunk))
         let simulated = StreamedWorld.chunkWindow(around: focus, radius: StreamedWorld.simulatedRadius)
-        XCTAssertNoThrow(try codec.decode(replacing(encoded, .resident, with: residentSection(simulated.positions))),
+        XCTAssertNoThrow(try decodeRun(replacing(encoded, .resident, with: residentSection(simulated.positions))),
                          "outside the simulated window any resident set is legal")
 
         // A focus at the world's top-left corner clips the simulated window.
         let cornerRun = try restoredRun(character: FixtureCharacter(position: CellPosition(x: 2, y: -20)))
-        let cornerEncoded = try codec.encodeWithSectionOffsets(cornerRun)
+        let cornerEncoded = try encodeWithSectionOffsets(cornerRun)
         let clipped = StreamedWorld.chunkWindow(around: cornerRun.focus, radius: StreamedWorld.simulatedRadius)
         XCTAssertEqual(clipped.x.lowerBound, 0)
         XCTAssertEqual(clipped.y.upperBound, -1)
@@ -474,9 +478,9 @@ final class StreamedRunCodecTests: XCTestCase {
             let character = FixtureCharacter(position: position, grounded: false, verticalVelocity: 0,
                                              verticalRemainder: 0)
             let run = try restoredRun(character: character)
-            let bytes = try codec.encode(run)
-            var decoded = try codec.decode(bytes)
-            XCTAssertEqual(try codec.encode(decoded), bytes)
+            let bytes = try encode(run)
+            var decoded = try decodeRun(bytes)
+            XCTAssertEqual(try encode(decoded), bytes)
             XCTAssertEqual(decoded.character, character)
             var camera = StreamedRunCamera()
             for _ in 0..<5 {
@@ -534,14 +538,14 @@ final class StreamedRunCodecTests: XCTestCase {
         var renumbered = base
         renumbered.id = 2
         assertEncodeThrows(try restoredRun(character: renumbered), .invalidCharacterField(.id))
-        XCTAssertNoThrow(try codec.encode(restoredRun(character: base)))
+        XCTAssertNoThrow(try encode(restoredRun(character: base)))
     }
 
     // MARK: Vitals
 
     func testVitalsSectionLayout() throws {
         let encoded = try baseEncoding()
-        XCTAssertEqual(encoded.offsets[.commands]! - encoded.offsets[.vitals]!, StreamedRunCodec.vitalsByteCount)
+        XCTAssertEqual(encoded.offsets[.wand]! - encoded.offsets[.vitals]!, StreamedRunCodec.vitalsByteCount)
         XCTAssertEqual(Array(encoded.bytes[sectionRange(.vitals, in: encoded)]), u32(100_000) + [0, 0, 0, 0])
     }
 
@@ -549,9 +553,9 @@ final class StreamedRunCodecTests: XCTestCase {
     func testUsedSanctuariesRoundTripAndBitSeven() throws {
         let encoded = try baseEncoding()
         let allRooms = patched(encoded, .vitals, at: 7, [0x7F])
-        let decoded = try codec.decode(allRooms)
+        let decoded = try decodeRun(allRooms)
         XCTAssertEqual(decoded.usedSanctuaries, 0x7F)
-        XCTAssertEqual(try codec.encode(decoded), allRooms)
+        XCTAssertEqual(try encode(decoded), allRooms)
         assertDecodeThrows(patched(encoded, .vitals, at: 7, [0x80]), .invalidVitals(.usedSanctuaries))
         assertDecodeThrows(patched(encoded, .vitals, at: 7, [0xFF]), .invalidVitals(.usedSanctuaries))
     }
@@ -587,7 +591,7 @@ final class StreamedRunCodecTests: XCTestCase {
         let dead = u32(0) + [1, 4, 4]
         let vitals = encoded.offsets[.vitals]!
         let deadRun = patch(encoded.bytes, at: vitals, dead)
-        XCTAssertEqual(try codec.decode(deadRun).vitals.outcome, .died)
+        XCTAssertEqual(try decodeRun(deadRun).vitals.outcome, .died)
 
         let queued: [(bytes: [UInt8], message: String)] = [
             (replacing(encoded, .commands, with: u32(1) + commandBytes(center)), "a queued command"),
@@ -596,7 +600,7 @@ final class StreamedRunCodecTests: XCTestCase {
             (replacing(encoded, .brush, with: u32(0) + blastBytes(center, radius: 1)), "a queued blast"),
         ]
         for entry in queued {
-            XCTAssertNoThrow(try codec.decode(entry.bytes), "\(entry.message) in a living run")
+            XCTAssertNoThrow(try decodeRun(entry.bytes), "\(entry.message) in a living run")
             assertDecodeThrows(patch(entry.bytes, at: vitals, dead), .invalidVitals(.queuedWrites), entry.message)
         }
     }
@@ -616,7 +620,7 @@ final class StreamedRunCodecTests: XCTestCase {
         let encoded = try baseEncoding()
         let window = try baseResidents()
         let edge = CellPosition(x: window[0].x * SimulationGrid.chunkSize, y: window[0].y * SimulationGrid.chunkSize)
-        XCTAssertNoThrow(try codec.decode(replacing(encoded, .commands, with: u32(1) + commandBytes(edge))),
+        XCTAssertNoThrow(try decodeRun(replacing(encoded, .commands, with: u32(1) + commandBytes(edge))),
                          "a command at a resident chunk's corner cell")
         let outside = CellPosition(x: edge.x - 1, y: edge.y)
         assertDecodeThrows(replacing(encoded, .commands, with: u32(1) + commandBytes(outside)),
@@ -629,7 +633,7 @@ final class StreamedRunCodecTests: XCTestCase {
     func testRejectsCommandAtMaximumTick() throws {
         let encoded = try baseEncoding()
         let withCommand = replacing(encoded, .commands, with: u32(1) + commandBytes(try baseCameraCenter()))
-        XCTAssertNoThrow(try codec.decode(withCommand))
+        XCTAssertNoThrow(try decodeRun(withCommand))
         assertDecodeThrows(patch(withCommand, at: encoded.offsets[.run]! + 8, u64(.max)), .invalidCommand)
     }
 
@@ -639,7 +643,7 @@ final class StreamedRunCodecTests: XCTestCase {
         for _ in 0..<StreamedRunCodec.maximumCommandCount {
             XCTAssertTrue(try run.paint(.water, at: target))
         }
-        let decoded = try codec.decode(try codec.encode(run))
+        let decoded = try decodeRun(try encode(run))
         XCTAssertEqual(decoded.world.simulation.pendingCommands.count, StreamedRunCodec.maximumCommandCount)
         XCTAssertTrue(try run.paint(.water, at: target))
         assertEncodeThrows(run, .commandCountAboveLimit(StreamedRunCodec.maximumCommandCount + 1))
@@ -653,9 +657,9 @@ final class StreamedRunCodecTests: XCTestCase {
     func testBrushWorkRoundTripsAndAppliesAsUninterrupted() throws {
         var camera = StreamedRunCamera()
         var run = try brushRun(camera: &camera)
-        let bytes = try codec.encode(run)
-        var decoded = try codec.decode(bytes, workers: 4)
-        XCTAssertEqual(try codec.encode(decoded), bytes)
+        let bytes = try encode(run)
+        var decoded = try decodeRun(bytes, workers: 4)
+        XCTAssertEqual(try encode(decoded), bytes)
         XCTAssertEqual(decoded.world.simulation.paintStrokes, run.world.simulation.paintStrokes)
         XCTAssertEqual(decoded.world.simulation.paintedBlasts, run.world.simulation.paintedBlasts)
         XCTAssertEqual(decoded.world.simulation.paintStrokes.values.first?.count, 3)
@@ -667,7 +671,7 @@ final class StreamedRunCodecTests: XCTestCase {
         XCTAssertFalse(decoded.world.simulation.hasPendingBrushWork)
         XCTAssertEqual(decoded.snapshot.digest, run.snapshot.digest)
         XCTAssertEqual(decoded.character, run.character)
-        XCTAssertEqual(try codec.encode(decoded), try codec.encode(run))
+        XCTAssertEqual(try encode(decoded), try encode(run))
     }
 
     func testRejectsMalformedBrush() throws {
@@ -684,7 +688,7 @@ final class StreamedRunCodecTests: XCTestCase {
         let valid = brush([strokeBytes(near, shifted(4_096, 0), radius: 1),
                            strokeBytes(near, shifted(0, -4_096), radius: BrushShape.maxRadius)],
                           blast: blastBytes(center, radius: BrushShape.maxRadius))
-        XCTAssertNoThrow(try codec.decode(valid), "spans of 4,096 and the largest radius")
+        XCTAssertNoThrow(try decodeRun(valid), "spans of 4,096 and the largest radius")
 
         let invalid: [(bytes: [UInt8], message: String)] = [
             (brush([strokeBytes(near, near, radius: 0)]), "radius 0"),
@@ -708,13 +712,13 @@ final class StreamedRunCodecTests: XCTestCase {
         for entry in invalid {
             assertDecodeThrows(entry.bytes, .invalidBrush, entry.message)
         }
-        XCTAssertNoThrow(try codec.decode(patch(encoded.bytes, at: encoded.offsets[.run]! + 8, u64(.max))),
+        XCTAssertNoThrow(try decodeRun(patch(encoded.bytes, at: encoded.offsets[.run]! + 8, u64(.max))),
                          "no brush work after the last tick")
 
         assertDecodeThrows(brush([strokeBytes(near, near, radius: 1, material: 0xFD)]), .unknownMaterial(0xFD))
         assertDecodeThrows(patched(encoded, .brush, at: 0, u32(65_537)), .paintStrokeCountAboveLimit(65_537))
         let edge = CellPosition(x: window[0].x * SimulationGrid.chunkSize, y: window[0].y * SimulationGrid.chunkSize)
-        XCTAssertNoThrow(try codec.decode(brush([], blast: blastBytes(edge, radius: 1))),
+        XCTAssertNoThrow(try decodeRun(brush([], blast: blastBytes(edge, radius: 1))),
                          "a blast at a resident chunk's corner cell")
         let outside = CellPosition(x: edge.x - 1, y: edge.y)
         assertDecodeThrows(brush([], blast: blastBytes(outside, radius: 1)), .commandNotResident(outside))
@@ -753,9 +757,9 @@ final class StreamedRunCodecTests: XCTestCase {
                                        to: CellPosition(x: centerX + 2_048, y: firstRow + row), radius: 1,
                                        material: .solid)
         }
-        let encoded = try codec.encodeWithSectionOffsets(run)
-        var decoded = try codec.decode(encoded.bytes, workers: 4)
-        XCTAssertEqual(try codec.encode(decoded), encoded.bytes)
+        let encoded = try encodeWithSectionOffsets(run)
+        var decoded = try decodeRun(encoded.bytes, workers: 4)
+        XCTAssertEqual(try encode(decoded), encoded.bytes)
 
         var over = run
         let dab = CellPosition(x: centerX, y: firstRow)
@@ -801,7 +805,7 @@ final class StreamedRunCodecTests: XCTestCase {
         ])
         let run = try restoredRun(overriding: [residentPosition: (true, residentContent)], stored: [storedContent])
 
-        let decoded = try codec.decode(try codec.encode(run))
+        let decoded = try decodeRun(try encode(run))
 
         let resident = try XCTUnwrap(decoded.world.simulation.residentChunkContent(at: residentPosition))
         let stored = try XCTUnwrap(decoded.world.store.chunk(at: storedPosition))
@@ -830,14 +834,14 @@ final class StreamedRunCodecTests: XCTestCase {
                                                emptied: (false, content(at: emptied, cells: [:]))],
                                   stored: [content(at: storedEmptied, cells: [:])])
 
-        let bytes = try codec.encode(run)
-        let decoded = try codec.decode(bytes)
+        let bytes = try encode(run)
+        let decoded = try decodeRun(bytes)
 
         XCTAssertTrue(decoded.world.isExternallyModified(flagged))
         XCTAssertFalse(decoded.world.isExternallyModified(emptied))
         XCTAssertNil(decoded.world.simulation.residentChunkContent(at: emptied))
         XCTAssertEqual(decoded.world.store.chunk(at: storedEmptied)?.cells.allSatisfy { $0 == .empty }, true)
-        XCTAssertEqual(try codec.encode(decoded), bytes)
+        XCTAssertEqual(try encode(decoded), bytes)
     }
 
     func testEncodeRejectsInvalidMotionState() throws {
@@ -855,7 +859,7 @@ final class StreamedRunCodecTests: XCTestCase {
         let id = run.castSpell(blueprint: blueprint, origin: origin, toward: CellPosition(x: origin.x + 40, y: origin.y))
         XCTAssertNotEqual(id, 0)
         XCTAssertFalse(run.world.simulation.projectiles.isEmpty)
-        var decoded = try codec.decode(try codec.encode(run))
+        var decoded = try decodeRun(try encode(run))
         XCTAssertTrue(decoded.world.simulation.projectiles.isEmpty)
         var camera = StreamedRunCamera()
         for _ in 0..<10 {
@@ -876,7 +880,7 @@ final class StreamedRunCodecTests: XCTestCase {
         XCTAssertTrue(try run.enqueuePaintedBlast(center: center, radius: 6))
         try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
         XCTAssertFalse(run.world.simulation.snapshot.debris.isEmpty, "the rock blast throws debris")
-        var decoded = try codec.decode(try codec.encode(run))
+        var decoded = try decodeRun(try encode(run))
         XCTAssertTrue(decoded.world.simulation.snapshot.debris.isEmpty)
         var decodedCamera = StreamedRunCamera()
         let tick = decoded.currentTick
@@ -896,7 +900,7 @@ final class StreamedRunCodecTests: XCTestCase {
     }
 
     private func baseEncoding() throws -> Encoded {
-        try codec.encodeWithSectionOffsets(freshRun())
+        try encodeWithSectionOffsets(freshRun())
     }
 
     private func baseResidents() throws -> [ChunkPosition] {
@@ -939,7 +943,7 @@ final class StreamedRunCodecTests: XCTestCase {
         let store = ModifiedChunkStore(bound: ModifiedChunkStore.shippedBound,
                                        ordered: [ChunkSnapshot(position: ChunkPosition(x: 200, y: -400), cells: cells)],
                                        revertedCount: 0)
-        return try codec.encodeWithSectionOffsets(restoredCopy(of: run, store: store))
+        return try encodeWithSectionOffsets(restoredCopy(of: run, store: store))
     }
 
     /// A fresh corridor run with water painted around the character, advanced
@@ -1033,6 +1037,18 @@ final class StreamedRunCodecTests: XCTestCase {
     private func replacing(_ encoded: Encoded, _ section: StreamedRunSaveSection, with bytes: [UInt8]) -> [UInt8] {
         var result = encoded.bytes
         result.replaceSubrange(sectionRange(section, in: encoded), with: bytes)
+        return result
+    }
+
+    /// `encoded` with every section in `replacements` replaced, the last
+    /// section first so the earlier sections' offsets still hold.
+    private func replacing(_ encoded: Encoded, _ replacements: [StreamedRunSaveSection: [UInt8]]) -> [UInt8] {
+        var result = encoded.bytes
+        for section in Self.sections.reversed() {
+            if let bytes = replacements[section] {
+                result.replaceSubrange(sectionRange(section, in: encoded), with: bytes)
+            }
+        }
         return result
     }
 
@@ -1135,16 +1151,30 @@ final class StreamedRunCodecTests: XCTestCase {
         withUnsafeBytes(of: Int32(value).littleEndian) { Array($0) }
     }
 
+    /// `run` saved with the wand a new streamed run starts with.
+    private func encode(_ run: StreamedRun) throws -> [UInt8] {
+        try codec.encode(run, wands: .streamedRunStart(seed: run.seed))
+    }
+
+    private func encodeWithSectionOffsets(_ run: StreamedRun) throws -> Encoded {
+        try codec.encodeWithSectionOffsets(run, wands: .streamedRunStart(seed: run.seed))
+    }
+
+    /// The run a save restores; the wand tests are `StreamedRunWandSaveTests`.
+    private func decodeRun(_ bytes: [UInt8], workers: Int = 1) throws -> StreamedRun {
+        try codec.decode(bytes, workers: workers).run
+    }
+
     private func assertDecodeThrows(_ bytes: [UInt8], _ expected: StreamedRunSaveError, _ message: String = "",
                                     file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertThrowsError(try codec.decode(bytes), message, file: file, line: line) { error in
+        XCTAssertThrowsError(try decodeRun(bytes), message, file: file, line: line) { error in
             XCTAssertEqual(error as? StreamedRunSaveError, expected, message, file: file, line: line)
         }
     }
 
     private func assertEncodeThrows(_ run: StreamedRun, _ expected: StreamedRunSaveError, _ message: String = "",
                                     file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertThrowsError(try codec.encode(run), message, file: file, line: line) { error in
+        XCTAssertThrowsError(try encode(run), message, file: file, line: line) { error in
             XCTAssertEqual(error as? StreamedRunSaveError, expected, message, file: file, line: line)
         }
     }

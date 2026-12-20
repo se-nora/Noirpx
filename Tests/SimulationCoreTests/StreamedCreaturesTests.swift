@@ -339,7 +339,7 @@ final class StreamedCreaturesTests: XCTestCase {
         var run = try makePadRun(hitPoints: 100, camera: &camera)
         XCTAssertNotEqual(run.testAddCreature(kind: .suicidegrub, position: rightOfCharacter(run, gap: 1)), 0)
         try advance(&run, camera: &camera, limit: 120) { $0.creaturePopulation.queuedBlastCount > 0 }
-        XCTAssertThrowsError(try codec.encode(run)) { error in
+        XCTAssertThrowsError(try codec.encode(run, wands: .streamedRunStart(seed: run.seed))) { error in
             XCTAssertEqual(error as? StreamedRunSaveError, .invalidBrush)
         }
 
@@ -353,14 +353,14 @@ final class StreamedCreaturesTests: XCTestCase {
         XCTAssertEqual(lethal.vitals.healthThousandths, 0)
         XCTAssertTrue(lethal.world.simulation.pendingCommands.isEmpty)
         XCTAssertTrue(lethal.world.simulation.pendingExplosions.isEmpty)
-        XCTAssertNoThrow(try codec.encode(lethal))
+        XCTAssertNoThrow(try codec.encode(lethal, wands: .streamedRunStart(seed: lethal.seed)))
 
         try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
         XCTAssertEqual(run.vitals.outcome, .playing)
         XCTAssertLessThanOrEqual(run.vitals.healthThousandths, 76_000, "radius 4 × 6 HP")
         XCTAssertGreaterThan(run.vitals.healthThousandths, 75_000, "under 1 HP of fire contact")
         XCTAssertEqual(run.creaturePopulation.queuedBlastCount, 0)
-        XCTAssertNoThrow(try codec.encode(run))
+        XCTAssertNoThrow(try codec.encode(run, wands: .streamedRunStart(seed: run.seed)))
     }
 
     /// Deliberate tradeoff: only creature-caused blasts damage the streamed
@@ -454,7 +454,8 @@ final class StreamedCreaturesTests: XCTestCase {
             XCTAssertEqual(run.vitals.causeOfDeath, .contact)
             XCTAssertTrue(run.world.simulation.pendingCommands.isEmpty)
             XCTAssertTrue(run.world.simulation.pendingExplosions.isEmpty)
-            XCTAssertEqual(try codec.decode(try codec.encode(run)).vitals, run.vitals)
+            let restored = try codec.decode(try codec.encode(run, wands: .streamedRunStart(seed: run.seed))).run
+            XCTAssertEqual(restored.vitals, run.vitals)
 
             var probe = before
             probe.testSetHealth(100)
@@ -485,7 +486,7 @@ final class StreamedCreaturesTests: XCTestCase {
         XCTAssertEqual(run.vitals.causeOfDeath, .lava)
         XCTAssertTrue(run.world.simulation.pendingCommands.isEmpty)
         XCTAssertTrue(run.world.simulation.pendingExplosions.isEmpty)
-        XCTAssertNoThrow(try codec.encode(run))
+        XCTAssertNoThrow(try codec.encode(run, wands: .streamedRunStart(seed: run.seed)))
     }
 
     // MARK: - Save and restore
@@ -505,9 +506,9 @@ final class StreamedCreaturesTests: XCTestCase {
         XCTAssertFalse(run.world.simulation.pendingCommands.isEmpty, "the helper's remains are queued")
         XCTAssertEqual(run.vitals.lastDamageCause, .contact)
 
-        let bytes = try codec.encode(run)
-        let decoded = try codec.decode(bytes)
-        XCTAssertEqual(try codec.encode(decoded), bytes)
+        let bytes = try codec.encode(run, wands: .streamedRunStart(seed: run.seed))
+        let decoded = try codec.decode(bytes).run
+        XCTAssertEqual(try codec.encode(decoded, wands: .streamedRunStart(seed: decoded.seed)), bytes)
         XCTAssertEqual(decoded.vitals, run.vitals)
         XCTAssertEqual(decoded.character, run.character)
         XCTAssertEqual(decoded.snapshot.digest, run.snapshot.digest)
@@ -523,7 +524,7 @@ final class StreamedCreaturesTests: XCTestCase {
         try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
         XCTAssertFalse(run.creatures.isEmpty, "the spawn room's simulated chunks have planned creatures")
 
-        var decoded = try codec.decode(try codec.encode(run))
+        var decoded = try codec.decode(try codec.encode(run, wands: .streamedRunStart(seed: run.seed))).run
         XCTAssertTrue(decoded.creatures.isEmpty)
         var decodedCamera = StreamedRunCamera()
         try decoded.advance(horizontal: 0, jump: false) { decodedCamera.residency(focus: $0) }

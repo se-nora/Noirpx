@@ -80,9 +80,9 @@ final class StreamedWorldHeavyDigTests: XCTestCase {
         let run = try StreamedRun(restoring: .spawnPad, world: world, character: character, vitals: PlayerVitals(),
                                   usedSanctuaries: 0)
         let codec = StreamedRunCodec()
-        let bytes = try codec.encode(run)
+        let bytes = try codec.encode(run, wands: .streamedRunStart(seed: run.seed))
         XCTAssertLessThanOrEqual(bytes.count, StreamedRunCodec.maximumEncodedByteCount)
-        XCTAssertEqual(try codec.decode(bytes).world.store, world.store)
+        XCTAssertEqual(try codec.decode(bytes).run.world.store, world.store)
         print("STREAMED-HEAVY-DIG-SAVE stored=\(world.store.count) encodedBytes=\(bytes.count)")
     }
 }

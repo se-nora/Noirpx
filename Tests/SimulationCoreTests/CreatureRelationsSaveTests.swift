@@ -528,18 +528,18 @@ final class CreatureRelationsSaveTests: XCTestCase {
     // MARK: - Streamed runs
 
     func testStreamedSaveFormatIsUnchangedAndDropsCreatureRelations() throws {
-        XCTAssertEqual(StreamedRunCodec.formatVersion, 4)
+        XCTAssertEqual(StreamedRunCodec.formatVersion, 5)
         XCTAssertEqual(StreamedRunCodec.magic, [0x4E, 0x52, 0x53, 0x57])
         var camera = StreamedRunCamera()
         var run = try StreamedRun(seed: StreamedRunTests.seed) { camera.residency(focus: $0) }
         let streamedCodec = StreamedRunCodec()
-        let without = try streamedCodec.encode(run)
+        let without = try streamedCodec.encode(run, wands: .streamedRunStart(seed: run.seed))
         let origin = run.character.position
         XCTAssertNotEqual(run.testAddCreature(kind: .crawler, position: CellPosition(x: origin.x + 6, y: origin.y)), 0)
         XCTAssertFalse(run.creatures.isEmpty)
-        let with = try streamedCodec.encode(run)
+        let with = try streamedCodec.encode(run, wands: .streamedRunStart(seed: run.seed))
         XCTAssertEqual(with, without, "a streamed save carries no creature state, relations included")
-        let decoded = try streamedCodec.decode(with)
+        let decoded = try streamedCodec.decode(with).run
         XCTAssertTrue(decoded.creatures.isEmpty)
     }
 }

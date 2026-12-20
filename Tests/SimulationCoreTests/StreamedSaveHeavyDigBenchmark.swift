@@ -87,7 +87,9 @@ final class StreamedSaveHeavyDigBenchmark: XCTestCase {
         var encodeNanoseconds: [UInt64] = []
         var encodings: [[UInt8]] = []
         for _ in 0..<sampleCount {
-            let sample = try timed { try RunSavePreparation.streamedSaveBytes(run: run) }
+            let sample = try timed {
+                try RunSavePreparation.streamedSaveBytes(run: run, wands: .streamedRunStart(seed: run.seed))
+            }
             encodeNanoseconds.append(sample.nanoseconds)
             encodings.append(sample.value)
         }

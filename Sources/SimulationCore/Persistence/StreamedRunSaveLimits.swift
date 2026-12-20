@@ -96,6 +96,44 @@ enum StreamedRunSaveLimits {
         }
     }
 
+    /// A wand's shape: capacity within `1...SaveCodec.maximumSpellSlots`, one
+    /// slot per unit of capacity and the active slot among them. Checked
+    /// before a `Wand` is built, whose initializer traps on anything else.
+    static func validateWandShape(capacity: Int, activeSlotIndex: Int, slotCount: Int) throws {
+        guard (1...SaveCodec.maximumSpellSlots).contains(capacity) else {
+            throw StreamedRunSaveError.invalidWand(.capacity)
+        }
+        guard slotCount == capacity else { throw StreamedRunSaveError.invalidWand(.slotCount) }
+        guard (0..<capacity).contains(activeSlotIndex) else { throw StreamedRunSaveError.invalidWand(.activeSlot) }
+    }
+
+    /// Cast delay, recharge time and spread fit the format's non-negative i32.
+    static func validateWandStats(castDelayTicks: Int, rechargeTimeTicks: Int, spreadDegrees: Int) throws {
+        let range = 0...Int(Int32.max)
+        guard range.contains(castDelayTicks), range.contains(rechargeTimeTicks), range.contains(spreadDegrees) else {
+            throw StreamedRunSaveError.invalidWand(.stats)
+        }
+    }
+
+    /// Every filled slot names a `RecipeRegistry` blueprint, and its
+    /// remaining cooldown is at most the blueprint's, as casting sets it.
+    static func validateWandSlots(_ slots: [SpellSaveState?]) throws {
+        for slot in slots {
+            guard let slot else { continue }
+            guard let blueprint = RecipeRegistry.blueprintById[slot.blueprintId] else {
+                throw StreamedRunSaveError.unknownBlueprintId(slot.blueprintId)
+            }
+            guard slot.cooldownRemaining <= blueprint.cooldownTicks else {
+                throw StreamedRunSaveError.invalidWand(.cooldown)
+            }
+        }
+    }
+
+    /// The saved mana is within the wand's ceiling.
+    static func validateWandMana(current: UInt8, maximum: UInt8) throws {
+        guard current <= maximum else { throw StreamedRunSaveError.invalidWand(.manaCurrent) }
+    }
+
     /// A dead run's writers refuse every write, so it holds no queued
     /// command, stroke or blast.
     static func validateQueuedWrites(outcome: PlayerVitals.Outcome, hasQueuedWrites: Bool) throws {

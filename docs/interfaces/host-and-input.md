@@ -179,8 +179,8 @@ the running app cover is in that section's "Verification status" paragraph.
   failed start emits error progress and publishes `.empty`, as for Cave Run.
   `.saveRun` refuses a dead streamed run (`RunSaveRefusal.died`, through
   `RunSavePreparation.streamedSaveBytes`) and leaves the slot as it was;
-  otherwise it encodes the run with `StreamedRunCodec` in full, then hands the
-  bytes to `SaveStore`. `.loadRunFromSlot(payload:request:)` is the host's load
+  otherwise it encodes the run and the worker's wand controller with
+  `StreamedRunCodec` in full, then hands the bytes to `SaveStore`. `.loadRunFromSlot(payload:request:)` is the host's load
   command: `GameModel.loadRun(slot:)` opens the slot with
   `SaveStore.openPayload(slot:)` on the main thread (every synchronous error is
   thrown there) and enqueues the command with the open `SlotPayload`; the
@@ -189,10 +189,12 @@ the running app cover is in that section's "Verification status" paragraph.
   reaches the host through `onLoadFailed` like any load failure. It then
   applies the same load path as `.loadRun(slot:bytes:...)`, which stays as a
   test driver with no production caller. Loading NRSW bytes decodes them (vitals
-  included), then
-  installs the run with a fresh `StreamedRunCamera` through the same install
-  step as a new streamed run (a new `runGeneration`, the seed's starting wand,
-  one published bundle). A decode error leaves the current run as it was.
+  and wand included), then
+  installs the run and the decoded wand state with a fresh `StreamedRunCamera`
+  through the same install step as a new streamed run (a new `runGeneration`,
+  one published bundle); a new streamed run (New Run, Restart) installs the
+  seed's starting wand (`WandController.streamedRunStart(seed:)`) instead. A
+  decode error leaves the current run as it was.
   `.nextLevel`, `.exitSanctuary`, `.purchaseSanctuaryOffer`, `.takeSanctuaryPerk`, `.assembleWand`,
   `.grantGold`, `.grantWandParts` and `.clearExitShaft` do nothing.
   The streamed run is mutated in place (never copied: its chunk table has

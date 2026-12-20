@@ -1002,7 +1002,8 @@ final class SandboxShowcaseTests: XCTestCase {
         // the capture ambient.
         let ambient: Float = 0.5
         let base = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport,
-                                           character: run.character, creatures: run.creatures).pixels
+                                           character: run.character, creatures: run.creatures,
+                                           background: .cave(run.biomeName)).pixels
         var on = base
         FixturePixels.applyLightMap(to: &on, lightMap: glinting, width: width, height: height, ambient: ambient)
         var off = base

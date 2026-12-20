@@ -290,6 +290,104 @@ final class StreamedRunSaveSlotHostTests: XCTestCase {
         XCTAssertEqual(loaded.character, saved.character)
     }
 
+    // MARK: - The wand: what a save holds, and what a new start resets
+
+    /// The run's wand as the player left it: slot 0 holds Lava Lob partway
+    /// through its cooldown, slot 1 is empty, slot 2 is active, over half
+    /// the mana is spent, and a recharge is running.
+    private func editedWand(from start: WandController) throws -> WandController {
+        let lavaLob = try XCTUnwrap(RecipeRegistry.blueprintById["lava_lob"])
+        XCTAssertGreaterThan(lavaLob.cooldownTicks, 0)
+        var edited = start
+        edited.setSpell(Spell(blueprint: lavaLob), at: 0)
+        edited.wand.slots[0]?.cooldownRemaining = lavaLob.cooldownTicks - 1
+        edited.clearSlot(1)
+        edited.cycleActiveSlot(2 - edited.wand.activeSlotIndex)
+        XCTAssertTrue(edited.manaPool.spend(edited.manaPool.current / 2 + 1))
+        edited.castState = .recharging(remaining: 5)
+        edited.nextSlotIndex = 1
+        XCTAssertNotEqual(WandSaveState(fromWand: edited.wand), WandSaveState(fromWand: start.wand))
+        XCTAssertNotEqual(edited.wand.activeSlotIndex, start.wand.activeSlotIndex)
+        XCTAssertNotEqual(edited.manaPool.current, start.manaPool.current)
+        return edited
+    }
+
+    /// The worker's wand is the starting wand of `seed` with full mana.
+    private func assertStartingWand(_ worker: SimulationWorker, seed: UInt64, _ message: String) throws {
+        let wand = try XCTUnwrap(worker.wandControllerForTesting, message)
+        let expected = WandController.streamedRunStart(seed: seed)
+        XCTAssertEqual(WandSaveState(fromWand: wand.wand), WandSaveState(fromWand: expected.wand), message)
+        XCTAssertEqual(wand.wand, expected.wand, message)
+        XCTAssertEqual(wand.manaPool, expected.manaPool, message)
+        XCTAssertEqual(wand.manaPool.current, wand.wand.manaMax, message)
+    }
+
+    @MainActor
+    func testEditedWandSurvivesSaveQuitContinue() throws {
+        let model = makePumpedModel()
+        let run = try startStreamedRun(model)
+        let worker = model.simulationWorker
+        let edited = try editedWand(from: try XCTUnwrap(worker.wandControllerForTesting))
+        worker.wandControllerForTesting = edited
+
+        model.handleActionTag(.pauseGame)
+        model.handleActionTag(.pauseSaveQuit)
+        model.handleActionTag(.slotPickerSelect(1))
+        XCTAssertEqual(pumpUntilSettled(model), .saveCompleted)
+        XCTAssertEqual(model.appScreen, .title)
+        // Only the loaded save can bring the edited wand back.
+        worker.wandControllerForTesting = .streamedRunStart(seed: run.seed)
+
+        model.handleActionTag(.titleContinue)
+        model.handleActionTag(.slotPickerSelect(1))
+        XCTAssertEqual(pumpUntilSettled(model), .loadCompleted)
+        XCTAssertEqual(model.appScreen, .playing)
+        let loaded = try XCTUnwrap(worker.wandControllerForTesting)
+        XCTAssertEqual(WandSaveState(fromWand: loaded.wand), WandSaveState(fromWand: edited.wand))
+        XCTAssertEqual(loaded.wand, edited.wand)
+        XCTAssertEqual(loaded.wand.activeSlotIndex, 2)
+        XCTAssertNil(loaded.wand.slots[1])
+        XCTAssertEqual(loaded.wand.slots[0]?.cooldownRemaining, edited.wand.slots[0]?.cooldownRemaining)
+        XCTAssertEqual(loaded.manaPool, edited.manaPool)
+        // The cast in progress is not saved: the loaded wand is idle.
+        XCTAssertEqual(loaded.castState, .idle)
+        XCTAssertEqual(loaded.nextSlotIndex, 0)
+        let bundle = try XCTUnwrap(model.currentBundle)
+        XCTAssertEqual(bundle.activeWand, edited.wand)
+        XCTAssertEqual(bundle.mana, Int(edited.manaPool.current))
+    }
+
+    /// Restart and New Run after a Continue of an edited wand each start
+    /// with the new run's starting wand at full mana, not the loaded one.
+    @MainActor
+    func testRestartAndNewRunAfterWandBearingContinueGiveStartingWand() throws {
+        let model = makePumpedModel()
+        let run = try startStreamedRun(model)
+        let worker = model.simulationWorker
+        let edited = try editedWand(from: try XCTUnwrap(worker.wandControllerForTesting))
+        worker.wandControllerForTesting = edited
+        model.saveRun(slot: 1, quitOnSuccess: true)
+        XCTAssertEqual(pumpUntilSettled(model), .saveCompleted)
+
+        try model.loadRun(slot: 1)
+        XCTAssertEqual(pumpUntilSettled(model), .loadCompleted)
+        XCTAssertEqual(worker.wandControllerForTesting?.wand, edited.wand, "the save carried the edited wand")
+        model.restart()
+        pumpRunStart(model)
+        let restarted = try XCTUnwrap(worker.streamedRunForTesting)
+        XCTAssertEqual(restarted.seed, run.seed)
+        try assertStartingWand(worker, seed: restarted.seed, "Restart")
+
+        try model.loadRun(slot: 1)
+        XCTAssertEqual(pumpUntilSettled(model), .loadCompleted)
+        XCTAssertEqual(worker.wandControllerForTesting?.wand, edited.wand, "the save carried the edited wand")
+        model.newRun()
+        pumpRunStart(model)
+        let renewed = try XCTUnwrap(worker.streamedRunForTesting)
+        XCTAssertNotEqual(renewed.seed, run.seed)
+        try assertStartingWand(worker, seed: renewed.seed, "New Run")
+    }
+
     // MARK: - A2: Restart and New Run keep the loaded run's kind
 
     @MainActor
@@ -386,10 +484,23 @@ final class StreamedRunSaveSlotHostTests: XCTestCase {
         }
     }
 
+    /// A file of format version 4, the last from before the wand was saved,
+    /// with a sidecar naming that version: the codec refuses the version
+    /// rather than the store refusing a header and sidecar that disagree.
+    @MainActor
+    func testStreamedSaveOfFormatFourIsRefusedWithoutDamageMark() throws {
+        try assertRefusedLoad(message: "Slot 1: save is from another game version", marksDamaged: false,
+                              sidecarPatch: { $0["formatVersion"] = 4 }) { bytes in
+            bytes[4] = 4
+            bytes[5] = 0
+        }
+    }
+
     /// Saves a streamed run to slot 1, patches its data file with `patch`
-    /// and its sidecar with `sidecarPatch`, and loads it: the load fails with
-    /// `message`, both files and the current run stay as they were, and only
-    /// `marksDamaged` lists the slot as corrupted.
+    /// and its sidecar with `sidecarPatch`, edits the worker's wand away from
+    /// the saved one, and loads it: the load fails with `message`, both files,
+    /// the current run and its wand stay as they were, and only `marksDamaged`
+    /// lists the slot as corrupted.
     @MainActor
     private func assertRefusedLoad(message: String, marksDamaged: Bool,
                                    sidecarPatch: ((inout [String: Any]) -> Void)? = nil,
@@ -410,6 +521,8 @@ final class StreamedRunSaveSlotHostTests: XCTestCase {
         let worker = model.simulationWorker
         let runBefore = try XCTUnwrap(worker.streamedRunForTesting)
         let generationBefore = worker.runGenerationForTesting
+        let wandBefore = try editedWand(from: try XCTUnwrap(worker.wandControllerForTesting))
+        worker.wandControllerForTesting = wandBefore
 
         try model.loadRun(slot: 1)
         XCTAssertEqual(pumpUntilSettled(model), .loadFailed)
@@ -428,6 +541,9 @@ final class StreamedRunSaveSlotHostTests: XCTestCase {
         XCTAssertEqual(runAfter.snapshot.digest, runBefore.snapshot.digest)
         XCTAssertEqual(runAfter.character, runBefore.character)
         XCTAssertEqual(worker.runGenerationForTesting, generationBefore)
+        let wandAfter = try XCTUnwrap(worker.wandControllerForTesting)
+        XCTAssertEqual(WandSaveState(fromWand: wandAfter.wand), WandSaveState(fromWand: wandBefore.wand))
+        XCTAssertEqual(wandAfter.manaPool, wandBefore.manaPool)
     }
 
     // MARK: - A5: an unknown run kind

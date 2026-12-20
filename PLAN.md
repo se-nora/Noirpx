@@ -116,7 +116,7 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
 | Living material world | 16 materials, heat, burning, density, reactions between materials, round shadowed chain explosions, flying debris, rigid bodies | Tag-based reactions instead of hardcoded pairs (`material-reaction-graph`), rigid bodies that float and sink in liquids (`rigid-body-buoyancy`) |
 | Spellcraft | Recipes, mana, cooldown, crafting grid, instant ray-cast | Projectiles (`projectile-entities`), wand stats and modifiers (`wand-stats`), terrain-shaping spells (`digging-spells`) |
 | Hostile caves | One scripted Beacon Run enemy | Creature framework and cave enemies (`creatures`), per-biome rosters (`biome-creature-rosters`), gold drops (`gold-pickups`) |
-| Descent and run structure | One shaft, per-level regeneration, restart/new run; a Cave Run saved in the sanctuary resumes there with its shop as it was; the Streamed Run descends one continuous world with a sanctuary room at each of its seven band boundaries that restores health once, with no shop or perks | Levels and biomes (`biome-descent`), eight-biome roster (`biome-roster-expansion`), optional branches and secrets (`cave-side-areas`), safe zone and shop (`sanctuary`), perks (`perks`), death summary (`run-summary`), persistence of runs (streamed-run save in place: `streamed-world-save-codec`, `streamed-run-save-slots`; wand state in `streamed-save-wand-state`; autosave is not yet queued) |
+| Descent and run structure | One shaft, per-level regeneration, restart/new run; a Cave Run saved in the sanctuary resumes there with its shop as it was; the Streamed Run descends one continuous world with a sanctuary room at each of its seven band boundaries that restores health once, with no shop or perks | Levels and biomes (`biome-descent`), eight-biome roster (`biome-roster-expansion`), optional branches and secrets (`cave-side-areas`), safe zone and shop (`sanctuary`), perks (`perks`), death summary (`run-summary`), persistence of runs (streamed-run save in place: `streamed-world-save-codec`, `streamed-run-save-slots`; autosave is not yet queued) |
 | Survival kit | Move, jump and levitation (held jump, 180 ticks of energy, recharged on the ground); 100 health lost to creature bites, blasts and shots, fire, lava and acid contact, falls over 24 cells and falling ice in the Frozen Vault (level 5), plus burning (fire, lava) and poison (acid) damage over time; a blast stuns; frozen stops movement, casting and flask throws, stunned stops movement; water puts out burning and makes the player wet; the HUD lists the active statuses with the seconds left; a flask that collects and pours liquids. The streamed run has health, levitation, the death screen and the contact, creature and fall damage, but no statuses, falling ice or flask | Statuses driven by damage type (the type is recorded; statuses come from contacts) |
 | Presentation | Flat colors, unclamped camera, no audio | Per-cell texture and camera bounds (`pixel-look`), glow and darkness (`lighting-glow`), audio engine landed (0.74.0); generated sound effects, music, spatial mix, ambience beds and volume settings in place |
 | Scale and performance | 1024 × 512 fully resident world in the app; 16,384 × 32,768 streamed world (`StreamedWorld`), started from the title screen's Streamed Run button or the launch argument `-noirpx.settings.debug.streamedRun`, with a depth readout, an explored-world map, Cave Run's contact and fall damage with the health bar and death screen, camera-priority residency and chunk pre-generation on background workers | Benchmark (`sim-benchmark-harness`), allocation-free tick (`sim-hot-loop-allocations`), dirty rects (`sim-dirty-rects`), incremental snapshots (`snapshot-incremental`), multithreading (`sim-parallel-chunks`), larger resident baseline (`world-scale-baseline`), explored-world map (`world-map-discovery`), streamed-save cost on a heavily dug world (`streamed-save-heavy-dig-cost`) |
@@ -205,9 +205,9 @@ Decisions for the streamed run in the app:
 - **A streamed run saves to the Cave Run's slots.** One slot file holds either
   kind, told apart by magic (NRSV, NRSW) and the sidecar's `runKind`, so the
   picker, Continue and the store need no second slot set. The save keeps the
-  character's vitals and leaves out the creatures (a loaded run rebuilds them
-  from the spawn plan), the wand state, the explored map and entities in
-  flight. A save meeting queued work the codec cannot hold is
+  character's vitals and its wand (loadout, cooldowns and mana) and leaves out
+  the creatures (a loaded run rebuilds them from the spawn plan), the explored
+  map and entities in flight. A save meeting queued work the codec cannot hold is
   refused and retried by the player. A dead run's save is refused for both
   run kinds, so a dead run never resumes and the slot keeps its earlier save.
 - **Replay claim is narrow.** Same seed, start and inputs on the same build,
@@ -2258,7 +2258,7 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   never feeds back into material rules (its one consumer is the character's
   liquid current push, see "Character liquid coupling"), so recording it does
   not move `rulesVersion`, but it is hashed (digest version 21) and saved in
-  Beacon v1, Cave Run v3, run v7 and NRSW v4, so a restored session reports the
+  Beacon v1, Cave Run v3, run v7 and NRSW v5, so a restored session reports the
   same field until its first advance and the digests of a resumed run match an
   uninterrupted one unless the character was saved mid-push (see "Character
   liquid coupling"). The
@@ -2293,7 +2293,7 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   with `SaveStore.openPayload(slot:)` on the main thread and hands the open
   `SlotPayload` to the worker (`.loadRunFromSlot(payload:request:)`), which
   reads the bytes with `readBytes()` and decodes them. A streamed slot can be
-  278,710,402 bytes, so reading it on the main thread stalls the frame and
+  278,710,596 bytes, so reading it on the main thread stalls the frame and
   copying it there costs a payload-sized allocation; opening on the main thread
   keeps every synchronous error mapping (invalid slot, empty, corrupted) as it
   was, and the open descriptor pins the inode, so a save replacing the slot

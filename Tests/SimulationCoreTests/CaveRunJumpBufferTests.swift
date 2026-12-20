@@ -310,9 +310,9 @@ final class CaveRunJumpBufferTests: XCTestCase {
         XCTAssertFalse(run.character.grounded)
         XCTAssertFalse(run.character.jumpBuffer.isEmpty, "a press waits")
 
-        let bytes = try codec.encode(run)
-        let decoded = try codec.decode(bytes)
+        let bytes = try codec.encode(run, wands: .streamedRunStart(seed: run.seed))
+        let decoded = try codec.decode(bytes).run
         XCTAssertTrue(decoded.character.jumpBuffer.isEmpty)
-        XCTAssertEqual(try codec.encode(decoded), bytes)
+        XCTAssertEqual(try codec.encode(decoded, wands: .streamedRunStart(seed: decoded.seed)), bytes)
     }
 }

@@ -776,8 +776,7 @@ the title, and never saved. Layout and drawing are in
   included. Continue or Load of that slot resumes it, and Restart and New Run
   then stay streamed and start at full health; loading a Cave Run slot starts
   a Cave Run whatever mode was running. A save does not hold the creatures,
-  the wand state (the run resumes with the seed's starting wand), the explored
-  map, or projectiles, debris and explosions in flight: a loaded run rebuilds
+  the explored map, or projectiles, debris and explosions in flight: a loaded run rebuilds
   its creatures from the plan, so killed creatures return and damaged ones are
   whole again.
 - Save & Quit of a dead run is refused with "Save failed: Run has ended" and

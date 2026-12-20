@@ -1,7 +1,7 @@
 ---
 id: streamed-save-wand-state
 title: Save the wand with a streamed run
-status: todo
+status: inprogress
 priority: 22
 complexity: 5
 track: noita

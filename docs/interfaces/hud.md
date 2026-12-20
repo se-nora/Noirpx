@@ -527,8 +527,9 @@ back when that closes.
 
 - **Layout**: the panel's bottom edge is at the bottom of the safe area, above
   the touch button row and the hover-label pill. Top to bottom: `Gold
-  <runGold>`, one row per offer (the spells in shop order, then `Wand (N
-  slots)`), then `Assemble Wand`, `Edit Wand` and `Continue` buttons, side by
+  <runGold>`, one row per offer in shop order, which groups the kinds (spells,
+  wands, flask fills, perks; the title is the spell's name, `Wand (N slots)`,
+  `Flask: <cells> <material>` or `Perk: <name>`), then `Assemble Wand`, `Edit Wand` and `Continue` buttons, side by
   side or wrapped into rows when the width is too narrow for one. An empty shop
   shows `Sold out`. Rows and buttons are as tall as a touch button; a title too
   wide for its column is cut and ended with `..`. The panel keeps clear of the
@@ -545,9 +546,11 @@ back when that closes.
      two.
   3. **Below, relaxed**: as Below with two columns only and a minimum of 2
      title glyphs, so titles are cut short.
-  4. **Fallback**: centred at the bottom of the safe area, one column, or two
-     when one would reach above the safe area (a phone in landscape). It can
-     cover the room.
+  4. **Fallback**: centred at the bottom of the safe area, in the fewest
+     columns (one up to one per offer) that keep its top at or below the safe
+     top; when none does, one column per offer with the panel held at the safe
+     top. A shop of 13 offers takes 3 or 4 columns on a landscape phone and 2
+     on a portrait one. It can cover the room.
 
   Two columns read down the left one first: it holds the first half of the
   rows, rounded up, and the right column the rest. In placements 1 to 3 the
@@ -555,13 +558,17 @@ back when that closes.
   titles; the fallback keeps the wider column gap. Row order, and so each row's
   key and tag, is the same in every placement. The 3x phone in portrait and
   the iPad in portrait have no placement that clears the room and fall back,
-  covering part of it.
+  covering part of it. A full shop on a landscape phone with touch controls
+  (852x393, 667x375 and the mini's 1170x540 canvas, four columns) can cover
+  the inventory and palette row and the HUD bar until purchases shrink the
+  shop; the pause and map buttons stay reachable, and crafting stays
+  reachable through `toggleCrafting`.
 - **Affordability**: an affordable row is a hit region. A row the run's gold
   does not cover is dim and has none.
 - **Clicks**: the panel backing is a `.hudPanel` hit region, so a click on the
   panel never reaches the world. Rows send
-  `DisplayActionTag.buySanctuarySpell(index)` (`"buySanctuarySpell:0"`) or
-  `.buySanctuaryWand`, the buttons `.openWandAssembly`, `.enterWandEdit` and
+  `DisplayActionTag.buySanctuaryOffer(index)` (`"buySanctuaryOffer:0"`, the
+  offer's position in the visit's list, whatever its kind), the buttons `.openWandAssembly`, `.enterWandEdit` and
   `.exitSanctuary`; `GameModel` buys the offer (`purchaseSanctuaryOffer`), opens
   wand assembly or wand edit, or leaves the sanctuary. The perk rows of the
   choice below send `.takeSanctuaryPerk(perk)`
@@ -604,7 +611,8 @@ downside the perk carries.
      before.
   3. **In the shop**: the panel draws nothing and the shop shows the three
      rows in place of its offers while the choice is open. The 3x phone and
-     the iPad in portrait take this. The page keeps the shop's bottom edge and
+     the iPad in portrait take this, and so does a landscape phone with a
+     full shop, whose columns leave no room beside it. The page keeps the shop's bottom edge and
      grows it upward by what the rows take beyond the offers' height (a shop
      with fewer offer lines than perks, or `Sold out`), never higher than one outer padding below the top of
      the safe area; its buttons stay. After a take the shop shows its offers

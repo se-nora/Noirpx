@@ -61,7 +61,8 @@ public struct SanctuaryPanelRow: Equatable, Sendable {
 /// than `readableTitleGlyphs` of title allowed only as a last resort on two
 /// columns (two columns sit one inner padding apart there). A screen where none
 /// of these fits keeps the panel centred at the bottom, where it can cover the
-/// room. Shown only while the player is playing in a sanctuary with no menu,
+/// room, and takes as many columns as it needs to stay under the safe area's
+/// top. Shown only while the player is playing in a sanctuary with no menu,
 /// panel, or map open over the game, and it gives way to the wand assembly
 /// panel. The free perk choice has its own panel
 /// (`SanctuaryPerkPanelComponent`); where that panel has no room, the shop
@@ -119,21 +120,25 @@ public struct SanctuaryPanelComponent: UIComponent {
             - HoverLabelComponent.pillHeight(provider: provider) - padding
     }
 
-    /// The offers in panel order: the spells, then the wand. A row's tag keeps
-    /// the offer's own index, which is what a purchase takes.
+    /// The offers in panel order, which is the inventory's: grouped by kind. A
+    /// row's tag carries the offer's index in that list, which is what a
+    /// purchase takes; the first `keyedRows` rows also have a buy key.
     public static func rows(inventory: SanctuaryShopInventory, gold: Int) -> [SanctuaryPanelRow] {
-        var offers: [(title: String, price: Int, tag: DisplayActionTag)] =
-            inventory.spellOffers.enumerated().map { index, offer in
-                (offer.spell?.blueprint.name ?? offer.id, offer.price, .buySanctuarySpell(index))
-            }
-        if let offer = inventory.wandOffer {
-            let title = offer.wand.map { "Wand (\($0.capacity) slots)" } ?? offer.id
-            offers.append((title, offer.price, .buySanctuaryWand))
+        inventory.offers.enumerated().map { index, offer in
+            SanctuaryPanelRow(title: title(for: offer), price: offer.price, affordable: offer.price <= gold,
+                              tag: .buySanctuaryOffer(index),
+                              key: SanctuaryPanelKey.keyedRows.contains(index) ? .buy(row: index) : nil)
         }
-        return offers.enumerated().map { row, offer in
-            SanctuaryPanelRow(title: offer.title, price: offer.price, affordable: offer.price <= gold,
-                              tag: offer.tag,
-                              key: SanctuaryPanelKey.keyedRows.contains(row) ? .buy(row: row) : nil)
+    }
+
+    /// What a row names: the spell, `Wand (N slots)`, `Flask: <cells> <liquid>`
+    /// or `Perk: <name>`.
+    private static func title(for offer: SanctuaryShopOffer) -> String {
+        switch offer.item {
+        case .spell(let spell): return spell.blueprint.name
+        case .wand(let wand): return "Wand (\(wand.capacity) slots)"
+        case .flaskFill(let fill): return "Flask: \(fill.cells) \(fill.material.materialName)"
+        case .perk(let perk): return "Perk: \(PerkText.name(perk))"
         }
     }
 
@@ -312,17 +317,22 @@ public struct SanctuaryPanelComponent: UIComponent {
             (arrangement, rightAligned) = chosen
         } else {
             // Offers that would push one column past the top of the safe area (a
-            // phone in landscape) take two, read down the left one first.
+            // phone in landscape) take the fewest columns that fit, read down the
+            // left one first. When none does, they take one line of columns and
+            // the panel keeps its top at the safe area's: it may then cover the
+            // touch row below it, but every offer stays drawn and tappable.
             let fallbackWidth = safeWidth - 2 * padding
-            let oneColumn = arrange(maxWidth: fallbackWidth, columns: 1)
-            arrangement = bottom - oneColumn.height < provider.scaled(safe.top)
-                ? arrange(maxWidth: fallbackWidth, columns: 2) : oneColumn
+            let safeTop = provider.scaled(safe.top)
+            let fitting = (1...max(1, offers.count)).lazy
+                .map { arrange(maxWidth: fallbackWidth, columns: $0) }
+                .first { bottom - $0.height >= safeTop }
+            arrangement = fitting ?? arrange(maxWidth: fallbackWidth, columns: max(1, offers.count))
             rightAligned = false
         }
         let panel = DisplayRect(x: rightAligned ? rightEdge - arrangement.width
                                     : safeLeft + (safeWidth - arrangement.width) / 2,
-                                y: bottom - arrangement.height, width: arrangement.width,
-                                height: arrangement.height)
+                                y: max(bottom - arrangement.height, provider.scaled(safe.top)),
+                                width: arrangement.width, height: arrangement.height)
         return Layout(panel: panel, header: header, offers: offers, offerLines: arrangement.offerLines,
                       contentWidth: arrangement.contentWidth, columnWidth: arrangement.columnWidth,
                       columnSeparation: arrangement.columnSeparation, buttonRows: arrangement.buttonRows,

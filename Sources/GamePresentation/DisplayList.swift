@@ -126,8 +126,7 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
     case clearCraftingSlot(Int)
 
     // Sanctuary shop actions
-    case buySanctuarySpell(Int)
-    case buySanctuaryWand
+    case buySanctuaryOffer(Int)       // index into the visit's offer list
     case takeSanctuaryPerk(PerkType)
     case exitSanctuary
 
@@ -231,8 +230,7 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         case .selectExplosion: return "selectExplosion"
         case .craftingSlot(let i): return "craftingSlot:\(i)"
         case .clearCraftingSlot(let i): return "clearCraftingSlot:\(i)"
-        case .buySanctuarySpell(let i): return "buySanctuarySpell:\(i)"
-        case .buySanctuaryWand: return "buySanctuaryWand"
+        case .buySanctuaryOffer(let i): return "buySanctuaryOffer:\(i)"
         case .takeSanctuaryPerk(let perk): return "takeSanctuaryPerk:\(perk.description)"
         case .exitSanctuary: return "exitSanctuary"
         case .wandSlot(let i): return "wandSlot:\(i)"
@@ -386,7 +384,7 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
             case "selectMaterial": return .selectMaterial(Material(rawValue: UInt8(exactly: Int(suffix)!)!)!)
             case "craftingSlot": return .craftingSlot(Int(suffix)!)
             case "clearCraftingSlot": return .clearCraftingSlot(Int(suffix)!)
-            case "buySanctuarySpell": return .buySanctuarySpell(Int(suffix)!)
+            case "buySanctuaryOffer": return Int(suffix).map { .buySanctuaryOffer($0) }
             case "takeSanctuaryPerk":
                 return PerkType.allCases.first { $0.description == suffix }.map { .takeSanctuaryPerk($0) }
             case "wandSlot": return .wandSlot(Int(suffix)!)
@@ -434,7 +432,6 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         case "craft": return .craft
         case "selectErase": return .selectErase
         case "selectExplosion": return .selectExplosion
-        case "buySanctuaryWand": return .buySanctuaryWand
         case "exitSanctuary": return .exitSanctuary
         case "commitWandEdit": return .commitWandEdit
         case "discardWandEdit": return .discardWandEdit

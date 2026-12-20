@@ -46,8 +46,8 @@ enum UICatalog {
     static func entries() throws -> [Entry] {
         let (canvas, minimumTouchTarget) = try canvas()
         let slots = saveSlots(withPreview: true)
-        // An iPhone in landscape (852x393 points, 1:1), the screen where the perk
-        // choice leaves the wand slot strip's place.
+        // An iPhone in landscape (852x393 points, 1:1), the screen where the shop
+        // lists the perks in place of its offers.
         guard let phoneCanvas = HUDCanvas(destinationWidth: 852, destinationHeight: 393) else {
             throw CatalogError("no HUD canvas for an 852x393 phone")
         }
@@ -78,17 +78,28 @@ enum UICatalog {
             }
             return Spell(blueprint: blueprint)
         }
-        /// The sanctuary of the `sanctuary-panel` picture: its shop at the
-        /// second-lowest price, so affordable and dimmed rows both show.
-        func sanctuaryScene(_ scene: inout HUDRender.RunScene) {
-            let shop = SanctuaryShopGenerator.generate(
-                seed: 42, level: 1,
-                unlockedSpellIds: RecipeRegistry.standard.recipes.map { $0.id })
-            scene.inSanctuary = true
-            scene.shop = shop
-            scene.gold = shop.allOffers.map(\.price).sorted().dropFirst().first
-        }
         let perkOffers = SanctuaryPerkChoice.generate(seed: 42, level: 1, activePerks: []).offers
+        /// The sanctuary of the `sanctuary-panel` picture: the full shop of seed
+        /// 42 level 1 (spells, wands, flask fills and perks) at the
+        /// second-lowest price, so affordable and dimmed rows both show. With
+        /// `bought`, the first offer of each kind is gone and its perk active.
+        func sanctuaryScene(_ scene: inout HUDRender.RunScene, bought: Bool = false) {
+            var shop = SanctuaryShopGenerator.generate(
+                seed: 42, level: 1,
+                unlockedSpellIds: RecipeRegistry.standard.recipes.map { $0.id },
+                activePerks: [], freeChoicePerks: perkOffers)
+            scene.inSanctuary = true
+            scene.gold = shop.offers.map(\.price).sorted().dropFirst().first
+            if bought {
+                var kinds = Set<SanctuaryShopItem.Kind>()
+                shop.offers = shop.offers.filter { offer in
+                    guard kinds.insert(offer.kind).inserted else { return true }
+                    if case .perk(let perk) = offer.item { scene.activePerks.insert(perk) }
+                    return false
+                }
+            }
+            scene.shop = shop
+        }
 
         return [
             menu("title") { _ in },
@@ -182,9 +193,11 @@ enum UICatalog {
             try run("world-map") { $0.includeMap = true },
             try run("wand-edit") { $0.wandEdit = true },
             try run("sanctuary-panel") { sanctuaryScene(&$0) },
+            // The shop after buying the first offer of each kind.
+            try run("sanctuary-panel-bought") { sanctuaryScene(&$0, bought: true) },
             // The free perk choice beside the shop: open, with the first
-            // offer taken, and on an iPhone in landscape, where it takes the
-            // wand slot strip's place.
+            // offer taken, and on an iPhone in landscape, where the shop lists
+            // the perks in place of its offers.
             try run("sanctuary-perk-choice") {
                 sanctuaryScene(&$0)
                 $0.perkChoice = SanctuaryPerkChoice(offers: perkOffers, taken: nil)
@@ -196,6 +209,16 @@ enum UICatalog {
             try run("sanctuary-perk-choice-phone", canvas: phoneCanvas) {
                 sanctuaryScene(&$0)
                 $0.perkChoice = SanctuaryPerkChoice(offers: perkOffers, taken: nil)
+                $0.touchControls = true
+                $0.minimumTouchTarget = 44
+                $0.safeAreaInsets = HUDInsets(left: 59, bottom: 21, right: 59)
+            },
+            // The same phone with the choice taken and gold for every offer: the
+            // full shop in the columns the phone's height needs.
+            try run("sanctuary-shop-phone", canvas: phoneCanvas) {
+                sanctuaryScene(&$0)
+                $0.gold = 10_000
+                $0.perkChoice = SanctuaryPerkChoice(offers: perkOffers, taken: perkOffers.first)
                 $0.touchControls = true
                 $0.minimumTouchTarget = 44
                 $0.safeAreaInsets = HUDInsets(left: 59, bottom: 21, right: 59)

@@ -196,7 +196,7 @@ final class RunPersistenceFlowTests: XCTestCase {
         var run = try smallRun(modifiers: .hardcore)
         run.sanctuaryState = .inSanctuary(SanctuaryVisit(
             level: 1,
-            shopInventory: SanctuaryShopInventory(spellOffers: [], wandOffer: nil, generationSeed: 1),
+            shopInventory: SanctuaryShopInventory(offers: [], generationSeed: 1),
             enteredAtTick: 0,
             perkChoice: .empty
         ))

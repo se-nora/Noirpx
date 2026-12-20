@@ -190,8 +190,39 @@ final class UICatalogTests: XCTestCase {
         XCTAssertEqual(canvas.height, 393)
         let placement = SanctuaryPerkPanelComponent.placement(
             state: state, provider: .standard, width: canvas.width, height: canvas.height)
-        guard case .stripPlace = placement else {
-            return XCTFail("the phone shows the strip's place: \(String(describing: placement))")
+        guard case .inShop = placement else {
+            return XCTFail("the full shop leaves no room beside it on the phone: \(String(describing: placement))")
+        }
+
+        let (defaultCanvas, choice) = try scene("sanctuary-perk-choice")
+        let desktop = SanctuaryPerkPanelComponent.placement(
+            state: choice, provider: .standard, width: defaultCanvas.width, height: defaultCanvas.height)
+        guard case .belowStrip = desktop else {
+            return XCTFail("the desktop window shows the choice below the strip: \(String(describing: desktop))")
+        }
+    }
+
+    func testShopPhoneEntryDrawsEveryOfferInsideTheSafeArea() throws {
+        let entry = try XCTUnwrap(UICatalog.entries().first { $0.name == "sanctuary-shop-phone" })
+        guard case .hud(let state) = entry.content, case .inSanctuary(let visit) = state.sanctuaryState else {
+            return XCTFail("sanctuary-shop-phone is not a sanctuary HUD entry")
+        }
+        let canvas = try entry.canvas ?? UICatalog.canvas().canvas
+        var ui = GameUI.standard(canvas: canvas)
+        let items = ui.displayList(state: state).items
+        let buys = items.compactMap { item -> (rect: DisplayRect, tag: DisplayActionTag)? in
+            guard case .hitRegion(let rect, let tag) = item, case .buySanctuaryOffer = tag else { return nil }
+            return (rect, tag)
+        }
+        XCTAssertEqual(buys.count, visit.shopInventory.offers.count)
+        XCTAssertGreaterThan(buys.count, 9, "the entry shows the full shop")
+        for buy in buys {
+            XCTAssertGreaterThanOrEqual(buy.rect.x, 59, "\(buy.tag)")
+            XCTAssertLessThanOrEqual(buy.rect.x + buy.rect.width, canvas.width - 59, "\(buy.tag)")
+            XCTAssertGreaterThanOrEqual(buy.rect.y, 0, "\(buy.tag)")
+            XCTAssertLessThanOrEqual(buy.rect.y + buy.rect.height, canvas.height - 21, "\(buy.tag)")
+            XCTAssertEqual(ui.hitTest(x: buy.rect.x + buy.rect.width / 2, y: buy.rect.y + buy.rect.height / 2),
+                           buy.tag)
         }
     }
 }

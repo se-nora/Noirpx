@@ -36,30 +36,29 @@ final class SanctuaryPerkPanelTests: XCTestCase {
     /// Five spells priced 10 to 50 and a wand for 60.
     private var fullShop: SanctuaryShopInventory {
         let spells = longestBlueprints.enumerated().map { index, blueprint in
-            SanctuaryShopOffer(id: "spell:\(blueprint.id)", spell: Spell(blueprint: blueprint),
-                               wand: nil, price: (index + 1) * 10)
+            SanctuaryShopOffer(id: "spell:\(blueprint.id)", item: .spell(Spell(blueprint: blueprint)),
+                               price: (index + 1) * 10)
         }
         return SanctuaryShopInventory(
-            spellOffers: spells,
-            wandOffer: SanctuaryShopOffer(id: "wand:0", spell: nil, wand: Wand(), price: 60),
+            offers: spells + [SanctuaryShopOffer(id: "wand:0", item: .wand(Wand()), price: 60)],
             generationSeed: 42)
     }
 
+    /// Four spells and the wand.
     private var fiveRowShop: SanctuaryShopInventory {
         var shop = fullShop
-        shop.spellOffers = Array(shop.spellOffers.prefix(4))
+        shop.offers.remove(at: 4)
         return shop
     }
 
     private var oneOfferShop: SanctuaryShopInventory {
         var shop = fullShop
-        shop.spellOffers = Array(shop.spellOffers.prefix(1))
-        shop.wandOffer = nil
+        shop.offers = Array(shop.offers.prefix(1))
         return shop
     }
 
     private var soldOutShop: SanctuaryShopInventory {
-        SanctuaryShopInventory(spellOffers: [], wandOffer: nil, generationSeed: 42)
+        SanctuaryShopInventory(offers: [], generationSeed: 42)
     }
 
     private let panelKeys: [SanctuaryPanelKey] = [.continueRun, .editWand, .assembleWand]
@@ -174,7 +173,7 @@ final class SanctuaryPerkPanelTests: XCTestCase {
 
     private func isBuyTag(_ tag: DisplayActionTag) -> Bool {
         switch tag {
-        case .buySanctuarySpell, .buySanctuaryWand: return true
+        case .buySanctuaryOffer: return true
         default: return false
         }
     }
@@ -459,7 +458,7 @@ final class SanctuaryPerkPanelTests: XCTestCase {
                         let shown = state(item.screen, shop: shop, choice: choice, touchControls: touch,
                                           safeAreaInsets: item.insets, hoverLabel: longHoverLabel)
                         XCTAssertEqual(shopFrame(shown), perkFree,
-                                       "\(item.label) touch \(touch) offers \(count) rows \(shop.spellOffers.count)")
+                                       "\(item.label) touch \(touch) offers \(count) rows \(shop.offers.count)")
                     }
                 }
             }
@@ -473,7 +472,7 @@ final class SanctuaryPerkPanelTests: XCTestCase {
                 let base = state(item.screen, shop: shop, choice: .empty, touchControls: true,
                                  safeAreaInsets: item.insets, hoverLabel: longHoverLabel)
                 let side = rowHeight(base)
-                let perkFreeOffersHeight = shop.spellOffers.isEmpty ? lineHeight : side
+                let perkFreeOffersHeight = shop.offers.isEmpty ? lineHeight : side
                 let perkFree = shopFrame(base)
                 let top = item.insets.top + provider.outerPadding
                 for count in 1...3 {
@@ -519,7 +518,7 @@ final class SanctuaryPerkPanelTests: XCTestCase {
             let after = hitRegions(drawnList(afterTake).items).map(\.tag)
             XCTAssertEqual(after.filter(isPerkTag), [], item.label)
             XCTAssertEqual(after.filter(isBuyTag),
-                           (0..<5).map { .buySanctuarySpell($0) } + [.buySanctuaryWand], item.label)
+                           (0..<6).map(DisplayActionTag.buySanctuaryOffer), item.label)
             let header = texts(alone("sanctuaryPanel", GameUI.standard(canvas: item.screen.canvas), afterTake).items)
                 .first?.text
             XCTAssertEqual(header, "Gold 1000, took Glass Cannon", item.label)
@@ -528,9 +527,9 @@ final class SanctuaryPerkPanelTests: XCTestCase {
             for shop in [fiveRowShop, soldOutShop] {
                 let crowded = state(item.screen, shop: shop, choice: open, touchControls: true,
                                     safeAreaInsets: item.insets, hoverLabel: longHoverLabel)
-                XCTAssertGreaterThanOrEqual(shopFrame(crowded).y, top, "\(item.label) rows \(shop.spellOffers.count)")
+                XCTAssertGreaterThanOrEqual(shopFrame(crowded).y, top, "\(item.label) rows \(shop.offers.count)")
                 XCTAssertEqual(hitRegions(drawnList(crowded).items).map(\.tag).filter(isPerkTag).count, 3,
-                               "\(item.label) rows \(shop.spellOffers.count)")
+                               "\(item.label) rows \(shop.offers.count)")
             }
         }
     }
@@ -584,7 +583,7 @@ final class SanctuaryPerkPanelTests: XCTestCase {
             SanctuaryPanelComponent.actionTag(for: try XCTUnwrap(SanctuaryPanelKey(character: character)),
                                               state: shown)
         }
-        let offerTags: [DisplayActionTag] = (0..<5).map { .buySanctuarySpell($0) } + [.buySanctuaryWand]
+        let offerTags = (0..<6).map(DisplayActionTag.buySanctuaryOffer)
         for (item, _) in try portraitCases().map({ ($0.item, $0.shop) }) {
             let shown = state(item.screen, choice: open, touchControls: true, safeAreaInsets: item.insets,
                               hoverLabel: longHoverLabel)

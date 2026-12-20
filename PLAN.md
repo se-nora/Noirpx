@@ -2153,6 +2153,18 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   the wand, flask fill or perk count in `SanctuaryShopGenerator` to zero. See
   [sanctuary shop](docs/interfaces/cave-world-and-cave-run.md) and
   [sanctuary block](docs/interfaces/save-format.md#sanctuary-block).
+- **The shop panel grows columns, not off the screen:** one
+  `DisplayActionTag.buySanctuaryOffer(index)` buys any offer, and the panel
+  groups the rows by kind. Its bottom-centre fallback takes the fewest columns
+  that keep its top inside the safe area (13 offers: 3 or 4 on a landscape
+  phone, 2 in portrait), and when none does it holds its top at the safe top.
+  The accepted trade-off: on a landscape phone with touch controls (852x393,
+  667x375, the mini's 1170x540) a shop of 9 or more offers can cover the
+  inventory and palette touch row and the HUD bar until purchases shrink it;
+  the pause and map buttons stay reachable and crafting stays reachable
+  through `toggleCrafting`. The alternative, a paged or scrolling shop, adds
+  state to a panel that is otherwise a pure function of the visit. See
+  [sanctuary panel](docs/interfaces/hud.md#sanctuary-panel).
 - **Audio occlusion world:** the audio engine's occlusion world is the
   published snapshot, at most one tick stale, installed by the simulation
   worker per Cave Run pump through the `AudioOcclusionWorldSink` seam; there is

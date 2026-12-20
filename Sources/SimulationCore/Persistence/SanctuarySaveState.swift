@@ -2,8 +2,8 @@
 /// perk choice and when the run entered. The sanctuary world is rebuilt from the
 /// run seed.
 public struct SanctuarySaveState: Equatable, Sendable {
-    /// The most spell offers a shop holds (`SanctuaryShopGenerator`'s largest stock).
-    public static let maximumSpellOffers = SanctuaryShopGenerator.spellOfferCountRange.upperBound
+    /// The most offers a shop holds (`SanctuaryShopInventory.maximumOffers`).
+    public static let maximumOffers = SanctuaryShopInventory.maximumOffers
     /// The most perks a visit offers (`PerkGenerator`'s offer count).
     public static let maximumPerkOffers = PerkGenerator.offerCount
 
@@ -12,9 +12,8 @@ public struct SanctuarySaveState: Equatable, Sendable {
     public let enteredAtTick: UInt64
     /// The shop's generation seed: the run seed.
     public let generationSeed: UInt64
-    public let spellOffers: [SanctuarySpellOfferSaveState]
-    /// `nil` once the wand offer was bought.
-    public let wandOffer: SanctuaryWandOfferSaveState?
+    /// The offers still for sale, in shop order.
+    public let offers: [SanctuaryOfferSaveState]
     /// The visit's free perks and the one taken.
     public let perkChoice: SanctuaryPerkChoice
 
@@ -22,15 +21,13 @@ public struct SanctuarySaveState: Equatable, Sendable {
         level: Int,
         enteredAtTick: UInt64,
         generationSeed: UInt64,
-        spellOffers: [SanctuarySpellOfferSaveState],
-        wandOffer: SanctuaryWandOfferSaveState?,
+        offers: [SanctuaryOfferSaveState],
         perkChoice: SanctuaryPerkChoice
     ) {
         self.level = level
         self.enteredAtTick = enteredAtTick
         self.generationSeed = generationSeed
-        self.spellOffers = spellOffers
-        self.wandOffer = wandOffer
+        self.offers = offers
         self.perkChoice = perkChoice
     }
 }

@@ -2136,6 +2136,23 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   unaffected. See
   [sanctuary perk](docs/interfaces/cave-world-and-cave-run.md) and
   [perk panel](docs/interfaces/hud.md).
+- **The sanctuary shop is one typed offer list:** a visit sells spells, wands,
+  flask fills and perks, each offer an id, a price and a `SanctuaryShopItem`
+  payload, because one enum lets a new kind add a case that every switch
+  (purchase, save, panel) must handle, where optional per-kind fields let a
+  kind be forgotten silently. Each kind draws from its own salted stream of the
+  per-level seed, so adding or resizing a kind never moves another kind's
+  draws; the spell draw is pinned by a test. The shop's perks and the free
+  choice never overlap: the free choice is drawn first, and the shop draws
+  from the perks that are neither held, nor in that choice, nor
+  `craftAnywhere` (which no perk draw offers, as in `PerkGenerator`). The save
+  stays v7: header flag bit 2 (`0x0004`,
+  written with bits 0 and 1) says the shop is the typed list, and a block
+  without it is read in the spell-and-wand layout and mapped to the list, not
+  refused, so older sanctuary saves still load (flag, not v8). Way back: set
+  the wand, flask fill or perk count in `SanctuaryShopGenerator` to zero. See
+  [sanctuary shop](docs/interfaces/cave-world-and-cave-run.md) and
+  [sanctuary block](docs/interfaces/save-format.md#sanctuary-block).
 - **Audio occlusion world:** the audio engine's occlusion world is the
   published snapshot, at most one tick stale, installed by the simulation
   worker per Cave Run pump through the `AudioOcclusionWorldSink` seam; there is

@@ -1144,19 +1144,45 @@ public enum SanctuaryPerkTakeResult: Equatable, Sendable {
 }
 
 public struct SanctuaryShopInventory: Equatable, Sendable {
-    public let spellOffers: [SanctuaryShopOffer]  // 3–5 entries
-    public let wandOffer: SanctuaryShopOffer      // exactly 1 wand
+    public var offers: [SanctuaryShopOffer]       // grouped in Kind order, at most 13
     public let generationSeed: UInt64
+    public static let maximumOffers: Int          // 13: every kind's generator count
 }
 
 public struct SanctuaryShopOffer: Equatable, Sendable {
-    public let id: String                   // "spell:<blueprintId>" or "wand:<slot>"
-    public let spell: Spell?                // nil for wand offer
-    public let wand: Wand?                  // nil for spell offer
+    public let id: String                   // "spell:<blueprintId>", "wand:<n>", "flask:<n>", "perk:<perk>"
+    public let item: SanctuaryShopItem
     public let price: Int                   // gold cost
-    public let quantity: Int                // always 1
+    public var kind: SanctuaryShopItem.Kind
+}
+
+public enum SanctuaryShopItem: Equatable, Sendable {
+    case spell(Spell)
+    case wand(Wand)
+    case flaskFill(FlaskFill)
+    case perk(PerkType)
+
+    public enum Kind: UInt8, CaseIterable, Comparable, Sendable {
+        case spell = 0, wand = 1, flaskFill = 2, perk = 3
+    }
 }
 ```
+
+One visit's shop is one ordered offer list. `SanctuaryShopGenerator` gives each
+kind its own SplitMix64 stream from the per-level base seed
+`seed &+ 0x9e3779b97f4a7c15 &* level`:
+
+| Kind | Stream | Offers | Payload | Price (gold) |
+|---|---|---|---|---|
+| spell | base | 3-5 of the unlocked spells (shuffle, count, then one price per pick) | the blueprint's `Spell` | 10-100 |
+| wand | base + `0x57414E44` | 3 | capacity 3-5, cast delay 2-7, mana 80-179, firebolt in slot 0 | 50-200 |
+| flask fill | base + `0x464C534B` | 2 distinct collectible liquids | 1-16 cells, capped at `Flask.defaultCapacity` | 30-100 |
+| perk | base + `0x5350524B` | up to 3 | a perk neither active, nor in this visit's free choice, nor `craftAnywhere` | 100-300 |
+
+Ordinals in the ids count from 0 within a kind and survive purchases, so the
+ids of the remaining offers never change. A selected spell id without a
+blueprint still draws its price and is then dropped, so later prices never
+shift. An empty spell pool gives no spells and the other kinds as usual.
 
 #### `CaveRun` Integration
 
@@ -1177,11 +1203,13 @@ public struct SanctuaryShopOffer: Equatable, Sendable {
   `CaveWorld` via `SanctuaryWorldGenerator` **first**, then clears per-level
   state (`creatures`, `biomeHazards`, `wormExcavationTotals`,
   `globalExcavatedCells`, `nextCreatureId`, `nextHazardId`), recomputes
-  `maxGlobalExcavations` for the sanctuary world, builds the shop inventory via
-  `SanctuaryShopGenerator.generate(seed:level:unlockedSpellIds:)`, applies full
+  `maxGlobalExcavations` for the sanctuary world, applies full
   heal (`healthThousandths = effectiveMaxHealth * 1000`), clears
   `playerStatuses`, replaces `world`,
-  `simulation` and `character`, sets `biomeName = "sanctuary"` and
+  `simulation` and `character`, sets `biomeName = "sanctuary"`, reapplies the
+  active perks, generates the free perk choice, then builds the shop inventory via
+  `SanctuaryShopGenerator.generate(seed:level:unlockedSpellIds:activePerks:freeChoicePerks:)`
+  with the perks held and the free choice's offers, and sets
   `sanctuaryState = .inSanctuary(...)`. It does not capture carried state: the
   run is the same value, so its run-scoped fields (gold, kills, wands, flask,
   material palette, perks, causes) stay as they are. The new simulation restarts
@@ -1196,15 +1224,22 @@ public struct SanctuaryShopOffer: Equatable, Sendable {
   generation throws. The receiver is not mutated.
 
 - **`purchaseSanctuaryOffer(_ id:)`** — looks the offer up by id in the shop
-  inventory. A spell offer needs `runGold >= price`; on success it deducts the
-  gold, puts the spell in the first empty slot of `wands[0]` (or replaces its
-  active slot) and removes the offer (no restock). The wand offer deducts the
-  gold and replaces `wands[0]`. Returns `.success(offer:)`,
-  `.insufficientGold` or `.invalidOffer` (unknown id, or not in sanctuary).
-  The host actions `buySanctuarySpell` and `buySanctuaryWand`
-  ([hud.md](hud.md)) call it. The bought wand's regen becomes
-  `baseWandManaRegen[0]` (once a base is captured), and `wands[0]` is boosted
-  once while faster mana regen is active.
+  inventory. It returns `.invalidOffer` outside the sanctuary or for an unknown
+  id, then `.insufficientGold` when `runGold < price`, then `.invalidOffer` for
+  a perk the run already holds; a refusal changes nothing. Otherwise it deducts
+  the gold, removes the offer (no restock; the rest keep their order and ids)
+  and applies it by kind:
+  - spell: into `wands[0].slotIndexForNewSpell` (the first empty slot, or the
+    active slot of a full wand);
+  - wand: replaces `wands[0]`; its regen becomes `baseWandManaRegen[0]` (once a
+    base is captured), and `wands[0]` is boosted once while faster mana regen
+    is active;
+  - flask fill: empties the flask, then collects the fill's cells, capped at
+    the flask's capacity;
+  - perk: activates it with `selectPerk`. The free perk choice is unaffected.
+
+  It returns `.success(offer:)`. The host action `buySanctuaryOffer`
+  ([hud.md](hud.md)) calls it with the id of the offer at the tag's index.
 
 - **`takeSanctuaryPerk(_ perk:)`** — the free perk of the visit. Entry
   generates `perkChoice` with `SanctuaryPerkChoice.generate(seed:level:activePerks:)`:
@@ -1255,10 +1290,13 @@ public struct SanctuaryShopOffer: Equatable, Sendable {
 #### Deterministic Generation Order
 
 1. `SanctuaryWorldGenerator.generate()` — sanctuary world (room + walls)
-2. `SanctuaryShopGenerator.generate()` — shop inventory (3–5 spells + 1 wand)
-3. `CaveWorldGenerator.generate()` — actual next level (only on `exitSanctuary`)
+2. `SanctuaryPerkChoice.generate()` — the free perk choice
+3. `SanctuaryShopGenerator.generate()` — shop inventory (3-5 spells, 3 wands,
+   2 flask fills, up to 3 perks, each kind on its own stream)
+4. `CaveWorldGenerator.generate()` — actual next level (only on `exitSanctuary`)
 
-Same `(seed, level)` → identical sanctuary world + identical shop inventory.
+Same `(seed, level)` and the same perks held → identical sanctuary world,
+free choice and shop inventory.
 
 The sanctuary world is one 32x24 cell room (`SanctuaryWorldGenerator.roomWidth`,
 `roomHeight`) and its extents are that room, so the camera centres on it and

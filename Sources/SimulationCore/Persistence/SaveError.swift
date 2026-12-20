@@ -9,8 +9,8 @@ public enum SaveCountField: Equatable, Sendable {
     case hazards
     /// Pickup count exceeds `CaveRun.maxLivePickups`.
     case pickups
-    /// Sanctuary spell offer count exceeds the shop's largest stock.
-    case sanctuarySpellOffers
+    /// Sanctuary offer count exceeds the shop's largest stock.
+    case sanctuaryOffers
     /// Sanctuary perk offer count exceeds the generator's offer count.
     case sanctuaryPerkOffers
     /// Creature-relations entry count exceeds the saved creature count.
@@ -43,17 +43,22 @@ public enum SaveField: Equatable, Sendable {
     case sanctuaryEnteredAtTick
     /// The block's shop seed is not the run seed.
     case sanctuaryGenerationSeed
-    /// A spell offer price is negative or does not fit a saved 32-bit price.
+    /// An offer price is negative or does not fit a saved 32-bit price.
     case sanctuaryOfferPrice
-    /// Spell offers repeat a blueprint, or a live offer's id does not derive from its content.
+    /// Offer ids repeat, or a live offer's id does not derive from its content.
     case sanctuaryOfferId
-    /// The wand offer flag or index is out of range, or its wand is missing.
-    case sanctuaryWandOffer
+    /// An offer's kind byte is unknown, the offers are not grouped in kind
+    /// order, or a kind holds more offers than the shop generates.
+    case sanctuaryOfferKind
+    /// An offer's payload is out of range: a wand or flask-fill ordinal, a
+    /// flask liquid or cell count, a perk the shop never sells, or a legacy
+    /// block's wand flag or index.
+    case sanctuaryOfferPayload
     /// The run's modifiers never reach a sanctuary (hardcore, no sanctuary).
     case sanctuaryModifiers
     /// The perk offers repeat a perk.
     case sanctuaryPerkOffer
-    /// An untaken perk offer is a perk the run already holds.
+    /// An untaken free perk offer, or a shop perk offer, is a perk the run already holds.
     case sanctuaryPerkOfferActive
     /// The taken flag is not 0 or 1, or the taken perk is not an offer the run holds.
     case sanctuaryPerkTaken

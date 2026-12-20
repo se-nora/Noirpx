@@ -1,23 +1,21 @@
 /// Deterministic shop inventory for a sanctuary visit.
 ///
-/// Generated from the run seed + level + unlocked spell pool. Contains 3–5
-/// spell offers and exactly 1 wand offer. No restocking; purchases remove offers.
+/// One ordered offer list, grouped by kind (spells, wands, flask fills, perks),
+/// generated from the run seed, the level and the unlocked spell pool. No
+/// restocking; purchases remove offers and keep the order of the rest.
 public struct SanctuaryShopInventory: Equatable, Sendable {
-    /// Spell offers (3–5 entries). Order is deterministic per seed+level.
-    public var spellOffers: [SanctuaryShopOffer]
-    /// Exactly one wand offer per sanctuary; nil after purchase (no restock).
-    public var wandOffer: SanctuaryShopOffer?
+    /// The offers in shop order: sorted by kind, deterministic per seed and level.
+    public var offers: [SanctuaryShopOffer]
     /// The seed used for generation (for debugging/replay verification).
     public let generationSeed: UInt64
 
-    public init(spellOffers: [SanctuaryShopOffer], wandOffer: SanctuaryShopOffer?, generationSeed: UInt64) {
-        self.spellOffers = spellOffers
-        self.wandOffer = wandOffer
-        self.generationSeed = generationSeed
-    }
+    /// Most offers one visit can hold: the generator's count for every kind.
+    public static let maximumOffers = SanctuaryShopItem.Kind.allCases
+        .map(SanctuaryShopGenerator.maximumCount(of:))
+        .reduce(0, +)
 
-    /// All offers (spells + wand) concatenated for convenience.
-    public var allOffers: [SanctuaryShopOffer] {
-        spellOffers + (wandOffer.map { [$0] } ?? [])
+    public init(offers: [SanctuaryShopOffer], generationSeed: UInt64) {
+        self.offers = offers
+        self.generationSeed = generationSeed
     }
 }

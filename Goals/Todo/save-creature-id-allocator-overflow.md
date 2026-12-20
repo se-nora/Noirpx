@@ -1,7 +1,7 @@
 ---
 id: save-creature-id-allocator-overflow
 title: Reject saves whose next creature id would wrap
-status: inprogress
+status: todo
 priority: 60
 complexity: 2
 track: infra

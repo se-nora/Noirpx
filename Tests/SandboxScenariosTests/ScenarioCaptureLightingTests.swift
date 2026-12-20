@@ -49,7 +49,7 @@ final class ScenarioCaptureLightingTests: XCTestCase {
         let cells = ScenarioRender.litCells(run, viewport: viewport, frame: 4)
         let fixtureCells = fixtureLitCells(snapshot: snapshot, viewport: viewport, character: run.character,
                                            creatures: run.creatures, pickups: run.pickups,
-                                           residentChunks: nil, frame: 4)
+                                           background: .cave(run.biomeName), residentChunks: nil, frame: 4)
         var brighterCells = 0
         for texel in 0..<(viewport.columns * viewport.rows) {
             let inside = spell.distanceSquared(texel: texel, columns: viewport.columns) <= spell.radius * spell.radius
@@ -195,7 +195,7 @@ final class ScenarioCaptureLightingTests: XCTestCase {
                 ScenarioRender.litCells(run, viewport: viewport, frame: UInt64(frames)),
                 fixtureLitCells(snapshot: snapshot, viewport: viewport, character: run.character,
                                 creatures: run.creatures, pickups: run.pickups,
-                                residentChunks: nil, frame: UInt64(frames)),
+                                background: .cave(run.biomeName), residentChunks: nil, frame: UInt64(frames)),
                 "tick \(runner.tick)")
             frames += 1
         }
@@ -304,12 +304,15 @@ final class ScenarioCaptureLightingTests: XCTestCase {
     }
 
     /// The cells under the fixture lights: emissive cells in view and the
-    /// player light over the capture ambient.
+    /// player light over the capture ambient, with `background` behind empty
+    /// cells.
     private func fixtureLitCells(snapshot: SimulationSnapshot, viewport: FixtureViewport, character: FixtureCharacter,
                                  creatures: [Creature], pickups: [PickupEntity],
-                                 residentChunks: Set<ChunkPosition>?, frame: UInt64) -> [UInt8] {
+                                 background: BackgroundBiomeSource, residentChunks: Set<ChunkPosition>?,
+                                 frame: UInt64) -> [UInt8] {
         var cells = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport, character: character,
-                                            creatures: creatures, pickups: pickups, frame: frame).pixels
+                                            creatures: creatures, pickups: pickups, frame: frame,
+                                            background: background).pixels
         let light = FixturePixels.lightMap(snapshot: snapshot, viewport: viewport, character: character,
                                            residentChunks: residentChunks)
         FixturePixels.applyLightMap(to: &cells, lightMap: light, width: viewport.columns, height: viewport.rows,

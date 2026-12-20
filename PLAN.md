@@ -2411,13 +2411,25 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   loops, at most four files open. The host owns the choice of track (screen and
   accepted run frame; the simulation core has no part in it) and picks a
   biome's variant with a hash of seed and level that is stable across
-  processes. Music is mixed to mono; stereo is deferred. The bundled `.m4a`
+  processes. The bundled `.m4a`
   tracks total about 103 MB. One-shot stingers (`AudioEngine.playStinger`)
   play once on a player of their own that feeds the master mixer at the music
   volume, so the music crossfade and its eviction never touch them, and count
   toward the four open files; no game moment calls them yet. When a stinger
   needs the slot of the outgoing crossfade track, that track is cut without a
   fade.
+- **Stereo output:** the four bus mixers, the master mixer and its connection
+  to the main mixer are stereo (44.1 kHz float32). Voices enter their bus mono
+  and are panned at the bus mixer input, so the listener-relative pan is
+  audible; music files play through the stereo master and the ambience bed
+  player connects at the file's processing format into the stereo
+  `ambientMixer`, so a stereo bed stays stereo through the master path.
+  `.deterministic` stays a mono buffer, which keeps its golden hashes.
+  Rejected: a stereo `bufferFormat` (breaks that contract), a stereo music bus
+  only (pan stays dead) and music routed around the master mixer (bypasses
+  master volume and ducking). No gain compensation: a voice panned hard to one
+  side carries twice the energy (+3 dB) on that channel of the same voice
+  centred, and a one-sided music file plays at full level on its side.
 - **Bus ducking:** loud explosions duck the music, ambient and voice buses
   (`docs/interfaces/host-and-input.md`, "Bus ducking") with an integer-depth
   stepped ducker (`BusDucker`) driven by one 1/60 s step ticker shared with the

@@ -587,12 +587,21 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     // Lifecycle observers removed in deinit.
     private var lifecycleObservers: [Any] = []
 
-    // 44.1 kHz mono float32 — matches AVAudioEngine output format; one
-    // concrete format for every synthetic buffer (see PLAN.md spec §2.5).
+    // 44.1 kHz mono float32: the one concrete format for every synthetic
+    // buffer and voice player (see PLAN.md spec §2.5); the live buses use
+    // `busOutputFormat`.
     private let bufferFormat = AVAudioFormat(
         commonFormat: .pcmFormatFloat32,
         sampleRate: 44_100,
         channels: 1,
+        interleaved: false
+    )!
+
+    // Buses are stereo so music keeps its image and per-voice pan acts at the mixer input.
+    private let busOutputFormat = AVAudioFormat(
+        commonFormat: .pcmFormatFloat32,
+        sampleRate: 44_100,
+        channels: 2,
         interleaved: false
     )!
 
@@ -1932,11 +1941,11 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         engine.attach(bedPlayer)
         // Connected to masterMixer by the first stinger, in its file's format.
         engine.attach(stingerPlayer)
-        engine.connect(sfxMixer, to: masterMixer, format: bufferFormat)
-        engine.connect(ambientMixer, to: masterMixer, format: bufferFormat)
-        engine.connect(musicMixer, to: masterMixer, format: bufferFormat)
-        engine.connect(voiceMixer, to: masterMixer, format: bufferFormat)
-        engine.connect(masterMixer, to: engine.mainMixerNode, format: bufferFormat)
+        engine.connect(sfxMixer, to: masterMixer, format: busOutputFormat)
+        engine.connect(ambientMixer, to: masterMixer, format: busOutputFormat)
+        engine.connect(musicMixer, to: masterMixer, format: busOutputFormat)
+        engine.connect(voiceMixer, to: masterMixer, format: busOutputFormat)
+        engine.connect(masterMixer, to: engine.mainMixerNode, format: busOutputFormat)
         // Hosted tests start the real output device; keep them quiet.
         if engineStartMode == .skipped {
             engine.mainMixerNode.outputVolume = 0

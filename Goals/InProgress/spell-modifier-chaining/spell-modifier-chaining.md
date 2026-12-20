@@ -1,7 +1,7 @@
 ---
 id: spell-modifier-chaining
 title: Spell modifier chaining
-status: todo
+status: inprogress
 priority: 35
 complexity: 2
 track: noita

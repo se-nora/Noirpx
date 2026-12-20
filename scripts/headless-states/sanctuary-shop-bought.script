@@ -1,0 +1,26 @@
+# screen: playing
+# shows: the sanctuary shop after a perk, a flask fill, a wand and a spell were bought: those four rows are gone from the offer list
+click-tag titleNewRun
+click-tag titleSeedDigit:4
+click-tag titleSeedDigit:2
+click-tag titleSeedStart
+until loaded
+wait 1500
+dig-to-exit
+# how: dig-to-exit returns once the run is in the sanctuary; 60 frames let the panel draw.
+frames 60
+# how: key y takes the free perk first, so the route does not depend on where the perk page sits.
+key y
+frames 60
+grant-gold 1000
+frames 30
+# how: seed 42 level 1 sells 11 offers (spells 0-2, wands 3-5, flask fills 6-7, perks 8-10), pinned by SanctuaryShopTests.testSeed42Level1ShopKindsUsedByTheBoughtRoute. The highest index goes first so the others keep theirs.
+click-tag buySanctuaryOffer:10
+frames 30
+click-tag buySanctuaryOffer:7
+frames 30
+click-tag buySanctuaryOffer:5
+frames 30
+click-tag buySanctuaryOffer:0
+frames 30
+capture sanctuary-shop-bought

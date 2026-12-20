@@ -1051,9 +1051,6 @@ public struct CaveRun {
         biomeHazards.removeAll(keepingCapacity: false)
         nextHazardId = 1
 
-        // Generate deterministic shop inventory from unlocked spells + seed + level.
-        let shopInventory = SanctuaryShopGenerator.generate(seed: seed, level: level, unlockedSpellIds: unlockedSpellIds)
-
         // Apply full heal and clear the statuses.
         healthThousandths = effectiveMaxHealth * 1000
         playerStatuses = StatusSlots()
@@ -1086,6 +1083,12 @@ public struct CaveRun {
         // The free perks come from the same seed and level as the shop and from
         // the perks held now; they are stored, never recomputed.
         let perkChoice = SanctuaryPerkChoice.generate(seed: seed, level: level, activePerks: activePerks)
+
+        // The shop comes from the same seed and level, and never sells a perk the
+        // run holds or one of the free perks.
+        let shopInventory = SanctuaryShopGenerator.generate(
+            seed: seed, level: level, unlockedSpellIds: unlockedSpellIds,
+            activePerks: activePerks, freeChoicePerks: perkChoice.offers)
 
         // Set sanctuary state with entered tick (using CaveRun.currentTick getter).
         sanctuaryState = .inSanctuary(SanctuaryVisit(
@@ -1382,58 +1385,47 @@ public struct CaveRun {
     }
 
     /// Core-owned purchase API for sanctuary shop offers.
-    /// Validates gold, deducts, grants spell/wand to first wand, removes offer from inventory.
-    /// Returns .success, .insufficientGold, or .invalidOffer.
+    /// Validates the offer and gold, deducts the price, removes the offer (no
+    /// restock) and applies it: a spell goes into the first wand's next slot, a
+    /// wand replaces the first wand, a flask fill replaces the flask's contents
+    /// (capped at its capacity) and a perk is activated.
+    /// Returns .success, .insufficientGold, or .invalidOffer (outside the
+    /// sanctuary, an unknown id, or a perk the run already holds).
     public mutating func purchaseSanctuaryOffer(_ id: String) -> SanctuaryPurchaseResult {
-        guard case .inSanctuary(var visit) = sanctuaryState else {
+        guard case .inSanctuary(var visit) = sanctuaryState,
+              let offerIndex = visit.shopInventory.offers.firstIndex(where: { $0.id == id }) else {
             return .invalidOffer
         }
-        var inventory = visit.shopInventory
-
-        // Find the offer by ID.
-        if let spellIndex = inventory.spellOffers.firstIndex(where: { $0.id == id }) {
-            let offer = inventory.spellOffers[spellIndex]
-            guard runGold >= offer.price else { return .insufficientGold }
-
-            // Deduct gold and grant spell.
-            runGold -= offer.price
-            if let spell = offer.spell {
-                let slot = wands[0].slotIndexForNewSpell
-                wands[0].slots[slot] = spell
-            }
-
-            // Remove offer from inventory (no restock).
-            inventory.spellOffers.remove(at: spellIndex)
-            visit.shopInventory = inventory
-            sanctuaryState = .inSanctuary(visit)
-            return .success(offer: offer)
+        let offer = visit.shopInventory.offers[offerIndex]
+        guard runGold >= offer.price else { return .insufficientGold }
+        if case .perk(let perk) = offer.item, activePerks.contains(perk) {
+            return .invalidOffer
         }
 
-        if inventory.wandOffer?.id == id {
-            let offer = inventory.wandOffer!
-            guard runGold >= offer.price else { return .insufficientGold }
+        runGold -= offer.price
+        visit.shopInventory.offers.remove(at: offerIndex)
+        sanctuaryState = .inSanctuary(visit)
 
-            // Deduct gold and grant wand.
-            runGold -= offer.price
-            if let wand = offer.wand {
-                wands[0] = wand
-                // The bought wand's own regen is the new base, as in `assembleWand`.
-                if !baseWandManaRegen.isEmpty {
-                    baseWandManaRegen[0] = wand.manaRegenPerTick
-                }
-                if activePerks.contains(.fasterManaRegen) {
-                    wands[0].manaRegenPerTick = FasterManaRegenEffect.boostedRegen(wand.manaRegenPerTick)
-                }
+        switch offer.item {
+        case .spell(let spell):
+            let slot = wands[0].slotIndexForNewSpell
+            wands[0].slots[slot] = spell
+        case .wand(let wand):
+            wands[0] = wand
+            // The bought wand's own regen is the new base, as in `assembleWand`.
+            if !baseWandManaRegen.isEmpty {
+                baseWandManaRegen[0] = wand.manaRegenPerTick
             }
-
-            // Remove wand offer (nil after purchase, no restock).
-            inventory.wandOffer = nil
-            visit.shopInventory = inventory
-            sanctuaryState = .inSanctuary(visit)
-            return .success(offer: offer)
+            if activePerks.contains(.fasterManaRegen) {
+                wands[0].manaRegenPerTick = FasterManaRegenEffect.boostedRegen(wand.manaRegenPerTick)
+            }
+        case .flaskFill(let fill):
+            flask.contents = [:]
+            _ = flask.collect(material: fill.material, cells: fill.cells)
+        case .perk(let perk):
+            _ = selectPerk(perk)
         }
-
-        return .invalidOffer
+        return .success(offer: offer)
     }
 
     /// Takes the free perk of the current sanctuary visit: one of its offers,
@@ -2414,19 +2406,25 @@ public struct CaveRun {
         )
     }
 
-    /// Rebuilds the open shop from a validated sanctuary block, deriving the
-    /// offer ids the way `SanctuaryShopGenerator` builds them.
+    /// Rebuilds the open shop from a validated sanctuary block in saved order,
+    /// deriving the offer ids the way `SanctuaryShopGenerator` builds them.
     private static func shopInventory(from block: SanctuarySaveState) -> SanctuaryShopInventory {
-        let spellOffers = block.spellOffers.compactMap { offer -> SanctuaryShopOffer? in
-            guard let blueprint = RecipeRegistry.blueprintById[offer.blueprintId] else { return nil }
-            return SanctuaryShopOffer(id: "spell:\(offer.blueprintId)", spell: Spell(blueprint: blueprint),
-                                      wand: nil, price: offer.price)
+        let offers = block.offers.compactMap { offer -> SanctuaryShopOffer? in
+            let item: SanctuaryShopItem
+            switch offer.payload {
+            case .spell(let blueprintId):
+                // Validation refuses an unknown blueprint; this is the last-line defense.
+                guard let blueprint = RecipeRegistry.blueprintById[blueprintId] else { return nil }
+                item = .spell(Spell(blueprint: blueprint))
+            case .wand(_, let wand):
+                item = .wand(CaveRun.wand(from: wand))
+            case .flaskFill(_, let fill):
+                item = .flaskFill(fill)
+            case .perk(let perk):
+                item = .perk(perk)
+            }
+            return SanctuaryShopOffer(id: offer.offerId, item: item, price: offer.price)
         }
-        let wandOffer = block.wandOffer.map {
-            SanctuaryShopOffer(id: "wand:\($0.index)", spell: nil, wand: CaveRun.wand(from: $0.wand),
-                               price: $0.price)
-        }
-        return SanctuaryShopInventory(spellOffers: spellOffers, wandOffer: wandOffer,
-                                      generationSeed: block.generationSeed)
+        return SanctuaryShopInventory(offers: offers, generationSeed: block.generationSeed)
     }
 }

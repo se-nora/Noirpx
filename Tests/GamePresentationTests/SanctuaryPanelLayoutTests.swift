@@ -35,19 +35,41 @@ final class SanctuaryPanelLayoutTests: XCTestCase {
     /// Five spells priced 10 to 50 and a wand for 60.
     private var fullShop: SanctuaryShopInventory {
         let spells = longestBlueprints.enumerated().map { index, blueprint in
-            SanctuaryShopOffer(id: "spell:\(blueprint.id)", spell: Spell(blueprint: blueprint),
-                               wand: nil, price: (index + 1) * 10)
+            SanctuaryShopOffer(id: SanctuaryShopOffer.spellId(blueprintId: blueprint.id),
+                               item: .spell(Spell(blueprint: blueprint)), price: (index + 1) * 10)
         }
         return SanctuaryShopInventory(
-            spellOffers: spells,
-            wandOffer: SanctuaryShopOffer(id: "wand:0", spell: nil, wand: Wand(), price: 60),
+            offers: spells + [SanctuaryShopOffer(id: "wand:0", item: .wand(Wand()), price: 60)],
             generationSeed: 42)
     }
 
-    private let fullShopTags: [DisplayActionTag] = [
-        .buySanctuarySpell(0), .buySanctuarySpell(1), .buySanctuarySpell(2), .buySanctuarySpell(3),
-        .buySanctuarySpell(4), .buySanctuaryWand, .openWandAssembly, .enterWandEdit, .exitSanctuary,
-    ]
+    private let fullShopTags: [DisplayActionTag] =
+        (0..<6).map(DisplayActionTag.buySanctuaryOffer) + [.openWandAssembly, .enterWandEdit, .exitSanctuary]
+
+    /// The widest shop a visit can hold (13 offers, gold 10 000 pays for all):
+    /// the five longest spell names, three five-slot wands, two full flasks and
+    /// the three perks with the longest titles.
+    private var worstCaseShop: SanctuaryShopInventory {
+        let spells = longestBlueprints.map {
+            SanctuaryShopOffer(id: SanctuaryShopOffer.spellId(blueprintId: $0.id),
+                               item: .spell(Spell(blueprint: $0)), price: 100)
+        }
+        let wands = (0..<3).map {
+            SanctuaryShopOffer(id: SanctuaryShopOffer.wandId(ordinal: $0),
+                               item: .wand(Wand(slots: [nil, nil, nil, nil, nil], capacity: 5)), price: 200)
+        }
+        let flasks = [Material.water, .blood].enumerated().map { index, material in
+            SanctuaryShopOffer(id: SanctuaryShopOffer.flaskFillId(ordinal: index),
+                               item: .flaskFill(FlaskFill(material: material, cells: 16)), price: 100)
+        }
+        let longestPerks = PerkType.allCases.filter { $0 != .craftAnywhere }
+            .sorted { PerkText.name($0).count > PerkText.name($1).count }
+            .prefix(3)
+        let perks = longestPerks.map {
+            SanctuaryShopOffer(id: SanctuaryShopOffer.perkId($0), item: .perk($0), price: 300)
+        }
+        return SanctuaryShopInventory(offers: spells + wands + flasks + perks, generationSeed: 42)
+    }
 
     private let keys: [SanctuaryPanelKey] = [.continueRun, .editWand, .assembleWand] + (0..<6).map { .buy(row: $0) }
 
@@ -56,6 +78,7 @@ final class SanctuaryPanelLayoutTests: XCTestCase {
 
     private func state(_ screen: Screen,
                        shop: SanctuaryShopInventory? = nil,
+                       perkChoice: SanctuaryPerkChoice = .empty,
                        runGold: Int = 1000,
                        sanctuaryState: SanctuaryState? = nil,
                        outcome: DisplayOutcome = .playing,
@@ -78,7 +101,7 @@ final class SanctuaryPanelLayoutTests: XCTestCase {
                        wand carried: Wand? = nil) -> DisplayListState {
         let wand = carried ?? Wand(slots: [Spell(blueprint: .placeholder), nil, nil, nil], activeSlotIndex: 0)
         let sanctuary = SanctuaryState.inSanctuary(SanctuaryVisit(
-            level: 1, shopInventory: shop ?? fullShop, enteredAtTick: 10, perkChoice: .empty))
+            level: 1, shopInventory: shop ?? fullShop, enteredAtTick: 10, perkChoice: perkChoice))
         return DisplayListState(
             version: "0.0.0",
             worldKind: .cave,
@@ -254,18 +277,18 @@ final class SanctuaryPanelLayoutTests: XCTestCase {
 
     func testRowsPastTheBuyKeysHaveNoKey() {
         var shop = fullShop
-        shop.spellOffers += shop.spellOffers.prefix(2)
+        shop.offers += shop.offers.prefix(2)
         let rows = SanctuaryPanelComponent.rows(inventory: shop, gold: 1000)
         XCTAssertEqual(rows.count, 8)
         XCTAssertEqual(rows.map { $0.key != nil }, [true, true, true, true, true, true, false, false])
-        XCTAssertEqual(rows.last?.tag, .buySanctuaryWand)
+        XCTAssertEqual(rows.last?.tag, .buySanctuaryOffer(7))
     }
 
     func testUnaffordableRowsAreDimAndCannotBeClicked() throws {
         for screen in try screens() {
             let drawn = panel(state(screen, runGold: 30))
             XCTAssertEqual(actionRegions(drawn.items).map(\.tag),
-                           [.buySanctuarySpell(0), .buySanctuarySpell(1), .buySanctuarySpell(2),
+                           [.buySanctuaryOffer(0), .buySanctuaryOffer(1), .buySanctuaryOffer(2),
                             .openWandAssembly, .enterWandEdit, .exitSanctuary], screen.name)
             let colors = Dictionary(texts(drawn.items).map { ($0.text, $0.color) }, uniquingKeysWith: { first, _ in first })
             XCTAssertEqual(colors["30 gold"], HUDPanelStyle.text, screen.name)
@@ -275,7 +298,7 @@ final class SanctuaryPanelLayoutTests: XCTestCase {
     }
 
     func testEmptyShopSaysSoldOutAndKeepsTheButtons() throws {
-        let empty = SanctuaryShopInventory(spellOffers: [], wandOffer: nil, generationSeed: 42)
+        let empty = SanctuaryShopInventory(offers: [], generationSeed: 42)
         for screen in try screens() {
             let drawn = panel(state(screen, shop: empty))
             XCTAssertTrue(texts(drawn.items).contains { $0.text == "Sold out" && $0.color == HUDPanelStyle.dim },
@@ -301,9 +324,14 @@ final class SanctuaryPanelLayoutTests: XCTestCase {
     }
 
     func testATitleTooWideForTheScreenIsCutShortOfItsPrice() throws {
+        let footprint = SpellFootprint(id: "long", cells: [
+            SpellFootprintCell(offset: CellPosition(x: 0, y: 0), material: .fire, isPrimary: true)
+        ])
+        let blueprint = ProjectileBlueprint(id: "long", name: String(repeating: "x", count: 200),
+                                            primaryMaterial: .fire, footprint: footprint)
         let long = SanctuaryShopInventory(
-            spellOffers: [SanctuaryShopOffer(id: String(repeating: "x", count: 200), spell: nil, wand: nil, price: 5)],
-            wandOffer: nil, generationSeed: 42)
+            offers: [SanctuaryShopOffer(id: "spell:long", item: .spell(Spell(blueprint: blueprint)), price: 5)],
+            generationSeed: 42)
         for screen in try screens() {
             let drawn = texts(panel(state(screen, shop: long)).items)
             let title = try XCTUnwrap(drawn.first { $0.text.hasPrefix("[G] x") }, screen.name)
@@ -319,15 +347,12 @@ final class SanctuaryPanelLayoutTests: XCTestCase {
             SanctuaryPanelComponent.actionTag(for: key, state: state(screen, shop: shop, runGold: gold))
         }
         XCTAssertEqual(keys.map { tag($0, gold: 1000) },
-                       [.exitSanctuary, .enterWandEdit, .openWandAssembly, .buySanctuarySpell(0),
-                        .buySanctuarySpell(1), .buySanctuarySpell(2), .buySanctuarySpell(3),
-                        .buySanctuarySpell(4), .buySanctuaryWand])
+                       [.exitSanctuary, .enterWandEdit, .openWandAssembly] + (0..<6).map(DisplayActionTag.buySanctuaryOffer))
         XCTAssertEqual(keys.map { tag($0, gold: 30) },
-                       [.exitSanctuary, .enterWandEdit, .openWandAssembly, .buySanctuarySpell(0),
-                        .buySanctuarySpell(1), .buySanctuarySpell(2), nil, nil, nil])
+                       [.exitSanctuary, .enterWandEdit, .openWandAssembly, .buySanctuaryOffer(0),
+                        .buySanctuaryOffer(1), .buySanctuaryOffer(2), nil, nil, nil])
         var oneSpell = fullShop
-        oneSpell.spellOffers = Array(oneSpell.spellOffers.prefix(1))
-        oneSpell.wandOffer = nil
+        oneSpell.offers = Array(oneSpell.offers.prefix(1))
         XCTAssertNil(tag(.buy(row: 1), gold: 1000, shop: oneSpell))
     }
 
@@ -451,7 +476,7 @@ final class SanctuaryPanelLayoutTests: XCTestCase {
 
     private var fiveRowShop: SanctuaryShopInventory {
         var shop = fullShop
-        shop.spellOffers = Array(shop.spellOffers.prefix(4))
+        shop.offers.remove(at: 4)
         return shop
     }
 
@@ -517,7 +542,7 @@ final class SanctuaryPanelLayoutTests: XCTestCase {
     }
 
     func testPanelClearsThePlayerWithFiveRows() throws {
-        let tags = fullShopTags.filter { $0 != .buySanctuarySpell(4) }
+        let tags = fullShopTags.filter { $0 != .buySanctuaryOffer(5) }
         XCTAssertEqual(tags.count, fullShopTags.count - 1)
         for item in try clearanceScreens() {
             assertPanelClearsThePlayer(item, shop: fiveRowShop, tags: tags)
@@ -618,9 +643,10 @@ final class SanctuaryPanelLayoutTests: XCTestCase {
     /// panel beside, below or over the room, so the panel keeps its
     /// bottom-centre layout and covers it.
     func testPanelFallsBackWhereNothingClearsThePlayer() throws {
-        let canvas = try XCTUnwrap(HUDCanvas(destinationWidth: 1179, destinationHeight: 2556))
-        let screen = Screen(name: "3x portrait", canvas: canvas, minimumTouchTarget: 27)
-        let insets = HUDInsets(top: 36, bottom: 21)
+        let portraits = try portraitScreens()
+        let screen = portraits[0].screen
+        let canvas = screen.canvas
+        let insets = portraits[0].insets
         let shown = state(screen, touchControls: true, safeAreaInsets: insets, hoverLabel: longHoverLabel)
 
         // The arithmetic that leaves no placement: three buttons do not fit one
@@ -658,10 +684,10 @@ final class SanctuaryPanelLayoutTests: XCTestCase {
 
         // An iPad in portrait (2048x2732 drawable, a 341x455 canvas at 6x) has
         // the width but not the height below the room, so it falls back too.
-        let padCanvas = try XCTUnwrap(HUDCanvas(destinationWidth: 2048, destinationHeight: 2732))
+        let pad = portraits[1].screen
+        let padCanvas = pad.canvas
         XCTAssertEqual([padCanvas.width, padCanvas.height], [341, 455])
-        let pad = Screen(name: "iPad portrait", canvas: padCanvas, minimumTouchTarget: 15)
-        let padInsets = HUDInsets(top: 4, bottom: 3)
+        let padInsets = portraits[1].insets
         let padShown = state(pad, touchControls: true, safeAreaInsets: padInsets, hoverLabel: longHoverLabel)
         let padDrawn = panel(padShown)
         let padBacking = padDrawn.component.frame.rect
@@ -701,7 +727,165 @@ final class SanctuaryPanelLayoutTests: XCTestCase {
         return cases
     }
 
+    /// A 3x phone and an iPad in portrait, where no placement clears the player.
+    private func portraitScreens() throws -> [ClearanceCase] {
+        let tall = try XCTUnwrap(HUDCanvas(destinationWidth: 1179, destinationHeight: 2556))
+        let pad = try XCTUnwrap(HUDCanvas(destinationWidth: 2048, destinationHeight: 2732))
+        return [
+            ClearanceCase(screen: Screen(name: "3x portrait", canvas: tall, minimumTouchTarget: 27),
+                          insets: HUDInsets(top: 36, bottom: 21)),
+            ClearanceCase(screen: Screen(name: "iPad portrait", canvas: pad, minimumTouchTarget: 15),
+                          insets: HUDInsets(top: 4, bottom: 3)),
+        ]
+    }
+
     private func overlaps(_ a: DisplayRect, _ b: DisplayRect) -> Bool {
         a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+    }
+
+    // MARK: The widest shop
+
+    /// A choice already taken, so the shop's offers are the only thing drawn.
+    private let takenChoice = SanctuaryPerkChoice(offers: [.maxHealth], taken: .maxHealth)
+
+    private func buyRegions(_ items: [DisplayItem]) -> [(rect: DisplayRect, tag: DisplayActionTag)] {
+        hitRegions(items).filter {
+            if case .buySanctuaryOffer = $0.tag { return true }
+            return false
+        }
+    }
+
+    func testRowsGroupedByKindWithKindTitles() {
+        let rows = SanctuaryPanelComponent.rows(inventory: worstCaseShop, gold: 10_000)
+        XCTAssertEqual(rows.map(\.tag), (0..<13).map(DisplayActionTag.buySanctuaryOffer))
+        let kinds = worstCaseShop.offers.map(\.kind)
+        XCTAssertEqual(kinds, kinds.sorted())
+        XCTAssertEqual(Set(worstCaseShop.offers.map(\.kind)).count, 4)
+        for (row, offer) in zip(rows, worstCaseShop.offers) {
+            switch offer.item {
+            case .spell(let spell): XCTAssertEqual(row.title, spell.blueprint.name)
+            case .wand: XCTAssertEqual(row.title, "Wand (5 slots)")
+            case .flaskFill(let fill): XCTAssertEqual(row.title, "Flask: 16 \(fill.material.materialName)")
+            case .perk(let perk): XCTAssertEqual(row.title, "Perk: \(PerkText.name(perk))")
+            }
+            XCTAssertEqual(row.price, offer.price)
+        }
+        XCTAssertEqual(rows.map { $0.key != nil }, (0..<13).map { $0 < 6 })
+    }
+
+    func testFullShopStaysInsideSafeArea() throws {
+        // Columns the 13 offers take, by screen name: touch controls on, then off.
+        let columns: [String: (touch: Int, keyboard: Int)] = [
+            "iPhone landscape": (4, 3), "iPhone SE landscape": (4, 3),
+            "iPhone landscape 3x": (3, 3), "iPhone mini landscape": (4, 3),
+            "iPhone SE portrait": (2, 2), "3x portrait": (2, 2), "iPad portrait": (2, 2),
+        ]
+        for item in try clearanceScreens() + portraitScreens() {
+            for touch in [true, false] {
+                let name = "\(item.screen.name) touch \(touch)"
+                let shown = state(item.screen, shop: worstCaseShop, perkChoice: takenChoice, runGold: 10_000,
+                                  touchControls: touch, safeAreaInsets: item.insets)
+                let drawn = panel(shown)
+                let safe = DisplayRect(x: item.insets.left, y: item.insets.top,
+                                       width: item.screen.canvas.width - item.insets.left - item.insets.right,
+                                       height: item.screen.canvas.height - item.insets.top - item.insets.bottom)
+                func assertInside(_ rect: DisplayRect, _ what: String) {
+                    XCTAssertGreaterThanOrEqual(rect.x, safe.x, "\(name): \(what) \(rect)")
+                    XCTAssertGreaterThanOrEqual(rect.y, safe.y, "\(name): \(what) \(rect)")
+                    XCTAssertLessThanOrEqual(rect.x + rect.width, safe.x + safe.width, "\(name): \(what) \(rect)")
+                    XCTAssertLessThanOrEqual(rect.y + rect.height, safe.y + safe.height, "\(name): \(what) \(rect)")
+                }
+                assertInside(drawn.component.frame.rect, "backing")
+                for text in texts(drawn.items) { assertInside(text.rect, "text \(text.text)") }
+
+                let regions = buyRegions(drawn.items)
+                XCTAssertEqual(regions.map(\.tag), (0..<13).map(DisplayActionTag.buySanctuaryOffer), name)
+                for region in regions { assertInside(region.rect, "region \(region.tag)") }
+
+                var ui = GameUI.standard(canvas: item.screen.canvas)
+                _ = ui.displayList(state: shown)
+                for region in regions {
+                    XCTAssertEqual(ui.hitTest(x: region.rect.x + region.rect.width / 2,
+                                              y: region.rect.y + region.rect.height / 2), region.tag, name)
+                }
+
+                let count = Set(regions.map(\.rect.x)).count
+                if let expected = columns[item.screen.name] {
+                    XCTAssertEqual(count, touch ? expected.touch : expected.keyboard, name)
+                } else {
+                    XCTAssertLessThanOrEqual(count, 2, name)
+                }
+            }
+        }
+    }
+
+    func testFullShopOffersDrawnBesidePerkChoiceOnMacWindow() throws {
+        let mac = try XCTUnwrap(screens().first)
+        let open = SanctuaryPerkChoice(offers: [.fireImmunity, .glassCannon, .bloodMoney], taken: nil)
+        let shown = state(mac, shop: worstCaseShop, perkChoice: open, runGold: 10_000)
+        let placement = SanctuaryPerkPanelComponent.placement(
+            state: shown, provider: provider, width: shown.viewportWidth, height: shown.viewportHeight)
+        guard case .belowStrip = placement else {
+            return XCTFail("the mac window has room below the strip: \(String(describing: placement))")
+        }
+        XCTAssertEqual(buyRegions(panel(shown).items).map(\.tag), (0..<13).map(DisplayActionTag.buySanctuaryOffer))
+    }
+
+    func testBuyTagStringRoundTripAndBadSuffix() {
+        for index in [0, 5, 12] {
+            let tag = DisplayActionTag.buySanctuaryOffer(index)
+            XCTAssertEqual(tag.jsonString, "buySanctuaryOffer:\(index)")
+            XCTAssertEqual(DisplayActionTag.from(json: tag.jsonString), tag)
+        }
+        XCTAssertNil(DisplayActionTag.from(json: "buySanctuaryOffer:x"))
+        XCTAssertNil(DisplayActionTag.from(json: "buySanctuaryOffer:"))
+        XCTAssertNil(DisplayActionTag.from(json: "buySanctuaryOffer:1:2"))
+        XCTAssertNil(DisplayActionTag.from(json: "buySanctuaryOffer"))
+        XCTAssertEqual(DisplayActionTag.from(json: "buySanctuaryOffer:-1"), .buySanctuaryOffer(-1),
+                       "a negative index parses; only GameModel ignores it")
+    }
+
+    /// The four-column fallback of a landscape phone may cover the HUD bar, but
+    /// not the pause and map buttons in the corner.
+    func testFourColumnShopLeavesPauseAndMapReachable() throws {
+        let landscapes = try clearanceScreens().filter {
+            ["iPhone landscape", "iPhone SE landscape", "iPhone mini landscape"].contains($0.screen.name)
+        }
+        XCTAssertEqual(landscapes.count, 3)
+        for item in landscapes {
+            let shown = state(item.screen, shop: worstCaseShop, perkChoice: takenChoice, runGold: 10_000,
+                              touchControls: true, safeAreaInsets: item.insets)
+            var ui = GameUI.standard(canvas: item.screen.canvas)
+            let list = ui.displayList(state: shown)
+            for tag in [DisplayActionTag.pauseGame, .toggleWorldMap] {
+                let region = try XCTUnwrap(hitRegions(list.items).first { $0.tag == tag },
+                                           "\(item.screen.name): \(tag)")
+                XCTAssertEqual(ui.hitTest(x: region.rect.x + region.rect.width / 2,
+                                          y: region.rect.y + region.rect.height / 2), tag, item.screen.name)
+            }
+        }
+    }
+
+    /// A canvas too short for any column count: the offers take one line of
+    /// columns and the panel stops at the safe top rather than leaving the canvas.
+    func testShopThatFitsNoColumnCountStaysOnScreen() throws {
+        let canvas = try XCTUnwrap(HUDCanvas(destinationWidth: 480, destinationHeight: 200))
+        let screen = Screen(name: "short", canvas: canvas, minimumTouchTarget: 44)
+        let shown = state(screen, shop: worstCaseShop, perkChoice: takenChoice, runGold: 10_000, touchControls: true)
+        let drawn = panel(shown)
+        let regions = buyRegions(drawn.items)
+        XCTAssertEqual(regions.count, 13)
+        XCTAssertEqual(Set(regions.map(\.rect.x)).count, 13)
+        XCTAssertEqual(drawn.component.frame.rect.y, 0)
+        var ui = GameUI.standard(canvas: canvas)
+        _ = ui.displayList(state: shown)
+        for region in regions {
+            XCTAssertGreaterThanOrEqual(region.rect.x, 0)
+            XCTAssertGreaterThanOrEqual(region.rect.y, 0)
+            XCTAssertLessThanOrEqual(region.rect.x + region.rect.width, canvas.width)
+            XCTAssertLessThanOrEqual(region.rect.y + region.rect.height, canvas.height)
+            XCTAssertEqual(ui.hitTest(x: region.rect.x + region.rect.width / 2,
+                                      y: region.rect.y + region.rect.height / 2), region.tag)
+        }
     }
 }

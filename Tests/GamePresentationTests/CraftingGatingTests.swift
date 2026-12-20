@@ -10,8 +10,7 @@ final class CraftingGatingTests: XCTestCase {
     private let sanctuary = SanctuaryState.inSanctuary(SanctuaryVisit(
         level: 2,
         shopInventory: SanctuaryShopInventory(
-            spellOffers: [],
-            wandOffer: SanctuaryShopOffer(id: "wand:0", spell: nil, wand: Wand(), price: 50),
+            offers: [SanctuaryShopOffer(id: "wand:0", item: .wand(Wand()), price: 50)],
             generationSeed: 42
         ),
         enteredAtTick: 100,

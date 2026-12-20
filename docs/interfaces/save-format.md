@@ -171,7 +171,7 @@ Header, 24 bytes:
 | --- | --- | --- |
 | 0 | 4 | magic, ASCII `NRSV` = `0x4E 0x52 0x53 0x56` |
 | 4 | 2 | format version, `1` |
-| 6 | 2 | flags, defined per format version: format 1 defines none (`0`; nonzero is rejected), format 7 defines bit 0 (a sanctuary block follows the pickup block), bit 1 (a perk block ends the sanctuary block; valid only with bit 0) and bit 3 (a creature-relations block ends the payload); bit 2 is unassigned and rejected, so the accepted values are `0x0000`, `0x0001`, `0x0003`, `0x0008`, `0x0009` and `0x000B` |
+| 6 | 2 | flags, defined per format version: format 1 defines none (`0`; nonzero is rejected), format 7 defines bit 0 (a sanctuary block follows the pickup block), bit 1 (a perk block ends the sanctuary block), bit 2 (the sanctuary shop is one typed offer list) and bit 3 (a creature-relations block ends the payload); bits 1 and 2 are valid only with the bits below them and bit 3 with any of them, so the accepted values are `0x0000`, `0x0001`, `0x0003` and `0x0007`, each with or without `0x0008`, and the encoder writes `0x0000` or `0x0007`, with or without `0x0008` |
 | 8 | 2 | rules version, `30` |
 | 10 | 2 | digest version, `21` |
 | 12 | 4 | payload byte count u32, excluding the header |
@@ -576,7 +576,9 @@ perk choice and the tick it entered. Header flag bit 0
 (`SaveCodec.sanctuaryBlockFlag`, `0x0001`) says the block follows the pickup
 block; only the creature-relations block can follow it. Header flag bit 1
 (`SaveCodec.sanctuaryPerkChoiceFlag`, `0x0002`) says the block ends with the
-perk fields; the codec always writes both bits together.
+perk fields. Header flag bit 2 (`SaveCodec.sanctuaryOfferListFlag`, `0x0004`)
+says the shop is stored as one typed offer list; the codec always writes all
+three bits together.
 A run saved on a level writes flags `0`, so its bytes are those of a v7 file
 that has no sanctuary block. The version decision: flag, not v8: an older build
 rejects a flagged file as `unsupportedFlags` (`RunLoadFailureKind.notContent`)
@@ -589,14 +591,22 @@ Layout, little-endian, in file order (`SanctuarySaveState`):
 | `level` | i32 | the level the run enters when it leaves: the saved `level` plus one |
 | `enteredAtTick` | u64 | the run tick the sanctuary was entered at |
 | `generationSeed` | u64 | the shop's generation seed: the run seed |
-| spell offer count | u8 | `0...5` (`SanctuarySaveState.maximumSpellOffers`, the shop's largest stock) |
-| spell offers | per offer: string `blueprintId` (u16 byte count, UTF-8), i32 `price` | the spell offers in shop order |
-| wand offer flag | u8 | `0` bought or absent, `1` present |
-| wand offer | when the flag is `1`: u8 `index`, i32 `price`, then a wand entry | the wand offer |
+| offer count | u8 | `0...13` (`SanctuarySaveState.maximumOffers`, the shop's largest stock) |
+| offers | per offer: u8 `kind`, i32 `price`, then the kind's payload | the offers still for sale, in shop order |
 | perk offer count | u8 | `0...3` (`SanctuarySaveState.maximumPerkOffers`); present when header flag bit 1 is set |
 | perk offers | u8 each | the free perks offered, as `PerkType.allCases` indices, in offer order |
 | perk taken flag | u8 | `0` nothing taken yet, `1` the offer was taken |
 | perk taken | when the flag is `1`: u8 | the taken perk, as a `PerkType.allCases` index |
+
+An offer's `kind` is a `SanctuaryShopItem.Kind` raw value, and its payload
+follows the price:
+
+| `kind` | Item | Payload |
+| --- | --- | --- |
+| `0` | spell | string `blueprintId` (u16 byte count, UTF-8) |
+| `1` | wand | u8 `ordinal`, then a wand entry |
+| `2` | flask fill | u8 `ordinal`, u8 `material` (a `Material` raw value), u8 `cells` |
+| `3` | perk | u8, a `PerkType.allCases` index |
 
 The wand entry is the loadout's wand entry (capacity, active slot index, cast
 delay, recharge time, mana max, mana regen, spread, slot count, then one
@@ -604,19 +614,23 @@ presence-flagged slot per capacity position), so a wand offer round-trips the
 same bytes a loadout wand does. A wand's `manaRegenPerTick` is the perk-free
 value; perks are reapplied on load. Only the faster-mana-regen perk changes it:
 while that perk is active the save writes each wand's base regen
-(`CaveRun.baseWandManaRegen`), and a restore boosts it once. Offer ids are not
-stored. They derive on load
-the way `SanctuaryShopGenerator` builds them: `"spell:" + blueprintId` for a
-spell offer and `"wand:\(index)"` for the wand offer. `encodeRun` refuses
+(`CaveRun.baseWandManaRegen`), and a restore boosts it once. An ordinal is the
+offer's position among the offers of its kind the visit generated, so it stays
+fixed when an earlier offer is bought. Offer ids are not stored. They derive on
+load the way `SanctuaryShopGenerator` builds them (`SanctuaryOfferSaveState.offerId`):
+`"spell:<blueprintId>"`, `"wand:<ordinal>"`, `"flask:<ordinal>"` and
+`"perk:<PerkType.description>"`. `encodeRun` refuses
 (`SaveError.invalidGameplayField(.sanctuaryOfferId)`) a live offer whose id does
 not derive from its content, so no saved block depends on a stored id.
 
-Decode reads the block in layout order and reports the first failure: a spell
-offer count above 5 is `SaveError.oversizedCount(field: .sanctuarySpellOffers,
-...)`, checked before any offer is read; a wand offer flag other than 0 or 1 is
-`.invalidGameplayField(.sanctuaryWandOffer)`; the wand entry's shape fails as a
-loadout wand's does (`.wandSlotCount`, `.wandCapacity`,
-`SaveError.wandActiveSlotIndexOutOfRange`); a short block is
+Decode reads the block in layout order and reports the first failure: an offer
+count above 13 is `SaveError.oversizedCount(field: .sanctuaryOffers, ...)`,
+checked before any offer is read; a `kind` byte that names no kind is
+`.invalidGameplayField(.sanctuaryOfferKind)`; a flask fill's `material` byte
+that names no material is `SaveError.unknownMaterial`; a perk index that names
+no perk, in the shop or in the perk block, is `.invalidGameplayField(.perkType)`;
+the wand entry's shape fails as a loadout wand's does (`.wandSlotCount`,
+`.wandCapacity`, `SaveError.wandActiveSlotIndexOutOfRange`); a short block is
 `SaveError.truncatedInput`. `RunSaveState.validateSanctuary` then checks the
 decoded block, and `encodeRun` and `CaveRun.restore` call it too, so all three
 apply the same rules in this order:
@@ -626,41 +640,58 @@ apply the same rules in this order:
 2. `level` equals the run's level plus one (`.sanctuaryLevel`);
 3. `enteredAtTick` is at most the run's tick (`.sanctuaryEnteredAtTick`);
 4. `generationSeed` equals the run seed (`.sanctuaryGenerationSeed`);
-5. at most 5 spell offers (`.oversizedCount`, `.sanctuarySpellOffers`);
-6. no two spell offers share a blueprint (`.sanctuaryOfferId`);
-7. every price is in `0...Int32.max` (`.sanctuaryOfferPrice`);
-8. every spell offer's blueprint is in the catalog
-   (`SaveError.invalidBlueprintId`);
-9. a wand offer's `index` is in `0...5` (`.sanctuaryWandOffer`), its wand shape
-   holds (capacity equals the slot count, capacity in `1...8`, active slot
-   below capacity) and every spell in its slots is in the catalog
-   (`.invalidBlueprintId`);
+5. at most 13 offers (`.oversizedCount`, `.sanctuaryOffers`);
+6. the offers are grouped in kind order (spells, wands, flask fills, perks) and
+   no kind holds more offers than the generator draws of it
+   (`SanctuaryShopGenerator.maximumCount(of:)`: 5, 3, 2, 3)
+   (`.sanctuaryOfferKind`);
+7. no two offers share an id (`.sanctuaryOfferId`);
+8. every price is in `0...Int32.max` (`.sanctuaryOfferPrice`);
+9. each offer, in list order, holds a payload the generator can draw:
+   - a spell's blueprint is in the catalog (`SaveError.invalidBlueprintId`);
+   - a wand's ordinal is below 3 (`.sanctuaryOfferPayload`), its wand shape
+     holds (capacity equals the slot count, capacity in `1...8`, active slot
+     below capacity) and every spell in its slots is in the catalog
+     (`.invalidBlueprintId`);
+   - a flask fill's ordinal is below 2, its material is a collectible liquid
+     (`Flask.isCollectible`) and its cells are in `1...16`
+     (`.sanctuaryOfferPayload`);
+   - a perk is not `craftAnywhere` and not one of the block's free perk offers
+     (`.sanctuaryOfferPayload`), and not one of the run's active perks
+     (`.sanctuaryPerkOfferActive`);
 10. at most 3 perk offers (`.oversizedCount`, `.sanctuaryPerkOffers`; the
     reader checks it before any offer is read);
-11. every perk index is a `PerkType` (`.invalidGameplayField(.perkType)`);
-12. no two perk offers are the same perk (`.sanctuaryPerkOffer`);
-13. while nothing is taken, no offered perk is already one of the run's active
+11. no two perk offers are the same perk (`.sanctuaryPerkOffer`);
+12. while nothing is taken, no offered perk is already one of the run's active
     perks (`.sanctuaryPerkOfferActive`);
-14. a taken perk is one of the offers and one of the run's active perks
+13. a taken perk is one of the offers and one of the run's active perks
     (`.sanctuaryPerkTaken`); a taken flag other than 0 or 1 is
     `.sanctuaryPerkTaken` too.
 
-None of these perk errors is a new `SaveError` case, so every one of them
+None of these sanctuary errors is a new `SaveError` case, so every one of them
 classifies as `RunLoadFailureKind.damagedContent`.
 
-A file with header flags `0x0001` and no perk block (written before the perk
-block existed) loads: the decoder regenerates the choice with
-`SanctuaryPerkChoice.generate` from the run seed, the run's level and the run's
-active perks, which are the perks it held on entry; the choice is open. The
-restored run offers the same perks a new save would have written, and
-re-encoding it writes flags `0x0003` and the perk block.
+A block without bit 2 (flags `0x0001` or `0x0003`) stores the shop in the
+spell-and-wand layout, which the decoder maps to the offer list: after
+`generationSeed` come a u8 spell count (`0...5`, else `.oversizedCount`,
+`.sanctuaryOffers`), that many spells (string `blueprintId`, i32 `price`), and
+a u8 wand flag: `0` no wand, `1` a wand follows as u8 `index` (`0...5`, else
+`.sanctuaryOfferPayload`), i32 `price` and a wand entry, any other value
+`.sanctuaryOfferPayload`. The spells become spell offers in saved order and the
+wand becomes the offer `wand:0`; the stored index is not kept. A block without
+bit 1 (flags `0x0001`) has no perk fields: the decoder regenerates the choice
+with `SanctuaryPerkChoice.generate` from the run seed, the run's level and the
+run's active perks, which are the perks it held on entry; the choice is open.
+The decoded block then passes the same checks, and re-encoding it writes flags
+`0x0007` and the offer list.
 
 After the last check `decodeRun` requires the payload to end exactly there,
 unless header flag bit 3 is set (the creature-relations block follows and
 checks the end itself): a byte left over is `SaveError.payloadSizeMismatch`.
 With bit 0 clear the decoder's tail behavior is as before the flag existed.
-Bit 1 without bit 0 and every bit other than 0, 1 and 3 (bit 2 included) is
-`SaveError.unsupportedFlags`.
+Bit 3 aside, any flag value other than `0x0000`, `0x0001`, `0x0003` and
+`0x0007` (so a sanctuary bit set without the bits below it, and every bit above
+bit 3) is `SaveError.unsupportedFlags`.
 
 `CaveRun.restore` validates the block again, then regenerates the world
 instead of reading it: a block makes `SanctuaryWorldGenerator` run with the raw
@@ -671,8 +702,8 @@ generated world; spawn and extents are compared as for a level. A mismatch is
 `SaveError.worldMetadataMismatch`. A save without a block whose `biomeName` is
 `"sanctuary"` is `.worldMetadataMismatch` too, since no cave level carries that
 name. The restored run is `.inSanctuary` with the saved next level, the
-`enteredAtTick` and a shop rebuilt from the block (spell offers in saved order,
-the wand offer with its derived id and wand, `generationSeed`); the world's
+`enteredAtTick` and a shop rebuilt from the block (the offers in saved order
+with their derived ids, `generationSeed`); the world's
 chunks come from the save, not from the generator, which only supplies the
 metadata to compare. `CaveRun.makeSaveState` returns the block for a run in the
 sanctuary and `nil` for a hardcore run, which is never saved.
@@ -693,8 +724,8 @@ as the saved run would have. Header flag bit 3
 creatures that hold any of them ends the payload, after the sanctuary block if
 there is one. A run in which no creature holds relation state writes no block
 and no flag, so its bytes are those of a save without the feature except for
-the header's rules version. Bit 2 (`0x0004`) stays unassigned: it is
-`SaveError.unsupportedFlags`.
+the header's rules version. The bit is independent of the sanctuary bits 0 to
+2: a save in the sanctuary with relation state writes `0x000F`.
 
 Layout, little-endian, in file order:
 

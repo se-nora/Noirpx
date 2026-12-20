@@ -56,7 +56,7 @@ final class PauseSaveSlotsLayoutTests: XCTestCase {
         minimumTouchTarget: Int = 44,
         statusError: String? = nil
     ) -> DisplayListState {
-        let inventory = SanctuaryShopInventory(spellOffers: [], wandOffer: nil, generationSeed: 42)
+        let inventory = SanctuaryShopInventory(offers: [], generationSeed: 42)
         return DisplayListState(
             version: "v0", worldKind: .cave, seed: 42, runModifiers: runModifiers,
             worldWidth: 1024, worldHeight: 512, tick: 0, outcome: .playing,

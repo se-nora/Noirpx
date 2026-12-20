@@ -72,7 +72,7 @@ final class WandAssemblyPanelLayoutTests: XCTestCase {
                        touchControls: Bool = true,
                        hoverLabel: String? = nil) -> DisplayListState {
         let wand = wand(spells: 1)
-        let shop = SanctuaryShopInventory(spellOffers: [], wandOffer: nil, generationSeed: 42)
+        let shop = SanctuaryShopInventory(offers: [], generationSeed: 42)
         return DisplayListState(
             version: "0.0.0",
             worldKind: .cave,

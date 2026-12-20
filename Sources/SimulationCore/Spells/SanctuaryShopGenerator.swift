@@ -1,103 +1,112 @@
-/// Generates the sanctuary shop inventory deterministically from the unlocked
-/// spell pool, the run seed, and the level index.
+/// Generates the sanctuary shop inventory deterministically from the run seed,
+/// the level index, the unlocked spell pool and the perks already claimed.
 ///
-/// Generation consumes seeded RNG in a fixed order so replays and digests stay
-/// stable: shuffle the unlocked spell pool, pick 3–5 spells, then pick exactly
-/// one wand variant. Prices are derived from the same RNG stream.
+/// Each offer kind draws from its own SplitMix64 stream derived from the
+/// per-level base seed, so a change to one kind never moves another's draws:
+/// - spells: shuffle the unlocked pool, pick 3-5, then one price per pick;
+/// - wands: 3 wands, each drawing its stats and then its price;
+/// - flask fills: shuffle the collectible liquids, take 2, each drawing its
+///   cell count and then its price;
+/// - perks: shuffle the perks that are neither active, nor in this visit's
+///   free choice, nor `craftAnywhere`, take up to 3, then one price each.
+/// The offers come out grouped in `SanctuaryShopItem.Kind` order.
 public struct SanctuaryShopGenerator: Sendable {
-    /// Number of spell offers in the shop (3–5).
-    public static let spellOfferCountRange: ClosedRange<Int> = 3 ... 5
+    /// Number of spell offers in the shop.
+    public static let spellCountRange: ClosedRange<Int> = 3 ... 5
+    /// Number of wand offers in the shop.
+    public static let wandCount = 3
+    /// Number of flask-fill offers in the shop.
+    public static let flaskFillCount = 2
+    /// Most perk offers in the shop; fewer only when the perk pool is smaller.
+    public static let perkCount = 3
+    /// Cells in one flask-fill offer, before the flask's capacity caps it.
+    public static let flaskFillCellRange: ClosedRange<Int> = 1 ... 16
+
+    /// Gold price ranges per kind.
+    public static let spellPriceRange: ClosedRange<Int> = 10 ... 100
+    public static let wandPriceRange: ClosedRange<Int> = 50 ... 200
+    public static let flaskFillPriceRange: ClosedRange<Int> = 30 ... 100
+    public static let perkPriceRange: ClosedRange<Int> = 100 ... 300
+
+    /// Stream salts added to the per-level base seed. The spell stream uses
+    /// the base seed itself. The perk salt differs from `PerkGenerator`'s so the
+    /// shop's perk draw never mirrors the free choice's.
+    private static let wandSalt: UInt64 = 0x57414E44 // "WAND"
+    private static let flaskFillSalt: UInt64 = 0x464C534B // "FLSK"
+    private static let perkSalt: UInt64 = 0x5350524B // "SPRK"
+
+    /// The most offers of `kind` one visit can hold.
+    public static func maximumCount(of kind: SanctuaryShopItem.Kind) -> Int {
+        switch kind {
+        case .spell: return spellCountRange.upperBound
+        case .wand: return wandCount
+        case .flaskFill: return flaskFillCount
+        case .perk: return perkCount
+        }
+    }
 
     /// Generates a deterministic shop inventory.
     /// - Parameters:
     ///   - seed: The run seed (mixed with level index internally).
     ///   - level: The level index the sanctuary sits between.
     ///   - unlockedSpellIds: Ordered list of unlocked spell blueprint ids.
+    ///   - activePerks: Perks the run already has; never offered.
+    ///   - freeChoicePerks: This visit's free perk choice; never offered.
     /// - Returns: A `SanctuaryShopInventory` identical for the same inputs.
     public static func generate(
         seed: UInt64,
         level: Int,
-        unlockedSpellIds: [String]
+        unlockedSpellIds: [String],
+        activePerks: Set<PerkType>,
+        freeChoicePerks: [PerkType]
     ) -> SanctuaryShopInventory {
-        // Mix seed by level for deterministic per-level shop stock.
-        var rng = SplitMix64(seed: seed &+ 0x9e3779b97f4a7c15 &* UInt64(level))
-
-        guard !unlockedSpellIds.isEmpty else {
-            // Fallback: no shop content if nothing is unlocked (should not happen
-            // in practice since starting spells are always unlocked).
-            return SanctuaryShopInventory(
-                spellOffers: [],
-                wandOffer: SanctuaryShopOffer.wandOffer(seed: rng.next(), index: 0),
-                generationSeed: seed
-            )
-        }
-
-        // Shuffle the unlocked spell pool deterministically (Fisher-Yates).
-        var pool = unlockedSpellIds
-        for i in pool.indices.reversed() where i > 0 {
-            let j = Int(rng.next() % UInt64(i + 1))
-            pool.swapAt(i, j)
-        }
-
-        // Pick 3–5 spells.
-        let spellCount = Int(rng.next() % UInt64(spellOfferCountRange.count))
-            + spellOfferCountRange.lowerBound
-        let selectedSpells = Array(pool.prefix(min(spellCount, pool.count)))
-
-        // Build spell offers with deterministic prices.
-        let spellOffers: [SanctuaryShopOffer] = selectedSpells.enumerated().map { index, spellId in
-            let blueprint = RecipeRegistry.blueprintById[spellId]
-            let spell = blueprint.map { Spell(blueprint: $0) }
-            let price = SanctuaryShopGenerator.spellPrice(rng: &rng, spellIndex: index)
-            return SanctuaryShopOffer(
-                id: "spell:\(spellId)",
-                spell: spell,
-                wand: nil,
-                price: price
-            )
-        }
-
-        // Pick exactly one wand offer.
-        let wandOffer = SanctuaryShopOffer.wandOffer(seed: rng.next(), index: spellOffers.count)
-
-        return SanctuaryShopInventory(
-            spellOffers: spellOffers,
-            wandOffer: wandOffer,
-            generationSeed: seed
-        )
+        let base = seed &+ 0x9e3779b97f4a7c15 &* UInt64(level)
+        let offers = drawSpells(base: base, unlockedSpellIds: unlockedSpellIds)
+            + drawWands(base: base)
+            + drawFlaskFills(base: base)
+            + drawPerks(base: base, activePerks: activePerks, freeChoicePerks: freeChoicePerks)
+        return SanctuaryShopInventory(offers: offers, generationSeed: seed)
     }
 
     // MARK: - Private
 
-    /// Price for a spell offer, derived from RNG so it is deterministic but
-    /// varied across seeds/levels. Range: 10–100 gold.
-    private static func spellPrice(rng: inout SplitMix64, spellIndex: Int) -> Int {
-        10 + Int(rng.next() % 91) // 10…100
-    }
-}
-
-extension SanctuaryShopOffer {
-    /// Builds the single wand offer with deterministic stats and price.
-    static func wandOffer(seed: UInt64, index: Int) -> SanctuaryShopOffer {
-        var rng = SplitMix64(seed: seed)
-        // Wand stats within reasonable bounds.
-        let capacity = 3 + Int(rng.next() % 3) // 3…5
-        let castDelay = 2 + Int(rng.next() % 6) // 2…7 ticks
-        let manaMax = UInt8(80 + Int(rng.next() % 100)) // 80…179
-        let price = 50 + Int(rng.next() % 60) // 50…109 gold
-
-        // Start with the first unlocked spell (firebolt) if available, else empty.
-        let startingSpell: Spell?
-        if let bp = RecipeRegistry.blueprintById["firebolt"] {
-            startingSpell = Spell(blueprint: bp)
-        } else {
-            startingSpell = nil
+    /// Spell offers. Every selected id draws its price, even one without a
+    /// blueprint, which is then dropped, so later prices never shift.
+    private static func drawSpells(base: UInt64, unlockedSpellIds: [String]) -> [SanctuaryShopOffer] {
+        var rng = SplitMix64(seed: base)
+        var pool = unlockedSpellIds
+        shuffle(&pool, rng: &rng)
+        let spellCount = Int(rng.next() % UInt64(spellCountRange.count)) + spellCountRange.lowerBound
+        let selectedSpells = Array(pool.prefix(min(spellCount, pool.count)))
+        let pricedSpells = selectedSpells.map { spellId in
+            (spellId: spellId, price: drawPrice(in: spellPriceRange, rng: &rng))
         }
+        return pricedSpells.compactMap { spellId, price in
+            RecipeRegistry.blueprintById[spellId].map { blueprint in
+                SanctuaryShopOffer(
+                    id: SanctuaryShopOffer.spellId(blueprintId: spellId),
+                    item: .spell(Spell(blueprint: blueprint)),
+                    price: price
+                )
+            }
+        }
+    }
+
+    private static func drawWands(base: UInt64) -> [SanctuaryShopOffer] {
+        var rng = SplitMix64(seed: base &+ wandSalt)
+        return (0 ..< wandCount).map { makeWand(rng: &rng, ordinal: $0) }
+    }
+
+    /// Builds one wand offer: capacity, cast delay and mana, then the price.
+    /// Firebolt sits in slot 0.
+    private static func makeWand(rng: inout SplitMix64, ordinal: Int) -> SanctuaryShopOffer {
+        let capacity = 3 + Int(rng.next() % 3) // 3...5
+        let castDelay = 2 + Int(rng.next() % 6) // 2...7 ticks
+        let manaMax = UInt8(80 + Int(rng.next() % 100)) // 80...179
+        let price = drawPrice(in: wandPriceRange, rng: &rng)
 
         var slots: [Spell?] = Array(repeating: nil, count: capacity)
-        if let spell = startingSpell {
-            slots[0] = spell
-        }
+        slots[0] = RecipeRegistry.blueprintById["firebolt"].map { Spell(blueprint: $0) }
 
         let wand = Wand(
             slots: slots,
@@ -109,12 +118,56 @@ extension SanctuaryShopOffer {
             manaRegenPerTick: 1,
             spreadDegrees: 0
         )
+        return SanctuaryShopOffer(id: SanctuaryShopOffer.wandId(ordinal: ordinal), item: .wand(wand), price: price)
+    }
 
-        return SanctuaryShopOffer(
-            id: "wand:\(index)",
-            spell: nil,
-            wand: wand,
-            price: price
-        )
+    private static func drawFlaskFills(base: UInt64) -> [SanctuaryShopOffer] {
+        var rng = SplitMix64(seed: base &+ flaskFillSalt)
+        var liquids = Flask.collectibleLiquids.sorted { $0.rawValue < $1.rawValue }
+        shuffle(&liquids, rng: &rng)
+        return liquids.prefix(flaskFillCount).enumerated().map { ordinal, material in
+            let cells = min(
+                flaskFillCellRange.lowerBound + Int(rng.next() % UInt64(flaskFillCellRange.count)),
+                Flask.defaultCapacity
+            )
+            let price = drawPrice(in: flaskFillPriceRange, rng: &rng)
+            return SanctuaryShopOffer(
+                id: SanctuaryShopOffer.flaskFillId(ordinal: ordinal),
+                item: .flaskFill(FlaskFill(material: material, cells: cells)),
+                price: price
+            )
+        }
+    }
+
+    private static func drawPerks(
+        base: UInt64,
+        activePerks: Set<PerkType>,
+        freeChoicePerks: [PerkType]
+    ) -> [SanctuaryShopOffer] {
+        var rng = SplitMix64(seed: base &+ perkSalt)
+        var pool = PerkType.allCases.filter { perk in
+            perk != .craftAnywhere && !activePerks.contains(perk) && !freeChoicePerks.contains(perk)
+        }
+        shuffle(&pool, rng: &rng)
+        return pool.prefix(perkCount).map { perk in
+            SanctuaryShopOffer(
+                id: SanctuaryShopOffer.perkId(perk),
+                item: .perk(perk),
+                price: drawPrice(in: perkPriceRange, rng: &rng)
+            )
+        }
+    }
+
+    /// Deterministic Fisher-Yates shuffle.
+    private static func shuffle<Element>(_ elements: inout [Element], rng: inout SplitMix64) {
+        for i in elements.indices.reversed() where i > 0 {
+            let j = Int(rng.next() % UInt64(i + 1))
+            elements.swapAt(i, j)
+        }
+    }
+
+    /// One price drawn uniformly from `range`.
+    private static func drawPrice(in range: ClosedRange<Int>, rng: inout SplitMix64) -> Int {
+        range.lowerBound + Int(rng.next() % UInt64(range.count))
     }
 }

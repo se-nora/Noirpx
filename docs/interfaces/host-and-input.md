@@ -98,7 +98,11 @@ Blocking material paint inside the character body is rejected by `CaveRun.paint`
   (`CaveRun.wandPerkValues`) and mana regeneration, so wand perks act from the
   next cast; it does not rotate the replay recording, as a purchase does not.
   `GameModel.handleActionTag(.takeSanctuaryPerk(_:))` sends it only while the
-  visit's choice is open and offers that perk. `.clearExitShaft(runGeneration:)` is headless tooling
+  visit's choice is open and offers that perk.
+  `GameModel.handleActionTag(.buySanctuaryOffer(_:))` resolves its index in the
+  visit's `shopInventory.offers` to an offer id and sends
+  `.purchaseSanctuaryOffer(offerId:)`; an index outside the list sends nothing.
+  `.clearExitShaft(runGeneration:)` is headless tooling
   too: `GameModel.digToExit()` (macOS) is its one sender, and it returns false
   unless a Cave Run is being played above the exit band. The worker drops the
   command when its generation is not the current run's; otherwise it clears a

@@ -93,7 +93,7 @@ public struct RunSaveState: Equatable, Sendable {
     }
 
     /// Fails closed on a wand's shape no live wand can have. Shared by the wand
-    /// entries of the loadout and of the sanctuary wand offer, in the order the
+    /// entries of the loadout and of the sanctuary shop's wands, in the order the
     /// reader meets the fields.
     static func validateWandShape(capacity: Int, activeSlotIndex: Int, slotCount: Int) throws {
         guard slotCount == capacity else {
@@ -128,37 +128,66 @@ public struct RunSaveState: Equatable, Sendable {
         guard sanctuary.generationSeed == seed else {
             throw SaveError.invalidGameplayField(.sanctuaryGenerationSeed)
         }
-        let maximumOffers = SanctuarySaveState.maximumSpellOffers
-        guard sanctuary.spellOffers.count <= maximumOffers else {
-            throw SaveError.oversizedCount(field: .sanctuarySpellOffers,
-                                           declared: sanctuary.spellOffers.count, limit: maximumOffers)
+        try validateShopOffers(sanctuary.offers, perkChoice: sanctuary.perkChoice, activePerks: activePerks)
+        try validatePerkChoice(sanctuary.perkChoice, activePerks: activePerks)
+    }
+
+    /// Fails closed on shop offers no live visit can hold: at most
+    /// `SanctuarySaveState.maximumOffers`, grouped in kind order with no kind
+    /// above its generator count, distinct ids, 32-bit prices, and payloads the
+    /// generator can draw. A shop perk is never this visit's free choice nor
+    /// `craftAnywhere`, and never a perk the run already holds.
+    private static func validateShopOffers(_ offers: [SanctuaryOfferSaveState], perkChoice: SanctuaryPerkChoice,
+                                           activePerks: Set<PerkType>) throws {
+        let maximumOffers = SanctuarySaveState.maximumOffers
+        guard offers.count <= maximumOffers else {
+            throw SaveError.oversizedCount(field: .sanctuaryOffers, declared: offers.count, limit: maximumOffers)
         }
-        var blueprintIds: Set<String> = []
-        for offer in sanctuary.spellOffers where !blueprintIds.insert(offer.blueprintId).inserted {
+        let kinds = offers.map(\.kind)
+        guard zip(kinds, kinds.dropFirst()).allSatisfy({ $0 <= $1 }),
+              SanctuaryShopItem.Kind.allCases.allSatisfy({ kind in
+                  kinds.filter { $0 == kind }.count <= SanctuaryShopGenerator.maximumCount(of: kind)
+              }) else {
+            throw SaveError.invalidGameplayField(.sanctuaryOfferKind)
+        }
+        guard Set(offers.map(\.offerId)).count == offers.count else {
             throw SaveError.invalidGameplayField(.sanctuaryOfferId)
         }
         let prices = 0...Int(Int32.max)
-        for offer in sanctuary.spellOffers where !prices.contains(offer.price) {
+        guard offers.allSatisfy({ prices.contains($0.price) }) else {
             throw SaveError.invalidGameplayField(.sanctuaryOfferPrice)
         }
-        if let wandOffer = sanctuary.wandOffer, !prices.contains(wandOffer.price) {
-            throw SaveError.invalidGameplayField(.sanctuaryOfferPrice)
-        }
-        for offer in sanctuary.spellOffers where RecipeRegistry.blueprintById[offer.blueprintId] == nil {
-            throw SaveError.invalidBlueprintId(offer.blueprintId)
-        }
-        if let wandOffer = sanctuary.wandOffer {
-            guard (0...maximumOffers).contains(wandOffer.index) else {
-                throw SaveError.invalidGameplayField(.sanctuaryWandOffer)
+        for offer in offers {
+            switch offer.payload {
+            case .spell(let blueprintId):
+                guard RecipeRegistry.blueprintById[blueprintId] != nil else {
+                    throw SaveError.invalidBlueprintId(blueprintId)
+                }
+            case .wand(let ordinal, let wand):
+                guard (0..<SanctuaryShopGenerator.wandCount).contains(ordinal) else {
+                    throw SaveError.invalidGameplayField(.sanctuaryOfferPayload)
+                }
+                try validateWandShape(capacity: Int(wand.capacity), activeSlotIndex: Int(wand.activeSlotIndex),
+                                      slotCount: wand.slots.count)
+                for spell in wand.slots.compactMap({ $0 })
+                where RecipeRegistry.blueprintById[spell.blueprintId] == nil {
+                    throw SaveError.invalidBlueprintId(spell.blueprintId)
+                }
+            case .flaskFill(let ordinal, let fill):
+                guard (0..<SanctuaryShopGenerator.flaskFillCount).contains(ordinal),
+                      Flask.isCollectible(fill.material),
+                      SanctuaryShopGenerator.flaskFillCellRange.contains(fill.cells) else {
+                    throw SaveError.invalidGameplayField(.sanctuaryOfferPayload)
+                }
+            case .perk(let perk):
+                guard perk != .craftAnywhere, !perkChoice.offers.contains(perk) else {
+                    throw SaveError.invalidGameplayField(.sanctuaryOfferPayload)
+                }
+                guard !activePerks.contains(perk) else {
+                    throw SaveError.invalidGameplayField(.sanctuaryPerkOfferActive)
+                }
             }
-            let wand = wandOffer.wand
-            try validateWandShape(capacity: Int(wand.capacity), activeSlotIndex: Int(wand.activeSlotIndex),
-                                  slotCount: wand.slots.count)
-            for spell in wand.slots.compactMap({ $0 }) where RecipeRegistry.blueprintById[spell.blueprintId] == nil {
-                throw SaveError.invalidBlueprintId(spell.blueprintId)
-            }
         }
-        try validatePerkChoice(sanctuary.perkChoice, activePerks: activePerks)
     }
 
     /// Fails closed on a perk choice no live visit can hold: at most

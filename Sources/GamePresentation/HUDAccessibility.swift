@@ -119,8 +119,7 @@ public enum HUDAccessibility {
         case .selectExplosion: return "Explosion"
         case .craftingSlot(let i): return "Crafting slot \(i + 1)"
         case .clearCraftingSlot(let i): return "Clear crafting slot \(i + 1)"
-        case .buySanctuarySpell(let i): return "Buy sanctuary spell \(i + 1)"
-        case .buySanctuaryWand: return "Buy sanctuary wand"
+        case .buySanctuaryOffer(let i): return "Buy sanctuary offer \(i + 1)"
         case .takeSanctuaryPerk(let perk): return "Take perk \(PerkText.name(perk))"
         case .exitSanctuary: return "Continue"
         case .wandSlot(let i): return "Wand slot \(i + 1)"
@@ -189,12 +188,20 @@ public enum HUDAccessibility {
     }
 
     /// The label in the context of `state`: a scenario list entry is named by
-    /// its scenario title ("Play <title>") when the list carries that index;
+    /// its scenario title ("Play <title>") when the list carries that index, a
+    /// sanctuary offer by its row title and price ("Buy <title>, <price> gold");
     /// every other tag uses `label(for:)`.
     public static func label(for tag: DisplayActionTag, state: DisplayListState) -> String {
         if case .sandboxScenario(let index) = tag,
            let titles = state.sandboxList?.titles, titles.indices.contains(index) {
             return "Play \(titles[index])"
+        }
+        if case .buySanctuaryOffer(let index) = tag,
+           case .inSanctuary(let visit) = state.sanctuaryState {
+            let rows = SanctuaryPanelComponent.rows(inventory: visit.shopInventory, gold: state.runGold)
+            if rows.indices.contains(index) {
+                return "Buy \(rows[index].title), \(rows[index].price) gold"
+            }
         }
         return label(for: tag)
     }
@@ -211,8 +218,7 @@ public enum HUDAccessibility {
         case .selectExplosion: return "Selects the explosion brush"
         case .craftingSlot(let i): return "Selects crafting slot \(i + 1)"
         case .clearCraftingSlot(let i): return "Clears crafting slot \(i + 1)"
-        case .buySanctuarySpell(let i): return "Purchases sanctuary spell \(i + 1)"
-        case .buySanctuaryWand: return "Purchases the sanctuary wand"
+        case .buySanctuaryOffer(let i): return "Purchases sanctuary offer \(i + 1)"
         case .takeSanctuaryPerk(let perk): return PerkText.effect(perk)
         case .exitSanctuary: return "Exits the sanctuary"
         case .wandSlot(let i): return "Drags wand slot \(i + 1)"
@@ -360,7 +366,7 @@ public enum HUDAccessibility {
              .titleSandbox, .sandboxScenario(_), .sandboxPage(_),
              .sandboxBack, .sandboxRestart, .sandboxToTitle,
              .deathToTitle,
-             .buySanctuarySpell(_), .buySanctuaryWand, .takeSanctuaryPerk(_),
+             .buySanctuaryOffer(_), .takeSanctuaryPerk(_),
              .exitSanctuary,
              .slotPickerClose, .slotOverwriteConfirm, .slotOverwriteCancel,
              .slotDeleteRequest(_), .slotDeleteConfirm, .slotDeleteCancel,

@@ -261,18 +261,15 @@ final class LevelCompleteTransitionTests: XCTestCase {
         let model = makeModel()
         try enterFirstSanctuary(model)
         let stocked = try shopInventory(model)
-        let wandOffer = try XCTUnwrap(stocked.wandOffer)
-        let wand = try XCTUnwrap(wandOffer.wand)
+        let wandIndex = try XCTUnwrap(stocked.offers.firstIndex { $0.item.kind == .wand })
+        let soldWand = stocked.offers[wandIndex]
+        guard case .wand(let wand) = soldWand.item else { return XCTFail(soldWand.id) }
 
         // Too little gold buys nothing.
-        var offers: [(price: Int, tag: DisplayActionTag)] = stocked.spellOffers.enumerated().map {
-            (price: $0.element.price, tag: DisplayActionTag.buySanctuarySpell($0.offset))
-        }
-        offers.append((price: wandOffer.price, tag: .buySanctuaryWand))
-        let dearest = try XCTUnwrap(offers.max { $0.price < $1.price })
+        let dearestIndex = try XCTUnwrap(stocked.offers.indices.max { stocked.offers[$0].price < stocked.offers[$1].price })
         let gold = try XCTUnwrap(model.currentBundle).runGold
-        XCTAssertLessThan(gold, dearest.price)
-        model.handleActionTag(dearest.tag)
+        XCTAssertLessThan(gold, stocked.offers[dearestIndex].price)
+        model.handleActionTag(.buySanctuaryOffer(dearestIndex))
         step(model, 1)
         XCTAssertEqual(model.currentBundle?.runGold, gold)
         XCTAssertEqual(try shopInventory(model), stocked)
@@ -283,21 +280,22 @@ final class LevelCompleteTransitionTests: XCTestCase {
         XCTAssertEqual(model.currentBundle?.runGold, funds)
 
         // The wand first, so the spells bought next go into it.
-        model.handleActionTag(.buySanctuaryWand)
+        model.handleActionTag(.buySanctuaryOffer(wandIndex))
         step(model, 0)
-        funds -= wandOffer.price
+        funds -= soldWand.price
         XCTAssertEqual(model.currentBundle?.runGold, funds)
         XCTAssertEqual(model.currentBundle?.activeWand.slots, wand.slots)
-        XCTAssertNil(try shopInventory(model).wandOffer)
+        XCTAssertFalse(try shopInventory(model).offers.contains { $0.id == soldWand.id })
 
         for commit in [false, true] {
-            let offer = try XCTUnwrap(shopInventory(model).spellOffers.first)
-            let spell = try XCTUnwrap(offer.spell)
-            model.handleActionTag(.buySanctuarySpell(0))
+            let spellIndex = try XCTUnwrap(shopInventory(model).offers.firstIndex { $0.item.kind == .spell })
+            let offer = try shopInventory(model).offers[spellIndex]
+            guard case .spell(let spell) = offer.item else { return XCTFail(offer.id) }
+            model.handleActionTag(.buySanctuaryOffer(spellIndex))
             step(model, 0)
             funds -= offer.price
             XCTAssertEqual(model.currentBundle?.runGold, funds)
-            XCTAssertFalse(try shopInventory(model).spellOffers.contains { $0.id == offer.id })
+            XCTAssertFalse(try shopInventory(model).offers.contains { $0.id == offer.id })
             XCTAssertTrue(try XCTUnwrap(model.currentBundle).activeWand.slots.contains(spell),
                           "the frame a purchase publishes already holds the new wand")
 
@@ -322,6 +320,64 @@ final class LevelCompleteTransitionTests: XCTestCase {
         XCTAssertEqual(model.currentBundle?.activeWand.slots, carried)
         XCTAssertEqual(model.currentBundle?.activeWand.capacity, wand.capacity)
         XCTAssertEqual(model.currentBundle?.runGold, funds)
+    }
+
+    func testIndexedBuyTagBuysEachKind() throws {
+        let model = makeModel()
+        try enterFirstSanctuary(model)
+        XCTAssertTrue(model.grantHeadlessGold(1000))
+        step(model, 0)
+        var funds = try XCTUnwrap(model.currentBundle).runGold
+
+        /// Buys the first offer of `kind` by its index in the current inventory.
+        func buyFirst(_ kind: SanctuaryShopItem.Kind) throws -> SanctuaryShopOffer {
+            let inventory = try shopInventory(model)
+            let index = try XCTUnwrap(inventory.offers.firstIndex { $0.item.kind == kind }, "\(kind)")
+            let offer = inventory.offers[index]
+            model.handleActionTag(.buySanctuaryOffer(index))
+            step(model, 0)
+            funds -= offer.price
+            XCTAssertEqual(model.currentBundle?.runGold, funds, "\(kind)")
+            XCTAssertFalse(try shopInventory(model).offers.contains { $0.id == offer.id }, "\(kind): offer gone")
+            XCTAssertEqual(try shopInventory(model).offers.count, inventory.offers.count - 1, "\(kind)")
+            return offer
+        }
+
+        let soldWand = try buyFirst(.wand)
+        guard case .wand(let wand) = soldWand.item else { return XCTFail(soldWand.id) }
+        XCTAssertEqual(model.currentBundle?.activeWand.slots, wand.slots, "the wand is carried")
+
+        let soldSpell = try buyFirst(.spell)
+        guard case .spell(let spell) = soldSpell.item else { return XCTFail(soldSpell.id) }
+        XCTAssertTrue(try XCTUnwrap(model.currentBundle).activeWand.slots.contains(spell), "the spell is slotted")
+
+        let flaskOffer = try buyFirst(.flaskFill)
+        guard case .flaskFill(let fill) = flaskOffer.item else { return XCTFail(flaskOffer.id) }
+        let flask = try XCTUnwrap(model.currentBundle).flask
+        XCTAssertEqual(flask.contents, [fill.material: min(fill.cells, flask.capacity)], "the flask is filled")
+
+        let perkOffer = try buyFirst(.perk)
+        guard case .perk(let perk) = perkOffer.item else { return XCTFail(perkOffer.id) }
+        XCTAssertTrue(try XCTUnwrap(model.currentBundle).activePerks.contains(perk), "the perk is active")
+    }
+
+    func testOutOfRangeBuyTagIgnored() throws {
+        let model = makeModel()
+        try enterFirstSanctuary(model)
+        XCTAssertTrue(model.grantHeadlessGold(1000))
+        step(model, 0)
+        let stocked = try shopInventory(model)
+        let bundle = try XCTUnwrap(model.currentBundle)
+        _ = takeCommands(model)
+
+        for index in [-1, stocked.offers.count, Int.max] {
+            model.handleActionTag(.buySanctuaryOffer(index))
+            XCTAssertEqual(takeCommands(model), [], "index \(index) sends nothing")
+            step(model, 1)
+            XCTAssertEqual(model.currentBundle?.runGold, bundle.runGold, "index \(index)")
+            XCTAssertEqual(try shopInventory(model), stocked, "index \(index)")
+            XCTAssertEqual(model.currentBundle?.activeWand.slots, bundle.activeWand.slots, "index \(index)")
+        }
     }
 
     func testPanelKeysActOnlyWhilePanelShown() throws {
@@ -363,7 +419,7 @@ final class LevelCompleteTransitionTests: XCTestCase {
         model.selectMaterialShortcut("1")
         XCTAssertEqual(model.selectedMaterial, MaterialBrush.material(forShortcut: "1"))
 
-        let offer = try XCTUnwrap(shopInventory(model).spellOffers.first)
+        let offer = try XCTUnwrap(shopInventory(model).offers.first)
         XCTAssertTrue(model.handleSanctuaryPanelKey(.buy(row: 0), fire: true))
         XCTAssertEqual(takeCommands(model), [.purchaseSanctuaryOffer(offerId: offer.id)])
 
@@ -389,9 +445,9 @@ final class LevelCompleteTransitionTests: XCTestCase {
             _ = model.handleSanctuaryPanelKey(key, fire: true)
             model.discardWandEdit()
         }
-        let spellCount = try shopInventory(model).spellOffers.count
-        var tags: [DisplayActionTag] = (0..<spellCount).map { .buySanctuarySpell($0) }
-        tags += [.buySanctuaryWand, .enterWandEdit, .discardWandEdit, .exitSanctuary]
+        let offerCount = try shopInventory(model).offers.count
+        var tags: [DisplayActionTag] = (0..<offerCount).map { .buySanctuaryOffer($0) }
+        tags += [.enterWandEdit, .discardWandEdit, .exitSanctuary]
         for tag in tags {
             model.handleActionTag(tag)
         }
@@ -596,13 +652,15 @@ final class LevelCompleteTransitionTests: XCTestCase {
         step(model, 0)
 
         // A purchase before saving: the bought offer must stay gone.
-        let bought = try XCTUnwrap(stocked.spellOffers.first)
-        model.handleActionTag(.buySanctuarySpell(0))
+        let spellIndex = try XCTUnwrap(stocked.offers.firstIndex { $0.item.kind == .spell })
+        let bought = stocked.offers[spellIndex]
+        model.handleActionTag(.buySanctuaryOffer(spellIndex))
         step(model, 0)
         let before = try XCTUnwrap(model.currentBundle)
         let offersBefore = try shopInventory(model)
-        XCTAssertFalse(offersBefore.spellOffers.contains { $0.id == bought.id })
-        XCTAssertNotNil(offersBefore.wandOffer)
+        XCTAssertFalse(offersBefore.offers.contains { $0.id == bought.id })
+        XCTAssertEqual(offersBefore.offers.count, stocked.offers.count - 1)
+        XCTAssertTrue(offersBefore.offers.contains { $0.item.kind == .wand })
         let rowsBefore = SanctuaryPanelComponent.rows(inventory: offersBefore, gold: before.runGold)
 
         // The pause menu's Save & Quit opens the save picker in the sanctuary.
@@ -625,12 +683,8 @@ final class LevelCompleteTransitionTests: XCTestCase {
         assertInSanctuary(model, level: 2)
         let loaded = try XCTUnwrap(model.currentBundle)
         let offersLoaded = try shopInventory(model)
-        XCTAssertEqual(offersLoaded.spellOffers.map(\.id), offersBefore.spellOffers.map(\.id))
-        XCTAssertEqual(offersLoaded.spellOffers.map(\.price), offersBefore.spellOffers.map(\.price))
-        XCTAssertEqual(offersLoaded.wandOffer?.id, offersBefore.wandOffer?.id)
-        XCTAssertEqual(offersLoaded.wandOffer?.price, offersBefore.wandOffer?.price)
-        XCTAssertEqual(offersLoaded.wandOffer?.wand?.slots, offersBefore.wandOffer?.wand?.slots)
-        XCTAssertFalse(offersLoaded.spellOffers.contains { $0.id == bought.id }, "a bought offer stays gone")
+        XCTAssertEqual(offersLoaded.offers, offersBefore.offers, "ids, prices, wand slots and every payload")
+        XCTAssertFalse(offersLoaded.offers.contains { $0.id == bought.id }, "a bought offer stays gone")
         XCTAssertEqual(loaded.runGold, before.runGold)
         XCTAssertEqual(loaded.activeWand.slots, before.activeWand.slots)
         XCTAssertTrue(try panelShown(model), "the sanctuary panel shows after the load")
@@ -925,9 +979,9 @@ final class LevelCompleteTransitionTests: XCTestCase {
             _ = model.handleSanctuaryPanelKey(key, fire: true)
             model.discardWandEdit()
         }
-        let spellCount = try shopInventory(model).spellOffers.count
-        var tags: [DisplayActionTag] = (0..<spellCount).map { .buySanctuarySpell($0) }
-        tags += [.buySanctuaryWand, .enterWandEdit, .discardWandEdit, .exitSanctuary]
+        let offerCount = try shopInventory(model).offers.count
+        var tags: [DisplayActionTag] = (0..<offerCount).map { .buySanctuaryOffer($0) }
+        tags += [.enterWandEdit, .discardWandEdit, .exitSanctuary]
         for tag in tags {
             model.handleActionTag(tag)
         }

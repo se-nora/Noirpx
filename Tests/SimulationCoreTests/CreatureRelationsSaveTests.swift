@@ -87,29 +87,30 @@ final class CreatureRelationsSaveTests: XCTestCase {
         return (state, Array(ids.suffix(3)))
     }
 
-    private func wandOffer() -> SanctuaryWandOfferSaveState {
-        SanctuaryWandOfferSaveState(
-            index: 3,
-            price: 70,
-            wand: WandSaveState(
-                capacity: 3, activeSlotIndex: 0, castDelayTicks: 4, rechargeTimeTicks: 20, manaMax: 100,
-                manaRegenPerTick: 1, spreadDegrees: 0,
-                slots: [SpellSaveState(blueprintId: "firebolt", cooldownRemaining: 0, modifierApplied: false), nil, nil]
-            )
+    private func offeredWand() -> WandSaveState {
+        WandSaveState(
+            capacity: 3, activeSlotIndex: 0, castDelayTicks: 4, rechargeTimeTicks: 20, manaMax: 100,
+            manaRegenPerTick: 1, spreadDegrees: 0,
+            slots: [SpellSaveState(blueprintId: "firebolt", cooldownRemaining: 0, modifierApplied: false), nil, nil]
         )
     }
 
+    /// A sanctuary block with an offer of every kind, so the relations block
+    /// follows a typed offer list.
     private func sanctuaryBlock(for state: RunSaveState) -> SanctuarySaveState {
         SanctuarySaveState(
             level: state.level + 1,
             enteredAtTick: state.tick,
             generationSeed: state.seed,
-            spellOffers: [
-                SanctuarySpellOfferSaveState(blueprintId: "firebolt", price: 25),
-                SanctuarySpellOfferSaveState(blueprintId: "waterjet", price: 40),
-                SanctuarySpellOfferSaveState(blueprintId: "ice_shard", price: 90)
+            offers: [
+                SanctuaryOfferSaveState(price: 25, payload: .spell(blueprintId: "firebolt")),
+                SanctuaryOfferSaveState(price: 40, payload: .spell(blueprintId: "waterjet")),
+                SanctuaryOfferSaveState(price: 90, payload: .spell(blueprintId: "ice_shard")),
+                SanctuaryOfferSaveState(price: 70, payload: .wand(ordinal: 0, wand: offeredWand())),
+                SanctuaryOfferSaveState(price: 40,
+                                        payload: .flaskFill(ordinal: 0, fill: FlaskFill(material: .water, cells: 8))),
+                SanctuaryOfferSaveState(price: 150, payload: .perk(.quickHands))
             ],
-            wandOffer: wandOffer(),
             perkChoice: SanctuaryPerkChoice(offers: [.fireImmunity, .maxHealth, .goldMagnet], taken: nil)
         )
     }
@@ -163,8 +164,11 @@ final class CreatureRelationsSaveTests: XCTestCase {
         return bytes
     }
 
-    private let allFlags = SaveCodec.sanctuaryBlockFlag | SaveCodec.sanctuaryPerkChoiceFlag
-        | SaveCodec.creatureRelationsBlockFlag
+    /// The header flags the encoder writes for a sanctuary save.
+    private let sanctuaryFlags = SaveCodec.sanctuaryBlockFlag | SaveCodec.sanctuaryPerkChoiceFlag
+        | SaveCodec.sanctuaryOfferListFlag
+
+    private var allFlags: UInt16 { sanctuaryFlags | SaveCodec.creatureRelationsBlockFlag }
 
     private func assertInvalidField(_ bytes: [UInt8], _ field: SaveField, line: UInt = #line) {
         XCTAssertThrowsError(try codec.decodeRun(bytes), line: line) { error in
@@ -244,8 +248,7 @@ final class CreatureRelationsSaveTests: XCTestCase {
         let bytes = try codec.encodeRun(plain)
         XCTAssertEqual(flagsWord(bytes), 0)
         let withSanctuary = try codec.encodeRun(withModifiedState(plain, sanctuary: sanctuaryBlock(for: plain)))
-        XCTAssertEqual(flagsWord(withSanctuary),
-                       SaveCodec.sanctuaryBlockFlag | SaveCodec.sanctuaryPerkChoiceFlag)
+        XCTAssertEqual(flagsWord(withSanctuary), sanctuaryFlags)
     }
 
     func testEveryRelatedCreatureGetsAnEntryAndOnlyThose() throws {
@@ -341,13 +344,22 @@ final class CreatureRelationsSaveTests: XCTestCase {
     func testUnassignedFlagBitStaysRejected() throws {
         let (plain, _) = try makePlainState()
         var bytes = try codec.encodeRun(plain)
-        setU16(0x0004, in: &bytes, at: 6)
-        XCTAssertThrowsError(try codec.decodeRun(bytes)) { error in
-            XCTAssertEqual(error as? SaveError, .unsupportedFlags(0x0004))
+        for flags: UInt16 in [0x0010, 0x0010 | SaveCodec.creatureRelationsBlockFlag] {
+            setU16(flags, in: &bytes, at: 6)
+            XCTAssertThrowsError(try codec.decodeRun(bytes)) { error in
+                XCTAssertEqual(error as? SaveError, .unsupportedFlags(flags))
+            }
         }
-        setU16(0x0004 | SaveCodec.creatureRelationsBlockFlag, in: &bytes, at: 6)
-        XCTAssertThrowsError(try codec.decodeRun(bytes)) { error in
-            XCTAssertEqual(error as? SaveError, .unsupportedFlags(0x000C))
+    }
+
+    func testRelationsBitDoesNotAllowOfferListBitWithoutSanctuaryBits() throws {
+        let (plain, _) = try makePlainState()
+        var bytes = try codec.encodeRun(plain)
+        for flags: UInt16 in [0x0004, 0x0004 | SaveCodec.creatureRelationsBlockFlag] {
+            setU16(flags, in: &bytes, at: 6)
+            XCTAssertThrowsError(try codec.decodeRun(bytes)) { error in
+                XCTAssertEqual(error as? SaveError, .unsupportedFlags(flags))
+            }
         }
     }
 
@@ -506,9 +518,7 @@ final class CreatureRelationsSaveTests: XCTestCase {
     func testTrailingByteAfterSanctuaryWithoutRelationsFlagIsStillRejected() throws {
         let (plain, _) = try makePlainState()
         let base = try codec.encodeRun(withModifiedState(plain, sanctuary: sanctuaryBlock(for: plain)))
-        XCTAssertThrowsError(try codec.decodeRun(flagged(base, block: [0],
-                                                         flags: SaveCodec.sanctuaryBlockFlag
-                                                             | SaveCodec.sanctuaryPerkChoiceFlag))) { error in
+        XCTAssertThrowsError(try codec.decodeRun(flagged(base, block: [0], flags: sanctuaryFlags))) { error in
             guard case .payloadSizeMismatch = error as? SaveError else {
                 return XCTFail("unexpected error \(error)")
             }

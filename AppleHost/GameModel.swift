@@ -2363,14 +2363,10 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
             enterWandEdit()
 
         // Sanctuary
-        case .buySanctuarySpell(let index):
+        case .buySanctuaryOffer(let index):
             if case .inSanctuary(let visit) = sanctuaryState,
-               visit.shopInventory.spellOffers.indices.contains(index) {
-                purchaseSanctuaryOffer(visit.shopInventory.spellOffers[index].id)
-            }
-        case .buySanctuaryWand:
-            if case .inSanctuary(let visit) = sanctuaryState, let offer = visit.shopInventory.wandOffer {
-                purchaseSanctuaryOffer(offer.id)
+               visit.shopInventory.offers.indices.contains(index) {
+                purchaseSanctuaryOffer(visit.shopInventory.offers[index].id)
             }
         case .takeSanctuaryPerk(let perk):
             if case .inSanctuary(let visit) = sanctuaryState,

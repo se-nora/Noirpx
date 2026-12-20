@@ -28,35 +28,38 @@ final class SanctuarySaveCodecTests: XCTestCase {
         return try XCTUnwrap(run.makeSaveState(wandRuntime: runtimes))
     }
 
-    private func wandOffer(index: Int = 3, price: Int = 70, slotBlueprintId: String = "firebolt") -> SanctuaryWandOfferSaveState {
-        SanctuaryWandOfferSaveState(
-            index: index,
-            price: price,
-            wand: WandSaveState(
-                capacity: 3,
-                activeSlotIndex: 0,
-                castDelayTicks: 4,
-                rechargeTimeTicks: 20,
-                manaMax: 100,
-                manaRegenPerTick: 1,
-                spreadDegrees: 0,
-                slots: [SpellSaveState(blueprintId: slotBlueprintId, cooldownRemaining: 0, modifierApplied: false), nil, nil]
-            )
+    /// The wand `wandEntry` writes: capacity 3, `slotBlueprintId` in slot 0.
+    private func offeredWand(slotBlueprintId: String = "firebolt") -> WandSaveState {
+        WandSaveState(
+            capacity: 3,
+            activeSlotIndex: 0,
+            castDelayTicks: 4,
+            rechargeTimeTicks: 20,
+            manaMax: 100,
+            manaRegenPerTick: 1,
+            spreadDegrees: 0,
+            slots: [SpellSaveState(blueprintId: slotBlueprintId, cooldownRemaining: 0, modifierApplied: false), nil, nil]
         )
     }
 
-    /// A valid sanctuary block for `state`: its level plus one, entered at its tick, its seed.
-    private func validBlock(for state: RunSaveState) -> SanctuarySaveState {
+    /// One offer of each kind, in kind order: the offers `defaultOfferBytes` writes.
+    private func oneOfferOfEachKind() -> [SanctuaryOfferSaveState] {
+        [
+            SanctuaryOfferSaveState(price: 25, payload: .spell(blueprintId: "firebolt")),
+            SanctuaryOfferSaveState(price: 70, payload: .wand(ordinal: 0, wand: offeredWand())),
+            SanctuaryOfferSaveState(price: 40, payload: .flaskFill(ordinal: 0, fill: FlaskFill(material: .water, cells: 8))),
+            SanctuaryOfferSaveState(price: 150, payload: .perk(.quickHands))
+        ]
+    }
+
+    /// A valid sanctuary block for `state`: its level plus one, entered at its
+    /// tick, its seed, `offers` (one of each kind by default).
+    private func validBlock(for state: RunSaveState, offers: [SanctuaryOfferSaveState]? = nil) -> SanctuarySaveState {
         SanctuarySaveState(
             level: state.level + 1,
             enteredAtTick: state.tick,
             generationSeed: state.seed,
-            spellOffers: [
-                SanctuarySpellOfferSaveState(blueprintId: "firebolt", price: 25),
-                SanctuarySpellOfferSaveState(blueprintId: "waterjet", price: 40),
-                SanctuarySpellOfferSaveState(blueprintId: "ice_shard", price: 90)
-            ],
-            wandOffer: wandOffer(),
+            offers: offers ?? oneOfferOfEachKind(),
             perkChoice: SanctuaryPerkChoice(offers: [.fireImmunity, .maxHealth, .goldMagnet], taken: nil)
         )
     }
@@ -96,13 +99,14 @@ final class SanctuarySaveCodecTests: XCTestCase {
             + [0] + [0]
     }
 
-    /// A raw block with every field spelled out so a test can break exactly one.
-    private func rawBlock(
+    /// A legacy raw block (no offer-list flag) with every field spelled out so a
+    /// test can break exactly one: the spells, then the wand-present byte and wand.
+    private func legacyRawBlock(
         level: Int32,
         enteredAtTick: UInt64,
         generationSeed: UInt64,
         declaredSpellCount: UInt8? = nil,
-        spellOffers: [(String, Int32)] = [("firebolt", 25), ("waterjet", 40), ("ice_shard", 90)],
+        spells: [(String, Int32)] = [("firebolt", 25), ("waterjet", 40), ("ice_shard", 90)],
         wandPresent: UInt8 = 1,
         wandIndex: UInt8 = 3,
         wandPrice: Int32 = 70,
@@ -110,8 +114,8 @@ final class SanctuarySaveCodecTests: XCTestCase {
         perkBlock: [UInt8] = SanctuarySaveCodecTests.defaultPerkBlock
     ) -> [UInt8] {
         var bytes = le32(level) + le(enteredAtTick, bytes: 8) + le(generationSeed, bytes: 8)
-        bytes.append(declaredSpellCount ?? UInt8(spellOffers.count))
-        for (blueprintId, price) in spellOffers {
+        bytes.append(declaredSpellCount ?? UInt8(spells.count))
+        for (blueprintId, price) in spells {
             bytes += string(blueprintId) + le32(price)
         }
         bytes.append(wandPresent)
@@ -121,15 +125,15 @@ final class SanctuarySaveCodecTests: XCTestCase {
         return bytes + perkBlock
     }
 
-    private func validRawBlock(for state: RunSaveState, _ configure: (inout RawBlockFields) -> Void = { _ in }) -> [UInt8] {
+    private func validLegacyRawBlock(for state: RunSaveState, _ configure: (inout RawBlockFields) -> Void = { _ in }) -> [UInt8] {
         var fields = RawBlockFields(level: Int32(state.level + 1), enteredAtTick: state.tick, generationSeed: state.seed)
         configure(&fields)
-        return rawBlock(
+        return legacyRawBlock(
             level: fields.level,
             enteredAtTick: fields.enteredAtTick,
             generationSeed: fields.generationSeed,
             declaredSpellCount: fields.declaredSpellCount,
-            spellOffers: fields.spellOffers,
+            spells: fields.spells,
             wandPresent: fields.wandPresent,
             wandIndex: fields.wandIndex,
             wandPrice: fields.wandPrice,
@@ -143,7 +147,7 @@ final class SanctuarySaveCodecTests: XCTestCase {
         var enteredAtTick: UInt64
         var generationSeed: UInt64
         var declaredSpellCount: UInt8?
-        var spellOffers: [(String, Int32)] = [("firebolt", 25), ("waterjet", 40), ("ice_shard", 90)]
+        var spells: [(String, Int32)] = [("firebolt", 25), ("waterjet", 40), ("ice_shard", 90)]
         var wandPresent: UInt8 = 1
         var wandIndex: UInt8 = 3
         var wandPrice: Int32 = 70
@@ -151,17 +155,124 @@ final class SanctuarySaveCodecTests: XCTestCase {
         var perkBlock = SanctuarySaveCodecTests.defaultPerkBlock
     }
 
-    /// `base` (a flag-0 save) with `block` appended, the sanctuary flag set and
-    /// the payload size patched, so the block reader runs instead of the size check.
+    // Encoded offers of the offer-list block: kind byte, price, then the payload.
+
+    private func spellEntryBytes(_ blueprintId: String = "firebolt", price: Int32 = 25) -> [UInt8] {
+        [SanctuaryShopItem.Kind.spell.rawValue] + le32(price) + string(blueprintId)
+    }
+
+    private func wandEntryBytes(ordinal: UInt8 = 0, price: Int32 = 70, slotBlueprintId: String = "firebolt") -> [UInt8] {
+        [SanctuaryShopItem.Kind.wand.rawValue] + le32(price) + [ordinal] + wandEntry(slotBlueprintId: slotBlueprintId)
+    }
+
+    private func flaskFillEntryBytes(
+        ordinal: UInt8 = 0,
+        material: UInt8 = Material.water.rawValue,
+        cells: UInt8 = 8,
+        price: Int32 = 40
+    ) -> [UInt8] {
+        [SanctuaryShopItem.Kind.flaskFill.rawValue] + le32(price) + [ordinal, material, cells]
+    }
+
+    private func perkEntryBytes(_ perk: PerkType = .quickHands, price: Int32 = 150) -> [UInt8] {
+        perkEntryBytes(code: perkCode(perk), price: price)
+    }
+
+    private func perkEntryBytes(code: UInt8, price: Int32 = 150) -> [UInt8] {
+        [SanctuaryShopItem.Kind.perk.rawValue] + le32(price) + [code]
+    }
+
+    /// The offers `oneOfferOfEachKind` encodes to.
+    private func defaultOfferBytes() -> [[UInt8]] {
+        [spellEntryBytes(), wandEntryBytes(), flaskFillEntryBytes(), perkEntryBytes()]
+    }
+
+    /// An offer-list raw block (flag 0x0007) with every field spelled out so a
+    /// test can break exactly one.
+    private func rawOfferBlock(for state: RunSaveState, _ configure: (inout OfferBlockFields) -> Void = { _ in }) -> [UInt8] {
+        var fields = OfferBlockFields(level: Int32(state.level + 1), enteredAtTick: state.tick,
+                                      generationSeed: state.seed, offers: defaultOfferBytes())
+        configure(&fields)
+        var bytes = le32(fields.level) + le(fields.enteredAtTick, bytes: 8) + le(fields.generationSeed, bytes: 8)
+        bytes.append(fields.declaredCount ?? UInt8(fields.offers.count))
+        for offer in fields.offers {
+            bytes += offer
+        }
+        return bytes + fields.perkBlock
+    }
+
+    private struct OfferBlockFields {
+        var level: Int32
+        var enteredAtTick: UInt64
+        var generationSeed: UInt64
+        var declaredCount: UInt8?
+        /// One encoded kind, price and payload per offer.
+        var offers: [[UInt8]]
+        var perkBlock = SanctuarySaveCodecTests.defaultPerkBlock
+    }
+
+    /// `base` (a flag-0 save) with `block` appended, the flags set and the
+    /// payload size patched, so the block reader runs instead of the size check.
     private func flagged(
         _ base: [UInt8],
         block: [UInt8],
-        flags: UInt16 = SaveCodec.sanctuaryBlockFlag | SaveCodec.sanctuaryPerkChoiceFlag
+        flags: UInt16 = SaveCodec.sanctuaryBlockFlag | SaveCodec.sanctuaryPerkChoiceFlag | SaveCodec.sanctuaryOfferListFlag
     ) -> [UInt8] {
         var bytes = base + block
         setU16(flags, in: &bytes, at: 6)
         patchPayloadSize(&bytes)
         return bytes
+    }
+
+    /// `flagged` for a legacy block: by default the 0x0003 layout with its perk block.
+    private func legacyFlagged(
+        _ base: [UInt8],
+        block: [UInt8],
+        flags: UInt16 = SaveCodec.sanctuaryBlockFlag | SaveCodec.sanctuaryPerkChoiceFlag
+    ) -> [UInt8] {
+        flagged(base, block: block, flags: flags)
+    }
+
+    /// `base` carrying a valid block for `state` in each layout, both with the
+    /// same header fields: the legacy 0x0003 block and the 0x0007 offer list.
+    private func bothLayouts(
+        _ base: [UInt8],
+        for state: RunSaveState,
+        level: Int32? = nil,
+        enteredAtTick: UInt64? = nil,
+        generationSeed: UInt64? = nil,
+        trailing: [UInt8] = []
+    ) -> [[UInt8]] {
+        let legacy = validLegacyRawBlock(for: state) { fields in
+            fields.level = level ?? fields.level
+            fields.enteredAtTick = enteredAtTick ?? fields.enteredAtTick
+            fields.generationSeed = generationSeed ?? fields.generationSeed
+        }
+        let offerList = rawOfferBlock(for: state) { fields in
+            fields.level = level ?? fields.level
+            fields.enteredAtTick = enteredAtTick ?? fields.enteredAtTick
+            fields.generationSeed = generationSeed ?? fields.generationSeed
+        }
+        return [legacyFlagged(base, block: legacy + trailing), flagged(base, block: offerList + trailing)]
+    }
+
+    /// `rawOfferBlock(for:_:)` flagged onto the encoded `state` (holding
+    /// `activePerks`), with `offers` in place of the default list.
+    private func offerListBytes(
+        _ state: RunSaveState,
+        activePerks: [PerkType] = [],
+        offers: [[UInt8]],
+        declaredCount: UInt8? = nil
+    ) throws -> [UInt8] {
+        let base = try codec.encodeRun(withModifiedState(state, activePerks: activePerks))
+        return flagged(base, block: rawOfferBlock(for: state) {
+            $0.offers = offers
+            $0.declaredCount = declaredCount
+        })
+    }
+
+    private func flags(of bytes: [UInt8]) -> UInt16 {
+        UInt16(bytes[6]) | (UInt16(bytes[7]) << 8)
     }
 
     private func patchPayloadSize(_ bytes: inout [UInt8]) {
@@ -199,23 +310,64 @@ final class SanctuarySaveCodecTests: XCTestCase {
         let block = validBlock(for: state)
         let bytes = try codec.encodeRun(withModifiedState(state, sanctuary: block))
 
-        XCTAssertEqual(UInt16(bytes[6]) | (UInt16(bytes[7]) << 8), 0x0003)
+        XCTAssertEqual(flags(of: bytes), 0x0007, "encode writes the offer-list layout")
         let decoded = try codec.decodeRun(bytes)
         XCTAssertEqual(decoded.sanctuary, block)
         XCTAssertEqual(try codec.encodeRun(decoded), bytes)
     }
 
-    func testSanctuaryBlockLayoutMatchesRawBytes() throws {
+    func testEachOfferKindRoundTripsAlone() throws {
         let state = try makeBaseState()
-        let block = validBlock(for: state)
-        let written = try blockBytes(of: state, block)
-        XCTAssertEqual(written, validRawBlock(for: state))
+        let offers = oneOfferOfEachKind()
+        XCTAssertEqual(offers.map(\.kind), SanctuaryShopItem.Kind.allCases)
+        for offer in offers {
+            let block = validBlock(for: state, offers: [offer])
+            let bytes = try codec.encodeRun(withModifiedState(state, sanctuary: block))
+            XCTAssertEqual(try codec.decodeRun(bytes).sanctuary, block, offer.offerId)
+        }
     }
 
-    func testSoldWandOfferRoundTripsWithoutWand() throws {
+    func testFullThirteenOfferShopRoundTrips() throws {
+        let state = try makeBaseState()
+        let spellIds = Array(RecipeRegistry.blueprintById.keys.sorted().prefix(SanctuaryShopGenerator.maximumCount(of: .spell)))
+        let spells = spellIds.map { SanctuaryOfferSaveState(price: 10, payload: .spell(blueprintId: $0)) }
+        let wands = (0..<SanctuaryShopGenerator.wandCount).map {
+            SanctuaryOfferSaveState(price: 200, payload: .wand(ordinal: $0, wand: offeredWand()))
+        }
+        let fills = [FlaskFill(material: .blood, cells: 1), FlaskFill(material: .acid, cells: 16)].enumerated().map {
+            SanctuaryOfferSaveState(price: 30, payload: .flaskFill(ordinal: $0.offset, fill: $0.element))
+        }
+        let perks = [PerkType.extraLevitation, .quickHands, .glassCannon].map {
+            SanctuaryOfferSaveState(price: 300, payload: .perk($0))
+        }
+        let offers = spells + wands + fills + perks
+        XCTAssertEqual(offers.count, SanctuarySaveState.maximumOffers)
+
+        let block = validBlock(for: state, offers: offers)
+        let bytes = try codec.encodeRun(withModifiedState(state, sanctuary: block))
+        XCTAssertEqual(try codec.decodeRun(bytes).sanctuary, block)
+    }
+
+    func testGeneratedShopOfEveryKindSurvivesCaveRunRestore() throws {
+        let run = try makeSanctuaryRun()
+        let shop = try shopInventory(of: run)
+        XCTAssertEqual(Set(shop.offers.map(\.kind)), Set(SanctuaryShopItem.Kind.allCases))
+
+        let restored = try roundTrip(run)
+        XCTAssertEqual(try shopInventory(of: restored), shop)
+        XCTAssertEqual(restored.sessionDigest, run.sessionDigest)
+    }
+
+    func testSanctuaryBlockLayoutMatchesRawBytes() throws {
+        let state = try makeBaseState()
+        let written = try blockBytes(of: state, validBlock(for: state))
+        XCTAssertEqual(written, rawOfferBlock(for: state))
+    }
+
+    func testEmptyShopRoundTrips() throws {
         let state = try makeBaseState()
         let block = SanctuarySaveState(level: state.level + 1, enteredAtTick: 3, generationSeed: state.seed,
-                                       spellOffers: [], wandOffer: nil, perkChoice: .empty)
+                                       offers: [], perkChoice: .empty)
         let bytes = try codec.encodeRun(withModifiedState(state, sanctuary: block))
         XCTAssertEqual(try codec.decodeRun(bytes).sanctuary, block)
     }
@@ -223,93 +375,273 @@ final class SanctuarySaveCodecTests: XCTestCase {
     func testSaveWithoutSanctuaryKeepsFlagZero() throws {
         let state = try makeBaseState()
         let bytes = try codec.encodeRun(state)
-        XCTAssertEqual(UInt16(bytes[6]) | (UInt16(bytes[7]) << 8), 0)
+        XCTAssertEqual(flags(of: bytes), 0)
         XCTAssertNil(try codec.decodeRun(bytes).sanctuary)
     }
 
-    // MARK: - Block refusals
+    // MARK: - Offer-list refusals
 
-    func testDecodeRejectsSpellOfferCountAboveFive() throws {
+    func testDecodeRejectsMoreThanThirteenOffers() throws {
         let state = try makeBaseState()
-        let base = try codec.encodeRun(state)
-        let block = validRawBlock(for: state) { $0.declaredSpellCount = 6 }
-        assertDecodeThrows(flagged(base, block: block)) {
-            if case .oversizedCount(.sanctuarySpellOffers, 6, 5) = $0 { return true }
+        let bytes = try offerListBytes(state, offers: defaultOfferBytes(), declaredCount: 14)
+        assertDecodeThrows(bytes) {
+            if case .oversizedCount(.sanctuaryOffers, 14, 13) = $0 { return true }
             return false
         }
     }
 
-    func testDecodeRejectsUnknownSpellOfferBlueprint() throws {
+    func testDecodeRejectsOffersOutOfKindOrder() throws {
+        let state = try makeBaseState()
+        for offers in [[wandEntryBytes(), spellEntryBytes()], [perkEntryBytes(), flaskFillEntryBytes()]] {
+            try assertInvalidField(offerListBytes(state, offers: offers), .sanctuaryOfferKind)
+        }
+    }
+
+    func testDecodeRejectsKindCountAboveGeneratorCount() throws {
+        let state = try makeBaseState()
+        let sixSpells = RecipeRegistry.blueprintById.keys.sorted().prefix(6).map { spellEntryBytes($0) }
+        XCTAssertEqual(sixSpells.count, 6)
+        let fourPerks = [PerkType.extraLevitation, .quickHands, .glassCannon, .bloodMoney].map { perkEntryBytes($0) }
+        for offers in [sixSpells, fourPerks] {
+            try assertInvalidField(offerListBytes(state, offers: offers), .sanctuaryOfferKind)
+        }
+    }
+
+    func testDecodeRejectsDuplicateOfferIdsOfEveryKind() throws {
+        let state = try makeBaseState()
+        let duplicates = [
+            [spellEntryBytes("firebolt", price: 25), spellEntryBytes("firebolt", price: 30)],
+            [wandEntryBytes(ordinal: 1), wandEntryBytes(ordinal: 1, price: 90)],
+            [flaskFillEntryBytes(ordinal: 0), flaskFillEntryBytes(ordinal: 0, material: Material.oil.rawValue)],
+            [perkEntryBytes(.quickHands), perkEntryBytes(.quickHands, price: 200)]
+        ]
+        for offers in duplicates {
+            try assertInvalidField(offerListBytes(state, offers: offers), .sanctuaryOfferId)
+        }
+    }
+
+    func testDecodeRejectsNegativeOfferPriceOfEveryKind() throws {
+        let state = try makeBaseState()
+        for offer in [spellEntryBytes(price: -1), wandEntryBytes(price: -1),
+                      flaskFillEntryBytes(price: -1), perkEntryBytes(price: -1)] {
+            try assertInvalidField(offerListBytes(state, offers: [offer]), .sanctuaryOfferPrice)
+        }
+    }
+
+    func testOfferPriceRangeIsZeroThroughInt32Max() throws {
+        let state = try makeBaseState()
+        for price in [Int32(0), .max] {
+            XCTAssertNoThrow(try codec.decodeRun(offerListBytes(state, offers: [spellEntryBytes(price: price)])))
+        }
+        for price in [-1, Int(Int32.max) + 1] {
+            let block = validBlock(for: state, offers: [SanctuaryOfferSaveState(price: price, payload: .spell(blueprintId: "firebolt"))])
+            XCTAssertThrowsError(try codec.encodeRun(withModifiedState(state, sanctuary: block))) {
+                guard case SaveError.invalidGameplayField(.sanctuaryOfferPrice) = $0 else {
+                    return XCTFail("Unexpected error \($0)")
+                }
+            }
+        }
+    }
+
+    func testDecodeRejectsUnknownSpellBlueprintInSpellOrWandSlot() throws {
+        let state = try makeBaseState()
+        for offer in [spellEntryBytes("no_such_spell"), wandEntryBytes(slotBlueprintId: "no_such_spell")] {
+            try assertDecodeThrows(offerListBytes(state, offers: [offer])) {
+                if case .invalidBlueprintId("no_such_spell") = $0 { return true }
+                return false
+            }
+        }
+    }
+
+    func testDecodeRejectsWandOrdinalThreeOrMore() throws {
+        let state = try makeBaseState()
+        XCTAssertNoThrow(try codec.decodeRun(offerListBytes(state, offers: [wandEntryBytes(ordinal: 2)])))
+        for ordinal: UInt8 in [3, 255] {
+            try assertInvalidField(offerListBytes(state, offers: [wandEntryBytes(ordinal: ordinal)]), .sanctuaryOfferPayload)
+        }
+    }
+
+    func testDecodeRejectsFlaskFillPayloadTheGeneratorCannotDraw() throws {
+        let state = try makeBaseState()
+        let accepted = [flaskFillEntryBytes(ordinal: 1), flaskFillEntryBytes(cells: 1), flaskFillEntryBytes(cells: 16)]
+            + Flask.collectibleLiquids.map { flaskFillEntryBytes(material: $0.rawValue) }
+        for offer in accepted {
+            XCTAssertNoThrow(try codec.decodeRun(offerListBytes(state, offers: [offer])))
+        }
+        let refused = [
+            flaskFillEntryBytes(ordinal: 2),
+            flaskFillEntryBytes(material: Material.sand.rawValue),
+            flaskFillEntryBytes(cells: 0),
+            flaskFillEntryBytes(cells: 17)
+        ]
+        for offer in refused {
+            try assertInvalidField(offerListBytes(state, offers: [offer]), .sanctuaryOfferPayload)
+        }
+    }
+
+    func testDecodeRejectsCraftAnywhereOrFreeChoicePerkOffer() throws {
+        let state = try makeBaseState()
+        // `.fireImmunity` is in the default perk block's free choice.
+        for perk in [PerkType.craftAnywhere, .fireImmunity] {
+            try assertInvalidField(offerListBytes(state, offers: [perkEntryBytes(perk)]), .sanctuaryOfferPayload)
+        }
+    }
+
+    func testDecodeRejectsShopPerkAlreadyActive() throws {
+        let state = try makeBaseState()
+        let bytes = try offerListBytes(state, activePerks: [.quickHands], offers: [perkEntryBytes(.quickHands)])
+        assertInvalidField(bytes, .sanctuaryPerkOfferActive)
+    }
+
+    func testDecodeRejectsUnknownOfferKindByte() throws {
+        let state = try makeBaseState()
+        let unknownKind = UInt8(SanctuaryShopItem.Kind.allCases.count)
+        for kind in [unknownKind, 255] {
+            try assertInvalidField(offerListBytes(state, offers: [[kind] + le32(10)]), .sanctuaryOfferKind)
+        }
+    }
+
+    func testDecodeRejectsUnknownFlaskFillMaterial() throws {
+        let state = try makeBaseState()
+        let raw = try XCTUnwrap((0...UInt8.max).first { Material(rawValue: $0) == nil })
+        try assertDecodeThrows(offerListBytes(state, offers: [flaskFillEntryBytes(material: raw)])) {
+            if case .unknownMaterial(raw) = $0 { return true }
+            return false
+        }
+    }
+
+    func testDecodeRejectsUnknownShopPerkCode() throws {
+        let state = try makeBaseState()
+        let unknown = UInt8(PerkType.allCases.count)
+        try assertInvalidField(offerListBytes(state, offers: [perkEntryBytes(code: unknown)]), .perkType)
+    }
+
+    // MARK: - Legacy block (no offer-list flag)
+
+    /// The offers `validLegacyRawBlock` decodes to: its spells, then its wand as ordinal 0.
+    private func legacyOffers() -> [SanctuaryOfferSaveState] {
+        [("firebolt", 25), ("waterjet", 40), ("ice_shard", 90)].map {
+            SanctuaryOfferSaveState(price: $0.1, payload: .spell(blueprintId: $0.0))
+        } + [SanctuaryOfferSaveState(price: 70, payload: .wand(ordinal: 0, wand: offeredWand()))]
+    }
+
+    func testLegacyPerkChoiceBlockLoadsWithWandAsOrdinalZero() throws {
         let state = try makeBaseState()
         let base = try codec.encodeRun(state)
-        let block = validRawBlock(for: state) { $0.spellOffers = [("no_such_spell", 25)] }
-        assertDecodeThrows(flagged(base, block: block)) {
+        let decoded = try codec.decodeRun(legacyFlagged(base, block: validLegacyRawBlock(for: state)))
+        let sanctuary = try XCTUnwrap(decoded.sanctuary)
+        XCTAssertEqual(sanctuary.offers, legacyOffers())
+        XCTAssertEqual(sanctuary.offers.last?.offerId, "wand:0", "the saved wand index 3 is dropped")
+        XCTAssertEqual(sanctuary.perkChoice, SanctuaryPerkChoice(offers: [.fireImmunity, .maxHealth, .goldMagnet], taken: nil))
+    }
+
+    func testLegacyDecodeRejectsSpellCountAboveFive() throws {
+        let state = try makeBaseState()
+        let base = try codec.encodeRun(state)
+        let block = validLegacyRawBlock(for: state) { $0.declaredSpellCount = 6 }
+        assertDecodeThrows(legacyFlagged(base, block: block)) {
+            if case .oversizedCount(.sanctuaryOffers, 6, 5) = $0 { return true }
+            return false
+        }
+    }
+
+    func testLegacyDecodeRejectsUnknownSpellBlueprint() throws {
+        let state = try makeBaseState()
+        let base = try codec.encodeRun(state)
+        let block = validLegacyRawBlock(for: state) { $0.spells = [("no_such_spell", 25)] }
+        assertDecodeThrows(legacyFlagged(base, block: block)) {
             if case .invalidBlueprintId("no_such_spell") = $0 { return true }
             return false
         }
     }
 
-    func testDecodeRejectsUnknownWandOfferSlotBlueprint() throws {
+    func testLegacyDecodeRejectsUnknownWandSlotBlueprint() throws {
         let state = try makeBaseState()
         let base = try codec.encodeRun(state)
-        let block = validRawBlock(for: state) { $0.wandSlotBlueprintId = "no_such_spell" }
-        assertDecodeThrows(flagged(base, block: block)) {
+        let block = validLegacyRawBlock(for: state) { $0.wandSlotBlueprintId = "no_such_spell" }
+        assertDecodeThrows(legacyFlagged(base, block: block)) {
             if case .invalidBlueprintId("no_such_spell") = $0 { return true }
             return false
         }
     }
 
-    func testDecodeRejectsNegativeOfferPrice() throws {
+    func testLegacyDecodeRejectsNegativePrice() throws {
         let state = try makeBaseState()
         let base = try codec.encodeRun(state)
-        assertInvalidField(flagged(base, block: validRawBlock(for: state) { $0.spellOffers = [("firebolt", -1)] }),
+        assertInvalidField(legacyFlagged(base, block: validLegacyRawBlock(for: state) { $0.spells = [("firebolt", -1)] }),
                            .sanctuaryOfferPrice)
-        assertInvalidField(flagged(base, block: validRawBlock(for: state) { $0.wandPrice = -1 }),
+        assertInvalidField(legacyFlagged(base, block: validLegacyRawBlock(for: state) { $0.wandPrice = -1 }),
                            .sanctuaryOfferPrice)
     }
 
-    func testDecodeRejectsDuplicateSpellOffer() throws {
+    func testLegacyDecodeRejectsDuplicateSpell() throws {
         let state = try makeBaseState()
         let base = try codec.encodeRun(state)
-        let block = validRawBlock(for: state) { $0.spellOffers = [("firebolt", 25), ("firebolt", 30)] }
-        assertInvalidField(flagged(base, block: block), .sanctuaryOfferId)
+        let block = validLegacyRawBlock(for: state) { $0.spells = [("firebolt", 25), ("firebolt", 30)] }
+        assertInvalidField(legacyFlagged(base, block: block), .sanctuaryOfferId)
     }
 
-    func testDecodeRejectsWandOfferPresentByteTwo() throws {
+    func testLegacyDecodeRejectsWandPresentByteTwo() throws {
         let state = try makeBaseState()
         let base = try codec.encodeRun(state)
-        var block = validRawBlock(for: state) { $0.wandPresent = 0 }
+        var block = validLegacyRawBlock(for: state) { $0.wandPresent = 0 }
         block[block.count - 1 - Self.defaultPerkBlock.count] = 2
-        assertInvalidField(flagged(base, block: block), .sanctuaryWandOffer)
+        assertInvalidField(legacyFlagged(base, block: block), .sanctuaryOfferPayload)
     }
 
-    func testDecodeRejectsWandOfferIndexSix() throws {
+    func testLegacyBlockRejectsOutOfRangeWandIndex() throws {
         let state = try makeBaseState()
         let base = try codec.encodeRun(state)
-        let block = validRawBlock(for: state) { $0.wandIndex = 6 }
-        assertInvalidField(flagged(base, block: block), .sanctuaryWandOffer)
+        for wandIndex: UInt8 in [6, 255] {
+            let withPerkBlock = validLegacyRawBlock(for: state) { $0.wandIndex = wandIndex }
+            let withoutPerkBlock = validLegacyRawBlock(for: state) {
+                $0.wandIndex = wandIndex
+                $0.perkBlock = []
+            }
+            assertInvalidField(legacyFlagged(base, block: withPerkBlock), .sanctuaryOfferPayload)
+            assertInvalidField(legacyFlagged(base, block: withoutPerkBlock, flags: SaveCodec.sanctuaryBlockFlag),
+                               .sanctuaryOfferPayload)
+        }
+        // Every index an old build accepted still loads, as ordinal 0.
+        for wandIndex: UInt8 in 0...5 {
+            let withPerkBlock = validLegacyRawBlock(for: state) { $0.wandIndex = wandIndex }
+            let withoutPerkBlock = validLegacyRawBlock(for: state) {
+                $0.wandIndex = wandIndex
+                $0.perkBlock = []
+            }
+            for bytes in [legacyFlagged(base, block: withPerkBlock),
+                          legacyFlagged(base, block: withoutPerkBlock, flags: SaveCodec.sanctuaryBlockFlag)] {
+                XCTAssertEqual(try codec.decodeRun(bytes).sanctuary?.offers, legacyOffers(), "wand index \(wandIndex)")
+            }
+        }
     }
+
+    // MARK: - Header refusals, on both layouts
 
     func testDecodeRejectsSanctuaryLevelMismatch() throws {
         let state = try makeBaseState()
         let base = try codec.encodeRun(state)
         for level in [Int32(state.level), Int32(state.level + 2)] {
-            assertInvalidField(flagged(base, block: validRawBlock(for: state) { $0.level = level }), .sanctuaryLevel)
+            for bytes in bothLayouts(base, for: state, level: level) {
+                assertInvalidField(bytes, .sanctuaryLevel)
+            }
         }
     }
 
     func testDecodeRejectsEnteredAtTickAfterTick() throws {
         let state = try makeBaseState()
         let base = try codec.encodeRun(state)
-        let block = validRawBlock(for: state) { $0.enteredAtTick = state.tick + 1 }
-        assertInvalidField(flagged(base, block: block), .sanctuaryEnteredAtTick)
+        for bytes in bothLayouts(base, for: state, enteredAtTick: state.tick + 1) {
+            assertInvalidField(bytes, .sanctuaryEnteredAtTick)
+        }
     }
 
     func testDecodeRejectsGenerationSeedMismatch() throws {
         let state = try makeBaseState()
         let base = try codec.encodeRun(state)
-        let block = validRawBlock(for: state) { $0.generationSeed = state.seed &+ 1 }
-        assertInvalidField(flagged(base, block: block), .sanctuaryGenerationSeed)
+        for bytes in bothLayouts(base, for: state, generationSeed: state.seed &+ 1) {
+            assertInvalidField(bytes, .sanctuaryGenerationSeed)
+        }
     }
 
     func testDecodeRejectsSanctuaryBlockWithHardcore() throws {
@@ -323,7 +655,9 @@ final class SanctuarySaveCodecTests: XCTestCase {
     private func assertSanctuaryBlockRefused(withModifiers modifiers: RunModifiers, line: UInt = #line) throws {
         let state = try makeBaseState()
         let base = try codec.encodeRun(withModifiedState(state, modifiers: modifiers))
-        assertInvalidField(flagged(base, block: validRawBlock(for: state)), .sanctuaryModifiers, line: line)
+        for bytes in bothLayouts(base, for: state) {
+            assertInvalidField(bytes, .sanctuaryModifiers, line: line)
+        }
     }
 
     func testEncodeRejectsSanctuaryBlockWithModifiers() throws {
@@ -343,18 +677,18 @@ final class SanctuarySaveCodecTests: XCTestCase {
     func testDecodeRejectsTruncatedSanctuaryBlock() throws {
         let state = try makeBaseState()
         let base = try codec.encodeRun(state)
-        let block = validRawBlock(for: state)
-        let full = flagged(base, block: block)
-        XCTAssertNoThrow(try codec.decodeRun(full))
+        for full in bothLayouts(base, for: state) {
+            XCTAssertNoThrow(try codec.decodeRun(full))
 
-        // Every cut inside the block, with the payload-size header patched to
-        // the cut so the block reader (not the payload-size check) sees it.
-        for cut in base.count..<full.count {
-            var bytes = Array(full[0..<cut])
-            patchPayloadSize(&bytes)
-            assertDecodeThrows(bytes) {
-                if case .truncatedInput = $0 { return true }
-                return false
+            // Every cut inside the block, with the payload-size header patched to
+            // the cut so the block reader (not the payload-size check) sees it.
+            for cut in base.count..<full.count {
+                var bytes = Array(full[0..<cut])
+                patchPayloadSize(&bytes)
+                assertDecodeThrows(bytes) {
+                    if case .truncatedInput = $0 { return true }
+                    return false
+                }
             }
         }
     }
@@ -362,11 +696,11 @@ final class SanctuarySaveCodecTests: XCTestCase {
     func testFlaggedDecodeRejectsTrailingBytes() throws {
         let state = try makeBaseState()
         let base = try codec.encodeRun(state)
-        let block = validRawBlock(for: state)
-        let bytes = flagged(base, block: block + [0])
-        assertDecodeThrows(bytes) {
-            if case .payloadSizeMismatch(bytes.count, bytes.count - 1) = $0 { return true }
-            return false
+        for bytes in bothLayouts(base, for: state, trailing: [0]) {
+            assertDecodeThrows(bytes) {
+                if case .payloadSizeMismatch(bytes.count, bytes.count - 1) = $0 { return true }
+                return false
+            }
         }
     }
 
@@ -384,7 +718,9 @@ final class SanctuarySaveCodecTests: XCTestCase {
     func testUnknownFlagBitRejected() throws {
         let state = try makeBaseState()
         let base = try codec.encodeRun(state)
-        for flags: UInt16 in [0x0002, 0x0004, 0x8000, 0x0007] {
+        // Bit 3 (creature relations) is independent: with it, an invalid
+        // sanctuary combination stays invalid.
+        for flags: UInt16 in [0x0002, 0x0004, 0x0005, 0x0006, 0x000A, 0x000C, 0x000E, 0x0010, 0x8000] {
             var bytes = base
             setU16(flags, in: &bytes, at: 6)
             assertDecodeThrows(bytes) {
@@ -392,6 +728,11 @@ final class SanctuarySaveCodecTests: XCTestCase {
                 return false
             }
         }
+        // 0x0007 is the layout encode writes: with its block it round-trips.
+        let current = flagged(base, block: rawOfferBlock(for: state))
+        let decoded = try codec.decodeRun(current)
+        XCTAssertEqual(decoded.sanctuary, validBlock(for: state))
+        XCTAssertEqual(try codec.encodeRun(decoded), current)
     }
 
     func testFlaggedFileReadsAsNotContent() throws {
@@ -443,6 +784,14 @@ final class SanctuarySaveCodecTests: XCTestCase {
         return visit.perkChoice
     }
 
+    private func shopInventory(of run: CaveRun) throws -> SanctuaryShopInventory {
+        guard case .inSanctuary(let visit) = run.sanctuaryState else {
+            XCTFail("Expected a sanctuary run")
+            throw XCTestError(.failureWhileWaiting)
+        }
+        return visit.shopInventory
+    }
+
     /// The first seed whose first sanctuary offers `perk`.
     private func seedOffering(_ perk: PerkType) throws -> UInt64 {
         let seed = (1...500 as ClosedRange<UInt64>).first {
@@ -476,7 +825,7 @@ final class SanctuarySaveCodecTests: XCTestCase {
     ) throws {
         let state = try makeBaseState()
         let base = try codec.encodeRun(withModifiedState(state, activePerks: activePerks))
-        let block = validRawBlock(for: state) { $0.perkBlock = perkBlock }
+        let block = rawOfferBlock(for: state) { $0.perkBlock = perkBlock }
         assertDecodeThrows(flagged(base, block: block), line: line, matching: check)
     }
 
@@ -499,7 +848,7 @@ final class SanctuarySaveCodecTests: XCTestCase {
         let choice = try perkChoice(of: run)
         XCTAssertTrue(choice.isOpen)
         let bytes = try codec.encodeRun(saveState(of: run))
-        XCTAssertEqual(UInt16(bytes[6]) | (UInt16(bytes[7]) << 8), 0x0003)
+        XCTAssertEqual(flags(of: bytes), 0x0007)
         XCTAssertEqual(Array(bytes.suffix(perkBlockBytes(choice).count)), perkBlockBytes(choice))
 
         var restored = try CaveRun.restore(from: codec.decodeRun(bytes))
@@ -558,22 +907,34 @@ final class SanctuarySaveCodecTests: XCTestCase {
     }
 
     func testLegacySanctuaryFlagOneLoadsWithRegeneratedOpenChoice() throws {
+        // A legacy block holds only spells and one wand, so it cannot carry the
+        // run's generated shop: the bytes are this run's save with a legacy shop
+        // in place of its offer list, and the restored shop is that legacy one
+        // (not the unsaved run's, whose digest and bytes therefore differ).
         let run = try makeSanctuaryRun()
         let choice = try perkChoice(of: run)
-        let current = try codec.encodeRun(saveState(of: run))
-        let perkBlock = perkBlockBytes(choice)
-        XCTAssertEqual(Array(current.suffix(perkBlock.count)), perkBlock)
-
-        var legacy = Array(current.dropLast(perkBlock.count))
-        setU16(SaveCodec.sanctuaryBlockFlag, in: &legacy, at: 6)
-        patchPayloadSize(&legacy)
+        let state = try saveState(of: run)
+        XCTAssertEqual(state.sanctuary?.level, state.level + 1, "validLegacyRawBlock writes the saved level plus one")
+        let base = try codec.encodeRun(withModifiedState(state, clearSanctuary: true))
+        let block = validLegacyRawBlock(for: state) { $0.perkBlock = [] }
+        let legacy = legacyFlagged(base, block: block, flags: SaveCodec.sanctuaryBlockFlag)
 
         let decoded = try codec.decodeRun(legacy)
-        XCTAssertEqual(decoded.sanctuary?.perkChoice, choice)
-        XCTAssertTrue(try XCTUnwrap(decoded.sanctuary).perkChoice.isOpen)
-        XCTAssertEqual(try CaveRun.restore(from: decoded).sessionDigest, run.sessionDigest)
-        XCTAssertEqual(try codec.encodeRun(decoded), current,
-                       "re-encoding writes flags 0x0003 and the perk block")
+        let sanctuary = try XCTUnwrap(decoded.sanctuary)
+        XCTAssertEqual(sanctuary.perkChoice, choice)
+        XCTAssertTrue(sanctuary.perkChoice.isOpen)
+        XCTAssertEqual(sanctuary.offers, legacyOffers())
+        XCTAssertEqual(sanctuary.offers.last?.offerId, "wand:0")
+
+        let restored = try CaveRun.restore(from: decoded)
+        let restoredOffers = try shopInventory(of: restored).offers
+        XCTAssertEqual(restoredOffers.map(\.id), sanctuary.offers.map(\.offerId))
+        XCTAssertEqual(restoredOffers.map(\.price), sanctuary.offers.map(\.price))
+        XCTAssertEqual(restoredOffers.map(\.kind), sanctuary.offers.map(\.kind))
+
+        let reencoded = try codec.encodeRun(decoded)
+        XCTAssertEqual(flags(of: reencoded), 0x0007, "re-encoding writes flags 0x0007 and the offer list")
+        XCTAssertEqual(try codec.decodeRun(reencoded), decoded)
     }
 
     // MARK: - Perk block refusals
@@ -615,7 +976,7 @@ final class SanctuarySaveCodecTests: XCTestCase {
         let state = try makeBaseState()
         let base = try codec.encodeRun(withModifiedState(state, activePerks: [.maxHealth]))
         let perkBlock: [UInt8] = [2, 0, 2, 1, 2]
-        let full = flagged(base, block: validRawBlock(for: state) { $0.perkBlock = perkBlock })
+        let full = flagged(base, block: rawOfferBlock(for: state) { $0.perkBlock = perkBlock })
         XCTAssertNoThrow(try codec.decodeRun(full))
         for cut in (full.count - perkBlock.count)..<full.count {
             var bytes = Array(full[0..<cut])
@@ -630,7 +991,7 @@ final class SanctuarySaveCodecTests: XCTestCase {
     func testPerkChoiceFlagWithoutSanctuaryFlagRejected() throws {
         let state = try makeBaseState()
         let base = try codec.encodeRun(state)
-        for block in [[UInt8](), validRawBlock(for: state)] {
+        for block in [[UInt8](), validLegacyRawBlock(for: state), rawOfferBlock(for: state)] {
             let bytes = flagged(base, block: block, flags: SaveCodec.sanctuaryPerkChoiceFlag)
             assertDecodeThrows(bytes) {
                 if case .unsupportedFlags(SaveCodec.sanctuaryPerkChoiceFlag) = $0 { return true }
@@ -740,18 +1101,19 @@ final class SanctuarySaveCodecTests: XCTestCase {
         let ids = RecipeRegistry.blueprintById.keys.sorted()
         XCTAssertFalse(ids.isEmpty)
         for seed in UInt64(1)...20 {
-            let inventory = SanctuaryShopGenerator.generate(seed: seed, level: Int(seed % 7), unlockedSpellIds: ids)
-            XCTAssertTrue(SanctuarySaveState.maximumSpellOffers >= inventory.spellOffers.count)
-            for offer in inventory.spellOffers {
+            let inventory = SanctuaryShopGenerator.generate(seed: seed, level: Int(seed % 7), unlockedSpellIds: ids,
+                                                            activePerks: [], freeChoicePerks: [])
+            let spells = inventory.offers.filter { $0.kind == .spell }
+            XCTAssertTrue(SanctuaryShopGenerator.maximumCount(of: .spell) >= spells.count)
+            for offer in spells {
                 XCTAssertTrue(offer.id.hasPrefix("spell:"))
                 let blueprintId = String(offer.id.dropFirst("spell:".count))
                 XCTAssertNotNil(RecipeRegistry.blueprintById[blueprintId], offer.id)
-                XCTAssertEqual(offer.spell?.blueprint.id, blueprintId)
+                guard case .spell(let spell) = offer.item else { return XCTFail(offer.id) }
+                XCTAssertEqual(spell.blueprint.id, blueprintId)
             }
-            if let wandOffer = inventory.wandOffer {
-                XCTAssertEqual(wandOffer.id, "wand:\(inventory.spellOffers.count)")
-                XCTAssertTrue((0...SanctuarySaveState.maximumSpellOffers).contains(inventory.spellOffers.count))
-            }
+            XCTAssertEqual(inventory.offers.filter { $0.kind == .wand }.map(\.id),
+                           (0..<SanctuaryShopGenerator.wandCount).map(SanctuaryShopOffer.wandId(ordinal:)))
         }
     }
 }

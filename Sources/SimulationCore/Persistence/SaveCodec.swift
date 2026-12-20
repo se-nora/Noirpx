@@ -27,8 +27,12 @@ public struct SaveCodec: Sendable {
     /// Header flag bit 1 of a v7 run save: the sanctuary block ends with its perk
     /// block. Only valid with bit 0; a sanctuary save without it is a legacy one.
     static let sanctuaryPerkChoiceFlag: UInt16 = 0x0002
+    /// Header flag bit 2 of a v7 run save: the sanctuary block stores its shop as
+    /// one typed offer list. Only valid with bits 0 and 1; without it the block
+    /// holds the legacy spell list and optional wand.
+    static let sanctuaryOfferListFlag: UInt16 = 0x0004
     /// Header flag bit 3 of a v7 run save: a creature-relations block ends the
-    /// payload (after the sanctuary block, if any). Bit 2 stays unassigned.
+    /// payload (after the sanctuary block, if any).
     static let creatureRelationsBlockFlag: UInt16 = 0x0008
 
     /// Not saved (intentionally excluded from save payload):
@@ -1529,30 +1533,44 @@ public struct SaveCodec: Sendable {
 
     /// Projects the open sanctuary shop into its save form, or `nil` on a level.
     /// Offer ids are derived on load, so an offer whose id does not derive from
-    /// its content (`"spell:" + blueprint id`, `"wand:0"` to `"wand:5"`) cannot be saved.
+    /// its content (`SanctuaryOfferSaveState.offerId`) cannot be saved.
     private func sanctuarySaveState(of state: SanctuaryState) throws -> SanctuarySaveState? {
         guard case .inSanctuary(let visit) = state else { return nil }
         let inventory = visit.shopInventory
-        let spellOffers = try inventory.spellOffers.map { offer in
-            guard let spell = offer.spell, offer.wand == nil,
-                  offer.id == "spell:" + spell.blueprint.id else {
+        let offers = try inventory.offers.map { offer in
+            let payload: SanctuaryOfferSaveState.Payload
+            switch offer.item {
+            case .spell(let spell):
+                payload = .spell(blueprintId: spell.blueprint.id)
+            case .wand(let wand):
+                let ordinal = try savedOrdinal(of: offer.id, count: SanctuaryShopGenerator.wandCount,
+                                               id: SanctuaryShopOffer.wandId(ordinal:))
+                payload = .wand(ordinal: ordinal, wand: WandSaveState(fromWand: wand))
+            case .flaskFill(let fill):
+                let ordinal = try savedOrdinal(of: offer.id, count: SanctuaryShopGenerator.flaskFillCount,
+                                               id: SanctuaryShopOffer.flaskFillId(ordinal:))
+                payload = .flaskFill(ordinal: ordinal, fill: fill)
+            case .perk(let perk):
+                payload = .perk(perk)
+            }
+            let saved = SanctuaryOfferSaveState(price: offer.price, payload: payload)
+            guard saved.offerId == offer.id else {
                 throw SaveError.invalidGameplayField(.sanctuaryOfferId)
             }
-            return SanctuarySpellOfferSaveState(blueprintId: spell.blueprint.id, price: offer.price)
-        }
-        var wandOffer: SanctuaryWandOfferSaveState?
-        if let offer = inventory.wandOffer {
-            guard let wand = offer.wand, offer.spell == nil,
-                  let index = (0...SanctuarySaveState.maximumSpellOffers).first(where: { offer.id == "wand:\($0)" }) else {
-                throw SaveError.invalidGameplayField(.sanctuaryOfferId)
-            }
-            wandOffer = SanctuaryWandOfferSaveState(index: index, price: offer.price,
-                                                    wand: WandSaveState(fromWand: wand))
+            return saved
         }
         return SanctuarySaveState(level: visit.level, enteredAtTick: visit.enteredAtTick,
                                   generationSeed: inventory.generationSeed,
-                                  spellOffers: spellOffers, wandOffer: wandOffer,
-                                  perkChoice: visit.perkChoice)
+                                  offers: offers, perkChoice: visit.perkChoice)
+    }
+
+    /// The ordinal in `0..<count` whose id is `offerId`.
+    /// - Throws: `SaveError.invalidGameplayField(.sanctuaryOfferId)` when none is.
+    private func savedOrdinal(of offerId: String, count: Int, id: (Int) -> String) throws -> Int {
+        guard let ordinal = (0..<count).first(where: { id($0) == offerId }) else {
+            throw SaveError.invalidGameplayField(.sanctuaryOfferId)
+        }
+        return ordinal
     }
 
     /// Encodes a full Cave Run state into v7 format payload (simulation header +
@@ -1689,7 +1707,7 @@ public struct SaveCodec: Sendable {
         writeU16(SaveCodec.v7FormatVersion, into: &header, at: 4)
         var flags: UInt16 = 0
         if state.sanctuary != nil {
-            flags |= SaveCodec.sanctuaryBlockFlag | SaveCodec.sanctuaryPerkChoiceFlag
+            flags |= SaveCodec.sanctuaryBlockFlag | SaveCodec.sanctuaryPerkChoiceFlag | SaveCodec.sanctuaryOfferListFlag
         }
         if state.creatures.contains(where: \.hasRelationState) {
             flags |= SaveCodec.creatureRelationsBlockFlag
@@ -1926,7 +1944,7 @@ public struct SaveCodec: Sendable {
         }
         encoder.writeU64(state.nextPickupId)
 
-        // ---- Sanctuary (header flags bits 0 and 1) ----
+        // ---- Sanctuary (header flags bits 0, 1 and 2) ----
         try RunSaveState.validateSanctuary(state.sanctuary, seed: state.seed, level: state.level,
                                            tick: state.tick, modifiers: state.modifiers,
                                            activePerks: Set(state.activePerks))
@@ -1934,18 +1952,24 @@ public struct SaveCodec: Sendable {
             encoder.writeI32(Int32(sanctuary.level))
             encoder.writeU64(sanctuary.enteredAtTick)
             encoder.writeU64(sanctuary.generationSeed)
-            encoder.writeU8(UInt8(sanctuary.spellOffers.count))
-            for offer in sanctuary.spellOffers {
-                encoder.writeString(offer.blueprintId)
+            // Offer list (flag bit 2): kind, price, then the kind's payload.
+            encoder.writeU8(UInt8(sanctuary.offers.count))
+            for offer in sanctuary.offers {
+                encoder.writeU8(offer.kind.rawValue)
                 encoder.writeI32(Int32(offer.price))
-            }
-            if let wandOffer = sanctuary.wandOffer {
-                encoder.writeU8(1)
-                encoder.writeU8(UInt8(wandOffer.index))
-                encoder.writeI32(Int32(wandOffer.price))
-                try encoder.writeWandEntry(wandOffer.wand)
-            } else {
-                encoder.writeU8(0)
+                switch offer.payload {
+                case .spell(let blueprintId):
+                    encoder.writeString(blueprintId)
+                case .wand(let ordinal, let wand):
+                    encoder.writeU8(UInt8(ordinal))
+                    try encoder.writeWandEntry(wand)
+                case .flaskFill(let ordinal, let fill):
+                    encoder.writeU8(UInt8(ordinal))
+                    encoder.writeU8(fill.material.rawValue)
+                    encoder.writeU8(UInt8(fill.cells))
+                case .perk(let perk):
+                    encoder.writePerkCode(perk)
+                }
             }
             // Perk block (flag bit 1): offers, then the taken perk if any.
             encoder.writeU8(UInt8(sanctuary.perkChoice.offers.count))
@@ -1990,11 +2014,14 @@ public struct SaveCodec: Sendable {
             throw SaveError.unknownFormatVersion(formatVersion)
         }
         let flags = readU16(bytes, at: 6)
-        // The perk block comes with the sanctuary block, never alone.
-        let knownFlags = SaveCodec.sanctuaryBlockFlag | SaveCodec.sanctuaryPerkChoiceFlag
-            | SaveCodec.creatureRelationsBlockFlag
-        guard flags & ~knownFlags == 0,
-              flags & SaveCodec.sanctuaryPerkChoiceFlag == 0 || flags & SaveCodec.sanctuaryBlockFlag != 0 else {
+        // Each sanctuary flag needs the ones below it: no sanctuary, the legacy
+        // block without or with its perk block, or the offer-list block. The
+        // creature-relations bit is independent of them.
+        let sanctuaryBlock = SaveCodec.sanctuaryBlockFlag
+        let perkChoiceBlock = sanctuaryBlock | SaveCodec.sanctuaryPerkChoiceFlag
+        let offerListBlock = perkChoiceBlock | SaveCodec.sanctuaryOfferListFlag
+        let sanctuaryFlags = flags & ~SaveCodec.creatureRelationsBlockFlag
+        guard [0, sanctuaryBlock, perkChoiceBlock, offerListBlock].contains(sanctuaryFlags) else {
             throw SaveError.unsupportedFlags(flags)
         }
         let rulesVersion = readU16(bytes, at: 8)
@@ -2391,7 +2418,7 @@ public struct SaveCodec: Sendable {
         }
 
         // ---- Wands (loadout) ----
-        /// One wand entry: a loadout wand, or the sanctuary's wand offer. The
+        /// One wand entry: a loadout wand, or a wand the sanctuary shop sells. The
         /// shape is checked before the slots are read; a slot's blueprint id is
         /// kept as read (checked against the catalog by the restore).
         func readWandEntry() throws -> Wand {
@@ -2759,36 +2786,79 @@ public struct SaveCodec: Sendable {
                                                                    minY: worldExtentsMinY,
                                                                    maxY: worldExtentsMaxY))
 
-        // ---- Sanctuary (header flag bit 0) ----
+        // ---- Sanctuary (header flags bits 0, 1 and 2) ----
+        /// The offer list (flag bit 2): kind, price, then the kind's payload.
+        func readSanctuaryOffers() throws -> [SanctuaryOfferSaveState] {
+            // Checked before any entry is read, so a damaged count allocates nothing.
+            let offerCount = Int(try payloadU8())
+            guard offerCount <= SanctuarySaveState.maximumOffers else {
+                throw SaveError.oversizedCount(field: .sanctuaryOffers, declared: offerCount,
+                                               limit: SanctuarySaveState.maximumOffers)
+            }
+            var offers: [SanctuaryOfferSaveState] = []
+            for _ in 0..<offerCount {
+                guard let kind = SanctuaryShopItem.Kind(rawValue: try payloadU8()) else {
+                    throw SaveError.invalidGameplayField(.sanctuaryOfferKind)
+                }
+                let price = Int(try payloadI32())
+                let payload: SanctuaryOfferSaveState.Payload
+                switch kind {
+                case .spell:
+                    payload = .spell(blueprintId: try payloadString())
+                case .wand:
+                    let ordinal = Int(try payloadU8())
+                    payload = .wand(ordinal: ordinal, wand: WandSaveState(fromWand: try readWandEntry()))
+                case .flaskFill:
+                    let ordinal = Int(try payloadU8())
+                    let material = try payloadMaterial()
+                    let cells = Int(try payloadU8())
+                    payload = .flaskFill(ordinal: ordinal, fill: FlaskFill(material: material, cells: cells))
+                case .perk:
+                    payload = .perk(try readPerkCode())
+                }
+                offers.append(SanctuaryOfferSaveState(price: price, payload: payload))
+            }
+            return offers
+        }
+        /// The legacy shop (no flag bit 2): the spells, then a wand-present byte
+        /// and the wand. The wand's saved index is checked against the range the
+        /// legacy layout allowed and then dropped: the wand restores as ordinal 0.
+        func readLegacySanctuaryOffers() throws -> [SanctuaryOfferSaveState] {
+            // Checked before any entry is read, so a damaged count allocates nothing.
+            let spellCount = Int(try payloadU8())
+            let maximumSpells = SanctuaryShopGenerator.maximumCount(of: .spell)
+            guard spellCount <= maximumSpells else {
+                throw SaveError.oversizedCount(field: .sanctuaryOffers, declared: spellCount, limit: maximumSpells)
+            }
+            var offers: [SanctuaryOfferSaveState] = []
+            for _ in 0..<spellCount {
+                let blueprintId = try payloadString()
+                offers.append(SanctuaryOfferSaveState(price: Int(try payloadI32()),
+                                                      payload: .spell(blueprintId: blueprintId)))
+            }
+            switch try payloadU8() {
+            case 0:
+                break
+            case 1:
+                let legacyWandIndices = 0...maximumSpells
+                guard legacyWandIndices.contains(Int(try payloadU8())) else {
+                    throw SaveError.invalidGameplayField(.sanctuaryOfferPayload)
+                }
+                let price = Int(try payloadI32())
+                offers.append(SanctuaryOfferSaveState(
+                    price: price, payload: .wand(ordinal: 0, wand: WandSaveState(fromWand: try readWandEntry()))))
+            default:
+                throw SaveError.invalidGameplayField(.sanctuaryOfferPayload)
+            }
+            return offers
+        }
         var sanctuary: SanctuarySaveState?
         if flags & SaveCodec.sanctuaryBlockFlag != 0 {
             let sanctuaryLevel = Int(try payloadI32())
             let enteredAtTick = try payloadU64()
             let generationSeed = try payloadU64()
-            // Checked before any entry is read, so a damaged count allocates nothing.
-            let spellOfferCount = Int(try payloadU8())
-            guard spellOfferCount <= SanctuarySaveState.maximumSpellOffers else {
-                throw SaveError.oversizedCount(field: .sanctuarySpellOffers, declared: spellOfferCount,
-                                               limit: SanctuarySaveState.maximumSpellOffers)
-            }
-            var spellOffers: [SanctuarySpellOfferSaveState] = []
-            for _ in 0..<spellOfferCount {
-                let blueprintId = try payloadString()
-                spellOffers.append(SanctuarySpellOfferSaveState(blueprintId: blueprintId,
-                                                                price: Int(try payloadI32())))
-            }
-            var wandOffer: SanctuaryWandOfferSaveState?
-            switch try payloadU8() {
-            case 0:
-                break
-            case 1:
-                let index = Int(try payloadU8())
-                let price = Int(try payloadI32())
-                wandOffer = SanctuaryWandOfferSaveState(index: index, price: price,
-                                                        wand: WandSaveState(fromWand: try readWandEntry()))
-            default:
-                throw SaveError.invalidGameplayField(.sanctuaryWandOffer)
-            }
+            let offers = flags & SaveCodec.sanctuaryOfferListFlag != 0
+                ? try readSanctuaryOffers() : try readLegacySanctuaryOffers()
             let perkChoice: SanctuaryPerkChoice
             if flags & SaveCodec.sanctuaryPerkChoiceFlag != 0 {
                 // Checked before any entry is read, so a damaged count allocates nothing.
@@ -2818,8 +2888,8 @@ public struct SaveCodec: Sendable {
                                                           activePerks: Set(activePerks))
             }
             let block = SanctuarySaveState(level: sanctuaryLevel, enteredAtTick: enteredAtTick,
-                                           generationSeed: generationSeed, spellOffers: spellOffers,
-                                           wandOffer: wandOffer, perkChoice: perkChoice)
+                                           generationSeed: generationSeed, offers: offers,
+                                           perkChoice: perkChoice)
             try RunSaveState.validateSanctuary(block, seed: seed, level: level, tick: tick, modifiers: modifiers,
                                                activePerks: Set(activePerks))
             // The relations block, when flagged, follows and owns the tail check.
@@ -3030,7 +3100,7 @@ public struct SaveCodec: Sendable {
             writeU32(u32)
         }
 
-        /// One wand entry: a loadout wand, or the sanctuary's wand offer.
+        /// One wand entry: a loadout wand, or a wand the sanctuary shop sells.
         func writeWandEntry(_ wand: WandSaveState) throws {
             guard Int(wand.capacity) <= SaveCodec.maximumSpellSlots else {
                 throw SaveError.oversizedCount(field: .wands, declared: Int(wand.capacity), limit: SaveCodec.maximumSpellSlots)

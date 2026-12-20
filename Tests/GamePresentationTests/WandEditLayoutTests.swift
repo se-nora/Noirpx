@@ -21,7 +21,7 @@ struct WandEditLayoutTests {
 
     private func makeState(wand: Wand, wandEditMode: Bool = true, wandEditBuffer: [Spell?] = []) -> DisplayListState {
         let buffer = wandEditBuffer.isEmpty ? wand.slots : wandEditBuffer
-        let inventory = SanctuaryShopInventory(spellOffers: [], wandOffer: nil, generationSeed: 42)
+        let inventory = SanctuaryShopInventory(offers: [], generationSeed: 42)
         return DisplayListState(
             version: "1",
             worldKind: .cave,

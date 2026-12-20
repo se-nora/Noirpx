@@ -1,6 +1,7 @@
 #if os(macOS)
 import GamePersistence
 import GamePresentation
+import SimulationCore
 import XCTest
 @testable import Noirpx
 
@@ -69,7 +70,11 @@ final class HeadlessStateRouteTests: XCTestCase {
             defer { host.shutdown() }
             let session = HeadlessSession(host: host, trace: trace)
             await host.step(frames: HeadlessHost.titleSettleFrames)
+            var goldBeforeGrant = 0
             for line in route.lines {
+                if line.hasPrefix("grant-gold") {
+                    goldBeforeGrant = host.model.currentBundle?.runGold ?? 0
+                }
                 let reply = await session.execute(line)
                 XCTAssertTrue(reply.ok, "\(route.name): \(line): \(reply.json)")
                 if !reply.ok { break }
@@ -122,7 +127,41 @@ final class HeadlessStateRouteTests: XCTestCase {
                 XCTAssertTrue(bundle.activePerks.contains(taken), "the taken perk is active")
                 XCTAssertFalse(bundle.activePerks.isEmpty)
             }
+            if route.name == "sanctuary-shop-bought" {
+                try assertShopBought(host, goldBeforeGrant: goldBeforeGrant, state: state)
+            }
         }
+    }
+
+    /// The shop after the route bought indices 10, 7, 5 and 0 of the seed-42
+    /// level-1 list: those four offers are gone, each kind took effect and the
+    /// gold fell by exactly their prices.
+    private func assertShopBought(_ host: HeadlessHost, goldBeforeGrant: Int, state: [String: Any]) throws {
+        let bundle = try XCTUnwrap(host.model.currentBundle)
+        guard case .inSanctuary(let visit) = bundle.sanctuaryState else {
+            return XCTFail("not in the sanctuary: \(state)")
+        }
+        let full = SanctuaryShopGenerator.generate(
+            seed: 42, level: visit.level - 1, unlockedSpellIds: RecipeRegistry.standard.recipes.map(\.id),
+            activePerks: [], freeChoicePerks: visit.perkChoice.offers).offers
+        let boughtIndices = [10, 7, 5, 0]
+        let bought = boughtIndices.map { full[$0] }
+        XCTAssertEqual(bought.map(\.item.kind), [.perk, .flaskFill, .wand, .spell])
+        XCTAssertEqual(visit.shopInventory.offers.map(\.id),
+                       full.indices.filter { !boughtIndices.contains($0) }.map { full[$0].id },
+                       "the full list minus the four bought")
+        XCTAssertEqual(bundle.runGold, goldBeforeGrant + 1000 - bought.map(\.price).reduce(0, +))
+
+        guard case .perk(let perk) = bought[0].item, case .flaskFill(let fill) = bought[1].item,
+              case .wand(let wand) = bought[2].item, case .spell(let spell) = bought[3].item else {
+            return XCTFail("kinds: \(bought)")
+        }
+        XCTAssertEqual(bundle.activePerks.count, 2, "the free perk and the bought one")
+        XCTAssertTrue(bundle.activePerks.contains(perk))
+        XCTAssertEqual(bundle.flask.contents, [fill.material: min(fill.cells, bundle.flask.capacity)])
+        var expectedSlots = wand.slots
+        expectedSlots[wand.slotIndexForNewSpell] = spell
+        XCTAssertEqual(bundle.activeWand.slots, expectedSlots, "the bought wand holds the bought spell")
     }
 
     /// A panel key typed through the app's event dispatch buys once: neither

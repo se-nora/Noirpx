@@ -236,15 +236,18 @@ final class SanctuaryPerkChoiceTests: XCTestCase {
         var run = try enterSanctuary()
         run.testSetRunGold(100_000)
         let opened = try visit(of: run).perkChoice
-        let spell = try XCTUnwrap(try visit(of: run).shopInventory.spellOffers.first)
+        let spell = try XCTUnwrap(try visit(of: run).shopInventory.offers.first { $0.kind == .spell })
         XCTAssertEqual(run.purchaseSanctuaryOffer(spell.id), .success(offer: spell))
         XCTAssertEqual(try visit(of: run).perkChoice, opened, "an open choice survives a purchase")
 
         XCTAssertEqual(run.takeSanctuaryPerk(opened.offers[0]), .taken(opened.offers[0]))
         let taken = try visit(of: run).perkChoice
-        let wandOffer = try XCTUnwrap(try visit(of: run).shopInventory.wandOffer)
-        XCTAssertEqual(run.purchaseSanctuaryOffer(wandOffer.id), .success(offer: wandOffer))
+        let offeredWand = try XCTUnwrap(try visit(of: run).shopInventory.offers.first { $0.kind == .wand })
+        XCTAssertEqual(run.purchaseSanctuaryOffer(offeredWand.id), .success(offer: offeredWand))
         XCTAssertEqual(try visit(of: run).perkChoice, taken, "a taken choice survives a purchase")
+        let shopPerk = try XCTUnwrap(try visit(of: run).shopInventory.offers.first { $0.kind == .perk })
+        XCTAssertEqual(run.purchaseSanctuaryOffer(shopPerk.id), .success(offer: shopPerk))
+        XCTAssertEqual(try visit(of: run).perkChoice, taken, "a bought perk leaves the taken choice alone")
         XCTAssertEqual(taken.taken, opened.offers[0])
     }
 
@@ -256,11 +259,12 @@ final class SanctuaryPerkChoiceTests: XCTestCase {
             XCTAssertTrue($0.selectPerk(.maxHealth))
         }
         run.testSetRunGold(100_000)
-        let wandOffer = try XCTUnwrap(try visit(of: run).shopInventory.wandOffer)
-        let offerRegen = try XCTUnwrap(wandOffer.wand).manaRegenPerTick
+        let offeredWand = try XCTUnwrap(try visit(of: run).shopInventory.offers.first { $0.kind == .wand })
+        guard case .wand(let wand) = offeredWand.item else { return XCTFail(offeredWand.id) }
+        let offerRegen = wand.manaRegenPerTick
         XCTAssertNotEqual(offerRegen, 4, "the bought wand's regen differs from the replaced one")
 
-        XCTAssertEqual(run.purchaseSanctuaryOffer(wandOffer.id), .success(offer: wandOffer))
+        XCTAssertEqual(run.purchaseSanctuaryOffer(offeredWand.id), .success(offer: offeredWand))
         XCTAssertEqual(run.wands[0].manaRegenPerTick, offerRegen)
         XCTAssertEqual(run.baseWandManaRegen[0], offerRegen)
 
@@ -276,9 +280,10 @@ final class SanctuaryPerkChoiceTests: XCTestCase {
         XCTAssertEqual(run.wands[0].manaRegenPerTick, FasterManaRegenEffect.boostedRegen(4))
 
         run.testSetRunGold(100_000)
-        let wandOffer = try XCTUnwrap(try visit(of: run).shopInventory.wandOffer)
-        let offerRegen = try XCTUnwrap(wandOffer.wand).manaRegenPerTick
-        XCTAssertEqual(run.purchaseSanctuaryOffer(wandOffer.id), .success(offer: wandOffer))
+        let offeredWand = try XCTUnwrap(try visit(of: run).shopInventory.offers.first { $0.kind == .wand })
+        guard case .wand(let wand) = offeredWand.item else { return XCTFail(offeredWand.id) }
+        let offerRegen = wand.manaRegenPerTick
+        XCTAssertEqual(run.purchaseSanctuaryOffer(offeredWand.id), .success(offer: offeredWand))
         let boosted = FasterManaRegenEffect.boostedRegen(offerRegen)
         XCTAssertGreaterThan(boosted, offerRegen)
         XCTAssertLessThan(boosted, FasterManaRegenEffect.boostedRegen(boosted), "a second boost would show")

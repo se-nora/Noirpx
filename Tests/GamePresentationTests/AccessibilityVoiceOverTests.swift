@@ -71,8 +71,7 @@ final class AccessibilityVoiceOverTests: XCTestCase {
             .selectErase,
             .craftingSlot(0),
             .clearCraftingSlot(0),
-            .buySanctuarySpell(0),
-            .buySanctuaryWand,
+            .buySanctuaryOffer(0),
             .takeSanctuaryPerk(.fireImmunity),
             .takeSanctuaryPerk(.glassCannon),
             .exitSanctuary,
@@ -177,6 +176,35 @@ final class AccessibilityVoiceOverTests: XCTestCase {
             XCTAssertEqual(entry.first?.hint, "Plays this scenario from the start")
         }
         XCTAssertTrue(specs.contains { $0.label == "Back" })
+    }
+
+    /// A sanctuary offer is announced by its row title and price; an index the
+    /// shop does not carry, or a state outside a sanctuary, gets the numbered label.
+    func testSanctuaryOfferElementsAreNamedByTheirTitleAndPrice() throws {
+        let blueprint = try XCTUnwrap(RecipeRegistry.blueprintById.values.min { $0.id < $1.id })
+        let shop = SanctuaryShopInventory(
+            offers: [SanctuaryShopOffer(id: SanctuaryShopOffer.spellId(blueprintId: blueprint.id),
+                                        item: .spell(Spell(blueprint: blueprint)), price: 30),
+                     SanctuaryShopOffer(id: SanctuaryShopOffer.perkId(.fireImmunity),
+                                        item: .perk(.fireImmunity), price: 300)],
+            generationSeed: 42)
+        let visit = SanctuaryVisit(level: 1, shopInventory: shop, enteredAtTick: 10,
+                                   perkChoice: .empty)
+        let inSanctuary = DisplayListState(version: "0.0.0", worldKind: .cave, seed: 0, worldWidth: 0,
+                                           worldHeight: 0, tick: 0, runGold: 1000, selectedMaterial: .sand,
+                                           sanctuaryState: .inSanctuary(visit))
+        XCTAssertEqual(HUDAccessibility.label(for: .buySanctuaryOffer(0), state: inSanctuary),
+                       "Buy \(blueprint.name), 30 gold")
+        XCTAssertEqual(HUDAccessibility.label(for: .buySanctuaryOffer(1), state: inSanctuary),
+                       "Buy Perk: \(PerkText.name(.fireImmunity)), 300 gold")
+
+        let plain = HUDAccessibility.label(for: .buySanctuaryOffer(2))
+        XCTAssertEqual(plain, "Buy sanctuary offer 3")
+        XCTAssertEqual(HUDAccessibility.label(for: .buySanctuaryOffer(2), state: inSanctuary), plain,
+                       "an index past the shop falls back")
+        XCTAssertEqual(HUDAccessibility.label(for: .buySanctuaryOffer(0), state: makeTestState()),
+                       HUDAccessibility.label(for: .buySanctuaryOffer(0)), "outside a sanctuary")
+        XCTAssertEqual(HUDAccessibility.label(for: .buySanctuaryOffer(0)), "Buy sanctuary offer 1")
     }
 
     // MARK: - Test 1: Exhaustive mapping

@@ -352,8 +352,7 @@ struct HUDRender {
         let sanctuary: SanctuaryState? = scene.wandEdit || scene.inSanctuary
             ? .inSanctuary(SanctuaryVisit(
                 level: run.level,
-                shopInventory: scene.shop ?? SanctuaryShopInventory(
-                    spellOffers: [], wandOffer: nil, generationSeed: scene.seed),
+                shopInventory: scene.shop ?? SanctuaryShopInventory(offers: [], generationSeed: scene.seed),
                 enteredAtTick: scene.tick,
                 perkChoice: scene.perkChoice))
             : nil

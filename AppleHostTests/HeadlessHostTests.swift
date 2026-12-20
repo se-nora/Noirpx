@@ -481,7 +481,7 @@ final class HeadlessHostTests: XCTestCase {
     func testDigToExitWatchVerdicts() {
         let start = watchedBundle(generation: 3)
         let watch = DigToExitWatch(start: start)
-        let shop = SanctuaryShopInventory(spellOffers: [], wandOffer: nil, generationSeed: 7)
+        let shop = SanctuaryShopInventory(offers: [], generationSeed: 7)
 
         XCTAssertEqual(watch.verdict(start), .falling)
         XCTAssertEqual(watch.verdict(watchedBundle(generation: 3, level: 2)), .falling,

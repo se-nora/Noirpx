@@ -16,6 +16,20 @@ final class SanctuaryTests: XCTestCase {
         RecipeRegistry.standard.recipes.map { $0.id }
     }
 
+    /// The shop of a visit with no perks held or offered for free.
+    private func generateShop(seed: UInt64, level: Int) -> SanctuaryShopInventory {
+        SanctuaryShopGenerator.generate(seed: seed, level: level, unlockedSpellIds: unlockAllSpells(),
+                                        activePerks: [], freeChoicePerks: [])
+    }
+
+    private func spells(of inventory: SanctuaryShopInventory) -> [SanctuaryShopOffer] {
+        inventory.offers.filter { $0.kind == .spell }
+    }
+
+    private func wands(of inventory: SanctuaryShopInventory) -> [SanctuaryShopOffer] {
+        inventory.offers.filter { $0.kind == .wand }
+    }
+
     // MARK: - Full heal on entry
 
     func testFullHealOnEntry() throws {
@@ -52,7 +66,8 @@ final class SanctuaryTests: XCTestCase {
             return
         }
 
-        let firstOffer = visit.shopInventory.spellOffers[0]
+        let firstOffer = visit.shopInventory.offers[0]
+        XCTAssertEqual(firstOffer.kind, .spell, "spells lead the shop")
         sanctuary.testSetRunGold(firstOffer.price - 1) // insufficient
 
         // Attempt purchase - should fail (returns .insufficientGold)
@@ -75,17 +90,16 @@ final class SanctuaryTests: XCTestCase {
             return
         }
 
-        let firstOffer = visit.shopInventory.spellOffers[0]
+        let firstOffer = visit.shopInventory.offers[0]
         let startingGold = 500
         sanctuary.testSetRunGold(startingGold)
 
         let result = sanctuary.purchaseSanctuaryOffer(firstOffer.id)
         XCTAssertEqual(result, .success(offer: firstOffer), "Purchase should succeed with sufficient gold")
         XCTAssertEqual(sanctuary.runGold, startingGold - firstOffer.price, "Gold should be deducted")
-        if let spell = firstOffer.spell {
-            XCTAssertTrue(sanctuary.wands[0].slots.contains { $0?.blueprint.id == spell.blueprint.id },
-                          "Spell should be granted to active wand")
-        }
+        guard case .spell(let spell) = firstOffer.item else { return XCTFail("spells lead the shop") }
+        XCTAssertTrue(sanctuary.wands[0].slots.contains { $0?.blueprint.id == spell.blueprint.id },
+                      "Spell should be granted to active wand")
     }
 
     func testPurchaseNoRestock() throws {
@@ -96,8 +110,8 @@ final class SanctuaryTests: XCTestCase {
         }
 
         guard case .inSanctuary(let visit) = sanctuary.sanctuaryState else { return }
-        let offerCount = visit.shopInventory.spellOffers.count
-        XCTAssertGreaterThan(offerCount, 0, "Should have spell offers")
+        let offerCount = visit.shopInventory.offers.count
+        XCTAssertGreaterThan(offerCount, 0, "Should have offers")
         XCTAssertEqual(offerCount, sanctuary.shopOfferCount, "Shop offer count stable")
     }
 
@@ -107,10 +121,7 @@ final class SanctuaryTests: XCTestCase {
         let state = SanctuaryState.inSanctuary(SanctuaryVisit(
             level: 2,
             shopInventory: SanctuaryShopInventory(
-                spellOffers: [],
-                wandOffer: SanctuaryShopOffer(
-                    id: "wand:0", spell: nil, wand: Wand(), price: 50
-                ),
+                offers: [SanctuaryShopOffer(id: "wand:0", item: .wand(Wand()), price: 50)],
                 generationSeed: 42
             ),
             enteredAtTick: 100,
@@ -151,20 +162,20 @@ final class SanctuaryTests: XCTestCase {
 
     func testDeterministicShopInventory() throws {
         func makeInventory(seed: UInt64, level: Int) -> SanctuaryShopInventory {
-            SanctuaryShopGenerator.generate(seed: seed, level: level, unlockedSpellIds: unlockAllSpells())
+            generateShop(seed: seed, level: level)
         }
 
         let invA = makeInventory(seed: 42, level: 1)
         let invB = makeInventory(seed: 42, level: 1)
-        XCTAssertEqual(invA.spellOffers, invB.spellOffers, "Same seed+level → identical spell offers")
-        XCTAssertEqual(invA.wandOffer, invB.wandOffer, "Same seed+level → identical wand offer")
-        XCTAssertGreaterThanOrEqual(invA.spellOffers.count, 3, "At least 3 spell offers")
-        XCTAssertLessThanOrEqual(invA.spellOffers.count, 5, "At most 5 spell offers")
-        XCTAssertEqual(invA.allOffers.count, invA.spellOffers.count + 1, "Spells + 1 wand")
+        let spells = spells(of: invA)
+        XCTAssertEqual(invA.offers, invB.offers, "Same seed+level → identical offers")
+        XCTAssertGreaterThanOrEqual(spells.count, 3, "At least 3 spell offers")
+        XCTAssertLessThanOrEqual(spells.count, 5, "At most 5 spell offers")
+        XCTAssertEqual(invA.offers.count, spells.count + 3 + 2 + 3, "Spells + 3 wands + 2 flask fills + 3 perks")
         XCTAssertEqual(invA.generationSeed, invB.generationSeed, "Generation seed stable")
 
         let invC = makeInventory(seed: 42, level: 2)
-        XCTAssertNotEqual(invA.spellOffers, invC.spellOffers, "Different level → different shop")
+        XCTAssertNotEqual(spells, self.spells(of: invC), "Different level → different shop")
     }
 
     // MARK: - Indestructible walls
@@ -236,24 +247,24 @@ final class SanctuaryTests: XCTestCase {
         var sanctuary = run.nextLevel(unlockedSpellIds: unlockAllSpells())!
 
         guard case .inSanctuary(let visit) = sanctuary.sanctuaryState else { return }
-        guard let wandOffer = visit.shopInventory.wandOffer else {
+        guard let offeredWand = wands(of: visit.shopInventory).first else {
             XCTFail("Expected wand offer")
             return
         }
         sanctuary.testSetRunGold(500)
 
-        let result = sanctuary.purchaseSanctuaryOffer(wandOffer.id)
-        XCTAssertEqual(result, .success(offer: wandOffer), "Wand purchase should succeed")
-        XCTAssertEqual(sanctuary.runGold, 500 - wandOffer.price, "Gold deducted for wand")
-        XCTAssertEqual(sanctuary.wands[0], wandOffer.wand, "Wand should replace active wand")
+        let result = sanctuary.purchaseSanctuaryOffer(offeredWand.id)
+        XCTAssertEqual(result, .success(offer: offeredWand), "Wand purchase should succeed")
+        XCTAssertEqual(sanctuary.runGold, 500 - offeredWand.price, "Gold deducted for wand")
+        XCTAssertEqual(offeredWand.item, .wand(sanctuary.wands[0]), "Wand should replace active wand")
     }
 
     // MARK: - Shop offer count
 
-    func testSpellOfferCountRange() throws {
-        let inventory = SanctuaryShopGenerator.generate(seed: 42, level: 1, unlockedSpellIds: unlockAllSpells())
-        XCTAssertGreaterThanOrEqual(inventory.spellOffers.count, SanctuaryShopGenerator.spellOfferCountRange.lowerBound)
-        XCTAssertLessThanOrEqual(inventory.spellOffers.count, SanctuaryShopGenerator.spellOfferCountRange.upperBound)
+    func testSpellCountRange() throws {
+        let inventory = generateShop(seed: 42, level: 1)
+        XCTAssertGreaterThanOrEqual(spells(of: inventory).count, SanctuaryShopGenerator.spellCountRange.lowerBound)
+        XCTAssertLessThanOrEqual(spells(of: inventory).count, SanctuaryShopGenerator.spellCountRange.upperBound)
     }
 
     // MARK: - Helper: computed property on CaveRun for test convenience
@@ -266,7 +277,7 @@ final class SanctuaryTests: XCTestCase {
 extension CaveRun {
     var shopOfferCount: Int {
         if case .inSanctuary(let visit) = sanctuaryState {
-            return visit.shopInventory.spellOffers.count
+            return visit.shopInventory.offers.count
         }
         return 0
     }
@@ -411,9 +422,9 @@ extension SanctuaryTests {
         XCTAssertEqual(sanctuary.outcome, .playing, "Outcome should remain playing")
     }
 
-    // MARK: - Wand offer becomes nil after purchase
+    // MARK: - A bought wand leaves the shop
 
-    func testWandOfferNilAfterPurchase() throws {
+    func testBoughtWandLeavesTheShop() throws {
         var run = try makeSanctuaryRun(seed: 42, level: 1)
         run.levelComplete = true
         var sanctuary = run.nextLevel(unlockedSpellIds: unlockAllSpells())!
@@ -426,7 +437,7 @@ extension SanctuaryTests {
             XCTFail("Should be in sanctuary")
             return
         }
-        guard let wandOffer = visit.shopInventory.wandOffer else {
+        guard let offeredWand = wands(of: visit.shopInventory).first else {
             XCTFail("Expected wand offer")
             return
         }
@@ -434,15 +445,18 @@ extension SanctuaryTests {
         sanctuary.testSetRunGold(500)
 
         // Purchase the wand.
-        let result = sanctuary.purchaseSanctuaryOffer(wandOffer.id)
-        XCTAssertEqual(result, .success(offer: wandOffer), "Wand purchase should succeed")
+        let result = sanctuary.purchaseSanctuaryOffer(offeredWand.id)
+        XCTAssertEqual(result, .success(offer: offeredWand), "Wand purchase should succeed")
 
-        // After purchase, wandOffer should be nil.
+        // After purchase, the bought wand is gone and the other wands stay.
         guard case .inSanctuary(let newVisit) = sanctuary.sanctuaryState else {
             XCTFail("Should still be in sanctuary")
             return
         }
-        XCTAssertNil(newVisit.shopInventory.wandOffer, "wandOffer should be nil after purchase")
+        XCTAssertFalse(newVisit.shopInventory.offers.contains { $0.id == offeredWand.id },
+                       "the bought wand is no longer offered")
+        XCTAssertEqual(wands(of: newVisit.shopInventory), Array(wands(of: visit.shopInventory).dropFirst()),
+                       "the other wands keep their ids and order")
     }
 
     // MARK: - Second wand purchase rejected
@@ -460,7 +474,7 @@ extension SanctuaryTests {
             XCTFail("Should be in sanctuary")
             return
         }
-        guard let wandOffer = visit.shopInventory.wandOffer else {
+        guard let offeredWand = wands(of: visit.shopInventory).first else {
             XCTFail("Expected wand offer")
             return
         }
@@ -468,26 +482,26 @@ extension SanctuaryTests {
         sanctuary.testSetRunGold(500)
 
         // First purchase succeeds.
-        let result1 = sanctuary.purchaseSanctuaryOffer(wandOffer.id)
-        XCTAssertEqual(result1, .success(offer: wandOffer), "First wand purchase should succeed")
+        let result1 = sanctuary.purchaseSanctuaryOffer(offeredWand.id)
+        XCTAssertEqual(result1, .success(offer: offeredWand), "First wand purchase should succeed")
 
         // Second purchase on same ID should fail.
-        let result2 = sanctuary.purchaseSanctuaryOffer(wandOffer.id)
+        let result2 = sanctuary.purchaseSanctuaryOffer(offeredWand.id)
         XCTAssertEqual(result2, .invalidOffer, "Second purchase should return .invalidOffer")
 
         // Gold should not change on second attempt.
-        let goldAfterFirst = 500 - wandOffer.price
+        let goldAfterFirst = 500 - offeredWand.price
         XCTAssertEqual(sanctuary.runGold, goldAfterFirst, "Gold should not change on invalid second purchase")
     }
 
     // MARK: - Different seed produces different inventory
 
     func testDifferentSeedDifferentInventory() throws {
-        let invA = SanctuaryShopGenerator.generate(seed: 42, level: 1, unlockedSpellIds: unlockAllSpells())
-        let invB = SanctuaryShopGenerator.generate(seed: 43, level: 1, unlockedSpellIds: unlockAllSpells())
+        let invA = generateShop(seed: 42, level: 1)
+        let invB = generateShop(seed: 43, level: 1)
 
-        XCTAssertNotEqual(invA.spellOffers, invB.spellOffers, "Different seed → different spell offers")
-        XCTAssertNotEqual(invA.wandOffer, invB.wandOffer, "Different seed → different wand offer")
+        XCTAssertNotEqual(spells(of: invA), spells(of: invB), "Different seed → different spell offers")
+        XCTAssertNotEqual(wands(of: invA), wands(of: invB), "Different seed → different wand offers")
         XCTAssertNotEqual(invA.generationSeed, invB.generationSeed, "Generation seed should differ")
     }
 
@@ -595,7 +609,7 @@ extension SanctuaryTests {
         XCTAssertTrue(run.materialPalette.isEmpty, "Control run has an empty palette (not persisted)")
         for _ in 0..<5 { try run.advance(horizontal: 0, jump: false) }
         run.testSetRunGold(500)
-        let bought = try XCTUnwrap(inventory(of: run).spellOffers.first)
+        let bought = try XCTUnwrap(spells(of: inventory(of: run)).first)
         XCTAssertEqual(run.purchaseSanctuaryOffer(bought.id), .success(offer: bought))
 
         let restored = try roundTrip(run)
@@ -608,7 +622,7 @@ extension SanctuaryTests {
         XCTAssertEqual(restoredVisit.shopInventory, visit.shopInventory,
                        "Remaining offers: ids, prices, blueprints, wand and seed")
         XCTAssertEqual(restoredVisit.shopInventory.generationSeed, visit.shopInventory.generationSeed)
-        XCTAssertFalse(restoredVisit.shopInventory.spellOffers.contains { $0.id == bought.id })
+        XCTAssertFalse(restoredVisit.shopInventory.offers.contains { $0.id == bought.id })
         XCTAssertEqual(restoredVisit.perkChoice, visit.perkChoice)
         XCTAssertEqual(restored.runGold, run.runGold)
         XCTAssertEqual(restored.wands.map(WandSaveState.init(fromWand:)), run.wands.map(WandSaveState.init(fromWand:)))
@@ -647,7 +661,7 @@ extension SanctuaryTests {
     func testExitSanctuaryAfterPurchaseAndRestoreMatchesControl() throws {
         var control = try enterSanctuary()
         control.testSetRunGold(500)
-        let bought = try XCTUnwrap(inventory(of: control).spellOffers.first)
+        let bought = try XCTUnwrap(spells(of: inventory(of: control)).first)
         XCTAssertEqual(control.purchaseSanctuaryOffer(bought.id), .success(offer: bought))
         var restored = try roundTrip(control)
         XCTAssertEqual(restored.sessionDigest, control.sessionDigest)
@@ -666,20 +680,29 @@ extension SanctuaryTests {
         XCTAssertEqual(restoredNext.wands.map(WandSaveState.init(fromWand:)), controlNext.wands.map(WandSaveState.init(fromWand:)))
     }
 
-    func testPurchasedOffersStayGoneAfterRestore() throws {
+    func testPurchasedOffersOfEveryKindStayGoneAfterRestore() throws {
         var run = try enterSanctuary()
-        run.testSetRunGold(1000)
+        run.testSetRunGold(10_000)
         let before = try inventory(of: run)
-        let spellOffer = try XCTUnwrap(before.spellOffers.first)
-        let wandOffer = try XCTUnwrap(before.wandOffer)
-        XCTAssertEqual(run.purchaseSanctuaryOffer(spellOffer.id), .success(offer: spellOffer))
-        XCTAssertEqual(run.purchaseSanctuaryOffer(wandOffer.id), .success(offer: wandOffer))
+        let bought = try SanctuaryShopItem.Kind.allCases.map { kind in
+            try XCTUnwrap(before.offers.first { $0.kind == kind }, "the shop sells \(kind)")
+        }
+        for offer in bought {
+            XCTAssertEqual(run.purchaseSanctuaryOffer(offer.id), .success(offer: offer))
+        }
 
-        let after = try inventory(of: roundTrip(run))
+        let restored = try roundTrip(run)
+        let after = try inventory(of: restored)
 
-        XCTAssertFalse(after.allOffers.contains { $0.id == spellOffer.id || $0.id == wandOffer.id })
-        XCTAssertNil(after.wandOffer)
-        XCTAssertEqual(after.spellOffers, Array(before.spellOffers.dropFirst()), "Other offers unchanged")
+        let boughtIds = Set(bought.map(\.id))
+        XCTAssertFalse(after.offers.contains { boughtIds.contains($0.id) })
+        XCTAssertEqual(after.offers, before.offers.filter { !boughtIds.contains($0.id) },
+                       "Other offers unchanged: ids, order, prices and payloads")
+        XCTAssertEqual(after, try inventory(of: run))
+        XCTAssertEqual(restored.flask, run.flask, "the bought fill is restored in the flask")
+        XCTAssertEqual(restored.activePerks, run.activePerks, "the bought perk stays active")
+        XCTAssertEqual(restored.wands.map(WandSaveState.init(fromWand:)), run.wands.map(WandSaveState.init(fromWand:)),
+                       "the bought wand replaced the first wand")
     }
 
     func testHardcoreSanctuaryRunIsNotSaveable() throws {
@@ -712,13 +735,13 @@ extension SanctuaryTests {
         }
     }
 
-    func testEncodeRejectsMismatchedSpellOfferId() throws {
+    func testEncodeRejectsSpellWhoseIdIsNotItsBlueprint() throws {
         var run = try enterSanctuary()
         let blueprint = try XCTUnwrap(RecipeRegistry.blueprintById["firebolt"])
-        let wrong = SanctuaryShopOffer(id: "spell:waterjet", spell: Spell(blueprint: blueprint), wand: nil, price: 10)
+        let wrong = SanctuaryShopOffer(id: "spell:waterjet", item: .spell(Spell(blueprint: blueprint)), price: 10)
         run.sanctuaryState = .inSanctuary(SanctuaryVisit(
             level: 2,
-            shopInventory: SanctuaryShopInventory(spellOffers: [wrong], wandOffer: nil, generationSeed: run.seed),
+            shopInventory: SanctuaryShopInventory(offers: [wrong], generationSeed: run.seed),
             enteredAtTick: 0,
             perkChoice: .empty
         ))
@@ -735,7 +758,8 @@ extension SanctuaryTests {
         let codec = SaveCodec()
         let bytes = try codec.encodeRun(run)
         let flags = UInt16(bytes[6]) | UInt16(bytes[7]) << 8
-        XCTAssertEqual(flags, SaveCodec.sanctuaryBlockFlag | SaveCodec.sanctuaryPerkChoiceFlag)
+        XCTAssertEqual(flags, SaveCodec.sanctuaryBlockFlag | SaveCodec.sanctuaryPerkChoiceFlag
+                           | SaveCodec.sanctuaryOfferListFlag)
         let decoded = try codec.decodeRun(bytes)
         XCTAssertEqual(decoded, try codec.runSaveState(from: run, wandRuntimes: wandRuntimes(for: run)))
         XCTAssertNotNil(decoded.sanctuary)

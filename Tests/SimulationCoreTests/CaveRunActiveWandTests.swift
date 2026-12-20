@@ -212,8 +212,8 @@ final class CaveRunActiveWandTests: XCTestCase {
         guard case .inSanctuary(let visit) = sanctuary.sanctuaryState else {
             return XCTFail("expected a sanctuary run")
         }
-        let offer = try XCTUnwrap(visit.shopInventory.spellOffers.first)
-        let bought = try XCTUnwrap(offer.spell)
+        let offer = try XCTUnwrap(visit.shopInventory.offers.first { $0.kind == .spell })
+        guard case .spell(let bought) = offer.item else { return XCTFail(offer.id) }
         sanctuary.testSetRunGold(10_000)
         XCTAssertEqual(sanctuary.purchaseSanctuaryOffer(offer.id), .success(offer: offer))
 

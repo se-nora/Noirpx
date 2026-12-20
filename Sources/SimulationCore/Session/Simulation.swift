@@ -225,21 +225,27 @@ public struct Simulation {
     /// Populated by `deallocateChunk(at:)`. Cleared by `takeRemovedChunks()` or at the
     /// start of the next tick (`advance()`).
     private var removedChunksThisTick: Set<ChunkPosition> = []
-    /// Cache box for previous tick's published chunk snapshots (copy-on-write reuse).
-    /// Clean chunks share these ChunkSnapshot values (arrays shared via Swift COW);
-    /// dirty/new chunks get fresh copies. Class box preserves Simulation value semantics
-    /// while allowing the non-mutating snapshot getter to update state.
+    /// The chunk part of the last built snapshot, kept so the next build
+    /// publishes the same dictionary and key set again instead of rebuilding
+    /// them. Published snapshots share this storage by copy-on-write: the
+    /// first write while a snapshot holds it copies it, so a published
+    /// snapshot never changes.
+    ///
+    /// A class box, so the non-mutating `snapshot` getter can update it.
+    /// Copies of a `Simulation` share the box, so it stores no tick or stamp:
+    /// every build checks the cached key set against the live chunks and
+    /// rebuilds each entry from live chunk storage, which leaves the cache
+    /// correct for every copy. Only the thread that owns a `Simulation`
+    /// value touches its box (a save encodes a copy on that same thread).
     private final class SnapshotCache {
-        var chunks: [ChunkSnapshot] = []
-        /// Tick whose data is cached. `UInt64.max` sentinel forces a full copy
-        /// on the first `snapshot` call (empty cache). When the current tick
-        /// differs from the cached tick, `snapshot` was skipped after a
-        /// completed `advance()`, so `dirtyChunks` was already drained and all
-        /// live chunks must be re-published fresh (full-copy fallback) to
-        /// avoid publishing a stale cached snapshot.
-        var tick: UInt64 = UInt64.max
+        /// The last built snapshot's chunks by position; its keys are `keys`.
+        var all: [ChunkPosition: ChunkSnapshot] = [:]
+        /// `keys` in (chunkY, chunkX) order.
+        var sortedPositions: [ChunkPosition] = []
+        /// Positions of the live chunks when the cache was last refreshed.
+        var keys: Set<ChunkPosition> = []
     }
-    private let previousSnapshotCache = SnapshotCache()
+    private let snapshotAssemblyCache = SnapshotCache()
 
     /// Reusable state of the phased material pass: the chunk table with its
     /// recycle pool, one worker per worker index, the unit cursor, and the
@@ -534,68 +540,35 @@ public struct Simulation {
     public var snapshot: SimulationSnapshot {
         // Read dirty set without clearing (drained at next advance() start or by future incremental publisher)
         let dirtySet = dirtyChunks
+        let cache = snapshotAssemblyCache
 
-        // If the cached tick differs from the current tick, `snapshot` was skipped after
-        // a completed `advance()`. The `dirtyChunks` set was already cleared at the start
-        // of the new tick, so we cannot rely on it. Force a full copy of all live chunks
-        // to guarantee the published snapshot reflects the current tick.
-        let fullCopy = previousSnapshotCache.tick != tick
-
-        // Fast lookup of cached ChunkSnapshot by position
-        var previousByPosition: [ChunkPosition: ChunkSnapshot] = [:]
-        previousByPosition.reserveCapacity(previousSnapshotCache.chunks.count)
-        for chunk in previousSnapshotCache.chunks {
-            previousByPosition[chunk.position] = chunk
+        if !liveSetMatchesCache() {
+            refreshLiveSetCache()
         }
+        assertCacheKeysMatchLiveSet()
 
-        // Collect current live chunk positions (in-rect + overflow)
-        var currentPositions: [ChunkPosition] = []
-        currentPositions.reserveCapacity(allocatedSlots.count + overflowChunks.count)
-        for slot in allocatedSlots {
-            let x = worldRect.x.lowerBound + slot % worldRect.width
-            let y = worldRect.y.lowerBound + slot / worldRect.width
-            currentPositions.append(ChunkPosition(x: x, y: y))
-        }
-        for (pos, _) in overflowChunks {
-            currentPositions.append(pos)
-        }
-
-        // Sort by ChunkPosition for deterministic digest
-        currentPositions.sort { ordered($0, $1) }
-
-        // Build `all` dict with COW reuse:
-        // - fullCopy OR dirty OR missing from cache → fresh from live SimulationChunk
-        // - clean → cached ChunkSnapshot (COW buffer share)
-        var all: [ChunkPosition: ChunkSnapshot] = [:]
-        all.reserveCapacity(currentPositions.count)
-        for pos in currentPositions {
-            if fullCopy || dirtySet.contains(pos) || previousByPosition[pos] == nil {
-                guard let liveChunk = chunk(at: pos) else { continue }
-                all[pos] = ChunkSnapshot(
-                    position: pos,
-                    cells: liveChunk.cells,
-                    thermalStates: liveChunk.thermalStates,
-                    velocityYQ8: liveChunk.velocityYQ8,
-                    travelRemainderQ8: liveChunk.travelRemainderQ8
-                )
-            } else {
-                all[pos] = previousByPosition[pos]!
-            }
+        // Every entry comes fresh from its live chunk, sharing the chunk's
+        // buffers. An entry is stored only when its buffers differ from the
+        // cached one, so a build that changes nothing never copies `all`.
+        for pos in cache.sortedPositions {
+            guard let liveChunk = chunk(at: pos) else { continue }
+            let fresh = ChunkSnapshot(
+                position: pos,
+                cells: liveChunk.cells,
+                thermalStates: liveChunk.thermalStates,
+                velocityYQ8: liveChunk.velocityYQ8,
+                travelRemainderQ8: liveChunk.travelRemainderQ8
+            )
+            if let stored = cache.all[pos], fresh.sharesStorage(with: stored) { continue }
+            cache.all[pos] = fresh
         }
 
         // Build dirty array from dirtySet positions, in canonical order, using `all` values
         var dirty: [ChunkSnapshot] = []
         dirty.reserveCapacity(dirtySet.count)
-        for pos in currentPositions where dirtySet.contains(pos) {
-            if let snap = all[pos] { dirty.append(snap) }
+        for pos in cache.sortedPositions where dirtySet.contains(pos) {
+            if let snap = cache.all[pos] { dirty.append(snap) }
         }
-
-        let fullKeys = Set(all.keys)
-        let allCount = all.count
-
-        // Update cache for next tick
-        previousSnapshotCache.chunks = currentPositions.compactMap { all[$0] }
-        previousSnapshotCache.tick = tick
 
         // Return SimulationSnapshot with IncrementalChunks
         return SimulationSnapshot(
@@ -604,9 +577,9 @@ public struct Simulation {
             randomState: randomState,
             chunks: SimulationSnapshot.IncrementalChunks(
                 dirty: dirty,
-                fullKeys: fullKeys,
-                allCount: allCount,
-                all: all
+                fullKeys: cache.keys,
+                allCount: cache.all.count,
+                all: cache.all
             ),
             blastFlash: lastBlastFlash,
             projectiles: projectiles.map { $0.snapshot() },
@@ -641,13 +614,14 @@ public struct Simulation {
     /// Builds an `IncrementalSnapshot` from the current `dirtyChunks` and `removedChunksThisTick`
     /// sets without draining them (that's the job of `takeDirtyChunks()` / `takeRemovedChunks()`).
     ///
-    /// Call this **after** `snapshot` in the same tick so `previousSnapshotCache` is current.
+    /// Never changes the snapshot cache, so it may run before or after `snapshot`, or alone.
     /// The full snapshot and incremental snapshots share underlying cell/thermal storage via
     /// Swift's built-in array copy-on-write; no manual reuse logic is required.
     ///
     /// `removed` excludes chunks that were deallocated and re-created in the same tick — those
     /// land only in `dirty`. `dirty` is sorted by (chunkY, chunkX) for deterministic replay.
-    /// `allKeys` is the full validity set of all active chunk positions (in-rect + overflow).
+    /// `allKeys` is the full validity set of all active chunk positions (in-rect + overflow),
+    /// the cached key set when it matches the live chunks.
     public var incrementalSnapshot: IncrementalSnapshot {
         let dirtySet = dirtyChunks
 
@@ -675,18 +649,71 @@ public struct Simulation {
         }
 
         // allKeys = all live chunk positions (in-rect + overflow).
+        if liveSetMatchesCache() {
+            assertCacheKeysMatchLiveSet()
+            return IncrementalSnapshot(dirty: dirtySnapshots, removed: removed, allKeys: snapshotAssemblyCache.keys)
+        }
         var allKeys: Set<ChunkPosition> = []
         allKeys.reserveCapacity(allocatedSlots.count + overflowChunks.count)
         for slot in allocatedSlots {
-            let x = worldRect.x.lowerBound + slot % worldRect.width
-            let y = worldRect.y.lowerBound + slot / worldRect.width
-            allKeys.insert(ChunkPosition(x: x, y: y))
+            allKeys.insert(position(ofSlot: slot))
         }
         for pos in overflowChunks.keys {
             allKeys.insert(pos)
         }
 
         return IncrementalSnapshot(dirty: dirtySnapshots, removed: removed, allKeys: allKeys)
+    }
+
+    /// The chunk position of in-rect `slot`.
+    private func position(ofSlot slot: Int) -> ChunkPosition {
+        ChunkPosition(x: worldRect.x.lowerBound + slot % worldRect.width,
+                      y: worldRect.y.lowerBound + slot / worldRect.width)
+    }
+
+    /// True when the snapshot cache's key set is exactly the set of live
+    /// chunk positions (in-rect + overflow). Allocates nothing.
+    private func liveSetMatchesCache() -> Bool {
+        let keys = snapshotAssemblyCache.keys
+        guard allocatedSlots.count + overflowChunks.count == keys.count else { return false }
+        for slot in allocatedSlots where !keys.contains(position(ofSlot: slot)) {
+            return false
+        }
+        for pos in overflowChunks.keys where !keys.contains(pos) {
+            return false
+        }
+        return true
+    }
+
+    /// Makes the snapshot cache's positions and keys the live chunk positions
+    /// and drops the entries of chunks no longer live. `sortedPositions` still
+    /// lists the keys of `all` here, so the stale entries are found without an
+    /// intermediate collection.
+    private func refreshLiveSetCache() {
+        let cache = snapshotAssemblyCache
+        for pos in cache.sortedPositions where chunk(at: pos) == nil {
+            cache.all.removeValue(forKey: pos)
+        }
+        cache.sortedPositions.removeAll(keepingCapacity: true)
+        cache.sortedPositions.reserveCapacity(allocatedSlots.count + overflowChunks.count)
+        for slot in allocatedSlots {
+            cache.sortedPositions.append(position(ofSlot: slot))
+        }
+        for pos in overflowChunks.keys {
+            cache.sortedPositions.append(pos)
+        }
+        // Sort by ChunkPosition for deterministic digest
+        cache.sortedPositions.sort { ordered($0, $1) }
+        cache.keys = Set(cache.sortedPositions)
+    }
+
+    /// Debug builds: the cached key set equals the live chunk positions.
+    private func assertCacheKeysMatchLiveSet() {
+        #if DEBUG
+        var live = Set(allocatedSlots.map { position(ofSlot: $0) })
+        live.formUnion(overflowChunks.keys)
+        assert(snapshotAssemblyCache.keys == live, "snapshot cache keys differ from the live chunks")
+        #endif
     }
 
     // MARK: - Save / load (Cave Run v2)

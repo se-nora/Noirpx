@@ -182,7 +182,7 @@ public struct CaveRun {
 
     /// Current simulation tick (completed tick count).
     public var currentTick: UInt64 {
-        simulation.snapshot.tick
+        simulation.currentTick
     }
 
     /// Ticks played since `runStartTick`, wrapping so a rebased origin counts forward.
@@ -360,7 +360,7 @@ public struct CaveRun {
             try simulation.enqueue(SimulationCommand(tick: 1, position: pos, material: world.cells[pos]!))
         }
         try simulation.advance()
-        self.runStartTick = simulation.snapshot.tick
+        self.runStartTick = simulation.currentTick
 
         self.simulation = simulation
         self.character = FixtureCharacter(
@@ -600,7 +600,7 @@ public struct CaveRun {
                                        maxGlobalExcavations: maxGlobalExcavations,
                                        creatureFriendlyFire: creatureFriendlyFire)
         let extents = worldCells
-        let tick = simulation.snapshot.tick
+        let tick = simulation.currentTick
         let creatureOutcome = CreatureTick.advance(creatures: &creatures, state: &state, simulation: &simulation,
                                                    cells: CaveCreatureCells(), rules: rules, character: character,
                                                    bounds: Simulation.coordinateBounds, extents: extents, tick: tick)
@@ -825,7 +825,7 @@ public struct CaveRun {
         runGold += uniqueGold.count
         pendingPlayerAudio.goldCells += uniqueGold.count
 
-        let (tick, overflow) = simulation.snapshot.tick.addingReportingOverflow(1)
+        let (tick, overflow) = simulation.currentTick.addingReportingOverflow(1)
         guard !overflow else { return }
         for cell in uniqueGold {
             try? simulation.enqueue(SimulationCommand(tick: tick, position: cell, material: .empty))
@@ -1487,7 +1487,7 @@ public struct CaveRun {
     public mutating func paint(_ material: Material, at position: CellPosition) throws {
         guard outcome == .playing,
               !(material.blocksCharacter && character.contains(position)) else { return }
-        let (tick, overflow) = simulation.snapshot.tick.addingReportingOverflow(1)
+        let (tick, overflow) = simulation.currentTick.addingReportingOverflow(1)
         guard !overflow else { throw SimulationError.tickOverflow }
         try simulation.enqueue(SimulationCommand(tick: tick, position: position, material: material))
     }
@@ -1537,7 +1537,7 @@ public struct CaveRun {
         let material = simulation.materialForGameplay(at: position)
         guard Flask.isCollectible(material) else { return false }
 
-        let (nextTick, overflow) = simulation.snapshot.tick.addingReportingOverflow(1)
+        let (nextTick, overflow) = simulation.currentTick.addingReportingOverflow(1)
         guard !overflow else { return false }
 
         let collected = flask.collect(material: material, cells: 1)
@@ -1566,7 +1566,7 @@ public struct CaveRun {
         // Choose the dominant material; tie-break by rawValue for determinism.
         guard let material = flask.dominantMaterial else { return false }
 
-        let (nextTick, overflow) = simulation.snapshot.tick.addingReportingOverflow(1)
+        let (nextTick, overflow) = simulation.currentTick.addingReportingOverflow(1)
         guard !overflow else { return false }
 
         let poured = flask.pour(material: material, cells: 1)
@@ -1592,7 +1592,7 @@ public struct CaveRun {
               Simulation.coordinateBounds.contains(position.y) else { return false }
         guard simulation.materialForGameplay(at: position) == .empty else { return false }
         guard !character.contains(position) else { return false }
-        let (nextTick, overflow) = simulation.snapshot.tick.addingReportingOverflow(1)
+        let (nextTick, overflow) = simulation.currentTick.addingReportingOverflow(1)
         guard !overflow else { return false }
         do {
             try simulation.enqueue(SimulationCommand(tick: nextTick, position: position, material: material))
@@ -1680,7 +1680,7 @@ public struct CaveRun {
 
         let spilled = flask.pourAll()
 
-        let (nextTick, overflow) = simulation.snapshot.tick.addingReportingOverflow(1)
+        let (nextTick, overflow) = simulation.currentTick.addingReportingOverflow(1)
         guard !overflow else { return false }
         simulation.emitFlaskThrowAudio(impact: impact)
 
@@ -1859,7 +1859,7 @@ public struct CaveRun {
 
     /// Test-only: enqueues a material at a position for the next simulation tick.
     mutating func testEnqueueMaterial(_ material: Material, at position: CellPosition) throws {
-        let tick = simulation.snapshot.tick + 1
+        let tick = simulation.currentTick + 1
         try simulation.enqueue(SimulationCommand(tick: tick, position: position, material: material))
     }
 
@@ -1966,7 +1966,7 @@ public struct CaveRun {
             fallLimit: world.extents.minY - 4,
             wands: [Wand()]
         )
-        run.runStartTick = simulation.snapshot.tick
+        run.runStartTick = simulation.currentTick
         return run
     }
 

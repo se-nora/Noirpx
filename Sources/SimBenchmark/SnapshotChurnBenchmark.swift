@@ -65,7 +65,22 @@ enum SnapshotChurnBenchmark {
         case cave
         case streamed
 
-        fileprivate func makeScene() throws -> any ChurnScene {
+        /// Upper bound on `allBytesPerTick` of the `retention=app` line: every
+        /// byte one tick allocates on any thread, a ceiling for regressions on
+        /// the publish path. Each value is 110% (rounded down) of the largest
+        /// of three final-tree runs of `--snapshot-churn`: cave 129,502.13,
+        /// streamed 78,804.50 bytes per tick. The cave figure is mostly
+        /// `Simulation.advance` and the creatures, which this guard does not
+        /// attribute; the streamed figure is mostly the one copy of the
+        /// assembled chunk dictionary per tick that retention forces.
+        var allBytesPerTickBudget: Double {
+            switch self {
+            case .cave: return 142_452
+            case .streamed: return 86_684
+            }
+        }
+
+        func makeScene() throws -> any ChurnScene {
             switch self {
             case .cave: return try CaveChurnScene()
             case .streamed: return try StreamedChurnScene()
@@ -94,23 +109,29 @@ enum SnapshotChurnBenchmark {
         var allocationsPerDirtyChunk: Double { Double(chunkArrayAllocations) / Double(dirtyChunks) }
         var bytesPerDirtyChunk: Double { Double(chunkArrayBytes) / Double(dirtyChunks) }
 
-        /// False only for a budgeted line over its budget.
+        var allBytesPerTick: Double { Double(allBytes) / Double(ticks) }
+
+        /// False only for a budgeted line over one of its budgets.
         var passes: Bool {
             retention != .app
                 || (allocationsPerDirtyChunk <= allocationsPerDirtyChunkBudget
-                    && bytesPerDirtyChunk <= bytesPerDirtyChunkBudget)
+                    && bytesPerDirtyChunk <= bytesPerDirtyChunkBudget
+                    && allBytesPerTick <= scene.allBytesPerTickBudget)
         }
 
         var line: String {
             let budget: String
+            let allBytesBudget: String
             let verdict: String
             switch retention {
             case .app:
                 budget = "allocsPerDirtyChunk<=\(allocationsPerDirtyChunkBudget),"
                     + "bytesPerDirtyChunk<=\(Int(bytesPerDirtyChunkBudget))"
+                allBytesBudget = "\(Int(scene.allBytesPerTickBudget))"
                 verdict = passes ? "pass" : "FAIL"
             case .stress:
                 budget = "none"
+                allBytesBudget = "-"
                 verdict = "info"
             }
             func perTick(_ total: UInt64) -> String {
@@ -123,7 +144,8 @@ enum SnapshotChurnBenchmark {
                 + "allBytesPerTick=\(perTick(allBytes)) "
                 + "allocsPerDirtyChunk=\(String(format: "%.3f", allocationsPerDirtyChunk)) "
                 + "bytesPerDirtyChunk=\(String(format: "%.0f", bytesPerDirtyChunk)) "
-                + "medianTickNs=\(medianTickNanoseconds) budget=\(budget) verdict=\(verdict)"
+                + "medianTickNs=\(medianTickNanoseconds) budget=\(budget) "
+                + "allBytesBudget=\(allBytesBudget) verdict=\(verdict)"
         }
     }
 
@@ -174,14 +196,8 @@ enum SnapshotChurnBenchmark {
     ///   numbers, or what the scene or `measure` throws.
     private static func drive(_ kind: SceneKind, retention model: RetentionModel, warmupTicks: Int,
                               countedTicks: Int, measure: (() throws -> Void) throws -> Void) throws -> Int {
-        let scene = try kind.makeScene()
-        let name = kind.rawValue
-        var retention = Retention(model: model)
-        var residency: [Set<ChunkPosition>] = []
-        var dirtyChunks = 0
-        for index in 0..<(warmupTicks + countedTicks) {
-            try scene.pour()
-            let tick = scene.currentTick
+        try driveSteps(kind, retention: model, warmupTicks: warmupTicks,
+                       countedTicks: countedTicks) { scene, retention, index in
             func step() throws {
                 retention.publish(try scene.publish(), atTick: index)
             }
@@ -190,6 +206,27 @@ enum SnapshotChurnBenchmark {
             } else {
                 try measure(step)
             }
+        }
+    }
+
+    /// Builds a fresh scene and runs `step` for every warm-up and counted
+    /// tick, after the tick's pour, then checks the tick as `drive` does.
+    /// `step` steps the scene and publishes into the retention; it gets the
+    /// zero-based tick index, warm-up ticks first.
+    /// - Returns: the dirty chunks published during the counted ticks.
+    /// - Throws: `SnapshotChurnError` when the scene cannot vouch for the
+    ///   numbers, or what the scene or `step` throws.
+    static func driveSteps(_ kind: SceneKind, retention model: RetentionModel, warmupTicks: Int, countedTicks: Int,
+                           step: (any ChurnScene, inout Retention, Int) throws -> Void) throws -> Int {
+        let scene = try kind.makeScene()
+        let name = kind.rawValue
+        var retention = Retention(model: model)
+        var residency: [Set<ChunkPosition>] = []
+        var dirtyChunks = 0
+        for index in 0..<(warmupTicks + countedTicks) {
+            try scene.pour()
+            let tick = scene.currentTick
+            try step(scene, &retention, index)
             guard scene.currentTick == tick + 1 else {
                 throw SnapshotChurnError.tickNotAdvanced(scene: name, tick: tick)
             }
@@ -216,13 +253,13 @@ enum SnapshotChurnBenchmark {
 }
 
 /// What the app's worker publishes for one tick.
-private struct PublishedTick {
+struct PublishedTick {
     let snapshot: SimulationSnapshot
     let incremental: IncrementalSnapshot
 }
 
 /// The published values the app's threads still hold after a publish.
-private struct Retention {
+struct Retention {
     private static let pendingCapacity = 8
 
     let model: SnapshotChurnBenchmark.RetentionModel
@@ -288,7 +325,7 @@ private struct Basin {
     }
 }
 
-private protocol ChurnScene: AnyObject {
+protocol ChurnScene: AnyObject {
     var currentTick: UInt64 { get }
     /// False once the run stops stepping.
     var isPlaying: Bool { get }
@@ -298,11 +335,16 @@ private protocol ChurnScene: AnyObject {
     func pour() throws
     /// Steps once and returns what the app's worker would publish.
     func publish() throws -> PublishedTick
+    /// Does what `publish` does, handing each window of it, in order, to
+    /// `measure` (`--snapshot-attribution`).
+    func publishPhased(measure: (SnapshotAttributionPhase, () throws -> Void) throws -> Void) throws -> PublishedTick
+    /// One more build of the simulation's snapshot, outside the app's path.
+    func probeSnapshot() -> SimulationSnapshot
 }
 
 /// A cave run on the app's phased schedule, stepped and published as the app
 /// steps a cave run.
-private final class CaveChurnScene: ChurnScene {
+final class CaveChurnScene: ChurnScene {
     private var run: CaveRun
     /// The app's active region for a 1343x767-point view centred on the
     /// character, which does not move.
@@ -350,11 +392,37 @@ private final class CaveChurnScene: ChurnScene {
         _ = run.takeRemovedChunks()
         return published
     }
+
+    func publishPhased(measure: (SnapshotAttributionPhase, () throws -> Void) throws -> Void) throws -> PublishedTick {
+        try measure(.advance) {
+            try run.advance(horizontal: 0, jump: false, activeChunks: activeChunks)
+        }
+        var snapshot: SimulationSnapshot?
+        try measure(.snapshot) {
+            snapshot = run.simulation.snapshot
+        }
+        var incremental: IncrementalSnapshot?
+        try measure(.incrementalSnapshot) {
+            incremental = run.incrementalSnapshot
+        }
+        try measure(.drain) {
+            _ = run.takeDirtyChunks()
+            _ = run.takeRemovedChunks()
+        }
+        guard let snapshot, let incremental else {
+            preconditionFailure("every window runs")
+        }
+        return PublishedTick(snapshot: snapshot, incremental: incremental)
+    }
+
+    func probeSnapshot() -> SimulationSnapshot {
+        run.simulation.snapshot
+    }
 }
 
 /// A streamed run whose character stands still, stepped and published as the
 /// app steps a streamed run.
-private final class StreamedChurnScene: ChurnScene {
+final class StreamedChurnScene: ChurnScene {
     private var run: StreamedRun
     private var camera: StreamedRunCamera
     private let basin: Basin
@@ -387,6 +455,28 @@ private final class StreamedChurnScene: ChurnScene {
     func publish() throws -> PublishedTick {
         try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
         return PublishedTick(snapshot: run.snapshot, incremental: run.incrementalSnapshot)
+    }
+
+    /// The advance window holds the run's own snapshot build
+    /// (`StreamedRun.advance` stores `world.snapshot`) and the read of it.
+    func publishPhased(measure: (SnapshotAttributionPhase, () throws -> Void) throws -> Void) throws -> PublishedTick {
+        var snapshot: SimulationSnapshot?
+        try measure(.advance) {
+            try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
+            snapshot = run.snapshot
+        }
+        var incremental: IncrementalSnapshot?
+        try measure(.incrementalSnapshot) {
+            incremental = run.incrementalSnapshot
+        }
+        guard let snapshot, let incremental else {
+            preconditionFailure("every window runs")
+        }
+        return PublishedTick(snapshot: snapshot, incremental: incremental)
+    }
+
+    func probeSnapshot() -> SimulationSnapshot {
+        run.world.snapshot
     }
 }
 

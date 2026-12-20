@@ -258,6 +258,36 @@ final class AllocationMeterTests: XCTestCase {
         print("AllocationMeterTests: other-thread excess over \(expected) = \(counted.otherThreads - min(counted.otherThreads, expected))")
     }
 
+    func testRecordedSizesTruncateAtCapacityWithoutAllocating() throws {
+        let meter = try AllocationMeter(recordedSizeCapacity: 4)
+        defer { meter.remove() }
+        XCTAssertEqual(meter.recordedSizeCapacity, 4)
+        let sink = AllocationSink(capacity: 7)
+        sink.makeArrays(7, seed: 2)
+        _ = sink.drain()
+
+        let overflowing = try meter.count { sink.makeArrays(7, seed: 4) }
+
+        XCTAssertEqual(sink.drain(), expectedSum(arrays: 7, seed: 4))
+        XCTAssertEqual(overflowing.callingThread, 7, "the hook allocates nothing past the capacity")
+        XCTAssertEqual(meter.recordedSizeCount, 4)
+        XCTAssertTrue(meter.recordedSizesTruncated)
+        let sizes = meter.recordedSizes
+        XCTAssertEqual(sizes.count, 4)
+        XCTAssertEqual(Set(sizes).count, 1, "sizes \(sizes)")
+        XCTAssertGreaterThanOrEqual(sizes.first ?? 0, 32)
+
+        let fitting = try meter.count { sink.makeArrays(3, seed: 6) }
+
+        XCTAssertEqual(sink.drain(), expectedSum(arrays: 3, seed: 6))
+        XCTAssertEqual(fitting.callingThread, 3)
+        XCTAssertEqual(meter.recordedSizeCount, 3)
+        XCTAssertFalse(meter.recordedSizesTruncated)
+        XCTAssertEqual(meter.recordedSizes, Array(sizes.prefix(3)))
+        XCTAssertEqual(try meter.count {}.callingThread, 0)
+        XCTAssertNoThrow(try meter.verifyCalibration())
+    }
+
     func testSecondMeterIsRejected() throws {
         let meter = try AllocationMeter()
         defer { meter.remove() }

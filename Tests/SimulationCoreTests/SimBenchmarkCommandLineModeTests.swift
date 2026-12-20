@@ -179,4 +179,22 @@ final class SimBenchmarkCommandLineModeTests: XCTestCase {
         XCTAssertEqual(CommandLineMode.parse(arguments: ["--snapshot-churn", "--allocations", "--audio-sink"]),
                        .failure(.snapshotChurnNotExclusive))
     }
+
+    func testSnapshotAttributionAloneParses() {
+        XCTAssertEqual(CommandLineMode.parse(arguments: ["--snapshot-attribution"]), .success(.snapshotAttribution))
+        XCTAssertEqual(CommandLineMode.parse(arguments: ["--snapshot-attribution", "--snapshot-attribution"]),
+                       .success(.snapshotAttribution))
+    }
+
+    func testSnapshotAttributionCombinedWithAnyOtherFlagIsRejected() {
+        let others = [["--digest"], ["--motion-10k"], ["--incremental"], ["--phased"], ["--streaming"],
+                      ["--streaming-priority"], ["--allocations"], ["--audio-sink"], ["--snapshot-churn"],
+                      ["--screenshots", "d"]]
+        for other in others {
+            for arguments in [["--snapshot-attribution"] + other, other + ["--snapshot-attribution"]] {
+                XCTAssertEqual(CommandLineMode.parse(arguments: arguments),
+                               .failure(.snapshotAttributionNotExclusive), "arguments \(arguments)")
+            }
+        }
+    }
 }

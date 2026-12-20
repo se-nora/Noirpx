@@ -1,7 +1,7 @@
 ---
 id: lava-quench-heat-budget
 title: Lava spends its heat boiling water instead of hardening on first contact
-status: todo
+status: inprogress
 priority: 5
 complexity: 4
 runner: claude

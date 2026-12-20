@@ -94,7 +94,23 @@ or `.corrupted` for each of the three slots and reads only the 24-byte header,
 the file size, and the sidecar: no payload, no digest. A damaged payload behind
 a valid header and sidecar is still listed as occupied; the worker's decode
 rejects it on load. After such a failed content load the host lists that slot as
-corrupted while its content is unchanged ([hud.md](hud.md), "Failed content").
+corrupted while the slot file is unchanged: the host compares the file's
+identity (device, inode, size, modification and status-change time), never its
+bytes ([hud.md](hud.md), "Failed content").
+
+`SaveStore.openPayload(slot:)` does the same prechecks, in the same order, as
+`load(slot:)`, then opens the data file, reads at most its 24 header bytes,
+validates the sidecar, and returns a `SlotPayloadOpening`: `.opened(SlotPayload)`,
+`.empty`, or `.corrupted(error)`. It throws only for an invalid slot. The open
+descriptor pins the inode, so a save that atomically replaces the slot afterwards
+does not change the bytes the payload reads. `SlotPayload.readBytes()` reads the
+whole file with a `pread` loop, once only (a second call fails with
+`SlotPayloadReadError.alreadyRead`), and fails with `.changedDuringRead` when the
+file's device, inode, size or modification time differ at the end of the read.
+Both errors arrive wrapped in `SaveStoreError.readFailed`. The host calls
+`openPayload` on the main thread, so every synchronous error is mapped there,
+and hands the payload to the worker, which calls `readBytes()` off the main
+thread; the main thread never reads a payload or compares payload bytes.
 Adding a raw code to any saved enum other than creature kind, biome hazard kind
 or material requires a `rulesVersion` bump or, for an enum only the canonical run
 format persists (`CaveRun.DamageCause`), a format version bump, so the
@@ -839,6 +855,30 @@ velocity i32, remainder i32), each by strictly increasing index. The encoding
 is canonical: residents and flows by (y, x), the store in storage order,
 commands and strokes in queue order, sparse entries by index; no set or
 dictionary order reaches the bytes.
+
+### Measured size
+
+`Tests/SimulationCoreTests/StreamedSaveHeavyDigBenchmark.swift` encodes, decodes
+and reads back a heavily dug streamed run. It runs only with the environment
+variable `NOIRPX_BENCHMARK=1` (which `scripts/checks.sh --full` sets). Setup:
+seed `0x5717_EA3D_0000_0021`, focus x 8192, chunk columns 127...129, rows -1 to
+-512 dug, so 3 wide by 512 deep = 1,536 dug chunks.
+
+| Figure | Value |
+|---|---|
+| Encoded bytes | 6,333,937 |
+| Bytes per dug chunk | 4,123.7 |
+| Encode, median of 3 | 32.2 ms |
+| Decode, median of 3 (2 decode workers, fixed) | 30.1 ms |
+| Slot read through `SlotPayload.readBytes()`, median of 3 | 0.7 ms |
+
+Measured on an Apple silicon development machine, Release build, warm file
+cache. The decode worker count is a fixed benchmark setting (2), not read from
+the machine; the app's streamed-run load decodes on
+`SimulationWorker.hostPhasedWorkerCount` workers, which is 2 when the device has
+at least 2 active processors and 1 otherwise. These are not iPhone evidence. The encoded size is about 2.3% of
+`maximumEncodedByteCount` (278,710,402 bytes), and each dug chunk costs roughly
+4.1 KB.
 
 ### Limits and errors
 

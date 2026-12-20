@@ -158,6 +158,7 @@
 		A20000000000000000000063 /* StreamedRunHostTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000064 /* StreamedRunHostTests.swift */; };
 		A100000000000000000F0402 /* WorkerTimingTelemetryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000000000000000F0402 /* WorkerTimingTelemetryTests.swift */; };
 		A1000000000000000000F005 /* StreamedRunSaveSlotHostTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000F005 /* StreamedRunSaveSlotHostTests.swift */; };
+		A1000000000000000000F5F1 /* RunLoadOffMainHostTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000F5F1 /* RunLoadOffMainHostTests.swift */; };
 		A1000000000000000000F5D1 /* RunSavePermadeathHostTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000F5D1 /* RunSavePermadeathHostTests.swift */; };
 		A1000000000000000000F5E1 /* SimulationWorkerInputTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000F5E1 /* SimulationWorkerInputTests.swift */; };
 		A10000000000000000000F01 /* DevicePhasedBenchmarkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000F01 /* DevicePhasedBenchmarkTests.swift */; };
@@ -313,6 +314,7 @@
 		A20000000000000000000064 /* StreamedRunHostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamedRunHostTests.swift; sourceTree = "<group>"; };
 		A200000000000000000F0402 /* WorkerTimingTelemetryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkerTimingTelemetryTests.swift; sourceTree = "<group>"; };
 		A2000000000000000000F005 /* StreamedRunSaveSlotHostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamedRunSaveSlotHostTests.swift; sourceTree = "<group>"; };
+		A2000000000000000000F5F1 /* RunLoadOffMainHostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunLoadOffMainHostTests.swift; sourceTree = "<group>"; };
 		A2000000000000000000F5D1 /* RunSavePermadeathHostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunSavePermadeathHostTests.swift; sourceTree = "<group>"; };
 		A2000000000000000000F5E1 /* SimulationWorkerInputTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimulationWorkerInputTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000F01 /* DevicePhasedBenchmarkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iOSDeviceTests/DevicePhasedBenchmarkTests.swift; sourceTree = "<group>"; };
@@ -537,6 +539,7 @@
 				A20000000000000000000064 /* StreamedRunHostTests.swift */,
 				A200000000000000000F0402 /* WorkerTimingTelemetryTests.swift */,
 				A2000000000000000000F005 /* StreamedRunSaveSlotHostTests.swift */,
+				A2000000000000000000F5F1 /* RunLoadOffMainHostTests.swift */,
 				A2000000000000000000F5D1 /* RunSavePermadeathHostTests.swift */,
 				A2000000000000000000F5E1 /* SimulationWorkerInputTests.swift */,
 				A20000000000000000000066 /* SandboxWorkerTests.swift */,
@@ -867,6 +870,7 @@
 				A20000000000000000000063 /* StreamedRunHostTests.swift in Sources */,
 				A100000000000000000F0402 /* WorkerTimingTelemetryTests.swift in Sources */,
 				A1000000000000000000F005 /* StreamedRunSaveSlotHostTests.swift in Sources */,
+				A1000000000000000000F5F1 /* RunLoadOffMainHostTests.swift in Sources */,
 				A1000000000000000000F5D1 /* RunSavePermadeathHostTests.swift in Sources */,
 				A1000000000000000000F5E1 /* SimulationWorkerInputTests.swift in Sources */,
 				A10000000000000000000063 /* SandboxWorkerTests.swift in Sources */,
@@ -932,7 +936,7 @@
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-MARKETING_VERSION = 0.403.0;
+MARKETING_VERSION = 0.404.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.Noirpx;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
@@ -956,7 +960,7 @@ MARKETING_VERSION = 0.403.0;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-MARKETING_VERSION = 0.403.0;
+MARKETING_VERSION = 0.404.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.Noirpx;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
@@ -976,7 +980,7 @@ MARKETING_VERSION = 0.403.0;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-MARKETING_VERSION = 0.403.0;
+MARKETING_VERSION = 0.404.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.NoirpxTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
@@ -996,7 +1000,7 @@ MARKETING_VERSION = 0.403.0;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-MARKETING_VERSION = 0.403.0;
+MARKETING_VERSION = 0.404.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.NoirpxTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
@@ -1016,7 +1020,7 @@ MARKETING_VERSION = 0.403.0;
 				ENABLE_TESTING_SEARCH_PATHS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 0.403.0;
+				MARKETING_VERSION = 0.404.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.NoirpxDeviceTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -1035,7 +1039,7 @@ MARKETING_VERSION = 0.403.0;
 				ENABLE_TESTING_SEARCH_PATHS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 0.403.0;
+				MARKETING_VERSION = 0.404.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.NoirpxDeviceTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;

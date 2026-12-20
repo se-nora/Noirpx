@@ -98,10 +98,13 @@ final class GameModel: ObservableObject {
     /// on launch, picker open, save, delete, load completion, load failure and
     /// return to title.
     @Published private(set) var saveSlotStatuses: [SaveSlotStatus] = SaveSlotStatus.allEmpty
-    /// Slots whose content the worker rejected. In memory only.
+    /// Slots whose content the worker rejected. In memory only. Marks hold
+    /// file-identity keys (`SlotFileIdentity.markKey`), never bytes, so no
+    /// mark check reads a slot file.
     private(set) var corruptedSlotMarks = CorruptedSlotMarks()
-    /// Slot bytes of the load in flight, kept to mark the slot if it fails.
-    private var pendingLoadContent: (request: UInt64, slot: Int, content: Data)?
+    /// The load in flight: the identity of the slot file it opened and the
+    /// store that opened it, kept to mark the slot if its content fails.
+    private var pendingLoad: (request: UInt64, slot: Int, identity: SlotFileIdentity, store: SaveStore)?
     /// Slot picker overlay (load on the title screen, save in the pause
     /// menu); nil when closed.
     @Published private(set) var slotPicker: SlotPickerMode?
@@ -1369,14 +1372,14 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
     /// every save/delete/load.
     func refreshSaveSlots() {
         saveSlotStatuses = corruptedSlotMarks.apply(
-            to: SaveStore.effectiveShared.slotStatuses(), currentContent: currentSlotContent
+            to: SaveStore.effectiveShared.slotStatuses(), currentContent: slotMarkKey
         )
     }
 
-    /// The bytes of `slot` as a load would read them; nil when it cannot load.
-    private func currentSlotContent(_ slot: Int) -> Data? {
-        guard case .success(let data, _)? = try? SaveStore.effectiveShared.load(slot: slot) else { return nil }
-        return data
+    /// The mark key of `slot`'s data file right now, from a stat; nil when the
+    /// file is missing or cannot be stat'ed.
+    private func slotMarkKey(_ slot: Int) -> Data? {
+        SaveStore.effectiveShared.slotFileIdentity(slot: slot)?.markKey
     }
 
     /// Requests a save of the current run to `slot` (1...3). Writes bytes
@@ -1391,21 +1394,22 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
         simulationWorker.enqueueCommand(.saveRun(slot: slot, request: id), targetTick: 0)
     }
 
-    /// Loads the run from `slot` (1...3): reads bytes via `SaveStore`, then
-    /// enqueues `loadRun(slot:bytes:runIdentity:request:)` on the worker
-    /// thread. The screen does not change here: `handleLoadCompleted` switches
-    /// to `.playing` once the worker reports the load, and `handleLoadFailed`
-    /// leaves it alone.
+    /// Loads the run from `slot` (1...3): opens and checks the slot via
+    /// `SaveStore.openPayload(slot:)`, reading only its header, size and
+    /// sidecar here, then enqueues `loadRunFromSlot(payload:request:)`; the
+    /// worker reads the save bytes. Throws when the slot does not open, with
+    /// the seed entry left as it was. The screen does not change here:
+    /// `handleLoadCompleted` switches to `.playing` once the worker reports
+    /// the load, and `handleLoadFailed` leaves it alone.
     /// Ignored while another load is pending and on the sandbox screens.
     func loadRun(slot: Int) throws {
         guard !appScreen.isSandbox, !requestGate.isLoadPending else { return }
         releaseHeldInput()
-        let content: Data
-        let runIdentity: UUID?
-        switch try SaveStore.effectiveShared.load(slot: slot) {
-        case .success(let data, let metadata):
-            content = data
-            runIdentity = metadata.runIdentity
+        let store = SaveStore.effectiveShared
+        let payload: SlotPayload
+        switch try store.openPayload(slot: slot) {
+        case .opened(let opened):
+            payload = opened
         case .empty:
             throw SaveStoreError.missingFile("slot_\(slot).nrsv")
         case .corrupted(let error):
@@ -1413,11 +1417,11 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
         }
         closeSeedEntry()
         guard let id = requestGate.beginLoad() else { return }
-        pendingLoadContent = (request: id, slot: slot, content: content)
+        pendingLoad = (request: id, slot: slot, identity: payload.identity, store: store)
         // Must go through enqueueRunStart: the worker marks a load as a run
         // start. The gate's ids and the worker's run-start counter are separate.
         loadRunStartRequest = simulationWorker.enqueueRunStart(
-            .loadRun(slot: slot, bytes: [UInt8](content), runIdentity: runIdentity, request: id)
+            .loadRunFromSlot(payload: payload, request: id)
         )
         acceptedMusicInput = nil
         refreshMusic()
@@ -1429,7 +1433,7 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
     @MainActor
     private func handleLoadCompleted(request: UInt64, loadedStreamedStart: StreamedRun.Start?) {
         guard requestGate.completeLoad(request) else { return }
-        pendingLoadContent = nil
+        pendingLoad = nil
         activeStreamedStart = loadedStreamedStart
         acceptedMusicInput = nil
         beginRunReset()
@@ -1446,15 +1450,17 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
 
     /// The worker could not load the run: stay on the current screen with the
     /// error shown. The worker stays paused, so an earlier run is not advanced.
-    /// Damaged content marks the slot as corrupted.
+    /// Damaged content marks the slot as corrupted if the slot's file is still
+    /// the one the load opened (compared by identity, the file is not read).
     @MainActor
     private func handleLoadFailed(request: UInt64, slot: Int, message: String, kind: RunLoadFailureKind) {
         guard requestGate.failLoad(request, message: message) else { return }
-        let loaded = pendingLoadContent
-        pendingLoadContent = nil
+        let loaded = pendingLoad
+        pendingLoad = nil
         if kind == .damagedContent, let loaded, loaded.request == request, loaded.slot == slot {
             corruptedSlotMarks.markFailedLoad(
-                slot: slot, loadedContent: loaded.content, currentContent: currentSlotContent(slot)
+                slot: slot, loadedContent: loaded.identity.markKey,
+                currentContent: loaded.store.slotFileIdentity(slot: slot)?.markKey
             )
         }
         loadRunStartRequest = nil
@@ -2502,13 +2508,13 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
         }
     }
 
-    /// Deletes `slot` only if it still holds its marked bytes or is corrupted
+    /// Deletes `slot` only if it still holds its marked file or is corrupted
     /// on disk, then re-reads the statuses. A failed removal shows the error on
     /// the status line; a slot that is no longer corrupted is left alone
     /// without a message.
     private func deleteCorruptedSlot(slot: Int) {
         do {
-            if corruptedSlotMarks.matches(slot: slot, currentContent: currentSlotContent(slot)) {
+            if corruptedSlotMarks.matches(slot: slot, currentContent: slotMarkKey(slot)) {
                 try SaveStore.effectiveShared.delete(slot: slot)
                 corruptedSlotMarks.clear(slot: slot)
             } else {

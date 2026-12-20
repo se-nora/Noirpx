@@ -14,12 +14,14 @@ AppleHostTests/SettingsStoreTests.swift	1	machine has no Metal device (hardware)
 AppleHostTests/GameModelTitleScreenTests.swift	4	read-only-folder tests cannot run as root: root ignores permissions
 AppleHostTests/RunSavePermadeathHostTests.swift	1	read-only-folder test cannot run as root: root ignores permissions
 Tests/GamePersistenceTests/SaveStoreTests.swift	1	directory-permission test cannot run as root: root ignores permissions
+Tests/GamePersistenceTests/SlotPayloadTests.swift	1	unreadable-file test cannot run as root: root ignores permissions
 Tests/GamePresentationTests/RunSaveDeletionTests.swift	2	read-only-folder tests cannot run as root: root ignores permissions
 Tests/GamePresentationTests/CapturePipelineLightingTests.swift	1	viewport too narrow for the far sample (geometry of the fixture)
 Tests/GamePresentationTests/EmitterLightMergeBenchmark.swift	2	env-gated benchmark NOIRPX_BENCHMARK=1 (set by checks.sh --full) and picture output NOIRPX_LIGHT_MERGE_PICTURES=<dir>, run by hand
 Tests/GamePresentationTests/LightingMetalTests.swift	1	env-gated benchmark: NOIRPX_BENCHMARK=1 (set by checks.sh --full)
 Tests/HUDRenderTests/HUDOverLavaEvidenceTests.swift	2	env-gated HUD raster timing NOIRPX_BENCHMARK=1 (set by checks.sh --full) and picture output NOIRPX_HUD_OVER_LAVA_PICTURES=<dir>, run by hand
 Tests/SimulationCoreTests/ResidentSchedulingBenchmark.swift	1	env-gated benchmark: NOIRPX_BENCHMARK=1 (set by checks.sh --full)
+Tests/SimulationCoreTests/StreamedSaveHeavyDigBenchmark.swift	1	env-gated benchmark: NOIRPX_BENCHMARK=1 (set by checks.sh --full)
 Tests/SimulationCoreTests/TestTier.swift	1	slow tier: NOIRPX_SLOW_TESTS=1 (set by checks.sh --full)
 Tests/SimulationCoreTests/BrushTimingProbe.swift	1	env-gated timing probe, run by hand: NOIRPX_BRUSH_TIMING=1
 Tests/SimulationCoreTests/FlaskTests.swift	1	seed 1 has no empty cell within reach of the character (data-dependent)

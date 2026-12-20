@@ -1,7 +1,7 @@
 ---
 id: audio-sink-allocation-delta-phased-1
 title: Remove the audio sink's heap allocations at one phased worker
-status: todo
+status: inprogress
 priority: 20
 complexity: 3
 track: perf

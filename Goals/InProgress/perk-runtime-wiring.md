@@ -1,7 +1,7 @@
 ---
 id: perk-runtime-wiring
 title: The app applies perk values to the live wand, mana pool and HUD
-status: todo
+status: inprogress
 priority: 23
 complexity: 5
 track: noita

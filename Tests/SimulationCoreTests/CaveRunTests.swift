@@ -385,7 +385,7 @@ final class CaveRunTests: XCTestCase {
     }
 
     /// Cross-seed scenario under `.phased(workers:)`: walk then fall, 120 ticks at 256×128,
-    /// seed 1 only. A second seed on three worker counts exceeds the 3 s default-tier cap.
+    /// seed 1 only. A second seed under load has no headroom under the default-tier cap.
     /// Seed 42 at this size is covered, pinned, by the slow-tier
     /// `testCrossSeed42_256x128PhasedSlow`; `testOneAndFourWorkersAgreeEveryTickOnScriptedCaveRun`
     /// additionally checks seed 42 at workers 1 and 4, unpinned.

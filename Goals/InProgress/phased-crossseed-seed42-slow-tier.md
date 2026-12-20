@@ -71,31 +71,31 @@ slow-tier test `testCrossSeed42_256x128PhasedSlow`
 `GoldenDigests.phasedTable` (`0xe2e6c93aee08935a`, 121 rows, identical for all
 three worker counts). Tests only; no engine change.
 
-- Slow tier, not folded into `testPhasedReplayCrossSeed_256x128`: measured in
-  Release on a lightly loaded machine, seed 1 takes 1.04 s and seed 42 0.64 s
-  (about 1.7 s together, so both would fit 3 s unloaded). Seed 1 alone has
-  measured 2.0 to 2.5 s under load, so a second seed in the default tier has no
-  headroom on loaded background runs. The new test's name sits outside the
-  `/testPhasedReplay` filter because `scripts/phased-replay-gate.sh` requires
-  exactly 8 passed and 0 skipped (still 8 tests, 24 trace lines). It runs under
-  `NOIRPX_SLOW_TESTS=1` (`checks.sh --full`, i.e. this delivery).
-- Measured time of the added test: about 1 s test portion (Release, slow tier,
-  per tester Run C with corrected pin); skipped in the default tier.
+- Slow tier, not folded into `testPhasedReplayCrossSeed_256x128`: seed 1 takes
+  1.04 s and seed 42 0.64 s in Release on a lightly loaded machine (about 1.7 s
+  together, so both would fit 3 s unloaded); seed 1 alone has measured 2.0 to 2.5 s
+  under load, so a second seed in the default tier has no headroom on loaded
+  background runs. The new test's name sits outside the `/testPhasedReplay`
+  filter because `scripts/phased-replay-gate.sh` requires exactly 8 passed and
+  0 skipped (still 8 tests, 24 trace lines). It runs under `NOIRPX_SLOW_TESTS=1`
+  (`checks.sh --full`, i.e. this delivery). Its timing was observed once (~1 s
+  test portion, per tester Run C with corrected pin) and is not re-verified on
+  this tree — see Unverified below.
 - `scripts/regenerate-golden-digests.sh`: expected `phasedTable` count 8 to 9,
-  pattern widened to carry the new key, and a stale comment line fixed so the
-  script is idempotent (on main it dropped " + creature population" from
-  `GoldenDigests.swift` line 19). Run twice: `GoldenDigests.swift`
-  byte-identical.
+  pattern widened to carry the new key; the script is idempotent — run twice:
+  `GoldenDigests.swift` byte-identical.
 - Tamper check (not committed): pin changed to `...1318` made the test fail
   with observed `0xe2e6c93aee08935a`.
 - Checks: `checks.sh --quick` exit 0 (4097 passed, 48 skipped, 0 warnings),
   `phased-replay-gate.sh` 8 tests / 24 lines, `replay-gate.sh` all 8 passed.
-- Showcase: exempt (tests only). QA skipped: tests-only, area tests-infra.
+- Showcase: exempt (tests only). QA: ACCEPT WITH LIMITS (timing unverified), area tests-infra.
 
 Unverified: the pin inside the whole slow-tier suite (first run is the
 delivery's `--checks full`); seed 1 and 42 together in one test under merge-time
 load (extrapolated); seed 42 is not in the ThreadSanitizer gate (outside its
-filter by design). `.build/noirpx-test-timings.tsv` lists many default-tier
-tests above 3 s that this goal did not touch; whether those are real overruns
-was not established. The comment on `testPhasedReplayCrossSeed_256x128` says a
-second seed "exceeds" 3 s, which is only true under load.
+filter by design); the slow-tier test's timing (~1 s test portion, per tester
+Run C with corrected pin) — `.build/noirpx-test-timings.tsv` was not captured.
+`.build/noirpx-test-timings.tsv` lists many default-tier tests above 3 s that
+this goal did not touch; whether those are real overruns was not established.
+The comment on `testPhasedReplayCrossSeed_256x128` says a second seed "has no
+headroom under load" — consistent with keeping seed 42 in the slow tier.

@@ -423,9 +423,24 @@ select music.
   `AudioManifest.json`). A change of cue key is a 120-step (2 s) equal-power
   crossfade. `explore_a` starts its base and `layer1` files at one host time;
   `layer1` follows the base's crossfade, scaled by the music intensity (see
-  "Music intensity"). At most four music files are open; the quietest
-  track is dropped to stay within that. A cue whose files cannot be opened
-  logs an error and plays silence. Music is mixed down to mono.
+  "Music intensity"). At most four music files are open, a playing stinger
+  included; the quietest track is dropped to stay within that. A cue whose
+  files cannot be opened logs an error and plays silence. Music is mixed down
+  to mono.
+- **Stingers.** `AudioEngine.playStinger(_:)` plays a one-shot stinger once
+  over the music, by its source key: `sting/run_start`, `sting/level_complete`,
+  `sting/perk_taken`, `sting/new_best` or `sting/death` (the manifest's
+  `stingers` section). No game moment calls it yet. The file is streamed on a
+  player of its own that feeds the master mixer, bypassing the music mixer, at
+  the music volume (0 when muted); a new stinger replaces the playing one. It
+  is no cue: the cue, the crossfade and the cue log stay as they are, except
+  that when the stinger needs the outgoing crossfade track's slot, that track
+  is dropped (never the crossfade target or the stinger). While it plays the
+  music bus stays ducked (see "Bus ducking"). An unknown key or unreadable
+  file logs one error per key and plays nothing; while the engine cannot play
+  (interrupted, failed or not running) each call logs one line and opens
+  nothing. An interruption or engine restart stops the stinger and it is never
+  resumed.
 - **Volume.** The master and music volume settings and mute apply to the live
   tracks at once, from launch on. `--muted`, `--sound` or `NOIRPX_MUTED`
   (`AudioRouter.startMutedOverride`) sets the starting mute state for one
@@ -434,7 +449,7 @@ select music.
   step timer (tests step the crossfade, the bus ducking and the music
   intensity themselves),
   `.disabled` (headless) ignores cues, and `.deterministic` records the cue
-  and renders no music.
+  and renders no music. `.disabled` and `.deterministic` ignore stingers.
 
 ### Sandbox playback
 
@@ -581,7 +596,8 @@ of unknown origin.
                          "takes": [ { "resource": String,
                                       "startFrame": Int?, "frames": Int? } ] } },
   "beds":   { "ambientBed-<slug>": { "resource": String, "loopStartFrame": Int,
-                                     "loopFrames": Int, "gain": Float } } }
+                                     "loopFrames": Int, "gain": Float } },
+  "stingers": { "music-sting-<name>": { "source": "sting/<name>" } } }
 ```
 
 - `resource` is a path below the bundle's resource directory, with extension.
@@ -595,6 +611,12 @@ of unknown origin.
   `impact-acid-rock`, `impact-acid-sand`, `impact-acid-corpse` and
   `impact-lava-water`, and `impact-rock`, `impact-sand` and `impact-lava`
   use 45; `goldPickup`, `flaskCollect` and `flaskPour` use 6.
+- `stingers` (optional; written by `scripts/bundle-music-assets.sh`) names
+  each one-shot music file by asset name, without extension, and its source
+  key, which `SoundCatalog.stingers` is keyed by. A stinger has no loop region:
+  an entry with `loopStartFrame` or `loopFrames`, a name without the
+  `music-sting-` prefix, a source without `sting/`, or a repeated source
+  rejects the document.
 - `SoundCatalog` fails closed: another version, or any entry that cannot play,
   rejects the whole document, which logs one line and leaves every sound effect
   silent.
@@ -736,6 +758,15 @@ bus keeps an integer depth, so a step moves the gain by a fixed amount and the
 target and 1.0 are reached exactly, with no tolerance, even when a trigger
 lands mid-release.
 
+A stinger holds the music duck: it starts a music hold of its file's length in
+steps, rounded up (`noteMusicHold(steps:)`, which replaces any hold still
+running), and its end, replacement or stop ends the hold. While the hold has
+steps left the music bus attacks to and stays at 0.2 whatever the trigger age,
+and releases over 60 steps after it; ambient and voice follow the triggers
+only. A trigger during a hold keeps music ducked until the later of the hold's
+end and step 30 after the trigger. The ducker is not at rest while a hold has
+steps left, so the step timer keeps running.
+
 The music, ambient and voice bus mixers' `outputVolume` carries only the duck
 gain; the bus and master volume settings stay in
 `AudioRouter.effectiveVolume` and the player volumes. One 1/60 s step timer
@@ -771,7 +802,7 @@ so the layer's onset is partly under the duck.
 
 #### Engine lifecycle
 
-`AudioEngine` registers its lifecycle observers once in `init` and removes them in `deinit`: interruptions (iOS `AVAudioSession.interruptionNotification`, macOS app resign and become active), `AVAudioEngineConfigurationChange` for its own `AVAudioEngine` on both platforms (the engine stops itself when the output device's sample rate or channel count changes: headphones, Bluetooth, a new default output), and on iOS `AVAudioSession.routeChangeNotification`, where only `oldDeviceUnavailable`, `newDeviceAvailable` and `override` count. Handlers only dispatch to `audioQueue`, and only `.real` engines react. One restart serves every trigger: stop the engine, start it, then restart every player (voices stopped, music tracks and the bed restarted at their current gains, music intensity reset). A configuration or route change restarts only an engine that is not running, reactivating the iOS session first, so all the notifications for one change, and any a restart posts itself, restart it once. Nothing restarts or reactivates during an interruption (its end restarts) or before the first sound or cue configured the graph. A failed start logs one error and leaves the engine stopped and silent until the next configuration change, route change or interruption end; drains and cues do not retry it, and cues and beds chosen meanwhile are recorded. The restart that ends a failure replays the last requested cue and bed from silence. Sounds drained while the engine is stopped, and on iOS while it is paused for an interruption, are dropped.
+`AudioEngine` registers its lifecycle observers once in `init` and removes them in `deinit`: interruptions (iOS `AVAudioSession.interruptionNotification`, macOS app resign and become active), `AVAudioEngineConfigurationChange` for its own `AVAudioEngine` on both platforms (the engine stops itself when the output device's sample rate or channel count changes: headphones, Bluetooth, a new default output), and on iOS `AVAudioSession.routeChangeNotification`, where only `oldDeviceUnavailable`, `newDeviceAvailable` and `override` count. Handlers only dispatch to `audioQueue`, and only `.real` engines react. One restart serves every trigger: stop the engine, start it, then restart every player (voices stopped, music tracks and the bed restarted at their current gains, a playing stinger stopped, music intensity reset). A configuration or route change restarts only an engine that is not running, reactivating the iOS session first, so all the notifications for one change, and any a restart posts itself, restart it once. Nothing restarts or reactivates during an interruption (its end restarts) or before the first sound or cue configured the graph. A failed start logs one error and leaves the engine stopped and silent until the next configuration change, route change or interruption end; drains and cues do not retry it, and cues and beds chosen meanwhile are recorded. The restart that ends a failure replays the last requested cue and bed from silence. Sounds drained while the engine is stopped, and on iOS while it is paused for an interruption, are dropped.
 
 #### Deterministic render mode
 

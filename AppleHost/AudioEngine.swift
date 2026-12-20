@@ -575,6 +575,15 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     private var bedFormat: AVAudioFormat?
     private var bedLogSink: (@Sendable (String) -> Void)?
 
+    // Stinger state, accessed ONLY on audioQueue. `stingerPlayer` stays
+    // attached once the graph is configured; `stinger` is nil while none plays.
+    private let stingerPlayer = AVAudioPlayerNode()
+    private var stinger: StingerStream?
+    // The format `stingerPlayer` is connected with; nil until it is connected.
+    private var stingerFormat: AVAudioFormat?
+    private var reportedStingerErrors: Set<String> = []
+    private var stingerLogSink: (@Sendable (String) -> Void)?
+
     // Lifecycle observers removed in deinit.
     private var lifecycleObservers: [Any] = []
 
@@ -1046,6 +1055,33 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         audioQueue.sync { bedLogSink = sink }
     }
 
+    /// Receives each stinger start, replace, end, error and unavailable line.
+    func setStingerLogSinkForTesting(_ sink: @escaping @Sendable (String) -> Void) {
+        audioQueue.sync { stingerLogSink = sink }
+    }
+
+    /// The playing stinger's key, its player's volume and whether the player
+    /// plays; nil while no stinger plays.
+    func stingerStateForTesting() -> (key: String, volume: Float, isPlaying: Bool)? {
+        audioQueue.sync {
+            stinger.map { (key: $0.key, volume: stingerPlayer.volume, isPlaying: stingerPlayer.isPlaying) }
+        }
+    }
+
+    var stingerPlayerNodeForTesting: AVAudioPlayerNode { stingerPlayer }
+
+    /// Ends the playing stinger through the path its playback completion takes.
+    func finishStingerForTesting() {
+        audioQueue.sync {
+            if let stinger { stingerDidEnd(stinger) }
+        }
+    }
+
+    /// The current, requested and crossfade target music cue keys.
+    func musicCueKeysForTesting() -> (current: String, requested: String, crossfadeTarget: String?) {
+        audioQueue.sync { (current: currentMusicKey, requested: requestedMusicCue.key, crossfadeTarget: crossfadeTargetKey) }
+    }
+
     /// Runs the interruption transitions synchronously, without a notification.
     func simulateInterruptionForTesting(began: Bool) {
         guard engineStartMode == .real || engineStartMode == .skipped else { return }
@@ -1068,14 +1104,26 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     }
 
     /// Re-reads the music volume from the router and applies it to the live
-    /// tracks and the bed.
+    /// tracks, the bed and the stinger.
     func refreshMusicVolume() {
         audioQueue.async { [weak self] in
             guard let self else { return }
             self.lastKnownMusicVolume = self.router.effectiveVolume(for: .ambientBed)
             self.applyCrossfadeGains()
             self.applyBedVolume()
+            self.stingerPlayer.volume = self.lastKnownMusicVolume
         }
+    }
+
+    // MARK: - Stingers
+
+    /// Plays the stinger `key` (a source key such as "sting/death") once over
+    /// the music, which stays ducked until it ends; a later call replaces it.
+    /// Safe on any thread; the file is opened on audioQueue. `.disabled` and
+    /// `.deterministic` engines ignore it.
+    func playStinger(_ key: String) {
+        guard engineStartMode == .real || engineStartMode == .skipped else { return }
+        audioQueue.async { [weak self] in self?.applyStinger(key) }
     }
 
     // MARK: - Ambience
@@ -1477,8 +1525,9 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         }
     }
 
+    /// Every live track's files plus the playing stinger's.
     private var openMusicFileCount: Int {
-        musicTracks.values.reduce(0) { $0 + $1.count }
+        musicTracks.values.reduce(0) { $0 + $1.count } + (stinger == nil ? 0 : 1)
     }
 
     private func applyMusicCue(_ cue: MusicCue) {
@@ -1527,11 +1576,12 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         scheduleStepTick()
     }
 
-    /// Drops the quietest live tracks until `fileCount` more files stay within
-    /// the cap.
-    private func makeRoomForMusicFiles(_ fileCount: Int) {
+    /// Drops the quietest live tracks other than `sparing` until `fileCount`
+    /// more files stay within the cap. The stinger is never dropped.
+    private func makeRoomForMusicFiles(_ fileCount: Int, sparing: String? = nil) {
         while openMusicFileCount + fileCount > Self.openMusicFileCap,
-              let quietest = musicTracks.keys.min(by: { crossfadeGain(for: $0) < crossfadeGain(for: $1) }) {
+              let quietest = musicTracks.keys.filter({ $0 != sparing })
+                  .min(by: { crossfadeGain(for: $0) < crossfadeGain(for: $1) }) {
             removeMusicTrack(quietest)
             if quietest == currentMusicKey { currentMusicKey = MusicCue.silenceKey }
         }
@@ -1786,6 +1836,89 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         bedLogSink?(line)
     }
 
+    /// Opens `key`'s stinger file in place of the playing one and plays it once
+    /// on `stingerPlayer`, holding the music duck for the file's length. Writes
+    /// no music cue state; making room may drop the outgoing crossfade track.
+    private func applyStinger(_ key: String) {
+        guard let resource = soundCatalog.stingers[key]?.resource,
+              let url = assetLoader.url(forResource: "\(resource).m4a") else {
+            reportStingerError(key)
+            return
+        }
+        configureGraphIfNeeded()
+        if !isInterrupted { startIfNeeded() }
+        // The engine cannot play: open nothing and hold nothing.
+        guard isOutputRunning, !failed, !isInterrupted else {
+            let line = "stinger unavailable \(key)"
+            Logger.audio.error(line)
+            stingerLogSink?(line)
+            return
+        }
+
+        lastKnownMusicVolume = router.effectiveVolume(for: .ambientBed)
+        let replaced = stinger != nil
+        closeStinger()
+        makeRoomForMusicFiles(1, sparing: crossfadeTargetKey)
+        let file: AVAudioFile
+        do {
+            file = try AVAudioFile(forReading: url)
+        } catch {
+            Logger.audio.error("Cannot open stinger '\(key)': \(error.localizedDescription)")
+            reportStingerError(key)
+            return
+        }
+        guard file.length > 0 else {
+            reportStingerError(key)
+            return
+        }
+        if stingerFormat != file.processingFormat {
+            engine.disconnectNodeOutput(stingerPlayer)
+            engine.connect(stingerPlayer, to: masterMixer, format: file.processingFormat)
+            stingerFormat = file.processingFormat
+        }
+        // Volume first: a new file plays at the player's volume at once.
+        stingerPlayer.volume = lastKnownMusicVolume
+
+        let stream = StingerStream(key: key, player: stingerPlayer, file: file, queue: audioQueue)
+        stinger = stream
+        peakOpenMusicFileCount = max(peakOpenMusicFileCount, openMusicFileCount)
+        busDucker.noteMusicHold(steps: stream.holdSteps)
+        applyBusDuckGains()
+        scheduleStepTick()
+        stream.start { [weak self] in self?.stingerDidEnd(stream) }
+        logStinger(replaced ? "stinger replace \(key)" : "stinger start \(key)")
+    }
+
+    /// Playback of `stream` ended; a stream that was already replaced or
+    /// closed is ignored.
+    private func stingerDidEnd(_ stream: StingerStream) {
+        guard stinger === stream else { return }
+        closeStinger()
+        logStinger("stinger end \(stream.key)")
+    }
+
+    /// Stops the playing stinger, if any, and ends the music hold. The player
+    /// stays attached and connected.
+    private func closeStinger() {
+        stinger?.stop()
+        stinger = nil
+        busDucker.endMusicHold()
+        applyBusDuckGains()
+    }
+
+    private func logStinger(_ line: String) {
+        Logger.audio.info(line)
+        stingerLogSink?(line)
+    }
+
+    /// One line per stinger key that had nothing to play.
+    private func reportStingerError(_ key: String) {
+        guard reportedStingerErrors.insert(key).inserted else { return }
+        let line = "stinger error \(key)"
+        Logger.audio.error(line)
+        stingerLogSink?(line)
+    }
+
     private func configureGraphIfNeeded() {
         guard !graphConfigured else { return }
         graphConfigured = true
@@ -1797,6 +1930,8 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         engine.attach(masterMixer)
         // Connected to ambientMixer by the first bed, in its file's format.
         engine.attach(bedPlayer)
+        // Connected to masterMixer by the first stinger, in its file's format.
+        engine.attach(stingerPlayer)
         engine.connect(sfxMixer, to: masterMixer, format: bufferFormat)
         engine.connect(ambientMixer, to: masterMixer, format: bufferFormat)
         engine.connect(musicMixer, to: masterMixer, format: bufferFormat)
@@ -1969,8 +2104,10 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         audioQueue.async { [weak self] in self?.resumeAfterInterruption() }
     }
 
+    /// A stinger is closed, never resumed.
     private func pauseForInterruption() {
         isInterrupted = true
+        closeStinger()
         if started { engine.pause() }
     }
 
@@ -2031,10 +2168,11 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         }
     }
 
-    /// Drops every music track and the bed stream and resets the recorded keys
-    /// and the crossfade, so recorded requests can be applied again from
-    /// silence. Called ONLY on audioQueue.
+    /// Drops every music track, the stinger and the bed stream and resets the
+    /// recorded keys and the crossfade, so recorded requests can be applied
+    /// again from silence. Called ONLY on audioQueue.
     private func discardMusicAndBedPlayback() {
+        closeStinger()
         for key in Array(musicTracks.keys) { removeMusicTrack(key) }
         currentMusicKey = MusicCue.silenceKey
         crossfadeTargetKey = nil
@@ -2048,8 +2186,10 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     /// A player node that lived through `engine.stop()` still reports
     /// `isPlaying` but renders nothing, so every node is stopped (the next
     /// sound on a voice then calls `play()` again) and the music and bed loops
-    /// are started again at their current volumes. Called ONLY on audioQueue.
+    /// are started again at their current volumes. A stinger is closed, never
+    /// resumed. Called ONLY on audioQueue.
     private func restartPlayersAfterEngineRestart() {
+        closeStinger()
         musicIntensity = MusicIntensity()
         voicePool.forEach { $0.stop() }
         applyCrossfadeGains()

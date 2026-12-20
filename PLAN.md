@@ -2412,12 +2412,18 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   accepted run frame; the simulation core has no part in it) and picks a
   biome's variant with a hash of seed and level that is stable across
   processes. Music is mixed to mono; stereo is deferred. The bundled `.m4a`
-  tracks total about 103 MB.
+  tracks total about 103 MB. One-shot stingers (`AudioEngine.playStinger`)
+  play once on a player of their own that feeds the master mixer at the music
+  volume, so the music crossfade and its eviction never touch them, and count
+  toward the four open files; no game moment calls them yet. When a stinger
+  needs the slot of the outgoing crossfade track, that track is cut without a
+  fade.
 - **Bus ducking:** loud explosions duck the music, ambient and voice buses
   (`docs/interfaces/host-and-input.md`, "Bus ducking") with an integer-depth
   stepped ducker (`BusDucker`) driven by one 1/60 s step ticker shared with the
   music crossfade; the bus mixers' `outputVolume` carries only the duck gain.
-  Chosen over a Float ramp with snapping, which breaks the per-step attack
+  A playing stinger holds the music duck for its file's length, counted in
+  steps, without ducking ambient or voice. Chosen over a Float ramp with snapping, which breaks the per-step attack
   bound when a retrigger lands mid-release, and over side-chain level analysis,
   which is nondeterministic and costs an audio tap. Open: the zipper noise
   from the 3-step music attack and the audible dip and recovery have not been

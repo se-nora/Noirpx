@@ -57,6 +57,7 @@
 		A1000000000000000000DC01 /* AudioMusicIntensity.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000DC01 /* AudioMusicIntensity.swift */; };
 		A1000000000000000000DB02 /* AudioBusDuckerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000DB02 /* AudioBusDuckerTests.swift */; };
 		A1000000000000000000DC02 /* AudioMusicIntensityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000DC02 /* AudioMusicIntensityTests.swift */; };
+		A1000000000000000000DC51 /* AudioEngineStingerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000DC51 /* AudioEngineStingerTests.swift */; };
 		A1000000000000000000DD01 /* AudioOcclusionLiveWiringTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000DD01 /* AudioOcclusionLiveWiringTests.swift */; };
 		A1000000000000000000005D /* ContactSoundResolutionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000005D /* ContactSoundResolutionTests.swift */; };
 		A1000000000000000000005E /* PendingQueuePriorityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000005E /* PendingQueuePriorityTests.swift */; };
@@ -120,6 +121,11 @@
 		A1000000000000000000B01E /* music-summary-a.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000B01E /* music-summary-a.m4a */; };
 		A1000000000000000000B01F /* music-summary-b.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000B01F /* music-summary-b.m4a */; };
 		A1000000000000000000B020 /* music-hearth.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000B020 /* music-hearth.m4a */; };
+		A1000000000000000000B021 /* music-sting-run-start.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000B021 /* music-sting-run-start.m4a */; };
+		A1000000000000000000B022 /* music-sting-level-complete.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000B022 /* music-sting-level-complete.m4a */; };
+		A1000000000000000000B023 /* music-sting-perk-taken.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000B023 /* music-sting-perk-taken.m4a */; };
+		A1000000000000000000B024 /* music-sting-new-best.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000B024 /* music-sting-new-best.m4a */; };
+		A1000000000000000000B025 /* music-sting-death.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000B025 /* music-sting-death.m4a */; };
 		A1000000000000000000E001 /* sfx in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000E001 /* sfx */; };
 		A1000000000000000000C030 /* AudioCreatureVocalTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C030 /* AudioCreatureVocalTests.swift */; };
 		A1000000000000000000VPV2 /* AudioEngineVocalPitchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000VPV2 /* AudioEngineVocalPitchTests.swift */; };
@@ -209,6 +215,7 @@
 		A2000000000000000000DC01 /* AudioMusicIntensity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioMusicIntensity.swift; sourceTree = "<group>"; };
 		A2000000000000000000DB02 /* AudioBusDuckerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioBusDuckerTests.swift; sourceTree = "<group>"; };
 		A2000000000000000000DC02 /* AudioMusicIntensityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioMusicIntensityTests.swift; sourceTree = "<group>"; };
+		A2000000000000000000DC51 /* AudioEngineStingerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioEngineStingerTests.swift; sourceTree = "<group>"; };
 		A2000000000000000000DD01 /* AudioOcclusionLiveWiringTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioOcclusionLiveWiringTests.swift; sourceTree = "<group>"; };
 		A2000000000000000000005D /* ContactSoundResolutionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactSoundResolutionTests.swift; sourceTree = "<group>"; };
 		A2000000000000000000005E /* PendingQueuePriorityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PendingQueuePriorityTests.swift; sourceTree = "<group>"; };
@@ -291,6 +298,11 @@
 		A2000000000000000000B01E /* music-summary-a.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = AppleHost/Resources/Audio/music-summary-a.m4a; sourceTree = "<group>"; };
 		A2000000000000000000B01F /* music-summary-b.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = AppleHost/Resources/Audio/music-summary-b.m4a; sourceTree = "<group>"; };
 		A2000000000000000000B020 /* music-hearth.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = AppleHost/Resources/Audio/music-hearth.m4a; sourceTree = "<group>"; };
+		A2000000000000000000B021 /* music-sting-run-start.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = AppleHost/Resources/Audio/music-sting-run-start.m4a; sourceTree = "<group>"; };
+		A2000000000000000000B022 /* music-sting-level-complete.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = AppleHost/Resources/Audio/music-sting-level-complete.m4a; sourceTree = "<group>"; };
+		A2000000000000000000B023 /* music-sting-perk-taken.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = AppleHost/Resources/Audio/music-sting-perk-taken.m4a; sourceTree = "<group>"; };
+		A2000000000000000000B024 /* music-sting-new-best.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = AppleHost/Resources/Audio/music-sting-new-best.m4a; sourceTree = "<group>"; };
+		A2000000000000000000B025 /* music-sting-death.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = AppleHost/Resources/Audio/music-sting-death.m4a; sourceTree = "<group>"; };
 		A2000000000000000000E001 /* sfx */ = {isa = PBXFileReference; lastKnownFileType = folder; path = AppleHost/Resources/Audio/sfx; sourceTree = "<group>"; };
 		A2000000000000000000C030 /* AudioCreatureVocalTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioCreatureVocalTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000044 /* SettingsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsStore.swift; sourceTree = "<group>"; };
@@ -389,6 +401,11 @@
 				A1000000000000000000B01E /* music-summary-a.m4a in Resources */,
 				A1000000000000000000B01F /* music-summary-b.m4a in Resources */,
 				A1000000000000000000B020 /* music-hearth.m4a in Resources */,
+				A1000000000000000000B021 /* music-sting-run-start.m4a in Resources */,
+				A1000000000000000000B022 /* music-sting-level-complete.m4a in Resources */,
+				A1000000000000000000B023 /* music-sting-perk-taken.m4a in Resources */,
+				A1000000000000000000B024 /* music-sting-new-best.m4a in Resources */,
+				A1000000000000000000B025 /* music-sting-death.m4a in Resources */,
 				A1000000000000000000E001 /* sfx in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -512,6 +529,7 @@
 				A20000000000000000000047 /* AudioRateResamplerTests.swift */,
 				A2000000000000000000DB02 /* AudioBusDuckerTests.swift */,
 				A2000000000000000000DC02 /* AudioMusicIntensityTests.swift */,
+				A2000000000000000000DC51 /* AudioEngineStingerTests.swift */,
 				A2000000000000000000DD01 /* AudioOcclusionLiveWiringTests.swift */,
 				A20000000000000000000045 /* SettingsStoreTests.swift */,
 				A2000000000000000000005A /* MetalRendererTests.swift */,
@@ -589,6 +607,11 @@
 				A2000000000000000000B01E /* music-summary-a.m4a */,
 				A2000000000000000000B01F /* music-summary-b.m4a */,
 				A2000000000000000000B020 /* music-hearth.m4a */,
+				A2000000000000000000B021 /* music-sting-run-start.m4a */,
+				A2000000000000000000B022 /* music-sting-level-complete.m4a */,
+				A2000000000000000000B023 /* music-sting-perk-taken.m4a */,
+				A2000000000000000000B024 /* music-sting-new-best.m4a */,
+				A2000000000000000000B025 /* music-sting-death.m4a */,
 				A2000000000000000000E001 /* sfx */,
 			);
 			path = Resources;
@@ -818,6 +841,7 @@
 				A10000000000000000000047 /* AudioRateResamplerTests.swift in Sources */,
 				A1000000000000000000DB02 /* AudioBusDuckerTests.swift in Sources */,
 				A1000000000000000000DC02 /* AudioMusicIntensityTests.swift in Sources */,
+				A1000000000000000000DC51 /* AudioEngineStingerTests.swift in Sources */,
 				A1000000000000000000DD01 /* AudioOcclusionLiveWiringTests.swift in Sources */,
 				A10000000000000000000028 /* SpatialAudioTests.swift in Sources */,
 				A10000000000000000000029 /* SpatialAudioEngineTests.swift in Sources */,
@@ -936,7 +960,7 @@
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-MARKETING_VERSION = 0.406.0;
+MARKETING_VERSION = 0.407.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.Noirpx;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
@@ -960,7 +984,7 @@ MARKETING_VERSION = 0.406.0;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-MARKETING_VERSION = 0.406.0;
+MARKETING_VERSION = 0.407.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.Noirpx;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
@@ -980,7 +1004,7 @@ MARKETING_VERSION = 0.406.0;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-MARKETING_VERSION = 0.406.0;
+MARKETING_VERSION = 0.407.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.NoirpxTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
@@ -1000,7 +1024,7 @@ MARKETING_VERSION = 0.406.0;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-MARKETING_VERSION = 0.406.0;
+MARKETING_VERSION = 0.407.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.NoirpxTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
@@ -1020,7 +1044,7 @@ MARKETING_VERSION = 0.406.0;
 				ENABLE_TESTING_SEARCH_PATHS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 0.406.0;
+				MARKETING_VERSION = 0.407.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.NoirpxDeviceTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -1039,7 +1063,7 @@ MARKETING_VERSION = 0.406.0;
 				ENABLE_TESTING_SEARCH_PATHS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 0.406.0;
+				MARKETING_VERSION = 0.407.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.NoirpxDeviceTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;

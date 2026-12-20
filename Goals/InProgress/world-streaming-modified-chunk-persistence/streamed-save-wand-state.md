@@ -68,6 +68,11 @@ review APPROVE; QA ACCEPT WITH LIMITS; PO ACCEPT.
 
 Showcase scenario: exempt (persistence only, no visible change).
 
+Also fixed: four SandboxScenariosTests lighting tests failed on a clean `main`
+(sandbox-cave-backgrounds made scenario captures render the biome background;
+the tests' expected rasters had none). The branch's test-only commit passes
+`.cave(run.biomeName)` to those rasters; `SandboxScenariosTests` 191 passed.
+
 Unverified: the loaded-wand HUD on screen (visual check UNVERIFIED: no
 headless route saves a streamed run with an edited wand and continues it; the
 launch captured the title only); the save-size table in save-format.md was

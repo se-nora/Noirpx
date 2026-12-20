@@ -1,7 +1,7 @@
 ---
 id: render-frame-contract-unblock
 title: Render frame contract (unblocked)
-status: todo
+status: inprogress
 priority: 48
 complexity: 3
 track: infra

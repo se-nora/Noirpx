@@ -104,3 +104,62 @@ Assumptions:
   and cites the pictures.
 
 ## Result
+
+The sanctuary shop offers one ordered list of offers, each a spell, a wand, a
+flask fill or a perk. Each visit generates the list deterministically from the
+run seed and the sanctuary level: 3 wands (50 to 200 gold), 2 flask fills (30
+to 100 gold), 3 perks (100 to 300 gold) and the spells the shop already sold.
+One indexed tag `buySanctuaryOffer:<i>` replaced `buySanctuarySpell` and
+`buySanctuaryWand` with no alias; the closure grep has no hits. The save format
+is version 7 (flag 0x0007) and decoding refuses an unknown offer kind. The panel
+orders offers by kind with kind-prefixed titles and no headers. `UICatalog` has
+a full shop and a shop after purchases, and the headless route
+`sanctuary-shop-bought` buys one offer of each kind.
+
+Checks run in the pass:
+
+- Focused suites green: SanctuaryShopTests 18, SpellPin 1,
+  SanctuarySaveCodecTests 60, PerkChoice 17, SanctuaryTests 30, PanelLayout 34,
+  PerkPanel 16, UICatalog 9, AccessibilityVoiceOver 20.
+- `scripts/checks.sh --quick` exit 0: xctest 3994 passed 47 skipped,
+  swift-testing 65, warning gate 0.
+- Hosted AppleHost tests: 70 run, 0 failures, before the final rename commit.
+- Delivery runs `--checks full`.
+
+Pictures:
+
+- /Users/nora/Noirpx-worktrees/sanctuary-shop-mix/build/launch/shop-before2/sanctuary-perk-taken.png
+  shows the full shop with 11 offers and Gold 2.
+- /Users/nora/Noirpx-worktrees/sanctuary-shop-mix/build/launch/shop-after2/sanctuary-shop-bought.png
+  shows 7 offers and Gold 604, which is 1002 minus 398 for a spell (91), a flask
+  (74), a perk (166) and a wand (67).
+- /Users/nora/Noirpx-worktrees/sanctuary-shop-mix/build/launch/catalog2/sanctuary-panel.png,
+  /Users/nora/Noirpx-worktrees/sanctuary-shop-mix/build/launch/catalog2/sanctuary-panel-bought.png
+  and
+  /Users/nora/Noirpx-worktrees/sanctuary-shop-mix/build/launch/catalog2/sanctuary-shop-phone.png
+  are the `HUDRender --catalog` pictures.
+
+Showcase scenario: none. The sandbox cannot host a sanctuary, so the pictures
+above stand in.
+
+Unverified dimensions:
+
+- The visual check is recorded UNVERIFIED. The before and after pictures come
+  from separate headless runs and the gold is cross-checked by arithmetic only.
+  The catalog pictures have no headless manifest. One picture covers four
+  purchases, not one per kind.
+- The Max Health perk effect is not seen on screen; core tests cover it.
+- The hosted AppleHost suite was not re-run after the two-line rename in
+  587a1478e; the full checks run it.
+- Phone layout: the kinds split across 3 columns, the left edge clips the MAP
+  and PAL touch buttons, and a faint wand label shows through the panel backing
+  (an accepted trade-off in `docs/interfaces/hud.md` and PLAN.md). The 13-offer
+  worst case is covered by layout tests only.
+- macOS keyboard: only the first 6 rows have buy keys (G H J K L U), so flasks
+  and perks are click-only on macOS, and hotkey labels show only on the left
+  column of the two-column shop.
+- No device, touch ergonomics or device performance evidence.
+
+Follow-ups: `sanctuary-shop-keyboard-reach` and `sanctuary-shop-phone-layout`.
+`sanctuary-shop-narrow-portrait` covers portrait canvases only and does not
+overlap the phone-layout goal.

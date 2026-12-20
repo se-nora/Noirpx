@@ -79,7 +79,7 @@ final class MusicDirectorTests: XCTestCase {
 
     /// The sanctuary and streamed flags are read from the published bundle.
     func testBundleInputReadsSanctuaryAndStreamedState() {
-        let shop = SanctuaryShopInventory(spellOffers: [], wandOffer: nil, generationSeed: 7)
+        let shop = SanctuaryShopInventory(offers: [], generationSeed: 7)
         let sanctuary = MusicBundleInput(bundle(
             sanctuaryState: .inSanctuary(SanctuaryVisit(
                 level: 2, shopInventory: shop, enteredAtTick: 5, perkChoice: .empty))))

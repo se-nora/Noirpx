@@ -73,15 +73,18 @@ soon as its condition holds, so a route whose event never comes fails with
   into the exit band, and returns once the run is in the sanctuary (or on the
   next level in worlds without one); it fails if the character dies, the run is
   replaced, or after 600 s (the shared hang limit). The panel's tags are
-  `buySanctuarySpell:<i>`, `buySanctuaryWand`, `takeSanctuaryPerk:<perk>`,
+  `buySanctuaryOffer:<i>` (one per offer row, `i` its 0-based position), `takeSanctuaryPerk:<perk>`,
   `openWandAssembly`, `enterWandEdit` and `exitSanctuary`; its keys are `return`
   (Continue), `e` (Edit Wand), `p` (Assemble Wand), `g h j k l u` (buy offer
   rows 1-6) and `y i o` (take perk 1-3). The perk choice is its own panel under
   the wand slot strip, or in the strip's place; on a screen with room for
   neither, the shop lists the perks instead of its offers (and `g h j k l u`
-  buy nothing until a perk is taken). One perk can be taken per visit; the panel
+  buy nothing until a perk is taken). A full shop on a landscape phone always
+  lists the perks in its own rows. One perk can be taken per visit; the panel
   then reads `Perk taken`. `goto sanctuary-perk-taken` takes the first one with
-  `key y`.
+  `key y`. `goto sanctuary-shop-bought` takes it, grants 1000 gold and buys four
+  offers (a perk, a flask fill, a wand and a spell), so the shop list is four
+  rows shorter than in `sanctuary-perk-taken`.
   `grant-gold N` (headless only) adds gold to buy with.
   Save & Quit is available in the sanctuary (only hardcore runs lack it), and
   loading a sanctuary save returns to the sanctuary panel.

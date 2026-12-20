@@ -377,7 +377,7 @@ midnight still belongs to the day whose seed it plays.
 #### Listener-relative spatial audio (this increment)
 
 - **Spatial audio constants** (defined in `AppleHost/SpatialAudio.swift`):
-  - `panRadius: Float = 24.0` — horizontal distance in cells at which pan saturates to ±1.0 (hard left/right). Pan is linear in x only: `pan = clamp((eventX - listenerX) / panRadius, -1, 1)`.
+  - `panRadius: Float = 24.0` — horizontal distance in cells at which pan saturates to ±1.0 (hard left/right). Pan is linear in x only: `pan = clamp((eventX - listenerX) / panRadius, -1, 1)`. The pan is audible in `.real` playback through the stereo bus mixers (see "Stereo graph" under "Playback" in "Sound effects").
   - `maxDistance: Float = 60.0` — Euclidean distance in cells at which gain reaches 0 (silent). Gain is linear falloff: `gain = clamp(1 - distance / maxDistance, 0, 1)`, where `distance = hypotf(eventX - listenerX, eventY - listenerY)`.
 - **Occlusion** (`SpatialAudio.occlusionGain`): applies only while `AudioEngine.worldProvider` is set, and the factor is 1.0 while it is nil.
   - During each Cave Run pump the simulation worker installs a `SnapshotWorldProvider` over the last published snapshot, which is the previous tick's completed state, through `AudioOcclusionWorldSink.setTickOcclusionWorld`; cells changed earlier in the same tick are not seen, so an explosion's sound plays before its cells are destroyed. The worker clears the provider when the pump ends. The provider returns nil for cells outside `Simulation.coordinateBounds` and `.empty` for chunks the snapshot lacks; both are open. In `.deterministic` and `.disabled` the per-tick install is a no-op and only a directly assigned provider applies. Streamed runs and the sandbox get no live occlusion.
@@ -427,8 +427,9 @@ select music.
   `layer1` follows the base's crossfade, scaled by the music intensity (see
   "Music intensity"). At most four music files are open, a playing stinger
   included; the quietest track is dropped to stay within that. A cue whose
-  files cannot be opened logs an error and plays silence. Music is mixed down
-  to mono.
+  files cannot be opened logs an error and plays silence. The music bus is
+  stereo and keeps each file's channels through `musicMixer` and the master
+  mixer (see "Stereo graph" under "Playback" in "Sound effects").
 - **Stingers.** `AudioEngine.playStinger(_:)` plays a one-shot stinger once
   over the music, by its source key: `sting/run_start`, `sting/level_complete`,
   `sting/perk_taken`, `sting/new_best` or `sting/death` (the manifest's
@@ -716,6 +717,17 @@ A take that fails to decode is left out, and a key with no take stays silent.
 - Takes: `TakePicker`, a seeded SplitMix64 generator, picks one per event that
   passes the cooldown, never the same take of a key twice in a row. The same
   seed and event sequence pick the same takes.
+- Stereo graph: `sfxMixer`, `ambientMixer`, `musicMixer`, `voiceMixer`,
+  `masterMixer` and the master-to-main connection use the stereo 44.1 kHz
+  `busOutputFormat`. Voice and SFX players connect mono, so the pan from
+  `play()` is applied by `AVAudioMixing` at the bus mixer input and is audible
+  (hard left leaves the right channel silent). The ambience bed player
+  connects at the file's processing format into the stereo `ambientMixer`, so
+  a stereo bed stays stereo through the master path (no render test covers
+  it). No gain compensation: a voice panned hard to one side carries twice the
+  energy (+3 dB) on that channel of the same voice centred, and a one-sided
+  music file plays at full level on its side. `.deterministic` mode never
+  builds the graph and still renders the mono buffer below.
 
 #### Ambience beds
 

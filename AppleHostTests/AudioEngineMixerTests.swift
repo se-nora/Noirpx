@@ -81,6 +81,33 @@ final class AudioEngineMixerTests: XCTestCase {
         // mixerSink trace contents.
     }
 
+    func testStereoBusAndMasterFormatsRealMode() throws {
+        let engine = AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()), engineStartMode: .real)
+        engine.configureGraphIfNeededForTesting()
+        let avEngine = engine.avEngine
+
+        // Every bus mixer and the master mixer output two channels at 44.1 kHz.
+        let mixers: [(name: String, node: AVAudioMixerNode)] = [
+            ("sfxMixer", engine.sfxMixerNode), ("ambientMixer", engine.ambientMixerNode),
+            ("musicMixer", engine.musicMixerNode), ("voiceMixer", engine.voiceMixerNode),
+            ("masterMixer", engine.masterMixerNode),
+        ]
+        for (name, node) in mixers {
+            let format = node.outputFormat(forBus: 0)
+            XCTAssertEqual(format.channelCount, 2, "\(name) output channel count")
+            XCTAssertEqual(format.sampleRate, 44_100, "\(name) output sample rate")
+        }
+
+        // The master -> main connection carries two channels as well.
+        let point = try XCTUnwrap(avEngine.outputConnectionPoints(for: engine.masterMixerNode, outputBus: 0).first)
+        XCTAssertEqual(avEngine.mainMixerNode.inputFormat(forBus: point.bus).channelCount, 2,
+                       "main mixer input channel count")
+
+        // Voice buffers stay mono; the per-voice pan places them in the stereo field.
+        XCTAssertEqual(engine.voiceBufferFormatForTesting.channelCount, 1)
+        XCTAssertEqual(engine.voiceBufferFormatForTesting.sampleRate, 44_100)
+    }
+
     // MARK: - Per-bus effectiveVolume routing
 
     func testPerBusEffectiveVolume() {
@@ -636,5 +663,203 @@ final class AudioEngineMixerTests: XCTestCase {
         XCTAssertFalse(engine.isBusDuckerAtRestForTesting, "second trigger noted")
         XCTAssertTrue(awaitDipThenRest(), "ticker restarted for second duck")
         assertRestState("after second release")
+    }
+
+    // MARK: - Stereo master path (offline render, .real mode)
+
+    private static let offlineFormat = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2)!
+
+    /// Serves one 44.1 kHz mono 4410-frame 440 Hz sine (amplitude 0.5, RMS ~0.354) for every name.
+    private final class SineVoiceLoader: AudioAssetLoading, @unchecked Sendable {
+        let buffer: AVAudioPCMBuffer
+
+        init() {
+            let frames = 4410
+            let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1)!
+            buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames))!
+            buffer.frameLength = AVAudioFrameCount(frames)
+            let channel = buffer.floatChannelData![0]
+            for index in 0..<frames {
+                channel[index] = 0.5 * sin(2 * Float.pi * 440 * Float(index) / 44_100)
+            }
+        }
+
+        func load(named name: String) -> AVAudioPCMBuffer? { buffer }
+    }
+
+    /// Gain 1, so the mixed voice is the stub's sample times the event volume.
+    private var unityCatalog: SoundCatalog {
+        let take = SoundCatalog.Take(resource: "stub.caf", startFrame: nil, frames: nil)
+        let sound = SoundCatalog.Sound(takes: [take], gain: 1, retriggerTicks: SoundCatalog.defaultRetriggerTicks)
+        return SoundCatalog(sounds: ["goldPickup": sound], beds: [:])
+    }
+
+    /// A `.real` engine whose AVAudioEngine renders offline into 44.1 kHz stereo, so the
+    /// graph's mix is read back sample by sample with no output device.
+    private func makeOfflineEngine(assetLoader: AudioAssetLoading = AudioAssetLoader(),
+                                   soundCatalog: SoundCatalog? = nil) throws -> AudioEngine {
+        let engine = AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()),
+                                 engineStartMode: .real, assetLoader: assetLoader,
+                                 soundCatalog: soundCatalog, preloadSynchronously: true)
+        engine.configureGraphIfNeededForTesting()
+        try engine.audioQueue.sync {
+            try engine.avEngine.enableManualRenderingMode(.offline, format: Self.offlineFormat,
+                                                          maximumFrameCount: 4096)
+        }
+        engine.audioQueue.sync {}
+        addTeardownBlock { engine.audioQueue.sync { engine.avEngine.stop() } }
+        return engine
+    }
+
+    /// Renders `frames` frames from the engine's main mixer, `4096` at a time, and returns both channels.
+    private func renderOffline(_ engine: AudioEngine, frames: Int) throws -> (left: [Float], right: [Float]) {
+        var left: [Float] = []
+        var right: [Float] = []
+        left.reserveCapacity(frames)
+        right.reserveCapacity(frames)
+        try engine.audioQueue.sync {
+            let avEngine = engine.avEngine
+            let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: avEngine.manualRenderingFormat,
+                                                        frameCapacity: 4096))
+            var remaining = frames
+            while remaining > 0 {
+                let chunk = min(remaining, 4096)
+                let status = try avEngine.renderOffline(AVAudioFrameCount(chunk), to: buffer)
+                XCTAssertEqual(status, .success,
+                               "offline render chunk failed (a macOS activation notification may have paused the engine)")
+                guard status == .success, let channels = buffer.floatChannelData else { break }
+                let count = Int(buffer.frameLength)
+                left.append(contentsOf: UnsafeBufferPointer(start: channels[0], count: count))
+                right.append(contentsOf: UnsafeBufferPointer(start: channels[1], count: count))
+                remaining -= chunk
+            }
+        }
+        return (left, right)
+    }
+
+    private func energy(_ samples: [Float]) -> Double {
+        samples.reduce(0.0) { $0 + Double($1) * Double($1) }
+    }
+
+    private func rms(_ samples: [Float]) -> Double {
+        samples.isEmpty ? 0 : (energy(samples) / Double(samples.count)).squareRoot()
+    }
+
+    /// A float32 non-interleaved stereo .caf in the temporary directory, removed at teardown.
+    private func writeStereoFile(frames: Int, sampleRate: Double,
+                                 left: (Int) -> Float, right: (Int) -> Float) throws -> URL {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString).appendingPathExtension("caf")
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        let format = try XCTUnwrap(AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: sampleRate,
+                                                 channels: 2, interleaved: false))
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)))
+        buffer.frameLength = AVAudioFrameCount(frames)
+        let channels = try XCTUnwrap(buffer.floatChannelData)
+        for index in 0..<frames {
+            channels[0][index] = left(index)
+            channels[1][index] = right(index)
+        }
+        // Scoped so the writer closes the file before anything reads it.
+        do {
+            let file = try AVAudioFile(forWriting: url, settings: format.settings,
+                                       commonFormat: .pcmFormatFloat32, interleaved: false)
+            try file.write(from: buffer)
+        }
+        return url
+    }
+
+    /// Plays `url` through a new player on the music mixer. This bypasses applyMusicCue and
+    /// MusicStream and renders the real musicMixer -> masterMixer -> mainMixer path.
+    private func playThroughMusicMixer(_ engine: AudioEngine, url: URL) throws {
+        try engine.audioQueue.sync {
+            let file = try AVAudioFile(forReading: url)
+            let player = AVAudioPlayerNode()
+            engine.avEngine.attach(player)
+            engine.avEngine.connect(player, to: engine.musicMixerNode, format: file.processingFormat)
+            player.scheduleFile(file, at: nil)
+            try engine.avEngine.start()
+            player.play()
+        }
+    }
+
+    /// A 48 kHz, 1 s stereo music file played through the music mixer, rendered for 44100 frames
+    /// and cut to frames 1024..<44100 (past the start-up transient).
+    private func renderMusicFile(left: @escaping (Int) -> Float, right: @escaping (Int) -> Float)
+        throws -> (engine: AudioEngine, left: [Float], right: [Float]) {
+        let engine = try makeOfflineEngine()
+        let url = try writeStereoFile(frames: 48_000, sampleRate: 48_000, left: left, right: right)
+        try playThroughMusicMixer(engine, url: url)
+        let rendered = try renderOffline(engine, frames: 44_100)
+        return (engine, Array(rendered.left[1024..<44_100]), Array(rendered.right[1024..<44_100]))
+    }
+
+    private func sine440At48k(_ index: Int) -> Float {
+        0.5 * sin(2 * Float.pi * 440 * Float(index) / 48_000)
+    }
+
+    /// Plays a gold pickup `positionX` cells from a listener at the origin through the production
+    /// `.real` drain, and renders 8192 frames. Returns the pending item's pan, volume and rate.
+    private func renderGoldPickup(atX positionX: Int) throws
+        -> (pan: Float, volume: Float, rate: Float, left: [Float], right: [Float], engine: AudioEngine) {
+        let engine = try makeOfflineEngine(assetLoader: SineVoiceLoader(), soundCatalog: unityCatalog)
+        // Without a listener play() yields pan 0 and gain 1.
+        engine.listenerPosition = CellPosition(x: 0, y: 0)
+        engine.setDrainEnabled(false)
+        engine.play(.goldPickup(position: CellPosition(x: positionX, y: 0), cells: 1, tick: 1))
+        let item = try XCTUnwrap(engine.pendingItems.first)
+        engine.setDrainEnabled(true)
+        engine.drainPendingForTesting()
+        let rendered = try renderOffline(engine, frames: 8192)
+        return (item.pan, item.volume, item.rate, rendered.left, rendered.right, engine)
+    }
+
+    func testLeftOnlyMusicFileStaysLeftThroughMasterPath() throws {
+        let result = try renderMusicFile(left: sine440At48k, right: { _ in 0 })
+        let rmsLeft = rms(result.left)
+        let peakRight = result.right.map { abs($0) }.max() ?? 0
+
+        XCTAssertGreaterThan(rmsLeft, 0.1, "left channel carries the input (input RMS ~0.354)")
+        // -120 dBFS: float rounding in the mixers sits far below it, any leaked signal far above.
+        XCTAssertLessThanOrEqual(peakRight, 1e-6, "right channel stays silent; peak |R| = \(peakRight)")
+        XCTAssertEqual(result.engine.engineRestartCountsForTesting.attempts, 0,
+                       "a restart stops voices; the render would pass on silence")
+    }
+
+    func testCenteredMusicFileIsEqualOnBothChannels() throws {
+        let result = try renderMusicFile(left: sine440At48k, right: sine440At48k)
+        let rmsLeft = rms(result.left)
+        let rmsRight = rms(result.right)
+
+        XCTAssertGreaterThan(rmsLeft, 0.1, "left channel carries the input (input RMS ~0.354)")
+        XCTAssertLessThanOrEqual(abs(rmsLeft - rmsRight), 0.01 * rmsLeft, "L and R levels match")
+        XCTAssertEqual(result.engine.engineRestartCountsForTesting.attempts, 0,
+                       "a restart stops voices; the render would pass on silence")
+    }
+
+    func testVoicePannedHardLeftIsQuieterOnRight() throws {
+        let result = try renderGoldPickup(atX: -24)
+        let energyLeft = energy(result.left)
+        let energyRight = energy(result.right)
+
+        XCTAssertEqual(result.pan, -1, "event 24 cells left of the listener pans hard left")
+        XCTAssertEqual(result.rate, 1)
+        XCTAssertGreaterThan(energyLeft, 0)
+        // At least 20 dB down; loose because the pan law is not documented.
+        XCTAssertLessThan(energyRight, 0.01 * energyLeft, "right channel is quieter than left")
+        XCTAssertEqual(result.engine.engineRestartCountsForTesting.attempts, 0,
+                       "a restart stops voices; the render would pass on silence")
+    }
+
+    func testCenteredVoiceIsEqualOnBothChannels() throws {
+        let result = try renderGoldPickup(atX: 0)
+        let energyLeft = energy(result.left)
+        let energyRight = energy(result.right)
+
+        XCTAssertEqual(result.pan, 0, "event at the listener is centered")
+        XCTAssertGreaterThan(energyLeft, 0)
+        XCTAssertLessThanOrEqual(abs(energyLeft - energyRight), 0.01 * energyLeft, "L and R energy match")
+        XCTAssertEqual(result.engine.engineRestartCountsForTesting.attempts, 0,
+                       "a restart stops voices; the render would pass on silence")
     }
 }

@@ -260,11 +260,12 @@ final class MetalRendererTests: XCTestCase {
         /// Atlas pixels per chunk plus the cells they were drawn from.
         func capture() throws -> [ChunkPosition: (pixels: [UInt8], cells: [Material])] {
             let bundle = try XCTUnwrap(model.currentBundle)
-            let frame = try XCTUnwrap(bundle.renderFrame).tick
+            let renderFrame = try XCTUnwrap(bundle.renderFrame)
             var captured: [ChunkPosition: (pixels: [UInt8], cells: [Material])] = [:]
             for chunk in bundle.snapshot.fullChunks {
                 guard let pixels = atlas.pixelBuffer(for: chunk.position) else { continue }
-                XCTAssertEqual(pixels, FixturePixels.rasterizeChunk(chunk: chunk, frame: frame),
+                XCTAssertEqual(pixels, FixturePixels.rasterizeChunk(chunk: chunk, frame: renderFrame.tick,
+                                                                    background: renderFrame.background),
                                "atlas pixels of \(chunk.position) at tick \(bundle.tick)")
                 captured[chunk.position] = (pixels, Array(chunk.cells))
             }

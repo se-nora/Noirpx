@@ -5,6 +5,9 @@
 // bytes did, so only the byte hash changed. Re-recorded for rulesVersion 30
 // (creature factions and packs): again only the rules version in the header bytes
 // moved (byte count and session digest unchanged), so only the byte hash changed.
+// Re-recorded for rulesVersion 31 (the phased schedule as the only material
+// pass) at commit a5487f896 plus that change: the fixture run now settles under
+// phased draws, so its state, digests, bytes and byte hash all moved.
 // Re-record protocol: only a commit that bumps rulesVersion or digestVersion may
 // re-record, taking values from the failure message and updating this SHA; no
 // other change may touch them.
@@ -20,10 +23,10 @@ final class SanctuarySaveFixtureTests: XCTestCase {
     private let fixtureSeed: UInt64 = 7
     private let fixtureTicks = 120
 
-    private let expectedByteCount = 902_538
-    private let expectedByteHash: UInt64 = 15_906_163_730_080_507_144
-    private let expectedSessionDigest: UInt64 = 14_496_035_099_068_995_478
-    private let expectedRestoredSessionDigest: UInt64 = 14_496_035_099_068_995_478
+    private let expectedByteCount = 902_636
+    private let expectedByteHash: UInt64 = 9_933_320_162_683_308_361
+    private let expectedSessionDigest: UInt64 = 1_034_416_371_559_796_262
+    private let expectedRestoredSessionDigest: UInt64 = 1_034_416_371_559_796_262
 
     /// FNV-1a 64-bit over the bytes.
     private func fnv1a64(_ bytes: [UInt8]) -> UInt64 {
@@ -66,7 +69,7 @@ final class SanctuarySaveFixtureTests: XCTestCase {
         let bytes = try codec.encodeRun(try saveState(of: run))
         let flags = UInt16(bytes[6]) | UInt16(bytes[7]) << 8
         XCTAssertEqual(flags, 0, "no optional blocks")
-        XCTAssertEqual(SaveCodec.rulesVersion, 30)
+        XCTAssertEqual(SaveCodec.rulesVersion, 31)
         XCTAssertEqual(SaveCodec.digestVersion, 21)
 
         let restored = try CaveRun.restore(from: try codec.decodeRun(bytes))

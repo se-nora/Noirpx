@@ -19,7 +19,7 @@ public struct Simulation {
         var actingRows = [UInt64](repeating: 0, count: SimulationGrid.chunkSize)
         /// Number of occupied cells whose material `acts` (consumes RNG draws even when resting).
         /// Chunks with actingCellCount > 0 cannot sleep because resting acting cells
-        /// still draw SplitMix64 each tick, which would diverge the digest.
+        /// still take their keyed draws each tick; skipping them would change the digest.
         var actingCellCount = 0
         /// Dirty rectangle in local cell coordinates (inclusive, clamped to [0, 63]).
         /// nil = chunk is asleep; skip it when collecting positions.
@@ -72,58 +72,8 @@ public struct Simulation {
         }
     }
 
-    private struct LocalXIndices: Sequence {
-        private let range: Range<Int>?
-        private let chunk: SimulationChunk?
-        private let row: Int
-
-        init(range: Range<Int>) {
-            self.range = range
-            self.chunk = nil
-            self.row = 0
-        }
-
-        init(chunk: SimulationChunk, row: Int) {
-            self.range = nil
-            self.chunk = chunk
-            self.row = row
-        }
-
-        func makeIterator() -> Iterator {
-            Iterator(range: range, chunk: chunk, row: row)
-        }
-
-        struct Iterator: IteratorProtocol {
-            private let range: Range<Int>?
-            private let chunk: SimulationChunk?
-            private let row: Int
-            private var nextIndex: Int
-
-            fileprivate init(range: Range<Int>?, chunk: SimulationChunk?, row: Int) {
-                self.range = range
-                self.chunk = chunk
-                self.row = row
-                self.nextIndex = range?.lowerBound ?? 0
-            }
-
-            mutating func next() -> Int? {
-                if let range {
-                    guard nextIndex < range.upperBound else { return nil }
-                    defer { nextIndex += 1 }
-                    return nextIndex
-                }
-                guard nextIndex < SimulationGrid.chunkSize, let chunk else { return nil }
-                let mask = chunk.actingRows[row] & (UInt64.max << UInt64(nextIndex))
-                guard mask != 0 else { return nil }
-                let index = mask.trailingZeroBitCount
-                nextIndex = index + 1
-                return index
-            }
-        }
-    }
-
     /// One cell's stored per-cell data. `!=` is the did-it-change comparison of
-    /// both schedules: every future per-cell field must be added here.
+    /// every cell write: every future per-cell field must be added here.
     struct StoredCell: Equatable {
         let material: Material
         let thermal: ThermalCellState
@@ -212,7 +162,7 @@ public struct Simulation {
     private var isAdvancing: Bool = false
     /// Set of chunk positions whose stored per-cell data changed this tick.
     /// Cell writes publish only on a `StoredCell` change (`publishIfChanged`, or
-    /// `mergePhasedWorkers` for the phased pass); `installResidentChunk`,
+    /// `mergePhasedWorkers` for the material pass); `installResidentChunk`,
     /// `deallocateChunk` and `commitPhasedTable`'s provisional chunks publish too.
     /// Waking (`wakeChunk`/`wakeEdgeNeighbour`) never publishes.
     /// Cleared by `takeDirtyChunks()` or at the start of the next tick (`advance()`).
@@ -292,8 +242,8 @@ public struct Simulation {
     /// Optional audio playback delegate. Nil by default; set by the host to receive
     /// presentation-only audio events during the tick. Must be non-blocking.
     public var audioPlayback: AudioPlayback? = nil
-    /// Material-contact candidates of the running material pass (scan offers, or
-    /// the phases folded so far), in rank order; empty between ticks. Reserved to
+    /// Material-contact candidates of the running material pass (the phases
+    /// folded so far), in rank order; empty between ticks. Reserved to
     /// `MaterialContact.eventCap` on the first reset. Not saved, digested or
     /// published.
     var contactCandidates: [ContactCandidate] = []
@@ -342,9 +292,9 @@ public struct Simulation {
     ///     world sizes (max 1024×512, origin at (-w/2, -h/2) → chunks x:-8..7, y:-4..3).
     ///     Chunks outside this rect use a cold-path overflow dictionary preserving the
     ///     ±1,000,000 coordinate contract.
-    ///   - schedule: How `advance` runs the material pass. Default `.scan`.
+    ///   - schedule: How `advance` runs the material pass. Default `.singleWorker`.
     public init(seed: UInt64, worldRect: ChunkRegion = ChunkRegion(x: -8...7, y: -8...7),
-                schedule: SimulationSchedule = .scan) {
+                schedule: SimulationSchedule = .singleWorker) {
         self.seed = seed
         self.randomState = seed
         self.worldRect = worldRect
@@ -441,7 +391,7 @@ public struct Simulation {
     /// Internal restoring initializer for save decoding.
     init(seed: UInt64, tick: UInt64, randomState: UInt64, worldRect: ChunkRegion,
          chunks: [ChunkPosition: (cells: [Material], thermalStates: [ThermalCellState])],
-         commands: [UInt64: [SimulationCommand]], schedule: SimulationSchedule = .scan,
+         commands: [UInt64: [SimulationCommand]], schedule: SimulationSchedule = .singleWorker,
          chunkFlows: [ChunkPosition: FlowVelocity] = [:]) {
         let restoredChunks = chunks.mapValues { entry in
             (
@@ -470,7 +420,7 @@ public struct Simulation {
     init(seed: UInt64, tick: UInt64, randomState: UInt64, worldRect: ChunkRegion,
          chunksWithMotion: [ChunkPosition: (cells: [Material], thermalStates: [ThermalCellState],
                                             velocityYQ8: [Int32], travelRemainderQ8: [Int32])],
-         commands: [UInt64: [SimulationCommand]], schedule: SimulationSchedule = .scan,
+         commands: [UInt64: [SimulationCommand]], schedule: SimulationSchedule = .singleWorker,
          chunkFlows: [ChunkPosition: FlowVelocity] = [:]) {
         self.seed = seed
         self.tick = tick
@@ -918,9 +868,8 @@ public struct Simulation {
         let currentTick = nextTick
         let worldRectContains = worldRect.contains
         // Single source of truth for per-cell stamp access via live chunk storage.
-        // Both paths (CellPosition and fast chunk-local) share this logic so they
-        // never diverge. Reads see mutations from earlier cells because the closures
-        // read the live chunk table.
+        // Reads see mutations from earlier cells because the closures read the
+        // live chunk table.
         let stampContains: (ChunkPosition, Int) -> Bool = { [table, worldRect, worldRectContains, currentTick] chunkPos, localIndex in
             if worldRectContains(chunkPos) {
                 let slot = (chunkPos.y - worldRect.y.lowerBound) * worldRect.x.count
@@ -957,9 +906,7 @@ public struct Simulation {
             insertCell: { pos in
                 let (chunkPos, localIndex) = SimulationGrid.locate(pos)
                 stampInsert(chunkPos, localIndex)
-            },
-            containsFast: stampContains,
-            insertFast: stampInsert
+            }
         )
 
         // Reset explosion damage for this tick.
@@ -967,334 +914,15 @@ public struct Simulation {
         // Reset projectile paths for this tick.
         lastProjectilePaths.removeAll(keepingCapacity: true)
 
-        // The material pass. The scan visits active cells in one global
-        // y-then-x order on this thread; the phased schedule runs four
-        // checkerboard phases of tiles on its workers.
-        // Material-contact audio is detected on both schedules, only with a sink.
+        // The material pass runs four checkerboard phases of tiles on the
+        // schedule's workers.
+        // Material-contact audio is detected only with a sink.
         let collectsContacts = audioPlayback != nil
         if collectsContacts { resetContactCandidates() }
         let characterBucket = characterPosition.map(ContactBucket.init(containing:))
-        var lastBurningBucket: ContactBucket? = nil
         isRunningMaterialPass = true
-        if let workerCount = schedule.phasedWorkerCount {
-            advancePhasedMaterialPass(workerCount: workerCount, activeChunks: activeChunks, nextTick: nextTick,
-                                      collectsContacts: collectsContacts, characterBucket: characterBucket)
-        } else {
-            // Build position stream in chunk-row-band-major order:
-            // Collect active chunks, sort by (chunkY, chunkX), then iterate local y-then-x.
-            // This yields exact global y-then-x order without per-cell sorting.
-            typealias ActiveChunk = (pos: ChunkPosition, contents: SimulationChunk, isActing: Bool, dirtyRect: ChunkRect?)
-            var activeChunksList: [ActiveChunk] = []
-
-            // In-rect chunks from the allocated-slot index
-            for slot in allocatedSlots {
-                guard let contents = chunks[slot] else { continue }
-                let chunkX = worldRect.x.lowerBound + slot % worldRect.width
-                let chunkY = worldRect.y.lowerBound + slot / worldRect.width
-                let chunkPos = ChunkPosition(x: chunkX, y: chunkY)
-                guard activeChunks?.contains(chunkPos) ?? true else { continue }
-                activeChunksList.append((chunkPos, contents, contents.actingCellCount > 0, contents.dirtyRect))
-            }
-
-            // Overflow chunks from dictionary
-            for (chunkPos, contents) in overflowChunks {
-                guard activeChunks?.contains(chunkPos) ?? true else { continue }
-                activeChunksList.append((chunkPos, contents, contents.actingCellCount > 0, contents.dirtyRect))
-            }
-
-            // Sort chunks by (chunkY, chunkX) for global y-then-x order.
-            activeChunksList.sort { ($0.pos.y, $0.pos.x) < ($1.pos.y, $1.pos.x) }
-
-            // Cells are processed in chunk-row-band-major order:
-            // chunkY (outer) → localY → chunkX (chunks within row) → localX.
-            // This reproduces the exact global y-then-x order of the old collect+sort
-            // without building a sorted [CellPosition] array.
-
-            // Pre-allocate movedStamp for every chunk that will appear in this tick's
-            // position stream. SimulationChunk is a class, so mutating through a
-            // reference is visible via the same object held by chunks/overflowChunks.
-            for entry in activeChunksList {
-                if entry.contents.movedStamp == nil {
-                    entry.contents.movedStamp = [UInt64](repeating: 0, count: SimulationGrid.cellCount)
-                }
-            }
-
-            // Per-tick closures (created once, reused for all cells). These capture
-            // only tick-invariant values (self, activeChunks), so no per-cell allocation.
-            let canVisit: (CellPosition) -> Bool = { pos in
-                Self.coordinateBounds.contains(pos.x) && Self.coordinateBounds.contains(pos.y)
-                    && (activeChunks?.contains(SimulationGrid.locate(pos).0) ?? true)
-            }
-
-            // Per-tick material/thermal readers backed by the live chunk table.
-            // Hoisted out of the cell loop: capturing the table (not `self`) avoids
-            // copying the whole Simulation struct twice per acting cell. Reads see
-            // mutations from earlier cells because the table is the live storage.
-            let materialAt: (CellPosition) -> Material = { [table, worldRect] pos in
-                let (chunkPos, index) = SimulationGrid.locate(pos)
-                if worldRect.contains(chunkPos) {
-                    let slot = (chunkPos.y - worldRect.y.lowerBound) * worldRect.x.count
-                        + (chunkPos.x - worldRect.x.lowerBound)
-                    return table.slots[slot]?.cells.storage[index] ?? .empty
-                }
-                return table.overflow[chunkPos]?.cells.storage[index] ?? .empty
-            }
-            let thermalAt: (CellPosition) -> ThermalCellState = { [table, worldRect] pos in
-                let (chunkPos, index) = SimulationGrid.locate(pos)
-                if worldRect.contains(chunkPos) {
-                    let slot = (chunkPos.y - worldRect.y.lowerBound) * worldRect.x.count
-                        + (chunkPos.x - worldRect.x.lowerBound)
-                    return table.slots[slot]?.thermalStates.storage[index] ?? .zero
-                }
-                return table.overflow[chunkPos]?.thermalStates.storage[index] ?? .zero
-            }
-            let motionAt: (CellPosition) -> MaterialMotionState = { [table, worldRect] pos in
-                let (chunkPos, index) = SimulationGrid.locate(pos)
-                let velocity: Int32
-                let remainder: Int32
-                if worldRect.contains(chunkPos) {
-                    let slot = (chunkPos.y - worldRect.y.lowerBound) * worldRect.x.count
-                        + (chunkPos.x - worldRect.x.lowerBound)
-                    guard let chunk = table.slots[slot] else { return .zero }
-                    velocity = chunk.velocityYQ8.storage[index]
-                    remainder = chunk.travelRemainderQ8.storage[index]
-                } else {
-                    guard let chunk = table.overflow[chunkPos] else { return .zero }
-                    velocity = chunk.velocityYQ8.storage[index]
-                    remainder = chunk.travelRemainderQ8.storage[index]
-                }
-                return MaterialMotionState(velocityYQ8: velocity, travelRemainderQ8: remainder)
-            }
-
-            // Process cells in chunk-row-band-major order: chunkY → localY → chunkX → localX.
-    // Groups chunks by chunkY for band-major iteration, reproducing exact
-    // global y-then-x order without a collect+sort pass.
-            var chunksByY: [Int: [ActiveChunk]] = [:]
-            for entry in activeChunksList {
-                chunksByY[entry.pos.y, default: []].append(entry)
-            }
-            let sortedChunkYs = chunksByY.keys.sorted()
-
-            for chunkY in sortedChunkYs {
-                let chunksAtRow = chunksByY[chunkY]! // already sorted by chunkX
-                for localY in 0..<Self.chunkWidth {
-                    let rowBase = localY * Self.chunkWidth
-                    for entry in chunksAtRow {
-                        let chunkX = entry.pos.x
-                        let contents = entry.contents
-                        let isActing = entry.isActing
-                        let dirtyRect = entry.dirtyRect
-                        let chunkPos = ChunkPosition(x: chunkX, y: chunkY)
-
-                        // Determine if this localY is in the scan range for this chunk.
-                        let xIndices: LocalXIndices
-                        if isActing {
-                            xIndices = LocalXIndices(chunk: contents, row: localY)
-                        } else if let rect = dirtyRect, rect.minY <= localY && localY <= rect.maxY {
-                            xIndices = LocalXIndices(range: rect.minX..<(rect.maxX + 1))
-                        } else {
-                            continue // asleep or dirty rect doesn't cover this row
-                        }
-
-                        for localX in xIndices {
-                            let index = rowBase + localX
-                            guard contents.cells.storage[index] != .empty else { continue }
-                            guard !moved.containsFast(chunkPos: chunkPos, localIndex: index) else { continue }
-                            let position = CellPosition(
-                                x: chunkX * Self.chunkWidth + localX,
-                                y: chunkY * Self.chunkWidth + localY
-                            )
-                            let cellMaterial = contents.cells.storage[index]
-
-                            guard MaterialBehavior.acts(for: cellMaterial) else { continue }
-                            let usesDir = MaterialBehavior.usesDirection(for: cellMaterial)
-                            let direction = usesDir ? (nextRandom() & 1 == 0 ? -1 : 1) : 0
-
-                            // RNG closure for random diagonal/horizontal ordering in liquids.
-                            // Consumes nextRandom() stream to maintain determinism.
-                            let rng = usesDir ? { self.nextRandom() & 1 == 0 } : { false }
-                            let verticalMaterialAt: (Int) -> Material? = {
-                                [table, worldRect, activeChunks]
-                                verticalOffset in
-                                let targetY = position.y + verticalOffset
-                                guard Self.coordinateBounds.contains(targetY) else { return nil }
-                                var targetLocalY = localY + verticalOffset
-                                var targetChunkY = chunkY
-                                if targetLocalY < 0 {
-                                    targetLocalY += Self.chunkWidth
-                                    targetChunkY -= 1
-                                } else if targetLocalY >= Self.chunkWidth {
-                                    targetLocalY -= Self.chunkWidth
-                                    targetChunkY += 1
-                                }
-                                let targetChunk = ChunkPosition(x: chunkX, y: targetChunkY)
-                                guard activeChunks?.contains(targetChunk) ?? true else { return nil }
-                                let targetIndex = targetLocalY * Self.chunkWidth + localX
-                                if targetChunkY == chunkY {
-                                    return contents.cells.storage[targetIndex]
-                                }
-                                if worldRect.contains(targetChunk) {
-                                    let slot = (targetChunk.y - worldRect.y.lowerBound) * worldRect.x.count
-                                        + (targetChunk.x - worldRect.x.lowerBound)
-                                    return table.slots[slot]?.cells.storage[targetIndex] ?? .empty
-                                }
-                                return table.overflow[targetChunk]?.cells.storage[targetIndex] ?? .empty
-                            }
-
-                            let action: MaterialAction
-                            if cellMaterial == .sand {
-                                action = MaterialVelocityResolver.resolve(
-                                    material: cellMaterial,
-                                    source: position,
-                                    velocity: motionAt(position),
-                                    destinations: [],
-                                    fallbackAction: { MaterialAction() },
-                                    direction: direction,
-                                    maximumY: Self.coordinateBounds.upperBound,
-                                    canVisit: canVisit,
-                                    materialAt: materialAt,
-                                    verticalMaterialAt: verticalMaterialAt,
-                                    moved: moved,
-                                    thermal: thermalAt,
-                                    rng: rng
-                                )
-                            } else {
-                                let destinations = MaterialBehavior.destinations(
-                                    for: cellMaterial,
-                                    source: position,
-                                    direction: direction,
-                                    canVisit: canVisit,
-                                    materialAt: materialAt,
-                                    rng: rng
-                                )
-                                let secondary = MaterialBehavior.secondaryDestinations(
-                                    for: cellMaterial,
-                                    source: position,
-                                    direction: direction,
-                                    canVisit: canVisit,
-                                    materialAt: materialAt,
-                                    rng: rng
-                                )
-                                let fallbackAction = cellMaterial == .steam ? MaterialAction() : MaterialBehavior.resolve(
-                                    for: cellMaterial,
-                                    source: position,
-                                    current: cellMaterial,
-                                    destinations: destinations,
-                                    direction: direction,
-                                    maximumY: Self.coordinateBounds.upperBound,
-                                    canVisit: canVisit,
-                                    materialAt: materialAt,
-                                    moved: moved,
-                                    secondary: secondary,
-                                    thermal: thermalAt,
-                                    rng: rng
-                                )
-                                if cellMaterial == .water || cellMaterial == .steam {
-                                    action = MaterialVelocityResolver.resolve(
-                                        material: cellMaterial,
-                                        source: position,
-                                        velocity: motionAt(position),
-                                        destinations: destinations,
-                                        fallbackAction: { fallbackAction },
-                                        direction: direction,
-                                        maximumY: Self.coordinateBounds.upperBound,
-                                        canVisit: canVisit,
-                                        materialAt: materialAt,
-                                        verticalMaterialAt: verticalMaterialAt,
-                                        moved: moved,
-                                        thermal: thermalAt,
-                                        rng: rng
-                                    )
-                                } else {
-                                    action = fallbackAction
-                                }
-                            }
-
-                            if let verticalMove = action.verticalMove {
-                                applyVerticalMove(verticalMove)
-                                if verticalMove.material.isLiquid {
-                                    flowRecorder.add(from: verticalMove.source, to: verticalMove.destination)
-                                }
-                                if verticalMove.direction > 0 {
-                                    for step in 1...verticalMove.stepCount {
-                                        moved.insert(CellPosition(
-                                            x: verticalMove.source.x,
-                                            y: verticalMove.source.y + step
-                                        ))
-                                    }
-                                } else {
-                                    // Rows below are already scanned, but the cell can still be
-                                    // displaced this tick unless it is marked as moved.
-                                    moved.insert(verticalMove.destination)
-                                }
-                                continue
-                            }
-
-                            if action.writes.isEmpty && action.moved.isEmpty
-                                && action.thermalTransfers.isEmpty && action.thermalWrites.isEmpty
-                                && action.motionWrites.isEmpty && action.explosions.isEmpty {
-                                continue
-                            }
-
-                            // Classify before any write applies, so `materialAt` reads pre-write materials.
-                            if collectsContacts, MaterialContact.isActor(cellMaterial) {
-                                let sourceIsBurning = MaterialContact.canBurn(cellMaterial)
-                                    && contents.thermalStates.storage[index].isBurning
-                                switch MaterialContact.classify(actor: cellMaterial, source: position,
-                                                                sourceIsBurning: sourceIsBurning,
-                                                                writes: action.writes, materialAt: materialAt) {
-                                case .none:
-                                    break
-                                case .reaction(let other, let at, let intensity):
-                                    offerContact(ContactCandidate(reaction: cellMaterial, other: other, position: at,
-                                                                  intensity: intensity, characterBucket: characterBucket,
-                                                                  key: .scan))
-                                case .burning:
-                                    let bucket = ContactBucket(containing: position)
-                                    if bucket != lastBurningBucket {
-                                        lastBurningBucket = bucket
-                                        if isFireDue(bucket, nextTick: nextTick) {
-                                            offerContact(ContactCandidate(burning: cellMaterial, position: position,
-                                                                          characterBucket: characterBucket, key: .scan))
-                                        }
-                                    }
-                                }
-                            }
-
-                            let transfers = Dictionary(uniqueKeysWithValues: action.thermalTransfers.map {
-                                ($0.destination, thermalUnchecked(at: $0.source))
-                            })
-                            let motionTransfers = action.thermalTransfers.map {
-                                (source: $0.source, destination: $0.destination, material: materialAt($0.source),
-                                 motion: motionAt($0.source))
-                            }
-                            for (writePos, writeMat) in action.writes {
-                                let state = transfers[writePos] ?? thermalUnchecked(at: writePos)
-                                set(writeMat, at: writePos, thermal: state)
-                            }
-                            for (writePos, state) in action.thermalWrites {
-                                set(material(at: writePos), at: writePos, thermal: state)
-                            }
-                            // Motion follows its material only; a reaction that transformed the
-                            // destination must not inherit motion valid for the old material.
-                            // The same test decides whether a liquid moved and feeds the flow field.
-                            for transfer in motionTransfers
-                            where material(at: transfer.destination) == transfer.material {
-                                setMotionState(transfer.motion, at: transfer.destination)
-                                if transfer.material.isLiquid && transfer.source != transfer.destination {
-                                    flowRecorder.add(from: transfer.source, to: transfer.destination)
-                                }
-                            }
-                            for (writePos, state) in action.motionWrites {
-                                setMotionState(state, at: writePos)
-                            }
-                            moved.formUnion(action.moved)
-                            pendingExplosions.append(contentsOf: action.explosions)
-                        }
-                    }
-                }
-            }
-        }
+        advancePhasedMaterialPass(workerCount: schedule.phasedWorkerCount, activeChunks: activeChunks, nextTick: nextTick,
+                                  collectsContacts: collectsContacts, characterBucket: characterBucket)
         isRunningMaterialPass = false
         publishChunkFlows(flowRecorder.finish())
         if collectsContacts { drainContactCandidates(nextTick: nextTick) }
@@ -1367,7 +995,7 @@ public struct Simulation {
                     contents.dirtyGeneration = 0
                 } else if contents.dirtyRect == nil {
                     // Acting chunk was asleep — wake it with a full rect so all
-                    // its occupied cells are scanned and RNG draws consumed.
+                    // its occupied cells are visited and take their keyed draws.
                     contents.dirtyRect = ChunkRect(minX: 0, maxX: Self.chunkWidth - 1,
                                                      minY: 0, maxY: Self.chunkWidth - 1)
                 }
@@ -1476,40 +1104,6 @@ public struct Simulation {
         )
     }
 
-    /// Moves one cell through verified-empty space. Within a chunk the occupancy and
-    /// acting counts cannot change, so the cell is relocated without the generic `set` path.
-    private mutating func applyVerticalMove(_ move: MaterialVerticalMove) {
-        let (sourceChunk, sourceIndex) = SimulationGrid.locate(move.source)
-        let (destinationChunk, destinationIndex) = SimulationGrid.locate(move.destination)
-        guard sourceChunk == destinationChunk,
-              let c = chunkMutating(at: sourceChunk, create: false) else {
-            set(.empty, at: move.source)
-            set(move.material, at: move.destination, thermal: move.thermalState)
-            setMotionState(move.motion, at: move.destination)
-            return
-        }
-        if isAdvancing { c.lastTouchedTick = tick &+ 1 }
-        let thermal = move.thermalState == .zero
-            ? MaterialBehavior.forMaterial(move.material).initialThermalState(mode: .deterministic)
-            : move.thermalState
-        let previousSource = storedCell(of: c, at: sourceIndex)
-        let previousDestination = storedCell(of: c, at: destinationIndex)
-        c.cells.write { $0[sourceIndex] = .empty; $0[destinationIndex] = move.material }
-        c.thermalStates.write { $0[sourceIndex] = .zero; $0[destinationIndex] = thermal }
-        c.velocityYQ8.write { $0[sourceIndex] = 0; $0[destinationIndex] = move.motion.velocityYQ8 }
-        c.travelRemainderQ8.write {
-            $0[sourceIndex] = 0
-            $0[destinationIndex] = move.motion.travelRemainderQ8
-        }
-        c.actingRows[sourceIndex / Self.chunkWidth] &= ~(UInt64(1) << UInt64(sourceIndex % Self.chunkWidth))
-        c.actingRows[destinationIndex / Self.chunkWidth] |= UInt64(1) << UInt64(destinationIndex % Self.chunkWidth)
-        publishIfChanged(chunk: c, at: sourceChunk, index: sourceIndex, previous: previousSource)
-        publishIfChanged(chunk: c, at: destinationChunk, index: destinationIndex, previous: previousDestination)
-        // Wake: expand dirty rect and flag external write for streamed residency
-        wakeChunk(at: move.source)
-        wakeChunk(at: move.destination)
-    }
-
     mutating func setMotionState(_ state: MaterialMotionState, at position: CellPosition) {
         let (chunkPos, index) = SimulationGrid.locate(position)
         guard let c = chunkMutating(at: chunkPos, create: false) else { return }
@@ -1564,7 +1158,7 @@ public struct Simulation {
 
         var newThermal = material == .empty ? .zero : thermal
         if thermal == .zero {
-            newThermal = MaterialBehavior.forMaterial(material).initialThermalState(mode: .deterministic)
+            newThermal = MaterialBehavior.forMaterial(material).initialThermalState()
         }
         c.thermalStates.write { $0[index] = newThermal }
         c.velocityYQ8.write { $0[index] = 0 }
@@ -1666,9 +1260,9 @@ public struct Simulation {
                    travelRemainderQ8: chunk.travelRemainderQ8.storage[index])
     }
 
-    /// Sole publication gate for scan-schedule cell writes (`set`,
-    /// `setThermalState`, `setMotionState`, `applyVerticalMove`): publishes the
-    /// chunk only when the cell differs from `previous`, captured before the write.
+    /// Sole publication gate for serial cell writes outside the phased merge
+    /// (`set`, `setThermalState`, `setMotionState`): publishes the chunk only
+    /// when the cell differs from `previous`, captured before the write.
     private mutating func publishIfChanged(chunk: SimulationChunk, at position: ChunkPosition,
                                            index: Int, previous: StoredCell) {
         guard storedCell(of: chunk, at: index) != previous else { return }
@@ -2811,8 +2405,8 @@ extension Simulation {
 // MARK: - Phased material pass
 
 extension Simulation {
-    /// A live active chunk with work at tick start, and the state the scan
-    /// pass would capture for it.
+    /// A live active chunk with work at tick start, and the state the pass
+    /// captures for it.
     private typealias PhasedSource = (position: ChunkPosition, chunk: SimulationChunk,
                                       isActing: Bool, dirtyRect: ChunkRect?)
 
@@ -3109,9 +2703,9 @@ extension Simulation {
 
     /// Edge wake from a merged delta rect: each edge or corner the rect touches
     /// wakes the adjacent strip of the neighbour across it, grown by one and
-    /// clamped, without cascading further.
-    private mutating func wakePhasedEdgeNeighbours(of position: ChunkPosition, delta: ChunkRect,
-                                                   table: PhasedChunkTable) {
+    /// clamped, without cascading further or publishing the neighbour.
+    private func wakePhasedEdgeNeighbours(of position: ChunkPosition, delta: ChunkRect,
+                                          table: PhasedChunkTable) {
         let last = Self.chunkWidth - 1
         let touchesLeft = delta.minX == 0
         let touchesRight = delta.maxX == last
@@ -3149,10 +2743,10 @@ extension Simulation {
     }
 
     /// Wakes `rect` of the chunk at `position`, found in the table first, then
-    /// in storage; skipped when neither has it. A provisional chunk keeps the
-    /// rect pending until it is committed.
-    private mutating func wakePhasedNeighbour(at position: ChunkPosition, rect: ChunkRect,
-                                              table: PhasedChunkTable) {
+    /// in storage; skipped when neither has it. The neighbour's cells did not
+    /// change, so it is not published as dirty.
+    private func wakePhasedNeighbour(at position: ChunkPosition, rect: ChunkRect,
+                                     table: PhasedChunkTable) {
         let neighbour: SimulationChunk
         if let index = table.index(of: position) {
             neighbour = table.chunks[index]
@@ -3162,8 +2756,6 @@ extension Simulation {
             return
         }
         neighbour.dirtyRect = Self.union(neighbour.dirtyRect, rect)
-        // Wake only: publish only if the neighbour's own cells changed
-        // (gate at its write path / mergePhasedWorkers' anyCellChanged).
     }
 
     private static func union(_ rect: ChunkRect?, _ other: ChunkRect) -> ChunkRect {

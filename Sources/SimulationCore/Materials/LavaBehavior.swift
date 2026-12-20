@@ -15,8 +15,7 @@ final class LavaBehavior: MaterialBehavior, @unchecked Sendable {
     /// stored in `burnElapsed` and travels with the cell.
     static let coolingInterval: UInt16 = 4
 
-    override func initialThermalState(mode: MaterialBehavior.ThermalSeedMode) -> ThermalCellState {
-        // Lava seeds identically in both simulation modes.
+    override func initialThermalState() -> ThermalCellState {
         ThermalCellState(heat: Self.initialHeat)
     }
 

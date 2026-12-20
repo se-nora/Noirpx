@@ -157,6 +157,5 @@ empty flash.
 Course layout, warden position/direction/phase/alive state, character, health,
 vent, pulse and progression state and queued input are separate from
 `SimulationSnapshot` and its digest, so the digest does not represent a
-complete gameplay state. There is no respawn except restart. Resident-mode
-integration, richer gameplay, physical-device lifecycle and performance
-validation remain open.
+complete gameplay state. There is no respawn except restart. Richer gameplay,
+physical-device lifecycle and performance validation remain open.

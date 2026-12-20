@@ -88,9 +88,8 @@ correctness. `SimBenchmark --incremental` measures publish proxy time (snapshot
 seeds.
 
 Each `ChunkSnapshot.thermalStates` array uses the same indices and length as
-`cells`. `SimulationSnapshot.thermalState(at:)` and
-`ResidentSnapshot.thermalState(at:)` provide checked lookups, returning
-`.zero` for an empty position; snapshot equality includes thermal data. Arrays
+`cells`. `SimulationSnapshot.thermalState(at:)` provides a checked lookup,
+returning `.zero` for an empty position; snapshot equality includes thermal data. Arrays
 have value semantics and do not share mutable per-cell objects with the world.
 
 The `digest` is FNV-1a 64-bit, wrapping modulo 2^64. It hashes little-endian
@@ -108,8 +107,6 @@ Prior digest versions are not compatible. It includes the
 completed world and RNG state, **not queued future commands**; equal digests
 alone do not establish equal future inputs. It is not a cryptographic hash,
 save format, or cross-device determinism certification.
-Resident snapshots have no digest; their equality includes thermal data but
-their deadline-dependent scheduling still precludes a replay guarantee.
 There is no save migration.
 
 ## Cave Run session digest (creatures)

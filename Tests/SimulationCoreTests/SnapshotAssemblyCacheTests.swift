@@ -416,10 +416,15 @@ final class SnapshotAssemblyCacheTests: XCTestCase {
         XCTAssertFalse(first.chunks.fullKeys.isEmpty)
         let meter = try AllocationMeter()
         defer { meter.remove() }
-        // A meter's first window makes one allocation of its own.
-        _ = try meter.count {}
         var second: SimulationSnapshot?
-        let counted = try meter.count { second = simulation.snapshot }
+        let build = { second = simulation.snapshot }
+        // Unless an earlier test in this process already did, the first run of
+        // `build` makes the Swift runtime instantiate generic type metadata
+        // for the value it replaces in `second`: one 48-byte allocation in the
+        // test's own code, once per process. This uncounted window (also the
+        // meter's first) takes it, so the next window counts only the build.
+        _ = try meter.count(build)
+        let counted = try meter.count(build)
         XCTAssertEqual(counted.callingThread, 0, "sizes \(meter.recordedSizes)")
         XCTAssertEqual(second, first)
         #endif

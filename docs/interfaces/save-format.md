@@ -5,7 +5,7 @@
 ### Scope: what a save contains
 
 A v1 save covers exactly the state that determines the next `BeaconRun.advance`
-result in the deterministic mode. It persists:
+result. It persists:
 
 - `Simulation.seed`, `Simulation.tick` (the completed tick), and
   `Simulation.randomState`. The SplitMix64 state is required: without it, the
@@ -64,9 +64,6 @@ state:
 `pulseFlash` and `pulseFlashRemaining` are stored even though they only affect
 rendering: they are `BeaconRun` state, are cheap, and make a resumed run's visual
 feedback exact. They cannot change material or gameplay results.
-
-`ResidentSimulation` is out of scope for v1. It has no digest, no replay
-guarantee, and no app integration; a future format for it would be separate.
 
 A streamed run (`StreamedRun`) has its own format, "NRSW", described in
 [Streamed run (NRSW)](#streamed-run-nrsw) below; neither codec accepts the
@@ -188,7 +185,7 @@ Header, 24 bytes:
 | 0 | 4 | magic, ASCII `NRSV` = `0x4E 0x52 0x53 0x56` |
 | 4 | 2 | format version, `1` |
 | 6 | 2 | flags, defined per format version: format 1 defines none (`0`; nonzero is rejected), format 7 defines bit 0 (a sanctuary block follows the pickup block), bit 1 (a perk block ends the sanctuary block), bit 2 (the sanctuary shop is one typed offer list) and bit 3 (a creature-relations block ends the payload); bits 1 and 2 are valid only with the bits below them and bit 3 with any of them, so the accepted values are `0x0000`, `0x0001`, `0x0003` and `0x0007`, each with or without `0x0008`, and the encoder writes `0x0000` or `0x0007`, with or without `0x0008` |
-| 8 | 2 | rules version, `30` |
+| 8 | 2 | rules version, `31` |
 | 10 | 2 | digest version, `21` |
 | 12 | 4 | payload byte count u32, excluding the header |
 | 16 | 8 | material digest u64 of the saved world (digest version 21) |
@@ -348,7 +345,7 @@ Three independent numbers appear in the header:
   rejected. Trailing bytes and unknown flags are rejected rather than skipped,
   so v1 is deliberately not forward-compatible. Flags are defined per format
   version; a bit the version does not define is rejected as `unsupportedFlags`.
-- **Rules version** (30): the deterministic ruleset. It must be bumped whenever
+- **Rules version** (31): the deterministic ruleset. It must be bumped whenever
   the same seed, commands, and active region could produce a different state
   than under the previous rules (movement order, reaction order, thermal
   constants, RNG, material identifier reuse, character/course/warden behavior).
@@ -368,7 +365,7 @@ reinterpretation of bytes. Because queued commands and gameplay state are
 outside the digest, byte equality plus digest equality is not a checksum of the
 whole file; it is a test oracle, not an integrity guarantee.
 
-Same-device, same-build resume is guaranteed for the deterministic mode: for
+Same-device, same-build resume is guaranteed: for
 the same save bytes, same per-tick inputs, and same `activeChunks` region, the
 decoded run re-encodes to identical bytes, has an equal snapshot and digest at
 the resume tick, and the decoded simulation matches an unsaved control for every
@@ -387,7 +384,7 @@ log; it records no input history.
 public struct SaveCodec: Sendable {
     public static let headerByteCount = 24
     public static let formatVersion: UInt16 = 1
-    public static let rulesVersion: UInt16 = 30
+    public static let rulesVersion: UInt16 = 31
     public static let digestVersion = UInt16(SimulationSnapshot.digestVersion)  // 21
 
     public static let maximumPayloadBytes = 16 * 1024 * 1024
@@ -433,8 +430,6 @@ command-enqueueing API other than validated restoration.
 - The 16 MiB payload and the chunk/cell/command caps are threshold guesses for
   the current Beacon Run, not measurements. Larger worlds, or many saved runs,
   need size and memory measurements first.
-- Resident mode has no save format and no replay guarantee; it needs a separate,
-  explicitly non-deterministic persistence design.
 - Mobile backgrounding, interruption, and low-storage behavior are unverified;
   so are cross-device resume and any future iCloud or transfer feature.
 - `pulseFlash` is stored for visual continuity only. If a future renderer stops
@@ -458,7 +453,7 @@ command-enqueueing API other than validated restoration.
 ## Version 7: canonical run format
 
 The canonical `encodeRun`/`decodeRun` format is v7 (`SaveCodec.v7FormatVersion`)
-with `rulesVersion = 30` and `digestVersion = 21`. Material identifiers run
+with `rulesVersion = 31` and `digestVersion = 21`. Material identifiers run
 0-20; the remains materials `corpse`, `bone` and `ash` (18-20) are ordinary
 cells and round-trip with the chunks. The damage-cause codes (u8) are 0 none,
 1 contact, 2 explosion, 3 fire, 4 lava, 5 acid, 6 fall damage, 7 fell below the
@@ -493,7 +488,7 @@ omitted and therefore have zero motion on restore. The arrays are part of the
 chunk snapshot and the saved-world digest.
 
 The Beacon Run v1 layout appends the same two motion fields after `fireElapsed`
-(20 bytes per nonempty cell) and shares `rulesVersion = 30` with the canonical
+(20 bytes per nonempty cell) and shares `rulesVersion = 31` with the canonical
 run format. The legacy Cave Run v3 encoder does not carry motion.
 
 ### Liquid flow block
@@ -575,15 +570,18 @@ starts with both empty.
 
 Decode rejects other canonical run formats and rules rather than migrating
 them: a format 6 save fails with `SaveError.unknownFormatVersion(6)`, and a save
-at `rulesVersion` 29 or earlier (Beacon Run v1 included) fails with
+at `rulesVersion` 30 or earlier (Beacon Run v1 included) fails with
 `SaveError.unsupportedRulesVersion`. Version 30 is the creature relations:
 creature factions, packs, provocation and target locks decide whom a creature
 attacks, so the same seed, commands and region no longer reproduce a run
-recorded under 29. Motion is validated, never clamped:
+recorded under 29. Version 31 makes the phased material pass the only one:
+every session moves its cells in four checkerboard phases with keyed draws, so
+the same seed, commands and region no longer reproduce a run recorded under 30.
+Motion is validated, never clamped:
 empty/non-profile cells require zeroes; sand velocity is [-512, 0], water
 [-768, 0], Steam [0, 1024], and remainders [-255, 255]. Invalid entries throw
 `SaveError.invalidMotionState`. `steamDragPhase` is thermal save state and is
-preserved verbatim; deterministic Steam movement does not consume it.
+preserved verbatim; Steam movement does not consume it.
 
 ### Sanctuary block
 

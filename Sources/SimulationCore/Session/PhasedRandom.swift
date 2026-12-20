@@ -1,9 +1,8 @@
 /// The random draws of the phased material pass.
 ///
-/// The scan schedule hands out draws from one sequential stream, so a draw
-/// depends on how many cells drew before it. Workers of the phased schedule
-/// visit cells in an order that depends on the worker count, so each draw is
-/// instead a pure function of the tick-start random state, the tick, the cell
+/// Workers visit cells in an order that depends on the worker count, so a draw
+/// cannot come from one sequential stream. Each draw is instead a pure
+/// function of the tick-start random state, the tick, the cell
 /// that draws and the index of the draw within that cell's turn: the direction
 /// draw is index 0, the behavior's `rng()` calls are 1, 2, ... The mix follows
 /// the SplitMix64 finalizer, like the explosion rolls.

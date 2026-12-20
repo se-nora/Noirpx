@@ -56,6 +56,9 @@ protocol BenchmarkScene: AnyObject {
     func activeChunks(for viewport: FixtureViewport) -> ChunkRegion
     /// The snapshot to publish and rasterize after each advance.
     var snapshot: SimulationSnapshot { get }
+    /// The schedule the scene's simulation runs, so a run line can be checked
+    /// against the schedule its factory was given.
+    var schedule: SimulationSchedule { get }
     /// The character to draw, or nil for pure-material scenes.
     var character: FixtureCharacter? { get }
     /// The FNV-1a digest of the final completed snapshot.
@@ -103,7 +106,7 @@ final class SandAvalancheScene: BenchmarkScene {
     private var simulation: Simulation
     private var viewport: FixtureViewport?
 
-    init(seed: UInt64 = 1001, columnHeight: Int = 512, schedule: SimulationSchedule = .scan) throws {
+    init(seed: UInt64 = 1001, columnHeight: Int = 512, schedule: SimulationSchedule = .singleWorker) throws {
         guard columnHeight > 0 else {
             throw BenchmarkError.invalidColumnHeight(columnHeight)
         }
@@ -136,6 +139,7 @@ final class SandAvalancheScene: BenchmarkScene {
     }
 
     var snapshot: SimulationSnapshot { simulation.snapshot }
+    var schedule: SimulationSchedule { simulation.schedule }
     var character: FixtureCharacter? { nil }
     var finalDigest: UInt64 { simulation.snapshot.digest }
     func validate() throws {}
@@ -167,7 +171,7 @@ final class WaterOilPoolScene: BenchmarkScene {
     private var simulation: Simulation
     private var viewport: FixtureViewport?
 
-    init(schedule: SimulationSchedule = .scan) throws {
+    init(schedule: SimulationSchedule = .singleWorker) throws {
         simulation = Simulation(seed: 1002, schedule: schedule)
     }
 
@@ -203,6 +207,7 @@ final class WaterOilPoolScene: BenchmarkScene {
     }
 
     var snapshot: SimulationSnapshot { simulation.snapshot }
+    var schedule: SimulationSchedule { simulation.schedule }
     var character: FixtureCharacter? { nil }
     var finalDigest: UInt64 { simulation.snapshot.digest }
     func validate() throws {}
@@ -225,7 +230,7 @@ final class FireOilBurnScene: BenchmarkScene {
     private var simulation: Simulation
     private var viewport: FixtureViewport?
 
-    init(schedule: SimulationSchedule = .scan) throws {
+    init(schedule: SimulationSchedule = .singleWorker) throws {
         simulation = Simulation(seed: 1003, schedule: schedule)
     }
 
@@ -259,6 +264,7 @@ final class FireOilBurnScene: BenchmarkScene {
     }
 
     var snapshot: SimulationSnapshot { simulation.snapshot }
+    var schedule: SimulationSchedule { simulation.schedule }
     var character: FixtureCharacter? { nil }
     var finalDigest: UInt64 { simulation.snapshot.digest }
     func validate() throws {}
@@ -280,7 +286,7 @@ final class IdleCaveScene: BenchmarkScene {
 
     private var run: CaveRun
 
-    init(schedule: SimulationSchedule = .scan) throws {
+    init(schedule: SimulationSchedule = .singleWorker) throws {
         self.run = try CaveRun(seed: 1, width: 256, height: 128, schedule: schedule)
     }
 
@@ -301,6 +307,7 @@ final class IdleCaveScene: BenchmarkScene {
     }
 
     var snapshot: SimulationSnapshot { run.simulation.snapshot }
+    var schedule: SimulationSchedule { run.schedule }
     var character: FixtureCharacter? { run.character }
     var finalDigest: UInt64 { run.simulation.snapshot.digest }
     func validate() throws {}
@@ -322,14 +329,14 @@ final class CaveRunScene: BenchmarkScene {
 
     /// Seeds whose character stays alive under the script for the whole
     /// incremental measurement: `runIncrementalScene` for
-    /// `incrementalMeasuredTicks` ticks at 256x128 under the scan schedule,
+    /// `incrementalMeasuredTicks` ticks at 256x128 under the single-worker schedule,
     /// with `outcome == .playing` after every tick.
     static let supportedIncrementalSeeds: [UInt64] = [42, 123, 999, 7]
 
     private var run: CaveRun
     private let inputs: [BenchmarkInput]
 
-    init(seed: UInt64 = 42, schedule: SimulationSchedule = .scan) throws {
+    init(seed: UInt64 = 42, schedule: SimulationSchedule = .singleWorker) throws {
         self.run = try CaveRun(seed: seed, width: 256, height: 128, schedule: schedule)
         var inputs = [BenchmarkInput]()
         inputs.reserveCapacity(600)
@@ -373,6 +380,7 @@ final class CaveRunScene: BenchmarkScene {
     }
 
     var snapshot: SimulationSnapshot { run.simulation.snapshot }
+    var schedule: SimulationSchedule { run.schedule }
     var character: FixtureCharacter? { run.character }
     var finalDigest: UInt64 { run.simulation.snapshot.digest }
     func validate() throws {}
@@ -402,7 +410,7 @@ final class IdleCave512x256Scene: BenchmarkScene {
 
     private var run: CaveRun
 
-    init(schedule: SimulationSchedule = .scan) throws {
+    init(schedule: SimulationSchedule = .singleWorker) throws {
         self.run = try CaveRun(seed: 1, width: 512, height: 256, schedule: schedule)
     }
 
@@ -423,6 +431,7 @@ final class IdleCave512x256Scene: BenchmarkScene {
     }
 
     var snapshot: SimulationSnapshot { run.simulation.snapshot }
+    var schedule: SimulationSchedule { run.schedule }
     var character: FixtureCharacter? { run.character }
     var finalDigest: UInt64 { run.simulation.snapshot.digest }
     func validate() throws {}
@@ -444,7 +453,7 @@ final class CaveRun512x256Scene: BenchmarkScene {
     private var run: CaveRun
     private let inputs: [BenchmarkInput]
 
-    init(schedule: SimulationSchedule = .scan) throws {
+    init(schedule: SimulationSchedule = .singleWorker) throws {
         self.run = try CaveRun(seed: 42, width: 512, height: 256, schedule: schedule)
         var inputs = [BenchmarkInput]()
         inputs.reserveCapacity(600)
@@ -480,6 +489,7 @@ final class CaveRun512x256Scene: BenchmarkScene {
     }
 
     var snapshot: SimulationSnapshot { run.simulation.snapshot }
+    var schedule: SimulationSchedule { run.schedule }
     var character: FixtureCharacter? { run.character }
     var finalDigest: UInt64 { run.simulation.snapshot.digest }
     func validate() throws {}
@@ -500,7 +510,7 @@ final class IdleCave1024x512Scene: BenchmarkScene {
 
     private var run: CaveRun
 
-    init(schedule: SimulationSchedule = .scan) throws {
+    init(schedule: SimulationSchedule = .singleWorker) throws {
         self.run = try CaveRun(seed: 1, width: 1024, height: 512, schedule: schedule)
     }
 
@@ -521,6 +531,7 @@ final class IdleCave1024x512Scene: BenchmarkScene {
     }
 
     var snapshot: SimulationSnapshot { run.simulation.snapshot }
+    var schedule: SimulationSchedule { run.schedule }
     var character: FixtureCharacter? { run.character }
     var finalDigest: UInt64 { run.simulation.snapshot.digest }
     func validate() throws {}
@@ -542,7 +553,7 @@ final class CaveRun1024x512Scene: BenchmarkScene {
     private var run: CaveRun
     private let inputs: [BenchmarkInput]
 
-    init(schedule: SimulationSchedule = .scan) throws {
+    init(schedule: SimulationSchedule = .singleWorker) throws {
         self.run = try CaveRun(seed: 42, width: 1024, height: 512, schedule: schedule)
         var inputs = [BenchmarkInput]()
         inputs.reserveCapacity(600)
@@ -586,6 +597,7 @@ final class CaveRun1024x512Scene: BenchmarkScene {
     }
 
     var snapshot: SimulationSnapshot { run.simulation.snapshot }
+    var schedule: SimulationSchedule { run.schedule }
     var character: FixtureCharacter? { run.character }
     var finalDigest: UInt64 { run.simulation.snapshot.digest }
     func validate() throws {}
@@ -641,6 +653,7 @@ final class MaterialMotion10KScene: BenchmarkScene {
     }
 
     var snapshot: SimulationSnapshot { simulation.snapshot }
+    var schedule: SimulationSchedule { simulation.schedule }
     var character: FixtureCharacter? { nil }
     var finalDigest: UInt64 { simulation.snapshot.digest }
 

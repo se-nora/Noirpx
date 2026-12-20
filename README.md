@@ -81,10 +81,9 @@ bests, or discovered materials. See PLAN.md "Sandbox scenarios".
 
 `SimulationCore` also contains **Beacon Run**, the earlier fixed-course
 challenge (beacons, gate, heat vent, Silt Pulse, Chime Warden enemy), the
-headless fixture (`HeadlessFixture.make(seed:)`), a versioned save codec, and
-`ResidentSimulation`, an opt-in sparse 64,000 × 128,000 parallel world
-prototype. None of these is reachable from the app today; they are covered by
-tests and, for Beacon Run, by the capture tool.
+headless fixture (`HeadlessFixture.make(seed:)`), and a versioned save codec.
+None of these is reachable from the app today; they are covered by tests and,
+for Beacon Run, by the capture tool.
 
 ## Build and test
 
@@ -595,13 +594,6 @@ game has none; and the seed entry takes digits only from its on-screen keypad
 
 ### Benchmarks
 
-The optional resident-scheduling microbenchmark is synthetic and is not a
-device performance certification:
-
-```sh
-NOIRPX_BENCHMARK=1 swift test -c release --filter ResidentSchedulingBenchmark/testSchedulingOverhead
-```
-
 `SimBenchmark` runs seeded Release scenes for 600 measured ticks each and
 prints one line per scene with p50/p95/max tick time plus snapshot-publish
 and rasterization microseconds. Pass `--digest` to also print each scene's
@@ -671,25 +663,22 @@ the list.
 
 `--phased` combines only with `--audio-sink`. It runs the three dense scenes
 (sand_avalanche, water_oil_pool, fire_oil_burn) and the sparse idle_cave and
-cave_run_512x256 with their usual seeds, geometry and 600 measured ticks, once
-under the scan schedule and once under the phased schedule on one, two and four
-workers, and prints one line per run and one per scene:
+cave_run_512x256 with their usual seeds, geometry and 600 measured ticks, on
+one, two and four workers, and prints one line per run and one per scene:
 
 ```text
-SCENE=<name> MODE=scan|phased WORKERS=0|1|2|4 TICKS=<n> P50_TICK_US=<us> P95_TICK_US=<us> MAX_TICK_US=<us> ACTING_CELLS=<n> DIGEST=<16 hex> INSTRUCTIONS=<n> COUNTS=<material:count,...>
-SCENE=<name> SPEEDUP_P1_OVER_P2=<ratio> SPEEDUP_P1_OVER_P4=<ratio> SCAN_OVER_P1=<ratio> SCAN_OVER_P2=<ratio> SCAN_OVER_P4=<ratio> PHASED_DIGEST_MATCH=yes|no
+SCENE=<name> MODE=phased WORKERS=1|2|4 TICKS=<n> P50_TICK_US=<us> P95_TICK_US=<us> MAX_TICK_US=<us> ACTING_CELLS=<n> DIGEST=<16 hex> INSTRUCTIONS=<n> COUNTS=<material:count,...>
+SCENE=<name> SPEEDUP_P1_OVER_P2=<ratio> SPEEDUP_P1_OVER_P4=<ratio> PHASED_DIGEST_MATCH=yes|no
 ```
 
-`WORKERS=0` marks the scan run. `ACTING_CELLS` is the number of acting cells
-in the scene's active region at the last tick, the input of the streamed
-world's acting-cell budget. The ratios divide P50 tick times with two
-decimals. Scan and phased are different rule sets, so their digests are
-reported and not compared; all phased runs must end on the same digest as phased-1.
-A `no` exits 1 after every line has printed. With `--audio-sink` every run line,
-the `WORKERS=0` one included, ends with `AUDIO_EVENTS=<n>`, counted over
-warm-up and measured ticks; the phased count is the same on one, two and four
-workers, and the digests are the same as without the sink. The speedup is a
-local measurement, not an iPhone result:
+`ACTING_CELLS` is the number of acting cells in the scene's active region at
+the last tick, the input of the streamed world's acting-cell budget. The ratios
+divide P50 tick times with two decimals. All runs of a scene must end on the
+same digest as its one-worker run; a `no` exits 1 after every line has printed.
+With `--audio-sink` every run line ends with `AUDIO_EVENTS=<n>`, counted over
+warm-up and measured ticks; the count is the same on one, two and four workers,
+and the digests are the same as without the sink. The speedup is a local
+measurement, not an iPhone result:
 
 ```sh
 .build/release/SimBenchmark --phased
@@ -703,7 +692,7 @@ ticks with their rasterisation and the final checks. Scene construction is
 outside it. Unlike tick times it does not depend on machine load. A failed
 read, a zero delta or a counter that went backwards fails the benchmark with
 exit 1 and `no instructions-retired count for SCENE=<name> schedule <label>:
-<reason>` (`<label>` is `scan` or `phased-<workers>`); there is no wall-clock
+<reason>` (`<label>` is `phased-<workers>`); there is no wall-clock
 fallback. The figure was measured on an Apple silicon (arm64) Mac only; no
 other hardware is claimed.
 
@@ -746,12 +735,12 @@ streamed world's acting-cell budget.
 
 `--allocations` is exclusive of every other flag, `--screenshots` included. It
 counts heap allocations per simulation tick for the nine regular scenes, in
-`--digest` order, each once under the scan schedule and once under the phased
-schedule on one and four workers, with the same seeds, scripts, warm-up and
-600 scripted ticks as the timed run. It prints 27 lines after the last run:
+`--digest` order, each on one and four workers, with the same seeds, scripts,
+warm-up and 600 scripted ticks as the timed run. It prints 18 lines after the
+last run:
 
 ```text
-SCENE=<name> MODE=scan|phased WORKERS=0|1|4 UNCOUNTED_TICKS=<n> TICKS=<n> ALLOCS_PER_TICK_MEAN=<2 decimals> ALLOCS_PER_TICK_MAX=<n> DIGEST=<16 hex>
+SCENE=<name> MODE=phased WORKERS=1|4 UNCOUNTED_TICKS=<n> TICKS=<n> ALLOCS_PER_TICK_MEAN=<2 decimals> ALLOCS_PER_TICK_MAX=<n> DIGEST=<16 hex>
 ```
 
 For the run it installs a hook in libmalloc's `malloc_logger` slot and counts
@@ -761,8 +750,9 @@ Viewport creation, snapshot publish and rasterization run outside the count.
 The warm-up and the first 60 scripted ticks advance uncounted, so
 `UNCOUNTED_TICKS` is the warm-up plus 60 and `TICKS=540`. The meter checks a
 fixed calibration workload when it installs and after the last run. `DIGEST`
-is the run's final digest: the scan runs match `--digest`, the dense phased
-runs match `--phased`, and phased-1 and phased-4 must agree.
+is the run's final digest: it matches the scene's `--digest` value (and, for
+the scenes `--phased` runs, the `--phased` value), and the one- and four-worker
+runs must agree.
 
 The mode exits 1 with `Error: ...` on stderr and nothing on stdout when the
 meter cannot be installed or misses its calibration, when any scene leaves

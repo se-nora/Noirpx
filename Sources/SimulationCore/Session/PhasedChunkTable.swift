@@ -127,8 +127,7 @@ final class PhasedChunkTable {
         for material in Material.allCases {
             let rawValue = Int(material.rawValue)
             actingBit[rawValue] = MaterialBehavior.acts(for: material) ? 1 : 0
-            initialThermalStates[rawValue] = MaterialBehavior.forMaterial(material)
-                .initialThermalState(mode: .deterministic)
+            initialThermalStates[rawValue] = MaterialBehavior.forMaterial(material).initialThermalState()
         }
     }
 

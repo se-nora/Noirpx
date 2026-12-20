@@ -87,6 +87,28 @@ func assertPhasedReplayAgrees(
                    file: file, line: line)
 }
 
+/// Requires a trace recorded under the default schedule to match the phased
+/// twin's pin: the default runs the phased pass on one worker, so both replays
+/// observe the same world.
+/// - Parameters:
+///   - key: The phased twin's `GoldenDigests.phasedTable` key (`<Class>/<method>`).
+///   - trace: The default-schedule trace, shaped row for row like the twin's.
+func assertDefaultTraceMatchesPhasedTable(
+    key: String,
+    trace: ReplayTrace,
+    file: StaticString = #filePath,
+    line: UInt = #line
+) {
+    let observed = replayTraceDigest(trace)
+    guard let pinned = GoldenDigests.phasedTable[key] else {
+        XCTFail("\(key) missing from GoldenDigests.phasedTable; observed 0x\(hex16(observed))", file: file, line: line)
+        return
+    }
+    XCTAssertEqual(observed, pinned,
+                   "\(key): default-schedule trace 0x\(hex16(observed)) but GoldenDigests.phasedTable pins 0x\(hex16(pinned))",
+                   file: file, line: line)
+}
+
 /// Rebuilds `simulation` under `schedule` through the Cave Run save. The save
 /// drops motion state, so this is valid only before the first advance.
 func transplantBeforeFirstTick(_ simulation: Simulation, to schedule: SimulationSchedule) throws -> Simulation {

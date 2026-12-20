@@ -469,8 +469,8 @@ final class CharacterLiquidCouplingTests: XCTestCase {
 
     /// A shaft with a water source row at the top and a drain row at the bottom
     /// carries a steady downward stream; a character hopping inside it gets
-    /// the same push from every schedule and worker count.
-    func testScanAndPhasedWorkersAgree() throws {
+    /// the same push from every worker count.
+    func testPhasedWorkerCountsAgree() throws {
         func run(_ schedule: SimulationSchedule) throws -> (pushed: [FixtureCharacter], unpushed: FixtureCharacter) {
             var simulation = Simulation(seed: 42, schedule: schedule)
             var cells: [CellPosition: Material] = [:]
@@ -505,11 +505,11 @@ final class CharacterLiquidCouplingTests: XCTestCase {
             }
             return (trace, unpushed)
         }
-        let scan = try run(.scan)
-        XCTAssertNotEqual(scan.pushed.last, scan.unpushed, "the stream pushed the character")
-        for workers in [1, 2, 4] {
+        let single = try run(.singleWorker)
+        XCTAssertNotEqual(single.pushed.last, single.unpushed, "the stream pushed the character")
+        for workers in [2, 4] {
             let phased = try run(.phased(workers: workers))
-            XCTAssertEqual(phased.pushed, scan.pushed, "phased(workers: \(workers))")
+            XCTAssertEqual(phased.pushed, single.pushed, "phased(workers: \(workers))")
             XCTAssertNotEqual(phased.pushed.last, phased.unpushed, "phased(workers: \(workers)) pushed")
         }
     }

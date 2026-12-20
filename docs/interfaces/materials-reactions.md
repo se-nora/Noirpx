@@ -132,9 +132,7 @@ added.
 ## Explosions
 
 These rules are `Simulation.applyExplosion` and belong to
-`SaveCodec.rulesVersion` 26. `ResidentSimulation` has its own explosion code: a
-square of Chebyshev radius around the center with destruction chance
-`max(0, min(100, power - hardness))`.
+`SaveCodec.rulesVersion` 26.
 
 The `bomb` and `gunpowder_blast` recipes share radius 4 and power 140. Summed
 over 20 blasts (tick keys 1-20), each into a filled area of one material, that
@@ -277,42 +275,37 @@ the allowed death fluids.
   writes from fire and burning flammables, so old digests and old saves are not
   compatible.
 
-## Deterministic Steam velocity rule
+## Steam velocity rule
 
-Deterministic `Simulation` now gives Steam per-tick upward Q8 acceleration and
-terminal velocity. Cooling and condensation retain precedence, and the first
-blocked upward liquid still uses the established push-up-or-swap behavior.
-Deterministic Steam no longer gates movement on `steamDragPhase`; that thermal
-field is neither read nor changed by this motion rule. This changes deterministic
-Steam replay outcomes and requires save format v5/rules version 14. The
-`ResidentSimulation` path still uses the shared phase-gated Steam resolver, so
-its cadence is unchanged.
+`Simulation` gives Steam per-tick upward Q8 acceleration and terminal velocity.
+Cooling and condensation take precedence, and the first blocked upward liquid
+uses the push-up-or-swap behavior. Steam movement does not gate on
+`steamDragPhase`; this motion rule neither reads nor changes that thermal field.
 
 ## Contact-event contract (audio-material-contact)
 
 Reactions and burning material emit `AudioEvent.materialContact` through the
 simulation's `audioPlayback` sink. The events are derived from the actions the
-material pass already computes, on either schedule. Detection draws no random
+material pass already computes. Detection draws no random
 numbers, writes no simulation state, and keeps no saved or digested state: grid,
 snapshot, digest, replay, save format, rules version and golden digests are
 unaffected by it.
 
 ### Emitter
 
-Both schedules emit contact events. `Simulation.audioPlayback` is a public
-settable property; `CaveRun.setAudioPlayback` assigns it. With no sink attached
+`Simulation.audioPlayback` is a public settable property; `CaveRun.setAudioPlayback` assigns it. With no sink attached
 the material pass does no contact work (one Bool test per acting cell), holds no
 candidate buffer and reserves no worker buffer.
 
 ### Detection point
 
-Detection runs inside `Simulation.advance()`, in the scan branch and in each
-phased worker's `processCell`, for each acting cell after its empty-action check
+Detection runs inside `Simulation.advance()`, in each material pass worker's
+`processCell`, for each acting cell after its empty-action check
 and before any of that action's writes apply, so `materialAt` returns pre-write
 materials. Only actor materials are examined (`MaterialContact.isActor`): lava,
 acid, blood, fire, pitch, oil, magicLiquid and corpse. The candidates are held in
 a buffer of at most 16 and played by `play()` once, after the material pass
-finishes and before explosions are processed. On the phased schedule each worker
+finishes and before explosions are processed. Each worker
 keeps its own best 16 and the tick buffer receives them after every phase (see
 "Phased merge"); `play()` still runs once, after the pass. A tick's contact
 events therefore precede its explosion and creature events, and `play()` never
@@ -376,9 +369,8 @@ fire plays as burning fire until it expires.
 At most 16 contact events play per tick, one per group. A group is
 `(actor, other, bucket)` for a reaction and the bucket alone for burning, where
 a bucket is a 16 x 16 cell area (the shift floors negative coordinates). The
-candidate of a group with the smallest key wins: scan offers share one key, so
-the first in scan order wins; phased keys are (phase, `unit.ordinal`, per-unit
-index). The buffer holds the best 16 by
+candidate of a group with the smallest key wins; keys are (phase,
+`unit.ordinal`, per-unit index). The buffer holds the best 16 by
 `ContactCandidate.ranksBefore`, a strict total order over distinct groups, and
 plays in that order:
 
@@ -404,8 +396,8 @@ guarantee is at least once per 30 ticks for N <= 160 burning buckets when no
 reactions compete for slots. With
 more buckets the lowest-ranked can starve, and a flood of reactions defers
 burning events, since reactions rank first. Consecutive acting cells of one
-bucket are tested once per run: a run within the pass on scan, a run within one
-unit on phased (the de-duplication resets per unit). Every 10th tick the drain drops cadence entries
+bucket are tested once per run within one unit (the de-duplication resets per
+unit). Every 10th tick the drain drops cadence entries
 that are 10 or more ticks old (they act as absent), which allocates a new
 dictionary.
 
@@ -434,7 +426,7 @@ passes the character's position; every other caller passes nil.
 
 ### Phased merge
 
-The phased schedule merges per-worker contact candidates so that the worker
+The material pass merges per-worker contact candidates so that the worker
 count changes only which cells a worker visits, not which events play:
 
 - The total order and the cap are the ones above: reactions first, then
@@ -454,6 +446,5 @@ count changes only which cells a worker visits, not which events play:
 - Workers receive the phase, `collectsContacts`, the character bucket and the
   cadence through `PhaseContext`, and drop the cadence at the end of
   `runPhase`, so the drain's cadence write does not copy the dictionary.
-- Phased and scan may pick different representatives for a group (a different
-  position within its bucket); each is deterministic, and phased picks the same
-  one at every worker count.
+- The representative of a group (its position within the bucket) is the same at
+  every worker count.

@@ -218,8 +218,8 @@ installed chunk's neighbors would change nothing, so installs do not do it;
 `testRestingSandAboveNewlyActiveChunkFallsWithoutNeighbourWake` pins the
 behavior.
 
-**Schedule.** The material pass always runs the phased schedule
-(`SimulationSchedule.phased(workers:)`). `StreamedWorld` and `StreamedRun`
+**Schedule.** The material pass runs with
+`SimulationSchedule.phased(workers:)`. `StreamedWorld` and `StreamedRun`
 take `workers:` (1...64, default 1; anything else throws
 `SimulationError.invalidWorkerCount`, after the install budget check) and
 report it as `workerCount`. Results do not depend on the count: random

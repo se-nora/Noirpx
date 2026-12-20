@@ -122,14 +122,7 @@ final class DirtyChunkTrackingTests: XCTestCase {
     /// A chunk's dirty rect accumulates, so it can still reach the edge when a
     /// later write is far from it; that write must not publish the neighbor.
     func testWriteAwayFromTheEdgeDoesNotPublishTheNeighbor() throws {
-        var sim = Simulation(seed: 42)
-        // Oil sealed in rock keeps the neighbor awake without ever changing it.
-        for y in 31...33 {
-            for x in -21 ... -19 {
-                let material: Material = x == -20 && y == 32 ? .oil : .solid
-                try sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: x, y: y), material: material))
-            }
-        }
+        var sim = try simulationWithSealedOilLeftOfChunkZero()
         try sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: 0, y: 32), material: .solid))
         try sim.enqueue(SimulationCommand(tick: 2, position: CellPosition(x: 32, y: 32), material: .solid))
         try sim.advance()
@@ -177,6 +170,102 @@ final class DirtyChunkTrackingTests: XCTestCase {
             XCTAssertNil(sim.currentDirtyRect(at: ChunkPosition(cell: position)), "chunks sleep before the write")
         }
         return sim
+    }
+
+    /// Oil sealed in rock keeps chunk (-1, 0) awake without ever changing it.
+    private func simulationWithSealedOilLeftOfChunkZero() throws -> Simulation {
+        var sim = Simulation(seed: 42)
+        for y in 31...33 {
+            for x in -21 ... -19 {
+                let material: Material = x == -20 && y == 32 ? .oil : .solid
+                try sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: x, y: y), material: material))
+            }
+        }
+        return sim
+    }
+
+    /// A write on the shared edge wakes the neighbor, whose cells do not
+    /// change, so the neighbor is not published.
+    func testEdgeWriteDoesNotPublishAnUnchangedNeighbor() throws {
+        var sim = try simulationWithSealedOilLeftOfChunkZero()
+        try sim.enqueue(SimulationCommand(tick: 2, position: CellPosition(x: 0, y: 32), material: .solid))
+        try sim.advance()
+        _ = sim.takeDirtyChunks()
+        try sim.advance()
+        XCTAssertEqual(sim.takeDirtyChunks(), [ChunkPosition(x: 0, y: 0)])
+    }
+
+    /// Sand falling down the left column of chunk (0, 0) writes on the shared
+    /// edge in the phased material pass every tick; the woken neighbor is
+    /// never published.
+    func testPhasedEdgeMovesDoNotPublishAnUnchangedNeighbor() throws {
+        var sim = try simulationWithSealedOilLeftOfChunkZero()
+        try sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: 0, y: 60), material: .sand))
+        try sim.advance()
+        _ = sim.takeDirtyChunks()
+        let neighbor = ChunkPosition(x: -1, y: 0)
+        for _ in 0..<8 {
+            let before = try XCTUnwrap(sim.snapshot.chunk(at: neighbor))
+            try sim.advance()
+            XCTAssertEqual(sim.snapshot.chunk(at: neighbor), before, "the neighbor's cells must not change")
+            XCTAssertEqual(sim.takeDirtyChunks(), [ChunkPosition(x: 0, y: 0)], "tick \(sim.snapshot.tick)")
+        }
+        XCTAssertEqual(sim.material(at: CellPosition(x: 0, y: 60)), .empty, "the sand must fall")
+    }
+
+    /// Resting ice rewrites its own unchanged thermal state every tick in the
+    /// phased material pass; the rewrite does not publish the chunk.
+    func testRestingIceIsNotPublished() throws {
+        var sim = Simulation(seed: 42)
+        for x in 30...34 {
+            try sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: x, y: 31), material: .solid))
+        }
+        try sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: 32, y: 32), material: .ice))
+        try sim.advance()
+        _ = sim.takeDirtyChunks()
+        let chunk = ChunkPosition(x: 0, y: 0)
+        for _ in 0..<8 {
+            let before = try XCTUnwrap(sim.snapshot.chunk(at: chunk))
+            try sim.advance()
+            XCTAssertEqual(sim.snapshot.chunk(at: chunk), before, "resting ice must not change")
+            XCTAssertEqual(sim.takeDirtyChunks(), [], "tick \(sim.snapshot.tick)")
+        }
+        XCTAssertEqual(sim.material(at: CellPosition(x: 32, y: 32)), .ice)
+    }
+
+    /// Sand resting on the other side of a chunk edge from its support is not
+    /// published while it rests; removing the support must still move it and
+    /// publish its chunk.
+    func testRestingSandAcrossAnEdgeMovesAndIsPublishedWhenItsSupportIsRemoved() throws {
+        var sim = Simulation(seed: 42)
+        let sandStart = CellPosition(x: -32, y: 0)
+        for x in -33 ... -31 {
+            try sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: x, y: -1), material: .solid))
+        }
+        try sim.enqueue(SimulationCommand(tick: 1, position: sandStart, material: .sand))
+        for _ in 0..<4 {
+            try sim.advance()
+        }
+        _ = sim.takeDirtyChunks()
+        for _ in 0..<4 {
+            try sim.advance()
+            XCTAssertEqual(sim.takeDirtyChunks(), [], "resting sand, tick \(sim.snapshot.tick)")
+        }
+        XCTAssertEqual(sim.material(at: sandStart), .sand)
+
+        try sim.enqueue(SimulationCommand(tick: sim.snapshot.tick + 1,
+                                          position: CellPosition(x: -32, y: -1), material: .empty))
+        let sandChunk = ChunkPosition(x: -1, y: 0)
+        var publishedOnTheMoveTick = false
+        for _ in 0..<4 where sim.material(at: sandStart) == .sand {
+            try sim.advance()
+            let dirty = sim.takeDirtyChunks()
+            if sim.material(at: sandStart) == .empty {
+                publishedOnTheMoveTick = dirty.contains(sandChunk)
+            }
+        }
+        XCTAssertEqual(sim.material(at: sandStart), .empty, "the unsupported sand must fall")
+        XCTAssertTrue(publishedOnTheMoveTick, "the chunk the sand left must be published that tick")
     }
 
     func testDirtyChunksDeterministicAcrossSeeds() throws {

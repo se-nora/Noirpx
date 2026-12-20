@@ -77,9 +77,9 @@ final class BombBlastStrengthTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(rock.destroyed, 88)
 
         XCTAssertEqual(sand.debrisSpawned, 202, "sand debris spawned")
-        XCTAssertEqual(sand.debrisLost, 27, "sand debris lost")
+        XCTAssertEqual(sand.debrisLost, 26, "sand debris lost")
         XCTAssertEqual(rock.debrisSpawned, 54, "rock debris spawned")
-        XCTAssertEqual(rock.debrisLost, 15, "rock debris lost")
+        XCTAssertEqual(rock.debrisLost, 14, "rock debris lost")
     }
 
     func testCastBombDestroysSandAndRock() throws {

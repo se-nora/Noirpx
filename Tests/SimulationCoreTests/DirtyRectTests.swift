@@ -11,24 +11,33 @@ final class DirtyRectTests: XCTestCase {
         }
     }
 
-    // MARK: - Digest stability: sleeping chunks consume no RNG draws
+    // MARK: - Sleeping chunks are not scheduled
 
-    /// A chunk with static content far from any activity must go to sleep and
-    /// not consume SplitMix64 draws, so randomState matches a control run
-    /// without the distant chunk.
-    func testSleepingChunkSkipsDrawsAndDigestStable() throws {
+    /// A chunk with static content far from any activity is scheduled while
+    /// its tick-1 write settles, then goes to sleep: the phased pass schedules
+    /// the same units as a control run without the distant chunk, and
+    /// randomState matches the control's.
+    func testSleepingChunkIsNotScheduledAndDigestStable() throws {
         var control = Simulation(seed: 42)
         try control.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: 0, y: 1), material: .sand))
-        try runTicks(30, in: &control)
-        let controlRandomState = control.snapshot.randomState
 
         var sim = Simulation(seed: 42)
         try sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: 0, y: 1), material: .sand))
         // Distant static solid in its own chunk, far from activity.
         try sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: 1000, y: 1000), material: .solid))
-        try runTicks(30, in: &sim)
 
-        XCTAssertEqual(sim.snapshot.randomState, controlRandomState,
+        for tick in 1...30 {
+            try control.advance()
+            try sim.advance()
+            if tick == 1 {
+                XCTAssertGreaterThan(sim.phasedDiagnostics.unitsPerPhase.reduce(0, +),
+                                     control.phasedDiagnostics.unitsPerPhase.reduce(0, +),
+                                     "The distant chunk's tick-1 write is scheduled")
+            }
+        }
+        XCTAssertEqual(sim.phasedDiagnostics.unitsPerPhase, control.phasedDiagnostics.unitsPerPhase,
+                       "Sleeping distant chunk must not be scheduled")
+        XCTAssertEqual(sim.snapshot.randomState, control.snapshot.randomState,
                        "Sleeping distant chunk must not consume RNG draws")
         XCTAssertEqual(try sim.snapshot.material(at: CellPosition(x: 1000, y: 1000)), .solid)
     }
@@ -97,8 +106,10 @@ final class DirtyRectTests: XCTestCase {
 
     // MARK: - No wake when nothing changes
 
-    /// A fully static scene (solid rock, no movement possible) must keep all
-    /// chunks asleep and randomState stable across ticks.
+    /// A fully static scene (solid rock, no movement possible) is scheduled
+    /// while its tick-1 writes settle and then keeps every chunk asleep. The
+    /// phased pass draws once per tick even when idle, so randomState follows
+    /// an empty world's.
     func testNoWakeWhenNothingChanges() throws {
         var sim = Simulation(seed: 17)
         // Fill a small area with rock; nothing can move.
@@ -108,11 +119,20 @@ final class DirtyRectTests: XCTestCase {
             }
         }
         try sim.advance() // tick 1
+        XCTAssertNotEqual(sim.phasedDiagnostics.unitsPerPhase, [0, 0, 0, 0], "tick 1")
         let firstRandomState = sim.snapshot.randomState
-        try runTicks(20, in: &sim) // ticks 2-21
+        for tick in 2...21 {
+            try sim.advance()
+            if tick >= 3 {
+                XCTAssertEqual(sim.phasedDiagnostics.unitsPerPhase, [0, 0, 0, 0], "tick \(tick)")
+            }
+        }
 
-        XCTAssertEqual(sim.snapshot.randomState, firstRandomState,
-                       "RandomState must remain stable (no RNG draws from sleeping chunks)")
+        var empty = Simulation(seed: 17)
+        try runTicks(21, in: &empty)
+        XCTAssertEqual(sim.snapshot.randomState, empty.snapshot.randomState,
+                       "RandomState must follow an empty world (no RNG draws from sleeping chunks)")
+        XCTAssertNotEqual(sim.snapshot.randomState, firstRandomState)
         XCTAssertEqual(try sim.snapshot.material(at: CellPosition(x: 0, y: 0)), .solid,
                        "Solids must remain in place")
     }

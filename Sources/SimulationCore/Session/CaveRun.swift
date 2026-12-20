@@ -305,8 +305,8 @@ public struct CaveRun {
     ///   Pure observation: does not consume RNG and does not affect the snapshot
     ///   or session digest. Defaults to `nil`.
     /// - Parameter schedule: How the simulation runs its material pass, from
-    ///   the world-stamping tick on. Defaults to `.scan`.
-    public init(seed: UInt64, width: Int = 1024, height: Int = 512, level: Int = 1, biomeConfig: CaveBiomeConfig? = nil, modifiers: RunModifiers = .none, progressCallback: (@Sendable (SimulationProgress) -> Void)? = nil, schedule: SimulationSchedule = .scan) throws {
+    ///   the world-stamping tick on. Defaults to `.singleWorker`.
+    public init(seed: UInt64, width: Int = 1024, height: Int = 512, level: Int = 1, biomeConfig: CaveBiomeConfig? = nil, modifiers: RunModifiers = .none, progressCallback: (@Sendable (SimulationProgress) -> Void)? = nil, schedule: SimulationSchedule = .singleWorker) throws {
         self.seed = seed
         self.size = CaveWorldSize(width: width, height: height)
         self.level = level
@@ -2041,11 +2041,11 @@ public struct CaveRun {
     /// against `CaveWorldGenerator` output.
     /// - Parameter state: A `RunSaveState` from `SaveCodec.decodeRun`.
     /// - Parameter schedule: How the restored simulation runs its material
-    ///   pass. Saves do not store a schedule. Defaults to `.scan`.
+    ///   pass. Saves do not store a schedule. Defaults to `.singleWorker`.
     /// - Returns: A fully initialized `CaveRun` ready to advance().
     /// - Throws: `SaveError.worldMetadataMismatch` if world metadata doesn't match
     ///   the generated world. Other `SaveError` cases for decoding failures.
-    public static func restore(from state: RunSaveState, schedule: SimulationSchedule = .scan) throws -> CaveRun {
+    public static func restore(from state: RunSaveState, schedule: SimulationSchedule = .singleWorker) throws -> CaveRun {
         // Validate RunSaveState fields before reconstruction (defense in depth for
         // direct RunSaveState callers; SaveCodec.decodeRun validates on decode path).
         let bounds = RunSaveState.ValidationBounds.self

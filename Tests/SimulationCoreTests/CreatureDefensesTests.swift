@@ -401,13 +401,16 @@ final class CreatureDefensesTests: XCTestCase {
         // Updated after material motion state, digest version 20 (was 0xfcf2f310863b8723)
         // Updated after the spawn landing floor and lava wall fix (was 0x2e197167ec5bd37c)
         // Updated after player health and creature bite pause joined the session digest (was 0x0701b53c10ec0728)
-        // Updated after the chunk flow field joined the snapshot digest, digest version 21 (was 0xcc3b522d23dbfc2e)
-        let expectedGolden: UInt64 = 0x641c125a008ad1b5
+        // Updated after the phased pass became the only schedule; equals the last row of the
+        // one-worker trace testPhasedReplayGoldenDigest pins (was 0xcc3b522d23dbfc2e)
+        let expectedGolden: UInt64 = 0x1525737ea00921a4
         XCTAssertEqual(digests1.last, expectedGolden, "Golden digest changed")
+        assertDefaultTraceMatchesPhasedTable(key: "CreatureDefensesTests/testPhasedReplayGoldenDigest",
+                                             trace: digests1.map { [$0] })
     }
 
     /// The session digest before each of 50 advances of a Cave Run whose character stands far from the creatures.
-    private func distantCharacterSessionDigests(seed: UInt64, schedule: SimulationSchedule = .scan) throws -> [UInt64] {
+    private func distantCharacterSessionDigests(seed: UInt64, schedule: SimulationSchedule = .singleWorker) throws -> [UInt64] {
         var run = try CaveRun(seed: seed, width: 256, height: 128, schedule: schedule)
         let distant = FixtureCharacter(position: CellPosition(x: run.world.spawn.x + 200,
                                                               y: run.world.spawn.y - 200))

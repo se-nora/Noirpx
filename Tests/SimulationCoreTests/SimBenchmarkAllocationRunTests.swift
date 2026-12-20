@@ -132,6 +132,8 @@ private final class AllocatingScene: BenchmarkScene {
         return wrapped.snapshot
     }
 
+    var schedule: SimulationSchedule { wrapped.schedule }
+
     var character: FixtureCharacter? {
         characters.allocate(Self.characterCount)
         return nil
@@ -150,17 +152,17 @@ final class SimBenchmarkAllocationRunTests: XCTestCase {
 
     func testWorkerCountsAreOneAndFour() throws {
         XCTAssertEqual(allocationBenchmarkWorkerCounts, [1, 4])
-        let names = try allocationBenchmarkScenes.map { try $0(.scan).name }
+        let names = try allocationBenchmarkScenes.map { try $0(.singleWorker).name }
         XCTAssertEqual(names, ["sand_avalanche", "water_oil_pool", "fire_oil_burn",
                                "idle_cave", "cave_run", "idle_cave_512x256", "cave_run_512x256",
                                "idle_cave_1024x512", "cave_run_1024x512"])
     }
 
     func testLineFormat() throws {
-        let scan = AllocationBenchmarkRun(sceneName: "cave_run", schedule: .scan, uncountedTicks: 60,
-                                          perTickCounts: [1, 2, 4], digest: 0xab)
-        XCTAssertEqual(scan.line, "SCENE=cave_run MODE=scan WORKERS=0 UNCOUNTED_TICKS=60 TICKS=3 "
-                           + "ALLOCS_PER_TICK_MEAN=2.33 ALLOCS_PER_TICK_MAX=4 DIGEST=00000000000000ab")
+        let single = AllocationBenchmarkRun(sceneName: "cave_run", schedule: .singleWorker, uncountedTicks: 60,
+                                            perTickCounts: [1, 2, 4], digest: 0xab)
+        XCTAssertEqual(single.line, "SCENE=cave_run MODE=phased WORKERS=1 UNCOUNTED_TICKS=60 TICKS=3 "
+                             + "ALLOCS_PER_TICK_MEAN=2.33 ALLOCS_PER_TICK_MAX=4 DIGEST=00000000000000ab")
         let phased = AllocationBenchmarkRun(sceneName: "sand_avalanche", schedule: try .phased(workers: 4),
                                             uncountedTicks: 61, perTickCounts: [1, 2, 4], digest: 0xab)
         XCTAssertEqual(phased.line, "SCENE=sand_avalanche MODE=phased WORKERS=4 UNCOUNTED_TICKS=61 TICKS=3 "
@@ -174,7 +176,7 @@ final class SimBenchmarkAllocationRunTests: XCTestCase {
         let timedSand = try SandAvalancheScene(columnHeight: 64)
         let countedSand = try SandAvalancheScene(columnHeight: 64)
         _ = try runScene(timedSand, measuredTicks: 120)
-        let sandRun = try runAllocationScene(countedSand, schedule: .scan, meter: meter,
+        let sandRun = try runAllocationScene(countedSand, schedule: .singleWorker, meter: meter,
                                              scriptedTicks: 120, uncountedScriptedTicks: 20)
         XCTAssertEqual(sandRun.digest, timedSand.finalDigest)
         XCTAssertEqual(countedSand.finalDigest, timedSand.finalDigest)
@@ -184,7 +186,7 @@ final class SimBenchmarkAllocationRunTests: XCTestCase {
         let timedCave = try CaveRunScene()
         let countedCave = try CaveRunScene()
         _ = try runScene(timedCave, measuredTicks: 60)
-        let caveRun = try runAllocationScene(countedCave, schedule: .scan, meter: meter,
+        let caveRun = try runAllocationScene(countedCave, schedule: .singleWorker, meter: meter,
                                              scriptedTicks: 60, uncountedScriptedTicks: 10)
         XCTAssertEqual(caveRun.digest, timedCave.finalDigest)
         XCTAssertEqual(countedCave.finalDigest, timedCave.finalDigest)
@@ -219,7 +221,7 @@ final class SimBenchmarkAllocationRunTests: XCTestCase {
         scene.startWorker()
         defer { scene.stopWorker() }
 
-        let run = try runAllocationScene(scene, schedule: .scan, meter: meter,
+        let run = try runAllocationScene(scene, schedule: .singleWorker, meter: meter,
                                          uncountedScriptedTicks: uncountedScriptedTicks)
 
         XCTAssertEqual(run.uncountedTicks, 5)
@@ -249,7 +251,7 @@ final class SimBenchmarkAllocationRunTests: XCTestCase {
         scene.startWorker()
         defer { scene.stopWorker() }
 
-        let run = try runAllocationScene(scene, schedule: .scan, meter: meter)
+        let run = try runAllocationScene(scene, schedule: .singleWorker, meter: meter)
 
         XCTAssertEqual(run.uncountedTicks, 60)
         XCTAssertEqual(run.perTickCounts.count, 2)
@@ -261,27 +263,14 @@ final class SimBenchmarkAllocationRunTests: XCTestCase {
         }
     }
 
-    /// A factory that dropped the schedule would print scan runs as phased
-    /// ones, and both worker counts would still agree. The two passes end on
-    /// different digests, so equal digests here mean the schedule was lost.
+    /// A factory that dropped the schedule would print WORKERS=4 for a run on
+    /// one worker; the worker count never changes the digest, so only the
+    /// scene's own schedule shows it.
     func testEverySceneFactoryBuildsForTheGivenSchedule() throws {
-        let phased = try SimulationSchedule.phased(workers: 1)
+        let phased = try SimulationSchedule.phased(workers: 4)
         for makeScene in allocationBenchmarkScenes {
-            var digests: [UInt64] = []
-            var name = ""
-            for schedule in [SimulationSchedule.scan, phased] {
-                let scene = try makeScene(schedule)
-                name = scene.name
-                try scene.prepare()
-                for tick in 0..<30 {
-                    let input = scene.input(for: tick)
-                    let viewport = try scene.currentViewport()
-                    try scene.advanceTick(horizontal: input.horizontal, jump: input.jump,
-                                          activeChunks: scene.activeChunks(for: viewport))
-                }
-                digests.append(scene.finalDigest)
-            }
-            XCTAssertNotEqual(digests.first, digests.last, name)
+            let scene = try makeScene(phased)
+            XCTAssertEqual(scene.schedule.phasedWorkerCount, 4, scene.name)
         }
     }
 
@@ -290,7 +279,7 @@ final class SimBenchmarkAllocationRunTests: XCTestCase {
         defer { meter.remove() }
         let scene = try SandAvalancheScene(columnHeight: 64)
 
-        XCTAssertThrowsError(try runAllocationScene(scene, schedule: .scan, meter: meter,
+        XCTAssertThrowsError(try runAllocationScene(scene, schedule: .singleWorker, meter: meter,
                                                     scriptedTicks: 10, uncountedScriptedTicks: 10)) { error in
             guard case .noCountedTicks(let name, 10, 10)? = error as? AllocationBenchmarkError else {
                 return XCTFail("unexpected error \(error)")
@@ -312,12 +301,11 @@ final class SimBenchmarkAllocationRunTests: XCTestCase {
     }
 
     /// cave_run_1024x512 stays in `.playing` for all 600 scripted ticks under
-    /// every schedule. Allocation runs under scan, phased-1, phased-4 each
+    /// every schedule. Allocation runs under phased-1 and phased-4 each
     /// count 540 ticks (600 - 60 uncounted), match the scene name, and the
     /// phased-1 and phased-4 digests agree (determinism across worker counts).
     func testCaveRun1024x512StaysPlaying600Ticks() throws {
         let schedules: [SimulationSchedule] = [
-            .scan,
             try .phased(workers: 1),
             try .phased(workers: 4),
         ]
@@ -327,9 +315,7 @@ final class SimBenchmarkAllocationRunTests: XCTestCase {
             let run = try runAllocationScene(scene, schedule: schedule, meter: try AllocationMeter())
             XCTAssertEqual(run.perTickCounts.count, 540, "expected 540 counted ticks (600 - 60 uncounted)")
             XCTAssertEqual(run.sceneName, "cave_run_1024x512")
-            if schedule.phasedWorkerCount != nil {
-                phasedDigests.append(run.digest)
-            }
+            phasedDigests.append(run.digest)
         }
         // Phased-1 and phased-4 digests must agree (determinism).
         XCTAssertEqual(phasedDigests[0], phasedDigests[1], "phased-1 and phased-4 digests must match")
@@ -409,6 +395,7 @@ final class SimBenchmarkAllocationRunTests: XCTestCase {
                 SimulationSnapshot(tick: 0, seed: 1, randomState: 1, chunks: [], blastFlash: .init(cells: [], tick: 0),
                                   projectiles: [], debris: [], rigidBodies: [])
             }
+            var schedule: SimulationSchedule { .singleWorker }
             var character: FixtureCharacter? { nil }
             var finalDigest: UInt64 { 0 }
             func validate() throws {}
@@ -419,7 +406,7 @@ final class SimBenchmarkAllocationRunTests: XCTestCase {
         defer { meter.remove() }
         let scene = FailingScene()
 
-        XCTAssertThrowsError(try runAllocationScene(scene, schedule: .scan, meter: meter)) { error in
+        XCTAssertThrowsError(try runAllocationScene(scene, schedule: .singleWorker, meter: meter)) { error in
             guard case BenchmarkError.sceneNotPlaying(let sceneName, let tick)? = error as? BenchmarkError else {
                 return XCTFail("expected sceneNotPlaying, got \(error)")
             }
@@ -428,14 +415,9 @@ final class SimBenchmarkAllocationRunTests: XCTestCase {
         }
     }
 
-    /// Pin the expected scan digest and phased digest for cave_run_1024x512
-    /// to cover seeded replay and catch accidental script changes.
+    /// Pin the expected phased digest for cave_run_1024x512 to cover seeded
+    /// replay and catch accidental script changes.
     func testCaveRun1024x512DigestsPinned() throws {
-        // Scan schedule
-        let scanScene = try CaveRun1024x512Scene(schedule: .scan)
-        let scanRun = try runAllocationScene(scanScene, schedule: .scan, meter: try AllocationMeter())
-        XCTAssertEqual(scanRun.digest, 0x6a61179a6dbbdb18, "scan digest must match seeded replay")
-
         // Phased-1 schedule
         let phased1Scene = try CaveRun1024x512Scene(schedule: try .phased(workers: 1))
         let phased1Run = try runAllocationScene(phased1Scene, schedule: try .phased(workers: 1), meter: try AllocationMeter())

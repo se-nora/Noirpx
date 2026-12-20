@@ -1,7 +1,7 @@
 /// Tracks which cells have moved this tick, replacing `Set<CellPosition>`.
 ///
-/// Simulation backs it with per-chunk `UInt64` stamp arrays; ResidentSimulation
-/// backs it with a local `Set<CellPosition>`. Both expose the same interface.
+/// Simulation backs it with per-chunk `UInt64` stamp arrays; tests back it with
+/// a recording buffer. Both expose the same interface.
 public struct MovedTracker {
     public static var empty: MovedTracker {
         MovedTracker(containsCheck: { _ in false }, insertCell: { _ in })
@@ -13,34 +13,22 @@ public struct MovedTracker {
         let buffer = PositionBuffer()
         self.containsCheck = { buffer.positions.contains($0) }
         self.insertCell = { buffer.positions.append($0) }
-        self.containsFastCheck = { _, _ in false }
-        self.insertFastCell = { _, _ in }
         self.buffer = buffer
     }
 
-    /// Creates a tracker backed by custom closures (used by Simulation and
-    /// ResidentSimulation). `buffer` is nil — `isEmpty`/`first` are unavailable.
-    ///
-    /// `containsFast`/`insertFast` are optional pre-computed-index fast paths
-    /// (chunk position + local cell index) that avoid `SimulationGrid.locate()`.
-    /// When omitted, the fast-path methods report "not moved"/no-op.
+    /// Creates a tracker backed by custom closures (used by Simulation).
+    /// `buffer` is nil — `isEmpty`/`first` are unavailable.
     init(
         containsCheck: @escaping (CellPosition) -> Bool,
-        insertCell: @escaping (CellPosition) -> Void,
-        containsFast: ((ChunkPosition, Int) -> Bool)? = nil,
-        insertFast: ((ChunkPosition, Int) -> Void)? = nil
+        insertCell: @escaping (CellPosition) -> Void
     ) {
         self.containsCheck = containsCheck
         self.insertCell = insertCell
-        self.containsFastCheck = containsFast ?? { _, _ in false }
-        self.insertFastCell = insertFast ?? { _, _ in }
         self.buffer = nil
     }
 
     private var containsCheck: (CellPosition) -> Bool
     private var insertCell: (CellPosition) -> Void
-    private var containsFastCheck: (ChunkPosition, Int) -> Bool
-    private var insertFastCell: (ChunkPosition, Int) -> Void
 
     /// Optional recording buffer, shared by reference with the closures so
     /// `isEmpty` and `first` reflect insertions made through the tracker.
@@ -66,17 +54,6 @@ public struct MovedTracker {
     /// Marks the cell as moved this tick.
     public mutating func insert(_ position: CellPosition) {
         insertCell(position)
-    }
-
-    /// Fast path: returns true if the cell at pre-computed chunk/local index was
-    /// already processed. Avoids `SimulationGrid.locate()`.
-    public func containsFast(chunkPos: ChunkPosition, localIndex: Int) -> Bool {
-        containsFastCheck(chunkPos, localIndex)
-    }
-
-    /// Fast path: marks the cell at pre-computed chunk/local index as moved.
-    public mutating func insertFast(chunkPos: ChunkPosition, localIndex: Int) {
-        insertFastCell(chunkPos, localIndex)
     }
 
     /// Unions all positions from `action.moved` (an array) into the tracker.

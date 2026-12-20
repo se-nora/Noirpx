@@ -869,9 +869,11 @@ final class CreatureFactionCombatTests: XCTestCase {
             try run.advance(horizontal: 0, jump: false)
         }
         // Pins recorded from the code before factions: a population with no
-        // provoked creature and no target lock hashes exactly as it did.
+        // provoked creature and no target lock hashes exactly as it did. The run
+        // pin is re-recorded for rulesVersion 31, where the phased material pass
+        // with its keyed draws became the only one.
         XCTAssertEqual(staticDigest, 11_697_219_171_000_693_365)
-        XCTAssertEqual(run.sessionDigest, 91_457_360_704_429_882)
+        XCTAssertEqual(run.sessionDigest, 16_185_457_705_751_462_916)
     }
 
     // MARK: - Streamed helpers

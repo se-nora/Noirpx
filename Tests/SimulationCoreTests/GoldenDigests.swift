@@ -15,7 +15,7 @@ import Foundation
 
 internal struct GoldenDigests {
     static let table: [String: UInt64] = [
-        "CreatureDefensesTests/testDeterministicReplayGoldenDigest": 0x641c125a008ad1b5,
+        "CreatureDefensesTests/testDeterministicReplayGoldenDigest": 0x1525737ea00921a4,
         // Streamed run: state digest (snapshot + health + outcome + used sanctuaries + creature population), 100,000 HP script, terrain version 2 (sanctuary rooms), load/keep gaps 4/5, priority cap 8, simulated radius 4, focus clamped for a 509 x 509 view through GamePresentation StreamedRunCamera (FixtureViewport + ViewportTracker critical/high bands), phased schedule, workers-independent, digest v21.
         "StreamedRunReplayTests/testTwoRunsMatchFinalState": 0x048b7a85e041f854,
         // Priority-driven streamed world: terrain version 2, load/keep gaps 4/5, priority cap 8, simulated radius 4, view 509 × 286 through GamePresentation FixtureViewport + ViewportTracker (tracker band drift changes it: see testTrackerBandsMatchPriorityGaps), phased schedule, workers-independent, digest v21.
@@ -23,7 +23,7 @@ internal struct GoldenDigests {
         // Streamed world: terrain version 2, wanted/keep/simulated radii 6/8/4,
         // install cap 4, phased schedule, workers-independent, digest v21.
         "StreamedWorldReplayTests/testTwoRunsMatchEveryTick": 0x38d840f404a221a1,
-        "WorldTests/testFixtureReplayAndGoldenDigest": 4_780_870_217_505_834_947,
+        "WorldTests/testFixtureReplayAndGoldenDigest": 11_479_316_946_710_106_229,
     ]
 
     /// Phased-schedule replay trace digests (`assertPhasedReplayAgrees`): the

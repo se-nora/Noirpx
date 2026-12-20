@@ -2,21 +2,18 @@
 
 The milestone 1 choices below are a **provisional, single-owner prototype**.
 They have not been reviewed by separate core and renderer contributors. That
-review remains open; the project owner authorized a single-owner implementation
-of the separate [resident-world direction](docs/interfaces/resident-mode.md). Do not treat either interface as
-independently reviewed, particularly full-snapshot cost and GPU buffer ownership.
+review remains open. Do not treat these interfaces as independently reviewed,
+particularly full-snapshot cost and GPU buffer ownership.
 
 This file is an index. Each contract lives in one subsystem document under
 `docs/interfaces/`:
 
 - [Core grid and commands](docs/interfaces/core-grid-commands.md) - world
   coordinates, chunk storage, materials, command ordering, tick rules, and the
-  scan and phased material pass schedules.
+  phased material pass schedule.
 - [Materials and reactions](docs/interfaces/materials-reactions.md) - material
   identifiers 8-15, the remains materials corpse, bone and ash (18-20), enemy
   material reactions, and burning terrain spread.
-- [Resident mode](docs/interfaces/resident-mode.md) - opt-in resident-world
-  simulation mode and its scheduling rules.
 - [World streaming](docs/interfaces/world-streaming.md) - the finite
   16,384 × 32,768-cell streamed world: stateless generator, residency gate,
   the public band boundary depth (`StreamedWorldGenerator.bandBoundaryDepth`),

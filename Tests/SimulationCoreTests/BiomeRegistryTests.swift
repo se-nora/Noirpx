@@ -364,8 +364,9 @@ struct BiomeRegistryTests {
         // Pre-change baseline for seed 0xDEADBEEF, width 128, height 64, level 3, 10 ticks
         // This digest was recorded before the BiomeRegistry changes.
         // If the BiomeRegistry changes semantics, this test will fail and the baseline must be updated intentionally.
-        // Re-pinned for digest version 21, which appends the liquid flow field.
-        let expectedDigest: UInt64 = 1_710_545_694_314_951_538
+        // Re-pinned for digest version 21, which appends the liquid flow field, and
+        // for rulesVersion 31, where the phased schedule became the only material pass.
+        let expectedDigest: UInt64 = 3_074_480_049_298_685_257
 
         let seed: UInt64 = 0xDEADBEEF
         let size = (width: 128, height: 64)

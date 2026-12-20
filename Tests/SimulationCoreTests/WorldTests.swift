@@ -1,5 +1,5 @@
 import XCTest
-import SimulationCore
+@testable import SimulationCore
 
 final class WorldTests: XCTestCase {
     private func place(
@@ -41,18 +41,23 @@ final class WorldTests: XCTestCase {
 
     func testSeedControlsDiagonalPreference() throws {
         var left = Simulation(seed: 0)
-        var right = Simulation(seed: 2)
+        var right = Simulation(seed: 3)
         try place(.solid, 0, 0, in: &left)
         try place(.sand, 0, 1, in: &left)
         try place(.solid, 0, 0, in: &right)
         try place(.sand, 0, 1, in: &right)
         try left.advance()
         try right.advance()
-        XCTAssertEqual(try cell(left.snapshot, 1, 0), .sand)
-        XCTAssertEqual(try cell(right.snapshot, -1, 0), .sand)
+        XCTAssertEqual(try cell(left.snapshot, -1, 0), .sand)
+        XCTAssertEqual(try cell(left.snapshot, 1, 0), .empty)
+        XCTAssertEqual(try cell(right.snapshot, 1, 0), .sand)
+        XCTAssertEqual(try cell(right.snapshot, -1, 0), .empty)
     }
 
-    func testConflictingSandMovesAreResolvedInCoordinateOrder() throws {
+    /// Two sand cells slide into the same gap at (0, 0). The cell at x 1 sits in
+    /// tile 0 (phase 0) and the cell at x -1 in tile -1 (phase 1), so the phase
+    /// order, not the coordinate order, picks the winner.
+    func testConflictingSandMovesAreResolvedInPhaseOrder() throws {
         var simulation = Simulation(seed: 4)
         for x in [-2, -1, 1, 2] { try place(.solid, x, 0, in: &simulation) }
         try place(.sand, -1, 1, in: &simulation)
@@ -60,8 +65,22 @@ final class WorldTests: XCTestCase {
         try simulation.advance()
         let result = simulation.snapshot
         XCTAssertEqual(try cell(result, 0, 0), .sand)
-        XCTAssertEqual(try cell(result, -1, 1), .empty)
-        XCTAssertEqual(try cell(result, 1, 1), .sand)
+        XCTAssertEqual(try cell(result, -1, 1), .sand)
+        XCTAssertEqual(try cell(result, 1, 1), .empty)
+    }
+
+    /// Inside one tile the cells run bottom-up, then left to right, so the left
+    /// sand cell takes the shared gap at (4, 0).
+    func testConflictingSandMovesInOneTileAreResolvedInCoordinateOrder() throws {
+        var simulation = Simulation(seed: 4)
+        for x in [2, 3, 5, 6] { try place(.solid, x, 0, in: &simulation) }
+        try place(.sand, 3, 1, in: &simulation)
+        try place(.sand, 5, 1, in: &simulation)
+        try simulation.advance()
+        let result = simulation.snapshot
+        XCTAssertEqual(try cell(result, 4, 0), .sand)
+        XCTAssertEqual(try cell(result, 3, 1), .empty)
+        XCTAssertEqual(try cell(result, 5, 1), .sand)
     }
 
     func testFireConsumesOneAdjacentWaterAndExpires() throws {
@@ -75,6 +94,16 @@ final class WorldTests: XCTestCase {
         // Fire + water creates steam at water position; fire remains and ages
         XCTAssertEqual(try cell(simulation.snapshot, 0, 0), .steam)
         XCTAssertEqual(try cell(simulation.snapshot, 1, 0), .fire)
+    }
+
+    func testFireReactsAcrossNegativeChunkBoundary() throws {
+        var simulation = Simulation(seed: 0)
+        try place(.fire, -1, 0, in: &simulation)
+        try place(.water, 0, 0, in: &simulation)
+        try simulation.advance()
+        XCTAssertEqual(try cell(simulation.snapshot, -1, 0), .fire)
+        XCTAssertEqual(try cell(simulation.snapshot, 0, 0), .steam)
+        XCTAssertFalse(simulation.snapshot.fullChunks.isEmpty)
     }
 
     func testFireExpiresWithoutWater() throws {
@@ -204,15 +233,24 @@ final class WorldTests: XCTestCase {
         XCTAssertEqual(try simulation.snapshot.thermalState(at: .init(x: 63, y: 10)).fireElapsed, 1)
     }
 
-    func testFrozenChunksDoNotConsumeRandomNumbers() throws {
+    /// Water in the frozen chunk (-1, 0) adds no scheduled work: the phased
+    /// pass sees the same units as without it, and the same water with every
+    /// chunk active does add units.
+    func testFrozenChunksAreNotScheduled() throws {
         var withFrozen = Simulation(seed: 4)
         var withoutFrozen = Simulation(seed: 4)
+        var allActive = Simulation(seed: 4)
         let region = ChunkRegion(x: 0...0, y: 0...0)
         try place(.sand, 1, 10, in: &withFrozen)
         try place(.sand, 1, 10, in: &withoutFrozen)
+        try place(.sand, 1, 10, in: &allActive)
         try place(.water, -1, 10, in: &withFrozen)
+        try place(.water, -1, 10, in: &allActive)
         try withFrozen.advance(activeChunks: region)
         try withoutFrozen.advance(activeChunks: region)
+        try allActive.advance()
+        XCTAssertEqual(withFrozen.phasedDiagnostics.unitsPerPhase, withoutFrozen.phasedDiagnostics.unitsPerPhase)
+        XCTAssertNotEqual(allActive.phasedDiagnostics.unitsPerPhase, withFrozen.phasedDiagnostics.unitsPerPhase)
         XCTAssertEqual(withFrozen.snapshot.randomState, withoutFrozen.snapshot.randomState)
         XCTAssertEqual(try cell(withFrozen.snapshot, 1, 9), try cell(withoutFrozen.snapshot, 1, 9))
     }
@@ -277,14 +315,25 @@ final class WorldTests: XCTestCase {
         XCTAssertEqual(try cell(simulation.snapshot, 0, 0), .solid)
     }
 
+    /// A chunk written by a tick-1 command is scheduled at ticks 1 and 2 and
+    /// settles from tick 3. The phased pass draws once per tick even when idle,
+    /// so the random state follows an empty world's, not the tick-1 state.
     func testIdleRegionDoesNotChange() throws {
         var simulation = Simulation(seed: 9)
         try place(.solid, -64, 64, in: &simulation)
         try simulation.advance()
+        XCTAssertNotEqual(simulation.phasedDiagnostics.unitsPerPhase, [0, 0, 0, 0], "tick 1")
         let before = simulation.snapshot
-        for _ in 0..<4 { try simulation.advance() }
+        try simulation.advance()
+        for tick in 3...5 {
+            try simulation.advance()
+            XCTAssertEqual(simulation.phasedDiagnostics.unitsPerPhase, [0, 0, 0, 0], "tick \(tick)")
+        }
         XCTAssertEqual(simulation.snapshot.fullChunks, before.fullChunks)
-        XCTAssertEqual(simulation.snapshot.randomState, before.randomState)
+        var empty = Simulation(seed: 9)
+        for _ in 1...5 { try empty.advance() }
+        XCTAssertEqual(simulation.snapshot.randomState, empty.snapshot.randomState)
+        XCTAssertNotEqual(simulation.snapshot.randomState, before.randomState)
     }
 
     func testIdleChunkDoesNotChangeWhileAnotherChunkIsActive() throws {
@@ -302,23 +351,27 @@ final class WorldTests: XCTestCase {
     func testFixtureReplayAndGoldenDigest() throws {
         var first = try HeadlessFixture.make(seed: 42)
         var second = try HeadlessFixture.make(seed: 42)
+        var trace: ReplayTrace = []
         for _ in 0..<10 {
             try first.advance()
             try second.advance()
             XCTAssertEqual(first.snapshot, second.snapshot)
             XCTAssertEqual(first.snapshot.digest, second.snapshot.digest)
+            trace.append([first.snapshot.digest])
         }
+        assertDefaultTraceMatchesPhasedTable(key: "WorldTests/testPhasedReplayFixture", trace: trace)
         XCTAssertEqual(try cell(first.snapshot, -1, -1), .sand)
         XCTAssertEqual(try cell(first.snapshot, 0, -1), .sand)
         XCTAssertEqual(try cell(first.snapshot, 1, -1), .empty)
-        XCTAssertEqual(first.snapshot.digest, 4_780_870_217_505_834_947)
+        // The last row of the one-worker trace testPhasedReplayFixture pins.
+        XCTAssertEqual(first.snapshot.digest, 11_479_316_946_710_106_229)
     }
 
     /// The fixture under `.phased(workers:)`: the same 10 ticks give the same digest on
-    /// workers 1, 2 and 4. First the transplant helper must reproduce the scan fixture.
+    /// workers 1, 2 and 4. First the transplant helper must reproduce the default fixture.
     func testPhasedReplayFixture() throws {
         var plain = try HeadlessFixture.make(seed: 42)
-        var transplanted = try transplantBeforeFirstTick(HeadlessFixture.make(seed: 42), to: .scan)
+        var transplanted = try transplantBeforeFirstTick(HeadlessFixture.make(seed: 42), to: .singleWorker)
         for tick in 1...10 {
             try plain.advance()
             try transplanted.advance()

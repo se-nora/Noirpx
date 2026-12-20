@@ -20,7 +20,7 @@ final class SimulationResidencyTests: XCTestCase {
         for index in 0..<4_096 {
             let value = material(index % 64, index / 64)
             cells[index] = value
-            thermal[index] = MaterialBehavior.forMaterial(value).initialThermalState(mode: .deterministic)
+            thermal[index] = MaterialBehavior.forMaterial(value).initialThermalState()
         }
         return ChunkSnapshot(position: position, cells: cells, thermalStates: thermal)
     }

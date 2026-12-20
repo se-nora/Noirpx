@@ -10,21 +10,20 @@ arithmetic is safe on supported Swift platforms; it is not a streaming policy.
 
 Chunks are provisionally 64 by 64, row-major from local (0, 0), using floor
 division and nonnegative local coordinates. Each chunk stores 4,096 `Material`
-values; the deterministic simulation tracks each chunk's occupied-cell count
+values; the simulation tracks each chunk's occupied-cell count
 and removes it when the count reaches zero. Boundary chunks include empty padding outside
 the world. The change from 16 to 64 increases the memory and scanning cost of
 individual chunks; it has not been performance-tested on target devices. Chunk
 size, layout, allocation and snapshot costs need measurement before being permanent.
-Both worlds additionally store a row-major `ThermalCellState` value for every
+The simulation also stores a row-major `ThermalCellState` value for every
 cell in each allocated chunk. Its `UInt16` heat, burn elapsed age and fire
 elapsed age, plus a burning flag, initially equal zero/false.
 The eager sidecar increases allocated-chunk and snapshot memory; its cost has
 not been measured.
 Empty cells always have zero thermal state. Internal checked world accessors
 `thermalState(at:)` and `setThermalState(_:at:)` reject out-of-bounds positions;
-the setter returns false for empty cells and otherwise true. Resident thermal
-changes wake the cell's chunk and allocated neighboring chunks as material
-changes do. A no-op thermal write does not wake them.
+the setter returns false for empty cells and otherwise true. Thermal writes
+wake the cell's chunk and allocated neighboring chunks as material changes do.
 
 Explicit material replacement resets thermal state even when replacing a
 material with itself. Moving material carries its thermal state, including
@@ -41,8 +40,8 @@ ticks, and rejects saving and loading.
 Chunks inside `worldRect` live in a flat table of chunk references, and
 chunks outside it in an overflow dictionary. A sparse index of the table's
 allocated slots drives every loop that visits chunks each tick or snapshot
-(snapshot and incremental-snapshot key collection, the scan pass's chunk
-collection, the end-of-tick sleep pass, the phased pass's sources). Each of
+(snapshot and incremental-snapshot key collection, the material pass's
+sources, the end-of-tick sleep pass). Each of
 those loops either sorts its chunks by (y, x) afterwards or does not depend
 on order, so results are identical to visiting the table in slot order, and
 their cost follows the allocated chunks instead of the area of `worldRect`.
@@ -114,42 +113,37 @@ simulation.enqueuePaintedBlast(center: CellPosition, radius: Int, tick: UInt64) 
 
 ## Material pass schedule
 
-`Simulation(seed:worldRect:schedule:)` takes a `SimulationSchedule` that
-decides how `advance` runs the material pass; the default is `.scan`, and
-`schedule` reports it. Only the material pass depends on it: commands, entity
-commands, explosions, projectiles, debris, rigid bodies, flash and chunk sleep
-run serially and identically under both schedules.
+`advance` runs one material pass. Chunks with work at the start of the tick
+(acting cells or a dirty rectangle) are split into 32 × 32 tiles, coloured
+`(tileX & 1) | ((tileY & 1) << 1)`, and run in four phases, one colour each.
+Inside a phase the workers claim tiles with work through
+`DispatchQueue.concurrentPerform`; one worker runs them inline on the calling
+thread. Tiles of one colour are at least 32 cells apart, and a cell reads or
+writes at most four cells away (steam and displaced liquids stop climbing at
+four rows), so no two units of a phase touch the same cell. After each phase a
+serial merge updates the chunk metadata (occupied and acting counts, dirty
+rectangles, edge wake) and queues the units' explosions in unit order. A
+missing neighbour chunk inside the active region is created only when a cell
+lands in it, and frozen chunks are read-only. Commands, entity commands,
+explosions, projectiles, debris, rigid bodies, flash and chunk sleep run
+serially.
 
-- **`.scan`** visits the active cells in one global y-then-x order on the
-  calling thread and draws from the sequential seeded stream. It is the
-  reference rule set: the `GoldenDigests.table` entries except the three
-  streamed ones, the replay gate's other entries, and saved replays run on it; the app host runs the phased schedule with the host worker count.
-  The streamed world always runs the phased schedule; `StreamedWorld`/`StreamedRun` take `workers:`.
-- **`.phased(workers:)`** accepts 1...64 workers
-  (`SimulationSchedule.maximumWorkerCount`) and throws
+- **Schedule.** `Simulation(seed:worldRect:schedule:)` takes a
+  `SimulationSchedule` that sets the worker count, and `schedule` reports it.
+  The default is `.singleWorker` (one worker). `.phased(workers:)` accepts
+  1...64 workers (`SimulationSchedule.maximumWorkerCount`) and throws
   `SimulationError.invalidWorkerCount(n)` for any other count;
-  `phasedWorkerCount` returns the count, and nil for `.scan`. Chunks
-  with work at the start of the tick (acting cells or a dirty rectangle) are
-  split into 32 × 32 tiles, coloured `(tileX & 1) | ((tileY & 1) << 1)`, and
-  run in four phases, one colour each. Inside a phase the workers claim tiles
-  with work through `DispatchQueue.concurrentPerform`; one worker runs them
-  inline on the calling thread. Tiles of one colour are at least 32 cells
-  apart, and a cell reads or writes at most four cells away (steam and
-  displaced liquids stop climbing at four rows), so no two units of a phase
-  touch the same cell. After each phase a serial merge updates the chunk
-  metadata (occupied and acting counts, dirty rectangles, edge wake) and
-  queues the units' explosions in unit order. A missing neighbour chunk inside
-  the active region is created only when a cell lands in it, and frozen chunks
-  are read-only, as under `.scan`.
-- **Randomness and digests.** A phased draw is keyed by the random state at
-  the start of the tick, the tick, the cell and the draw's index within the
-  cell, and the random state advances one step per phased tick. The worker
-  count and the thread that ran a unit therefore cannot change a result: the
-  same seed, commands and active regions publish the same digest after every
-  tick for every worker count. Phased and scan are different rule sets on
-  purpose, so they publish different digests for the same seed.
-- **Phased verification.** `PhasedScheduleTests`, `PhasedScheduleBoundaryTests`
-  and the replay-gate scenarios replayed under workers 1, 2 and 4, pinned in
+  `phasedWorkerCount` returns the count. `StreamedWorld` and `StreamedRun` take
+  `workers:` (default 1). The app host runs the host worker count (2 workers on
+  machines with 2+ active cores, otherwise 1).
+- **Randomness and digests.** A draw is keyed by the random state at the start
+  of the tick, the tick, the cell and the draw's index within the cell, and the
+  random state advances one step per tick. The worker count and the thread that
+  ran a unit therefore cannot change a result: the same seed, commands and
+  active regions publish the same digest after every tick for every worker
+  count.
+- **Verification.** `PhasedScheduleTests`, `PhasedScheduleBoundaryTests` and
+  the replay-gate scenarios replayed under workers 1, 2 and 4, pinned in
   `GoldenDigests.phasedTable`, check it. Run them with
   `sh scripts/phased-replay-gate.sh <wt>`; with `--tsan` appended
   (`sh scripts/phased-replay-gate.sh <wt> --tsan`) they run under
@@ -158,22 +152,21 @@ run serially and identically under both schedules.
   it, so every merge passes it. Run it by hand (`sh scripts/phased-replay-gate.sh
   <wt> --tsan`) before handing over any change that touches what units of one
   phase share across threads: `PhasedWorker.swift`, `PhasedChunkTable.swift`,
-  `COWArray.swift`, the phased branch of `Simulation.swift` and
+  `COWArray.swift`, the phased pass in `Simulation.swift` and
   `SimulationSchedule.swift`, any new mutable state a unit reads or writes
-  during a phase, and any shared mutable state used by code that runs in
-  `ResidentSimulation.swift` or the lighting pass's worker threads.
-  A TSan warning fails the gate even when every digest matches.
+  during a phase, and any shared mutable state used by code that runs in the
+  lighting pass's worker threads. A TSan warning fails the gate even when every
+  digest matches.
 - **Session only.** The schedule is not part of snapshots, digests or saves,
   and `digestVersion`, the rules version and the save format do not depend on
   it. `loadCaveRun(from:)` and `loadRunSaveState(_:)` keep the schedule of the
   simulation they load into; `CaveRun.restore(from:schedule:)` takes one
-  (default `.scan`).
+  (default `.singleWorker`).
 
-Why: the scan order is what Cave Run digests and saves depend on, so it
-stays the core default; the app host runs the phased schedule with the host worker count (2 workers on machines with 2+ active cores, otherwise 1). The streamed world has no scan-order saves or goldens to preserve,
-so it is always phased and its goldens hold for every worker count. Elsewhere the phased schedule is
-opt-in, so a dense material pass can use several cores while staying
-reproducible for every worker count, measured by `SimBenchmark --phased`.
+Why: there is one rule set, so a rule change is made once and every digest,
+replay and save checks it. Phases let a dense material pass use several cores
+while staying reproducible for every worker count, measured by
+`SimBenchmark --phased`.
 
 ## Rigid Body Commands
 
@@ -204,10 +197,12 @@ bodies at `maxRigidBodiesPerTick = 256` (lowest IDs kept for determinism).
 
 ---
 
-After commands, capture the occupied positions and process them in increasing
-world y, then increasing x. A cell displaced into a position is marked so it
-cannot be processed again that tick. Updates are immediate: the first actor to
-claim an empty cell wins, and later actors see prior movement and reactions.
+After commands, the material pass visits the acting cells in the order of the
+[material pass](#material-pass-schedule): phase by phase, tile by tile, and in
+increasing world y then x within a tile. A cell displaced into a position is
+marked so it cannot be processed again that tick. Updates are immediate: the
+first actor to claim an empty cell wins, and later actors see prior movement and
+reactions.
 Empty and solid do not act. Sand attempts down, then the two down-diagonals;
 water and oil do the same and then attempt the two horizontal neighbors. In
 this discrete density approximation sand may displace water or oil, and water
@@ -218,17 +213,20 @@ Diagonal movement requires the adjacent horizontal cell to be empty and active f
 powders require only the diagonal target cell to be empty.
 Only a target that has not already moved can be displaced. The displaced liquid
 is relocated to the first empty side of the destination in a randomly ordered
-side scan (left then right, or right then left), then to the first empty cell
-found searching upward in the destination column, passing occupied cells. The
-actor's vacated cell is available. The search stops at the world or
-active-region boundary; if no slot exists that candidate is rejected and later
-candidates are tried. Both relocated liquid and actor are marked moved. Their
+side scan (left then right, or right then left), then to the cell found
+searching upward in the destination column. The actor's vacated cell is
+available. The upward search does not pass occupied cells: it stops at the first
+occupied cell above the destination other than the actor's, so only the cell
+directly above the destination can take the liquid. It is capped at four rows
+above the actor and stops at the world or active-region boundary; if no slot
+exists that candidate is rejected and later candidates are tried. Both relocated liquid and actor are marked moved. Their
 thermal states are captured before any writes, including when the displaced
 cell takes the actor's vacated position; no aliasing or duplication is
 intended.
 Otherwise the first empty in-bounds destination wins. The left/right preference
-for diagonal and horizontal choices comes from additional SplitMix64 draws per
-processed cell that `usesDirection`:
+for diagonal and horizontal choices comes from the keyed draws of each
+processed cell that `usesDirection`; a cell's draws are numbered in call order,
+starting with the direction bit:
 - One draw for the per-cell `direction` bit (shared by all `usesDirection`
   materials: sand, water, oil, fire, etc.).
 - For liquids (water, oil, blood, lava, acid, slime, magic liquid):
@@ -237,12 +235,8 @@ processed cell that `usesDirection`:
 - One draw for displacement side scan (left vs right) per displacement event.
 - Steam, fire, acid, and other `usesDirection` materials consume draws per
   their specific behaviors.
-In ResidentSimulation mode, liquid diagonal/horizontal/displacement ordering
-uses a deterministic hash `rngForLiquid(seed, tick, position, index)` instead
-of the SplitMix64 stream, making liquid ordering independent of chunk processing
-order. Sand, fire, and other non-liquid materials continue to consume the
-SplitMix64 stream in both modes.
-Seed initializes the state; all arithmetic wraps modulo 2^64.
+Materials that do not use direction draw nothing.
+Seed initializes the random state; all arithmetic wraps modulo 2^64.
 
 Immutable shared per-material behavior classes calculate movement and thermal
 actions; cell state is never stored in them. Pitch remains ID 5 and blocking,
@@ -268,11 +262,6 @@ movement. If hot oil acts while cardinal water is present, quenching consumes
 that water and the oil does not move that turn. A water or sand actor that
 displaces oil first carries its current state without invoking an oil callback;
 the moved oil cannot act again that tick. It may quench on a later tick.
-Resident batches can visit water before lower oil, unlike the usual y-ordered
-deterministic pass; within a batch proposals use a snapshot but conflicts and
-callbacks resolve against the current world in order. A moved destination is
-woken for later resident processing. Thus batch/budget choices can affect
-whether quenching precedes displacement.
 Water can have moved earlier in the tick. Without quenching, a source transfers
 to at most one eligible nonburning flammable cell among all eight neighbors per tick. Eligible
 targets are ordered down, left, right, up, down-left, down-right, up-left,
@@ -289,9 +278,9 @@ cold before this attempt. This still spends the source's one target for the
 tick; the source does not try another target and does not extinguish. That
 water may already have moved. A source's own adjacent water still takes
 priority and extinguishes or quenches the source before it selects a target.
-The target-side check observes only the active region in deterministic mode;
+The target-side check observes only the active region;
 water in a frozen chunk cannot be consumed.
-The first source in traversal/commit order claims a target per global tick.
+The first source in pass order claims a target per global tick.
 A heated or quenched target cannot subsequently act or be heated that tick;
 a target that already had its own turn may be heated after cooling on that
 turn, but cannot act again. A quenched target cannot reignite that tick.
@@ -309,7 +298,7 @@ cool nor age, and cannot exchange heat across the active boundary.
 
 ## Velocity-driven material travel
 
-The deterministic `Simulation` stores signed Int32 Q8 `velocityYQ8` and
+`Simulation` stores signed Int32 Q8 `velocityYQ8` and
 `travelRemainderQ8` per cell (8 bytes per cell); positive Y is upward. Sand
 accelerates by -128 per processed tick to -512, water by -128 to -768, and
 Steam by +128 to +1024. The signed remainder is divided by 256 using truncation
@@ -324,7 +313,5 @@ replacement, clearing, transformation, and newly created cells reset motion.
 A command that repaints a cell with the material it already holds (a held brush or
 pour) keeps its motion. Motion-only changes touch and dirty their chunk. Active-region restrictions
 apply to every intermediate cell, so a sweep cannot enter a frozen chunk.
-Steam cooling and condensation still precede movement; deterministic Steam no
-longer waits on `steamDragPhase`, which remains unchanged thermal state.
-`ResidentSimulation` continues using the shared phase-gated Steam resolver and
-does not use deterministic motion storage.
+Steam cooling and condensation precede movement; Steam movement does not wait
+on `steamDragPhase`, which it leaves unchanged.

@@ -583,7 +583,7 @@ extension IncrementalSnapshotTests {
     func testWokenOnlyNeighbourNotPublished() throws {
         let source = ChunkPosition(x: 0, y: 0)
         let neighbour = ChunkPosition(x: 1, y: 0)
-        for schedule in [SimulationSchedule.scan, try .phased(workers: 2)] {
+        for schedule in [SimulationSchedule.singleWorker, try .phased(workers: 2)] {
             var sim = Simulation(seed: 42, schedule: schedule)
             for y in 31...33 {
                 for x in 83...85 {
@@ -894,6 +894,7 @@ private final class TamperingIncrementalScene: IncrementalPublishingScene {
     func currentViewport() throws -> FixtureViewport { try inner.currentViewport() }
     func activeChunks(for viewport: FixtureViewport) -> ChunkRegion { inner.activeChunks(for: viewport) }
     var snapshot: SimulationSnapshot { inner.snapshot }
+    var schedule: SimulationSchedule { inner.schedule }
     var character: FixtureCharacter? { inner.character }
     var finalDigest: UInt64 { inner.finalDigest }
     func validate() throws { try inner.validate() }

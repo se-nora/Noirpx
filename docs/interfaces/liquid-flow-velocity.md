@@ -12,11 +12,10 @@
 |--------|------|-------|-------|
 | Liquid destination ordering (down → diagonals → horizontals) | `Sources/SimulationCore/Materials/LiquidMovementBehavior.swift` | 6–39 | Randomizes diagonal/horizontal order each attempt via `rng()` |
 | Velocity resolution for water/steam/sand | `Sources/SimulationCore/Materials/MaterialVelocityResolver.swift` | 4–157 | Q8 vertical velocity (`velocityYQ8`), gravity/terminal, `travelRemainderQ8` sub-cell carry |
-| Displaced liquid side/upward scan | `Sources/SimulationCore/Materials/MaterialMovement.swift` | 7–32 | Side first, then upward up to 256 cells; hard cap |
+| Displaced liquid side/upward scan | `Sources/SimulationCore/Materials/MaterialMovement.swift` | 7–32 | Side first, then upward; the first occupied cell other than the actor's ends the scan and the climb is capped at four rows above the actor, so the 256-cell limit in the code is never reached |
 | Per-cell motion state | `Sources/SimulationCore/World/MaterialMotionState.swift` | 1–12 | `velocityYQ8: Int32`, `travelRemainderQ8: Int32` |
 | Chunk storage of motion arrays | `Sources/SimulationCore/Session/Simulation.swift` | 13–18, 45–46 | `velocityYQ8: COWArray<Int32>`, `travelRemainderQ8: COWArray<Int32>` per `SimulationChunk` |
-| Scan pass cell processing order | `Sources/SimulationCore/Session/Simulation.swift` | 806–910 | Chunk-row-band-major: chunkY → localY → chunkX → localX (global y-then-x) |
-| Phased pass cell processing | `Sources/SimulationCore/Session/PhasedWorker.swift` | 203–341 | Same logic, checkerboard phases, worker-local RNG keyed by (tick, x, y, drawIndex) |
+| Material pass cell processing | `Sources/SimulationCore/Session/PhasedWorker.swift` | 257–406 | Checkerboard phases of 32 × 32 tiles; draws keyed by (tick, x, y, drawIndex) |
 | Snapshot publication (includes motion) | `Sources/SimulationCore/Session/SimulationSnapshot.swift` | 112–121, 169–172 | `motionState(at:)` lookup; the digest hashes both arrays per cell |
 | ChunkSnapshot storage | `Sources/SimulationCore/World/ChunkSnapshot.swift` | 6–17, 39–47 | COW arrays for `velocityYQ8`, `travelRemainderQ8` |
 
@@ -25,12 +24,12 @@
 - **Vertical motion only**: `velocityYQ8` (signed Q8 cells/tick) and `travelRemainderQ8` carry sub-cell travel between ticks.
 - **No horizontal velocity**: `material-horizontal-velocity` (Goals/Todo/material-horizontal-velocity.md) plans to add `velocityXQ8` and `travelRemainderXQ8` for sand/water, with air drag and hard cap 2048 Q8.
 - **Liquid movement is discrete per tick**: water chooses from destinations (down, diag, horizontal) via `LiquidMovementBehavior.destinations()`. The *actual* move is a cell swap or vertical move of N steps (from `MaterialVelocityResolver`). No per-cell flow vector is stored; the per-chunk field of section 4 records the displacements.
-- **Per-tick displacement is known during the pass**: in `applyVerticalMove` and `set()` the source→destination is explicit. In phased pass, `applyVerticalMove` (PhasedWorker.swift:524–552) does the same.
+- **Per-tick displacement is known during the pass**: in `applyVerticalMove` and `set()` the source→destination is explicit (`applyVerticalMove` is PhasedWorker.swift:659–693).
 - **Snapshot already publishes `velocityYQ8`/`travelRemainderQ8`** — but these are *per-cell persistent vertical motion state*, not the per-tick flow velocity a consumer would use to push a character.
 
 ### 1.3 Where Flow Velocity Could Be Derived
 
-1. **During the material pass** (scan or phased): when a liquid cell moves, its displacement (Δx, Δy) in cells is known. Could accumulate into a per-cell or per-chunk field.
+1. **During the material pass**: when a liquid cell moves, its displacement (Δx, Δy) in cells is known. Could accumulate into a per-cell or per-chunk field.
 2. **From persistent vertical motion state**: `velocityYQ8` approximates downward speed; but horizontal component is missing until `material-horizontal-velocity` lands.
 3. **From snapshot delta**: compare two consecutive snapshots' liquid positions → per-cell displacement. Stale for mid-tick consumers; needs full snapshot retain.
 4. **Coarse chunk flow**: aggregate all liquid displacements in a chunk per tick → one vector per chunk. Cheaper, lower resolution.
@@ -43,11 +42,11 @@ All designs assume the query is **read-only** and **deterministic**. Consumers: 
 
 ### Design A — Per-Cell Flow Velocity Accumulated During Material Pass
 
-**Mechanism:** During `advance()` (both scan and phased), when a liquid cell moves, compute its displacement `(dx, dy)` in Q8 cells/tick and write into two new per-cell arrays `flowVXQ8`, `flowVYQ8` in `SimulationChunk`. Reset to 0 at tick start for cells that move; cells that don't move retain 0. Publish via `ChunkSnapshot` and `SimulationSnapshot.liquidVelocity(at:)`.
+**Mechanism:** During `advance()`, when a liquid cell moves, compute its displacement `(dx, dy)` in Q8 cells/tick and write into two new per-cell arrays `flowVXQ8`, `flowVYQ8` in `SimulationChunk`. Reset to 0 at tick start for cells that move; cells that don't move retain 0. Publish via `ChunkSnapshot` and `SimulationSnapshot.liquidVelocity(at:)`.
 
 | Criterion | Assessment |
 |-----------|------------|
-| **Determinism** | ✅ Same displacement logic in scan and phased; phased workers write disjoint cells (tile separation ≥32, reach ≤4). RNG draws identical (keyed by tick, cell, drawIndex). Digest identical per worker count. |
+| **Determinism** | ✅ Phased workers write disjoint cells (tile separation ≥32, reach ≤4). RNG draws identical (keyed by tick, cell, drawIndex). Digest identical per worker count. |
 | **Per-tick cost** | ⚠️ Extra 2 × 4096 `Int32` writes per active chunk with moving liquid. Write bandwidth: ~32 KB/chunk. For 250 active chunks (sand_avalanche P95) = 8 MB writes/tick. Within 8 ms budget on M3 (~28 µs base), but adds allocation pressure if not COW-friendly. Must reuse arrays like `velocityYQ8`. |
 | **Memory** | +2 × 4096 × 4 B = 32 KB/chunk. 256 chunks = 8 MB. Acceptable for resident; streamed world caps at ~1,024 simulated chunks = 32 MB. |
 | **Snapshot/save/digest** | New arrays in `ChunkSnapshot` → `SimulationSnapshot` → digest. Requires a `digestVersion` bump. Save format: `SaveCodec.isValidMotion` must allow liquids to carry flow velocity (currently rejects non-zero on water). `rulesVersion` bump. Migration: reject old saves (per policy). |
@@ -112,7 +111,7 @@ All designs assume the query is **read-only** and **deterministic**. Consumers: 
 
 | Criterion | Design C Wins Because |
 |-----------|----------------------|
-| **Determinism** | Computed once per tick after serial merge; identical for all worker counts; no per-cell RNG or write ordering issues. Recording at move sites (scan + phased) is order-independent (sums) → worker-count digest independence (PLAN.md §408–410). |
+| **Determinism** | Computed once per tick after serial merge; identical for all worker counts; no per-cell RNG or write ordering issues. Recording at move sites is order-independent (sums) → worker-count digest independence (PLAN.md §408–410). |
 | **Per-tick cost (8 ms p95)** | Negligible: O(dirtyChunks) ≈ 200–250 iterations, integer adds. Recording at move sites adds O(moving cells) adds at sites already visited. PLAN.md §168 shows base tick 2–28 µs; this adds <1 µs. |
 | **Memory** | ~1 KB vs 8–32 MB for per-cell. Critical for streamed world's acting-cell budget (PLAN.md §205–211) — per-cell arrays would increase resident memory and eviction cost. |
 | **Snapshot/save/digest** | Saved and hashed field in `SimulationSnapshot` that feeds the character push ([4.8](#48-character-coupling)) and no material rule. Digest v21 includes chunk flows, and the saves store them, so load then advance reproduces the never-saved run's digests unless the character was saved mid-push (4.8). Recording changes no cell state and leaves `rulesVersion` alone. The push that reads it is rules version 29. |
@@ -162,25 +161,21 @@ Positive y is up, as in `CellPosition`. The audio-side `CellVelocity` uses
 
 - Only moves whose moved material is a liquid count (`Material.isLiquid`).
 - A move is recorded where it is applied: the vertical move (`verticalMove`) and
-  each (source, destination) pair of the thermal transfers, in the scan pass of
-  `Simulation.advance` and in `PhasedWorker.apply` / `applyVerticalMove`.
+  each (source, destination) pair of the thermal transfers, in
+  `PhasedWorker.apply` / `applyVerticalMove`.
 - The displacement (destination minus source, in whole cells) is credited to the
   chunk of the destination cell. A steam column push (steam rising through a
   liquid column moves the liquid above the steam into the first empty cell above
-  the column) under the scan schedule is recorded as one move of the column
-  depth, credited to the chunk of the destination cell, and can saturate the
-  clamp. Under
-  the phased schedule the steam reach limit (`PhasedChunkTable.maximumReach`,
-  4 cells) turns a deeper column into the unrecorded swap fallback, so a
-  recorded push is at most 3 cells.
+  the column) is recorded as one move of the column depth, credited to the
+  chunk of the destination cell. The steam reach limit
+  (`PhasedChunkTable.maximumReach`, 4 cells) turns a deeper column into the
+  unrecorded swap fallback, so a recorded push is at most 3 cells.
 - Per chunk, the mean is `(sum * 256) / count` per component, with Swift's
   truncating integer division, then clamped per component to
   `+-maximumMagnitudeQ8` (2048). A chunk without a recorded move has no entry.
 - Phased workers keep private accumulators that `mergePhasedWorkers` adds to the
   simulation's. The accumulators are integer sums, so the field does not depend
-  on the worker count or the order of the passes. The scan and the phased
-  schedule can differ where their material passes differ (see the steam column
-  push above).
+  on the worker count or the order of the passes.
 - Recording is observation only: it draws no random numbers, changes no write
   order and no cell state.
 

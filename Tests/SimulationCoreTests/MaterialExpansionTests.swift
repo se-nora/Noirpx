@@ -180,6 +180,16 @@ final class MaterialExpansionTests: XCTestCase {
         XCTAssertNotEqual(try sim.snapshot.material(at: p(0, 0)), .gunpowder)
     }
 
+    func testFireIgnitesAGunpowderChain() throws {
+        var sim = Simulation(seed: 7)
+        try sim.enqueue(.init(tick: 1, position: p(0, 0), material: .fire))
+        try sim.enqueue(.init(tick: 1, position: p(1, 0), material: .gunpowder))
+        try sim.enqueue(.init(tick: 1, position: p(2, 0), material: .gunpowder))
+        try sim.advance()
+        XCTAssertEqual(try sim.snapshot.material(at: p(1, 0)), .empty, "Ignited gunpowder must be consumed")
+        XCTAssertEqual(try sim.snapshot.material(at: p(2, 0)), .empty, "Chained gunpowder must be destroyed")
+    }
+
     func testGoldDisplacesWater() throws {
         var sim = Simulation(seed: 8)
         try sim.enqueue(.init(tick: 1, position: p(0, 0), material: .water))

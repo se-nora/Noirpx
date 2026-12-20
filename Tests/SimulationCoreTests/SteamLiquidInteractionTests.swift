@@ -14,8 +14,10 @@ final class SteamLiquidInteractionTests: XCTestCase {
         try! snapshot.material(at: pos)
     }
 
-    // Steam rises through a water column and carries displaced water upward.
-    func testSteamRisesThroughWaterColumnDisplacingUpward() throws {
+    // Steam rises through a water column taller than the displacement climb
+    // reaches, so it swaps with the water above it: the water stays in the
+    // sealed column and refills the cells below the steam.
+    func testSteamRisesThroughTallWaterColumnBySwapping() throws {
         var sim = Simulation(seed: 42)
         let wallHeight = 300
         for y in -1..<wallHeight {
@@ -30,12 +32,38 @@ final class SteamLiquidInteractionTests: XCTestCase {
         try sim.advance()
         for _ in 0..<20 { try sim.advance() }
         let snapshot = sim.snapshot
-        let steamY = (0...wallHeight).first { materialAt(snapshot, .init(x: 0, y: $0)) == .steam }
-        let waterCount = (0...wallHeight).count { materialAt(snapshot, .init(x: 0, y: $0)) == .water }
+        let steamY = (-1...wallHeight).first { materialAt(snapshot, .init(x: 0, y: $0)) == .steam }
+        let waterCount = (-1...wallHeight).count { materialAt(snapshot, .init(x: 0, y: $0)) == .water }
 
         XCTAssertNotNil(steamY)
         XCTAssertGreaterThan(steamY ?? 0, 10)
         XCTAssertEqual(waterCount, 50)
+        XCTAssertTrue((-1..<(steamY ?? -1)).allSatisfy { materialAt(snapshot, .init(x: 0, y: $0)) == .water },
+                      "the water refills every cell below the steam")
+    }
+
+    // A water surface within the four-row climb of the steam is pushed up: the
+    // water goes on top of the column, not into the cell the steam left.
+    func testSteamLiftsShortWaterColumnAboveItself() throws {
+        var sim = Simulation(seed: 7)
+        for y in -1...8 {
+            try sim.enqueue(SimulationCommand(tick: 1, position: .init(x: -1, y: y), material: .solid))
+            try sim.enqueue(SimulationCommand(tick: 1, position: .init(x: 1, y: y), material: .solid))
+        }
+        try sim.enqueue(SimulationCommand(tick: 1, position: .init(x: 0, y: -1), material: .solid))
+        try sim.enqueue(SimulationCommand(tick: 1, position: .init(x: 0, y: 0), material: .steam))
+        for command in column(.water, x: 0, yStart: 1, count: 2) {
+            try sim.enqueue(command)
+        }
+
+        try sim.advance()
+
+        let snapshot = sim.snapshot
+        XCTAssertEqual(materialAt(snapshot, .init(x: 0, y: 0)), .empty)
+        XCTAssertEqual(materialAt(snapshot, .init(x: 0, y: 1)), .steam)
+        XCTAssertEqual(materialAt(snapshot, .init(x: 0, y: 3)), .water,
+                       "water rises above the old surface at y=2")
+        XCTAssertEqual((0...8).count { materialAt(snapshot, .init(x: 0, y: $0)) == .water }, 2)
     }
 
     // When upward displacement is blocked by a solid, steam swaps with water.

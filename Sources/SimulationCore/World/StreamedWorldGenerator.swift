@@ -285,7 +285,7 @@ public struct StreamedWorldGenerator: Sendable {
     }
 
     /// One simulation chunk: generated cells, each cell's
-    /// `initialThermalState(mode: .deterministic)`, and zero motion.
+    /// `initialThermalState()`, and zero motion.
     public func simulationChunkContent(at position: ChunkPosition) -> ChunkSnapshot {
         let size = SimulationGrid.chunkSize
         return simulationChunkContent(at: position,
@@ -306,7 +306,7 @@ public struct StreamedWorldGenerator: Sendable {
             if let state = initialThermal[key] {
                 thermalStates[index] = state
             } else {
-                let state = MaterialBehavior.forMaterial(material).initialThermalState(mode: .deterministic)
+                let state = MaterialBehavior.forMaterial(material).initialThermalState()
                 initialThermal[key] = state
                 thermalStates[index] = state
             }

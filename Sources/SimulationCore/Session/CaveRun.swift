@@ -1920,7 +1920,8 @@ public struct CaveRun {
     ///   `playerPosition`) that does not fit inside it.
     public static func authored(seed: UInt64, width: Int, height: Int,
                                 cells: [CellPosition: Material],
-                                playerPosition: CellPosition) throws -> CaveRun {
+                                playerPosition: CellPosition,
+                                biomeName: String = "surface") throws -> CaveRun {
         guard (8...1024).contains(width), (8...1024).contains(height) else {
             throw SimulationError.worldGenerationFailed
         }
@@ -1966,6 +1967,7 @@ public struct CaveRun {
             fallLimit: world.extents.minY - 4,
             wands: [Wand()]
         )
+        run.biomeName = biomeName
         run.runStartTick = simulation.currentTick
         return run
     }

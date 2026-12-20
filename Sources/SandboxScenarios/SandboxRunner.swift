@@ -66,7 +66,8 @@ public struct SandboxRunner {
         }
 
         var run = try CaveRun.authored(seed: scenario.seed, width: width, height: height,
-                                       cells: cells, playerPosition: cave.layout.player)
+                                       cells: cells, playerPosition: cave.layout.player,
+                                       biomeName: cave.biomeName)
         // One slot per spell; a spell-less layout still needs one (empty) slot.
         var slots: [Spell?] = []
         for id in cave.layout.spells {

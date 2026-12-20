@@ -28,6 +28,7 @@ Tests/SimulationCoreTests/BrushTimingProbe.swift	1	env-gated timing probe, run b
 Tests/SimulationCoreTests/FlaskTests.swift	1	seed 1 has no empty cell within reach of the character (data-dependent)
 Tests/SimulationCoreTests/IdleCaveBenchTests.swift	1	viewport creation failed (data-dependent)
 Tests/SimulationCoreTests/IncrementalSnapshotTests.swift	2	timing proxies need an optimized build (the gate builds release)
+Tests/SimulationCoreTests/SnapshotAssemblyCacheTests.swift	1	debug builds check the cache against a freshly built set
 Tests/SimulationCoreTests/SaveDecodeHardeningTests.swift	6	generated test save has no wand (data-dependent)
 Tests/SimulationCoreTests/SaveResumeTests.swift	1	fire did not reach the died outcome (data-dependent)
 Tests/SimulationCoreTests/TestXCTSkip.swift	1	skips on purpose: checks that the runner reports a skip

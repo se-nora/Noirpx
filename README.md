@@ -612,10 +612,10 @@ swift build -c release --product SimBenchmark
 `--audio-sink` attaches a counting audio sink to each scene before it is
 prepared and appends `AUDIO_EVENTS=<count>` (the events the scene played over
 warm-up and measured ticks) to its `SCENE` line, so the cost of material
-contact detection shows in the tick percentiles. It combines with `--digest` and
-`--motion-10k` in scene mode, or with `--phased` alone; with `--incremental`,
-`--streaming` or `--streaming-priority` it prints a message and the usage and
-exits 1.
+contact detection shows in the tick percentiles. It combines with `--digest`
+and `--motion-10k` in scene mode, or with `--phased` or `--allocations` alone;
+with `--incremental`, `--streaming` or `--streaming-priority` it prints a
+message and the usage and exits 1.
 
 `--incremental` is an exclusive mode: combined with another flag it prints
 usage and exits 1. It runs `sand_avalanche` and `cave_run` for 1000 measured
@@ -733,15 +733,23 @@ Every regular scene line ends with `ACTING_CELLS=<n>`: the cells in the
 scene's active region whose material acts every tick, the input of the
 streamed world's acting-cell budget.
 
-`--allocations` is exclusive of every other flag, `--screenshots` included. It
-counts heap allocations per simulation tick for the nine regular scenes, in
-`--digest` order, each on one and four workers, with the same seeds, scripts,
-warm-up and 600 scripted ticks as the timed run. It prints 18 lines after the
-last run:
+`--allocations` combines only with `--audio-sink` (each line then ends with
+`AUDIO_EVENTS=<n>`); with any other flag, `--screenshots` included, it prints
+usage and exits 1. It counts heap allocations per simulation tick for the
+nine regular scenes, in `--digest` order, each on one and four workers, with
+the same seeds, scripts, warm-up and 600 scripted ticks as the timed run. It
+prints 18 lines after the last run:
 
 ```text
-SCENE=<name> MODE=phased WORKERS=1|4 UNCOUNTED_TICKS=<n> TICKS=<n> ALLOCS_PER_TICK_MEAN=<2 decimals> ALLOCS_PER_TICK_MAX=<n> DIGEST=<16 hex>
+SCENE=<name> MODE=phased WORKERS=1|4 UNCOUNTED_TICKS=<n> TICKS=<n> ALLOCS_PER_TICK_MEAN=<2 decimals> ALLOCS_PER_TICK_MAX=<n> DIGEST=<16 hex>[ AUDIO_EVENTS=<n>]
 ```
+
+With `--audio-sink` each run gets its own counting audio sink, attached before
+the scene is prepared, so the counts include the simulation's audio contact
+sink; the sink itself allocates nothing per event. Each line then ends with
+`AUDIO_EVENTS=<n>`, the events the run played over warm-up and scripted ticks.
+The digests equal the sink-off run's, and phased-1 and phased-4 must play the
+same events.
 
 For the run it installs a hook in libmalloc's `malloc_logger` slot and counts
 every malloc, calloc and realloc (a realloc counts once) made on any thread,
@@ -757,8 +765,9 @@ runs must agree.
 The mode exits 1 with `Error: ...` on stderr and nothing on stdout when the
 meter cannot be installed or misses its calibration, when any scene leaves
 `.playing`, and on any other error. It exits 1 after printing every line when
-a scene's phased-1 and phased-4 results disagree (different digests), and
-with the usage text when combined with another flag.
+a scene's phased-1 and phased-4 results disagree (different digests or, with
+`--audio-sink`, different event counts), and with the usage text when combined
+with a flag other than `--audio-sink`.
 
 Use a Release build (`swift build -c release`). A Debug build compiles with
 different optimization settings, and `-Onone` code can add allocations of its
@@ -767,6 +776,7 @@ are a local measurement, not iPhone evidence:
 
 ```sh
 .build/release/SimBenchmark --allocations
+.build/release/SimBenchmark --allocations --audio-sink
 ```
 
 `--snapshot-churn` is exclusive as well. It counts the chunk cell, thermal and

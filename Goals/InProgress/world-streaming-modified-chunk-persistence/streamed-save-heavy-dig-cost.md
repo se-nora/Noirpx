@@ -1,7 +1,7 @@
 ---
 id: streamed-save-heavy-dig-cost
 title: Measure a heavily dug streamed save and read slot files off the main thread
-status: todo
+status: inprogress
 priority: 20
 complexity: 4
 track: perf

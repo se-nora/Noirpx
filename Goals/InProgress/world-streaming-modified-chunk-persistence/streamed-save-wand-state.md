@@ -45,3 +45,40 @@ and pillar 4 (Descent and run structure).
 - The NRSW version bump and the new cap are documented in
   `docs/interfaces/save-format.md`.
 - Showcase scenario: exempt (persistence only).
+
+## Result
+Delivered NRSW format 5: the streamed save carries the wand (capacity, active
+slot, stats, slots with blueprint ids, cooldowns and modifier flags, plus
+current mana) in a new section between vitals and commands. The Scope text
+above (format 3, cap 278,698,109, refusing version 2) is superseded by main:
+the format was already 4, so this is v5, the cap goes from 278,710,402 to
+278,710,596 (+194 = 18 + 8 x (7 + 15), longest blueprint id
+`gunpowder_blast`), and v1 to v4 files are refused as "Slot N: save is from
+another game version" without a damage mark. `SimulationWorker` passes the
+wand controller through the codec on save and load; New Run and Restart use
+`WandController.streamedRunStart(seed:)`. Docs: save-format.md,
+world-streaming.md, host-and-input.md, liquid-flow-velocity.md, PLAN.md,
+README.md.
+
+Verification: focused run 90 passed; `NOIRPX_WARNING_GATE=1 scripts/checks.sh
+--quick` green (4195 xctest, 65 swift-testing, 0 warnings); hosted tests 41
+executed, 0 failures (edited wand survives Save & Quit then Continue; v4 slot
+refused byte-identical; Restart and New Run give the starting wand). Code
+review APPROVE; QA ACCEPT WITH LIMITS; PO ACCEPT.
+
+Showcase scenario: exempt (persistence only, no visible change).
+
+Unverified: the loaded-wand HUD on screen (visual check UNVERIFIED: no
+headless route saves a streamed run with an edited wand and continues it; the
+launch captured the title only); the save-size table in save-format.md was
+not re-measured (the doc says at most 194 bytes more); wand cast state and
+the wand rng are not saved (idle and reseeded from the run seed on load), so
+casts after Continue can differ from an uninterrupted run; no iPhone
+evidence. `SnapshotAssemblyCacheTests/testRepeatedCleanBuildAllocatesNothing`
+failed once under background load in an implementer's quick run, passed
+standalone and in the tester's full run.
+
+Known nits left unfixed to keep the approved review valid: a dead
+`.invalidWand(.capacity)` catch in the encoder, a theoretical empty-registry
+`?? 0` in `maximumBlueprintIdByteCount`, the stale test name
+`testStreamedSaveFormatIsUnchangedAndDropsCreatureRelations`.

@@ -484,7 +484,8 @@ check fails and the writer never recycles that buffer in place; a held
 snapshot stays immutable, and equal buffer identities imply equal content.
 Floor: retention keeps snapshots N and N-1 alive while N+1 is built, so the
 first changed entry written in a tick copies the dictionary's storage once; a
-tick that changes no entry copies nothing. Removing that copy needs a class box
+build that changes no entry never copies the chunk dictionary or its key set (it
+can still allocate the dirty array and the entity arrays). Removing that copy needs a class box
 behind `IncrementalChunks.all` (a change to `SimulationSnapshot.swift`), a
 follow-up option.
 

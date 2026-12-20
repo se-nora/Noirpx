@@ -50,8 +50,10 @@ alongside the full `SimulationSnapshot`. It contains three fields:
    chunks (in-rect allocated slots plus overflow) and re-sorts the positions
    only when the set changed. It then rebuilds each entry from the live chunk
    storage and writes it into the cache only when its buffers differ from the
-   stored entry, so a build that changes nothing allocates nothing and a
-   published snapshot shares the dictionary by copy-on-write and never changes.
+   stored entry, so a build that changes no entry never copies the chunk
+   dictionary or its key set (it can still allocate the dirty array and the
+   entity arrays) and a published snapshot shares the dictionary by
+   copy-on-write and never changes.
    The cache stores no tick or stamp, so a skipped build, a second build in
    one tick or a build on another copy leaves it correct.
 2. `incrementalSnapshot` — builds the incremental payload from the current

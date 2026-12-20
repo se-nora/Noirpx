@@ -301,7 +301,7 @@ final class SnapshotAssemblyCacheTests: XCTestCase {
 
     // MARK: - Build order and skipped builds
 
-    func testWriteAfterTheDirtyDrainIsPublishedByTheNextSnapshot() {
+    func testWriteAfterTheDirtyDrainNeverLeavesAStaleEntry() {
         func ops(_ simulation: inout Simulation) {
             simulation.set(.solid, at: cell(in: shared))
             simulation.set(.solid, at: cell(in: onlyA))

@@ -55,3 +55,51 @@ Non-goals: moment detection (`music-stinger-hooks`), boss stingers, new assets.
 - Existing music tests pass unmodified. Audible quality is not claimed.
 
 ## Result
+
+Summary: `AudioEngine.playStinger` plays one of five bundled one-shot stingers
+(run-start, level-complete, perk-taken, new-best, death) over the music. A
+persistent stinger player feeds the master mixer. `BusDucker` gains a music hold
+(`noteMusicHold`/`endMusicHold`), so the music ducks to 0.2 for the stinger's
+length and releases with the existing 60-step curve. The 4-open-music-file cap
+holds: the outgoing crossfade track is evicted and the target is spared.
+Interruption, engine restart and failed-restart replay close the stinger and end
+the hold. `scripts/bundle-music-assets.sh` bundles the five files and appends a
+`stingers` section to `AudioManifest.json` (idempotent; `boss_*` stays
+unbundled). `SoundCatalog` parses `stingers`. `docs/interfaces/host-and-input.md`
+and `PLAN.md` describe it. No game moment calls `playStinger` yet; that is the
+follow-up hooks goal.
+
+Evidence: 126 hosted AppleHostTests across eight suites pass
+(AudioEngineStinger 14, AudioBusDucker, AudioEngineMusicLayers,
+AudioEngineMixer, SoundCatalog, MusicAsset, MusicStream,
+AudioDeterministicGolden). Both bundle script self-tests pass,
+check-test-inventory is ok, the warning gates pass, code review is APPROVE, QA
+is PASS, and the visual check is PASS (title and cave-run, launched muted
+headless).
+
+Showcase scenario: none. This is an audio-only host change and nothing in the
+game calls `playStinger` until the hooks goal, so no interaction can be shown.
+
+Unverified dimensions:
+- Audible quality and the depth of the duck.
+- iOS and on-device behaviour.
+- The real end-of-playback callback: it is only tested through
+  `finishStingerForTesting`. If it never fires on a device, the hold still ends
+  after N steps but the file stays open until the next stinger or an
+  interruption.
+- Exact decoded frame counts (checked within 4800 frames).
+- A bad replacement stinger file closes the playing stinger first
+  (close-before-open).
+- The outgoing crossfade track is cut without a fade when a stinger needs its
+  slot.
+- The thread hop to `audioQueue` is exercised only through test hooks.
+
+Known failing tests not caused by this branch:
+- SimulationCoreTests `SnapshotAssemblyCacheTests/testRepeatedCleanBuildAllocatesNothing`
+  (assertion at SnapshotAssemblyCacheTests.swift:423, sizes [48]) fails
+  identically on plain main (checked in a detached main worktree).
+- `ScenarioCaptureTests/testWatchdogFailsARenderWhoseFFmpegNeitherReadsNorExits`
+  failed once in a loaded run and passes alone on main.
+
+Minor review nits left open: `PLAN.md:2423-2426` has an over-long line, and
+`refreshMusicVolume` sets `stingerPlayer.volume` unconditionally.

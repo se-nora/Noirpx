@@ -41,6 +41,57 @@ final class SoundCatalogTests: XCTestCase {
         }
     }
 
+    // MARK: - Stingers
+
+    func testStingerSectionParsesByItsSourceKey() throws {
+        let parsed = try SoundCatalog(json: stingerManifest(#"""
+            "music-sting-death": {"source": "sting/death"},
+            "music-sting-run-start": {"source": "sting/run_start"}
+            """#))
+        XCTAssertEqual(parsed.stingers, [
+            "sting/death": SoundCatalog.Stinger(resource: "music-sting-death"),
+            "sting/run_start": SoundCatalog.Stinger(resource: "music-sting-run-start"),
+        ])
+        XCTAssertTrue(parsed.sounds.isEmpty)
+        XCTAssertTrue(parsed.beds.isEmpty)
+    }
+
+    func testAbsentStingerSectionIsEmpty() throws {
+        let parsed = try SoundCatalog(json: Data(#"{"version": 3, "sounds": {}, "beds": {}}"#.utf8))
+        XCTAssertEqual(parsed.stingers, [:])
+        XCTAssertEqual(SoundCatalog(sounds: [:], beds: [:]).stingers, [:])
+        XCTAssertEqual(SoundCatalog.empty.stingers, [:])
+    }
+
+    func testStingerWithALoopFieldIsRejected() {
+        for field in ["loopStartFrame", "loopFrames"] {
+            let json = stingerManifest(#"""
+                "music-sting-death": {"source": "sting/death"},
+                "music-sting-new-best": {"source": "sting/new_best", "\#(field)": 0}
+                """#)
+            XCTAssertThrowsError(try SoundCatalog(json: json), field) { error in
+                XCTAssertEqual(error as? SoundCatalog.ParseError, .invalidStinger("music-sting-new-best"), field)
+            }
+        }
+    }
+
+    func testStingerWithABadPrefixOrRepeatedSourceIsRejected() {
+        let cases: [(entries: String, rejected: String)] = [
+            (#""sting-death": {"source": "sting/death"}"#, "sting-death"),
+            (#""music-sting-death": {"source": "death"}"#, "music-sting-death"),
+            (#""music-sting-death": {"source": "biome/coal/explore_b"}"#, "music-sting-death"),
+            (#"""
+                "music-sting-death": {"source": "sting/death"},
+                "music-sting-end": {"source": "sting/death"}
+                """#, "music-sting-end"),
+        ]
+        for (entries, rejected) in cases {
+            XCTAssertThrowsError(try SoundCatalog(json: stingerManifest(entries)), entries) { error in
+                XCTAssertEqual(error as? SoundCatalog.ParseError, .invalidStinger(rejected), entries)
+            }
+        }
+    }
+
     // MARK: - Keys
 
     func testEveryEventResolvesToAKeyWithTakes() throws {
@@ -361,6 +412,12 @@ final class SoundCatalogTests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    /// A version 3 manifest with no sounds or beds whose `stingers` section
+    /// holds `entries`.
+    private func stingerManifest(_ entries: String) -> Data {
+        Data(#"{"version": 3, "sounds": {}, "beds": {}, "stingers": {\#(entries)}}"#.utf8)
+    }
 
     private func makeEngine(mode: AudioEngine.EngineStartMode) -> AudioEngine {
         AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()), engineStartMode: mode)

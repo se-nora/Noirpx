@@ -1863,5 +1863,22 @@
       "loopFrames": 2604004,
       "gain": 0.54
     }
+  },
+  "stingers": {
+    "music-sting-run-start": {
+      "source": "sting/run_start"
+    },
+    "music-sting-level-complete": {
+      "source": "sting/level_complete"
+    },
+    "music-sting-perk-taken": {
+      "source": "sting/perk_taken"
+    },
+    "music-sting-new-best": {
+      "source": "sting/new_best"
+    },
+    "music-sting-death": {
+      "source": "sting/death"
+    }
   }
 }

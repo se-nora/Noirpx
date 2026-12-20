@@ -3,7 +3,8 @@ import Foundation
 import SimulationCore
 
 /// The sound effects of `AudioManifest.json` version 3: each logical key's
-/// takes, gain and retrigger window, and one looped bed per biome.
+/// takes, gain and retrigger window, one looped bed per biome, and the
+/// one-shot music stingers.
 struct SoundCatalog: Sendable, Equatable {
     struct Take: Sendable, Equatable {
         /// Path below the bundle's resource directory, with extension.
@@ -28,11 +29,18 @@ struct SoundCatalog: Sendable, Equatable {
         let gain: Float
     }
 
+    /// A one-shot music file, played once and never looped.
+    struct Stinger: Sendable, Equatable {
+        /// Asset name below the bundle's resource directory, without extension.
+        let resource: String
+    }
+
     enum ParseError: Error, Equatable {
         case missingManifest
         case unsupportedVersion(Int)
         case invalidSound(String)
         case invalidBed(String)
+        case invalidStinger(String)
     }
 
     static let defaultRetriggerTicks: UInt64 = 4
@@ -40,6 +48,14 @@ struct SoundCatalog: Sendable, Equatable {
 
     let sounds: [String: Sound]
     let beds: [String: Bed]
+    /// Keyed by source key, e.g. "sting/death".
+    let stingers: [String: Stinger]
+
+    init(sounds: [String: Sound], beds: [String: Bed], stingers: [String: Stinger] = [:]) {
+        self.sounds = sounds
+        self.beds = beds
+        self.stingers = stingers
+    }
 }
 
 extension SoundCatalog {
@@ -64,8 +80,15 @@ extension SoundCatalog {
             let loopFrames: UInt32
             let gain: Float
         }
+        struct Stinger: Decodable {
+            let source: String
+            /// Present only to reject a stinger that claims a loop.
+            let loopStartFrame: Int?
+            let loopFrames: Int?
+        }
         let sounds: [String: Sound]
         let beds: [String: Bed]
+        let stingers: [String: Stinger]?
     }
 
     /// Fails closed: another version, or any entry that cannot play, rejects the
@@ -92,6 +115,21 @@ extension SoundCatalog {
             let region = MusicLoopRegion(startFrame: bed.loopStartFrame, frameCount: bed.loopFrames)
             return (key, Bed(resource: bed.resource, region: region, gain: bed.gain))
         })
+        stingers = try Self.parseStingers(document.stingers ?? [:])
+    }
+
+    /// The stingers by source key. Checks entries in asset-name order, so a
+    /// repeated source throws naming the later asset instead of trapping.
+    private static func parseStingers(_ entries: [String: Document.Stinger]) throws -> [String: Stinger] {
+        var parsed: [String: Stinger] = [:]
+        var seenSources: Set<String> = []
+        for (name, entry) in entries.sorted(by: { $0.key < $1.key }) {
+            guard name.hasPrefix("music-sting-"), entry.source.hasPrefix("sting/"),
+                  entry.loopStartFrame == nil, entry.loopFrames == nil,
+                  seenSources.insert(entry.source).inserted else { throw ParseError.invalidStinger(name) }
+            parsed[entry.source] = Stinger(resource: name)
+        }
+        return parsed
     }
 
     private static func isPlayable(_ take: Take) -> Bool {

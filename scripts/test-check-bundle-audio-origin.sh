@@ -23,11 +23,13 @@ printf 'take 1\n' > repo/Assets/audio/sfx/wand/cast_1.m4a
 printf 'rejected\n' > repo/Assets/audio/sfx/wand/cast_2.m4a
 printf 'theme\n' > repo/Assets/audio/music/title/theme.m4a
 printf 'unlisted\n' > repo/Assets/audio/music/title/other.m4a
+mkdir repo/Assets/audio/music/sting
+printf 'sting\n' > repo/Assets/audio/music/sting/x.m4a
 cat > repo/Assets/audio/sfx/manifest.json <<'EOF'
 [{"file": "wand/cast_1.m4a", "qa_pass": true}, {"file": "wand/cast_2.m4a", "qa_pass": false}]
 EOF
 cat > repo/Assets/audio/music/manifest.json <<'EOF'
-[{"file": "title/theme.m4a"}]
+[{"file": "title/theme.m4a"}, {"file": "sting/x.m4a"}]
 EOF
 cat > repo/scripts/generate-audio-assets.py <<'EOF'
 import sys
@@ -39,16 +41,18 @@ EOF
 resources=bundle/Contents/Resources
 mkdir -p "$resources/sfx/wand"
 cat > "$resources/AudioManifest.json" <<'EOF'
-{"music": {"music-title-a": {"source": "title/theme"}, "music-title-b": {"source": "title/other"}}}
+{"music": {"music-title-a": {"source": "title/theme"}, "music-title-b": {"source": "title/other"}},
+ "stingers": {"music-sting-x": {"source": "sting/x"}}}
 EOF
 cp repo/Assets/audio/sfx/wand/cast_1.m4a "$resources/sfx/wand/"
 cp repo/Assets/audio/music/title/theme.m4a "$resources/music-title-a.m4a"
+cp repo/Assets/audio/music/sting/x.m4a "$resources/music-sting-x.m4a"
 printf 'click\n' > "$resources/click.caf"
 mkdir flat
 cp -R "$resources/." flat/
 
 run bundle || fail "the good bundle failed"
-grep -q '3 files, all of known origin' out || fail "the good bundle was not counted"
+grep -q '4 files, all of known origin' out || fail "the good bundle was not counted"
 run flat || fail "the good flat bundle failed"
 
 bad_resources=bad/Contents/Resources
@@ -63,6 +67,8 @@ printf 'x' >> "$bad_resources/music-title-a.m4a"
 reject music-title-a.m4a
 cp repo/Assets/audio/music/title/other.m4a "$bad_resources/music-title-b.m4a"
 reject music-title-b.m4a
+printf 'x' >> "$bad_resources/music-sting-x.m4a"
+reject music-sting-x.m4a
 printf 'evil\n' > "$bad_resources/sfx/evil.WAV"
 reject sfx/evil.WAV
 printf 'evil\n' > bad/Contents/evil.aiff

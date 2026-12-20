@@ -8,7 +8,8 @@ holds AudioManifest.json, one of:
 
 - sfx/<take>: byte-equal to Assets/audio/sfx/<take>, a take that passed QA;
 - music-*.m4a: byte-equal to the Assets/audio/music track AudioManifest.json
-  names as its source, listed in that folder's manifest;
+  names as its source (in its music or stingers section), listed in that
+  folder's manifest;
 - a procedural file listed by scripts/generate-audio-assets.py --list.
 """
 
@@ -45,7 +46,8 @@ def main():
     if len(manifests) != 1:
         fail([f"expected one AudioManifest.json under {args.bundle}, found {len(manifests)}"])
     resources = manifests[0].parent
-    bundled_music = load_json(manifests[0]).get("music", {})
+    manifest = load_json(manifests[0])
+    bundled_music = {**manifest.get("music", {}), **manifest.get("stingers", {})}
 
     sfx_source = args.repo / "Assets" / "audio" / "sfx"
     music_source = args.repo / "Assets" / "audio" / "music"

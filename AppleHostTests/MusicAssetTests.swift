@@ -91,6 +91,34 @@ final class MusicAssetTests: XCTestCase {
         }
     }
 
+    func testBundleCarriesExactlyTheFiveOneShotStingers() throws {
+        struct Stinger: Decodable { let source: String }
+        struct StingerManifest: Decodable { let stingers: [String: Stinger] }
+        struct SourceSeconds: Decodable { let file: String; let seconds: Double }
+
+        let manifestURL = try XCTUnwrap(Bundle.main.url(forResource: "AudioManifest", withExtension: "json"))
+        let stingers = try JSONDecoder().decode(StingerManifest.self, from: Data(contentsOf: manifestURL)).stingers
+        XCTAssertEqual(Set(stingers.keys), [
+            "music-sting-run-start", "music-sting-level-complete", "music-sting-perk-taken",
+            "music-sting-new-best", "music-sting-death",
+        ])
+        let data = try Data(contentsOf: sourceDirectory.appendingPathComponent("manifest.json"))
+        let seconds = Dictionary(uniqueKeysWithValues: try JSONDecoder().decode([SourceSeconds].self, from: data)
+            .map { ($0.file, $0.seconds) })
+
+        for (asset, stinger) in stingers.sorted(by: { $0.key < $1.key }) {
+            let file = "\(stinger.source).m4a"
+            let url = try XCTUnwrap(Bundle.main.url(forResource: asset, withExtension: "m4a"), asset)
+            let original = try Data(contentsOf: sourceDirectory.appendingPathComponent(file))
+            XCTAssertTrue(try Data(contentsOf: url) == original, "\(asset) differs from \(file)")
+
+            let decoded = try AVAudioFile(forReading: url)
+            XCTAssertEqual(decoded.processingFormat.sampleRate, 48000, asset)
+            let expectedFrames = try XCTUnwrap(seconds[file], file) * 48000
+            XCTAssertEqual(Double(decoded.length), expectedFrames, accuracy: 4800, asset)
+        }
+    }
+
     func testMusicNeverGoesThroughTheFullDecodeLoader() {
         XCTAssertNil(AudioAssetLoader().load(named: "music-coal-base"))
     }

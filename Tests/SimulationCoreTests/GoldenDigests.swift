@@ -27,12 +27,14 @@ internal struct GoldenDigests {
     ]
 
     /// Phased-schedule replay trace digests (`assertPhasedReplayAgrees`): the
-    /// eight replay-gate scenarios under `.phased(workers:)`, identical for
-    /// workers 1, 2 and 4. The phased tests assert against this table directly,
+    /// nine phased scenarios under `.phased(workers:)`, identical for
+    /// workers 1, 2 and 4. Eight are replay-gate scenarios (default tier); one
+    /// is slow-tier. The phased tests assert against this table directly,
     /// so it is the only copy of these values; after an intentional phased rule
     /// change, re-pin each value from the observed digest the failing test
     /// prints. scripts/regenerate-golden-digests.sh carries these lines through.
     static let phasedTable: [String: UInt64] = [
+        "CaveRunTests/testCrossSeed42_256x128PhasedSlow": 0xe2e6c93aee08935a,
         "CaveRunTests/testPhasedReplayCrossSeed_256x128": 0xbc8186f61672b51d,
         "CaveRunTests/testPhasedReplayQuick_128x64": 0x38dd233474d0d475,
         "CaveRunTests/testPhasedReplayWithHealth": 0x4061328a4867733e,

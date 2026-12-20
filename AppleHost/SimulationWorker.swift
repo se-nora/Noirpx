@@ -628,62 +628,19 @@ final class SimulationWorker {
                     onSaveFailed?(request, slot, error)
                 }
             case let .loadRun(slot, bytes, runIdentity, request):
-                if bytes.starts(with: StreamedRunCodec.magic) {
-                    // Decoded in full before anything changes: a refused save
-                    // leaves the current run, sandbox and generation as they were.
-                    // A streamed run has no identity: `runIdentity` is ignored.
-                    do {
-                        let run = try StreamedRunCodec().decode(bytes, workers: caveRunSession.phasedWorkerCount)
-                        endSandbox()
-                        beginRunGeneration()
-                        installStreamedRun(run, camera: StreamedRunCamera())
-                        restartReplayRecording()
-                        runSaveLedger.recordLoaded(slot: slot)
-                        onLoadCompleted?(request, slot, run.start)
-                    } catch {
-                        onLoadFailed?(request, slot, error)
-                    }
+                applyLoad(slot: slot, bytes: bytes, runIdentity: runIdentity, request: request)
+            case let .loadRunFromSlot(payload, request):
+                // A failed read changes nothing: no sandbox end, no new generation.
+                let bytes: [UInt8]
+                do {
+                    bytes = try payload.readBytes()
+                } catch {
+                    onLoadFailed?(request, payload.slot, error)
                     markRunStartApplied()
                     break
                 }
-                endSandbox()
-                beginRunGeneration()
-                do {
-                    let state = try SaveCodec().decodeRun([UInt8](bytes))
-                    var newRun = try CaveRun.restore(from: state, schedule: caveRunSession.schedule())
-                    newRun.setAudioPlayback(audioPlayback)
-                    // Rebuild wand controller with restored runtime state for active wand.
-                    // Secondary wands are created with default runtime state.
-                    let activeWand = newRun.wands[0]
-                    var wc = WandController(
-                        wand: activeWand,
-                        manaPool: ManaPool(
-                            maximum: activeWand.manaMax,
-                            regenerationPerTick: activeWand.manaRegenPerTick,
-                            startingMana: activeWand.manaMax
-                        ),
-                        seed: newRun.seed,
-                        wandIndex: 0
-                    )
-                    if state.wandRuntimes.indices.contains(0) {
-                        wc.restoreRuntimeState(state.wandRuntimes[0])
-                    }
-                    // Sync session seed from restored run so restart/level flows match.
-                    caveRunSession = CaveRunSession(seed: newRun.seed, phasedWorkerCount: caveRunSession.phasedWorkerCount)
-                    applyNewRun(&newRun, wandController: wc)
-                    restartReplayRecording()
-                    runSaveLedger = RunSaveLedger(identity: runIdentity)
-                    runSaveLedger.recordLoaded(slot: slot)
-                    onLoadCompleted?(request, slot, nil)
-                    // A save of a run already dead (an older build wrote one) is
-                    // deleted now. After the load is reported, so the model
-                    // shows a delete failure instead of clearing it with the
-                    // load's status.
-                    deleteRunSavesIfDead()
-                } catch {
-                    onLoadFailed?(request, slot, error)
-                }
-                markRunStartApplied()
+                applyLoad(slot: payload.slot, bytes: bytes, runIdentity: payload.metadata.runIdentity,
+                          request: request)
             case let .tryCraft(spell, request):
                 onCraftSettled?(request, deliverCraft(spell))
             case .clearExitShaft(let generation):
@@ -700,6 +657,69 @@ final class SimulationWorker {
             }
         }
         syncOcclusionWorld()
+    }
+
+    /// Loads the run of save `bytes` from `slot` (a streamed run if they start
+    /// with `StreamedRunCodec.magic`, else a Cave Run keeping `runIdentity`),
+    /// reports to `onLoadCompleted` or `onLoadFailed`, and marks the run start
+    /// applied.
+    private func applyLoad(slot: Int, bytes: [UInt8], runIdentity: UUID?, request: UInt64) {
+        if bytes.starts(with: StreamedRunCodec.magic) {
+            // Decoded in full before anything changes: a refused save
+            // leaves the current run, sandbox and generation as they were.
+            // A streamed run has no identity: `runIdentity` is ignored.
+            do {
+                let run = try StreamedRunCodec().decode(bytes, workers: caveRunSession.phasedWorkerCount)
+                endSandbox()
+                beginRunGeneration()
+                installStreamedRun(run, camera: StreamedRunCamera())
+                restartReplayRecording()
+                runSaveLedger.recordLoaded(slot: slot)
+                onLoadCompleted?(request, slot, run.start)
+            } catch {
+                onLoadFailed?(request, slot, error)
+            }
+            markRunStartApplied()
+            return
+        }
+        endSandbox()
+        beginRunGeneration()
+        do {
+            let state = try SaveCodec().decodeRun([UInt8](bytes))
+            var newRun = try CaveRun.restore(from: state, schedule: caveRunSession.schedule())
+            newRun.setAudioPlayback(audioPlayback)
+            // Rebuild wand controller with restored runtime state for active wand.
+            // Secondary wands are created with default runtime state.
+            let activeWand = newRun.wands[0]
+            var wc = WandController(
+                wand: activeWand,
+                manaPool: ManaPool(
+                    maximum: activeWand.manaMax,
+                    regenerationPerTick: activeWand.manaRegenPerTick,
+                    startingMana: activeWand.manaMax
+                ),
+                seed: newRun.seed,
+                wandIndex: 0
+            )
+            if state.wandRuntimes.indices.contains(0) {
+                wc.restoreRuntimeState(state.wandRuntimes[0])
+            }
+            // Sync session seed from restored run so restart/level flows match.
+            caveRunSession = CaveRunSession(seed: newRun.seed, phasedWorkerCount: caveRunSession.phasedWorkerCount)
+            applyNewRun(&newRun, wandController: wc)
+            restartReplayRecording()
+            runSaveLedger = RunSaveLedger(identity: runIdentity)
+            runSaveLedger.recordLoaded(slot: slot)
+            onLoadCompleted?(request, slot, nil)
+            // A save of a run already dead (an older build wrote one) is
+            // deleted now. After the load is reported, so the model
+            // shows a delete failure instead of clearing it with the
+            // load's status.
+            deleteRunSavesIfDead()
+        } catch {
+            onLoadFailed?(request, slot, error)
+        }
+        markRunStartApplied()
     }
 
     /// Installs the world of the last published bundle into `occlusionSink`
@@ -1476,7 +1496,7 @@ final class SimulationWorker {
             totalSteps = 0
 
         case .restart, .newRun, .newStreamedRun, .nextLevel, .exitSanctuary, .purchaseSanctuaryOffer, .grantGold,
-             .takeSanctuaryPerk, .assembleWand, .grantWandParts, .saveRun, .loadRun,
+             .takeSanctuaryPerk, .assembleWand, .grantWandParts, .saveRun, .loadRun, .loadRunFromSlot,
              .startSandbox, .endSandbox, .tryCraft, .clearExitShaft:
             // Handled in drainAndProcessCommands; should not reach here.
             break

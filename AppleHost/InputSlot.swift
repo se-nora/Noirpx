@@ -1,4 +1,5 @@
 import Foundation
+import GamePersistence
 import GamePresentation
 import InputAdapters
 import SandboxScenarios
@@ -282,8 +283,15 @@ enum SimulationCommand: Sendable, Equatable {
     /// Load the run from slot `slot` using the provided save bytes. `request`
     /// is echoed to the worker's load callbacks. `runIdentity` is the slot
     /// sidecar's run identity, which a loaded Cave Run keeps for its saves;
-    /// a streamed run ignores it.
+    /// a streamed run ignores it. A test driver: no production code sends it.
     case loadRun(slot: Int, bytes: [UInt8], runIdentity: UUID?, request: UInt64)
+    /// Load the run from the slot of `payload`, which the host opened and
+    /// validated on the main thread; the worker reads its bytes, then loads
+    /// them as `.loadRun` does. The run identity is
+    /// `payload.metadata.runIdentity`. `request` is echoed to the worker's
+    /// load callbacks; a failed read reports to `onLoadFailed` and leaves the
+    /// run as it was.
+    case loadRunFromSlot(payload: SlotPayload, request: UInt64)
     /// Start (or restart) scripted playback of `scenario` from tick 0. A run
     /// start: enqueue with `enqueueRunStart`. Discards the current cave run.
     case startSandbox(SandboxScenario)

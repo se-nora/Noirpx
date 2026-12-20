@@ -2212,6 +2212,24 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   back: revert the push and bump `rulesVersion` to 30. See
   [liquid flow velocity](docs/interfaces/liquid-flow-velocity.md#48-character-coupling)
   and [character](docs/interfaces/character.md).
+- **Slot reads off the main thread:** `GameModel.loadRun(slot:)` opens the slot
+  with `SaveStore.openPayload(slot:)` on the main thread and hands the open
+  `SlotPayload` to the worker (`.loadRunFromSlot(payload:request:)`), which
+  reads the bytes with `readBytes()` and decodes them. A streamed slot can be
+  278,710,402 bytes, so reading it on the main thread stalls the frame and
+  copying it there costs a payload-sized allocation; opening on the main thread
+  keeps every synchronous error mapping (invalid slot, empty, corrupted) as it
+  was, and the open descriptor pins the inode, so a save replacing the slot
+  after open cannot change what is read. Tradeoff: `CorruptedSlotMarks` compare
+  slot-file identity (device, inode, size, modification and status-change
+  time), never bytes, so a byte-identical rewrite, chmod or touch of a marked
+  damaged slot drops its mark and the slot is offered as loadable again; a read
+  that sees the file change is "could not read" and is never marked. Evidence:
+  the env-gated benchmark `StreamedSaveHeavyDigBenchmark` measured a
+  1,536-dug-chunk save at 6,333,937 bytes (about 2.3% of the cap), read in
+  about 0.7 ms and decoded in about 30 ms on an Apple silicon development
+  machine; this is not iPhone evidence. See
+  [save format](docs/interfaces/save-format.md#measured-size).
 
 ## Open decisions and risks
 

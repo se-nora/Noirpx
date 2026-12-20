@@ -143,10 +143,11 @@ extension StreamedRunSaveError {
 }
 
 /// In-memory record of slots whose content failed to load although the file
-/// header reads healthy; such a slot is listed as corrupted. A mark holds the
-/// failed bytes, so a good save written over them is never offered for deletion.
+/// header reads healthy; such a slot is listed as corrupted. A mark holds an
+/// identity key of the failed slot file, compared by identity and never by
+/// bytes, so a good save written over the slot is never offered for deletion.
 public struct CorruptedSlotMarks: Equatable, Sendable {
-    /// Slot to the bytes whose load failed.
+    /// Slot to the identity key of the slot file whose load failed.
     private var content: [Int: Data] = [:]
 
     public init() {}
@@ -167,14 +168,14 @@ public struct CorruptedSlotMarks: Equatable, Sendable {
         content[slot] != nil
     }
 
-    /// True when `slot` is marked and `currentContent` is the marked bytes.
+    /// True when `slot` is marked and `currentContent` is the marked identity key.
     public func matches(slot: Int, currentContent: Data?) -> Bool {
         guard let marked = content[slot] else { return false }
         return marked == currentContent
     }
 
     /// Overlays the marks on the statuses read from disk (index i is slot
-    /// i + 1): an occupied slot that still holds its marked bytes becomes
+    /// i + 1): an occupied slot whose file still has its marked identity key becomes
     /// `.corrupted`, otherwise the disk status stands and the mark is dropped.
     /// The mark also ends when the slot's content changes or cannot be read,
     /// which is the safe direction. `currentContent` is called only for marked

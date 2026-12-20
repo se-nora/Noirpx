@@ -786,9 +786,6 @@ the title, and never saved. Layout and drawing are in
   codec cannot hold yet (a queued explosion among them, a creature's blast
   included) is refused with "Save failed: resume a moment, then retry" and
   leaves the slot unchanged; the work clears within a few ticks.
-- The slot file is read on the main thread before the worker decodes it; a
-  streamed save can be up to 278,710,402 bytes, so the worst-case read stalls
-  the main thread.
 - The core run takes creature, contact and fall damage and can die. The HUD
   and the published bundle carry its health, also after loading a hurt run,
   and a death opens the death screen with the depth and the cause; the run

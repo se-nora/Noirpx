@@ -147,7 +147,7 @@ the running app cover is in that section's "Verification status" paragraph.
   `onLoadCompleted`'s third argument), or clears it for a Cave Run.
 - **Worker:** holds either a `CaveRun` or a `StreamedRun`, never both.
   `.newStreamedRun(seed:start:)` builds a `StreamedRun`, and `.restart` repeats
-  it until `.newRun` or a Cave Run `.loadRun` starts a Cave Run, both through
+  it until `.newRun` or a Cave Run `.loadRunFromSlot` starts a Cave Run, both through
   the same run-start path and loading screen as Cave Run (the recenter runs
   behind it), with the seed rule of `CaveRunSession` (`.restart(newSeed: false)`
   reuses the seed, otherwise the seed advances by the golden-ratio constant). A
@@ -155,7 +155,15 @@ the running app cover is in that section's "Verification status" paragraph.
   `.saveRun` refuses a dead streamed run (`RunSaveRefusal.died`, through
   `RunSavePreparation.streamedSaveBytes`) and leaves the slot as it was;
   otherwise it encodes the run with `StreamedRunCodec` in full, then hands the
-  bytes to `SaveStore`. `.loadRun` of NRSW bytes decodes them (vitals
+  bytes to `SaveStore`. `.loadRunFromSlot(payload:request:)` is the host's load
+  command: `GameModel.loadRun(slot:)` opens the slot with
+  `SaveStore.openPayload(slot:)` on the main thread (every synchronous error is
+  thrown there) and enqueues the command with the open `SlotPayload`; the
+  worker reads the bytes with `SlotPayload.readBytes()` off the main thread,
+  so a large streamed save never stalls the main thread, and a read failure
+  reaches the host through `onLoadFailed` like any load failure. It then
+  applies the same load path as `.loadRun(slot:bytes:...)`, which stays as a
+  test driver with no production caller. Loading NRSW bytes decodes them (vitals
   included), then
   installs the run with a fresh `StreamedRunCamera` through the same install
   step as a new streamed run (a new `runGeneration`, the seed's starting wand,
@@ -419,8 +427,9 @@ decides whether the worker is unpaused.
   tick-0 bundle. `.endSandbox` is not a run start: it drops the runner and
   any recorded failure and, if a scenario had been installed (even one whose
   runner failed to build), publishes `.empty`; with nothing installed it does
-  nothing. `.restart`, `.newRun`, `.newStreamedRun`, and `.loadRun` call the
-  same end step first, so any run replaces a scenario.
+  nothing. `.restart`, `.newRun`, `.newStreamedRun`, `.loadRunFromSlot` and the
+  test-only `.loadRun` call the same end step first, so any run replaces a
+  scenario.
 - **Stepping.** While a runner is installed, `pump(steps:)` drains commands and
   then, unless paused, calls only `SandboxRunner.step()`, up to `steps` times
   and never past `durationTicks`. A step that throws holds the run at that

@@ -441,7 +441,7 @@ opens the same picker in save mode, so the player chooses the slot to write.
 - **Delete flow**: a delete request re-reads the statuses first (when a picker
   is open, no dialog is open and no Save & Quit is pending), so a slot that
   changed on disk is judged on its current state. Confirm on a marked slot
-  (below) re-reads it: if its content still equals the failed bytes,
+  (below) re-reads its file identity: if it still equals the marked identity,
   `SaveStore.delete(slot:)` removes it although the header reads healthy,
   otherwise the mark is dropped and Confirm falls through to
   `SaveStore.deleteCorrupted(slot:)`. That call, which also serves every
@@ -456,12 +456,20 @@ opens the same picker in save mode, so the player chooses the slot to write.
   error line is drawn under the dim scrim.
 - **Failed content**: when the worker rejects a slot's content
   (`RunLoadFailureKind.damagedContent`), the host marks the slot in memory
-  (`CorruptedSlotMarks`). A marked slot reads Corrupted, with its Delete
-  button, only while its content equals the failed bytes. The mark ends on
-  delete, a successful save to the slot, a content change (including content
-  that cannot be read), or relaunch. A save made for another version of the
-  game, a save naming an unknown creature kind, biome hazard kind, material or
-  blueprint identifier, and a read failure mark nothing.
+  (`CorruptedSlotMarks`). A mark holds the identity of the failed slot file
+  (device, inode, size, modification time and status-change time), never its
+  bytes, and is set only when the identity seen at open equals the file's
+  identity after the failed load. A marked slot reads Corrupted, with its
+  Delete button, only while its file identity equals the mark. The mark ends on
+  delete, a successful save to the slot, an identity change, or relaunch. Any
+  identity change drops it, a byte-identical rewrite, a chmod or a touch
+  included, so the slot is offered as loadable again. A save made for another
+  version of the game, a save naming an unknown creature kind, biome hazard
+  kind, material or blueprint identifier, and a read failure mark nothing; a
+  read that sees the file change while it reads is a read failure ("could not
+  read") and is never marked. On no path is a slot payload read or compared on
+  the main thread; the main thread still stats the slot file and reads its
+  24-byte header and the sidecar.
 - The slot list refreshes on events only (launch, picker open, save-mode
   select, delete request, delete, load completion, load that fails to start,
   load failure, save completion, return to title), never per frame.

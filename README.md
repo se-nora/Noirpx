@@ -783,13 +783,33 @@ are a local measurement, not iPhone evidence:
 velocity array allocations made per tick while published snapshots are held, on
 a walled water basin in a cave run and in a streamed run, and prints one
 `snapshot-churn <cave|streamed> retention=<app|stress> ...` line per scene and
-retention model. It exits 1 when a `retention=app` line is over its budget
+retention model. It exits 1 when a `retention=app` line is over its budgets
 (`Sources/SimBenchmark/SnapshotChurnBenchmark.swift`), or when the run cannot
-be trusted; `retention=stress` lines are information only. `--full` runs it as
-the snapshot churn guard:
+be trusted; `retention=stress` lines are information only. The `app` budgets are
+the chunk array allocations and bytes per dirty chunk, and the total heap bytes
+per tick on any thread (`allBytesPerTick`, printed with `allBytesBudget=<n>`
+before the verdict; `-` on `stress` lines): 142,452 for the cave run and 86,684
+for the streamed run, each 110% of the measured figure. The total covers all of
+`Simulation.advance` and the run wrapper, so it is a ceiling for regressions on
+the publish path, not a measure of the snapshot alone. `--full` runs it as the
+snapshot churn guard:
 
 ```sh
 .build/release/SimBenchmark --snapshot-churn
+```
+
+`--snapshot-attribution` is exclusive and informational: it runs the same two
+scenes under app retention and prints, for each window of the publish path
+(cave: advance, snapshot, incrementalSnapshot, drain, retention; streamed:
+advance, incrementalSnapshot, retention), the heap allocations and bytes per
+tick, the allocations made on other threads, and the window's share of the
+total bytes (`snapshot-attribution <scene> phase=<p> ...`), the scene total, one
+extra probe build (allocations, bytes, chunk count, dirty count), and the
+allocation sizes of the last counted tick per window. It exits 0 unless a run
+check fails and is not part of `scripts/checks.sh`:
+
+```sh
+.build/release/SimBenchmark --snapshot-attribution
 ```
 
 `--streaming` is exclusive too. It drives the 16,384 × 32,768-cell streamed

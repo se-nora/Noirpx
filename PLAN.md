@@ -466,6 +466,50 @@ reader that holds older publishes than the app does, and each wake of a
 sleeping chunk, allocate again. `SimBenchmark --snapshot-churn`, run by
 `scripts/checks.sh --full`, guards the app retention model.
 
+Decision (`publish-path-allocations`): the full snapshot is assembled from a
+chunk dictionary the simulation keeps and publishes by copy-on-write, not
+rebuilt each tick. Every build checks the cached position set against the live
+chunks (allocated slots plus overflow), re-sorts the positions only when the
+set changed, rebuilds each entry from live chunk storage and writes it into the
+cache only when its buffers differ from the stored entry
+(`ChunkSnapshot.sharesStorage`). No generation, tick or stamp is stored and no
+buffer pool is kept: copies of a `Simulation` share the cache box, so any stamp
+kept per value or per box can collide between copies, while a check of the live
+set on every build leaves the cache correct after a skipped build, a copy or a
+build on another copy. `incrementalSnapshot` only reads the cache, so it is
+order-independent towards `snapshot`.
+
+Lifetime: the cache holds the buffer it stored, so `COWArray`'s uniqueness
+check fails and the writer never recycles that buffer in place; a held
+snapshot stays immutable, and equal buffer identities imply equal content.
+Floor: retention keeps snapshots N and N-1 alive while N+1 is built, so the
+first changed entry written in a tick copies the dictionary's storage once; a
+build that changes no entry never copies the chunk dictionary or its key set (it
+can still allocate the dirty array and the entity arrays). Removing that copy needs a class box
+behind `IncrementalChunks.all` (a change to `SimulationSnapshot.swift`), a
+follow-up option.
+
+Rejected: a generation or tick stamp per value or per box (copies share the
+box); a process-wide atomic counter (global mutable state); a per-table
+identity token (a missed bump fails silently); copy-on-divergence of the box
+(allocates the whole cache on any copy's mutation); a cross-thread buffer pool
+(wall-clock-dependent return order); a new representation of `all`;
+`reserveCapacity` on the temporaries; a ring of dictionaries (it blocks the
+spare reuse and brings the allocation churn back).
+
+Measured 2026-12-20 with `SimBenchmark --snapshot-churn` (Release, app
+retention, all heap bytes allocated per tick on any thread, before this change
+/ with it), and the budget the guard enforces on the second figure:
+
+| Scene | Bytes per tick, before / with | Budget |
+| --- | --- | --- |
+| cave | 139,654 / 129,502 | 142,452 |
+| streamed | 161,712 / 78,805 | 86,684 |
+
+The cave's remaining bytes are almost all `Simulation.advance` and the run
+wrapper's allocations, which this change does not touch; the streamed scene's
+remaining bytes are mostly the one dictionary copy per tick.
+
 Measured 2026-12-13 with `SimBenchmark --snapshot-churn` (Release, 240 counted
 ticks, local Mac) without recycling (bbb49d84 plus the guard) and with it.
 `app` retains what the app's threads hold; `stress` adds a lagging main thread.

@@ -360,7 +360,33 @@ final class SimBenchmarkAllocationRunTests: XCTestCase {
         XCTAssertFalse(result(.app, chunkArrays: 400).passes)
         XCTAssertTrue(result(.app, chunkArrays: 400).line.hasSuffix("verdict=FAIL"))
         XCTAssertTrue(result(.stress, chunkArrays: 400).passes)
-        XCTAssertTrue(result(.stress, chunkArrays: 400).line.hasSuffix("budget=none verdict=info"))
+        XCTAssertTrue(result(.stress, chunkArrays: 400).line.hasSuffix("budget=none allBytesBudget=- verdict=info"))
+    }
+
+    func testAppRetentionLineIsBudgetedOnTotalBytesPerTick() {
+        func result(_ scene: SnapshotChurnBenchmark.SceneKind, _ retention: SnapshotChurnBenchmark.RetentionModel,
+                    allBytesPerTick: UInt64) -> SnapshotChurnBenchmark.Result {
+            SnapshotChurnBenchmark.Result(scene: scene, retention: retention, ticks: 10, dirtyChunks: 100,
+                                          chunkArrayAllocations: 0, chunkArrayBytes: 0,
+                                          allBytes: allBytesPerTick * 10, medianTickNanoseconds: 1)
+        }
+
+        for scene in SnapshotChurnBenchmark.SceneKind.allCases {
+            let budget = UInt64(scene.allBytesPerTickBudget)
+            XCTAssertEqual(Double(budget), scene.allBytesPerTickBudget, "\(scene) budget is a whole number of bytes")
+
+            let atBudget = result(scene, .app, allBytesPerTick: budget)
+            XCTAssertTrue(atBudget.passes, atBudget.line)
+            XCTAssertTrue(atBudget.line.hasSuffix("allBytesBudget=\(budget) verdict=pass"), atBudget.line)
+
+            let overBudget = result(scene, .app, allBytesPerTick: budget + 1)
+            XCTAssertFalse(overBudget.passes, overBudget.line)
+            XCTAssertTrue(overBudget.line.hasSuffix("allBytesBudget=\(budget) verdict=FAIL"), overBudget.line)
+
+            let stress = result(scene, .stress, allBytesPerTick: budget * 4)
+            XCTAssertTrue(stress.passes, "the stress line is never budgeted on total bytes")
+            XCTAssertTrue(stress.line.hasSuffix("allBytesBudget=- verdict=info"), stress.line)
+        }
     }
 
     /// A scene that throws `BenchmarkError.sceneNotPlaying` must propagate

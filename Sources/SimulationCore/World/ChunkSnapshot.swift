@@ -51,4 +51,16 @@ public struct ChunkSnapshot: Equatable, Sendable {
         precondition(self._velocityYQ8.storage.count == self._cells.storage.count)
         precondition(self._travelRemainderQ8.storage.count == self._cells.storage.count)
     }
+
+    /// True when `other` is at the same position and holds the very same four
+    /// buffers. Equal identity means equal contents while either value holds
+    /// the buffers: a live chunk writing a buffer a snapshot still references
+    /// first moves to a buffer nothing else references (`COWArray.ensureUnique`).
+    internal func sharesStorage(with other: ChunkSnapshot) -> Bool {
+        position == other.position
+            && cellsBuffer.bufferIdentity == other.cellsBuffer.bufferIdentity
+            && thermalBuffer.bufferIdentity == other.thermalBuffer.bufferIdentity
+            && velocityBuffer.bufferIdentity == other.velocityBuffer.bufferIdentity
+            && travelRemainderBuffer.bufferIdentity == other.travelRemainderBuffer.bufferIdentity
+    }
 }

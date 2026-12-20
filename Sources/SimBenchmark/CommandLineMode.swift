@@ -29,6 +29,10 @@ enum CommandLineMode: Equatable {
     /// of a cave and a streamed scene, checked against the budget. Exclusive of
     /// every other flag.
     case snapshotChurn
+    /// `--snapshot-attribution`: heap bytes per tick of each window of the
+    /// churn scenes' publish path, for information. Exclusive of every other
+    /// flag.
+    case snapshotAttribution
 
     /// Parses the arguments after the program name. Mode flags may repeat;
     /// `--screenshots` takes the next argument as its directory and may appear
@@ -44,6 +48,7 @@ enum CommandLineMode: Equatable {
         var audioSink = false
         var allocations = false
         var snapshotChurn = false
+        var snapshotAttribution = false
         var index = 0
         while index < arguments.count {
             let argument = arguments[index]
@@ -75,10 +80,19 @@ enum CommandLineMode: Equatable {
                 allocations = true
             case "--snapshot-churn":
                 snapshotChurn = true
+            case "--snapshot-attribution":
+                snapshotAttribution = true
             default:
                 return .failure(.unknownArgument(argument))
             }
             index += 1
+        }
+        if snapshotAttribution {
+            guard !printsDigests, !motionOnly, !incremental, !phased, !streaming, !streamingPriority,
+                  !audioSink, !allocations, !snapshotChurn, screenshotsDirectory == nil else {
+                return .failure(.snapshotAttributionNotExclusive)
+            }
+            return .success(.snapshotAttribution)
         }
         if snapshotChurn {
             guard !printsDigests, !motionOnly, !incremental, !phased, !streaming, !streamingPriority,
@@ -152,4 +166,6 @@ enum CommandLineUsageError: Error, Equatable {
     case allocationsNotExclusive
     /// `--snapshot-churn` combined with any other flag.
     case snapshotChurnNotExclusive
+    /// `--snapshot-attribution` combined with any other flag.
+    case snapshotAttributionNotExclusive
 }

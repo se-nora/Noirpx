@@ -29,7 +29,8 @@ public struct SimulationSnapshot: Equatable, Sendable {
         public let allCount: Int
 
         /// Internal O(1) lookup: all live chunks by position.
-        /// Values are either cached (clean) or fresh (dirty/new) ChunkSnapshot.
+        /// Every entry is rebuilt from live chunk storage on each build and
+        /// shares its buffers with the previous entry when nothing changed.
         internal let all: [ChunkPosition: ChunkSnapshot]
 
         public init(dirty: [ChunkSnapshot], fullKeys: Set<ChunkPosition>, allCount: Int, all: [ChunkPosition: ChunkSnapshot]) {

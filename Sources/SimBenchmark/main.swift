@@ -25,10 +25,13 @@
 /// Pass --snapshot-churn alone to check chunk-array allocations per tick on the
 /// publish path against their budget; exits 1 when a scene is over it
 /// (SnapshotChurnBenchmark.swift).
+/// Pass --snapshot-attribution alone to print the heap bytes per tick of each
+/// window of the same publish path, for information
+/// (SnapshotAttributionBenchmark.swift).
 ///
 /// Usage: SimBenchmark [--digest] [--motion-10k] [--audio-sink] | --incremental | --phased [--audio-sink]
 ///        | --streaming [--screenshots <dir>] | --streaming-priority | --allocations [--audio-sink]
-///        | --snapshot-churn
+///        | --snapshot-churn | --snapshot-attribution
 //
 // The simulation core stays independent of clocks; this harness owns the
 // wall-clock timing used only for benchmark reporting.
@@ -151,7 +154,7 @@ func printUsage() {
     let msg = """
 Usage: SimBenchmark [--digest] [--motion-10k] [--audio-sink] | --incremental | --phased [--audio-sink]
                     | --streaming [--screenshots <dir>] | --streaming-priority | --allocations [--audio-sink]
-                    | --snapshot-churn
+                    | --snapshot-churn | --snapshot-attribution
   --digest  Also print each scene's final snapshot digest (16 hex chars)
   --motion-10k   Run only the warmed 10,000-cell material-motion workload
   --audio-sink   Count each scene's audio events and append AUDIO_EVENTS=<n> to its SCENE line (scene, --phased and --allocations modes)
@@ -162,6 +165,7 @@ Usage: SimBenchmark [--digest] [--motion-10k] [--audio-sink] | --incremental | -
   --streaming-priority   Drive the streamed world's descent with priority-driven residency (exclusive)
   --allocations   Count heap allocations per tick for the regular scenes under scan, phased on 1 and 4 workers (combines only with --audio-sink)
   --snapshot-churn   Check chunk-array allocations per tick on the publish path of a cave and a streamed scene against the budget (exclusive)
+  --snapshot-attribution   Print heap allocations and bytes per tick of each window of that publish path, with the size sequences of the last tick (exclusive, informational)
 """
     stderr.write(msg.data(using: .utf8)!)
 }
@@ -216,6 +220,12 @@ func main() throws {
         return
     case .success(.snapshotChurn):
         try runSnapshotChurnMode()
+        return
+    case .success(.snapshotAttribution):
+        let status = runSnapshotAttributionMode()
+        guard status == 0 else {
+            exit(status)
+        }
         return
     case .success(.scenes(let motionOnlyFlag, let printsDigests, let audioSinkEnabled)):
         digestEnabled = printsDigests

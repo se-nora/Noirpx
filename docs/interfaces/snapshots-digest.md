@@ -44,15 +44,24 @@ alongside the full `SimulationSnapshot`. It contains three fields:
 
 **Call order (single simulation worker thread, per tick):**
 
-1. `snapshot` — the full copy. This call populates the copy-on-write cache
-   (`previousSnapshotCache`) that subsequent `incrementalSnapshot` calls share.
-   The first `snapshot` call in a tick is always a full copy; if `snapshot` was
-   skipped after a completed `advance()`, the next call detects the tick change
-   and falls back to a full copy.
+1. `snapshot` — the full snapshot, assembled from a cache of chunk entries kept
+   on the simulation (shared by copies of it, used only on the thread that
+   owns the value). Every build checks the cached position set against the live
+   chunks (in-rect allocated slots plus overflow) and re-sorts the positions
+   only when the set changed. It then rebuilds each entry from the live chunk
+   storage and writes it into the cache only when its buffers differ from the
+   stored entry, so a build that changes no entry never copies the chunk
+   dictionary or its key set (it can still allocate the dirty array and the
+   entity arrays) and a published snapshot shares the dictionary by
+   copy-on-write and never changes.
+   The cache stores no tick or stamp, so a skipped build, a second build in
+   one tick or a build on another copy leaves it correct.
 2. `incrementalSnapshot` — builds the incremental payload from the current
    `dirtyChunks` and `removedChunksThisTick` sets **without draining them**.
    It reads the live chunk data (sharing buffers with the full snapshot via
-   Swift COW) and the validity set.
+   Swift COW) and the validity set, which is the cached key set when it
+   matches the live chunks. It never changes the cache, so it may run before
+   or after `snapshot`, or alone.
 3. `takeDirtyChunks()` / `takeRemovedChunks()` — drain the internal dirty and
    removed sets, bumping `dirtyGeneration`. These must be called after both
    snapshots are captured, exactly once per tick.

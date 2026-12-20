@@ -66,8 +66,9 @@ final class CopyOnWriteSnapshotTests: XCTestCase {
 
     func testSkippedSnapshotDoesNotPublishStaleData() throws {
         // Regression test for stale-cache hazard when snapshot is not called
-        // between two advance() calls. The tick guard forces a full copy
-        // so published snapshot reflects the current completed tick.
+        // between two advance() calls. Every build rebuilds each entry from
+        // live chunk storage, so the published snapshot reflects the current
+        // completed tick.
         var sim = Simulation(seed: 1)
         try sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: 32, y: 32), material: .sand))
         try sim.advance()           // tick 1: chunk (0,0) created, dirty

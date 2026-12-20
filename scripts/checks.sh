@@ -274,7 +274,8 @@ case "$mode" in
     run_step "unit tests, default and slow tier" \
         env NOIRPX_SLOW_TESTS=1 NOIRPX_BENCHMARK=1 \
         python3 scripts/run-unit-tests.py -c release --scratch-path "$SCRATCH"
-    # Per-tick chunk array reallocation while published snapshots are held. The
+    # Per-tick chunk array reallocation while published snapshots are held, and
+    # the total bytes a tick allocates on the publish path (app retention). The
     # budgets sit in Sources/SimBenchmark/SnapshotChurnBenchmark.swift.
     run_step "snapshot churn guard" "$SCRATCH/release/SimBenchmark" --snapshot-churn
     run_step "run-unit-tests self-test" sh scripts/test-run-unit-tests.sh

@@ -15,9 +15,13 @@
 /// calibrated size of a chunk array (`[Material]`, `[ThermalCellState]` or
 /// `[Int32]` of `cellCount` elements), on any thread.
 ///
+/// The meter also records the requested sizes of the first
+/// `recordedSizeCapacity` allocations a window makes on the owning thread, in
+/// order, into a buffer allocated before the hook is installed.
+///
 /// The hook runs inside the allocator, so it must not allocate: it touches only
-/// the file-private atomics below, never a String, Array, class reference, lock
-/// or error. Measurement code stays in this executable; `SimulationCore` does not
+/// the file-private atomics below and that buffer, never a String, Array, class
+/// reference, lock or error. Measurement code stays in this executable; `SimulationCore` does not
 /// know it exists.
 
 import Darwin
@@ -103,14 +107,13 @@ private let watchedByteCount = Atomic<UInt64>(0)
 private let watchedCellsSize = Atomic<UInt>(0)
 private let watchedThermalSize = Atomic<UInt>(0)
 private let watchedInt32Size = Atomic<UInt>(0)
-/// Requested sizes of the owning thread's first allocations of a window. Only
-/// that thread writes it, from the hook.
-private let recordedSizeCapacity = 8
-nonisolated(unsafe) private let recordedSizes: UnsafeMutablePointer<UInt> = {
-    let sizes = UnsafeMutablePointer<UInt>.allocate(capacity: recordedSizeCapacity)
-    sizes.initialize(repeating: 0, count: recordedSizeCapacity)
-    return sizes
-}()
+/// The installed meter's buffer for the requested sizes of the owning thread's
+/// first allocations of a window, as an address (0 while no meter is
+/// installed), and how many sizes it holds. The meter stores both before it
+/// installs the hook and clears them after removing it; only the owning thread
+/// writes the buffer, from the hook.
+private let recordedSizesAddress = Atomic<UInt>(0)
+private let recordedSizeLimit = Atomic<UInt64>(0)
 /// `MALLOC_LOG_TYPE_DEALLOCATE`: set together with the allocate flag for
 /// `realloc`, whose new size is then the second argument.
 private let deallocateEventFlag: UInt32 = 4
@@ -136,8 +139,9 @@ private func recordAllocatorEvent(type: UInt32, zone: UInt, firstArgument: UInt,
     }
     if currentThreadIdentifier() == ownerThread.load(ordering: .relaxed) {
         let index = ownerCount.wrappingAdd(1, ordering: .relaxed).oldValue
-        if index < recordedSizeCapacity {
-            recordedSizes[Int(index)] = size
+        if index < recordedSizeLimit.load(ordering: .relaxed),
+           let sizes = UnsafeMutablePointer<UInt>(bitPattern: recordedSizesAddress.load(ordering: .relaxed)) {
+            sizes[Int(index)] = size
         }
     } else {
         otherCount.wrappingAdd(1, ordering: .relaxed)
@@ -174,15 +178,25 @@ final class AllocationMeter {
         type & allocateEventFlag != 0
     }
 
+    /// How many requested sizes of the owning thread one window records: the
+    /// first ones, in allocation order.
+    let recordedSizeCapacity: Int
+
     private let slot: UnsafeMutablePointer<MallocLogger?>
     /// True only while this instance's hook is in the slot, so removing an old
     /// meter never uninstalls a newer one.
     private var installed = false
+    /// This meter's buffer of `recordedSizeCapacity` sizes, allocated before
+    /// the hook is installed so the hook never allocates.
+    private let recordedSizeBuffer: UnsafeMutablePointer<UInt>
 
     /// Installs the hook and calibrates it.
+    /// - Parameter recordedSizeCapacity: how many of the owning thread's
+    ///   requested sizes a window records; at least 1.
     /// - Throws: `AllocationMeterError` when another meter is active, the slot
     ///   is missing or taken, or the calibration closure is not counted exactly.
-    init() throws {
+    init(recordedSizeCapacity: Int = 8) throws {
+        precondition(recordedSizeCapacity > 0, "a meter records at least one size")
         guard meterActive.compareExchange(expected: false, desired: true,
                                           ordering: .acquiringAndReleasing).exchanged else {
             throw AllocationMeterError.meterAlreadyActive
@@ -196,6 +210,11 @@ final class AllocationMeter {
             throw AllocationMeterError.loggerAlreadyInstalled
         }
         self.slot = slot
+        self.recordedSizeCapacity = recordedSizeCapacity
+        recordedSizeBuffer = UnsafeMutablePointer<UInt>.allocate(capacity: recordedSizeCapacity)
+        recordedSizeBuffer.initialize(repeating: 0, count: recordedSizeCapacity)
+        recordedSizesAddress.store(UInt(bitPattern: recordedSizeBuffer), ordering: .relaxed)
+        recordedSizeLimit.store(UInt64(recordedSizeCapacity), ordering: .relaxed)
 
         // Run the hook through both branches before it is installed, so any
         // one-time initialization it needs (globals, metadata in Debug) happens
@@ -225,6 +244,26 @@ final class AllocationMeter {
 
     deinit {
         remove()
+        recordedSizeBuffer.deallocate()
+    }
+
+    /// How many requested sizes the last closed window recorded on the owning
+    /// thread: its allocation count, at most `recordedSizeCapacity`.
+    var recordedSizeCount: Int {
+        Int(min(ownerCount.load(ordering: .acquiring), UInt64(recordedSizeCapacity)))
+    }
+
+    /// True when the last closed window made more allocations on the owning
+    /// thread than `recordedSizeCapacity`, so `recordedSizes` holds only the
+    /// first ones.
+    var recordedSizesTruncated: Bool {
+        ownerCount.load(ordering: .acquiring) > UInt64(recordedSizeCapacity)
+    }
+
+    /// The requested sizes of the last closed window's first allocations on
+    /// the owning thread, in order. Allocates: read it outside a window.
+    var recordedSizes: [UInt] {
+        Array(UnsafeBufferPointer(start: recordedSizeBuffer, count: recordedSizeCount))
     }
 
     /// Runs `body` and returns the allocations made meanwhile. The window closes
@@ -309,7 +348,7 @@ final class AllocationMeter {
         withExtendedLifetime(array) {}
         array = []
         let observed = try count { array = [Element](repeating: value, count: elementCount) }
-        let size = recordedSizes[0]
+        let size = recordedSizeBuffer[0]
         withExtendedLifetime(array) {}
         let payload = MemoryLayout<Element>.stride * elementCount
         guard observed.callingThread == 1, size >= payload, size <= payload + 64 else {
@@ -337,6 +376,8 @@ final class AllocationMeter {
         slot.pointee = nil
         countingEnabled.store(false, ordering: .releasing)
         setWatchedSizes(cells: 0, thermal: 0, int32: 0)
+        recordedSizeLimit.store(0, ordering: .relaxed)
+        recordedSizesAddress.store(0, ordering: .relaxed)
         meterActive.store(false, ordering: .releasing)
     }
 }

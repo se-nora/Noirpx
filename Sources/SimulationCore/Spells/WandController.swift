@@ -145,6 +145,22 @@ public struct WandController: Equatable, Sendable {
         self.manaPool.regenerationPerTick = wand.manaRegenPerTick
     }
 
+    /// The wand a new streamed run starts with: the seed's starting wand
+    /// (`WandFactory.startingWand(seed:)`) with a full mana pool, as wand 0.
+    public static func streamedRunStart(seed: UInt64) -> WandController {
+        let wand = WandFactory.startingWand(seed: seed)
+        return WandController(
+            wand: wand,
+            manaPool: ManaPool(
+                maximum: wand.manaMax,
+                regenerationPerTick: wand.manaRegenPerTick,
+                startingMana: wand.manaMax
+            ),
+            seed: seed,
+            wandIndex: 0
+        )
+    }
+
     /// Attempts to start casting. Only validates + starts sequence if idle.
     /// Does NOT deduct mana or spawn projectiles. Returns reason if cannot start.
     ///

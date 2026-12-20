@@ -58,11 +58,12 @@ public enum RunSavePreparation {
         return state
     }
 
-    /// Encodes a live streamed run. A dead run throws `.died` before encoding,
-    /// so it never reaches a slot; codec errors pass through.
-    public static func streamedSaveBytes(run: StreamedRun) throws -> [UInt8] {
+    /// Encodes a live streamed run with its wand. A dead run throws `.died`
+    /// before encoding, so it never reaches a slot; codec errors (among them
+    /// `.missingWand` when `wands` is nil) pass through.
+    public static func streamedSaveBytes(run: StreamedRun, wands: WandController?) throws -> [UInt8] {
         guard run.vitals.outcome == .playing else { throw RunSaveRefusal.died }
-        return try StreamedRunCodec().encode(run)
+        return try StreamedRunCodec().encode(run, wands: wands)
     }
 }
 
@@ -127,16 +128,16 @@ extension StreamedRunSaveError {
     /// The refusal's category. No `default`: a new case must be classified here.
     public var persistenceCategory: StreamedSaveErrorCategory {
         switch self {
-        case .unknownFormatVersion, .terrainVersionMismatch, .unknownMaterial:
+        case .unknownFormatVersion, .terrainVersionMismatch, .unknownMaterial, .unknownBlueprintId:
             return .otherGameVersion
         case .invalidBrush, .brushCostAboveLimit, .paintStrokeCountAboveLimit, .commandCountAboveLimit:
             return .pendingWork
         case .truncated, .badMagic, .oversizedInput, .trailingBytes, .invalidStart, .focusOutsideWorld,
              .focusMismatch, .simulatedRegionNotResident, .characterOutOfBounds, .invalidCharacterField,
-             .invalidVitals, .invalidCommand, .commandNotResident, .chunkOutsideWorld, .duplicateChunk,
-             .nonCanonicalChunkOrder, .residentAboveCeiling, .storeBoundMismatch, .storedCountAboveBound,
-             .invalidRevertedCount, .invalidThermalState, .invalidMotionState, .malformedChunk, .invalidChunkFlow,
-             .restoreFailed:
+             .invalidVitals, .missingWand, .invalidWand, .invalidCommand, .commandNotResident, .chunkOutsideWorld,
+             .duplicateChunk, .nonCanonicalChunkOrder, .residentAboveCeiling, .storeBoundMismatch,
+             .storedCountAboveBound, .invalidRevertedCount, .invalidThermalState, .invalidMotionState, .malformedChunk,
+             .invalidChunkFlow, .restoreFailed:
             return .damagedBytes
         }
     }

@@ -372,7 +372,8 @@ final class ReplayRecorderHostTests: XCTestCase {
         let (worker, _, directory) = try makeWorker()
         startStreamedRun(worker)
         worker.pump(steps: 4)
-        let bytes = try RunSavePreparation.streamedSaveBytes(run: try XCTUnwrap(worker.streamedRunForTesting))
+        let bytes = try RunSavePreparation.streamedSaveBytes(run: try XCTUnwrap(worker.streamedRunForTesting),
+                                                             wands: worker.wandControllerForTesting)
 
         start(worker, .loadRun(slot: 1, bytes: bytes, runIdentity: nil, request: 1))
         worker.pump(steps: 2)

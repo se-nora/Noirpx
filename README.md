@@ -150,7 +150,7 @@ damage apply, the HUD shows the health, and a death opens the death screen
 with the depth and the cause (its summary shows Level 1, Gold 0 and Kills 0,
 which streamed runs do not track; a sanctuary room at each of the seven band
 boundaries restores full health once, with no shop or perks); Save &
-Quit saves the run and its health to a slot, without its creatures, wand state
+Quit saves the run and its health to a slot, without its creatures
 or explored map, and refuses once the character is dead), choose **Streamed Run**
 on the title screen; it starts on the spawn pad. The HUD shows the biome name
 (`Sanctuary` inside a room) above `Depth <n>`, the

@@ -22,6 +22,13 @@ public enum StreamedRunSaveError: Error, Equatable, Sendable {
     /// Vitals the run's rules cannot reach (`StreamedRunSaveLimits.validateVitals`),
     /// an unknown outcome or cause code, or a dead run with queued writes.
     case invalidVitals(StreamedRunVitalsField)
+    /// (Encoding) No wand controller to save with the run.
+    case missingWand
+    /// A wand the format cannot hold or a restore would not rebuild
+    /// (`StreamedRunSaveLimits.validateWandShape` and its siblings).
+    case invalidWand(StreamedRunWandField)
+    /// A well-formed slot blueprint id this build's `RecipeRegistry` does not know.
+    case unknownBlueprintId(String)
     case commandCountAboveLimit(Int)
     case invalidCommand
     /// A queued command or the painted blast's center is not resident.

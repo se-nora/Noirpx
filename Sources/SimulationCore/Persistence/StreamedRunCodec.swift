@@ -2,7 +2,7 @@
 /// ("NRSW"), separate from the Cave and Beacon formats ("NRSV"): each rejects
 /// the other's bytes by magic.
 ///
-/// Little-endian layout, version 4:
+/// Little-endian layout, version 5:
 /// 1. header (8 B): magic, format version u16, terrain version u16;
 /// 2. run (37 B): seed, tick and random state u64, start tag u8 and
 ///    parameter i32, focus x and y i32;
@@ -12,21 +12,37 @@
 /// 4. vitals (8 B): health in thousandths u32, outcome u8 (0 playing, 1
 ///    died), cause of death u8 and last damage cause u8 (the causes'
 ///    `saveCode`, 0 for none), used sanctuary rooms u8 (bit i for room i);
-/// 5. commands: count u32, then x i32, y i32, material u8, spell flag u8 per
+/// 5. wand (18 to `maximumWandSectionByteCount` B): capacity u8, active slot
+///    u8, cast delay and recharge ticks i32, mana maximum and regeneration
+///    u8, spread i32, slot count u8; per slot a flag u8 and, when 1, the
+///    blueprint id (length u16, then 1 to `maximumBlueprintIdByteCount`
+///    UTF-8 bytes of a `RecipeRegistry` id), remaining cooldown u16, a
+///    reserved 0 byte and a modifier-applied flag u8; then the current mana
+///    u8;
+/// 6. commands: count u32, then x i32, y i32, material u8, spell flag u8 per
 ///    queued command (all for the next tick), in queue order;
-/// 6. brush (the next tick's brush work): stroke count u32, then from x and
+/// 7. brush (the next tick's brush work): stroke count u32, then from x and
 ///    y, to x and y i32, radius u8 and material u8 per stroke, in queue
 ///    order; then a blast flag u8 and, when 1, center x and y i32 and radius
 ///    u8;
-/// 7. resident: count u32, then per resident chunk in ascending (y, x) order
+/// 8. resident: count u32, then per resident chunk in ascending (y, x) order
 ///    x i32, y i32, external-write flag u8 and kind u8 (0: the generated
 ///    chunk; 1: content follows);
-/// 8. store: bound u32, reverted count u64, count u32, then x i32, y i32 and
+/// 9. store: bound u32, reverted count u64, count u32, then x i32, y i32 and
 ///    content per stored chunk, oldest first;
-/// 9. flows (the completed tick's liquid flow field): count u32, then per
+/// 10. flows (the completed tick's liquid flow field): count u32, then per
 ///    resident chunk with an entry in strictly ascending (y, x) order x i32,
 ///    y i32, dx u16 and dy u16 (two's-complement bit patterns, each within
 ///    `±FlowVelocity.maximumMagnitudeQ8`).
+///
+/// The wand is the run's one `WandController`, saved beside the run and kept
+/// out of it: it never enters the run section, the simulation's random state
+/// or the snapshot digest. Its cast state, next slot, modifier queue, pending
+/// aim offsets and cast events are not saved: a restore starts idle at slot 0
+/// with all of them empty, and reseeds the wand's random stream from the
+/// run's seed as wand 0. The encoder refuses perk values other than none and
+/// a mana pool whose maximum or regeneration differs from the wand's, which
+/// a restore rebuilds from the wand.
 ///
 /// Content: materials[4,096] u8, then the non-zero thermal states (count u16;
 /// index u16, heat u16, burning u8, burn and fire elapsed u16, steam drag
@@ -48,7 +64,7 @@
 /// `.validateVitals`), and a dead run holds no queued writes.
 public struct StreamedRunCodec: Sendable {
     public static let magic: [UInt8] = [0x4E, 0x52, 0x53, 0x57] // NRSW
-    public static let formatVersion: UInt16 = 4
+    public static let formatVersion: UInt16 = 5
     /// Most queued commands a save holds. Painting has no per-tick cap, so the
     /// encoder refuses a run past it.
     public static let maximumCommandCount = 65_536
@@ -57,6 +73,21 @@ public struct StreamedRunCodec: Sendable {
     static let runByteCount = 37
     static let characterByteCount = 35
     static let vitalsByteCount = 8
+    /// The wand section without its slots: the 17-byte entry header and the
+    /// current mana. An empty slot adds its flag byte.
+    static let wandSectionFixedByteCount = 18
+    /// A filled slot without its id bytes: flag, id length, cooldown,
+    /// reserved byte and modifier flag.
+    static let wandSlotFixedByteCount = 7
+    /// Longest slot blueprint id in UTF-8 bytes (15, `gunpowder_blast`): the
+    /// registry's longest id, and a decode limit. The registry is non-empty
+    /// by construction (a test pins the value and that it is positive); the
+    /// cap is part of the format, so a build whose registry gains a longer id
+    /// bumps `formatVersion`.
+    public static let maximumBlueprintIdByteCount = RecipeRegistry.blueprintById.keys.map(\.utf8.count).max() ?? 0
+    /// The longest wand section: every slot filled with a longest id (194).
+    public static let maximumWandSectionByteCount = wandSectionFixedByteCount
+        + SaveCodec.maximumSpellSlots * (wandSlotFixedByteCount + maximumBlueprintIdByteCount)
     static let commandByteCount = 10
     static let strokeByteCount = 18
     static let blastByteCount = 9
@@ -71,9 +102,10 @@ public struct StreamedRunCodec: Sendable {
     /// Content with a thermal and a motion entry for every cell (90,116).
     public static let maximumChunkContentBytes = SimulationGrid.cellCount
         * (1 + thermalEntryByteCount + motionEntryByteCount) + 4
-    /// The longest save: every section at its limit (278,710,402).
+    /// The longest save: every section at its limit (278,710,596).
     public static let maximumEncodedByteCount = headerByteCount + runByteCount + characterByteCount
         + vitalsByteCount
+        + maximumWandSectionByteCount
         + (4 + maximumCommandCount * commandByteCount)
         + (4 + StreamedRunSaveLimits.maximumPaintStrokeCount * strokeByteCount + 1 + blastByteCount)
         + (4 + StreamedWorld.maxResidentSimulationChunks * (residentEntryByteCount + maximumChunkContentBytes))
@@ -91,13 +123,17 @@ public struct StreamedRunCodec: Sendable {
     /// for state the save does not hold (a queued explosion, brush work the
     /// run's brush API would not rebuild, a character id or perk other than
     /// the default), and `invalidVitals` for vitals the run's rules cannot
-    /// reach or a dead run with queued writes.
-    public func encode(_ run: StreamedRun) throws -> [UInt8] {
-        try encodeWithSectionOffsets(run).bytes
+    /// reach or a dead run with queued writes. Saves `wands` as the run's
+    /// wand: throws `missingWand` without one, `invalidWand` for a wand the
+    /// format cannot hold or a restore would not rebuild (perks, a mana pool
+    /// out of step with the wand) and `unknownBlueprintId` for a slot spell
+    /// missing from `RecipeRegistry`.
+    public func encode(_ run: StreamedRun, wands: WandController?) throws -> [UInt8] {
+        try encodeWithSectionOffsets(run, wands: wands).bytes
     }
 
-    /// `encode(_:)` with the byte offset where each section starts.
-    func encodeWithSectionOffsets(_ run: StreamedRun) throws
+    /// `encode(_:wands:)` with the byte offset where each section starts.
+    func encodeWithSectionOffsets(_ run: StreamedRun, wands: WandController?) throws
         -> (bytes: [UInt8], offsets: [StreamedRunSaveSection: Int]) {
         let world = run.world
         let simulation = world.simulation
@@ -112,6 +148,7 @@ public struct StreamedRunCodec: Sendable {
         try StreamedRunSaveLimits.validateFocus(focus, character: character)
         try StreamedRunSaveLimits.validateVitals(vitals)
         try StreamedRunSaveLimits.validateUsedSanctuaries(run.usedSanctuaries)
+        let (wandState, manaCurrent) = try Self.wandState(of: wands)
         let residentPositions = simulation.residentChunks.sorted { ($0.y, $0.x) < ($1.y, $1.x) }
         let resident = try StreamedRunSaveLimits.validateResident(residentPositions, focus: focus)
         let commands = simulation.pendingCommands
@@ -185,6 +222,14 @@ public struct StreamedRunCodec: Sendable {
         encoder.writeDamageCauseCode(vitals.causeOfDeath)
         encoder.writeDamageCauseCode(vitals.lastDamageCause)
         encoder.writeU8(run.usedSanctuaries)
+
+        offsets[.wand] = encoder.bytes.count
+        do {
+            try encoder.writeWandEntry(wandState)
+        } catch {
+            throw StreamedRunSaveError.invalidWand(.capacity)
+        }
+        encoder.writeU8(manaCurrent)
 
         offsets[.commands] = encoder.bytes.count
         encoder.writeU32(UInt32(commands.count))
@@ -278,6 +323,30 @@ public struct StreamedRunCodec: Sendable {
         return (strokes, (blast.center, blast.radius))
     }
 
+    /// The save form of the run's wand and its current mana, after the checks
+    /// decoding applies and those of state a restore rebuilds: no perks, and
+    /// a mana pool whose maximum and regeneration are the wand's. The Int
+    /// fields are checked before `WandSaveState(fromWand:)` narrows them.
+    private static func wandState(of controller: WandController?) throws
+        -> (wand: WandSaveState, manaCurrent: UInt8) {
+        guard let controller else { throw StreamedRunSaveError.missingWand }
+        let wand = controller.wand
+        let pool = controller.manaPool
+        guard controller.perkValues == .none else { throw StreamedRunSaveError.invalidWand(.perks) }
+        guard pool.maximum == wand.manaMax, pool.regenerationPerTick == wand.manaRegenPerTick else {
+            throw StreamedRunSaveError.invalidWand(.manaPool)
+        }
+        try StreamedRunSaveLimits.validateWandShape(capacity: wand.capacity, activeSlotIndex: wand.activeSlotIndex,
+                                                    slotCount: wand.slots.count)
+        try StreamedRunSaveLimits.validateWandStats(castDelayTicks: wand.castDelayTicks,
+                                                    rechargeTimeTicks: wand.rechargeTimeTicks,
+                                                    spreadDegrees: wand.spreadDegrees)
+        let state = WandSaveState(fromWand: wand)
+        try StreamedRunSaveLimits.validateWandSlots(state.slots)
+        try StreamedRunSaveLimits.validateWandMana(current: pool.current, maximum: wand.manaMax)
+        return (state, pool.current)
+    }
+
     private static func startCode(_ start: StreamedRun.Start) -> (tag: UInt8, parameter: Int) {
         switch start {
         case .spawnPad: return (0, 0)
@@ -315,18 +384,21 @@ public struct StreamedRunCodec: Sendable {
 
     // MARK: Decoding
 
-    /// Decodes a run saved by `encode(_:)` whose material pass runs on
-    /// `workers` workers; results do not depend on it. Throws
-    /// `SimulationError.invalidWorkerCount` unless
+    /// Decodes a run and its wand saved by `encode(_:wands:)`, the run's
+    /// material pass running on `workers` workers; results do not depend on
+    /// it. Throws `SimulationError.invalidWorkerCount` unless
     /// `1...SimulationSchedule.maximumWorkerCount` contains `workers`, before
     /// reading anything, and a `StreamedRunSaveError` for any malformed
-    /// input, before anything is built.
-    public func decode(_ bytes: [UInt8], workers: Int = 1) throws -> StreamedRun {
+    /// input, before anything is built. The wand's slots resolve to
+    /// `RecipeRegistry` blueprints; its unsaved state starts as the codec's
+    /// header describes.
+    public func decode(_ bytes: [UInt8], workers: Int = 1) throws -> (run: StreamedRun, wand: WandController) {
         try decode(bytes, maximumByteCount: Self.maximumEncodedByteCount, workers: workers)
     }
 
     /// `decode(_:workers:)` refusing input longer than `maximumByteCount`.
-    func decode(_ bytes: [UInt8], maximumByteCount: Int, workers: Int) throws -> StreamedRun {
+    func decode(_ bytes: [UInt8], maximumByteCount: Int, workers: Int) throws
+        -> (run: StreamedRun, wand: WandController) {
         _ = try SimulationSchedule.phased(workers: workers)
         guard bytes.count <= maximumByteCount else {
             throw StreamedRunSaveError.oversizedInput(bytes.count)
@@ -394,6 +466,9 @@ public struct StreamedRunCodec: Sendable {
         try StreamedRunSaveLimits.validateVitals(vitals)
         let usedSanctuaries = try reader.u8()
         try StreamedRunSaveLimits.validateUsedSanctuaries(usedSanctuaries)
+
+        reader.section = .wand
+        let (wandState, manaCurrent) = try reader.wand()
 
         reader.section = .commands
         let commandCount = Int(try reader.u32())
@@ -497,6 +572,14 @@ public struct StreamedRunCodec: Sendable {
 
         guard reader.remaining == 0 else { throw StreamedRunSaveError.trailingBytes(reader.remaining) }
 
+        // Validated: every slot id is in the registry, so none is emptied.
+        let wand = CaveRun.wand(from: wandState)
+        let controller = WandController(
+            wand: wand,
+            manaPool: ManaPool(maximum: wand.manaMax, regenerationPerTick: wand.manaRegenPerTick,
+                               startingMana: manaCurrent),
+            seed: seed,
+            wandIndex: 0)
         let store = ModifiedChunkStore(bound: bound, ordered: stored, revertedCount: Int(revertedCountBits))
         do {
             let world = try StreamedWorld(restoringSeed: seed, workers: workers, tick: tick, randomState: randomState,
@@ -513,7 +596,7 @@ public struct StreamedRunCodec: Sendable {
                     throw StreamedRunSaveError.invalidBrush
                 }
             }
-            return run
+            return (run, controller)
         } catch {
             throw StreamedRunSaveError.restoreFailed(String(describing: error))
         }

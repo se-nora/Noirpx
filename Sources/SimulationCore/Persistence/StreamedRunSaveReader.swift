@@ -95,6 +95,57 @@ struct StreamedRunSaveReader {
         return vitals
     }
 
+    /// The wand section: capacity u8, active slot u8, cast delay and recharge
+    /// i32, mana maximum and regeneration u8, spread i32, slot count u8; per
+    /// slot a 0/1 flag and, when 1, blueprint id (length u16, UTF-8 bytes),
+    /// cooldown u16, a reserved 0 byte and a 0/1 modifier flag; then the
+    /// current mana u8. Shape and stats are checked before any slot is read,
+    /// an id's length before its bytes; `StreamedRunSaveLimits` checks the
+    /// slots against the registry and the mana against the maximum.
+    mutating func wand() throws -> (wand: WandSaveState, manaCurrent: UInt8) {
+        let capacity = try u8()
+        let activeSlotIndex = try u8()
+        let castDelayTicks = try i32()
+        let rechargeTimeTicks = try i32()
+        let manaMax = try u8()
+        let manaRegenPerTick = try u8()
+        let spreadDegrees = try i32()
+        let slotCount = try u8()
+        try StreamedRunSaveLimits.validateWandShape(capacity: Int(capacity), activeSlotIndex: Int(activeSlotIndex),
+                                                    slotCount: Int(slotCount))
+        try StreamedRunSaveLimits.validateWandStats(castDelayTicks: castDelayTicks,
+                                                    rechargeTimeTicks: rechargeTimeTicks,
+                                                    spreadDegrees: spreadDegrees)
+        var slots: [SpellSaveState?] = []
+        slots.reserveCapacity(Int(capacity))
+        for _ in 0..<capacity {
+            guard try bool(orThrow: .invalidWand(.slotFlag)) else {
+                slots.append(nil)
+                continue
+            }
+            let idByteCount = Int(try u16())
+            guard (1...StreamedRunCodec.maximumBlueprintIdByteCount).contains(idByteCount) else {
+                throw StreamedRunSaveError.invalidWand(.blueprintId)
+            }
+            let idBytes = try bytes(count: idByteCount)
+            let blueprintId = String(decoding: idBytes, as: UTF8.self)
+            guard blueprintId.utf8.elementsEqual(idBytes) else { throw StreamedRunSaveError.invalidWand(.blueprintId) }
+            let cooldownRemaining = try u16()
+            guard try u8() == 0 else { throw StreamedRunSaveError.invalidWand(.reservedByte) }
+            let modifierApplied = try bool(orThrow: .invalidWand(.modifierFlag))
+            slots.append(SpellSaveState(blueprintId: blueprintId, cooldownRemaining: cooldownRemaining,
+                                        modifierApplied: modifierApplied))
+        }
+        let manaCurrent = try u8()
+        try StreamedRunSaveLimits.validateWandSlots(slots)
+        try StreamedRunSaveLimits.validateWandMana(current: manaCurrent, maximum: manaMax)
+        let wand = WandSaveState(capacity: capacity, activeSlotIndex: activeSlotIndex,
+                                 castDelayTicks: castDelayTicks, rechargeTimeTicks: rechargeTimeTicks,
+                                 manaMax: manaMax, manaRegenPerTick: manaRegenPerTick,
+                                 spreadDegrees: spreadDegrees, slots: slots)
+        return (wand, manaCurrent)
+    }
+
     mutating func material() throws -> Material {
         let raw = try u8()
         guard let material = Material(rawValue: raw) else { throw StreamedRunSaveError.unknownMaterial(raw) }

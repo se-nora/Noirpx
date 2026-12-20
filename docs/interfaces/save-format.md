@@ -154,7 +154,7 @@ refuses, before it writes anything, bytes whose magic is not that of
 Each kind has a size cap. A Cave Run's is `SaveStore.maximumDataFileBytes` =
 16_777_240 bytes (the 24-byte header plus `SaveCodec.maximumPayloadBytes`,
 16 MiB); a streamed run's is `SaveStore.maximumStreamedDataFileBytes` =
-278_710_402 bytes (`StreamedRunCodec.maximumEncodedByteCount`). `SimulationCore`
+278_710_596 bytes (`StreamedRunCodec.maximumEncodedByteCount`). `SimulationCore`
 tests pin both, because `GamePersistence` cannot import the codecs. A file past
 the streamed cap could never decode as either kind, so it is
 `.corrupted(.corruptedSave)` from its size alone: the check is the first one in
@@ -523,7 +523,7 @@ component beyond `FlowVelocity.maximumMagnitudeQ8` (2,048) throw
 The change adds no rules, so it leaves `rulesVersion` as it was; the exact
 `digestVersion` check (21) rejects every older file with
 `SaveError.unsupportedDigestVersion`, and no migration exists. The streamed run
-format (NRSW version 4) stores the same field as its flows section, see
+format (NRSW version 5) stores the same field as its flows section, see
 below.
 
 The player's status block follows the u16 modifiers: seven
@@ -777,8 +777,8 @@ creatures, and the recomputed session digest, which holds them, then has to
 match the saved one.
 
 A streamed run (NRSW) does not save creatures, so it carries no relation state:
-its format version stays 4, and a resumed streamed run repopulates creatures
-from the spawn plan with no pack, provocation or lock.
+a resumed streamed run repopulates creatures from the spawn plan with no pack,
+provocation or lock.
 
 ## Streamed run (NRSW)
 
@@ -797,19 +797,19 @@ resume a moment, then retry"; on load the same errors mean damaged bytes.
 The app never saves a dead run: the worker refuses it before encoding
 (`RunSaveRefusal.died`, "Save failed: Run has ended") and leaves the slot as it
 was, so a dead run never resumes in the app although the codec holds one.
-A format, terrain or material the build does not know reads as "save is from
-another game version", which includes a version-1 file (it has no vitals
+A format, terrain, material or spell blueprint id the build does not know reads
+as "save is from another game version", which includes a version-1 file (it has no vitals
 section), a version-2 file (its vitals have no used sanctuaries and its
-terrain has no sanctuary rooms) and a version-3 file (it has no flows
-section); such a slot keeps its files and is not
-marked damaged. Any other
+terrain has no sanctuary rooms), a version-3 file (it has no flows
+section) and a version-4 file (it has no wand section); such a slot keeps its
+files and is not marked damaged. Any other
 decode error, `invalidVitals` among them, reads as "save is damaged".
 
 ### Layout
 
-Little-endian, version 4:
+Little-endian, version 5:
 
-1. **header** (8 B): magic `4E 52 53 57`, `formatVersion` u16 = 4,
+1. **header** (8 B): magic `4E 52 53 57`, `formatVersion` u16 = 5,
    `StreamedWorldGenerator.terrainVersion` u16 = 2.
 2. **run** (37 B): seed u64, completed tick u64, random state u64, start tag
    u8 (0 spawn pad with parameter 0, 1 corridor with its depth, 2 gallery with
@@ -825,25 +825,37 @@ Little-endian, version 4:
    format also writes (0 none, 1 contact, 2 explosion, 3 fire, 4 lava, 5
    acid, 6 fall damage, 7 fell below limit, 8 falling ice, 9 creature
    projectile, 10 poison).
-5. **commands**: count u32, then per queued command in queue order x i32, y
+5. **wand** (18 to 194 B): the run's one `WandController`, saved beside the
+   run and outside the run section. The loadout's wand entry (the same
+   `SaveCodec` entry the Cave Run format writes): capacity u8, active slot u8,
+   cast delay ticks i32, recharge ticks i32, mana maximum u8, mana
+   regeneration u8, spread degrees i32, slot count u8; then per slot a flag u8
+   (0 empty, 1 filled) and, when filled, the blueprint id (length u16, then 1
+   to 15 UTF-8 bytes of a `RecipeRegistry` id), remaining cooldown u16, a
+   reserved 0 byte and a modifier-applied flag u8 (a filled slot is 7 bytes
+   plus its id, an empty one 1). The current mana u8 follows the last slot. The
+   longest section fills all 8 slots with the longest id (`gunpowder_blast`, 15
+   bytes): 18 + 8 x (7 + 15) = 194 bytes
+   (`StreamedRunCodec.maximumWandSectionByteCount`).
+6. **commands**: count u32, then per queued command in queue order x i32, y
    i32, material u8, spell flag u8. Every queued command is for the next tick,
    so the tick is implied (saved tick + 1).
-6. **brush** (the next tick's brush work): stroke count u32, then per queued
+7. **brush** (the next tick's brush work): stroke count u32, then per queued
    stroke in queue order from x, from y, to x, to y i32, radius u8 and
    material u8 (18 B); then a blast flag u8 and, when it is 1, center x and y
    i32 and radius u8. A stroke's clip and character body and the blast's
    power are not written: the decoder rebuilds them by replaying the strokes
    and the blast through `StreamedRun.enqueuePaintStroke` and
    `enqueuePaintedBlast`.
-7. **resident**: count u32, then per resident chunk in strictly ascending
+8. **resident**: count u32, then per resident chunk in strictly ascending
    (y, x) order x i32, y i32, external-write flag u8 and kind u8: 0 means
    "the generated chunk", 1 means content follows. The encoder writes content
    when the chunk is flagged (even if its cells equal generation) or when its
    normalized content differs from `simulationChunkContent` in any plane; an
    emptied chunk is all-empty content.
-8. **store**: bound u32, reverted count u64, count u32, then per stored chunk
+9. **store**: bound u32, reverted count u64, count u32, then per stored chunk
    in storage order (oldest first) x i32, y i32 and content.
-9. **flows** (`Simulation.chunkFlows`, the completed tick's liquid flow
+10. **flows** (`Simulation.chunkFlows`, the completed tick's liquid flow
    field): count u32, then per entry in strictly ascending (y, x) order x i32,
    y i32, dx u16 and dy u16 (the `FlowVelocity` components' two's-complement
    bit patterns, 12 B). Every entry is on a resident chunk.
@@ -877,8 +889,9 @@ cache. The decode worker count is a fixed benchmark setting (2), not read from
 the machine; the app's streamed-run load decodes on
 `SimulationWorker.hostPhasedWorkerCount` workers, which is 2 when the device has
 at least 2 active processors and 1 otherwise. These are not iPhone evidence. The encoded size is about 2.3% of
-`maximumEncodedByteCount` (278,710,402 bytes), and each dug chunk costs roughly
-4.1 KB.
+`maximumEncodedByteCount` (278,710,596 bytes), and each dug chunk costs roughly
+4.1 KB. The figures were not re-measured since the wand section; a save grows
+by at most 194 bytes (the section's largest size).
 
 ### Limits and errors
 
@@ -890,14 +903,15 @@ its limit and the remaining bytes before anything is allocated).
 | Check | Limit | Error |
 |---|---|---|
 | Workers | `1...SimulationSchedule.maximumWorkerCount` contains `decode(_:workers:)`'s `workers`, checked before any byte | `SimulationError.invalidWorkerCount` |
-| Input length | `maximumEncodedByteCount` = 278,710,402 (every section at its limit) | `oversizedInput` |
+| Input length | `maximumEncodedByteCount` = 278,710,596 (every section at its limit) | `oversizedInput` |
 | Any read past the end | | `truncated(section)` |
-| Magic, version, terrain | NRSW, 4, `terrainVersion` | `badMagic`, `unknownFormatVersion`, `terrainVersionMismatch` |
+| Magic, version, terrain | NRSW, 5, `terrainVersion` | `badMagic`, `unknownFormatVersion`, `terrainVersionMismatch` |
 | Start | known tag, start position computable | `invalidStart` |
 | Focus | inside `StreamedWorld.worldCells`; equal to `StreamedRun.focus(forCameraCenter:)` of the character | `focusOutsideWorld`, `focusMismatch` |
 | Character body | every cell of the 5 × 9 body within `Simulation.coordinateBounds` (±1,000,000) | `characterOutOfBounds` |
 | Character fields | bools 0/1; velocity −12…12; remainder −3…3; impact 0…12; fall distance 0…2 × coordinate limit; levitation 0…max; fall start only while airborne, within coordinate bounds | `invalidCharacterField(field)` |
 | Vitals | outcome 0/1 and known cause codes; health 0…100,000; causes among the run's (`StreamedRun.damageCauses`: lava, acid, fire, fall damage, contact, explosion, creature projectile); died exactly at health 0; a cause of death only when dead, equal to the last damage cause; a last damage cause exactly when below full health; used sanctuaries only in bits 0…6 (one per room) | `invalidVitals(field)` |
+| Wand | capacity `1...8`; slot count equal to capacity; active slot below capacity; cast delay, recharge and spread `0...Int32.max`; slot and modifier flags 0/1; reserved byte 0; blueprint id length `1...15` and the id in `RecipeRegistry`; cooldown at most the blueprint's; current mana at most the maximum | `invalidWand(field)` (`capacity`, `slotCount`, `activeSlot`, `stats`, `slotFlag`, `blueprintId`, `reservedByte`, `modifierFlag`, `cooldown`, `manaCurrent`), `unknownBlueprintId` |
 | Commands | count ≤ 65,536; spell flag 0/1; saved tick below `UInt64.max`; cell in a resident chunk | `commandCountAboveLimit`, `invalidCommand`, `commandNotResident` |
 | Brush strokes | count ≤ 65,536; radius 1…128; both ends within `Simulation.coordinateBounds`; span ≤ 4,096 cells per axis; known material | `paintStrokeCountAboveLimit`, `invalidBrush`, `unknownMaterial` |
 | Brush cost | summed `brushCost` = (\|dx\| + 2r − 1)(\|dy\| + 2r − 1) of the strokes ≤ 2,097,152 | `brushCostAboveLimit(cost)` |
@@ -933,9 +947,15 @@ power or origin), and `invalidCharacterField(.id)` or `(.perks)` for a
 character id other than 1 or perks other than the defaults. The vitals checks
 hold every state the run's damage rules reach (a dead run's writers refuse
 every write, so it never queues one); the encoder throws `invalidVitals` for
-any other, such as health set past the maximum by a test hook.
+any other, such as health set past the maximum by a test hook. It throws
+`missingWand` when the caller passes no wand controller, `invalidWand(.perks)`
+for perk values other than none, `invalidWand(.manaPool)` for a mana pool whose
+maximum or regeneration differs from the wand's (a restore rebuilds the pool
+from the wand), `invalidWand(.stats)`, `(.capacity)`, `(.slotCount)`,
+`(.activeSlot)` or `(.cooldown)` for a wand the format cannot hold, and
+`unknownBlueprintId` for a slot spell outside the registry.
 
-Decode holds the input for the whole parse: the worst case is the 278.7 MB
+Decode holds the input for the whole parse: the worst case is the 278,710,596-byte
 input plus the 152 MiB store it rebuilds.
 
 ### Saved, derived and dropped
@@ -946,7 +966,10 @@ input plus the 152 MiB store it rebuilds.
   the character's position, grounded, vertical velocity and remainder,
   landing impact velocity, fall start, landed-this-tick, landing fall distance
   and levitation energy; the vitals (health, outcome, cause of death and last
-  damage cause) and the used sanctuary rooms; the store's chunks, storage
+  damage cause) and the used sanctuary rooms; the wand loadout (capacity,
+  active slot, cast delay, recharge, mana maximum, regeneration, spread, and
+  per slot the blueprint id, remaining cooldown and modifier flag) and the
+  current mana; the store's chunks, storage
   order, bound and reverted count; the liquid flow field, published until the
   first step after the restore.
 - **Derived on restore:** the generator, the spawn (from the start), a fresh
@@ -957,7 +980,8 @@ input plus the 152 MiB store it rebuilds.
   clip and character body and the blast's power, rebuilt by the brush API;
   the published snapshot and an empty last step report; character id 1 and
   default perks; the world's `ownerBodyCells` (the character's body), which
-  the next step sets before the world ticks; an empty creature population:
+  the next step sets before the world ticks; each wand spell's blueprint,
+resolved from `RecipeRegistry` by its saved id; an empty creature population:
   the first step populates every eligible chunk from the plan, so kills
   made before the save return. The residency inputs are not run state: the caller's camera
   supplies them on every step after the restore as before it.
@@ -972,7 +996,13 @@ input plus the 152 MiB store it rebuilds.
   (`StreamedRunCodecTests/testSaveWithProjectileInFlightDropsIt`). Entity ids
   restart at 1, so `castSpell` returns different ids after a resume; ids enter
   neither the digest nor the encoding. A queued explosion is not dropped: the
-  encoder refuses the run (`invalidBrush`).
+  encoder refuses the run (`invalidBrush`). The wand's cast state, next slot
+  index, modifier queue, pending aim offsets and cast events are not saved,
+  and its random stream is reseeded from the run's seed as wand 0, so a cast in
+  flight restarts idle at slot 0 and the wand's cast stream after Continue can
+  differ from an uninterrupted run. The wand's perks are not saved (the
+  encoder refuses any). The replay header carries no wand state either: a
+  replay recorded from a resumed run starts from the seed's starting wand.
 
 Full dirty rects after a restore change nothing. The phased pass builds an
 acting chunk's work from the acting cells of each tile at phase start and
@@ -984,7 +1014,9 @@ step changes nothing.
 
 A run saved between steps while none of the dropped state listed above is live,
 decoded on any worker count and advanced with the same inputs and a fresh
-camera, matches the run that was never saved: equal per-step installs,
+camera, matches the run that was never saved, wand included (the wand's slots,
+cooldowns and mana tick on as in the uninterrupted wand,
+`StreamedRunWandSaveTests/testResumeWithEditedWandMatchesUninterruptedRun`): equal per-step installs,
 evictions, digest, vitals and `stateDigest`, and equal final digest,
 character, focus, resident set, store and encoding
 (`StreamedRunSaveResumeTests/testResumeMatchesUninterruptedRun`:
@@ -1014,7 +1046,11 @@ no guarantee: its next `advance` can throw `activeRegionNotResident`, and a
 
 ### Version bumps
 
-`formatVersion` changes with any layout or meaning change of these bytes.
+`formatVersion` changes with any layout or meaning change of these bytes. A
+longer longest blueprint id in `RecipeRegistry` changes the wand section's
+largest size and so `maximumEncodedByteCount`, which is part of the format
+contract: it bumps the format version
+(`StreamedRunWandSaveTests/testMaximumBlueprintIdByteCountValue` pins it).
 `StreamedWorldGenerator.terrainVersion` changes with any change to
 `simulationChunkContent` output (kind 0 entries regenerate on load, so old
 saves would silently restore different terrain); the generator fingerprint

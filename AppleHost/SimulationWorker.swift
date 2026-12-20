@@ -597,7 +597,7 @@ final class SimulationWorker {
                 if let run = streamedRun {
                     // Encoded in full before the store touches the slot; a dead run is refused.
                     do {
-                        let bytes = try RunSavePreparation.streamedSaveBytes(run: run)
+                        let bytes = try RunSavePreparation.streamedSaveBytes(run: run, wands: wandController)
                         var metadata = SaveSlotMetadataExtraction().metadata(
                             from: run, slot: slot, date: Date(), fileSize: bytes.count
                         )
@@ -669,13 +669,13 @@ final class SimulationWorker {
             // leaves the current run, sandbox and generation as they were.
             // A streamed run has no identity: `runIdentity` is ignored.
             do {
-                let run = try StreamedRunCodec().decode(bytes, workers: caveRunSession.phasedWorkerCount)
+                let loaded = try StreamedRunCodec().decode(bytes, workers: caveRunSession.phasedWorkerCount)
                 endSandbox()
                 beginRunGeneration()
-                installStreamedRun(run, camera: StreamedRunCamera())
+                installStreamedRun(loaded.run, camera: StreamedRunCamera(), wandController: loaded.wand)
                 restartReplayRecording()
                 runSaveLedger.recordLoaded(slot: slot)
-                onLoadCompleted?(request, slot, run.start)
+                onLoadCompleted?(request, slot, loaded.run.start)
             } catch {
                 onLoadFailed?(request, slot, error)
             }
@@ -801,7 +801,7 @@ final class SimulationWorker {
             let newRun = try StreamedRun(seed: seed, start: start, workers: caveRunSession.phasedWorkerCount) {
                 camera.residency(focus: $0)
             }
-            installStreamedRun(newRun, camera: camera)
+            installStreamedRun(newRun, camera: camera, wandController: .streamedRunStart(seed: newRun.seed))
             return true
         } catch {
             progressCallback?(SimulationProgress(stage: .error, message: error.localizedDescription))
@@ -872,10 +872,12 @@ final class SimulationWorker {
 
     /// Makes `run` the active run (a new start's, or one a load decoded)
     /// with `camera` as its residency input, and publishes its baseline
-    /// bundle. The session and `restart` keep the run's seed and start. The
-    /// wand is the seed's starting wand: a save does not hold wand state. A
-    /// streamed run has no identity; its ledger starts empty.
-    private func installStreamedRun(_ run: StreamedRun, camera: StreamedRunCamera) {
+    /// bundle. The session and `restart` keep the run's seed and start.
+    /// `wandController` becomes the run's wand: a new start passes
+    /// `WandController.streamedRunStart(seed:)`, a load the wand state its
+    /// save decoded to. A streamed run has no identity; its ledger starts empty.
+    private func installStreamedRun(_ run: StreamedRun, camera: StreamedRunCamera,
+                                    wandController: WandController) {
         runSaveLedger = RunSaveLedger(identity: nil)
         caveRun = nil
         streamedRun = run
@@ -886,21 +888,10 @@ final class SimulationWorker {
         streamedRunFailureLogged = false
         scheduler.reset()
         totalSteps = 0
-        let wand = WandFactory.startingWand(seed: run.seed)
-        let wc = WandController(
-            wand: wand,
-            manaPool: ManaPool(
-                maximum: wand.manaMax,
-                regenerationPerTick: wand.manaRegenPerTick,
-                startingMana: wand.manaMax
-            ),
-            seed: run.seed,
-            wandIndex: 0
-        )
-        wandController = wc
+        self.wandController = wandController
         let bundle = SnapshotBundle.from(
             streamed: run,
-            wandController: wc,
+            wandController: wandController,
             activePerks: grantedPerks,
             totalSteps: 0,
             simulatedToWallRatio: scheduler.simulatedToWallRatio,

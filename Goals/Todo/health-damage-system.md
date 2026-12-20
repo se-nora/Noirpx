@@ -8,6 +8,7 @@ track: noita
 depends: [player-typed-damage, player-status-effect-slots, player-status-hazard-mapping]
 blocked-by: []
 areas: [sim-rules]
+runner: claude
 group: health-damage-system
 ---
 

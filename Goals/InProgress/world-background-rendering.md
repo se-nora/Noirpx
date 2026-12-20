@@ -1,7 +1,7 @@
 ---
 id: world-background-rendering
 title: Biome-dependent world-locked underground background + multi-layer parallax sky above ground, lit by player light
-status: todo
+status: inprogress
 priority: 28
 track: noita
 depends: [surface-light-penetration-soft-shadows, world-biome-registry, render-graph-infrastructure]

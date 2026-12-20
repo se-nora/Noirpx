@@ -575,10 +575,10 @@ back when that closes.
   offer's position in the visit's list, whatever its kind). Indices are
   re-derived from the current inventory on every frame, so after a purchase
   the next offer of that position moves into the bought index and a second
-  quick tap on the same row buys that next offer (the same as for spells
-  before). The buttons send `.openWandAssembly`, `.enterWandEdit` and
-  `.exitSanctuary`; `GameModel` buys the offer (`purchaseSanctuaryOffer`), opens
-  wand assembly or wand edit, or leaves the sanctuary. The perk rows of the
+  quick tap on the same row buys that next offer. The buttons send
+  `.openWandAssembly`, `.enterWandEdit` and `.exitSanctuary`; `GameModel` buys
+  the offer (`purchaseSanctuaryOffer`), opens wand assembly or wand edit, or
+  leaves the sanctuary. The perk rows of the
   choice below send `.takeSanctuaryPerk(perk)`
   (`"takeSanctuaryPerk:<PerkType.description>"`, e.g.
   `"takeSanctuaryPerk:fireImmunity"`); a name that is no perk does not decode.

@@ -68,7 +68,7 @@ Showcase: exempt (tests only).
 Seed 42 at 256x128 is now replayed under phased workers 1, 2 and 4 by the
 slow-tier test `testCrossSeed42_256x128PhasedSlow`
 (`Tests/SimulationCoreTests/CaveRunTests.swift`), pinned in
-`GoldenDigests.phasedTable` (`0x39ae7918de5c1317`, 121 rows, identical for all
+`GoldenDigests.phasedTable` (`0xe2e6c93aee08935a`, 121 rows, identical for all
 three worker counts). Tests only; no engine change.
 
 - Slow tier, not folded into `testPhasedReplayCrossSeed_256x128`: measured in
@@ -79,16 +79,16 @@ three worker counts). Tests only; no engine change.
   `/testPhasedReplay` filter because `scripts/phased-replay-gate.sh` requires
   exactly 8 passed and 0 skipped (still 8 tests, 24 trace lines). It runs under
   `NOIRPX_SLOW_TESTS=1` (`checks.sh --full`, i.e. this delivery).
-- Measured time of the added test: 0.639 s (Release, slow tier); skipped in the
-  default tier.
+- Measured time of the added test: about 1 s test portion (Release, slow tier,
+  per tester Run C with corrected pin); skipped in the default tier.
 - `scripts/regenerate-golden-digests.sh`: expected `phasedTable` count 8 to 9,
   pattern widened to carry the new key, and a stale comment line fixed so the
   script is idempotent (on main it dropped " + creature population" from
   `GoldenDigests.swift` line 19). Run twice: `GoldenDigests.swift`
   byte-identical.
 - Tamper check (not committed): pin changed to `...1318` made the test fail
-  with observed `0x39ae7918de5c1317`.
-- Checks: `checks.sh --quick` exit 0 (3172 passed, 46 skipped, 0 warnings),
+  with observed `0xe2e6c93aee08935a`.
+- Checks: `checks.sh --quick` exit 0 (4097 passed, 48 skipped, 0 warnings),
   `phased-replay-gate.sh` 8 tests / 24 lines, `replay-gate.sh` all 8 passed.
 - Showcase: exempt (tests only). QA skipped: tests-only, area tests-infra.
 

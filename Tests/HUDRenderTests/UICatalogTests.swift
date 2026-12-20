@@ -49,13 +49,15 @@ final class UICatalogTests: XCTestCase {
         XCTAssertFalse(tags.contains(.exitSanctuary), "the sanctuary panel gives way")
     }
 
+    private struct NotASanctuaryEntry: Error { let name: String }
+
     func testBoughtSanctuaryEntryLacksTheFirstOfferOfEachKind() throws {
         let entries = try UICatalog.entries()
         func scene(_ name: String) throws -> (offers: [SanctuaryShopOffer], perks: Set<PerkType>) {
             let entry = try XCTUnwrap(entries.first { $0.name == name }, name)
             guard case .hud(let state) = entry.content,
                   case .inSanctuary(let visit) = state.sanctuaryState else {
-                throw XCTSkip("\(name) is not a sanctuary HUD entry")
+                throw NotASanctuaryEntry(name: name)
             }
             return (visit.shopInventory.offers, state.activePerks)
         }

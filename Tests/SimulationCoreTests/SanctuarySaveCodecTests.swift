@@ -718,7 +718,9 @@ final class SanctuarySaveCodecTests: XCTestCase {
     func testUnknownFlagBitRejected() throws {
         let state = try makeBaseState()
         let base = try codec.encodeRun(state)
-        for flags: UInt16 in [0x0002, 0x0004, 0x0005, 0x0006, 0x0008, 0x8000] {
+        // Bit 3 (creature relations) is independent: with it, an invalid
+        // sanctuary combination stays invalid.
+        for flags: UInt16 in [0x0002, 0x0004, 0x0005, 0x0006, 0x000A, 0x000C, 0x000E, 0x0010, 0x8000] {
             var bytes = base
             setU16(flags, in: &bytes, at: 6)
             assertDecodeThrows(bytes) {

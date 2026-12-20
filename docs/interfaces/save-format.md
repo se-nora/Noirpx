@@ -532,7 +532,9 @@ start clean after a restore. Creature ids are unique and below the saved u64
 and an id at or above `nextCreatureId` with
 `SaveError.invalidGameplayField(.nextCreatureId)`, so no restored or later
 spawned creature shares an id with another (the chase path search needs them
-distinct).
+distinct). The same error is thrown when `nextCreatureId` exceeds
+`UInt64.max - RunSaveState.creatureIdHeadroom` (2^32), so the allocator cannot
+wrap into ids already in use.
 
 The character block ends with the fall origin: a u8 presence flag and an i32
 cell Y (`fallStartY`; 0 when absent). It is present only while airborne, so a

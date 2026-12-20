@@ -929,6 +929,61 @@ extension SaveDecodeHardeningTests {
         XCTAssertNoThrow(try CaveRun.restore(from: withModifiedState(state, nextCreatureId: highest + 1)))
     }
 
+    /// Decode and restore paths for one state, as named closures.
+    private func creatureIdLoads(_ state: RunSaveState) -> [(String, () throws -> Void)] {
+        return [
+            ("decode", { _ = try self.codec.decodeRun(try self.encodeState(state)) }),
+            ("restore", { _ = try CaveRun.restore(from: state) }),
+        ]
+    }
+
+    /// A saved `nextCreatureId` within `creatureIdHeadroom` of `UInt64.max`
+    /// could wrap the allocator on a later spawn or split into ids already in
+    /// use, so decode and restore both refuse it (encode does not validate ids,
+    /// so the bytes exist and decode throws).
+    func testNextCreatureIdThatCouldWrapIsRejected() throws {
+        let state = try makeValidRunSaveState()
+        let limit = UInt64.max - RunSaveState.creatureIdHeadroom
+        for value in [UInt64.max, UInt64.max - 1, limit + 1] {
+            let wrapping = withModifiedState(state, nextCreatureId: value)
+            for (path, load) in creatureIdLoads(wrapping) {
+                XCTAssertThrowsError(try load(), "nextCreatureId \(value) via \(path)") { error in
+                    XCTAssertEqual(
+                        error as? SaveError,
+                        .invalidGameplayField(.nextCreatureId),
+                        "nextCreatureId \(value) via \(path)"
+                    )
+                }
+            }
+        }
+    }
+
+    /// The largest `nextCreatureId` the validator accepts still loads and
+    /// round-trips, and an ordinary save is untouched by the headroom check.
+    func testNextCreatureIdAtWrapHeadroomLimitLoads() throws {
+        let state = try makeValidRunSaveState()
+        let limit = UInt64.max - RunSaveState.creatureIdHeadroom
+        let atLimit = withModifiedState(state, nextCreatureId: limit)
+        let decoded = try codec.decodeRun(try encodeState(atLimit))
+        XCTAssertEqual(decoded.nextCreatureId, limit)
+        XCTAssertNoThrow(try CaveRun.restore(from: atLimit))
+        XCTAssertNoThrow(try codec.decodeRun(try encodeState(state)))
+        XCTAssertNoThrow(try CaveRun.restore(from: state))
+    }
+
+    /// The headroom check is the last one: a duplicate id still reports
+    /// `duplicateCreatureIds` first, and it applies with no creatures at all.
+    func testCreatureIdWrapCheckOrderAndEmptyList() throws {
+        let limit = UInt64.max - RunSaveState.creatureIdHeadroom
+        XCTAssertThrowsError(try RunSaveState.validateCreatureIds([], nextCreatureId: .max)) { error in
+            XCTAssertEqual(error as? SaveError, .invalidGameplayField(.nextCreatureId))
+        }
+        XCTAssertThrowsError(try RunSaveState.validateCreatureIds([7, 7], nextCreatureId: .max)) { error in
+            XCTAssertEqual(error as? SaveError, .duplicateCreatureIds(ids: [7]))
+        }
+        XCTAssertNoThrow(try RunSaveState.validateCreatureIds([], nextCreatureId: limit))
+    }
+
     func testCaveRunRestoreRejectsFlaskTotalCountExceedsCapacity() throws {
         let state = try makeValidRunSaveState()
         let excessiveFlasks = Array(repeating: FlaskContentEntry(material: .water, count: 1), count: 20)

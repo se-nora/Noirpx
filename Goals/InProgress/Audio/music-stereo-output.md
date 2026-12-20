@@ -1,7 +1,7 @@
 ---
 id: music-stereo-output
 title: Stereo music output
-status: todo
+status: inprogress
 priority: 25
 complexity: 5
 track: noita

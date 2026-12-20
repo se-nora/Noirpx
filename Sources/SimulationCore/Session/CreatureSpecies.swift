@@ -167,6 +167,12 @@ public struct CreatureSpecies: Equatable, Sendable {
     public var boneGibCount: Int = 0
     /// Flask every creature of this species carries and drops on death; nil = none.
     public var carriedFlask: FlaskFill? = nil
+    /// Faction whose relations decide who this species fights; nil means no
+    /// faction (same kind allied, every other kind hostile).
+    public var faction: CreatureFaction? = nil
+    /// True when creatures of this species leave the player alone until the
+    /// player hurts one of them.
+    public var neutralToPlayer = false
 }
 
 /// The full species roster. Order is stable; ids are unique.
@@ -186,7 +192,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         paletteKey: "creature.crawler",
         digPower: 0, segmentCount: 0,
         splitProfile: nil,
-        corpseCellCount: 6, boneGibCount: 2
+        corpseCellCount: 6, boneGibCount: 2,
+        faction: .cavern
     ),
     CreatureSpecies(
         id: "basher",
@@ -203,7 +210,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         paletteKey: "creature.basher",
         digPower: 0, segmentCount: 0,
         splitProfile: nil,
-        corpseCellCount: 10, boneGibCount: 4
+        corpseCellCount: 10, boneGibCount: 4,
+        faction: .cavern
     ),
     CreatureSpecies(
         id: "scuttler",
@@ -220,7 +228,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         paletteKey: "creature.scuttler",
         digPower: 0, segmentCount: 0,
         splitProfile: nil,
-        corpseCellCount: 3, boneGibCount: 1
+        corpseCellCount: 3, boneGibCount: 1,
+        faction: .cavern
     ),
     /// Bounder: a hopper species that arcs forward over small gaps and ledges.
     CreatureSpecies(
@@ -238,7 +247,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         paletteKey: "creature.bounder",
         digPower: 0, segmentCount: 0,
         splitProfile: nil,
-        corpseCellCount: 4, boneGibCount: 1
+        corpseCellCount: 4, boneGibCount: 1,
+        faction: .cavern
     ),
     /// Skitter: a fast, short hopper that skitters across ledges.
     CreatureSpecies(
@@ -256,7 +266,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         paletteKey: "creature.skitter",
         digPower: 0, segmentCount: 0,
         splitProfile: nil,
-        corpseCellCount: 2, boneGibCount: 0
+        corpseCellCount: 2, boneGibCount: 0,
+        faction: .cavern, neutralToPlayer: true
     ),
     /// Emberwing: a flyer that hovers near heat sources and drips embers.
     CreatureSpecies(
@@ -280,7 +291,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         paletteKey: "creature.emberwing",
         digPower: 0, segmentCount: 0,
         splitProfile: nil,
-        deathFluid: .oil, corpseCellCount: 3, boneGibCount: 1
+        deathFluid: .oil, corpseCellCount: 3, boneGibCount: 1,
+        faction: .cavern
     ),
     /// Slimeskimmer: a swimmer that drifts through slime and water.
     CreatureSpecies(
@@ -298,7 +310,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         paletteKey: "creature.slimeskimmer",
         digPower: 0, segmentCount: 0,
         splitProfile: nil,
-        deathFluid: .slime, corpseCellCount: 2, boneGibCount: 0
+        deathFluid: .slime, corpseCellCount: 2, boneGibCount: 0,
+        faction: .cavern
     ),
     /// Crystalstalker: a climber that clings to crystal and ice formations.
     CreatureSpecies(
@@ -316,7 +329,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         paletteKey: "creature.crystalstalker",
         digPower: 0, segmentCount: 0,
         splitProfile: nil,
-        corpseCellCount: 4, boneGibCount: 3
+        corpseCellCount: 4, boneGibCount: 3,
+        faction: .cavern
     ),
     /// Spitling: ranged attacker, fires a single firebolt with wind-up telegraph.
     CreatureSpecies(
@@ -334,7 +348,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         paletteKey: "creature.spitling",
         digPower: 0, segmentCount: 0,
         splitProfile: nil,
-        corpseCellCount: 5, boneGibCount: 2
+        corpseCellCount: 5, boneGibCount: 2,
+        faction: .cavern
     ),
     /// Chargershade: wind-up then high-speed dash, melee on impact.
     CreatureSpecies(
@@ -352,7 +367,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         paletteKey: "creature.chargeshade",
         digPower: 0, segmentCount: 0,
         splitProfile: nil,
-        corpseCellCount: 5, boneGibCount: 2
+        corpseCellCount: 5, boneGibCount: 2,
+        faction: .cavern
     ),
     /// Burstback: fires three spread projectiles at once.
     CreatureSpecies(
@@ -370,7 +386,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         paletteKey: "creature.burstback",
         digPower: 0, segmentCount: 0,
         splitProfile: nil,
-        corpseCellCount: 5, boneGibCount: 2
+        corpseCellCount: 5, boneGibCount: 2,
+        faction: .cavern
     ),
     /// Turretmoth: stationary aimed bolts, no movement, telegraphs.
     CreatureSpecies(
@@ -388,7 +405,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         paletteKey: "creature.turretmoth",
         digPower: 0, segmentCount: 0,
         splitProfile: nil,
-        corpseCellCount: 4, boneGibCount: 3
+        corpseCellCount: 4, boneGibCount: 3,
+        faction: .cavern
     ),
     /// Healmender: heals nearby allies, flees from player.
     CreatureSpecies(
@@ -407,7 +425,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         digPower: 0, segmentCount: 0,
         splitProfile: nil,
         corpseCellCount: 4, boneGibCount: 1,
-        carriedFlask: FlaskFill(material: .water, cells: 8)
+        carriedFlask: FlaskFill(material: .water, cells: 8),
+        faction: .cavern
     ),
     /// Cowardmite: flees when health drops below threshold, no attack.
     CreatureSpecies(
@@ -425,7 +444,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         paletteKey: "creature.cowardmite",
         digPower: 0, segmentCount: 0,
         splitProfile: nil,
-        corpseCellCount: 2, boneGibCount: 0
+        corpseCellCount: 2, boneGibCount: 0,
+        faction: .cavern
     ),
     /// SuicideGrub: wind-up then explosion at self, kills self, damages terrain.
     CreatureSpecies(
@@ -443,7 +463,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         paletteKey: "creature.suicidegrub",
         digPower: 0, segmentCount: 0,
         splitProfile: nil,
-        corpseCellCount: 5, boneGibCount: 2
+        corpseCellCount: 5, boneGibCount: 2,
+        faction: .cavern
     ),
     /// SmallWorm: a burrower that tunnels through sand, pitch, ice, gold, gunpowder
     /// but is blocked by `solid` (hardness 90 > digPower 60).
@@ -461,7 +482,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         defenseProfile: "soft", lootTable: .none, spawnTags: ["burrower", "soft"],
         paletteKey: "creature.smallWorm",
         digPower: 60, segmentCount: 8,
-        splitProfile: nil
+        splitProfile: nil,
+        faction: .cavern
     ),
     /// LargeWorm: a burrower that tunnels through `solid` (hardness 90 <= digPower 90)
     /// but is blocked by `sanctuaryWall` (indestructible) and crystal (hardness 255).
@@ -479,7 +501,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         defenseProfile: "soft", lootTable: .none, spawnTags: ["burrower", "hard"],
         paletteKey: "creature.largeWorm",
         digPower: 90, segmentCount: 20,
-        splitProfile: nil
+        splitProfile: nil,
+        faction: .cavern
     ),
     CreatureSpecies(
         id: "broodmaw",
@@ -503,7 +526,8 @@ public let speciesCatalog: [CreatureSpecies] = [
                 CellPosition(x: 5, y: 0),    // Right of parent body (parent width=5)
             ]
         ),
-        corpseCellCount: 5, boneGibCount: 2
+        corpseCellCount: 5, boneGibCount: 2,
+        faction: .brood
     ),
     CreatureSpecies(
         id: "broodmite",
@@ -527,7 +551,8 @@ public let speciesCatalog: [CreatureSpecies] = [
                 CellPosition(x: 3, y: 0),    // Right of parent body (parent width=3)
             ]
         ),
-        corpseCellCount: 4, boneGibCount: 1
+        corpseCellCount: 4, boneGibCount: 1,
+        faction: .brood
     ),
     CreatureSpecies(
         id: "splitwing",
@@ -551,7 +576,8 @@ public let speciesCatalog: [CreatureSpecies] = [
                 CellPosition(x: 4, y: 0),    // Right of parent body (parent width=4)
             ]
         ),
-        corpseCellCount: 5, boneGibCount: 2
+        corpseCellCount: 5, boneGibCount: 2,
+        faction: .brood
     ),
     CreatureSpecies(
         id: "splitling",
@@ -568,7 +594,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         paletteKey: "creature.splitling",
         digPower: 0, segmentCount: 0,
         splitProfile: nil,
-        corpseCellCount: 2, boneGibCount: 0
+        corpseCellCount: 2, boneGibCount: 0,
+        faction: .brood
     ),
 ]
 

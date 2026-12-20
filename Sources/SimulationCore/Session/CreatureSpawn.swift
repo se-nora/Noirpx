@@ -5,6 +5,10 @@
 internal struct CreatureSpawn: Equatable, Sendable {
     let position: CellPosition
     let kind: Creature.Kind
+    /// Index, in the generator's list, of the creature that leads this
+    /// creature's pack; nil for a creature outside a pack. The leader names
+    /// itself.
+    var packLeader: Int? = nil
 }
 
 /// Generates deterministic creature spawns for a new CaveRun.
@@ -534,6 +538,7 @@ internal func tryPlacePack(
     }
 
     // Place leader
+    let leaderIndex = selected.count
     selected.append(CreatureSpawn(position: leader.pos, kind: kind))
     kindSelectedCounts[kind] = (kindSelectedCounts[kind] ?? 0) + 1
 
@@ -781,9 +786,13 @@ internal func tryPlacePack(
     var i = 0
     let memberCount = memberPositions.count
     while i < memberCount {
-        selected.append(CreatureSpawn(position: memberPositions[i], kind: kind))
+        selected.append(CreatureSpawn(position: memberPositions[i], kind: kind, packLeader: leaderIndex))
         kindSelectedCounts[kind] = (kindSelectedCounts[kind] ?? 0) + 1
         i += 1
+    }
+    // A leader that found no member is not in a pack.
+    if memberCount > 0 {
+        selected[leaderIndex].packLeader = leaderIndex
     }
 
     return true

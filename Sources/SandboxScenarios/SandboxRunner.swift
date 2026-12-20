@@ -78,9 +78,18 @@ public struct SandboxRunner {
         for perk in cave.layout.perks {
             _ = run.selectPerk(perk)
         }
+        // A pack label stands for the id of the first creature added with it,
+        // which leads the pack.
+        var packIdsByLabel: [UInt64: UInt64] = [:]
         for (index, creature) in cave.layout.creatures.enumerated() {
-            guard run.addCreature(kind: creature.kind, at: creature.position, direction: creature.direction) != nil else {
+            let packId = creature.pack.flatMap { packIdsByLabel[$0] }
+            guard let id = run.addCreature(kind: creature.kind, at: creature.position,
+                                           direction: creature.direction, packId: packId) else {
                 throw SandboxError.creatureOutsideWorld(index: index, position: creature.position)
+            }
+            if let label = creature.pack, packId == nil {
+                run.makePackLeader(creatureId: id)
+                packIdsByLabel[label] = id
             }
         }
         self.run = run

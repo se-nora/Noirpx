@@ -292,13 +292,15 @@ final class StreamedTerritoryAssignmentTests: XCTestCase {
 // MARK: - Territorial aggro
 
 extension StreamedTerritoryAssignmentTests {
-    /// The first listed member whose chase can be observed: it chases, has no
+    /// The first listed member whose chase can be observed: it is hostile to
+    /// the player (an unprovoked neutral species never chases), chases, has no
     /// attack that starts at any distance, and loses interest well inside a
     /// territory's width.
     private func aggroCandidate(_ population: StreamedCreatures) -> Creature? {
         population.creatures.first { creature in
             let spec = species(for: creature.kind)
             return population.territory(of: creature.id) != nil && creature.alive
+                && CreatureRelations.shipped.playerRelation(creature.kind) == .hostile
                 && spec.attackMode != .stationaryTurret && spec.attackMode != .allyHealer
                 && spec.movementMode != .burrower && spec.loseInterestRadius < 96
         }

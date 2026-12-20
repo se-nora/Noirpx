@@ -226,7 +226,10 @@ final class CreatureShotPlayerDamageTests: XCTestCase {
     }
 
     func testCreatureTakesNoDamageFromItsOwnPath() throws {
-        let scene = try CreatureShotScene.make()
+        var scene = try CreatureShotScene.make()
+        // Pins shot damage, not faction policy: another turretmoth's shot must
+        // hurt this one, which only creature friendly fire allows.
+        scene.creatureFriendlyFire = true
         let turret = try XCTUnwrap(scene.creatures.first { $0.id == 1 })
         let cells = [turret.position]
         // The bonus carries the shot past the turret's armor.

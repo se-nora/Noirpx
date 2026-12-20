@@ -200,11 +200,15 @@ public struct SandboxCreature: Equatable, Sendable {
     public let position: CellPosition
     /// Initial facing: -1 left, +1 right.
     public let direction: Int
+    /// Label of the pack this creature belongs to (1, 2, ...); creatures with
+    /// the same label share one pack, nil leaves it alone.
+    public let pack: UInt64?
 
-    public init(kind: Creature.Kind, position: CellPosition, direction: Int) {
+    public init(kind: Creature.Kind, position: CellPosition, direction: Int, pack: UInt64? = nil) {
         self.kind = kind
         self.position = position
         self.direction = direction
+        self.pack = pack
     }
 }
 

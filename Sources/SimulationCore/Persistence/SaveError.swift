@@ -13,6 +13,8 @@ public enum SaveCountField: Equatable, Sendable {
     case sanctuarySpellOffers
     /// Sanctuary perk offer count exceeds the generator's offer count.
     case sanctuaryPerkOffers
+    /// Creature-relations entry count exceeds the saved creature count.
+    case creatureRelations
 }
 
 /// Gameplay block fields whose decoded values can violate the run's invariants.
@@ -55,6 +57,21 @@ public enum SaveField: Equatable, Sendable {
     case sanctuaryPerkOfferActive
     /// The taken flag is not 0 or 1, or the taken perk is not an offer the run holds.
     case sanctuaryPerkTaken
+    // Creature-relations block validation fields
+    /// The block declares no entry.
+    case creatureRelationCount
+    /// Entry creature ids are not strictly ascending (unsorted or repeated).
+    case creatureRelationOrder
+    /// An entry names a creature the save does not hold.
+    case creatureRelationId
+    /// A presence or provoked byte is not 0 or 1.
+    case creatureRelationFlag
+    /// An entry carries only default relation state.
+    case creatureRelationEmpty
+    /// A pack id is not the id of a saved creature.
+    case creaturePackId
+    /// A locked target is not a living saved creature, or is the holder itself.
+    case creatureLockedTargetId
 }
 
 /// Saved pickup fields whose decoded values can violate the run's invariants.

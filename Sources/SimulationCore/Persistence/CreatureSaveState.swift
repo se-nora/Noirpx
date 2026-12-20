@@ -23,6 +23,18 @@ public struct CreatureSaveState: Equatable, Sendable {
     public let segmentedBody: SegmentedBodySaveState?
     public let velocityX: Int
     public let velocityY: Int
+    /// Id of the creature that leads this one's pack; nil outside a pack.
+    public internal(set) var packId: UInt64?
+    /// Whether the player's hit turned this creature hostile to the player.
+    public internal(set) var provoked: Bool
+    /// Id of the creature this one keeps fighting; nil without a lock.
+    public internal(set) var lockedTargetId: UInt64?
+
+    /// Whether any relation field differs from its default; only such
+    /// creatures appear in the save's creature-relations block.
+    var hasRelationState: Bool {
+        packId != nil || provoked || lockedTargetId != nil
+    }
 
     public init(
         id: UInt64,
@@ -47,7 +59,10 @@ public struct CreatureSaveState: Equatable, Sendable {
         chargeDirection: Int?,
         segmentedBody: SegmentedBodySaveState?,
         velocityX: Int,
-        velocityY: Int
+        velocityY: Int,
+        packId: UInt64? = nil,
+        provoked: Bool = false,
+        lockedTargetId: UInt64? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -72,5 +87,8 @@ public struct CreatureSaveState: Equatable, Sendable {
         self.segmentedBody = segmentedBody
         self.velocityX = velocityX
         self.velocityY = velocityY
+        self.packId = packId
+        self.provoked = provoked
+        self.lockedTargetId = lockedTargetId
     }
 }

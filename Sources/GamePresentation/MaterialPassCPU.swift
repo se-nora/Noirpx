@@ -33,15 +33,19 @@ public struct MaterialPassCPU: Sendable {
             return [UInt8](repeating: 0, count: pixelCount * 4)
         }
         
-        var pixels = [UInt32](repeating: UInt32(0xff1f140f).littleEndian, count: pixelCount)
         var hazardMarks: [(index: Int, parity: Int)] = []
         var renderedChunks = 0
         let visibleChunks = viewport.visibleChunks
-        
+
         // Camera position for projection (rounded to cell)
         let camX = camera.map { Int($0.position.x.rounded()) } ?? viewport.center.x
         let camY = camera.map { Int($0.position.y.rounded()) } ?? viewport.center.y
-        
+
+        // Background behind empty cells, world-locked with the same projection
+        // as the materials below: pixel (col, row) shows (camX - width/2 + col, camY + height/2 - 1 - row).
+        var pixels = FixturePixels.backgroundPixels(width: width, height: height, originX: camX - width / 2,
+                                                    topY: camY + height / 2 - 1, source: frame.background)
+
         // Character position (lower-left) derived from camera target center
         let charWidth = FixtureCharacter.width
         let charHeight = FixtureCharacter.height

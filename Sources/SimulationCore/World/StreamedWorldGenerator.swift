@@ -434,9 +434,10 @@ public struct StreamedWorldGenerator: Sendable {
     }
 
     /// Depth of the boundary between bands k - 1 and k at column `x`; inside
-    /// the generation-chunk row at depth [4,096k, 4,096k + 511]. The world's
-    /// top (k = 0) is `Int.min` and its bottom (k = `bandCount`) `Int.max`.
-    private func bandBoundaryDepth(_ k: Int, atX x: Int) -> Int {
+    /// the generation-chunk row at depth [4,096k, 4,096k + 511]. A cell at
+    /// this depth or deeper lies in band k. The world's top (k = 0) is
+    /// `Int.min` and its bottom (k = `bandCount`) `Int.max`.
+    public func bandBoundaryDepth(_ k: Int, atX x: Int) -> Int {
         if k == 0 { return Int.min }
         if k == Self.bandCount { return Int.max }
         return Self.bandSpacing * k + 256 + ((meander(x, Self.bandWobbles[k]) * 385) >> 16) - 192

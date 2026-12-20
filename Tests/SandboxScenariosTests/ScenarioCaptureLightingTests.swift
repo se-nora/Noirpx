@@ -218,6 +218,8 @@ final class ScenarioCaptureLightingTests: XCTestCase {
                 center: run.character.cameraCenter, longEdgeCells: streamed.cameraLongEdgeCells,
                 width: width, height: height))
 
+            let background = BackgroundBiomeSource.streamed(generator: run.world.generator,
+                                                            residentChunks: run.residentChunks)
             var deadCreatureTracking: RenderFrameBuilder.DeadCreatureTracking = [:]
             let renderFrame = RenderFrameBuilder.make(
                 snapshot: snapshot,
@@ -228,10 +230,12 @@ final class ScenarioCaptureLightingTests: XCTestCase {
                 projectileSnapshots: snapshot.projectiles,
                 debrisSnapshots: snapshot.debris,
                 rigidBodySnapshots: snapshot.rigidBodies,
-                deadCreatureTracking: &deadCreatureTracking
+                deadCreatureTracking: &deadCreatureTracking,
+                background: background
             )
             var expected = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport, character: run.character,
-                                                   creatures: run.creatures, frame: UInt64(frames)).pixels
+                                                   creatures: run.creatures, frame: UInt64(frames),
+                                                   background: background).pixels
             let light = FixturePixels.lightMapFromRenderFrame(renderFrame: renderFrame, viewport: viewport,
                                                               snapshot: snapshot,
                                                               residentChunks: run.residentChunks)

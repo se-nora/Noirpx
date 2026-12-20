@@ -617,18 +617,21 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         case .reset:
             // Full resync: new atlas, rasterize all visible chunks from full snapshot
             atlas = ChunkAtlas(device: device)
-            uploadVisibleChunks(of: bundle.snapshot, in: visibleRegion, frame: renderFrame.tick)
+            uploadVisibleChunks(of: bundle.snapshot, in: visibleRegion, frame: renderFrame.tick,
+                                background: renderFrame.background)
         case .refreshVisible:
             // Same atlas, every visible chunk re-rasterized: dirty chunks of skipped
             // bundles are not lost. The sandbox chunk set is fixed per generation,
             // so retainOnly keeps every chunk in visibleRegion.
-            let uploaded = uploadVisibleChunks(of: bundle.snapshot, in: visibleRegion, frame: renderFrame.tick)
+            let uploaded = uploadVisibleChunks(of: bundle.snapshot, in: visibleRegion, frame: renderFrame.tick,
+                                               background: renderFrame.background)
             atlas?.retainOnly(allKeys: uploaded, visibleRegion: visibleRegion)
         case .incremental:
             guard let incremental = bundle.incrementalSnapshot else { break }
             // Incremental update: evict removed and upload dirty via ChunkAtlas.update
             atlas?.update(incremental, frame: renderFrame.tick) { chunk, _ in
-                FixturePixels.rasterizeChunk(chunk: chunk, frame: renderFrame.tick)
+                FixturePixels.rasterizeChunk(chunk: chunk, frame: renderFrame.tick,
+                                             background: renderFrame.background)
             }
             // Re-upload shimmer chunks (water, lava, fire, slime, blood, acid, burning pitch/oil)
             // from the snapshot to keep animation playing. Matches FixturePixels per-frame shimmer.
@@ -650,7 +653,8 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
                     }
                 }
                 if hasShimmer {
-                    let pixels = FixturePixels.rasterizeChunk(chunk: chunk, frame: renderFrame.tick)
+                    let pixels = FixturePixels.rasterizeChunk(chunk: chunk, frame: renderFrame.tick,
+                                                              background: renderFrame.background)
                     atlas?.uploadChunk(pixels: pixels, to: chunk.position)
                 }
             }
@@ -666,25 +670,29 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         // --- Build material base (background + materials) from atlas CPU pixel buffers ---
         // Matches FixturePixels.rasterize math exactly: uses viewport.center (integer) for parity.
         let pixelCount = textureWidth * textureHeight
-        // Seed with the cave background color (matches FixturePixels.rasterize:
-        // UInt32(0xff1f140f) little-endian = [0x0f, 0x14, 0x1f, 0xff]).
-        // Viewport pixels not covered by a resident chunk stay background, not black.
-        // Alpha is the lit flag read by `fragmentMain`, never coverage: 255 = lit
-        // (every scene writer below), 0 = unlit (`ExitBandMarker.unlitAlpha`, the
-        // exit marker's dashes). No other value may reach the texture.
-        var composite = [UInt8](repeating: 0, count: pixelCount * 4)
-        for p in 0..<pixelCount {
-            composite[p * 4]     = 0x0f
-            composite[p * 4 + 1] = 0x14
-            composite[p * 4 + 2] = 0x1f
-            composite[p * 4 + 3] = 0xff
-        }
         let chunkSize = Simulation.chunkWidth
         // Use camera position for projection to match FixturePixels.rasterizeFromRenderFrame
         // and avoid edge misalignment when viewport is clamped.
         let camX = Int(camera.position.x.rounded())
         let camY = Int(camera.position.y.rounded())
         let halfWidth = viewport.columns / 2
+        // Seed with the frame's biome background, world-locked with the chunk
+        // projection below (row 0 shows world row camY + rows / 2 - 1), as
+        // FixturePixels.rasterizeFromRenderFrame does; `.none` is the legacy
+        // UInt32(0xff1f140f) little-endian = [0x0f, 0x14, 0x1f, 0xff].
+        // Viewport pixels not covered by a resident chunk stay background, not black.
+        // Layer 1 is opaque and overwrites every atlas/base-seed pixel in the
+        // viewport, so a stale atlas background never shows: cave biome changes
+        // coincide with a level change or a sanctuary tick restart (both reset
+        // the atlas), and streamed chunk pixels are a pure function of cell and
+        // generator, so the background needs no reset key.
+        // Alpha is the lit flag read by `fragmentMain`, never coverage: 255 = lit
+        // (every scene writer below), 0 = unlit (`ExitBandMarker.unlitAlpha`, the
+        // exit marker's dashes). No other value may reach the texture.
+        var composite = [UInt8](repeating: 0, count: pixelCount * 4)
+        BackgroundPattern.fill(&composite, width: textureWidth, height: textureHeight,
+                               originX: camX - halfWidth, topY: camY + viewport.rows / 2 - 1,
+                               source: renderFrame.background)
         // row 0 = top of viewport; world Y increases upward.
         // Chunk top cell is at worldY = chunk.y * chunkSize + (chunkSize - 1).
         // Viewport y for that cell: viewport.rows / 2 - 1 - worldY + centerY
@@ -1293,21 +1301,26 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         onError(message)
     }
 
-    /// Rasterizes every chunk of `snapshot` inside `region` into the atlas and
-    /// returns the uploaded positions.
+    /// Rasterizes every chunk of `snapshot` inside `region` into the atlas,
+    /// empty cells over `background`, and returns the uploaded positions.
     @discardableResult
     private func uploadVisibleChunks(of snapshot: SimulationSnapshot, in region: ChunkRegion,
-                                     frame: UInt64) -> Set<ChunkPosition> {
+                                     frame: UInt64, background: BackgroundBiomeSource) -> Set<ChunkPosition> {
         var uploaded: Set<ChunkPosition> = []
         for chunk in snapshot.fullChunks where region.contains(chunk.position) {
-            atlas?.uploadChunk(pixels: FixturePixels.rasterizeChunk(chunk: chunk, frame: frame),
+            atlas?.uploadChunk(pixels: FixturePixels.rasterizeChunk(chunk: chunk, frame: frame,
+                                                                    background: background),
                                to: chunk.position)
             uploaded.insert(chunk.position)
         }
         return uploaded
     }
 
-    /// Inputs that decide how a bundle reaches the chunk atlas.
+    /// Inputs that decide how a bundle reaches the chunk atlas. The biome
+    /// background is not one of them: layer 1 is opaque and overwrites every
+    /// atlas/base-seed pixel in the viewport; a cave biome changes only with a
+    /// level change or a sanctuary tick restart (both reset here), and streamed
+    /// chunk pixels are a pure function of cell and generator.
     struct AtlasSyncState: Equatable {
         var runGeneration: UInt64
         var seed: UInt64

@@ -1126,5 +1126,362 @@ final class MetalRendererTests: XCTestCase {
         XCTAssertGreaterThan(sync!.tick, 0)
         XCTAssertEqual(sync!.runGeneration, 1)
     }
+
+    // MARK: - Biome background
+
+    /// A level-1 Cave Run publishes its biome's background, on its first
+    /// bundle and on the steady-state (incremental) ones.
+    func testCaveRunBundleCarriesItsBiomeBackground() throws {
+        let model = GameModel(settingsStorage: InMemorySettingsStorage(), startsSimulationThread: false)
+        model.startTitleRun(seed: 1)
+        model.simulationWorker.pump(steps: 0)
+        model.update(at: 0)
+        XCTAssertNil(model.loadingProgress)
+        let first = try XCTUnwrap(model.currentBundle)
+        XCTAssertEqual(first.level, 1)
+        XCTAssertEqual(first.biomeName, CaveBiomeRoster.biomeName(forLevel: 1))
+        XCTAssertEqual(first.renderFrame?.background, .cave(first.biomeName))
+        XCTAssertNotEqual(first.renderFrame?.background, BackgroundBiomeSource.none)
+
+        model.simulationWorker.pump(steps: 3)
+        let steady = try XCTUnwrap(model.currentBundle)
+        XCTAssertNotNil(steady.incrementalSnapshot, "the steady-state bundle is not incremental")
+        XCTAssertEqual(steady.renderFrame?.background, .cave(first.biomeName))
+    }
+
+    /// The first frame drawn after the biome changes shows the new biome's
+    /// background, even when nothing resets the atlas (same generation and
+    /// level, an incremental bundle): layer 1 overwrites every atlas pixel.
+    /// Both frames are the level-1 bundle under full ambient light (`ambientLit`).
+    func testBiomeChangeDrawsTheNewBackgroundInTheSameFrame() async throws {
+        let device = try XCTUnwrap(MTLCreateSystemDefaultDevice(), "No Metal device")
+        let model = GameModel(settingsStorage: InMemorySettingsStorage(), startsSimulationThread: false)
+        var errors: [String] = []
+        let renderer = MetalRenderer(
+            device: device,
+            onError: { errors.append($0) },
+            onViewport: { _ in },
+            onRasterizeTime: { _ in },
+            onLightMapTime: { _ in },
+            onFrameTime: { _ in },
+            onUpdate: { model.update(at: $0) }
+        )
+        renderer.setGameModel(model, seed: 1)
+        let view = makeInputView(device: device)
+        let target = try makeReadbackTarget(device: device)
+        var drawn: MTLCommandBuffer?
+        renderer.frameTargetProvider = { _ in
+            FrameTarget(texture: target, finish: { commandBuffer in
+                if target.storageMode == .managed, let blit = commandBuffer.makeBlitCommandEncoder() {
+                    blit.synchronize(resource: target)
+                    blit.endEncoding()
+                }
+                drawn = commandBuffer
+            })
+        }
+
+        model.startTitleRun(seed: 1)
+        model.simulationWorker.pump(steps: 0)
+        model.update(at: 0)
+        XCTAssertNil(model.loadingProgress)
+        model.simulationWorker.pump(steps: 3)
+        let levelOne = try XCTUnwrap(model.currentBundle)
+        XCTAssertNotNil(levelOne.incrementalSnapshot, "the level-1 bundle is not incremental")
+        let levelOneBackground = try XCTUnwrap(levelOne.renderFrame).background
+
+        /// Draws the front bundle `bundle` once and compares its empty cells with the CPU lit composite.
+        func drawAndCompare(_ bundle: SnapshotBundle) async throws -> BackgroundComparison {
+            drawn = nil
+            renderer.draw(in: view)
+            let commandBuffer = try XCTUnwrap(drawn, "the run frame was not drawn")
+            await commandBuffer.completed()
+            XCTAssertNil(commandBuffer.error)
+            XCTAssertEqual(renderer.atlasSyncForTesting?.tick, bundle.tick, "another bundle was drawn")
+            let viewport = try XCTUnwrap(view.renderViewport)
+            let bounds = try XCTUnwrap(bundle.worldBounds)
+            return try compareEmptyCells(of: bundle, model: model, renderer: renderer, viewport: viewport,
+                                         screen: readback(target), screenWidth: target.width,
+                                         isCompared: bounds.contains)
+        }
+
+        let levelOneAmbient = Self.ambientLit(levelOne, tick: levelOne.tick + 1, background: levelOneBackground)
+        model.simulationWorker.publishForTesting(levelOneAmbient)
+        let before = try await drawAndCompare(levelOneAmbient)
+        XCTAssertGreaterThanOrEqual(before.compared, 200)
+        XCTAssertEqual(before.mismatches.count, 0, before.mismatches.prefix(3).joined(separator: "; "))
+        let levelOneSync = try XCTUnwrap(renderer.atlasSyncForTesting)
+
+        let newBiome = CaveBiomeRoster.biomeName(forLevel: 2)
+        XCTAssertNotEqual(newBiome, levelOne.biomeName)
+        let newBackground = BackgroundBiomeSource.cave(newBiome)
+        XCTAssertNotEqual(newBackground, levelOneBackground)
+        XCTAssertNotEqual(newBackground, BackgroundBiomeSource.none)
+        let changed = Self.ambientLit(levelOne, tick: levelOne.tick + 2, background: newBackground)
+        model.simulationWorker.publishForTesting(changed)
+
+        let after = try await drawAndCompare(changed)
+        let changedSync = try XCTUnwrap(renderer.atlasSyncForTesting)
+        XCTAssertEqual(MetalRenderer.atlasAction(last: levelOneSync, next: changedSync, hasAtlas: true,
+                                                 hasIncremental: changed.incrementalSnapshot != nil),
+                       .incremental, "the biome change reset the atlas, so the test pins nothing")
+        XCTAssertGreaterThanOrEqual(after.compared, 200)
+        XCTAssertGreaterThan(after.patterned * 2, after.compared, "the new frame mostly shows the legacy colour")
+        XCTAssertEqual(after.mismatches.count, 0, after.mismatches.prefix(3).joined(separator: "; "))
+
+        // Timing assertion: no renderer error within 1 s.
+        try await Task.sleep(nanoseconds: 1_000_000_000)
+        XCTAssertEqual(errors, [])
+    }
+
+    /// A streamed run's Metal frame shows the depth bands' background on the
+    /// empty resident cells, matching the CPU lit composite of the same bundle
+    /// under the same camera. The drawn bundle is the run's own under full
+    /// ambient light (`ambientLit`).
+    func testStreamedRunBackgroundMatchesCPULitComposite() async throws {
+        let device = try XCTUnwrap(MTLCreateSystemDefaultDevice(), "No Metal device")
+        let storage = InMemorySettingsStorage()
+        storage.set("spawn", forKey: "noirpx.settings.debug.streamedRun")
+        let model = GameModel(settingsStorage: storage, startsSimulationThread: false)
+        var errors: [String] = []
+        let renderer = MetalRenderer(
+            device: device,
+            onError: { errors.append($0) },
+            onViewport: { _ in },
+            onRasterizeTime: { _ in },
+            onLightMapTime: { _ in },
+            onFrameTime: { _ in },
+            onUpdate: { model.update(at: $0) }
+        )
+        renderer.setGameModel(model, seed: 1)
+        let view = makeInputView(device: device)
+        let target = try makeReadbackTarget(device: device)
+        var drawn: MTLCommandBuffer?
+        renderer.frameTargetProvider = { _ in
+            FrameTarget(texture: target, finish: { commandBuffer in
+                if target.storageMode == .managed, let blit = commandBuffer.makeBlitCommandEncoder() {
+                    blit.synchronize(resource: target)
+                    blit.endEncoding()
+                }
+                drawn = commandBuffer
+            })
+        }
+
+        model.startTitleRun(seed: 1)
+        model.simulationWorker.pump(steps: 0)
+        let loadingDeadline = Date(timeIntervalSinceNow: hostTestHangLimit)
+        while model.loadingProgress != nil && Date() < loadingDeadline {
+            model.update(at: ProcessInfo.processInfo.systemUptime)
+            model.simulationWorker.pump(steps: 1)
+        }
+        XCTAssertNil(model.loadingProgress, "Streamed run never left loading screen")
+        let published = try XCTUnwrap(model.currentBundle)
+        let residentChunks = try XCTUnwrap(published.residentChunks, "the started run is not streamed")
+        let background = try XCTUnwrap(published.renderFrame).background
+        XCTAssertNotEqual(background, BackgroundBiomeSource.none)
+        let bundle = Self.ambientLit(published, tick: published.tick + 1, background: background)
+        model.simulationWorker.publishForTesting(bundle)
+
+        // Wall-clock wait: the follow camera eases by frame time, so how many
+        // draws it needs to settle depends on the machine's speed.
+        var previousCenter: CellPosition?
+        var settledViewport: FixtureViewport?
+        let deadline = Date(timeIntervalSinceNow: hostTestHangLimit)
+        while settledViewport == nil, Date() < deadline {
+            drawn = nil
+            renderer.draw(in: view)
+            try await Task.sleep(nanoseconds: 20_000_000)
+            let current = view.renderViewport
+            if drawn != nil, let current, current.center == previousCenter {
+                settledViewport = current
+            }
+            previousCenter = current?.center
+        }
+        let viewport = try XCTUnwrap(settledViewport,
+            "follow camera never settled on a drawn frame within \(Int(hostTestHangLimit)) s")
+        let commandBuffer = try XCTUnwrap(drawn, "the run frame was not drawn")
+        await commandBuffer.completed()
+        XCTAssertNil(commandBuffer.error)
+        XCTAssertEqual(renderer.atlasSyncForTesting?.tick, bundle.tick, "another bundle was drawn")
+
+        let chunkSize = Double(Simulation.chunkWidth)
+        let comparison = try compareEmptyCells(of: bundle, model: model, renderer: renderer, viewport: viewport,
+                                               screen: readback(target), screenWidth: target.width) { cell in
+            residentChunks.contains(ChunkPosition(x: Int((Double(cell.x) / chunkSize).rounded(.down)),
+                                                  y: Int((Double(cell.y) / chunkSize).rounded(.down))))
+        }
+        XCTAssertGreaterThanOrEqual(comparison.compared, 200)
+        XCTAssertGreaterThan(comparison.patterned * 2, comparison.compared, "the frame mostly shows the legacy colour")
+        XCTAssertEqual(comparison.mismatches.count, 0, comparison.mismatches.prefix(3).joined(separator: "; "))
+
+        // Timing assertion: no renderer error within 1 s.
+        try await Task.sleep(nanoseconds: 1_000_000_000)
+        XCTAssertEqual(errors, [])
+    }
+
+    /// An `InputMetalView` of the test drawable size: it records the viewport
+    /// each frame was drawn with.
+    private func makeInputView(device: MTLDevice) -> InputMetalView {
+        let view = InputMetalView(frame: CGRect(x: 0, y: 0, width: 640, height: 400))
+        view.device = device
+        view.isPaused = true
+        view.enableSetNeedsDisplay = false
+        view.autoResizeDrawable = false
+        view.drawableSize = CGSize(width: 640, height: 400)
+        return view
+    }
+
+    /// A CPU-readable colour target of the test drawable size.
+    private func makeReadbackTarget(device: MTLDevice) throws -> MTLTexture {
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .bgra8Unorm, width: 640, height: 400, mipmapped: false
+        )
+        descriptor.usage = [.renderTarget, .shaderRead]
+        descriptor.storageMode = device.hasUnifiedMemory ? .shared : .managed
+        return try XCTUnwrap(device.makeTexture(descriptor: descriptor))
+    }
+
+    /// The BGRA bytes of `target`.
+    private func readback(_ target: MTLTexture) -> [UInt8] {
+        var screen = [UInt8](repeating: 0, count: target.width * target.height * 4)
+        screen.withUnsafeMutableBytes { buffer in
+            target.getBytes(buffer.baseAddress!, bytesPerRow: target.width * 4,
+                            from: MTLRegionMake2D(0, 0, target.width, target.height), mipmapLevel: 0)
+        }
+        return screen
+    }
+
+    /// Cells compared by `compareEmptyCells`: how many, how many of them show
+    /// a colour other than the legacy background, and each mismatch.
+    private struct BackgroundComparison {
+        var compared = 0
+        var patterned = 0
+        var mismatches: [String] = []
+    }
+
+    /// Compares the Metal frame `screen` (BGRA, `screenWidth` pixels a row)
+    /// that `renderer` last drew of `bundle` over `viewport` with the CPU lit
+    /// composite under the camera `draw(in:)` built: the follow camera moved
+    /// by the clamp offset between its rounded centre and the viewport's.
+    /// Compared: the centre of every `.empty` cell `isCompared` accepts whose
+    /// layer-1 pixel is `frame.background`'s pattern, off the exit marker row,
+    /// with no projectile, particle or creature within two cells and no HUD
+    /// over it. Tolerance 4 per channel.
+    private func compareEmptyCells(of bundle: SnapshotBundle, model: GameModel, renderer: MetalRenderer,
+                                   viewport: FixtureViewport, screen: [UInt8], screenWidth: Int,
+                                   isCompared: (CellPosition) -> Bool) throws -> BackgroundComparison {
+        let frame = try XCTUnwrap(bundle.renderFrame)
+        let follow = try XCTUnwrap(renderer.followCameraForTesting)
+        let camera = RenderCamera(
+            position: SIMD2<Float>(
+                follow.position.x + Float(viewport.center.x - Int(follow.position.x.rounded())),
+                follow.position.y + Float(viewport.center.y - Int(follow.position.y.rounded()))
+            ),
+            zoom: follow.zoom,
+            columns: viewport.columns,
+            rows: viewport.rows,
+            longEdgeCells: max(viewport.columns, viewport.rows)
+        )
+        let layers = RenderGraph.defaultGraph.execute(frame: frame, viewport: viewport, camera: camera,
+                                                      snapshot: bundle.snapshot)
+        let lit = RenderGraph.composite(layers, viewport: viewport, frame: frame, camera: camera,
+                                        lighting: .lit(ambient: frame.ambientLevel))
+        let cameraX = Int(camera.position.x.rounded())
+        let cameraY = Int(camera.position.y.rounded())
+        let originX = cameraX - viewport.columns / 2
+        let topY = cameraY + viewport.rows / 2 - 1
+        var background = [UInt8](repeating: 0, count: viewport.columns * viewport.rows * 4)
+        BackgroundPattern.fill(&background, width: viewport.columns, height: viewport.rows,
+                               originX: originX, topY: topY, source: frame.background)
+        let legacy = withUnsafeBytes(of: BackgroundPattern.legacyColor) { Array($0) }
+        let markerRow = frame.exitBoundaryRow.flatMap {
+            ExitBandMarker.screenRow(boundaryRow: $0, cameraY: cameraY, rows: viewport.rows)
+        }
+
+        let canvas = try XCTUnwrap(HUDCanvas(destinationWidth: Int(viewport.width),
+                                             destinationHeight: Int(viewport.height)))
+        var gameUI = GameUI.standard(canvas: canvas)
+        let hud = DisplayListRaster.overlay(gameUI.displayList(state: try XCTUnwrap(model.displayState)))
+
+        /// Whether a projectile, particle or creature pixel lies within two
+        /// cells: entities may be drawn interpolated, so their edges are not compared.
+        func entityNear(column: Int, row: Int) -> Bool {
+            for layer in layers[2..<min(layers.count, 5)] {
+                for nearRow in max(0, row - 2)...min(viewport.rows - 1, row + 2) {
+                    for nearColumn in max(0, column - 2)...min(viewport.columns - 1, column + 2)
+                    where layer.pixels[(nearRow * viewport.columns + nearColumn) * 4 + 3] != 0 {
+                        return true
+                    }
+                }
+            }
+            return false
+        }
+
+        var comparison = BackgroundComparison()
+        for row in 0..<viewport.rows where row != markerRow {
+            for column in 0..<viewport.columns {
+                let cell = CellPosition(x: originX + column, y: topY - row)
+                guard isCompared(cell), (try? bundle.snapshot.material(at: cell)) == .empty else { continue }
+                let offset = (row * viewport.columns + column) * 4
+                guard layers[1].pixels[offset..<(offset + 4)].elementsEqual(background[offset..<(offset + 4)]),
+                      !entityNear(column: column, row: row) else { continue }
+                let x = Int(viewport.x + (Double(column) + 0.5) * viewport.scale)
+                let y = Int(viewport.y + (Double(row) + 0.5) * viewport.scale)
+                let hudX = Int((Double(x) + 0.5 - viewport.x) / viewport.width * Double(canvas.width))
+                let hudY = Int((Double(y) + 0.5 - viewport.y) / viewport.height * Double(canvas.height))
+                guard hud[(hudY * canvas.width + hudX) * 4 + 3] == 0 else { continue }
+                let screenOffset = (y * screenWidth + x) * 4
+                let pixel = [Int(screen[screenOffset + 2]), Int(screen[screenOffset + 1]), Int(screen[screenOffset])]
+                let expected = [Int(lit[offset]), Int(lit[offset + 1]), Int(lit[offset + 2])]
+                comparison.compared += 1
+                if !background[offset..<(offset + 4)].elementsEqual(legacy) {
+                    comparison.patterned += 1
+                }
+                if zip(pixel, expected).contains(where: { abs($0 - $1) > 4 }) {
+                    comparison.mismatches.append("cell (\(cell.x), \(cell.y)): \(pixel) != \(expected)")
+                }
+            }
+        }
+        return comparison
+    }
+
+    /// `bundle` at `tick` with its render frame showing `background` and lit
+    /// only by one full ambient light, so the lit composite of an empty cell is
+    /// its background colour: the GPU light kernel and the CPU light layer
+    /// differ in ways a background comparison must not see (the CPU layer has
+    /// no residency mask; a soft-shadow ray can flip between them). Every other
+    /// frame field is kept, camera events dropped.
+    private static func ambientLit(_ bundle: SnapshotBundle, tick: UInt64,
+                                   background: BackgroundBiomeSource) -> SnapshotBundle {
+        let old = bundle.renderFrame!
+        let ambient = RenderLightSource(id: 0, type: .ambient, position: CellPosition(x: 0, y: 0),
+                                        color: SIMD3<Float>(1, 1, 1), radius: 1, castsOcclusion: false,
+                                        intensity: 1, shadowSoftness: 0)
+        let frame = RenderFrame(
+            materialDirtyRects: old.materialDirtyRects, creatures: old.creatures,
+            particleEmitters: old.particleEmitters, lightSources: [ambient],
+            camera: CameraData(targetCenter: old.camera.targetCenter, zoom: old.camera.zoom), tick: tick,
+            projectiles: old.projectiles, debris: old.debris, blastFlash: old.blastFlash, pickups: old.pickups,
+            exitBoundaryRow: old.exitBoundaryRow, background: background
+        )
+        return SnapshotBundle(
+            snapshot: bundle.snapshot, character: bundle.character, creatures: bundle.creatures,
+            flask: bundle.flask, health: bundle.health, maxHealth: bundle.maxHealth,
+            levitationEnergy: bundle.levitationEnergy, runGold: bundle.runGold, runKills: bundle.runKills,
+            level: bundle.level, biomeName: bundle.biomeName, sanctuaryState: bundle.sanctuaryState,
+            activePerks: bundle.activePerks, activeWand: bundle.activeWand,
+            nextWandSlotIndex: bundle.nextWandSlotIndex, secondaryWand: bundle.secondaryWand,
+            mana: bundle.mana, maxMana: bundle.maxMana, isCasting: bundle.isCasting,
+            isLevelComplete: bundle.isLevelComplete, tick: tick, runStartTick: bundle.runStartTick,
+            outcome: bundle.outcome, causeOfDeath: bundle.causeOfDeath, worldBounds: bundle.worldBounds,
+            worldSize: bundle.worldSize, worldSpawnY: bundle.worldSpawnY, worldSpawn: bundle.worldSpawn,
+            cellsToExit: bundle.cellsToExit, totalSteps: bundle.totalSteps,
+            simulatedToWallRatio: bundle.simulatedToWallRatio, seed: bundle.seed,
+            runModifiers: bundle.runModifiers, renderFrame: frame,
+            incrementalSnapshot: bundle.incrementalSnapshot, residentChunks: bundle.residentChunks,
+            runGeneration: bundle.runGeneration, sandbox: bundle.sandbox,
+            playerStatuses: bundle.playerStatuses, inStreamedSanctuary: bundle.inStreamedSanctuary,
+            carriedParts: bundle.carriedParts
+        )
+    }
 }
 

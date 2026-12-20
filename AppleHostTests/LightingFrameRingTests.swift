@@ -283,6 +283,16 @@ final class LightingFrameRingTests: XCTestCase {
         try await assertFourthFrameBlocks(model, scenario: index, hudOnly: true)
     }
 
+    /// The fourth frame can start only after the first frame's completion
+    /// handler returned its permit: a ring slot is never reused while its
+    /// snapshot is still in flight, so GPU completion precedes snapshot
+    /// recycle (AppleHost only — the gate and ring import Metal/MetalKit).
+    func testGpuCompletionBeforeSnapshotRecycle() async throws {
+        let model = makeModel()
+        let index = try enterLitScenario(model)
+        try await assertFourthFrameBlocks(model, scenario: index, hudOnly: false)
+    }
+
     /// Three held lit frames fill the gate; the fourth (lit or HUD-only) frame
     /// returns only after the event releases the first.
     private func assertFourthFrameBlocks(_ model: GameModel, scenario index: Int, hudOnly: Bool) async throws {

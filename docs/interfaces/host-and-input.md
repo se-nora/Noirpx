@@ -1297,3 +1297,74 @@ nothing for 30 s is dropped. Socket and `session.json` are removed when the
 session ends. Sessions are independent, so several run at once.
 `scripts/noirpx-headless` (`start`, `send`, `stop`) is the client; `stop`
 signals only the process serving that folder.
+
+## RenderFrame publish contract
+
+The renderer consumes one immutable `RenderFrame` per display cycle, published
+through `SnapshotBundle.renderFrame` → `DoubleBuffer` → `MetalRenderer`, with
+GPU completion gating slot reuse in `FrameInFlightGate`/`LightingFrameRing`
+(AppleHost only). This section describes the contract as implemented by
+`RenderFrame.swift`, `SnapshotBundle.swift`, `DoubleBuffer.swift`,
+`LightingFrameRing.swift` and `MetalRenderer.swift`; it documents existing
+behavior and introduces no new runtime behavior.
+
+### RenderFrame (actual fields)
+
+`RenderFrame` is an immutable, `Equatable`, `Sendable` value type built once per
+completed simulation tick by `RenderFrameBuilder.make`. The renderer receives a
+read-only copy and cannot mutate simulation state:
+
+- `materialDirtyRects: [CellRect]` — changed material/thermal regions since the
+  previous frame, in world cell coordinates.
+- `creatures: [RenderCreature]` (`internal(set) var`) — creatures to render
+  this frame.
+- `particleEmitters: [RenderParticleEmitter]` — active emitters (explosions,
+  blood, magic, environmental).
+- `lightSources: [RenderLightSource]` — light sources for the light-map pass.
+- `camera: CameraData` — `targetCenter: SIMD2<Float>` (sub-cell precision),
+  `zoom: Float`, `events: [CameraEvent]` (trauma/shake events). The target
+  center lives in `CameraData.targetCenter`; there is no `cameraTarget`
+  shorthand field.
+- `tick: UInt64` — simulation tick this frame corresponds to.
+- `projectiles: [ProjectileSnapshot]` (`internal(set) var`) — projectiles from
+  `snapshot.projectiles`.
+- `debris: [DebrisParticleSnapshot]` — debris from `snapshot.debris`.
+- `blastFlash: BlastFlash` — blast flash overlay from `snapshot.blastFlash`.
+- `pickups: [RenderPickup]` — loot pickups, ascending id, from `CaveRun.pickups`.
+- `exitBoundaryRow: Int?` — world row of the cave's exit boundary (`nil` in the
+  sanctuary, after completion latches, and in streamed runs).
+- `background: BackgroundBiomeSource` — which biome background empty cells show
+  (`.none` keeps the legacy colour).
+
+### Ownership
+
+The renderer owns the frame for one display cycle: read-only and immutable
+outside `GamePresentation`. The worker owns publishing; `GameModel` owns the
+front-buffer read and its `@Published renderFrame` for UI/HUD; the gate and
+ring own GPU-completion bookkeeping.
+
+### Lifetime
+
+`SnapshotBundle.renderFrame: RenderFrame?` (`Sendable`) carries the frame.
+`DoubleBuffer` swaps front/back atomically under `os_unfair_lock`; each slot
+stamps its publication time, and `readPublished` returns bundle +
+`publishedAt` from one front-buffer read, so the reader gets a consistent
+immutable copy from one snapshot read. `DoubleBuffer` itself does NOT tie
+recycling to GPU completion.
+
+### Synchronization
+
+GPU completion runs before the corresponding snapshot/ring slot is recycled or
+reused: `MTLCommandBuffer.addCompletedHandler` (registered through
+`FramePermit.commit` at `MetalRenderer.commit`) → `FrameInFlightGate` release
+→ the slot comes round again only after the frame that last committed it has
+completed. `LightingFrameRing` (`slotCount = 3`) flags
+`slotReusedWhileBusyCount` when a slot's last buffer has not completed; the
+gate (`maxFramesInFlight = 3`) bounds frames in flight so this stays zero. The
+gate and ring are AppleHost-only (they import `Metal`/`MetalKit`); `DoubleBuffer`
+does not participate in GPU-completion gating.
+
+### Determinism
+
+Same seed + same inputs → identical `RenderFrame` sequence (covered by
+`RenderFrameContractTests` in `GamePresentationTests`).

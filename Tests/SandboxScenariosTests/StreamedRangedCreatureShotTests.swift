@@ -41,6 +41,7 @@ final class StreamedRangedCreatureShotTests: XCTestCase {
         var runner = try StreamedSandboxRunner(scenario: scenario, residency: StreamedRunCamera())
         var healthBefore = runner.run.vitals.healthThousandths
         var firstShotSeen = 0
+        var hitSeen = false
         while !runner.isFinished {
             try runner.step()
             let tick = runner.tick
@@ -50,6 +51,7 @@ final class StreamedRangedCreatureShotTests: XCTestCase {
             if tick < hitTick {
                 XCTAssertEqual(health, fullHealth, "tick \(tick)")
             } else if tick == hitTick {
+                hitSeen = true
                 XCTAssertLessThan(health, healthBefore)
                 XCTAssertEqual(run.vitals.lastDamageCause, .creatureProjectile)
                 let hitters = creatureShots(run).filter { entity in
@@ -73,19 +75,36 @@ final class StreamedRangedCreatureShotTests: XCTestCase {
             healthBefore = health
         }
         XCTAssertEqual(firstShotSeen, firstShotTick)
+        XCTAssertTrue(hitSeen, "the time box reaches the hit tick \(hitTick)")
     }
 
-    /// The character and the shooter are inside the follow camera's view on
-    /// every tick from the first shot to the hit.
+    /// The id of the creature whose shot is inside the character's body on the
+    /// hit tick.
+    private func hittingShooterId() throws -> UInt64 {
+        var runner = try StreamedSandboxRunner(scenario: scenario, residency: StreamedRunCamera())
+        while runner.tick < hitTick { try runner.step() }
+        let run = runner.run
+        let hitters = creatureShots(run).filter { $0.lastPath.contains(where: run.world.ownerBodyCells.contains) }
+        let hitter = try XCTUnwrap(hitters.first)
+        guard case .creature(let id, _) = hitter.owner else {
+            XCTFail("the hitting shot is not a creature's")
+            return 0
+        }
+        return id
+    }
+
+    /// The character and the shooter (the creature whose shot hits) are inside
+    /// the follow camera's view on every tick from the first shot to the hit.
     func testCharacterAndShooterAreInViewFromTheFirstShotToTheHit() throws {
         let streamed = try XCTUnwrap(scenario.streamed)
+        let shooterId = try hittingShooterId()
         var runner = try StreamedSandboxRunner(scenario: scenario, residency: StreamedRunCamera())
         while !runner.isFinished {
             try runner.step()
             let tick = runner.tick
             guard (firstShotTick...hitTick).contains(tick) else { continue }
             let run = runner.run
-            let shooter = try XCTUnwrap(run.creatures.first { $0.kind == .spitling }, "tick \(tick)")
+            let shooter = try XCTUnwrap(run.creatures.first { $0.id == shooterId }, "tick \(tick)")
             let viewport = try XCTUnwrap(ScenarioRender.streamedViewport(
                 center: run.character.cameraCenter, longEdgeCells: streamed.cameraLongEdgeCells,
                 width: ScenarioCommand.defaultWidth, height: ScenarioCommand.defaultHeight))

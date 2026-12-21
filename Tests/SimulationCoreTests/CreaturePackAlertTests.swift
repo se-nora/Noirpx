@@ -455,10 +455,10 @@ final class CreaturePackAlertTests: XCTestCase {
 
     // MARK: - Generated run
 
-    /// Seed 42 spawns no pack on levels 1 to 8 (emberwing and slimeskimmer
-    /// are the only species that form packs there), so the first seed that
-    /// spawns an emberwing pack, seed 5 on level 7, stands in for it.
-    func testGeneratedEmberwingPackNamesItsLeader() throws {
+    /// On levels 1 to 8 the flyers and swimmers form packs (emberwing,
+    /// slimeskimmer, spitling and burstback; up to 2 members); seed 5 on
+    /// level 7 spawns one such pack.
+    func testGeneratedPackNamesItsLeader() throws {
         let run = try CaveRun(seed: 5, width: 512, height: 256, level: 7)
         let ids = Set(run.creatures.map(\.id))
         for creature in run.creatures {

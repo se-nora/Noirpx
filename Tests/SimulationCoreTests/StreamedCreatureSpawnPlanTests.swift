@@ -514,7 +514,9 @@ final class StreamedCreatureSpawnPlanTests: XCTestCase {
         let generator = Generator(seed: seed)
         let top = ChunkPosition(x: generator.corridorCenterX(atY: -32) / chunkSize, y: -1)
         let topExclusion = StartExclusion(generator: generator, chunk: top)
-        let lastRowWithRange = StartExclusion.corridorStartRows.upperBound + FixtureCharacter.height + distance
+        // Shallowest start row -81 (depth 80), plus the character height 9 and
+        // the safe distance 50 (D): -81 + 9 + 50 = -22.
+        let lastRowWithRange = -22
         for size in Self.bodySizes {
             for y in (chunkRect(top).minY + 1)...(chunkRect(top).maxY - size.height + 1) {
                 let range = topExclusion.corridorCenterRange(bodyMinY: y, height: size.height)

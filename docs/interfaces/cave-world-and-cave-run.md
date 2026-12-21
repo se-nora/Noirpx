@@ -245,12 +245,16 @@ clamp to biome 8.
 ### Per-biome creature rosters
 
 `CaveBiomeRoster` defines eight biome configurations, each with a creature roster.
-`CreatureRosterEntry` (in `Sources/SimulationCore/World/CaveWorldGenerator.swift`) specifies:
+`CreatureRosterEntry` (in `Sources/SimulationCore/World/CreatureRosterEntry.swift`) specifies:
 
 - `kind: Creature.Kind` — species to spawn
 - `countBudget: Int` — max individuals of this kind (before depth scaling)
 - `depthScaling: Double` — base weight; actual weight per candidate uses band depth (deep=1.0, mid=0.8, surface=0.6)
-- `spawnRules: [String]` — filters: `ground` (solid floor), `liquid` (water/slime/blood), `air` (empty below), `solid` (ice/crystal), `fire` (lava/heat)
+- `spawnRules: [String]` — spatial filters: `validFloor` (any floor the placement
+  accepts), `nearLava` (lava or gunpowder within 3 cells of the body), `inSlime` /
+  `inWater` (that liquid in the floor row under the body), `onCeiling` (blocking cell
+  within 2 rows above the body), `air` (no blocking cell 3 rows above the body's top),
+  `inIce` / `inCrystal` (that material within 2 cells of the body)
 
 The generator builds per-kind candidate pools filtered by `spawnRules`, then selects via round-robin across kinds in roster order, enforcing per-kind effective budget (budget × depthScaling × bandWeight). Global cap: 20 creatures per run.
 

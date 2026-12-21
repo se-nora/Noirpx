@@ -74,7 +74,7 @@ soon as its condition holds, so a route whose event never comes fails with
   next level in worlds without one); it fails if the character dies, the run is
   replaced, or after 600 s (the shared hang limit). The panel's tags are
   `buySanctuaryOffer:<i>` (one per offer row, `i` its 0-based position), `takeSanctuaryPerk:<perk>`,
-  `openWandAssembly`, `enterWandEdit` and `exitSanctuary`; its keys are `return`
+  `rerollSanctuaryShop`, `openWandAssembly`, `enterWandEdit` and `exitSanctuary`; its keys are `return`
   (Continue), `e` (Edit Wand), `p` (Assemble Wand), `g h j k l u` (buy offer
   rows 1-6) and `y i o` (take perk 1-3). The perk choice is its own panel under
   the wand slot strip, or in the strip's place; on a screen with room for
@@ -85,6 +85,13 @@ soon as its condition holds, so a route whose event never comes fails with
   `key y`. `goto sanctuary-shop-bought` takes it, grants 1000 gold and buys four
   offers (a perk, a flask fill, a wand and a spell), so the shop list is four
   rows shorter than in `sanctuary-perk-taken`.
+  The `Reroll 10 gold` button in the shop's header row replaces the unsold
+  offers once per visit and has no key. `goto sanctuary-shop-rerolled` takes
+  the first perk with `key y`, grants 1000 gold, captures
+  `sanctuary-shop-before-reroll`, clicks `rerollSanctuaryShop` and captures
+  `sanctuary-shop-rerolled`: new offers of the same kinds, 10 gold less and the
+  button dim. The button shows only where the panel with its taller header row
+  still clears the player; at the headless window size it does.
   `grant-gold N` (headless only) adds gold to buy with.
   Save & Quit is available in the sanctuary (only hardcore runs lack it), and
   loading a sanctuary save returns to the sanctuary panel.
@@ -96,7 +103,9 @@ soon as its condition holds, so a route whose event never comes fails with
 - `send ... ui` lists what can be clicked now, for `click-tag`. In a run with no
   overlay open the list is empty and keys are the way to act; the sanctuary is
   the exception, where it lists the panel's tags (an unaffordable offer is not
-  listed).
+  listed, and neither is `rerollSanctuaryShop` once the reroll is used, with
+  under 10 gold, on the perk page, or where the layout leaves the button out:
+  a dim or absent Reroll has no hit region and no accessibility element).
 - A failed command prints why. Stop and read it; later commands act on whatever
   screen you are really on.
 

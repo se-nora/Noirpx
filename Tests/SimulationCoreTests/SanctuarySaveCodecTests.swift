@@ -1104,6 +1104,207 @@ final class SanctuarySaveCodecTests: XCTestCase {
         XCTAssertEqual(run.wandsWithoutPerkRegen(), run.wands)
     }
 
+    // MARK: - Shop reroll (header flag bit 4)
+
+    private var standardSpellIds: [String] { RecipeRegistry.standard.recipes.map { $0.id } }
+
+    /// A sanctuary run that bought `wand:0` and then rerolled its shop, so the
+    /// shop holds a new `wand:0`.
+    private func makeRerolledRun() throws -> CaveRun {
+        var run = try makeSanctuaryRun()
+        run.testSetRunGold(1_000)
+        guard case .success = run.purchaseSanctuaryOffer("wand:0") else {
+            XCTFail("wand:0 should be for sale")
+            throw XCTestError(.failureWhileWaiting)
+        }
+        XCTAssertEqual(run.rerollSanctuaryShop(unlockedSpellIds: standardSpellIds), .rerolled)
+        return run
+    }
+
+    private func visit(of run: CaveRun) throws -> SanctuaryVisit {
+        guard case .inSanctuary(let visit) = run.sanctuaryState else {
+            XCTFail("Expected a sanctuary run")
+            throw XCTestError(.failureWhileWaiting)
+        }
+        return visit
+    }
+
+    /// The base state with one provoked creature, so the creature-relations
+    /// block is written; `unrelated` is the same state with that creature
+    /// unprovoked, so the two encodings differ by exactly that block.
+    private func makeRelatedStates() throws -> (related: RunSaveState, unrelated: RunSaveState) {
+        var run = try CaveRun(seed: 42, width: 512, height: 256, level: 1)
+        for tick in 0..<120 {
+            try run.advance(horizontal: (tick / 20) % 2 == 0 ? 1 : -1, jump: tick % 30 == 0)
+        }
+        let origin = run.character.position
+        _ = try XCTUnwrap(run.addCreature(kind: .crawler, at: CellPosition(x: origin.x + 8, y: origin.y)))
+        let index = try XCTUnwrap(run.creatures.indices.last)
+        run.testMutateCreature(at: index) { $0.provoked = false }
+        let unrelated = try saveState(of: run)
+        run.testMutateCreature(at: index) { $0.provoked = true }
+        let related = try saveState(of: run)
+        XCTAssertTrue(related.creatures.contains(where: \.hasRelationState), "precondition")
+        XCTAssertFalse(unrelated.creatures.contains(where: \.hasRelationState), "precondition")
+        return (related, unrelated)
+    }
+
+    func testRerollUsedRoundTripKeepsIndexAndOffers() throws {
+        let run = try makeRerolledRun()
+        let usedVisit = try visit(of: run)
+        XCTAssertEqual(usedVisit.rerollIndex, 1)
+        XCTAssertEqual(usedVisit.shopInventory.offers.filter { $0.kind == .wand }.map(\.id), ["wand:0", "wand:1"],
+                       "the reused wand:0 id is a new offer")
+
+        let bytes = try codec.encodeRun(saveState(of: run))
+        XCTAssertEqual(flags(of: bytes), 0x0017)
+        XCTAssertEqual(bytes.last, 1, "the reroll index byte ends the block")
+        let decoded = try codec.decodeRun(bytes)
+        XCTAssertEqual(decoded.sanctuary?.rerollIndex, 1)
+        XCTAssertEqual(try codec.encodeRun(decoded), bytes)
+
+        let restored = try CaveRun.restore(from: decoded)
+        let restoredVisit = try visit(of: restored)
+        XCTAssertEqual(restoredVisit, usedVisit)
+        XCTAssertTrue(restoredVisit.isRerollUsed)
+        XCTAssertEqual(restoredVisit.shopInventory.offers, usedVisit.shopInventory.offers)
+        XCTAssertEqual(restored.runGold, run.runGold)
+    }
+
+    func testUnusedRerollSaveIsByteIdenticalToBaseline() throws {
+        let state = try makeBaseState()
+        let base = try codec.encodeRun(state)
+        let baseline = flagged(base, block: rawOfferBlock(for: state))
+
+        let bytes = try codec.encodeRun(withModifiedState(state, sanctuary: validBlock(for: state)))
+        XCTAssertEqual(flags(of: bytes), 0x0007)
+        XCTAssertEqual(bytes, baseline, "an unused reroll writes no flag and no byte")
+        XCTAssertEqual(try codec.decodeRun(bytes).sanctuary?.rerollIndex, 0)
+
+        let run = try makeSanctuaryRun()
+        XCTAssertEqual(flags(of: try codec.encodeRun(saveState(of: run))), 0x0007)
+    }
+
+    func testMissingRerollFlagLoadsAsUnused() throws {
+        let state = try makeBaseState()
+        let base = try codec.encodeRun(state)
+        for bytes in bothLayouts(base, for: state) {
+            XCTAssertNotEqual(flags(of: bytes) & SaveCodec.sanctuaryRerollFlag, SaveCodec.sanctuaryRerollFlag)
+            XCTAssertEqual(try codec.decodeRun(bytes).sanctuary?.rerollIndex, 0)
+        }
+    }
+
+    func testRerollFlagAcceptedOnlyWithAllSanctuaryBits() throws {
+        let state = try makeBaseState()
+        let base = try codec.encodeRun(state)
+
+        // Bit 4 with the full sanctuary bits and its byte: accepted.
+        let used = flagged(base, block: rawOfferBlock(for: state) + [1], flags: 0x0017)
+        let decoded = try codec.decodeRun(used)
+        XCTAssertEqual(decoded.sanctuary?.rerollIndex, 1)
+        XCTAssertEqual(try codec.encodeRun(decoded), used)
+
+        // With the creature-relations bit as well (0x001F): accepted.
+        let (related, _) = try makeRelatedStates()
+        let withRelations = try codec.encodeRun(withModifiedState(
+            related, sanctuary: SanctuarySaveState(
+                level: related.level + 1, enteredAtTick: related.tick, generationSeed: related.seed,
+                offers: oneOfferOfEachKind(),
+                perkChoice: SanctuaryPerkChoice(offers: [.fireImmunity, .maxHealth, .goldMagnet], taken: nil),
+                rerollIndex: 1)))
+        XCTAssertEqual(flags(of: withRelations), 0x001F)
+        XCTAssertEqual(try codec.decodeRun(withRelations).sanctuary?.rerollIndex, 1)
+
+        // Bit 4 without bits 0, 1 and 2 together: refused before the payload is read.
+        for flags: UInt16 in [0x0010, 0x0011, 0x0013, 0x0015, 0x0018, 0x0019, 0x001B] {
+            var bytes = base
+            setU16(flags, in: &bytes, at: 6)
+            assertDecodeThrows(bytes) {
+                if case .unsupportedFlags(flags) = $0 { return true }
+                return false
+            }
+        }
+    }
+
+    func testRerollIndexAboveOneIsRefused() throws {
+        let state = try makeBaseState()
+        let base = try codec.encodeRun(state)
+        for index: UInt8 in [2, 3, 255] {
+            assertInvalidField(flagged(base, block: rawOfferBlock(for: state) + [index], flags: 0x0017),
+                               .sanctuaryRerollIndex)
+        }
+        // The encoder refuses the same values, and a negative one.
+        for index in [2, 255, -1] {
+            let block = SanctuarySaveState(
+                level: state.level + 1, enteredAtTick: state.tick, generationSeed: state.seed,
+                offers: oneOfferOfEachKind(),
+                perkChoice: SanctuaryPerkChoice(offers: [.fireImmunity, .maxHealth, .goldMagnet], taken: nil),
+                rerollIndex: index)
+            XCTAssertThrowsError(try codec.encodeRun(withModifiedState(state, sanctuary: block))) {
+                XCTAssertEqual($0 as? SaveError, .invalidGameplayField(.sanctuaryRerollIndex), "index \(index)")
+            }
+        }
+    }
+
+    func testFlaggedRerollIndexZeroIsRefused() throws {
+        let state = try makeBaseState()
+        let base = try codec.encodeRun(state)
+        assertInvalidField(flagged(base, block: rawOfferBlock(for: state) + [0], flags: 0x0017),
+                           .sanctuaryRerollIndex)
+    }
+
+    func testTruncatedRerollByteIsRefused() throws {
+        let state = try makeBaseState()
+        let base = try codec.encodeRun(state)
+        let missing = flagged(base, block: rawOfferBlock(for: state), flags: 0x0017)
+        assertDecodeThrows(missing) {
+            if case .truncatedInput = $0 { return true }
+            return false
+        }
+        XCTAssertNoThrow(try codec.decodeRun(flagged(base, block: rawOfferBlock(for: state) + [1], flags: 0x0017)))
+    }
+
+    func testRerollFlagWithCreatureRelationsRoundTrips() throws {
+        let (related, unrelated) = try makeRelatedStates()
+        func block(rerollIndex: Int) -> SanctuarySaveState {
+            SanctuarySaveState(
+                level: related.level + 1, enteredAtTick: related.tick, generationSeed: related.seed,
+                offers: oneOfferOfEachKind(),
+                perkChoice: SanctuaryPerkChoice(offers: [.fireImmunity, .maxHealth, .goldMagnet], taken: nil),
+                rerollIndex: rerollIndex)
+        }
+        let unusedBytes = try codec.encodeRun(withModifiedState(related, sanctuary: block(rerollIndex: 0)))
+        let usedBytes = try codec.encodeRun(withModifiedState(related, sanctuary: block(rerollIndex: 1)))
+        XCTAssertEqual(flags(of: unusedBytes), 0x000F)
+        XCTAssertEqual(flags(of: usedBytes), 0x001F)
+
+        // The byte sits right after the perk block, before the relations block.
+        let relationsLength = try codec.encodeRun(related).count - codec.encodeRun(unrelated).count
+        let byteOffset = usedBytes.count - relationsLength - 1
+        XCTAssertEqual(usedBytes[byteOffset], 1)
+        var withoutByte = usedBytes
+        withoutByte.remove(at: byteOffset)
+        setU16(0x000F, in: &withoutByte, at: 6)
+        patchPayloadSize(&withoutByte)
+        XCTAssertEqual(withoutByte, unusedBytes)
+
+        let decoded = try codec.decodeRun(usedBytes)
+        XCTAssertEqual(decoded.sanctuary, block(rerollIndex: 1))
+        XCTAssertEqual(decoded.creatures.filter(\.provoked).count, related.creatures.filter(\.provoked).count)
+        XCTAssertEqual(try codec.encodeRun(decoded), usedBytes)
+    }
+
+    func testLoadedUsedRunRefusesSecondReroll() throws {
+        var restored = try roundTrip(makeRerolledRun())
+        let before = try visit(of: restored)
+        let goldBefore = restored.runGold
+        XCTAssertGreaterThanOrEqual(goldBefore, SanctuaryVisit.rerollPrice)
+
+        XCTAssertEqual(restored.rerollSanctuaryShop(unlockedSpellIds: standardSpellIds), .alreadyUsed)
+        XCTAssertEqual(restored.runGold, goldBefore)
+        XCTAssertEqual(try visit(of: restored), before)
+    }
+
     // MARK: - Related reader and id contracts
 
     func testLoadoutReaderStaysLenientForUnknownBlueprint() throws {

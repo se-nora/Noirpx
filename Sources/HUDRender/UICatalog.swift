@@ -83,11 +83,19 @@ enum UICatalog {
         /// 42 level 1 (spells, wands, flask fills and perks) at the
         /// second-lowest price, so affordable and dimmed rows both show. With
         /// `bought`, the first offer of each kind is gone and its perk active.
-        func sanctuaryScene(_ scene: inout HUDRender.RunScene, bought: Bool = false) {
+        /// With `rerolled`, the offers are the index-1 draw of the same counts
+        /// and the visit's reroll is used.
+        func sanctuaryScene(_ scene: inout HUDRender.RunScene, bought: Bool = false, rerolled: Bool = false) {
+            let unlockedSpellIds = RecipeRegistry.standard.recipes.map { $0.id }
             var shop = SanctuaryShopGenerator.generate(
-                seed: 42, level: 1,
-                unlockedSpellIds: RecipeRegistry.standard.recipes.map { $0.id },
+                seed: 42, level: 1, unlockedSpellIds: unlockedSpellIds,
                 activePerks: [], freeChoicePerks: perkOffers)
+            if rerolled {
+                shop = SanctuaryShopGenerator.rerolled(
+                    shop, seed: 42, level: 1, rerollIndex: 1, unlockedSpellIds: unlockedSpellIds,
+                    activePerks: [], freeChoicePerks: perkOffers)
+                scene.shopRerollIndex = 1
+            }
             scene.inSanctuary = true
             scene.gold = shop.offers.map(\.price).sorted().dropFirst().first
             if bought {
@@ -200,6 +208,11 @@ enum UICatalog {
             try run("sanctuary-panel") { sanctuaryScene(&$0) },
             // The shop after buying the first offer of each kind.
             try run("sanctuary-panel-bought") { sanctuaryScene(&$0, bought: true) },
+            // The shop after its one reroll: new offers of the same kinds and
+            // the Reroll button dim.
+            try run("sanctuary-panel-reroll-used") {
+                sanctuaryScene(&$0, rerolled: true)
+            },
             // The free perk choice beside the shop: open, with the first
             // offer taken, and on an iPhone in landscape, where the shop lists
             // the perks in place of its offers.

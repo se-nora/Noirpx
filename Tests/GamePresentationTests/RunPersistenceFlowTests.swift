@@ -230,6 +230,10 @@ final class RunPersistenceFlowTests: XCTestCase {
         }
     }
 
+    func testRerollIndexFieldReadsAsDamagedContent() {
+        XCTAssertEqual(RunLoadFailureKind(SaveError.invalidGameplayField(.sanctuaryRerollIndex)), .damagedContent)
+    }
+
     func testDeadCaveRunSaveIsRefused() throws {
         var run = try smallRun()
         run.killPlayer(cause: .lava)

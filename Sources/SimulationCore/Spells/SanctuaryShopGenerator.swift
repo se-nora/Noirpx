@@ -10,6 +10,10 @@
 /// - perks: shuffle the perks that are neither active, nor in this visit's
 ///   free choice, nor `craftAnywhere`, take up to 3, then one price each.
 /// The offers come out grouped in `SanctuaryShopItem.Kind` order.
+///
+/// A reroll index of 1 or more draws the candidates of a rerolled shop: the
+/// same streams moved by the reroll salt, each kind's list at its maximum
+/// length (no count draw), so `rerolled(_:...)` takes a prefix per kind.
 public struct SanctuaryShopGenerator: Sendable {
     /// Number of spell offers in the shop.
     public static let spellCountRange: ClosedRange<Int> = 3 ... 5
@@ -34,6 +38,8 @@ public struct SanctuaryShopGenerator: Sendable {
     private static let wandSalt: UInt64 = 0x57414E44 // "WAND"
     private static let flaskFillSalt: UInt64 = 0x464C534B // "FLSK"
     private static let perkSalt: UInt64 = 0x5350524B // "SPRK"
+    /// Moves every stream of a rerolled shop, once per reroll index.
+    private static let rerollSalt: UInt64 = 0x52524F4C // "RROL"
 
     /// The most offers of `kind` one visit can hold.
     public static func maximumCount(of kind: SanctuaryShopItem.Kind) -> Int {
@@ -49,6 +55,8 @@ public struct SanctuaryShopGenerator: Sendable {
     /// - Parameters:
     ///   - seed: The run seed (mixed with level index internally).
     ///   - level: The level index the sanctuary sits between.
+    ///   - rerollIndex: 0 for the shop a visit opens with; 1 or more for the
+    ///     candidates of a rerolled shop, each kind at its maximum length.
     ///   - unlockedSpellIds: Ordered list of unlocked spell blueprint ids.
     ///   - activePerks: Perks the run already has; never offered.
     ///   - freeChoicePerks: This visit's free perk choice; never offered.
@@ -56,11 +64,20 @@ public struct SanctuaryShopGenerator: Sendable {
     public static func generate(
         seed: UInt64,
         level: Int,
+        rerollIndex: Int = 0,
         unlockedSpellIds: [String],
         activePerks: Set<PerkType>,
         freeChoicePerks: [PerkType]
     ) -> SanctuaryShopInventory {
         let base = seed &+ 0x9e3779b97f4a7c15 &* UInt64(level)
+        if rerollIndex > 0 {
+            let rerollBase = base &+ rerollSalt &* UInt64(rerollIndex)
+            let candidates = drawSpellCandidates(base: rerollBase, unlockedSpellIds: unlockedSpellIds)
+                + drawWands(base: rerollBase)
+                + drawFlaskFills(base: rerollBase)
+                + drawPerks(base: rerollBase, activePerks: activePerks, freeChoicePerks: freeChoicePerks)
+            return SanctuaryShopInventory(offers: candidates, generationSeed: seed)
+        }
         let offers = drawSpells(base: base, unlockedSpellIds: unlockedSpellIds)
             + drawWands(base: base)
             + drawFlaskFills(base: base)
@@ -68,7 +85,51 @@ public struct SanctuaryShopGenerator: Sendable {
         return SanctuaryShopInventory(offers: offers, generationSeed: seed)
     }
 
+    /// The shop after one reroll: per kind, the first n candidates of the
+    /// reroll's list, n being the offers of that kind still in `current`. Counts
+    /// never change and a sold slot is never restocked. Wand and flask-fill ids
+    /// are numbered from 0 again, so an id of a bought offer can return as a new
+    /// offer.
+    /// - Parameters:
+    ///   - current: The shop being replaced.
+    ///   - rerollIndex: The index the shop moves to; 1 or more.
+    /// - Returns: A pure function of its inputs; the other parameters are
+    ///   those of `generate`.
+    public static func rerolled(
+        _ current: SanctuaryShopInventory,
+        seed: UInt64,
+        level: Int,
+        rerollIndex: Int,
+        unlockedSpellIds: [String],
+        activePerks: Set<PerkType>,
+        freeChoicePerks: [PerkType]
+    ) -> SanctuaryShopInventory {
+        let candidates = generate(
+            seed: seed, level: level, rerollIndex: rerollIndex, unlockedSpellIds: unlockedSpellIds,
+            activePerks: activePerks, freeChoicePerks: freeChoicePerks).offers
+        let offers = SanctuaryShopItem.Kind.allCases.flatMap { kind in
+            candidates.filter { $0.kind == kind }
+                .prefix(current.offers.filter { $0.kind == kind }.count)
+        }
+        return SanctuaryShopInventory(offers: offers, generationSeed: seed)
+    }
+
     // MARK: - Private
+
+    /// Spell candidates of a rerolled shop: every unlocked id with a blueprint,
+    /// shuffled, the first `spellCountRange.upperBound` priced. No count draw.
+    private static func drawSpellCandidates(base: UInt64, unlockedSpellIds: [String]) -> [SanctuaryShopOffer] {
+        var rng = SplitMix64(seed: base)
+        var pool = unlockedSpellIds.compactMap { RecipeRegistry.blueprintById[$0] }
+        shuffle(&pool, rng: &rng)
+        return pool.prefix(spellCountRange.upperBound).map { blueprint in
+            SanctuaryShopOffer(
+                id: SanctuaryShopOffer.spellId(blueprintId: blueprint.id),
+                item: .spell(Spell(blueprint: blueprint)),
+                price: drawPrice(in: spellPriceRange, rng: &rng)
+            )
+        }
+    }
 
     /// Spell offers. Every selected id draws its price, even one without a
     /// blueprint, which is then dropped, so later prices never shift.

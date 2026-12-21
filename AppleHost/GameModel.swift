@@ -1297,6 +1297,11 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
         simulationWorker.enqueueCommand(.takeSanctuaryPerk(perk), targetTick: 0)
     }
 
+    /// Core-owned one-time reroll of the sanctuary shop's unsold offers.
+    func rerollSanctuaryShop() {
+        simulationWorker.enqueueCommand(.rerollSanctuaryShop, targetTick: 0)
+    }
+
     /// Sanctuary panel keys. While the panel shows it claims its keys, whether
     /// or not the key has anything to act on.
     /// - Parameter fire: true on the key's first key-down; repeats and releases
@@ -2390,6 +2395,11 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
             if case .inSanctuary(let visit) = sanctuaryState,
                visit.perkChoice.isOpen, visit.perkChoice.offers.contains(perk) {
                 takeSanctuaryPerk(perk)
+            }
+        case .rerollSanctuaryShop:
+            if case .inSanctuary(let visit) = sanctuaryState,
+               SanctuaryPanelComponent.rerollAvailable(visit, gold: runGold) {
+                rerollSanctuaryShop()
             }
         case .exitSanctuary:
             exitSanctuary()

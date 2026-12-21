@@ -237,6 +237,9 @@ enum SimulationCommand: Sendable, Equatable {
     /// Take the free perk of the sanctuary choice (`CaveRun.takeSanctuaryPerk`);
     /// a refusal changes nothing.
     case takeSanctuaryPerk(PerkType)
+    /// Reroll the unsold sanctuary shop offers once per visit for gold
+    /// (`CaveRun.rerollSanctuaryShop`); a refusal changes nothing.
+    case rerollSanctuaryShop
     /// Assemble the active wand from three carried parts in the sanctuary
     /// (`CaveRun.assembleWand`); a refusal changes nothing.
     case assembleWand(coreId: String, gripId: String, emitterId: String)

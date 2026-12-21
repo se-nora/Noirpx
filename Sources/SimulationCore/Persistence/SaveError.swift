@@ -62,6 +62,9 @@ public enum SaveField: Equatable, Sendable {
     case sanctuaryPerkOfferActive
     /// The taken flag is not 0 or 1, or the taken perk is not an offer the run holds.
     case sanctuaryPerkTaken
+    /// The reroll index is outside 0...`SanctuaryVisit.maximumRerollIndex`, or a
+    /// flagged index byte is not 1.
+    case sanctuaryRerollIndex
     // Creature-relations block validation fields
     /// The block declares no entry.
     case creatureRelationCount

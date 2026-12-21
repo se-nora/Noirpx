@@ -98,7 +98,15 @@ Blocking material paint inside the character body is rejected by `CaveRun.paint`
   (`CaveRun.wandPerkValues`) and mana regeneration, so wand perks act from the
   next cast; it does not rotate the replay recording, as a purchase does not.
   `GameModel.handleActionTag(.takeSanctuaryPerk(_:))` sends it only while the
-  visit's choice is open and offers that perk.
+  visit's choice is open and offers that perk. `.rerollSanctuaryShop` (target
+  tick 0) is the shop's reroll: the worker calls `CaveRun.rerollSanctuaryShop` with the
+  registry's recipe ids only in the sanctuary, on a copy of the run, and applies
+  it through `applyRunControl` (a republish, as a take does) only when the
+  result is `.rerolled`, so a second reroll, too little gold or a call on a
+  level changes nothing. `GameModel.handleActionTag(.rerollSanctuaryShop)`
+  sends it only in the sanctuary and only while
+  `SanctuaryPanelComponent.rerollAvailable` holds (the visit has not rerolled
+  and the run's gold covers the price); the Reroll button has no key.
   `GameModel.handleActionTag(.buySanctuaryOffer(_:))` resolves its index in the
   visit's `shopInventory.offers` to an offer id and sends
   `.purchaseSanctuaryOffer(offerId:)`; an index outside the list sends nothing.
@@ -195,7 +203,7 @@ the running app cover is in that section's "Verification status" paragraph.
   one published bundle); a new streamed run (New Run, Restart) installs the
   seed's starting wand (`WandController.streamedRunStart(seed:)`) instead. A
   decode error leaves the current run as it was.
-  `.nextLevel`, `.exitSanctuary`, `.purchaseSanctuaryOffer`, `.takeSanctuaryPerk`, `.assembleWand`,
+  `.nextLevel`, `.exitSanctuary`, `.purchaseSanctuaryOffer`, `.takeSanctuaryPerk`, `.rerollSanctuaryShop`, `.assembleWand`,
   `.grantGold`, `.grantWandParts` and `.clearExitShaft` do nothing.
   The streamed run is mutated in place (never copied: its chunk table has
   131,072 slots). Beside it the worker owns the run's `StreamedRunCamera`,

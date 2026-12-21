@@ -16,18 +16,24 @@ public struct SanctuarySaveState: Equatable, Sendable {
     public let offers: [SanctuaryOfferSaveState]
     /// The visit's free perks and the one taken.
     public let perkChoice: SanctuaryPerkChoice
+    /// The visit's reroll index: 0 unused, 1 rerolled once
+    /// (`SanctuaryVisit.maximumRerollIndex`). A used index means the offers are
+    /// the rerolled ones.
+    public let rerollIndex: Int
 
     public init(
         level: Int,
         enteredAtTick: UInt64,
         generationSeed: UInt64,
         offers: [SanctuaryOfferSaveState],
-        perkChoice: SanctuaryPerkChoice
+        perkChoice: SanctuaryPerkChoice,
+        rerollIndex: Int = 0
     ) {
         self.level = level
         self.enteredAtTick = enteredAtTick
         self.generationSeed = generationSeed
         self.offers = offers
         self.perkChoice = perkChoice
+        self.rerollIndex = rerollIndex
     }
 }

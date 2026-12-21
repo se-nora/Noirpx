@@ -128,6 +128,9 @@ public struct RunSaveState: Equatable, Sendable {
         guard sanctuary.generationSeed == seed else {
             throw SaveError.invalidGameplayField(.sanctuaryGenerationSeed)
         }
+        guard (0...SanctuaryVisit.maximumRerollIndex).contains(sanctuary.rerollIndex) else {
+            throw SaveError.invalidGameplayField(.sanctuaryRerollIndex)
+        }
         try validateShopOffers(sanctuary.offers, perkChoice: sanctuary.perkChoice, activePerks: activePerks)
         try validatePerkChoice(sanctuary.perkChoice, activePerks: activePerks)
     }

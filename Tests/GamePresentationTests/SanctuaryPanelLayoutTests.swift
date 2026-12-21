@@ -597,7 +597,7 @@ final class SanctuaryPanelLayoutTests: XCTestCase {
         let drawn = panel(shown)
         let backing = drawn.component.frame.rect
         XCTAssertGreaterThanOrEqual(backing.y, room(screen).y + room(screen).height)
-        XCTAssertEqual(backing, DisplayRect(x: 8, y: 372, width: 219, height: 196))
+        XCTAssertEqual(backing, DisplayRect(x: 8, y: 352, width: 219, height: 216))
         XCTAssertEqual(backing.y + backing.height,
                        SanctuaryPanelComponent.bottomEdge(height: canvas.height, state: shown, provider: provider))
 
@@ -829,6 +829,256 @@ final class SanctuaryPanelLayoutTests: XCTestCase {
             return XCTFail("the mac window has room below the strip: \(String(describing: placement))")
         }
         XCTAssertEqual(buyRegions(panel(shown).items).map(\.tag), (0..<13).map(DisplayActionTag.buySanctuaryOffer))
+    }
+
+    // MARK: Reroll button
+
+    private let rerollLabel = SanctuaryPanelComponent.rerollLabel
+
+    /// One screen, shop size and touch mode, with the long hover label the
+    /// clearance tests use.
+    private struct RerollCase {
+        let item: ClearanceCase
+        let rows: Int
+        let touch: Bool
+
+        /// The case without its shop size: the reroll's presence does not
+        /// depend on five or six rows.
+        var key: String {
+            "\(item.screen.name)\(item.insets == .zero ? "" : " (insets)") touch \(touch)"
+        }
+        var name: String { "\(key), \(rows) rows" }
+    }
+
+    /// Every clearance screen, both portrait screens where nothing clears the
+    /// player, and iPad landscape, with five and six rows, with and without
+    /// touch controls.
+    private func rerollCases() throws -> [RerollCase] {
+        let padCanvas = try XCTUnwrap(HUDCanvas(destinationWidth: 2732, destinationHeight: 2048))
+        let padLandscape = ClearanceCase(screen: Screen(name: "iPad landscape", canvas: padCanvas,
+                                                        minimumTouchTarget: 15),
+                                         insets: HUDInsets(top: 4, bottom: 3))
+        let items = try clearanceScreens() + portraitScreens() + [padLandscape]
+        return items.flatMap { item in
+            [5, 6].flatMap { rows in [true, false].map { RerollCase(item: item, rows: rows, touch: $0) } }
+        }
+    }
+
+    /// The cases whose panel has no placement that clears the player once its
+    /// header row holds the 44 px reroll: they keep the pre-goal panel, without
+    /// a reroll.
+    private let rerollAbsent: Set<String> = [
+        "iPhone SE portrait touch true",
+        "iPhone SE portrait (insets) touch true", "iPhone SE portrait (insets) touch false",
+        "iPhone landscape (insets) touch true", "iPhone landscape (insets) touch false",
+        "iPhone SE landscape touch true", "iPhone SE landscape touch false",
+        "iPhone mini landscape (insets) touch true",
+        "3x portrait (insets) touch true", "3x portrait (insets) touch false",
+        "iPad portrait (insets) touch true", "iPad portrait (insets) touch false",
+    ]
+
+    /// The shop of `item`, its visit at `rerollIndex`.
+    private func rerollState(_ item: RerollCase, rerollIndex: Int = 0, runGold: Int = 1000,
+                             perkChoice: SanctuaryPerkChoice = .empty) -> DisplayListState {
+        let visit = SanctuaryVisit(level: 1, shopInventory: item.rows == 6 ? fullShop : fiveRowShop,
+                                   enteredAtTick: 10, perkChoice: perkChoice, rerollIndex: rerollIndex)
+        return state(item.item.screen, runGold: runGold, sanctuaryState: .inSanctuary(visit),
+                     touchControls: item.touch, safeAreaInsets: item.item.insets, hoverLabel: longHoverLabel)
+    }
+
+    private func shopLayout(_ shown: DisplayListState, showsReroll: Bool) throws
+        -> (layout: SanctuaryPanelComponent.Layout, clearsPlayer: Bool) {
+        try XCTUnwrap(SanctuaryPanelComponent.shopLayout(
+            state: shown, provider: provider, width: shown.viewportWidth, height: shown.viewportHeight,
+            showsReroll: showsReroll))
+    }
+
+    private func rerollRegions(_ items: [DisplayItem]) -> [DisplayRect] {
+        hitRegions(items).filter { $0.tag == .rerollSanctuaryShop }.map(\.rect)
+    }
+
+    private func rerollText(_ items: [DisplayItem]) -> [(text: String, rect: DisplayRect, color: DisplayColor)] {
+        texts(items).filter { $0.text.contains("Reroll") }
+    }
+
+    private func shopTags(_ item: RerollCase) -> [DisplayActionTag] {
+        item.rows == 6 ? fullShopTags : fullShopTags.filter { $0 != .buySanctuaryOffer(5) }
+    }
+
+    private func strokeCount(_ items: [DisplayItem]) -> Int {
+        items.filter { if case .strokeRect = $0 { return true } else { return false } }.count
+    }
+
+    /// The reroll is on the shop exactly where the panel with its 44 px header
+    /// row still finds a placement that clears the player.
+    func testRerollIsShownExactlyWhereItsPanelClearsThePlayer() throws {
+        var present = 0, absent = 0
+        for item in try rerollCases() {
+            let shown = rerollState(item)
+            let drawn = panel(shown)
+            let isShown = !rerollText(drawn.items).isEmpty
+            XCTAssertEqual(isShown, try shopLayout(shown, showsReroll: true).clearsPlayer, item.name)
+            XCTAssertEqual(isShown, !rerollAbsent.contains(item.key), item.name)
+            XCTAssertEqual(rerollRegions(drawn.items).count, isShown ? 1 : 0, item.name)
+            if isShown {
+                present += 1
+                XCTAssertFalse(overlaps(drawn.component.frame.rect, room(item.item.screen)), item.name)
+            } else {
+                absent += 1
+            }
+        }
+        XCTAssertGreaterThan(present, 0)
+        XCTAssertGreaterThan(absent, 0)
+        let cases = try rerollCases()
+        for name in ["macOS", "iPad landscape"] {
+            XCTAssertTrue(cases.filter { $0.item.screen.name == name }.allSatisfy { !rerollAbsent.contains($0.key) }, name)
+        }
+        for name in ["iPhone SE landscape", "iPhone landscape"] {
+            XCTAssertTrue(cases.filter { $0.item.screen.name == name }.allSatisfy { rerollAbsent.contains($0.key) }, name)
+        }
+    }
+
+    /// Where the reroll is absent the shop is the one without a reroll row.
+    func testWhereRerollIsAbsentThePanelIsTheShopWithoutIt() throws {
+        for item in try rerollCases() where rerollAbsent.contains(item.key) {
+            let shown = rerollState(item)
+            let drawn = panel(shown)
+            let plain = try shopLayout(shown, showsReroll: false).layout
+            XCTAssertFalse(plain.showsReroll, item.name)
+            XCTAssertEqual(plain.headerHeight, plain.lineHeight, item.name)
+            XCTAssertEqual(drawn.component.frame.rect, plain.panel, item.name)
+            XCTAssertEqual(strokeCount(drawn.items), 4, "\(item.name): backing border plus three buttons")
+            XCTAssertEqual(actionRegions(drawn.items).map(\.tag), shopTags(item), item.name)
+            XCTAssertEqual(hitRegions(drawn.items).filter { $0.tag == .hudPanel }.map(\.rect), [plain.panel], item.name)
+            for region in actionRegions(drawn.items) {
+                XCTAssertGreaterThanOrEqual(region.rect.y, plain.panel.y + plain.inner + plain.lineHeight, item.name)
+            }
+        }
+
+        // The pre-goal rects of the phone SE in landscape with six rows.
+        let landscape = try XCTUnwrap(try rerollCases().first {
+            $0.item.screen.name == "iPhone SE landscape" && $0.rows == 6 && $0.touch
+        })
+        XCTAssertEqual(panel(rerollState(landscape)).component.frame.rect,
+                       DisplayRect(x: 358, y: 85, width: 301, height: 206))
+        let keyed = try XCTUnwrap(try rerollCases().first {
+            $0.item.screen.name == "iPhone SE landscape" && $0.rows == 6 && !$0.touch
+        })
+        XCTAssertEqual(panel(rerollState(keyed)).component.frame.rect,
+                       DisplayRect(x: 358, y: 87, width: 301, height: 256))
+    }
+
+    /// Where the reroll is absent nothing answers to it: no text, no region, no
+    /// accessibility element, and a tap where its row would be hits the panel.
+    func testWhereRerollIsAbsentNothingAnswersToIt() throws {
+        for item in try rerollCases() where rerollAbsent.contains(item.key) {
+            for (rerollIndex, gold) in [(0, 1000), (1, 1000), (0, 0)] {
+                let shown = rerollState(item, rerollIndex: rerollIndex, runGold: gold)
+                var ui = GameUI.standard(canvas: item.item.screen.canvas)
+                let list = ui.displayList(state: shown)
+                let name = "\(item.name) rerollIndex \(rerollIndex) gold \(gold)"
+                XCTAssertEqual(rerollText(list.items).count, 0, name)
+                XCTAssertEqual(rerollRegions(list.items), [], name)
+                let regions = hitRegions(list.items).map { HitRegion(rect: $0.rect, tag: $0.tag) }
+                let specs = HUDAccessibility.elementSpecs(for: regions, state: shown)
+                XCTAssertFalse(specs.contains { $0.label == "Reroll shop" }, name)
+
+                let backing = panel(shown).component.frame.rect
+                let wherever = ui.hitTest(x: backing.x + backing.width - 2 * HUDPanelStyle.innerPadding,
+                                          y: backing.y + HUDPanelStyle.innerPadding + HUDPanelStyle.lineHeight / 2)
+                XCTAssertEqual(wherever, .hudPanel, name)
+            }
+        }
+    }
+
+    func testRerollButtonEnabledWhenUnusedAndAffordable() throws {
+        var checked = 0
+        for item in try rerollCases() where !rerollAbsent.contains(item.key) {
+            for gold in [SanctuaryVisit.rerollPrice, 1000] {
+                var ui = GameUI.standard(canvas: item.item.screen.canvas)
+                let shown = rerollState(item, runGold: gold)
+                let drawn = panel(shown)
+                let name = "\(item.name) gold \(gold)"
+                let label = rerollText(drawn.items)
+                XCTAssertEqual(label.map(\.text), [rerollLabel], name)
+                XCTAssertEqual(label.map(\.color), [HUDPanelStyle.text], name)
+                XCTAssertEqual(rerollRegions(drawn.items).count, 1, name)
+                let region = try XCTUnwrap(rerollRegions(ui.displayList(state: shown).items).first, name)
+                XCTAssertEqual(ui.hitTest(x: region.x + region.width / 2, y: region.y + region.height / 2),
+                               .rerollSanctuaryShop, name)
+                XCTAssertGreaterThanOrEqual(region.height, TouchControlsComponent.buttonSide(state: shown, provider: provider))
+                XCTAssertTrue(SanctuaryPanelComponent.rerollAvailable(
+                    SanctuaryVisit(level: 1, shopInventory: fullShop, enteredAtTick: 10, perkChoice: .empty),
+                    gold: gold))
+                checked += 1
+            }
+        }
+        XCTAssertGreaterThan(checked, 0)
+    }
+
+    func testRerollButtonDimAndUnclickableWhenUsed() throws {
+        var checked = 0
+        for item in try rerollCases() where !rerollAbsent.contains(item.key) {
+            var ui = GameUI.standard(canvas: item.item.screen.canvas)
+            let shown = rerollState(item, rerollIndex: 1)
+            let drawn = panel(shown)
+            XCTAssertEqual(rerollText(drawn.items).map(\.text), [rerollLabel], item.name)
+            XCTAssertEqual(rerollText(drawn.items).map(\.color), [HUDPanelStyle.dim], item.name)
+            XCTAssertEqual(rerollRegions(drawn.items), [], item.name)
+            XCTAssertEqual(rerollRegions(ui.displayList(state: shown).items), [], item.name)
+            XCTAssertEqual(actionRegions(drawn.items).map(\.tag), shopTags(item), "\(item.name): the others stay")
+            XCTAssertFalse(SanctuaryPanelComponent.rerollAvailable(
+                SanctuaryVisit(level: 1, shopInventory: fullShop, enteredAtTick: 10, perkChoice: .empty,
+                               rerollIndex: 1), gold: 1000))
+            checked += 1
+        }
+        XCTAssertGreaterThan(checked, 0)
+    }
+
+    func testRerollButtonDimAndUnclickableWithNineGold() throws {
+        var checked = 0
+        for item in try rerollCases() where !rerollAbsent.contains(item.key) {
+            var ui = GameUI.standard(canvas: item.item.screen.canvas)
+            let shown = rerollState(item, runGold: SanctuaryVisit.rerollPrice - 1)
+            let drawn = panel(shown)
+            XCTAssertEqual(rerollText(drawn.items).map(\.text), [rerollLabel], item.name)
+            XCTAssertEqual(rerollText(drawn.items).map(\.color), [HUDPanelStyle.dim], item.name)
+            XCTAssertEqual(rerollRegions(drawn.items), [], item.name)
+            XCTAssertEqual(rerollRegions(ui.displayList(state: shown).items), [], item.name)
+            XCTAssertFalse(SanctuaryPanelComponent.rerollAvailable(
+                SanctuaryVisit(level: 1, shopInventory: fullShop, enteredAtTick: 10, perkChoice: .empty),
+                gold: SanctuaryVisit.rerollPrice - 1))
+            checked += 1
+        }
+        XCTAssertGreaterThan(checked, 0)
+    }
+
+    func testRerollTagStringRoundTrip() {
+        XCTAssertEqual(DisplayActionTag.rerollSanctuaryShop.jsonString, "rerollSanctuaryShop")
+        XCTAssertEqual(DisplayActionTag.from(json: "rerollSanctuaryShop"), .rerollSanctuaryShop)
+        XCTAssertNil(DisplayActionTag.from(json: "rerollSanctuaryShop:1"))
+    }
+
+    /// Dim or lit, the reroll takes the same frame and the same borders.
+    func testRerollStateDoesNotChangeShopGeometry() throws {
+        for item in try rerollCases() where !rerollAbsent.contains(item.key) {
+            func geometry(_ shown: DisplayListState) -> (frame: DisplayRect, strokes: [DisplayRect]) {
+                let drawn = panel(shown)
+                let strokes = drawn.items.compactMap { drawnItem -> DisplayRect? in
+                    if case .strokeRect(let rect, _, _) = drawnItem { return rect }
+                    return nil
+                }
+                return (drawn.component.frame.rect, strokes)
+            }
+            let enabled = geometry(rerollState(item))
+            let used = geometry(rerollState(item, rerollIndex: 1))
+            let broke = geometry(rerollState(item, runGold: 0))
+            XCTAssertEqual(used.frame, enabled.frame, item.name)
+            XCTAssertEqual(used.strokes, enabled.strokes, item.name)
+            XCTAssertEqual(broke.frame, enabled.frame, item.name)
+            XCTAssertEqual(broke.strokes, enabled.strokes, item.name)
+            XCTAssertEqual(enabled.strokes.count, 5, "\(item.name): backing border plus the reroll and three buttons")
+        }
     }
 
     func testBuyTagStringRoundTripAndBadSuffix() {

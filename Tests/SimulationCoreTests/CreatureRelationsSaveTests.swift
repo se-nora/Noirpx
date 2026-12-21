@@ -349,10 +349,12 @@ final class CreatureRelationsSaveTests: XCTestCase {
 
     // MARK: - Decode refusals
 
-    func testUnassignedFlagBitStaysRejected() throws {
+    func testLoneRerollAndUnassignedFlagBitsStayRejected() throws {
         let (plain, _) = try makePlainState()
         var bytes = try codec.encodeRun(plain)
-        for flags: UInt16 in [0x0010, 0x0010 | SaveCodec.creatureRelationsBlockFlag] {
+        // Bit 4 (the shop reroll) needs the sanctuary bits; bit 5 is assigned to nothing.
+        for flags: UInt16 in [0x0010, 0x0010 | SaveCodec.creatureRelationsBlockFlag,
+                              0x0020, 0x0020 | SaveCodec.creatureRelationsBlockFlag] {
             setU16(flags, in: &bytes, at: 6)
             XCTAssertThrowsError(try codec.decodeRun(bytes)) { error in
                 XCTAssertEqual(error as? SaveError, .unsupportedFlags(flags))

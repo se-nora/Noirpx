@@ -130,6 +130,9 @@ final class HeadlessStateRouteTests: XCTestCase {
             if route.name == "sanctuary-shop-bought" {
                 try assertShopBought(host, goldBeforeGrant: goldBeforeGrant, state: state)
             }
+            if route.name == "sanctuary-shop-rerolled" {
+                try assertShopRerolled(host, goldBeforeGrant: goldBeforeGrant, state: state)
+            }
         }
     }
 
@@ -162,6 +165,27 @@ final class HeadlessStateRouteTests: XCTestCase {
         var expectedSlots = wand.slots
         expectedSlots[wand.slotIndexForNewSpell] = spell
         XCTAssertEqual(bundle.activeWand.slots, expectedSlots, "the bought wand holds the bought spell")
+    }
+
+    /// The shop after the route rerolled it once: the price is paid, the visit
+    /// is used and the offers are the seed-42 level-1 reroll of the first list.
+    private func assertShopRerolled(_ host: HeadlessHost, goldBeforeGrant: Int, state: [String: Any]) throws {
+        let bundle = try XCTUnwrap(host.model.currentBundle)
+        guard case .inSanctuary(let visit) = bundle.sanctuaryState else {
+            return XCTFail("not in the sanctuary: \(state)")
+        }
+        let unlockedSpellIds = RecipeRegistry.standard.recipes.map(\.id)
+        let first = SanctuaryShopGenerator.generate(
+            seed: 42, level: visit.level - 1, unlockedSpellIds: unlockedSpellIds,
+            activePerks: [], freeChoicePerks: visit.perkChoice.offers)
+        let expected = SanctuaryShopGenerator.rerolled(
+            first, seed: 42, level: visit.level - 1, rerollIndex: 1, unlockedSpellIds: unlockedSpellIds,
+            activePerks: bundle.activePerks, freeChoicePerks: visit.perkChoice.offers)
+        XCTAssertEqual(bundle.runGold, goldBeforeGrant + 1000 - SanctuaryVisit.rerollPrice)
+        XCTAssertEqual(visit.rerollIndex, 1)
+        XCTAssertTrue(visit.isRerollUsed)
+        XCTAssertEqual(visit.shopInventory.offers, expected.offers)
+        XCTAssertNotEqual(visit.shopInventory.offers, first.offers, "the reroll changed the offers")
     }
 
     /// A panel key typed through the app's event dispatch buys once: neither

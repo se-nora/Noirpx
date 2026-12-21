@@ -34,6 +34,10 @@ public struct SaveCodec: Sendable {
     /// Header flag bit 3 of a v7 run save: a creature-relations block ends the
     /// payload (after the sanctuary block, if any).
     static let creatureRelationsBlockFlag: UInt16 = 0x0008
+    /// Header flag bit 4 of a v7 run save: the sanctuary shop was rerolled, and
+    /// one reroll-index byte follows the block's perk fields. Only valid with
+    /// bits 0, 1 and 2; an unused reroll is not flagged.
+    static let sanctuaryRerollFlag: UInt16 = 0x0010
 
     /// Not saved (intentionally excluded from save payload):
     /// - In-flight spell projectiles (SpellProjectileState)
@@ -1561,7 +1565,8 @@ public struct SaveCodec: Sendable {
         }
         return SanctuarySaveState(level: visit.level, enteredAtTick: visit.enteredAtTick,
                                   generationSeed: inventory.generationSeed,
-                                  offers: offers, perkChoice: visit.perkChoice)
+                                  offers: offers, perkChoice: visit.perkChoice,
+                                  rerollIndex: visit.rerollIndex)
     }
 
     /// The ordinal in `0..<count` whose id is `offerId`.
@@ -1706,8 +1711,11 @@ public struct SaveCodec: Sendable {
         header[0] = magic[0]; header[1] = magic[1]; header[2] = magic[2]; header[3] = magic[3]
         writeU16(SaveCodec.v7FormatVersion, into: &header, at: 4)
         var flags: UInt16 = 0
-        if state.sanctuary != nil {
+        if let sanctuary = state.sanctuary {
             flags |= SaveCodec.sanctuaryBlockFlag | SaveCodec.sanctuaryPerkChoiceFlag | SaveCodec.sanctuaryOfferListFlag
+            if sanctuary.rerollIndex > 0 {
+                flags |= SaveCodec.sanctuaryRerollFlag
+            }
         }
         if state.creatures.contains(where: \.hasRelationState) {
             flags |= SaveCodec.creatureRelationsBlockFlag
@@ -1982,6 +1990,10 @@ public struct SaveCodec: Sendable {
             } else {
                 encoder.writeU8(0)
             }
+            // Reroll index (flag bit 4), written only once the reroll is used.
+            if sanctuary.rerollIndex > 0 {
+                encoder.writeU8(UInt8(sanctuary.rerollIndex))
+            }
         }
 
         // ---- Creature relations (header flag bit 3) ----
@@ -2015,13 +2027,15 @@ public struct SaveCodec: Sendable {
         }
         let flags = readU16(bytes, at: 6)
         // Each sanctuary flag needs the ones below it: no sanctuary, the legacy
-        // block without or with its perk block, or the offer-list block. The
-        // creature-relations bit is independent of them.
+        // block without or with its perk block, the offer-list block, or the
+        // offer-list block with a rerolled shop. The creature-relations bit is
+        // independent of them.
         let sanctuaryBlock = SaveCodec.sanctuaryBlockFlag
         let perkChoiceBlock = sanctuaryBlock | SaveCodec.sanctuaryPerkChoiceFlag
         let offerListBlock = perkChoiceBlock | SaveCodec.sanctuaryOfferListFlag
         let sanctuaryFlags = flags & ~SaveCodec.creatureRelationsBlockFlag
-        guard [0, sanctuaryBlock, perkChoiceBlock, offerListBlock].contains(sanctuaryFlags) else {
+        let rerolledBlock = offerListBlock | SaveCodec.sanctuaryRerollFlag
+        guard [0, sanctuaryBlock, perkChoiceBlock, offerListBlock, rerolledBlock].contains(sanctuaryFlags) else {
             throw SaveError.unsupportedFlags(flags)
         }
         let rulesVersion = readU16(bytes, at: 8)
@@ -2887,9 +2901,17 @@ public struct SaveCodec: Sendable {
                 perkChoice = SanctuaryPerkChoice.generate(seed: seed, level: level,
                                                           activePerks: Set(activePerks))
             }
+            var rerollIndex = 0
+            if flags & SaveCodec.sanctuaryRerollFlag != 0 {
+                // A writer flags only a used reroll, so the byte is exactly 1.
+                rerollIndex = Int(try payloadU8())
+                guard rerollIndex == SanctuaryVisit.maximumRerollIndex else {
+                    throw SaveError.invalidGameplayField(.sanctuaryRerollIndex)
+                }
+            }
             let block = SanctuarySaveState(level: sanctuaryLevel, enteredAtTick: enteredAtTick,
                                            generationSeed: generationSeed, offers: offers,
-                                           perkChoice: perkChoice)
+                                           perkChoice: perkChoice, rerollIndex: rerollIndex)
             try RunSaveState.validateSanctuary(block, seed: seed, level: level, tick: tick, modifiers: modifiers,
                                                activePerks: Set(activePerks))
             // The relations block, when flagged, follows and owns the tail check.

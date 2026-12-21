@@ -184,7 +184,7 @@ Header, 24 bytes:
 | --- | --- | --- |
 | 0 | 4 | magic, ASCII `NRSV` = `0x4E 0x52 0x53 0x56` |
 | 4 | 2 | format version, `1` |
-| 6 | 2 | flags, defined per format version: format 1 defines none (`0`; nonzero is rejected), format 7 defines bit 0 (a sanctuary block follows the pickup block), bit 1 (a perk block ends the sanctuary block), bit 2 (the sanctuary shop is one typed offer list) and bit 3 (a creature-relations block ends the payload); bits 1 and 2 are valid only with the bits below them and bit 3 with any of them, so the accepted values are `0x0000`, `0x0001`, `0x0003` and `0x0007`, each with or without `0x0008`, and the encoder writes `0x0000` or `0x0007`, with or without `0x0008` |
+| 6 | 2 | flags, defined per format version: format 1 defines none (`0`; nonzero is rejected), format 7 defines bit 0 (a sanctuary block follows the pickup block), bit 1 (a perk block ends the sanctuary block), bit 2 (the sanctuary shop is one typed offer list), bit 3 (a creature-relations block ends the payload) and bit 4 (the sanctuary shop was rerolled, one reroll byte ends the sanctuary block); bits 1, 2 and 4 are valid only with the bits below them (bit 4 needs bits 0, 1 and 2) and bit 3 with any of them, so the accepted values are `0x0000`, `0x0001`, `0x0003`, `0x0007` and `0x0017`, each with or without `0x0008`, and the encoder writes `0x0000`, `0x0007` or `0x0017`, with or without `0x0008` |
 | 8 | 2 | rules version, `32` |
 | 10 | 2 | digest version, `22` |
 | 12 | 4 | payload byte count u32, excluding the header |
@@ -596,7 +596,10 @@ block; only the creature-relations block can follow it. Header flag bit 1
 (`SaveCodec.sanctuaryPerkChoiceFlag`, `0x0002`) says the block ends with the
 perk fields. Header flag bit 2 (`SaveCodec.sanctuaryOfferListFlag`, `0x0004`)
 says the shop is stored as one typed offer list; the codec always writes all
-three bits together.
+three bits together. Header flag bit 4 (`SaveCodec.sanctuaryRerollFlag`,
+`0x0010`) says the visit's shop was rerolled; the codec writes it, with the
+three bits below, only when the reroll is used, so a visit with an unused
+reroll writes the bytes it wrote before the reroll existed.
 A run saved on a level writes flags `0`, so its bytes are those of a v7 file
 that has no sanctuary block. The version decision: flag, not v8: an older build
 rejects a flagged file as `unsupportedFlags` (`RunLoadFailureKind.notContent`)
@@ -615,6 +618,7 @@ Layout, little-endian, in file order (`SanctuarySaveState`):
 | perk offers | u8 each | the free perks offered, as `PerkType.allCases` indices, in offer order |
 | perk taken flag | u8 | `0` nothing taken yet, `1` the offer was taken |
 | perk taken | when the flag is `1`: u8 | the taken perk, as a `PerkType.allCases` index |
+| reroll index | u8, only when header flag bit 4 is set | `1`: the shop was rerolled; the offers above are the rerolled ones (`SanctuarySaveState.rerollIndex`; a missing flag reads as `0`, unused) |
 
 An offer's `kind` is a `SanctuaryShopItem.Kind` raw value, and its payload
 follows the price:
@@ -684,7 +688,11 @@ apply the same rules in this order:
     perks (`.sanctuaryPerkOfferActive`);
 13. a taken perk is one of the offers and one of the run's active perks
     (`.sanctuaryPerkTaken`); a taken flag other than 0 or 1 is
-    `.sanctuaryPerkTaken` too.
+    `.sanctuaryPerkTaken` too;
+14. the reroll index is in `0...SanctuaryVisit.maximumRerollIndex` (1)
+    (`.sanctuaryRerollIndex`); the decoder reads the flagged byte after the
+    perk-taken fields and requires exactly `1` (a flagged `0`, which no
+    writer produces, and any other value are `.sanctuaryRerollIndex` too).
 
 None of these sanctuary errors is a new `SaveError` case, so every one of them
 classifies as `RunLoadFailureKind.damagedContent`.
@@ -707,9 +715,12 @@ After the last check `decodeRun` requires the payload to end exactly there,
 unless header flag bit 3 is set (the creature-relations block follows and
 checks the end itself): a byte left over is `SaveError.payloadSizeMismatch`.
 With bit 0 clear the decoder's tail behavior is as before the flag existed.
-Bit 3 aside, any flag value other than `0x0000`, `0x0001`, `0x0003` and
-`0x0007` (so a sanctuary bit set without the bits below it, and every bit above
-bit 3) is `SaveError.unsupportedFlags`.
+Bit 3 aside, any flag value other than `0x0000`, `0x0001`, `0x0003`, `0x0007`
+and `0x0017` (so a sanctuary bit set without the bits below it, bit 4 without
+bits 0 to 2, and every bit above bit 4) is `SaveError.unsupportedFlags`. A
+build that predates bit 4 refuses a rerolled sanctuary save the same way
+(`RunLoadFailureKind.notContent`) instead of misreading it; the format version
+stays 7 and the rules version is unchanged.
 
 `CaveRun.restore` validates the block again, then regenerates the world
 instead of reading it: a block makes `SanctuaryWorldGenerator` run with the raw
@@ -721,7 +732,7 @@ generated world; spawn and extents are compared as for a level. A mismatch is
 `"sanctuary"` is `.worldMetadataMismatch` too, since no cave level carries that
 name. The restored run is `.inSanctuary` with the saved next level, the
 `enteredAtTick` and a shop rebuilt from the block (the offers in saved order
-with their derived ids, `generationSeed`); the world's
+with their derived ids, `generationSeed`) with the saved reroll index; the world's
 chunks come from the save, not from the generator, which only supplies the
 metadata to compare. `CaveRun.makeSaveState` returns the block for a run in the
 sanctuary and `nil` for a hardcore run, which is never saved.
@@ -743,7 +754,8 @@ creatures that hold any of them ends the payload, after the sanctuary block if
 there is one. A run in which no creature holds relation state writes no block
 and no flag, so its bytes are those of a save without the feature except for
 the header's rules version. The bit is independent of the sanctuary bits 0 to
-2: a save in the sanctuary with relation state writes `0x000F`.
+2 and 4: a save in the sanctuary with relation state writes `0x000F`, and with a
+rerolled shop `0x001F`.
 
 Layout, little-endian, in file order:
 

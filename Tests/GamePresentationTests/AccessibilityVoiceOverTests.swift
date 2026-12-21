@@ -74,6 +74,7 @@ final class AccessibilityVoiceOverTests: XCTestCase {
             .buySanctuaryOffer(0),
             .takeSanctuaryPerk(.fireImmunity),
             .takeSanctuaryPerk(.glassCannon),
+            .rerollSanctuaryShop,
             .exitSanctuary,
             .wandSlot(0),
             .wandDropTarget(0),
@@ -127,6 +128,19 @@ final class AccessibilityVoiceOverTests: XCTestCase {
             .sandboxRestart,
             .sandboxToTitle,
         ]
+    }
+
+    // MARK: - Sanctuary reroll
+
+    func testRerollButtonHasLabelAndHint() {
+        let tag = DisplayActionTag.rerollSanctuaryShop
+        let state = makeTestState()
+        XCTAssertEqual(HUDAccessibility.label(for: tag), "Reroll shop")
+        XCTAssertEqual(HUDAccessibility.hint(for: tag),
+                       "Replaces the unsold offers for \(SanctuaryVisit.rerollPrice) gold, once per visit")
+        XCTAssertEqual(HUDAccessibility.hint(for: tag), "Replaces the unsold offers for 10 gold, once per visit")
+        XCTAssertNil(HUDAccessibility.value(for: tag, state: state))
+        XCTAssertEqual(HUDAccessibility.label(for: tag, state: state), "Reroll shop")
     }
 
     // MARK: - Sandbox labels

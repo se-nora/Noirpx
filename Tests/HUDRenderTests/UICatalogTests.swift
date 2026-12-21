@@ -79,6 +79,43 @@ final class UICatalogTests: XCTestCase {
         XCTAssertTrue(full.perks.isDisjoint(with: boughtPerks))
     }
 
+    func testRerollUsedEntryKeepsKindCountsAndDimsReroll() throws {
+        let entries = try UICatalog.entries()
+        func scene(_ name: String) throws -> (visit: SanctuaryVisit, tags: [DisplayActionTag], dimReroll: Bool) {
+            let entry = try XCTUnwrap(entries.first { $0.name == name }, name)
+            guard case .hud(let state) = entry.content,
+                  case .inSanctuary(let visit) = state.sanctuaryState else {
+                throw NotASanctuaryEntry(name: name)
+            }
+            XCTAssertGreaterThanOrEqual(state.runGold, SanctuaryVisit.rerollPrice, name)
+            var ui = GameUI.standard(canvas: try entry.canvas ?? UICatalog.canvas().canvas)
+            let items = ui.displayList(state: state).items
+            let tags = items.compactMap { item -> DisplayActionTag? in
+                guard case .hitRegion(_, let tag) = item else { return nil }
+                return tag
+            }
+            let dim = items.contains { item in
+                guard case .text(_, let runs, _) = item, let run = runs.first else { return false }
+                return run.text == SanctuaryPanelComponent.rerollLabel && run.color == HUDPanelStyle.dim
+            }
+            return (visit, tags, dim)
+        }
+        let full = try scene("sanctuary-panel")
+        let used = try scene("sanctuary-panel-reroll-used")
+        XCTAssertFalse(full.visit.isRerollUsed)
+        XCTAssertTrue(used.visit.isRerollUsed)
+        XCTAssertTrue(full.tags.contains(.rerollSanctuaryShop), "the unused shop can be rerolled")
+        XCTAssertFalse(full.dimReroll)
+        XCTAssertFalse(used.tags.contains(.rerollSanctuaryShop), "the used reroll has no hit region")
+        XCTAssertTrue(used.dimReroll)
+
+        func kindCounts(_ visit: SanctuaryVisit) -> [SanctuaryShopItem.Kind: Int] {
+            Dictionary(visit.shopInventory.offers.map { ($0.kind, 1) }, uniquingKeysWith: +)
+        }
+        XCTAssertEqual(kindCounts(used.visit), kindCounts(full.visit))
+        XCTAssertNotEqual(used.visit.shopInventory.offers, full.visit.shopInventory.offers)
+    }
+
     func testStreamedEntriesShowDepthAndMap() throws {
         let canvas = try UICatalog.canvas().canvas
         let entries = try UICatalog.entries()

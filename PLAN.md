@@ -2208,7 +2208,9 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   held (never one the run has), and one take per visit applies it through
   `selectPerk`. The take is the direct `SimulationCommand.takeSanctuaryPerk`,
   not a `RunControlRequest`: that type is the Codable input-adapter contract
-  and no adapter emits perk picks, the same as a shop purchase. A take does not
+  and no adapter emits perk picks. It does have a
+  `purchaseSanctuaryOffer(offerId:)` case, which no adapter emits either: the
+  shop panel's buy goes through `GameModel` straight to the worker. A take does not
   rotate the replay recording, as a purchase does not, and the replay that
   starts at the exit does not carry the active perks. The save stays v7:
   header flag bit 1 (`0x0002`, written with bit 0) says the sanctuary block
@@ -2248,6 +2250,36 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   the wand, flask fill or perk count in `SanctuaryShopGenerator` to zero. See
   [sanctuary shop](docs/interfaces/cave-world-and-cave-run.md) and
   [sanctuary block](docs/interfaces/save-format.md#sanctuary-block).
+- **One shop reroll per visit is a flag in v7:** the shop's unsold offers can
+  be replaced once per visit for 10 gold (`SanctuaryVisit.rerollPrice`): a shop
+  that rolled nothing useful for the build becomes a decision (spend 10 gold
+  for a second look or keep it for the next sanctuary), not a slot machine. The visit stores a `rerollIndex` (0, or 1 once used,
+  `maximumRerollIndex`), and a reroll draws each kind's candidates from the
+  same salted streams moved by a reroll salt, at the kind's maximum length, then
+  keeps a prefix of the offers still unsold per kind. Prefixes keep the kinds'
+  draws independent of one another, so a purchase never changes what a reroll
+  produces for another kind and the counts per kind never change. The costs,
+  accepted: wand and flask-fill ids renumber from 0, so the id of a sold offer
+  can return as a new offer (a buy tapped in the one frame before the
+  post-reroll snapshot arrives buys the new offer under that id, the same class
+  as a reused spell or perk id); rerolled perk offers depend on the perks held
+  at the reroll; a reroll of a sold-out shop still charges the price and stays
+  empty. There is no `RunControlRequest` case: as for the take and the buy, no
+  input adapter emits it, so it is the direct `SimulationCommand
+  .rerollSanctuaryShop`, applied only on a successful reroll. The save stays
+  v7: header flag bit 4 (`0x0010`, valid only with bits 0 to 2) says one
+  reroll-index byte ends the sanctuary block, written only once the reroll is
+  used, so unused saves stay byte-identical and a missing flag reads as unused
+  (flag, not v8). An older build refuses a flagged file as `unsupportedFlags`.
+  The Reroll button sits in the shop panel's header row and is shown only where
+  the panel with its 44 px header row still clears the player; on small phones
+  with a full shop it is absent until the follow-up goal
+  `sanctuary-shop-compact-layout` makes room. Way back: set
+  `SanctuaryVisit.maximumRerollIndex` to 0 and drop the button; saves with bit 4
+  then fail closed (`.invalidGameplayField(.sanctuaryRerollIndex)`). See
+  [reroll](docs/interfaces/cave-world-and-cave-run.md),
+  [sanctuary block](docs/interfaces/save-format.md#sanctuary-block) and
+  [sanctuary panel](docs/interfaces/hud.md#sanctuary-panel).
 - **The shop panel grows columns, not off the screen:** one
   `DisplayActionTag.buySanctuaryOffer(index)` buys any offer, and the panel
   groups the rows by kind. Its bottom-centre fallback takes the fewest columns

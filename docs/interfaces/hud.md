@@ -540,11 +540,14 @@ back when that closes.
 
 - **Layout**: the panel's bottom edge is at the bottom of the safe area, above
   the touch button row and the hover-label pill. Top to bottom: `Gold
-  <runGold>`, one row per offer in shop order, which groups the kinds (spells,
+  <runGold>` with the `Reroll 10 gold` button right-aligned in the same
+  header row (the label is built from `SanctuaryVisit.rerollPrice`), one row
+  per offer in shop order, which groups the kinds (spells,
   wands, flask fills, perks; the title is the spell's name, `Wand (N slots)`,
   `Flask: <cells> <material>` or `Perk: <name>`), then `Assemble Wand`, `Edit Wand` and `Continue` buttons, side by
   side or wrapped into rows when the width is too narrow for one. An empty shop
-  shows `Sold out`. Rows and buttons are as tall as a touch button; a title too
+  shows `Sold out`. Rows and buttons are as tall as a touch button, and so is
+  the header row while it holds the Reroll button (one text line otherwise); a title too
   wide for its column is cut and ended with `..`. The panel keeps clear of the
   player: the sanctuary world is the one 32x24 cell room, so the player is
   always inside the room's screen rect, a 3 cell margin around the room centred
@@ -580,6 +583,21 @@ back when that closes.
   the inventory and palette row and the HUD bar until purchases shrink the
   shop; the pause and map buttons stay reachable, and crafting stays
   reachable through `toggleCrafting`.
+- **Reroll button**: shown only where the panel with its 44 px header row
+  still has a placement that clears the player, the wand slot strip and the
+  Pause and Map buttons. Where none does, the button is absent: no text, no
+  border, no hit region, no tag and no accessibility element, and the panel is
+  exactly the one laid out without a reroll row, so a tap where the row would
+  be hits the panel backing. A shop of five or six offers has no such
+  placement on the iPhone SE in landscape, on an iPhone in landscape with
+  safe-area insets, on the 3x phone and the iPad in portrait with insets, and
+  on small portrait phones; macOS and the iPad in landscape always show the
+  button. The follow-up goal `sanctuary-shop-compact-layout` owns a
+  layout that fits it there. The button is
+  enabled while the visit has not rerolled and the run holds at least the
+  price; used or unaffordable, it is drawn dim with its border and has no hit
+  region. It is inert while the perk page replaces the offers (the offers it
+  would replace are not on screen), whatever the gold.
 - **Affordability**: an affordable row is a hit region. A row the run's gold
   does not cover is dim and has none.
 - **Clicks**: the panel backing is a `.hudPanel` hit region, so a click on the
@@ -591,7 +609,11 @@ back when that closes.
   quick tap on the same row buys that next offer. The buttons send
   `.openWandAssembly`, `.enterWandEdit` and `.exitSanctuary`; `GameModel` buys
   the offer (`purchaseSanctuaryOffer`), opens wand assembly or wand edit, or
-  leaves the sanctuary. The perk rows of the
+  leaves the sanctuary. The Reroll button sends `.rerollSanctuaryShop`
+  (`"rerollSanctuaryShop"`, no argument), which `GameModel` turns into the
+  `.rerollSanctuaryShop` command ([host-and-input.md](host-and-input.md)). Its
+  accessibility element is labelled `Reroll shop` and its hint carries the
+  price (`Replaces the unsold offers for 10 gold, once per visit`). The perk rows of the
   choice below send `.takeSanctuaryPerk(perk)`
   (`"takeSanctuaryPerk:<PerkType.description>"`, e.g.
   `"takeSanctuaryPerk:fireImmunity"`); a name that is no perk does not decode.
@@ -601,7 +623,10 @@ back when that closes.
   button, except with touch controls. `actionTag(for:state:)` gives the tag a
   key stands for, nil when the panel is hidden or the row is missing or
   unaffordable. While the shop shows the perk page (below) the buy keys give
-  nil, because no offer is on screen to buy.
+  nil, because no offer is on screen to buy. The Reroll button has no key and
+  its label carries no key hint on any device.
+- **Catalog**: `UICatalog` shows the shop after its reroll as
+  `sanctuary-panel-reroll-used` (the index-1 offers, the button dim).
 
 ### Perk choice
 

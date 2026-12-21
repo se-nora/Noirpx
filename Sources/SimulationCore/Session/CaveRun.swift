@@ -1441,6 +1441,29 @@ public struct CaveRun {
         return .taken(type)
     }
 
+    /// Rerolls the shop of the current sanctuary visit, once per visit, for
+    /// `SanctuaryVisit.rerollPrice` gold: every unsold offer is replaced by one
+    /// of the same kind, a sold slot is not restocked, and the free perk choice
+    /// is untouched. Spell, wand and flask-fill offers depend only on the seed,
+    /// the level and the reroll index; perk offers also on the perks held now.
+    /// A shop with nothing left to sell is rerolled for the price all the same.
+    /// Every check runs before anything changes, so a refused call leaves the
+    /// run as it was.
+    @discardableResult
+    public mutating func rerollSanctuaryShop(unlockedSpellIds: [String]) -> SanctuaryRerollResult {
+        guard case .inSanctuary(var visit) = sanctuaryState else { return .notInSanctuary }
+        guard !visit.isRerollUsed else { return .alreadyUsed }
+        guard runGold >= SanctuaryVisit.rerollPrice else { return .insufficientGold }
+        runGold -= SanctuaryVisit.rerollPrice
+        visit.shopInventory = SanctuaryShopGenerator.rerolled(
+            visit.shopInventory, seed: seed, level: level, rerollIndex: visit.rerollIndex + 1,
+            unlockedSpellIds: unlockedSpellIds, activePerks: activePerks,
+            freeChoicePerks: visit.perkChoice.offers)
+        visit.rerollIndex += 1
+        sanctuaryState = .inSanctuary(visit)
+        return .rerolled
+    }
+
     /// Longest fall, in cells, that does no damage (`PlayerVitals.safeFallCells`).
     static let safeFallCells = PlayerVitals.safeFallCells
 
@@ -2371,7 +2394,8 @@ public struct CaveRun {
                 level: block.level,
                 shopInventory: CaveRun.shopInventory(from: block),
                 enteredAtTick: block.enteredAtTick,
-                perkChoice: block.perkChoice
+                perkChoice: block.perkChoice,
+                rerollIndex: block.rerollIndex
             ))
         } else {
             result.sanctuaryState = .notInSanctuary

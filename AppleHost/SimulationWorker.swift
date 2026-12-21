@@ -501,7 +501,7 @@ final class SimulationWorker {
 
     /// Drains and processes commands due at or before `upToTick`.
     /// Run-control commands (restart/newRun/nextLevel/exitSanctuary, sanctuary
-    /// purchase and wand assembly, gold and wand part grants, and exit-shaft
+    /// purchase, perk take, shop reroll and wand assembly, gold and wand part grants, and exit-shaft
     /// request) have targetTick=0 and are applied immediately. Other commands apply when targetTick == upToTick.
     private func drainAndProcessCommands(upToTick: UInt64) {
         let commands = inputSlot.drainCommands(upToTick: upToTick)
@@ -575,6 +575,11 @@ final class SimulationWorker {
                 // Applying the run rebuilds the wand controller, so wand perks act on the next cast.
                 if var run = caveRun, case .inSanctuary = run.sanctuaryState,
                    case .taken = run.takeSanctuaryPerk(perk) {
+                    applyRunControl { run }
+                }
+            case .rerollSanctuaryShop:
+                if var run = caveRun, case .inSanctuary = run.sanctuaryState,
+                   run.rerollSanctuaryShop(unlockedSpellIds: RecipeRegistry.standard.recipes.map { $0.id }) == .rerolled {
                     applyRunControl { run }
                 }
             case let .assembleWand(coreId, gripId, emitterId):
@@ -1415,7 +1420,7 @@ final class SimulationWorker {
     /// Applies a world-mutating command to the run. Called on the worker thread
     /// before each tick's `advance`. Commands are applied in FIFO order.
     /// Run-control commands (.restart, .newRun, .newStreamedRun, .nextLevel, .exitSanctuary,
-    /// .purchaseSanctuaryOffer, .takeSanctuaryPerk, .assembleWand, .grantWandParts, .grantGold) are handled in
+    /// .purchaseSanctuaryOffer, .takeSanctuaryPerk, .rerollSanctuaryShop, .assembleWand, .grantWandParts, .grantGold) are handled in
     /// `drainAndProcessCommands` and are not passed here.
     private func applyCommand(_ command: SimulationCommand, run: inout CaveRun) {
         switch command {
@@ -1487,7 +1492,7 @@ final class SimulationWorker {
             totalSteps = 0
 
         case .restart, .newRun, .newStreamedRun, .nextLevel, .exitSanctuary, .purchaseSanctuaryOffer, .grantGold,
-             .takeSanctuaryPerk, .assembleWand, .grantWandParts, .saveRun, .loadRun, .loadRunFromSlot,
+             .takeSanctuaryPerk, .rerollSanctuaryShop, .assembleWand, .grantWandParts, .saveRun, .loadRun, .loadRunFromSlot,
              .startSandbox, .endSandbox, .tryCraft, .clearExitShaft:
             // Handled in drainAndProcessCommands; should not reach here.
             break

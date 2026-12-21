@@ -54,7 +54,8 @@ public struct SanctuaryPanelRow: Equatable, Sendable {
 
 /// The sanctuary's shop and way out: the run's gold, one row per offer, and the
 /// Assemble Wand, Edit Wand and Continue buttons (wrapping onto more rows on a
-/// narrow screen). Its bottom edge sits above the touch button row and the
+/// narrow screen), and a Reroll button beside the gold wherever the panel with
+/// that taller header row still clears the player. Its bottom edge sits above the touch button row and the
 /// hover-label pill, and it keeps clear of the player (`playerScreenRect`): on
 /// a landscape canvas beside the room, right-aligned below the HUD bar cluster;
 /// otherwise below the room, centred in the safe width, with a column narrower
@@ -166,11 +167,26 @@ public struct SanctuaryPanelComponent: UIComponent {
         }
     }
 
-    /// One button of the shop: Assemble Wand, Edit Wand or Continue.
+    /// The reroll button's text, with its price.
+    public static let rerollLabel = "Reroll \(SanctuaryVisit.rerollPrice) gold"
+
+    /// Whether the shop's reroll can be paid for and used: the visit has not
+    /// rerolled yet and `gold` covers the price. Whether the offers are on
+    /// screen (the perk page hides them) is the panel's render-time call.
+    public static func rerollAvailable(_ visit: SanctuaryVisit, gold: Int) -> Bool {
+        !visit.isRerollUsed && gold >= SanctuaryVisit.rerollPrice
+    }
+
+    /// One button of the shop: Assemble Wand, Edit Wand or Continue in the
+    /// button rows, Reroll in the header row.
+    /// A button that `needsOfferPage` is inert while the perk page replaces
+    /// the offers; one that is not `enabled` is drawn dim and has no hit region.
     struct ShopButton {
         let label: String
         let tag: DisplayActionTag
         let width: Int
+        let enabled: Bool
+        let needsOfferPage: Bool
     }
 
     /// One offer of the shop with the text it prints.
@@ -190,8 +206,17 @@ public struct SanctuaryPanelComponent: UIComponent {
         let columnWidth: Int
         let columnSeparation: Int
         let buttonRows: [[ShopButton]]
+        /// The reroll button, right-aligned in the header row.
+        let reroll: ShopButton
+        /// Whether the shop has the reroll at all: only where the panel with
+        /// its taller header row still clears the player. Where it does not,
+        /// the panel is the one without a reroll row.
+        let showsReroll: Bool
         let inner: Int
         let lineHeight: Int
+        /// The header row is as tall as a touch button when it holds the
+        /// reroll, one text line otherwise.
+        let headerHeight: Int
         let rowHeight: Int
         let columnGap: Int
 
@@ -210,6 +235,18 @@ public struct SanctuaryPanelComponent: UIComponent {
     /// the perk page of a `SanctuaryPerkPlacement.inShop` screen on top.
     static func layout(state: DisplayListState, provider: ScaledFrameProvider,
                        width screenWidth: Int, height screenHeight: Int) -> Layout? {
+        guard let withReroll = shopLayout(state: state, provider: provider, width: screenWidth,
+                                          height: screenHeight, showsReroll: true) else { return nil }
+        if withReroll.clearsPlayer { return withReroll.layout }
+        return shopLayout(state: state, provider: provider, width: screenWidth, height: screenHeight,
+                          showsReroll: false)?.layout
+    }
+
+    /// The shop with or without the reroll's header row, and whether a
+    /// placement that clears the player took it (nil `chosen`: the fallback).
+    static func shopLayout(state: DisplayListState, provider: ScaledFrameProvider,
+                           width screenWidth: Int, height screenHeight: Int,
+                           showsReroll: Bool) -> (layout: Layout, clearsPlayer: Bool)? {
         guard isShown(for: state),
               case .inSanctuary(let visit) = state.sanctuaryState else { return nil }
         let inventory = visit.shopInventory
@@ -233,13 +270,22 @@ public struct SanctuaryPanelComponent: UIComponent {
             ShopOffer(row: row, title: hinted(row.title, row.key), price: "\(row.price) gold")
         }
         typealias Button = ShopButton
-        let buttons: [Button] = [
-            (hinted("Assemble Wand", .assembleWand), DisplayActionTag.openWandAssembly),
-            (hinted("Edit Wand", .editWand), DisplayActionTag.enterWandEdit),
-            (hinted("Continue", .continueRun), DisplayActionTag.exitSanctuary),
-        ].map { label, tag in
-            Button(label: label, tag: tag, width: max(rowHeight, BitmapFont.textWidth(label) + 2 * padding))
+        func button(_ label: String, _ tag: DisplayActionTag, enabled: Bool = true, needsOfferPage: Bool = false) -> Button {
+            Button(label: label, tag: tag, width: max(rowHeight, BitmapFont.textWidth(label) + 2 * padding),
+                   enabled: enabled, needsOfferPage: needsOfferPage)
         }
+        let buttons: [Button] = [
+            button(hinted("Assemble Wand", .assembleWand), .openWandAssembly),
+            button(hinted("Edit Wand", .editWand), .enterWandEdit),
+            button(hinted("Continue", .continueRun), .exitSanctuary),
+        ]
+        // The reroll shares the header row with the gold, so it never widens or
+        // wraps the button rows. It has no key, so its label is plain on every
+        // device. Without it the header row is the gold line alone.
+        let reroll = button(Self.rerollLabel, .rerollSanctuaryShop,
+                            enabled: Self.rerollAvailable(visit, gold: state.runGold), needsOfferPage: true)
+        let headerHeight = showsReroll ? max(lineHeight, rowHeight) : lineHeight
+        let headerWidth = BitmapFont.textWidth(header) + (showsReroll ? inner + reroll.width : 0)
         func rowWidth(_ row: [Button]) -> Int {
             Layout.rowWidth(row, inner: inner)
         }
@@ -271,8 +317,7 @@ public struct SanctuaryPanelComponent: UIComponent {
             }
             let buttonsWidth = buttonRows.map(rowWidth).max() ?? 0
             let offerLines = (offers.count + columns - 1) / columns
-            let widest = max(BitmapFont.textWidth(header), columns * offerWidth + (columns - 1) * columnSeparation,
-                             buttonsWidth)
+            let widest = max(headerWidth, columns * offerWidth + (columns - 1) * columnSeparation, buttonsWidth)
             let width = min(widest + 2 * inner, maxWidth)
             let contentWidth = width - 2 * inner
             let offersHeight = offers.isEmpty ? lineHeight : offerLines * rowHeight
@@ -280,7 +325,7 @@ public struct SanctuaryPanelComponent: UIComponent {
                 offerLines: offerLines, width: width, contentWidth: contentWidth,
                 columnWidth: (contentWidth - (columns - 1) * columnSeparation) / columns,
                 columnSeparation: columnSeparation,
-                height: inner + lineHeight + offersHeight + buttonRows.count * (inner + rowHeight) + inner,
+                height: inner + headerHeight + offersHeight + buttonRows.count * (inner + rowHeight) + inner,
                 buttonRows: buttonRows)
         }
         func minimumColumnWidth(titleGlyphs: Int) -> Int {
@@ -304,7 +349,8 @@ public struct SanctuaryPanelComponent: UIComponent {
             for columns in placement.columnCounts {
                 let candidate = arrange(maxWidth: placement.maxWidth, columns: columns, columnSeparation: inner)
                 if bottom - candidate.height >= placement.clearTop,
-                   candidate.buttonRows.map(rowWidth).max() ?? 0 <= candidate.contentWidth,
+                   max(showsReroll ? headerWidth : 0, candidate.buttonRows.map(rowWidth).max() ?? 0)
+                       <= candidate.contentWidth,
                    candidate.columnWidth >= minimumColumnWidth(titleGlyphs: placement.titleGlyphs) {
                     chosen = (candidate, placement.rightAligned)
                     break search
@@ -333,10 +379,12 @@ public struct SanctuaryPanelComponent: UIComponent {
                                     : safeLeft + (safeWidth - arrangement.width) / 2,
                                 y: max(bottom - arrangement.height, provider.scaled(safe.top)),
                                 width: arrangement.width, height: arrangement.height)
-        return Layout(panel: panel, header: header, offers: offers, offerLines: arrangement.offerLines,
-                      contentWidth: arrangement.contentWidth, columnWidth: arrangement.columnWidth,
-                      columnSeparation: arrangement.columnSeparation, buttonRows: arrangement.buttonRows,
-                      inner: inner, lineHeight: lineHeight, rowHeight: rowHeight, columnGap: columnGap)
+        let shop = Layout(panel: panel, header: header, offers: offers, offerLines: arrangement.offerLines,
+                          contentWidth: arrangement.contentWidth, columnWidth: arrangement.columnWidth,
+                          columnSeparation: arrangement.columnSeparation, buttonRows: arrangement.buttonRows,
+                          reroll: reroll, showsReroll: showsReroll, inner: inner, lineHeight: lineHeight,
+                          headerHeight: headerHeight, rowHeight: rowHeight, columnGap: columnGap)
+        return (shop, chosen != nil)
     }
 
     public mutating func renderScaled(into list: inout DisplayList, state: DisplayListState, provider: ScaledFrameProvider) {
@@ -376,11 +424,25 @@ public struct SanctuaryPanelComponent: UIComponent {
 
         var y = panel.y + inner
         var header = layout.header
+        let reroll = layout.reroll
         if onPerkPage, let taken = choice.taken {
-            header = Self.truncated("\(header), took \(PerkText.name(taken))", maxWidth: contentWidth)
+            header = Self.truncated("\(header), took \(PerkText.name(taken))",
+                                    maxWidth: contentWidth - (layout.showsReroll ? inner + reroll.width : 0))
         }
-        text(header, x: contentX, y: y, height: lineHeight, color: HUDPanelStyle.text, bold: true)
-        y += lineHeight
+        text(header, x: contentX, y: y, height: layout.headerHeight, color: HUDPanelStyle.text, bold: true)
+        if layout.showsReroll {
+            // The offers the reroll would replace are not on screen while the perk page shows.
+            let rerollActive = reroll.enabled && !(reroll.needsOfferPage && !perkRows.isEmpty)
+            let rerollRect = DisplayRect(x: contentX + contentWidth - reroll.width, y: y,
+                                         width: reroll.width, height: layout.headerHeight)
+            items.append(.strokeRect(rect: rerollRect, color: HUDPanelStyle.border, lineWidth: 1))
+            text(reroll.label, x: rerollRect.x + (reroll.width - BitmapFont.textWidth(reroll.label)) / 2, y: y,
+                 height: layout.headerHeight, color: rerollActive ? HUDPanelStyle.text : HUDPanelStyle.dim, bold: true)
+            if rerollActive {
+                items.append(.hitRegion(rect: rerollRect, actionTag: reroll.tag))
+            }
+        }
+        y += layout.headerHeight
         if !perkRows.isEmpty {
             for (index, row) in perkRows.enumerated() {
                 let rect = DisplayRect(x: contentX, y: y + index * rowHeight, width: contentWidth, height: rowHeight)

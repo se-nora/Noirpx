@@ -51,6 +51,8 @@ struct HUDRender {
         var shop: SanctuaryShopInventory?
         /// The sanctuary's free perk choice; no perks offered by default.
         var perkChoice: SanctuaryPerkChoice = .empty
+        /// The sanctuary's reroll index: 1 once the shop is rerolled.
+        var shopRerollIndex = 0
         /// Gold carried; the run's own when nil.
         var gold: Int?
         /// The Exit line under the HUD bar.
@@ -364,7 +366,8 @@ struct HUDRender {
                 level: run.level,
                 shopInventory: scene.shop ?? SanctuaryShopInventory(offers: [], generationSeed: scene.seed),
                 enteredAtTick: scene.tick,
-                perkChoice: scene.perkChoice))
+                perkChoice: scene.perkChoice,
+                rerollIndex: scene.shopRerollIndex))
             : nil
         let died = scene.died
 

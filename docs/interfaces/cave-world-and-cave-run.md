@@ -575,6 +575,10 @@ public struct CaveRun {
     @discardableResult
     public mutating func takeSanctuaryPerk(_ perk: PerkType) -> SanctuaryPerkTakeResult
 
+    /// Rerolls the visit's unsold shop offers once for `SanctuaryVisit.rerollPrice` gold.
+    @discardableResult
+    public mutating func rerollSanctuaryShop(unlockedSpellIds: [String]) -> SanctuaryRerollResult
+
     /// Assembles carried parts into `wands[0]` while in sanctuary; anything but
     /// `.assembled` leaves the run unchanged.
     public mutating func assembleWand(coreId: String, gripId: String,
@@ -1201,10 +1205,21 @@ public enum SanctuaryState: Equatable, Sendable {
 }
 
 public struct SanctuaryVisit: Equatable, Sendable {
+    public static let rerollPrice = 10             // gold one shop reroll costs
+    public static let maximumRerollIndex = 1       // one reroll per visit
     public let level: Int                          // the level the run enters on exit
     public internal(set) var shopInventory: SanctuaryShopInventory
     public let enteredAtTick: UInt64
     public internal(set) var perkChoice: SanctuaryPerkChoice
+    public internal(set) var rerollIndex: Int      // 0 as generated on entry, 1 once rerolled
+    public var isRerollUsed: Bool                  // rerollIndex > 0
+}
+
+public enum SanctuaryRerollResult: Sendable, Equatable {
+    case rerolled
+    case notInSanctuary
+    case alreadyUsed
+    case insufficientGold
 }
 
 /// The free perks one visit offers (0...3) and the one the player took.
@@ -1263,6 +1278,13 @@ ids of the remaining offers never change. A selected spell id without a
 blueprint still draws its price and is then dropped, so later prices never
 shift. An empty spell pool gives no spells and the other kinds as usual.
 
+A reroll draws the same streams moved by the reroll salt
+(`base &+ 0x52524F4C &* rerollIndex`), each kind at its maximum length (5
+spells, 3 wands, 2 flask fills, 3 perks, no count draw), and
+`SanctuaryShopGenerator.rerolled(_:seed:level:rerollIndex:...)` keeps the
+first n candidates of each kind, n being the offers of that kind still in the
+shop. The generator is a pure function of its arguments.
+
 #### `CaveRun` Integration
 
 - **`sanctuaryState: SanctuaryState`** — attached to `CaveRun`. While
@@ -1287,7 +1309,8 @@ shift. An empty spell pool gives no spells and the other kinds as usual.
   `playerStatuses`, replaces `world`,
   `simulation` and `character`, sets `biomeName = "sanctuary"`, reapplies the
   active perks, generates the free perk choice, then builds the shop inventory via
-  `SanctuaryShopGenerator.generate(seed:level:unlockedSpellIds:activePerks:freeChoicePerks:)`
+  `SanctuaryShopGenerator.generate(seed:level:rerollIndex:unlockedSpellIds:activePerks:freeChoicePerks:)`
+  (`rerollIndex` 0)
   with the perks held and the free choice's offers, and sets
   `sanctuaryState = .inSanctuary(...)`. It does not capture carried state: the
   run is the same value, so its run-scoped fields (gold, kills, wands, flask,
@@ -1333,6 +1356,27 @@ shift. An empty spell pool gives no spells and the other kinds as usual.
   left without taking keeps nothing, and the next sanctuary generates a fresh
   choice. Purchases leave `perkChoice` alone. A save in the sanctuary persists
   it ([save-format.md](save-format.md#sanctuary-block)).
+
+- **`rerollSanctuaryShop(unlockedSpellIds:)`** — the visit's one paid reroll of
+  the shop. The call checks, in this order, `.notInSanctuary`, `.alreadyUsed`
+  (`rerollIndex` is above 0) and `.insufficientGold` (`runGold` below
+  `SanctuaryVisit.rerollPrice`, 10); every check runs before anything changes,
+  so a refusal leaves the run as it was, and exactly 10 gold pays. Otherwise it
+  deducts the price, replaces every unsold offer with a fresh one of the same
+  kind through `SanctuaryShopGenerator.rerolled` (reroll index 1 and the perks
+  held now), sets `rerollIndex` to 1 and returns `.rerolled`. The counts per
+  kind are kept and a sold slot is not restocked; the free perk choice is
+  untouched. A shop with nothing left to sell is rerolled for the price all the
+  same and stays empty. Spell, wand and flask-fill offers depend only on the
+  seed, the level and the reroll index; perk offers also on the perks held at
+  the reroll, which never include one already held or in the free choice. A
+  shorter `unlockedSpellIds` gives fewer spells, still a valid shop. Wand and
+  flask-fill ids are numbered from 0 within the rerolled kind again, so a sold
+  offer's id can come back as a new offer: counts per kind are preserved, ids
+  are renumbered from 0 by prefix, and a bought item lives in the run, so a
+  reused id is a new offer, never the sold one. Exit and a save in the
+  sanctuary keep the reroll state ([save-format.md](save-format.md#sanctuary-block));
+  the next visit starts at `rerollIndex` 0.
 
 - **`assembleWand(coreId:gripId:emitterId:)`** — plans with
   `WandAssembly.plan` from the carried parts, `wands[0]`, the sanctuary run's

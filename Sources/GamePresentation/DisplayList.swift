@@ -128,6 +128,7 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
     // Sanctuary shop actions
     case buySanctuaryOffer(Int)       // index into the visit's offer list
     case takeSanctuaryPerk(PerkType)
+    case rerollSanctuaryShop
     case exitSanctuary
 
     // Wand edit actions (sanctuary wand arrangement)
@@ -232,6 +233,7 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         case .clearCraftingSlot(let i): return "clearCraftingSlot:\(i)"
         case .buySanctuaryOffer(let i): return "buySanctuaryOffer:\(i)"
         case .takeSanctuaryPerk(let perk): return "takeSanctuaryPerk:\(perk.description)"
+        case .rerollSanctuaryShop: return "rerollSanctuaryShop"
         case .exitSanctuary: return "exitSanctuary"
         case .wandSlot(let i): return "wandSlot:\(i)"
         case .wandDropTarget(let i): return "wandDropTarget:\(i)"
@@ -432,6 +434,7 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         case "craft": return .craft
         case "selectErase": return .selectErase
         case "selectExplosion": return .selectExplosion
+        case "rerollSanctuaryShop": return .rerollSanctuaryShop
         case "exitSanctuary": return .exitSanctuary
         case "commitWandEdit": return .commitWandEdit
         case "discardWandEdit": return .discardWandEdit

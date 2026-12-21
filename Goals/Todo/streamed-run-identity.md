@@ -1,7 +1,7 @@
 ---
 id: streamed-run-identity
 title: Run identity for Streamed Runs
-status: inprogress
+status: todo
 priority: 30
 complexity: 3
 track: noita

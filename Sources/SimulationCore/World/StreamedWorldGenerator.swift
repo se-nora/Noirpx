@@ -14,14 +14,20 @@
 /// 3. Carved paths (empty): the spawn room at the top, the guide corridor from
 ///    top to bottom, and one full-width gallery per depth band.
 /// 4. The depth band, from wobbling boundaries near every 4,096 cells of depth.
-///    Band b is the biome of `CaveBiomeRoster` level b + 1.
+///    Band b is the biome of `CaveBiomeRoster` level b + 1. Each boundary is
+///    the middle of a blend zone `blendWidth` rows tall (`bandBlend(atX:depth:)`)
+///    whose pockets belong to either band, more of them to the deeper band the
+///    deeper the row.
 /// 5. Caverns: open where layered noise is below the band's threshold.
-/// 6. Pockets of the band's two palette materials (`palettes`) in solid rock
-///    away from carved paths and sanctuary rooms. Pocket cells are the only
-///    cells the generator produces that act every tick, so `pocketAbove` sets
-///    the world's tick cost. Two seams of rock keep pockets of different
-///    materials apart, so no two palette materials touch when the world
-///    generates.
+/// 6. Pockets of their owner band's two palette materials (`palettes`) in
+///    solid rock away from carved paths and sanctuary rooms. A pocket's owner
+///    is its band, or in a blend zone the band its owner noise picks
+///    (`pocketOwnerBand(for:atX:depth:)`). Pocket cells are the only cells the
+///    generator produces that act every tick, so each band's `pocketAbove`
+///    sets the world's tick cost. Two seams of rock keep pockets of different
+///    materials apart, the owner seam between the two bands of a blend zone
+///    and the material seam between a band's two materials, so no two palette
+///    materials touch when the world generates.
 /// 7. Solid rock otherwise.
 public struct StreamedWorldGenerator: Sendable {
     public let seed: UInt64
@@ -39,7 +45,7 @@ public struct StreamedWorldGenerator: Sendable {
     /// `StreamedWorldGeneratorFingerprintTests`. Streamed run saves
     /// (`StreamedRunCodec`) record it and reject another version, because
     /// they store only the chunks that differ from generation.
-    public static let terrainVersion: UInt16 = 2
+    public static let terrainVersion: UInt16 = 3
 
     // World geometry in cells; depth = -1 - y.
     static let worldWidth = 16_384
@@ -59,21 +65,36 @@ public struct StreamedWorldGenerator: Sendable {
     static let spawnRoomHalfWidth = 48
     /// Pockets keep this many cells of rock between them and any carved path.
     static let pocketClearance = 24
-    /// Band seam: pockets keep this many rows of their band clear at its top
-    /// and bottom boundary (none at the world's top and bottom). A boundary
-    /// moves at most one row per column, so pockets of adjacent bands are
-    /// never 8-adjacent.
-    static let bandSeamRows = 4
-    /// Material seam: pocket selectors within this distance of a band's
-    /// `primaryBelow` hold rock. The selector changes by at most about 2,304
-    /// between 8-adjacent cells, less than twice this, so a band's two
+    /// Rows of a blend zone: from 64 rows above its boundary to 63 below it
+    /// (`blendWeight(offset:)`).
+    static let blendWidth = 128
+    /// Owner seam: a mixed cell (`BandBlend.isMixed`) whose owner noise `n`
+    /// (0...65,535) lies within this distance of `T = deeperWeight * 256`
+    /// holds rock; below `T - ownerSeamWidth` its pocket belongs to the deeper
+    /// band, at or above `T + ownerSeamWidth` to the shallower one.
+    ///
+    /// Pockets of different owners are never 8-adjacent. A boundary moves at
+    /// most one row per column, so between 8-adjacent cells the offset from
+    /// it changes by at most 2 and the weight by at most 5: T changes by at
+    /// most 1,280. The owner noise (lattice 128 × 64, smoothstep slope at most
+    /// 1.5) changes by at most 768 per column and 1,536 per row, 2,304 in all.
+    /// Two 8-adjacent mixed cells with different owners need noises more
+    /// than 2 * 2,048 - 1,280 = 2,816 apart: impossible. A mixed cell beside
+    /// an unmixed one of the shallower band has T <= 1,280, so
+    /// `n < T - 2,048` cannot hold and its owner is never the deeper band;
+    /// beside the deeper band T >= 64,256 and `n >= T + 2,048` cannot hold.
+    /// Cells of one owner keep its two materials apart by the material seam.
+    static let ownerSeamWidth = 2_048
+    /// Material seam: pocket selectors within this distance of the owner
+    /// band's `primaryBelow` hold rock. The selector changes by at most about
+    /// 2,304 between 8-adjacent cells, less than twice this, so a band's two
     /// pocket materials are never 8-adjacent.
     static let materialSeamWidth = 1_280
 
     /// Cavern threshold per band: a cell is open when its density is below it.
     static let openBelow = [29_500, 29_500, 29_500, 29_500, 29_500, 29_500, 29_500, 29_500]
     /// Pocket threshold per band: a cell is a pocket when its pocket noise is
-    /// above it. Sized so a simulated region stays within
+    /// above its owner band's threshold. Sized so a simulated region stays within
     /// `StreamedWorld.maxActingCellsInSimulatedRegion` acting cells once each
     /// band's generated count is charged its reaction growth
     /// (`StreamedWorldContentBudgetTests`). Bands 1 and 6 are sparser because
@@ -94,6 +115,18 @@ public struct StreamedWorldGenerator: Sendable {
 
     /// One palette per band, built once from `CaveBiomeRoster`.
     static let palettes = (0..<bandCount).map { band in palette(band: band) }
+
+    /// The bands a cell's pocket may belong to and its weight toward the
+    /// deeper one (0...256). A mixed cell lies in the blend zone of boundary
+    /// `deeperBand` between `shallowerBand` (`deeperBand - 1`) and
+    /// `deeperBand`; any other cell carries its hard band (`band(atX:depth:)`)
+    /// as both bands with weight 256.
+    struct BandBlend: Equatable, Sendable {
+        let shallowerBand: Int
+        let deeperBand: Int
+        let deeperWeight: Int
+        var isMixed: Bool { deeperWeight > 0 && deeperWeight < 256 }
+    }
 
     /// One value-noise layer: lattice spacing `1 << shiftX` by `1 << shiftY`.
     struct Layer {
@@ -119,6 +152,9 @@ public struct StreamedWorldGenerator: Sendable {
     static let pocketCoarse = Layer(salt: 13, shiftX: 5, shiftY: 4)
     static let pocketFine = Layer(salt: 14, shiftX: 3, shiftY: 2)
     static let pocketSelector = Layer(salt: 15, shiftX: 7, shiftY: 6)
+    /// Salt 26: 24 and 25 belong to the creature slot and territory tile
+    /// streams.
+    static let pocketOwner = Layer(salt: 26, shiftX: 7, shiftY: 6)
 
     public init(seed: UInt64) {
         let terrain = StreamedWorldGenerator(seed: seed, sanctuaries: [])
@@ -156,9 +192,9 @@ public struct StreamedWorldGenerator: Sendable {
               Self.isPocketEligible(x: x, y: y, depth: depth, corridorX: corridorX,
                                     spawnX: spawnCenterX, galleryYs: galleryYs) else { return .solid }
         let pocket = Self.pocket(coarse: noise(x, y, Self.pocketCoarse), fine: noise(x, y, Self.pocketFine))
-        guard pocket > Self.pocketAbove[band] else { return .solid }
-        return Self.pocketMaterial(Self.palettes[band], selector: noise(x, y, Self.pocketSelector), depth: depth,
-                                   top: bandBoundaryDepth(band, atX: x), bottom: bandBoundaryDepth(band + 1, atX: x))
+        guard let owner = pocketOwnerBand(for: bandBlend(atX: x, depth: depth, hardBand: band), atX: x, depth: depth),
+              pocket > Self.pocketAbove[owner] else { return .solid }
+        return Self.pocketMaterial(Self.palettes[owner], selector: noise(x, y, Self.pocketSelector))
     }
 
     /// Materials of every cell in `rect`, row-major with index
@@ -200,12 +236,30 @@ public struct StreamedWorldGenerator: Sendable {
                 bandBoundaries[column * boundaryCount + index] = bandBoundaryDepth(firstBand + index, atX: x)
             }
         }
+        // Per candidate boundary (index 1..<candidateCount is boundary
+        // firstBand + index): the depths of the rows its blend zone reaches in
+        // some column. A mixed cell at depth d lies in the zone of boundary
+        // d / bandSpacing, a candidate boundary.
+        let halfBlend = Self.blendWidth / 2
+        var blendDepths = [Range<Int>](repeating: 0..<0, count: candidateCount)
+        for index in 1..<candidateCount {
+            var shallowest = Int.max
+            var deepest = Int.min
+            for column in 0..<width {
+                let boundary = bandBoundaries[column * boundaryCount + index]
+                shallowest = min(shallowest, boundary)
+                deepest = max(deepest, boundary)
+            }
+            blendDepths[index] = (shallowest - halfBlend)..<(deepest + halfBlend)
+        }
         var densityCoarse = RectLayer(Self.densityCoarse, seed: seed, rect: rect)
         var densityMedium = RectLayer(Self.densityMedium, seed: seed, rect: rect)
         var densityFine = RectLayer(Self.densityFine, seed: seed, rect: rect)
         var pocketCoarse = RectLayer(Self.pocketCoarse, seed: seed, rect: rect)
         var pocketFine = RectLayer(Self.pocketFine, seed: seed, rect: rect)
         var pocketSelector = RectLayer(Self.pocketSelector, seed: seed, rect: rect)
+        // Built on the first blend-zone row that may hold a pocket.
+        var pocketOwner: RectLayer?
 
         var result = [Material](repeating: .solid, count: width * height)
         for row in 0..<height {
@@ -231,6 +285,18 @@ public struct StreamedWorldGenerator: Sendable {
                 > minimumPocketAbove
             if rowMayHoldPocket {
                 pocketSelector.prepareRow(y)
+            }
+            // The candidate index of the boundary whose blend zone this row
+            // lies in, if any.
+            let blendBoundary = depth >> 12
+            let blendIndex = blendBoundary - firstBand
+            let rowBlendIndex: Int? = (1..<candidateCount).contains(blendIndex)
+                && blendDepths[blendIndex].contains(depth) ? blendIndex : nil
+            if rowMayHoldPocket, rowBlendIndex != nil {
+                if pocketOwner == nil {
+                    pocketOwner = RectLayer(Self.pocketOwner, seed: seed, rect: rect)
+                }
+                pocketOwner?.prepareRow(y)
             }
             let rowBase = row * width
             for column in 0..<width {
@@ -274,11 +340,21 @@ public struct StreamedWorldGenerator: Sendable {
                     continue
                 }
                 let pocket = Self.pocket(coarse: pocketCoarse.value(column), fine: pocketFine.value(column))
-                guard pocket > pocketAbove[band] else { continue }
-                let topIndex = boundaryBase + band - firstBand
-                result[rowBase + column] = Self.pocketMaterial(palettes[band], selector: pocketSelector.value(column),
-                                                               depth: depth, top: bandBoundaries[topIndex],
-                                                               bottom: bandBoundaries[topIndex + 1])
+                var owner = band
+                if let blendIndex = rowBlendIndex {
+                    let blend = Self.bandBlend(boundary: blendBoundary,
+                                               offset: depth - bandBoundaries[boundaryBase + blendIndex],
+                                               hardBand: band)
+                    if blend.isMixed {
+                        // No pocket under both bands' thresholds, whichever owns the cell.
+                        guard pocket > min(pocketAbove[blend.shallowerBand], pocketAbove[blend.deeperBand]),
+                              let ownerNoise = pocketOwner?.value(column),
+                              let mixedOwner = Self.ownerBand(of: blend, ownerNoise: ownerNoise) else { continue }
+                        owner = mixedOwner
+                    }
+                }
+                guard pocket > pocketAbove[owner] else { continue }
+                result[rowBase + column] = Self.pocketMaterial(palettes[owner], selector: pocketSelector.value(column))
             }
         }
         return result
@@ -400,6 +476,59 @@ public struct StreamedWorldGenerator: Sendable {
         return band
     }
 
+    /// The blend of the cell at column `x` and `depth`: mixed between bands
+    /// k - 1 and k inside the blend zone of boundary k = depth / `bandSpacing`
+    /// (every boundary k lies at depth `bandSpacing * k + 64 ...
+    /// bandSpacing * k + 448`, so its mixed cells do too, within 63 rows),
+    /// else the cell's hard band.
+    func bandBlend(atX x: Int, depth: Int) -> BandBlend {
+        bandBlend(atX: x, depth: depth, hardBand: band(atX: x, depth: depth))
+    }
+
+    /// The weight toward the deeper band (0...256) of a cell `offset` rows
+    /// below its boundary: 0 down to 64 rows above it, 128 on it, 256 from 63
+    /// rows below it, rising at most 3 per row in between.
+    static func blendWeight(offset: Int) -> Int {
+        let half = blendWidth / 2
+        if offset < -half { return 0 }
+        if offset <= 0 { return 128 + 128 / half * offset }
+        if offset < half { return 128 + offset * 128 / (half - 1) }
+        return 256
+    }
+
+    /// The band a pocket of a cell with `blend` belongs to: its hard band when
+    /// unmixed, else the band its owner noise picks, or nil on the owner seam.
+    func pocketOwnerBand(for blend: BandBlend, atX x: Int, depth: Int) -> Int? {
+        guard blend.isMixed else { return blend.deeperBand }
+        return Self.ownerBand(of: blend, ownerNoise: noise(x, -1 - depth, Self.pocketOwner))
+    }
+
+    private func bandBlend(atX x: Int, depth: Int, hardBand: Int) -> BandBlend {
+        let k = depth >> 12
+        guard (1..<Self.bandCount).contains(k) else {
+            return BandBlend(shallowerBand: hardBand, deeperBand: hardBand, deeperWeight: 256)
+        }
+        return Self.bandBlend(boundary: k, offset: depth - bandBoundaryDepth(k, atX: x), hardBand: hardBand)
+    }
+
+    /// The blend of a cell `offset` rows below boundary `k`, whose hard band
+    /// is `hardBand`.
+    private static func bandBlend(boundary k: Int, offset: Int, hardBand: Int) -> BandBlend {
+        let weight = blendWeight(offset: offset)
+        guard weight > 0 && weight < 256 else {
+            return BandBlend(shallowerBand: hardBand, deeperBand: hardBand, deeperWeight: 256)
+        }
+        return BandBlend(shallowerBand: k - 1, deeperBand: k, deeperWeight: weight)
+    }
+
+    /// The owner of a mixed cell from its owner noise (`ownerSeamWidth`).
+    private static func ownerBand(of blend: BandBlend, ownerNoise: Int) -> Int? {
+        let threshold = blend.deeperWeight * 256
+        if ownerNoise < threshold - ownerSeamWidth { return blend.deeperBand }
+        if ownerNoise >= threshold + ownerSeamWidth { return blend.shallowerBand }
+        return nil
+    }
+
     // MARK: - Layers
 
     private var spawnCenterX: Int { corridorCenterX(atY: -41) }
@@ -481,13 +610,9 @@ public struct StreamedWorldGenerator: Sendable {
         (3 * coarse + fine) >> 2
     }
 
-    /// The material of a pocket cell at `depth` in `palette`'s band, whose
-    /// top and bottom boundaries at its column are `top` and `bottom`: rock on
-    /// the band seam and on the material seam, else the palette material its
-    /// `selector` picks.
-    private static func pocketMaterial(_ palette: BandPalette, selector: Int, depth: Int,
-                                       top: Int, bottom: Int) -> Material {
-        if depth < top + bandSeamRows || depth >= bottom - bandSeamRows { return .solid }
+    /// The material of a pocket cell owned by `palette`'s band: rock on the
+    /// material seam, else the palette material its `selector` picks.
+    private static func pocketMaterial(_ palette: BandPalette, selector: Int) -> Material {
         if selector < palette.primaryBelow - materialSeamWidth { return palette.primary }
         if selector >= palette.primaryBelow + materialSeamWidth { return palette.secondary }
         return .solid

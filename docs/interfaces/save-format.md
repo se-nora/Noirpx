@@ -812,7 +812,7 @@ decode error, `invalidVitals` among them, reads as "save is damaged".
 Little-endian, version 5:
 
 1. **header** (8 B): magic `4E 52 53 57`, `formatVersion` u16 = 5,
-   `StreamedWorldGenerator.terrainVersion` u16 = 2.
+   `StreamedWorldGenerator.terrainVersion` u16 = 3.
 2. **run** (37 B): seed u64, completed tick u64, random state u64, start tag
    u8 (0 spawn pad with parameter 0, 1 corridor with its depth, 2 gallery with
    its band) and parameter i32, focus x and y i32.

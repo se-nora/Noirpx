@@ -12,9 +12,10 @@ final class StreamedWorldSlowTests: XCTestCase {
 
     /// Per band, 4 full-width 512-row strips starting at the band's nominal
     /// top `bandSpacing * band` and 1,024, 2,048 and 3,072 rows below it; the
-    /// first holds the boundary to the band above. No two 8-adjacent cells
-    /// hold different pocket materials: the material seam keeps a band's two
-    /// materials apart and the band seam keeps adjacent bands' pockets apart.
+    /// first holds the boundary to the band above and its blend zone. No two
+    /// 8-adjacent cells hold different pocket materials: the material seam
+    /// keeps a band's two materials apart and the owner seam keeps the pockets
+    /// of the two bands sharing a blend zone apart.
     func testDifferentPocketMaterialsAreNeverAdjacent() throws {
         try skipUnlessSlowTier()
         let generator = StreamedWorldGenerator(seed: seed)

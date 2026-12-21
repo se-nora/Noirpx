@@ -2093,8 +2093,9 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   formula changes, update `RenderFrameBuilder.computeExplosionCameraEvent` and
   re-verify with `CameraInterpolationTests.testExplosionTraumaFalloff`.
 - **Streamed world bands and pocket palette:** the streamed world stacks one
-  band per `CaveBiomeRoster` biome, in roster order, with hard boundaries and
-  seams of rock between materials. Each band's two pocket materials come from a
+  band per `CaveBiomeRoster` biome, in roster order, with blend zones at the
+  boundaries and seams of rock between materials. Each band's two pocket
+  materials come from a
   rule over the roster's placement data, not from a hand-written list, so
   terrain follows the roster and the pocket threshold is the only per-band
   budget knob. Rejected: every material scoring at least 3/4 of the top one (a
@@ -2106,6 +2107,28 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   replaces the floor; held still for 3,600 ticks they also measured 1 (14 and
   16 generated cells), and only band 7 grew (dwell factor 3). See
   [world streaming](docs/interfaces/world-streaming.md#generator).
+- **Streamed band boundaries blend over 128 rows:** each boundary is the middle
+  of a zone 128 rows tall (64 above to 63 below) in which pocket ownership
+  passes from the shallower band to the deeper one. A mixed cell's owner is
+  picked by a noise layer (salt 26) against a threshold that rises with depth,
+  so the edge follows noise instead of a straight line, and an owner seam of
+  rock (2,048 of 65,535 on each side of the threshold) between the two owners
+  keeps their pockets apart: between 8-adjacent cells the noise moves at most
+  2,304 and the threshold at most 1,280, so cells of different owners would
+  need noises more than 2 * 2,048 - 1,280 = 2,816 apart, which exceeds 2,304.
+  The owner uses its own `pocketAbove` and palette, so the acting-cell budget
+  is that of the owner band. The creature roster mixes the same way, by bits
+  16 to 23 of the anchor draw (a byte no other part of the plan reads) against
+  the same weight. Carved paths, caverns and rooms stay on the hard band;
+  terrain version 3 marks the layout, and the codec rejects saves of version
+  2. Scope: streamed runs only; Cave Run's `transitionRows` (1 or 2 rows) is
+  untouched (structure and hazard blending there belongs to
+  `cave-run-biome-blend-structures`). Not blended, and still hard at the
+  boundary: the background tint (`world-background-biome-blend`), the ambient
+  light and colour (`streamed-biome-ambient-light`) and any transition motif
+  (`streamed-biome-transition-motifs`).
+  Pockets are sparse, so few cells of either palette stand in a zone. See
+  [blend zones](docs/interfaces/world-streaming.md#generator).
 - **Streamed sanctuaries are terrain:** a streamed run's sanctuary at each band
   boundary is a generator layer, a pure function of the seed, with an
   indestructible shell that the guide corridor enters from above and leaves from

@@ -76,16 +76,47 @@ final class StreamedCreatureSpawnPlanTests: XCTestCase {
         Generator.creatureRosterTable[band].first { $0.kind == kind }
     }
 
+    /// The roster bands a site at `cell` admits, from `bandBoundaryDepth`
+    /// alone: both bands of boundary k = depth / `bandSpacing` when the cell
+    /// lies -63...62 rows from it (a mixed cell), else the cell's band.
+    private func admittedBands(at cell: CellPosition, generator: Generator) -> Set<Int> {
+        let depth = -1 - cell.y
+        let k = depth / Generator.bandSpacing
+        if depth >= 0, (1..<Generator.bandCount).contains(k) {
+            let offset = depth - generator.bandBoundaryDepth(k, atX: cell.x)
+            if offset > -64 && offset < 63 { return [k - 1, k] }
+        }
+        return [generator.band(at: cell)]
+    }
+
+    /// The roster band of each of `spawns`: that of the earliest slot of
+    /// `rolledKinds` after the previous spawn's slot that rolled the spawn's
+    /// kind in a band its cell admits, nil when there is none.
+    private func rosterBands(_ spawns: [StreamedCreatureSpawn], chunk: ChunkPosition,
+                             generator: Generator) -> [Int?] {
+        var remaining = rolledKinds(chunk, generator: generator)
+        return spawns.map { spawn in
+            let admitted = admittedBands(at: spawn.cell, generator: generator)
+            guard let index = remaining.firstIndex(where: { $0.kind == spawn.kind && admitted.contains($0.band) })
+            else { return nil }
+            let band = remaining[index].band
+            remaining.removeFirst(index + 1)
+            return band
+        }
+    }
+
     /// Checks the bound, and for every spawn: inside the chunk, empty body and
-    /// blocking floor in `simulationChunkContent(at:)`, kind in the roster of
-    /// the band of its cell with every rule holding on `material(at:)`, and no
-    /// overlap with an earlier spawn's body and floor.
+    /// blocking floor in `simulationChunkContent(at:)`, from a slot whose
+    /// roster band its cell admits (`rosterBands`), kind in that band's roster
+    /// with every rule holding on `material(at:)`, and no overlap with an
+    /// earlier spawn's body and floor.
     private func assertValid(_ spawns: [StreamedCreatureSpawn], chunk: ChunkPosition, generator: Generator,
                              file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertLessThanOrEqual(spawns.count, Generator.maxCreatureSpawnsPerChunk, "chunk \(chunk)",
                                  file: file, line: line)
         guard !spawns.isEmpty else { return }
         let rect = chunkRect(chunk)
+        let bands = rosterBands(spawns, chunk: chunk, generator: generator)
         let content = generator.simulationChunkContent(at: chunk).cells
         func material(_ x: Int, _ y: Int) -> Material {
             content[(y - rect.minY) * chunkSize + (x - rect.minX)]
@@ -105,7 +136,10 @@ final class StreamedCreatureSpawnPlanTests: XCTestCase {
             }
             XCTAssertTrue(floorBlocks, "chunk \(chunk): \(spawn) floor does not block", file: file, line: line)
             XCTAssertTrue(bodyEmpty, "chunk \(chunk): \(spawn) body not empty", file: file, line: line)
-            let band = generator.band(at: spawn.cell)
+            guard let band = bands[index] else {
+                XCTFail("chunk \(chunk): \(spawn) from no slot whose roster band its cell admits", file: file, line: line)
+                continue
+            }
             if let entry = rosterEntry(kind: spawn.kind, band: band) {
                 let holds = satisfiesRules(entry.spawnRules, pos: spawn.cell, species: species(for: spawn.kind)) {
                     generator.material(at: CellPosition(x: $0, y: $1))
@@ -121,15 +155,31 @@ final class StreamedCreatureSpawnPlanTests: XCTestCase {
         }
     }
 
+    /// The first draw of slot `slotIndex` of `chunk` and the anchor cell its
+    /// bits 0...11 pick.
+    private func anchor(_ chunk: ChunkPosition, slot slotIndex: Int,
+                        generator: Generator) -> (draw: UInt64, cell: CellPosition) {
+        var random = SplitMix64(seed: Generator.creatureSlotSeed(seed: generator.seed, chunk: chunk, slot: slotIndex))
+        let anchorDraw = random.next()
+        return (anchorDraw, CellPosition(x: chunk.x * chunkSize + Int(anchorDraw & 63),
+                                         y: chunk.y * chunkSize + Int((anchorDraw >> 6) & 63)))
+    }
+
+    /// The roster band of slot `slotIndex` of `chunk`.
+    private func rosterBand(_ chunk: ChunkPosition, slot slotIndex: Int, generator: Generator) -> Int {
+        let slotAnchor = anchor(chunk, slot: slotIndex, generator: generator)
+        return Generator.creatureRosterBand(blend: generator.bandBlend(atX: slotAnchor.cell.x,
+                                                                       depth: -1 - slotAnchor.cell.y),
+                                            anchorDraw: slotAnchor.draw)
+    }
+
     /// The kinds the slots of `chunk` roll before any terrain is read, with
-    /// the band of each slot's anchor.
+    /// each slot's roster band.
     private func rolledKinds(_ chunk: ChunkPosition, generator: Generator) -> [(kind: Creature.Kind, band: Int)] {
         (0..<Generator.maxCreatureSpawnsPerChunk).compactMap { (slotIndex: Int) -> (kind: Creature.Kind, band: Int)? in
             var random = SplitMix64(seed: Generator.creatureSlotSeed(seed: generator.seed, chunk: chunk, slot: slotIndex))
-            let anchorDraw = random.next()
-            let anchor = CellPosition(x: chunk.x * chunkSize + Int(anchorDraw & 63),
-                                      y: chunk.y * chunkSize + Int((anchorDraw >> 6) & 63))
-            let band = generator.band(at: anchor)
+            _ = random.next()
+            let band = rosterBand(chunk, slot: slotIndex, generator: generator)
             let roll = Int(random.next() >> 48)
             var cumulative = 0
             for entry in Generator.creatureRosterTable[band] {
@@ -570,20 +620,355 @@ final class StreamedCreatureSpawnPlanTests: XCTestCase {
         return chunks
     }
 
-    /// Across every band boundary each spawn belongs to the roster of the band
-    /// of its own cell, and both bands keep spawns.
-    func testChunksAcrossBandBoundariesUseTheBandOfTheSpawnCell() {
+    /// Across every band boundary each slot's kind is in its roster band's
+    /// roster, each spawn comes from a slot whose roster band its cell admits
+    /// (`assertValid`), both bands keep spawns, and some spawns stand on a
+    /// cell of the other band, which only a mixed cell allows.
+    func testChunksAcrossBandBoundariesUseAdmittedRosters() {
         let generator = Generator(seed: seed)
+        var crossing = 0
         for k in 1..<Generator.bandCount {
             var bandsSeen = Set<Int>()
             for chunk in straddlingChunks(k: k) {
+                for roll in rolledKinds(chunk, generator: generator) {
+                    XCTAssertTrue([k - 1, k].contains(roll.band), "boundary \(k) chunk \(chunk): band \(roll.band)")
+                    XCTAssertNotNil(rosterEntry(kind: roll.kind, band: roll.band),
+                                    "chunk \(chunk): \(roll.kind) not in band \(roll.band)'s roster")
+                }
                 let spawns = generator.creatureSpawns(in: chunk)
                 assertValid(spawns, chunk: chunk, generator: generator)
-                for spawn in spawns { bandsSeen.insert(generator.band(at: spawn.cell)) }
+                for (spawn, band) in zip(spawns, rosterBands(spawns, chunk: chunk, generator: generator)) {
+                    guard let band else { continue }
+                    bandsSeen.insert(band)
+                    if band != generator.band(at: spawn.cell) {
+                        XCTAssertEqual(admittedBands(at: spawn.cell, generator: generator), [k - 1, k])
+                        crossing += 1
+                    }
+                }
             }
-            XCTAssertTrue(bandsSeen.contains(k - 1), "boundary \(k): no spawn in band \(k - 1)")
-            XCTAssertTrue(bandsSeen.contains(k), "boundary \(k): no spawn in band \(k)")
+            XCTAssertTrue(bandsSeen.contains(k - 1), "boundary \(k): no spawn of band \(k - 1)")
+            XCTAssertTrue(bandsSeen.contains(k), "boundary \(k): no spawn of band \(k)")
         }
+        XCTAssertGreaterThan(crossing, 0, "no spawn on a mixed cell of the other band")
+        print("StreamedCreatureSpawnPlan boundary spawns on the other band's mixed cells: \(crossing)")
+    }
+
+    /// A mixed cell lets a roster reach rows where every column lies in the
+    /// other band: seed 1's deeper band-4 roster in a chunk wholly inside
+    /// `nominalDepths(band: 3)`, and seed 13's shallower band-5 roster in a
+    /// chunk at rows 448...511 of boundary 6's generation-chunk row, wholly
+    /// inside `nominalDepths(band: 6)`. Each spawn stands on a mixed cell of
+    /// the other band, and every cell of the chunk admits the nominal band,
+    /// whose roster so skips the admission check there.
+    func testRostersReachMixedCellsInsideTheOtherBandsNominalRows() {
+        let cases: [(seed: UInt64, chunk: ChunkPosition, band: Int, nominalBand: Int, spawn: StreamedCreatureSpawn)] = [
+            (1, ChunkPosition(x: 221, y: -257), 4, 3,
+             StreamedCreatureSpawn(kind: .crawler, cell: CellPosition(x: 14_173, y: -16_428))),
+            (13, ChunkPosition(x: 217, y: -392), 5, 6,
+             StreamedCreatureSpawn(kind: .scuttler, cell: CellPosition(x: 13_937, y: -25_030))),
+        ]
+        for found in cases {
+            let generator = Generator(seed: found.seed)
+            let rect = chunkRect(found.chunk)
+            let nominal = Generator.nominalDepths(band: found.nominalBand)
+            XCTAssertTrue(nominal.contains(-1 - rect.maxY) && nominal.contains(-1 - rect.minY), "chunk \(found.chunk)")
+            let spawns = generator.creatureSpawns(in: found.chunk)
+            assertValid(spawns, chunk: found.chunk, generator: generator)
+            guard let index = spawns.firstIndex(of: found.spawn) else {
+                XCTFail("seed \(found.seed) chunk \(found.chunk): \(spawns)")
+                continue
+            }
+            XCTAssertEqual(rosterBands(spawns, chunk: found.chunk, generator: generator)[index], found.band)
+            XCTAssertEqual(generator.band(at: found.spawn.cell), found.nominalBand)
+            XCTAssertEqual(admittedBands(at: found.spawn.cell, generator: generator), [found.band, found.nominalBand])
+            for y in rect.minY...rect.maxY {
+                for x in rect.minX...rect.maxX
+                where !generator.creatureSiteAdmits(band: found.nominalBand, at: CellPosition(x: x, y: y)) {
+                    return XCTFail("seed \(found.seed): (\(x), \(y)) does not admit band \(found.nominalBand)")
+                }
+            }
+        }
+    }
+
+    /// Per seed, `creatureSiteAdmits(band:at:)` agrees with `admittedBands`
+    /// for every band at every cell of 16 columns over each boundary's
+    /// generation-chunk row (depth 4,096k ... 4,096k + 511). Every chunk at
+    /// that row's first or last 64 rows (wholly inside `nominalDepths` of
+    /// band k - 1 or k) whose window holds a mixed cell admits that band at
+    /// every cell, and such chunks hold mixed cells at both rows.
+    func testSiteAdmissionFollowsTheBlend() {
+        for planSeed in [UInt64(1), seed] {
+            let generator = Generator(seed: planSeed)
+            for k in 1..<Generator.bandCount {
+                for x in stride(from: 0, to: Generator.worldWidth, by: 1_031) {
+                    for depth in (Generator.bandSpacing * k)..<(Generator.bandSpacing * k + 512) {
+                        let cell = CellPosition(x: x, y: -1 - depth)
+                        let admitted = admittedBands(at: cell, generator: generator)
+                        for band in 0..<Generator.bandCount
+                        where generator.creatureSiteAdmits(band: band, at: cell) != admitted.contains(band) {
+                            return XCTFail("seed \(planSeed): \(cell) band \(band), admitted \(admitted)")
+                        }
+                    }
+                }
+            }
+            for (rowOffset, bandOffset) in [(0, -1), (7, 0)] {
+                var mixedCells = 0
+                for k in 1..<Generator.bandCount {
+                    let nominalBand = k + bandOffset
+                    for chunkX in StreamedWorld.worldChunks.x {
+                        let chunk = ChunkPosition(x: chunkX, y: -1 - (64 * k + rowOffset))
+                        let rect = chunkRect(chunk)
+                        let nominal = Generator.nominalDepths(band: nominalBand)
+                        XCTAssertTrue(nominal.contains(-1 - rect.maxY) && nominal.contains(-1 - rect.minY))
+                        guard windowHoldsMixedCell(chunk, generator: generator) else { continue }
+                        for y in rect.minY...rect.maxY {
+                            for x in rect.minX...rect.maxX {
+                                let cell = CellPosition(x: x, y: y)
+                                guard generator.creatureSiteAdmits(band: nominalBand, at: cell) else {
+                                    return XCTFail("seed \(planSeed): \(cell) does not admit band \(nominalBand)")
+                                }
+                                if admittedBands(at: cell, generator: generator).count == 2 { mixedCells += 1 }
+                            }
+                        }
+                    }
+                }
+                XCTAssertGreaterThan(mixedCells, 0, "seed \(planSeed) row offset \(rowOffset): no mixed cell")
+            }
+        }
+    }
+
+    /// For boundaries 1, 4 and 7, the first 8 chunks of `straddlingChunks`
+    /// with a spawn and a mixed anchor, taken seed by seed (boundary 7 lies
+    /// between the two sparsest bands and needs several seeds), give the same
+    /// list on a fresh generator, after their 8 neighbors on another, and from
+    /// the one-pass content and plan.
+    func testZoneChunkPlansDoNotDependOnNeighbors() {
+        for k in [1, 4, 7] {
+            var checked = 0
+            for planSeed in [UInt64(1), 2, 3, seed] where checked < 8 {
+                let lookup = Generator(seed: planSeed)
+                var chunks: [ChunkPosition] = []
+                for chunk in straddlingChunks(k: k) where checked + chunks.count < 8 {
+                    let mixedAnchor = (0..<Generator.maxCreatureSpawnsPerChunk).contains { slotIndex in
+                        let cell = anchor(chunk, slot: slotIndex, generator: lookup).cell
+                        return lookup.bandBlend(atX: cell.x, depth: -1 - cell.y).isMixed
+                    }
+                    if mixedAnchor && !lookup.creatureSpawns(in: chunk).isEmpty { chunks.append(chunk) }
+                }
+                checked += chunks.count
+                for chunk in chunks {
+                    let alone = Generator(seed: planSeed).creatureSpawns(in: chunk)
+                    let fresh = Generator(seed: planSeed)
+                    for dy in -1...1 {
+                        for dx in -1...1 where !(dx == 0 && dy == 0) {
+                            _ = fresh.creatureSpawns(in: ChunkPosition(x: chunk.x + dx, y: chunk.y + dy))
+                        }
+                    }
+                    XCTAssertEqual(fresh.creatureSpawns(in: chunk), alone, "neighbors changed chunk \(chunk)")
+                    XCTAssertEqual(Generator(seed: planSeed).simulationChunkContentAndCreatureSpawns(at: chunk)
+                                       .creatureSpawns,
+                                   alone, "one-pass plan of chunk \(chunk)")
+                }
+            }
+            XCTAssertEqual(checked, 8, "boundary \(k)")
+        }
+    }
+
+    // MARK: - Roster band
+
+    /// Per seed, over the real first draws of both slots of every chunk of
+    /// `straddlingChunks(k:)` for every boundary k: anchors 64 or more rows
+    /// above boundary k draw band k - 1, those 63 or more below it band k, and
+    /// the 2,000 or more mixed anchors between draw k - 1 or k, the deeper
+    /// band with a share within 0.1 of their mean weight / 256, overall and
+    /// in each third of the zone.
+    func testMixedAnchorsDrawTheDeeperRosterByWeight() {
+        for planSeed in [UInt64(1), seed] {
+            let generator = Generator(seed: planSeed)
+            // Per third of the zone (offsets -63...-22, -21...20, 21...62):
+            // mixed anchors, deeper rosters drawn, summed weights.
+            var counts = [0, 0, 0]
+            var deeper = [0, 0, 0]
+            var weights = [0, 0, 0]
+            for k in 1..<Generator.bandCount {
+                for chunk in straddlingChunks(k: k) {
+                    for slotIndex in 0..<Generator.maxCreatureSpawnsPerChunk {
+                        let cell = anchor(chunk, slot: slotIndex, generator: generator).cell
+                        let depth = -1 - cell.y
+                        let offset = depth - generator.bandBoundaryDepth(k, atX: cell.x)
+                        let band = rosterBand(chunk, slot: slotIndex, generator: generator)
+                        if offset <= -64 {
+                            XCTAssertEqual(band, k - 1, "seed \(planSeed) \(cell) offset \(offset)")
+                        } else if offset >= 63 {
+                            XCTAssertEqual(band, k, "seed \(planSeed) \(cell) offset \(offset)")
+                        } else {
+                            XCTAssertTrue([k - 1, k].contains(band), "seed \(planSeed) \(cell) band \(band)")
+                            let third = (offset + 63) / 42
+                            counts[third] += 1
+                            weights[third] += generator.bandBlend(atX: cell.x, depth: depth).deeperWeight
+                            if band == k { deeper[third] += 1 }
+                        }
+                    }
+                }
+            }
+            let total = counts.reduce(0, +)
+            XCTAssertGreaterThanOrEqual(total, 2_000, "seed \(planSeed)")
+            var report: [String] = []
+            for (label, indices) in [("all", 0..<3), ("third 0", 0..<1), ("third 1", 1..<2), ("third 2", 2..<3)] {
+                let count = Double(indices.reduce(0) { $0 + counts[$1] })
+                let share = Double(indices.reduce(0) { $0 + deeper[$1] }) / count
+                let expected = Double(indices.reduce(0) { $0 + weights[$1] }) / count / 256
+                XCTAssertEqual(share, expected, accuracy: 0.1, "seed \(planSeed) \(label)")
+                report.append("\(label) \(Int(count)) \(String(format: "%.4f", share)) \(String(format: "%.4f", expected))")
+            }
+            print("StreamedCreatureSpawnPlan seed \(String(planSeed, radix: 16)) mixed anchors, deeper share, "
+                  + "mean weight / 256: " + report.joined(separator: "; "))
+        }
+    }
+
+    /// Over the same real first draws, a mixed blend of weight w draws the
+    /// deeper band with a share within 0.02 of w / 256, and an unmixed blend
+    /// always its band.
+    func testFixedWeightsSplitTheRealDrawsByWeight() {
+        let generator = Generator(seed: seed)
+        var draws: [UInt64] = []
+        for k in 1..<Generator.bandCount {
+            for chunk in straddlingChunks(k: k) {
+                for slotIndex in 0..<Generator.maxCreatureSpawnsPerChunk {
+                    draws.append(anchor(chunk, slot: slotIndex, generator: generator).draw)
+                }
+            }
+        }
+        XCTAssertGreaterThan(draws.count, 10_000)
+        for weight in [1, 64, 128, 192, 255] {
+            let blend = Generator.BandBlend(shallowerBand: 2, deeperBand: 3, deeperWeight: weight)
+            let deeper = draws.filter { Generator.creatureRosterBand(blend: blend, anchorDraw: $0) == 3 }.count
+            XCTAssertEqual(Double(deeper) / Double(draws.count), Double(weight) / 256, accuracy: 0.02, "weight \(weight)")
+        }
+        let unmixed = Generator.BandBlend(shallowerBand: 4, deeperBand: 4, deeperWeight: 256)
+        XCTAssertTrue(draws.allSatisfy { Generator.creatureRosterBand(blend: unmixed, anchorDraw: $0) == 4 })
+    }
+
+    // MARK: - Blend zones
+
+    /// Whether the cells `chunk`'s plan reads (the chunk plus
+    /// `creatureRuleMargin`) hold a mixed cell, from `bandBoundaryDepth` alone:
+    /// a cell at depth d of column x is mixed when -64 < d - boundary k < 63
+    /// for k = d / `bandSpacing`.
+    private func windowHoldsMixedCell(_ chunk: ChunkPosition, generator: Generator) -> Bool {
+        let margin = Generator.creatureRuleMargin
+        let shallowest = -1 - (chunk.y * chunkSize + chunkSize - 1 + margin)
+        let deepest = -1 - (chunk.y * chunkSize - margin)
+        for x in (chunk.x * chunkSize - margin)...(chunk.x * chunkSize + chunkSize - 1 + margin) {
+            for k in 1..<Generator.bandCount {
+                let boundary = generator.bandBoundaryDepth(k, atX: x)
+                let low = max(shallowest, boundary - 63, Generator.bandSpacing * k)
+                let high = min(deepest, boundary + 62, Generator.bandSpacing * k + Generator.bandSpacing - 1)
+                if low <= high { return true }
+            }
+        }
+        return false
+    }
+
+    /// 5 chunks with spawns per band whose plan windows hold no mixed cell:
+    /// one in the band's middle, two on the nearest clean chunk row above its
+    /// bottom boundary's zone (the world's bottom row for band 7) and two on
+    /// the nearest clean row below its top boundary's zone (the top row for
+    /// band 0). Each walks the columns from its own start to the first such
+    /// chunk with a spawn; every chunk it passes is clean, so a plan change
+    /// inside the blend windows cannot move the choice.
+    private func chunksOutsideBlendWindows(generator: Generator) -> [ChunkPosition] {
+        let rows = StreamedWorld.worldChunks.y
+        var chunks: [ChunkPosition] = []
+        for band in 0..<Generator.bandCount {
+            for index in 0..<5 {
+                let firstX = (37 * band + 51 * index + 7) % 256
+                var found: ChunkPosition?
+                // The nearest clean row first, then up to 7 rows further
+                // into the band when no column of it has a spawn.
+                for extraRows in 0..<8 where found == nil {
+                    for column in StreamedWorld.worldChunks.x where found == nil {
+                        let chunkX = (firstX + column) % 256
+                        let x = chunkX * chunkSize + chunkSize / 2
+                        let startDepth: Int
+                        let step: Int
+                        switch index {
+                        case 0:
+                            startDepth = Generator.bandSpacing * band + Generator.bandSpacing / 2
+                            step = -1
+                        case 1, 2:
+                            startDepth = band == Generator.bandCount - 1
+                                ? Generator.bandSpacing * Generator.bandCount - 1
+                                : generator.bandBoundaryDepth(band + 1, atX: x) - 64
+                            step = 1
+                        default:
+                            startDepth = band == 0 ? 0 : generator.bandBoundaryDepth(band, atX: x) + 63
+                            step = -1
+                        }
+                        var chunk = ChunkPosition(x: chunkX, y: (-1 - startDepth) >> 6)
+                        while windowHoldsMixedCell(chunk, generator: generator) {
+                            chunk = ChunkPosition(x: chunkX, y: chunk.y + step)
+                        }
+                        chunk = ChunkPosition(x: chunkX, y: chunk.y + extraRows * step)
+                        guard rows.contains(chunk.y), !windowHoldsMixedCell(chunk, generator: generator) else {
+                            continue
+                        }
+                        if !generator.creatureSpawns(in: chunk).isEmpty { found = chunk }
+                    }
+                }
+                guard let chunk = found else {
+                    XCTFail("band \(band) index \(index): no clean chunk with a spawn")
+                    continue
+                }
+                chunks.append(chunk)
+            }
+        }
+        return chunks
+    }
+
+    /// FNV-1a 64 over each chunk of `chunksOutsideBlendWindows` (x, y, spawn
+    /// count, then every spawn's kind name, x and y) per seed, for seeds 1
+    /// and `seed`. Pinned on the plan before rosters followed the blend.
+    private let expectedOutsideBlendPlanFingerprints: [UInt64] = [0x6293_5F1E_8586_4CD0, 0xDFE5_0452_ABAE_E128]
+
+    func testCreaturePlansOutsideBlendWindowsAreUnchanged() {
+        var spawnCounts: [Int] = []
+        let fingerprints = [UInt64(1), seed].map { planSeed -> UInt64 in
+            let generator = Generator(seed: planSeed)
+            var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+            func mix(_ byte: UInt8) {
+                hash ^= UInt64(byte)
+                hash = hash &* 0x0000_0100_0000_01b3
+            }
+            func mix(_ value: Int32) {
+                let bits = UInt32(bitPattern: value)
+                for shift in stride(from: 0, to: 32, by: 8) {
+                    mix(UInt8(truncatingIfNeeded: bits >> shift))
+                }
+            }
+            var spawnCount = 0
+            let chunks = chunksOutsideBlendWindows(generator: generator)
+            XCTAssertEqual(chunks.count, 40, "seed \(planSeed)")
+            for chunk in chunks {
+                let spawns = generator.creatureSpawns(in: chunk)
+                spawnCount += spawns.count
+                mix(Int32(chunk.x))
+                mix(Int32(chunk.y))
+                mix(UInt8(spawns.count))
+                for spawn in spawns {
+                    spawn.kind.rawValue.utf8.forEach { mix($0) }
+                    mix(UInt8(0))
+                    mix(Int32(spawn.cell.x))
+                    mix(Int32(spawn.cell.y))
+                }
+            }
+            spawnCounts.append(spawnCount)
+            return hash
+        }
+        XCTAssertTrue(spawnCounts.allSatisfy { $0 >= 40 }, "a chunk without spawns: \(spawnCounts)")
+        XCTAssertEqual(fingerprints, expectedOutsideBlendPlanFingerprints,
+                       "plans outside the blend windows changed (spawns \(spawnCounts)): "
+                           + fingerprints.map { String(format: "0x%016llX", $0) }.joined(separator: ", "))
     }
 
     // MARK: - Sites
@@ -605,7 +990,7 @@ final class StreamedCreatureSpawnPlanTests: XCTestCase {
         let found = try XCTUnwrap(first)
         let cells = CreatureCellWindow(generator: generator, chunk: found.chunk)
         let exclusion = StartExclusion(generator: generator, chunk: found.chunk)
-        let band = generator.band(at: found.spawn.cell)
+        let band = try XCTUnwrap(rosterBands([found.spawn], chunk: found.chunk, generator: generator)[0])
         let entry = try XCTUnwrap(slot(kind: found.spawn.kind, band: band))
         let alone = generator.creatureSpawnSites(for: entry, band: band, chunk: found.chunk, cells: cells,
                                                  exclusion: exclusion, earlier: [])
@@ -651,10 +1036,8 @@ final class StreamedCreatureSpawnPlanTests: XCTestCase {
         XCTAssertFalse(intersects(footprint(found.spawns[0]), footprint(found.spawns[1])))
         assertValid(found.spawns, chunk: found.chunk, generator: generator)
         var random = SplitMix64(seed: Generator.creatureSlotSeed(seed: seed, chunk: found.chunk, slot: 1))
-        let anchorDraw = random.next()
-        let anchor = CellPosition(x: found.chunk.x * chunkSize + Int(anchorDraw & 63),
-                                  y: found.chunk.y * chunkSize + Int((anchorDraw >> 6) & 63))
-        let band = generator.band(at: anchor)
+        _ = random.next()
+        let band = rosterBand(found.chunk, slot: 1, generator: generator)
         _ = random.next()
         let siteDraw = random.next()
         let entry = try XCTUnwrap(slot(kind: found.spawns[1].kind, band: band))

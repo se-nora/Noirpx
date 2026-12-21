@@ -114,11 +114,19 @@ final class StreamedBandPaletteTests: XCTestCase {
     /// Focused form of the slow tier's
     /// `testDifferentPocketMaterialsAreNeverAdjacent`: per band one 256-wide
     /// rect, the top 512 rows for band 0 and, for the others, the rows 64 above
-    /// to 576 below the nominal top, which hold the boundary to the band above.
-    /// The first of a few x offsets whose rect has pockets on every side of
-    /// that boundary and two pocket materials is taken; no rect generated on
-    /// the way may have different pocket materials 8-adjacent.
+    /// to 576 below the nominal top, which hold the boundary to the band above
+    /// and its blend zone. Per seed, the first of a few x offsets whose rect
+    /// has pockets owned by each band beside that boundary and two pocket
+    /// materials is taken; no rect generated on the way may have different
+    /// pocket materials 8-adjacent.
     func testSampledBoundaryPocketMaterialsAreNeverAdjacent() {
+        for seed in [self.seed, 1] {
+            assertSampledBoundaryPocketMaterialsAreNeverAdjacent(seed: seed)
+        }
+    }
+
+    private func assertSampledBoundaryPocketMaterialsAreNeverAdjacent(seed: UInt64) {
+        let pocketMaterials = Set((0..<StreamedWorldGenerator.bandCount).flatMap(StreamedWorldGenerator.pocketMaterials))
         let generator = StreamedWorldGenerator(seed: seed)
         let width = 256
         for band in 0..<StreamedWorldGenerator.bandCount {
@@ -126,7 +134,7 @@ final class StreamedBandPaletteTests: XCTestCase {
             let rows = band == 0 ? 512 : 640
             let sampledBands: Set<Int> = band == 0 ? [0] : [band - 1, band]
             var exercised = false
-            for minX in stride(from: 1_024, through: 15_360, by: 1_024) where !exercised {
+            for minX in stride(from: 512, through: 15_872, by: 512) where !exercised {
                 let rect = CellRect(minX: minX, minY: -1 - (topDepth + rows - 1), maxX: minX + width - 1,
                                     maxY: -1 - topDepth)
                 let cells = generator.materials(in: rect)
@@ -136,22 +144,29 @@ final class StreamedBandPaletteTests: XCTestCase {
                     let column = index % width
                     let row = index / width
                     let cell = CellPosition(x: rect.minX + column, y: rect.minY + row)
-                    materials.insert(material)
-                    bands.insert(generator.band(at: cell))
+                    if pocketMaterials.contains(material) {
+                        let depth = -1 - cell.y
+                        let blend = generator.bandBlend(atX: cell.x, depth: depth)
+                        guard let owner = generator.pocketOwnerBand(for: blend, atX: cell.x, depth: depth) else {
+                            return XCTFail("seed \(seed) band \(band): pocket \(material) on the owner seam at \(cell)")
+                        }
+                        materials.insert(material)
+                        bands.insert(owner)
+                    }
                     for (dx, dy) in [(1, 0), (-1, 1), (0, 1), (1, 1)] {
                         let x = column + dx
                         let y = row + dy
                         guard x >= 0, x < width, y < rows else { continue }
                         let neighbor = cells[y * width + x]
                         guard neighbor != .empty && neighbor != .solid && neighbor != material else { continue }
-                        return XCTFail("band \(band): \(material) at \(cell) touches \(neighbor) "
+                        return XCTFail("seed \(seed) band \(band): \(material) at \(cell) touches \(neighbor) "
                                        + "at (\(rect.minX + x), \(rect.minY + y))")
                     }
                 }
                 exercised = bands == sampledBands && materials.count >= 2
             }
-            XCTAssertTrue(exercised, "band \(band): no sample holds pockets of bands \(sampledBands.sorted()) "
-                          + "in two materials")
+            XCTAssertTrue(exercised, "seed \(seed) band \(band): no sample holds pockets owned by bands "
+                          + "\(sampledBands.sorted()) in two materials")
         }
     }
 

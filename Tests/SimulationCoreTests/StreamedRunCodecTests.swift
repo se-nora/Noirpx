@@ -193,6 +193,8 @@ final class StreamedRunCodecTests: XCTestCase {
         let encoded = try baseEncoding()
         let other = StreamedWorldGenerator.terrainVersion &+ 1
         assertDecodeThrows(patched(encoded, .header, at: 6, u16(other)), .terrainVersionMismatch(other))
+        assertDecodeThrows(patched(encoded, .header, at: 6, u16(2)), .terrainVersionMismatch(2),
+                           "a terrain version 2 save, from before the band blend zones")
     }
 
     func testRejectsCaveRunBytes() throws {

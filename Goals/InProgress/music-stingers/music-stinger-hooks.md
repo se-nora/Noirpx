@@ -1,7 +1,7 @@
 ---
 id: music-stinger-hooks
 title: Detect the stinger moments in the host
-status: todo
+status: inprogress
 priority: 30
 complexity: 4
 track: noita

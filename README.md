@@ -817,11 +817,13 @@ world (`StreamedWorld`) along a full descent of the guide corridor and a
 full-width traverse at the declared camera speed, stepping the planned
 creatures of the simulated region inside each timed tick as the streamed run
 does, and prints its tick, tick-work, publish proxy, generation, residency-peak,
-acting-cell, creature, memory, load and per-band reaction-growth lines and a
-`STREAMING_RESULT PASS|FAIL` line; it exits 1 when the run misses its tick-work
-budget (instructions retired per tick, release builds only) or
-a ceiling, meets no live creature, leaves a band's growth unmeasured, or has
-no usable instruction counter.
+acting-cell, creature, memory, load and per-band reaction-growth lines, then
+holds the focus still for 3,600 ticks in each band on a fresh world and prints
+its dwell growth, and a `STREAMING_RESULT PASS|FAIL` line; it exits 1 when the
+run misses its tick-work budget (instructions retired per tick, release builds
+only) or a ceiling, meets no live creature, leaves a band's growth or dwell
+unmeasured, has a dwell peak above the acting-cell budget, or has no usable
+instruction counter.
 `--screenshots <dir>` (only with `--streaming`) also writes ten PNG views of
 the live resident snapshot into the directory. The line format and the failure
 reasons are in

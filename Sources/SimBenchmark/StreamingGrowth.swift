@@ -11,6 +11,14 @@
 /// ticked yet, so they count as generated in both. A band without sample
 /// ticks or with no generated acting cell is unmeasured and fails the run.
 ///
+/// A band's dwell (`Dwell`) holds the focus still for
+/// `StreamingBenchmark.dwellTicks` ticks on a world of its own and compares
+/// the region's live peak with the acting cells the generator put into it: the
+/// growth a camera that stays put sees. A dwell
+/// outside its band's nominal depth, shorter than
+/// `StreamingBenchmark.minimumDwellTicks` or with no generated acting cell is
+/// unmeasured and fails the run.
+///
 /// It reads only public world and generator state and never mutates either.
 /// Each chunk's generated count is computed once.
 
@@ -29,18 +37,60 @@ struct StreamingGrowth {
 
         /// `livePeak / generatedPeak` rounded up; nil when unmeasured.
         var factor: Int? {
-            isMeasured ? (livePeak + generatedPeak - 1) / generatedPeak : nil
+            isMeasured ? StreamingGrowth.factor(live: livePeak, generated: generatedPeak) : nil
         }
 
         /// The ratio in thousandths, rounded up; nil when unmeasured.
         var ratioThousandths: Int? {
-            isMeasured ? (livePeak * 1_000 + generatedPeak - 1) / generatedPeak : nil
+            isMeasured ? StreamingGrowth.ratioThousandths(live: livePeak, generated: generatedPeak) : nil
         }
 
         var line: String {
-            let ratio = ratioThousandths.map { "\($0 / 1_000)." + String(format: "%03d", $0 % 1_000) } ?? "none"
-            return "STREAMING_GROWTH BAND=\(band) SAMPLE_TICKS=\(sampleTicks) GENERATED_PEAK=\(generatedPeak) " +
-                "LIVE_PEAK=\(livePeak) RATIO=\(ratio) FACTOR=\(factor.map(String.init) ?? "none")"
+            "STREAMING_GROWTH BAND=\(band) SAMPLE_TICKS=\(sampleTicks) GENERATED_PEAK=\(generatedPeak) " +
+                "LIVE_PEAK=\(livePeak) RATIO=\(StreamingGrowth.ratioText(ratioThousandths)) " +
+                "FACTOR=\(factor.map(String.init) ?? "none")"
+        }
+    }
+
+    /// One band's stationary dwell: the focus held at `focus` for
+    /// `dwellTicks` ticks, the live acting cells of the simulated region read
+    /// after each tick beside the acting cells the generator put into its
+    /// resident chunks before the first.
+    struct Dwell: Equatable {
+        let band: Int
+        let focus: CellPosition
+        /// Every tick simulated one full 9 × 9-chunk region wholly inside
+        /// the band's nominal depth (`dwellRegionIsInBand`).
+        var inBand: Bool
+        var dwellTicks: Int
+        var generated: Int
+        var livePeak: Int
+        var liveEnd: Int
+        /// Zero-based index of the first tick that reached `livePeak`.
+        var peakTick: Int
+
+        var isMeasured: Bool {
+            inBand && dwellTicks >= StreamingBenchmark.minimumDwellTicks && generated > 0
+        }
+
+        /// The live peak breaks the simulated region's acting-cell budget;
+        /// reaching it does not.
+        var exceedsCeiling: Bool { livePeak > StreamedWorld.maxActingCellsInSimulatedRegion }
+
+        /// `livePeak / generated` rounded up; nil when unmeasured.
+        var factor: Int? {
+            isMeasured ? StreamingGrowth.factor(live: livePeak, generated: generated) : nil
+        }
+
+        /// The ratio in thousandths, rounded up; nil when unmeasured.
+        var ratioThousandths: Int? {
+            isMeasured ? StreamingGrowth.ratioThousandths(live: livePeak, generated: generated) : nil
+        }
+
+        var line: String {
+            "STREAMING_DWELL BAND=\(band) FOCUS=\(focus.x),\(focus.y) DWELL_TICKS=\(dwellTicks) " +
+                "GENERATED=\(generated) LIVE_PEAK=\(livePeak) LIVE_END=\(liveEnd) PEAK_TICK=\(peakTick) " +
+                "RATIO=\(StreamingGrowth.ratioText(ratioThousandths)) FACTOR=\(factor.map(String.init) ?? "none")"
         }
     }
 
@@ -97,6 +147,44 @@ struct StreamingGrowth {
     var computedChunkCount: Int { generatedPerChunk.count }
 
     var report: Report { Report(bands: bands, peak: peak) }
+
+    /// `live / generated` rounded up; nil when `generated` is not positive.
+    static func factor(live: Int, generated: Int) -> Int? {
+        generated > 0 ? (live + generated - 1) / generated : nil
+    }
+
+    /// `live / generated` in thousandths, rounded up; nil when `generated` is
+    /// not positive.
+    static func ratioThousandths(live: Int, generated: Int) -> Int? {
+        generated > 0 ? (live * 1_000 + generated - 1) / generated : nil
+    }
+
+    /// A ratio in thousandths as `x.xxx`; `none` when nil.
+    static func ratioText(_ thousandths: Int?) -> String {
+        thousandths.map { "\($0 / 1_000)." + String(format: "%03d", $0 % 1_000) } ?? "none"
+    }
+
+    /// One line per band in band order; a band without a dwell prints `none`.
+    static func dwellLines(_ dwell: [Dwell]) -> [String] {
+        (0..<StreamedWorldGenerator.bandCount).map { index in
+            dwell.first { $0.band == index }?.line ?? "STREAMING_DWELL BAND=\(index) none"
+        }
+    }
+
+    /// Every band's dwell present in order and measured.
+    static func dwellIsComplete(_ dwell: [Dwell]) -> Bool {
+        dwell.count == StreamedWorldGenerator.bandCount
+            && dwell.enumerated().allSatisfy { index, entry in entry.band == index && entry.isMeasured }
+    }
+
+    /// `region` is a full simulated region (`2 * simulatedRadius + 1` chunks
+    /// per axis, so the world edge clamped none of it) wholly inside `band`'s
+    /// nominal depth; nil (no step yet) is not.
+    static func dwellRegionIsInBand(_ region: ChunkRegion?, band: Int) -> Bool {
+        guard let region else { return false }
+        let side = 2 * StreamedWorld.simulatedRadius + 1
+        return region.x.count == side && region.y.count == side && Self.band(of: region) == band
+    }
 
     /// Cell depths of `region`, shallowest to deepest.
     static func depths(of region: ChunkRegion) -> ClosedRange<Int> {

@@ -16,7 +16,8 @@
 /// measured ticks, all threads); a failed or zero counter read exits 1
 /// (PhasedBenchmark.swift).
 /// Pass --streaming alone, optionally with --screenshots <dir>, to drive the
-/// streamed world's descent and traverse (StreamingBenchmark.swift).
+/// streamed world's descent, traverse and per-band dwell
+/// (StreamingBenchmark.swift).
 /// Pass --streaming-priority alone to drive the streamed world's descent with
 /// priority-driven residency (StreamingPriorityBenchmark.swift).
 /// Pass --allocations, optionally with --audio-sink, to count heap allocations

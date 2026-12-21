@@ -12,6 +12,12 @@ public struct WandPerkValues: Equatable, Sendable {
         self.quickHands = quickHands
     }
 
+    /// The wand values the given perks grant.
+    public init(activePerks: Set<PerkType>) {
+        self.init(spellEfficiency: activePerks.contains(.spellEfficiency),
+                  quickHands: activePerks.contains(.quickHands))
+    }
+
     /// Mana one spell costs: a quarter less with spell efficiency, rounded up.
     public func manaCost(_ cost: UInt8) -> UInt8 {
         spellEfficiency ? cost - cost / 4 : cost

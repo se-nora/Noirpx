@@ -207,6 +207,7 @@ public struct WandController: Equatable, Sendable {
     public var perkValues: WandPerkValues   // defaults to .none
 
     public init(wand: Wand = Wand(), manaPool: ManaPool = ManaPool())
+    public init(wand: Wand, manaPool: ManaPool, seed: UInt64, wandIndex: Int)
     public mutating func setSpell(_ spell: Spell, at index: Int)
     public mutating func clearSlot(_ index: Int)
     public mutating func cycleActiveSlot(_ direction: Int)
@@ -218,7 +219,11 @@ public struct WandController: Equatable, Sendable {
 }
 ```
 
-`perkValues` (`WandPerkValues`: `spellEfficiency`, `quickHands`) is what the run's perks change about casting. The controller's owner sets it from `CaveRun.wandPerkValues` after building or restoring the controller; it is not part of `WandRuntimeState`. The sandbox scenario runner sets it; the app's live controller does not set it, so there it stays `.none`.
+The seeded four-argument init derives the controller's own random stream from the run seed and the wand index (`seed &+ UInt64(wandIndex) &* 0x9e3779b97f4a7c15`), so it never draws from `Simulation.randomState`; the two-argument init seeds that stream with 0. Both sync the mana pool's maximum and regeneration to the wand's `manaMax` and `manaRegenPerTick`.
+
+`perkValues` (`WandPerkValues`: `spellEfficiency`, `quickHands`) is what the run's perks change about casting. It is not part of `WandRuntimeState`. The controller's owner sets it from `CaveRun.wandPerkValues` whenever the run changes: the host's worker assigns it each time it installs a run (every run start, load, level change, sanctuary exit, perk take and sanctuary purchase), and the sandbox scenario runner assigns it once.
+
+`WandPerkValues.init(activePerks:)` derives the values from a perk set: `spellEfficiency` is true exactly when the set holds `PerkType.spellEfficiency`, `quickHands` exactly when it holds `PerkType.quickHands`. `CaveRun.wandPerkValues` is that init applied to `activePerks`; the HUD applies it to `DisplayListState.activePerks`, so the displayed costs are the effective ones. `manaCost(_:)` maps a cost `c` to `c - c / 4` with `spellEfficiency` (10 -> 8, 1 -> 1) and leaves it unchanged without; `rechargeTicks(_:)` maps `t > 0` to `t - t / 4` with `quickHands` and leaves `0` and every other value unchanged.
 - `spellEfficiency`: each spell's mana cost, payload spells included, is a quarter less, rounded up. This reduced cost is what the controller checks, spends and reports (`insufficientMana(required:)`, `CastEvent.manaCost`).
 - `quickHands`: the recharge that ends a cast sequence takes a quarter fewer ticks, rounded up. Cast delay and per-slot cooldowns are unchanged.
 

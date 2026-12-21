@@ -50,6 +50,7 @@ final class UICatalogTests: XCTestCase {
     }
 
     private struct NotASanctuaryEntry: Error { let name: String }
+    private struct NotAHUDEntry: Error { let name: String }
 
     func testBoughtSanctuaryEntryLacksTheFirstOfferOfEachKind() throws {
         let entries = try UICatalog.entries()
@@ -143,6 +144,22 @@ final class UICatalogTests: XCTestCase {
         XCTAssertTrue(togglesView(local))
         XCTAssertTrue(texts(local).contains("WORLD"), "\(texts(local))")
         XCTAssertFalse(drawsSpawnMarker(local), "the spawn is far above the local window")
+    }
+
+    func testLevitationMasterEntryShowsAHalfFullBarOfTheEffectiveMaximum() throws {
+        let entries = try UICatalog.entries()
+        func hud(_ name: String) throws -> DisplayListState {
+            let entry = try XCTUnwrap(entries.first { $0.name == name }, name)
+            guard case .hud(let state) = entry.content else { throw NotAHUDEntry(name: name) }
+            return state
+        }
+        let master = try hud("hud-levitation-master")
+        XCTAssertEqual(master.energy, 135)
+        XCTAssertEqual(master.maxEnergy, 270)
+        XCTAssertTrue(master.activePerks.contains(.levitationMaster))
+        let playing = try hud("playing-hud")
+        XCTAssertEqual(playing.maxEnergy, 180, "no perk keeps the base maximum")
+        XCTAssertEqual(playing.energy, 180)
     }
 
     func testCatalogPlayerStatusesSceneCarriesStatuses() throws {

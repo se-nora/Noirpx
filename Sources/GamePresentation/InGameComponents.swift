@@ -38,6 +38,14 @@ private func append(_ items: [DisplayItem], to list: inout DisplayList) -> Compo
     return boundingFrame(of: list.items[start...])
 }
 
+/// The mana cost a spell takes from the run's pool (`perkValues` applied) as
+/// the HUD prints it after the spell's name; nil for a free spell.
+private func manaCostRun(_ spell: Spell, perkValues: WandPerkValues) -> DisplayTextRun? {
+    let cost = perkValues.manaCost(spell.blueprint.manaCost)
+    guard cost > 0 else { return nil }
+    return DisplayTextRun(text: " \(cost)mp", color: HUDPanelStyle.next)
+}
+
 // MARK: - World map
 
 /// Full-canvas explored world map while the map is open: the cave's
@@ -248,6 +256,7 @@ public struct WandSlotStrip: UIComponent, Sendable {
             state: state, provider: provider, width: list.width, height: list.height) { return }
         let wand = state.wand
         let capacity = wand.capacity
+        let perkValues = WandPerkValues(activePerks: state.activePerks)
 
         let sCellSize = provider.scaled(Self.cellSize)
         let sCellGap = provider.scaled(Self.cellGap)
@@ -269,8 +278,8 @@ public struct WandSlotStrip: UIComponent, Sendable {
             let selected = wand.slots.indices.contains(wand.activeSlotIndex) ? wand.slots[wand.activeSlotIndex] : nil
             if let spell = selected {
                 nameRuns.append(DisplayTextRun(text: spell.blueprint.name, color: HUDPanelStyle.text))
-                if spell.blueprint.manaCost > 0 {
-                    nameRuns.append(DisplayTextRun(text: " \(spell.blueprint.manaCost)mp", color: HUDPanelStyle.next))
+                if let costRun = manaCostRun(spell, perkValues: perkValues) {
+                    nameRuns.append(costRun)
                 }
                 if spell.cooldownRemaining > 0 {
                     nameRuns.append(DisplayTextRun(text: " cd\(spell.cooldownRemaining)", color: HUDPanelStyle.selected))
@@ -612,10 +621,13 @@ public struct InventoryPanelComponent: UIComponent {
     /// The panel rows for `state`.
     static func lines(state: DisplayListState) -> [HUDPanelLine] {
         var lines: [HUDPanelLine] = []
+        let perkValues = WandPerkValues(activePerks: state.activePerks)
         lines.append(contentsOf: wandLines(title: "WAND 1", wand: state.wand, active: true,
-                                           nextSlot: state.nextWandSlot.flatMap { firingSlot(of: state.wand, from: $0) }))
+                                           nextSlot: state.nextWandSlot.flatMap { firingSlot(of: state.wand, from: $0) },
+                                           perkValues: perkValues))
         if let second = state.secondaryWand {
-            lines.append(contentsOf: wandLines(title: "WAND 2", wand: second, active: false, nextSlot: nil))
+            lines.append(contentsOf: wandLines(title: "WAND 2", wand: second, active: false, nextSlot: nil,
+                                               perkValues: perkValues))
         }
         lines.append(.plain("> fires next  [ ] select", color: HUDPanelStyle.dim))
         return lines
@@ -633,7 +645,8 @@ public struct InventoryPanelComponent: UIComponent {
         return nil
     }
 
-    private static func wandLines(title: String, wand: Wand, active: Bool, nextSlot: Int?) -> [HUDPanelLine] {
+    private static func wandLines(title: String, wand: Wand, active: Bool, nextSlot: Int?,
+                                  perkValues: WandPerkValues) -> [HUDPanelLine] {
         var lines: [HUDPanelLine] = [
             .text([DisplayTextRun(text: title, color: HUDPanelStyle.text, bold: true),
                    DisplayTextRun(text: "  Cap \(wand.capacity)  Delay \(wand.castDelayTicks)  Recharge \(wand.rechargeTimeTicks)  Mana \(wand.manaMax)",
@@ -648,8 +661,8 @@ public struct InventoryPanelComponent: UIComponent {
             if let spell = slot {
                 let color = selected ? HUDPanelStyle.selected : (active ? HUDPanelStyle.text : HUDPanelStyle.dim)
                 runs.append(DisplayTextRun(text: spell.blueprint.name, color: color))
-                if spell.blueprint.manaCost > 0 {
-                    runs.append(DisplayTextRun(text: " \(spell.blueprint.manaCost)mp", color: HUDPanelStyle.next))
+                if let costRun = manaCostRun(spell, perkValues: perkValues) {
+                    runs.append(costRun)
                 }
                 if spell.cooldownRemaining > 0 {
                     runs.append(DisplayTextRun(text: " cd\(spell.cooldownRemaining)", color: HUDPanelStyle.selected))

@@ -764,6 +764,58 @@ final class StandardHUDTests: XCTestCase {
         XCTAssertTrue(manaRuns.contains { $0.color == HUDPanelStyle.next }, "mana cost uses next color")
     }
 
+    /// A state holding `perks`, with `wand` active and `secondary` as the second wand.
+    private func perkState(perks: Set<PerkType>, wand: Wand, secondary: Wand? = nil,
+                           inventory: Bool = false) -> DisplayListState {
+        DisplayListState(
+            version: "0.0.0", worldKind: .cave, seed: 42,
+            worldWidth: 1024, worldHeight: 512, position: CellPosition(x: 0, y: 0), tick: 10,
+            outcome: .playing, health: 2, maxHealth: 3, energy: 90, maxEnergy: 180,
+            flaskContents: [.water: 3], flaskCapacity: 10, activePerks: perks, selectedMaterial: .sand,
+            brushRadius: 3, discoveredMaterials: [.sand, .water, .lava],
+            wand: wand, nextWandSlot: 0, secondaryWand: secondary,
+            inventoryOpen: inventory, viewportWidth: 800, viewportHeight: 450, safeAreaInsets: .zero
+        )
+    }
+
+    /// Spell efficiency takes a quarter off each cost, rounded up (15 mp becomes
+    /// 12, 25 becomes 19), on the wand slot strip and on both wands of the
+    /// inventory; a free spell shows no cost; no perk keeps the base cost.
+    func testManaCostTextShowsTheEffectiveCost() throws {
+        let boil = try XCTUnwrap(RecipeRegistry.blueprintById["blood_boil"])
+        let doubleCast = try XCTUnwrap(RecipeRegistry.blueprintById["double_cast"])
+        XCTAssertEqual(boil.manaCost, 15)
+        XCTAssertEqual(doubleCast.manaCost, 0)
+        let wand = Wand(slots: [Spell(blueprint: boil), Spell(blueprint: doubleCast)], activeSlotIndex: 0, capacity: 2)
+        let secondary = Wand(slots: [nil, Spell(blueprint: boil)], activeSlotIndex: 1, capacity: 2)
+
+        func costTexts(_ perks: Set<PerkType>, _ id: String, selectedSlot: Int = 0) -> [String] {
+            var shown = wand
+            shown.activeSlotIndex = selectedSlot
+            let state = perkState(perks: perks, wand: shown, secondary: secondary)
+            return items(of: id, state: state).flatMap { item -> [String] in
+                guard case .text(_, let runs, _) = item else { return [] }
+                return runs.map(\.text).filter { $0.hasSuffix("mp") }
+            }
+        }
+
+        XCTAssertEqual(costTexts([.spellEfficiency], "wandSlotStrip"), [" 12mp"])
+        XCTAssertEqual(costTexts([], "wandSlotStrip"), [" 15mp"], "no perk keeps the base cost")
+        XCTAssertEqual(costTexts([.spellEfficiency], "wandSlotStrip", selectedSlot: 1), [], "a free spell shows no cost")
+        XCTAssertEqual(costTexts([.quickHands], "wandSlotStrip"), [" 15mp"], "only spell efficiency changes the cost")
+
+        let inventory = texts(items(of: "inventoryPanel", state: perkState(perks: [.spellEfficiency], wand: wand,
+                                                                          secondary: secondary, inventory: true)))
+        XCTAssertTrue(inventory.contains(">1 Blood Boil 12mp"), "wand 1 shows the effective cost: \(inventory)")
+        XCTAssertTrue(inventory.contains(" 2 Double Cast"), "a free spell shows no cost: \(inventory)")
+        XCTAssertTrue(inventory.contains(" 2 Blood Boil 12mp"), "wand 2 shows the effective cost: \(inventory)")
+        XCTAssertFalse(inventory.contains { $0.contains("15mp") }, "\(inventory)")
+        let plain = texts(items(of: "inventoryPanel", state: perkState(perks: [], wand: wand, secondary: secondary,
+                                                                   inventory: true)))
+        XCTAssertTrue(plain.contains(">1 Blood Boil 15mp"), "\(plain)")
+        XCTAssertTrue(plain.contains(" 2 Blood Boil 15mp"), "\(plain)")
+    }
+
     func testWandSlotStripEmptySlotsDashed() {
         let s = state(width: 800, height: 450, outcome: .playing)
         let items = items(of: "wandSlotStrip", state: s)

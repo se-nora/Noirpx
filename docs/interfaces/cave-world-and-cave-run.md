@@ -1048,10 +1048,22 @@ hit one creature in the same tick, the extra damage is
 `(projectileDamage + player bonus) * player hits`.
 
 `spellEfficiency` and `quickHands` act in the wand: `CaveRun.wandPerkValues`
-derives a `WandPerkValues` from `activePerks`, and the owner of a
-`WandController` assigns it to `WandController.perkValues` after building or
-restoring one. It is not part of the saved wand state. The sandbox runner sets
-it; the app's Cave Run controller keeps `.none`.
+is `WandPerkValues(activePerks:)` of `activePerks`, and the owner of a
+`WandController` assigns it to `WandController.perkValues`. It is not part of
+the saved wand state. The host's worker assigns it each time it installs a run
+(run start, load, level change, sanctuary exit, perk take and purchase), and
+the sandbox runner assigns it once, so the app's Cave Run controller carries
+the run's perks.
+
+`fasterManaRegen` acts on the run's wands: `baseWandManaRegen` holds each
+wand's un-boosted `manaRegenPerTick`, captured at the first perk selection.
+`reapplyActivePerks()` resets every wand to its baseline and then boosts it
+once, so reapplying never stacks. A restore rebuilds the wands from the save
+(written without the boost, `wandsWithoutPerkRegen()`) before it reapplies, so
+a load followed by a reapply never boosts twice. A wand that enters the run
+(a sanctuary purchase, an assembled wand) replaces `wands[0]` and becomes the
+baseline `baseWandManaRegen[0]` once a baseline exists, and is then boosted
+once while the perk is active.
 
 ### Determinism and replay
 

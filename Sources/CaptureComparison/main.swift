@@ -278,7 +278,7 @@ struct CaveCapture {
             health: caveRun.health,
             maxHealth: caveRun.maxHealth + caveRun.perkMaxHealthBonus,
             energy: Int(caveRun.character.levitationEnergy),
-            maxEnergy: FixtureCharacter.maxLevitationEnergy,
+            maxEnergy: caveRun.character.effectiveMaxLevitationEnergy,
             runGold: caveRun.runGold,
             flaskContents: caveRun.flask.contents,
             flaskCapacity: caveRun.flask.capacity,

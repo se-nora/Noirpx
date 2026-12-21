@@ -1048,6 +1048,35 @@ final class SanctuarySaveCodecTests: XCTestCase {
         XCTAssertEqual(next.baseWandManaRegen[0], base)
     }
 
+    /// Pins the regen baseline: a restored run's wand holds one boost over the
+    /// baseline, and reapplying the perks any number of times (as the host does
+    /// after a load) never stacks a second boost.
+    func testRestoredFasterManaRegenStaysSingleBoostAcrossReapplies() throws {
+        let seed = try seedOffering(.fasterManaRegen)
+        var run = try makeSanctuaryRun(seed: seed)
+        XCTAssertEqual(run.takeSanctuaryPerk(.fasterManaRegen), .taken(.fasterManaRegen))
+        let base = run.baseWandManaRegen[0]
+        let boosted = FasterManaRegenEffect.boostedRegen(base)
+        XCTAssertNotEqual(FasterManaRegenEffect.boostedRegen(boosted), boosted, "a second boost would show")
+
+        var restored = try roundTrip(run)
+        XCTAssertEqual(restored.wands[0].manaRegenPerTick, boosted)
+        XCTAssertEqual(restored.baseWandManaRegen, run.baseWandManaRegen)
+
+        for _ in 0..<2 {
+            restored.reapplyActivePerks()
+            XCTAssertEqual(restored.wands[0].manaRegenPerTick, boosted)
+            XCTAssertEqual(restored.baseWandManaRegen, run.baseWandManaRegen)
+        }
+
+        var next = try XCTUnwrap(restored.exitSanctuary())
+        XCTAssertEqual(next.wands[0].manaRegenPerTick, boosted)
+        XCTAssertEqual(next.baseWandManaRegen, run.baseWandManaRegen)
+        next.reapplyActivePerks()
+        XCTAssertEqual(next.wands[0].manaRegenPerTick, boosted)
+        XCTAssertEqual(next.baseWandManaRegen, run.baseWandManaRegen)
+    }
+
     func testLevelSaveWandRegenIsPerkFree() throws {
         var run = try CaveRun(seed: 42, width: 256, height: 128, level: 1)
         let startingRegen = run.wands[0].manaRegenPerTick

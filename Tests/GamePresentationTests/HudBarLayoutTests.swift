@@ -212,6 +212,30 @@ final class HudBarLayoutTests: XCTestCase {
         XCTAssertEqual(lv?.0.width, bars[2].width / 2, "LV fill is 5/10 of the bar")
     }
 
+    /// The LV bar fills against the effective maximum (270 with levitation
+    /// master), and energy above it clamps to a full bar.
+    func testLVRowFillsAgainstTheEffectiveMaximum() {
+        let lvColor = DisplayColor.rgba(150, 110, 230)
+        func lvFillWidth(energy: Int, maxEnergy: Int) -> (fill: Int?, bar: Int) {
+            let (list, _) = render(insets: .zero, energy: energy, maxEnergy: maxEnergy)
+            let bars = list.items.compactMap { item -> DisplayRect? in
+                if case .strokeRect(let rect, _, _) = item, rect.height == 6 { return rect }
+                return nil
+            }
+            let fill = list.items.compactMap { item -> Int? in
+                if case .fillRect(let rect, let color) = item, rect.height == 6, color == lvColor { return rect.width }
+                return nil
+            }.first
+            return (fill, bars[2].width)
+        }
+        let half = lvFillWidth(energy: 135, maxEnergy: 270)
+        XCTAssertEqual(half.bar, 80)
+        XCTAssertEqual(half.fill, 40, "135 of 270 is half the bar")
+        XCTAssertEqual(lvFillWidth(energy: 180, maxEnergy: 270).fill, 53, "180 of 270 is two thirds of the bar")
+        XCTAssertEqual(lvFillWidth(energy: 400, maxEnergy: 270).fill, 80, "energy above the maximum clamps")
+        XCTAssertEqual(lvFillWidth(energy: 180, maxEnergy: 180).fill, 80, "the base maximum is full at 180")
+    }
+
     // MARK: - Exit readout
 
     func testExitReadoutDrawsUnderTheClusterInsideTheSafeArea() throws {
@@ -452,6 +476,8 @@ final class HudBarLayoutTests: XCTestCase {
     private func render(insets: HUDInsets,
                         flaskContents: [Material: Int] = [.water: 20],
                         manaPool: ManaPool = ManaPool(),
+                        energy: Int = 5,
+                        maxEnergy: Int = 10,
                         width: Int? = nil,
                         cellsToExit: Int? = nil,
                         sandboxPlayback: SandboxPlaybackDisplay? = nil) -> (DisplayList, ComponentFrame) {
@@ -469,8 +495,8 @@ final class HudBarLayoutTests: XCTestCase {
             outcome: .playing,
             health: 3,
             maxHealth: 3,
-            energy: 5,
-            maxEnergy: 10,
+            energy: energy,
+            maxEnergy: maxEnergy,
             flaskContents: flaskContents,
             flaskCapacity: 20,
             selectedMaterial: .sand,

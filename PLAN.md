@@ -2441,9 +2441,13 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   biome's variant with a hash of seed and level that is stable across
   processes. The bundled `.m4a`
   tracks total about 103 MB. One-shot stingers (`AudioEngine.playStinger`)
-  play once on a player of their own that feeds the master mixer at the music
-  volume, so the music crossfade and its eviction never touch them, and count
-  toward the four open files; `GameModel` plays them at five run moments
+  play once on a player of their own, through a stinger mixer into the master
+  mixer, at the music volume, so the music crossfade and its eviction never
+  touch them, and count toward the four open files. The stinger mixer is
+  connected before the engine starts: runtime connections only go into a mixer
+  no other bus depends on, and nothing connects into the running master
+  mixer (a pooled voice then fails to start with "player started when in a
+  disconnected state"). `GameModel` plays them at five run moments
   through the pure `MusicMomentDetector`, and streamed runs and the sandbox
   play none; `sting/new_best` cannot play in the app until the session-best
   death latch is fixed (goal `session-best-death-latch`). When a stinger

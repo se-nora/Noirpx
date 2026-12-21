@@ -1,5 +1,6 @@
 import AVFoundation
 import XCTest
+@testable import SimulationCore
 @testable import Noirpx
 
 /// Stingers on `AudioEngine` with the bundled catalog and files. `.skipped`
@@ -178,7 +179,7 @@ final class AudioEngineStingerTests: XCTestCase {
 
     // MARK: - Graph and volume
 
-    func testStingerPlayerFeedsTheMasterMixerNotTheMusicMixer() {
+    func testStingerPlayerFeedsTheMasterThroughTheStingerMixer() {
         let engine = makeEngine()
         engine.playStinger(death)
         XCTAssertNotNil(engine.stingerStateForTesting())
@@ -188,8 +189,81 @@ final class AudioEngineStingerTests: XCTestCase {
         XCTAssertTrue(avEngine.attachedNodes.contains(player))
         let outputs = avEngine.outputConnectionPoints(for: player, outputBus: 0)
         XCTAssertEqual(outputs.count, 1)
-        XCTAssertTrue(outputs.first?.node === engine.masterMixerNode)
+        XCTAssertTrue(outputs.first?.node === engine.stingerMixerNodeForTesting)
         XCTAssertFalse(outputs.contains { $0.node === engine.musicMixerNode })
+        XCTAssertFalse(outputs.contains { $0.node === engine.masterMixerNode })
+
+        let mixerOutputs = avEngine.outputConnectionPoints(for: engine.stingerMixerNodeForTesting, outputBus: 0)
+        XCTAssertEqual(mixerOutputs.count, 1)
+        XCTAssertTrue(mixerOutputs.first?.node === engine.masterMixerNode)
+        XCTAssertFalse(mixerOutputs.contains { $0.node === engine.musicMixerNode })
+    }
+
+    /// Nothing may connect into the running master mixer: every bus mixer,
+    /// the stinger's included, joins it before the engine starts, and a
+    /// stinger connects only its player to the stinger mixer. (A mixer with no
+    /// source behind it reports no connections once a player feeds the graph,
+    /// so the five master inputs are read before the first stinger.)
+    func testStingerLeavesEveryBusMixerConnectedToTheMaster() throws {
+        let engine = makeEngine(mode: .real)
+        engine.configureGraphIfNeededForTesting()
+        let avEngine = engine.avEngine
+        let master = engine.masterMixerNode
+        let stingerMixer = engine.stingerMixerNodeForTesting
+        let buses = [engine.sfxMixerNode, engine.ambientMixerNode, engine.musicMixerNode,
+                     engine.voiceMixerNode, stingerMixer]
+        for (index, bus) in buses.enumerated() {
+            let outputs = avEngine.outputConnectionPoints(for: bus, outputBus: 0)
+            XCTAssertEqual(outputs.count, 1, "bus mixer \(index)")
+            XCTAssertTrue(outputs.first?.node === master, "bus mixer \(index)")
+        }
+        let masterOutputs = avEngine.outputConnectionPoints(for: master, outputBus: 0)
+        XCTAssertEqual(masterOutputs.count, 1)
+        XCTAssertTrue(masterOutputs.first?.node === avEngine.mainMixerNode)
+        let sources = try (0..<AVAudioNodeBus(buses.count)).map {
+            try XCTUnwrap(avEngine.inputConnectionPoint(for: master, inputBus: $0)).node
+        }
+        for bus in buses {
+            XCTAssertEqual(sources.filter { $0 === bus }.count, 1, "each bus mixer feeds one distinct master bus")
+        }
+        XCTAssertNil(avEngine.inputConnectionPoint(for: master, inputBus: AVAudioNodeBus(buses.count)))
+
+        engine.waitForPreloadForTesting()
+        engine.playStinger(death)
+        engine.flushMusicForTesting()
+        try XCTSkipUnless(engine.stingerStateForTesting() != nil, "no audio output device")
+
+        let playerOutputs = avEngine.outputConnectionPoints(for: engine.stingerPlayerNodeForTesting, outputBus: 0)
+        XCTAssertEqual(playerOutputs.count, 1)
+        XCTAssertTrue(playerOutputs.first?.node === stingerMixer)
+        let stingerOutputs = avEngine.outputConnectionPoints(for: stingerMixer, outputBus: 0)
+        XCTAssertEqual(stingerOutputs.count, 1)
+        XCTAssertTrue(stingerOutputs.first?.node === master)
+        XCTAssertNil(avEngine.inputConnectionPoint(for: master, inputBus: AVAudioNodeBus(buses.count)),
+                     "the stinger adds no master input")
+    }
+
+    /// Reproduction: a stinger connected into the running master mixer made
+    /// the next pooled voice `play()` raise "player started when in a
+    /// disconnected state".
+    func testRealEngineVoicePlaysAfterAStingerWithoutRaising() throws {
+        let engine = makeEngine(mode: .real)
+        engine.waitForPreloadForTesting()
+        engine.setMusicCue(titleA)
+        engine.playStinger(death)
+        engine.flushMusicForTesting()
+        try XCTSkipUnless(engine.isEngineRunningForTesting && engine.stingerStateForTesting() != nil,
+                          "no audio output device")
+        let before = engine.playbackBufferCountsForTesting.requested
+
+        let center = CellPosition(x: 1, y: 2)
+        engine.play(.explosion(center: center, power: 500, velocity: nil, tick: 1))
+        engine.play(.spellCast(origin: center, spellId: "x", velocity: nil, tick: 2))
+        engine.drainPendingForTesting()
+
+        XCTAssertGreaterThan(engine.playbackBufferCountsForTesting.requested, before)
+        XCTAssertEqual(engine.stingerStateForTesting()?.key, death)
+        XCTAssertEqual(engine.stingerStateForTesting()?.isPlaying, true)
     }
 
     func testStingerVolumeFollowsMusicVolumeAndMute() throws {

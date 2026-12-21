@@ -266,9 +266,12 @@ final class AudioContactCadenceAllocationTests: XCTestCase {
         return (count, hash)
     }
 
-    /// Recorded on the code that rebuilt the cadence with `filter`.
-    private static let referenceContactCount = 124
-    private static let referenceContactHash: UInt64 = 0x100d_5ab7_4071_799f
+    /// Recorded on the unfixed `filter` rebuild on the current main base (after
+    /// lava-quench-heat-budget, rulesVersion 32), reproduced with the fix
+    /// temporarily reverted. The earlier base gave 124 and 0x100d5ab74071799f on
+    /// both the pre-fix and the fixed code.
+    private static let referenceContactCount = 253
+    private static let referenceContactHash: UInt64 = 0x012c_a6ff_f8c7_929d
 
     func testBurningContactSequenceMatchesPreFixReference() throws {
         for workers in [1, 4] {

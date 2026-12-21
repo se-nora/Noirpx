@@ -34,7 +34,8 @@ internal struct GoldenDigests {
     /// change, re-pin each value from the observed digest the failing test
     /// prints. scripts/regenerate-golden-digests.sh carries these lines through.
     static let phasedTable: [String: UInt64] = [
-        "CaveRunTests/testCrossSeed42_256x128PhasedSlow": 0xe2e6c93aee08935a,
+        // Re-recorded for rulesVersion 32 (lava spends heat boiling water): 0xe2e6c93aee08935a -> 0x44cfc46d1c4c414f.
+        "CaveRunTests/testCrossSeed42_256x128PhasedSlow": 0x44cfc46d1c4c414f,
         "CaveRunTests/testPhasedReplayCrossSeed_256x128": 0xbc8186f61672b51d,
         "CaveRunTests/testPhasedReplayQuick_128x64": 0x38dd233474d0d475,
         "CaveRunTests/testPhasedReplayWithHealth": 0x4061328a4867733e,

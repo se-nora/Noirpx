@@ -4,6 +4,13 @@ enum MaterialContact {
     static let eventCap = 16
     /// Minimum ticks between two burning events of one bucket.
     static let fireMinimumInterval: UInt64 = 10
+    /// Entries the fire cadence and its prune scratch are reserved for. The
+    /// prune at tick P (a multiple of `fireMinimumInterval`) keeps only the
+    /// entries of ticks P-9...P, so the live entries just before it come from at
+    /// most 20 ticks, P-19...P, and each tick plays at most `eventCap` burning
+    /// events. `reserveCapacity(fireCadenceCapacity)` yields a capacity of at
+    /// least this, so no insert or prune reallocates.
+    static let fireCadenceCapacity = eventCap * 2 * Int(fireMinimumInterval)
     /// Intensity of a sustained burning event.
     static let sustainedFireIntensity: UInt8 = 96
 
@@ -113,16 +120,27 @@ extension Simulation {
     /// Capacity of the candidate buffer; read back by tests.
     var contactCandidateCapacity: Int { contactCandidates.capacity }
 
-    /// Empties the candidate buffer at the start of a material pass with a sink attached.
+    /// Empties the candidate buffer at the start of a material pass with a sink
+    /// attached, and reserves the fire cadence and its prune scratch to
+    /// `MaterialContact.fireCadenceCapacity` (the scratch holds a subset of the
+    /// cadence's keys).
     mutating func resetContactCandidates() {
         contactCandidates.removeAll(keepingCapacity: true)
         if contactCandidates.capacity < MaterialContact.eventCap {
             contactCandidates.reserveCapacity(MaterialContact.eventCap)
         }
+        if fireCadence.capacity < MaterialContact.fireCadenceCapacity {
+            fireCadence.reserveCapacity(MaterialContact.fireCadenceCapacity)
+        }
+        if expiredFireBuckets.capacity < MaterialContact.fireCadenceCapacity {
+            expiredFireBuckets.reserveCapacity(MaterialContact.fireCadenceCapacity)
+        }
     }
 
     /// Plays the buffered candidates in rank order after the material pass and
-    /// records each played burning bucket's tick.
+    /// records each played burning bucket's tick. Every `fireMinimumInterval`
+    /// ticks it removes, in place, the entries that can no longer hold back a
+    /// burning event.
     mutating func drainContactCandidates(nextTick: UInt64) {
         guard let playback = audioPlayback else { return }
         for candidate in contactCandidates {
@@ -137,9 +155,14 @@ extension Simulation {
         }
         contactCandidates.removeAll(keepingCapacity: true)
         if nextTick % MaterialContact.fireMinimumInterval == 0 {
-            fireCadence = fireCadence.filter {
-                $0.value <= nextTick && nextTick - $0.value < MaterialContact.fireMinimumInterval
+            for (bucket, lastPlayed) in fireCadence
+            where !(lastPlayed <= nextTick && nextTick - lastPlayed < MaterialContact.fireMinimumInterval) {
+                expiredFireBuckets.append(bucket)
             }
+            for bucket in expiredFireBuckets {
+                fireCadence.removeValue(forKey: bucket)
+            }
+            expiredFireBuckets.removeAll(keepingCapacity: true)
         }
     }
 }

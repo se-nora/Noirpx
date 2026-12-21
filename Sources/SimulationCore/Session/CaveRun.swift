@@ -664,7 +664,7 @@ public struct CaveRun {
 
     /// Session-level digest for replay verification. `SimulationSnapshot.digest`
     /// covers material/thermal/motion state and the liquid flow field only
-    /// (digestVersion 21); creatures are session state owned by `CaveRun`. This
+    /// (digestVersion 22); creatures are session state owned by `CaveRun`. This
     /// digest folds creature state so a golden run can verify identical
     /// health/armor/statuses at every tick.
     ///

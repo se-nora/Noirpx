@@ -109,10 +109,10 @@ final class StreamedRunReplayTests: XCTestCase {
         // State digest (snapshot + health + outcome + used sanctuaries +
         // creature population), 100,000 HP script; terrain version 2
         // (sanctuary rooms), load/keep gaps 4/5, priority cap
-        // 8, simulated radius 4, `.phased`, workers-independent, digest v21,
+        // 8, simulated radius 4, `.phased`, workers-independent, digest v22,
         // focus clamped for a 509 × 509 view through `StreamedRunCamera`
         // (FixtureViewport + ViewportTracker bands).
-        let expectedStreamedRunGolden: UInt64 = 0x048b7a85e041f854
+        let expectedStreamedRunGolden: UInt64 = 0xf43478d7c565a2bf
         XCTAssertEqual(first.run.stateDigest, expectedStreamedRunGolden,
                        String(format: "state digest 0x%016llx", first.run.stateDigest))
     }

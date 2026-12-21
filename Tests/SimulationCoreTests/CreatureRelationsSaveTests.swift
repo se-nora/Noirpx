@@ -329,9 +329,12 @@ final class CreatureRelationsSaveTests: XCTestCase {
         // relations block (SanctuarySaveFixtureTests). Re-recorded for rulesVersion
         // 32 (lava spends heat boiling water): the fixture run moved to 902_658
         // bytes and hash 10_280_368_742_894_547_478; seed 42 did not move.
+        // Re-recorded for digest version 22 (biome structure rooms in roster
+        // worlds): the header's digest version and material digest moved, so
+        // both hashes moved; neither byte count did.
         let pins: [(run: CaveRun, byteCount: Int, hash: UInt64)] = [
-            (fixture, 902_658, 10_280_368_742_894_547_478),
-            (seed42, 899_820, 6_320_586_584_088_857_295)
+            (fixture, 902_658, 2_280_190_616_714_280_681),
+            (seed42, 899_820, 7_219_812_426_651_476_164)
         ]
         for pin in pins {
             var bytes = try codec.encodeRun(try saveState(of: pin.run))

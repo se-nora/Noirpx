@@ -23,6 +23,8 @@ public struct CaveBiomeBand: Equatable, Sendable {
     /// For roster biomes, set explicitly from BiomeSpec fields at buildConfig time.
     /// For synthetic bands, defaults to BiomeRegistry.defaultEntry values.
     public let ambientLight: Float
+    /// The themed structure generation stamps into this band's rock; nil for none.
+    public let structureKind: CaveStructureKind?
 
     public init(
         name: String,
@@ -35,7 +37,8 @@ public struct CaveBiomeBand: Equatable, Sendable {
         maxVeins: Int = 0,
         biomeName: String = "Default",
         ambientColor: SIMD3<Float> = BiomeRegistry.defaultEntry.ambientColor,
-        ambientLight: Float = BiomeRegistry.defaultEntry.ambientLight
+        ambientLight: Float = BiomeRegistry.defaultEntry.ambientLight,
+        structureKind: CaveStructureKind? = nil
     ) {
         precondition(ambientLight >= 0 && ambientLight <= 1, "ambientLight must be in [0, 1]")
         self.name = name
@@ -49,5 +52,6 @@ public struct CaveBiomeBand: Equatable, Sendable {
         self.biomeName = biomeName
         self.ambientColor = ambientColor
         self.ambientLight = ambientLight
+        self.structureKind = structureKind
     }
 }

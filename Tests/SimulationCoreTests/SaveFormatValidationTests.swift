@@ -18,10 +18,11 @@ final class SaveFormatValidationTests: XCTestCase {
 // rulesVersion is now 10, so version 8 and 9 should be rejected
         assertThrows(replaced16(8, at: 8, in: bytes), SaveError.unsupportedRulesVersion(8))
         assertThrows(replaced16(9, at: 8, in: bytes), SaveError.unsupportedRulesVersion(9))
-        // digestVersion is now 21, so version 10, 12 and the previous 20 should be rejected
+        // digestVersion is now 22, so version 10, 12, 20 and the previous 21 should be rejected
         assertThrows(replaced16(10, at: 10, in: bytes), SaveError.unsupportedDigestVersion(10))
         assertThrows(replaced16(12, at: 10, in: bytes), SaveError.unsupportedDigestVersion(12))
         assertThrows(replaced16(20, at: 10, in: bytes), SaveError.unsupportedDigestVersion(20))
+        assertThrows(replaced16(21, at: 10, in: bytes), SaveError.unsupportedDigestVersion(21))
         assertThrows(replaced16(1, at: 6, in: bytes), SaveError.unsupportedFlags(1))
         assertThrows(replaced16(.max, at: 6, in: bytes), SaveError.unsupportedFlags(.max))
     }

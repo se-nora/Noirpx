@@ -2248,7 +2248,7 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   cells that moved into it (Q8 cells per tick, `Simulation.chunkFlows`). It
   never feeds back into material rules (its one consumer is the character's
   liquid current push, see "Character liquid coupling"), so recording it does
-  not move `rulesVersion`, but it is hashed (digest version 21) and saved in
+  not move `rulesVersion`, but it is hashed (since digest version 21) and saved in
   Beacon v1, Cave Run v3, run v7 and NRSW v5, so a restored session reports the
   same field until its first advance and the digests of a resumed run match an
   uninterrupted one unless the character was saved mid-push (see "Character
@@ -2276,8 +2276,9 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   the cells the push moved. Tradeoffs: the sample is one 64 x 64 chunk, so the
   push is blocky in narrow channels, and `StreamedRun` advances the character
   before the world tick, so its push lags the flow by one tick. Compatibility:
-  the push belongs to `SaveCodec.rulesVersion` 29, so saves recorded under 28
-  are rejected. Way back: revert the push and bump `rulesVersion`. See
+  `SaveCodec.rulesVersion` is 32 and the canonical save formats accept only
+  that exact version, so a save recorded under 31 or earlier is rejected. Way
+  back: revert the push and bump `rulesVersion` again. See
   [liquid flow velocity](docs/interfaces/liquid-flow-velocity.md#48-character-coupling)
   and [character](docs/interfaces/character.md).
 - **Slot reads off the main thread:** `GameModel.loadRun(slot:)` opens the slot
@@ -2298,6 +2299,38 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   about 0.7 ms and decoded in about 30 ms on an Apple silicon development
   machine; this is not iPhone evidence. See
   [save format](docs/interfaces/save-format.md#measured-size).
+- **Biome structure rooms are a late stamping pass:** each roster biome stamps
+  one sealed room (a patterned interior inside a one-cell solid ring, in
+  `solid` rock only) through `StructureGenerator`, after `sealHazards` and
+  before `enforceBorders`. A late pass keeps the acceptance property that a
+  world with the pass equals the same world without it except at the non-solid
+  interior cells; a pass that carved or shaped terrain earlier would move every
+  later pass's input. Materials: no timber, glass, basalt, mycelium or vine
+  material exists, so the eight motifs use `solid`, `crystal`, `ice` and
+  `pitch`; the kinds name the motif and a later material addition changes only
+  the templates. Rooms are sealed and need digging; open-access variants (a
+  doorway, a ruined wall) are a follow-up goal. The footprint keeps 6
+  Chebyshev cells from the final spawn and goal, the same clearance the pad
+  purge uses, where the vaults keep 16: a room is static rock, not a reward
+  that must be hard to reach, and a wider clearance leaves the search fewer
+  fitting centers.
+  The footprint grown by one cell holds none of `CaveWorldGenerator.dangerous`
+  (lava, acid, gunpowder, magic liquid, fire), because acid dissolves rock,
+  magic liquid transmutes it, gunpowder blasts break it and fire and lava ignite
+  pitch and melt ice. Evidence: the committed tests check all 216 structures
+  (seeds 42 and 1-8, levels 1-8) for 120 ticks and five formerly eaten worlds
+  for 600 ticks; a one-off 600-tick census over all 216 found no change at
+  margin 1 (5 changed at margin 0) and is not kept in the repository. No margin
+  width can be proven safe, since flowing and chained hazards can travel past
+  any fixed distance, and other seeds were not tested; the census is the
+  evidence, not a proof. `rulesVersion` stays as it was (32):
+  no material behavior or rule changed, only the generated content. The digest
+  version moves to 22, because every roster-generated world holds the rooms
+  and every digest hashes the version word; saves of version 21 are rejected
+  rather than migrated. Way back: drop the pass and the `structureKind` fields
+  and restore digest version 21. See
+  [cave world](docs/interfaces/cave-world-and-cave-run.md#biome-structures) and
+  [snapshots and digest](docs/interfaces/snapshots-digest.md#digest-version-22-biome-structure-rooms).
 
 ## Open decisions and risks
 

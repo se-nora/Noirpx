@@ -66,7 +66,7 @@ alongside the full `SimulationSnapshot`. It contains three fields:
    removed sets, bumping `dirtyGeneration`. These must be called after both
    snapshots are captured, exactly once per tick.
 
-The `SimulationSnapshot.digest` (FNV-1a v21) is computed from the full snapshot
+The `SimulationSnapshot.digest` (FNV-1a v22) is computed from the full snapshot
 only. The incremental path does not affect the digest; equal full snapshots
 always produce equal digests regardless of whether an incremental snapshot was
 also published.
@@ -93,13 +93,14 @@ returning `.zero` for an empty position; snapshot equality includes thermal data
 have value semantics and do not share mutable per-cell objects with the world.
 
 The `digest` is FNV-1a 64-bit, wrapping modulo 2^64. It hashes little-endian
-64-bit words: digest version 21, seed, completed tick, RNG state, chunk count,
+64-bit words: digest version 22, seed, completed tick, RNG state, chunk count,
 then for each sorted chunk signed two's-complement x and y as 64-bit words,
 followed by 4,096 material identifier bytes in row-major order, then 4,096
 thermal records in the same order. Each record is seven bytes: heat as a
 little-endian UInt16, burning as 0 or 1, burn elapsed as a little-endian UInt16,
 and fire elapsed as a little-endian UInt16. Then the two Int32 motion arrays,
-the rigid bodies and the liquid flow block (see Digest Version 21 below).
+the rigid bodies and the liquid flow block (see Digest Version 21 and Digest
+Version 22 below).
 A change of simulation rules changes replay outcomes without changing the byte
 layout, so digests of different rule sets are not comparable as evidence of
 equal future behavior.
@@ -112,7 +113,7 @@ There is no save migration.
 ## Cave Run session digest (creatures)
 
 `SimulationSnapshot.digest` covers material/thermal/motion state, rigid bodies and
-the liquid flow field only (digestVersion 21); creatures are session state owned by `CaveRun`. A
+the liquid flow field only (digestVersion 22); creatures are session state owned by `CaveRun`. A
 separately computed `CaveRun.sessionDigest` folds creature state so golden
 replay runs can verify identical health, armor, and statuses at every tick
 without touching the snapshot contract or forcing a `digestVersion` bump.
@@ -145,7 +146,7 @@ for each active status, rawValue order:
 ```
 
 **Version note:** `sessionDigest` has no version of its own and does not modify
-`digestVersion` (in code `21`, see Digest Version 21 below). Runs containing
+`digestVersion` (in code `22`, see Digest Version 22 below). Runs containing
 splitter species diverge from pre-split golden sessionDigests (expected rule
 change); non-splitter replays are unaffected because appended catalog entries
 keep `species(for:)` indices 0-16 stable.
@@ -154,7 +155,7 @@ keep `species(for:)` indices 0-16 stable.
 death fluid) are material cells, so they reach both digests through the
 snapshot. Loot pickups (`CaveRun.pickups`) and a creature's `carriedFlask` are
 in neither the snapshot, `SimulationSnapshot.digest` nor `sessionDigest`;
-digest version 21 is unchanged by them. Pickup replay equality is checked by
+digest version 22 is unchanged by them. Pickup replay equality is checked by
 comparing `pickups` directly (`CreatureCorpseReplayTests`).
 
 Presentation-only rasterization (`FixturePixels.rasterize` / `rgba`) accepts an
@@ -197,24 +198,43 @@ The flow block is the last thing hashed. Its entries are the published
 [liquid flow velocity](liquid-flow-velocity.md). Snapshot equality includes
 `chunkFlows`.
 
-**Snapshot fields:** `SimulationSnapshot.chunks` carries the motion arrays,
-`SimulationSnapshot.chunkFlows` the flow field, and
-`SimulationSnapshot.digestVersion = 21`.
+**Snapshot fields:** `SimulationSnapshot.chunks` carries the motion arrays and
+`SimulationSnapshot.chunkFlows` the flow field.
 
-**Compatibility:** digests of different versions are not comparable. Equal v21
-digests imply equal material, thermal and motion state, rigid bodies and flow
-field.
+**Compatibility:** digests of different versions are not comparable. Equal
+digests of a version that hashes this layout imply equal material, thermal and
+motion state, rigid bodies and flow field.
 
-**Save format impact:** `SaveCodec.digestVersion = 21` and every save format
-that restores a `Simulation` stores the flow block, so the persisted digests
-hash the same bytes. The exact digest-version check rejects every older file;
-the digest change leaves `rulesVersion` as it was because the rules are unchanged. See
-[save format](save-format.md).
+**Save format impact:** every save format that restores a `Simulation` stores
+the flow block, so the persisted digests hash the same bytes. The exact
+digest-version check rejects every file of another version; the rules version
+is unchanged by a digest-only change. See [save format](save-format.md).
+
+## Digest Version 22 (biome structure rooms)
+
+**Digest version 22** hashes the words and layout of version 21 unchanged. The
+version word, the first word hashed, is 22, and the worlds that
+`CaveWorldGenerator` builds from the biome roster hold the sealed structure
+rooms that its late stamping pass places (see
+[cave world and cave run](cave-world-and-cave-run.md#biome-structures)). Every
+roster-generated snapshot therefore hashes different chunk contents than under
+version 21, and every digest, including those of worlds without a structure,
+differs through the version word.
+
+**Snapshot fields:** `SimulationSnapshot.digestVersion = 22` and
+`SaveCodec.digestVersion = 22`.
+
+**Compatibility:** digests of different versions are not comparable. A save
+whose header carries digest version 21 or older is rejected with
+`SaveError.unsupportedDigestVersion`; there is no migration.
+
+**Rules version:** `SaveCodec.rulesVersion` stays as it was (32). No material behavior or
+simulation rule changed; only the content the generator produces did.
 
 ## Streamed-world snapshots
 
 A `StreamedWorld` publishes its simulation's ordinary `SimulationSnapshot`
-with the same digest (v21): it holds the resident allocated chunks only. An
+with the same digest (v22): it holds the resident allocated chunks only. An
 eviction is a removed chunk of the step's tick and an install is a dirty chunk
 of the same tick, so both reach a publish taken after the step; the following
 tick clears them. A resident chunk without cells is absent from the snapshot like

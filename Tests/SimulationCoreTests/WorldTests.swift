@@ -364,7 +364,7 @@ final class WorldTests: XCTestCase {
         XCTAssertEqual(try cell(first.snapshot, 0, -1), .sand)
         XCTAssertEqual(try cell(first.snapshot, 1, -1), .empty)
         // The last row of the one-worker trace testPhasedReplayFixture pins.
-        XCTAssertEqual(first.snapshot.digest, 11_479_316_946_710_106_229)
+        XCTAssertEqual(first.snapshot.digest, 9_375_193_269_120_532_386)
     }
 
     /// The fixture under `.phased(workers:)`: the same 10 ticks give the same digest on

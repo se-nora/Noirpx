@@ -9,6 +9,23 @@ public struct CaveWorld: Equatable, Sendable {
     public let cells: [CellPosition: Material]
     /// Sealed reward vaults buried in rock; reaching them requires digging.
     public let vaults: [SealedPocket]
+    /// Themed biome structures stamped into the rock, in placement order.
+    public let structures: [CaveStructure]
+
+    /// `structures` defaults to none so worlds built outside the cave
+    /// generator (sanctuary, restored runs, tests) need not name it.
+    init(seed: UInt64, size: CaveWorldSize, extents: CaveWorldExtents, spawn: CellPosition,
+         goal: CellPosition, cells: [CellPosition: Material], vaults: [SealedPocket],
+         structures: [CaveStructure] = []) {
+        self.seed = seed
+        self.size = size
+        self.extents = extents
+        self.spawn = spawn
+        self.goal = goal
+        self.cells = cells
+        self.vaults = vaults
+        self.structures = structures
+    }
 
     public func material(at position: CellPosition) -> Material {
         cells[position] ?? .empty

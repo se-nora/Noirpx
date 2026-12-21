@@ -109,7 +109,15 @@ per band, not a bound over every pocket; creatures are not stepped during the
 dwell; worker independence is pinned over 8 ticks at band 7 (the full run is
 repeatable at WORKERS=2 only). The `dwellFactor` constants in the budget test
 are hand-copied from the probe, and nothing links them to it. The dwell probe
-adds about 10 s CPU to `--streaming` (measured under machine load).
+adds about 10 s CPU to `--streaming` (measured under machine load). Lava
+bands 1 and 6 stay exactly at their generated count (14 and 16) for 3,600 and
+for 36,000 ticks; why they do not grow (sealed pockets, asleep cells, or
+non-lava acting cells) is not established, so their floor of 9 is still not
+backed by a measurement. Follow-up input for `streamed-band-pocket-density`:
+measure a lava pocket the player has opened. The slow-test wall time stayed flat
+(7.8 s before, 7.3 s after) although the standalone run adds CPU; load
+difference is suspected, not confirmed, and `merge-goal.sh --checks full` runs
+the slow tier.
 
 QA skipped: no ui/render/host area, no AppleHost, Xcode project,
 `GamePresentation` or `.metal` path in the diff, and the reviewer's APPROVE and

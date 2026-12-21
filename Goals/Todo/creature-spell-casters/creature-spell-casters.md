@@ -1,7 +1,7 @@
 ---
 id: creature-spell-casters
 title: Hostile creatures cast spells via wand pipeline
-status: inprogress
+status: todo
 priority: 33
 complexity: 3
 track: noita

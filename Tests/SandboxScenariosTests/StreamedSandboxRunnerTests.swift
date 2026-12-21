@@ -54,6 +54,7 @@ final class StreamedSandboxRunnerTests: XCTestCase {
             $0.runKind == .streamed && $0.id != SandboxScenario.streamedFallDeath.id
                 && $0.id != SandboxScenario.streamedCreatureEncounter.id
                 && $0.id != SandboxScenario.streamedFallThenHazard.id
+                && $0.id != SandboxScenario.streamedRangedCreatureShot.id
         }
         XCTAssertGreaterThanOrEqual(scenarios.count, 3)
         for scenario in scenarios {

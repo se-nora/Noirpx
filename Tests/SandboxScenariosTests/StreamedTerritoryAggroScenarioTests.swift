@@ -7,11 +7,11 @@ import XCTest
 final class StreamedTerritoryAggroScenarioTests: XCTestCase {
     private let scenario = SandboxScenario.streamedTerritoryAggro
     /// The planned scuttler that joined a territory holding the character.
-    private let memberId: UInt64 = 3
+    private let memberId: UInt64 = 5
     /// The completed tick on which it starts chasing, and its Chebyshev
     /// distance from the character's center then, as measured.
     private let chaseTick = 1
-    private let chaseGap = 57
+    private let chaseGap = 55
     /// The first completed tick on which it is 20 cells closer, as measured.
     private let closedTick = 80
     private let closing = 20

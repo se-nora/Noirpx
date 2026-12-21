@@ -331,6 +331,28 @@ final class StreamedCreatureSpawnPlanTests: XCTestCase {
         print("StreamedCreatureSpawnPlan sweep (seed \(String(seed, radix: 16)))\n" + report.joined(separator: "\n"))
     }
 
+    /// Spitling is placed from band 2, burstback from band 3 and turretmoth
+    /// from band 4, never before, over the sweep chunks whose plan windows
+    /// hold no mixed cell (a mixed cell may draw the deeper band's roster).
+    func testRangedKindsPlaceOnlyFromTheirIntroductionBand() {
+        let generator = Generator(seed: seed)
+        let introductionBands: [Creature.Kind: Int] = [.spitling: 2, .burstback: 3, .turretmoth: 4]
+        var placedBands: [Creature.Kind: Set<Int>] = [:]
+        for band in 0..<Generator.bandCount {
+            for chunk in sweepChunks(band: band) where !windowHoldsMixedCell(chunk, generator: generator) {
+                for spawn in generator.creatureSpawns(in: chunk) where introductionBands[spawn.kind] != nil {
+                    placedBands[spawn.kind, default: []].insert(band)
+                }
+            }
+        }
+        for (kind, introduction) in introductionBands {
+            let bands = placedBands[kind] ?? []
+            XCTAssertFalse(bands.isEmpty, "\(kind) is never placed")
+            XCTAssertTrue(bands.allSatisfy { $0 >= introduction },
+                          "\(kind) placed in bands \(bands.sorted()) before its introduction band \(introduction)")
+        }
+    }
+
     // MARK: - Determinism
 
     /// The first 64 non-empty sweep chunks give the same list on a repeated
@@ -484,16 +506,22 @@ final class StreamedCreatureSpawnPlanTests: XCTestCase {
 
     /// Above the shallowest corridor start (row -81) and below the deepest
     /// (row -32,001) no corridor row is in range: the top chunk gives nil for
-    /// bodies from row -23 up and still agrees with the oracle (the pad may
-    /// exclude); the bottom chunk gives nil everywhere and excludes nothing.
+    /// bodies from row -21 up (the shallowest start row plus the character
+    /// height plus the safe distance) and still agrees with the oracle (the
+    /// pad may exclude); the bottom chunk gives nil everywhere and excludes
+    /// nothing.
     func testRowsWithoutCorridorStartsGiveNoCorridorRange() throws {
         let generator = Generator(seed: seed)
         let top = ChunkPosition(x: generator.corridorCenterX(atY: -32) / chunkSize, y: -1)
         let topExclusion = StartExclusion(generator: generator, chunk: top)
+        // Shallowest start row -81 (depth 80), plus the character height 9 and
+        // the safe distance 50 (D): -81 + 9 + 50 = -22.
+        let lastRowWithRange = -22
         for size in Self.bodySizes {
             for y in (chunkRect(top).minY + 1)...(chunkRect(top).maxY - size.height + 1) {
                 let range = topExclusion.corridorCenterRange(bodyMinY: y, height: size.height)
-                XCTAssertEqual(range == nil, y > -24, "row \(y) height \(size.height): \(String(describing: range))")
+                XCTAssertEqual(range == nil, y > lastRowWithRange,
+                               "row \(y) height \(size.height): \(String(describing: range))")
             }
         }
         try assertExclusionMatchesOracle(top, generator: generator)
@@ -928,47 +956,63 @@ final class StreamedCreatureSpawnPlanTests: XCTestCase {
 
     /// FNV-1a 64 over each chunk of `chunksOutsideBlendWindows` (x, y, spawn
     /// count, then every spawn's kind name, x and y) per seed, for seeds 1
-    /// and `seed`. Pinned on the plan before rosters followed the blend.
-    private let expectedOutsideBlendPlanFingerprints: [UInt64] = [0x6293_5F1E_8586_4CD0, 0xDFE5_0452_ABAE_E128]
+    /// and `seed`, split into the shallow bands 0-1 (the first 10 chunks) and
+    /// the deep bands 2-7 (the other 30). Bands 0-1 hold no ranged kind; their
+    /// plans move only through the safe distance.
+    private let expectedShallowBandPlanFingerprints: [UInt64] = [0x67C7_B757_C349_076B, 0x1649_4E36_5515_FBD1]
+    private let expectedDeepBandPlanFingerprints: [UInt64] = [0x2FB8_A0A5_9221_59AC, 0x7DA3_D8F5_A31E_FA4D]
+    private let shallowPlanChunkCount = 10
 
-    func testCreaturePlansOutsideBlendWindowsAreUnchanged() {
+    func testCreaturePlansOutsideBlendWindowsMatchTheirPins() {
         var spawnCounts: [Int] = []
-        let fingerprints = [UInt64(1), seed].map { planSeed -> UInt64 in
+        var shallow: [UInt64] = []
+        var deep: [UInt64] = []
+        for planSeed in [UInt64(1), seed] {
             let generator = Generator(seed: planSeed)
-            var hash: UInt64 = 0xcbf2_9ce4_8422_2325
-            func mix(_ byte: UInt8) {
-                hash ^= UInt64(byte)
-                hash = hash &* 0x0000_0100_0000_01b3
-            }
-            func mix(_ value: Int32) {
-                let bits = UInt32(bitPattern: value)
-                for shift in stride(from: 0, to: 32, by: 8) {
-                    mix(UInt8(truncatingIfNeeded: bits >> shift))
-                }
-            }
-            var spawnCount = 0
             let chunks = chunksOutsideBlendWindows(generator: generator)
             XCTAssertEqual(chunks.count, 40, "seed \(planSeed)")
-            for chunk in chunks {
-                let spawns = generator.creatureSpawns(in: chunk)
-                spawnCount += spawns.count
-                mix(Int32(chunk.x))
-                mix(Int32(chunk.y))
-                mix(UInt8(spawns.count))
-                for spawn in spawns {
-                    spawn.kind.rawValue.utf8.forEach { mix($0) }
-                    mix(UInt8(0))
-                    mix(Int32(spawn.cell.x))
-                    mix(Int32(spawn.cell.y))
-                }
-            }
-            spawnCounts.append(spawnCount)
-            return hash
+            let shallowPlan = planFingerprint(of: Array(chunks.prefix(shallowPlanChunkCount)), generator: generator)
+            let deepPlan = planFingerprint(of: Array(chunks.dropFirst(shallowPlanChunkCount)), generator: generator)
+            shallow.append(shallowPlan.hash)
+            deep.append(deepPlan.hash)
+            spawnCounts.append(shallowPlan.spawnCount + deepPlan.spawnCount)
         }
         XCTAssertTrue(spawnCounts.allSatisfy { $0 >= 40 }, "a chunk without spawns: \(spawnCounts)")
-        XCTAssertEqual(fingerprints, expectedOutsideBlendPlanFingerprints,
-                       "plans outside the blend windows changed (spawns \(spawnCounts)): "
-                           + fingerprints.map { String(format: "0x%016llX", $0) }.joined(separator: ", "))
+        XCTAssertEqual(shallow, expectedShallowBandPlanFingerprints,
+                       "plans of bands 0-1 outside the blend windows changed (spawns \(spawnCounts)): "
+                           + shallow.map { String(format: "0x%016llX", $0) }.joined(separator: ", "))
+        XCTAssertEqual(deep, expectedDeepBandPlanFingerprints,
+                       "plans of bands 2-7 outside the blend windows changed (spawns \(spawnCounts)): "
+                           + deep.map { String(format: "0x%016llX", $0) }.joined(separator: ", "))
+    }
+
+    private func planFingerprint(of chunks: [ChunkPosition], generator: Generator) -> (hash: UInt64, spawnCount: Int) {
+        var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+        func mix(_ byte: UInt8) {
+            hash ^= UInt64(byte)
+            hash = hash &* 0x0000_0100_0000_01b3
+        }
+        func mix(_ value: Int32) {
+            let bits = UInt32(bitPattern: value)
+            for shift in stride(from: 0, to: 32, by: 8) {
+                mix(UInt8(truncatingIfNeeded: bits >> shift))
+            }
+        }
+        var spawnCount = 0
+        for chunk in chunks {
+            let spawns = generator.creatureSpawns(in: chunk)
+            spawnCount += spawns.count
+            mix(Int32(chunk.x))
+            mix(Int32(chunk.y))
+            mix(UInt8(spawns.count))
+            for spawn in spawns {
+                spawn.kind.rawValue.utf8.forEach { mix($0) }
+                mix(UInt8(0))
+                mix(Int32(spawn.cell.x))
+                mix(Int32(spawn.cell.y))
+            }
+        }
+        return (hash, spawnCount)
     }
 
     // MARK: - Sites

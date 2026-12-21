@@ -206,7 +206,7 @@ final class ScenarioCaptureLightingTests: XCTestCase {
     func testStreamedLavaBandLitCellsUseTheBuilderLightsWithResidency() throws {
         let scenario = SandboxScenario.streamedLavaBand
         let streamed = try XCTUnwrap(scenario.streamed)
-        XCTAssertEqual(streamed.cameraLongEdgeCells, 160)
+        XCTAssertEqual(streamed.cameraLongEdgeCells, 289)
         var runner = try StreamedSandboxRunner(scenario: scenario, residency: StreamedRunCamera())
         var frames = 0
         while !runner.isFinished {

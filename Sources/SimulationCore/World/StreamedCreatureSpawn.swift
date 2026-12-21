@@ -22,9 +22,10 @@ extension StreamedWorldGenerator {
     /// Spawns per chunk at most: the slot count.
     public static let maxCreatureSpawnsPerChunk = 2
     /// Smallest Chebyshev gap, in cells, between a spawn's body and the body
-    /// of any `StreamedRun.Start`: the largest rostered detection radius (40)
-    /// plus 8.
-    public static let creatureSafeDistance = 48
+    /// of any `StreamedRun.Start`: the largest rostered detection radius (50,
+    /// turretmoth). A body gap above it puts the centres at least D + 3 apart,
+    /// outside every detection radius. Territory notice is not bounded by it.
+    public static let creatureSafeDistance = 50
 
     /// Cells around a chunk the spawn rules read (`satisfiesRules` reaches 3
     /// cells sideways and 4 rows above a body that ends on the chunk's top row).

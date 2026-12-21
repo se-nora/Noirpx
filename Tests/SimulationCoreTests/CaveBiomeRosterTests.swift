@@ -125,6 +125,49 @@ final class CaveBiomeRosterTests: XCTestCase {
         }
     }
 
+    // MARK: - Ranged kinds
+
+    /// Spitling joins the roster at level 3, burstback at 4, turretmoth at 5, and
+    /// every level after holds all three; levels 1-2 keep their original lines.
+    func testRangedKindsFirstAppearAtLevelsThreeFourFive() {
+        let ranged: [Creature.Kind] = [.spitling, .burstback, .turretmoth]
+        let expected: [[Creature.Kind]] = [
+            [], [],
+            [.spitling],
+            [.spitling, .burstback],
+            [.spitling, .burstback, .turretmoth],
+            [.spitling, .burstback, .turretmoth],
+            [.spitling, .burstback, .turretmoth],
+            [.spitling, .burstback, .turretmoth],
+        ]
+        let spatialRules: Set<String> = ["validFloor", "air"]
+        for level in 1...8 {
+            let roster = CaveBiomeRoster.config(forLevel: level, height: 128).creatureRoster
+            let entries = roster.filter { ranged.contains($0.kind) }
+            XCTAssertEqual(entries.map(\.kind), expected[level - 1], "Level \(level): ranged kinds")
+            for entry in entries {
+                XCTAssertGreaterThan(entry.countBudget, 0, "Level \(level) \(entry.kind): countBudget")
+                XCTAssertTrue(Set(entry.spawnRules).isSubset(of: spatialRules),
+                              "Level \(level) \(entry.kind): spawnRules \(entry.spawnRules) are not spatial-only")
+            }
+        }
+
+        let levelOne = [
+            CreatureRosterEntry(kind: .crawler, countBudget: 3, depthScaling: 1.0, spawnRules: ["validFloor"]),
+            CreatureRosterEntry(kind: .scuttler, countBudget: 2, depthScaling: 1.0, spawnRules: ["validFloor"]),
+            CreatureRosterEntry(kind: .bounder, countBudget: 1, depthScaling: 0.8, spawnRules: ["validFloor"]),
+            CreatureRosterEntry(kind: .slimeskimmer, countBudget: 1, depthScaling: 1.0, spawnRules: ["validFloor", "inSlime"]),
+        ]
+        let levelTwo = [
+            CreatureRosterEntry(kind: .basher, countBudget: 2, depthScaling: 1.0, spawnRules: ["validFloor"]),
+            CreatureRosterEntry(kind: .crawler, countBudget: 2, depthScaling: 1.2, spawnRules: ["validFloor", "nearLava"]),
+            CreatureRosterEntry(kind: .skitter, countBudget: 1, depthScaling: 0.5, spawnRules: ["validFloor"]),
+            CreatureRosterEntry(kind: .emberwing, countBudget: 1, depthScaling: 0.8, spawnRules: ["validFloor", "nearLava", "air"]),
+        ]
+        XCTAssertEqual(CaveBiomeRoster.config(forLevel: 1, height: 128).creatureRoster, levelOne)
+        XCTAssertEqual(CaveBiomeRoster.config(forLevel: 2, height: 128).creatureRoster, levelTwo)
+    }
+
     // MARK: - Roster accessibility
 
     func testRosterAccessibility() {

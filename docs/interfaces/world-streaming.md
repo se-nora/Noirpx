@@ -190,7 +190,7 @@ the undercroft floor.
   (layer 2), so no corridor, gallery, cavern or pocket shows through.
 - **Clearances:** no pocket lies within `outer` grown by `pocketClearance`
   (24 cells, box distance), and no planned creature body comes within
-  `creatureSafeDistance` (48 cells, box gap) of `outer` (see
+  `creatureSafeDistance` (50 cells, box gap) of `outer` (see
   [Creatures](#creatures)).
 - **Lookups:** `material(at:)` tests only room k for a cell at depth d with
   k = d >> 12 and d & 4,095 in 6 ... 505 (every row of room k grown by the
@@ -826,8 +826,9 @@ the title, and never saved. Layout and drawing are in
   is shorter or narrower than the square holds chunks it never shows.
 - Explosions of creature projectiles are drained inside `Simulation`'s tick,
   never reach the creature step's queued blasts and so never hurt the streamed
-  player; a direct hit still counts as `.creatureProjectile` damage. No
-  rostered kind shoots, so no run meets this yet.
+  player; a direct hit still counts as `.creatureProjectile` damage. Ranged
+  kinds are rostered from band 2 (spitling), band 3 (burstback) and band 4
+  (turretmoth), so generated runs meet this path.
 - Planned creatures appear and vanish at the simulated region's edge, 4 or
   more chunks from the focus chunk and often inside the view (see
   [Creatures](#creatures)).
@@ -969,8 +970,11 @@ chunk wholly inside the roster band's nominal depths skips the admission
 check: every cell there has that band as its own. A precondition rejects a
 roster entry that carries a rarity or metadata tag instead of spatial rules.
 
-**Safe distance.** `creatureSafeDistance` D = 48: the largest detection radius
-among rostered kinds (40, emberwing) plus a margin of 8. More than D cells
+**Safe distance.** `creatureSafeDistance` D = 50: the largest detection radius
+among rostered kinds (50, turretmoth). A body gap above D puts the two centres
+at least D + 3 apart, so no planned creature starts within detection range of
+the player. Territory notice, which reaches any distance inside a creature's
+territory, is not bounded by D. More than D cells
 separate every spawn's body from the 5 × 9 character body at every
 `StreamedRun.Start` (the Chebyshev gap, counting the cells strictly between
 them): the spawn pad, the gallery start of each band, and the corridor start at
@@ -994,12 +998,12 @@ depths:
 | --- | --- | --- | --- | --- |
 | 0 | 6.8 | 0.053 | 0.043 | crawler 88/96, scuttler 59/67, bounder 30/34, slimeskimmer 0/29 |
 | 1 | 5.7 | 0.045 | 0.019 | basher 61/75, crawler 0/77, skitter 18/19, emberwing 0/42 |
-| 2 | 4.5 | 0.035 | 0.026 | basher 51/62, bounder 54/57, emberwing 0/18 |
-| 3 | 6.4 | 0.050 | 0.026 | crawler 54/55, scuttler 54/56, slimeskimmer 0/92 |
-| 4 | 4.2 | 0.033 | 0.021 | basher 27/35, crawler 59/66, crystalstalker 0/26 |
-| 5 | 5.0 | 0.039 | 0.020 | scuttler 83/88, slimeskimmer 0/56 |
-| 6 | 3.4 | 0.027 | 0.004 | basher 16/18, emberwing 0/81 |
-| 7 | 3.0 | 0.023 | 0.007 | bounder 28/30, crystalstalker 0/66 |
+| 2 | 6.5 | 0.051 | 0.039 | basher 51/62, bounder 54/57, emberwing 0/18, spitling 54/61 |
+| 3 | 10.4 | 0.081 | 0.051 | crawler 54/55, scuttler 54/56, slimeskimmer 0/92, spitling 55/65, burstback 45/61 |
+| 4 | 10.2 | 0.080 | 0.062 | basher 27/35, crawler 59/66, crystalstalker 0/26, spitling 50/61, burstback 55/72, turretmoth 62/74 |
+| 5 | 11.0 | 0.086 | 0.064 | scuttler 83/88, slimeskimmer 0/56, spitling 53/59, burstback 68/81, turretmoth 58/67 |
+| 6 | 9.4 | 0.073 | 0.046 | basher 16/18, emberwing 0/81, spitling 66/72, burstback 56/70, turretmoth 52/58 |
+| 7 | 9.0 | 0.070 | 0.049 | bounder 28/30, crystalstalker 0/66, spitling 56/66, burstback 59/73, turretmoth 56/62 |
 
 A rolled kind with no site leaves its slot empty, so the measured density
 stays below the target. Two kinds cannot spawn on generated terrain at all:
@@ -1012,8 +1016,11 @@ bands 1 and 6, more than 24 cells from every carved path, so few floors have
 them within 3 cells of the body (`nearLava`; in band 2 only a band 1 pocket
 across the boundary could), and few cavern floors have both a ceiling within 2 rows
 above the body (`onCeiling`) and ice within 2 cells (`inIce`). These kinds
-take 119 of band 1's 213 rolls, 81 of band 6's 99 and 66 of band 7's 96, which
-puts those three bands below half their target.
+take 119 of band 1's 213 rolls, which puts band 1 below half its target. They
+also take 81 of band 6's 299 rolls and 66 of band 7's 297. The ranged kinds
+(spitling, burstback, turretmoth) need only `validFloor` and `air`, and place
+74 to 92 percent of their rolls, so bands 2 to 7 reach 62 to 78 percent of
+their target.
 
 **Cost (estimated, unmeasured).** A chunk whose slots roll nothing costs two
 hashes, four draws and two `bandBlend(atX:depth:)` calls: well under 1 µs. A chunk with a

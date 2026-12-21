@@ -2129,6 +2129,43 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   (`streamed-biome-transition-motifs`).
   Pockets are sparse, so few cells of either palette stand in a zone. See
   [blend zones](docs/interfaces/world-streaming.md#generator).
+- **Ranged creatures are rostered from level 3:** spitling joins the rosters
+  of levels 3 to 8, burstback those of levels 4 to 8 and turretmoth those of
+  levels 5 to 8, so generated Cave Runs meet them from level 3 and streamed
+  bands from band 2 (spitling), 3 (burstback) and 4 (turretmoth); levels 1 and
+  2 and bands 0 and 1 hold none. Each entry has count budget 2, depth scaling
+  1.0 and is appended after the level's existing entries: a streamed roll takes
+  the first entry whose cumulative weight exceeds it, so appending keeps every
+  existing kind's roll range and the new kinds only take rolls that were empty,
+  where inserting would reshuffle every band from level 3. Budget 2 because
+  Cave Run's effective budget is round(budget × depthScaling × average band
+  weight × budget scale), the band weights are at least 0.6 and the scale is
+  0.75 at levels 3 and 4: budget 1 rounds to 0 there (0.45), budget 2 to at
+  least 1 (0.9). Spitling and burstback use `validFloor` and `air`, like
+  emberwing's flyer body but without `nearLava`: lava and gunpowder lie only in
+  pockets of bands 1 and 6, so `nearLava` yields no streamed placement in
+  bands 1, 2 and 6. Turretmoth is a ground turret and uses `validFloor` alone.
+  `creatureSafeDistance` is 50, the largest rostered detection radius
+  (turretmoth); the old margin of 8 is dropped because a body gap above D puts
+  the two centres at least D + 3 apart, so no planned creature starts within
+  its detection radius of the player at a start. Territory notice, which
+  reaches any distance inside a territory, is not bounded by D. Rejected: 58
+  (the old margin on the new radius), which removes the planned subjects of
+  `streamed-creature-encounter` and `streamed-territory-aggro`. The constant
+  also drives the start exclusion and the sanctuary clearance, so bodies at a
+  gap of 49 or 50 from a start or sanctuary leave the plan in every band,
+  bands 0 and 1 included; that is the only change those bands see. Versions:
+  `terrainVersion` stays 3 and `rulesVersion` stays 32 (no generated cell and
+  no rule changes; the biome structure rooms and the streamed blend are the
+  precedents). `digestVersion` stays 22: it marks what `SimulationSnapshot.digest`
+  hashes, generated chunk content included, creatures lie outside it, and
+  rosters and the spawn plan change no cell. A level 3+ Cave Run save or a
+  streamed save resumed on this build meets the new rosters; nothing has
+  shipped and resume is promised for the same build only. A bump to 23 would
+  move every digest through the version word and hide whether a level 1 or 2
+  golden moved. See [world streaming](docs/interfaces/world-streaming.md#creatures)
+  and [save format](docs/interfaces/save-format.md). Way back: delete the
+  appended roster entries and restore the safe distance 48.
 - **Streamed sanctuaries are terrain:** a streamed run's sanctuary at each band
   boundary is a generator layer, a pure function of the seed, with an
   indestructible shell that the guide corridor enters from above and leaves from

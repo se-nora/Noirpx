@@ -1,7 +1,7 @@
 ---
 id: world-biome-transitions
 title: Blended biome transitions at band boundaries
-status: todo
+status: inprogress
 priority: 44
 complexity: 6
 track: noita

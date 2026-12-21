@@ -247,8 +247,14 @@ public struct Simulation {
     /// `MaterialContact.eventCap` on the first reset. Not saved, digested or
     /// published.
     var contactCandidates: [ContactCandidate] = []
-    /// Tick of the last played burning event per bucket. Not saved, digested or published.
+    /// Tick of the last played burning event per bucket. Reserved to
+    /// `MaterialContact.fireCadenceCapacity` on the first reset with a sink. Not
+    /// saved, digested or published.
     var fireCadence: [ContactBucket: UInt64] = [:]
+    /// Scratch for the in-place cadence prune: the expired buckets, removed after
+    /// the scan. Empty between ticks; reserved with `fireCadence`. Not saved,
+    /// digested or published.
+    var expiredFireBuckets: [ContactBucket] = []
 
     /// Tick of the last played flask collect / pour sound. Not saved, digested or published.
     var lastFlaskCollectAudioTick: UInt64? = nil

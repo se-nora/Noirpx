@@ -931,9 +931,9 @@ final class SaveCodecTests: XCTestCase {
         // flags = 0
         let flags = UInt16(bytes[6]) | (UInt16(bytes[7]) << 8)
         XCTAssertEqual(flags, 0)
-        // rulesVersion = 31 (phased schedule is the only material pass)
+        // rulesVersion = 32 (lava spends heat boiling water)
         let rulesVersion = UInt16(bytes[8]) | (UInt16(bytes[9]) << 8)
-        XCTAssertEqual(rulesVersion, 31)
+        XCTAssertEqual(rulesVersion, 32)
         // digestVersion = 21
         let digestVersion = UInt16(bytes[10]) | (UInt16(bytes[11]) << 8)
         XCTAssertEqual(digestVersion, 21)

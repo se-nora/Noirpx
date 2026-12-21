@@ -28,12 +28,14 @@ final class MaterialExpansionTests: XCTestCase {
         XCTAssertEqual(thermal.burnElapsed, 1)
     }
 
-    func testLavaWaterReaction() throws {
+    func testLavaNextToWaterBoilsItAndStaysLavaWithReducedHeat() throws {
         var sim = Simulation(seed: 2)
         try sim.enqueue(.init(tick: 1, position: p(0, 0), material: .lava))
         try sim.enqueue(.init(tick: 1, position: p(1, 0), material: .water))
         try sim.advance()
-        XCTAssertEqual(try sim.snapshot.material(at: p(0, 0)), .solid)
+        XCTAssertEqual(try sim.snapshot.material(at: p(0, 0)), .lava)
+        XCTAssertEqual(try sim.snapshot.thermalState(at: p(0, 0)),
+                       ThermalCellState(heat: 27000))
         XCTAssertEqual(try sim.snapshot.material(at: p(1, 0)), .steam)
     }
 
@@ -151,13 +153,13 @@ final class MaterialExpansionTests: XCTestCase {
         XCTAssertFalse(action.writes.contains { $0.0 == target && $0.1 == .ice })
     }
 
-    func testLavaWaterReactionConservation() throws {
+    func testLavaWaterQuenchConservesCells() throws {
         var sim = Simulation(seed: 2)
         try sim.enqueue(.init(tick: 1, position: p(0, 0), material: .lava))
         try sim.enqueue(.init(tick: 1, position: p(1, 0), material: .water))
         try sim.advance()
-        // Lava + water → rock + steam (2 cells → 2 cells, conservation preserved)
-        XCTAssertEqual(try sim.snapshot.material(at: p(0, 0)), .solid)
+        // lava + water -> lava + steam (2 cells -> 2 cells, conservation preserved)
+        XCTAssertEqual(try sim.snapshot.material(at: p(0, 0)), .lava)
         XCTAssertEqual(try sim.snapshot.material(at: p(1, 0)), .steam)
     }
 

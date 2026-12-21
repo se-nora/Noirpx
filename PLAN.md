@@ -1277,7 +1277,7 @@ emitter and are the same as without it.
   calling thread; the app host runs the host worker count (2 on machines with
   2+ active cores, otherwise 1); `StreamedWorld` and `StreamedRun` take
   `workers:`. The schedule is not part of snapshots, digests or saves.
-  `SaveCodec.rulesVersion` is 31; saves recorded under 30 or earlier are
+  `SaveCodec.rulesVersion` is 32; saves recorded under 31 or earlier are
   rejected. Contract:
   [core grid](docs/interfaces/core-grid-commands.md#material-pass-schedule).
 - The simulation reproduces the same state for the same initial state, seed,

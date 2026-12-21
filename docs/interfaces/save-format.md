@@ -185,7 +185,7 @@ Header, 24 bytes:
 | 0 | 4 | magic, ASCII `NRSV` = `0x4E 0x52 0x53 0x56` |
 | 4 | 2 | format version, `1` |
 | 6 | 2 | flags, defined per format version: format 1 defines none (`0`; nonzero is rejected), format 7 defines bit 0 (a sanctuary block follows the pickup block), bit 1 (a perk block ends the sanctuary block), bit 2 (the sanctuary shop is one typed offer list) and bit 3 (a creature-relations block ends the payload); bits 1 and 2 are valid only with the bits below them and bit 3 with any of them, so the accepted values are `0x0000`, `0x0001`, `0x0003` and `0x0007`, each with or without `0x0008`, and the encoder writes `0x0000` or `0x0007`, with or without `0x0008` |
-| 8 | 2 | rules version, `31` |
+| 8 | 2 | rules version, `32` |
 | 10 | 2 | digest version, `21` |
 | 12 | 4 | payload byte count u32, excluding the header |
 | 16 | 8 | material digest u64 of the saved world (digest version 21) |
@@ -345,7 +345,7 @@ Three independent numbers appear in the header:
   rejected. Trailing bytes and unknown flags are rejected rather than skipped,
   so v1 is deliberately not forward-compatible. Flags are defined per format
   version; a bit the version does not define is rejected as `unsupportedFlags`.
-- **Rules version** (31): the deterministic ruleset. It must be bumped whenever
+- **Rules version** (32): the deterministic ruleset. It must be bumped whenever
   the same seed, commands, and active region could produce a different state
   than under the previous rules (movement order, reaction order, thermal
   constants, RNG, material identifier reuse, character/course/warden behavior).
@@ -384,7 +384,7 @@ log; it records no input history.
 public struct SaveCodec: Sendable {
     public static let headerByteCount = 24
     public static let formatVersion: UInt16 = 1
-    public static let rulesVersion: UInt16 = 31
+    public static let rulesVersion: UInt16 = 32
     public static let digestVersion = UInt16(SimulationSnapshot.digestVersion)  // 21
 
     public static let maximumPayloadBytes = 16 * 1024 * 1024
@@ -453,7 +453,7 @@ command-enqueueing API other than validated restoration.
 ## Version 7: canonical run format
 
 The canonical `encodeRun`/`decodeRun` format is v7 (`SaveCodec.v7FormatVersion`)
-with `rulesVersion = 31` and `digestVersion = 21`. Material identifiers run
+with `rulesVersion = 32` and `digestVersion = 21`. Material identifiers run
 0-20; the remains materials `corpse`, `bone` and `ash` (18-20) are ordinary
 cells and round-trip with the chunks. The damage-cause codes (u8) are 0 none,
 1 contact, 2 explosion, 3 fire, 4 lava, 5 acid, 6 fall damage, 7 fell below the
@@ -488,7 +488,7 @@ omitted and therefore have zero motion on restore. The arrays are part of the
 chunk snapshot and the saved-world digest.
 
 The Beacon Run v1 layout appends the same two motion fields after `fireElapsed`
-(20 bytes per nonempty cell) and shares `rulesVersion = 31` with the canonical
+(20 bytes per nonempty cell) and shares `rulesVersion = 32` with the canonical
 run format. The legacy Cave Run v3 encoder does not carry motion.
 
 ### Liquid flow block
@@ -570,13 +570,16 @@ starts with both empty.
 
 Decode rejects other canonical run formats and rules rather than migrating
 them: a format 6 save fails with `SaveError.unknownFormatVersion(6)`, and a save
-at `rulesVersion` 30 or earlier (Beacon Run v1 included) fails with
+at `rulesVersion` 31 or earlier (Beacon Run v1 included) fails with
 `SaveError.unsupportedRulesVersion`. Version 30 is the creature relations:
 creature factions, packs, provocation and target locks decide whom a creature
 attacks, so the same seed, commands and region no longer reproduce a run
 recorded under 29. Version 31 makes the phased material pass the only one:
 every session moves its cells in four checkerboard phases with keyed draws, so
 the same seed, commands and region no longer reproduce a run recorded under 30.
+Version 32 is where lava spends heat boiling water: a quench costs the lava
+3000 of its heat and hardens it only at 3000 or less, so the same seed, commands
+and region no longer reproduce a run recorded under 31.
 Motion is validated, never clamped:
 empty/non-profile cells require zeroes; sand velocity is [-512, 0], water
 [-768, 0], Steam [0, 1024], and remainders [-255, 255]. Invalid entries throw

@@ -66,13 +66,15 @@ final class AudioContactPhasedTests: XCTestCase {
         }
     }
 
-    /// Lava at (x, y) beside water at (x + 1, y), floored and walled in solid.
-    /// The contact plays at the water cell.
+    /// Lava holding exactly one quench of heat (`LavaBehavior.quenchHeatCost`) at (x, y)
+    /// beside water at (x + 1, y), floored and walled in solid. It boils the water and
+    /// hardens on its first turn, so the cup plays one lava + water contact, at the water
+    /// cell. Multi-boil lava is covered by LavaQuenchTests.
     private func lavaWaterCup(_ sim: inout Simulation, x: Int, y: Int) {
         fill(&sim, .solid, x: (x - 1)...(x + 2), y: (y - 1)...(y - 1))
         sim.set(.solid, at: p(x - 1, y))
         sim.set(.solid, at: p(x + 2, y))
-        sim.set(.lava, at: p(x, y))
+        sim.set(.lava, at: p(x, y), thermal: ThermalCellState(heat: LavaBehavior.quenchHeatCost))
         sim.set(.water, at: p(x + 1, y))
     }
 

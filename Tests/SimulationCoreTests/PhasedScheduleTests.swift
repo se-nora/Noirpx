@@ -78,6 +78,41 @@ final class PhasedScheduleTests: XCTestCase {
         }
     }
 
+    /// Lava falls into a water pool and keeps boiling it across the chunk seam at
+    /// x = 0 (both fills lie in chunk row -2) while it spends heat, so quenches
+    /// happen on every worker count.
+    func testOneTwoFourAndEightWorkersPublishTheSameDigestEveryTickOnLavaPouredIntoWater() throws {
+        var inspectCalls = 0
+        var steamCells = 0
+        var spentLavaCells = 0
+        try assertWorkerCountsAgreeEveryTick(seed: 1010, workerCounts: [1, 2, 4, 8], fills: [
+            Fill(material: .water, x: -48..<48, y: -128 ..< -112),
+            Fill(material: .lava, x: -8..<8, y: -108 ..< -104),
+        ]) { simulation in
+            inspectCalls += 1
+            guard inspectCalls == reducedDenseSceneTicks else { return }
+            let spentHeat = LavaBehavior.initialHeat - LavaBehavior.quenchHeatCost
+            for y in -128 ..< 64 {
+                for x in -64..<64 {
+                    let position = CellPosition(x: x, y: y)
+                    switch simulation.material(at: position) {
+                    case .steam:
+                        steamCells += 1
+                    case .lava:
+                        if let state = try? simulation.thermalState(at: position), state.heat <= spentHeat {
+                            spentLavaCells += 1
+                        }
+                    default:
+                        break
+                    }
+                }
+            }
+        }
+        XCTAssertEqual(inspectCalls, reducedDenseSceneTicks)
+        XCTAssertGreaterThan(steamCells, 0, "the pour must boil water into steam")
+        XCTAssertGreaterThan(spentLavaCells, 0, "some lava must have paid for a quench and still flow")
+    }
+
     func testOneTwoAndFourWorkersPublishTheSameDigestEveryTickOnReducedFireOilBurn() throws {
         try assertWorkerCountsAgreeEveryTick(seed: 1003, fills: [
             Fill(material: .oil, x: -48..<48, y: -128 ..< -96),

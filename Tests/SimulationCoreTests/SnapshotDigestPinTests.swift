@@ -4,9 +4,11 @@ import XCTest
 
 /// Literal digests of fixed scenarios, captured at commit bbb49d84, before any
 /// chunk array buffer was recycled. A difference means published or simulated
-/// bytes changed; never record these values again to make a change pass. The
-/// one re-record so far was the digest layout change of version 21, which
-/// appended the liquid flow field to every digest.
+/// bytes changed. A pin is re-recorded only when a rules change moves the
+/// world, never to make a buffer or scheduling change pass; the old values stay
+/// in git history. Two re-records so far: the digest layout change of version 21,
+/// which appended the liquid flow field to every digest, and rulesVersion 32,
+/// where lava spends heat boiling water (only the cave pins moved).
 ///
 /// Every scenario holds the last two published snapshots, as the app does, so a
 /// buffer reused while still referenced shows up in a digest.
@@ -15,9 +17,11 @@ final class SnapshotDigestPinTests: XCTestCase {
     private static let tickCount: UInt64 = 300
     private static let pinInterval: UInt64 = 50
 
+    /// Re-recorded for rulesVersion 32 (lava spends heat boiling water); the
+    /// streamed pins below did not move.
     private static let cavePhasedPins: [UInt64] = [
-        11937915512808083156, 14681890493844105841, 13352866538159187881,
-        16199552247666912775, 1614352335625294647, 9842957547855838351,
+        8405023615713894808, 11185958909098876507, 5462750023333316270,
+        18249410043614910366, 1446790077096995229, 6140886883532125800,
     ]
     private static let streamedPins: [UInt64] = [
         16165267331830945792, 3091772566723442693, 3972680653750216069,

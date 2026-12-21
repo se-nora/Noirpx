@@ -39,7 +39,8 @@ internal struct GoldenDigests {
         "CaveRunTests/testPhasedReplayQuick_128x64": 0x38dd233474d0d475,
         "CaveRunTests/testPhasedReplayWithHealth": 0x4061328a4867733e,
         "CaveSpawnReplayTests/testPhasedReplayRep_1_128x64": 0x591852c12887d249,
-        "CaveSpawnReplayTests/testPhasedReplayRep_42_128x64": 0x48ec1ffb9dea2031,
+        // Seed 42 re-recorded for rulesVersion 32 (lava spends heat boiling water): 0x48ec1ffb9dea2031 -> 0xa892719c3890e383.
+        "CaveSpawnReplayTests/testPhasedReplayRep_42_128x64": 0xa892719c3890e383,
         "CaveSpawnReplayTests/testPhasedReplayRep_64_128x64": 0x8d0911932286f90a,
         "CreatureDefensesTests/testPhasedReplayGoldenDigest": 0xeb932ca88d6f031d,
         "WorldTests/testPhasedReplayFixture": 0xd17b9575354e303f,

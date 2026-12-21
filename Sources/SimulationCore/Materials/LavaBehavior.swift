@@ -1,3 +1,6 @@
+/// Lava flows, ignites and cools. A cardinal water neighbour is boiled to steam
+/// and costs the lava `quenchHeatCost` of its own heat; lava with that much heat
+/// or less hardens to solid on the same turn.
 final class LavaBehavior: MaterialBehavior, @unchecked Sendable {
     override var acts: Bool { true }
     override var usesDirection: Bool { true }
@@ -10,6 +13,12 @@ final class LavaBehavior: MaterialBehavior, @unchecked Sendable {
 
     /// Heat a freshly seeded lava cell starts with.
     static let initialHeat: UInt16 = 30000
+
+    /// Water cells one fresh lava cell boils before it hardens.
+    static let quenchesPerFreshCell: UInt16 = 10
+
+    /// Heat one quench costs; lava at or below it hardens on its next quench.
+    static let quenchHeatCost: UInt16 = initialHeat / quenchesPerFreshCell
 
     /// Processed turns per point of heat lost while hot. The cooling phase is
     /// stored in `burnElapsed` and travels with the cell.
@@ -64,18 +73,26 @@ final class LavaBehavior: MaterialBehavior, @unchecked Sendable {
                           thermal: (CellPosition) -> ThermalCellState,
                           rng: () -> Bool = { false }) -> MaterialAction {
         var action = MaterialAction()
+        var state = thermal(source)
         let cardinals = [(0, -1), (-1, 0), (1, 0), (0, 1)]
         if let waterPos = cardinals.map({ CellPosition(x: source.x + $0.0, y: source.y + $0.1) })
             .first(where: { canVisit($0) && material($0) == .water }) {
-            action.writes.append((source, .solid))
+            let hardens = state.heat <= Self.quenchHeatCost
+            if hardens {
+                action.writes.append((source, .solid))
+                action.moved.append(source)
+            }
             action.writes.append((waterPos, .steam))
-            action.moved.append(source)
             action.moved.append(waterPos)
             action.thermalWrites.append((waterPos, ThermalCellState(heat: Self.quenchSteamHeat)))
-            action.thermalWrites.append((source, .zero))
+            if hardens {
+                action.thermalWrites.append((source, .zero))
+            } else {
+                state.heat -= Self.quenchHeatCost
+                action.thermalWrites.append((source, state))
+            }
             return action
         }
-        var state = thermal(source)
         let neighbors = [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)]
         for (dx, dy) in neighbors {
             let target = CellPosition(x: source.x + dx, y: source.y + dy)

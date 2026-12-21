@@ -30,31 +30,36 @@ final class SandboxShowcaseTests: XCTestCase {
 
     // MARK: - lava-meets-water
 
-    func testLavaMeetsWaterMakesSteamAndStone() throws {
+    func testLavaMeetsWaterBoilsFarMoreWaterThanItTurnsToStone() throws {
         var runner = try SandboxRunner(scenario: .lavaMeetsWater)
-        let basin = cells(x: 44...83, y: 11...22)
-        let snapshot = runner.run.simulation.snapshot
-        XCTAssertTrue(try basin.allSatisfy { try snapshot.material(at: $0) == .water }, "basin starts all water")
-        let initialWater = materialCounts(snapshot)[.water, default: 0]
-        XCTAssertEqual(initialWater, basin.count)
+        let basin = cells(x: 44...83, y: 11...40)
+        let basinWater = { (snapshot: SimulationSnapshot) throws -> Int in
+            try basin.filter { try snapshot.material(at: $0) == .water }.count
+        }
+        let start = runner.run.simulation.snapshot
+        let initialWater = try basinWater(start)
+        XCTAssertEqual(initialWater, cells(x: 44...83, y: 11...22).count, "basin starts all water")
+        let initialSolid = materialCounts(start)[.solid, default: 0]
 
-        var sawSteam = false
-        var sawWaterLoss = false
+        var peakDeficit = 0
+        var steamTick: Int?
         while !runner.isFinished {
             try runner.step()
-            let counts = materialCounts(runner.run.simulation.snapshot)
-            sawSteam = sawSteam || counts[.steam, default: 0] > 0
-            sawWaterLoss = sawWaterLoss || counts[.water, default: 0] < initialWater
+            let snapshot = runner.run.simulation.snapshot
+            peakDeficit = max(peakDeficit, initialWater - (try basinWater(snapshot)))
+            if steamTick == nil, materialCounts(snapshot)[.steam, default: 0] > 0 { steamTick = runner.tick }
             assertPlayerUnharmed(runner)
         }
-        XCTAssertTrue(sawSteam, "water boiled into steam")
-        XCTAssertTrue(sawWaterLoss, "water was consumed")
-        let final = runner.run.simulation.snapshot
-        // Lava no longer cools into stone on its own: it hardens only against
-        // the water, as a crust on the basin surface (row 23), measured whole.
-        let crust = cells(x: 44...83, y: 23...23)
-        XCTAssertTrue(try crust.allSatisfy { try final.material(at: $0) == .solid }, "lava hardened to a stone crust over the basin")
-        XCTAssertTrue(try cells(x: 44...83, y: 24...25).contains { try final.material(at: $0) == .lava }, "unquenched lava stays molten above the crust")
+        // Steam is first seen at tick 36 and the last lava hardens at tick 285.
+        XCTAssertLessThanOrEqual(try XCTUnwrap(steamTick, "water boiled into steam"), 40)
+        let final = materialCounts(runner.run.simulation.snapshot)
+        XCTAssertEqual(final[.lava, default: 0], 0, "all the lava hardened")
+        XCTAssertEqual(final[.steam, default: 0], 0, "the last steam has condensed by the end of the time box")
+        let stone = final[.solid, default: 0] - initialSolid
+        XCTAssertGreaterThan(stone, 0, "lava hardened to stone")
+        // A fresh lava cell boils up to ten water cells before it hardens;
+        // measured: peak deficit 133 basin cells for 9 stone cells.
+        XCTAssertGreaterThanOrEqual(peakDeficit, 10 * stone, "peak basin deficit \(peakDeficit), stone \(stone)")
     }
 
     // MARK: - braked-fall

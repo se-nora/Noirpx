@@ -94,10 +94,16 @@ added.
   neighbors (pitch/oil/blood) and creates fire in adjacent empty cells. Lava
   moves into fire cells (down, diagonal, sideways) as it does into empty cells:
   the fire is consumed and the destination takes the lava's thermal state.
-  Water adjacency converts lava to solid and that water to steam.
+  On a processed turn with a cardinal water neighbour (checked below, left,
+  right, above), lava boils the first one into steam (heat 200) and spends
+  `quenchHeatCost` (3000, `initialHeat / quenchesPerFreshCell`) of its own heat.
+  That turn it does not cool, ignite or flow. With heat at most
+  `quenchHeatCost` it hardens to solid on that quench, so lava with heat H boils
+  max(1, ceil(H / 3000)) water cells (heat 0 still boils one) and a fresh cell
+  boils 10. On other turns, the fire
+  it starts in empty neighbours and the flammables it heats also steam bordering
+  water, so an open scene boils more water than the lava's own count.
   Treated as a thermal hazard on body overlap in the host.
-  Rule change (rulesVersion 15→16): lava seeds at heat 30000, cools one heat per
-  4 processed turns instead of 1 per turn, and flows into fire.
 - `acid` (9): liquid like water. Each tick, with small deterministic probability
   (direction draw plus coordinate hash), dissolves one adjacent solid/sand cell:
   both the acid cell and the dissolved cell become empty. Does not dissolve pitch
@@ -421,6 +427,11 @@ passes the character's position; every other caller passes nil.
 - Reactions have no cadence. Fire on a water shore writes steam over water
   every tick it has a cardinal water neighbour, so it emits one (fire, water)
   event per bucket per tick, capped at 16, which outranks sustained fire.
+  Lava with a cardinal water neighbour steams one water cell every turn until
+  it hardens, so it emits one (lava, water) event per bucket per tick
+  (`MaterialContact.offer` keeps one candidate per group), at most `eventCap`
+  (16) events per tick, so one isolated fresh cell yields up to 10 events over
+  10 ticks.
 - Heat spread counts: lava or fire heating a flammable next to water steams the
   water, and the event (lava or fire, water) is emitted at the water cell.
 

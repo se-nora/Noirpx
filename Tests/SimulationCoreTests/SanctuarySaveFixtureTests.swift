@@ -8,6 +8,11 @@
 // Re-recorded for rulesVersion 31 (the phased schedule as the only material
 // pass) at commit a5487f896 plus that change: the fixture run now settles under
 // phased draws, so its state, digests, bytes and byte hash all moved.
+// Re-recorded for rulesVersion 32 (lava spends heat boiling water) at commit
+// 2a1dadc3b plus that change: the fixture run holds lava beside water, so the
+// byte count (902_636 -> 902_658), session digest (1_034_416_371_559_796_262 ->
+// 3_659_089_014_385_713_017) and byte hash (9_933_320_162_683_308_361 ->
+// 1_474_147_339_935_315_126, which also carries the new header version) all moved.
 // Re-record protocol: only a commit that bumps rulesVersion or digestVersion may
 // re-record, taking values from the failure message and updating this SHA; no
 // other change may touch them.
@@ -23,10 +28,10 @@ final class SanctuarySaveFixtureTests: XCTestCase {
     private let fixtureSeed: UInt64 = 7
     private let fixtureTicks = 120
 
-    private let expectedByteCount = 902_636
-    private let expectedByteHash: UInt64 = 9_933_320_162_683_308_361
-    private let expectedSessionDigest: UInt64 = 1_034_416_371_559_796_262
-    private let expectedRestoredSessionDigest: UInt64 = 1_034_416_371_559_796_262
+    private let expectedByteCount = 902_658
+    private let expectedByteHash: UInt64 = 1_474_147_339_935_315_126
+    private let expectedSessionDigest: UInt64 = 3_659_089_014_385_713_017
+    private let expectedRestoredSessionDigest: UInt64 = 3_659_089_014_385_713_017
 
     /// FNV-1a 64-bit over the bytes.
     private func fnv1a64(_ bytes: [UInt8]) -> UInt64 {
@@ -69,7 +74,7 @@ final class SanctuarySaveFixtureTests: XCTestCase {
         let bytes = try codec.encodeRun(try saveState(of: run))
         let flags = UInt16(bytes[6]) | UInt16(bytes[7]) << 8
         XCTAssertEqual(flags, 0, "no optional blocks")
-        XCTAssertEqual(SaveCodec.rulesVersion, 31)
+        XCTAssertEqual(SaveCodec.rulesVersion, 32)
         XCTAssertEqual(SaveCodec.digestVersion, 21)
 
         let restored = try CaveRun.restore(from: try codec.decodeRun(bytes))

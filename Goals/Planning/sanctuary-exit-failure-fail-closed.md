@@ -4,7 +4,7 @@ title: A failed sanctuary exit shows an error
 status: planning
 priority: 30
 track: infra
-depends: [level-request-failure-fail-closed]
+depends: [level-request-failure-fail-closed, host-error-visible]
 blocked-by: []
 areas: [app-host, simulation-worker]
 ---

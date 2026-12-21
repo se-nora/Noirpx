@@ -1,7 +1,7 @@
 ---
 id: snapshot-dictionary-copy-floor
 title: Remove the per-tick copy of the snapshot chunk dictionary
-status: inprogress
+status: todo
 priority: 60
 complexity: 5
 track: perf

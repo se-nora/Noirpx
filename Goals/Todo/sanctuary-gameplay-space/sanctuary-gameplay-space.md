@@ -1,7 +1,7 @@
 ---
 id: sanctuary-gameplay-space
 title: Sanctuary is a walkable safe room with heal, shop, wand and perk stations
-status: inprogress
+status: todo
 priority: 22
 complexity: 8
 track: noita

@@ -1,7 +1,7 @@
 ---
 id: streamed-lava-dwell-growth
 title: Charge the streamed liquid bands their growth under a long dwell
-status: todo
+status: inprogress
 priority: 45
 complexity: 5
 track: noita

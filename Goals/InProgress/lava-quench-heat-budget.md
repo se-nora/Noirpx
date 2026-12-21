@@ -86,3 +86,32 @@ rules, damage values.
 - `scripts/checks.sh` full mode green; zero new warnings.
 
 ## Result
+
+Final values and rule:
+
+- `quenchHeatCost` = 3000 = `initialHeat` (30000) / `quenchesPerFreshCell` (10), so a fresh lava cell boils 10 water cells. It is the goal's "about 10", kept after watching the demo; it is a tuning knob, not a measured optimum.
+- Each processed lava turn with a cardinal water neighbour (checked down, left, right, up) boils the first one into steam (heat 200) and spends 3000 heat. At heat <= 3000 (including 0) it hardens to solid with zero thermal, exactly the old action, so lava with heat H boils max(1, ceil(H/3000)) cells. Lava that never touches water is unchanged (LavaFlowTests unmodified). `SaveCodec.rulesVersion` 31 -> 32; no NRSW/StreamedRunCodec bump. Docs: `docs/interfaces/materials-reactions.md`, `docs/interfaces/save-format.md`, `PLAN.md`.
+
+Deviation from Scope item 1: on a turn where lava boils water it does not flow, ignite or cool (early return, mirroring FireBehavior), so lava falling past a side water column pauses up to 10 ticks while boiling. Also: ceil(H/cost) holds for quench contacts only; fire lava starts and flammables it heats can steam water on other turns, so an open scene boils more than the lava's own count.
+
+Showcase (`lava-meets-water`):
+
+- Now one 3x3 drop at (62,58,3,3); `durationTicks` 485 = last event tick 455 + 30 tick tail.
+- Measured: first steam tick 36, first lava hardens 63, last lava hardens 285, last steam gone 454, peak steam 97 cells, peak basin water deficit 133 at tick 304, 9 cells of stone.
+- MP4: /Users/nora/Noirpx-worktrees/lava-quench-heat-budget/.goal/showcase/lava-meets-water.mp4 (243 frames at 30 fps, rendered with `scripts/showcase-videos.sh` after the implementation commit; frames in the same folder as `final.frame-NNN.png`, frame N = tick 2N).
+- The orange area around the falling lava in the frames is fire (the existing rule that lava ignites empty neighbours; measured 20 to 170 fire cells around 9 lava cells), not extra lava; lit and unlit orange counts are identical so it is not a lighting halo. Lava cells: 9 at ticks 2-60, 7 at 100, 4 at 200, 0 at 300.
+
+Large-pour caveat:
+
+- The old demo (23 drops of the same rect) no longer hardens: 205 of 207 lava cells are still molten at tick 600 and only about 42 water cells boil in total, a molten lid over the water. The cause (a steam cushion cutting lava off from water) is an untested hypothesis. The demo was cut to one drop; `LavaMeetsWaterPourTests.testLargePourLeavesMoltenLavaOverTheWater` pins the behaviour.
+- Follow-up goal to file (priority 5 or higher): "lava over a steam cushion over water"; acceptance should name the 23-drop pour (lava ends in contact with the water and keeps boiling it until most of it has hardened); it likely touches how steam and lava swap places, which needs the owner's approval as in scope.
+
+Consumers:
+
+- Re-recorded digest pins (the non-quench path is unchanged, so any moved digest comes from a quench turn): SanctuarySaveFixtureTests (byte count 902636 -> 902658, byte hash, session digest), CreatureRelationsSaveTests pre-change fixture, GoldenDigests seed-42 phased, SimBenchmarkAllocationRunTests phased-1/4, SnapshotDigestPinTests.cavePhasedPins. Audio contact cup helpers now use lava at heat = `quenchHeatCost`.
+- Unchanged: CreatureRelationsSaveTests seed 42, BiomeRegistryTests, CreatureFactionCombatTests, streamedPins, CaveSpawnReplayTests seeds 1 and 64.
+- The only fingerprint that moved is lava-meets-water (339662ff21ec43d9 -> 8c44ea1d7f1f1104).
+
+Checks: tester PASS, 173 focused tests; `NOIRPX_WARNING_GATE=1 scripts/checks.sh --quick` exit 0 (4195 XCTest, 65 swift-testing, warnings 0); three code reviews APPROVE; merge-goal.sh runs the full checks.
+
+Unverified: scene-by-scene confirmation that lava touches water in the five re-recorded pin scenes and how cave/streamed worlds with lava beside water now look (molten lids possible); the steam-cushion explanation; whether 3000 is the best cost; app build and launch (no app sources changed; only --quick before merge-goal.sh); MP4 duration measured only by frame count (ffprobe was blocked).

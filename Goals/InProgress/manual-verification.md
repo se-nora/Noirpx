@@ -1,7 +1,7 @@
 ---
 id: manual-verification
 title: macOS + iOS simulator run; record/playback replay
-status: todo
+status: inprogress
 priority: 44
 complexity: 5
 track: test

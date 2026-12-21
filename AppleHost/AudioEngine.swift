@@ -418,6 +418,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     private let ambientMixer = AVAudioMixerNode()
     private let musicMixer = AVAudioMixerNode()
     private let voiceMixer = AVAudioMixerNode()
+    private let stingerMixer = AVAudioMixerNode()
     private let masterMixer = AVAudioMixerNode()
     // Fixed indexed pool of 128 AVAudioPlayerNode, replacing the per-SoundID
     // `players` dictionary. VoiceAllocator owns index assignment; this pool
@@ -476,6 +477,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     internal var ambientMixerNode: AVAudioMixerNode { ambientMixer }
     internal var musicMixerNode: AVAudioMixerNode { musicMixer }
     internal var voiceMixerNode: AVAudioMixerNode { voiceMixer }
+    internal var stingerMixerNodeForTesting: AVAudioMixerNode { stingerMixer }
     internal var masterMixerNode: AVAudioMixerNode { masterMixer }
 
     /// Format every voice-pool buffer must match (float32 44.1 kHz mono).
@@ -576,7 +578,10 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     private var bedLogSink: (@Sendable (String) -> Void)?
 
     // Stinger state, accessed ONLY on audioQueue. `stingerPlayer` stays
-    // attached once the graph is configured; `stinger` is nil while none plays.
+    // attached once the graph is configured and feeds the master through
+    // `stingerMixer`, which is connected before the engine starts: a runtime
+    // connection into the running `masterMixer` would leave pooled voices
+    // disconnected. `stinger` is nil while none plays.
     private let stingerPlayer = AVAudioPlayerNode()
     private var stinger: StingerStream?
     // The format `stingerPlayer` is connected with; nil until it is connected.
@@ -1882,7 +1887,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         }
         if stingerFormat != file.processingFormat {
             engine.disconnectNodeOutput(stingerPlayer)
-            engine.connect(stingerPlayer, to: masterMixer, format: file.processingFormat)
+            engine.connect(stingerPlayer, to: stingerMixer, format: file.processingFormat)
             stingerFormat = file.processingFormat
         }
         // Volume first: a new file plays at the player's volume at once.
@@ -1936,15 +1941,17 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         engine.attach(ambientMixer)
         engine.attach(musicMixer)
         engine.attach(voiceMixer)
+        engine.attach(stingerMixer)
         engine.attach(masterMixer)
         // Connected to ambientMixer by the first bed, in its file's format.
         engine.attach(bedPlayer)
-        // Connected to masterMixer by the first stinger, in its file's format.
+        // Connected to stingerMixer by the first stinger, in its file's format.
         engine.attach(stingerPlayer)
         engine.connect(sfxMixer, to: masterMixer, format: busOutputFormat)
         engine.connect(ambientMixer, to: masterMixer, format: busOutputFormat)
         engine.connect(musicMixer, to: masterMixer, format: busOutputFormat)
         engine.connect(voiceMixer, to: masterMixer, format: busOutputFormat)
+        engine.connect(stingerMixer, to: masterMixer, format: busOutputFormat)
         engine.connect(masterMixer, to: engine.mainMixerNode, format: busOutputFormat)
         // Hosted tests start the real output device; keep them quiet.
         if engineStartMode == .skipped {

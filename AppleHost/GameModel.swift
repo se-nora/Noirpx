@@ -829,6 +829,8 @@ final class GameModel: ObservableObject {
     private var acceptedMusicInput: MusicBundleInput?
     private var lastSentMusicCue: MusicCue?
     private var lastSentBedSlug: String?
+    /// Finds the moments that play a stinger from the accepted run frames.
+    private var musicMomentDetector = MusicMomentDetector()
     /// Settings-storage key of the title track the next launch plays.
     private static let titleTrackIndexKey = "music.titleTrackIndex"
 
@@ -1185,6 +1187,7 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
         if errorMessage == Self.nextLevelFailureMessage { errorMessage = nil }
         worldMap = nil
         streamedMapTracker.reset()
+        musicMomentDetector.reset()
         runWallStart = 0
     }
 
@@ -1437,6 +1440,7 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
         activeStreamedStart = loadedStreamedStart
         acceptedMusicInput = nil
         beginRunReset()
+        musicMomentDetector.markNextFrameAsBaseline()
         progressReducer.dismiss()
         loadingProgress = nil
         hasPublishedFirstFrame = true
@@ -2047,6 +2051,7 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
             )
         }
 
+        let bestDepthBefore = sessionBestDepth
         // Handle run outcome transitions
         if bundle.outcome == .died {
             finishDailyRun()
@@ -2063,6 +2068,13 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
             if appScreen == .playing {
                 setAppScreen(.died)
             }
+        }
+
+        let momentFrame = MusicMomentFrame(
+            bundle, showsDeathScreen: appScreen == .died,
+            bestDepthBefore: bestDepthBefore, bestDepthAfter: sessionBestDepth)
+        if let moment = musicMomentDetector.observe(momentFrame) {
+            audioEngine.playStinger(moment.rawValue)
         }
 
         // The run stands still after the exit-band latch until the next level
@@ -2446,6 +2458,7 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
         activeStreamedStart = nil
         streamedMapTracker.reset()
         acceptedMusicInput = nil
+        musicMomentDetector.reset()
         if loadingProgress != nil || pendingRunRequest != nil { endRunLoading() }
         isPaused = false
         slotPicker = nil

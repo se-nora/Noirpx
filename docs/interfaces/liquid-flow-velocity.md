@@ -80,7 +80,7 @@ All designs assume the query is **read-only** and **deterministic**. Consumers: 
 | **Determinism** | ✅ Computed from deterministic displacements recorded at move sites. Must be computed *after* material pass, before snapshot. Phased merge is serial → single thread computes. Worker-count independent (disjoint tiles, order-independent sums). |
 | **Per-tick cost** | ✅ Minimal: iterate dirty chunks (≤ active chunks), sum recorded displacements. ~250 iterations/tick. Negligible CPU. Recording adds O(moving cells) integer adds at move sites (already visited). |
 | **Memory** | ✅ Tiny: 1 × 4 B × active chunks. ~1 KB for 250 chunks. |
-| **Snapshot/save/digest** | ⚠️ New field in `SimulationSnapshot` (not `ChunkSnapshot`). The digest includes the chunk flows (digest v21) and every save format that restores a `Simulation` stores them, so a restored session reports the flows it was saved with. Older files are rejected by the exact digest-version check; `rulesVersion` is unchanged. |
+| **Snapshot/save/digest** | ⚠️ New field in `SimulationSnapshot` (not `ChunkSnapshot`). The digest includes the chunk flows (since digest version 21) and every save format that restores a `Simulation` stores them, so a restored session reports the flows it was saved with. Older files are rejected by the exact digest-version check; `rulesVersion` is unchanged. |
 | **Chunk dirty tracking** | No per-cell writes → no extra dirty marks. Only the map update (serial). |
 | **Parallel chunk stepping** | ✅ Trivial — single-threaded after merge. |
 | **Resolution** | ⚠️ 64×64 cells share one vector. Character (≈10 cells wide) sees same push across body. Acceptable for "current pushes you" feel? Noita uses per-cell but coarse is defensible. |
@@ -114,7 +114,7 @@ All designs assume the query is **read-only** and **deterministic**. Consumers: 
 | **Determinism** | Computed once per tick after serial merge; identical for all worker counts; no per-cell RNG or write ordering issues. Recording at move sites is order-independent (sums) → worker-count digest independence (PLAN.md §408–410). |
 | **Per-tick cost (8 ms p95)** | Negligible: O(dirtyChunks) ≈ 200–250 iterations, integer adds. Recording at move sites adds O(moving cells) adds at sites already visited. PLAN.md §168 shows base tick 2–28 µs; this adds <1 µs. |
 | **Memory** | ~1 KB vs 8–32 MB for per-cell. Critical for streamed world's acting-cell budget (PLAN.md §205–211) — per-cell arrays would increase resident memory and eviction cost. |
-| **Snapshot/save/digest** | Saved and hashed field in `SimulationSnapshot` that feeds the character push ([4.8](#48-character-coupling)) and no material rule. Digest v21 includes chunk flows, and the saves store them, so load then advance reproduces the never-saved run's digests unless the character was saved mid-push (4.8). Recording changes no cell state and leaves `rulesVersion` alone. The push that reads it is rules version 29. |
+| **Snapshot/save/digest** | Saved and hashed field in `SimulationSnapshot` that feeds the character push ([4.8](#48-character-coupling)) and no material rule. The digest has included chunk flows since digest version 21, and the saves store them, so load then advance reproduces the never-saved run's digests unless the character was saved mid-push (4.8). Recording changes no cell state and leaves `rulesVersion` alone. The push that reads it is rules version 29. |
 | **Chunk dirty tracking** | Zero impact — no per-cell writes. |
 | **Parallel chunk stepping** | Trivial: single-threaded after phased merge. |
 | **Query resolution** | 64×64 chunk granularity. The character samples one chunk: the one holding its body-centre cell. Acceptable for "river pushes you" feel; Noita's feel comes from *any* push, not per-pixel precision. Can refine later if needed (Design A as follow-up). |
@@ -206,14 +206,14 @@ The lookup is a binary search over the sorted array.
 | Artifact | Included? | Notes |
 |----------|-----------|-------|
 | `SimulationSnapshot.chunkFlows` | yes | Sorted array, copied from the simulation without re-sorting. |
-| `SimulationSnapshot.digest` | yes, digest v21 | Appended after the rigid-body block: a count word, then per entry in (chunkY, chunkX) order the x word, the y word, dx and dy as two little-endian bytes each. See `snapshots-digest.md`. |
+| `SimulationSnapshot.digest` | yes, since digest version 21 | Appended after the rigid-body block: a count word, then per entry in (chunkY, chunkX) order the x word, the y word, dx and dy as two little-endian bytes each. See `snapshots-digest.md`. |
 | Persisted digests (`computeV4Digest`, run decode) | yes | The same block is the last thing hashed. |
 | Beacon v1, Cave Run v3, run v7, streamed-world NRSW v5 | yes | Every format that restores a `Simulation` stores the flow block, so a restored session continues with the digests of a never-saved run unless the character was saved mid-push ([4.8](#48-character-coupling)). See `save-format.md`. |
 
 The flow field is saved because the first completed tick after a restore
 publishes a digest that includes it, and because a restored session must report
 the same flows as the session that was saved. The save formats reject every
-older digest version (the digest change leaves `rulesVersion` as it was because the rules are unchanged).
+digest version below the current one (the digest change leaves `rulesVersion` as it was because the rules are unchanged).
 
 ### 4.6 Not recorded
 

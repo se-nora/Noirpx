@@ -186,9 +186,9 @@ Header, 24 bytes:
 | 4 | 2 | format version, `1` |
 | 6 | 2 | flags, defined per format version: format 1 defines none (`0`; nonzero is rejected), format 7 defines bit 0 (a sanctuary block follows the pickup block), bit 1 (a perk block ends the sanctuary block), bit 2 (the sanctuary shop is one typed offer list) and bit 3 (a creature-relations block ends the payload); bits 1 and 2 are valid only with the bits below them and bit 3 with any of them, so the accepted values are `0x0000`, `0x0001`, `0x0003` and `0x0007`, each with or without `0x0008`, and the encoder writes `0x0000` or `0x0007`, with or without `0x0008` |
 | 8 | 2 | rules version, `32` |
-| 10 | 2 | digest version, `21` |
+| 10 | 2 | digest version, `22` |
 | 12 | 4 | payload byte count u32, excluding the header |
-| 16 | 8 | material digest u64 of the saved world (digest version 21) |
+| 16 | 8 | material digest u64 of the saved world (digest version 22) |
 
 The payload, in this order:
 
@@ -233,7 +233,7 @@ decoder still materializes full 4,096-entry arrays so the restored `Simulation`
 is byte-for-byte equivalent in layout to one built by gameplay.
 
 The material digest in the header is the existing `SimulationSnapshot.digest`
-(FNV-1a, digest version 21) of the reconstructed world. It intentionally covers
+(FNV-1a, digest version 22) of the reconstructed world. It intentionally covers
 only the completed world, RNG state and liquid flow field; it does not cover
 queued commands or the gameplay block. It detects accidental world corruption and mismatched
 version/layout, not tampering with gameplay scalars.
@@ -351,12 +351,13 @@ Three independent numbers appear in the header:
   constants, RNG, material identifier reuse, character/course/warden behavior).
   A save resumed under different rules is rejected instead of silently
   producing a different game.
-- **Digest version** (21): the FNV-1a layout for `SimulationSnapshot` and the
+- **Digest version** (22): the FNV-1a layout for `SimulationSnapshot` and the
   header's `materialDigest`. `SaveCodec.digestVersion` derives from
   `SimulationSnapshot.digestVersion`, so the header cannot drift from the hash.
   A change that only adds state to the digest without changing what any rule
-  computes (recording the liquid flow field) bumps the digest version and not the rules version; the exact
-  digest-version check rejects every older file.
+  computes (recording the liquid flow field) bumps the digest version and not the rules version, and so
+  does a change of generated content alone (the biome structure rooms of roster-generated worlds); the exact
+  digest-version check rejects every other version's file.
 
 There is no v0 save and no migration: nothing has shipped, and no earlier save
 format exists. For future versions, migration is an explicit, tested transform
@@ -385,7 +386,7 @@ public struct SaveCodec: Sendable {
     public static let headerByteCount = 24
     public static let formatVersion: UInt16 = 1
     public static let rulesVersion: UInt16 = 32
-    public static let digestVersion = UInt16(SimulationSnapshot.digestVersion)  // 21
+    public static let digestVersion = UInt16(SimulationSnapshot.digestVersion)  // 22
 
     public static let maximumPayloadBytes = 16 * 1024 * 1024
     public static let maximumChunkCount = 1_024
@@ -453,7 +454,7 @@ command-enqueueing API other than validated restoration.
 ## Version 7: canonical run format
 
 The canonical `encodeRun`/`decodeRun` format is v7 (`SaveCodec.v7FormatVersion`)
-with `rulesVersion = 32` and `digestVersion = 21`. Material identifiers run
+with `rulesVersion = 32` and `digestVersion = 22`. Material identifiers run
 0-20; the remains materials `corpse`, `bone` and `ash` (18-20) are ordinary
 cells and round-trip with the chunks. The damage-cause codes (u8) are 0 none,
 1 contact, 2 explosion, 3 fire, 4 lava, 5 acid, 6 fall damage, 7 fell below the
@@ -516,7 +517,7 @@ Decode is fail-closed: a count the remaining bytes cannot hold throws
 component beyond `FlowVelocity.maximumMagnitudeQ8` (2,048) throw
 `SaveError.invalidChunkFlow(ChunkPosition)`. Encode validates the same way.
 The change adds no rules, so it leaves `rulesVersion` as it was; the exact
-`digestVersion` check (21) rejects every older file with
+`digestVersion` check (22) rejects every older file with
 `SaveError.unsupportedDigestVersion`, and no migration exists. The streamed run
 format (NRSW version 5) stores the same field as its flows section, see
 below.

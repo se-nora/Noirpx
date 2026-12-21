@@ -48,9 +48,10 @@ published spawn the guarantee is the purge radius 6 on the pad and shaft.
 API: `CaveWorldGenerator(seed:width:height:biomeConfig:)`, `.generate() -> CaveWorld`, and
 `.stamp(into:tick:)` which enqueues one `SimulationCommand` per non-empty cell
 in chunked 512-cell batches (no giant intermediate array). `CaveWorld` exposes
-`cells`, `spawn`, `goal`, `extents`, and `materialCounts`. Same seed yields an
+`cells`, `spawn`, `goal`, `extents`, `vaults`, `structures`, and `materialCounts`. Same seed yields an
 identical `CaveWorld`. Internal `generateInspected(stampSpawnTemplate:capturePrePass:)`
-is available for testing. `CaveRun.init(seed:width:height:biomeConfig:)` constructs
+and `generateStructureInspected()` (the world with the grid before the structure
+pass and the structure-excluded cells) are available for testing. `CaveRun.init(seed:width:height:biomeConfig:)` constructs
 a run with optional biome configuration.
 
 ## Biome bands
@@ -91,13 +92,17 @@ public struct CaveBiomeBand: Equatable, Sendable {
     //   2. `BiomeRegistry.defaultEntry` for synthetic bands (`defaultForHeight`).
     //   3. The Collapsed Mine registry entry for `collapsedMine`.
     public let ambientLight: Float
+    /// The themed structure generation stamps into this band's rock; nil for none.
+    /// Each roster biome sets one (see [Biome structures](#biome-structures)).
+    public let structureKind: CaveStructureKind?
     public init(name: String, rowRange: ClosedRange<Int>,
                 densities: [Material: CaveBiomeDensity] = [:],
                 carveThreshold: Double = 0.42, carveFrequency: Double = 0.07,
                 maxPools: Int = 0, maxPockets: Int = 0, maxVeins: Int = 0,
                 biomeName: String = "Default",
                 ambientColor: SIMD3<Float> = BiomeRegistry.defaultEntry.ambientColor,
-                ambientLight: Float = BiomeRegistry.defaultEntry.ambientLight)
+                ambientLight: Float = BiomeRegistry.defaultEntry.ambientLight,
+                structureKind: CaveStructureKind? = nil)
 }
 
 public struct CaveBiomeConfig: Equatable, Sendable {
@@ -304,7 +309,7 @@ may yield fewer children than configured. Placement rejects out-of-world coordin
 overlap, and overlap with any alive creature.
 
 **Digest.** `sessionDigest` folds all creatures by ascending id — children are
-auto-included. `digestVersion` is 21. The digest excludes pickups and
+auto-included. `digestVersion` is 22. The digest excludes pickups and
 `carriedFlask`; `RunSaveState` saves creatures (`CreatureSaveState`) and
 pickups (in the run-state tail), and `carriedFlask` is derived on restore.
 Runs containing splitter species diverge from pre-split golden
@@ -385,9 +390,71 @@ the noise-corridor, rectangular-chamber, walled-shaft, and side-branch passes.
 with gold or magic liquid, more than 16 cells from spawn and goal. They are listed in
 `CaveWorld.vaults` (which replaced `branches` and `sealedPocket`) and need digging.
 
+### Biome structures
+
+`StructureGenerator` stamps one sealed, biome-themed room per band that carries a
+`CaveBiomeBand.structureKind`. Each roster biome sets one `CaveStructureKind`
+(`CaveStructureKind.template` holds its interior pattern):
+
+| Biome | Kind | Pattern |
+|-------|------|---------|
+| Mossy Surface | `mossColumn` | crystal-capped pitch column |
+| Collapsed Mine | `timberSupport` | pitch props under a pitch beam |
+| Coal Works | `coalSeam` | lens-shaped pitch seam |
+| Flooded Galleries | `submergedRuins` | crystal pillars under an ice sheet |
+| Frozen Vault | `frostCrystal` | ice diamond around a crystal core |
+| Fungal Hollow | `mushroomCap` | pitch cap on a crystal stalk |
+| Ember Shafts | `basaltColumn` | crystal columns between solid columns |
+| Crystal Lab | `crystalCluster` | crystal diamond cluster |
+
+The motifs use only `solid`, `crystal`, `ice` and `pitch`, the materials that
+exist for them. A band without a kind (synthetic and default configs) places
+nothing and costs no hash call, so such worlds are unchanged.
+
+`CaveWorld.structures: [CaveStructure]` lists the placed structures in placement
+order. A `CaveStructure` holds its `kind`, its `center` (world coordinates),
+`wallCells` (the one-cell solid ring, as flat grid keys) and `interiorMaterials`
+(every interior key with the material its pattern assigns). `CaveWorld` built
+outside the cave generator has no structures.
+
+**Pipeline position.** The pass runs after `sealHazards` and before
+`enforceBorders`; the later passes touch only the border, the spawn and goal cells
+and cells over open space, so a stamped footprint survives them. Because it is the
+last content pass, a world with the pass equals the same world without it except
+at the non-solid interior cells the pass writes.
+
+**Placement.** A footprint is the interior plus its one-cell ring. Bands are
+visited round-robin from a hashed start (salt `0x57C700`). Per band the search
+tries 400 hashed centers inside the band's rows, then scans the rows in raster
+order from a hashed offset, and takes the first center that fits; a band where
+none fits places nothing. A center fits when:
+
+- every footprint cell is `solid` in the grid at that point, and in no earlier
+  footprint;
+- no footprint cell lies in the shaft, tunnel, vault, spawn-template footprint
+  (`maximalFootprint`) or landing cells;
+- the footprint keeps at least 6 Chebyshev cells from the final spawn and the
+  final goal (the vaults keep 16);
+- the footprint grown by one cell (clamped to the grid) holds no material of
+  `CaveWorldGenerator.dangerous` (lava, acid, gunpowder, magicLiquid, fire).
+
+Worlds under 24 cells in either dimension place nothing.
+
+**Sealed rooms.** The ring and every `solid` interior cell were rock before the
+pass, and the room is reachable only by digging. The solid interior parts stay
+inert, and the interior materials stay put. `CaveStructureTemplateTests` checks
+that no structure cell changes over the whole matrix (seeds 42 and 1-8 at every
+roster level, 216 structures) for 120 ticks, and for 600 ticks in the five worlds
+in which acid or magic liquid ate a ring before the margin existed. A one-off
+600-tick census over the whole matrix found no change at margin 1 (5 structures
+changed at margin 0); it is not kept in the repository. The one-cell hazard
+margin is the smallest tested margin under which that held; no margin width can
+be proven safe, since flowing acid and magic liquid and chained gunpowder blasts
+can travel past any fixed margin, and seeds outside the matrix were not tested.
+
 ### Digest version
 
-`SimulationSnapshot.digestVersion` is 21; what each version covers is documented in
+`SimulationSnapshot.digestVersion` is 22; what each version covers is documented in
 [snapshots and digest](snapshots-digest.md). `SaveCodec` accepts only a save or replay
 whose stored digest version equals the current one and rejects any other, older or
 newer, with `SaveError.unsupportedDigestVersion`. Same seed + size + config →

@@ -60,8 +60,9 @@ public struct CaveWorldGenerator: Sendable {
     /// Lava pools keep at least this many cells (Chebyshev distance) away from
     /// the spawn and the goal.
     private static let lavaRadius = 8
-    /// Materials that the safety margin removes from the spawn and goal area.
-    private static let dangerous: Set<Material> = [.lava, .acid, .gunpowder, .magicLiquid, .fire]
+    /// Materials that the safety margin removes from the spawn and goal area,
+    /// and that `StructureGenerator` keeps out of a structure's margin.
+    static let dangerous: Set<Material> = [.lava, .acid, .gunpowder, .magicLiquid, .fire]
     /// Materials that the connectivity repair refuses to carve through.
     private static let protected: Set<Material> = [
         .water, .sand, .lava, .acid, .gunpowder, .magicLiquid,
@@ -76,7 +77,11 @@ public struct CaveWorldGenerator: Sendable {
     // MARK: - Shared Generation Pipeline
 
     /// Core generation pipeline behind every public and inspection entry point.
-    private func generateFull(stampSpawnTemplate: Bool, capturePrePass: Bool) -> (world: CaveWorld, prePass: [[Material]]?, shafts: [CaveShaft]) {
+    /// `inspectStructureInputs` receives the grid and the excluded cell sets
+    /// just before the structure pass.
+    private func generateFull(stampSpawnTemplate: Bool, capturePrePass: Bool,
+                              inspectStructureInputs: (([[Material]], [Set<Int>]) -> Void)? = nil)
+        -> (world: CaveWorld, prePass: [[Material]]?, shafts: [CaveShaft]) {
         let w = size.width
         let h = size.height
         let originX = -w / 2
@@ -382,6 +387,7 @@ public struct CaveWorldGenerator: Sendable {
         // Template pass: stamp the spawn pad and shaft as the LAST material pass.
         var finalSpawnCell2 = spawnCell
         var finalGoalCell2 = goalCell
+        var landingCells = Set<Int>()
         if let layout = layout {
             // Scan termination on the unmodified grid (pre-pass).
             let term = CaveSpawnTemplate.termination(layout: layout) { gx, gy in
@@ -437,7 +443,6 @@ public struct CaveWorldGenerator: Sendable {
             // A shaft that opens into a cavern gets a landing floor, so the fall
             // from the pad stays survivable; hazards above the floor are removed.
             // Vaults keep their cells.
-            var landingCells = Set<Int>()
             if let zone = CaveSpawnTemplate.landingZone(layout: layout, termination: term) {
                 for gy in zone.rows {
                     for gx in zone.cols where !vaultCells.contains(gy * w + gx) {
@@ -514,6 +519,18 @@ public struct CaveWorldGenerator: Sendable {
                     lavaCells: lavaCells, gunpowderCells: gunpowderCells,
                     shaftCells: protectedCells)
 
+        // Biome structures go into rock no earlier pass relies on; the passes
+        // below touch only the border, the spawn and goal cells, and cells
+        // over open space, so the stamped footprints survive them.
+        let excluded = [shaftCells, tunnelCells, vaultCells, layout?.maximalFootprint ?? [], landingCells]
+        inspectStructureInputs?(grid, excluded)
+        let structures = StructureGenerator(width: w, height: h, hash: hash2).place(
+            grid: &grid,
+            bands: biomeConfig.bands,
+            anchors: [finalSpawnCell2, finalGoalCell2],
+            excluded: excluded
+        )
+
         // The border walls and the spawn/goal cells survive every carve.
         enforceBorders(grid: &grid, width: w, height: h)
         // Skip writing spawn cell when stamped (could punch a hole in a template wall).
@@ -556,7 +573,8 @@ public struct CaveWorldGenerator: Sendable {
             spawn: CellPosition(x: originX + finalSpawnCell2.0, y: originY + finalSpawnCell2.1),
             goal: CellPosition(x: originX + finalGoalCell2.0, y: originY + finalGoalCell2.1),
             cells: cells,
-            vaults: vaults
+            vaults: vaults,
+            structures: structures
         )
         return (world, prePassGrid, caverns.shafts)
     }
@@ -582,6 +600,18 @@ public struct CaveWorldGenerator: Sendable {
     /// Returns: (world, prePassGrid, shafts)
     public func generateWithShafts(stampSpawnTemplate: Bool, capturePrePass: Bool) -> (world: CaveWorld, prePass: [[Material]]?, shafts: [CaveShaft]) {
         generateFull(stampSpawnTemplate: stampSpawnTemplate, capturePrePass: capturePrePass)
+    }
+
+    /// Internal inspection entry point used by tests: the world, the grid just
+    /// before the structure pass, and the union of the cells it must avoid.
+    func generateStructureInspected() -> (world: CaveWorld, preStructureGrid: [[Material]], excludedCells: Set<Int>) {
+        var preStructureGrid: [[Material]] = []
+        var excludedCells = Set<Int>()
+        let world = generateFull(stampSpawnTemplate: true, capturePrePass: false) { grid, excluded in
+            preStructureGrid = grid
+            excludedCells = excluded.reduce(into: Set<Int>()) { $0.formUnion($1) }
+        }.world
+        return (world, preStructureGrid, excludedCells)
     }
 
     // MARK: - Biome band context

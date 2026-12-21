@@ -449,7 +449,7 @@ final class DiggingSpellsTests: XCTestCase {
 
         XCTAssertEqual(snap1, snap2)
         XCTAssertEqual(digest1, digest2)
-        XCTAssertEqual(SimulationSnapshot.digestVersion, 21)
+        XCTAssertEqual(SimulationSnapshot.digestVersion, 22)
     }
 
     func testBombDeterministicReplay() throws {
@@ -481,7 +481,7 @@ final class DiggingSpellsTests: XCTestCase {
 
         XCTAssertEqual(snap1, snap2)
         XCTAssertEqual(digest1, digest2)
-        XCTAssertEqual(SimulationSnapshot.digestVersion, 21)
+        XCTAssertEqual(SimulationSnapshot.digestVersion, 22)
     }
 
     // MARK: - Crafting Match Tests

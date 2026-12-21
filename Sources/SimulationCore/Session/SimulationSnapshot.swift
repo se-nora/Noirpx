@@ -103,7 +103,10 @@ public struct SimulationSnapshot: Equatable, Sendable {
         )
     }
 
-    public static let digestVersion: UInt64 = 21
+    /// The first word every snapshot digest hashes. Version 22 marks the
+    /// roster-generated worlds that carry biome structure rooms; the hashed
+    /// words and their layout are those of version 21.
+    public static let digestVersion: UInt64 = 22
 
     public func material(at position: CellPosition) throws -> Material {
         try SimulationGrid.validate(position)

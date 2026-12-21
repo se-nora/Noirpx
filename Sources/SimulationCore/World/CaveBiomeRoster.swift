@@ -25,6 +25,7 @@ public struct CaveBiomeRoster: Sendable {
         let ambientLight: Float
         let hazards: [BiomeHazard.Kind]
         let motifs: [String]
+        let structureKind: CaveStructureKind
         let palette: [Material]
     }
 
@@ -80,6 +81,7 @@ public struct CaveBiomeRoster: Sendable {
         ambientLight: 0.65,
         hazards: [],
         motifs: ["mossColumn", "rootCanopy", "glowingPool"],
+        structureKind: .mossColumn,
         palette: [.slime, .gold, .pitch, .ice, .water]
     )
 
@@ -133,6 +135,7 @@ public struct CaveBiomeRoster: Sendable {
         ambientLight: 0.55,
         hazards: [],
         motifs: ["timberSupport", "minecartTrack", "oreVein"],
+        structureKind: .timberSupport,
         palette: [.pitch, .gold, .lava, .slime, .acid]
     )
 
@@ -183,6 +186,7 @@ public struct CaveBiomeRoster: Sendable {
         ambientLight: 0.45,
         hazards: [],
         motifs: ["coalSeam", "shaftElevator", "sootVent"],
+        structureKind: .coalSeam,
         palette: [.pitch, .gold, .lava, .slime, .ash]
     )
 
@@ -233,6 +237,7 @@ public struct CaveBiomeRoster: Sendable {
         ambientLight: 0.50,
         hazards: [],
         motifs: ["stalactiteForest", "crystalPool", "submergedRuins"],
+        structureKind: .submergedRuins,
         palette: [.water, .ice, .pitch, .slime, .gold]
     )
 
@@ -281,6 +286,7 @@ public struct CaveBiomeRoster: Sendable {
         ambientLight: 0.35,
         hazards: [.fallingIce],
         motifs: ["iceSpear", "frostCrystal", "glacialCrevasse"],
+        structureKind: .frostCrystal,
         palette: [.ice, .pitch, .gold, .slime, .crystal]
     )
 
@@ -329,6 +335,7 @@ public struct CaveBiomeRoster: Sendable {
         ambientLight: 0.50,
         hazards: [],
         motifs: ["mushroomCap", "myceliumWeb", "sporeVent"],
+        structureKind: .mushroomCap,
         palette: [.slime, .pitch, .gold, .lava, .blood]
     )
 
@@ -377,6 +384,7 @@ public struct CaveBiomeRoster: Sendable {
         ambientLight: 0.70,
         hazards: [],
         motifs: ["basaltColumn", "magmaVein", "ashDune"],
+        structureKind: .basaltColumn,
         palette: [.lava, .pitch, .gold, .slime, .acid]
     )
 
@@ -425,6 +433,7 @@ public struct CaveBiomeRoster: Sendable {
         ambientLight: 0.80,
         hazards: [],
         motifs: ["crystalCluster", "resonantChamber", "prismWall"],
+        structureKind: .crystalCluster,
         palette: [.gold, .ice, .lava, .pitch, .slime]
     )
 
@@ -501,7 +510,8 @@ public struct CaveBiomeRoster: Sendable {
             maxVeins: spec.deepCarve.maxVeins,
             biomeName: spec.name,
             ambientColor: spec.ambientColor,
-            ambientLight: spec.ambientLight
+            ambientLight: spec.ambientLight,
+            structureKind: spec.structureKind
         )
 
         let mid = CaveBiomeBand(
@@ -515,7 +525,8 @@ public struct CaveBiomeRoster: Sendable {
             maxVeins: spec.midCarve.maxVeins,
             biomeName: spec.name,
             ambientColor: spec.ambientColor,
-            ambientLight: spec.ambientLight
+            ambientLight: spec.ambientLight,
+            structureKind: spec.structureKind
         )
 
         let surface = CaveBiomeBand(
@@ -529,7 +540,8 @@ public struct CaveBiomeRoster: Sendable {
             maxVeins: spec.surfaceCarve.maxVeins,
             biomeName: spec.name,
             ambientColor: spec.ambientColor,
-            ambientLight: spec.ambientLight
+            ambientLight: spec.ambientLight,
+            structureKind: spec.structureKind
         )
 
         let config = CaveBiomeConfig(bands: [deep, mid, surface], transitionRows: 1, creatureRoster: spec.creatureRoster)

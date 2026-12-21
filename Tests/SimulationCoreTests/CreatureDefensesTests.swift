@@ -403,7 +403,8 @@ final class CreatureDefensesTests: XCTestCase {
         // Updated after player health and creature bite pause joined the session digest (was 0x0701b53c10ec0728)
         // Updated after the phased pass became the only schedule; equals the last row of the
         // one-worker trace testPhasedReplayGoldenDigest pins (was 0xcc3b522d23dbfc2e)
-        let expectedGolden: UInt64 = 0x1525737ea00921a4
+        // Updated after biome structure rooms joined roster worlds, digest version 22 (was 0x1525737ea00921a4)
+        let expectedGolden: UInt64 = 0x4672be5c403cffa5
         XCTAssertEqual(digests1.last, expectedGolden, "Golden digest changed")
         assertDefaultTraceMatchesPhasedTable(key: "CreatureDefensesTests/testPhasedReplayGoldenDigest",
                                              trace: digests1.map { [$0] })

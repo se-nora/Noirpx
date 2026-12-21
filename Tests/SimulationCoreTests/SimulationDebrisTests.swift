@@ -217,7 +217,7 @@ final class SimulationDebrisTests: XCTestCase {
             chunks: snapshot.chunks, blastFlash: snapshot.blastFlash,
             projectiles: snapshot.projectiles, debris: [], rigidBodies: snapshot.rigidBodies)
         XCTAssertEqual(snapshot.digest, withoutDebris.digest)
-        XCTAssertEqual(SimulationSnapshot.digestVersion, 21, "Digest version must be 21")
+        XCTAssertEqual(SimulationSnapshot.digestVersion, 22, "Digest version must be 22")
     }
 
     // MARK: - Boundary Tests

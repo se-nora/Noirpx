@@ -13,6 +13,11 @@
 // byte count (902_636 -> 902_658), session digest (1_034_416_371_559_796_262 ->
 // 3_659_089_014_385_713_017) and byte hash (9_933_320_162_683_308_361 ->
 // 1_474_147_339_935_315_126, which also carries the new header version) all moved.
+// Re-recorded for digestVersion 22 (biome structure rooms in roster worlds): the
+// world cells, the session digest (3_659_089_014_385_713_017 ->
+// 12_022_692_499_392_411_592) and the digest version in the header bytes all moved,
+// so the byte hash moved (1_474_147_339_935_315_126 -> 17_818_775_775_547_975_177);
+// the byte count did not, as a stamped room replaces cells in place.
 // Re-record protocol: only a commit that bumps rulesVersion or digestVersion may
 // re-record, taking values from the failure message and updating this SHA; no
 // other change may touch them.
@@ -29,9 +34,9 @@ final class SanctuarySaveFixtureTests: XCTestCase {
     private let fixtureTicks = 120
 
     private let expectedByteCount = 902_658
-    private let expectedByteHash: UInt64 = 1_474_147_339_935_315_126
-    private let expectedSessionDigest: UInt64 = 3_659_089_014_385_713_017
-    private let expectedRestoredSessionDigest: UInt64 = 3_659_089_014_385_713_017
+    private let expectedByteHash: UInt64 = 17_818_775_775_547_975_177
+    private let expectedSessionDigest: UInt64 = 12_022_692_499_392_411_592
+    private let expectedRestoredSessionDigest: UInt64 = 12_022_692_499_392_411_592
 
     /// FNV-1a 64-bit over the bytes.
     private func fnv1a64(_ bytes: [UInt8]) -> UInt64 {
@@ -75,7 +80,7 @@ final class SanctuarySaveFixtureTests: XCTestCase {
         let flags = UInt16(bytes[6]) | UInt16(bytes[7]) << 8
         XCTAssertEqual(flags, 0, "no optional blocks")
         XCTAssertEqual(SaveCodec.rulesVersion, 32)
-        XCTAssertEqual(SaveCodec.digestVersion, 21)
+        XCTAssertEqual(SaveCodec.digestVersion, 22)
 
         let restored = try CaveRun.restore(from: try codec.decodeRun(bytes))
         XCTAssertEqual(restored.sessionDigest, run.sessionDigest)

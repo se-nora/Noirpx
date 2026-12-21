@@ -294,4 +294,32 @@ final class SanctuaryPerkChoiceTests: XCTestCase {
         XCTAssertEqual(next.wands[0].manaRegenPerTick, boosted, "exit boosts the offer wand once")
         XCTAssertEqual(next.baseWandManaRegen[0], offerRegen)
     }
+
+    /// Pins that buying a wand moves the regen baseline to the bought wand: a
+    /// saved and restored run holds one boost over the bought wand's regen, and
+    /// reapplying the perks never stacks another or reverts to the old wand.
+    func testRestoredShopWandUnderFasterManaRegenStaysSingleBoostAcrossReapplies() throws {
+        let seed = try seedOffering(.fasterManaRegen)
+        var run = try enterSanctuary(seed: seed) { $0.wands[0].manaRegenPerTick = 4 }
+        XCTAssertEqual(run.takeSanctuaryPerk(.fasterManaRegen), .taken(.fasterManaRegen))
+
+        run.testSetRunGold(100_000)
+        let offeredWand = try XCTUnwrap(try visit(of: run).shopInventory.offers.first { $0.kind == .wand })
+        guard case .wand(let wand) = offeredWand.item else { return XCTFail(offeredWand.id) }
+        let offerRegen = wand.manaRegenPerTick
+        let boosted = FasterManaRegenEffect.boostedRegen(offerRegen)
+        XCTAssertNotEqual(boosted, FasterManaRegenEffect.boostedRegen(4), "the replaced wand's boost would show")
+        XCTAssertNotEqual(FasterManaRegenEffect.boostedRegen(boosted), boosted, "a second boost would show")
+        XCTAssertEqual(run.purchaseSanctuaryOffer(offeredWand.id), .success(offer: offeredWand))
+
+        let codec = SaveCodec()
+        var restored = try CaveRun.restore(from: codec.decodeRun(codec.encodeRun(run)))
+        XCTAssertEqual(restored.wands[0].manaRegenPerTick, boosted)
+        XCTAssertEqual(restored.baseWandManaRegen[0], offerRegen)
+        for _ in 0..<2 {
+            restored.reapplyActivePerks()
+            XCTAssertEqual(restored.wands[0].manaRegenPerTick, boosted)
+            XCTAssertEqual(restored.baseWandManaRegen[0], offerRegen)
+        }
+    }
 }

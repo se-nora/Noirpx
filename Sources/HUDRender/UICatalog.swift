@@ -172,6 +172,11 @@ enum UICatalog {
                 $0.wand = Wand()
             },
             try run("playing-hud") { _ in },
+            // Levitation master lifts the maximum to 270; 135 fills the bar to half.
+            try run("hud-levitation-master") {
+                $0.activePerks = [.levitationMaster]
+                $0.levitationEnergy = 135
+            },
             // Burning 3 s and wet 2 s share a line; stunned 1 s wraps to the next.
             try run("hud-player-statuses") {
                 $0.playerStatuses = [

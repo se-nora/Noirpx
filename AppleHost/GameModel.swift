@@ -537,7 +537,7 @@ final class GameModel: ObservableObject {
                 health: bundle.health,
                 maxHealth: bundle.maxHealth,
                 energy: bundle.levitationEnergy,
-                maxEnergy: FixtureCharacter.maxLevitationEnergy,
+                maxEnergy: bundle.character.effectiveMaxLevitationEnergy,
                 runGold: bundle.runGold,
                 flaskContents: bundle.flask.contents,
                 flaskCapacity: bundle.flask.capacity,

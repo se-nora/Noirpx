@@ -137,6 +137,19 @@ final class PerkExpansionTests: XCTestCase {
         XCTAssertEqual(WandPerkValues.none.rechargeTicks(20), 20)
     }
 
+    func testPerkValuesInitMapsEveryPerk() {
+        XCTAssertEqual(WandPerkValues(activePerks: []), .none)
+        for perk in PerkType.allCases {
+            let values = WandPerkValues(activePerks: [perk])
+            XCTAssertEqual(values.manaCost(15), perk == .spellEfficiency ? 12 : 15, "\(perk)")
+            XCTAssertEqual(values.rechargeTicks(20), perk == .quickHands ? 15 : 20, "\(perk)")
+        }
+        let all = WandPerkValues(activePerks: Set(PerkType.allCases))
+        XCTAssertEqual(all, WandPerkValues(spellEfficiency: true, quickHands: true))
+        XCTAssertEqual(all.manaCost(15), 12)
+        XCTAssertEqual(all.rechargeTicks(20), 15)
+    }
+
     func testRunReportsItsWandPerkValues() throws {
         XCTAssertEqual(try flatRun().wandPerkValues, .none)
         XCTAssertEqual(try flatRun(perks: [.spellEfficiency]).wandPerkValues,

@@ -279,8 +279,7 @@ public struct CaveRun {
     /// What the active perks change about wand casting, for the owner of the
     /// run's `WandController`.
     public var wandPerkValues: WandPerkValues {
-        WandPerkValues(spellEfficiency: activePerks.contains(.spellEfficiency),
-                       quickHands: activePerks.contains(.quickHands))
+        WandPerkValues(activePerks: activePerks)
     }
 
     /// Perk: faster mana regen multiplier (1.0 or 1.5).

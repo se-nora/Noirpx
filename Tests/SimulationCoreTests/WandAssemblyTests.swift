@@ -180,6 +180,29 @@ final class WandAssemblyTests: XCTestCase {
         XCTAssertEqual(next.wands[0].manaRegenPerTick, boosted)
     }
 
+    /// Pins that assembling moves the regen baseline to the composed wand: a
+    /// saved and restored run holds one boost over it, and reapplying the perks
+    /// never stacks another or reverts to the replaced wand.
+    func testRestoredAssembledWandUnderFasterManaRegenStaysSingleBoostAcrossReapplies() throws {
+        var run = try sanctuary(perks: [.fasterManaRegen])
+        let base = composed(run).manaRegenPerTick
+        let boosted = FasterManaRegenEffect.boostedRegen(base)
+        let replacedBase = try XCTUnwrap(run.baseWandManaRegen.first)
+        XCTAssertNotEqual(boosted, FasterManaRegenEffect.boostedRegen(replacedBase), "the replaced wand's boost would show")
+        XCTAssertNotEqual(FasterManaRegenEffect.boostedRegen(boosted), boosted, "a second boost would show")
+        XCTAssertEqual(assemble(&run), .assembled)
+
+        let codec = SaveCodec()
+        var restored = try CaveRun.restore(from: try codec.decodeRun(try codec.encodeRun(run)))
+        XCTAssertEqual(restored.wands[0].manaRegenPerTick, boosted)
+        XCTAssertEqual(restored.baseWandManaRegen[0], base)
+        for _ in 0..<2 {
+            restored.reapplyActivePerks()
+            XCTAssertEqual(restored.wands[0].manaRegenPerTick, boosted)
+            XCTAssertEqual(restored.baseWandManaRegen[0], base)
+        }
+    }
+
     func testSavedRunKeepsAssembledWandAfterExit() throws {
         var run = try sanctuary()
         run.wands[0] = wand([nil, "firebolt", nil], selected: 1)

@@ -55,3 +55,25 @@ wrong, found by reading the code (untested):
 baseline.
 
 ## Result
+
+What this pass did:
+- Added `WandPerkValues.init(activePerks:)`; `CaveRun.wandPerkValues` delegates to it.
+- The HUD LV bar maximum now reads `bundle.character.effectiveMaxLevitationEnergy` (AppleHost/GameModel.swift, HUDRender, CaptureComparison).
+- The wand strip and the inventory show the effective mana cost (`manaCostRun` in `Sources/GamePresentation/InGameComponents.swift`).
+- New UI catalog entry `hud-levitation-master`.
+- Fixed docs: `spells-crafting.md` lists `init(wand:manaPool:seed:wandIndex:)` and `WandPerkValues.init(activePerks:)`; also `cave-world-and-cave-run.md` and `hud.md`.
+
+Already on main before this pass (found by the PO brief): `applyNewRun` sets `perkValues` at every run install; restore rebuilds the wands before `reapplyActivePerks`; the shop wand purchase writes `baseWandManaRegen[0]`; `PerkText` covers all 13 perks. So the two suspected baseline bugs were already fixed; the new tests pin them (three SimulationCore single-boost tests, hosted `SanctuaryPerkHostTests` extended to 12 tests, HUD tests).
+
+Checks: review APPROVE (round 2). Tester PASS: focused 264 XCTest passed; `NOIRPX_WARNING_GATE=1 scripts/checks.sh --quick` exit 0 (4183 XCTest passed, 49 skipped, 65 swift-testing passed); hosted `SanctuaryPerkHostTests` 12/12; HUDRender catalog before/after identical except the new `hud-levitation-master.png`.
+
+Showcase scenario: none, exempt. The change is wiring, HUD and tests only; `Tests/ScenarioFingerprints` and `Sources/SandboxScenarios` are untouched.
+
+Unverified:
+- (a) The effective spell cost on the HUD has no picture, because no catalog entry or headless state has `spellEfficiency` active; its evidence is `StandardHUDTests.testManaCostTextShowsTheEffectiveCost`.
+- (b) No real cast was observed with the perks; the checks read the controller's `perkValues` and regen fields.
+- (c) Hosted AppleHostTests are outside `checks.sh --quick`; delivery runs the full checks.
+- (d) Nothing was run on iOS; no performance figures.
+- (e) The visual check is recorded UNVERIFIED for (a).
+
+Follow-ups filed: `perk-effective-recharge-display` (inventory wand header shows the effective recharge) and `perk-visual-evidence-route` (a route or catalog entry that shows the effective cost).

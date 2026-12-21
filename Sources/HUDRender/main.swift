@@ -70,6 +70,8 @@ struct HUDRender {
         var playerStatuses: [StatusEffect] = []
         /// Perks the run holds besides its own (a fresh run has none).
         var activePerks: Set<PerkType> = []
+        /// Levitation energy on the bar; the run's own when nil.
+        var levitationEnergy: Int?
         /// The active wand; the run's first wand when nil.
         var wand: Wand?
     }
@@ -300,6 +302,14 @@ struct HUDRender {
         case .died: displayOutcome = .died
         }
 
+        // The scene's perks change the character's maximum levitation energy the
+        // way selecting them in the run does.
+        var perkedRun = run
+        for perk in scene.activePerks.sorted(by: { $0.description < $1.description }) {
+            _ = perkedRun.selectPerk(perk)
+        }
+        let maxEnergy = perkedRun.character.effectiveMaxLevitationEnergy
+
         // Build optional WorldMap for headless rendering
         var worldMap: WorldMap?
         if scene.includeMap {
@@ -381,8 +391,8 @@ struct HUDRender {
             outcome: died ? .died : displayOutcome,
             health: died ? 0 : run.health,
             maxHealth: run.maxHealth,
-            energy: scene.showRunDetails ? run.character.levitationEnergy : nil,
-            maxEnergy: scene.showRunDetails ? FixtureCharacter.maxLevitationEnergy : nil,
+            energy: scene.showRunDetails ? scene.levitationEnergy ?? run.character.levitationEnergy : nil,
+            maxEnergy: scene.showRunDetails ? maxEnergy : nil,
             runGold: died ? 137 : scene.gold ?? run.runGold,
             flaskContents: scene.streamed ? streamedFlask.contents : run.flask.contents,
             flaskCapacity: scene.streamed ? streamedFlask.capacity : run.flask.capacity,

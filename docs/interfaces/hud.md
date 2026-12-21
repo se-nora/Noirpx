@@ -107,7 +107,10 @@ catch clicks through it.
   death summary keep it.
   HP (health), MP (the active wand's current mana, `manaPool`), LV
   (levitation energy) and FL (flask fill) rows with a label left of each
-  bar. Under the four bars the player's active statuses
+  bar. The LV bar fills against the character's effective maximum
+  (`FixtureCharacter.effectiveMaxLevitationEnergy`, published as
+  `SnapshotBundle.character`): 180 without perks, 270 with `levitationMaster`
+  or `extraLevitation`, 405 with both ([character](character.md#levitation-energy)). Under the four bars the player's active statuses
   (`state.playerStatuses`) list right-aligned, one `<Label> <seconds>` entry
   each in its own color (`HudBar.statusLabel`, `statusColor`, `statusText`;
   seconds left rounded up and shown at most 99), in `CreatureStatus` order,
@@ -146,8 +149,10 @@ catch clicks through it.
   thin border; active slot highlighted with `HUDPanelStyle.selectedRow`; next-
   to-fire slot marked with a `>` glyph (`BitmapFont` ">") in
   `HUDPanelStyle.next` at the cell's leading edge; one capped-width
-  column right of the cells names the selected slot only, with mana cost
-  (`Nmp`) and cooldown (`cdN`), or `-` when it is empty (one line of text holds
+  column right of the cells names the selected slot only, with its effective
+  mana cost (`Nmp`, `spellEfficiency` applied through
+  `WandPerkValues(activePerks: state.activePerks)`; a spell that costs nothing
+  shows none) and cooldown (`cdN`), or `-` when it is empty (one line of text holds
   one name; `[`/`]` reads the others); empty slots have a dim border; cooldown bar (orange,
   `HUDPanelStyle.cooldown`) fills the cell bottom proportional to remaining
   cooldown. Draws only while a run is playing
@@ -161,7 +166,7 @@ catch clicks through it.
 - **`InventoryPanel`** (`Tab`, `INV`): top-left inside the safe area, below
   the top-left touch buttons when they are shown. The active wand's stats
   (capacity, cast delay, recharge, mana cap), its slots in order with each spell's name,
-  mana cost and cooldown (empty slots dashed), the slot that fires next
+  effective mana cost (as on the wand strip) and cooldown (empty slots dashed), the slot that fires next
   (`>`, the first occupied slot from `nextWandSlot`, as `WandController`
   picks it), the selected slot (highlighted row; `[` / `]` cycle it), and
   the second held wand when there is one.
@@ -729,3 +734,8 @@ the panel can exceed it.
   frame (`--map`, `--inventory`, `--picker`, `--debug` open those panels;
   the world's materials stand in for the discovered set) and records the canvas (size,
   `pixelScale`, placement) in its JSON provenance.
+  Its `RunScene` carries `activePerks` (applied to the scene's run with
+  `selectPerk`, so the bar maximum and the displayed costs follow them) and an
+  optional `levitationEnergy` that overrides the run's own energy on the bar.
+  The catalog entry `hud-levitation-master` shows `levitationMaster` with 135
+  energy: the LV bar half full against 270.

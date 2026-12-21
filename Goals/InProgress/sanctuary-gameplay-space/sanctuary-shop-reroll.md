@@ -1,7 +1,7 @@
 ---
 id: sanctuary-shop-reroll
 title: One paid shop reroll per sanctuary
-status: todo
+status: inprogress
 priority: 21
 complexity: 4
 track: noita

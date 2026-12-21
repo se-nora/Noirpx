@@ -190,7 +190,7 @@ the undercroft floor.
   (layer 2), so no corridor, gallery, cavern or pocket shows through.
 - **Clearances:** no pocket lies within `outer` grown by `pocketClearance`
   (24 cells, box distance), and no planned creature body comes within
-  `creatureSafeDistance` (48 cells, box gap) of `outer` (see
+  `creatureSafeDistance` (50 cells, box gap) of `outer` (see
   [Creatures](#creatures)).
 - **Lookups:** `material(at:)` tests only room k for a cell at depth d with
   k = d >> 12 and d & 4,095 in 6 ... 505 (every row of room k grown by the
@@ -826,8 +826,9 @@ the title, and never saved. Layout and drawing are in
   is shorter or narrower than the square holds chunks it never shows.
 - Explosions of creature projectiles are drained inside `Simulation`'s tick,
   never reach the creature step's queued blasts and so never hurt the streamed
-  player; a direct hit still counts as `.creatureProjectile` damage. No
-  rostered kind shoots, so no run meets this yet.
+  player; a direct hit still counts as `.creatureProjectile` damage. Ranged
+  kinds are rostered from band 2 (spitling), band 3 (burstback) and band 4
+  (turretmoth), so generated runs meet this path.
 - Planned creatures appear and vanish at the simulated region's edge, 4 or
   more chunks from the focus chunk and often inside the view (see
   [Creatures](#creatures)).
@@ -969,8 +970,11 @@ chunk wholly inside the roster band's nominal depths skips the admission
 check: every cell there has that band as its own. A precondition rejects a
 roster entry that carries a rarity or metadata tag instead of spatial rules.
 
-**Safe distance.** `creatureSafeDistance` D = 48: the largest detection radius
-among rostered kinds (40, emberwing) plus a margin of 8. More than D cells
+**Safe distance.** `creatureSafeDistance` D = 50: the largest detection radius
+among rostered kinds (50, turretmoth). A body gap above D puts the two centres
+at least D + 3 apart, so no planned creature starts within detection range of
+the player. Territory notice, which reaches any distance inside a creature's
+territory, is not bounded by D. More than D cells
 separate every spawn's body from the 5 × 9 character body at every
 `StreamedRun.Start` (the Chebyshev gap, counting the cells strictly between
 them): the spawn pad, the gallery start of each band, and the corridor start at

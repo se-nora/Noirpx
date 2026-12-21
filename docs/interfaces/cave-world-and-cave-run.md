@@ -256,29 +256,44 @@ The generator builds per-kind candidate pools filtered by `spawnRules`, then sel
 
 | Biome | Kind | Count Budget | Depth Scaling | Spawn Rules |
 |-------|------|--------------|---------------|-------------|
-| 1. Mossy Surface | crawler | 4 | 1.0 | ground |
-| | scuttler | 6 | 1.0 | ground |
-| | slimeskimmer | 3 | 1.0 | liquid |
-| 2. Collapsed Mine | basher | 3 | 1.0 | ground |
-| | bounder | 4 | 1.0 | ground |
-| 3. Coal Works | crawler | 3 | 1.0 | ground |
-| | basher | 2 | 1.0 | ground |
-| | skitter | 4 | 1.0 | ground |
-| 4. Flooded Galleries | slimeskimmer | 5 | 1.0 | liquid |
-| | scuttler | 3 | 1.0 | ground |
-| | bounder | 2 | 1.0 | ground |
-| 5. Frozen Vault | crystalstalker | 4 | 1.0 | solid |
-| | crawler | 3 | 1.0 | ground |
-| | skitter | 2 | 1.0 | ground |
-| 6. Fungal Hollow | slimeskimmer | 4 | 1.0 | liquid |
-| | scuttler | 4 | 1.0 | ground |
-| | bounder | 2 | 1.0 | ground |
-| 7. Ember Shafts | emberwing | 4 | 1.0 | air, fire |
-| | basher | 2 | 1.0 | ground |
-| | skitter | 2 | 1.0 | ground |
-| 8. Crystal Lab | crystalstalker | 4 | 1.0 | solid |
-| | emberwing | 2 | 1.0 | air |
-| | skitter | 2 | 1.0 | ground |
+| 1. Mossy Surface | crawler | 3 | 1.0 | validFloor |
+| | scuttler | 2 | 1.0 | validFloor |
+| | bounder | 1 | 0.8 | validFloor |
+| | slimeskimmer | 1 | 1.0 | validFloor, inSlime |
+| 2. Collapsed Mine | basher | 2 | 1.0 | validFloor |
+| | crawler | 2 | 1.2 | validFloor, nearLava |
+| | skitter | 1 | 0.5 | validFloor |
+| | emberwing | 1 | 0.8 | validFloor, nearLava, air |
+| 3. Coal Works | basher | 2 | 1.0 | validFloor |
+| | bounder | 2 | 1.0 | validFloor |
+| | emberwing | 1 | 0.5 | validFloor, nearLava, air |
+| | spitling | 2 | 1.0 | validFloor, air |
+| 4. Flooded Galleries | crawler | 2 | 1.0 | validFloor |
+| | scuttler | 2 | 1.0 | validFloor |
+| | slimeskimmer | 2 | 1.2 | validFloor, inSlime |
+| | spitling | 2 | 1.0 | validFloor, air |
+| | burstback | 2 | 1.0 | validFloor, air |
+| 5. Frozen Vault | basher | 1 | 1.0 | validFloor |
+| | crawler | 2 | 1.2 | validFloor |
+| | crystalstalker | 1 | 0.8 | validFloor, onCeiling, inIce |
+| | spitling | 2 | 1.0 | validFloor, air |
+| | burstback | 2 | 1.0 | validFloor, air |
+| | turretmoth | 2 | 1.0 | validFloor |
+| 6. Fungal Hollow | scuttler | 3 | 1.0 | validFloor |
+| | slimeskimmer | 2 | 1.0 | validFloor, inSlime |
+| | spitling | 2 | 1.0 | validFloor, air |
+| | burstback | 2 | 1.0 | validFloor, air |
+| | turretmoth | 2 | 1.0 | validFloor |
+| 7. Ember Shafts | basher | 1 | 1.0 | validFloor |
+| | emberwing | 2 | 1.2 | validFloor, nearLava, air |
+| | spitling | 2 | 1.0 | validFloor, air |
+| | burstback | 2 | 1.0 | validFloor, air |
+| | turretmoth | 2 | 1.0 | validFloor |
+| 8. Crystal Lab | bounder | 1 | 1.0 | validFloor |
+| | crystalstalker | 2 | 1.0 | validFloor, onCeiling, inCrystal |
+| | spitling | 2 | 1.0 | validFloor, air |
+| | burstback | 2 | 1.0 | validFloor, air |
+| | turretmoth | 2 | 1.0 | validFloor |
 
 ### Splitter species (split-on-death)
 
@@ -1012,9 +1027,10 @@ and `lockedTargetId` in the creature relations block
   cells of the tick's start hits once, however many ticks it spends passing
   through. The species is captured at spawn, so a shot counts after its shooter
   dies. The shot's `damageBonus` does not apply to the player, and a creature
-  never takes damage from its own shot. Generated Cave Run rosters contain no
-  ranged creatures, so these shots occur only where a ranged creature is placed
-  explicitly.
+  never takes damage from its own shot. Generated Cave Run rosters contain
+  ranged creatures from level 3 (spitling from level 3, burstback from level 4,
+  turretmoth from level 5), so these shots occur in generated runs there and
+  wherever a ranged creature is placed explicitly.
 - **Materials.** `hazardCellCounts` counts the lava, acid and fire cells in the
   5 x 9 body rectangle. Lava and acid hurt when lava, acid and fire cells
   together number at least `minDamagingCells` = 2; fire hurts from one cell.

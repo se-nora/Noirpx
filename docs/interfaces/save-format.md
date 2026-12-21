@@ -356,7 +356,10 @@ Three independent numbers appear in the header:
   `SimulationSnapshot.digestVersion`, so the header cannot drift from the hash.
   A change that only adds state to the digest without changing what any rule
   computes (recording the liquid flow field) bumps the digest version and not the rules version, and so
-  does a change of generated content alone (the biome structure rooms of roster-generated worlds); the exact
+  does a change of generated chunk content alone (the biome structure rooms of roster-generated worlds).
+  A change of generated creatures alone (rosters, the streamed spawn plan) bumps neither version, because
+  creatures lie outside the snapshot digest (see
+  [snapshots and digest](snapshots-digest.md#cave-run-session-digest-creatures)). The exact
   digest-version check rejects every other version's file.
 
 There is no v0 save and no migration: nothing has shipped, and no earlier save

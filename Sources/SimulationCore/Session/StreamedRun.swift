@@ -266,19 +266,20 @@ public struct StreamedRun {
     /// called once, after the character's move (also once dead), and not at
     /// all when that move throws. Throws before any change.
     @discardableResult
-    public mutating func advance(horizontal: Int, jump: Bool, heldJump: Bool = false,
+    public mutating func advance(input: CharacterInput,
                                  residency: (CellPosition) -> Residency) throws -> StreamedWorld.StepReport {
         var next = character
         if vitals.outcome == .playing {
-            try next.advance(snapshot: snapshot, horizontal: horizontal, jump: jump, heldJump: heldJump)
+            try next.advance(snapshot: snapshot, horizontal: input.horizontal, jump: input.jump,
+                             heldJump: input.heldJump)
         }
         let focus = Self.focus(forCameraCenter: next.cameraCenter)
-        let input = residency(focus)
+        let requested = residency(focus)
         let previousBody = world.ownerBodyCells
         world.ownerBodyCells = next.bodyCells
         let report: StreamedWorld.StepReport
         do {
-            report = try world.advance(focus: focus, visible: input.visible, priorities: input.priorities)
+            report = try world.advance(focus: focus, visible: requested.visible, priorities: requested.priorities)
         } catch {
             world.ownerBodyCells = previousBody
             throw error
@@ -312,6 +313,14 @@ public struct StreamedRun {
             creaturePopulation.discardPendingBlasts()
         }
         return report
+    }
+
+    /// Equivalent to `advance(input: CharacterInput(horizontal:jump:heldJump:), residency:)`.
+    @discardableResult
+    public mutating func advance(horizontal: Int, jump: Bool, heldJump: Bool = false,
+                                 residency: (CellPosition) -> Residency) throws -> StreamedWorld.StepReport {
+        try advance(input: CharacterInput(horizontal: horizontal, jump: jump, heldJump: heldJump),
+                    residency: residency)
     }
 
     /// The material at `position` for contact damage: the world's cell when

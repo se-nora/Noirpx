@@ -1970,7 +1970,8 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
 - **Movement input boundary:** `InputAdapters` depends on `SimulationCore`
   (Package.swift), so a core signature taking `InputSnapshot` would be a
   dependency cycle and would bind the core to host input types. The core takes
-  its own `CharacterInput` (`CaveRun.advance(input:activeChunks:)`) and
+  its own `CharacterInput` (`CaveRun.advance(input:activeChunks:)`, and
+  `StreamedRun.advance(input:residency:)` with a like forwarder) and
   `InputSnapshot.characterInput` bridges to it. The
   `advance(horizontal:jump:heldJump:activeChunks:)` forwarder stays instead of
   migrating about 575 call sites, and gives identical state. Way back: migrate

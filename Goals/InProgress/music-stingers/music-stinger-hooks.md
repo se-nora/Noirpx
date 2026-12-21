@@ -96,3 +96,5 @@ start or Continue (resume). `run_start` can play spuriously if a restart or
 new-run build fails while the old run is at level 1. No stinger was heard: the
 headless runs are silent and the host tests check the `stinger start|replace
 <key>` log lines with the skipped engine. There is no iPhone evidence.
+
+Full-suite finding. The first full delivery run crashed 12 hosted tests: the run-start stinger connected its player into the running master mixer, and the next pooled sound-effect voice then raised 'player started when in a disconnected state'. That would also have crashed the app on the first sound effect after a stinger. The stinger now plays through its own mixer connected to the master before the engine starts (AppleHost/AudioEngine.swift, commit 00ca7423f), with a reproduction test that crashed the process before the fix (AudioEngineStingerTests.testRealEngineVoicePlaysAfterAStingerWithoutRaising) and a topology test. The twelve previously failing tests pass. Not verified by ear: the stinger's loudness through the extra unity-gain mixer stage.

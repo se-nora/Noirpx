@@ -6,8 +6,11 @@
 /// against a character at the focus), the snapshot publish proxy, chunk
 /// generation, residency peaks, acting-cell load, the live creature count
 /// and memory against the streamed-world budget, and each depth band's
-/// acting-cell growth (`StreamingGrowth`). With a directory it writes PNG
-/// screenshots of the live resident snapshot at fixed capture points.
+/// acting-cell growth (`StreamingGrowth`). After the path it holds the focus
+/// still in each band for `dwellTicks` ticks, each on a fresh world, and
+/// reports that band's dwell growth; no path figure includes the dwells. With
+/// a directory it writes PNG screenshots of the live resident snapshot at
+/// fixed capture points.
 ///
 /// The tick budget is judged on tick work (`TickWork`): the instructions the
 /// whole process retires inside each timed tick, against the 8 ms budget
@@ -44,6 +47,17 @@ enum StreamingBenchmark {
     /// Mirrors `SimulationWorker.hostPhasedWorkerCount`, which `SimBenchmark`
     /// cannot import from the app host.
     static let workerCount = ProcessInfo.processInfo.activeProcessorCount >= 2 ? 2 : 1
+    /// Shortest dwell that measures a band: one minute at 60 ticks a second.
+    static let minimumDwellTicks = 3_600
+    /// Ticks of each band's dwell. A 36,000-tick trial reached the same live
+    /// peak in every band, so the minimum suffices.
+    static let dwellTicks = 3_600
+    /// Columns between neighboring dwell candidates: one simulated region
+    /// (9 chunks), so candidate regions never overlap.
+    static let dwellShiftCells = 576
+    /// Candidate shifts, in `dwellShiftCells`, from the gallery start: the
+    /// widest range whose regions the world edge clamps nowhere.
+    static let dwellShifts = -15...12
 
     /// The scripted focus path: `start` (the initial recenter), then one
     /// focus per tick. Every step moves at most `maxFocusStepPerTick` cells
@@ -152,6 +166,8 @@ enum StreamingBenchmark {
         var captures: [Capture] = []
         /// Incomplete until the run measures every band, so an unset report fails.
         var growth = StreamingGrowth.Report()
+        /// Each band's dwell in band order; incomplete until every band is measured.
+        var dwell: [StreamingGrowth.Dwell] = []
 
         var memoryGrowthMiB: Int { rssEndMiB - rssAfterFillMiB }
 
@@ -178,6 +194,8 @@ enum StreamingBenchmark {
                 reasons.append("MATERIAL_VARIETY")
             }
             if !growth.isComplete { reasons.append("GROWTH_UNMEASURED") }
+            if !StreamingGrowth.dwellIsComplete(dwell) { reasons.append("DWELL_UNMEASURED") }
+            if dwell.contains(where: \.exceedsCeiling) { reasons.append("DWELL_ACTING_CEILING") }
             return reasons
         }
 
@@ -212,6 +230,7 @@ enum StreamingBenchmark {
             ]
             lines.append(contentsOf: captures.map(\.line))
             lines.append(contentsOf: growth.lines)
+            lines.append(contentsOf: StreamingGrowth.dwellLines(dwell))
             let failures = failures
             lines.append(failures.isEmpty ? "STREAMING_RESULT PASS"
                                           : "STREAMING_RESULT FAIL REASONS=\(failures.joined(separator: ","))")
@@ -604,7 +623,97 @@ enum StreamingBenchmark {
 
         var loads = [Double](repeating: 0, count: 3)
         if getloadavg(&loads, 3) == 3 { result.loadAverages = loads }
+
+        // Last, so no path figure, RSS_END or the memory verdict includes them.
+        result.dwell = try (0..<StreamedWorldGenerator.bandCount).map {
+            try dwell(band: $0, ticks: dwellTicks, workers: workers)
+        }
         return result
+    }
+
+    // MARK: - Dwell
+
+    /// Dwell foci of `band`, in the order selection prefers them: shift 0 is
+    /// the gallery start (`StreamedRun.startPosition(.gallery(band:))`); shift
+    /// k sits `k * dwellShiftCells` columns from it, 8 cells below the
+    /// gallery's center row there, for k in `dwellShifts` ordered 0, -1, 1,
+    /// -2, 2, ...
+    static func dwellCandidates(band: Int, generator: StreamedWorldGenerator) throws -> [CellPosition] {
+        let start = try StreamedRun.startPosition(.gallery(band: band), generator: generator)
+        let reach = max(-dwellShifts.lowerBound, dwellShifts.upperBound)
+        let shifts = (1...reach).flatMap { [-$0, $0] }.filter(dwellShifts.contains)
+        return [start] + shifts.map { shift in
+            let x = StreamedRun.galleryStartX + shift * dwellShiftCells
+            return CellPosition(x: x, y: generator.galleryCenterY(band: band, atX: x + FixtureCharacter.width / 2) - 8)
+        }
+    }
+
+    /// The first candidate with the greatest `generatedCount`; the first
+    /// candidate when every count is zero.
+    static func selectDwellFocus(_ candidates: [CellPosition],
+                                 generatedCount: (CellPosition) -> Int) -> CellPosition {
+        precondition(!candidates.isEmpty, "no dwell candidate")
+        var best = candidates[0]
+        var bestCount = generatedCount(best)
+        for candidate in candidates.dropFirst() {
+            let count = generatedCount(candidate)
+            if count > bestCount {
+                best = candidate
+                bestCount = count
+            }
+        }
+        return best
+    }
+
+    /// Generated acting cells of the simulated region a focus at `focus` gets.
+    static func dwellGeneratedCount(around focus: CellPosition, generator: StreamedWorldGenerator) -> Int {
+        let region = StreamedWorld.chunkWindow(around: focus, radius: StreamedWorld.simulatedRadius)
+        let width = Simulation.chunkWidth
+        return generator.actingCellCount(in: CellRect(minX: region.x.lowerBound * width,
+                                                      minY: region.y.lowerBound * width,
+                                                      maxX: region.x.upperBound * width + width - 1,
+                                                      maxY: region.y.upperBound * width + width - 1))
+    }
+
+    /// Band `band`'s dwell on a fresh world: recenters on the selected focus,
+    /// then advances `ticks` ticks without moving it (no install, no
+    /// eviction, no creature step).
+    static func dwell(band: Int, ticks: Int, workers: Int) throws -> StreamingGrowth.Dwell {
+        var world = try StreamedWorld(seed: seed, workers: workers, pregeneration: false)
+        let generator = world.generator
+        let focus = try selectDwellFocus(dwellCandidates(band: band, generator: generator)) {
+            dwellGeneratedCount(around: $0, generator: generator)
+        }
+        _ = try world.recenter(on: focus)
+        var growth = StreamingGrowth(generator: generator)
+        var firstRegion: ChunkRegion?
+        var stationary = true
+        var generated = 0
+        var livePeak = 0
+        var liveEnd = 0
+        var peakTick = 0
+        for tick in 0..<ticks {
+            let report = try world.advance(focus: focus)
+            let live = report.stats.actingCellsInSimulatedRegion
+            let region = world.simulatedRegion
+            if tick == 0 {
+                firstRegion = region
+                if let region {
+                    generated = growth.generatedActingCells(in: region) { world.isResident($0) }
+                }
+            } else if region != firstRegion {
+                stationary = false
+            }
+            if tick == 0 || live > livePeak {
+                livePeak = live
+                peakTick = tick
+            }
+            liveEnd = live
+        }
+        return StreamingGrowth.Dwell(band: band, focus: focus,
+                                     inBand: stationary && StreamingGrowth.dwellRegionIsInBand(firstRegion, band: band),
+                                     dwellTicks: ticks, generated: generated, livePeak: livePeak, liveEnd: liveEnd,
+                                     peakTick: peakTick)
     }
 
     private static func record(_ stats: StreamedWorld.Stats, into result: inout Result) {

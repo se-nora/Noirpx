@@ -113,6 +113,10 @@ final class StreamingBenchmarkTests: XCTestCase {
             },
             peak: StreamingGrowth.Peak(tick: 7, focus: CellPosition(x: 8_192, y: -100), band: 0,
                                        depths: 0...575, live: 60, generated: 60))
+        result.dwell = (0..<StreamedWorldGenerator.bandCount).map {
+            StreamingGrowth.Dwell(band: $0, focus: CellPosition(x: 9_214, y: -100 - 4_096 * $0), inBand: true,
+                                  dwellTicks: 3_600, generated: 10, livePeak: 10, liveEnd: 10, peakTick: 0)
+        }
         return result
     }
 
@@ -141,6 +145,8 @@ final class StreamingBenchmarkTests: XCTestCase {
                 "PATH=/tmp/band0.png",
             "STREAMING_GROWTH BAND=", "SAMPLE_TICKS=", "GENERATED_PEAK=", "LIVE_PEAK=", "RATIO=", "FACTOR=",
             "STREAMING_GROWTH_PEAK TICK=", "FOCUS=", "BAND=", "DEPTHS=", "LIVE=", "GENERATED=",
+            "STREAMING_DWELL BAND=0 FOCUS=9214,-100 DWELL_TICKS=3600 GENERATED=10 LIVE_PEAK=10 LIVE_END=10 " +
+                "PEAK_TICK=0 RATIO=1.000 FACTOR=1",
             "STREAMING_RESULT PASS",
         ]
         for key in keys {
@@ -150,9 +156,12 @@ final class StreamingBenchmarkTests: XCTestCase {
                        StreamedWorldGenerator.bandCount + 2)
         let lines = passingResult().lines
         let growthLines = lines.filter { $0.hasPrefix("STREAMING_GROWTH") }
+        let dwellLines = lines.filter { $0.hasPrefix("STREAMING_DWELL") }
         XCTAssertEqual(growthLines.count, StreamedWorldGenerator.bandCount + 1)
-        XCTAssertEqual(Array(lines.suffix(growthLines.count + 1).dropLast()), growthLines,
-                       "the growth lines come right before STREAMING_RESULT")
+        XCTAssertEqual(dwellLines.count, StreamedWorldGenerator.bandCount)
+        XCTAssertEqual(Array(lines.suffix(growthLines.count + dwellLines.count + 1)),
+                       growthLines + dwellLines + ["STREAMING_RESULT PASS"],
+                       "the growth lines, then the dwell lines, then STREAMING_RESULT last")
     }
 
     func testResultFailsWhenGrowthIsUnmeasured() {
@@ -194,6 +203,8 @@ final class StreamingBenchmarkTests: XCTestCase {
                                                crosses512: $0.crosses512, path: $0.path)
                 }
             }),
+            ("DWELL_UNMEASURED", { $0.dwell[5].generated = 0 }),
+            ("DWELL_ACTING_CEILING", { $0.dwell[1].livePeak = StreamedWorld.maxActingCellsInSimulatedRegion + 1 }),
         ]
         for (reason, mutate) in cases {
             var result = passingResult()
@@ -324,5 +335,63 @@ final class StreamingBenchmarkTests: XCTestCase {
         XCTAssertEqual(StreamingBenchmark.crossings(inside.visibleCellRange), "none")
         XCTAssertEqual(corner.columns, 509)
         XCTAssertEqual(corner.rows, 318)
+    }
+
+    func testDwellIsAtLeastTheMinimum() {
+        XCTAssertEqual(StreamingBenchmark.minimumDwellTicks, 3_600)
+        XCTAssertGreaterThanOrEqual(StreamingBenchmark.dwellTicks, StreamingBenchmark.minimumDwellTicks)
+    }
+
+    func testDwellCandidatesAreDisjointFullRegionsInsideTheBand() throws {
+        let generator = StreamedWorldGenerator(seed: StreamingBenchmark.seed)
+        let shifts = [0, -1, 1, -2, 2, -3, 3, -4, 4, -5, 5, -6, 6, -7, 7, -8, 8, -9, 9, -10, 10, -11, 11, -12, 12,
+                      -13, -14, -15]
+        let radius = StreamedWorld.simulatedRadius
+        for band in 0..<StreamedWorldGenerator.bandCount {
+            let candidates = try StreamingBenchmark.dwellCandidates(band: band, generator: generator)
+            XCTAssertEqual(candidates.count, 28, "band \(band)")
+            XCTAssertEqual(candidates.first, try StreamedRun.startPosition(.gallery(band: band), generator: generator))
+            XCTAssertEqual(candidates.map(\.x), shifts.map { StreamedRun.galleryStartX + 576 * $0 }, "band \(band)")
+            var columns = Set<Int>()
+            for candidate in candidates {
+                XCTAssertEqual(candidate.y, generator.galleryCenterY(band: band, atX: candidate.x + 2) - 8)
+                let window = StreamedWorld.chunkWindow(around: candidate, radius: radius)
+                let center = ChunkPosition(cell: candidate)
+                XCTAssertEqual(window, ChunkRegion(x: (center.x - radius)...(center.x + radius),
+                                                   y: (center.y - radius)...(center.y + radius)),
+                               "band \(band) candidate \(candidate) is clamped")
+                XCTAssertEqual(StreamingGrowth.band(of: window), band, "band \(band) candidate \(candidate)")
+                XCTAssertTrue(StreamingGrowth.dwellRegionIsInBand(window, band: band))
+                XCTAssertTrue(columns.isDisjoint(with: window.x), "band \(band) candidate \(candidate) overlaps")
+                columns.formUnion(window.x)
+            }
+        }
+    }
+
+    func testDwellFocusIsTheFirstCandidateWithTheMostGeneratedCells() {
+        let candidates = (0..<5).map { CellPosition(x: 1_000 * $0, y: -100) }
+        let counts = [3, 7, 2, 7, 5]
+        XCTAssertEqual(StreamingBenchmark.selectDwellFocus(candidates) { counts[$0.x / 1_000] }, candidates[1],
+                       "the greatest count wins, ties to the earlier candidate")
+        XCTAssertEqual(StreamingBenchmark.selectDwellFocus(candidates) { $0.x == 4_000 ? 1 : 0 }, candidates[4])
+        XCTAssertEqual(StreamingBenchmark.selectDwellFocus(candidates) { _ in 0 }, candidates[0],
+                       "no generated cell anywhere selects the gallery start")
+    }
+
+    func testDwellDoesNotDependOnWorkerCountAndAShortDwellIsUnmeasured() throws {
+        let one = try StreamingBenchmark.dwell(band: 7, ticks: 8, workers: 1)
+        let two = try StreamingBenchmark.dwell(band: 7, ticks: 8, workers: 2)
+        XCTAssertEqual(one, two)
+        XCTAssertTrue(one.inBand)
+        XCTAssertEqual(one.dwellTicks, 8)
+        XCTAssertFalse(one.isMeasured, "8 ticks is short of the minimum dwell")
+        XCTAssertTrue(one.line.hasSuffix("RATIO=none FACTOR=none"), one.line)
+        let generator = StreamedWorldGenerator(seed: StreamingBenchmark.seed)
+        XCTAssertTrue(try StreamingBenchmark.dwellCandidates(band: 7, generator: generator).contains(one.focus))
+        XCTAssertGreaterThan(one.generated, 0)
+        XCTAssertEqual(one.generated, StreamingBenchmark.dwellGeneratedCount(around: one.focus, generator: generator),
+                       "the whole region is resident before the first tick")
+        XCTAssertGreaterThanOrEqual(one.livePeak, one.liveEnd)
+        XCTAssertLessThan(one.peakTick, 8)
     }
 }

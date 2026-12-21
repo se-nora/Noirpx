@@ -348,12 +348,16 @@ region within 3/4 of it once each band's generated count is scaled by its
 charged reaction factor, the rounded-up ratio of live to generated acting-cell
 peak that `STREAMING_GROWTH` measures on the moving camera path (phased,
 WORKERS=2) or a higher inherited floor: 1 in bands 0 and 2 to 5 (ratio 1.000),
-2 in band 7 (ratio 1.244, magic liquid turning its rock walls into acting
-products) and 9 in the lava-primary bands 1 and 6, which measured ratio 1.000
-on too few cells to replace the floor. Those two bands are thinner (pocket
-threshold 64,000) for that factor, and the run's acting-cell peak is 92 of 3,328,
-in band 0. A camera that stays put may grow more than the moving path shows
-(follow-up `streamed-lava-dwell-growth`). The p95 of 443 µs (phased,
+2 on the path and 3 held still in band 7 (path ratio 1.244, dwell ratio 2.205,
+magic liquid turning its rock walls into acting products), and 9 in the
+lava-primary bands 1 and 6, which measured ratio 1.000 on too few cells to
+replace the floor, on the path and held still. Those two bands are thinner
+(pocket threshold 64,000) for that factor, and the run's acting-cell peak is 92
+of 3,328, in band 0. A camera held still for 3,600 ticks on the densest of 28
+windows per band measured the dwell factors 1, 1, 1, 1, 1, 1, 1, 3 (bands 0 to
+7; a 36,000-tick trial matched), so band 7 is charged 3 and no band is over
+budget at its dwell factor; that factor is the densest window's ratio, not a
+bound over every pocket. The p95 of 443 µs (phased,
 WORKERS=2, one run under load) shows the time budget is conservative on this
 Mac; it is the bound content must respect until the streamed world runs on
 device.
@@ -2099,8 +2103,8 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   bands 1 and 6 are charged an inherited reaction factor of 9 although they
   measured 1 on small samples (14 and 6 generated cells), so their pockets are
   sparser than the measurement alone requires; only a heavier measurement
-  replaces the floor, and dwell growth is unmeasured
-  (`streamed-lava-dwell-growth`). See
+  replaces the floor; held still for 3,600 ticks they also measured 1 (14 and
+  16 generated cells), and only band 7 grew (dwell factor 3). See
   [world streaming](docs/interfaces/world-streaming.md#generator).
 - **Streamed sanctuaries are terrain:** a streamed run's sanctuary at each band
   boundary is a generator layer, a pure function of the seed, with an

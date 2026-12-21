@@ -172,4 +172,120 @@ final class StreamingGrowthTests: XCTestCase {
         XCTAssertGreaterThan(generated, 0)
         XCTAssertEqual(generated, world.stats.actingCellsInSimulatedRegion)
     }
+
+    /// Eight measured dwells of the minimum length; band 7 grows 92 over 74.
+    private func completeDwell() -> [StreamingGrowth.Dwell] {
+        (0..<StreamedWorldGenerator.bandCount).map { band in
+            StreamingGrowth.Dwell(band: band, focus: CellPosition(x: 9_214, y: -100 - 4_096 * band), inBand: true,
+                                  dwellTicks: StreamingBenchmark.minimumDwellTicks, generated: band == 7 ? 74 : 10,
+                                  livePeak: band == 7 ? 92 : 10, liveEnd: band == 7 ? 80 : 10, peakTick: 0)
+        }
+    }
+
+    private func dwellResult(_ dwell: [StreamingGrowth.Dwell]) -> StreamingBenchmark.Result {
+        var result = StreamingBenchmark.Result()
+        result.dwell = dwell
+        return result
+    }
+
+    func testDwellLineCarriesEveryKey() {
+        let dwell = StreamingGrowth.Dwell(band: 7, focus: CellPosition(x: 3_712, y: -32_256), inBand: true,
+                                          dwellTicks: 3_600, generated: 74, livePeak: 92, liveEnd: 81, peakTick: 1_204)
+        XCTAssertTrue(dwell.isMeasured)
+        XCTAssertEqual(dwell.ratioThousandths, 1_244)
+        XCTAssertEqual(dwell.factor, 2)
+        XCTAssertEqual(dwell.line, "STREAMING_DWELL BAND=7 FOCUS=3712,-32256 DWELL_TICKS=3600 GENERATED=74 " +
+                                   "LIVE_PEAK=92 LIVE_END=81 PEAK_TICK=1204 RATIO=1.244 FACTOR=2")
+        let complete = completeDwell()
+        XCTAssertTrue(StreamingGrowth.dwellIsComplete(complete))
+        let lines = StreamingGrowth.dwellLines(complete)
+        XCTAssertEqual(lines.count, StreamedWorldGenerator.bandCount)
+        XCTAssertEqual(lines, complete.map(\.line), "one line per band in band order")
+        XCTAssertFalse(dwellResult(complete).failures.contains("DWELL_UNMEASURED"))
+        XCTAssertFalse(dwellResult(complete).failures.contains("DWELL_ACTING_CEILING"))
+    }
+
+    func testSharedRatioArithmeticRoundsUpAndIsNilWithoutGeneratedCells() {
+        XCTAssertEqual(StreamingGrowth.factor(live: 92, generated: 74), 2)
+        XCTAssertEqual(StreamingGrowth.factor(live: 74, generated: 74), 1)
+        XCTAssertEqual(StreamingGrowth.ratioThousandths(live: 50, generated: 75), 667)
+        XCTAssertNil(StreamingGrowth.factor(live: 12, generated: 0))
+        XCTAssertNil(StreamingGrowth.ratioThousandths(live: 12, generated: -1))
+        XCTAssertEqual(StreamingGrowth.ratioText(3_014), "3.014")
+        XCTAssertEqual(StreamingGrowth.ratioText(nil), "none")
+    }
+
+    private func assertDwellFailsTheRun(_ entry: StreamingGrowth.Dwell, file: StaticString = #filePath,
+                                        line: UInt = #line) {
+        XCTAssertFalse(entry.isMeasured, file: file, line: line)
+        XCTAssertNil(entry.factor, file: file, line: line)
+        XCTAssertTrue(entry.line.hasSuffix("RATIO=none FACTOR=none"), entry.line, file: file, line: line)
+        var dwell = completeDwell()
+        dwell[entry.band] = entry
+        XCTAssertFalse(StreamingGrowth.dwellIsComplete(dwell), file: file, line: line)
+        let result = dwellResult(dwell)
+        XCTAssertTrue(result.failures.contains("DWELL_UNMEASURED"), "\(result.failures)", file: file, line: line)
+        XCTAssertTrue(result.lines.last?.contains("DWELL_UNMEASURED") ?? false, file: file, line: line)
+    }
+
+    func testUnmeasuredDwellFailsTheRun() {
+        let measured = completeDwell()[3]
+        var zeroGenerated = measured
+        zeroGenerated.generated = 0
+        assertDwellFailsTheRun(zeroGenerated)
+        var outsideBand = measured
+        outsideBand.inBand = false
+        assertDwellFailsTheRun(outsideBand)
+        var short = measured
+        short.dwellTicks = StreamingBenchmark.minimumDwellTicks - 1
+        assertDwellFailsTheRun(short)
+        XCTAssertEqual(short.line, "STREAMING_DWELL BAND=3 FOCUS=9214,-12388 DWELL_TICKS=3599 GENERATED=10 " +
+                                   "LIVE_PEAK=10 LIVE_END=10 PEAK_TICK=0 RATIO=none FACTOR=none")
+    }
+
+    func testDwellRegionMustBeAFullRegionInsideTheBand() {
+        let full = region(y: -511 ... -503)
+        XCTAssertTrue(StreamingGrowth.dwellRegionIsInBand(full, band: 7))
+        XCTAssertFalse(StreamingGrowth.dwellRegionIsInBand(full, band: 6), "a region of another band")
+        XCTAssertFalse(StreamingGrowth.dwellRegionIsInBand(region(y: -136 ... -128), band: 1),
+                       "a region across a band boundary")
+        XCTAssertFalse(StreamingGrowth.dwellRegionIsInBand(ChunkRegion(x: 0...4, y: -511 ... -503), band: 7),
+                       "a region the world edge clamped")
+        XCTAssertFalse(StreamingGrowth.dwellRegionIsInBand(ChunkRegion(x: 124...132, y: -511 ... -505), band: 7),
+                       "a region short of 9 rows")
+        XCTAssertFalse(StreamingGrowth.dwellRegionIsInBand(nil, band: 7), "no step yet")
+        // A clamped region yields an out-of-band dwell, which fails the run.
+        var clamped = completeDwell()[7]
+        clamped.inBand = StreamingGrowth.dwellRegionIsInBand(ChunkRegion(x: 0...4, y: -511 ... -503), band: 7)
+        assertDwellFailsTheRun(clamped)
+    }
+
+    func testMissingDwellBandPrintsNoneAndFailsTheRun() {
+        var sevenBands = completeDwell()
+        sevenBands.removeLast()
+        let lines = StreamingGrowth.dwellLines(sevenBands)
+        XCTAssertEqual(lines.count, StreamedWorldGenerator.bandCount, "a missing band still prints its line")
+        XCTAssertEqual(lines[7], "STREAMING_DWELL BAND=7 none")
+        XCTAssertFalse(StreamingGrowth.dwellIsComplete(sevenBands))
+        XCTAssertTrue(dwellResult(sevenBands).failures.contains("DWELL_UNMEASURED"))
+        var reordered = completeDwell()
+        reordered.swapAt(0, 1)
+        XCTAssertFalse(StreamingGrowth.dwellIsComplete(reordered))
+        XCTAssertEqual(StreamingGrowth.dwellLines([]), (0..<StreamedWorldGenerator.bandCount).map {
+            "STREAMING_DWELL BAND=\($0) none"
+        })
+        XCTAssertTrue(StreamingBenchmark.Result().failures.contains("DWELL_UNMEASURED"), "an unset dwell fails")
+    }
+
+    func testDwellAboveTheActingCeilingFailsTheRun() {
+        var dwell = completeDwell()
+        dwell[6].livePeak = StreamedWorld.maxActingCellsInSimulatedRegion
+        XCTAssertEqual(StreamedWorld.maxActingCellsInSimulatedRegion, 3_328)
+        XCTAssertFalse(dwell[6].exceedsCeiling, "reaching the ceiling is not a breach")
+        XCTAssertFalse(dwellResult(dwell).failures.contains("DWELL_ACTING_CEILING"))
+        dwell[6].livePeak = 3_329
+        XCTAssertTrue(dwell[6].exceedsCeiling)
+        XCTAssertTrue(dwellResult(dwell).failures.contains("DWELL_ACTING_CEILING"))
+        XCTAssertFalse(dwellResult(dwell).failures.contains("DWELL_UNMEASURED"))
+    }
 }

@@ -1219,32 +1219,66 @@ times under that load, and the largest sample would give a budget of 1,536.
 The generator keeps every sampled 9 × 9-chunk region within 3/4 of the budget,
 2,496 cells, after multiplying its generated acting cells by the band's
 charged reaction factor (`StreamedWorldContentBudgetTests`, one case per band).
-A band's charged factor is its `FACTOR` from `SimBenchmark --streaming` (moving camera path, phased,
-WORKERS=2), or a higher inherited floor:
+A band's charged factor is the larger of its path `FACTOR` from
+`SimBenchmark --streaming` (moving camera path, phased, WORKERS=2) or a higher
+inherited floor, and its dwell `FACTOR` (camera held still), where the band
+still fits the budget at its dwell factor; a band that does not keeps its path
+factor and is named by a planning goal. The figures are release builds on base
+commit 8168ee48c, the dwell lines from the tree with the dwell probe:
 
-| Band | Biome | `SAMPLE_TICKS` | `GENERATED_PEAK` | `LIVE_PEAK` | `FACTOR` | Charged | Status |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| 0 | Mossy Surface | 448 | 92 | 92 | 1 | 1 | measured |
-| 1 | Collapsed Mine | 400 | 14 | 14 | 1 | 9 | inherited floor |
-| 2 | Coal Works | 400 | 52 | 52 | 1 | 1 | measured |
-| 3 | Flooded Galleries | 400 | 41 | 41 | 1 | 1 | measured |
-| 4 | Frozen Vault | 400 | 37 | 37 | 1 | 1 | measured |
-| 5 | Fungal Hollow | 400 | 35 | 35 | 1 | 1 | measured |
-| 6 | Ember Shafts | 400 | 6 | 6 | 1 | 9 | inherited floor |
-| 7 | Crystal Lab | 3,442 | 74 | 92 | 2 | 2 | measured |
+| Band | Biome | `SAMPLE_TICKS` | `GENERATED_PEAK` | `LIVE_PEAK` | `FACTOR` | Dwell `FOCUS` | `DWELL_TICKS` | Dwell `GENERATED` | Dwell `LIVE_PEAK` | Dwell `FACTOR` | Charged | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | Mossy Surface | 448 | 92 | 92 | 1 | 8638,-1851 | 3,600 | 85 | 85 | 1 | 1 | measured |
+| 1 | Collapsed Mine | 400 | 14 | 14 | 1 | 16126,-6350 | 3,600 | 14 | 14 | 1 | 9 | inherited floor |
+| 2 | Coal Works | 400 | 52 | 52 | 1 | 5182,-10405 | 3,600 | 59 | 59 | 1 | 1 | measured |
+| 3 | Flooded Galleries | 400 | 41 | 41 | 1 | 2302,-14685 | 3,600 | 54 | 54 | 1 | 1 | measured |
+| 4 | Frozen Vault | 400 | 37 | 37 | 1 | 574,-18524 | 3,600 | 47 | 47 | 1 | 1 | measured |
+| 5 | Fungal Hollow | 400 | 35 | 35 | 1 | 6334,-23140 | 3,600 | 50 | 50 | 1 | 1 | measured |
+| 6 | Ember Shafts | 400 | 6 | 6 | 1 | 16126,-26267 | 3,600 | 16 | 16 | 1 | 9 | inherited floor |
+| 7 | Crystal Lab | 3,442 | 74 | 92 | 2 | 14974,-30818 | 3,600 | 49 | 108 | 3 | 3 | dwell |
+
+Status `measured` means the charged factor is the path factor and the dwell
+factor does not exceed it, `inherited floor` that a higher inherited factor is
+charged, `dwell` that the charged factor comes from the dwell, and
+`over budget at dwell (<planning id>)` (planning ids of the form
+`streamed-band-<n>-dwell-budget-shortfall`) that the band's sampled maximum
+times its dwell factor exceeds 2,496. No band is over budget at its dwell
+factor: the largest sampled maximum times a dwell factor is band 7's 35 × 3 =
+105.
 
 Lava sets fire to every empty neighbor each turn and cools only over about
 120,000 processed turns, so its live acting cells can outgrow the generated
-count. Bands 1 and 6 (lava primary) are sampled only by the descent, on small
-generated peaks, so their measured 1 is weak evidence: they are charged 9, the
-ratio measured for a lava band on a full-width traverse (generated 12, live
-108), and their pockets are sparser (`pocketAbove` 64,000) to fit. Band 7's factor comes from magic liquid turning its own rock walls into
-acting products. The live count includes chunks the tick's streaming step has
-just installed, which have not been ticked yet. Dwell is not measured: a camera
-that stays on one lava or magic region may grow it beyond its factor (follow-up
-`streamed-lava-dwell-growth`). The path's acting-cell peak is 92 of the 3,328
+count. Bands 1 and 6 (lava primary) measured 1 on the descent on small
+generated peaks, and 1 again in their densest dwell window (generated 14 and
+16, live peak 14 and 16, no growth in 3,600 ticks), so their measured 1 is weak
+evidence: they are charged 9, the ratio measured for a lava band on a
+full-width traverse (generated 12, live 108), and their pockets are sparser
+(`pocketAbove` 64,000) to fit. Band 7's factor comes from magic liquid turning
+its own rock walls into acting products; held still it peaks at tick 3 (108
+live from 49 generated) and falls back to 32 by tick 3,599, so its dwell factor
+of 3 exceeds the path's 2. The live count includes chunks the tick's streaming
+step has just installed, which have not been ticked yet.
+
+**Dwell.** Each band's dwell is measured on a fresh `StreamedWorld` per band
+(no creatures, no installs after the recenter): the world recenters on the
+band's focus, then advances 3,600 ticks (one minute at 60 ticks a second) with
+the focus held constant, reading the region's live acting cells after every
+tick against the generator's count over the region's resident chunks before the
+first tick. The focus rule picks the densest of 28 candidate windows: whole
+576-cell shifts (one simulated region, so windows are disjoint) from -15 to 12
+of the band's gallery start, at 8 cells below the gallery's center row there,
+by the generator's acting-cell count over the 9 × 9-chunk region around the
+focus; ties go to the smaller shift in magnitude (the gallery start,
+then -1, 1, -2, 2 and so on). A
+36,000-tick trial printed the same `LIVE_PEAK`, `PEAK_TICK` and `FACTOR` in
+every band, and no `PEAK_TICK` is later than 3, so 3,600 is the shortest dwell
+that measures a band. The dwell `FACTOR` is the ratio in the densest of the 28
+fixed windows, not a bound over every pocket of the band. The dwell figures are
+hand-copied into `StreamedWorldContentBudgetTests` (`dwellFactor`), which no
+test links to the probe: re-measure and re-copy them when the generator, the
+materials or the probe change. The path's acting-cell peak is 92 of the 3,328
 (margin 3,236), in band 0, and `SimBenchmark --streaming` fails a run whose
-acting-cell peak exceeds the budget.
+acting-cell peak, or any dwell's live peak, exceeds the budget.
 
 **Measured.** See the streamed-world row of the PLAN.md baselines.
 
@@ -1282,6 +1316,8 @@ STREAMING_LOAD LOADAVG_1M=<x> LOADAVG_5M=<x> LOADAVG_15M=<x>
 STREAMING_SCREENSHOT LABEL=<band0..band7|e|d> CENTER=<x>,<y> DEPTH=<d> MATERIALS=<distinct incl. empty> CROSSES_512=<none|x|y|xy> PATH=<abs path|none>
 STREAMING_GROWTH BAND=<b> SAMPLE_TICKS=<n> GENERATED_PEAK=<n> LIVE_PEAK=<n> RATIO=<x.xxx|none> FACTOR=<n|none>
 STREAMING_GROWTH_PEAK TICK=<i> FOCUS=<x>,<y> BAND=<b|none> DEPTHS=<shallowest>...<deepest> LIVE=<n> GENERATED=<n>
+STREAMING_DWELL BAND=<b> FOCUS=<x>,<y> DWELL_TICKS=<n> GENERATED=<n> LIVE_PEAK=<n> LIVE_END=<n> PEAK_TICK=<i> RATIO=<x.xxx|none> FACTOR=<n|none>
+STREAMING_DWELL BAND=<b> none
 STREAMING_RESULT PASS|FAIL [REASONS=<comma list>]
 ```
 
@@ -1300,6 +1336,19 @@ greatest live count, the band its region lies in (`none` when it straddles a
 boundary), the region's depths, and the live and generated counts at that
 tick.
 
+One `STREAMING_DWELL` line per band 0 to 7 follows the growth lines
+(`STREAMING_DWELL BAND=<b> none` when a band has no dwell). `FOCUS` is the
+constant focus the [dwell](#budget) holds, `DWELL_TICKS` the ticks
+advanced, `GENERATED` the generator's acting cells over the resident chunks of
+the simulated region before the first tick, `LIVE_PEAK` the greatest live count
+of that region after any tick and `LIVE_END` the count after the last,
+`PEAK_TICK` the zero-based first tick that reached `LIVE_PEAK`. `RATIO` is
+`LIVE_PEAK / GENERATED` rounded up to thousandths and `FACTOR` its ceiling;
+both print `none` for an unmeasured dwell (its region left the band's nominal
+depth or moved, it ran fewer than 3,600 ticks, or `GENERATED` is 0). The dwells
+run after every path measurement, so no path figure, `RSS_END_MIB` or the memory
+verdict includes them.
+
 `TOTAL` counts every tick, including the climb and the move to the left edge;
 `DESCENT` and `TRAVERSE` count the two sweeps. In both streaming benchmarks
 `PEAK_LIVE` is the most creatures alive after one tick, `TICKS_WITH_CREATURES`
@@ -1315,7 +1364,12 @@ creature on any tick (`NO_CREATURES`), more live creatures than 162
 capture point not reached or,
 with a directory, not written (`SCREENSHOT_MISSING`), no capture with at
 least 3 materials (`MATERIAL_VARIETY`), or a band without a sample tick or
-with a zero generated peak (`GROWTH_UNMEASURED`).
+with a zero generated peak (`GROWTH_UNMEASURED`), a dwell missing for a band,
+whose region is not a full 9 × 9 chunks inside the band's nominal depth or moved
+during the dwell, that ran fewer than 3,600 ticks or whose `GENERATED` is 0
+(`DWELL_UNMEASURED`), or a dwell whose `LIVE_PEAK` is above 3,328
+(`DWELL_ACTING_CEILING`). The slow tier (`scripts/checks.sh --full`) runs this
+benchmark, so either dwell reason fails the merge gate.
 
 Screenshots are 509 × 318-cell views (1018 × 636 pixels) of the live resident
 snapshot through `FixturePixels.rgba` and `PNGWriter`, written as

@@ -2443,7 +2443,10 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   tracks total about 103 MB. One-shot stingers (`AudioEngine.playStinger`)
   play once on a player of their own that feeds the master mixer at the music
   volume, so the music crossfade and its eviction never touch them, and count
-  toward the four open files; no game moment calls them yet. When a stinger
+  toward the four open files; `GameModel` plays them at five run moments
+  through the pure `MusicMomentDetector`, and streamed runs and the sandbox
+  play none; `sting/new_best` cannot play in the app until the session-best
+  death latch is fixed (goal `session-best-death-latch`). When a stinger
   needs the slot of the outgoing crossfade track, that track is cut without a
   fade.
 - **Stereo output:** the four bus mixers, the master mixer and its connection

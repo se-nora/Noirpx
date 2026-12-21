@@ -433,7 +433,7 @@ select music.
 - **Stingers.** `AudioEngine.playStinger(_:)` plays a one-shot stinger once
   over the music, by its source key: `sting/run_start`, `sting/level_complete`,
   `sting/perk_taken`, `sting/new_best` or `sting/death` (the manifest's
-  `stingers` section). No game moment calls it yet. The file is streamed on a
+  `stingers` section). `GameModel` plays them at the run moments below. The file is streamed on a
   player of its own that feeds the master mixer, bypassing the music mixer, at
   the music volume (0 when muted); a new stinger replaces the playing one. It
   is no cue: the cue, the crossfade and the cue log stay as they are, except
@@ -444,6 +444,25 @@ select music.
   (interrupted, failed or not running) each call logs one line and opens
   nothing. An interruption or engine restart stops the stinger and it is never
   resumed.
+- **Stinger moments.** `GameModel` compares each accepted run frame with the
+  previous one (`MusicMomentDetector`) and plays at most one stinger per frame,
+  the first row that matches:
+
+  | Moment | Stinger | When |
+  |---|---|---|
+  | Death or new best | `sting/new_best` instead of `sting/death` when the session best depth was above 0 and rose; else `sting/death` | the death screen appears |
+  | Run start | `sting/run_start` | there is no previous frame (a run start or the title forgot it), at level 1 and outside the sanctuary |
+  | Level complete | `sting/level_complete` | the level rose, which is at sanctuary exit |
+  | Perk taken | `sting/perk_taken` | the perk count rose |
+
+  Streamed and sandbox frames play none but still count as the previous frame.
+  Every run start and the title forget the previous frame. The first frame
+  after a completed load is a silent baseline. A failed load keeps the previous
+  frame, so the old run plays on silently even though the worker bumped its
+  generation. Paused, settings and death screens accept no frames. The rule
+  is pure and lives in `AppleHost/MusicMomentDetector.swift`. Known limit:
+  `sting/new_best` does not play until the session-best death latch is fixed
+  (goal `session-best-death-latch`).
 - **Volume.** The master and music volume settings and mute apply to the live
   tracks at once, from launch on. `--muted`, `--sound` or `NOIRPX_MUTED`
   (`AudioRouter.startMutedOverride`) sets the starting mute state for one

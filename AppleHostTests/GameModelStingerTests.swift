@@ -1,0 +1,265 @@
+import GamePersistence
+import GamePresentation
+import XCTest
+@testable import SimulationCore
+@testable import Noirpx
+
+/// The stingers `GameModel` plays at run moments, on never-started workers
+/// (every tick and frame is the test's) and a `.skipped` audio engine, which
+/// never finishes a stinger, so each play is a "start" or a "replace" line.
+@MainActor
+final class GameModelStingerTests: XCTestCase {
+
+    private static let runSeed: UInt64 = 4_242
+    private static let runStart = "sting/run_start"
+    private static let death = "sting/death"
+
+    override func setUp() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("noirpx_test_\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        SaveStore.setSharedForTesting(SaveStore(directory: directory))
+    }
+
+    override func tearDown() async throws {
+        SaveStore.setSharedForTesting(nil)
+    }
+
+    // MARK: - Helpers
+
+    private func makeModel() -> (model: GameModel, engine: AudioEngine, lines: LineCollector) {
+        let engine = AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()),
+                                 engineStartMode: .skipped)
+        let lines = LineCollector()
+        engine.setStingerLogSinkForTesting { lines.append($0) }
+        let model = GameModel(settingsStorage: InMemorySettingsStorage(), audioEngine: engine,
+                              startsSimulationThread: false)
+        return (model, engine, lines)
+    }
+
+    /// The stinger keys played so far, in order.
+    private func playedKeys(engine: AudioEngine, lines: LineCollector) -> [String] {
+        engine.flushMusicForTesting()
+        let prefixes = ["stinger start ", "stinger replace "]
+        return lines.all.compactMap { line in
+            prefixes.first { line.hasPrefix($0) }.map { String(line.dropFirst($0.count)) }
+        }
+    }
+
+    /// One worker tick and one frame at a time until the loading screen is dismissed.
+    private func pumpRunStart(_ model: GameModel) {
+        let deadline = Date().addingTimeInterval(hostTestHangLimit)
+        while model.loadingProgress != nil, Date() < deadline {
+            model.simulationWorker.pump(steps: 1)
+            model.update(at: ProcessInfo.processInfo.systemUptime)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
+        XCTAssertNil(model.loadingProgress, "Loading screen never dismissed")
+    }
+
+    /// `rounds` worker ticks, each followed by one frame.
+    private func pumpRounds(_ model: GameModel, _ rounds: Int) {
+        for _ in 0..<rounds {
+            model.simulationWorker.pump(steps: 1)
+            model.update(at: ProcessInfo.processInfo.systemUptime)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
+    }
+
+    /// Pumps worker ticks and frames until the model settles its pending save
+    /// or load; returns how it settled.
+    private func pumpUntilSettled(_ model: GameModel, steps: Int = 0) -> GameModel.RunRequestEvent? {
+        var settled: GameModel.RunRequestEvent?
+        model.onRunRequestSettled = { settled = $0 }
+        defer { model.onRunRequestSettled = nil }
+        let deadline = Date().addingTimeInterval(hostTestHangLimit)
+        while settled == nil, Date() < deadline {
+            model.simulationWorker.pump(steps: steps)
+            model.update(at: ProcessInfo.processInfo.systemUptime)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
+        model.update(at: ProcessInfo.processInfo.systemUptime)
+        return settled
+    }
+
+    /// Frames (no worker ticks) until `condition` holds or the hang limit passes.
+    private func pumpFrames(_ model: GameModel, until condition: () -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(hostTestHangLimit)
+        while !condition(), Date() < deadline {
+            model.update(at: ProcessInfo.processInfo.systemUptime)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
+        return condition()
+    }
+
+    /// Starts a Cave Run of `seed` from the title screen and waits for its first frame.
+    private func startCaveRun(_ model: GameModel, seed: UInt64? = nil) {
+        model.startTitleRun(seed: seed ?? Self.runSeed)
+        pumpRunStart(model)
+        XCTAssertNotNil(model.simulationWorker.caveRunForTesting)
+    }
+
+    /// Saves the run to `slot`; with `quit`, as Save & Quit, back to the title.
+    private func saveRun(_ model: GameModel, slot: Int, quit: Bool = false,
+                         file: StaticString = #filePath, line: UInt = #line) {
+        model.saveRun(slot: slot, quitOnSuccess: quit)
+        XCTAssertEqual(pumpUntilSettled(model), .saveCompleted, file: file, line: line)
+        if quit {
+            XCTAssertEqual(model.appScreen, .title, file: file, line: line)
+        }
+    }
+
+    /// Kills the worker's Cave Run, steps it once, and waits for the death screen.
+    private func killCaveRun(_ model: GameModel, file: StaticString = #filePath, line: UInt = #line) throws {
+        let worker = model.simulationWorker
+        var run = try XCTUnwrap(worker.caveRunForTesting, file: file, line: line)
+        run.killPlayer(cause: .lava)
+        worker.caveRunForTesting = run
+        worker.pump(steps: 1)
+        XCTAssertEqual(worker.caveRunForTesting?.outcome, .died, file: file, line: line)
+        XCTAssertTrue(pumpFrames(model) { model.appScreen == .died }, "no death screen", file: file, line: line)
+    }
+
+    /// Writes a Cave Run of `seed` into `slot` of the shared store with its
+    /// bytes from index 24 on set to 0xFF: header and sidecar stay valid, the
+    /// worker's decode rejects it as damaged content.
+    private func writeDamagedCaveSave(seed: UInt64, slot: Int) throws {
+        var run = try CaveRun(seed: seed, width: 256, height: 128, level: 1)
+        for _ in 0..<10 {
+            try run.advance(horizontal: 0, jump: false)
+        }
+        let wand = run.wands[0]
+        let controller = WandController(
+            wand: wand,
+            manaPool: ManaPool(maximum: wand.manaMax, regenerationPerTick: wand.manaRegenPerTick,
+                               startingMana: wand.manaMax),
+            seed: run.seed,
+            wandIndex: 0
+        )
+        var bytes = try SaveCodec().encodeRun(
+            try RunSavePreparation.saveState(run: run, wandController: controller)
+        )
+        let metadata = SaveSlotMetadataExtraction().metadata(from: run, slot: slot, date: Date(),
+                                                             fileSize: bytes.count)
+        for index in 24..<bytes.count { bytes[index] = 0xFF }
+        try SaveStore.effectiveShared.save(slot: slot, runBytes: bytes, metadata: metadata)
+        XCTAssertThrowsError(try SaveCodec().decodeRun(bytes)) { error in
+            XCTAssertEqual(RunLoadFailureKind(error), .damagedContent, "\(error)")
+        }
+    }
+
+    // MARK: - Tests
+
+    func testNewRunPlaysRunStartOnce() {
+        let (model, engine, lines) = makeModel()
+        startCaveRun(model)
+        pumpRounds(model, 5)
+        XCTAssertEqual(playedKeys(engine: engine, lines: lines), [Self.runStart])
+    }
+
+    func testDeathThenRestartPlaysDeathThenRunStart() throws {
+        let (model, engine, lines) = makeModel()
+        startCaveRun(model)
+        try killCaveRun(model)
+        XCTAssertEqual(playedKeys(engine: engine, lines: lines), [Self.runStart, Self.death])
+        let seed = try XCTUnwrap(model.simulationWorker.caveRunForTesting?.seed)
+
+        model.restart(newSeed: false)
+        pumpRunStart(model)
+        XCTAssertEqual(playedKeys(engine: engine, lines: lines), [Self.runStart, Self.death, Self.runStart])
+        XCTAssertEqual(model.simulationWorker.caveRunForTesting?.seed, seed, "a restart keeps the seed")
+    }
+
+    func testNewSeedRunAfterDeathPlaysRunStart() throws {
+        let (model, engine, lines) = makeModel()
+        startCaveRun(model)
+        try killCaveRun(model)
+        let seed = try XCTUnwrap(model.simulationWorker.caveRunForTesting?.seed)
+
+        model.restart(newSeed: true)
+        pumpRunStart(model)
+        XCTAssertNotEqual(model.simulationWorker.caveRunForTesting?.seed, seed)
+        XCTAssertEqual(playedKeys(engine: engine, lines: lines), [Self.runStart, Self.death, Self.runStart])
+    }
+
+    func testCompletedLoadPlaysNoStinger() throws {
+        let (model, engine, lines) = makeModel()
+        startCaveRun(model)
+        saveRun(model, slot: 1, quit: true)
+        let keysBefore = playedKeys(engine: engine, lines: lines)
+        XCTAssertEqual(keysBefore, [Self.runStart])
+
+        try model.loadRun(slot: 1)
+        XCTAssertEqual(pumpUntilSettled(model), .loadCompleted)
+        model.update(at: ProcessInfo.processInfo.systemUptime)
+        pumpRounds(model, 5)
+
+        XCTAssertEqual(playedKeys(engine: engine, lines: lines), keysBefore)
+        XCTAssertEqual(model.simulationWorker.readFront().level, 1)
+        engine.flushMusicForTesting()
+        XCTAssertEqual(engine.musicChangeLogForTesting.last?.hasPrefix("biome/"), true,
+                       "the loaded run's frames were accepted")
+    }
+
+    func testFailedLoadPlaysNoStinger() throws {
+        let (model, engine, lines) = makeModel()
+        startCaveRun(model)
+        pumpRounds(model, 3)
+        XCTAssertEqual(playedKeys(engine: engine, lines: lines), [Self.runStart])
+        let generation = model.simulationWorker.readFront().runGeneration
+
+        try writeDamagedCaveSave(seed: Self.runSeed, slot: 1)
+        try model.loadRun(slot: 1)
+        XCTAssertEqual(pumpUntilSettled(model), .loadFailed)
+        pumpRounds(model, 5)
+
+        XCTAssertNotEqual(model.simulationWorker.readFront().runGeneration, generation,
+                          "the failed load bumped the run generation")
+        XCTAssertEqual(model.simulationWorker.readFront().level, 1)
+        XCTAssertEqual(playedKeys(engine: engine, lines: lines), [Self.runStart])
+    }
+
+    func testReturnToTitleThenNewRunPlaysRunStartOnce() {
+        let (model, engine, lines) = makeModel()
+        startCaveRun(model)
+        pumpRounds(model, 2)
+        model.returnToTitle()
+        model.update(at: ProcessInfo.processInfo.systemUptime)
+        XCTAssertEqual(model.appScreen, .title)
+
+        startCaveRun(model, seed: Self.runSeed + 1)
+        pumpRounds(model, 5)
+        XCTAssertEqual(playedKeys(engine: engine, lines: lines), [Self.runStart, Self.runStart])
+    }
+
+    func testSandboxRunPlaysNoStinger() {
+        let (model, engine, lines) = makeModel()
+        model.openSandboxList()
+        XCTAssertEqual(model.appScreen, .sandboxList)
+        XCTAssertFalse(model.sandboxCatalog.isEmpty)
+        model.startSandbox(index: 0)
+        XCTAssertEqual(model.appScreen, .sandbox)
+        model.simulationWorker.pump(steps: 0)
+        model.update(at: ProcessInfo.processInfo.systemUptime)
+        pumpRounds(model, 10)
+        XCTAssertNotNil(model.simulationWorker.readFront().sandbox)
+        XCTAssertEqual(playedKeys(engine: engine, lines: lines), [])
+    }
+
+    func testAcceptRunFrameSeamPlaysNoStinger() {
+        let (model, engine, lines) = makeModel()
+        let input = MusicBundleInput(seed: 11, level: 1, biomeName: CaveBiomeRoster.biomeName(forLevel: 1),
+                                     inSanctuary: false, isStreamed: false)
+        model.acceptRunFrameForTesting(input)
+        model.acceptRunFrameForTesting(input)
+        XCTAssertEqual(playedKeys(engine: engine, lines: lines), [])
+    }
+}
+
+private final class LineCollector: @unchecked Sendable {
+    private let lock = NSLock()
+    private var lines: [String] = []
+    var all: [String] { lock.withLock { lines } }
+    func append(_ line: String) { lock.withLock { lines.append(line) } }
+}

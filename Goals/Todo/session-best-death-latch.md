@@ -20,5 +20,6 @@ runner: claude
 
 ## Acceptance
 - An AppleHostTests test: die, Restart, die deeper; `sessionBestDepth` takes the second depth. Die shallower a third time; the best is kept. Covers Cave Run and a streamed run.
+- An AppleHostTests test: die, Restart, die deeper; the stinger log shows `sting/new_best` for the second death (and `sting/death` for a later shallower one).
 - The existing GameModelSandboxTests best-value assertions pass unmodified.
 - No showcase: host bookkeeping with no new visual.

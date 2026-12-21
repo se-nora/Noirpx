@@ -1,7 +1,7 @@
 ---
 id: bench-light-glint-surface
 title: The lighting benchmark times a lit water surface
-status: inprogress
+status: todo
 priority: 55
 complexity: 4
 track: noita

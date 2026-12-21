@@ -1,7 +1,7 @@
 ---
 id: ranged-creatures-in-generated-caves
 title: Spawn spitling, burstback and turretmoth in generated caves
-status: todo
+status: inprogress
 priority: 25
 complexity: 4
 track: noita

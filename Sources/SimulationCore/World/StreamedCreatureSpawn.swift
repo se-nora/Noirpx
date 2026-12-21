@@ -12,10 +12,12 @@ public struct StreamedCreatureSpawn: Equatable, Sendable {
 /// the order chunks are asked for.
 ///
 /// Each chunk has `maxCreatureSpawnsPerChunk` slots, each with its own hashed
-/// random stream. A slot draws an anchor cell in the chunk, whose band picks
-/// the roster, then a roll that picks a kind by roster weight or nothing.
-/// A kind is placed on one of the chunk's valid sites for it, drawn uniformly;
-/// a slot with no valid site stays empty.
+/// random stream. A slot draws an anchor cell in the chunk, whose blend picks
+/// the roster band (`creatureRosterBand(blend:anchorDraw:)`): the anchor's
+/// band, or in a blend zone either of its two bands, the deeper one the more
+/// often the deeper the anchor. Then a roll picks a kind by that roster's
+/// weight or nothing. A kind is placed on one of the chunk's valid sites for
+/// it, drawn uniformly; a slot with no valid site stays empty.
 extension StreamedWorldGenerator {
     /// Spawns per chunk at most: the slot count.
     public static let maxCreatureSpawnsPerChunk = 2
@@ -27,7 +29,8 @@ extension StreamedWorldGenerator {
     /// Cells around a chunk the spawn rules read (`satisfiesRules` reaches 3
     /// cells sideways and 4 rows above a body that ends on the chunk's top row).
     static let creatureRuleMargin = 4
-    /// Hash salt of the slot streams; salts 1...23 belong to terrain layers.
+    /// Hash salt of the slot streams; salts 1...23 and 26 belong to terrain
+    /// layers, 25 to territory tiles.
     static let creatureSpawnSalt: UInt64 = 24
     /// Rules a rostered kind may carry: spatial rules only.
     static let creatureSpatialRules: Set<String> = [
@@ -73,7 +76,7 @@ extension StreamedWorldGenerator {
     }
 
     /// The slots of `chunk` that roll a kind, in slot order, each with its
-    /// anchor's band and its random stream after the roll; empty outside
+    /// roster band and its random stream after the roll; empty outside
     /// `StreamedWorld.worldChunks`. Reads no terrain.
     private func creatureSpawnRolls(
         in chunk: ChunkPosition
@@ -86,18 +89,39 @@ extension StreamedWorldGenerator {
             let anchorDraw = random.next()
             let anchor = CellPosition(x: chunk.x * size + Int(anchorDraw & 63),
                                       y: chunk.y * size + Int((anchorDraw >> 6) & 63))
-            let anchorBand = band(at: anchor)
+            let rosterBand = Self.creatureRosterBand(blend: bandBlend(atX: anchor.x, depth: -1 - anchor.y),
+                                                     anchorDraw: anchorDraw)
             let roll = Int(random.next() >> 48)
             var cumulative = 0
-            for entry in Self.creatureRosterTable[anchorBand] {
+            for entry in Self.creatureRosterTable[rosterBand] {
                 cumulative += entry.weight
                 if roll < cumulative {
-                    rolled.append((entry, anchorBand, random))
+                    rolled.append((entry, rosterBand, random))
                     break
                 }
             }
         }
         return rolled
+    }
+
+    /// The band whose roster a slot draws from, for an anchor cell with
+    /// `blend` and the slot's `anchorDraw` (whose bits 0...11 picked the
+    /// anchor): the anchor's band when unmixed, else the deeper band when bits
+    /// 16...23 of the draw, a byte no other part of the plan reads, lie below
+    /// `deeperWeight`, and the shallower band otherwise. A mixed anchor so
+    /// draws the deeper roster with probability `deeperWeight / 256`.
+    static func creatureRosterBand(blend: BandBlend, anchorDraw: UInt64) -> Int {
+        guard blend.isMixed else { return blend.deeperBand }
+        return Int((anchorDraw >> 16) & 0xFF) < blend.deeperWeight ? blend.deeperBand : blend.shallowerBand
+    }
+
+    /// Whether a site at `cell` admits a slot of roster band `band`: a mixed
+    /// cell admits either band of its blend, any other cell only its own band.
+    /// Every cell admits its own band (`band(at:)`), which a mixed cell's
+    /// blend holds.
+    func creatureSiteAdmits(band: Int, at cell: CellPosition) -> Bool {
+        let blend = bandBlend(atX: cell.x, depth: -1 - cell.y)
+        return blend.isMixed ? band == blend.shallowerBand || band == blend.deeperBand : band == blend.deeperBand
     }
 
     /// The spawns of `chunk` for its `rolled` slots, placed on `cells`.
@@ -128,12 +152,17 @@ extension StreamedWorldGenerator {
         return z
     }
 
-    /// Every bottom-left body cell in `chunk` where `entry` may spawn,
-    /// row-major from the lowest row: a blocking floor row under the whole
-    /// body, an empty body, the site in `band`, body and floor clear of the
-    /// bodies and floors of `earlier`, outside the start exclusion, more than
+    /// Every bottom-left body cell in `chunk` where `entry` of roster `band`
+    /// may spawn, row-major from the lowest row: a blocking floor row under
+    /// the whole body, an empty body, the site admits `band`
+    /// (`creatureSiteAdmits(band:at:)`), body and floor clear of the bodies
+    /// and floors of `earlier`, outside the start exclusion, more than
     /// `creatureSafeDistance` from every sanctuary room's `outer`, and the
     /// entry's rules hold.
+    ///
+    /// A chunk wholly inside `nominalDepths(band:)` skips the admission check:
+    /// it may hold mixed cells, but every cell's own band is `band` there, and
+    /// every cell admits its own band.
     func creatureSpawnSites(for entry: CreatureRosterSlot, band: Int, chunk: ChunkPosition,
                             cells: CreatureCellWindow, exclusion: StartExclusion,
                             earlier: [StreamedCreatureSpawn]) -> [CellPosition] {
@@ -168,7 +197,7 @@ extension StreamedWorldGenerator {
                     footprint.penetrationX(with: $0) > 0 && footprint.penetrationY(with: $0) > 0
                 }) else { continue }
                 let site = CellPosition(x: x, y: y)
-                if checksBand && self.band(at: site) != band { continue }
+                if checksBand && !creatureSiteAdmits(band: band, at: site) { continue }
                 let body = CellRect(minX: x, minY: y, maxX: x + width - 1, maxY: y + height - 1)
                 guard !exclusion.excludes(body, corridorCenters: corridorCenters),
                       !rooms.contains(where: { StartExclusion.gap(body, $0.outer) <= safeDistance }),

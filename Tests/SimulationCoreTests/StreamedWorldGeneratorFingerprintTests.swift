@@ -6,11 +6,12 @@ import XCTest
 /// bumped and the fingerprints are pinned again in the same change.
 final class StreamedWorldGeneratorFingerprintTests: XCTestCase {
     private let seeds: [UInt64] = [0x5717_EA3D_0000_0003, 0x0D1C_E5EE_D000_0042]
-    /// Pinned per seed, for terrain version 2.
-    private let expectedFingerprints: [UInt64] = [0xDD89_165B_07CC_0A1D, 0x85F0_7E47_09D5_8840]
+    /// Pinned per seed, for terrain version 3.
+    private let expectedFingerprints: [UInt64] = [0x5842_57FE_BD8D_B53E, 0x634B_BEE9_FDFC_4C7F]
 
-    /// World corners, spawn chunk, a band-boundary row, a mid-depth corridor
-    /// chunk and a gallery row.
+    /// World corners, spawn chunk, a band-boundary row, the chunk holding
+    /// boundary 2 itself at x 4,000 (the middle of its blend zone), a
+    /// mid-depth corridor chunk and a gallery row.
     private func sampledChunks(_ generator: StreamedWorldGenerator) -> [ChunkPosition] {
         [
             ChunkPosition(x: 0, y: -1),
@@ -19,6 +20,7 @@ final class StreamedWorldGeneratorFingerprintTests: XCTestCase {
             ChunkPosition(x: 255, y: -512),
             ChunkPosition(cell: CellPosition(x: generator.corridorCenterX(atY: -41), y: -41)),
             ChunkPosition(cell: CellPosition(x: 4_000, y: -1 - 8_448)),
+            ChunkPosition(cell: CellPosition(x: 4_000, y: -1 - generator.bandBoundaryDepth(2, atX: 4_000))),
             ChunkPosition(cell: CellPosition(x: generator.corridorCenterX(atY: -16_384), y: -16_384)),
             ChunkPosition(cell: CellPosition(x: 4_000, y: generator.galleryCenterY(band: 1, atX: 4_000))),
         ]
@@ -68,7 +70,7 @@ final class StreamedWorldGeneratorFingerprintTests: XCTestCase {
 
     func testGeneratorFingerprintPinnedToTerrainVersion() {
         let fingerprints = seeds.map { fingerprint(StreamedWorldGenerator(seed: $0)) }
-        XCTAssertEqual(StreamedWorldGenerator.terrainVersion, 2)
+        XCTAssertEqual(StreamedWorldGenerator.terrainVersion, 3)
         XCTAssertEqual(fingerprints, expectedFingerprints,
                        "generator output changed: bump terrainVersion and pin the new fingerprints "
                            + fingerprints.map { String(format: "0x%016llX", $0) }.joined(separator: ", "))

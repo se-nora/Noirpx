@@ -41,7 +41,7 @@ rectangle with shared lattice values and is bit-equal to it;
 `simulationChunkContent(at:)` returns one 64 × 64 chunk with each material's
 initial thermal state and zero motion.
 
-`StreamedWorldGenerator.terrainVersion` (2) names the terrain this output
+`StreamedWorldGenerator.terrainVersion` (3) names the terrain this output
 belongs to. `StreamedWorldGeneratorFingerprintTests` pins an FNV-1a
 fingerprint over every plane (materials, thermal states, velocities,
 remainders) of eight sampled chunks for two seeds next to it: any change to
@@ -63,7 +63,8 @@ Layers, in priority order per cell:
 4. **Depth bands:** eight bands (`bandCount`, one per `CaveBiomeRoster`
    biome), 4,096 rows apart. Band b is the biome of roster level b + 1. The
    boundary between bands k - 1 and k lies at depth 4,096k + 64 to
-   4,096k + 448, wobbling ±192 cells with the column.
+   4,096k + 448, wobbling ±192 cells with the column, and is the middle of a
+   128-row blend zone (below).
 5. **Caverns:** a cell is open where its density falls below the band's
    threshold (29,500 in every band). Density weighs three noise octaves 2:4:2
    (lattices 256 × 128, 64 × 32 and 16 × 8 cells); the medium octave carries
@@ -71,8 +72,10 @@ Layers, in priority order per cell:
    near the band's average instead of swinging with the coarse caverns alone.
 6. **Pockets:** rock more than 24 cells from every carved path and outside
    every room's `outer` grown by 24 cells (`pocketClearance`) takes one of
-   the band's two palette materials where pocket noise is above the band's
-   `pocketAbove` threshold. Two seams keep rock between materials (below).
+   its owner band's two palette materials where pocket noise is above the
+   owner band's `pocketAbove` threshold. A cell's owner is its band, or inside
+   a blend zone the band its owner noise picks. Two seams keep rock between
+   materials (below).
 7. Rock otherwise.
 
 The gallery of band b is centred at depth 4,096b + 2,304, meandering ±640
@@ -102,13 +105,38 @@ not 0). The two highest scores are the primary and the secondary; a tie goes to
 the lower raw value (band 0: ice beats gold at 450). `primaryBelow` =
 65,536 × primary score / (sum of both scores), in integers.
 
+**Blend zones.** The boundary between bands k - 1 and k is the middle of a
+zone `blendWidth` = 128 rows tall at each column: from 64 rows above the
+boundary there to 63 rows below it. `bandBlend(atX:depth:)` gives a cell's
+two bands and its `deeperWeight` toward the deeper one, `blendWeight(offset:)`
+of its offset from the boundary: 0 down to 64 rows above it, 128 on it, 256
+from 63 rows below it, rising at most 3 per row in between. A cell with a
+weight from 1 to 255 is mixed. Only pocket ownership (and the creature roster, see
+[Creatures](#creatures)) mixes; the cavern threshold, carved paths and rooms
+follow the hard band, and the ambient background and light stay hard at the
+boundary. A mixed cell's owner noise `n` (0...65,535; salt 26, lattice
+128 × 64) against T = weight × 256 and S = `ownerSeamWidth` = 2,048 picks its
+owner: the deeper band below T - S, the shallower band at or above T + S,
+rock in between (the owner seam). The deeper band's share of the zone's pockets
+therefore grows with depth, with edges set by noise instead of a straight
+line, and an owner's pockets use the owner's `pocketAbove`, palette and
+`primaryBelow`. Pockets are sparse (the threshold keeps the acting-cell
+budget) and none lie within `pocketClearance` of a sanctuary room, which
+stands at every boundary, so a zone holds few of them.
+
 **Seams.** A pocket cell picks its material from a selector noise in
 0...65,535: primary below `primaryBelow` - 1,280, secondary at or above
-`primaryBelow` + 1,280, rock in between. The selector changes too slowly to
-cross that gap between 8-adjacent cells, so a band's two materials never touch.
-A pocket cell also lies at least 4 rows from both boundaries of its band at its
-column (the world's top and bottom excepted), and a boundary moves less than
-one row per column, so pockets of adjacent bands never touch either.
+`primaryBelow` + 1,280, rock in between (the material seam). The selector
+changes too slowly to cross that gap between 8-adjacent cells, so a band's two
+materials never touch. Pockets of the two bands of a blend zone never touch
+either, through the owner seam: between 8-adjacent cells T changes by at most
+1,280 (a boundary moves at most one row per column, so the offset changes by at
+most 2 and the weight by at most 5) and the owner noise by at most 2,304 (768
+per column, 1,536 per row), while two cells of different owners need noises
+more than 2S - 1,280 = 2,816 apart. A mixed cell beside an unmixed one is
+safe the same way: beside the shallower band T is at most 1,280, so the deeper
+band cannot own it, and beside the deeper band T is at least 64,256, so the
+shallower band cannot.
 
 **What generation guarantees.** No two different palette materials are
 8-adjacent when the world generates, so loading terrain starts no reaction
@@ -122,7 +150,9 @@ changes, so they revert when the chunk is evicted.
 **Queries.** `band(at:)` gives the band of a cell (0 above the world, 7 below
 it), `biomeName(at:)` its roster name, `bandNames` the eight names in order,
 `bandCount` their number, and `pocketMaterials(band:)` the band's primary then
-secondary.
+secondary. `band(at:)` is the hard band; `bandBlend(atX:depth:)` and
+`pocketOwnerBand(for:atX:depth:)` (nil on the owner seam) give the blend and
+the owner of a pocket cell, for the creature roster and tests.
 
 Pocket cells are the only cells the generator produces that act every tick
 (empty and rock never act), so `pocketAbove` sets the streamed world's tick
@@ -823,9 +853,10 @@ character partway while vitals are still applied, twice on one worker and once
 on each other count of `phasedReplayWorkerCounts` (2 and 4) in one process,
 each with a fresh camera, requires equal final state digest, vitals,
 character, resident set and store, and pins the state digest
-(`GoldenDigests`: `expectedStreamedRunGolden` = `0x1a557ff4eeabb9ed`; state
+(`GoldenDigests`: `StreamedRunReplayTests/testTwoRunsMatchFinalState` =
+`0xf43478d7c565a2bf`; state
 digest (snapshot, health, outcome, used sanctuaries, creature population),
-terrain version 2 (sanctuary rooms),
+terrain version 3 (band blend zones),
 load/keep gaps 4/5, priority cap 8, simulated radius 4, phased schedule, workers-independent,
 digest v22, 509 × 509 view focus clamp through `StreamedRunCamera`);
 `scripts/replay-gate.sh` cross-checks it as a fifth absolute entry.
@@ -910,11 +941,16 @@ that chunk's list.
 **Slots.** A chunk has `maxCreatureSpawnsPerChunk` = 2 slots, so it holds at
 most 2 spawns and the 9 × 9 chunks of the simulated region (radius 4) at most
 162. Slot s draws from its own SplitMix64 stream, seeded by a hash of the seed,
-salt 24 (`creatureSpawnSalt`; salts 1 to 23 belong to the terrain layers), the
-chunk's x and y and s (`creatureSlotSeed`):
+salt 24 (`creatureSpawnSalt`; salts 1 to 23 and 26 belong to the terrain
+layers, 25 to territory tiles), the chunk's x and y and s (`creatureSlotSeed`):
 
-1. The first draw picks an anchor cell in the chunk. The anchor's band picks
-   the roster: `CaveBiomeRoster` level b + 1, the biome of band b.
+1. The first draw picks an anchor cell in the chunk (bits 0...11). The
+   anchor's blend (`bandBlend(atX:depth:)`) picks the roster band b
+   (`creatureRosterBand(blend:anchorDraw:)`): the anchor's band, or in a blend
+   zone the deeper of its two bands when bits 16...23 of the same draw are
+   below the deeper weight, else the shallower, so the deeper roster's share
+   grows with depth across the zone at no extra draw. The roster is
+   `CaveBiomeRoster` level b + 1, the biome of band b.
 2. The second draw's top 16 bits are a roll in 0...65,535. Each roster entry
    weighs round(256 × countBudget × depthScaling); the first entry whose
    cumulative weight exceeds the roll is the slot's kind, and a roll past the
@@ -924,10 +960,13 @@ chunk's x and y and s (`creatureSlotSeed`):
 
 Slot 0 is placed before slot 1. A site is a bottom-left cell where the body
 and its floor row lie inside the chunk, every floor cell blocks a character,
-every body cell is empty, the site cell lies in the slot's band
-(`band(at:)`), body and floor row stay clear of the body and floor row of an
-earlier spawn, the body keeps the safe distance below, and the entry's rules
-hold (`satisfiesRules`, the rules Cave Run spawns by). A precondition rejects a
+every body cell is empty, the site cell admits the roster band
+(`creatureSiteAdmits(band:at:)`: a blend-zone cell admits either of its two
+bands, any other cell its own band), body and floor row stay clear of the body
+and floor row of an earlier spawn, the body keeps the safe distance below, and
+the entry's rules hold (`satisfiesRules`, the rules Cave Run spawns by). A
+chunk wholly inside the roster band's nominal depths skips the admission
+check: every cell there has that band as its own. A precondition rejects a
 roster entry that carries a rarity or metadata tag instead of spatial rules.
 
 **Safe distance.** `creatureSafeDistance` D = 48: the largest detection radius
@@ -977,7 +1016,7 @@ take 119 of band 1's 213 rolls, 81 of band 6's 99 and 66 of band 7's 96, which
 puts those three bands below half their target.
 
 **Cost (estimated, unmeasured).** A chunk whose slots roll nothing costs two
-hashes, four draws and two `band(at:)` calls: well under 1 µs. A chunk with a
+hashes, four draws and two `bandBlend(atX:depth:)` calls: well under 1 µs. A chunk with a
 rolled kind generates its 72 × 72-cell window (about 1.3 times a 64 × 64
 chunk generation, 73 µs P50 in the PLAN.md baselines) and scans at most 4,096
 sites per rolled slot: about 100 to 200 µs. At the roll rates above, a call
@@ -1182,7 +1221,7 @@ what is simulated, so the digest depends on it.
 [Background pre-generation](#background-pre-generation) changes neither a
 result nor a digest. `StreamedWorldReplayTests`
 compares two workers-1 runs and runs on 2 and 4 workers every tick, and pins
-a final digest (`GoldenDigests`: terrain version 2, radii 6/8/4, cap 4, phased
+a final digest (`GoldenDigests`: terrain version 3, radii 6/8/4, cap 4, phased
 schedule, workers-independent, digest v22).
 
 A priority run is reproducible for a given seed, sequence of
@@ -1190,7 +1229,7 @@ A priority run is reproducible for a given seed, sequence of
 depends on the viewport sequence and not only on the seed, and the plan draws
 no random numbers (map iteration feeds a total-order sort, evictions are
 sorted). `StreamedWorldPriorityReplayTests` pins a second final digest
-(`GoldenDigests`: terrain version 2, load and keep gaps 4/5, priority cap 8,
+(`GoldenDigests`: terrain version 3, load and keep gaps 4/5, priority cap 8,
 simulated radius 4, view 509 × 286 through `GamePresentation`
 `FixtureViewport` and `ViewportTracker`, phased schedule, workers-independent,
 digest v22), and compares worker counts like `StreamedWorldReplayTests`. That

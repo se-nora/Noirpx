@@ -10,8 +10,8 @@ public struct TerritoryGenerator: Sendable {
     public static let radius = 1
     public static let tileChunks = 4
     public static let waypointCounts = 4...8
-    /// Hash salt of the tile streams; salts 1...23 belong to terrain layers,
-    /// 24 to creature slots.
+    /// Hash salt of the tile streams; salts 1...23 and 26 belong to terrain
+    /// layers, 24 to creature slots.
     static let territorySalt: UInt64 = 25
 
     public let seed: UInt64

@@ -37,6 +37,9 @@ keyboard-mouse-adapter could not run belongs here.
 - The headless route and a launch capture show each interaction (visual check
   required).
 - No AppKit type reaches SimulationCore or GamePresentation.
+- On first launch the macOS host writes `~/Library/Application Support/Noirpx/bindings.json`
+  with the BindingStore defaults (keyboard, gamepad, touch); on later launches it loads that
+  file, and an edited binding takes effect (test plus manual check).
 
 ## Result
 

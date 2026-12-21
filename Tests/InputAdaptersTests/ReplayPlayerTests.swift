@@ -422,4 +422,148 @@ final class ReplayPlayerTests: XCTestCase {
         XCTAssertNotEqual(observationsC.map(\.position), observationsA.map(\.position))
         XCTAssertFalse(player.isPlaying)
     }
+
+    // MARK: Replaying a long varied run
+
+    private static let tickCount = 750
+    private static let scriptPeriod = 600
+    private static let longRunSeed: UInt64 = 1
+
+    /// Pure function of `tick` (1-based). Phase = (tick - 1) % scriptPeriod:
+    /// 0-119 walk right, 120-179 idle, 180-299 walk left, 300-359 idle,
+    /// 360 jump tap (one tick), 361-399 idle, 400-469 levitation (jump on
+    /// the first tick, heldJump throughout), 470-499 idle, 500-539 walk right
+    /// then 540-579 walk left holding jump, 580-599 idle.
+    private func variedSnapshot(tick: Int) -> InputSnapshot {
+        let phase = (tick - 1) % Self.scriptPeriod
+        var snapshot = InputSnapshot()
+        switch phase {
+        case 0..<120: snapshot.horizontal = 1
+        case 180..<300: snapshot.horizontal = -1
+        case 500..<540: snapshot.horizontal = 1
+        case 540..<580: snapshot.horizontal = -1
+        default: break
+        }
+        snapshot.jump = phase == 360 || phase == 400
+        snapshot.heldJump = (400..<470).contains(phase) || (500..<580).contains(phase)
+        return snapshot
+    }
+
+    /// Records `tickCount` varied ticks of a cave run (run A), plays the file
+    /// into a run started from its header (run B) and compares every tick.
+    /// Then the same file must fail to reproduce A when the input is altered
+    /// at tick 60 or the seed differs, so a player that ignored its input
+    /// would fail.
+    ///
+    /// Script and seed: `variedSnapshot(tick:)` with period 600 and seed 1 at
+    /// 256x128 (seed 1 stays `.playing` for all `tickCount` ticks); the
+    /// levitation window is phases 400-469 of each period.
+    ///
+    /// Deviation: the scope asks for 1800-3600 ticks, but 1800 ticks measured
+    /// 3.39 s (3.1 s at 1200 and at 900) against the 3 s default-tier budget,
+    /// so `tickCount` is 750 (about 2 s), which still covers one full script
+    /// period and the tick-60..180 divergence window.
+    func testReplayPlayer_replaysVariedScriptBitIdenticallyAndDiverges() throws {
+        let tickCount = Self.tickCount
+        let seed = Self.longRunSeed
+        let alteredTick = 60
+        XCTAssertNotEqual(variedSnapshot(tick: alteredTick).characterInput.horizontal, 0)
+
+        var runA = try CaveRun(seed: seed, width: 256, height: 128)
+        let recorder = makeRecorder(directory: try makeFolder())
+        try recorder.startRecording(runInfo: ReplayRunInfo(
+            seed: runA.seed, width: runA.size.width, height: runA.size.height, level: runA.level,
+            biome: runA.biomeName, modifiers: runA.modifiers.rawValue
+        ))
+        var observationsA: [Observation] = []
+        var levitationEnergiesA: [Int] = []
+        for tick in 1...tickCount {
+            let snapshot = variedSnapshot(tick: tick)
+            XCTAssertTrue(recorder.record(snapshot: snapshot, tick: UInt64(tick)))
+            try runA.advance(input: snapshot.characterInput)
+            observationsA.append(Observation(runA))
+            levitationEnergiesA.append(runA.character.levitationEnergy)
+        }
+        let url = try recorder.stopRecording()
+
+        // Coverage pins: the run stays alive, moves in x and y, and levitates.
+        XCTAssertEqual(observationsA.count, tickCount)
+        let firstNotPlaying = observationsA.firstIndex { $0.outcome != .playing }.map { "tick \($0 + 1): \(observationsA[$0])" }
+        XCTAssertEqual(runA.outcome, .playing, "first non-playing observation: \(firstNotPlaying ?? "none")")
+        XCTAssertGreaterThanOrEqual(Set(observationsA.map(\.position.x)).count, 10)
+        XCTAssertGreaterThan(Set(observationsA.map(\.position.y)).count, 1)
+        let levitationStart = 400 // tick before the first levitation tick (phase 400 is tick 401)
+        let levitationTicks = (levitationStart + 1)...(levitationStart + 70)
+        let startY = observationsA[levitationStart - 1].position.y
+        let peakY = levitationTicks.map { observationsA[$0 - 1].position.y }.max() ?? startY
+        XCTAssertGreaterThan(peakY, startY, "jump at tick \(levitationStart + 1) did not rise within \(levitationTicks)")
+        // Energy drains only while heldJump levitates in the air, so a drop below
+        // its pre-window value proves levitation ran (the jump tap alone cannot).
+        let energyBefore = levitationEnergiesA[levitationStart - 1]
+        let lowestEnergy = levitationTicks.map { levitationEnergiesA[$0 - 1] }.min() ?? energyBefore
+        XCTAssertLessThan(lowestEnergy, energyBefore, "levitation energy never dropped below \(energyBefore) in ticks \(levitationTicks)")
+
+        // Run B: the same file replayed into a run built from the header.
+        let player = ReplayPlayer()
+        let header = try player.startPlayback(url: url)
+        XCTAssertEqual(header.seed, seed)
+        XCTAssertEqual(header.startTick, 0)
+        var runB = try makeRun(from: header)
+        var observationsB: [Observation] = []
+        while let snapshot = try player.nextSnapshot() {
+            try runB.advance(input: snapshot.characterInput)
+            observationsB.append(Observation(runB))
+        }
+        XCTAssertEqual(observationsB.count, tickCount)
+        let firstMismatch = zip(observationsA, observationsB).enumerated().first { $0.element.0 != $0.element.1 }
+        if let (index, pair) = firstMismatch {
+            XCTFail("replay differs from the recorded run at tick \(index + 1): \(pair.0) vs \(pair.1)")
+        }
+        XCTAssertFalse(player.isPlaying)
+
+        // Altered input: the horizontal direction flipped at tick 60.
+        let alteredPlayer = ReplayPlayer()
+        _ = try alteredPlayer.startPlayback(url: url)
+        var alteredRun = try makeRun(from: header)
+        var alteredDivergence: Int?
+        var tick = 0
+        while let snapshot = try alteredPlayer.nextSnapshot(), alteredDivergence == nil, tick < alteredTick + 120 {
+            tick += 1
+            let recorded = snapshot.characterInput
+            let input = tick == alteredTick
+                ? CharacterInput(horizontal: -recorded.horizontal, jump: recorded.jump, heldJump: recorded.heldJump)
+                : recorded
+            if tick == alteredTick {
+                XCTAssertNotEqual(input, recorded)
+            }
+            try alteredRun.advance(input: input)
+            let observation = Observation(alteredRun)
+            if observation.digest != observationsA[tick - 1].digest
+                || observation.position != observationsA[tick - 1].position {
+                alteredDivergence = tick
+            }
+        }
+        alteredPlayer.stopPlayback()
+        let divergedAt = try XCTUnwrap(alteredDivergence, "altered input never diverged within \(alteredTick + 120) ticks")
+        XCTAssertGreaterThanOrEqual(divergedAt, alteredTick, "ticks before the altered input must match")
+
+        // Different seed: the world itself differs, so the digest differs within 5 ticks.
+        let otherPlayer = ReplayPlayer()
+        _ = try otherPlayer.startPlayback(url: url)
+        var otherRun = try CaveRun(
+            seed: seed + 1, width: header.width, height: header.height, level: header.level,
+            modifiers: RunModifiers(rawValue: header.modifiers ?? 0)
+        )
+        var otherDivergence: Int?
+        var otherTick = 0
+        while let snapshot = try otherPlayer.nextSnapshot(), otherDivergence == nil, otherTick < 5 {
+            otherTick += 1
+            try otherRun.advance(input: snapshot.characterInput)
+            if Observation(otherRun).digest != observationsA[otherTick - 1].digest {
+                otherDivergence = otherTick
+            }
+        }
+        otherPlayer.stopPlayback()
+        XCTAssertNotNil(otherDivergence, "a different seed kept the digest for 5 ticks")
+    }
 }

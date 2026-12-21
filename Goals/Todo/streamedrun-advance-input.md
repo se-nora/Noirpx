@@ -1,7 +1,7 @@
 ---
 id: streamedrun-advance-input
 title: StreamedRun.advance takes the core CharacterInput
-status: inprogress
+status: todo
 priority: 45
 complexity: 3
 track: core

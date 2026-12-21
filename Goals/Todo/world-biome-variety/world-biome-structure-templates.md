@@ -1,7 +1,7 @@
 ---
 id: world-biome-structure-templates
 title: Biome-themed structural templates
-status: inprogress
+status: todo
 priority: 42
 complexity: 7
 track: noita

@@ -1,7 +1,7 @@
 ---
 id: headless-host-surface-wait-hang-limit
 title: Headless host start-up surface wait holds on a busy machine
-status: todo
+status: inprogress
 priority: 30
 complexity: 3
 track: tooling

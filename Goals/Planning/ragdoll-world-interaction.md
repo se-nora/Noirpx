@@ -7,7 +7,7 @@ complexity: 8
 track: noita
 depends: [ragdoll-attachments, character-kick-material-impulse]
 blocked-by: []
-areas: [character, sim-rules]
+areas: [character, sim-rules, persistence-core]
 runner: claude
 group: ""
 ---
@@ -25,6 +25,9 @@ question with `character-kick-material-impulse` (how a body imparts momentum to 
   from the kick spike, emitted as tick+1 commands inside the 148-command cap (PLAN.md remains rules).
 - Joint contact feeds the world; the world (liquids, explosions) feeds the joints.
 - Check `material-horizontal-velocity` and `velocity-pressure-spread` before choosing the carrier.
+- The ragdoll and the free hat and wand are cosmetic until here (outside `sessionDigest` and saves). State that
+  drives a command becomes authoritative: add it to `sessionDigest`, `SaveCodec` and `StreamedRunCodec` and bump
+  `rulesVersion` and the streamed format version in this goal.
 
 ## Acceptance
 

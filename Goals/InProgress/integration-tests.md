@@ -1,7 +1,7 @@
 ---
 id: integration-tests
 title: Add InputAdaptersTests; update CaveRunTests replay test
-status: todo
+status: inprogress
 priority: 44
 complexity: 5
 track: test

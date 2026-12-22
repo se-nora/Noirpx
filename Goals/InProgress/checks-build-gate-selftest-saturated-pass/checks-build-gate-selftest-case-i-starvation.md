@@ -93,7 +93,7 @@ pairs (`scripts/test-checks-build-gate.sh` only, only under `FAKE_MAC=queued`).
 The limits and the other cases are unchanged. This is hardening from reading the
 code: starvation is less likely, not ruled out (a 15 s stall of `sh`, of
 `python3` starting or of the marking loop still fails case I, loudly). F3 (the
-retry) is not shipped: its trigger never occurred.
+retry) is not shipped: its trigger needs a saturated run, and none was made.
 
 **Cause not reproduced.** No saturated run was made (0 of 3): `taskpolicy -b
 true` was refused in this runner ("Permission to use Bash has been denied
@@ -145,13 +145,14 @@ The mtime changes, so the real slot shim's marking works; the fake now marks by
 truncation as the shim does. No follow-up goal.
 
 **Checks.** A mutant `build-limit.py` (`touched = marked`) fails case I and only
-case I. The 21 case names are unchanged, and main and branch give the same 37
-failing lines against `8d87a2d6^:scripts/checks.sh`. `scripts/checks.sh --quick`
+case I. The 21 case names are unchanged, and main and branch give the same 36
+failing case lines against `8d87a2d6^:scripts/checks.sh`. `scripts/checks.sh --quick`
 passed (4340 XCTest passed, 49 skipped).
 
 **Unverified.**
 - Case I on a saturated host, and which gap caused the old failure. This needs a
   runner allowed to use `taskpolicy`, as do the other goals of this group.
 - Wall time at or under 25 s: the full self-test took 30 s on main and 29 s on
-  the branch, back to back at load 10 to 16, PRI 31.
+  the branch, back to back at load 10 to 16, PRI 31. Inside `checks.sh --quick`
+  the branch self-test took 25 s (one run).
 - H1 and H2 in PATH-shim form.

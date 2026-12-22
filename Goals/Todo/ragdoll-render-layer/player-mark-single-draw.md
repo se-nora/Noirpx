@@ -1,7 +1,7 @@
 ---
 id: player-mark-single-draw
 title: One shared definition of the player block and hazard marks
-status: inprogress
+status: todo
 priority: 9
 complexity: 4
 track: noita

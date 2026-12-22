@@ -40,3 +40,9 @@ into the simulation and the published frame. It supersedes `player-sprite-render
   (replay hashes byte-identical to before).
 - In a streamed run a joint stops at a non-resident chunk (test).
 - Showcase scenario: the witch walks, steps up and jumps; its rendered MP4 path is part of the QA evidence.
+
+## Open point for this refinement
+
+The body is first drawn by `ragdoll-render-layer`, which depends on this goal. Removing the block draws here would
+leave the player invisible between the two merges and the showcase without a witch. Either move the removal to
+`ragdoll-render-layer` or draw something from the joints here.

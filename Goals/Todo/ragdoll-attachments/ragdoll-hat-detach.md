@@ -35,7 +35,8 @@ off the witch's head, it tumbles into the cave and lies there until she picks it
   - it leaves the simulated region or would touch a non-resident chunk (tested with `StreamedWorld.isResident`
     and `simulatedRegion` before collision, because a missing chunk reads as empty);
   - the level changes, she enters a sanctuary, the run restarts or a save loads.
-- On death the free hat stops updating; what the body does then belongs to `ragdoll-death-takeover`.
+- On death the free hat stops updating. If `ragdoll-death-collapse` has merged, it instead keeps stepping with the
+  body until the collapse finishes and is not worn again.
 - Publishing and drawing: the `ragdoll-publish` joints and hat-worn flag carry the free hat, with a per-piece
   discontinuity flag (add it if missing) so a return is not interpolated. A free hat can be far from the witch,
   so it is drawn on its own, outside her sprite buffer, in both the Metal and CPU capture paths.

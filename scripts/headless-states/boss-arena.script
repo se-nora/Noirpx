@@ -1,0 +1,7 @@
+# screen: playing
+# shows: the walled boss arena, the character on its floor, the boss with its attack mark, and the boss bar (Facet Regent) with its health
+# how: boss-arena starts seed 42 on the boss level; the capture falls in a windup, when the attack is marked
+boss-arena 42
+until loaded
+until boss-windup
+capture boss-arena

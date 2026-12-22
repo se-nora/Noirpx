@@ -1013,8 +1013,8 @@ final class GameModel: ObservableObject {
     }
 
     /// The worker could not build the next level: the run stays latched at the
-    /// exit, so show the error once. A report for a run already replaced (a
-    /// run start pending or applied) is dropped.
+    /// exit or in its sanctuary, so show the error once. A report for a run
+    /// already replaced (a run start pending or applied) is dropped.
     private func handleNextLevelFailed(runGeneration: UInt64) {
         guard pendingRunRequest == nil, currentBundle?.runGeneration == runGeneration else { return }
         errorMessage = Self.nextLevelFailureMessage
@@ -1641,15 +1641,35 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
     /// falls through the band and latches completion in mid-air, however far the
     /// worker runs ahead of this frame. The request is for this frame's run: a run
     /// started before the worker reads it drops it.
-    /// - Returns: false when no cave run is being played above the band.
+    /// - Returns: false when no cave run is being played above the band, or while
+    ///   the boss seals the exit (`bossSealsExit`).
     func digToExit() -> Bool {
         guard appScreen == .playing, errorMessage == nil, let bundle = currentBundle,
-              bundle.outcome == .playing,
+              bundle.outcome == .playing, !bossSealsExit,
               case .notInSanctuary = bundle.sanctuaryState, !bundle.isLevelComplete,
               bundle.runWorldKind == .cave, let bounds = bundle.worldBounds else { return false }
         let bandTop = bounds.y.lowerBound + bundle.worldSize.height / CaveRun.completionBandFraction
         guard bundle.character.position.y > bandTop else { return false }
         simulationWorker.enqueueCommand(.clearExitShaft(runGeneration: bundle.runGeneration), targetTick: 0)
+        return true
+    }
+
+    /// Whether a run is being played whose undefeated boss seals the exit.
+    var bossSealsExit: Bool {
+        guard appScreen == .playing, let boss = currentBundle?.boss else { return false }
+        return boss.status != .defeated
+    }
+
+    /// Headless `boss-arena` only: starts a run on the boss level with the
+    /// character in the arena, in place of any run being played.
+    /// - Returns: false on a sandbox screen or while another run start is pending.
+    func startHeadlessBossArena(seed: UInt64) -> Bool {
+        guard !appScreen.isSandbox, requestGate.beginRunStart() else { return false }
+        beginRunReset()
+        activeStreamedStart = nil
+        setAppScreen(.playing)
+        beginRunLoading(.startBossArena(seed: seed))
+        refreshMusic()
         return true
     }
 

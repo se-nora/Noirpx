@@ -227,9 +227,9 @@ final class SimulationWorker {
     /// (playback holds at that tick). Provides the scenario id and error text.
     var onSandboxFailed: ((_ scenarioId: String, _ message: String) -> Void)?
 
-    /// Called on the worker thread when `.nextLevel` could not build the next
-    /// level; the run stays latched at the exit. Provides the generation of
-    /// that run.
+    /// Called on the worker thread when `.nextLevel` or `.exitSanctuary` could
+    /// not build the next level; the run stays latched at the exit or in its
+    /// sanctuary. Provides the generation of that run.
     var onNextLevelFailed: ((_ runGeneration: UInt64) -> Void)?
 
     /// Called immediately after a bundle is published to the double buffer.
@@ -361,8 +361,8 @@ final class SimulationWorker {
 
     // MARK: - Internal test accessors
 
-    /// When true, `.nextLevel` treats the build as failed. Valid only while
-    /// the thread is not running.
+    /// When true, `.nextLevel` and `.exitSanctuary` treat the build as failed.
+    /// Valid only while the thread is not running.
     internal var failsNextLevelBuildForTesting = false
 
     /// When true, the next Cave Run advance throws before stepping, as a
@@ -506,7 +506,7 @@ final class SimulationWorker {
     }
 
     /// Drains and processes commands due at or before `upToTick`.
-    /// Run-control commands (restart/newRun/nextLevel/exitSanctuary, sanctuary
+    /// Run-control commands (restart/newRun/startBossArena/nextLevel/exitSanctuary, sanctuary
     /// purchase, perk take, shop reroll and wand assembly, gold and wand part grants, and exit-shaft
     /// request) have targetTick=0 and are applied immediately. Other commands apply when targetTick == upToTick.
     private func drainAndProcessCommands(upToTick: UInt64) {
@@ -532,6 +532,15 @@ final class SimulationWorker {
                 beginRunGeneration()
                 activeStreamedStart = nil
                 if applyRunControl({ try caveRunSession.newRun(seed: seed, modifiers: modifiers) }) {
+                    runSaveLedger = RunSaveLedger(identity: UUID())
+                    restartReplayRecording()
+                }
+                markRunStartApplied()
+            case .startBossArena(let seed):
+                endSandbox()
+                beginRunGeneration()
+                activeStreamedStart = nil
+                if applyRunControl({ try caveRunSession.bossArenaRun(seed: seed) }) {
                     runSaveLedger = RunSaveLedger(identity: UUID())
                     restartReplayRecording()
                 }
@@ -567,9 +576,14 @@ final class SimulationWorker {
                 }
             case .exitSanctuary:
                 if var run = caveRun, case .inSanctuary = run.sanctuaryState {
-                    beginRunGeneration()
-                    if applyRunControl({ run.exitSanctuary() }) {
-                        restartReplayRecording()
+                    let next = failsNextLevelBuildForTesting ? nil : run.exitSanctuary()
+                    if let next {
+                        beginRunGeneration()
+                        if applyRunControl({ next }) {
+                            restartReplayRecording()
+                        }
+                    } else {
+                        onNextLevelFailed?(runGeneration)
                     }
                 }
             case .purchaseSanctuaryOffer(let offerId):
@@ -1434,7 +1448,7 @@ final class SimulationWorker {
 
     /// Applies a world-mutating command to the run. Called on the worker thread
     /// before each tick's `advance`. Commands are applied in FIFO order.
-    /// Run-control commands (.restart, .newRun, .newStreamedRun, .nextLevel, .exitSanctuary,
+    /// Run-control commands (.restart, .newRun, .startBossArena, .newStreamedRun, .nextLevel, .exitSanctuary,
     /// .purchaseSanctuaryOffer, .takeSanctuaryPerk, .rerollSanctuaryShop, .assembleWand, .grantWandParts, .grantGold) are handled in
     /// `drainAndProcessCommands` and are not passed here.
     private func applyCommand(_ command: SimulationCommand, run: inout CaveRun) {
@@ -1508,7 +1522,7 @@ final class SimulationWorker {
 
         case .restart, .newRun, .newStreamedRun, .nextLevel, .exitSanctuary, .purchaseSanctuaryOffer, .grantGold,
              .takeSanctuaryPerk, .rerollSanctuaryShop, .assembleWand, .grantWandParts, .saveRun, .loadRun, .loadRunFromSlot,
-             .startSandbox, .endSandbox, .tryCraft, .clearExitShaft:
+             .startBossArena, .startSandbox, .endSandbox, .tryCraft, .clearExitShaft:
             // Handled in drainAndProcessCommands; should not reach here.
             break
         }
@@ -1628,6 +1642,15 @@ final class SimulationWorker {
             let run = try CaveRun(seed: effectiveSeed, width: 1024, height: 512, level: 1, biomeConfig: config, modifiers: modifiers, progressCallback: progressCallback, schedule: schedule())
             self.seed = effectiveSeed
             self.modifiers = modifiers
+            return run
+        }
+        /// The boss level built from `seed`, with the character in its arena.
+        mutating func bossArenaRun(seed: UInt64) throws -> CaveRun {
+            let config = CaveBiomeRoster.config(forLevel: CaveRun.bossLevel, height: 512)
+            var run = try CaveRun(seed: seed, width: 1024, height: 512, level: CaveRun.bossLevel, biomeConfig: config, progressCallback: progressCallback, schedule: schedule())
+            guard run.placeCharacterInBossArena() else { throw SimulationError.bossArenaPlacementFailed }
+            self.seed = seed
+            modifiers = .none
             return run
         }
     }

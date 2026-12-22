@@ -2,7 +2,7 @@
 /// out on the run's cells, creatures, pickups and player.
 extension CaveRun {
     /// The level whose exit a boss guards.
-    static let bossLevel = 8
+    public static let bossLevel = 8
     /// What the boss leaves behind. The pickups neither expire nor get evicted.
     static let bossRewardDrops: [LootDrop] = [
         .gold(amount: 150),

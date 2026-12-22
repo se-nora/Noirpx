@@ -1,7 +1,7 @@
 ---
 id: checks-build-gate-selftest-case-i-starvation
 title: Case I of the build gate self-test no longer fails when the host starves its fake
-status: inprogress
+status: todo
 priority: 6
 complexity: 7
 track: infra

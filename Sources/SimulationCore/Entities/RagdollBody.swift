@@ -1,16 +1,3 @@
-/// Why a `RagdollBody` call was refused. A refused call changes nothing.
-public enum RagdollBodyError: Error, Equatable, Sendable {
-    /// `drive` was given an index outside the rig's joints.
-    case unknownJoint(Int)
-    case poseJointCountMismatch(expected: Int, actual: Int)
-    /// A pose or drive target puts the joint outside `Simulation.coordinateBounds`.
-    case positionOutOfBounds(joint: Int)
-    /// `release` was called on a body without a driven joint.
-    case noDrivenJoint
-    case anchorOutOfBounds(CellPosition)
-    case anchorBlocked(CellPosition)
-}
-
 /// A deterministic ragdoll: joints joined by rods, moved by integer Verlet steps
 /// and stopped by blocked cells.
 ///
@@ -54,6 +41,11 @@ public struct RagdollBody: Equatable, Sendable {
 
     /// Ticks a body holds still before each step tests whether it rests.
     private static let restTrialTicks = 30
+
+    /// Farthest a joint may shift per axis, in Q8, during those ticks. Wider than
+    /// `RagdollTuning.restRadius`, which decides the test itself: a pose on cell
+    /// corners can keep shifting by more than that without going anywhere.
+    private static let restWatchRadius: Int32 = 16
 
     public let rig: RagdollRig
     /// Q8 joint positions in the rig's joint order.
@@ -258,20 +250,26 @@ public struct RagdollBody: Equatable, Sendable {
     private mutating func attempt(_ index: Int, by displacement: RagdollVector,
                                   isBlocked: (CellPosition) -> Bool) -> Bool {
         let candidate = RagdollCollision.slide(from: positions[index], by: displacement, isBlocked: isBlocked)
-        return commit(index, at: candidate, isBlocked: isBlocked)
+        // Ground only holds a joint up here. Lifting it above its old height would
+        // kick it each time it crosses a column edge, and the body would never rest.
+        return commit(index, at: candidate, liftLimit: positions[index].y, isBlocked: isBlocked)
     }
 
-    /// Writes a swept position, raised to the joint's ground radius, unless that
-    /// would lay a clear rod across a blocked cell. A refused position changes
-    /// nothing. Raising adds no speed.
+    /// Writes a swept position, raised to the joint's ground radius but not above
+    /// `liftLimit`, unless that would lay a clear rod across a blocked cell. A
+    /// refused position changes nothing. Raising adds no speed.
     @discardableResult
-    private mutating func commit(_ index: Int, at candidate: FixedPoint,
+    private mutating func commit(_ index: Int, at candidate: FixedPoint, liftLimit: Int32 = .max,
                                  isBlocked: (CellPosition) -> Bool) -> Bool {
-        let clearance = RagdollCollision.clearGround(
-            at: candidate, radius: rig.joints[index].groundRadius, isBlocked: isBlocked)
-        guard rodsAllow(index, at: clearance.position, isBlocked: isBlocked) else { return false }
-        positions[index] = clearance.position
-        if clearance.raised { joints[index].previous.y = clearance.position.y }
+        var target = candidate
+        if candidate.y < liftLimit {
+            let cleared = RagdollCollision.clearGround(
+                at: candidate, radius: rig.joints[index].groundRadius, isBlocked: isBlocked)
+            target.y = min(cleared.y, liftLimit)
+        }
+        guard rodsAllow(index, at: target, isBlocked: isBlocked) else { return false }
+        positions[index] = target
+        if target.y > candidate.y { joints[index].previous.y = target.y }
         return true
     }
 
@@ -325,7 +323,7 @@ public struct RagdollBody: Equatable, Sendable {
                     }
                 } else if let exit = RagdollCollision.pushOut(from: positions[index], isBlocked: isBlocked) {
                     positions[index] = RagdollCollision.clearGround(
-                        at: exit, radius: rig.joints[index].groundRadius, isBlocked: isBlocked).position
+                        at: exit, radius: rig.joints[index].groundRadius, isBlocked: isBlocked)
                     joints[index].isBuried = false
                     joints[index].previous = positions[index]
                     pushedOut = true
@@ -431,7 +429,7 @@ public struct RagdollBody: Equatable, Sendable {
             length = line.length
         }
         let cap = rig.tuning.substepSpeedCap
-        let pull = min(max(roundedDivide(excess * stiffness, by: 256), -cap), cap)
+        let pull = min(max(IntegerMath.roundedDivide(excess * stiffness, by: 256), -cap), cap)
         let correction = line.scaled(by: pull, over: length)
         let fromShare = correction.scaled(by: fromWeight, over: fromWeight + toWeight)
         let toShare = RagdollVector(x: fromShare.x - correction.x, y: fromShare.y - correction.y)
@@ -465,7 +463,7 @@ public struct RagdollBody: Equatable, Sendable {
         guard length > 0 else { return nil }
         let sign = limit.directionSign * facing.sign
         let middle = RagdollVector(from: positions[limit.upper], to: positions[limit.middle])
-        let depth = -roundedDivide(line.cross(middle) * sign, by: length)
+        let depth = -IntegerMath.roundedDivide(line.cross(middle) * sign, by: length)
         guard depth > 1 else { return nil }
         return BendViolation(normal: RagdollVector(x: -line.y * sign, y: line.x * sign), length: length,
                              depth: min(depth, rig.tuning.substepSpeedCap))
@@ -542,11 +540,12 @@ public struct RagdollBody: Equatable, Sendable {
     }
 
     private func holdsStill(since reference: StillReference) -> Bool {
+        let radius = Int64(reference == .tickStart ? RagdollTuning.restRadius : Self.restWatchRadius)
         var index = 0
         while index < joints.count {
             let start = reference == .tickStart ? joints[index].tickStart : joints[index].restReference
             let moved = RagdollVector(from: start, to: positions[index])
-            if max(abs(moved.x), abs(moved.y)) > Int64(RagdollTuning.restRadius) { return false }
+            if max(abs(moved.x), abs(moved.y)) > radius { return false }
             index += 1
         }
         return true

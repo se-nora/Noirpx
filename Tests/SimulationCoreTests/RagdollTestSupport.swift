@@ -79,6 +79,30 @@ struct RagdollFixture {
     }
 }
 
+/// Static rough ground and four throws onto it.
+struct RagdollRoughThrow {
+    let round: Int
+    let impulse: FixedPoint
+
+    static let all = [FixedPoint(x: 0, y: 0), FixedPoint(x: 1500, y: -600), FixedPoint(x: -3000, y: 900),
+                      FixedPoint(x: 700, y: -4000)].enumerated().map { RagdollRoughThrow(round: $0, impulse: $1) }
+
+    /// Hills and, above them, slopes of cells that touch only at their corners,
+    /// between two walls.
+    static func isBlocked(_ cell: CellPosition) -> Bool {
+        if abs(cell.x) > 40 { return true }
+        let column = (cell.x * 37 + 11) & 15
+        if cell.y < column % 5 { return true }
+        return cell.y < 26 && (cell.x &* 73 ^ cell.y &* 151) & 31 == 0
+    }
+
+    var facing: RagdollFacing { round & 1 == 0 ? .right : .left }
+
+    func start(_ fixture: RagdollFixture) -> [FixedPoint] {
+        fixture.pose(cellX: round * 9 - 14, cellY: 30)
+    }
+}
+
 /// Geometry written without the production sweep, to check it.
 enum RagdollGeometry {
     static func floorDivide(_ dividend: Int, _ divisor: Int) -> Int {

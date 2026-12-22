@@ -34,6 +34,53 @@ final class RagdollRestTests: XCTestCase {
         }
     }
 
+    func testThrownBodiesRestOnRoughGround() throws {
+        let rough = RagdollRoughThrow.isBlocked
+        for (name, fixture) in [("hat", try RagdollFixture.hat()), ("figure", try RagdollFixture.hanging())] {
+            for roughThrow in RagdollRoughThrow.all {
+                let scene = "\(name), round \(roughThrow.round)"
+                let start = roughThrow.start(fixture)
+                var body = try RagdollBody(rig: fixture.rig, pose: start, facing: roughThrow.facing)
+                try body.launch(from: start, impulse: roughThrow.impulse, isBlocked: rough)
+                var restTick: Int?
+                for tick in 1...600 where restTick == nil {
+                    body.step(isBlocked: rough)
+                    if body.isResting { restTick = tick }
+                }
+                guard restTick != nil else {
+                    XCTFail("\(scene): still awake after 600 ticks")
+                    continue
+                }
+                let rest = body.positions
+                for tick in 1...60 {
+                    body.step(isBlocked: rough)
+                    XCTAssertTrue(body.isResting, "\(scene), tick \(tick)")
+                    XCTAssertEqual(body.positions, rest, "\(scene), tick \(tick)")
+                }
+                for _ in 0..<30 { body.step(isBlocked: { _ in false }) }
+                XCTAssertFalse(body.isResting, scene)
+                for index in rest.indices {
+                    XCTAssertLessThan(body.positions[index].y, rest[index].y - 1024, "\(scene), joint \(index)")
+                }
+            }
+        }
+    }
+
+    /// Ground holds a joint up but does not lift it: a joint that comes in over a
+    /// column edge below its ground radius keeps its height. A lift there kicks
+    /// the body at every crossing and can keep it awake for good.
+    func testColumnEdgeDoesNotLiftJoint() throws {
+        let fixture = try RagdollFixture.single(groundRadius: 64)
+        let ledge: (CellPosition) -> Bool = { $0.x >= 1 && $0.y < 0 }
+        let start = [FixedPoint(x: 128, y: 20)]
+        var body = try RagdollBody(rig: fixture.rig, pose: start, facing: .right)
+        try body.launch(from: start, impulse: FixedPoint(x: 40, y: 0), isBlocked: ledge)
+        for tick in 1...10 {
+            body.step(isBlocked: ledge)
+            XCTAssertEqual(body.positions[0], FixedPoint(x: 128 + Int32(tick) * 40, y: 20), "tick \(tick)")
+        }
+    }
+
     /// Turning a resting body around puts its knees on the wrong side, which
     /// ends the rest. Without gravity the figure rests in the air, bent as in its
     /// reference pose.

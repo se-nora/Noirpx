@@ -4,7 +4,7 @@
 
 A `RagdollBody` is a set of joints held together by rods. It moves by integer Verlet steps and stops at blocked cells. The caller owns the body, steps it once per tick, and answers which cells block it. The body holds no reference to a `Simulation`, uses no random numbers and no clock, and is not `Codable`. No session, host or renderer uses it, and it is not part of any digest, snapshot, save or replay.
 
-All positions, distances and speeds are Q8 (256 = 1 cell) with y up. A joint is a point: it collides with the one cell it is in, and its ground radius lifts it above the floor.
+All positions, distances and speeds are Q8 (256 = 1 cell) with y up. A joint is a point: it collides with the one cell it is in, and its ground radius holds it above the floor it falls onto.
 
 ## RagdollRig
 
@@ -115,8 +115,9 @@ A refused call throws and leaves the body unchanged.
 ## Collision
 
 - Free joints move only through sweeps that visit every cell on the way, so no speed and no rod correction carries one through a wall. Two blocked cells that touch at a corner leave no gap, neither for a joint nor for a rod.
-- A joint that hits a wall slides along it. After each move it is lifted to its ground radius above a blocked cell below it, as far as the ceiling allows.
-- A move that would lay a clear rod across a blocked cell is refused, so a rod comes to rest on a post. This holds for joints moving less than 1 cell per tick. **Faster rods may skip a floating cell.** The lift to the ground radius counts as part of the move: with a `groundRadius` of 256 or more it can skip a floating cell too. Keep the radius below 256 where that matters.
+- A joint that hits a wall slides along it. A falling joint stops at its ground radius above a blocked cell below it.
+- During steps the ground radius only stops a fall. A joint that is already lower, because it came in sideways over a column edge or was placed there, sinks no further but is not raised either. Raising it would kick it at every crossing of the edge, and the body might never rest. Release and push-out do raise a joint to its ground radius, as far as the ceiling allows.
+- A move that would lay a clear rod across a blocked cell is refused, so a rod comes to rest on a post. This holds for joints moving less than 1 cell per tick. **Faster rods may skip a floating cell.** So may the raise of a release with a `groundRadius` of 256 or more. Keep the radius below 256 where that matters.
 - A rod that already lies across a blocked cell, for example because a driven joint pulled it there, does not hold its joints back until it is clear again.
 
 ### Push-out
@@ -129,8 +130,8 @@ With no free cell in reach the joint is buried: it keeps its position, `isBuried
 
 - Without contact, a default-tuned figure 9 cells tall keeps its rods within 16 Q8 of their rest length once it hangs still, and its knees and elbows within 16 Q8 of the allowed side on every tick.
 - Friction runs after the rods are solved, so on a floor it can leave rods and bend limits off. At default friction, its own contribution is estimated at roughly 64 Q8. This is not a measured bound, and landing impacts may exceed it.
-- A body without driven joints that stays within 8 Q8 per axis for 30 ticks is tested on every following tick: would a step from zero velocity leave it in place? If so, `isResting` is true and the pose stays exactly the same. The answer depends only on the pose and the cells, so the body wakes in the step after all its support goes. A steeply leaning rod that loses only part of its support may move less than 8 Q8 per step and stay at rest.
-- Coming to rest after a throw is tested on a flat floor only, where the tested two-joint and four-joint bodies rest within 600 ticks. On rough ground, some thrown bodies were still awake after 700 ticks, and on slopes and cell corners a body can take longer or keep shifting. Do not wait for `isResting` without a time limit.
+- A body without driven joints that stays within 16 Q8 per axis for 30 ticks is tested on every following tick: would a step from zero velocity move every joint by at most 8 Q8 per axis? If so, `isResting` is true and the pose stays exactly the same. The answer depends only on the pose and the cells, so the body wakes in the step after all its support goes. A body that moves less than that per step stays at rest even if it would go on creeping, for example a steeply leaning rod that loses only part of its support.
+- Coming to rest within 600 ticks after a throw is tested on a flat floor with a two-joint and a four-joint body, and on rough ground with four throws each of the same four-joint body and an 11-joint figure. Rare throws still stay awake: in a one-off measurement, 7 of 4,050 seeded throws on rough ground and slopes did not rest within 2,000 ticks. Do not wait for `isResting` without a time limit.
 - With gravity 0, a still body rests in the air. A buried body can be resting too.
 
 ## Determinism

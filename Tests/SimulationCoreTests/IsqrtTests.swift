@@ -14,8 +14,8 @@ final class IsqrtTests: XCTestCase {
     }
 
     func testEveryValueBelowTwoToTheTwenty() {
-        for value in 0..<(UInt64(1) << 20) where !isFloorSquareRoot(isqrt(value), of: value) {
-            return XCTFail("isqrt(\(value)) = \(isqrt(value))")
+        for value in 0..<(UInt64(1) << 20) where !isFloorSquareRoot(IntegerMath.isqrt(value), of: value) {
+            return XCTFail("isqrt(\(value)) = \(IntegerMath.isqrt(value))")
         }
     }
 
@@ -28,25 +28,26 @@ final class IsqrtTests: XCTestCase {
         roots += stride(from: UInt64(3), through: UInt64(1) << 31, by: 104_729)
         for root in roots {
             let square = root * root
-            XCTAssertEqual(isqrt(square - 1), root - 1, "below \(root) squared")
-            XCTAssertEqual(isqrt(square), root, "\(root) squared")
-            XCTAssertEqual(isqrt(square + 1), root, "above \(root) squared")
+            XCTAssertEqual(IntegerMath.isqrt(square - 1), root - 1, "below \(root) squared")
+            XCTAssertEqual(IntegerMath.isqrt(square), root, "\(root) squared")
+            XCTAssertEqual(IntegerMath.isqrt(square + 1), root, "above \(root) squared")
         }
     }
 
     func testLargestValue() {
-        XCTAssertEqual(isqrt(.max), (UInt64(1) << 32) - 1)
-        XCTAssertTrue(isFloorSquareRoot(isqrt(.max), of: .max))
+        XCTAssertEqual(IntegerMath.isqrt(.max), (UInt64(1) << 32) - 1)
+        XCTAssertTrue(isFloorSquareRoot(IntegerMath.isqrt(.max), of: .max))
     }
 
     func testRoundedDivideIsSymmetric() {
-        XCTAssertEqual(roundedDivide(5, by: 2), 3)
-        XCTAssertEqual(roundedDivide(-5, by: 2), -3)
-        XCTAssertEqual(roundedDivide(4, by: 3), 1)
-        XCTAssertEqual(roundedDivide(-4, by: 3), -1)
+        XCTAssertEqual(IntegerMath.roundedDivide(5, by: 2), 3)
+        XCTAssertEqual(IntegerMath.roundedDivide(-5, by: 2), -3)
+        XCTAssertEqual(IntegerMath.roundedDivide(4, by: 3), 1)
+        XCTAssertEqual(IntegerMath.roundedDivide(-4, by: 3), -1)
         for dividend in Int64(-40)...40 {
             for divisor in Int64(1)...9 {
-                XCTAssertEqual(roundedDivide(-dividend, by: divisor), -roundedDivide(dividend, by: divisor))
+                XCTAssertEqual(IntegerMath.roundedDivide(-dividend, by: divisor),
+                               -IntegerMath.roundedDivide(dividend, by: divisor))
             }
         }
     }

@@ -192,7 +192,7 @@ final class RagdollCollisionTests: XCTestCase {
             // near or above it, upright or leaning.
             for lowY in stride(from: Int32(-1000), through: -10, by: 45) {
                 for lean: Int32 in [-600, -250, 0, 250, 600] {
-                    let height = Int32(isqrt(UInt64(1024 * 1024 - Int64(lean) * Int64(lean))))
+                    let height = Int32(IntegerMath.isqrt(UInt64(1024 * 1024 - Int64(lean) * Int64(lean))))
                     let pose = [FixedPoint(x: 128, y: lowY), FixedPoint(x: 128 + lean, y: lowY + height)]
                     var body = try RagdollBody(rig: fixture.rig, pose: pose, facing: .right)
                     // 63 Q8 per sub-step: 252 Q8 per tick.
@@ -232,22 +232,15 @@ final class RagdollCollisionTests: XCTestCase {
     }
 
     func testFreeJointsStayOutOfBlockingCells() throws {
-        // Hills and, above them, slopes of cells that touch only at their corners,
-        // between two walls.
-        let rough: (CellPosition) -> Bool = { cell in
-            if abs(cell.x) > 40 { return true }
-            let column = (cell.x * 37 + 11) & 15
-            if cell.y < column % 5 { return true }
-            return cell.y < 26 && (cell.x &* 73 ^ cell.y &* 151) & 31 == 0
-        }
+        let rough = RagdollRoughThrow.isBlocked
         let flat: (CellPosition) -> Bool = { $0.y < 0 }
         for (name, fixture) in [("hat", try RagdollFixture.hat()), ("figure", try RagdollFixture.hanging())] {
             XCTAssertEqual(Set(fixture.rig.joints.map(\.groundRadius)), [64, 96])
             var stoodOnGround = false
-            for (round, impulse) in [FixedPoint(x: 0, y: 0), FixedPoint(x: 1500, y: -600), FixedPoint(x: -3000, y: 900),
-                                     FixedPoint(x: 700, y: -4000)].enumerated() {
-                let start = fixture.pose(cellX: round * 9 - 14, cellY: 30)
-                var body = try RagdollBody(rig: fixture.rig, pose: start, facing: round & 1 == 0 ? .right : .left)
+            for roughThrow in RagdollRoughThrow.all {
+                let (round, impulse) = (roughThrow.round, roughThrow.impulse)
+                let start = roughThrow.start(fixture)
+                var body = try RagdollBody(rig: fixture.rig, pose: start, facing: roughThrow.facing)
                 try body.launch(from: start, impulse: impulse, isBlocked: rough)
                 var hits = 0
                 for tick in 0..<700 {

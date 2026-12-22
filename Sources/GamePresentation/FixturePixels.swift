@@ -188,6 +188,7 @@ public enum FixturePixels {
     public static func rasterize(snapshot: SimulationSnapshot, viewport: FixtureViewport,
                                  character: FixtureCharacter? = nil,
                                  creatures: [Creature] = [], pickups: [PickupEntity] = [],
+                                 boss: BossEncounter? = nil,
                                  frame: UInt64 = 0, background: BackgroundBiomeSource = .none)
         -> (pixels: [UInt8], renderedChunks: Int) {
         let width = viewport.columns
@@ -315,6 +316,10 @@ public enum FixturePixels {
                 }
             }
         }
+
+        // Draw the boss over creatures.
+        drawBoss(boss.flatMap(RenderBoss.init), into: &pixels, width: width, height: height,
+                 camX: viewport.center.x, camY: viewport.center.y)
 
         // Draw loot pickup glyphs on top of creatures, ascending id.
         drawPickups(RenderPickup.make(pickups), into: &pixels, width: width, height: height,
@@ -503,6 +508,15 @@ public enum FixturePixels {
                 guard (0..<width).contains(x), (0..<height).contains(y) else { continue }
                 pixels[y * width + x] = cell.color.littleEndian
             }
+        }
+    }
+
+    /// Draws the boss as opaque pixels. Shared by `rasterize` and
+    /// `rasterizeFromRenderFrame`; `CreaturePass` writes the same cells as bytes.
+    private static func drawBoss(_ boss: RenderBoss?, into pixels: inout [UInt32],
+                                 width: Int, height: Int, camX: Int, camY: Int) {
+        boss?.draw(columns: width, rows: height, cameraX: camX, cameraY: camY) { pixel, color in
+            pixels[pixel] = color.littleEndian
         }
     }
 
@@ -750,6 +764,9 @@ public enum FixturePixels {
             }
             // Note: Old rasterize does NOT add hitFlash hazard marks for creatures.
         }
+
+        // Draw the boss over creatures - matches rasterize.
+        drawBoss(renderFrame.boss, into: &pixels, width: width, height: height, camX: camX, camY: camY)
 
         // Draw loot pickup glyphs on top of creatures - matches rasterize.
         drawPickups(renderFrame.pickups, into: &pixels, width: width, height: height, camX: camX, camY: camY)

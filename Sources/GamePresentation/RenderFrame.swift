@@ -37,6 +37,10 @@ public struct RenderFrame: Equatable, Sendable {
     /// Loot pickups lying in the world (from CaveRun.pickups), ascending id.
     public let pickups: [RenderPickup]
 
+    /// The boss of a boss level (from CaveRun.boss); nil without one and once
+    /// it is defeated.
+    public let boss: RenderBoss?
+
     /// World row of the cave's exit boundary (CaveRun.exitBoundaryRow), drawn
     /// as `ExitBandMarker`; nil when the run has no exit row.
     public let exitBoundaryRow: Int?
@@ -56,6 +60,7 @@ public struct RenderFrame: Equatable, Sendable {
         debris: [DebrisParticleSnapshot] = [],
         blastFlash: BlastFlash = BlastFlash(cells: [], tick: 0),
         pickups: [RenderPickup] = [],
+        boss: RenderBoss? = nil,
         exitBoundaryRow: Int? = nil,
         background: BackgroundBiomeSource = .none
     ) {
@@ -69,6 +74,7 @@ public struct RenderFrame: Equatable, Sendable {
         self.debris = debris
         self.blastFlash = blastFlash
         self.pickups = pickups
+        self.boss = boss
         self.exitBoundaryRow = exitBoundaryRow
         self.background = background
     }

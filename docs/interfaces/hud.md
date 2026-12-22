@@ -133,7 +133,8 @@ catch clicks through it.
   (`state.inStreamedSanctuary`; not `sanctuaryState`, which unlocks wand
   editing). The lines are absent in a sanctuary run, which has neither an exit
   nor a depth, and in sandbox playback, which draws no `HudBar` while a cave
-  scenario's world still shows the marker. The `WandSlotStrip` sits below the
+  scenario's world still shows the marker. `Exit <n>` and the marker are also
+  absent while a boss keeps the exit shut. The `WandSlotStrip` sits below the
   lines. Showcase videos of streamed scenarios, rendered outside sandbox
   playback, draw the two streamed lines alone with `HudBar` under their caption
   (`ScenarioRender.readoutState`, `ScenarioRender.readoutUI`). Showcase videos

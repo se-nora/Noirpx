@@ -1,7 +1,7 @@
 ---
 id: ragdoll-core
 title: Integer Verlet ragdoll with swept cell collision
-status: inprogress
+status: todo
 priority: 9
 complexity: 8
 track: noita

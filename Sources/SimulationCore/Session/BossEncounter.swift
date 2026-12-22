@@ -205,7 +205,7 @@ public struct BossEncounter: Equatable, Sendable {
         case .recover: return []
         case .windup(let current), .strike(let current): kind = current
         }
-        let interior = interiorRect
+        let interior = arena.interiorRect
         let rects: [CellRect]
         switch kind {
         case .shardBurst:
@@ -356,18 +356,10 @@ public struct BossEncounter: Equatable, Sendable {
 
     /// One cell toward the column that centers the boss over the player.
     private mutating func drift(toward bodyOrigin: CellPosition) {
-        let interior = interiorRect
+        let interior = arena.interiorRect
         let centered = bodyOrigin.x + FixtureCharacter.width / 2 - BossArena.bossBodyWidth / 2
         let goal = min(max(centered, interior.minX), interior.maxX - BossArena.bossBodyWidth + 1)
         position = CellPosition(x: position.x + (goal - position.x).signum(), y: position.y)
-    }
-
-    /// The box inside the wall ring; its bottom rows hold the raised floors.
-    private var interiorRect: CellRect {
-        let outer = arena.outerRect
-        let wall = BossArena.wallThickness
-        return CellRect(minX: outer.minX + wall, minY: outer.minY + wall,
-                        maxX: outer.maxX - wall, maxY: outer.maxY - wall)
     }
 
     private static func rect(minX: Int, minY: Int, width: Int, height: Int) -> CellRect {

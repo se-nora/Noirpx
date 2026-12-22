@@ -375,6 +375,29 @@ final class BossRunTests: XCTestCase {
         XCTAssertEqual(run.boss?.rewardPickupIds, [])
     }
 
+    /// The level completes on the tick of the kill, so a reward dropped in the
+    /// arena would stay behind.
+    func testAKillFromTheExitBandGrantsTheRewardOnTheSameTick() throws {
+        let blueprint = try XCTUnwrap(RecipeRegistry.blueprintById["firebolt"])
+        var run = try makeFight(health: 1)
+        run.character = FixtureCharacter(position: arena.bodyOrigin(column: 92, row: BossArena.wallThickness,
+                                                                    bodyWidth: FixtureCharacter.width))
+        let gold = run.runGold
+        for tick in 0..<600 where !run.levelComplete {
+            XCTAssertEqual(run.boss?.status, .engaged)
+            XCTAssertEqual(run.runGold, gold)
+            if tick.isMultiple(of: 20) { try run.castSpell(blueprint: blueprint, target: try bossCenter(run)) }
+            run.testSetHealth(100)
+            try run.advance(input: CharacterInput())
+        }
+        XCTAssertTrue(run.levelComplete)
+        XCTAssertEqual(run.boss?.status, .defeated)
+        XCTAssertEqual(run.runGold, gold + 150)
+        XCTAssertEqual(run.carriedParts, [WandPart(partType: .core, tier: 2, partId: "facet-core")])
+        XCTAssertTrue(run.pickups.isEmpty)
+        XCTAssertEqual(run.boss?.rewardPickupIds, [])
+    }
+
     func testTheRewardIsNeitherEvictedNorExpired() throws {
         var run = try makeFight(playerColumn: 10)
         let far = arena.bodyOrigin(column: 70, row: BossArena.mainFloorRow, bodyWidth: 1)

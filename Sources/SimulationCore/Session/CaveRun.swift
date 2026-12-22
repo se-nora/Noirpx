@@ -792,27 +792,9 @@ public struct CaveRun {
 
             let dx = max(bodyMinX - pickup.position.x, 0, pickup.position.x - bodyMaxX)
             let dy = max(bodyMinY - pickup.position.y, 0, pickup.position.y - bodyMaxY)
-            if max(dx, dy) <= radius {
-                let collected: Bool
-                switch pickup.drop {
-                case .gold(let amount):
-                    let payout = goldPayout(max(0, amount))
-                    runGold += payout
-                    pendingPlayerAudio.goldCells += payout
-                    collected = true
-                case .flask(let fill):
-                    _ = flask.collect(material: fill.material, cells: fill.cells)
-                    collected = true
-                case .wandPart(let part):
-                    collected = carriedParts.count < CaveRun.maxCarriedParts
-                    if collected {
-                        carriedParts.append(part)
-                    }
-                }
-                if collected {
-                    boss?.rewardPickupIds.removeAll { $0 == pickup.id }
-                    continue
-                }
+            if max(dx, dy) <= radius, collect(pickup.drop) {
+                boss?.rewardPickupIds.removeAll { $0 == pickup.id }
+                continue
             }
 
             if isBossReward(pickup) {
@@ -825,6 +807,24 @@ public struct CaveRun {
             }
         }
         pickups = remaining
+    }
+
+    /// Gives a drop to the player: gold is paid out, a flask fills the player's
+    /// flask, a wand part is carried. False for a part while `maxCarriedParts`
+    /// are carried.
+    mutating func collect(_ drop: LootDrop) -> Bool {
+        switch drop {
+        case .gold(let amount):
+            let payout = goldPayout(max(0, amount))
+            runGold += payout
+            pendingPlayerAudio.goldCells += payout
+        case .flask(let fill):
+            _ = flask.collect(material: fill.material, cells: fill.cells)
+        case .wandPart(let part):
+            guard carriedParts.count < CaveRun.maxCarriedParts else { return false }
+            carriedParts.append(part)
+        }
+        return true
     }
 
     /// Gold a pickup of `amount` pays: half again with blood money, rounded up,
@@ -2241,6 +2241,7 @@ public struct CaveRun {
         try RunSaveState.validateSanctuary(state.sanctuary, seed: state.seed, level: state.level,
                                            tick: state.tick, modifiers: state.modifiers,
                                            activePerks: Set(state.activePerks))
+        try state.validateBoss()
         let generatedWorld: CaveWorld
         if state.sanctuary != nil {
             // The sanctuary world is generated exactly as `enterSanctuary` does.
@@ -2264,7 +2265,8 @@ public struct CaveRun {
                 seed: generationSeed,
                 width: state.worldWidth,
                 height: state.worldHeight,
-                biomeConfig: biomeConfig
+                biomeConfig: biomeConfig,
+                includesBossArena: state.boss != nil
             )
             generatedWorld = generator.generate()
         }
@@ -2327,6 +2329,7 @@ public struct CaveRun {
         guard recomputedDigest == state.storedDigest else {
             throw SaveError.digestMismatch(stored: state.storedDigest, recomputed: recomputedDigest)
         }
+        try state.validateBossDoor(material: simulation.materialForGameplay(at:))
 
         // Reconstruct character using internal restoring initializer.
         let character = FixtureCharacter(
@@ -2459,6 +2462,8 @@ public struct CaveRun {
 
         result.pickups = state.pickups
         result.nextPickupId = state.nextPickupId
+
+        result.boss = state.boss?.encounter
 
         if let block = state.sanctuary {
             result.sanctuaryState = .inSanctuary(SanctuaryVisit(

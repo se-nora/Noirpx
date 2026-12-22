@@ -44,6 +44,11 @@ public struct BossArena: Equatable, Sendable {
         worldRect(columns: 0..<Self.width, rows: 0..<Self.height)
     }
 
+    /// The box inside the wall ring; its bottom rows hold the raised floors.
+    var interiorRect: CellRect {
+        worldRect(columns: Self.interiorColumns, rows: Self.interiorRows)
+    }
+
     /// The cells of the door, bottom row first, each row left to right.
     public var doorCells: [CellPosition] {
         let door = worldRect(columns: 0..<Self.wallThickness,

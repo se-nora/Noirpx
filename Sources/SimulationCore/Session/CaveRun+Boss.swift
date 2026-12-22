@@ -73,8 +73,13 @@ extension CaveRun {
         }
         dismissCreatures(ids: result.dismissedAddIds)
         if result.didDefeat {
-            let rewardIds = CaveRun.bossRewardDrops.map {
-                appendPickup($0, at: encounter.arena.rewardPosition)
+            // A player on the exit band completes the level on this tick and could
+            // never fetch the reward, so what they can carry goes to them at once.
+            let playerIsLeaving = character.position.y <= exitBandY
+            var rewardIds: [UInt64] = []
+            for drop in CaveRun.bossRewardDrops {
+                if playerIsLeaving, collect(drop) { continue }
+                rewardIds.append(appendPickup(drop, at: encounter.arena.rewardPosition))
             }
             boss?.rewardPickupIds = rewardIds
         }

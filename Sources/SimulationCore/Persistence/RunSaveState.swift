@@ -346,6 +346,10 @@ public struct RunSaveState: Equatable, Sendable {
     /// The open shop of a run saved in the sanctuary; `nil` on a level.
     public let sanctuary: SanctuarySaveState?
 
+    // MARK: - Boss
+    /// The boss fight of the level; `nil` on a level without one.
+    public let boss: BossSaveState?
+
     public init(
         seed: UInt64,
         tick: UInt64,
@@ -393,7 +397,8 @@ public struct RunSaveState: Equatable, Sendable {
         modifiers: RunModifiers = .none,
         pickups: [PickupEntity] = [],
         nextPickupId: UInt64 = 1,
-        sanctuary: SanctuarySaveState? = nil
+        sanctuary: SanctuarySaveState? = nil,
+        boss: BossSaveState? = nil
     ) {
         self.seed = seed
         self.tick = tick
@@ -442,5 +447,6 @@ public struct RunSaveState: Equatable, Sendable {
         self.pickups = pickups
         self.nextPickupId = nextPickupId
         self.sanctuary = sanctuary
+        self.boss = boss
     }
 }

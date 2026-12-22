@@ -344,6 +344,69 @@ final class DebrisConservationTests: XCTestCase {
         }
     }
 
+    /// Walls at `start` and at its neighbours except `openCell`.
+    private func encloseExcept(_ openCell: CellPosition, around start: CellPosition, in sim: inout Simulation) {
+        for cell in [start, p(start.x - 1, start.y), p(start.x + 1, start.y),
+                     p(start.x, start.y - 1), p(start.x, start.y + 1)] where cell != openCell {
+            sim.set(.sanctuaryWall, at: cell)
+        }
+    }
+
+    func testWaitingDebrisNeverRestsBeyondOpenEdge() throws {
+        /// Restores one waiting particle and checks that it stays put.
+        func assertWaits(_ sim: inout Simulation, _ material: Material, at start: CellPosition,
+                         activeChunks: ChunkRegion?, unallocated: ChunkPosition? = nil, _ label: String) throws {
+            restore(waiting(material, at: [start]), in: &sim)
+            let state = sim.debrisState
+            for _ in 0..<5 {
+                try advance(&sim, ticks: 1, conserving: material, activeChunks: activeChunks, label)
+                XCTAssertEqual(sim.debrisState, state, "\(label) \(material)")
+                XCTAssertEqual(gridCells(of: material, in: sim), [], "\(label) \(material)")
+                if let unallocated {
+                    XCTAssertNil(sim.chunkBuffersForTesting(at: unallocated), "\(label) \(material)")
+                }
+            }
+        }
+        func assertRests(_ sim: inout Simulation, _ material: Material, at cell: CellPosition,
+                         activeChunks: ChunkRegion, _ label: String) throws {
+            try advance(&sim, ticks: 1, conserving: material, activeChunks: activeChunks, label)
+            XCTAssertEqual(gridCells(of: material, in: sim), [cell], "\(label) \(material)")
+            XCTAssertEqual(sim.debrisState.particles, [], "\(label) \(material)")
+        }
+
+        for material in carriedMaterials {
+            for isAllocated in [true, false] {
+                let label = isAllocated ? "frozen, allocated" : "frozen, unallocated"
+                var sim = Simulation(seed: 1)
+                encloseExcept(p(64, 30), around: p(63, 30), in: &sim)
+                if isAllocated { sim.set(.sanctuaryWall, at: p(120, 5)) }
+                try assertWaits(&sim, material, at: p(63, 30), activeChunks: ChunkRegion(x: 0...0, y: 0...0),
+                                unallocated: isAllocated ? nil : ChunkPosition(x: 1, y: 0), label)
+                try assertRests(&sim, material, at: p(64, 30), activeChunks: ChunkRegion(x: 0...1, y: 0...0), label)
+            }
+            // Beside a chunk that is not resident.
+            do {
+                var sim = try gatedSimulation(installingOther: false)
+                let start = cell(activeChunk, 63, 40)
+                let beyond = cell(otherChunk, 0, 40)
+                encloseExcept(beyond, around: start, in: &sim)
+                try assertWaits(&sim, material, at: start, activeChunks: region(1...1), "non-resident")
+                try sim.installResidentChunk(content(otherChunk) { _, _ in .empty }, externallyModified: false)
+                try assertRests(&sim, material, at: beyond, activeChunks: region(1...2), "non-resident")
+            }
+            // At the four edges of the world.
+            let bounds = Simulation.coordinateBounds
+            for (start, beyond) in [(p(bounds.upperBound, 0), p(bounds.upperBound + 1, 0)),
+                                    (p(0, bounds.upperBound), p(0, bounds.upperBound + 1)),
+                                    (p(bounds.lowerBound, 0), p(bounds.lowerBound - 1, 0)),
+                                    (p(0, bounds.lowerBound), p(0, bounds.lowerBound - 1))] {
+                var sim = Simulation(seed: 1)
+                encloseExcept(beyond, around: start, in: &sim)
+                try assertWaits(&sim, material, at: start, activeChunks: nil, "world edge at \(start)")
+            }
+        }
+    }
+
     // MARK: - Criterion 3: waiting debris gets out within the bound
 
     func testDeepWaitingDebrisReachesOffsetOpeningWithinBound() throws {
@@ -357,10 +420,32 @@ final class DebrisConservationTests: XCTestCase {
             sim.set(.water, at: gap)
             restore(waiting(material, at: cells(x: 0...7, y: 0...3)), in: &sim)
 
-            // Every search crosses the whole pool and so spends the budget alone.
             try advance(&sim, ticks: 1, conserving: material)
-            XCTAssertEqual(sim.debrisState.particles.count, 31, "\(material)")
-            try advance(&sim, ticks: 31, conserving: material)
+            XCTAssertEqual(sim.debrisState.particles, [], "\(material)")
+        }
+    }
+
+    func testBudgetDefersOnlyLaterDebris() throws {
+        for material in carriedMaterials {
+            var sim = Simulation(seed: 1)
+            // Two chunks wide and 200 rows deep, so a search enters 400 row
+            // pieces, and a little more once sand lies on the water.
+            wall(&sim, x: 0...127, y: 0...210)
+            fill(&sim, .water, x: 0...127, y: 0...199)
+            let particles = waiting(material, at: cells(x: 0...99, y: 0...0))
+            restore(particles, in: &sim)
+
+            try advance(&sim, ticks: 1, conserving: material)
+            let survivors = sim.debrisState.particles
+            XCTAssertEqual(survivors, Array(particles.suffix(survivors.count)), "\(material)")
+            let deposited = particles.count - survivors.count
+            let unimpeded = (debrisSearchRowsPerTick + 399) / 400
+            if material == .solid {
+                XCTAssertEqual(deposited, unimpeded)
+            } else {
+                XCTAssertTrue((1...unimpeded).contains(deposited), "\(deposited) \(material) deposits")
+            }
+            try advance(&sim, ticks: 99, conserving: material, untilLanded: true)
             XCTAssertEqual(sim.debrisState.particles, [], "\(material)")
         }
     }
@@ -434,12 +519,29 @@ final class DebrisConservationTests: XCTestCase {
             fill(&sim, .water, x: 0...99, y: 0...99)
             wall(&sim, x: 110...119, y: 0...9)
             fill(&sim, .water, x: 110...119, y: 0...5)
-            XCTAssertGreaterThan(100 * 100, debrisSearchCellsPerTick)
             let sealed = waiting(material, at: cells(x: 0...9, y: 0...3))
             let free = waiting(material, at: cells(x: 112...115, y: 0...0), firstId: 41)
             restore(sealed + free, in: &sim)
             try advance(&sim, ticks: 1, conserving: material)
             XCTAssertEqual(sim.debrisState.particles, sealed, "\(material)")
+        }
+    }
+
+    func testFlightDepositIsSeenByLaterSearch() throws {
+        for material in carriedMaterials {
+            var sim = Simulation(seed: 1)
+            // The first particle is sealed in rock, and its search reads the chunk.
+            fill(&sim, .sanctuaryWall, x: 19...21, y: 19...21)
+            wall(&sim, x: 5...5, y: 1...3)
+            sim.set(.water, at: p(5, 1))
+            restore([flying(1, material, at: p(20, 20), lifetime: 0),
+                     flying(2, material, at: p(5, 2), gravity: 0, lifetime: 1),
+                     flying(3, material, at: p(5, 1), lifetime: 0)], in: &sim)
+            try advance(&sim, ticks: 1, conserving: material)
+
+            let isPowder = material == .sand
+            XCTAssertEqual(gridCells(of: material, in: sim), isPowder ? [p(5, 2), p(5, 3)] : [p(5, 2)], "\(material)")
+            XCTAssertEqual(sim.debrisState.particles.map(\.id), isPowder ? [1] : [1, 3], "\(material)")
         }
     }
 

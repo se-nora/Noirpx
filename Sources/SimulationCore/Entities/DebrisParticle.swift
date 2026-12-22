@@ -66,9 +66,10 @@ public let maxDebrisPerExplosion: Int = 32
 /// live particles are never dropped.
 public let maxLiveDebris: Int = 512
 
-/// Cells the waiting searches that find a resting cell may visit per tick. Once
-/// reached, no further search starts in that tick.
-let debrisSearchCellsPerTick = 8_192
+/// Row pieces (`DebrisSurfaceSearch`) the waiting searches that find a resting
+/// cell may enter per tick. Once reached, no further search starts in that
+/// tick; a started one always finishes.
+let debrisSearchRowsPerTick = 16_384
 
 /// Salt for deterministic debris spawn hash rolls (distinct from destruction
 /// and conversion salts, does not consume the seeded nextRandom() stream).

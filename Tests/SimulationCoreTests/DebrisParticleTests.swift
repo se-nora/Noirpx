@@ -64,6 +64,6 @@ final class DebrisParticleTests: XCTestCase {
         XCTAssertEqual(maxDebrisPerExplosion, 32)
         XCTAssertEqual(maxLiveDebris, 512)
         XCTAssertEqual(debrisSpawnChance, 40)
-        XCTAssertEqual(debrisSearchCellsPerTick, 8_192)
+        XCTAssertEqual(debrisSearchRowsPerTick, 16_384)
     }
 }

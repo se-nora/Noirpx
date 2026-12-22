@@ -1740,13 +1740,15 @@ public struct Simulation {
     mutating func advanceDebris(tick: UInt64, moved: inout MovedTracker, activeChunks: ChunkRegion?) {
         guard !debris.isEmpty else { return }
 
-        var searches = DebrisWaitingSearches()
+        var search = DebrisSurfaceSearch()
         var survivors: [DebrisParticle] = []
         survivors.reserveCapacity(debris.count)
         for var particle in debris {
-            if let cell = advanceDebrisParticle(&particle, searches: &searches, activeChunks: activeChunks) {
+            if let cell = advanceDebrisParticle(&particle, search: &search, activeChunks: activeChunks) {
+                assert(material(at: cell) == .empty, "debris deposit would replace matter at \(cell)")
                 set(particle.material, at: cell)
                 assert(material(at: cell) == particle.material, "debris deposit dropped at \(cell)")
+                search.recordDeposit(of: particle.material, at: cell)
                 moved.insert(cell)
             } else {
                 survivors.append(particle)
@@ -1757,7 +1759,7 @@ public struct Simulation {
 
     /// One particle's turn. Returns the cell its material comes to rest in, or
     /// nil when the particle stays alive.
-    private func advanceDebrisParticle(_ particle: inout DebrisParticle, searches: inout DebrisWaitingSearches,
+    private func advanceDebrisParticle(_ particle: inout DebrisParticle, search: inout DebrisSurfaceSearch,
                                        activeChunks: ChunkRegion?) -> CellPosition? {
         var cell = particle.position.cell()
         // Held: its chunk is frozen or evicted, so its lifetime stands still.
@@ -1787,10 +1789,9 @@ public struct Simulation {
             particle.velocity = FixedPoint(x: 0, y: 0)
         }
 
-        return searches.nearestRestingCell(
+        return search.nearestRestingCell(
             from: cell, blocksCharacter: material.blocksCharacter,
-            passable: { isPassableByWaitingDebris($0, activeChunks: activeChunks) },
-            restable: { isRestable($0, for: material, activeChunks: activeChunks) })
+            rows: { debrisRows(of: $0, activeChunks: activeChunks) }).cell
     }
 
     /// What one tick of debris flight met on its way.
@@ -1844,7 +1845,11 @@ public struct Simulation {
     private func isOpenToDebris(_ cell: CellPosition, activeChunks: ChunkRegion?) -> Bool {
         guard isInBounds(cell) else { return false }
         let (chunk, _) = SimulationGrid.locate(cell)
-        return activeChunks?.contains(chunk) ?? admitsAllocation(at: chunk)
+        return isOpenToDebris(chunk, activeChunks: activeChunks)
+    }
+
+    private func isOpenToDebris(_ chunk: ChunkPosition, activeChunks: ChunkRegion?) -> Bool {
+        activeChunks?.contains(chunk) ?? admitsAllocation(at: chunk)
     }
 
     private func isFlyableByDebris(_ cell: CellPosition, activeChunks: ChunkRegion?) -> Bool {
@@ -1855,16 +1860,53 @@ public struct Simulation {
         }
     }
 
-    /// Waiting debris works its way through everything but solids.
-    private func isPassableByWaitingDebris(_ cell: CellPosition, activeChunks: ChunkRegion?) -> Bool {
-        isOpenToDebris(cell, activeChunks: activeChunks) && material(at: cell).properties.phase != .static
-    }
-
     /// Whether `material` may come to rest in `cell`: only in an empty one, and
     /// never in the player's body when it blocks the character.
     private func isRestable(_ cell: CellPosition, for material: Material, activeChunks: ChunkRegion?) -> Bool {
         self.material(at: cell) == .empty && isOpenToDebris(cell, activeChunks: activeChunks)
             && !(material.blocksCharacter && ownerBodyCells.contains(cell))
+    }
+
+    /// The cells of one chunk as the search of waiting debris reads them.
+    private func debrisRows(of position: ChunkPosition, activeChunks: ChunkRegion?) -> DebrisChunkRows {
+        guard isOpenToDebris(position, activeChunks: activeChunks) else { return .closed }
+        // The world's edge does not fall on a chunk edge.
+        let columns = Self.localCellsInBounds(chunkCoordinate: position.x)
+        let lines = Self.localCellsInBounds(chunkCoordinate: position.y)
+        var rows = DebrisChunkRows.closed
+        let cells = chunk(at: position)?.cells.storage
+        let classes = DebrisChunkRows.classByRawValue
+        for y in 0..<Self.chunkWidth where lines & (1 << UInt64(y)) != 0 {
+            guard let cells else {
+                rows.empty[y] = columns
+                continue
+            }
+            var empty: UInt64 = 0
+            var filled: UInt64 = 0
+            for x in 0..<Self.chunkWidth {
+                let cellClass = classes[Int(cells[y * Self.chunkWidth + x].rawValue)]
+                empty |= UInt64(cellClass & DebrisChunkRows.emptyClass) << UInt64(x)
+                filled |= UInt64((cellClass & DebrisChunkRows.filledClass) >> 1) << UInt64(x)
+            }
+            rows.empty[y] = empty & columns
+            rows.filled[y] = filled & columns
+        }
+        for cell in ownerBodyCells {
+            let (bodyChunk, index) = SimulationGrid.locate(cell)
+            guard bodyChunk == position else { continue }
+            rows.body[index / Self.chunkWidth] |= 1 << UInt64(index % Self.chunkWidth)
+        }
+        return rows
+    }
+
+    /// Bit n is set when local coordinate n of the chunks at `chunkCoordinate`
+    /// on one axis lies inside `coordinateBounds`.
+    private static func localCellsInBounds(chunkCoordinate: Int) -> UInt64 {
+        let origin = chunkCoordinate * chunkWidth
+        let first = max(coordinateBounds.lowerBound - origin, 0)
+        let last = min(coordinateBounds.upperBound - origin, chunkWidth - 1)
+        guard first <= last else { return 0 }
+        return (UInt64.max << UInt64(first)) & (UInt64.max >> UInt64(chunkWidth - 1 - last))
     }
 
     /// Maximum rigid bodies processed per tick (deterministic cap).

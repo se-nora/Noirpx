@@ -13,6 +13,7 @@ final class GameModelStingerTests: XCTestCase {
     private static let runSeed: UInt64 = 4_242
     private static let runStart = "sting/run_start"
     private static let death = "sting/death"
+    private static let newBest = "sting/new_best"
 
     override func setUp() async throws {
         let directory = FileManager.default.temporaryDirectory
@@ -121,6 +122,31 @@ final class GameModelStingerTests: XCTestCase {
         XCTAssertTrue(pumpFrames(model) { model.appScreen == .died }, "no death screen", file: file, line: line)
     }
 
+    /// Puts the character `depth` cells under the world spawn, then kills the Cave Run there.
+    private func killCaveRun(_ model: GameModel, atDepth depth: Int,
+                             file: StaticString = #filePath, line: UInt = #line) throws {
+        let worker = model.simulationWorker
+        var run = try XCTUnwrap(worker.caveRunForTesting, file: file, line: line)
+        XCTAssertEqual(run.outcome, .playing, file: file, line: line)
+        run.character = FixtureCharacter(
+            position: CellPosition(x: run.character.position.x, y: run.world.spawn.y - depth)
+        )
+        worker.caveRunForTesting = run
+        try killCaveRun(model, file: file, line: line)
+        let front = worker.readFront()
+        XCTAssertEqual(front.worldSpawnY - front.character.position.y, depth, file: file, line: line)
+    }
+
+    /// Restarts the dead run on its seed and waits for the new run's first frame.
+    private func restartAfterDeath(_ model: GameModel, file: StaticString = #filePath, line: UInt = #line) {
+        let deadGeneration = model.simulationWorker.readFront().runGeneration
+        model.restart(newSeed: false)
+        pumpRunStart(model)
+        XCTAssertGreaterThan(model.simulationWorker.readFront().runGeneration, deadGeneration,
+                             file: file, line: line)
+        XCTAssertEqual(model.appScreen, .playing, file: file, line: line)
+    }
+
     /// Writes a Cave Run of `seed` into `slot` of the shared store with its
     /// bytes from index 24 on set to 0xFF: header and sidecar stay valid, the
     /// worker's decode rejects it as damaged content.
@@ -169,6 +195,33 @@ final class GameModelStingerTests: XCTestCase {
         pumpRunStart(model)
         XCTAssertEqual(playedKeys(engine: engine, lines: lines), [Self.runStart, Self.death, Self.runStart])
         XCTAssertEqual(model.simulationWorker.caveRunForTesting?.seed, seed, "a restart keeps the seed")
+    }
+
+    func testSessionBestDepthFollowsEveryCaveDeath() throws {
+        let (model, _, _) = makeModel()
+        startCaveRun(model)
+        try killCaveRun(model, atDepth: 10)
+        XCTAssertEqual(model.sessionBestDepth, 10)
+
+        restartAfterDeath(model)
+        try killCaveRun(model, atDepth: 30)
+        XCTAssertEqual(model.sessionBestDepth, 30, "a deeper second death raises the best")
+
+        restartAfterDeath(model)
+        try killCaveRun(model, atDepth: 20)
+        XCTAssertEqual(model.sessionBestDepth, 30, "a shallower death keeps the best")
+    }
+
+    func testDeeperSecondDeathPlaysNewBestOncePerDeath() throws {
+        let (model, engine, lines) = makeModel()
+        startCaveRun(model)
+        try killCaveRun(model, atDepth: 10)
+        restartAfterDeath(model)
+        try killCaveRun(model, atDepth: 30)
+        restartAfterDeath(model)
+        try killCaveRun(model, atDepth: 20)
+        XCTAssertEqual(playedKeys(engine: engine, lines: lines),
+                       [Self.runStart, Self.death, Self.runStart, Self.newBest, Self.runStart, Self.death])
     }
 
     func testNewSeedRunAfterDeathPlaysRunStart() throws {

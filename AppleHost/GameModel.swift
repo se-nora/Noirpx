@@ -369,8 +369,8 @@ final class GameModel: ObservableObject {
 
     /// Seed of the run currently observed, used to detect new runs for sim/wall ratio.
     private var currentSeed: UInt64 = 0
-    /// Latched once the current run's death has been captured into session best.
-    private var runDeathCaptured = false
+    /// runGeneration of the last run whose death was captured into session best.
+    private var capturedDeathRunGeneration: UInt64?
     /// Set only while the current run was started by `dailyRun()`.
     private struct DailyRunProgress {
         let dateHash: Int
@@ -2086,8 +2086,8 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
             finishDailyRun()
         }
         if bundle.outcome != .playing {
-            if bundle.outcome == .died, !runDeathCaptured {
-                runDeathCaptured = true
+            if bundle.outcome == .died, capturedDeathRunGeneration != bundle.runGeneration {
+                capturedDeathRunGeneration = bundle.runGeneration
                 sessionBestLevel = max(sessionBestLevel, bundle.level)
                 // Depth from world spawn
                 let depth = bundle.worldSpawnY - bundle.character.position.y

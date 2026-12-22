@@ -23,3 +23,12 @@ runner: claude
 - An AppleHostTests test: die, Restart, die deeper; the stinger log shows `sting/new_best` for the second death (and `sting/death` for a later shallower one).
 - The existing GameModelSandboxTests best-value assertions pass unmodified.
 - No showcase: host bookkeeping with no new visual.
+
+## Result
+Every death now counts for the session best. `GameModel` remembers the `runGeneration` of the last captured death instead of a Bool that was never cleared, so a deeper death after Restart raises the best shown on the death screen and plays `sting/new_best`; a shallower one keeps the best and plays `sting/death`.
+
+Three AppleHostTests cover three deaths in one session (first, deeper, shallower): Cave Run best depth, Cave Run stingers and streamed best depth. All three failed before the fix and pass with it; the existing `GameModelSandboxTests` pass unmodified.
+
+Not verified: a second death in the launched app, on screen or audible (the Release app's first death screen was captured for a Cave Run and a streamed run, and the headless driver has no route to a second death); a second death after New Run or a load (only Restart is tested); the `new_best` stinger on a later streamed death (stingers are tested on Cave Run only); `sessionBestLevel` on a later death (same latch, no own test); running on iOS (the Simulator build passes).
+
+No showcase: host bookkeeping with no new visual; sandbox frames never reach session best.

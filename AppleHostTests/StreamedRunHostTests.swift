@@ -1309,4 +1309,64 @@ final class StreamedRunHostTests: XCTestCase {
         model.update(at: ProcessInfo.processInfo.systemUptime)
         XCTAssertEqual(model.currentBundle?.tick, bundle.tick)
     }
+
+    /// Kills the streamed run where it stands in a lava pocket and returns the
+    /// published depth of the death (`-1 - y`).
+    @MainActor
+    private func killStreamedRun(_ model: GameModel, file: StaticString = #filePath, line: UInt = #line) throws -> Int {
+        let worker = model.simulationWorker
+        var run = try XCTUnwrap(worker.streamedRunForTesting, file: file, line: line)
+        run.testSetHealth(1)
+        run.testDisableCreatures()
+        worker.streamedRunForTesting = run
+        for _ in 0..<5 where model.appScreen != .died {
+            let character = try XCTUnwrap(worker.streamedRunForTesting, file: file, line: line).character
+            paintLavaPocket(worker, around: character)
+            worker.pump(steps: 1)
+            model.update(at: ProcessInfo.processInfo.systemUptime)
+        }
+        XCTAssertEqual(model.appScreen, .died, file: file, line: line)
+        let bundle = try XCTUnwrap(model.currentBundle, file: file, line: line)
+        return -1 - bundle.character.position.y
+    }
+
+    /// Restarts the dead streamed run and waits for the new run's first frame.
+    @MainActor
+    private func restartAfterStreamedDeath(_ model: GameModel, file: StaticString = #filePath, line: UInt = #line) {
+        let deadGeneration = model.simulationWorker.readFront().runGeneration
+        model.restart()
+        pumpRunStart(model)
+        let front = model.simulationWorker.readFront()
+        XCTAssertGreaterThan(front.runGeneration, deadGeneration, file: file, line: line)
+        XCTAssertEqual(front.outcome, .playing, file: file, line: line)
+    }
+
+    /// Every streamed death counts for the session best: a deeper second death
+    /// raises it, a shallower third one keeps it.
+    @MainActor
+    func testSessionBestDepthFollowsEveryStreamedDeath() throws {
+        let model = makePumpedModel(streamedStart: "corridor:600")
+        model.startTitleRun(seed: Self.seed)
+        pumpRunStart(model)
+        let first = try killStreamedRun(model)
+        XCTAssertGreaterThan(first, 0)
+        XCTAssertEqual(model.sessionBestDepth, first)
+
+        restartAfterStreamedDeath(model)
+        var reached = first
+        for _ in 0..<120 where reached < first + 8 {
+            model.simulationWorker.pump(steps: 1)
+            model.update(at: ProcessInfo.processInfo.systemUptime)
+            reached = -1 - model.simulationWorker.readFront().character.position.y
+        }
+        XCTAssertGreaterThanOrEqual(reached, first + 8, "the second life never fell deeper")
+        let second = try killStreamedRun(model)
+        XCTAssertGreaterThan(second, first)
+        XCTAssertEqual(model.sessionBestDepth, second, "a deeper second death raises the best")
+
+        restartAfterStreamedDeath(model)
+        let third = try killStreamedRun(model)
+        XCTAssertLessThan(third, second)
+        XCTAssertEqual(model.sessionBestDepth, second, "a shallower death keeps the best")
+    }
 }

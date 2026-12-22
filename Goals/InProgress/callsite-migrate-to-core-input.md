@@ -1,7 +1,7 @@
 ---
 id: callsite-migrate-to-core-input
 title: Migrate run advance call sites to CharacterInput and delete the forwarders
-status: todo
+status: inprogress
 priority: 70
 complexity: 4
 track: infra

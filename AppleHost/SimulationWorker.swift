@@ -672,15 +672,21 @@ final class SimulationWorker {
         if bytes.starts(with: StreamedRunCodec.magic) {
             // Decoded in full before anything changes: a refused save
             // leaves the current run, sandbox and generation as they were.
-            // A streamed run has no identity: `runIdentity` is ignored.
+            // A streamed run carries the identity from its sidecar; a legacy
+            // streamed save passes nil, and nil never matches nil.
             do {
                 let loaded = try StreamedRunCodec().decode(bytes, workers: caveRunSession.phasedWorkerCount)
                 endSandbox()
                 beginRunGeneration()
-                installStreamedRun(loaded.run, camera: StreamedRunCamera(), wandController: loaded.wand)
+                installStreamedRun(loaded.run, camera: StreamedRunCamera(), wandController: loaded.wand, identity: runIdentity)
                 restartReplayRecording()
                 runSaveLedger.recordLoaded(slot: slot)
                 onLoadCompleted?(request, slot, loaded.run.start)
+                // A save of a run already dead (an older build wrote one) is
+                // deleted now. After the load is reported, so the model
+                // shows a delete failure instead of clearing it with the
+                // load's status.
+                deleteRunSavesIfDead()
             } catch {
                 onLoadFailed?(request, slot, error)
             }
@@ -806,7 +812,7 @@ final class SimulationWorker {
             let newRun = try StreamedRun(seed: seed, start: start, workers: caveRunSession.phasedWorkerCount) {
                 camera.residency(focus: $0)
             }
-            installStreamedRun(newRun, camera: camera, wandController: .streamedRunStart(seed: newRun.seed))
+            installStreamedRun(newRun, camera: camera, wandController: .streamedRunStart(seed: newRun.seed), identity: UUID())
             return true
         } catch {
             progressCallback?(SimulationProgress(stage: .error, message: error.localizedDescription))
@@ -880,10 +886,12 @@ final class SimulationWorker {
     /// bundle. The session and `restart` keep the run's seed and start.
     /// `wandController` becomes the run's wand: a new start passes
     /// `WandController.streamedRunStart(seed:)`, a load the wand state its
-    /// save decoded to. A streamed run has no identity; its ledger starts empty.
+    /// save decoded to. A streamed run carries `identity` from its sidecar;
+    /// a new or restarted run mints a fresh one; a legacy streamed load
+    /// passes nil. The ledger starts with that identity.
     private func installStreamedRun(_ run: StreamedRun, camera: StreamedRunCamera,
-                                    wandController: WandController) {
-        runSaveLedger = RunSaveLedger(identity: nil)
+                                    wandController: WandController, identity: UUID?) {
+        runSaveLedger = RunSaveLedger(identity: identity)
         caveRun = nil
         streamedRun = run
         streamedRunCamera = camera

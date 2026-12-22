@@ -14,6 +14,7 @@ AppleHostTests/ChunkAtlasTests.swift	1	machine has no Metal device (hardware)
 AppleHostTests/SettingsStoreTests.swift	1	machine has no Metal device (hardware)
 AppleHostTests/GameModelTitleScreenTests.swift	4	read-only-folder tests cannot run as root: root ignores permissions
 AppleHostTests/RunSavePermadeathHostTests.swift	1	read-only-folder test cannot run as root: root ignores permissions
+AppleHostTests/StreamedRunPermadeathHostTests.swift	1	read-only-folder test cannot run as root: root ignores permissions
 Tests/GamePersistenceTests/SaveStoreTests.swift	1	directory-permission test cannot run as root: root ignores permissions
 Tests/GamePersistenceTests/SlotPayloadTests.swift	1	unreadable-file test cannot run as root: root ignores permissions
 Tests/GamePresentationTests/RunSaveDeletionTests.swift	2	read-only-folder tests cannot run as root: root ignores permissions

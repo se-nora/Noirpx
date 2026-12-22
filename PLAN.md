@@ -1697,11 +1697,11 @@ at the pool's right edge orange-brown.
   level transitions (next level, sanctuary, shop and wand), and stamps it into
   each save's sidecar. At death the worker deletes every occupied slot whose
   sidecar identity equals the run's, plus the known corrupted slots of that
-  run. A run without an identity (a save from before identities, or any
-  Streamed Run) is its own run: death deletes only the slots this session
-  loaded or saved it to, because nil never matches nil, and unknown
-  identity-less slots are never deleted. A failed delete shows on the title
-  screen's and pause menu's status line (not the death screen), is not
+  run. A run without an identity (a save from before identities) is its own
+  run: death deletes only the slots this session loaded or saved it to,
+  because nil never matches nil, and unknown identity-less slots are never
+  deleted. A failed delete shows on the
+  title screen's and pause menu's status line (not the death screen), is not
   retried, and may leave the save loadable (when removing the data file
   fails). Loading alone and Save & Quit alone never delete anything.
 - GamePresentation hosts `RunRequestGate`, `RunSavePreparation`,

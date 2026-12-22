@@ -17,7 +17,7 @@ public struct CaveRun {
         get { vitals.outcome }
         set { vitals.outcome = newValue }
     }
-    public private(set) var simulation: Simulation
+    public internal(set) var simulation: Simulation
 
     /// Base player hit-point pool for a new run, before perks.
     public static let baseMaxHealth = PlayerVitals.baseMaxHealth
@@ -122,7 +122,7 @@ public struct CaveRun {
     /// First simulation tick at which `kick(facing:)` is accepted again.
     /// Session state: not in the snapshot, its digest, `sessionDigest` or saves;
     /// reset to 0 whenever the character is replaced.
-    private(set) var kickReadyTick: UInt64 = 0
+    var kickReadyTick: UInt64 = 0
     public func paletteCount(for material: Material) -> Int { materialPalette[material] ?? 0 }
     /// Palette keys by ascending `rawValue` (deterministic order for hosts).
     public var paletteMaterials: [Material] { materialPalette.keys.sorted { $0.rawValue < $1.rawValue } }
@@ -175,9 +175,10 @@ public struct CaveRun {
     public var isLevelComplete: Bool { levelComplete }
 
     /// The exit band's row (`exitBandY`) for hosts that mark the level exit. Nil in a sanctuary,
-    /// which has no exit band, and once completion has latched; a dead run still publishes the row.
+    /// which has no exit band, while a boss keeps the exit shut, and once completion has latched;
+    /// a dead run still publishes the row.
     public var exitBoundaryRow: Int? {
-        sanctuaryState == .notInSanctuary && !levelComplete ? exitBandY : nil
+        sanctuaryState == .notInSanctuary && !levelComplete && exitIsOpen ? exitBandY : nil
     }
 
     /// Current simulation tick (completed tick count).
@@ -205,9 +206,9 @@ public struct CaveRun {
     internal private(set) var fallLimit: Int
 
     /// Creatures spawned deterministically into this cave run. Session state only.
-    public private(set) var creatures: [Creature] = []
+    public internal(set) var creatures: [Creature] = []
     /// Next creature ID to assign. Starts at 1.
-    internal private(set) var nextCreatureId: UInt64 = 1
+    internal var nextCreatureId: UInt64 = 1
     /// Path search for chasing ground creatures. Session-only: a restored run
     /// starts with a new one.
     var creaturePathing: CreaturePathing?
@@ -217,7 +218,8 @@ public struct CaveRun {
     public private(set) var pickups: [PickupEntity] = []
     /// Next pickup ID to assign. Starts at 1.
     internal private(set) var nextPickupId: UInt64 = 1
-    /// Most pickups alive at once; spawning past it evicts the oldest.
+    /// Most pickups alive at once; spawning past it evicts the oldest that is
+    /// no boss reward.
     public static let maxLivePickups = 24
     /// Collected wand parts, in collection order. Session state like `materialPalette`:
     /// not in the snapshot, its digest, `sessionDigest` or saves; carried across levels.
@@ -239,13 +241,19 @@ public struct CaveRun {
     }
 
     /// Persistent excavation tracking for burrowing worms (cap enforcement).
-    private var wormExcavationTotals: [UInt64: Int] = [:]
+    var wormExcavationTotals: [UInt64: Int] = [:]
     var globalExcavatedCells: Int = 0
     /// Maximum cells any worm may excavate this run; guarantees >= 50% of world cells stay non-empty.
     var maxGlobalExcavations: Int
     /// Creature shots and blasts also hurt creatures that are not hostile to
     /// their shooter. Off in every shipped run; tests turn it on. Not saved.
     internal var creatureFriendlyFire = false
+
+    /// The boss fight of this level; nil on a level without a boss arena.
+    public internal(set) var boss: BossEncounter?
+    /// Test-only: makes the next level's arena placement fail. Passed on to
+    /// every following level; not saved or digested.
+    internal var forcesArenaPlacementFailureForTesting = false
 
     /// Biome hazards (e.g., falling ice). Session state only, not in snapshot/digest.
     internal var biomeHazards: [BiomeHazard] = []
@@ -305,7 +313,18 @@ public struct CaveRun {
     ///   or session digest. Defaults to `nil`.
     /// - Parameter schedule: How the simulation runs its material pass, from
     ///   the world-stamping tick on. Defaults to `.singleWorker`.
+    /// - Throws: `SimulationError.bossArenaPlacementFailed` when the level needs a
+    ///   boss arena (`requiresBossArena`) and its world has no place for one.
     public init(seed: UInt64, width: Int = 1024, height: Int = 512, level: Int = 1, biomeConfig: CaveBiomeConfig? = nil, modifiers: RunModifiers = .none, progressCallback: (@Sendable (SimulationProgress) -> Void)? = nil, schedule: SimulationSchedule = .singleWorker) throws {
+        try self.init(seed: seed, width: width, height: height, level: level, biomeConfig: biomeConfig,
+                      modifiers: modifiers, progressCallback: progressCallback, schedule: schedule,
+                      forcesArenaPlacementFailure: false)
+    }
+
+    /// The public initializer, plus the test seam that makes the arena placement fail.
+    init(seed: UInt64, width: Int, height: Int, level: Int, biomeConfig: CaveBiomeConfig?,
+         modifiers: RunModifiers, progressCallback: (@Sendable (SimulationProgress) -> Void)?,
+         schedule: SimulationSchedule, forcesArenaPlacementFailure: Bool) throws {
         self.seed = seed
         self.size = CaveWorldSize(width: width, height: height)
         self.level = level
@@ -325,7 +344,9 @@ public struct CaveRun {
 
         progressCallback?(SimulationProgress(stage: .worldGen, current: 0, total: 4, message: "Generating cave structure…"))
 
-        let generator = CaveWorldGenerator(seed: generationSeed, width: width, height: height, biomeConfig: effectiveBiomeConfig)
+        let needsArena = Self.requiresBossArena(level: level, width: width, height: height, modifiers: modifiers)
+        let generator = CaveWorldGenerator(seed: generationSeed, width: width, height: height, biomeConfig: effectiveBiomeConfig,
+                                           includesBossArena: needsArena)
         progressCallback?(SimulationProgress(stage: .worldGen, current: 1, total: 4, message: "Carving caves…"))
         let (world, prePassGrid) = generator.generateInspected(stampSpawnTemplate: true, capturePrePass: true)
         progressCallback?(SimulationProgress(stage: .worldGen, current: 2, total: 4, message: "Placing spawn template…"))
@@ -344,6 +365,13 @@ public struct CaveRun {
         }
 
         self.world = world
+        self.forcesArenaPlacementFailureForTesting = forcesArenaPlacementFailure
+        if needsArena {
+            guard let arena = world.arena, !forcesArenaPlacementFailure else {
+                throw SimulationError.bossArenaPlacementFailed
+            }
+            self.boss = BossEncounter(arena: arena)
+        }
 
         // World integrity: worms may excavate at most enough to leave half the world non-empty.
         // Must compute before any self.* calls since maxGlobalExcavations is a let constant.
@@ -378,8 +406,12 @@ public struct CaveRun {
         // Spawn deterministic creatures using the final stamped world for validation.
         progressCallback?(SimulationProgress(stage: .creaturePlacement, current: 0, total: 2, message: "Placing creatures…"))
         if !modifiers.contains(.pacifist) {
+            // The arena counts as solid, so no creature of the level starts inside it.
+            let arenaRect = world.arena?.outerRect
             spawnCreatures(layout: layout, termination: termination, materialAt: { x, y in
-                world.cells[CellPosition(x: x, y: y)] ?? .empty
+                let position = CellPosition(x: x, y: y)
+                if let arenaRect, arenaRect.contains(position) { return .sanctuaryWall }
+                return world.cells[position] ?? .empty
             })
         }
 
@@ -608,8 +640,11 @@ public struct CaveRun {
         wormExcavationTotals = state.wormExcavationTotals
         globalExcavatedCells = state.globalExcavatedCells
         creaturePathing = state.pathing
-        runKills += creatureOutcome.kills
-        spawnDeathLoot(creatureOutcome.deaths, deathTick: tick)
+        // The boss can summon without end, so its adds give no credit and no loot.
+        let summonedIds = boss?.addIds ?? []
+        let creditedDeaths = creatureOutcome.deaths.filter { !summonedIds.contains($0.id) }
+        runKills += creatureOutcome.kills - (creatureOutcome.deaths.count - creditedDeaths.count)
+        spawnDeathLoot(creditedDeaths, deathTick: tick)
 
         // Player damage, applied after the pass so a creature that died this
         // tick has not bitten. Bites and shots of one tick add up.
@@ -657,7 +692,7 @@ public struct CaveRun {
     }
 
     /// The world's cells, which bound creature bodies and death remains.
-    private var worldCells: CellRect {
+    var worldCells: CellRect {
         let extents = world.extents
         return CellRect(minX: extents.minX, minY: extents.minY, maxX: extents.maxX, maxY: extents.maxY)
     }
@@ -676,6 +711,7 @@ public struct CaveRun {
     ///   - the creatures (`CreatureTick.appendCreatures`)
     ///   - only while the player has a status: the player statuses
     ///     (`CreatureTick.appendStatuses`)
+    ///   - only on a level with a boss: the encounter (`appendBoss`)
     public var sessionDigest: UInt64 {
         var digest: UInt64 = 0
         digest = fnv1aAppendWord(digest, simulation.snapshot.digest)
@@ -683,6 +719,9 @@ public struct CaveRun {
         digest = CreatureTick.appendCreatures(digest, creatures)
         if playerStatuses.count > 0 {
             digest = CreatureTick.appendStatuses(digest, playerStatuses)
+        }
+        if let boss {
+            digest = CaveRun.appendBoss(digest, boss)
         }
         return digest
     }
@@ -711,13 +750,18 @@ public struct CaveRun {
         }
     }
 
-    /// Appends a pickup, evicting the oldest first when `maxLivePickups` are alive.
-    private mutating func appendPickup(_ drop: LootDrop, at position: CellPosition) {
-        if pickups.count >= CaveRun.maxLivePickups {
-            pickups.removeFirst()
+    /// Appends a pickup and returns its id, evicting the oldest first when
+    /// `maxLivePickups` are alive. A boss reward is never evicted.
+    @discardableResult
+    mutating func appendPickup(_ drop: LootDrop, at position: CellPosition) -> UInt64 {
+        if pickups.count >= CaveRun.maxLivePickups,
+           let oldest = pickups.firstIndex(where: { !isBossReward($0) }) {
+            pickups.remove(at: oldest)
         }
-        pickups.append(PickupEntity(id: nextPickupId, drop: drop, position: position))
+        let id = nextPickupId
+        pickups.append(PickupEntity(id: id, drop: drop, position: position))
         nextPickupId &+= 1
+        return id
     }
 
     /// Moves, collects, and ages pickups, in id order. Fall: one cell down when
@@ -727,7 +771,7 @@ public struct CaveRun {
     /// lost), a wand part joins `carriedParts`; a collected pickup is removed.
     /// A part is not collected while `maxCarriedParts` are carried.
     /// Blood money raises what a gold pickup pays (`goldPayout`).
-    /// Age: removed when its lifetime ends.
+    /// Age: removed when its lifetime ends; a boss reward does not age.
     mutating func advancePickups() {
         guard !pickups.isEmpty else { return }
         let extents = world.extents
@@ -765,9 +809,16 @@ public struct CaveRun {
                         carriedParts.append(part)
                     }
                 }
-                if collected { continue }
+                if collected {
+                    boss?.rewardPickupIds.removeAll { $0 == pickup.id }
+                    continue
+                }
             }
 
+            if isBossReward(pickup) {
+                remaining.append(pickup)
+                continue
+            }
             pickup.remainingTicks -= 1
             if pickup.remainingTicks > 0 {
                 remaining.append(pickup)
@@ -833,12 +884,13 @@ public struct CaveRun {
 
     /// Advances one tick. Order: collect gold on current snapshot → material tick →
     /// falling-hazard damage → character advance (owns the landing event) →
+    /// boss encounter (door, hits, reward, attack damage, summons) →
     /// creature pass (death remains and loot, then bite, blast and shot damage) →
     /// pickups → material damage → player statuses → fall damage → fall-limit
     /// check → level completion (band rule). Death ends the tick at once.
     /// Terminal outcomes freeze further input and paint.
     /// When in sanctuary (sanctuaryState == .inSanctuary), biome hazards do not advance,
-    /// the creature pass and pickups are skipped, and the exit-band completion check is not evaluated.
+    /// the boss, the creature pass and pickups are skipped, and the exit-band completion check is not evaluated.
     public mutating func advance(input: CharacterInput, activeChunks: ChunkRegion? = nil) throws {
         guard outcome == .playing else { return }
 
@@ -902,6 +954,12 @@ public struct CaveRun {
             return
         }
 
+        // 3c. Boss encounter: before the creature pass, which consumes this tick's
+        //     projectile paths and blasts, and after the character's move, so the
+        //     door closes behind a body that is wholly inside.
+        advanceBoss()
+        if outcome != .playing { return }
+
         // 4. Creature pass: AI, hazards, projectile hits, death remains and loot,
         //    then bite, blast and shot damage to the player.
         advanceCreatures()
@@ -962,9 +1020,10 @@ public struct CaveRun {
         }
 
         // 8. Level completion (band rule) — body bottom row at or below extents.minY + height/16.
-        //    Only evaluated when playing and not in sanctuary. Death on same tick takes precedence
-        //    because the damage steps (4 to 6) and the fall limit (7) return early on death.
-        if outcome == .playing && sanctuaryState == .notInSanctuary {
+        //    Only evaluated when playing, not in sanctuary and with the exit open: a boss keeps it
+        //    shut until its defeat. Death on same tick takes precedence
+        //    because the damage steps (3c to 6) and the fall limit (7) return early on death.
+        if outcome == .playing && sanctuaryState == .notInSanctuary && exitIsOpen {
             if character.position.y <= exitBandY {
                 levelComplete = true
             }
@@ -994,8 +1053,10 @@ public struct CaveRun {
             let mixedSeed = seed &+ 0x9e3779b97f4a7c15 &* UInt64(nextLevelIndex)
             guard var next = try? CaveRun(seed: mixedSeed, width: size.width, height: size.height,
                                           level: nextLevelIndex, biomeConfig: newConfig,
-                                          modifiers: modifiers,
-                                          schedule: simulation.schedule) else { return nil }
+                                          modifiers: modifiers, progressCallback: nil,
+                                          schedule: simulation.schedule,
+                                          forcesArenaPlacementFailure: forcesArenaPlacementFailureForTesting)
+            else { return nil }
 
             let carried = captureCarriedState()
             next.applyCarriedState(carried)
@@ -1037,6 +1098,7 @@ public struct CaveRun {
         let sanctuaryWorld = sanctuaryGen.generate()
 
         // Clear the previous level's per-level session state.
+        boss = nil
         creatures.removeAll(keepingCapacity: false)
         nextCreatureId = 1
         wormExcavationTotals.removeAll(keepingCapacity: false)
@@ -1109,8 +1171,10 @@ public struct CaveRun {
         let mixedSeed = seed &+ 0x9e3779b97f4a7c15 &* UInt64(nextLevelIndex)
         guard var next = try? CaveRun(seed: mixedSeed, width: size.width, height: size.height,
                                       level: nextLevelIndex, biomeConfig: newConfig,
-                                      modifiers: modifiers,
-                                      schedule: simulation.schedule) else { return nil }
+                                      modifiers: modifiers, progressCallback: nil,
+                                      schedule: simulation.schedule,
+                                      forcesArenaPlacementFailure: forcesArenaPlacementFailureForTesting)
+        else { return nil }
 
         let carried = captureCarriedState()
         next.applyCarriedState(carried)
@@ -1180,10 +1244,11 @@ public struct CaveRun {
 
     /// Host trigger: forces level completion when playing and not in sanctuary.
     /// Used by the launch-argument hook in the sibling goal `level-complete-transition-wiring`.
-    /// Returns true if completion was latched; false if conditions not met.
+    /// Returns true if completion was latched; false if conditions not met, as while a boss
+    /// keeps the exit shut.
     @discardableResult
     public mutating func requestLevelComplete() -> Bool {
-        guard outcome == .playing, sanctuaryState == .notInSanctuary else { return false }
+        guard outcome == .playing, sanctuaryState == .notInSanctuary, exitIsOpen else { return false }
         levelComplete = true
         return true
     }

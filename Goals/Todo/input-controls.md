@@ -1,7 +1,7 @@
 ---
 id: input-controls
 title: Input and controls system
-status: inprogress
+status: todo
 priority: 44
 complexity: 4
 track: noita

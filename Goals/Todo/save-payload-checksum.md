@@ -1,7 +1,7 @@
 ---
 id: save-payload-checksum
 title: Detect any damaged save byte with a whole-file checksum
-status: inprogress
+status: todo
 priority: 30
 complexity: 5
 track: noita

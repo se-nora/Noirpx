@@ -176,6 +176,61 @@ final class RagdollCollisionTests: XCTestCase {
         }
     }
 
+    /// A rod flying sideways at just under 1 cell per tick catches on a standing
+    /// post: no cell of the post ever changes from one side of the rod to the
+    /// other.
+    func testSidewaysRodNeverCrossesStandingPost() throws {
+        let fixture = try RagdollFixture.wand(tuning: RagdollFixture.driftTuning)
+        for direction: Int32 in [1, -1] {
+            let postX = Int(direction) * 5
+            let isBlocked: (CellPosition) -> Bool = { $0.x == postX && $0.y < 0 }
+            let postCentres = (-12 ... -1).map {
+                FixedPoint(x: Int32(postX * 256 + 128), y: Int32($0 * 256 + 128))
+            }
+            var hits = 0
+            // The post's top is at y = 0; the rod reaches from below it to
+            // near or above it, upright or leaning.
+            for lowY in stride(from: Int32(-1000), through: -10, by: 45) {
+                for lean: Int32 in [-600, -250, 0, 250, 600] {
+                    let height = Int32(isqrt(UInt64(1024 * 1024 - Int64(lean) * Int64(lean))))
+                    let pose = [FixedPoint(x: 128, y: lowY), FixedPoint(x: 128 + lean, y: lowY + height)]
+                    var body = try RagdollBody(rig: fixture.rig, pose: pose, facing: .right)
+                    // 63 Q8 per sub-step: 252 Q8 per tick.
+                    try body.launch(from: pose, impulse: FixedPoint(x: direction * 252, y: 0), isBlocked: isBlocked)
+                    let scene = "direction \(direction), lowY \(lowY), lean \(lean)"
+                    for tick in 1...60 {
+                        let before = body.positions
+                        body.step { cell in
+                            let answer = isBlocked(cell)
+                            if answer { hits += 1 }
+                            return answer
+                        }
+                        XCTAssertTrue(RagdollCollision.isClear(from: body.positions[0], to: body.positions[1],
+                                                               isBlocked: isBlocked), "\(scene), tick \(tick)")
+                        for centre in postCentres {
+                            guard let was = side(of: centre, rod: before),
+                                  let now = side(of: centre, rod: body.positions) else { continue }
+                            guard was == now else {
+                                return XCTFail("\(scene), tick \(tick): the rod passed \(centre), "
+                                    + "\(before) to \(body.positions)")
+                            }
+                        }
+                    }
+                }
+            }
+            XCTAssertGreaterThan(hits, 0)
+        }
+    }
+
+    /// Which side of the rod `point` is on; nil when it lies beyond an end.
+    private func side(of point: FixedPoint, rod: [FixedPoint]) -> Bool? {
+        let (x, y) = (Int(rod[1].x - rod[0].x), Int(rod[1].y - rod[0].y))
+        let (toX, toY) = (Int(point.x - rod[0].x), Int(point.y - rod[0].y))
+        let along = toX * x + toY * y
+        guard along > 0, along < x * x + y * y else { return nil }
+        return x * toY - y * toX > 0
+    }
+
     func testFreeJointsStayOutOfBlockingCells() throws {
         // Hills and, above them, slopes of cells that touch only at their corners,
         // between two walls.

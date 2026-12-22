@@ -34,6 +34,32 @@ final class RagdollRestTests: XCTestCase {
         }
     }
 
+    /// Turning a resting body around puts its knees on the wrong side, which
+    /// ends the rest. Without gravity the figure rests in the air, bent as in its
+    /// reference pose.
+    func testFacingFlipWakesRestingBody() throws {
+        let fixture = try RagdollFixture.hanging(tuning: .init(gravity: 0))
+        let openSpace: (CellPosition) -> Bool = { _ in false }
+        var body = try RagdollBody(rig: fixture.rig, pose: fixture.pose, facing: .right)
+        for _ in 0..<60 { body.step(isBlocked: openSpace) }
+        XCTAssertTrue(body.isResting)
+        let hip = try fixture.index("hip")
+        let knee = try fixture.index("nearKnee")
+        let foot = try fixture.index("nearFoot")
+        func kneeSide() -> Double {
+            RagdollGeometry.side(upper: body.positions[hip], middle: body.positions[knee], lower: body.positions[foot])
+        }
+        XCTAssertGreaterThan(kneeSide(), 16)
+        let rest = body.positions
+
+        body.facing = .left
+        XCTAssertEqual(body.positions, rest)
+        body.step(isBlocked: openSpace)
+        XCTAssertFalse(body.isResting)
+        XCTAssertNotEqual(body.positions, rest)
+        XCTAssertLessThanOrEqual(kneeSide(), 16)
+    }
+
     /// A driven joint may move at any time, so its body never rests.
     func testDrivenBodyDoesNotRest() throws {
         let fixture = try RagdollFixture.hat()

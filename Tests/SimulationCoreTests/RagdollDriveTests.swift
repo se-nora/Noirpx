@@ -94,6 +94,52 @@ final class RagdollDriveTests: XCTestCase {
         }
     }
 
+    /// Only the driven joint takes the impulse; a free joint that was falling
+    /// keeps falling as if there had been no release.
+    func testPartialReleaseLeavesUndrivenJointsAlone() throws {
+        let tuning = RagdollTuning(damping: 0, friction: 0)
+        let rig = try RagdollRig(
+            joints: [.init(name: "held", referencePosition: FixedPoint(x: 128, y: 128),
+                           inverseMass: 1, groundRadius: 0),
+                     .init(name: "loose", referencePosition: FixedPoint(x: -1408, y: 128),
+                           inverseMass: 1, groundRadius: 0)],
+            rods: [], bendLimits: [], tuning: tuning)
+        let start = [FixedPoint(x: 128, y: 128), FixedPoint(x: -1408, y: 128)]
+        var body = try RagdollBody(rig: rig, pose: start, facing: .right)
+        for _ in 0..<10 {
+            try body.drive(joint: 0, to: start[0])
+            body.step(isBlocked: openSpace)
+        }
+        XCTAssertLessThan(body.positions[1].y, start[1].y - 1024, "the free joint is moving")
+
+        var control = body
+        let before = body.positions
+        try body.release(from: CellPosition(x: 0, y: 0), impulse: FixedPoint(x: 600, y: 900),
+                         isBlocked: openSpace)
+        XCTAssertEqual(body.positions, before)
+        for tick in 1...30 {
+            body.step(isBlocked: openSpace)
+            control.step(isBlocked: openSpace)
+            XCTAssertEqual(body.positions[1], control.positions[1], "tick \(tick)")
+            XCTAssertEqual(control.positions[0], start[0])
+            XCTAssertEqual(body.positions[0].x, start[0].x + Int32(600 * tick), "tick \(tick)")
+        }
+    }
+
+    /// With rods, releasing the one driven joint writes no other joint.
+    func testPartialReleaseMovesNoUndrivenJoint() throws {
+        let fixture = try RagdollFixture.hat()
+        var body = try RagdollBody(rig: fixture.rig, pose: fixture.pose, facing: .right)
+        for tick in 0..<8 {
+            try body.drive(joint: 3, to: fixture.pose[3] + FixedPoint(x: Int32(tick) * 90, y: 0))
+            body.step(isBlocked: openSpace)
+        }
+        let before = body.positions
+        try body.release(from: RagdollGeometry.cell(before[3]), impulse: FixedPoint(x: 700, y: 700),
+                         isBlocked: openSpace)
+        XCTAssertEqual(body.positions, before)
+    }
+
     /// Driving a flying, buried or resting body starts it afresh: from then on it
     /// moves like a new body in the same pose.
     func testDriveAgainClearsState() throws {

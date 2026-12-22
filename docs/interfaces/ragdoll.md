@@ -128,9 +128,9 @@ With no free cell in reach the joint is buried: it keeps its position, `isBuried
 ## Accuracy and rest
 
 - Without contact, a default-tuned figure 9 cells tall keeps its rods within 16 Q8 of their rest length once it hangs still, and its knees and elbows within 16 Q8 of the allowed side on every tick.
-- Friction runs after the rods are solved. On a floor, rods and bend limits can be off by up to roughly 64 Q8 at default friction.
-- A body without driven joints that stays within 8 Q8 per axis for 30 ticks is tested on every following tick: would a step from zero velocity leave it in place? If so, `isResting` is true and the pose stays exactly the same. The answer depends only on the pose and the cells, so the body wakes in the step after its support goes.
-- On a flat floor, tested two-joint and four-joint bodies rest within 600 ticks. On slopes and cell corners a body can take longer or keep shifting; do not wait for `isResting` without a time limit.
+- Friction runs after the rods are solved, so on a floor it can leave rods and bend limits off. At default friction, its own contribution is estimated at roughly 64 Q8. This is not a measured bound, and landing impacts may exceed it.
+- A body without driven joints that stays within 8 Q8 per axis for 30 ticks is tested on every following tick: would a step from zero velocity leave it in place? If so, `isResting` is true and the pose stays exactly the same. The answer depends only on the pose and the cells, so the body wakes in the step after all its support goes. A steeply leaning rod that loses only part of its support may move less than 8 Q8 per step and stay at rest.
+- Coming to rest after a throw is tested on a flat floor only, where the tested two-joint and four-joint bodies rest within 600 ticks. On rough ground, some thrown bodies were still awake after 700 ticks, and on slopes and cell corners a body can take longer or keep shifting. Do not wait for `isResting` without a time limit.
 - With gravity 0, a still body rests in the air. A buried body can be resting too.
 
 ## Determinism

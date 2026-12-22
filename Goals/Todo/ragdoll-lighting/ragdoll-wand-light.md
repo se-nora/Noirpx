@@ -1,0 +1,51 @@
+---
+id: ragdoll-wand-light
+title: The wand tip glows
+status: todo
+priority: 9
+complexity: 4
+track: noita
+depends: [ragdoll-render-layer]
+blocked-by: []
+areas: [rendering, renderer]
+runner: claude
+group: ragdoll-lighting
+---
+
+## Why
+
+PLAN.md pillar 6 (readable, atmospheric presentation): the held wand becomes a visible light that moves with the
+witch's arm.
+
+## Scope
+
+- One `.player` light at the wand tip while the wand is held, with its own id, distinct from every other source.
+  Colour, radius and intensity are named constants. Default: colour (0.2, 0.55, 1.0), intensity 0.4, radius 8
+  (the falloff reaches zero at 16). The pass may match the hue to the sprite's tip if the contrast criterion
+  below still holds.
+- The position is the whole cell that holds the wand tip as the render layer draws it: one function, the same
+  blended joints and the same interpolation alpha for sprite and light. Metal, the CPU light map and the capture
+  tool (`Sources/CaptureComparison`) use the same value. Both light collectors (`RenderFrameBuilder` and the
+  fixture one in `LightingPass`) stay equal.
+- If another goal has already added blended light positions
+  (`projectile-origin-and-light-interpolation`), use that path, not a second one.
+- A per-scenario ambient setting for showcase videos (reuse it if it exists): they render at 0.5, where the
+  player light already clips to full and hides the glow. This scenario uses the game's ambient; existing
+  scenarios keep theirs.
+- Non-goals: moving the cast origin, changing the player light, sub-cell light positions, body shadows.
+
+## Acceptance
+
+- At alpha 0, 0.5 and 1 the light's cell is the cell of the drawn tip.
+- With the wand held there is exactly one more packed light than today; with the wand not held the packed lights
+  and the light map are byte-identical to today.
+- A teleport, new run or level change never puts the light between the old and new positions.
+- Emitter merging never takes the light: if `emissive-light-merging` has merged, a test shows it unchanged beside
+  emitters of the same colour.
+- With the tip in a wall cell, off screen and at negative coordinates, CPU and Metal agree within 2/255.
+- `sessionDigest`, `stateDigest`, save bytes, projectiles and cast origins are unchanged.
+- At the game's ambient, with the player light on, a lit air cell near the tip has a blue minus red light factor
+  (`clamp(ambient + light, 0, 1)`) of at least 0.12; without the wand light it is 0.
+- Showcase scenario: the witch walks through a dark cave, turns and aims, and the glow slides along the walls; a
+  test confirms the advertised effect within the time box, and the rendered MP4 path is part of the QA evidence.
+  The QA report describes the glow from the opened frames; if the numbers pass but it cannot be seen, it says so.

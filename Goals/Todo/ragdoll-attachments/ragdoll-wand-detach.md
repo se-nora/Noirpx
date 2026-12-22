@@ -29,7 +29,7 @@ witch's hand as well as the hat off her head.
 - A piece leaves away from the source. Where knockback or a hit does not yet expose its direction, add it as a
   tick output that is not saved and not in any digest; damage and knockback rules stay as they are. Both
   `CaveRun` and `StreamedRun`.
-- If `ragdoll-lighting` has merged, the wand-tip light follows the free wand.
+- If `ragdoll-wand-light` has merged, the wand-tip light follows the free wand.
 - Non-goals: a dropped wand that stops casting (it would need saved state and a `rulesVersion` bump), wind,
   pushing materials.
 

@@ -15,7 +15,7 @@ final class ParityTest: XCTestCase {
         let config = CaveBiomeRoster.config(forLevel: 1, height: 256)
         var run = try CaveRun(seed: seed, width: 512, height: 256, level: 1, biomeConfig: config)
         let character = FixtureCharacter(position: run.world.spawn)
-        var deadTracking: [UInt64: UInt64] = [:]
+        var animationTracking = CreatureAnimationTracking()
         
         try run.advance(horizontal: 0, jump: false, heldJump: false, activeChunks: nil)
         let snapshot = run.simulation.snapshot
@@ -30,7 +30,7 @@ final class ParityTest: XCTestCase {
             projectileSnapshots: snapshot.projectiles,
             debrisSnapshots: snapshot.debris,
             rigidBodySnapshots: snapshot.rigidBodies,
-            deadCreatureTracking: &deadTracking
+            animationTracking: &animationTracking
         )
         
         let viewport = FixtureViewport(
@@ -83,7 +83,7 @@ final class ParityTest: XCTestCase {
         var run = try CaveRun(seed: seed, width: 512, height: 256, level: 1, biomeConfig: config)
         _ = FixtureCharacter(position: run.world.spawn)
         var previousSnapshot: SimulationSnapshot? = nil
-        var deadTracking: [UInt64: UInt64] = [:]
+        var animationTracking = CreatureAnimationTracking()
         
         for tick in 0..<50 {
             // Simulate some input
@@ -102,7 +102,7 @@ final class ParityTest: XCTestCase {
                 projectileSnapshots: snapshot.projectiles,
                 debrisSnapshots: snapshot.debris,
                 rigidBodySnapshots: snapshot.rigidBodies,
-                deadCreatureTracking: &deadTracking
+                animationTracking: &animationTracking
             )
             
             let viewport = FixtureViewport(
@@ -164,7 +164,7 @@ final class ParityTest: XCTestCase {
         let config = CaveBiomeRoster.config(forLevel: 1, height: 256)
         var run = try CaveRun(seed: seed, width: 512, height: 256, level: 1, biomeConfig: config)
         let character = FixtureCharacter(position: run.world.spawn)
-        var deadTracking: [UInt64: UInt64] = [:]
+        var animationTracking = CreatureAnimationTracking()
         
         try run.advance(horizontal: 0, jump: false, heldJump: false, activeChunks: nil)
         let snapshot = run.simulation.snapshot
@@ -178,7 +178,7 @@ final class ParityTest: XCTestCase {
             projectileSnapshots: snapshot.projectiles,
             debrisSnapshots: snapshot.debris,
             rigidBodySnapshots: snapshot.rigidBodies,
-            deadCreatureTracking: &deadTracking
+            animationTracking: &animationTracking
         )
         
         let viewport = FixtureViewport(
@@ -222,7 +222,7 @@ final class ParityTest: XCTestCase {
         var run = try CaveRun(seed: seed, width: 512, height: 256, level: 1, biomeConfig: config)
         _ = FixtureCharacter(position: run.world.spawn)
         var previousSnapshot: SimulationSnapshot? = nil
-        var deadTracking: [UInt64: UInt64] = [:]
+        var animationTracking = CreatureAnimationTracking()
         
         for tick in 0..<20 {
             let horizontal: Int = (tick % 20 < 10) ? 1 : -1
@@ -240,7 +240,7 @@ final class ParityTest: XCTestCase {
                 projectileSnapshots: snapshot.projectiles,
                 debrisSnapshots: snapshot.debris,
                 rigidBodySnapshots: snapshot.rigidBodies,
-                deadCreatureTracking: &deadTracking
+                animationTracking: &animationTracking
             )
             previousSnapshot = snapshot
 
@@ -326,7 +326,7 @@ final class ParityTest: XCTestCase {
         let config = CaveBiomeRoster.config(forLevel: 1, height: 256)
         var run = try CaveRun(seed: 0x1234_5678_9ABC_DEF0, width: 512, height: 256, level: 1, biomeConfig: config)
         let character = FixtureCharacter(position: run.world.spawn)
-        var deadTracking: [UInt64: UInt64] = [:]
+        var animationTracking = CreatureAnimationTracking()
         try run.advance(horizontal: 0, jump: false, heldJump: false, activeChunks: nil)
         let snapshot = run.simulation.snapshot
         let background = BackgroundBiomeSource.cave(run.biomeName)
@@ -343,7 +343,7 @@ final class ParityTest: XCTestCase {
             projectileSnapshots: snapshot.projectiles,
             debrisSnapshots: snapshot.debris,
             rigidBodySnapshots: snapshot.rigidBodies,
-            deadCreatureTracking: &deadTracking,
+            animationTracking: &animationTracking,
             background: background
         )
         let viewport = try XCTUnwrap(FixtureViewport(

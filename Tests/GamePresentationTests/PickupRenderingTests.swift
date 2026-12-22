@@ -48,7 +48,7 @@ final class PickupRenderingTests: XCTestCase {
     /// fixture rasterizers draw blocks, so creatures would hide pickup parity.
     private func makeFrame(_ run: CaveRun, pickups: [PickupEntity]) -> RenderFrame {
         let snapshot = run.simulation.snapshot
-        var deadTracking: [UInt64: UInt64] = [:]
+        var animationTracking = CreatureAnimationTracking()
         return RenderFrameBuilder.make(
             snapshot: snapshot,
             previousSnapshot: nil,
@@ -59,7 +59,7 @@ final class PickupRenderingTests: XCTestCase {
             projectileSnapshots: snapshot.projectiles,
             debrisSnapshots: snapshot.debris,
             rigidBodySnapshots: snapshot.rigidBodies,
-            deadCreatureTracking: &deadTracking,
+            animationTracking: &animationTracking,
             pickups: pickups
         )
     }

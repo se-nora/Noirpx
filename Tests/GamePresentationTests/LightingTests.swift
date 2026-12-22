@@ -338,7 +338,7 @@ final class LightingTests: XCTestCase {
             age: 1,
             hasImpacted: true
         )
-        var deathTracking: RenderFrameBuilder.DeadCreatureTracking = [:]
+        var animationTracking = CreatureAnimationTracking()
         let frame = RenderFrameBuilder.make(
             snapshot: snapshot,
             previousSnapshot: nil,
@@ -349,7 +349,7 @@ final class LightingTests: XCTestCase {
             projectileSnapshots: [impact],
             debrisSnapshots: [],
             rigidBodySnapshots: [],
-            deadCreatureTracking: &deathTracking
+            animationTracking: &animationTracking
         )
         XCTAssertEqual(RenderLightSource.defaultShadowSoftness, 1.5)
         for type: RenderLightSource.LightType in [.fire, .lava, .spell, .creature, .player, .ambient] {
@@ -486,7 +486,7 @@ final class LightingTests: XCTestCase {
             age: 1,
             hasImpacted: true
         )
-        var deathTracking: RenderFrameBuilder.DeadCreatureTracking = [:]
+        var animationTracking = CreatureAnimationTracking()
         let frame = RenderFrameBuilder.make(
             snapshot: snapshot,
             previousSnapshot: nil,
@@ -497,7 +497,7 @@ final class LightingTests: XCTestCase {
             projectileSnapshots: [impact],
             debrisSnapshots: [],
             rigidBodySnapshots: [],
-            deadCreatureTracking: &deathTracking
+            animationTracking: &animationTracking
         )
 
         XCTAssertTrue(frame.lightSources.filter { !$0.type.isAmbient }.allSatisfy(\.castsOcclusion))
@@ -802,7 +802,7 @@ struct LightingCaveScene {
             }
         }
         let snapshot = simulation.snapshot
-        var deadTracking: [UInt64: UInt64] = [:]
+        var animationTracking = CreatureAnimationTracking()
         frame = RenderFrameBuilder.make(
             snapshot: snapshot,
             previousSnapshot: nil,
@@ -813,7 +813,7 @@ struct LightingCaveScene {
             projectileSnapshots: snapshot.projectiles,
             debrisSnapshots: snapshot.debris,
             rigidBodySnapshots: snapshot.rigidBodies,
-            deadCreatureTracking: &deadTracking
+            animationTracking: &animationTracking
         )
         self.snapshot = snapshot
         let center = run.character.cameraCenter

@@ -174,6 +174,7 @@
 		A100000000000000000F0402 /* WorkerTimingTelemetryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000000000000000F0402 /* WorkerTimingTelemetryTests.swift */; };
 		A1000000000000000000F005 /* StreamedRunSaveSlotHostTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000F005 /* StreamedRunSaveSlotHostTests.swift */; };
 		A1000000000000000000F5F1 /* RunLoadOffMainHostTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000F5F1 /* RunLoadOffMainHostTests.swift */; };
+		A1000000000000000000F5F3 /* CreatureAnimationHostTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000F5F3 /* CreatureAnimationHostTests.swift */; };
 		A1000000000000000000F5D1 /* RunSavePermadeathHostTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000F5D1 /* RunSavePermadeathHostTests.swift */; };
 		A1000000000000000000F5F2 /* StreamedRunPermadeathHostTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000F5F2 /* StreamedRunPermadeathHostTests.swift */; };
 		A1000000000000000000F5E1 /* SimulationWorkerInputTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000F5E1 /* SimulationWorkerInputTests.swift */; };
@@ -347,6 +348,7 @@
 		A200000000000000000F0402 /* WorkerTimingTelemetryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkerTimingTelemetryTests.swift; sourceTree = "<group>"; };
 		A2000000000000000000F005 /* StreamedRunSaveSlotHostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamedRunSaveSlotHostTests.swift; sourceTree = "<group>"; };
 		A2000000000000000000F5F1 /* RunLoadOffMainHostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunLoadOffMainHostTests.swift; sourceTree = "<group>"; };
+		A2000000000000000000F5F3 /* CreatureAnimationHostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CreatureAnimationHostTests.swift; sourceTree = "<group>"; };
 		A2000000000000000000F5D1 /* RunSavePermadeathHostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunSavePermadeathHostTests.swift; sourceTree = "<group>"; };
 		A2000000000000000000F5F2 /* StreamedRunPermadeathHostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamedRunPermadeathHostTests.swift; sourceTree = "<group>"; };
 		A2000000000000000000F5E1 /* SimulationWorkerInputTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimulationWorkerInputTests.swift; sourceTree = "<group>"; };
@@ -589,6 +591,7 @@
 				A200000000000000000F0402 /* WorkerTimingTelemetryTests.swift */,
 				A2000000000000000000F005 /* StreamedRunSaveSlotHostTests.swift */,
 				A2000000000000000000F5F1 /* RunLoadOffMainHostTests.swift */,
+				A2000000000000000000F5F3 /* CreatureAnimationHostTests.swift */,
 				A2000000000000000000F5D1 /* RunSavePermadeathHostTests.swift */,
 				A2000000000000000000F5F2 /* StreamedRunPermadeathHostTests.swift */,
 				A2000000000000000000F5E1 /* SimulationWorkerInputTests.swift */,
@@ -937,6 +940,7 @@
 				A100000000000000000F0402 /* WorkerTimingTelemetryTests.swift in Sources */,
 				A1000000000000000000F005 /* StreamedRunSaveSlotHostTests.swift in Sources */,
 				A1000000000000000000F5F1 /* RunLoadOffMainHostTests.swift in Sources */,
+				A1000000000000000000F5F3 /* CreatureAnimationHostTests.swift in Sources */,
 				A1000000000000000000F5D1 /* RunSavePermadeathHostTests.swift in Sources */,
 				A1000000000000000000F5F2 /* StreamedRunPermadeathHostTests.swift in Sources */,
 				A1000000000000000000F5E1 /* SimulationWorkerInputTests.swift in Sources */,

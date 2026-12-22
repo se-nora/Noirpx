@@ -505,6 +505,7 @@ final class LevelCompleteTransitionTests: XCTestCase {
 
         /// The exit rows of the incremental and the full bundle, in that order.
         func publishedRows(_ run: inout CaveRun) throws -> (incremental: Int?, full: Int?) {
+            var animationTracking = CreatureAnimationTracking()
             let incremental = SnapshotBundle.fromIncremental(
                 run,
                 wandController: wandController,
@@ -513,7 +514,8 @@ final class LevelCompleteTransitionTests: XCTestCase {
                 totalSteps: 0,
                 simulatedToWallRatio: 1.0,
                 worldBounds: nil,
-                previousSnapshot: nil
+                previousSnapshot: nil,
+                animationTracking: &animationTracking
             )
             let full = SnapshotBundle.from(
                 &run,
@@ -522,6 +524,7 @@ final class LevelCompleteTransitionTests: XCTestCase {
                 simulatedToWallRatio: 1.0,
                 worldBounds: nil,
                 previousSnapshot: nil,
+                animationTracking: &animationTracking,
                 runGeneration: 0
             )
             return (try XCTUnwrap(incremental.renderFrame).exitBoundaryRow,
@@ -540,11 +543,13 @@ final class LevelCompleteTransitionTests: XCTestCase {
         XCTAssertNil(latched.full, "no exit row once completion latched")
 
         var camera = StreamedRunCamera()
+        var animationTracking = CreatureAnimationTracking()
         let streamed = SnapshotBundle.from(
             streamed: try StreamedRun(seed: Self.seed) { camera.residency(focus: $0) },
             wandController: wandController,
             totalSteps: 0,
             simulatedToWallRatio: 1.0,
+            animationTracking: &animationTracking,
             runGeneration: 0
         )
         XCTAssertNil(try XCTUnwrap(streamed.renderFrame).exitBoundaryRow)

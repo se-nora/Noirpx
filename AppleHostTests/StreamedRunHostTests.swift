@@ -105,11 +105,13 @@ final class StreamedRunHostTests: XCTestCase {
         }
         run.testSetHealth(37)
         let wandController = makeWandController(seed: Self.seed)
+        var animationTracking = CreatureAnimationTracking()
         let bundle = SnapshotBundle.from(
             streamed: run,
             wandController: wandController,
             totalSteps: 3,
             simulatedToWallRatio: 1.0,
+            animationTracking: &animationTracking,
             runGeneration: 0
         )
 
@@ -175,11 +177,13 @@ final class StreamedRunHostTests: XCTestCase {
     }
 
     private func bundle(of run: StreamedRun) -> SnapshotBundle {
-        SnapshotBundle.from(
+        var animationTracking = CreatureAnimationTracking()
+        return SnapshotBundle.from(
             streamed: run,
             wandController: makeWandController(seed: run.seed),
             totalSteps: run.currentTick,
             simulatedToWallRatio: 1.0,
+            animationTracking: &animationTracking,
             runGeneration: 0
         )
     }
@@ -291,6 +295,7 @@ final class StreamedRunHostTests: XCTestCase {
         let wandController = makeWandController(seed: run.seed)
         let snapshot = run.simulation.snapshot
         let incremental = run.incrementalSnapshot
+        var animationTracking = CreatureAnimationTracking()
         let steady = SnapshotBundle.fromIncremental(
             run,
             wandController: wandController,
@@ -299,7 +304,8 @@ final class StreamedRunHostTests: XCTestCase {
             totalSteps: 3,
             simulatedToWallRatio: 1.0,
             worldBounds: nil,
-            previousSnapshot: nil
+            previousSnapshot: nil,
+            animationTracking: &animationTracking
         )
         XCTAssertNil(steady.residentChunks)
 
@@ -310,7 +316,8 @@ final class StreamedRunHostTests: XCTestCase {
             simulatedToWallRatio: 1.0,
             worldBounds: nil,
             previousSnapshot: nil,
-            runGeneration: 0
+            animationTracking: &animationTracking,
+            runGeneration:0
         )
         XCTAssertNil(baseline.residentChunks)
         XCTAssertNil(SnapshotBundle.empty.residentChunks)
@@ -335,6 +342,7 @@ final class StreamedRunHostTests: XCTestCase {
     private func assertCaveBundles(of run: CaveRun, carry witch: RenderWitch) throws {
         var run = run
         let wandController = makeWandController(seed: run.seed)
+        var animationTracking = CreatureAnimationTracking()
         let steady = SnapshotBundle.fromIncremental(
             run,
             wandController: wandController,
@@ -343,7 +351,8 @@ final class StreamedRunHostTests: XCTestCase {
             totalSteps: 5,
             simulatedToWallRatio: 1.0,
             worldBounds: nil,
-            previousSnapshot: nil
+            previousSnapshot: nil,
+            animationTracking: &animationTracking
         )
         XCTAssertEqual(try XCTUnwrap(steady.renderFrame).witch, witch)
 
@@ -354,6 +363,7 @@ final class StreamedRunHostTests: XCTestCase {
             simulatedToWallRatio: 1.0,
             worldBounds: nil,
             previousSnapshot: nil,
+            animationTracking: &animationTracking,
             runGeneration: 0
         )
         XCTAssertEqual(try XCTUnwrap(baseline.renderFrame).witch, witch)
@@ -714,6 +724,7 @@ final class StreamedRunHostTests: XCTestCase {
 
         // A Cave Run frame alone drops the streamed map.
         var cave = try CaveRun(seed: Self.seed, width: 256, height: 128, level: 1)
+        var animationTracking = CreatureAnimationTracking()
         let caveBundle = SnapshotBundle.from(
             &cave,
             wandController: makeWandController(seed: Self.seed),
@@ -721,7 +732,8 @@ final class StreamedRunHostTests: XCTestCase {
             simulatedToWallRatio: 1.0,
             worldBounds: nil,
             previousSnapshot: nil,
-            runGeneration: try XCTUnwrap(model.currentBundle).runGeneration
+            animationTracking: &animationTracking,
+            runGeneration:try XCTUnwrap(model.currentBundle).runGeneration
         )
         model.simulationWorker.publishForTesting(caveBundle)
         model.update(at: ProcessInfo.processInfo.systemUptime)

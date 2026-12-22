@@ -117,7 +117,7 @@ private func fixtureLayers(base: [SIMD3<UInt8>], light: [SIMD3<UInt8>]) -> [Laye
 
 /// A frame built by the game's `RenderFrameBuilder`.
 private func builtFrame() -> RenderFrame {
-    var tracking: RenderFrameBuilder.DeadCreatureTracking = [:]
+    var tracking = CreatureAnimationTracking()
     return RenderFrameBuilder.make(
         snapshot: Simulation(seed: 1).snapshot,
         previousSnapshot: nil,
@@ -128,7 +128,7 @@ private func builtFrame() -> RenderFrame {
         projectileSnapshots: [],
         debrisSnapshots: [],
         rigidBodySnapshots: [],
-        deadCreatureTracking: &tracking
+        animationTracking: &tracking
     )
 }
 

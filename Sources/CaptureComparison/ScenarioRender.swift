@@ -270,18 +270,18 @@ enum ScenarioRender {
     }
 
     /// The game's render frame of one tick, built on its own: no previous
-    /// snapshot and no creature death seen on an earlier tick. Impacted
+    /// snapshot and no creature animation begun on an earlier tick. Impacted
     /// projectiles would also make light here, but the simulation never
     /// publishes them. `background` is the run's biome background.
     static func renderFrame(snapshot: SimulationSnapshot, character: FixtureCharacter, witch: WitchBody?,
                             creatures: [Creature], boss: BossEncounter? = nil,
                             background: BackgroundBiomeSource = .none) -> RenderFrame {
-        var deadCreatureTracking: RenderFrameBuilder.DeadCreatureTracking = [:]
+        var animationTracking = CreatureAnimationTracking()
         return RenderFrameBuilder.make(snapshot: snapshot, previousSnapshot: nil, character: character,
                                        witch: witch, creatures: creatures, blastFlash: snapshot.blastFlash,
                                        projectileSnapshots: snapshot.projectiles, debrisSnapshots: snapshot.debris,
                                        rigidBodySnapshots: snapshot.rigidBodies,
-                                       deadCreatureTracking: &deadCreatureTracking, boss: boss,
+                                       animationTracking: &animationTracking, boss: boss,
                                        background: background)
     }
 

@@ -220,7 +220,7 @@ final class ScenarioCaptureLightingTests: XCTestCase {
 
             let background = BackgroundBiomeSource.streamed(generator: run.world.generator,
                                                             residentChunks: run.residentChunks)
-            var deadCreatureTracking: RenderFrameBuilder.DeadCreatureTracking = [:]
+            var animationTracking = CreatureAnimationTracking()
             let renderFrame = RenderFrameBuilder.make(
                 snapshot: snapshot,
                 previousSnapshot: nil,
@@ -231,7 +231,7 @@ final class ScenarioCaptureLightingTests: XCTestCase {
                 projectileSnapshots: snapshot.projectiles,
                 debrisSnapshots: snapshot.debris,
                 rigidBodySnapshots: snapshot.rigidBodies,
-                deadCreatureTracking: &deadCreatureTracking,
+                animationTracking: &animationTracking,
                 background: background
             )
             var expected = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport, character: run.character,

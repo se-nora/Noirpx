@@ -671,7 +671,7 @@ final class CameraInterpolationTests: XCTestCase {
         snapshot: SimulationSnapshot,
         characterCenter: CellPosition
     ) -> RenderFrame {
-        var deadTracking: [UInt64: UInt64] = [:]
+        var animationTracking = CreatureAnimationTracking()
         return RenderFrameBuilder.make(
             snapshot: snapshot,
             previousSnapshot: nil,
@@ -682,7 +682,7 @@ final class CameraInterpolationTests: XCTestCase {
             projectileSnapshots: [],
             debrisSnapshots: [],
             rigidBodySnapshots: [],
-            deadCreatureTracking: &deadTracking
+            animationTracking: &animationTracking
         )
     }
 

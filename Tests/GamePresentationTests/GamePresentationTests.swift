@@ -1039,7 +1039,7 @@ final class GamePresentationTests: XCTestCase {
         ))
 
         // Build RenderFrame from snapshot
-        var deadTracking: [UInt64: UInt64] = [:]
+        var animationTracking = CreatureAnimationTracking()
         let frame = RenderFrameBuilder.make(
             snapshot: snapshot,
             previousSnapshot: nil,
@@ -1050,7 +1050,7 @@ final class GamePresentationTests: XCTestCase {
             projectileSnapshots: [],
             debrisSnapshots: [],
             rigidBodySnapshots: [],
-            deadCreatureTracking: &deadTracking
+            animationTracking: &animationTracking
         )
 
         // Camera for projection
@@ -1156,7 +1156,7 @@ final class GamePresentationTests: XCTestCase {
         }
         let snapshot = sim.snapshot
         let character = FixtureCharacter(position: CellPosition(x: -2, y: 6))
-        var deadTracking: [UInt64: UInt64] = [:]
+        var animationTracking = CreatureAnimationTracking()
         let frame = RenderFrameBuilder.make(
             snapshot: snapshot,
             previousSnapshot: nil,
@@ -1167,7 +1167,7 @@ final class GamePresentationTests: XCTestCase {
             projectileSnapshots: [],
             debrisSnapshots: [],
             rigidBodySnapshots: [],
-            deadCreatureTracking: &deadTracking
+            animationTracking: &animationTracking
         )
         let camera = RenderCamera(
             position: SIMD2<Float>(Float(character.cameraCenter.x), Float(character.cameraCenter.y)),

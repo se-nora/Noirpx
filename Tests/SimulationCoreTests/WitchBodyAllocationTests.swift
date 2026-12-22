@@ -67,11 +67,11 @@ final class WitchBodyAllocationTests: XCTestCase {
         _ = Self.run(&body, states: step)
         body.place(at: states[0].position)
 
-        var tracking: RenderFrameBuilder.DeadCreatureTracking = [:]
+        var tracking = CreatureAnimationTracking()
         let frame = RenderFrameBuilder.make(
             snapshot: Simulation(seed: 7).snapshot, previousSnapshot: nil, character: states[0], witch: body,
             creatures: [], blastFlash: nil, projectileSnapshots: [], debrisSnapshots: [], rigidBodySnapshots: [],
-            deadCreatureTracking: &tracking)
+            animationTracking: &tracking)
         let held = try withExtendedLifetime(frame) { try meter.count { _ = Self.run(&body, states: step) } }
         XCTAssertEqual(held.callingThread, 0)
         XCTAssertEqual(frame.witch, RenderWitch(Self.placedTwice(at: states[0].position)))

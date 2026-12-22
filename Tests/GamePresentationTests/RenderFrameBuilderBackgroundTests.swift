@@ -12,11 +12,11 @@ final class RenderFrameBuilderBackgroundTests: XCTestCase {
         let snapshot = Simulation(seed: 7).snapshot
         let character = FixtureCharacter(position: CellPosition(x: -2, y: 6))
         XCTAssertEqual(makeFrame(snapshot: snapshot, character: character, background: style).background, style)
-        var tracking: RenderFrameBuilder.DeadCreatureTracking = [:]
+        var tracking = CreatureAnimationTracking()
         let defaulted = RenderFrameBuilder.make(snapshot: snapshot, previousSnapshot: nil, character: character, witch: nil,
                                                 creatures: [], blastFlash: nil, projectileSnapshots: [],
                                                 debrisSnapshots: [], rigidBodySnapshots: [],
-                                                deadCreatureTracking: &tracking)
+                                                animationTracking: &tracking)
         XCTAssertEqual(defaulted.background, .none)
     }
 
@@ -124,11 +124,11 @@ final class RenderFrameBuilderBackgroundTests: XCTestCase {
 
     private func makeFrame(snapshot: SimulationSnapshot, character: FixtureCharacter,
                            background: BackgroundBiomeSource) -> RenderFrame {
-        var tracking: RenderFrameBuilder.DeadCreatureTracking = [:]
+        var tracking = CreatureAnimationTracking()
         return RenderFrameBuilder.make(snapshot: snapshot, previousSnapshot: nil, character: character, witch: nil,
                                        creatures: [], blastFlash: nil, projectileSnapshots: [],
                                        debrisSnapshots: [], rigidBodySnapshots: [],
-                                       deadCreatureTracking: &tracking, background: background)
+                                       animationTracking: &tracking, background: background)
     }
 
     /// Solid and sand blocks across the chunk corner at the origin, so the

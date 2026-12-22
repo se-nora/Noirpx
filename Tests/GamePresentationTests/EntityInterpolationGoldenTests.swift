@@ -49,6 +49,7 @@ enum InterpolationScene {
             kind: kind,
             velocity: velocity,
             animationState: animationState,
+            animationEntryTick: 0,
             facing: facing,
             hitFlashTicks: hitFlashTicks
         )
@@ -60,6 +61,7 @@ enum InterpolationScene {
         kind: .basher,
         velocity: .zero,
         animationState: .hurt,
+        animationEntryTick: 0,
         facing: -1,
         hitFlashTicks: UInt8(Creature.hitFlashDurationTicks)
     )

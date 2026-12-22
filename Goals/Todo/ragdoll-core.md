@@ -1,0 +1,89 @@
+---
+id: ragdoll-core
+title: Integer Verlet ragdoll with swept cell collision
+status: todo
+priority: 9
+complexity: 8
+track: noita
+depends: []
+blocked-by: []
+areas: [ragdoll]
+runner: claude
+group: ""
+---
+
+## Why
+
+The player is a flat block today. A cosmetic and later simulated ragdoll needs a deterministic skeleton first.
+Rigid bodies cannot be reused: `RigidBodyEntity` has no joints and is digest-covered state. A Python prototype
+(look, joint graph, gaits) and its design note `GAME_INTEGRATION.md` are in ~/ComfyUI/sprites/witch/pixel,
+outside the repo. They are optional reference: this goal stands on its own, and refinement did not read the note.
+
+## Scope
+
+New types in SimulationCore, not wired into `CaveRun`, `StreamedRun` or rendering. No showcase scenario applies
+(nothing is wired or drawn); say so in `## Result`.
+
+- `Math/isqrt`: exact floor integer square root on UInt64.
+- `RagdollRig`: immutable data, validated at construction, typed errors. Ordered joints (names resolve to indices
+  at build time, inverse mass, ground radius), ordered rods `(a, b, restLength, stiffness)` with rest lengths
+  measured from a reference pose and never typed, bend limits for knees and elbows that mirror with facing, and
+  tuning (gravity, damping, friction, iterations, speed cap of at most 16 cells per tick). It accepts any small rig
+  (a 2-joint wand, a 4-joint hat, a whole witch). This goal ships test rigs only; `witch-pose` owns the witch data.
+- `RagdollBody`: an `Equatable` value with readable joint positions.
+  - `place(pose)`: teleport with no velocity.
+  - `drive(joint, to:)`: the joint follows the target exactly and has infinite mass; any subset may be driven.
+  - `release(from anchorCell, impulse)`: driven joints become free, keep the velocity of their last two driven
+    positions plus the impulse (clamped to the speed cap), and are swept out from the known-free anchor cell.
+  - Driving a released body again clears its velocity, rest and buried state.
+  - `step(isBlocked: (CellPosition) -> Bool)`; `isResting`; `isBuried`.
+- Integer Verlet in Q8 with Int64 rounded division that is symmetric around zero (`FixedPoint` multiplication is
+  not). Fixed rod order, no Dictionary iteration, arrays sized at construction and mutated in place
+  (`InlineArray` needs a newer OS than the targets), no randomness. Each solver correction is clamped to the speed
+  cap, which keeps Int64 products from overflowing.
+- Swept cell collision: supercover (Amanatides-Woo) integer DDA, `cellFloor` (floor division) not truncation.
+  Every write to a free joint, including solver corrections and push-out, goes through this one swept move; rods
+  are checked along their end position. `ProjectileEntity.bresenhamCollision` is not a supercover.
+- The collision query is the injected closure. The body checks `Simulation.coordinateBounds` itself before calling
+  it. Callers build it from `Material.blocksCharacter`; a streamed caller also reports a non-resident chunk as
+  blocked, because raw reads return empty there (that adapter belongs to `ragdoll-publish`, not to this goal).
+- Ground friction applied once per step after the solver; push-out from walls.
+- `docs/interfaces/ragdoll.md` and its line in `INTERFACES.md`.
+
+Not in this goal: breakable attach links (every detach is an event: a driven body is released), impulses on a free
+body and contact reporting (`ragdoll-world-interaction`), residency adapters and publishing (`ragdoll-publish`).
+
+The numbers below (16 cells, 16 Q8, 600 and 60 ticks) were set in refinement without measurement. The spec may
+choose iterations, sub-steps or ragdoll gravity to meet them; loosening one is recorded with its reason in `## Result`.
+
+## Acceptance
+
+- Replay: on a scene with contact, release and rest, two bodies given the same rig, calls and cell answers have
+  equal joints on every one of 2000 ticks, a copy taken at tick 1000 continues identically, and the joint
+  positions match a fingerprint pinned in the test.
+- A joint moving at the speed cap never crosses a 1-cell wall in any of the four axis directions or diagonally.
+- Neither a joint sweep nor a rod passes between two blocking cells that touch only at a corner.
+- A rod whose joints move at most 1 cell per tick comes to rest across a 1-cell post and does not pass through it
+  (faster rods may skip a floating cell; the interface doc says so).
+- With static cells no free joint is in a blocking cell on any tick, and a joint resting on a flat floor stays at
+  least its ground radius above it.
+- Releasing a pose with joints inside a wall or a low ceiling leaves every joint in a free cell on the anchor's side.
+- A cell closing on a joint moves it to the nearest free cell within a fixed radius, in a fixed order; with none,
+  it stays put, `isBuried` is true, and it resumes once freed.
+- Driven joints equal their targets exactly; released joints keep their last driven motion, and an impulse moves
+  the body in its direction; driving it again leaves no leftover velocity, rest or buried state.
+- The same scene translated to negative coordinates, and across x = 0 and y = 0, gives exactly translated
+  positions. At the edge of `coordinateBounds` no joint leaves the bounds and the closure is never called for a
+  cell outside them. A cell the closure reports as blocked stops a joint whatever material it holds.
+- After setup, 600 steps of a uniquely owned body (flight, contact, rest, closure included) make 0 allocations on
+  the calling thread (`AllocationMeter`, as in `PlayerStatusAllocationTests`).
+- `isqrt(v)` returns r with r² <= v < (r+1)² (checked without overflow) for every v below 2^20, for k²-1, k²
+  and k²+1 at sampled k up to 2^31, and for `UInt64.max`.
+- A rod with one driven end settles within 2 Q8 of its rest length. On a hanging test rig about 9 cells tall,
+  without contact, every rod is within 16 Q8 of its rest length on every tick from 600 on.
+- Without contact, for both facings and on every tick, no knee or elbow is more than 16 Q8 on the wrong side of
+  the line through its two neighbouring joints.
+- On static ground a 2-joint and a 4-joint rig come to rest within 600 ticks, stay unchanged for 60 ticks, and
+  fall again when the floor is removed.
+- Rig construction rejects bad data (a rod to a missing joint or to itself, a repeated joint name) with a typed error.
+- Existing digests, saves and replay goldens are unchanged.

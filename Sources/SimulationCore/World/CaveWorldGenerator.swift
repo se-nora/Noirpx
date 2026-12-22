@@ -9,20 +9,25 @@ public struct CaveWorldGenerator: Sendable {
     public let seed: UInt64
     public let size: CaveWorldSize
     private let biomeConfig: CaveBiomeConfig
+    /// Whether to stamp a `BossArena`. Off, the output is that of a level
+    /// without one; on, `CaveWorld.arena` is still nil when none fits.
+    private let includesBossArena: Bool
 
     private var isCollapsedMineBiome: Bool {
         biomeConfig.bands.first?.name.hasPrefix("collapsed mine") == true
     }
 
-    public init(seed: UInt64, width: Int, height: Int, biomeConfig: CaveBiomeConfig? = nil) {
+    public init(seed: UInt64, width: Int, height: Int, biomeConfig: CaveBiomeConfig? = nil,
+                includesBossArena: Bool = false) {
         self.seed = seed
         self.size = CaveWorldSize(width: width, height: height)
         self.biomeConfig = biomeConfig ?? .defaultForHeight(height)
+        self.includesBossArena = includesBossArena
     }
 
     // MARK: - Noise
 
-    private func hash2(_ x: Int, _ y: Int) -> UInt64 {
+    func hash2(_ x: Int, _ y: Int) -> UInt64 {
         var z = seed &+ UInt64(bitPattern: Int64(x)) &* 0x9e3779b97f4a7c15
             &+ UInt64(bitPattern: Int64(y)) &* 0xc2b2ae3d27d4eb4f
         z = (z ^ (z >> 30)) &* 0xbf58476d1ce4e5b9
@@ -540,6 +545,19 @@ public struct CaveWorldGenerator: Sendable {
         grid[finalGoalCell2.1][finalGoalCell2.0] = .empty
         removeUnsupported(grid: &grid, width: w, height: h)
 
+        // The boss arena goes into the finished cave; the placer reconnects
+        // the spawn to its door and to the goal.
+        var arena: BossArena?
+        if includesBossArena {
+            let structureCells = structures.map { $0.wallCells.union($0.interiorMaterials.keys) }
+            arena = BossArenaPlacer(generator: self).place(
+                grid: &grid,
+                spawn: finalSpawnCell2,
+                goal: finalGoalCell2,
+                excluded: [vaultCells, layout?.maximalFootprint ?? [], landingCells] + structureCells
+            )
+        }
+
         // Capture pre-pass grid if requested.
         var prePassGrid: [[Material]]? = nil
         if capturePrePass {
@@ -574,7 +592,8 @@ public struct CaveWorldGenerator: Sendable {
             goal: CellPosition(x: originX + finalGoalCell2.0, y: originY + finalGoalCell2.1),
             cells: cells,
             vaults: vaults,
-            structures: structures
+            structures: structures,
+            arena: arena
         )
         return (world, prePassGrid, caverns.shafts)
     }
@@ -833,7 +852,7 @@ public struct CaveWorldGenerator: Sendable {
     /// Removes loose material that a later carve left hanging over open space,
     /// so nothing rains down on the first ticks. Rows ascend from the bottom, so
     /// one pass also clears whatever rested on a removed cell.
-    private func removeUnsupported(grid: inout [[Material]], width: Int, height: Int) {
+    func removeUnsupported(grid: inout [[Material]], width: Int, height: Int) {
         for gy in 1..<height {
             for gx in 0..<width where Self.protected.contains(grid[gy][gx]) && grid[gy - 1][gx] == .empty {
                 grid[gy][gx] = .empty
@@ -842,8 +861,8 @@ public struct CaveWorldGenerator: Sendable {
     }
 
     /// True when the cell must survive the connectivity repair.
-    private func isProtected(_ grid: [[Material]], _ gx: Int, _ gy: Int,
-                             width: Int, height: Int) -> Bool {
+    func isProtected(_ grid: [[Material]], _ gx: Int, _ gy: Int,
+                     width: Int, height: Int) -> Bool {
         let material = grid[gy][gx]
         if Self.protected.contains(material) { return true }
         // The floor under a sand floor or a water pool stays in place.

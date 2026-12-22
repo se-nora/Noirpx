@@ -1,0 +1,266 @@
+/// Stamps one `BossArena` into a finished cave grid and keeps the level
+/// playable around it: a character body can walk or fly from the spawn to the
+/// door, and the goal stays connected to the spawn. Deterministic from the
+/// generator's coordinate hash. Grid cells are flat indices (`gy * width + gx`);
+/// the grid's border must be solid.
+struct BossArenaPlacer {
+    private static let salt = 0xB055A7
+    /// Hashed columns tried before the raster scan.
+    private static let hashedAttempts = 64
+    private static let scanStep = 1
+    /// Columns kept between the arena and each side border.
+    private static let borderClearance = 8
+    /// The arena stays this far (Chebyshev) from the goal.
+    private static let goalClearance = 6
+
+    let generator: CaveWorldGenerator
+    private let width: Int
+    private let height: Int
+    /// Grid row of the arena's bottom edge: the exit well's feet row is the
+    /// exit band row.
+    private let originRow: Int
+
+    init(generator: CaveWorldGenerator) {
+        self.generator = generator
+        width = generator.size.width
+        height = generator.size.height
+        originRow = height / CaveRun.completionBandFraction - BossArena.wallThickness
+    }
+
+    private struct Candidate {
+        let column: Int
+        let mirrored: Bool
+    }
+
+    /// The cells and body positions a search reached: `order` lists them in
+    /// visiting order, `visited` is indexed by cell.
+    private struct Reach {
+        let order: [Int]
+        let visited: [Bool]
+    }
+
+    /// Places the arena at the first candidate that keeps the level playable
+    /// and touches no `excluded` cell. Returns nil, with the grid unchanged,
+    /// when the world is too small or no candidate works.
+    func place(grid: inout [[Material]], spawn: (Int, Int), goal: (Int, Int),
+               excluded: [Set<Int>]) -> BossArena? {
+        guard width >= BossArena.minimumWorldWidth, height >= BossArena.minimumWorldHeight else { return nil }
+        var keptOut = [Bool](repeating: false, count: width * height)
+        for cells in excluded {
+            for key in cells { keptOut[key] = true }
+        }
+        for gy in max(0, goal.1 - Self.goalClearance)...min(height - 1, goal.1 + Self.goalClearance) {
+            for gx in max(0, goal.0 - Self.goalClearance)...min(width - 1, goal.0 + Self.goalClearance) {
+                keptOut[gy * width + gx] = true
+            }
+        }
+        let candidates = candidates(keptOut: keptOut)
+        guard !candidates.isEmpty else { return nil }
+        let open = openCells(grid)
+        let carvable = carvableCells(grid, keptOut: keptOut)
+        for candidate in candidates {
+            if let (arena, stamped) = stamp(candidate, on: grid, open: open, carvable: carvable,
+                                            spawn: spawn, goal: goal) {
+                grid = stamped
+                return arena
+            }
+        }
+        return nil
+    }
+
+    /// Hashed columns, then a raster scan with both mirrors; only columns where
+    /// the outer rect holds no kept-out cell.
+    private func candidates(keptOut: [Bool]) -> [Candidate] {
+        let first = 1 + Self.borderClearance
+        let last = width - 1 - Self.borderClearance - BossArena.width
+        let rows = originRow..<(originRow + BossArena.height)
+        var blockedBefore = [0]
+        for gx in 0..<width {
+            let blocked = rows.contains { keptOut[$0 * width + gx] }
+            blockedBefore.append(blockedBefore[gx] + (blocked ? 1 : 0))
+        }
+        var candidates: [Candidate] = []
+        for attempt in 0..<Self.hashedAttempts {
+            let position = generator.hash2(Self.salt, attempt)
+            candidates.append(Candidate(column: first + Int(position % UInt64(last - first + 1)),
+                                        mirrored: (position >> 32) & 1 == 1))
+        }
+        for column in stride(from: first, through: last, by: Self.scanStep) {
+            candidates.append(Candidate(column: column, mirrored: false))
+            candidates.append(Candidate(column: column, mirrored: true))
+        }
+        return candidates.filter { blockedBefore[$0.column + BossArena.width] == blockedBefore[$0.column] }
+    }
+
+    /// The arena and the grid with it stamped and connected, or nil when this
+    /// position cannot be connected.
+    private func stamp(_ candidate: Candidate, on grid: [[Material]], open baseOpen: [Bool], carvable baseCarvable: [Bool],
+                       spawn: (Int, Int), goal: (Int, Int)) -> (BossArena, [[Material]])? {
+        let arena = BossArena(originX: candidate.column - width / 2, originY: originRow - height / 2,
+                              mirrored: candidate.mirrored)
+        let doorstep = (0..<BossArena.doorHeight).map {
+            key(arena.bodyOrigin(column: -1, row: BossArena.mainFloorRow + $0, bodyWidth: 1))
+        }
+        // Loose material next to the door would run or fall into the arena.
+        guard doorstep.allSatisfy({
+            !generator.isProtected(grid, $0 % width, $0 / width, width: width, height: height)
+        }) else { return nil }
+
+        var open = baseOpen
+        var carvable = baseCarvable
+        var changes: [(key: Int, material: Material)] = []
+        let rect = arena.outerRect
+        for y in rect.minY...rect.maxY {
+            for x in rect.minX...rect.maxX {
+                let position = CellPosition(x: x, y: y)
+                guard let material = arena.material(at: position) else { continue }
+                changes.append((key(position), material))
+                open[key(position)] = material == .empty
+                carvable[key(position)] = false
+            }
+        }
+        // Connectors also lead through open cells that must not be carved, such
+        // as the spawn shaft: they change nothing there, and can leave it.
+        let passable = zip(open, carvable).map { $0 || $1 }
+
+        let bodyWidth = FixtureCharacter.width
+        let bodyHeight = FixtureCharacter.height
+        let spawnKey = spawn.1 * width + spawn.0
+        let insideDoor = key(arena.bodyOrigin(column: BossArena.wallThickness, row: BossArena.mainFloorRow,
+                                              bodyWidth: bodyWidth))
+        let bodies = reach(from: spawnKey, through: boxes(in: open, width: bodyWidth, height: bodyHeight))
+        if !bodies.visited[insideDoor] {
+            // A body beside the door that fits its height walks straight in.
+            let targets = Set((0...(BossArena.doorHeight - bodyHeight)).map {
+                key(arena.bodyOrigin(column: -bodyWidth, row: BossArena.mainFloorRow + $0, bodyWidth: bodyWidth))
+            })
+            guard let path = connector(from: bodies, through: boxes(in: passable, width: bodyWidth, height: bodyHeight),
+                                       to: targets.contains) else { return nil }
+            for corner in path {
+                for row in 0..<bodyHeight {
+                    for cell in (corner + row * width)..<(corner + row * width + bodyWidth) where !open[cell] {
+                        open[cell] = true
+                        changes.append((cell, .empty))
+                    }
+                }
+            }
+        }
+
+        let goalKey = goal.1 * width + goal.0
+        let cells = reach(from: spawnKey, through: open)
+        if !cells.visited[goalKey] {
+            // Ends in any cell already connected to the goal.
+            let goalCells = reach(from: goalKey, through: open).visited
+            guard let path = connector(from: cells, through: passable, to: { goalCells[$0] }) else { return nil }
+            for cell in path where !open[cell] {
+                open[cell] = true
+                changes.append((cell, .empty))
+            }
+        }
+
+        var stamped = grid
+        for change in changes { stamped[change.key / width][change.key % width] = change.material }
+        // The exit band also lies outside the arena; its floor must not be dug out.
+        for gx in 0..<width { stamped[0][gx] = .sanctuaryWall }
+        generator.removeUnsupported(grid: &stamped, width: width, height: height)
+        let finalBodies = boxes(in: openCells(stamped), width: bodyWidth, height: bodyHeight)
+        guard reach(from: spawnKey, through: finalBodies).visited[insideDoor] else { return nil }
+        return (arena, stamped)
+    }
+
+    private func key(_ position: CellPosition) -> Int {
+        (position.y + height / 2) * width + position.x + width / 2
+    }
+
+    private func openCells(_ grid: [[Material]]) -> [Bool] {
+        grid.flatMap { row in row.map { $0 == .empty } }
+    }
+
+    /// Cells a connector may carve: not the border, a kept-out cell, a
+    /// cell the generator's repairs protect, or a neighbour of a dangerous one.
+    private func carvableCells(_ grid: [[Material]], keptOut: [Bool]) -> [Bool] {
+        var carvable = [Bool](repeating: false, count: width * height)
+        for gy in 1..<(height - 1) {
+            for gx in 1..<(width - 1) {
+                carvable[gy * width + gx] = !keptOut[gy * width + gx]
+                    && !generator.isProtected(grid, gx, gy, width: width, height: height)
+            }
+        }
+        for gy in 1..<(height - 1) {
+            for gx in 1..<(width - 1) where CaveWorldGenerator.dangerous.contains(grid[gy][gx]) {
+                for row in (gy - 1)...(gy + 1) {
+                    for column in (gx - 1)...(gx + 1) { carvable[row * width + column] = false }
+                }
+            }
+        }
+        return carvable
+    }
+
+    /// For every cell, whether a box with that bottom-left cell lies in the
+    /// grid and covers only `allowed` cells.
+    private func boxes(in allowed: [Bool], width boxWidth: Int, height boxHeight: Int) -> [Bool] {
+        let stride = width + 1
+        var refused = [Int32](repeating: 0, count: stride * (height + 1))
+        for gy in 0..<height {
+            var inRow: Int32 = 0
+            for gx in 0..<width {
+                if !allowed[gy * width + gx] { inRow += 1 }
+                refused[(gy + 1) * stride + gx + 1] = refused[gy * stride + gx + 1] + inRow
+            }
+        }
+        var fits = [Bool](repeating: false, count: width * height)
+        for gy in 0...(height - boxHeight) {
+            for gx in 0...(width - boxWidth) {
+                let bottom = gy * stride + gx
+                let top = bottom + boxHeight * stride
+                fits[gy * width + gx] = refused[top + boxWidth] - refused[top]
+                    == refused[bottom + boxWidth] - refused[bottom]
+            }
+        }
+        return fits
+    }
+
+    /// Breadth-first flood over passable positions. The border is never
+    /// passable, so neighbours of a visited position are inside the grid.
+    private func reach(from start: Int, through passable: [Bool]) -> Reach {
+        var visited = [Bool](repeating: false, count: passable.count)
+        guard passable[start] else { return Reach(order: [], visited: visited) }
+        visited[start] = true
+        var order = [start]
+        var head = 0
+        while head < order.count {
+            let current = order[head]
+            head += 1
+            for step in [1, -1, width, -width] where passable[current + step] && !visited[current + step] {
+                visited[current + step] = true
+                order.append(current + step)
+            }
+        }
+        return Reach(order: order, visited: visited)
+    }
+
+    /// The shortest chain of passable positions from a reached one to a
+    /// target, in walking order and without the reached start; nil when none.
+    private func connector(from reached: Reach, through passable: [Bool], to isTarget: (Int) -> Bool) -> [Int]? {
+        var visited = reached.visited
+        var parent = [Int](repeating: -1, count: passable.count)
+        var queue = reached.order
+        var head = 0
+        while head < queue.count {
+            let current = queue[head]
+            head += 1
+            for step in [1, -1, width, -width] where passable[current + step] && !visited[current + step] {
+                let next = current + step
+                visited[next] = true
+                parent[next] = current
+                if isTarget(next) {
+                    var path = [next]
+                    while let last = path.last, parent[last] >= 0 { path.append(parent[last]) }
+                    return path.dropLast().reversed()
+                }
+                queue.append(next)
+            }
+        }
+        return nil
+    }
+}

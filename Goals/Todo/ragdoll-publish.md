@@ -41,9 +41,12 @@ and the `ragdoll-core` and `witch-pose` APIs are whatever those goals merged.
 - One collision closure per run type. `CaveRun`: `materialForGameplay(at:)` with `blocksCharacter`. `StreamedRun`:
   a non-resident cell is also blocked. Do not reuse `contactMaterial(at:)`, which returns empty there, and do not
   share one closure (`isResident` is false everywhere in a non-streamed world).
-- While alive the root is pinned to the 5x9 box, and the box stays authoritative for damage, pickups and
-  knockback. Limbs, hat, hair and hem are secondary motion. After death the joints keep the last driven pose
-  (`ragdoll-death-collapse` takes over from there).
+- While alive the root follows the 5x9 box: x at the box centre, y at the `witch-rig` standing height minus the
+  dip `witch-pose` gives it (0 to 320 Q8). The box stays authoritative for damage, pickups and knockback. Every
+  driven joint takes its `witch-pose` target; `hatTip`, `hairTip` and the hem joints are free. After death the
+  joints keep the last driven pose (`ragdoll-death-collapse` takes over from there).
+- On a facing change, mirror all joints about the root and `place` them (`witch-rig` helper) before driving, so a
+  turn adds no joint speed.
 - Re-place the body at the idle pose and raise the discontinuity counter wherever the character is replaced (run
   init, `enterSanctuary`, `loadCaveRun`, `restore(from:)`, both `StreamedRun` initialisers) and when the box moves
   farther than one tick allows.
@@ -70,7 +73,8 @@ Any drawing, removing the block draws, moving hazard marks, death collapse, deta
 
 - Both run types own a rig: a scripted walk, step-up, jump and levitate run gives identical joints on two runs
   with the same seed and input.
-- The root matches the box on every living tick, including the tick that enters the sanctuary.
+- On every living tick, including the tick that enters the sanctuary, the root is at the box-centre x and 0 to
+  320 Q8 below the standing height.
 - For scripted runs of both types, `sessionDigest`, `stateDigest` and save bytes equal values recorded before the
   change; no file under `Tests/ScenarioFingerprints` changes.
 - Captured frames are byte-identical to before, and existing pixel, parity and golden tests pass unmodified.

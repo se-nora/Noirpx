@@ -72,4 +72,7 @@ light, in the app and in every captured video.
   dark one; legs alternate without obvious foot sliding, step-up does not pop, and rise and fall differ from idle.
   The rendered MP4 path is part of the QA evidence, and `## Result` names one lit and one dark still. Captures use
   ambient 0.5, so darkness is judged in the app; `ragdoll-wand-light` adds per-scenario ambient.
+- A sheet of idle, run phases, rise, fall, levitate and lying, in both facings, rasterised from real
+  `witch-pose` and ragdoll output, at 1x and enlarged, over a lit and a dark cave colour, is part of the QA
+  evidence.
 - `scripts/checks.sh --full` passes.

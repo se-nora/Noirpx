@@ -1,7 +1,7 @@
 ---
 id: material-motion-profiles
 title: Declare material motion bounds once
-status: todo
+status: inprogress
 priority: 47
 complexity: 5
 runner: claude

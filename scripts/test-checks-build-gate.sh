@@ -137,10 +137,23 @@ cat > "$top/shared/bin/xcodebuild" <<'EOF'
 # data path and testability), then plays the mode that FAKE_MAC, FAKE_IOS or
 # FAKE_SWIFT names.
 work="$FAKE_WORK"
-tool="$(basename "$0")"
 mark="${NOIRPX_SLOT_WAIT_MARK:-}"
-shown=unset
-[ -z "$mark" ] || shown="$(basename "$mark" | cut -c1-10)"
+if [ "${FAKE_MAC:-}" = queued ]; then
+    # Every call of case I's run: mark the wait first, and start no process
+    # before the queue loop. On a starved host process starts can outlast the
+    # 15 s limit under test.
+    [ -z "$mark" ] || : > "$mark"
+    tool="${0##*/}"
+    case "$mark" in
+      '') shown=unset ;;
+      */build-wait-*) shown=build-wait ;;
+      *) shown="${mark##*/}" ;;
+    esac
+else
+    tool="$(basename "$0")"
+    shown=unset
+    [ -z "$mark" ] || shown="$(basename "$mark" | cut -c1-10)"
+fi
 case "$tool" in
   xcodebuild)
     what=mac; mode="${FAKE_MAC:-quiet}"; release=0; action=""; derived=""; previous=""; testability=plain
@@ -187,11 +200,15 @@ case "$mode" in
     ;;
   queued)
     [ -n "$mark" ] || { echo 'fake: no wait mark'; exit 1; }
-    i=0
-    while [ "$i" -lt 20 ]; do
-        touch "$mark"; sleep 1; i=$((i + 1))
-    done
-    echo 'Build succeeded'
+    # One process marks for the whole 20 s, as the slot shim does (a
+    # truncation), and starts no other.
+    exec python3 -S -c '
+import sys, time
+end = time.monotonic() + 20
+while time.monotonic() < end:
+    open(sys.argv[1], "w").close()
+    time.sleep(0.2)
+print("Build succeeded")' "$mark"
     ;;
   hang)
     if [ "$tool" = swift ]; then

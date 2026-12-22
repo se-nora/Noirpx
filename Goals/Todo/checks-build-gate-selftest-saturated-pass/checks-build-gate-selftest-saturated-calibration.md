@@ -53,6 +53,15 @@ tier even if the saturated passes cannot be shown, with the failing lines and
 the per-wait table in `## Result` as unverified dimensions and a named
 follow-up Planning goal.
 
+## Carried over from case-i-starvation
+
+That goal hardened case I without a saturated run: `taskpolicy -b` was refused
+in the claude runner, so this goal needs a runner or permission that allows it.
+In the I-only runs, log case I's largest gap between wait marks, and add a retry
+of case I only if a gap reaches 15 s. The 25 s wall time of acceptance item 4
+needs a stated host load or a comparison against main: the unchanged main
+self-test took 30 s at load 10 to 16.
+
 ## Acceptance
 
 1. Either three consecutive saturated passes (command, 1-minute load before

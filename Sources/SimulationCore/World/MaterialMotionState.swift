@@ -9,4 +9,7 @@ public struct MaterialMotionState: Equatable, Sendable {
     }
 
     public static let zero = MaterialMotionState()
+
+    /// Sub-cell travel a stored cell may hold: less than one cell either way.
+    static let travelRemainderRangeQ8: ClosedRange<Int32> = -255...255
 }

@@ -11,9 +11,9 @@
 | Aspect | File | Lines | Notes |
 |--------|------|-------|-------|
 | Liquid destination ordering (down → diagonals → horizontals) | `Sources/SimulationCore/Materials/LiquidMovementBehavior.swift` | 6–39 | Randomizes diagonal/horizontal order each attempt via `rng()` |
-| Velocity resolution for water/steam/sand | `Sources/SimulationCore/Materials/MaterialVelocityResolver.swift` | 4–157 | Q8 vertical velocity (`velocityYQ8`), gravity/terminal, `travelRemainderQ8` sub-cell carry |
+| Velocity resolution for water/steam/sand | `Sources/SimulationCore/Materials/MaterialVelocityResolver.swift` | 4–137 | Q8 vertical velocity (`velocityYQ8`), gravity/terminal, `travelRemainderQ8` sub-cell carry |
 | Displaced liquid side/upward scan | `Sources/SimulationCore/Materials/MaterialMovement.swift` | 7–32 | Side first, then upward; the first occupied cell other than the actor's ends the scan and the climb is capped at four rows above the actor, so the 256-cell limit in the code is never reached |
-| Per-cell motion state | `Sources/SimulationCore/World/MaterialMotionState.swift` | 1–12 | `velocityYQ8: Int32`, `travelRemainderQ8: Int32` |
+| Per-cell motion state | `Sources/SimulationCore/World/MaterialMotionState.swift` | 1–15 | `velocityYQ8: Int32`, `travelRemainderQ8: Int32` |
 | Chunk storage of motion arrays | `Sources/SimulationCore/Session/Simulation.swift` | 13–18, 45–46 | `velocityYQ8: COWArray<Int32>`, `travelRemainderQ8: COWArray<Int32>` per `SimulationChunk` |
 | Material pass cell processing | `Sources/SimulationCore/Session/PhasedWorker.swift` | 257–406 | Checkerboard phases of 32 × 32 tiles; draws keyed by (tick, x, y, drawIndex) |
 | Snapshot publication (includes motion) | `Sources/SimulationCore/Session/SimulationSnapshot.swift` | 112–121, 169–172 | `motionState(at:)` lookup; the digest hashes both arrays per cell |

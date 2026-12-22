@@ -61,13 +61,9 @@ public struct SaveCodec: Sendable {
 
     /// Per-material bounds for persisted motion; non-profile materials carry none.
     static func isValidMotion(_ material: Material, velocity: Int32, remainder: Int32) -> Bool {
-        guard (-255...255).contains(remainder) else { return false }
-        switch material {
-        case .sand: return (-512...0).contains(velocity)
-        case .water: return (-768...0).contains(velocity)
-        case .steam: return (0...1024).contains(velocity)
-        default: return velocity == 0 && remainder == 0
-        }
+        guard MaterialMotionState.travelRemainderRangeQ8.contains(remainder) else { return false }
+        guard let profile = material.properties.motion else { return velocity == 0 && remainder == 0 }
+        return profile.velocityRangeQ8.contains(velocity)
     }
 
     // MARK: - Save Decode Validation Helpers

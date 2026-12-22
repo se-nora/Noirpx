@@ -16,33 +16,13 @@ enum MaterialVelocityResolver {
         thermal: (CellPosition) -> ThermalCellState,
         rng: () -> Bool
     ) -> MaterialAction {
-        let gravity: Int32
-        let terminal: Int32
-        let maxSteps: Int
-        switch material {
-        case .sand:
-            gravity = -accelerationQ8
-            terminal = -512
-            maxSteps = 2
-        case .water:
-            gravity = -accelerationQ8
-            terminal = -768
-            maxSteps = 3
-        case .steam:
-            gravity = accelerationQ8
-            terminal = 1024
-            maxSteps = 4
-        default:
-            return fallbackAction()
-        }
-
-        var velocityY = velocity.velocityYQ8 + gravity
-        velocityY = material == .steam ? min(velocityY, terminal) : max(velocityY, terminal)
+        guard let profile = material.properties.motion else { return fallbackAction() }
+        let stepDirection = profile.gravity.rawValue
+        let velocityY = profile.limitedToTerminal(velocity.velocityYQ8 + Int32(stepDirection) * accelerationQ8)
         let accumulated = velocityY + velocity.travelRemainderQ8
         let wholeSteps = accumulated / 256
         let remainder = accumulated % 256
-        let stepDirection = gravity > 0 ? 1 : -1
-        let requestedSteps = min(abs(Int(wholeSteps)), maxSteps)
+        let requestedSteps = min(abs(Int(wholeSteps)), profile.maximumStepsPerTick)
 
         if material == .steam {
             var state = thermal(source)

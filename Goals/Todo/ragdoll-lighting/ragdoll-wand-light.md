@@ -46,6 +46,6 @@ witch's arm.
 - `sessionDigest`, `stateDigest`, save bytes, projectiles and cast origins are unchanged.
 - At the game's ambient, with the player light on, a lit air cell near the tip has a blue minus red light factor
   (`clamp(ambient + light, 0, 1)`) of at least 0.12; without the wand light it is 0.
-- Showcase scenario: the witch walks through a dark cave, turns and aims, and the glow slides along the walls; a
+- Showcase scenario: the witch walks through a dark cave, turns, and the glow slides along the walls; a
   test confirms the advertised effect within the time box, and the rendered MP4 path is part of the QA evidence.
   The QA report describes the glow from the opened frames; if the numbers pass but it cannot be seen, it says so.

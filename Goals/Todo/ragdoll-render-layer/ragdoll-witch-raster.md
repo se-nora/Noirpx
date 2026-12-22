@@ -5,7 +5,7 @@ status: todo
 priority: 9
 complexity: 6
 track: noita
-depends: [witch-pose]
+depends: [witch-rig]
 blocked-by: []
 areas: [rendering]
 runner: claude
@@ -21,7 +21,7 @@ screen.
 ## Scope
 
 - One new GamePresentation file plus tests, pure and unwired.
-- Input: posed joints (Q8) under `witch-pose`'s stable joint names, facing, hat worn, wand held. A drawable point
+- Input: posed joints (Q8) under `witch-rig`'s stable joint names, facing, hat worn, wand held. A drawable point
   the rig does not carry is derived inside the rasteriser.
 - Output: a caller-owned 64x64 RGBA sub-pixel buffer (64 so that a lying body fits) and its origin, which is a
   whole cell. Alpha distinguishes empty, lit and glow.
@@ -45,6 +45,7 @@ screen.
 - Every non-empty pixel is a listed palette colour; only `g0`, `g1`, `g2` carry the glow mark.
 - Joints outside the buffer clip without a trap.
 - No allocation after setup; the median Release time of one rasterisation is recorded in `## Result`.
-- A sheet of idle, walk phases, rise, fall, levitate and lying, in both facings, at 1x and enlarged, over a lit
-  and a dark cave colour, is part of the QA evidence; hat, face, body, legs and wand are each distinguishable.
+- A sheet of the reference pose, a lying pose and hand-set running, rising and falling joint fixtures, in both
+  facings, at 1x and enlarged, over a lit and a dark cave colour, is part of the QA evidence; hat, face, body,
+  legs and wand are each distinguishable.
 - Showcase scenario: exempt, nothing is drawn in game.

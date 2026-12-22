@@ -22,7 +22,9 @@ PLAN.md pillar 6. The generated stingers `boss_appears` and `boss_defeated` in
   bundle them.
 - Add two moments to `AppleHost/MusicMomentDetector.swift`, driven by the boss
   state that `creature-boss-encounters` publishes in the bundle: first engaged,
-  and defeated. Death still wins; at most one stinger per frame.
+  and defeated. Death still wins; at most one stinger per frame. Confirm which
+  bundle value marks defeat, so that the player dying or leaving the arena
+  never counts as one, and test a disengage without a defeat.
 - Update the stinger key list and the "Stinger moments" table in
   `docs/interfaces/host-and-input.md`, and the run-moment count in `PLAN.md`.
 - `Sources/SimulationCore` gets no audio code.

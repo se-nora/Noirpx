@@ -1,7 +1,7 @@
 ---
 id: touch-wand-casting
 title: Touch controls for wand casting (iOS platform parity)
-status: todo
+status: inprogress
 priority: 35
 complexity: 3
 track: platform

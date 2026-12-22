@@ -36,7 +36,12 @@ and reset when the run changes. Idle, walk and hurt are unchanged; nothing in Si
 or digests changed.
 
 Visible changes to corpses: the death frames play once without the white hit flash, and the corpse
-sprite disappears after 6 ticks (before: drawn white and never removed). Remains cells are unchanged.
+sprite disappears after 6 ticks. Before, in cave runs the corpse was never removed: it was drawn
+white if the killing hit left a flash and otherwise looped the death frames. Remains cells are
+unchanged.
+
+Visible change to attacks: a creature in continuous melee contact now holds the last attack frame
+(before, it kept cycling), so it stops animating while in contact.
 
 No showcase scenario: scenario capture draws creatures as flat rectangles and skips dead ones, so a
 video would show none of this change.
@@ -45,7 +50,8 @@ Unverified and known limits:
 
 - Attack and death were not seen in the running app: no creature could be driven into either. The
   evidence is before/after strips rendered through the creature pass, plus headless and host tests.
-- A creature in continuous melee contact holds the last attack frame, which looks like the first.
+- The held attack frame looks like the first one for the species in the strips; others not compared.
+- Entry-tick continuity across streamed-run publishes has no test (cave and sandbox paths have).
 - A cave save made in the middle of a death loses the remaining death frames.
 - Blood emitters still repeat for cave corpses (`diedThisTick` stays true; follow-up
   `creature-died-flag-one-tick`).

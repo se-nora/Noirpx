@@ -23,11 +23,14 @@ enum MaterialCatalog {
             return MaterialProperties(
                 stepper: .sand, phase: .powder, hardness: 30, density: 50,
                 tags: [.blocksCharacter], assetName: "sand",
+                motion: .init(gravity: .down, terminalSpeedQ8: 512, maximumStepsPerTick: 2),
                 corrodibility: 1, blastFireChance: 30)
         case .water:
             return MaterialProperties(
                 stepper: .water, phase: .liquid, hardness: 5, density: 30, tags: [],
-                assetName: "water", blastSteamChance: 40)
+                assetName: "water",
+                motion: .init(gravity: .down, terminalSpeedQ8: 768, maximumStepsPerTick: 3),
+                blastSteamChance: 40)
         case .fire:
             return MaterialProperties(
                 stepper: .fire, phase: .energy, hardness: 0, density: 0,
@@ -47,7 +50,9 @@ enum MaterialCatalog {
         case .steam:
             return MaterialProperties(
                 stepper: .steam, phase: .gas, hardness: 0, density: 1,
-                tags: [.passThrough], assetName: "steam", condensationPoint: 50)
+                tags: [.passThrough], assetName: "steam",
+                motion: .init(gravity: .up, terminalSpeedQ8: 1024, maximumStepsPerTick: 4),
+                condensationPoint: 50)
         case .lava:
             return MaterialProperties(
                 stepper: .lava, phase: .liquid, hardness: 20, density: 60,

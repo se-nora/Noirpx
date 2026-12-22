@@ -33,6 +33,9 @@ Fields and their consumers:
 - `combustion` (ignition threshold, burnout age): `MaterialBehavior.ignitionThreshold`
   and `FlammableBehavior.burnoutAge`; a flammable stepper whose row has no
   combustion traps.
+- `motion` (gravity direction, terminal speed, step cap): non-nil exactly for
+  materials that carry vertical velocity; read by `MaterialVelocityResolver`
+  and `SaveCodec.isValidMotion`.
 - `corrodibility`: acid dissolves a neighbor whose row has a non-zero value
   (solid, sand, corpse).
 - `viscosity`: slime moves on processed turns where its phase counter is a
@@ -71,13 +74,12 @@ reports a missing case): overlay colour, cell palette and optional burning
 palette, shimmer, emissive light, optics, light category, wand name and
 accessibility name. Every other presentation reader derives from that table.
 
-A material that carries velocity (sand, water and steam do) also takes a case
-in `MaterialVelocityResolver.resolve` with its gravity, terminal velocity and
-step limit (any other material gets the fallback action), a place in the
-material checks that call the resolver in both `Simulation` and
-`PhasedWorker`, and its velocity bounds in `SaveCodec.isValidMotion`, which
-otherwise rejects a save holding non-zero motion for it. All three have
-branches specific to sand or steam to check as well.
+A material that carries velocity (sand, water and steam do) also takes a
+`motion` value in its row and a place in the material checks in `PhasedWorker`
+that call the resolver. Without the row value it gets the fallback action, and
+`SaveCodec.isValidMotion` rejects a save holding non-zero motion for it. The
+resolver and those checks have branches specific to sand or steam to check as
+well.
 
 ## Material expansion (identifiers 8-15)
 

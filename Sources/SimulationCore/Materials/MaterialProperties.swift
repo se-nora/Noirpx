@@ -25,6 +25,40 @@ struct MaterialProperties: Sendable {
         let burnoutAge: UInt16
     }
 
+    /// Vertical motion of a material that carries velocity.
+    struct MotionProfile: Equatable, Sendable {
+        /// The raw value is the sign of the y step.
+        enum Gravity: Int, Sendable {
+            case down = -1
+            case up = 1
+        }
+
+        let gravity: Gravity
+        /// Largest speed gravity reaches, in Q8 cells per tick (a magnitude).
+        let terminalSpeedQ8: UInt16
+        /// Cells crossed per tick at most; never above `PhasedChunkTable.maximumReach`.
+        let maximumStepsPerTick: Int
+
+        /// Terminal velocity, signed towards gravity.
+        var terminalVelocityQ8: Int32 { Int32(gravity.rawValue) * Int32(terminalSpeedQ8) }
+
+        /// Velocities a stored cell may hold: zero to terminal on the gravity side.
+        var velocityRangeQ8: ClosedRange<Int32> {
+            switch gravity {
+            case .down: return terminalVelocityQ8...0
+            case .up: return 0...terminalVelocityQ8
+            }
+        }
+
+        /// Limits speed on the gravity side only; the other side is left as it is.
+        func limitedToTerminal(_ velocityQ8: Int32) -> Int32 {
+            switch gravity {
+            case .down: return max(velocityQ8, terminalVelocityQ8)
+            case .up: return min(velocityQ8, terminalVelocityQ8)
+            }
+        }
+    }
+
     /// Shared behavior instance that steps this material's cells.
     let stepper: MaterialStepper
     let phase: MaterialPhase
@@ -37,6 +71,8 @@ struct MaterialProperties: Sendable {
     let assetName: StaticString
     /// Non-nil exactly for flammable materials.
     var combustion: Combustion? = nil
+    /// Non-nil exactly for materials that carry vertical motion state.
+    var motion: MotionProfile? = nil
     /// Non-zero for materials acid dissolves.
     var corrodibility: UInt8 = 0
     /// Processed turns per movement (slime moves every third turn).

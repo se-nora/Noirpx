@@ -84,6 +84,8 @@ creatureHurt-splitwing|creature/splitwing_hurt|1.79
 creatureDeath-splitwing|creature/splitwing_death|1.79
 creatureHurt-splitling|creature/splitling_hurt|2.16
 creatureDeath-splitling|creature/splitling_death|2.16
+creatureHurt-hexmage|creature/generic_hurt|0.99
+creatureDeath-hexmage|creature/generic_death|0.99
 creatureHurt|creature/generic_hurt|0.99
 creatureDeath|creature/generic_death|0.99
 impact-water|material/splash|1.05

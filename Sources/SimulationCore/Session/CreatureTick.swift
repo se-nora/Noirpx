@@ -799,7 +799,8 @@ enum CreatureTick {
     ///     bitePauseRemaining (word), then its statuses (`appendStatuses`),
     ///     then, only for a creature that is provoked or holds a target lock,
     ///     the tag `0x5245_4C54` ("RELT"), provoked (1 or 0) and
-    ///     lockedTargetId (0 for none; creature ids start at 1)
+    ///     lockedTargetId (0 for none; creature ids start at 1),
+    ///     then, only for a living creature with a wand, `appendWandState`
     /// `packId` is not hashed: it is spawn data, fixed for the creature's life.
     /// `currentPath` and `pathGoal` are deliberately not hashed. They change
     /// future ticks only through positions, which are hashed; they are session
@@ -834,8 +835,39 @@ enum CreatureTick {
                 digest = fnv1aAppendWord(digest, creature.provoked ? 1 : 0)
                 digest = fnv1aAppendWord(digest, creature.lockedTargetId ?? 0)
             }
+            if creature.alive, let controller = creature.wandController {
+                digest = appendWandState(digest, controller, windUpRemaining: creature.windUpRemaining)
+            }
         }
         return digest
+    }
+
+    /// The tag `0x5741_4E44` ("WAND"), mana, cast state tag (idle 0, casting 1,
+    /// recharging 2), spell index (0 unless casting), ticks left in that state
+    /// (0 when idle), next slot, the cooldown count and each cooldown, the RNG
+    /// state, then windUpRemaining. The modifier queue and pending aim offsets
+    /// stay empty for creature loadouts; hash them if a creature wand ever
+    /// holds modifiers.
+    private static func appendWandState(_ hash: UInt64, _ controller: WandController,
+                                        windUpRemaining: Int) -> UInt64 {
+        let runtime = controller.saveRuntimeState()
+        let cast: (tag: UInt64, spellIndex: Int, ticksLeft: Int) = switch runtime.castState {
+        case .idle: (0, 0, 0)
+        case .casting(let spellIndex, let delayRemaining): (1, spellIndex, delayRemaining)
+        case .recharging(let remaining): (2, 0, remaining)
+        }
+        var digest = fnv1aAppendWord(hash, 0x5741_4E44)
+        digest = fnv1aAppendWord(digest, UInt64(runtime.manaCurrent))
+        digest = fnv1aAppendWord(digest, cast.tag)
+        digest = fnv1aAppendWord(digest, UInt64(bitPattern: Int64(cast.spellIndex)))
+        digest = fnv1aAppendWord(digest, UInt64(bitPattern: Int64(cast.ticksLeft)))
+        digest = fnv1aAppendWord(digest, UInt64(bitPattern: Int64(runtime.nextSlotIndex)))
+        digest = fnv1aAppendWord(digest, UInt64(runtime.cooldowns.count))
+        for cooldown in runtime.cooldowns {
+            digest = fnv1aAppendWord(digest, UInt64(cooldown))
+        }
+        digest = fnv1aAppendWord(digest, runtime.rngState)
+        return fnv1aAppendWord(digest, UInt64(bitPattern: Int64(windUpRemaining)))
     }
 
     /// The status count, then four words per active status in rawValue order:

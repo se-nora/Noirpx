@@ -145,6 +145,17 @@ for each active status, rawValue order:
     potency (word, two's-complement Int64 bit pattern)
 ```
 
+**Creature wand tail.** A living creature that holds a `wandController` (the
+`hexmage`) appends, after its statuses and any relation words, these words from
+`WandController.saveRuntimeState()`: the tag `0x5741_4E44` ("WAND"), mana, cast
+state tag (idle 0, casting 1, recharging 2), spell index (0 unless casting),
+ticks left in that state (0 when idle), next slot index, cooldown count, each
+cooldown, RNG state, then `windUpRemaining`. Other creatures, dead casters
+included, append nothing, so populations without a living caster digest as
+they do without the tail. The modifier queue and pending aim offsets are not
+hashed: creature loadouts hold no modifiers, and a loadout that does must add
+them.
+
 **Version note:** `sessionDigest` has no version of its own and does not modify
 `digestVersion` (in code `22`, see Digest Version 22 below). Runs containing
 splitter species diverge from pre-split golden sessionDigests (expected rule

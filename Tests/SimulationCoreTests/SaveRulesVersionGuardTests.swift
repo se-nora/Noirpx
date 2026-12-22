@@ -9,6 +9,8 @@ import XCTest
 /// code can be read through the real encoder or `rawValue`) as explicit
 /// literals, never derived from the live enum. Adding, removing, reordering or
 /// renaming a case requires a bump, even when the new case is appended.
+/// The exception is an appended creature kind (`docs/interfaces/save-format.md`):
+/// update its row only.
 ///
 /// Limits: rows 8, 11, 12 and 14 (`CaveRun.Outcome`, `BeaconRun.Outcome`,
 /// `BeaconRun.DamageSource`, `WandController.CastState`) pin case names only,
@@ -182,6 +184,7 @@ final class SaveRulesVersionGuardTests: XCTestCase {
                     "healmender", "cowardmite", "suicidegrub",
                     "smallWorm", "largeWorm",
                     "broodmaw", "broodmite", "splitwing", "splitling",
+                    "hexmage",
                 ],
                 live: Creature.Kind.allCases.map { $0.rawValue }
             ),

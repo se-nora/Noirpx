@@ -15,7 +15,7 @@ public enum WandPartDropTable {
             return loadout(coreTier: 1, gripTier: 0, emitterTier: 1)
         case .scuttler, .bounder, .skitter, .emberwing, .slimeskimmer, .crystalstalker,
              .chargeshade, .healmender, .cowardmite, .suicidegrub, .smallWorm, .largeWorm,
-             .broodmaw, .broodmite, .splitwing, .splitling:
+             .broodmaw, .broodmite, .splitwing, .splitling, .hexmage:
             return .none
         }
     }

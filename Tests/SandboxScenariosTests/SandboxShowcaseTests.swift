@@ -1195,6 +1195,37 @@ final class SandboxShowcaseTests: XCTestCase {
         XCTAssertEqual(turret.health, turret.maxHealth)
     }
 
+    // MARK: - hexmage-volley
+
+    func testHexmageVolleyHitsThePlayer() throws {
+        let scenario = SandboxScenario.hexmageVolley
+        var runner = try SandboxRunner(scenario: scenario)
+        var health = runner.run.health
+        var drops: [(tick: Int, amount: Int, cause: CaveRun.DamageCause?)] = []
+        var boltIds: Set<UInt64> = []
+        var castTicks: [Int] = []
+
+        while !runner.isFinished {
+            try runner.step()
+            for bolt in runner.run.simulation.snapshot.projectiles where boltIds.insert(bolt.id).inserted {
+                castTicks.append(runner.tick)
+            }
+            if runner.run.health < health {
+                drops.append((runner.tick, health - runner.run.health, runner.run.lastDamageCause))
+            }
+            health = runner.run.health
+        }
+
+        XCTAssertEqual(castTicks, [9, 10, 11, 12, 47, 48, 49, 50], "the second volley leaves but does not land")
+        XCTAssertEqual(drops.map(\.amount), [7, 7, 7, 7], "one volley hits, at ticks \(drops.map(\.tick))")
+        XCTAssertEqual(drops.map(\.tick), [41, 42, 43, 44])
+        XCTAssertEqual(drops.map(\.cause), Array(repeating: .creatureProjectile, count: 4))
+        let lastHit = try XCTUnwrap(drops.last)
+        XCTAssertLessThanOrEqual(lastHit.tick, scenario.durationTicks - 15, "time box shows the aftermath of the volley")
+        XCTAssertLessThanOrEqual(scenario.durationTicks - lastHit.tick, 30, "no idle tail")
+        XCTAssertEqual(runner.run.outcome, .playing)
+    }
+
     // MARK: - perk-glass-cannon-melee-immunity
 
     func testGlassCannonShardKillsTheCrawlerWhoseBiteDoesNoHarm() throws {

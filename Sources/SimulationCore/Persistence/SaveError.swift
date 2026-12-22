@@ -30,6 +30,8 @@ public enum SaveField: Equatable, Sendable {
     // Creature status validation fields
     case creatureStatus, creatureStatusSource
     case creatureBitePause
+    // A living wand creature: its wand state is not saved.
+    case creatureWand
     // Player status validation fields
     case playerStatus, playerStatusSource
     // Pickup allocator validation field

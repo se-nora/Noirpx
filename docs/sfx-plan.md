@@ -52,8 +52,9 @@ Goal: `Goals/Todo/sfx-generate.md`.
   with the action that would play it. The wired keys, their takes and gains are
   in `scripts/bundle-sfx-assets.sh`; see
   [host-and-input.md](interfaces/host-and-input.md#sound-effects).
-- **Creature vocals.** Each of the 21 species gets its own hurt (3 takes)
-  and death (2 takes), plus a generic pair for the fallback.
+- **Creature vocals.** Each of 21 species gets its own hurt (3 takes) and
+  death (2 takes), plus a generic pair for the fallback. `hexmage`, the 22nd
+  species, reuses the generic pair instead of having its own takes.
 
 ## Licence
 

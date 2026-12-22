@@ -43,6 +43,7 @@ public enum SandboxCatalog {
         .drawManyVolley,
         .nestedPayloadChain,
         .creatureFactionBrawl,
+        .hexmageVolley,
         .streamedLitBackground,
         .streamedBiomeTransition,
         .streamedRangedCreatureShot,

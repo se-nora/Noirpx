@@ -4,7 +4,7 @@ import GamePresentation
 
 final class CreaturePaletteTests: XCTestCase {
 
-    /// Test that all 21 species have an explicit palette entry in FixturePixels.creatureColor
+    /// Test that all 22 species have an explicit palette entry in FixturePixels.creatureColor
     func testAllSpeciesHaveExplicitPaletteEntry() {
         for kind in Creature.Kind.allCases {
             let color = FixturePixels.creatureColor(kind: kind)
@@ -16,7 +16,7 @@ final class CreaturePaletteTests: XCTestCase {
         }
     }
 
-    /// Test that all 21 palette entries are pairwise distinct RGB tuples
+    /// Test that all 22 palette entries are pairwise distinct RGB tuples
     func testAllEntriesPairwiseDistinct() {
         var seenColors: Set<UInt32> = []
         for kind in Creature.Kind.allCases {
@@ -25,7 +25,7 @@ final class CreaturePaletteTests: XCTestCase {
             XCTAssertFalse(seenColors.contains(rgb), "Duplicate RGB found for \(kind): 0x\(String(rgb, radix: 16))")
             seenColors.insert(rgb)
         }
-        XCTAssertEqual(seenColors.count, 21, "Expected 21 distinct RGB colors")
+        XCTAssertEqual(seenColors.count, 22, "Expected 22 distinct RGB colors")
     }
 
     /// Test that 8 documented species match their exact RGB values

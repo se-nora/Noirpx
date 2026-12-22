@@ -83,6 +83,20 @@ public struct CreatureSpecies: Equatable, Sendable {
         case allyHealer
         /// Flees when health drops below threshold, no attack.
         case cowardFlee
+        /// Casts its own wand at the player, requires LOS, telegraphs, keeps
+        /// its distance.
+        case caster
+    }
+
+    /// The loadout and stats of the wand every creature of a caster species holds.
+    public struct WandConfig: Equatable, Sendable {
+        /// Recipe blueprint id of each wand slot, in cast order.
+        public let slotBlueprintIds: [String]
+        public let manaMax: UInt8
+        public let manaRegenPerTick: UInt8
+        public let castDelayTicks: Int
+        public let rechargeTimeTicks: Int
+        public let spreadDegrees: Int
     }
 
     /// Stable catalog key.
@@ -173,6 +187,10 @@ public struct CreatureSpecies: Equatable, Sendable {
     /// True when creatures of this species leave the player alone until the
     /// player hurts one of them.
     public var neutralToPlayer = false
+    /// The wand creatures of this species cast from (caster only); nil = none.
+    public var wandConfig: WandConfig? = nil
+    /// Chebyshev center distance below which a caster backs away.
+    public var preferredMinimumDistance: Int = 0
 }
 
 /// The full species roster. Order is stable; ids are unique.
@@ -597,6 +615,31 @@ public let speciesCatalog: [CreatureSpecies] = [
         corpseCellCount: 2, boneGibCount: 0,
         faction: .brood
     ),
+    /// Hexmage: casts a four-firebolt wand and backs away from a close player.
+    CreatureSpecies(
+        id: "hexmage",
+        width: 4, height: 6, maxHealth: 6, moveInterval: 6,
+        detectionRadius: 40, loseInterestRadius: 60,
+        biteHitPoints: 0, bitePauseTicks: 0, materialDamageCooldown: 40,
+        explosionDamage: 0, explosionRadius: 3, explosionPower: 20,
+        projectileDamage: 1, shotHitPoints: 7,
+        bloodCellCount: 4, goldDropCount: 6,
+        movementMode: .ground, attackMode: .caster,
+        attackCooldown: 0, windUpTicks: 8, dashDistance: 0,
+        projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
+        defenseProfile: "soft", lootTable: .standard, spawnTags: [],
+        paletteKey: "creature.hexmage",
+        digPower: 0, segmentCount: 0,
+        splitProfile: nil,
+        corpseCellCount: 5, boneGibCount: 2,
+        faction: .cavern,
+        wandConfig: CreatureSpecies.WandConfig(
+            slotBlueprintIds: ["firebolt", "firebolt", "firebolt", "firebolt"],
+            manaMax: 100, manaRegenPerTick: 1,
+            castDelayTicks: 0, rechargeTimeTicks: 0, spreadDegrees: 0
+        ),
+        preferredMinimumDistance: 16
+    ),
 ]
 
 /// Look up a species by creature kind.
@@ -623,6 +666,7 @@ public func species(for kind: Creature.Kind) -> CreatureSpecies {
     case .broodmite:     return speciesCatalog[18]
     case .splitwing:     return speciesCatalog[19]
     case .splitling:     return speciesCatalog[20]
+    case .hexmage:       return speciesCatalog[21]
     @unknown default:
         fatalError("Unknown creature kind: \\(kind)")
     }

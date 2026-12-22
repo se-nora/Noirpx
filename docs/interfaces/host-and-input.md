@@ -657,7 +657,7 @@ of unknown origin.
 |---|---|---|
 | `explosion` | `explosionLow`, `explosionMedium`, `explosionHigh` by `SoundID` | none |
 | `spellCast` | `spellCast-<spellId>` (the 12 spell blueprint ids) | `spellCast` |
-| `creatureHurt` | `creatureHurt-<speciesId>` (21 species) | `creatureHurt` |
+| `creatureHurt` | `creatureHurt-<speciesId>` (22 species; `hexmage` lists the generic hurt and death takes) | `creatureHurt` |
 | `creatureDeath` | `creatureDeath-<speciesId>` | `creatureDeath` |
 | `materialContact` | the first catalog key of the chain below | silent |
 | `ambientBed`, `ambientStop` | none: reported to sinks, no buffer | |

@@ -280,6 +280,6 @@ final class CreatureSplitTests: XCTestCase {
         XCTAssertNil(splitling.splitProfile, "Splitling is terminal, no split profile")
 
         // Verify catalog count
-        XCTAssertEqual(speciesCatalog.count, 21, "Catalog should have 21 entries (17 + 4 splitters)")
+        XCTAssertEqual(speciesCatalog.count, 22, "Catalog should have 22 entries (17 + 4 splitters + 1 caster)")
     }
 }

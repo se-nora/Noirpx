@@ -1336,6 +1336,43 @@
         }
       ]
     },
+    "creatureHurt-hexmage": {
+      "gain": 0.99,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/creature/generic_hurt_1.m4a",
+          "startFrame": 0,
+          "frames": 30690
+        },
+        {
+          "resource": "sfx/creature/generic_hurt_2.m4a",
+          "startFrame": 0,
+          "frames": 34387
+        },
+        {
+          "resource": "sfx/creature/generic_hurt_3.m4a",
+          "startFrame": 0,
+          "frames": 32203
+        }
+      ]
+    },
+    "creatureDeath-hexmage": {
+      "gain": 0.99,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/creature/generic_death_1.m4a",
+          "startFrame": 0,
+          "frames": 30972
+        },
+        {
+          "resource": "sfx/creature/generic_death_2.m4a",
+          "startFrame": 0,
+          "frames": 33095
+        }
+      ]
+    },
     "creatureHurt": {
       "gain": 0.99,
       "retriggerTicks": 4,

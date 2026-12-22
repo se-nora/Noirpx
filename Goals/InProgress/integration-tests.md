@@ -54,3 +54,43 @@ The input-controls-core slice requires comprehensive unit and integration tests 
 - `swift test --filter "GameModelTests"` passes with adapter integration
 - `scripts/checks.sh --quick` passes (build, default-tier tests, no new warnings)
 - Code coverage for `InputAdapters` module > 80%
+
+## Result
+
+Most of the listed input tests already existed. Added:
+`CaveRunTests.testDeterministicReplay` now records run A with `ReplayRecorder`
+and drives run B only from `ReplayPlayer.nextSnapshot()` (seeds 1 and 42);
+`SimulationCoreTests` depends on `InputAdapters`.
+
+The goal names `SimulationWorkerTests` and `GameModelTests`, which do not exist.
+The real classes are `SimulationWorkerInputTests` and
+`GameModelInputAdapterTests` in `AppleHostTests`, run through `xcodebuild`.
+
+- `NOIRPX_SLOW_TESTS=1`, filter `CaveRunTests/testDeterministicReplay`:
+  4 passed, 0 skipped. With run B fed empty input, 1 failed, 3 passed.
+  The position comparison caught it: the simulation snapshot digest does not
+  cover the player character.
+- Filter `^InputAdaptersTests\.` (release): 142 passed.
+- `InputAdapters` line coverage from those tests alone: 1055 of 1072 lines,
+  98.4%. `swift test --enable-code-coverage --scratch-path .build/coverage
+  --filter '^InputAdaptersTests\.'`, then the `Sources/InputAdapters/` line
+  summaries of `.build/coverage/out/Products/Debug/codecov/Noirpx.json`.
+
+QA on the final test file:
+
+- `NOIRPX_SLOW_TESTS=1 python3 scripts/run-unit-tests.py -c release --filter
+  'CaveRunTests/testDeterministicReplay' --scratch-path .build`: exit 0,
+  `xctest: 4 passed` of 4 listed, none failed or skipped.
+- `scripts/checks.sh <worktree> --quick`: exit 0. `xctest: 4340 passed, 49
+  skipped`, `swift-testing: 65 tests passed`, `warning-gate: PASS, 0
+  warning(s)` for the package release build (no app builds in this run).
+
+Hosted (`xcodebuild test-without-building`, macOS Debug, the two classes only):
+`GameModelInputAdapterTests` 31 executed, 0 failures;
+`SimulationWorkerInputTests` 7 executed, 0 failures.
+
+The end-to-end replay only walks and falls; health and outcome are recorded
+but not compared between the two runs.
+
+No showcase scenario: tests only. Unverified: iOS coverage (iOS-only sources
+are not compiled on macOS).

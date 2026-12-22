@@ -1,6 +1,7 @@
 /// Tests for CaveRun core session.
 /// Covers idle stability, live replay, determinism, mutations, paint rules,
 /// and that existing BeaconRun/character tests still pass.
+import InputAdapters
 @testable import SimulationCore
 import XCTest
 
@@ -225,66 +226,66 @@ final class CaveRunTests: XCTestCase {
 
     // MARK: - Deterministic replay
 
-    /// Same seed, size, and inputs produce identical position sequence and snapshot digests.
-    /// Different seeds produce divergent results. Uses walk+fall inputs per spec.
-    /// Slow tier: full 256×128, 50-tick coverage.
+    /// Run A records the snapshots it consumes with `ReplayRecorder`; run B starts from the file's
+    /// header and is driven only by `ReplayPlayer.nextSnapshot()`. Both must agree on position and
+    /// snapshot digest at every tick, and seeds 1 and 42 must diverge.
+    /// Slow tier: full 256x128, up to 50 ticks, walk then fall.
     func testDeterministicReplay() throws {
         try skipUnlessSlowTier()
-        var comboCount = 0
-        // Test with seeds 1 and 42 as per spec
-        for seed in [UInt64(1), UInt64(42)] {
-            let width = 256
-            let height = 128
-
-            // Run A: walk left for 7 ticks, then fall with no horizontal input
-            var runA = try CaveRun(seed: seed, width: width, height: height)
-            var positionsA: [CellPosition] = []
-            var digestsA: [UInt64] = []
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("CaveRunTests-\(UUID().uuidString)", isDirectory: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        func observe(_ run: CaveRun, into record: inout ScriptedCaveRunRecord) {
+            record.positions.append(run.character.position)
+            record.digests.append(run.simulation.snapshot.digest)
+            record.healths.append(run.health)
+            record.outcome = run.outcome
+        }
+        func recordedAndReplayed(seed: UInt64) throws -> ScriptedCaveRunRecord {
+            var runA = try CaveRun(seed: seed, width: 256, height: 128)
+            let runInfo = ReplayRunInfo(
+                seed: runA.seed, width: runA.size.width, height: runA.size.height, level: runA.level,
+                biome: runA.biomeName, modifiers: runA.modifiers.rawValue
+            )
+            let recorder = ReplayRecorder(directory: directory)
+            try recorder.startRecording(runInfo: runInfo)
+            var recorded: [InputSnapshot] = []
+            var recordA = ScriptedCaveRunRecord()
             for tick in 1...50 {
-                let horizontal = tick <= 7 ? -1 : 0
-                let jump = false
-                try runA.advance(horizontal: horizontal, jump: jump)
-                positionsA.append(runA.character.position)
-                digestsA.append(runA.simulation.snapshot.digest)
+                let snapshot = InputSnapshot(horizontal: tick <= 7 ? -1 : 0)
+                XCTAssertTrue(recorder.record(snapshot: snapshot, tick: UInt64(tick)))
+                recorded.append(snapshot)
+                try runA.advance(input: snapshot.characterInput)
+                observe(runA, into: &recordA)
                 if runA.outcome != .playing { break }
             }
+            let url = try recorder.stopRecording()
 
-            // Run B - same seed, size, inputs
-            var runB = try CaveRun(seed: seed, width: width, height: height)
-            var positionsB: [CellPosition] = []
-            var digestsB: [UInt64] = []
-            for tick in 1...50 {
-                let horizontal = tick <= 7 ? -1 : 0
-                let jump = false
-                try runB.advance(horizontal: horizontal, jump: jump)
-                positionsB.append(runB.character.position)
-                digestsB.append(runB.simulation.snapshot.digest)
-                if runB.outcome != .playing { break }
+            let player = ReplayPlayer()
+            let header = try player.startPlayback(url: url)
+            XCTAssertEqual(header.runInfo, runInfo)
+            var runB = try CaveRun(
+                seed: header.seed, width: header.width, height: header.height, level: header.level,
+                modifiers: RunModifiers(rawValue: header.modifiers ?? 0)
+            )
+            var played: [InputSnapshot] = []
+            var recordB = ScriptedCaveRunRecord()
+            while let snapshot = try player.nextSnapshot() {
+                played.append(snapshot)
+                try runB.advance(input: snapshot.characterInput)
+                observe(runB, into: &recordB)
             }
 
-            XCTAssertEqual(positionsA, positionsB, "Character positions diverge for seed \(seed)")
-            XCTAssertEqual(digestsA, digestsB, "Snapshot digests diverge for seed \(seed)")
-            comboCount += 2
-
-            // Different seeds should produce different results (check both positions and digests)
-            if seed == 1 {
-                var runC = try CaveRun(seed: 42, width: width, height: height)
-                var positionsC: [CellPosition] = []
-                var digestsC: [UInt64] = []
-                for tick in 1...50 {
-                    let horizontal = tick <= 7 ? -1 : 0
-                    let jump = false
-                    try runC.advance(horizontal: horizontal, jump: jump)
-                    positionsC.append(runC.character.position)
-                    digestsC.append(runC.simulation.snapshot.digest)
-                    if runC.outcome != .playing { break }
-                }
-                XCTAssertNotEqual(positionsA, positionsC, "Different seeds (1 vs 42) produced identical positions")
-                XCTAssertNotEqual(digestsA, digestsC, "Different seeds (1 vs 42) produced identical digests")
-                comboCount += 1
-            }
+            XCTAssertEqual(played.count, recorded.count, "Replayed tick count differs for seed \(seed)")
+            XCTAssertEqual(played, recorded, "Replayed snapshots differ for seed \(seed)")
+            XCTAssertEqual(recordB.positions, recordA.positions, "Character positions diverge for seed \(seed)")
+            XCTAssertEqual(recordB.digests, recordA.digests, "Snapshot digests diverge for seed \(seed)")
+            return recordA
         }
-        XCTAssertEqual(comboCount, 5, "Expected 5 run comparisons (2 same-seed + 1 cross-seed)")
+        let seed1 = try recordedAndReplayed(seed: 1)
+        let seed42 = try recordedAndReplayed(seed: 42)
+        XCTAssertNotEqual(seed1.positions, seed42.positions, "Different seeds (1 vs 42) produced identical positions")
+        XCTAssertNotEqual(seed1.digests, seed42.digests, "Different seeds (1 vs 42) produced identical digests")
     }
 
     /// What a scripted Cave Run observed, tick by tick, until its last tick or its death.

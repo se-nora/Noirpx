@@ -76,6 +76,8 @@ struct HUDRender {
         var levitationEnergy: Int?
         /// The active wand; the run's first wand when nil.
         var wand: Wand?
+        /// The boss bar's content; no boss when nil.
+        var bossBar: BossBarState?
     }
 
     /// A streamed scene's spawn pad and character cell.
@@ -450,7 +452,8 @@ struct HUDRender {
             playerFrozen: run.playerStatuses[.frozen] != nil,
             playerStunned: run.playerStatuses[.stunned] != nil,
             playerStatuses: run.playerStatuses,
-            brushPointer: scene.brushOutline ? restingPointer(on: position, canvas: canvas) : nil
+            brushPointer: scene.brushOutline ? restingPointer(on: position, canvas: canvas) : nil,
+            bossBar: scene.bossBar
         )
     }
 

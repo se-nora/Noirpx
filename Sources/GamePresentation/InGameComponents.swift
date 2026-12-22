@@ -462,6 +462,13 @@ public struct TouchControlsComponent: UIComponent {
             + 2 * side + provider.scaled(gap)
     }
 
+    /// Right edge (display-list pixels) of the two top-left button rows.
+    static func topLeftRight(state: DisplayListState, provider: ScaledFrameProvider) -> Int {
+        let columns = max(topLeft.count, topLeftSecondRow.count)
+        return provider.scaled(state.safeAreaInsets.left) + provider.scaled(provider.outerPadding)
+            + columns * buttonSide(state: state, provider: provider) + (columns - 1) * provider.scaled(gap)
+    }
+
     /// Height (display-list pixels) the bottom button row takes above the
     /// bottom safe-area edge, including the padding above it; 0 without touch
     /// controls. Bottom-anchored components sit above it.

@@ -109,6 +109,9 @@ enum UICatalog {
             scene.shop = shop
         }
 
+        /// The fight with three quarters of the boss's health left.
+        let bossBar = BossBarState(name: BossEncounter.displayName, health: 180, maxHealth: BossEncounter.maxHealth)
+
         return [
             menu("title") { _ in },
             menu("title-continue") { $0.saveSlotStatuses = slots },
@@ -249,6 +252,13 @@ enum UICatalog {
                                                       currentWand: wand, baseSeed: $0.seed, fasterManaRegen: false)
             },
             try run("exit-readout") { $0.showExitReadout = true },
+            try run("boss-bar") { $0.bossBar = bossBar },
+            try run("boss-bar-phone", canvas: phoneCanvas) {
+                $0.bossBar = bossBar
+                $0.touchControls = true
+                $0.minimumTouchTarget = 44
+                $0.safeAreaInsets = HUDInsets(left: 59, bottom: 21, right: 59)
+            },
             // A streamed run 2,399 cells down: the biome and Depth lines, then
             // its map in the world and local views; then the HUD inside the
             // first sanctuary room.

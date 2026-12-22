@@ -612,7 +612,9 @@ final class GameModel: ObservableObject {
                 playerFrozen: playerFrozen,
                 playerStunned: playerStunned,
                 playerStatuses: bundle.playerStatuses,
-                brushPointer: brushPointer
+                brushPointer: brushPointer,
+                bossBar: BossBarState(boss: bundle.boss, outcome: displayOutcome,
+                                      sanctuaryState: bundle.sanctuaryState)
             )
         } else {
             // No active run and not on title/settings (e.g., during early init).

@@ -139,7 +139,7 @@ extension GameUI {
     ///
     /// The brush outline (`BrushOutline`) is under every child. Children in draw
     /// order (later draws on top and wins hit tests): the
-    /// in-game HUD (`HudBar`, wand slot strip, hover label, then the panels
+    /// in-game HUD (`HudBar`, wand slot strip, boss bar, hover label, then the panels
     /// that open on their own triggers: inventory, material picker, debug
     /// panel; the wand edit panel, the world map, the touch controls, and the
     /// sanctuary, sanctuary perk and wand assembly panels), the sandbox playback panel, then the title,
@@ -152,6 +152,7 @@ extension GameUI {
         var ui = GameUI(outputHeight: canvas.height, designHeight: canvas.height)
         ui.addChild(HudBar())
         ui.addChild(WandSlotStrip())
+        ui.addChild(BossBarComponent())
         ui.addChild(HoverLabelComponent())
         ui.addChild(InventoryPanelComponent())
         ui.addChild(MaterialPickerComponent())

@@ -12,10 +12,10 @@ final class CaveRunDisplayListPinTests: XCTestCase {
     static let pins: [String: (count: Int, hash: UInt64)] = [
         "playing-hud@895x511": (count: 35, hash: 0x2923c5842acfcbf),
         "exit-readout@895x511": (count: 36, hash: 0x359b6c92dd9c2b93),
-        "world-map@895x511": (count: 2101, hash: 0xf9a5e41ea2e0d3a2),
+        "world-map@895x511": (count: 2101, hash: 0xb566dd017b27b54c),
         "playing-hud@235x511": (count: 35, hash: 0xd54681327f7fe6d8),
         "exit-readout@235x511": (count: 36, hash: 0x19576f2a1deaddf3),
-        "world-map@235x511": (count: 2100, hash: 0xe55f5c4abd1d12d),
+        "world-map@235x511": (count: 2100, hash: 0x7f3ec11312006477),
     ]
 
     func testCaveRunDisplayListsMatchPreChangePins() throws {

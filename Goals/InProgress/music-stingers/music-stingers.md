@@ -1,7 +1,7 @@
 ---
 id: music-stingers
 title: Play the music stingers
-status: todo
+status: inprogress
 priority: 30
 complexity: 2
 track: noita

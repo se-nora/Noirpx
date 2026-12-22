@@ -1,7 +1,7 @@
 ---
 id: checks-build-gate-selftest-saturated-calibration
 title: Calibrate the build gate self-test's slowdown constants and run it saturated three times
-status: todo
+status: inprogress
 priority: 6
 complexity: 8
 track: infra

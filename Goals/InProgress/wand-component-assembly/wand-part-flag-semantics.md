@@ -1,7 +1,7 @@
 ---
 id: wand-part-flag-semantics
 title: Give wand part flags (alwaysCast, manaFree, noSpread, chainCast) behavior in WandController
-status: todo
+status: inprogress
 priority: 44
 complexity: 5
 track: noita

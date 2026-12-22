@@ -4,7 +4,11 @@ import XCTest
 /// The boss arena stamped into level 8: its template, its seal, and the open
 /// route that leads to its door.
 final class BossArenaGenerationTests: XCTestCase {
-    private static let baseSeeds: [UInt64] = [1, 2, 3, 7, 42, 99, 1234, 0xDEAD_BEEF]
+    /// Seeds whose spawn is walled in by the rock around its shaft, so the route
+    /// to the door has to be carved out of it.
+    private static let cappedSeeds: [UInt64] = [11, 271]
+    private static let landingFloorSeeds: [UInt64] = [274, 282]
+    private static let baseSeeds: [UInt64] = [1, 2, 3, 7, 42, 99, 1234, 0xDEAD_BEEF] + cappedSeeds + landingFloorSeeds
     private static let worldWidth = 1024
     private static let worldHeight = 512
 
@@ -236,6 +240,118 @@ final class BossArenaGenerationTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(character.position.y - -1, 180)
     }
 
+    func testNoLooseMaterialBesideTheDoor() throws {
+        for (base, world) in Self.worlds {
+            let arena = try XCTUnwrap(world.arena, "seed \(base)")
+            for row in 9..<21 {
+                let cell = CellPosition(x: arena.mirrored ? arena.originX + 104 : arena.originX - 1,
+                                        y: arena.originY + row)
+                let material = world.material(at: cell)
+                XCTAssertTrue([.empty, .static].contains(material.properties.phase),
+                              "seed \(base): \(material) beside the door at \(cell)")
+            }
+        }
+    }
+
+    // MARK: - Spawn shaft
+
+    func testConnectorKeepOutGeometry() throws {
+        let layout = try XCTUnwrap(CaveSpawnTemplate.layout(width: Self.worldWidth, height: Self.worldHeight))
+        func contains(_ cells: Set<Int>, column: Int, row: Int) -> Bool {
+            cells.contains(row * Self.worldWidth + column)
+        }
+        XCTAssertEqual(layout.capRow, 442)
+        let capped = CaveSpawnTemplate.connectorKeepOut(
+            layout: layout, termination: .init(kind: .cap, carveBottomRow: 442, wallBottomRow: 441, descent: 48))
+        XCTAssertEqual(capped.count, 814)
+        for column in 6...16 {
+            XCTAssertTrue(contains(capped, column: column, row: 441), "cap floor, column \(column)")
+            XCTAssertTrue(contains(capped, column: column, row: 451), "shaft, column \(column)")
+        }
+        for row in 442...450 {
+            XCTAssertFalse(contains(capped, column: 6, row: row), "left flank, row \(row)")
+            XCTAssertFalse(contains(capped, column: 16, row: row), "right flank, row \(row)")
+        }
+
+        let open = CaveSpawnTemplate.connectorKeepOut(
+            layout: layout, termination: .init(kind: .openCave, carveBottomRow: 458, wallBottomRow: 459, descent: 32))
+        XCTAssertEqual(open.count, 726)
+        for column in 6...16 {
+            XCTAssertFalse(contains(open, column: column, row: 457), "below the opening, column \(column)")
+            XCTAssertTrue(contains(open, column: column, row: 458), "opening, column \(column)")
+        }
+    }
+
+    func testArenaKeepsTheSpawnShaft() throws {
+        for (base, world) in Self.worlds {
+            let kind = try assertKeepsTheSpawnShaft(base: base, world: world)
+            if Self.cappedSeeds.contains(base) { XCTAssertEqual(kind, .cap, "seed \(base)") }
+            if Self.landingFloorSeeds.contains(base) { XCTAssertEqual(kind, .openCave, "seed \(base)") }
+        }
+    }
+
+    /// Compares a level with the same level without an arena: the pad, the shaft
+    /// and the end of the fall are untouched, and no fall became long. Returns
+    /// how the shaft ends.
+    @discardableResult
+    private func assertKeepsTheSpawnShaft(base: UInt64, world: CaveWorld) throws -> CaveSpawnTemplate.Termination.Kind {
+        let arena = try XCTUnwrap(world.arena, "seed \(base)")
+        let plain = Self.generator(base: base, level: 8, includesBossArena: false).generateStructureInspected()
+        let layout = try XCTUnwrap(CaveSpawnTemplate.layout(width: Self.worldWidth, height: Self.worldHeight))
+        // Structures keep off the landing floor, a full row of rock that no
+        // other pass reserves; the shaft opens ten rows above it.
+        let landingRows = (432...448).filter { row in
+            (1...30).allSatisfy {
+                plain.excludedCells.contains(row * Self.worldWidth + $0) && plain.preStructureGrid[row][$0] == .solid
+            }
+        }
+        XCTAssertLessThanOrEqual(landingRows.count, 1, "seed \(base): landing rows \(landingRows)")
+        let termination: CaveSpawnTemplate.Termination
+        var kept: Set<Int> = []
+        if let landingRow = landingRows.first {
+            let opening = landingRow + 10
+            termination = .init(kind: .openCave, carveBottomRow: opening, wallBottomRow: opening + 1,
+                                descent: layout.padFloorRow + 1 - opening)
+            kept.formUnion((1...30).map { landingRow * Self.worldWidth + $0 })
+        } else {
+            termination = .init(kind: .cap, carveBottomRow: layout.capRow, wallBottomRow: layout.capRow - 1,
+                                descent: layout.padFloorRow + 1 - layout.capRow)
+        }
+        kept.formUnion(CaveSpawnTemplate.connectorKeepOut(layout: layout, termination: termination))
+
+        let field = Field(world)
+        let plainField = Field(plain.world)
+        for key in kept.sorted() where field.materials[key] != plainField.materials[key] {
+            XCTFail("seed \(base): column \(key % Self.worldWidth), row \(key / Self.worldWidth) turned from "
+                + "\(plainField.materials[key]) to \(field.materials[key])")
+        }
+
+        let bodies = field.bodyBoxes(in: field.materials.map { !$0.blocksCharacter })
+        let plainBodies = plainField.bodyBoxes(in: plainField.materials.map { !$0.blocksCharacter })
+        func drop(_ bodies: [Bool], column: Int) -> Int {
+            var row = 490
+            while row > 0, bodies[(row - 1) * Self.worldWidth + column] { row -= 1 }
+            return 490 - row
+        }
+        for column in 8...10 {
+            XCTAssertLessThanOrEqual(drop(bodies, column: column), max(drop(plainBodies, column: column), 57),
+                                     "seed \(base): fall from the pad at column \(column)")
+        }
+
+        let rect = arena.outerRect
+        for column in 0..<Self.worldWidth {
+            var run = 0
+            var longest = 0
+            for row in 0..<Self.worldHeight {
+                let key = row * Self.worldWidth + column
+                run = bodies[key] && !plainBodies[key] && !rect.contains(field.position(key)) ? run + 1 : 0
+                longest = max(longest, run)
+            }
+            XCTAssertLessThanOrEqual(longest, 200, "seed \(base): new shaft at column \(column)")
+        }
+        return termination.kind
+    }
+
     // MARK: - Levels without an arena
 
     func testFlagOffLeavesEveryLevelWithoutAnArena() {
@@ -298,6 +414,21 @@ final class BossArenaGenerationTests: XCTestCase {
         print("BossArena sweep: \(failures.count) failures of 300, failing seeds \(failures), "
             + "slowest seed \(slowest.base) in \(slowest.time), mean \(total / 300)")
         XCTAssertEqual(failures, [])
+    }
+
+    /// Every seed of the sweep whose spawn is walled in.
+    func testArenaKeepsTheSpawnShaftOnEnclosedSeeds() throws {
+        try skipUnlessSlowTier()
+        let enclosed: [UInt64] = [
+            11, 13, 19, 23, 24, 33, 39, 48, 62, 67, 78, 80, 89, 92, 114,
+            117, 134, 135, 136, 141, 147, 154, 160, 184, 188, 190, 198, 204, 209, 214,
+            215, 223, 226, 237, 242, 248, 261, 267, 270, 271, 274, 282, 284, 288, 299
+        ]
+        XCTAssertEqual(enclosed.count, 45)
+        for base in enclosed {
+            let world = Self.generator(base: base, level: 8, includesBossArena: true).generate()
+            try assertKeepsTheSpawnShaft(base: base, world: world)
+        }
     }
 
     /// The body position just past the door, feet on the main floor.

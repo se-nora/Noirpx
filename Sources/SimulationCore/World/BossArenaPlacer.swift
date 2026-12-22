@@ -128,14 +128,15 @@ struct BossArenaPlacer {
         let spawnKey = spawn.1 * width + spawn.0
         let insideDoor = key(arena.bodyOrigin(column: BossArena.wallThickness, row: BossArena.mainFloorRow,
                                               bodyWidth: bodyWidth))
-        let bodies = reach(from: spawnKey, through: boxes(in: open, width: bodyWidth, height: bodyHeight))
+        let openBodies = boxes(in: open, width: bodyWidth, height: bodyHeight)
+        let bodies = reach(from: spawnKey, through: openBodies)
         if !bodies.visited[insideDoor] {
             // A body beside the door that fits its height walks straight in.
             let targets = Set((0...(BossArena.doorHeight - bodyHeight)).map {
                 key(arena.bodyOrigin(column: -bodyWidth, row: BossArena.mainFloorRow + $0, bodyWidth: bodyWidth))
             })
             guard let path = connector(from: bodies, through: boxes(in: passable, width: bodyWidth, height: bodyHeight),
-                                       to: targets.contains) else { return nil }
+                                       free: openBodies, to: targets.contains) else { return nil }
             for corner in path {
                 for row in 0..<bodyHeight {
                     for cell in (corner + row * width)..<(corner + row * width + bodyWidth) where !open[cell] {
@@ -151,7 +152,9 @@ struct BossArenaPlacer {
         if !cells.visited[goalKey] {
             // Ends in any cell already connected to the goal.
             let goalCells = reach(from: goalKey, through: open).visited
-            guard let path = connector(from: cells, through: passable, to: { goalCells[$0] }) else { return nil }
+            guard let path = connector(from: cells, through: passable,
+                                       free: boxes(in: open, width: bodyWidth, height: bodyHeight),
+                                       to: { goalCells[$0] }) else { return nil }
             for cell in path where !open[cell] {
                 open[cell] = true
                 changes.append((cell, .empty))
@@ -239,27 +242,37 @@ struct BossArenaPlacer {
         return Reach(order: order, visited: visited)
     }
 
-    /// The shortest chain of passable positions from a reached one to a
-    /// target, in walking order and without the reached start; nil when none.
-    private func connector(from reached: Reach, through passable: [Bool], to isTarget: (Int) -> Bool) -> [Int]? {
+    /// The chain of passable positions from a reached one to a target that
+    /// enters the fewest positions outside `free`, in walking order and without
+    /// the reached start; nil when none. Preferring open space over a short cut
+    /// keeps a connector from digging one deep straight shaft.
+    private func connector(from reached: Reach, through passable: [Bool], free: [Bool],
+                           to isTarget: (Int) -> Bool) -> [Int]? {
         var visited = reached.visited
         var parent = [Int](repeating: -1, count: passable.count)
+        // Positions at the current cost, and those that cost one more. A step's
+        // cost depends only on where it leads, so the first discovery is cheapest.
         var queue = reached.order
-        var head = 0
-        while head < queue.count {
-            let current = queue[head]
-            head += 1
-            for step in [1, -1, width, -width] where passable[current + step] && !visited[current + step] {
-                let next = current + step
-                visited[next] = true
-                parent[next] = current
-                if isTarget(next) {
-                    var path = [next]
+        var later: [Int] = []
+        while !queue.isEmpty {
+            var head = 0
+            while head < queue.count {
+                let current = queue[head]
+                head += 1
+                if isTarget(current) {
+                    var path = [current]
                     while let last = path.last, parent[last] >= 0 { path.append(parent[last]) }
                     return path.dropLast().reversed()
                 }
-                queue.append(next)
+                for step in [1, -1, width, -width] where passable[current + step] && !visited[current + step] {
+                    let next = current + step
+                    visited[next] = true
+                    parent[next] = current
+                    if free[next] { queue.append(next) } else { later.append(next) }
+                }
             }
+            queue = later
+            later = []
         }
         return nil
     }

@@ -393,11 +393,15 @@ public struct CaveWorldGenerator: Sendable {
         var finalSpawnCell2 = spawnCell
         var finalGoalCell2 = goalCell
         var landingCells = Set<Int>()
+        var connectorKeepOut = Set<Int>()
         if let layout = layout {
             // Scan termination on the unmodified grid (pre-pass).
             let term = CaveSpawnTemplate.termination(layout: layout) { gx, gy in
                 guard gx >= 0, gx < w, gy >= 0, gy < h else { return false }
                 return grid[gy][gx] == .empty
+            }
+            if includesBossArena {
+                connectorKeepOut = CaveSpawnTemplate.connectorKeepOut(layout: layout, termination: term)
             }
 
             // 1. Purge: footprint cells that are not .empty or .solid become .solid.
@@ -554,7 +558,7 @@ public struct CaveWorldGenerator: Sendable {
                 grid: &grid,
                 spawn: finalSpawnCell2,
                 goal: finalGoalCell2,
-                excluded: [vaultCells, layout?.maximalFootprint ?? [], landingCells] + structureCells
+                excluded: [vaultCells, connectorKeepOut, landingCells] + structureCells
             )
         }
 

@@ -93,7 +93,9 @@ pairs (`scripts/test-checks-build-gate.sh` only, only under `FAKE_MAC=queued`).
 The limits and the other cases are unchanged. This is hardening from reading the
 code: starvation is less likely, not ruled out (a 15 s stall of `sh`, of
 `python3` starting or of the marking loop still fails case I, loudly). F3 (the
-retry) is not shipped: its trigger needs a saturated run, and none was made.
+retry) is not shipped: its trigger needs a saturated run, and none was made. PO
+accepted it as hardening: read the title's "no longer fails" as "less likely to
+fail".
 
 **Cause not reproduced.** No saturated run was made (0 of 3): `taskpolicy -b
 true` was refused in this runner ("Permission to use Bash has been denied

@@ -1,7 +1,7 @@
 ---
 id: creature-wand-casting-core
 title: Creature wand casting core (SimulationCore)
-status: inprogress
+status: todo
 priority: 33
 complexity: 6
 track: noita

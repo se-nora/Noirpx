@@ -8,6 +8,7 @@ track: tooling
 depends: []
 blocked-by: []
 areas: [tests-infra]
+runner: claude
 group: checks-hosted-host-low-swap-kill
 ---
 

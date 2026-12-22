@@ -1,7 +1,7 @@
 ---
 id: session-best-death-latch
 title: Session best updates on every death, not only the first
-status: inprogress
+status: todo
 priority: 30
 complexity: 2
 track: noita

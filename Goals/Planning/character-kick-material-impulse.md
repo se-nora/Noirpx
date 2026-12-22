@@ -23,6 +23,7 @@ A design spike, not an implementation. Compare options for giving a kick impulse
 - The `digestVersion` impact and the save impact (`SaveCodec`): whether the field is digested and saved, and the version bump each option needs.
 - A performance budget: cost per tick with no kick (it must stay near zero), cost during a kick, memory per chunk.
 - At least one cheap alternative that needs no field, such as a one-shot displacement of the cells in the rectangle by an ordinary command, against the shipping behaviour (rigid bodies only).
+- If `player-body-splash` has merged, its throw primitive (cells carried by debris particles) is one of the options; it does not settle the kick's carrier.
 - Out of scope: the input binding (`character-kick-input`), the status gate (`player-kick`), wiring any option into the shipping rules.
 
 ## Acceptance

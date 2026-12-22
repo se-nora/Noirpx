@@ -335,6 +335,37 @@ Runs containing splitter species diverge from pre-split golden
 `sessionDigest` values (expected rule change); non-splitter replays are unaffected
 because appended catalog entries keep `species(for:)` indices 0-16 stable.
 
+### Wand caster (hexmage)
+
+The `hexmage` is a ground creature (4 x 6 cells, 6 health, move interval 6,
+detection radius 40, lose-interest radius 60, no bite, faction `cavern`,
+`LootTable.standard`) that attacks with `AttackMode.caster`. It is in no biome
+roster or spawn plan; authoring and tests place it.
+
+**Wand.** `CreatureSpecies.wandConfig` gives each hexmage its own
+`Creature.wandController`: four `firebolt` slots, no modifiers, 100 mana
+regenerating 1 per tick, cast delay, recharge and spread 0, seeded from the
+creature id. The controller ticks exactly once per creature step while the
+hexmage lives, whether or not it can cast, so mana and cooldowns run while it
+is idle, wandering or frozen.
+
+**Casting.** It can cast while it has a target, is not frozen, the player's
+center is within the detection radius (Chebyshev between centers) and a line of
+sight joins the two centers. Stun blocks movement only (`StatusSlots.blocks`),
+so a stunned hexmage still casts but does not move. It winds up for 8 ticks,
+only when the wand can start a cast, then releases one bolt per tick from its
+center toward the player's center; each bolt takes `shotHitPoints` = 7. Losing
+eligibility cancels the wind-up and the volley, and the next volley starts with
+a full wind-up. With line of sight held, volleys start 38 ticks apart (30-tick
+firebolt cooldown plus the wind-up).
+
+**Movement.** It neither follows paths nor patrols a territory. While chasing
+or touching the player it steps on its move interval: away from a player closer
+than `preferredMinimumDistance` = 16, toward one further than that which is out
+of detection range or out of sight, otherwise it holds. Each step needs safe
+footing (supported, no lava, acid or fire in the body or floor row). It does
+not move while winding up, and wanders like other ground creatures.
+
 
 ### API
 
@@ -880,7 +911,8 @@ kinds. Crawler and basher roll core, grip and emitter independently (10% and
 20% each; tiers 0, 1, 2 weighted 70, 25, 5). Spitling, burstback and turretmoth
 carry a loadout of one core, grip and emitter and drop one to three of those,
 none twice (spitling all tier 0, burstback a tier-1 grip, turretmoth a tier-1
-core and emitter). Every other kind drops no part. `WandPartLoot.parts` rolls at
+core and emitter). Every other kind drops no part, the hexmage included:
+casting from a wand does not make it a part source. `WandPartLoot.parts` rolls at
 most `maxPartsPerDeath` = 3 from a `SplitMix64` seeded by the same loot seed
 xor `WandPartLoot.streamSalt`, so parts neither shift the `LootTable` picks nor
 draw from the simulation's random stream, and a smaller limit cuts the tail of

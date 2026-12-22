@@ -34,7 +34,7 @@ final class CreatureSpeciesTests: XCTestCase {
     }
 
     func testFifteenSpeciesSpawnable() {
-        XCTAssertEqual(speciesCatalog.count, 21, "Expected 21 species (17 original + 4 splitters), got \(speciesCatalog.count)")
+        XCTAssertEqual(speciesCatalog.count, 22, "Expected 22 species (17 original + 4 splitters + 1 caster), got \(speciesCatalog.count)")
         let crawler = species(id: "crawler")!
         let basher = species(id: "basher")!
         let scuttler = species(id: "scuttler")!
@@ -111,7 +111,7 @@ final class CreatureSpeciesTests: XCTestCase {
             .burstback: [0, 0, 7], .turretmoth: [0, 0, 14], .healmender: [0, 0, 0],
             .cowardmite: [0, 0, 0], .suicidegrub: [0, 0, 0], .smallWorm: [6, 20, 0],
             .largeWorm: [17, 30, 0], .broodmaw: [14, 30, 0], .broodmite: [6, 20, 0],
-            .splitwing: [6, 20, 0], .splitling: [0, 0, 0]
+            .splitwing: [6, 20, 0], .splitling: [0, 0, 0], .hexmage: [0, 0, 7]
         ]
         for kind in Creature.Kind.allCases {
             let entry = species(for: kind)

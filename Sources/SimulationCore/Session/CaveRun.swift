@@ -2105,6 +2105,12 @@ public struct CaveRun {
         }) else {
             throw SaveError.invalidGameplayField(.creatureBitePause)
         }
+        // A creature wand is not saved, so no save holds a living caster.
+        guard state.creatures.allSatisfy({
+            species(for: $0.kind).wandConfig == nil || $0.state == .dead
+        }) else {
+            throw SaveError.invalidGameplayField(.creatureWand)
+        }
         // Wand count must be >= 1 (worker indexes wands[0])
         guard state.wands.count >= bounds.minWandCount && state.wands.count <= bounds.maxWandCount else {
             throw SaveError.wandCountOutOfRange(count: state.wands.count, min: bounds.minWandCount, max: bounds.maxWandCount)

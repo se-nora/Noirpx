@@ -19,7 +19,7 @@ final class AudioCreatureVocalTests: XCTestCase {
         .turretmoth: "turretmoth", .healmender: "healmender", .cowardmite: "cowardmite",
         .suicidegrub: "suicidegrub", .smallWorm: "smallworm", .largeWorm: "largeworm",
         .broodmaw: "broodmaw", .broodmite: "broodmite", .splitwing: "splitwing",
-        .splitling: "splitling",
+        .splitling: "splitling", .hexmage: "hexmage",
     ]
 
     private func makeEngine(assetLoader: AudioAssetLoading = AudioAssetLoader(),

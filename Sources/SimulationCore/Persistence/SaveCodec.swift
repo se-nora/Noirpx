@@ -1358,8 +1358,13 @@ public struct SaveCodec: Sendable {
     /// Builds a `RunSaveState` from a `CaveRun` with the given wand runtime states.
     /// Internal helper for `CaveRun.makeSaveState(wandRuntime:)`.
     /// - Throws: `SaveError.invalidGameplayField(.sanctuaryOfferId)` for a sanctuary offer
-    ///   whose id does not derive from its content.
+    ///   whose id does not derive from its content, and `.creatureWand` for a
+    ///   living creature with a wand.
     internal func runSaveState(from run: CaveRun, wandRuntimes: [WandController.WandRuntimeState]) throws -> RunSaveState {
+        if run.creatures.contains(where: { $0.alive && $0.wandController != nil }) {
+            throw SaveError.invalidGameplayField(.creatureWand)
+        }
+
         // Chunks
         let chunks = run.simulation.snapshot.fullChunks.sorted { a, b in
             if a.position.y != b.position.y { return a.position.y < b.position.y }

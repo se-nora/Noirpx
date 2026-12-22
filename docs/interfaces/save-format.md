@@ -467,6 +467,14 @@ Player health is `healthThousandths`, a u32 in thousandths of a hit point, the
 first field of the progression block: decode and `CaveRun.restore` reject values
 above `CaveRun.maxHealthCeiling * 1000` (the `baseMaxHealth` pool plus the
 max-health perk bonus) with `SaveError.invalidGameplayField(.health)`. Each
+creature record holds no wand state, so a living creature with a wand (the
+`hexmage`) cannot be saved: every encoder of a `CaveRun` (`makeSaveState`,
+`encodedCaveRun`, `encodeRun`) throws
+`SaveError.invalidGameplayField(.creatureWand)`, and `CaveRun.restore` rejects
+a record whose species has a `wandConfig` and whose state is not dead with the
+same error. A hardcore run's `makeSaveState` still returns nil first. Dead
+casters save and restore like any other creature. No generated roster places
+a caster, so play never reaches the refusal. Each
 creature record holds an i32 `bitePauseRemaining` after
 `attackCooldownRemaining`; `CaveRun.restore` rejects values outside
 `0...bitePauseTicks` of the species with

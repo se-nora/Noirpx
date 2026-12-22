@@ -1310,9 +1310,16 @@ emitter and are the same as without it.
   Contract:
   [Cave Run death outputs](docs/interfaces/cave-world-and-cave-run.md#creature-death-outputs),
   [remains materials](docs/interfaces/materials-reactions.md#remains-materials-18-20).
+- **A creature wand lives in its `Creature`.** A caster species names a wand
+  loadout, and each instance owns a `WandController` that the creature step
+  ticks, so casting obeys the same mana, delay and cooldown rules as the
+  player's wand and `CaveRun` holds no second copy to tick. The controller is
+  digested but not saved: saving or restoring a living caster is refused, and
+  natural spawning of casters waits until creature wand state is persisted.
 - **Wand parts roll from their own table and stream.** `WandPartDropTable` is an
   exhaustive switch over creature kinds, so a new kind has to decide what it
   drops, and `WandPartLoot` rolls from the death's loot seed under its own salt.
+  The hexmage casts from a wand and drops no part.
   Parts follow gold and flask in the drop list and fill what is left of the four
   drops. Weighted entries in the existing `LootTable` were rejected: they change
   its totals and shift every gold and flask roll. Collected parts are `CaveRun`

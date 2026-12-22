@@ -9,6 +9,7 @@ public struct Creature: Sendable {
         case spitling, chargeshade, burstback, turretmoth, healmender, cowardmite, suicidegrub
         case smallWorm, largeWorm
         case broodmaw, broodmite, splitwing, splitling
+        case hexmage
     }
 
     /// A single segment of a segmented worm body.
@@ -146,6 +147,10 @@ public struct Creature: Sendable {
     /// Flask this creature carries and drops on death; cleared once dropped.
     public var carriedFlask: FlaskFill?
 
+    /// The wand this creature casts from; nil unless its species has a
+    /// `wandConfig`. Digested, not saved.
+    public internal(set) var wandController: WandController?
+
     /// Waypoints being followed. Session-only: not saved, compared or digested.
     public internal(set) var currentPath: WaypointPath?
     /// Held path goal and request state. Session-only, like `currentPath`.
@@ -189,6 +194,26 @@ public struct Creature: Sendable {
             self.segmentedBody = SegmentedBody(headPosition: position,
                                                 segmentCount: sp.segmentCount,
                                                 direction: direction)
+        }
+        if let config = sp.wandConfig {
+            let slots: [Spell?] = config.slotBlueprintIds.map { blueprintId in
+                guard let blueprint = RecipeRegistry.blueprintById[blueprintId] else {
+                    preconditionFailure("Unknown wand blueprint \(blueprintId) for species \(sp.id)")
+                }
+                return Spell(blueprint: blueprint)
+            }
+            let wand = Wand(slots: slots, capacity: slots.count,
+                            castDelayTicks: config.castDelayTicks,
+                            rechargeTimeTicks: config.rechargeTimeTicks,
+                            manaMax: config.manaMax, manaRegenPerTick: config.manaRegenPerTick,
+                            spreadDegrees: config.spreadDegrees)
+            // Seeded from the id alone: ids are deterministic and the loadout
+            // never draws.
+            self.wandController = WandController(
+                wand: wand,
+                manaPool: ManaPool(maximum: wand.manaMax, regenerationPerTick: wand.manaRegenPerTick,
+                                   startingMana: wand.manaMax),
+                seed: id ^ 0x4845_584D_4147_4500, wandIndex: 0)
         }
     }
 
@@ -279,6 +304,7 @@ extension Creature: Equatable {
         lhs.chargeDirection == rhs.chargeDirection &&
         lhs.segmentedBody == rhs.segmentedBody &&
         lhs.carriedFlask == rhs.carriedFlask &&
+        lhs.wandController == rhs.wandController &&
         lhs.packId == rhs.packId &&
         lhs.provoked == rhs.provoked &&
         lhs.lockedTargetId == rhs.lockedTargetId
@@ -435,14 +461,22 @@ extension Creature {
         }
 
         // 5. Attack state machine (wind-up, cooldown, telegraph, projectile/explosion/heal).
-        if !statusResult.attackBlocked, targetMode != .none {
+        // A caster runs every tick so its wand's mana and cooldowns keep running.
+        let spec = species(for: kind)
+        if spec.attackMode == .caster {
+            updateCaster(spec: spec, canAct: !statusResult.attackBlocked && targetMode != .none,
+                         characterPosition: characterPosition, materialAt: materialAt, result: &result)
+        } else if !statusResult.attackBlocked, targetMode != .none {
             updateAttackState(cells: cells, characterPosition: characterPosition, characterBody: characterBody,
                               materialAt: materialAt, bounds: bounds, result: &result)
         }
 
         // 6. Movement on cadence — skipped if movementBlocked (frozen/stunned).
+        // A caster in body contact (.attack) still moves, to back away.
         phase += 1
-        if !statusResult.movementBlocked && (state == .wander || state == .chase || state == .fleeing), phase % moveInterval == 0 {
+        let casterEngaged = spec.attackMode == .caster && (state == .chase || state == .attack)
+        if !statusResult.movementBlocked && (casterEngaged || state == .wander || state == .chase || state == .fleeing),
+           phase % moveInterval == 0 {
             // Flee away from player; stepper handles support/death rules.
             if state == .fleeing {
                 direction = position.x < characterPosition.x ? -1 : 1
@@ -464,10 +498,13 @@ extension Creature {
                     direction = dx > 0 ? 1 : -1
                 }
             }
-            // A chasing path follower moves along its path; otherwise the
-            // per-mode stepper moves it.
+            // An engaged caster keeps its distance; a chasing path follower
+            // moves along its path; otherwise the per-mode stepper moves it.
             let oldPosition = position
-            if state == .chase, let next = advanceAlongPath(bounds: bounds, materialAt: materialAt) {
+            if casterEngaged {
+                position = casterMove(spec: spec, characterPosition: characterPosition,
+                                      bounds: bounds, materialAt: materialAt) ?? position
+            } else if state == .chase, let next = advanceAlongPath(bounds: bounds, materialAt: materialAt) {
                 position = next
             } else {
                 position = movementStepper.step(into: position, direction: &direction,
@@ -487,7 +524,6 @@ extension Creature {
             // then advance the segment trail.
             if let body = segmentedBody, position != oldPosition {
                 let mat = materialAt(position)
-                let spec = species(for: kind)
                 if Material.isDiggable(mat, digPower: spec.digPower) {
                     result.excavations = [position]
                 }
@@ -535,10 +571,12 @@ extension Creature {
 
     // MARK: - Path following
 
-    /// Whether this kind follows waypoint paths: ground walkers that move.
+    /// Whether this kind follows waypoint paths: ground walkers that move,
+    /// except casters, which keep their distance (`casterMove`).
     static func followsPaths(_ kind: Kind) -> Bool {
         let spec = species(for: kind)
         return spec.movementMode == .ground && spec.attackMode != .stationaryTurret
+            && spec.attackMode != .caster
     }
 
     // MARK: - Patrol
@@ -717,6 +755,75 @@ extension Creature {
         return true
     }
 
+    // MARK: - Caster
+
+    /// One tick of a caster: its telegraph, its wand and the shots the wand
+    /// releases, all aimed at the player's center. The wand ticks exactly once
+    /// here, whether or not the caster can cast.
+    private mutating func updateCaster(spec: CreatureSpecies, canAct: Bool,
+                                       characterPosition: CellPosition,
+                                       materialAt: (CellPosition) -> Material,
+                                       result: inout TickResult) {
+        let origin = center
+        let aim = characterCenter(characterPosition)
+        let eligible = canAct && chebyshev(origin, aim) <= spec.detectionRadius
+            && hasLineOfSight(to: aim, materialAt: materialAt)
+
+        if !eligible {
+            // An interrupted volley ends; the next one telegraphs afresh.
+            wandController?.cancelCast()
+            if windUpRemaining > 0 || state == .windingUp {
+                windUpRemaining = 0
+                windUpTarget = nil
+                state = .chase
+                stateTicks = 0
+            }
+        } else if windUpRemaining > 0 {
+            windUpRemaining -= 1
+            state = .windingUp
+            stateTicks += 1
+            if windUpRemaining == 0 {
+                _ = wandController?.tryStartCast()
+                windUpTarget = nil
+                state = .chase
+                stateTicks = 0
+            }
+        }
+
+        let casts = wandController?.tick() ?? []
+        _ = wandController?.drainCastEvents()
+        for cast in casts {
+            result.projectileSpawns.append(ProjectileSpawn(blueprintId: cast.blueprint.id, origin: origin,
+                                                           target: aim, owner: .creature(id: id, kind: kind)))
+        }
+
+        // Telegraph only a volley the wand can start: tried on a copy.
+        guard eligible, windUpRemaining == 0, attackCooldownRemaining == 0,
+              var trial = wandController, trial.castState == .idle,
+              trial.tryStartCast() == .started else { return }
+        startWindUp(spec: spec, target: aim)
+    }
+
+    /// An engaged caster's step: away from a player closer than
+    /// `preferredMinimumDistance`, toward one further off that it cannot cast
+    /// at, else nil (hold). Only onto safe footing.
+    private mutating func casterMove(spec: CreatureSpecies, characterPosition: CellPosition,
+                                     bounds: ClosedRange<Int>,
+                                     materialAt: (CellPosition) -> Material) -> CellPosition? {
+        let aim = characterCenter(characterPosition)
+        let toward = center.x < aim.x ? 1 : -1
+        direction = toward
+        let distance = chebyshev(center, aim)
+        if distance < spec.preferredMinimumDistance {
+            return pathMove(step: -toward, climbing: false, bounds: bounds, materialAt: materialAt)
+        }
+        guard distance > spec.preferredMinimumDistance,
+              distance > spec.detectionRadius || !hasLineOfSight(to: aim, materialAt: materialAt) else {
+            return nil
+        }
+        return pathMove(step: toward, climbing: false, bounds: bounds, materialAt: materialAt)
+    }
+
     // MARK: - Attack state machine
 
     private mutating func updateAttackState(cells: [CellPosition],
@@ -802,6 +909,10 @@ extension Creature {
             case .allyHealer:
                 // Handled above.
                 break
+
+            case .caster:
+                // Runs in updateCaster.
+                break
             }
         }
     }
@@ -886,7 +997,7 @@ extension Creature {
         case .allyHealer:
             healAllies(materialAt: materialAt, result: &result)
 
-        case .cowardFlee, .melee:
+        case .cowardFlee, .melee, .caster:
             break
         }
 

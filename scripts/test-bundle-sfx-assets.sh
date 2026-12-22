@@ -51,6 +51,7 @@ for name in species:
     keys[f"creatureHurt-{name}"] = f"creature/{name}_hurt"
     keys[f"creatureDeath-{name}"] = f"creature/{name}_death"
 keys.update({"creatureHurt": "creature/generic_hurt", "creatureDeath": "creature/generic_death",
+             "creatureHurt-hexmage": "creature/generic_hurt", "creatureDeath-hexmage": "creature/generic_death",
              "impact-water": "material/splash", "impact-fire": "material/ignite",
              "impact-acid-rock": "material/acid_sizzle", "impact-acid-sand": "material/acid_sizzle",
              "impact-acid-corpse": "material/acid_sizzle", "impact-lava-water": "material/steam_hiss",

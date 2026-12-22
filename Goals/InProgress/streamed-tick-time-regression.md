@@ -1,7 +1,7 @@
 ---
 id: streamed-tick-time-regression
 title: Find and fix the streamed scene tick-time regression
-status: todo
+status: inprogress
 priority: 20
 complexity: 5
 track: perf

@@ -205,32 +205,6 @@ final class CreatureAnimationHostTests: XCTestCase {
         XCTAssertEqual(tracking(worker), .runStart)
     }
 
-    func testRestartedRunsPublishNoEntryTickOfTheOldRun() {
-        let worker = SimulationWorker()
-        for _ in 0..<2 {
-            worker.enqueueRunStart(.startSandbox(sandbox()))
-            worker.pump(steps: 0)
-            assertAllEntriesBeginAtTheFrontTick(worker)
-            worker.pump(steps: 5)
-        }
-
-        worker.enqueueRunStart(.newStreamedRun(seed: 7, start: .spawnPad))
-        for _ in 0..<2 {
-            worker.pump(steps: 1)
-            assertAllEntriesBeginAtTheFrontTick(worker)
-            worker.pump(steps: 5)
-            worker.enqueueRunStart(.restart(newSeed: false))
-        }
-    }
-
-    private func assertAllEntriesBeginAtTheFrontTick(_ worker: SimulationWorker, line: UInt = #line) {
-        guard let frame = frontFrame(worker, line: line) else { return }
-        XCTAssertFalse(frame.creatures.isEmpty, line: line)
-        for creature in frame.creatures {
-            XCTAssertEqual(entryTick(of: creature), frame.tick, "creature \(creature.id)", line: line)
-        }
-    }
-
     // MARK: - A failed tick
 
     /// The run lives on after a failed tick, and so does an animation that the

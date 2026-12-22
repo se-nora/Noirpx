@@ -317,7 +317,7 @@ final class StreamedRunHostTests: XCTestCase {
             worldBounds: nil,
             previousSnapshot: nil,
             animationTracking: &animationTracking,
-            runGeneration:0
+            runGeneration: 0
         )
         XCTAssertNil(baseline.residentChunks)
         XCTAssertNil(SnapshotBundle.empty.residentChunks)
@@ -733,7 +733,7 @@ final class StreamedRunHostTests: XCTestCase {
             worldBounds: nil,
             previousSnapshot: nil,
             animationTracking: &animationTracking,
-            runGeneration:try XCTUnwrap(model.currentBundle).runGeneration
+            runGeneration: try XCTUnwrap(model.currentBundle).runGeneration
         )
         model.simulationWorker.publishForTesting(caveBundle)
         model.update(at: ProcessInfo.processInfo.systemUptime)

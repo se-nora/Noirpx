@@ -7,6 +7,7 @@ track: infra
 depends: [level-request-failure-fail-closed]
 blocked-by: []
 areas: [app-host, hud]
+runner: claude
 complexity: 4
 ---
 

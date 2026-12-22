@@ -8,6 +8,7 @@ track: noita
 depends: [creature-wand-casting-core]
 blocked-by: []
 areas: [persistence-core, entities, spells]
+runner: claude
 ---
 
 ## Why

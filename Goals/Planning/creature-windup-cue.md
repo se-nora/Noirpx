@@ -8,6 +8,7 @@ track: noita
 depends: []
 blocked-by: []
 areas: [rendering]
+runner: claude
 ---
 
 ## Why

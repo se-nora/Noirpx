@@ -8,6 +8,7 @@ track: noita
 depends: [creature-wand-state-persistence]
 blocked-by: []
 areas: [worldgen, entities, world]
+runner: claude
 ---
 
 ## Why

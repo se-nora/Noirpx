@@ -8,6 +8,7 @@ track: infra
 depends: [checks-build-gate-selftest-case-i-starvation]
 blocked-by: []
 areas: [tests-infra]
+runner: claude
 group: checks-build-gate-selftest-saturated-pass
 ---
 

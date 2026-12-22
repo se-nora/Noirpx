@@ -8,6 +8,7 @@ track: noita
 depends: [light-water-glint]
 blocked-by: []
 areas: [rendering, benchmarks]
+runner: claude
 ---
 
 ## Why

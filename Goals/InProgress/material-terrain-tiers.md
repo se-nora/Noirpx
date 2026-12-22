@@ -8,7 +8,7 @@ track: noita
 depends: [material-property-catalog]
 blocked-by: []
 areas: [sim-rules, worldgen]
-runner: claude, opencode
+runner: claude
 ---
 
 ## Why

@@ -7,6 +7,7 @@ track: infra
 depends: [replay-recorder]
 blocked-by: []
 areas: [app-host, hud, simulation-worker, replay]
+runner: claude
 complexity: 5
 ---
 

@@ -8,6 +8,7 @@ track: tooling
 depends: [hosted-host-memory-profile]
 blocked-by: []
 areas: [tests-infra]
+runner: claude
 group: checks-hosted-host-low-swap-kill
 ---
 

@@ -2,7 +2,7 @@
 id: ragdoll-lighting
 title: Witch casts shadows; wand tip is a light
 status: planning
-priority: 58
+priority: 9
 complexity: 6
 track: noita
 depends: [ragdoll-render-layer, emissive-light-merging, projectile-origin-and-light-interpolation]

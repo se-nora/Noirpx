@@ -2,7 +2,7 @@
 id: witch-pose
 title: Distance-driven integer witch pose and gait
 status: planning
-priority: 52
+priority: 9
 complexity: 6
 track: noita
 depends: [ragdoll-core]

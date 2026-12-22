@@ -2,7 +2,7 @@
 id: ragdoll-core
 title: Integer Verlet ragdoll with swept cell collision
 status: planning
-priority: 50
+priority: 9
 complexity: 7
 track: noita
 depends: []

@@ -2,7 +2,7 @@
 id: ragdoll-world-interaction
 title: Ragdoll pushes liquids and powder
 status: planning
-priority: 62
+priority: 9
 complexity: 8
 track: noita
 depends: [ragdoll-attachments, character-kick-material-impulse]

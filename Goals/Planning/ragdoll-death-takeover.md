@@ -2,7 +2,7 @@
 id: ragdoll-death-takeover
 title: Death hands the body to the ragdoll
 status: planning
-priority: 64
+priority: 9
 complexity: 5
 track: noita
 depends: [ragdoll-publish]

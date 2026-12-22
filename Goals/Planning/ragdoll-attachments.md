@@ -2,7 +2,7 @@
 id: ragdoll-attachments
 title: Hat and wand as separate bodies that detach
 status: planning
-priority: 60
+priority: 9
 complexity: 7
 track: noita
 depends: [ragdoll-publish, player-knockback]

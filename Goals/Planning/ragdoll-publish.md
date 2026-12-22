@@ -2,7 +2,7 @@
 id: ragdoll-publish
 title: Character rig in CaveRun and StreamedRun, published and interpolated
 status: planning
-priority: 54
+priority: 9
 complexity: 7
 track: noita
 depends: [witch-pose]

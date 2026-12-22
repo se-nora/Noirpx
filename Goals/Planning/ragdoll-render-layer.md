@@ -2,7 +2,7 @@
 id: ragdoll-render-layer
 title: Sub-pixel witch raster lit by the light map
 status: planning
-priority: 56
+priority: 9
 complexity: 7
 track: noita
 depends: [ragdoll-publish, particle-layer-blend-dedupe, blast-flash-ring-single-blend]

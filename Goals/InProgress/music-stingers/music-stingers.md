@@ -35,3 +35,27 @@ Children: `music-stinger-playback`, `music-stinger-hooks`.
 
 - Both children are merged and `docs/interfaces/host-and-input.md` (Music) lists
   each moment and its stinger.
+
+## Result
+
+Both children are delivered: stinger playback over ducked music (0.407.0,
+`music-stinger-playback`) and the five run moments (0.416.0,
+`music-stinger-hooks`). The "Stinger moments" table in
+`docs/interfaces/host-and-input.md` lists death or new best, run start, level
+complete and perk taken with their stingers. This delivery changes goal files
+only, so architecture, implementation, code review and new tests do not apply.
+
+Left open:
+
+- `sting/new_best` does not play in the app until `session-best-death-latch`
+  lands.
+- `boss_appears` and `boss_defeated` are neither bundled nor wired; see
+  `boss-encounter-stingers`.
+- Host-level flow tests are tracked in `music-stinger-host-flow-tests`. A stray
+  `run_start` can play after a failed restart or new-run build at level 1.
+
+Showcase: exempt (no code change).
+
+Unverified: nobody has heard a stinger (loudness, ducking, fit), and there is no
+iPhone evidence. To check by ear, launch with `--sound`, start a run, cast a
+spell, then die.

@@ -57,5 +57,8 @@ Left open:
 Showcase: exempt (no code change).
 
 Unverified: nobody has heard a stinger (loudness, ducking, fit), and there is no
-iPhone evidence. To check by ear, launch with `--sound`, start a run, cast a
-spell, then die.
+iPhone evidence. The shipped app has not been run through a stinger followed by
+sound effects: the Release build succeeded and a headless cave run rendered, but
+headless mode ignores stingers and the muted real-window launch was refused by
+the pass's permission mode. To check by ear, launch with `--sound`, start a run,
+cast a spell, then die.

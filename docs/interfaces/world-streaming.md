@@ -614,6 +614,9 @@ entry key below.
 typealias StreamedRun.Residency = (visible: ChunkRegion, priorities: [ChunkPosition: ChunkPriority])
 StreamedRun(seed: UInt64, start: StreamedRun.Start = .spawnPad, workers: Int = 1,
             residency: (CellPosition) -> StreamedRun.Residency) throws
+mutating func advance(input: CharacterInput,
+                      residency: (CellPosition) -> StreamedRun.Residency) throws -> StreamedWorld.StepReport
+// builds the CharacterInput and calls advance(input:residency:)
 mutating func advance(horizontal: Int, jump: Bool, heldJump: Bool = false,
                       residency: (CellPosition) -> StreamedRun.Residency) throws -> StreamedWorld.StepReport
 mutating func paint(_ material: Material, at position: CellPosition) throws -> Bool
@@ -660,6 +663,12 @@ start focus and runs the priority `recenter`, so every in-world `.critical` and
 `.high` chunk within `priorityLoadGap` (4) of the visible region is resident
 before any tick (up to 17 × 17 = 289 chunks). `recenter` is only ever called
 there, never mid-run.
+
+**Input.** `advance(input:residency:)` is the one tick implementation;
+`advance(horizontal:jump:heldJump:residency:)` builds a `CharacterInput` and
+calls it. `CharacterInput` clamps `horizontal` to -1...1. The clamp changes no
+outcome, because the character reads only the sign of `horizontal`, so both
+entry points give the same state for the same values.
 
 **Tick order: character, camera, world, vitals.** `advance` moves the
 character against the previous step's snapshot, asks `residency` for the focus

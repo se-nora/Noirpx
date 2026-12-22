@@ -49,10 +49,13 @@ Left open:
 
 - `sting/new_best` does not play in the app until `session-best-death-latch`
   lands.
-- `boss_appears` and `boss_defeated` are neither bundled nor wired; see
-  `boss-encounter-stingers`.
-- Host-level flow tests are tracked in `music-stinger-host-flow-tests`. A stray
+- `boss_appears` and `boss_defeated` are neither bundled nor wired.
+  `boss-encounter-stingers` takes that wiring over from
+  `creature-boss-encounters`, which Scope above names.
+- Host-level flow tests are tracked in `music-stinger-host-flow-tests`;
+  `level_complete` and `perk_taken` are proven at detector level only. A stray
   `run_start` can play after a failed restart or new-run build at level 1.
+- The real end-of-playback callback is tested only through a test hook.
 
 Showcase: exempt (no code change).
 

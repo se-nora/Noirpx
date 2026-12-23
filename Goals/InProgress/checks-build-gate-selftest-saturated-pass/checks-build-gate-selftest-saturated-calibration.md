@@ -82,7 +82,7 @@ Partial: saturated passes not run (0 of 3). The runner refused both
 goal asks for. Follow-up: `checks-build-gate-selftest-saturated-runs`
 (planning, waits for the owner's permission for those two commands).
 
-What shipped, all in `scripts/test-checks-build-gate.sh`: a completion line for
+What shipped in `scripts/test-checks-build-gate.sh`: a completion line for
 every extended wait (met or timed out);
 `NOIRPX_SELFTEST_WAIT_LOG=<absolute path>`, which records a row for every wait;
 case I's largest gap between wait marks; comments and a final line that say the
@@ -176,7 +176,20 @@ Unverified:
 - The gap is measured between wait marks only: case I's `ios` and `swift` calls
   do not queue, so their start-up gaps are not recorded.
 
-No showcase scenario: shell test harness only, nothing visible or behavioral.
+Also shipped, after the first delivery attempt: one assertion in
+`ScenarioCaptureTests/testWatchdogFailsARenderWhoseFFmpegNeitherReadsNorExits`.
+The first `merge-goal.sh --checks full` run failed on that test only (1 failed,
+4383 passed, 5 skipped; "Expected failure ... none recorded" after 2.887 s), so
+the steps after the unit tests (snapshot churn, further self-tests, hosted
+tests) did not run in that attempt. Sending SIGKILL to the test's ffmpeg stub
+by hand before the 5 s stall limit gives the same log, so something outside the
+test most likely killed the stub. The sender was not found: this is not a fix
+and the test can fail this way again. The assertion makes an end before 5 s say
+so; a kill after 5 s but before a late watchdog tick still reports only "none
+recorded". Follow-up: `scenario-capture-watchdog-outside-sigkill`.
+
+No showcase scenario: shell test harness and one test assertion, nothing visible
+or behavioral.
 
 For the integrator or owner: add `checks-build-gate-selftest-saturated-runs` to
 the `depends` of `checks-build-gate-selftest-saturated-pass`. Without that, the

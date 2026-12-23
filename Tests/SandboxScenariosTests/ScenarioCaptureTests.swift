@@ -1146,10 +1146,16 @@ final class ScenarioCaptureTests: XCTestCase {
             let expected = XCTExpectedFailure.Options()
             expected.isStrict = true
             expected.issueMatcher = { $0.compactDescription.contains("ScenarioCaptureTests watchdog: no progress") }
+            let stallSeconds = 5.0
+            let start = ProcessInfo.processInfo.systemUptime
             try XCTExpectFailure("the stub blocks the render", options: expected) {
-                try withWatchdog(stallSeconds: 5) {
+                try withWatchdog(stallSeconds: stallSeconds) {
                     XCTAssertThrowsError(try command.execute(ffmpegPath: stub.ffmpeg)) { error in
                         XCTAssertEqual((error as? FFmpegFailure)?.status, SIGKILL, "\(error)")
+                        // The watchdog cannot fire earlier, so an earlier end is
+                        // someone else's kill, which the status does not show.
+                        XCTAssertGreaterThanOrEqual(ProcessInfo.processInfo.systemUptime - start, stallSeconds,
+                                                    "the stub ended before the watchdog could kill it: \(error)")
                     }
                 }
             }

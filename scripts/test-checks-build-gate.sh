@@ -17,12 +17,19 @@
 # how long it took. The limits under test do not change, so a very slow host can
 # still fail a case on one of them. Takes about 25 s on a lightly loaded host.
 #
-# usage: [NOIRPX_SELFTEST_WAIT_LOG=<absolute path>] scripts/test-checks-build-gate.sh
+# usage: [NOIRPX_SELFTEST_WAIT_LOG=<absolute path>] scripts/test-checks-build-gate.sh [T2|I]
+#
+# With T2 or I, only that case runs, and the last line names the subset instead
+# of PASS.
 #
 # With NOIRPX_SELFTEST_WAIT_LOG set, every wait of the harness appends a
 # tab-separated row to that file (pace_report says how to read one), and case I
 # its largest gap between wait marks.
 set -eu
+case "$#:${1:-}" in
+  0:|1:T2|1:I) only="${1:-}" ;;
+  *) echo "usage: scripts/test-checks-build-gate.sh [T2|I]" >&2; exit 2 ;;
+esac
 
 here="$(cd "$(dirname "$0")" && pwd)"
 wait_log="${NOIRPX_SELFTEST_WAIT_LOG:-}"
@@ -221,9 +228,11 @@ case "$mode" in
     # One process marks for the whole 20 s, as the slot shim does (a
     # truncation), and starts no other. It records each new largest gap
     # between marks, which queue_gaps reads.
+    # The beat file keeps the time of the last mark: the mark itself goes with
+    # the build.
     exec python3 -S -c '
 import os, sys, time
-mark, log = sys.argv[1], open(sys.argv[2], "a", 1)
+mark, log, beat = sys.argv[1], open(sys.argv[2], "a", 1), sys.argv[3]
 stat = os.stat(mark)
 last, most = stat.st_mtime, -1.0
 def gap(name, seconds):
@@ -231,17 +240,23 @@ def gap(name, seconds):
     if seconds > most:
         most = seconds
         log.write("%s %d\n" % (name, seconds * 1000))
+def keep():
+    stamp = os.stat(mark).st_mtime_ns
+    os.utime(beat, ns=(stamp, stamp))
+open(beat, "w").close()
+keep()
 gap("start-up", last - stat.st_birthtime)
 name, end = "python-start", time.monotonic() + 20
 while time.monotonic() < end:
     open(mark, "w").close()
     now = time.time()
+    keep()
     gap(name, now - last)
     name, last = "loop", now
     time.sleep(0.2)
 gap("end", time.time() - last)
 log.write("done 0\n")
-print("Build succeeded")' "$mark" "$work/mark-gaps"
+print("Build succeeded")' "$mark" "$work/mark-gaps" "$work/beat"
     ;;
   hang)
     if [ "$tool" = swift ]; then
@@ -326,16 +341,16 @@ bad() {
 # that factor is higher than the one it has used, extends the bound to its base
 # times the factor.
 #
-# pace_unit_ms is not calibrated. pace_cap is a structural bound: with 30, case
-# I's 120 s wait could last at least the fake sleeper's 3600 s. It is not
-# calibrated for the 60, 30 and 10 s waits, and neither value is calibrated on a
-# saturated host. One probe is bounded at 3 rounds of 3 starts of 10 s, 90 s.
-# So the longest single wait is 3574 s (case I), and the waits of a case with a
-# hanging fake add up to at most 3081 s (S1-S4) or 2368 s (T2, T3, R1, R2, C1),
-# below the 3600 s after which the fake's sleepers end by themselves. These
-# figures assume that python3, date and sleep start promptly; a host that delays
-# them adds to them. A cap of 29 does not cover the one 2119 s wait for
-# checks.sh that was seen.
+# Neither pace_unit_ms nor pace_cap is calibrated on a saturated host. No single
+# wait may reach 3600 s. Case I's 120 s base has the least room: a cap of 30
+# gives 3600 s plus the probe. Case I starts no sleeper, so its ceiling is a
+# choice about how late a failure may be reported. The waits of a case with a
+# hanging fake must add up to less than 3600 s, because the fake's sleepers end
+# by themselves then. One probe is bounded at 3 rounds of 3 starts of 10 s, 90 s.
+# So the longest single wait is 3573 s (case I), and a hanging case's waits add
+# up to at most 3077 s (S1-S4) or 2365 s (T2, T3, R1, R2, C1). These figures
+# assume that python3, date and sleep start promptly; a host that delays them
+# adds to them.
 pace_unit_ms=150
 pace_cap=29
 
@@ -627,17 +642,44 @@ stop_case() {
     finish
 }
 
-# Case I's largest gap between wait marks; its limit under test is 15 s. Without
-# the fake's `done` line it was killed, and the gap it was killed in is unknown.
-# Always returns 0: this is a note, not a check.
+# Prints the milliseconds from the last wait mark to the end of the mac-debug
+# step, and what they count from. They include the kill and the drain, so they
+# are an upper bound. Without a beat file the mark loop never ran, and they
+# count from the start time checks.sh printed for the step.
+trailing_py='import os, sys, time
+beat, status, out = sys.argv[1:]
+end = os.stat(status).st_mtime
+try:
+    start, since = os.stat(beat).st_mtime, "the last mark"
+except FileNotFoundError:
+    step = open(out).read().split("=== build mac-debug ===\n", 1)[1]
+    start = time.mktime(time.strptime(step.split()[1], "%Y-%m-%dT%H:%M:%S"))
+    since = "the start of the step"
+print(int((end - start) * 1000), since)'
+
+# Case I's largest gap between wait marks; its limit under test is 15 s. A fake
+# killed at the limit could not record the gap it was killed in: that is the
+# trailing gap. Sets queue_gap_ms to the larger one. Always returns 0: this is a
+# note, not a check.
 queue_gaps() {
     gaps="no gap recorded"
+    queue_gap_ms=0
     if [ -s "$work/mark-gaps" ]; then
         gaps="$(awk '$1 == "done" { ended = 1; next }
             $2 + 0 >= most { most = $2 + 0; which = $1 }
-            END { if (ended) printf "%d ms (%s)\n", most, which
-                  else printf "at least %d ms (%s); trailing gap not measured\n", most, which }' \
+            END { printf "%s%d ms (%s)\n", ended ? "" : "at least ", most, which }' \
             "$work/mark-gaps")" || gaps="gap file unreadable"
+        queue_gap_ms="$(awk '$1 != "done" && $2 + 0 > most { most = $2 + 0 }
+            END { printf "%d\n", most }' "$work/mark-gaps")" || queue_gap_ms=0
+    fi
+    if [ "$(rc_of build-mac-debug)" = 124 ]; then
+        if trailing="$(python3 -S -c "$trailing_py" "$work/beat" \
+            "$logs/build-mac-debug.log.rc" "$work/out")"; then
+            gaps="$gaps; trailing gap at most ${trailing%% *} ms since ${trailing#* }"
+            [ "${trailing%% *}" -le "$queue_gap_ms" ] || queue_gap_ms="${trailing%% *}"
+        else
+            gaps="$gaps; trailing gap unknown"
+        fi
     fi
     echo "$case_name: largest gap between wait marks: $gaps" >&2 || :
     [ -z "$wait_log" ] || echo "# I largest gap between wait marks: $gaps" >> "$wait_log" || :
@@ -847,9 +889,13 @@ run_case() {
     : > "$work/case-done"
 }
 
+# chosen <case name>: whether this run includes the case.
+chosen() { [ -z "$only" ] || [ "${1%% *}" = "$only" ]; }
+
 # spawn <NN> <case name> <command...>: run a case in the background in directory
 # NN, its place in the report, with its output in the log there.
 spawn() {
+    chosen "$2" || return 0
     nn="$1"; name="$2"; shift 2
     mkdir "$top/$nn"
     printf '%s\n' "$name" > "$top/$nn/name"
@@ -860,6 +906,7 @@ spawn() {
 # spawn_and_wait <spawn's arguments>: run a case to its end. The report, not
 # this status, says how it went.
 spawn_and_wait() {
+    chosen "$2" || return 0
     spawn "$@"
     wait "$!" || :
 }
@@ -914,4 +961,8 @@ if [ -s "$top/failures" ]; then
     cat "$top/failures" >&2
     exit 1
 fi
-echo "test-checks-build-gate: PASS"
+if [ -n "$only" ]; then
+    echo "test-checks-build-gate: subset $only passed; the other cases did not run"
+else
+    echo "test-checks-build-gate: PASS"
+fi

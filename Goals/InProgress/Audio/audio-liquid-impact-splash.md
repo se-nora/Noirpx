@@ -103,3 +103,45 @@ Land the scan schedule first, then the phased schedule, each with its tests,
 so a limit hit leaves a delivered half.
 
 ## Result
+
+Sand and water that fall into a liquid now emit a splash contact at the landing
+cell, pair (falling material, liquid). The host plays `impact-water` for water
+and for sand into water. Only the phased schedule exists (scan is retired). The
+resolver and the material behavior files are unchanged.
+
+- Threshold: `impactSpeedThresholdQ8` = 512, in Q8 cells per tick (2 cells per
+  tick). Minimum drop: 5 empty cells.
+- Continuous pour (30-cell fall into a 40-deep pool, 10 s): sand 9.0 splashes/s
+  (1 cell wide) and 7.2/s (3 wide); water 16.4/s and 3.0/s. Never more than one
+  per tick in those runs.
+- Silent by design: a landing on a surface that is moving, was heated or reacted
+  that tick; fast sand leaving diagonally. A frozen chunk counts as a floor.
+  Cells that land later on a freshly resting puddle do splash.
+- Showcase `liquid-impact-splash`: 7 landings, 127 ticks.
+
+Benchmark (Release `SimBenchmark` at 8830b8bc6, 5 alternating pairs, process
+priority 31, load average 25 at the start and 8-18 later, so not a quiet
+machine). Median p95 in ms without and with the sink, then the median paired
+difference:
+
+| Scene | Without | With | Difference |
+|---|---|---|---|
+| cave_run | 0.42 | 0.38 | -0.04 |
+| cave_run_1024x512 | 2.59 | 2.28 | -0.34 |
+| cave_run_512x256 | 1.21 | 1.01 | -0.18 |
+| idle_cave | 0.31 | 0.35 | -0.02 |
+| idle_cave_1024x512 | 2.63 | 2.12 | -0.52 |
+| idle_cave_512x256 | 1.18 | 1.03 | -0.12 |
+| sand_avalanche | 8.71 | 8.82 | -0.02 |
+| water_oil_pool | 149.27 | 151.23 | -2.74 |
+| fire_oil_burn | 173.54 | 189.94 | -0.17 |
+
+- The 8 ms limit is missed on `sand_avalanche`, `water_oil_pool` and
+  `fire_oil_burn`, with and without the sink. `main`'s figures were not
+  obtained (the build was denied by the pass's permissions), so whether `main`
+  misses it too is not shown.
+- Single pairs on the heavy scenes swing by tens of milliseconds, so they cannot
+  resolve a 0.2 ms difference.
+
+Unverified: sound by ear (including whether this splash rate sounds right),
+physical iPhone, `main`'s benchmark figures.

@@ -19,3 +19,20 @@ Add one original multi-phase boss for a deep biome: a sealed arena generated in 
 
 ## Acceptance
 - The boss changes behavior at least twice at health thresholds, with distinct telegraphed attacks per phase. - The HUD shows a boss bar with current/max health only while the boss is engaged. - Defeating the boss opens the descent and drops a reward; dying resets the encounter on a new run. - The arena is sealed, contains no random spawns, and is reachable from the level. - Deterministic replay and a capture of the arena with the boss bar pass.
+
+## Result
+
+Level 8 (Crystal Lab) holds the Facet Regent in a sealed arena: three phases at
+two health thresholds, four telegraphed attacks, bounder adds, a boss bar, and a
+defeat that opens the exit and grants gold and a core wand part. The encounter
+is saved and in the session digest; saves without it load as before. Showcase:
+`boss-facet-regent`; headless route: `goto boss-arena`.
+
+Not verified:
+- iPhone and touch.
+- Balance (follow-up `boss-balance-tuning`).
+- Traversal from the spawn to the arena in ordinary play.
+- Headless replay of a `boss-arena` run would start at the normal spawn.
+
+Follow-ups: `boss-audio-cues`, `boss-balance-tuning`, `streamed-run-boss`,
+`level-build-indicator`.

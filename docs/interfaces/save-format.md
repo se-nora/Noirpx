@@ -184,7 +184,7 @@ Header, 24 bytes:
 | --- | --- | --- |
 | 0 | 4 | magic, ASCII `NRSV` = `0x4E 0x52 0x53 0x56` |
 | 4 | 2 | format version, `1` |
-| 6 | 2 | flags, defined per format version: format 1 defines none (`0`; nonzero is rejected), run format 8 defines bit 0 (a sanctuary block follows the pickup block), bit 1 (a perk block ends the sanctuary block), bit 2 (the sanctuary shop is one typed offer list), bit 3 (a creature-relations block ends the content) and bit 4 (the sanctuary shop was rerolled, one reroll byte ends the sanctuary block); bits 1, 2 and 4 are valid only with the bits below them (bit 4 needs bits 0, 1 and 2) and bit 3 with any of them, so the accepted values are `0x0000`, `0x0001`, `0x0003`, `0x0007` and `0x0017`, each with or without `0x0008`, and the encoder writes `0x0000`, `0x0007` or `0x0017`, with or without `0x0008` |
+| 6 | 2 | flags, defined per format version: format 1 defines none (`0`; nonzero is rejected), run format 8 defines bit 0 (a sanctuary block follows the pickup block), bit 1 (a perk block ends the sanctuary block), bit 2 (the sanctuary shop is one typed offer list), bit 3 (a creature-relations block follows the pickup and sanctuary blocks), bit 4 (the sanctuary shop was rerolled, one reroll byte ends the sanctuary block) and bit 5 (a boss encounter block ends the content); bits 1, 2 and 4 are valid only with the bits below them (bit 4 needs bits 0, 1 and 2), bit 3 with any of them and bit 5 with none of the sanctuary bits, so the accepted values are `0x0000`, `0x0001`, `0x0003`, `0x0007` and `0x0017`, each with or without `0x0008`, plus `0x0020` and `0x0028`, and the encoder writes `0x0000`, `0x0007` or `0x0017`, with or without `0x0008`, or `0x0020` or `0x0028` |
 | 8 | 2 | rules version, `32` |
 | 10 | 2 | digest version, `22` |
 | 12 | 4 | payload byte count u32, excluding the header |
@@ -583,7 +583,9 @@ range rule (`CaveRun.isValidPlayerStatus`) and fail with `.playerStatus`.
 The content ends with the pickup block, then the sanctuary block when header
 flag bit 0 is set ([Sanctuary block](#sanctuary-block)), then the
 creature-relations block when header flag bit 3 is set
-([Creature relations block](#creature-relations-block)). The pickup
+([Creature relations block](#creature-relations-block)), then the boss encounter
+block when header flag bit 5 is set
+([Boss encounter block](#boss-encounter-block)). The pickup
 block is little-endian: a u32 `pickupCount`
 (at most `CaveRun.maxLivePickups` = 24), one entry per pickup in array order,
 then the u64 `nextPickupId`. An entry is the u64 id, a u8 drop kind (1 gold,
@@ -761,9 +763,10 @@ The decoded block then passes the same checks, and re-encoding it writes flags
 `decodeRun` requires the content to end exactly where the last block the header
 flags select ends, for every flag value: a byte left over before the checksum is
 `SaveError.payloadSizeMismatch`.
-Bit 3 aside, any flag value other than `0x0000`, `0x0001`, `0x0003`, `0x0007`
-and `0x0017` (so a sanctuary bit set without the bits below it, bit 4 without
-bits 0 to 2, and every bit above bit 4) is `SaveError.unsupportedFlags`. A
+Bits 3 and 5 aside, any flag value other than `0x0000`, `0x0001`, `0x0003`,
+`0x0007` and `0x0017` (so a sanctuary bit set without the bits below it, bit 4
+without bits 0 to 2, and every bit above bit 5) is `SaveError.unsupportedFlags`,
+and so is bit 5 with any sanctuary bit. A
 build that does not define bit 4 refuses a rerolled sanctuary save the same way
 (`RunLoadFailureKind.notContent`) instead of misreading it.
 
@@ -795,8 +798,10 @@ and `lockedTargetId` (the creature it keeps fighting). They decide whom it
 attacks and enter the session digest, so a restored run needs them to continue
 as the saved run would have. Header flag bit 3
 (`SaveCodec.creatureRelationsBlockFlag`, `0x0008`) says a block with the
-creatures that hold any of them ends the content, after the sanctuary block if
-there is one. A run in which no creature holds relation state writes no block
+creatures that hold any of them follows, after the sanctuary block if there is
+one; it ends the content unless the
+[boss encounter block](#boss-encounter-block) follows it. A run in which no
+creature holds relation state writes no block
 and no flag, so its bytes are those of a save without the feature except for
 the header's rules version. The bit is independent of the sanctuary bits 0 to
 2 and 4: a save in the sanctuary with relation state writes `0x000F`, and with a
@@ -821,9 +826,9 @@ in ascending id order. `decodeRun` rejects the whole save as
 (`.creatureRelationFlag`) and an entry with every field at its default
 (`.creatureRelationEmpty`). An entry count above the saved creature count is
 `SaveError.oversizedCount(field: .creatureRelations, ...)`, checked before any
-entry is read. A short block is `SaveError.truncatedInput` and a byte left
-after the last entry is `SaveError.payloadSizeMismatch`, with or without the
-sanctuary block before it.
+entry is read. A short block is `SaveError.truncatedInput` and, without a boss
+block, a byte left after the last entry is `SaveError.payloadSizeMismatch`, with
+or without the sanctuary block before it.
 
 After the block, `encodeRun`, `decodeRun` and `CaveRun.restore` apply one rule
 (`RunSaveState.validateCreatureRelations`): a `packId` is the id of a saved
@@ -838,6 +843,50 @@ match the saved one.
 A streamed run (NRSW) does not save creatures, so it carries no relation state:
 a resumed streamed run repopulates creatures from the spawn plan with no pack,
 provocation or lock.
+
+### Boss encounter block
+
+Header flag bit 5 (`SaveCodec.bossEncounterBlockFlag`, `0x0020`) says a boss
+encounter block (`RunSaveState.boss`, `BossSaveState`) ends the content, after
+the creature-relations block if there is one. A run without a boss writes no
+block and no flag. The bit is invalid with any sanctuary bit
+(`SaveError.unsupportedFlags`), and encoding a state that holds both a boss and
+a sanctuary throws `SaveError.invalidGameplayField(.bossSanctuary)`.
+
+Layout, little-endian, in file order:
+
+| Field | Type | Meaning |
+|---|---|---|
+| arena origin | i32, i32 | bottom-left world cell of the outer rect, x then y |
+| mirrored | u8 | `0` or `1` |
+| status | u8 | 0 dormant, 1 engaged, 2 defeated |
+| health | u16 | `240` dormant, `1...240` engaged, `0` defeated |
+| position | i32, i32 | bottom-left cell of the boss body |
+| stage | u8 | 0 recover, 1 windup, 2 strike; 1 and 2 are followed by a u8 attack kind: 0 shard burst, 1 prism beam, 2 floor eruption, 3 summon |
+| stage ticks | u8 | ticks left in the stage |
+| pattern index | u8 | place in the phase's attack pattern |
+| target flag | u8 | `0` or `1`; then the target cell (i32, i32) when `1` |
+| hit flash ticks | u8 | ticks of hit flash left |
+| add count | u8 | at most 3, then that many u64 creature ids |
+| reward count | u8 | at most 2, then that many u64 pickup ids |
+
+A short block is `SaveError.truncatedInput`, a byte left between it and the
+checksum is `SaveError.payloadSizeMismatch`, and an id count above its limit is
+`SaveError.oversizedCount`, checked before any id is read.
+
+`RunSaveState.validateBoss`, shared by encode, decode and `CaveRun.restore`,
+rejects with `SaveError.invalidGameplayField` anything a run cannot hold between
+two ticks: a level, size or modifier set without an arena, or an arena outside
+the extents or off the exit band row (`.bossArena`); health that contradicts the
+status (`.bossHealth`); a boss off its row or outside the interior
+(`.bossPosition`); a pattern index, stage or stage tick count that does not fit
+the phase and status (`.bossPatternIndex`, `.bossStage`, `.bossStageTicks`); a
+target without an attack, outside the extents, or missing during one
+(`.bossTarget`); a flash out of range (`.bossHitFlash`); add ids that are not
+ascending saved creatures of an engaged boss (`.bossAddIds`); and reward ids
+that are not ascending saved pickups of a defeated one (`.bossRewardIds`).
+`CaveRun.restore` also rejects an engaged or defeated boss whose 36 door cells
+are not all `.sanctuaryWall` (`.bossDoor`).
 
 ## Streamed run (NRSW)
 

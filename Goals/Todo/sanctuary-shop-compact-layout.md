@@ -1,7 +1,7 @@
 ---
 id: sanctuary-shop-compact-layout
 title: Compact sanctuary shop layout that fits the reroll on small phones
-status: inprogress
+status: todo
 priority: 23
 complexity: 5
 track: noita

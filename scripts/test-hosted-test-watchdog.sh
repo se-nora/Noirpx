@@ -16,6 +16,11 @@
 # within their timeouts with their timeout reading, and leave nothing alive, when
 # a probe's child holds the output pipe. It also checks that every hosted
 # `xcodebuild test` in scripts/checks.sh runs under the watchdog.
+# For --memory-report it feeds test lines through the line scanner with stubbed
+# probes, and runs a fake test host that grows during one test of more than
+# 800, is killed mid-test (also without the option), passes the ceiling or is
+# running at a SIGTERM, and a table that cannot be written; the wiring check
+# also requires the option in scripts/checks.sh.
 #
 # usage: scripts/test-hosted-test-watchdog.sh
 set -eu
@@ -59,7 +64,88 @@ EOF
 cat > "$work/bin/xcodebuild" <<'EOF'
 #!/bin/sh
 work="$FAKE_WORK"
+# For the memory report cases (profile-*). Every wait gives up after 60 s.
+give_up() {  # give_up <attempts so far> <what was awaited>
+    [ "$1" -lt 600 ] || { echo "fake: gave up waiting for $2" >&2; exit 99; }
+    sleep 0.1
+}
+wait_file() {
+    n=0
+    until [ -f "$1" ]; do give_up "$n" "$1"; n=$((n + 1)); done
+}
+listings() {  # the memory monitor's process listings so far (FAKE_PS=log)
+    awk 'END { print NR }' "$work/ps-log" 2> /dev/null || echo 0
+}
+# Starts a perl fake host, which dirties 300 MB once $work/grow exists, and
+# returns when the watchdog has listed and measured it. Of the three new ps-log
+# entries awaited, each a listing ps finished, the second is the first certainly
+# to contain the host. An entry does not mean check() has published that
+# listing: the third one proves the second was published.
+start_host() {
+    python3 "$work/detach.py" "$work/host.pid" /usr/bin/perl "$work/Fake.app/Contents/MacOS/Noirpx" \
+        -e 'alarm 180; my $w = $ARGV[0]; open(my $r, ">", "$w/host-ready") or die; close $r; select(undef, undef, undef, 0.1) until -e "$w/grow"; my @held; push @held, chr(65 + $_ % 26) x 1048576 for 1 .. 300; open(my $g, ">", "$w/grown") or die; close $g; sleep 180' \
+        "$work"
+    wait_file "$work/host-ready"
+    target=$(($(listings) + 3))
+    n=0
+    until [ "$(listings)" -ge "$target" ]; do give_up "$n" "a process listing"; n=$((n + 1)); done
+}
+# Returns when the watchdog has scanned every line printed so far: it scans one
+# read before it copies the next, so the second marker proves the first.
+markers=0
+sync_scan() {
+    markers=$((markers + 1))
+    for mark in a b; do
+        echo "fake: marker $markers$mark"
+        n=0
+        until grep -qxF "fake: marker $markers$mark" "$work/stdout-$FAKE_MODE"; do
+            give_up "$n" "marker $markers$mark"; n=$((n + 1))
+        done
+    done
+}
 case "$FAKE_MODE" in
+  profile-suite)
+    start_host
+    i=0
+    while [ "$i" -lt 850 ]; do
+        echo "Test Case '-[F.T test$i]' started."
+        echo "Test Case '-[F.T test$i]' passed (0.001 seconds)."
+        i=$((i + 1))
+    done
+    sync_scan
+    echo "Test Case '-[F.T testQuiet]' started."
+    echo "Test Case '-[F.T testQuiet]' passed (0.001 seconds)."
+    sync_scan
+    echo "Test Case '-[F.T testGrow]' started."
+    sync_scan
+    : > "$work/grow"
+    wait_file "$work/grown"
+    echo "Test Case '-[F.T testGrow]' passed (1.000 seconds)."
+    sync_scan
+    kill "$(cat "$work/host.pid")"
+    ;;
+  profile-killed)
+    start_host
+    echo "Test Case '-[F.T testKilled]' started."
+    sync_scan
+    kill -9 "$(cat "$work/host.pid")"
+    exit 65
+    ;;
+  profile-over)
+    start_host
+    echo "Test Case '-[F.T testLeak]' started."
+    sync_scan
+    : > "$work/grow"
+    wait_file "$work/grown"
+    "$work/bin/sleeper" 90
+    ;;
+  profile-signal)
+    start_host
+    echo "Test Case '-[F.T testSignal]' started."
+    sync_scan
+    : > "$work/signal-ready"
+    "$work/bin/sleeper" 60
+    ;;
   pass)
     cat "$work/out-a"; cat "$work/err-expected" >&2; cat "$work/out-b"
     ;;
@@ -177,6 +263,9 @@ check_wiring() {
             || ! printf '%s\n' "$statement" | grep -Eq '(^|[[:space:]])test-without-building([[:space:]]|$)'; then
             echo "watchdog run is not test-without-building: $statement"; return 1
         fi
+        if ! printf '%s\n' "$statement" | grep -qF -- '--memory-report "$LOGS/hosted-memory.tsv"'; then
+            echo "watchdog run writes no memory report: $statement"; return 1
+        fi
     done <<EOF
 $statements
 EOF
@@ -270,6 +359,17 @@ case "${FAKE_PS:-}" in
         n="$(cat "$FAKE_WORK/ps-count" 2>/dev/null || echo 0)"; n=$((n + 1))
         echo "$n" > "$FAKE_WORK/ps-count"
         [ "$n" -le 2 ] && exec sleep 30
+        ;;
+    esac
+    ;;
+  log)
+    # One line per listing of the memory monitor, and of no other probe,
+    # written once the real ps has succeeded: one killed on a timeout adds none.
+    case "$*" in
+      *pid=,uid=,args=*)
+        /bin/ps "$@" || exit
+        echo listing >> "$FAKE_WORK/ps-log"
+        exit 0
         ;;
     esac
     ;;
@@ -747,6 +847,277 @@ expect_rc unwatched 0
 grep -q '^peak_footprint_bytes=none$' "$work/report-unwatched" || fail unwatched "report peak"
 echo "ok   unwatched"
 
+# --memory-report. profile-case.py WATCHDOG WORK: stubs the process listing and
+# the footprint reading and feeds lines through StreamState.scan; a periodic
+# check runs only where the case makes one due. No process is started.
+cat > "$work/profile-case.py" <<'EOF'
+import importlib.util, os, sys
+
+sys.dont_write_bytecode = True
+helper, work = sys.argv[1:3]
+spec = importlib.util.spec_from_file_location("hosted_test_watchdog", helper)
+watchdog = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(watchdog)
+MB = watchdog.BYTES_PER_MB
+table = os.path.join(work, "memory-lines.tsv")
+listing = [11]
+usage = {}
+said = []
+
+
+def list_hosts(*_args, **_kwargs):
+    if listing is None:
+        raise OSError("fake ps")
+    return dict.fromkeys(listing, ())
+
+
+def read(pid):
+    value = usage.get(pid)
+    if isinstance(value, Exception):
+        raise value
+    return value
+
+
+watchdog.host_table = list_hosts
+watchdog.read_footprint = read
+watchdog.emit = lambda fd, text: said.append(text)
+
+
+def expect(label, got, want):
+    if got != want:
+        raise SystemExit("%s: got %r, expected %r" % (label, got, want))
+
+
+def run(limit_mb=1000):
+    monitor = watchdog.MemoryMonitor("host", limit_mb * MB, 0.0, watchdog.MemoryProfile())
+    return monitor, watchdog.StreamState(0.0, monitor.on_line)
+
+
+def due(monitor):
+    monitor.next_check = 0.0
+    return monitor.check(True)
+
+
+def host(megabytes, started=100, pid=11):
+    usage[pid] = (megabytes * MB, started)
+
+
+def started(state, name):
+    state.scan(b"Test Case '%s' started.\r" % name.encode())
+
+
+def finished(state, name, word="passed"):
+    state.scan(b"Test Case '%s' %s (0.519 seconds)." % (name.encode(), word.encode()))
+
+
+def row(monitor, name):
+    found = [entry[1:] for entry in monitor.profile.rows if entry[0] == name]
+    expect("rows of " + name, len(found), 1)
+    return [None if value is None else value // MB for value in found[0]]
+
+
+monitor, state = run()
+host(10)
+expect("check under the limit", due(monitor), None)
+host(20)
+started(state, "A")
+host(50)
+finished(state, "A")
+expect("line readings only", row(monitor, "A"), [20, 50, 50])
+expect("overall peak from a line", (monitor.peak_bytes, monitor.profile.peak), (50 * MB, (50 * MB, "A")))
+
+host(30)
+started(state, "B")
+host(90)
+due(monitor)
+host(40)
+finished(state, "B", "failed")
+expect("periodic reading inside a test", row(monitor, "B"), [30, 40, 90])
+expect("periodic reading leaves earlier rows", row(monitor, "A"), [20, 50, 50])
+
+usage[11] = None
+started(state, "unreadable")
+finished(state, "unreadable", "skipped")
+expect("unreadable host", row(monitor, "unreadable"), [None, None, None])
+expect("skipped closes the row", monitor.profile.open_row, None)
+
+host(500, started=999)
+started(state, "mismatch")
+finished(state, "mismatch")
+expect("another start time", row(monitor, "mismatch"), [None, None, None])
+expect("another start time, peak", monitor.peak_bytes, 90 * MB)
+
+count = len(monitor.profile.rows)
+for line in (b"Test Case '-[F.T testA]' measured [Time, seconds] average: 0.1, values: [0.1]",
+             b"Test Suite 'T' started at 2026-12-08 10:00:00.000.",
+             b"Test Suite 'T' passed at 2026-12-08 10:00:00.000."):
+    state.scan(line)
+expect("measured and Suite lines", len(monitor.profile.rows), count)
+
+host(60)
+started(state, "first")
+started(state, "second")
+host(70)
+finished(state, "first")
+finished(state, "second")
+expect("start without a finish", row(monitor, "first"), [60, None, 60])
+expect("the next start", row(monitor, "second"), [60, 70, 70])
+
+listing = [11, 12]
+due(monitor)
+host(80, started=200, pid=12)
+due(monitor)
+listing = None
+due(monitor)
+started(state, "two\thosts")
+host(75)
+finished(state, "two\thosts")
+expect("highest host, ps failing", row(monitor, "two\thosts"), [80, 80, 80])
+listing = [11]
+
+usage[11] = RuntimeError("first stub failure")
+started(state, "raises")
+usage[11] = RuntimeError("second stub failure")
+finished(state, "raises")
+watchdog.write_memory_report(table, monitor)
+warnings = [line for line in said[-1].splitlines() if line.startswith("warning:")]
+expect("warnings", len(warnings), 1)
+expect("first error kept", "first stub failure" in warnings[0] and "second" not in warnings[0], True)
+
+monitor, state = run(limit_mb=100)
+host(10)
+due(monitor)
+started(state, "leak")
+host(200)
+listing = [11, 12]
+expect("over the limit", due(monitor), (11, 200 * MB))
+expect("published hosts", monitor.hosts, {11: 100, 12: None})
+expect("recorded sample", row(monitor, "leak"), [10, None, 200])
+listing = [11]
+
+monitor, state = run()
+host(100)
+due(monitor)
+for name, start, end in (("shrinks", 300, 100), ("grows", 100, 300), ("tie", 100, 300), ("flat", 100, 100)):
+    host(start)
+    started(state, name)
+    host(end)
+    finished(state, name)
+started(state, "o\tpen")
+del said[:]
+watchdog.write_memory_report(table, monitor)
+expect("summary", said[0].splitlines(), [
+    "hosted memory: peak 300 MB in shrinks; 5 tests, 1 with a missing reading; table " + table,
+    "  growth +200 MB grows",
+    "  growth +200 MB tie",
+    "  growth +0 MB flat",
+    "  growth -200 MB shrinks",
+    "  peak 300 MB shrinks",
+    "  peak 300 MB grows",
+    "  peak 300 MB tie",
+    "  peak 100 MB flat",
+    "  peak 100 MB o\tpen"])
+with open(table, encoding="utf-8") as written:
+    lines = written.read().splitlines()
+expect("table header", lines[0], "test\tstart_bytes\tend_bytes\tpeak_bytes")
+expect("table rows", len(lines), 6)
+expect("open row", lines[5], "o pen\t%d\t-\t%d" % (100 * MB, 100 * MB))
+
+monitor, state = run()
+del said[:]
+watchdog.write_memory_report(table, monitor)
+expect("no tests, summary", said[0],
+       "hosted memory: peak - in no test; 0 tests, 0 with a missing reading; table %s\n" % table)
+with open(table, encoding="utf-8") as written:
+    expect("no tests, table", written.read(), "test\tstart_bytes\tend_bytes\tpeak_bytes\n")
+EOF
+rc=0
+"$python_bin" "$work/profile-case.py" "$helper" "$work" > "$work/stdout-profile-lines" \
+    2> "$work/stderr-profile-lines" || rc=$?
+[ "$rc" = 0 ] || fail profile-lines "exit $rc"
+echo "ok   profile-lines"
+
+profile_reset() {
+    rm -f "$work/host.pid" "$work/host-ready" "$work/grow" "$work/grown" "$work/signal-ready" "$work/ps-log"
+}
+# The row of test <name> in a table: a number, then `-` for the end.
+open_row() {  # open_row <table> <name> <least peak in bytes>
+    awk -F'\t' -v name="$2" -v least="$3" 'NR > 1 { rows++ }
+        NR > 1 && $1 == name && $2 ~ /^[0-9]+$/ && $3 == "-" && $4 ~ /^[0-9]+$/ && $4 + 0 > least { found = 1 }
+        END { exit !(rows == 1 && found) }' "$1"
+}
+FAKE_PS=log; export FAKE_PS
+
+profile_reset
+table="$work/memory-profile-suite.tsv"
+expect_rc profile-suite 0 --first-test-bound 90 --memory-report "$table"
+[ "$(head -n 1 "$table")" = "$(printf 'test\tstart_bytes\tend_bytes\tpeak_bytes')" ] \
+    || fail profile-suite "table header"
+awk -F'\t' 'NR > 1 { rows++; if ($2 == "-" || $3 == "-" || $4 == "-") missing++ }
+    END { print rows + 0 " rows, " missing + 0 " with a missing reading"; exit !(rows == 852 && !missing) }' \
+    "$table" || fail profile-suite "expected 852 complete rows"
+awk -F'\t' '$1 == "-[F.T testGrow]" { found = 1; if (!($3 - $2 >= 280 * 1048576)) exit 1 } END { exit !found }' \
+    "$table" || fail profile-suite "testGrow grew by less than 280 MB"
+sed -n '/^hosted memory:/,$p' "$work/stderr-profile-suite" > "$work/summary-profile-suite"
+[ "$(wc -l < "$work/summary-profile-suite")" -le 12 ] || fail profile-suite "summary longer than 12 lines"
+head -n 1 "$work/summary-profile-suite" \
+    | grep -Eq '^hosted memory: peak [0-9]+ MB in -\[F\.T testGrow\]; 852 tests, 0 with a missing reading; table ' \
+    || fail profile-suite "first summary line"
+grep '^  growth ' "$work/summary-profile-suite" | head -n 1 | grep -Eq '^  growth \+[0-9]+ MB -\[F\.T testGrow\]$' \
+    || fail profile-suite "testGrow does not lead the growth list"
+no_survivors profile-suite
+echo "ok   profile-suite"
+
+profile_reset
+expect_rc profile-killed 65 --first-test-bound 90
+if grep -q "hosted memory:" "$work/stderr-profile-killed"; then
+    fail profile-killed "a memory report without the option"
+fi
+no_survivors profile-killed
+profile_reset
+table="$work/memory-profile-killed.tsv"
+expect_rc profile-killed 65 --first-test-bound 90 --memory-report "$table"
+open_row "$table" "-[F.T testKilled]" 0 || fail profile-killed "expected one row with a start and no end"
+no_survivors profile-killed
+echo "ok   profile-killed"
+
+profile_reset
+table="$work/memory-profile-over.tsv"
+expect_rc profile-over 125 --first-test-bound 90 --memory-limit-mb 200 --memory-report "$table"
+open_row "$table" "-[F.T testLeak]" $((200 * 1048576)) \
+    || fail profile-over "expected one row without an end and a peak above the limit"
+no_survivors profile-over
+echo "ok   profile-over"
+
+profile_reset
+table="$work/memory-profile-signal.tsv"
+(run profile-signal --first-test-bound 90 --memory-report "$table") \
+    > "$work/stdout-profile-signal" 2> "$work/stderr-profile-signal" &
+pid=$!
+waited=0
+until [ -f "$work/signal-ready" ]; do
+    [ "$waited" -lt 600 ] || { kill -TERM "$pid" || true; fail profile-signal "the fake never got ready"; }
+    sleep 0.1; waited=$((waited + 1))
+done
+kill -TERM "$pid"
+rc=0; wait "$pid" || rc=$?
+[ "$rc" = 143 ] || fail profile-signal "exit $rc, expected 143"
+open_row "$table" "-[F.T testSignal]" 0 || fail profile-signal "the open row is not in the table"
+no_survivors profile-signal
+echo "ok   profile-signal"
+unset FAKE_PS
+
+rc=0
+(run fail-after-start --first-test-bound 30 --memory-report "$work/no-such-dir/memory.tsv") \
+    > "$work/stdout-profile-unwritable" 2> "$work/stderr-profile-unwritable" || rc=$?
+[ "$rc" = 65 ] || fail profile-unwritable "exit $rc, expected 65"
+[ "$(grep -c '^warning: hosted-test-watchdog: memory report: cannot write ' "$work/stderr-profile-unwritable")" = 1 ] \
+    || fail profile-unwritable "expected one warning line"
+grep -q '^hosted memory: peak - in no test; 1 tests, 1 with a missing reading; ' "$work/stderr-profile-unwritable" \
+    || fail profile-unwritable "first summary line"
+no_survivors profile-unwritable
+echo "ok   profile-unwritable"
+
 check_wiring "$here/checks.sh" || fail wiring "scripts/checks.sh runs a hosted test outside the watchdog"
 echo "ok   wiring"
 
@@ -769,5 +1140,16 @@ for fixture in unwrapped:"not under the watchdog" wrapped-test:"not test-without
     fi
     grep -q "$reason" "$work/wiring-$name" || fail wiring-negative "$name fixture failed for another reason"
 done
+cat > "$work/no-report.sh" <<'EOF'
+run_step "x" \
+    python3 scripts/hosted-test-watchdog.py --host-executable "$PWD/x" -- \
+    xcodebuild -scheme Noirpx \
+    ENABLE_TESTABILITY=YES test-without-building -only-testing:A/B
+EOF
+if check_wiring "$work/no-report.sh" > "$work/wiring-no-report"; then
+    fail wiring-negative "no-report fixture passed the wiring check"
+fi
+grep -q "writes no memory report" "$work/wiring-no-report" \
+    || fail wiring-negative "no-report fixture failed for another reason"
 echo "ok   wiring-negative"
 echo "all hosted-test-watchdog self-tests passed"

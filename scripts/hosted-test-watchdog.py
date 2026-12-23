@@ -4,7 +4,8 @@ test host never connects or its memory passes a ceiling.
 
 usage: python3 scripts/hosted-test-watchdog.py --host-executable PATH
            [--first-test-bound SECONDS] [--grace SECONDS]
-           [--memory-limit-mb N] [--report FILE] -- COMMAND [ARGS...]
+           [--memory-limit-mb N] [--report FILE] [--memory-report FILE]
+           -- COMMAND [ARGS...]
 
 The command's stdout and stderr pass through byte for byte, each on its own
 stream. The first line on either stream that matches START_PATTERN (an XCTest
@@ -36,12 +37,22 @@ no grace); 2 on a usage error; 127 when the command cannot be started. A
 SIGKILL of the watchdog cannot be caught and leaves xcodebuild and the test
 host running.
 
+--memory-report FILE records the test host's physical footprint per test. It
+reads the hosts of the latest process listing again when a test's start or
+finish line arrives, taking the highest single process as the ceiling does.
+FILE is a TSV with the header test, start_bytes, end_bytes, peak_bytes and one
+row per started test in log order; a missing reading is "-". The peak of a row
+is the highest reading while the test was running, the periodic ones included.
+At exit up to 12 lines go to stderr: the overall peak and its test, the five
+largest growths (end minus start) and the five highest peaks. A FILE that
+cannot be written only adds a `warning:` line; the exit code is unchanged.
+
 --first-test-bound, --grace and --memory-limit-mb exist for the self-test
 (scripts/test-hosted-test-watchdog.sh) and for measuring; scripts/checks.sh
-never passes them. --report FILE writes key=value lines (start_wall,
-first_test_seconds, exit_seconds, exit_code, outcome, host, console_user,
-watchdog_user, peak_footprint_bytes) at every exit after the arguments are
-parsed.
+never passes them. It does pass --memory-report. --report FILE writes key=value
+lines (start_wall, first_test_seconds, exit_seconds, exit_code, outcome, host,
+console_user, watchdog_user, peak_footprint_bytes) at every exit after the
+arguments are parsed.
 
 process_tree and kill_trees are a bounded variant of scripts/run-unit-tests.py's
 (see kill_trees); neither script imports the other. Every host probe (ps, stat,
@@ -99,6 +110,11 @@ POLL_SECONDS = 0.2
 LAST_LINE_LIMIT = 200
 LINE_BUFFER_LIMIT = 65536
 START_PATTERN = re.compile(rb"^Test (Suite '.*' started at |Case '.*' started\.)")
+# A test's own lines. A "measured" line of a performance test matches neither.
+TEST_STARTED = re.compile(rb"^Test Case '(.*)' started\.")
+TEST_FINISHED = re.compile(rb"^Test Case '(.*)' (passed|failed|skipped) \([0-9.]+ seconds\)\.")
+# Rows in each of the two lists of the memory report's summary.
+MEMORY_REPORT_TOP = 5
 KNOWN_CAUSES = (
     "  likely cause (not proven): a modal macOS privacy (TCC) prompt blocking the test host at "
     "launch, e.g. app code reading a protected folder (Documents, Desktop, Downloads); Mac saves "
@@ -155,11 +171,13 @@ def read_footprint(pid):
 
 class StreamState:
     """What the pumps have seen: when the first test started, the last
-    non-empty output line and the last test start line."""
+    non-empty output line and the last test start line. `on_line` gets every
+    line after it has been scanned."""
 
-    def __init__(self, start):
+    def __init__(self, start, on_line=None):
         self.lock = threading.Lock()
         self.start = start
+        self.on_line = on_line
         self.first_test_seconds = None
         self.last_line = b""
         self.last_started_line = b""
@@ -173,6 +191,8 @@ class StreamState:
                 self.last_started_line = line
                 if self.first_test_seconds is None:
                     self.first_test_seconds = time.monotonic() - self.start
+        if self.on_line is not None:
+            self.on_line(line)
 
     def snapshot(self):
         with self.lock:
@@ -183,12 +203,14 @@ def parse_args(argv):
     parser = argparse.ArgumentParser(
         prog="python3 scripts/hosted-test-watchdog.py",
         usage="%(prog)s --host-executable PATH [--first-test-bound SECONDS] "
-              "[--grace SECONDS] [--memory-limit-mb N] [--report FILE] -- COMMAND [ARGS...]")
+              "[--grace SECONDS] [--memory-limit-mb N] [--report FILE] "
+              "[--memory-report FILE] -- COMMAND [ARGS...]")
     parser.add_argument("--host-executable", required=True)
     parser.add_argument("--first-test-bound", type=int, default=FIRST_TEST_BOUND_SECONDS)
     parser.add_argument("--grace", type=int, default=STOP_GRACE_SECONDS)
     parser.add_argument("--memory-limit-mb", type=int, default=MEMORY_LIMIT_MB)
     parser.add_argument("--report")
+    parser.add_argument("--memory-report")
     if "--" not in argv:
         parser.error("missing -- before the command")
     split = argv.index("--")
@@ -473,10 +495,44 @@ def is_alive(pid):
     return True
 
 
+class MemoryProfile:
+    """The footprint per test of --memory-report. Plain data: called only
+    under MemoryMonitor.lock."""
+
+    def __init__(self):
+        # [name, start, end, peak] per started test, in log order; a byte
+        # count, or None for a missing reading.
+        self.rows = []
+        self.open_row = None  # the running test's row
+        self.peak = None  # (bytes, test name or None outside a test)
+        self.problem = None  # the first error on_line swallowed
+
+    def sample(self, footprint):
+        row = self.open_row
+        if self.peak is None or footprint > self.peak[0]:
+            self.peak = footprint, None if row is None else row[0]
+        if row is not None and (row[3] is None or footprint > row[3]):
+            row[3] = footprint
+
+    def started(self, name, footprint):
+        self.open_row = [name, footprint, None, None]
+        self.rows.append(self.open_row)
+        if footprint is not None:
+            self.sample(footprint)
+
+    def finished(self, name, footprint):
+        if self.open_row is None or self.open_row[0] != name:
+            return
+        if footprint is not None:
+            self.open_row[2] = footprint
+            self.sample(footprint)
+        self.open_row = None
+
+
 class MemoryMonitor:
     """Watches the physical footprint of the test host processes."""
 
-    def __init__(self, host_path, limit_bytes, start):
+    def __init__(self, host_path, limit_bytes, start, profile=None):
         self.host_path = host_path
         self.limit_bytes = limit_bytes
         self.next_check = start + MEMORY_CHECK_SECONDS
@@ -484,6 +540,39 @@ class MemoryMonitor:
         self.hosts = {}
         self.peak_bytes = None
         self.blind_checks = 0
+        # Guards hosts, peak_bytes and profile: check() runs on the main
+        # thread, on_line on the pump threads.
+        self.lock = threading.Lock()
+        self.profile = profile
+
+    def record(self, footprint):
+        """Count one reading; the caller holds the lock."""
+        self.peak_bytes = max(self.peak_bytes or 0, footprint)
+        if self.profile is not None:
+            self.profile.sample(footprint)
+
+    def on_line(self, line):
+        """An output line, with a profile: at a test's start or finish line,
+        read the listed hosts and record the highest. Never raises."""
+        try:
+            started = TEST_STARTED.match(line)
+            match = started or TEST_FINISHED.match(line)
+            if match is None:
+                return
+            name = match.group(1).decode(errors="replace")
+            with self.lock:
+                footprint = None
+                for pid, start_time in self.hosts.items():
+                    usage = read_footprint(pid)
+                    # Another start time, or none measured yet: not the host.
+                    if usage is not None and usage[1] == start_time:
+                        footprint = max(footprint or 0, usage[0])
+                if footprint is not None:
+                    self.peak_bytes = max(self.peak_bytes or 0, footprint)
+                (self.profile.started if started else self.profile.finished)(name, footprint)
+        except Exception as error:
+            with self.lock:
+                self.profile.problem = self.profile.problem or "test line not recorded: %r" % error
 
     def check(self, test_started):
         """(pid, footprint) of a test host over the limit, else None. Does
@@ -494,21 +583,32 @@ class MemoryMonitor:
         self.next_check = time.monotonic() + MEMORY_CHECK_SECONDS
         reason = None
         try:
-            self.hosts = dict.fromkeys(host_table(self.host_path, columns=()))
+            hosts = dict.fromkeys(host_table(self.host_path, columns=()))
         except subprocess.TimeoutExpired:
+            hosts = dict(self.hosts)
             reason = "ps timed out after %ds" % PROBE_TIMEOUT_SECONDS
         except (OSError, subprocess.SubprocessError, ValueError) as error:
+            hosts = dict(self.hosts)
             reason = "ps failed: %s" % error
-        for pid, started in list(self.hosts.items()):
-            usage = read_footprint(pid)
-            # Another start time: the pid now belongs to another process.
-            if usage is None or started not in (None, usage[1]):
-                reason = reason or "no footprint for pid %d" % pid
-                continue
-            footprint, self.hosts[pid] = usage
-            self.peak_bytes = max(self.peak_bytes or 0, footprint)
+        over = None
+        for pid, started in list(hosts.items()):
+            # Read and record in one hold, so a test line cannot move the
+            # reading to another test's row.
+            with self.lock:
+                usage = read_footprint(pid)
+                # Another start time: the pid now belongs to another process.
+                if usage is None or started not in (None, usage[1]):
+                    reason = reason or "no footprint for pid %d" % pid
+                    continue
+                footprint, hosts[pid] = usage
+                self.record(footprint)
             if footprint > self.limit_bytes:
-                return pid, footprint
+                over = pid, footprint
+                break
+        with self.lock:
+            self.hosts = hosts
+        if over:
+            return over
         if test_started and not self.hosts:
             reason = reason or "a test started but no process runs %s" % self.host_path
         if reason and self.peak_bytes is None:
@@ -576,6 +676,56 @@ def write_report(path, fields):
             report.write("%s=%s\n" % (key, fields.get(key, "none")))
 
 
+def memory_summary(path, rows, peak):
+    """The summary lines of the memory report, at most 1 + 2 x
+    MEMORY_REPORT_TOP."""
+    lines = ["hosted memory: peak %s in %s; %d tests, %d with a missing reading; table %s" % (
+        "-" if peak is None else "%d MB" % (peak[0] // BYTES_PER_MB),
+        "no test" if peak is None or peak[1] is None else peak[1],
+        len(rows), sum(1 for row in rows if row[1] is None or row[2] is None), path)]
+    growths = sorted(((end - start, name) for name, start, end, _ in rows
+                      if start is not None and end is not None),
+                     key=lambda entry: entry[0], reverse=True)
+    lines += ["  growth %+d MB %s" % (growth / BYTES_PER_MB, name)
+              for growth, name in growths[:MEMORY_REPORT_TOP]]
+    peaks = sorted(((highest, name) for name, _, _, highest in rows if highest is not None),
+                   key=lambda entry: entry[0], reverse=True)
+    lines += ["  peak %d MB %s" % (highest // BYTES_PER_MB, name)
+              for highest, name in peaks[:MEMORY_REPORT_TOP]]
+    return lines
+
+
+def write_memory_report(path, monitor):
+    """The TSV of --memory-report at `path` and its summary on stderr. A
+    failure only warns; this never raises."""
+    if path is None:
+        return
+    try:
+        # A pump thread may still be running when its join timed out.
+        with monitor.lock:
+            rows = [list(row) for row in monitor.profile.rows]
+            peak = monitor.profile.peak
+            problem = monitor.profile.problem
+        reasons = []
+        try:
+            with open(path, "w", encoding="utf-8", errors="replace") as table:
+                table.write("test\tstart_bytes\tend_bytes\tpeak_bytes\n")
+                for name, *readings in rows:
+                    fields = [name.replace("\t", " ")]
+                    fields += ["-" if value is None else str(value) for value in readings]
+                    table.write("\t".join(fields) + "\n")
+        except OSError as error:
+            reasons.append("cannot write %s: %s" % (path, error.strerror))
+        if problem:
+            reasons.append(problem)
+        lines = memory_summary(path, rows, peak)
+        if reasons:
+            lines.append("warning: hosted-test-watchdog: memory report: %s" % "; ".join(reasons))
+        emit(2, "".join(line + "\n" for line in lines))
+    except Exception as error:
+        emit(2, "warning: hosted-test-watchdog: memory report: %r\n" % error)
+
+
 def on_signal(number, _frame):
     received_signals.append(number)
 
@@ -587,9 +737,18 @@ def main():
     start = time.monotonic()
     start_epoch = time.time()
     report = {"start_wall": datetime.datetime.now().astimezone().isoformat(timespec="milliseconds")}
-    monitor = MemoryMonitor(args.host_executable, args.memory_limit_mb * BYTES_PER_MB, start)
+    profile = None
+    if args.memory_report is not None:
+        profile = MemoryProfile()
+        # A SIGKILLed watchdog writes nothing: leave no earlier run's table.
+        try:
+            os.remove(args.memory_report)
+        except OSError:
+            pass
+    monitor = MemoryMonitor(args.host_executable, args.memory_limit_mb * BYTES_PER_MB, start, profile)
 
     def finish(code, outcome, first_test_seconds):
+        write_memory_report(args.memory_report, monitor)
         if monitor.peak_bytes is not None:
             report["peak_footprint_bytes"] = str(monitor.peak_bytes)
         report["first_test_seconds"] = "none" if first_test_seconds is None else "%.3f" % first_test_seconds
@@ -610,7 +769,7 @@ def main():
         emit(2, "error: hosted-test-watchdog: cannot run %s: %s\n" % (args.command[0], error.strerror))
         return finish(127, "command-not-found", None)
 
-    state = StreamState(start)
+    state = StreamState(start, None if profile is None else monitor.on_line)
     pumps = [threading.Thread(target=pump, args=(stream.fileno(), target, state), daemon=True)
              for stream, target in ((child.stdout, 1), (child.stderr, 2))]
     for thread in pumps:

@@ -5,7 +5,7 @@ status: todo
 priority: 6
 complexity: 2
 track: tooling
-depends: [hosted-host-memory-profile, hosted-memory-headroom-gate]
+depends: [hosted-host-memory-profile, hosted-memory-headroom-gate, hosted-host-kill-post-mortem]
 blocked-by: []
 areas: [tests-infra]
 group: checks-hosted-host-low-swap-kill

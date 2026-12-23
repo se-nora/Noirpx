@@ -400,6 +400,21 @@ that fails never stops a run; when no footprint can be read at all, one
 highest footprint seen as `peak_footprint_bytes`. Exit 125 is a leak to find,
 not a limit to raise.
 
+The hosted step of `--full` also passes `--memory-report`, which writes the
+host's footprint per test to `.build/checks-logs/hosted-memory.tsv`: one row per
+started test in log order, with the columns `test`, `start_bytes`, `end_bytes`
+and `peak_bytes`. `start_bytes` and `end_bytes` are read when the test's start
+and finish line reach the watchdog, and `peak_bytes` is the highest reading
+while the test was running, the 2 s ones included. A reading is the largest
+single host process, as for the ceiling; a missing one is `-`, for instance
+before the host is first listed or after it died mid-test. At exit the step log
+gets up to 12 lines: the overall peak and its test, the five largest growths
+(end minus start) and the five highest peaks, plus a `warning:` line if the
+table could not be written or a line could not be recorded. None of this changes
+the exit code. Per-test attribution is approximate for very short tests:
+readings are taken when a line reaches the watchdog, and whether xcodebuild
+batches its lines is not verified.
+
 `scripts/test-hosted-test-watchdog.sh` (a step of `--quick` and `--full`)
 drives the watchdog with a fake `xcodebuild` (passing, late, failing and
 never-connecting runs, a SIGTERM, a closed stdout, a host over and one under
@@ -408,7 +423,11 @@ the memory ceiling, one that cannot be measured), calls `kill_trees` directly
 once and then never, or is missing from `PATH`, and calls the host probes (`host_table`,
 `host_processes`, `probe_output`, `gather_evidence`) against a `ps`, `stat` and
 `id` whose child holds the output pipe, and checks that every hosted
-`xcodebuild test` in `scripts/checks.sh` runs under it.
+`xcodebuild test` in `scripts/checks.sh` runs under it with `--memory-report`.
+For that report it feeds test lines to the watchdog's line scanner with stubbed
+probes, and runs a fake host that grows during one test of more than 800, is
+killed mid-test, passes the ceiling, or is running when the watchdog gets a
+SIGTERM, plus a table path that cannot be written.
 
 ### Save folder
 

@@ -111,18 +111,20 @@ resolver and the material behavior files are unchanged.
 
 - Threshold: `impactSpeedThresholdQ8` = 512, in Q8 cells per tick (2 cells per
   tick). Minimum drop: 5 empty cells.
-- Continuous pour (30-cell fall into a 40-deep pool, 10 s): sand 9.0 splashes/s
-  (1 cell wide) and 7.2/s (3 wide); water 16.4/s and 3.0/s. Never more than one
-  per tick in those runs.
+- Continuous pour (30-cell fall into a 40-deep pool, 10 s averages): sand 9.0
+  splashes/s (1 cell wide) and 7.2/s (3 wide); water 16.4/s and 3.0/s. Never
+  more than one per tick in those runs.
 - Silent by design: a landing on a surface that is moving, was heated or reacted
   that tick; fast sand leaving diagonally. A frozen chunk counts as a floor.
   Cells that land later on a freshly resting puddle do splash.
-- Showcase `liquid-impact-splash`: 7 landings, 127 ticks.
+- Showcase `liquid-impact-splash`: 4 drops, 7 splash events, 127 ticks.
 
 Benchmark (Release `SimBenchmark` at 8830b8bc6, 5 alternating pairs, process
-priority 31, load average 25 at the start and 8-18 later, so not a quiet
-machine). Median p95 in ms without and with the sink, then the median paired
-difference:
+priority 31). This is the rerun: 1-minute load average 25 at the start and 3-10
+afterwards, so not a quiet machine. A first series (load 16 at the start) put
+the median difference over 0.2 ms, at 0.25-0.67 ms, on `cave_run_1024x512`,
+`cave_run_512x256`, `idle_cave_1024x512` and `idle_cave_512x256`. Median p95 in
+ms without and with the sink, then the median paired difference:
 
 | Scene | Without | With | Difference |
 |---|---|---|---|

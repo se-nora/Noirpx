@@ -1,12 +1,12 @@
 ---
 id: checks-build-gate-selftest-saturated-runs
 title: Calibrate the build gate self-test under saturation and pass it three times
-status: planning
+status: todo
 priority: 6
 complexity: 6
 track: infra
 depends: [checks-build-gate-selftest-saturated-calibration]
-blocked-by: ["a delivering runner that may run taskpolicy -b and yes; granting it is the project owner's decision"]
+blocked-by: []
 areas: [tests-infra]
 runner: claude
 group: checks-build-gate-selftest-saturated-pass

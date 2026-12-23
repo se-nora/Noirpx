@@ -1,7 +1,7 @@
 ---
 id: hosted-host-kill-post-mortem
 title: A hosted host killed from outside leaves a post-mortem
-status: todo
+status: inprogress
 priority: 6
 complexity: 3
 track: tooling

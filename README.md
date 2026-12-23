@@ -415,6 +415,23 @@ the exit code. Per-test attribution is approximate for very short tests:
 readings are taken when a line reaches the watchdog, and whether xcodebuild
 batches its lines is not verified.
 
+With `--memory-report`, the watchdog also prints a post-mortem to stderr, after
+that summary, when the command ends on its own with a non-zero code or by a
+signal, a started test has no finish line and no listed test host still runs.
+Grep the step log for `hosted post-mortem:`. The block gives the exit code or
+signal, the last test started, up to 5 other tests without a finish line (each
+unfinished test with its peak footprint) and the `JetsamEvent-*.ips` reports
+modified since the run started: their total and the 5 newest, from
+`/Library/Logs/DiagnosticReports` or the folder given with `--jetsam-dir DIR`,
+which has no effect without `--memory-report`. It does not change the exit code.
+Its limits: it claims no cause (a host that crashed by itself looks the same,
+and a listed report may concern another process); the footprint is the highest
+reading from that test's start line until the next test's start line, not the
+value at death, and can include a replacement host's readings; a report written
+after the run ends is missed, and the directory may be unreadable; a relaunched
+host still alive at exit suppresses the block; and a `failed` line for the killed
+test would hide it (unverified).
+
 `scripts/test-hosted-test-watchdog.sh` (a step of `--quick` and `--full`)
 drives the watchdog with a fake `xcodebuild` (passing, late, failing and
 never-connecting runs, a SIGTERM, a closed stdout, a host over and one under
@@ -427,7 +444,10 @@ once and then never, or is missing from `PATH`, and calls the host probes (`host
 For that report it feeds test lines to the watchdog's line scanner with stubbed
 probes, and runs a fake host that grows during one test of more than 800, is
 killed mid-test, passes the ceiling, or is running when the watchdog gets a
-SIGTERM, plus a table path that cannot be written.
+SIGTERM, plus a table path that cannot be written. For the post-mortem it kills
+the fake host during the last test and before a test that a new host finishes,
+and checks the runs that must print no block and a report folder that cannot be
+read.
 
 ### Save folder
 

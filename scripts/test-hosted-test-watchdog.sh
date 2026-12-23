@@ -21,6 +21,11 @@
 # 800, is killed mid-test (also without the option), passes the ceiling or is
 # running at a SIGTERM, and a table that cannot be written; the wiring check
 # also requires the option in scripts/checks.sh.
+# For the post-mortem of that option it runs a fake host killed during the last
+# test or before a later one that a new host finishes, checks that a finished
+# run, a run without the option and a never-connecting one print no block and
+# that an unreadable --jetsam-dir is reported, and feeds the line scanner more
+# cases.
 #
 # usage: scripts/test-hosted-test-watchdog.sh
 set -eu
@@ -90,6 +95,13 @@ start_host() {
     n=0
     until [ "$(listings)" -ge "$target" ]; do give_up "$n" "a process listing"; n=$((n + 1)); done
 }
+# kill -9 the fake host and return once it is gone.
+kill_host() {
+    victim="$(cat "$work/host.pid")"
+    kill -9 "$victim"
+    n=0
+    while kill -0 "$victim" 2> /dev/null; do give_up "$n" "the host to die"; n=$((n + 1)); done
+}
 # Returns when the watchdog has scanned every line printed so far: it scans one
 # read before it copies the next, so the second marker proves the first.
 markers=0
@@ -145,6 +157,32 @@ case "$FAKE_MODE" in
     sync_scan
     : > "$work/signal-ready"
     "$work/bin/sleeper" 60
+    ;;
+  post-mortem-killed)
+    start_host
+    echo "Test Case '-[F.T testKilled]' started."
+    sync_scan
+    kill_host
+    [ ! -d "$work/jetsam" ] || : > "$work/jetsam/JetsamEvent-2026-12-13-031209.ips"
+    exit 65
+    ;;
+  post-mortem-relaunched)
+    start_host
+    echo "Test Case '-[F.T testKilled]' started."
+    sync_scan
+    kill_host
+    rm -f "$work/host-ready"
+    start_host
+    echo "Test Case '-[F.T testLater]' started."
+    echo "Test Case '-[F.T testLater]' passed (0.001 seconds)."
+    sync_scan
+    kill_host
+    kill -9 $$
+    ;;
+  post-mortem-finished)
+    echo "Test Case '-[F.T testA]' started."
+    echo "Test Case '-[F.T testA]' failed (0.001 seconds)."
+    exit 65
     ;;
   pass)
     cat "$work/out-a"; cat "$work/err-expected" >&2; cat "$work/out-b"
@@ -1030,6 +1068,88 @@ expect("no tests, summary", said[0],
        "hosted memory: peak - in no test; 0 tests, 0 with a missing reading; table %s\n" % table)
 with open(table, encoding="utf-8") as written:
     expect("no tests, table", written.read(), "test\tstart_bytes\tend_bytes\tpeak_bytes\n")
+
+
+def post_mortem(monitor, directory, code=65, since=0.0):
+    del said[:]
+    watchdog.write_post_mortem(monitor, directory, since, code)
+    return "".join(said).splitlines()
+
+
+def header(count, ended="exit code 65"):
+    return ("hosted post-mortem: command ended with %s; no live test host process known; "
+            "%d started %s without a finish line" % (ended, count, "test" if count == 1 else "tests"))
+
+
+reports = os.path.join(work, "jetsam-lines")
+os.mkdir(reports)
+none_found = "  jetsam reports modified since the run started: none found in " + reports
+
+listing = [11]
+usage.clear()
+monitor, state = run()
+host(500)
+due(monitor)
+started(state, "A")
+del usage[11]
+listing = [12]
+host(20, started=200, pid=12)
+due(monitor)
+started(state, "B")
+finished(state, "B")
+del usage[12]
+expect("replacement host", post_mortem(monitor, reports), [
+    header(1), "  last test started: B", "  unfinished test: A (peak footprint 500 MB)", none_found])
+
+listing = [11]
+monitor, state = run()
+host(10)
+due(monitor)
+started(state, "C")
+usage[11] = RuntimeError("stub")
+finished(state, "C")
+expect("finish with a raising read", monitor.profile.unfinished, [])
+
+host(10)
+monitor, state = run()
+due(monitor)
+usage[11] = RuntimeError("stub")
+started(state, "D")
+usage.clear()
+expect("start with a raising read", post_mortem(monitor, reports, code=-9), [
+    header(1, "signal 9"), "  last test started: D (no finish line, peak footprint -)", none_found])
+
+host(10)
+monitor, state = run()
+due(monitor)
+started(state, "E")
+expect("live host", post_mortem(monitor, reports), [])
+usage.clear()
+expect("host gone", post_mortem(monitor, reports), [
+    header(1), "  last test started: E (no finish line, peak footprint 10 MB)", none_found])
+expect("command succeeded", post_mortem(monitor, reports, code=0), [])
+
+monitor, state = run()
+for index in range(7):
+    started(state, "F%d" % index)
+for index in range(7):
+    path = os.path.join(reports, "JetsamEvent-%d.ips" % index)
+    open(path, "w").close()
+    os.utime(path, (1000 + index, 1000 + index))
+expect("seven unfinished tests, seven reports", post_mortem(monitor, reports, since=1000.0), [
+    header(7), "  last test started: F6 (no finish line, peak footprint -)"]
+    + ["  unfinished test: F%d (peak footprint -)" % index for index in range(5)]
+    + ["  jetsam reports modified since the run started: 7 in %s (may concern another process)" % reports]
+    + ["    " + os.path.join(reports, "JetsamEvent-%d.ips" % index) for index in (6, 5, 4, 3, 2)])
+
+locked = os.path.join(work, "jetsam-locked")
+os.mkdir(locked)
+os.chmod(locked, 0)
+try:
+    expect("unreadable directory", post_mortem(monitor, locked)[-1],
+           "  jetsam reports: cannot read %s: Permission denied" % locked)
+finally:
+    os.chmod(locked, 0o700)
 EOF
 rc=0
 "$python_bin" "$work/profile-case.py" "$helper" "$work" > "$work/stdout-profile-lines" \
@@ -1105,6 +1225,78 @@ rc=0; wait "$pid" || rc=$?
 open_row "$table" "-[F.T testSignal]" 0 || fail profile-signal "the open row is not in the table"
 no_survivors profile-signal
 echo "ok   profile-signal"
+
+# The post-mortem of --memory-report.
+show_post_mortem() {  # show_post_mortem <case>; before $work is deleted
+    sed -n '/^hosted post-mortem:/,$p' "$work/stderr-$1"
+}
+no_post_mortem() {  # no_post_mortem <case>
+    if grep -q '^hosted post-mortem:' "$work/stderr-$1"; then
+        fail "$1" "a post-mortem block"
+    fi
+}
+killed_line='^  last test started: -\[F\.T testKilled\] \(no finish line, peak footprint [0-9]+ MB\)$'
+table="$work/memory-post-mortem.tsv"
+mkdir "$work/jetsam"
+: > "$work/jetsam/JetsamEvent-2026-12-13-031107.ips"
+touch -t 202601010000 "$work/jetsam/JetsamEvent-2026-12-13-031107.ips"
+
+profile_reset
+expect_rc post-mortem-killed 65 --first-test-bound 90 --memory-report "$table" --jetsam-dir "$work/jetsam"
+for line in "hosted post-mortem: command ended with exit code 65; no live test host process known; 1 started test without a finish line" \
+    "  jetsam reports modified since the run started: 1 in $work/jetsam (may concern another process)" \
+    "    $work/jetsam/JetsamEvent-2026-12-13-031209.ips"; do
+    grep -qxF "$line" "$work/stderr-post-mortem-killed" || fail post-mortem-killed "no line '$line'"
+done
+grep -Eq "$killed_line" "$work/stderr-post-mortem-killed" || fail post-mortem-killed "last test started line"
+if grep -q "JetsamEvent-2026-12-13-031107" "$work/stderr-post-mortem-killed"; then
+    fail post-mortem-killed "a report older than the run is listed"
+fi
+no_survivors post-mortem-killed
+show_post_mortem post-mortem-killed
+echo "ok   post-mortem-killed"
+
+profile_reset
+expect_rc post-mortem-relaunched 137 --first-test-bound 90 --memory-report "$table" --jetsam-dir "$work/jetsam"
+for line in "hosted post-mortem: command ended with signal 9; no live test host process known; 1 started test without a finish line" \
+    "  last test started: -[F.T testLater]"; do
+    grep -qxF "$line" "$work/stderr-post-mortem-relaunched" || fail post-mortem-relaunched "no line '$line'"
+done
+grep -Eq '^  unfinished test: -\[F\.T testKilled\] \(peak footprint [0-9]+ MB\)$' "$work/stderr-post-mortem-relaunched" \
+    || fail post-mortem-relaunched "unfinished test line"
+no_survivors post-mortem-relaunched
+show_post_mortem post-mortem-relaunched
+echo "ok   post-mortem-relaunched"
+
+profile_reset
+expect_rc post-mortem-finished 65 --first-test-bound 90 --memory-report "$table" --jetsam-dir "$work/jetsam"
+no_post_mortem post-mortem-finished
+no_survivors post-mortem-finished
+echo "ok   post-mortem-finished"
+
+profile_reset
+expect_rc post-mortem-killed 65 --first-test-bound 90
+no_post_mortem post-mortem-killed
+no_survivors post-mortem-killed
+profile_reset
+expect_rc never 124 --first-test-bound 4 --grace 1 --memory-report "$table" --jetsam-dir "$work/jetsam"
+no_post_mortem never
+no_survivors never
+for name in profile-suite profile-over profile-signal; do
+    no_post_mortem "$name"
+done
+echo "ok   post-mortem-silent"
+
+profile_reset
+expect_rc post-mortem-killed 65 --first-test-bound 90 --memory-report "$table" --jetsam-dir "$work/no-such-dir"
+grep -qF "  jetsam reports: cannot read $work/no-such-dir: " "$work/stderr-post-mortem-killed" \
+    || fail post-mortem-killed "no cannot-read line"
+grep -Eq "$killed_line" "$work/stderr-post-mortem-killed" || fail post-mortem-killed "last test started line"
+if grep -q "Traceback" "$work/stderr-post-mortem-killed"; then
+    fail post-mortem-killed "a traceback"
+fi
+no_survivors post-mortem-killed
+echo "ok   post-mortem-unreadable"
 unset FAKE_PS
 
 rc=0

@@ -181,6 +181,7 @@
 		C10000000000000000000F04 /* GameModelDisplayStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000F03 /* GameModelDisplayStateTests.swift */; };
 		C10000000000000000000F92 /* GameModelInputAdapterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000F91 /* GameModelInputAdapterTests.swift */; };
 		A10000000000000000000100 /* HostPhasedScheduleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000000000000000000FF /* HostPhasedScheduleTests.swift */; };
+		A1000000000000000000R001 /* RestartKeepsRunModifiersTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000R001 /* RestartKeepsRunModifiersTests.swift */; };
 		A100000000000000000000FA /* InputAdapters in Frameworks */ = {isa = PBXBuildFile; productRef = A90000000000000000000004 /* InputAdapters */; };
 		A100000000000000000000FB /* InputAdapters in Frameworks */ = {isa = PBXBuildFile; productRef = A90000000000000000000004 /* InputAdapters */; };
 		BEE3DEEA1A4D543AE8D4B916 /* PlayerStatusFlagsProductionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAE945E9FF3894978824B8EE /* PlayerStatusFlagsProductionTests.swift */; };
@@ -347,6 +348,7 @@
 		C10000000000000000000F03 /* GameModelDisplayStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameModelDisplayStateTests.swift; sourceTree = "<group>"; };
 		C10000000000000000000F91 /* GameModelInputAdapterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameModelInputAdapterTests.swift; sourceTree = "<group>"; };
 		A200000000000000000000FF /* HostPhasedScheduleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HostPhasedScheduleTests.swift; sourceTree = "<group>"; };
+		A2000000000000000000R001 /* RestartKeepsRunModifiersTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RestartKeepsRunModifiersTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -581,6 +583,7 @@
 				C10000000000000000000F03 /* GameModelDisplayStateTests.swift */,
 				C10000000000000000000F91 /* GameModelInputAdapterTests.swift */,
 				A200000000000000000000FF /* HostPhasedScheduleTests.swift */,
+				A2000000000000000000R001 /* RestartKeepsRunModifiersTests.swift */,
 			AAE945E9FF3894978824B8EE /* PlayerStatusFlagsProductionTests.swift */,
 			);
 			path = AppleHostTests;
@@ -921,6 +924,7 @@
 				A2000000000000000000CD01 /* CraftingDeliveryTests.swift in Sources */,
 				A10000000000000000000065 /* GameModelSandboxTests.swift in Sources */,
 				A10000000000000000000100 /* HostPhasedScheduleTests.swift in Sources */,
+				A1000000000000000000R001 /* RestartKeepsRunModifiersTests.swift in Sources */,
 				BEE3DEEA1A4D543AE8D4B916 /* PlayerStatusFlagsProductionTests.swift in Sources */,
 				A1000000000000000000005D /* ContactSoundResolutionTests.swift in Sources */,
 				A1000000000000000000005E /* PendingQueuePriorityTests.swift in Sources */,

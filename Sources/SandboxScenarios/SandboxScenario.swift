@@ -150,14 +150,18 @@ public struct SandboxLayout: Equatable, Sendable {
     public let spells: [String]
     /// Perks the run starts with, selected in this order; none repeats.
     public let perks: [PerkType]
+    /// A boss arena stamped over the shapes, with its boss waiting inside.
+    public let boss: BossArena?
 
     public init(shapes: [SandboxShape], player: CellPosition,
-                creatures: [SandboxCreature] = [], spells: [String] = [], perks: [PerkType] = []) {
+                creatures: [SandboxCreature] = [], spells: [String] = [], perks: [PerkType] = [],
+                boss: BossArena? = nil) {
         self.shapes = shapes
         self.player = player
         self.creatures = creatures
         self.spells = spells
         self.perks = perks
+        self.boss = boss
     }
 }
 

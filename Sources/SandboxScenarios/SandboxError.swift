@@ -18,6 +18,7 @@ public enum SandboxError: Error, Equatable, Sendable, CustomStringConvertible {
     case playerOutsideWorld(CellPosition)
     case creatureOutsideWorld(index: Int, position: CellPosition)
     case invalidDirection(Int)
+    case invalidBossArena(originX: Int, originY: Int)
     case tooManySpells(Int)
     case spellNotCastable(String)
     case duplicatePerk(PerkType)
@@ -62,6 +63,8 @@ public enum SandboxError: Error, Equatable, Sendable, CustomStringConvertible {
             return "creature \(index) at (\(position.x), \(position.y)) extends outside the world"
         case .invalidDirection(let direction):
             return "creature direction \(direction) is not -1 or 1"
+        case .invalidBossArena(let originX, let originY):
+            return "boss arena at (\(originX), \(originY)) does not fit the world with its exit on the exit band"
         case .tooManySpells(let count):
             return "\(count) spells exceed the wand capacity of \(SandboxValidation.maxSpells)"
         case .spellNotCastable(let spell):

@@ -21,14 +21,19 @@ extension CaveRun {
             && width >= BossArena.minimumWorldWidth && height >= BossArena.minimumWorldHeight
     }
 
+    /// Whether an authored `width` x `height` world can hold `arena`: all of it
+    /// inside, with its exit well's feet row on the exit band.
+    public static func canAttachBoss(arena: BossArena, width: Int, height: Int) -> Bool {
+        arena.originX >= 0 && arena.originX <= width - BossArena.width
+            && arena.originY >= 0 && arena.originY <= height - BossArena.height
+            && arena.originY == height / completionBandFraction - BossArena.wallThickness
+    }
+
     /// Puts a waiting boss into an authored run whose cells already hold the arena.
-    /// - Throws: `SimulationError.bossArenaPlacementFailed` unless the arena lies
-    ///   inside the world with its exit well's feet row on the exit band.
+    /// - Throws: `SimulationError.bossArenaPlacementFailed` unless
+    ///   `canAttachBoss` accepts the arena for this world.
     public mutating func attachBoss(arena: BossArena) throws {
-        let outer = arena.outerRect
-        let cells = worldCells
-        guard outer.minX >= cells.minX, outer.maxX <= cells.maxX, outer.minY >= cells.minY, outer.maxY <= cells.maxY,
-              arena.originY == exitBandY - BossArena.wallThickness else {
+        guard Self.canAttachBoss(arena: arena, width: size.width, height: size.height) else {
             throw SimulationError.bossArenaPlacementFailed
         }
         boss = BossEncounter(arena: arena)

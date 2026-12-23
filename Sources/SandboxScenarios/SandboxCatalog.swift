@@ -47,7 +47,11 @@ public enum SandboxCatalog {
         .streamedLitBackground,
         .streamedBiomeTransition,
         .streamedRangedCreatureShot,
+<<<<<<< HEAD
         .liquidImpactSplash,
+=======
+        .bossFacetRegent,
+>>>>>>> 21ed57bd0 (creature-boss-encounters: boss-facet-regent showcase scenario and fingerprint (M8))
     ]
 
     /// The scenarios the app's sandbox screen plays, in catalog order: its

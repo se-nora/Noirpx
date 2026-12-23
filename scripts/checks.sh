@@ -26,7 +26,8 @@
 # its --test-cpu-limit); the one xcodebuild test step has a per-test allowance.
 # Hosted test steps run as build-for-testing, then test-without-building under
 # scripts/hosted-test-watchdog.py, which stops the step with "test host never
-# connected" when no test starts within its bound.
+# connected" when no test starts within its bound. It writes the test host's
+# memory per test to .build/checks-logs/hosted-memory.tsv (--memory-report).
 #
 # Package.swift and the Xcode project turn every Swift warning into an error,
 # so a Swift warning fails the build that compiles it. Each build writes
@@ -299,7 +300,8 @@ case "$mode" in
         ENABLE_TESTABILITY=YES build-for-testing
     run_step "hosted tests macOS Release (all AppleHostTests)" \
         python3 scripts/hosted-test-watchdog.py --host-executable \
-        "$PWD/DerivedData/mac-release-testable/Build/Products/Release/Noirpx.app/Contents/MacOS/Noirpx" -- \
+        "$PWD/DerivedData/mac-release-testable/Build/Products/Release/Noirpx.app/Contents/MacOS/Noirpx" \
+        --memory-report "$LOGS/hosted-memory.tsv" -- \
         xcodebuild -project Noirpx.xcodeproj -scheme Noirpx \
         -configuration Release -destination 'platform=macOS,arch=arm64' \
         -derivedDataPath DerivedData/mac-release-testable CODE_SIGNING_ALLOWED=NO \

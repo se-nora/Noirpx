@@ -26,12 +26,19 @@ Level 8 (Crystal Lab) holds the Facet Regent in a sealed arena: three phases at
 two health thresholds, four telegraphed attacks, bounder adds, a boss bar, and a
 defeat that opens the exit and grants gold and a core wand part. The encounter
 is saved and in the session digest; saves without it load as before. Showcase:
-`boss-facet-regent`; headless route: `goto boss-arena`.
+`boss-facet-regent`; headless route: `goto boss-arena`. The world map legend
+entry "Sanctuary" now reads "Warded wall" on all levels, because the arena is
+built from the same material. In the showcase video, "Facet Regent HP" in the
+playback panel is the character's health, not the boss's.
 
 Not verified:
+- On screen in the app: only the engaged, full-health first phase was seen. The
+  dormant arena, door closing, later phases, adds, defeat, reward and a new run
+  are covered by tests and the showcase video only.
 - iPhone and touch.
 - Balance (follow-up `boss-balance-tuning`).
 - Traversal from the spawn to the arena in ordinary play.
+- Level 8 takes up to about 4.7 s to build.
 - Headless replay of a `boss-arena` run would start at the normal spawn.
 
 Follow-ups: `boss-audio-cues`, `boss-balance-tuning`, `streamed-run-boss`,

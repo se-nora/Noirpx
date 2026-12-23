@@ -259,7 +259,7 @@ final class AudioSplashDetectionTests: XCTestCase {
         return false
     }
 
-    func testSameTickFollowersOnSolidStaySilent() throws {
+    func testPouringUntilTheFirstCellRestsOnSolidStaysSilent() throws {
         for height in 5...12 {
             var sim = Simulation(seed: 1)
             sim.set(.solid, at: p(0, 0))
@@ -271,7 +271,31 @@ final class AudioSplashDetectionTests: XCTestCase {
         }
     }
 
-    func testSameTickFollowersOnFrozenEdgeStaySilent() throws {
+    /// Both water cells are fast and both stop in place on this tick, the lower one
+    /// first, so the upper one hits water that is already at rest and supported.
+    /// Alone, the upper stop splashes.
+    func testUpperCellStoppingOnACellThatStoppedInPlaceIsSilent() throws {
+        let fast = MaterialMotionState(velocityYQ8: -SplashDetection.impactSpeedThresholdQ8)
+        for isLowerFalling in [true, false] {
+            var sim = Simulation(seed: 1)
+            sim.set(.solid, at: p(0, 0))
+            shaftWalls(&sim, x: 0, rows: 0...3)
+            fill(&sim, .water, x: 0...0, y: 1...2)
+            if isLowerFalling { sim.setMotionState(fast, at: p(0, 1)) }
+            sim.setMotionState(fast, at: p(0, 2))
+            let playback = sink(&sim)
+            try sim.advance()
+
+            for y in [1, 2] {
+                XCTAssertEqual(sim.material(at: p(0, y)), .water, "row \(y)")
+                XCTAssertEqual(try sim.motionState(at: p(0, y)), .zero, "row \(y)")
+            }
+            XCTAssertEqual(contacts(playback), isLowerFalling ? [] : [splash(1, .water, .water, p(0, 2), 128)],
+                           "lower falling \(isLowerFalling)")
+        }
+    }
+
+    func testPouringUntilTheFirstCellRestsOnAFrozenEdgeStaysSilent() throws {
         for height in 5...12 {
             var sim = Simulation(seed: 1)
             shaftWalls(&sim, x: 0, rows: 0...16)
@@ -354,20 +378,24 @@ final class AudioSplashDetectionTests: XCTestCase {
         }
     }
 
-    /// Two stacked cells land in a dry shaft on the tick a drop lands in a pool of
-    /// the same bucket. The upper one stops on water that itself just stopped and is
-    /// rejected after the pass, so it never holds the group.
+    /// Two stacked cells stop in a dry shaft on the tick a cell stops on a pool of
+    /// the same bucket. The upper one hits water that itself stopped in place and
+    /// acts first, yet it is rejected after the pass, so it never holds the group.
     func testRejectedSplashDoesNotDisplaceRealOne() throws {
+        let fast = MaterialMotionState(velocityYQ8: -SplashDetection.impactSpeedThresholdQ8)
         var sim = Simulation(seed: 1)
         sim.set(.solid, at: p(2, 1))
         shaftWalls(&sim, x: 2, rows: 1...5)
-        fill(&sim, .water, x: 2...2, y: 7...8)
-        splashCup(&sim, x: 8, y: 2, faller: .water, gap: 5)
+        fill(&sim, .water, x: 2...2, y: 2...3)
+        splashCup(&sim, x: 8, y: 2, faller: .water, gap: 0)
+        for position in [p(2, 2), p(2, 3), p(8, 4)] {
+            sim.setMotionState(fast, at: position)
+        }
         let playback = sink(&sim)
-        try advance(&sim, ticks: 30)
+        try sim.advance()
 
         XCTAssertEqual(ContactBucket(containing: p(2, 3)), ContactBucket(containing: p(8, 4)))
-        XCTAssertEqual(contacts(playback), [splash(5, .water, .water, p(8, 4), 128)])
+        XCTAssertEqual(contacts(playback), [splash(1, .water, .water, p(8, 4), 128)])
     }
 
     // MARK: - Ranking and the per-tick cap

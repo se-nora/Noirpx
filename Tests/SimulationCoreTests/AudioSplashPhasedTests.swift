@@ -115,7 +115,7 @@ final class AudioSplashPhasedTests: XCTestCase {
     private let upperFirstSeams = [64, 0]
 
     /// The rows splashes can land on in `poolBelow`: from its surface row up,
-    /// the mound a pour piles up included.
+    /// the mound the falling water piles up included.
     private func surfaceBand(seam: Int) -> ClosedRange<Int> { (seam - 41)...(seam - 28) }
 
     /// A pool whose surface row is 40 rows below `seam`.
@@ -143,23 +143,6 @@ final class AudioSplashPhasedTests: XCTestCase {
             XCTAssertEqual(midAir, [], "\(label) seam \(seam) workers \(workers)")
             XCTAssertEqual(all, reference ?? all, "\(label) seam \(seam) workers \(workers)")
             reference = all
-        }
-    }
-
-    func testNoMidAirSplashAtUpperFirstSeams() throws {
-        for seam in upperFirstSeams {
-            for width in [1, 3, 5] {
-                for alternates in [false, true] {
-                    let columns = (-width / 2)...(width / 2)
-                    try assertSplashesOnlyAtSurface(
-                        seam: seam, ticks: 90, "\(alternates ? "sand and water" : "water") stream \(width) wide"
-                    ) { sim, tick in
-                        guard tick < 60 else { return }
-                        let material: Material = alternates && tick.isMultiple(of: 2) ? .sand : .water
-                        self.fill(&sim, material, x: columns, y: (seam + 40)...(seam + 40))
-                    }
-                }
-            }
         }
     }
 

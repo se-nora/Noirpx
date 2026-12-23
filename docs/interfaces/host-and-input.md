@@ -692,9 +692,10 @@ crumble), `impact-sand` (sand pour), `impact-lava` (lava bubble), and
 water hisses while fire or oil meeting water splashes.
 
 Splashes (`SplashDetection`) carry the falling material first, sand or water, and
-the liquid it hit second. Any splash with water in it plays `impact-water`; sand
-into acid plays `impact-acid-sand`, and sand into oil, blood, slime or magic
-liquid plays `impact-sand`.
+the liquid it hit second. A splash with water in it plays `impact-water`, except
+water onto lava, which plays `impact-lava-water`; sand into acid plays
+`impact-acid-sand`, and sand into oil, blood, slime or magic liquid plays
+`impact-sand`.
 
 No emitter yet: the simulation never emits a contact whose first material is
 rock, and lava emits only lava + water (`MaterialContact.classify`), so

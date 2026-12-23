@@ -257,7 +257,7 @@ public struct Simulation {
     /// moving. Empty between ticks, never allocated without a sink. Not saved,
     /// digested or published.
     var splashCandidates: [SplashCandidate] = []
-    var inPlaceStops: [CellPosition] = []
+    var inPlaceStops: Set<CellPosition> = []
     /// Tick of the last played burning event per bucket. Reserved to
     /// `MaterialContact.fireCadenceCapacity` on the first reset with a sink. Not
     /// saved, digested or published.
@@ -2712,7 +2712,7 @@ extension Simulation {
         for worker in workers {
             MaterialContact.fold(worker.contacts, into: &contactCandidates)
             splashCandidates.append(contentsOf: worker.splashCandidates)
-            inPlaceStops.append(contentsOf: worker.inPlaceStops)
+            inPlaceStops.formUnion(worker.inPlaceStops)
         }
         for worker in workers {
             for entryIndex in worker.flowTouchedEntries {

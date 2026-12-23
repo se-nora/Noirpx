@@ -66,9 +66,8 @@ extension Simulation {
             inPlaceStops.removeAll(keepingCapacity: true)
         }
         guard !splashCandidates.isEmpty else { return }
-        let stoppedInPlace = Set(inPlaceStops)
         for candidate in splashCandidates
-        where !stoppedInPlace.contains(candidate.liquidCell)
+        where !inPlaceStops.contains(candidate.liquidCell)
             && isSplashSupported(candidate.liquidCell, activeChunks: activeChunks) {
             MaterialContact.offer(candidate.contact, into: &contactCandidates)
         }

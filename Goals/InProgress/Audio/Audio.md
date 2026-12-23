@@ -1,7 +1,7 @@
 ---
 id: audio
 title: Audio engine and sound events
-status: todo
+status: inprogress
 priority: 25
 complexity: 2
 track: noita

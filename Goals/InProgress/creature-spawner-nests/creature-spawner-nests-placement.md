@@ -1,7 +1,7 @@
 ---
 id: creature-spawner-nests-placement
 title: Nest placement during world generation
-status: todo
+status: inprogress
 priority: 43
 complexity: 6
 track: noita

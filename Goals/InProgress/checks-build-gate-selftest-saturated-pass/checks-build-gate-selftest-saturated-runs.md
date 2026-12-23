@@ -1,7 +1,7 @@
 ---
 id: checks-build-gate-selftest-saturated-runs
 title: Calibrate the build gate self-test under saturation and pass it three times
-status: todo
+status: inprogress
 priority: 6
 complexity: 6
 track: infra

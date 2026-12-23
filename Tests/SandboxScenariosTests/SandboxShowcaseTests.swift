@@ -319,7 +319,7 @@ final class SandboxShowcaseTests: XCTestCase {
     func testBombCraterDigsSandAndRockWithinTimeBox() throws {
         let scenario = SandboxScenario.bombCrater
         var runner = try SandboxRunner(scenario: scenario)
-        let sandBed = cells(x: 51...94, y: 8...27) // x 95 is the border wall
+        let sandBed = cells(x: 51...60, y: 8...27) // the slope to the pool starts at x 61
         let rockBlock = cells(x: 0...45, y: 8...27)
         let initial = runner.run.simulation.snapshot
         let initialRock = try rockBlock.filter { try initial.material(at: $0) == .solid }
@@ -363,6 +363,52 @@ final class SandboxShowcaseTests: XCTestCase {
         XCTAssertTrue(final.blastFlash.cells.isEmpty)
         XCTAssertTrue(final.debris.isEmpty)
         XCTAssertEqual(scenario.durationTicks, lastBusyTick + 1, "no idle tail")
+    }
+
+    func testBombCraterDebrisLandsInWater() throws {
+        let firstBlastTick = 21
+        let secondBlastTick = 50
+        var runner = try SandboxRunner(scenario: .bombCrater)
+        // Grid cells plus particles of one material.
+        func amount(of material: Material, in snapshot: SimulationSnapshot) -> Int {
+            materialCounts(snapshot)[material, default: 0]
+                + snapshot.debris.filter { $0.material == material }.count
+        }
+
+        var previous = runner.run.simulation.snapshot
+        var landingTicks: [Int] = []
+        var sandAmounts: Set<Int> = []
+        var rockAmounts: Set<Int> = []
+        while !runner.isFinished {
+            try runner.step()
+            let snapshot = runner.run.simulation.snapshot
+            let liveIDs = Set(snapshot.debris.map(\.id))
+            for grain in previous.debris where grain.material == .sand && !liveIDs.contains(grain.id) {
+                // The grain now rests in a cell within one tick's flight (at
+                // most 2 cells per axis) that was empty, on top of water.
+                let reach = cells(x: grain.cell.x - 2...grain.cell.x + 2, y: grain.cell.y - 2...grain.cell.y + 2)
+                let landed = try reach.contains {
+                    try previous.material(at: $0) == .empty && snapshot.material(at: $0) == .sand
+                        && snapshot.material(at: CellPosition(x: $0.x, y: $0.y - 1)) == .water
+                }
+                if landed { landingTicks.append(runner.tick) }
+            }
+            // The second blast crumbles rock into sand, so sand counts up to
+            // it and rock from it on.
+            if (firstBlastTick..<secondBlastTick).contains(runner.tick) {
+                sandAmounts.insert(amount(of: .sand, in: snapshot))
+            }
+            if runner.tick >= secondBlastTick {
+                rockAmounts.insert(amount(of: .solid, in: snapshot))
+            }
+            previous = snapshot
+        }
+
+        // Measured: the grain thrown to the right settles on the pool at tick 26.
+        XCTAssertEqual(landingTicks, [26], "thrown sand stops against the water")
+        XCTAssertEqual(sandAmounts.count, 1, "no sand is lost between the blasts: \(sandAmounts)")
+        XCTAssertEqual(rockAmounts.count, 1, "no rock is lost after the second blast: \(rockAmounts)")
+        XCTAssertTrue(previous.debris.isEmpty, "every piece is deposited at the end")
     }
 
     // MARK: - explosion-blast-shape
@@ -438,9 +484,11 @@ final class SandboxShowcaseTests: XCTestCase {
         XCTAssertNil(materialCounts(final)[.gunpowder], "both pockets exploded")
         // Measured: the open pocket's chain flashes at ticks 9, 10, 12 and 14,
         // the pocket at the wall at ticks 31 and 32 (fire painted at 8 and 30).
-        XCTAssertEqual(creationTicks, [9, 10, 12, 14, 31, 32])
-        XCTAssertEqual(lastMaterialChange, 65, "the aftermath settles at tick 65")
-        XCTAssertEqual(scenario.durationTicks, 65 + 31, "a half-second hold after the last visible change")
+        // That pocket throws one grain of gunpowder, which comes to rest on a
+        // burning cell at tick 35 and flashes at tick 36.
+        XCTAssertEqual(creationTicks, [9, 10, 12, 14, 31, 32, 36])
+        XCTAssertEqual(lastMaterialChange, 68, "the aftermath settles at tick 68")
+        XCTAssertEqual(scenario.durationTicks, 68 + 31, "a half-second hold after the last visible change")
         XCTAssertTrue(final.blastFlash.cells.isEmpty, "the flash is gone at the end of the time box")
     }
 

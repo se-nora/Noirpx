@@ -59,6 +59,15 @@ final class BossEncounterTests: XCTestCase {
         }
     }
 
+    func testOneHitAcrossBothThresholdsGoesStraightToTheThirdPhase() {
+        var boss = engaged()
+        XCTAssertEqual(boss.phase, 1)
+        _ = boss.advance(.init(bodyOrigin: standing(), shots: [shot(boss, damage: 170)]))
+        XCTAssertEqual(boss.health, 70)
+        XCTAssertEqual(boss.phase, 3)
+        XCTAssertEqual(boss.status, .engaged)
+    }
+
     func testPhaseChangeCancelsTheAttackAndRestartsThePattern() {
         // One hit from phase 1 to 2, from 2 to 3, and across both thresholds.
         for (health, index, damage, phase) in [(161, 0, 1, 2), (81, 1, 1, 3), (240, 0, 160, 3)] {

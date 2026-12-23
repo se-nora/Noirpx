@@ -299,8 +299,13 @@ final class BossRunTests: XCTestCase {
     // MARK: - Exit
 
     func testTheExitStaysShutUntilTheBossIsDefeated() throws {
-        var run = try makeFight()
-        let well = arena.bodyOrigin(column: 92, row: BossArena.wallThickness, bodyWidth: FixtureCharacter.width)
+        // A generated boss level, so that completing it leads on to the next one.
+        var run = try makeLevel()
+        XCTAssertTrue(run.placeCharacterInBossArena())
+        try run.advance(input: CharacterInput())
+        XCTAssertEqual(run.boss?.status, .engaged)
+        let well = try XCTUnwrap(run.boss).arena.bodyOrigin(column: 92, row: BossArena.wallThickness,
+                                                            bodyWidth: FixtureCharacter.width)
         run.character = FixtureCharacter(position: well)
         for _ in 0..<10 {
             try run.advance(input: CharacterInput())
@@ -316,6 +321,10 @@ final class BossRunTests: XCTestCase {
         XCTAssertEqual(run.exitBoundaryRow, run.exitBandY)
         try run.advance(input: CharacterInput())
         XCTAssertTrue(run.levelComplete)
+
+        var sanctuary = try XCTUnwrap(run.nextLevel(unlockedSpellIds: []))
+        let next = try XCTUnwrap(sanctuary.exitSanctuary())
+        XCTAssertEqual(next.level, CaveRun.bossLevel + 1)
     }
 
     // MARK: - Summons

@@ -251,8 +251,9 @@ final class RagdollRestTests: XCTestCase {
     }
 
     /// The floor is missing for one tick, again and again. The joint sinks a little
-    /// each time, by more in all than its ground radius, and rises back each time.
-    func testRaiseStartsOverWhenBodyWakes() throws {
+    /// each time and rises back to its ground radius after every wake. Raises on
+    /// level ground are not limited, so it rises by more in all than that radius.
+    func testSunkJointRisesAfterEveryWake() throws {
         let radius: Int32 = 64
         let fixture = try RagdollFixture.single(groundRadius: radius, tuning: .init())
         let floor: (CellPosition) -> Bool = { $0.y < 0 }

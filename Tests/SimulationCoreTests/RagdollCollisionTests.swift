@@ -504,6 +504,38 @@ final class RagdollCollisionTests: XCTestCase {
         XCTAssertGreaterThan(askedCells, 0)
     }
 
+    /// Push-out looks around a trapped joint, which in a corner of the world
+    /// includes cells beyond the bounds: they count as blocked without the
+    /// closure being asked about them.
+    func testPushOutAtBoundsEdge() throws {
+        let limit = Simulation.coordinateBounds.upperBound
+        let fixture = try RagdollFixture.single()
+        for x in [-1, 1] {
+            for y in [-1, 1] {
+                let corner = CellPosition(x: x * limit, y: y * limit)
+                let start = FixedPoint.fromCells(x: corner.x, y: corner.y) + FixedPoint(x: 100, y: 60)
+                var askedCells = 0
+                func ask(_ cell: CellPosition) {
+                    askedCells += 1
+                    if abs(cell.x) > limit || abs(cell.y) > limit { XCTFail("asked about \(cell)") }
+                }
+
+                var body = try RagdollBody(rig: fixture.rig, pose: [start], facing: .right)
+                body.step(isBlocked: { ask($0); return true })
+                XCTAssertTrue(body.isBuried, "\(corner)")
+                XCTAssertEqual(body.positions, [start], "\(corner)")
+
+                // Up, then left, then right: the first of these inside the world.
+                let expected = y < 0 ? CellPosition(x: corner.x, y: corner.y + 1)
+                    : CellPosition(x: corner.x - x, y: corner.y)
+                body.step(isBlocked: { ask($0); return $0 == corner })
+                XCTAssertFalse(body.isBuried, "\(corner)")
+                XCTAssertEqual(body.positions[0], nearestPoint(to: start, in: expected), "\(corner)")
+                XCTAssertGreaterThan(askedCells, 0)
+            }
+        }
+    }
+
     /// The body knows cells only as blocked or not: every material that blocks
     /// characters gives the same motion, every other one is empty space.
     func testMaterialIsIrrelevant() throws {

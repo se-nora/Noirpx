@@ -1,7 +1,7 @@
 ---
 id: checks-build-gate-selftest-saturated-pass
 title: The build gate self-test passes three saturated background-priority runs
-status: todo
+status: inprogress
 priority: 6
 complexity: 3
 track: infra

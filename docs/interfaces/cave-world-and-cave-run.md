@@ -754,9 +754,10 @@ leaves by stepping into the well once the boss is defeated.
 **Placement.** `CaveWorldGenerator(includesBossArena: true)` stamps the arena
 into the finished cave. Candidate columns are 64 hashed ones, then a scan of
 every column with both mirrors. A candidate keeps clear of vaults, structure
-rooms, the spawn footprint, the landing cells and the goal. When a character
-body cannot reach the door from the spawn, or the goal is no longer connected
-to the spawn, the placer carves a connector that avoids protected cells and the
+rooms, the spawn pad's room, the spawn shaft and its walls, the landing cells
+and the goal. When a character body cannot reach the door from the spawn, or
+the goal is no longer connected to the spawn, the placer carves a connector that
+avoids protected cells and the
 neighbours of dangerous materials. The world's bottom border row becomes
 `.sanctuaryWall`, so the floor of the exit band cannot be dug out. Extents and
 spawn are those of the same level without an arena, and with the flag off the

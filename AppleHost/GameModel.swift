@@ -1286,6 +1286,7 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
     /// `update(at:)` calls it once per run generation.
     private func nextLevel() {
         releaseHeldInput()
+        if errorMessage == Self.nextLevelFailureMessage { errorMessage = nil }
         simulationWorker.enqueueCommand(.nextLevel, targetTick: 0)
     }
 
@@ -1324,6 +1325,7 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
             discardWandEdit()
         }
         wandAssembly = nil
+        if errorMessage == Self.nextLevelFailureMessage { errorMessage = nil }
         simulationWorker.enqueueCommand(.exitSanctuary, targetTick: 0)
     }
 

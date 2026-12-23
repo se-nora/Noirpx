@@ -282,6 +282,20 @@ final class BossRunTests: XCTestCase {
         }
     }
 
+    func testAttachBossMeasuresTheArenaFromAGeneratedWorldsExtents() throws {
+        var run = try CaveRun(seed: 1)
+        let extents = run.world.extents
+        XCTAssertLessThan(extents.minY, 0)
+        let bandOriginY = extents.height / CaveRun.completionBandFraction - BossArena.wallThickness
+        XCTAssertThrowsError(try run.attachBoss(arena: BossArena(originX: 28, originY: bandOriginY,
+                                                                 mirrored: false))) {
+            XCTAssertEqual($0 as? SimulationError, .bossArenaPlacementFailed)
+        }
+        try run.attachBoss(arena: BossArena(originX: extents.minX, originY: extents.minY + bandOriginY,
+                                            mirrored: false))
+        XCTAssertNotNil(run.boss)
+    }
+
     // MARK: - Exit
 
     func testTheExitStaysShutUntilTheBossIsDefeated() throws {

@@ -175,6 +175,21 @@ final class LevelBuildFailureTests: XCTestCase {
         XCTAssertEqual(model.displayState?.errorMessage, Self.failureMessage)
     }
 
+    func testRetriedSanctuaryExitClearsMessage() throws {
+        let model = makeModel()
+        let sanctuary = try failSanctuaryExit(model)
+        settle()
+        XCTAssertEqual(model.errorMessage, Self.failureMessage)
+
+        model.simulationWorker.failsNextLevelBuildForTesting = false
+        model.exitSanctuary()
+        XCTAssertNil(model.errorMessage)
+        step(model, 0)
+        settle()
+        XCTAssertNil(model.errorMessage)
+        XCTAssertEqual(try XCTUnwrap(model.currentBundle).level, sanctuary.level + 1)
+    }
+
     func testNewRunAfterFailedSanctuaryExitClearsMessage() throws {
         let model = makeModel()
         let sanctuary = try failSanctuaryExit(model)

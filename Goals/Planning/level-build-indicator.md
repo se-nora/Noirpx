@@ -20,8 +20,10 @@ still working.
 ## Scope
 
 A visible indication while a level is being built (sanctuary exit, next level
-without a sanctuary, run start), using the build progress the worker already
-reports. Out of scope: making generation faster.
+without a sanctuary). Neither path reports build progress yet: `nextLevel` and
+`exitSanctuary` build with `progressCallback: nil`, so a callback must first be
+passed through both. Out of scope: run start, which already has a loading
+screen, and making generation faster.
 
 ## Acceptance
 

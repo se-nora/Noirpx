@@ -6,11 +6,23 @@ priority: 35
 complexity: 3
 track: platform
 depends: [input-snapshot-contract, replay-recorder]
-blocked-by: []
+blocked-by: [touch-sibling-goals-reconcile]
 areas: [input-adapters-ios, app-host, ui]
 group: touch-wand-casting
 runner: claude
 ---
+
+## Owner decision (2026-12-23)
+
+Nora: firing on iPhone is a button. Touching the game world does not fire, and
+holding a finger still does not fire.
+
+Assumed until she says otherwise: the fire button is held to fire, the existing
+movement buttons stay, a world touch sets the aim, and a paint switch turns
+world touch back into placing material. No virtual stick.
+
+This overrides conflicting text below until touch-sibling-goals-reconcile
+rewrites it.
 
 ## Why
 

@@ -11,6 +11,20 @@ areas: [input-adapters-ios, input-adapters]
 runner: claude
 ---
 
+## Owner decision (2026-12-23)
+
+Nora: firing on iPhone is a button. Touching the game world does not fire, and
+holding a finger still does not fire.
+
+Assumed until she says otherwise: the fire button is held to fire, the existing
+movement buttons stay, a world touch sets the aim, and a paint switch turns
+world touch back into placing material. No virtual stick.
+
+This answers the one owner question below: do not ask it again. Apply the
+decision to the touch goals (including touch-adapter-host-wiring, which must
+drop long-press casting, and touch-aim-drag-routing), then remove their
+`blocked-by` on this goal.
+
 ## Why
 
 touch-adapter landed a platform-free `TouchAdapter` with a scheme that differs

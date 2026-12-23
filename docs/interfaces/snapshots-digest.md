@@ -273,9 +273,9 @@ is unchanged by a digest-only change. See [save format](save-format.md).
 word, the first word hashed, is 23. It marks two properties of the hashed worlds
 that the layout does not show:
 
-- Matter thrown by a blast always comes back to the grid
-  ([debris particles](debris-particles.md)), so a world after a blast holds
-  different cells than under rules that drop debris.
+- Matter thrown by a blast is never dropped and comes to rest once it can reach
+  an empty cell ([debris particles](debris-particles.md)), so a world after a
+  blast holds different cells than under rules that drop debris.
 - Worlds that `CaveWorldGenerator` builds from the biome roster hold the sealed
   structure rooms of its late stamping pass
   ([cave world and cave run](cave-world-and-cave-run.md#biome-structures)).

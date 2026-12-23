@@ -341,15 +341,17 @@ bad() {
 # that factor is higher than the one it has used, extends the bound to its base
 # times the factor.
 #
-# Both pace_unit_ms and pace_cap keep their values: in subset runs of T2 and I
-# on a saturated host (self-test under taskpolicy -b, 8 copies of yes on 8 CPUs)
-# no wait reached its base, the longest being 27 s of T2's 60 s and 45 s of I's
-# 120 s. No wait was extended, so neither run measured how pace_unit_ms or
-# pace_cap behaves past a bound: the unit is still uncalibrated, and the cap is
-# backed only by those waits being met. No single
-# wait may reach 3600 s. Case I's 120 s base has the least room: a cap of 30
-# gives 3600 s plus the probe. Case I starts no sleeper, so its ceiling is a
-# choice about how late a failure may be reported. The waits of a case with a
+# Both pace_unit_ms and pace_cap keep their values. In the three subset runs on
+# a saturated host (self-test under taskpolicy -b, 8 copies of yes on 8 CPUs)
+# that recorded waits (T2 twice, I once), no wait reached its base: the longest
+# were 27 s of T2's 60 s and 45 s of I's 120 s. A fourth, of T2, recorded no
+# wait before the machine was restarted, so it says nothing about either value.
+# No wait was extended: the unit is still uncalibrated, and the cap is backed
+# only by those waits being met. It does not cover a T2 wait of 2119 s seen
+# once on a saturated host, above the 1740 s that 29 allows a 60 s base.
+# No single wait may reach 3600 s. Case I's 120 s base has the least room: a cap
+# of 30 gives 3600 s plus the probe. Case I starts no sleeper, so its ceiling is
+# a choice about how late a failure may be reported. The waits of a case with a
 # hanging fake must add up to less than 3600 s, because the fake's sleepers end
 # by themselves then. One probe is bounded at 3 rounds of 3 starts of 10 s, 90 s.
 # So the longest single wait is 3573 s (case I), and a hanging case's waits add
@@ -664,24 +666,19 @@ print(int((end - start) * 1000), since)'
 
 # Case I's largest gap between wait marks; its limit under test is 15 s. A fake
 # killed at the limit could not record the gap it was killed in: that is the
-# trailing gap. Sets queue_gap_ms to the larger one. Always returns 0: this is a
-# note, not a check.
+# trailing gap. Always returns 0: this is a note, not a check.
 queue_gaps() {
     gaps="no gap recorded"
-    queue_gap_ms=0
     if [ -s "$work/mark-gaps" ]; then
         gaps="$(awk '$1 == "done" { ended = 1; next }
             $2 + 0 >= most { most = $2 + 0; which = $1 }
             END { printf "%s%d ms (%s)\n", ended ? "" : "at least ", most, which }' \
             "$work/mark-gaps")" || gaps="gap file unreadable"
-        queue_gap_ms="$(awk '$1 != "done" && $2 + 0 > most { most = $2 + 0 }
-            END { printf "%d\n", most }' "$work/mark-gaps")" || queue_gap_ms=0
     fi
     if [ "$(rc_of build-mac-debug)" = 124 ]; then
         if trailing="$(python3 -S -c "$trailing_py" "$work/beat" \
             "$logs/build-mac-debug.log.rc" "$work/out")"; then
             gaps="$gaps; trailing gap at most ${trailing%% *} ms since ${trailing#* }"
-            [ "${trailing%% *}" -le "$queue_gap_ms" ] || queue_gap_ms="${trailing%% *}"
         else
             gaps="$gaps; trailing gap unknown"
         fi

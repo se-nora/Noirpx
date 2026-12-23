@@ -57,7 +57,7 @@ public struct SpawnerNest: Equatable, Sendable {
     /// Unique identifier for this nest.
     public let id: UInt64
 
-    /// Position of the nest's top-left cell.
+    /// Position of the nest's minimum-x, minimum-y cell (bottom-left; y points up).
     public let position: CellPosition
 
     /// Size of the nest in cells (width × height).
@@ -97,7 +97,7 @@ public struct SpawnerNest: Equatable, Sendable {
     ///
     /// - Parameters:
     ///   - id: Unique identifier for this nest.
-    ///   - position: Top-left cell position.
+    ///   - position: The minimum-x, minimum-y cell (bottom-left; y points up).
     ///   - nestKind: The kind of nest.
     ///   - roster: Creatures this nest can spawn.
     ///   - spawnIntervalTicks: Ticks between spawn attempts. Must be > 0.

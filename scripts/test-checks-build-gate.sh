@@ -13,14 +13,32 @@
 # and the others one after another beside them, so that at most eight run
 # together; their output is printed in case order once all have ended.
 # A wait of the harness that reaches its bound measures how slow the host is
-# then and waits up to that many times longer. The limits under test do not
-# change, so a very slow host can still fail a case on one of them. Takes about
-# 25 s on a lightly loaded host.
+# then and waits up to that many times longer; a wait extended this way reports
+# how long it took. The limits under test do not change, so a very slow host can
+# still fail a case on one of them. Takes about 25 s on a lightly loaded host.
 #
-# usage: scripts/test-checks-build-gate.sh
+# usage: [NOIRPX_SELFTEST_WAIT_LOG=<absolute path>] scripts/test-checks-build-gate.sh
+#
+# With NOIRPX_SELFTEST_WAIT_LOG set, every wait of the harness appends a
+# tab-separated row to that file (pace_report says how to read one), and case I
+# its largest gap between wait marks.
 set -eu
 
 here="$(cd "$(dirname "$0")" && pwd)"
+wait_log="${NOIRPX_SELFTEST_WAIT_LOG:-}"
+case "$wait_log" in
+  ''|/*) ;;
+  *) echo "test-checks-build-gate: NOIRPX_SELFTEST_WAIT_LOG is not an absolute path: $wait_log" >&2
+     exit 2 ;;
+esac
+if [ -n "$wait_log" ]; then
+    printf '# %s load %s pri %s\n# case\twait\tbase_s\tprobe_ms\tprobe_at\tfactor\tactual_s\toutcome\n' \
+        "$(date '+%Y-%m-%dT%H:%M:%S')" "$(uptime | sed 's/.*load average[s]*: *//')" \
+        "$(ps -o pri= -p $$ | tr -d ' ')" >> "$wait_log" || {
+        echo "test-checks-build-gate: cannot write NOIRPX_SELFTEST_WAIT_LOG: $wait_log" >&2
+        exit 2
+    }
+fi
 case_name=setup
 case_pids=""
 reported=""
@@ -201,14 +219,29 @@ case "$mode" in
   queued)
     [ -n "$mark" ] || { echo 'fake: no wait mark'; exit 1; }
     # One process marks for the whole 20 s, as the slot shim does (a
-    # truncation), and starts no other.
+    # truncation), and starts no other. It records each new largest gap
+    # between marks, which queue_gaps reads.
     exec python3 -S -c '
-import sys, time
-end = time.monotonic() + 20
+import os, sys, time
+mark, log = sys.argv[1], open(sys.argv[2], "a", 1)
+stat = os.stat(mark)
+last, most = stat.st_mtime, -1.0
+def gap(name, seconds):
+    global most
+    if seconds > most:
+        most = seconds
+        log.write("%s %d\n" % (name, seconds * 1000))
+gap("start-up", last - stat.st_birthtime)
+name, end = "python-start", time.monotonic() + 20
 while time.monotonic() < end:
-    open(sys.argv[1], "w").close()
+    open(mark, "w").close()
+    now = time.time()
+    gap(name, now - last)
+    name, last = "loop", now
     time.sleep(0.2)
-print("Build succeeded")' "$mark"
+gap("end", time.time() - last)
+log.write("done 0\n")
+print("Build succeeded")' "$mark" "$work/mark-gaps"
     ;;
   hang)
     if [ "$tool" = swift ]; then
@@ -291,8 +324,18 @@ bad() {
 # The slow-host rule of the harness's own waits (await, hung, gone). A wait that
 # reaches its bound measures how slow the host is at that moment and, only if
 # that factor is higher than the one it has used, extends the bound to its base
-# times the factor. pace_unit_ms is the slowest probe round measured on an idle
-# host; pace_cap keeps the longest wait below the fake sleeper's 3600 s.
+# times the factor.
+#
+# pace_unit_ms is not calibrated. pace_cap is a structural bound: with 30, case
+# I's 120 s wait could last at least the fake sleeper's 3600 s. It is not
+# calibrated for the 60, 30 and 10 s waits, and neither value is calibrated on a
+# saturated host. One probe is bounded at 3 rounds of 3 starts of 10 s, 90 s.
+# So the longest single wait is 3574 s (case I), and the waits of a case with a
+# hanging fake add up to at most 3081 s (S1-S4) or 2368 s (T2, T3, R1, R2, C1),
+# below the 3600 s after which the fake's sleepers end by themselves. These
+# figures assume that python3, date and sleep start promptly; a host that delays
+# them adds to them. A cap of 29 does not cover the one 2119 s wait for
+# checks.sh that was seen.
 pace_unit_ms=150
 pace_cap=29
 
@@ -334,12 +377,22 @@ pace_probe() {
 pace_wait() {
     pace_base="$1"; pace_tick="$2"; shift 2
     pace_factor=1
+    pace_used=-             # the reading that chose pace_factor, in ms
+    pace_ms=-
+    pace_outcome=met
+    pace_took=0
     pace_bound="$pace_base"
     pace_from="$(date +%s)"
     until "$@"; do
-        if [ "$(date +%s)" -ge "$((pace_from + pace_bound))" ]; then
-            pace_probe && [ "$pace_next" -gt "$pace_factor" ] || return 1
+        # Taken before the probe, so a timed-out wait does not count its last one.
+        pace_took=$(($(date +%s) - pace_from))
+        if [ "$pace_took" -ge "$pace_bound" ]; then
+            if ! pace_probe || [ "$pace_next" -le "$pace_factor" ]; then
+                pace_outcome="timed out"
+                break
+            fi
             pace_factor="$pace_next"
+            pace_used="$pace_ms"
             pace_bound=$((pace_base * pace_factor))
             echo "$case_name: slow host: waiting up to ${pace_bound}s (slowdown factor $pace_factor, probe $pace_ms ms)" >&2
             [ "$pace_factor" -le "$(cat "$work/pace" 2>/dev/null || echo 1)" ] ||
@@ -348,15 +401,46 @@ pace_wait() {
         tenths=$((pace_factor > pace_tick ? pace_factor : pace_tick))
         sleep "$((tenths / 10)).$((tenths % 10))"
     done
+    [ "$pace_outcome" != met ] || pace_took=$(($(date +%s) - pace_from))
+    pace_report "$1"
+    [ "$pace_outcome" = met ]
+}
+
+# pace_report <wait name>: one line for a wait that was extended and, with
+# NOIRPX_SELFTEST_WAIT_LOG set, one row for every wait. probe_at says when
+# probe_ms was read:
+#   bound  when the wait reached its bound; if it was extended, the reading that
+#          chose the factor
+#   end    after a wait met within its base, once actual_s was taken
+# An `end` probe delays the case's next step, so a none_alive wait after it can
+# read short by up to one probe, and the wall time of a measured run is not
+# evidence. actual_s resolves whole seconds plus one poll interval.
+pace_report() {
+    [ "$pace_factor" -le 1 ] ||
+        echo "$case_name: slow host: $1 $pace_outcome after ${pace_took}s (base ${pace_base}s, slowdown factor $pace_factor, probe $pace_used ms)" >&2
+    [ -n "$wait_log" ] || return 0
+    pace_at=bound
+    if [ "$pace_used" = - ]; then
+        if [ "$pace_outcome" = met ]; then
+            pace_at=end
+            pace_probe || pace_ms=-
+        fi
+        pace_used="$pace_ms"
+    fi
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "${case_name%% *}" "$1" "$pace_base" \
+        "$pace_used" "$pace_at" "$pace_factor" "$pace_took" "$pace_outcome" >> "$wait_log" ||
+        echo "$case_name: cannot write $wait_log" >&2
 }
 
 # What a timeout adds to its text after a wait that was extended.
 pace_text() { [ "$pace_factor" -le 1 ] || echo " at slowdown factor $pace_factor"; }
 
+exited() { [ -s "$work/rc" ]; }
+
 # await <seconds>: wait for checks.sh to exit; past the bound, record that and
 # kill everything.
 await() {
-    if ! pace_wait "$1" 1 [ -s "$work/rc" ]; then
+    if ! pace_wait "$1" 1 exited; then
         bad "checks.sh not stopped within ${pace_bound}s$(pace_text)"
         kill_recorded
         return 1
@@ -543,6 +627,22 @@ stop_case() {
     finish
 }
 
+# Case I's largest gap between wait marks; its limit under test is 15 s. Without
+# the fake's `done` line it was killed, and the gap it was killed in is unknown.
+# Always returns 0: this is a note, not a check.
+queue_gaps() {
+    gaps="no gap recorded"
+    if [ -s "$work/mark-gaps" ]; then
+        gaps="$(awk '$1 == "done" { ended = 1; next }
+            $2 + 0 >= most { most = $2 + 0; which = $1 }
+            END { if (ended) printf "%d ms (%s)\n", most, which
+                  else printf "at least %d ms (%s); trailing gap not measured\n", most, which }' \
+            "$work/mark-gaps")" || gaps="gap file unreadable"
+    fi
+    echo "$case_name: largest gap between wait marks: $gaps" >&2 || :
+    [ -z "$wait_log" ] || echo "# I largest gap between wait marks: $gaps" >> "$wait_log" || :
+}
+
 case_I() {
     start --ios FAKE_MAC=queued NOIRPX_CHECKS_BUILD_LIMIT=15
     if await 120; then
@@ -553,6 +653,7 @@ case_I() {
         done
         want "a marker was left" no_marker
     fi
+    queue_gaps
     finish
 }
 
@@ -805,7 +906,7 @@ pace_max=1
 for file in "$top"/*/pace; do
     [ ! -f "$file" ] || [ "$(cat "$file")" -le "$pace_max" ] || pace_max="$(cat "$file")"
 done
-echo "test-checks-build-gate: slowdown factor $pace_max (cap $pace_cap, unit $pace_unit_ms ms)"
+echo "test-checks-build-gate: slowdown factor $pace_max (cap $pace_cap, unit $pace_unit_ms ms; uncalibrated under saturation)"
 
 reported=1
 if [ -s "$top/failures" ]; then

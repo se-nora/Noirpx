@@ -1,7 +1,7 @@
 ---
 id: cave-exit-reachability
 title: Guarantee a body-sized route from spawn to the cave exit band
-status: inprogress
+status: todo
 priority: 40
 complexity: 6
 track: noita

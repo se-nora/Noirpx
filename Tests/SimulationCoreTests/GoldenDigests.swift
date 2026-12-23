@@ -15,15 +15,15 @@ import Foundation
 
 internal struct GoldenDigests {
     static let table: [String: UInt64] = [
-        "CreatureDefensesTests/testDeterministicReplayGoldenDigest": 0x4672be5c403cffa5,
-        // Streamed run: state digest (snapshot + health + outcome + used sanctuaries + creature population), 100,000 HP script, terrain version 3 (band blend zones), load/keep gaps 4/5, priority cap 8, simulated radius 4, focus clamped for a 509 x 509 view through GamePresentation StreamedRunCamera (FixtureViewport + ViewportTracker critical/high bands), phased schedule, workers-independent, digest v22.
-        "StreamedRunReplayTests/testTwoRunsMatchFinalState": 0xf43478d7c565a2bf,
-        // Priority-driven streamed world: terrain version 3, load/keep gaps 4/5, priority cap 8, simulated radius 4, view 509 × 286 through GamePresentation FixtureViewport + ViewportTracker (tracker band drift changes it: see testTrackerBandsMatchPriorityGaps), phased schedule, workers-independent, digest v22.
-        "StreamedWorldPriorityReplayTests/testPriorityTwoRunsMatchEveryTick": 0x799b0b75163e2e99,
+        "CreatureDefensesTests/testDeterministicReplayGoldenDigest": 0x3264fbf6f5e5c249,
+        // Streamed run: state digest (snapshot + health + outcome + used sanctuaries + creature population + debris state), 100,000 HP script, terrain version 3 (band blend zones), load/keep gaps 4/5, priority cap 8, simulated radius 4, focus clamped for a 509 x 509 view through GamePresentation StreamedRunCamera (FixtureViewport + ViewportTracker critical/high bands), phased schedule, workers-independent, digest v23.
+        "StreamedRunReplayTests/testTwoRunsMatchFinalState": 0x7e5f045111a29f71,
+        // Priority-driven streamed world: terrain version 3, load/keep gaps 4/5, priority cap 8, simulated radius 4, view 509 × 286 through GamePresentation FixtureViewport + ViewportTracker (tracker band drift changes it: see testTrackerBandsMatchPriorityGaps), phased schedule, workers-independent, digest v23.
+        "StreamedWorldPriorityReplayTests/testPriorityTwoRunsMatchEveryTick": 0xe4661f5274be07c8,
         // Streamed world: terrain version 3, wanted/keep/simulated radii 6/8/4,
-        // install cap 4, phased schedule, workers-independent, digest v22.
-        "StreamedWorldReplayTests/testTwoRunsMatchEveryTick": 0xa6a1986d1eefa3f6,
-        "WorldTests/testFixtureReplayAndGoldenDigest": 9_375_193_269_120_532_386,
+        // install cap 4, phased schedule, workers-independent, digest v23.
+        "StreamedWorldReplayTests/testTwoRunsMatchEveryTick": 0xd7e41c120b1cb263,
+        "WorldTests/testFixtureReplayAndGoldenDigest": 10_457_135_789_498_093_187,
     ]
 
     /// Phased-schedule replay trace digests (`assertPhasedReplayAgrees`): the
@@ -34,14 +34,14 @@ internal struct GoldenDigests {
     /// change, re-pin each value from the observed digest the failing test
     /// prints. scripts/regenerate-golden-digests.sh carries these lines through.
     static let phasedTable: [String: UInt64] = [
-        "CaveRunTests/testCrossSeed42_256x128PhasedSlow": 0xaea752722808401f,
-        "CaveRunTests/testPhasedReplayCrossSeed_256x128": 0x954f8e1046b3863d,
-        "CaveRunTests/testPhasedReplayQuick_128x64": 0x97a1d0b2f1c31add,
-        "CaveRunTests/testPhasedReplayWithHealth": 0xec1662af642462ca,
-        "CaveSpawnReplayTests/testPhasedReplayRep_1_128x64": 0x9a8e5e39c2df3843,
-        "CaveSpawnReplayTests/testPhasedReplayRep_42_128x64": 0xade29cb0d45b9a3b,
-        "CaveSpawnReplayTests/testPhasedReplayRep_64_128x64": 0x3148b199ee4c3154,
-        "CreatureDefensesTests/testPhasedReplayGoldenDigest": 0x81b0b2a0cb05f103,
-        "WorldTests/testPhasedReplayFixture": 0x1315d58e346c2209,
+        "CaveRunTests/testCrossSeed42_256x128PhasedSlow": 0x35715544d63efb27,
+        "CaveRunTests/testPhasedReplayCrossSeed_256x128": 0xb31a2677f282b601,
+        "CaveRunTests/testPhasedReplayQuick_128x64": 0x3580f00c962017ed,
+        "CaveRunTests/testPhasedReplayWithHealth": 0x227f9ccc0b74b6f6,
+        "CaveSpawnReplayTests/testPhasedReplayRep_1_128x64": 0x867cb7d091334365,
+        "CaveSpawnReplayTests/testPhasedReplayRep_42_128x64": 0xb6b369743c7d62b3,
+        "CaveSpawnReplayTests/testPhasedReplayRep_64_128x64": 0xa77a7ad3a84481c2,
+        "CreatureDefensesTests/testPhasedReplayGoldenDigest": 0xed6450b17f731803,
+        "WorldTests/testPhasedReplayFixture": 0xbeaaf314569477db,
     ]
 }

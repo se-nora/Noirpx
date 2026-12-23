@@ -180,7 +180,7 @@ final class CreatureRelationsSaveTests: XCTestCase {
 
     func testFlagValuesAndRulesVersion() {
         XCTAssertEqual(SaveCodec.creatureRelationsBlockFlag, 0x0008)
-        XCTAssertEqual(SaveCodec.rulesVersion, 32)
+        XCTAssertEqual(SaveCodec.rulesVersion, 33)
     }
 
     func testBlockLayoutIsCountThenAscendingEntries() throws {
@@ -325,16 +325,18 @@ final class CreatureRelationsSaveTests: XCTestCase {
         // bytes and hash 10_280_368_742_894_547_478; seed 42 did not move.
         // Re-recorded for digest version 22 (biome structure rooms in roster
         // worlds): the header's digest version and material digest moved, so
-        // both hashes moved; neither byte count did.
+        // both hashes moved; neither byte count did. Re-recorded for save format
+        // 9 and digest version 23 (saved debris): the header words and the
+        // run-state digest moved, and the empty debris block adds 12 bytes.
         let pins: [(run: CaveRun, byteCount: Int, hash: UInt64)] = [
-            (fixture, 902_658, 2_280_190_616_714_280_681),
-            (seed42, 899_820, 7_219_812_426_651_476_164)
+            (fixture, 902_670, 8_749_356_720_102_489_289),
+            (seed42, 899_832, 14_047_577_348_759_103_920)
         ]
         for pin in pins {
             var bytes = formatSevenProjection(try codec.encodeRun(try saveState(of: pin.run)))
             XCTAssertEqual(bytes.count, pin.byteCount)
             XCTAssertEqual(flagsWord(bytes), 0)
-            XCTAssertEqual(rulesWord(bytes), 32)
+            XCTAssertEqual(rulesWord(bytes), 33)
             bytes[8] = 0
             bytes[9] = 0
             XCTAssertEqual(fnv1a64(bytes), pin.hash)
@@ -532,7 +534,7 @@ final class CreatureRelationsSaveTests: XCTestCase {
     // MARK: - Streamed runs
 
     func testStreamedSaveFormatIsUnchangedAndDropsCreatureRelations() throws {
-        XCTAssertEqual(StreamedRunCodec.formatVersion, 5)
+        XCTAssertEqual(StreamedRunCodec.formatVersion, 6)
         XCTAssertEqual(StreamedRunCodec.magic, [0x4E, 0x52, 0x53, 0x57])
         var camera = StreamedRunCamera()
         var run = try StreamedRun(seed: StreamedRunTests.seed) { camera.residency(focus: $0) }

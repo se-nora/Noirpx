@@ -59,7 +59,7 @@ public struct SaveStore: @unchecked Sendable {
     /// by a SimulationCoreTests test. A file past this cap, or past the Cave
     /// cap without NRSW magic, is `.corrupted` from its size (and at most its
     /// first 4 bytes) and is never read in full.
-    public static let maximumStreamedDataFileBytes: UInt64 = 278_710_596
+    public static let maximumStreamedDataFileBytes: UInt64 = 278_726_480
 
     /// The data-file size cap of `kind`.
     static func maximumDataFileBytes(for kind: SaveSlotRunKind) -> UInt64 {

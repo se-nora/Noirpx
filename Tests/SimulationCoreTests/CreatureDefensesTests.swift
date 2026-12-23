@@ -404,7 +404,8 @@ final class CreatureDefensesTests: XCTestCase {
         // Updated after the phased pass became the only schedule; equals the last row of the
         // one-worker trace testPhasedReplayGoldenDigest pins (was 0xcc3b522d23dbfc2e)
         // Updated after biome structure rooms joined roster worlds, digest version 22 (was 0x1525737ea00921a4)
-        let expectedGolden: UInt64 = 0x4672be5c403cffa5
+        // Updated after the debris state joined the session digest, digest version 23 (was 0x4672be5c403cffa5)
+        let expectedGolden: UInt64 = 0x3264fbf6f5e5c249
         XCTAssertEqual(digests1.last, expectedGolden, "Golden digest changed")
         assertDefaultTraceMatchesPhasedTable(key: "CreatureDefensesTests/testPhasedReplayGoldenDigest",
                                              trace: digests1.map { [$0] })
@@ -463,6 +464,8 @@ final class CreatureDefensesTests: XCTestCase {
         expected = fnv1a(expected, UInt64(bitPattern: Int64(0))) // movementPhase
         expected = fnv1a(expected, UInt64(bitPattern: Int64(0))) // bitePauseRemaining
         expected = fnv1a(expected, 0) // status count
+        expected = fnv1a(expected, 0) // debris count
+        expected = fnv1a(expected, 1) // next debris id
 
         XCTAssertEqual(run.sessionDigest, expected, "Manual digest must match code")
     }

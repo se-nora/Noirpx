@@ -273,6 +273,10 @@ public struct RunSaveState: Equatable, Sendable {
     /// order; part of the persisted digest.
     public let chunkFlows: [ChunkFlowVelocity]
 
+    // MARK: - Debris
+    /// The live debris and the next debris id; not part of the persisted digest.
+    public let debris: DebrisState
+
     // MARK: - Character
     public let characterPosition: CellPosition
     public let characterGrounded: Bool
@@ -398,6 +402,7 @@ public struct RunSaveState: Equatable, Sendable {
         pickups: [PickupEntity] = [],
         nextPickupId: UInt64 = 1,
         sanctuary: SanctuarySaveState? = nil,
+        debris: DebrisState = DebrisState(),
         boss: BossSaveState? = nil
     ) {
         self.seed = seed
@@ -447,6 +452,7 @@ public struct RunSaveState: Equatable, Sendable {
         self.pickups = pickups
         self.nextPickupId = nextPickupId
         self.sanctuary = sanctuary
+        self.debris = debris
         self.boss = boss
     }
 }

@@ -242,16 +242,17 @@ public struct StreamedWorld {
     /// phased pass on `workers` workers, fresh pre-generation): after `tick`
     /// completed ticks with random state `randomState`, installs `resident`
     /// in order (`content` nil installs the generated chunk), queues
-    /// `commands` in order, takes `store` and `focus` as they are and
-    /// publishes `chunkFlows` until the first completed tick. The caller
-    /// validated residency, the store's bound, the focus and the flows.
+    /// `commands` in order, takes `store`, `focus` and `debris` as they are
+    /// and publishes `chunkFlows` until the first completed tick. The caller
+    /// validated residency, the store's bound, the focus, the flows and the
+    /// debris.
     /// - Throws: `SimulationError.invalidWorkerCount` unless
     ///   `1...SimulationSchedule.maximumWorkerCount` contains `workers`; an
     ///   install or enqueue error as is.
     init(restoringSeed seed: UInt64, workers: Int, tick: UInt64, randomState: UInt64,
          resident: [(position: ChunkPosition, externallyModified: Bool, content: ChunkSnapshot?)],
          commands: [SimulationCommand], store: ModifiedChunkStore, focus: CellPosition,
-         chunkFlows: [ChunkPosition: FlowVelocity] = [:]) throws {
+         chunkFlows: [ChunkPosition: FlowVelocity] = [:], debris: DebrisState = DebrisState()) throws {
         simulation = try Simulation(restoringStreamedSeed: seed, worldRect: Self.worldChunks, workers: workers,
                                     tick: tick, randomState: randomState)
         generator = StreamedWorldGenerator(seed: seed)
@@ -269,6 +270,7 @@ public struct StreamedWorld {
             try enqueue(command)
         }
         simulation.restoreChunkFlows(chunkFlows)
+        simulation.restoreDebris(debris)
     }
 
     // MARK: Queries

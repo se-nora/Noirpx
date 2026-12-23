@@ -158,6 +158,9 @@ public enum SaveError: Error, Equatable, Sendable {
     /// outside the chunk coordinate range, or has a component beyond
     /// `±FlowVelocity.maximumMagnitudeQ8`.
     case invalidChunkFlow(ChunkPosition)
+    /// Saved debris a simulation cannot hold (`DebrisState.firstInvalidId`):
+    /// the first bad particle's id, or 0 for a bad count or next debris id.
+    case invalidDebris(id: UInt64)
 
     // v4 additions
     case unsupportedWandCount(Int)

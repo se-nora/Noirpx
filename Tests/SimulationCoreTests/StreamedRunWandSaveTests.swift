@@ -262,14 +262,16 @@ final class StreamedRunWandSaveTests: XCTestCase {
     func testVersionFourLayoutIsUnknownFormatVersion() throws {
         let encoded = try layoutEncoding()
         let wandRange = try wandSectionRange(encoded)
-        var versionFour = Array(encoded.bytes[..<wandRange.lowerBound]) + Array(encoded.bytes[wandRange.upperBound...])
+        let debrisStart = try XCTUnwrap(encoded.offsets[.debris])
+        var versionFour = Array(encoded.bytes[..<wandRange.lowerBound])
+            + Array(encoded.bytes[wandRange.upperBound..<debrisStart])
         versionFour[4] = 4
         versionFour[5] = 0
         assertDecodeThrows(versionFour, .unknownFormatVersion(4), "a version 4 layout")
         var relabelled = encoded.bytes
         relabelled[4] = 4
         relabelled[5] = 0
-        assertDecodeThrows(relabelled, .unknownFormatVersion(4), "a version 5 layout labelled 4")
+        assertDecodeThrows(relabelled, .unknownFormatVersion(4), "a version 6 layout labelled 4")
     }
 
     func testWandErrorCategories() throws {

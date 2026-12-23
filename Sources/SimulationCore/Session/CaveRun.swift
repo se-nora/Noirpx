@@ -699,9 +699,10 @@ public struct CaveRun {
 
     /// Session-level digest for replay verification. `SimulationSnapshot.digest`
     /// covers material/thermal/motion state and the liquid flow field only
-    /// (digestVersion 22); creatures are session state owned by `CaveRun`. This
-    /// digest folds creature state so a golden run can verify identical
-    /// health/armor/statuses at every tick.
+    /// (digestVersion 23); creatures are session state owned by `CaveRun`, and
+    /// debris is simulation state outside the snapshot digest. This digest folds
+    /// both so a golden run can verify identical health/armor/statuses and
+    /// matter in flight at every tick.
     ///
     /// Layout (FNV-1a 64, little-endian words; uses fnv1aAppendWord which
     /// hashes one word per call with a single xor/multiply per word, starting
@@ -711,6 +712,7 @@ public struct CaveRun {
     ///   - the creatures (`CreatureTick.appendCreatures`)
     ///   - only while the player has a status: the player statuses
     ///     (`CreatureTick.appendStatuses`)
+    ///   - the live debris, also when there is none (`DebrisState.appendDigest`)
     ///   - only on a level with a boss: the encounter (`appendBoss`)
     public var sessionDigest: UInt64 {
         var digest: UInt64 = 0
@@ -720,6 +722,7 @@ public struct CaveRun {
         if playerStatuses.count > 0 {
             digest = CreatureTick.appendStatuses(digest, playerStatuses)
         }
+        simulation.debrisState.appendDigest(to: &digest)
         if let boss {
             digest = CaveRun.appendBoss(digest, boss)
         }
@@ -2233,6 +2236,7 @@ public struct CaveRun {
         // Creature ids: the path search needs them unique.
         try RunSaveState.validateCreatureIds(state.creatures.map(\.id), nextCreatureId: state.nextCreatureId)
         try RunSaveState.validateCreatureRelations(state.creatures)
+        try SaveCodec.validateDebris(state.debris)
 
         // Validate world metadata against generator output.
         // Match `CaveRun.init`'s per-level seed mixing: level 1 uses the raw seed,
@@ -2307,7 +2311,7 @@ public struct CaveRun {
         for (tick, cmds) in state.commands {
             commandsDict[tick] = cmds
         }
-        let simulation = Simulation(
+        var simulation = Simulation(
             seed: state.seed,
             tick: state.tick,
             randomState: state.randomState,
@@ -2317,6 +2321,7 @@ public struct CaveRun {
             schedule: schedule,
             chunkFlows: try SaveCodec.restorableChunkFlows(state.chunkFlows)
         )
+        simulation.restoreDebris(state.debris)
         // Verify digest matches stored digest using the persisted-state digest (excludes rigid bodies).
         let codec = SaveCodec()
         let recomputedDigest = codec.computeV4Digest(

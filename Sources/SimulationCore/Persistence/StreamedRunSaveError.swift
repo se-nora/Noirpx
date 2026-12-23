@@ -8,7 +8,7 @@ public enum StreamedRunSaveError: Error, Equatable, Sendable {
     case terrainVersionMismatch(UInt16)
     /// The input is longer than `StreamedRunCodec.maximumEncodedByteCount`.
     case oversizedInput(Int)
-    /// Bytes left after the flows section.
+    /// Bytes left after the debris section.
     case trailingBytes(Int)
     case invalidStart
     case focusOutsideWorld
@@ -64,6 +64,9 @@ public enum StreamedRunSaveError: Error, Equatable, Sendable {
     /// that is not resident, or has a component beyond
     /// `±FlowVelocity.maximumMagnitudeQ8`.
     case invalidChunkFlow(ChunkPosition)
+    /// Debris a streamed simulation cannot hold (`DebrisState.firstInvalidId`):
+    /// the first bad particle's id, or 0 for a bad count or next debris id.
+    case invalidDebris(id: UInt64)
     /// Validated values the world still refused to restore from.
     case restoreFailed(String)
 }

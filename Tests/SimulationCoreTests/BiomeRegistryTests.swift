@@ -290,9 +290,9 @@ struct BiomeRegistryTests {
 
     // MARK: - Digest stability
 
-    @Test("digestVersion is 22")
+    @Test("digestVersion is 23")
     func testDigestVersion() {
-        #expect(SimulationSnapshot.digestVersion == 22)
+        #expect(SimulationSnapshot.digestVersion == 23)
     }
 
     @Test("Digest stability: same seed+size+config produces identical session digest")
@@ -366,8 +366,9 @@ struct BiomeRegistryTests {
         // If the BiomeRegistry changes semantics, this test will fail and the baseline must be updated intentionally.
         // Re-pinned for digest version 21, which appends the liquid flow field,
         // for rulesVersion 31, where the phased schedule became the only material pass,
-        // and for digest version 22, which adds biome structure rooms to roster worlds.
-        let expectedDigest: UInt64 = 15_264_986_942_437_316_174
+        // for digest version 22, which adds biome structure rooms to roster worlds,
+        // and for digest version 23 (saved debris), which moves only the version word.
+        let expectedDigest: UInt64 = 3_478_975_482_513_364_251
 
         let seed: UInt64 = 0xDEADBEEF
         let size = (width: 128, height: 64)

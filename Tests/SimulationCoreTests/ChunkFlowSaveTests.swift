@@ -382,7 +382,7 @@ private extension RunSaveState {
             worldExtentsMaxX: state.worldExtentsMaxX, worldExtentsMaxY: state.worldExtentsMaxY,
             creatures: state.creatures, biomeHazards: state.biomeHazards, nextHazardId: state.nextHazardId,
             modifiers: state.modifiers, pickups: state.pickups, nextPickupId: state.nextPickupId,
-            sanctuary: state.sanctuary
+            sanctuary: state.sanctuary, debris: state.debris, boss: state.boss
         )
     }
 }

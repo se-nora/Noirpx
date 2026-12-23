@@ -770,7 +770,8 @@ public struct Simulation {
 
     // MARK: - Save / load (Cave Run v2)
 
-    /// Encodes this simulation's current state to the Cave Run v2 save format.
+    /// Encodes this simulation's current state to the Cave Run v2 save format,
+    /// which carries no debris (tests only; run saves carry it).
     /// - Parameters:
     ///   - digest: The header digest (typically `snapshot.digest`) to embed so
     ///     decoders can verify material-state integrity.
@@ -803,7 +804,8 @@ public struct Simulation {
     }
 
     /// Replaces this simulation's state with the contents of a v2 Cave Run save
-    /// blob, preserving enqueue order of queued commands.
+    /// blob, preserving enqueue order of queued commands. The blob carries no
+    /// debris: the restored simulation has none and its debris ids start at 1.
     /// - Parameters:
     ///   - bytes: Full file bytes (24-byte NRSV header + v2 payload).
     ///   - expectedDigest: Optional digest to verify integrity. If provided,
@@ -856,7 +858,8 @@ public struct Simulation {
             )
         }
 
-        let restored = Simulation(
+        try SaveCodec.validateDebris(state.debris)
+        var restored = Simulation(
             seed: state.seed,
             tick: state.tick,
             randomState: state.randomState,
@@ -866,6 +869,7 @@ public struct Simulation {
             schedule: schedule,
             chunkFlows: try SaveCodec.restorableChunkFlows(state.chunkFlows)
         )
+        restored.restoreDebris(state.debris)
         self = restored
     }
 

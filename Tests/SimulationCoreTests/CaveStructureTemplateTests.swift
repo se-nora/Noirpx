@@ -494,11 +494,11 @@ final class CaveStructureTemplateTests: XCTestCase {
         }
     }
 
-    /// Roster worlds carry structure rooms, so their digests and saves are
-    /// at digest version 22.
-    func testDigestVersionIs22() {
-        XCTAssertEqual(SimulationSnapshot.digestVersion, 22)
-        XCTAssertEqual(SaveCodec.digestVersion, 22)
+    /// Structure rooms came with digest version 22 and debris that lives until
+    /// it is deposited with 23; digests and saves share the version.
+    func testDigestVersionIs23() {
+        XCTAssertEqual(SimulationSnapshot.digestVersion, 23)
+        XCTAssertEqual(SaveCodec.digestVersion, 23)
     }
 
     /// The default config names no structure kind, so a world generated from

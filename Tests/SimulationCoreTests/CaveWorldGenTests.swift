@@ -592,8 +592,8 @@ final class CaveWorldGenTests: XCTestCase {
     }
 
     func testShaftDeterministicReplayAndDigestVersion() throws {
-        XCTAssertEqual(SimulationSnapshot.digestVersion, 22,
-                       "Digest version must be 22 once roster worlds carry biome structure rooms")
+        XCTAssertEqual(SimulationSnapshot.digestVersion, 23,
+                       "Digest version must be 23 once explosion debris lives until it is deposited")
 
         let gen1 = CaveWorldGenerator(seed: 9, width: 256, height: 128)
         let gen2 = CaveWorldGenerator(seed: 9, width: 256, height: 128)

@@ -152,6 +152,30 @@ struct StreamedRunSaveReader {
         return material
     }
 
+    /// The debris section: next debris id u64, count u32, then per particle
+    /// its id, material, position, velocity, gravity factor, flying ticks left
+    /// and age (`SaveCodec.debrisEntryByteCount`).
+    mutating func debris() throws -> DebrisState {
+        var state = DebrisState(nextId: try u64())
+        let count = Int(try u32())
+        try require(count: count, byteCount: SaveCodec.debrisEntryByteCount)
+        guard count <= maxLiveDebris else { throw StreamedRunSaveError.invalidDebris(id: 0) }
+        state.particles.reserveCapacity(count)
+        for _ in 0..<count {
+            var particle = DebrisParticle(
+                id: try u64(),
+                material: try material(),
+                position: FixedPoint(x: Int32(try i32()), y: Int32(try i32())),
+                velocity: FixedPoint(x: Int32(try i32()), y: Int32(try i32())),
+                gravityFactor: try u16(),
+                lifetimeTicks: try u16())
+            particle.age = try u16()
+            state.particles.append(particle)
+        }
+        try StreamedRunSaveLimits.validateDebris(state)
+        return state
+    }
+
     /// One chunk's content: dense materials, then the sparse thermal and
     /// motion entries, which must be non-zero, on occupied cells and in
     /// strictly increasing index order.

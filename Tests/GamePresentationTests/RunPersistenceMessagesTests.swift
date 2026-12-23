@@ -36,7 +36,7 @@ final class RunPersistenceMessagesTests: XCTestCase {
             .wandActiveSlotIndexOutOfRange(index: 9, capacity: 1),
             .biomeHazardSizeOutOfRange(size: 9, min: 1, max: 2),
             .excessiveEmptyChunks(declared: 9, payloadBytes: 1),
-            .invalidPickup(id: 1, field: .position), .duplicatePickupIds(ids: [1]),
+            .invalidPickup(id: 1, field: .position), .duplicatePickupIds(ids: [1]), .invalidDebris(id: 1),
             .payloadChecksumMismatch(stored: 1, recomputed: 2),
         ]
     }
@@ -71,7 +71,8 @@ final class RunPersistenceMessagesTests: XCTestCase {
             (.storedCountAboveBound(9), .damagedBytes), (.invalidRevertedCount, .damagedBytes),
             (.unknownMaterial(250), .otherGameVersion), (.invalidThermalState(chunk), .damagedBytes),
             (.invalidMotionState(chunk), .damagedBytes), (.malformedChunk(chunk), .damagedBytes),
-            (.invalidChunkFlow(chunk), .damagedBytes), (.restoreFailed("x"), .damagedBytes),
+            (.invalidChunkFlow(chunk), .damagedBytes), (.invalidDebris(id: 1), .damagedBytes),
+            (.restoreFailed("x"), .damagedBytes),
         ]
     }
 
@@ -100,7 +101,8 @@ final class RunPersistenceMessagesTests: XCTestCase {
                  .worldWidthOutOfRange, .worldDimensionProductOutOfRange, .duplicateCreatureIds,
                  .flaskCountOutOfRange, .flaskEntryCountOutOfRange, .flaskTotalCountOutOfRange,
                  .wandNextSlotIndexOutOfRange, .wandActiveSlotIndexOutOfRange, .biomeHazardSizeOutOfRange,
-                 .excessiveEmptyChunks, .invalidPickup, .duplicatePickupIds, .payloadChecksumMismatch:
+                 .excessiveEmptyChunks, .invalidPickup, .duplicatePickupIds, .invalidDebris,
+                 .payloadChecksumMismatch:
                 break
             }
         }
@@ -123,7 +125,8 @@ final class RunPersistenceMessagesTests: XCTestCase {
                  .commandNotResident, .paintStrokeCountAboveLimit, .brushCostAboveLimit, .invalidBrush,
                  .chunkOutsideWorld, .duplicateChunk, .nonCanonicalChunkOrder, .residentAboveCeiling,
                  .storeBoundMismatch, .storedCountAboveBound, .invalidRevertedCount, .unknownMaterial,
-                 .invalidThermalState, .invalidMotionState, .malformedChunk, .invalidChunkFlow, .restoreFailed:
+                 .invalidThermalState, .invalidMotionState, .malformedChunk, .invalidChunkFlow, .invalidDebris,
+                 .restoreFailed:
                 break
             }
         }

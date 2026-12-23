@@ -613,6 +613,15 @@ heard often does not repeat as one recording. The host maps each `AudioEvent`
 to a catalog key, decodes every key's takes ahead of play, and picks a take at
 play time. Nothing here feeds back into the simulation.
 
+**Where they play.** Only a Cave Run plays simulation sound effects: the
+simulation worker installs the audio sink on every `CaveRun` it starts,
+restarts or loads. A streamed run and a sandbox scenario have no sink, so their
+explosions, casts, creature sounds and material contacts are silent, and so is
+damage to the streamed run's player. Music is separate (see the cue table under
+"Music"): the sandbox plays its workshop tracks, and a streamed run has loading
+and death summary music but no music, bed or stinger during play. Sound effects
+for the streamed run are the goal `streamed-run-sound-effects`.
+
 **Files.** `scripts/bundle-sfx-assets.sh [--source DIR] [--dest DIR]` copies the
 takes the game uses from `Assets/audio/sfx/` unchanged into
 `AppleHost/Resources/Audio/sfx/` and writes the `sounds` and `beds` sections of

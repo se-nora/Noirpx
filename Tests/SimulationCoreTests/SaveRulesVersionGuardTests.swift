@@ -28,7 +28,7 @@ import XCTest
 final class SaveRulesVersionGuardTests: XCTestCase {
 
     /// `SaveCodec.rulesVersion` the pinned tables below were last checked against.
-    static let recordedRulesVersion: UInt16 = 34
+    static let recordedRulesVersion: UInt16 = 35
 
     struct PersistedTable {
         let name: String
@@ -263,13 +263,13 @@ final class SaveRulesVersionGuardTests: XCTestCase {
             ),
             PersistedTable(
                 name: "WandPartType",
-                persistedAs: "u8 rawValue",
+                persistedAs: "u8 rawValue, in pickup entries and the wand parts block",
                 pinned: ["core=0", "grip=1", "emitter=2"],
                 live: WandPartType.allCases.map { "\($0)=\($0.rawValue)" }
             ),
             PersistedTable(
                 name: "WandPartFlags",
-                persistedAs: "u8 option-set bits, known bits only",
+                persistedAs: "u8 option-set bits, known bits only, in pickup entries and the wand parts block",
                 pinned: ["alwaysCast=1", "manaFree=2", "noSpread=4", "chainCast=8"],
                 live: partFlagBits
             ),

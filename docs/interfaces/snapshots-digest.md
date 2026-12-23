@@ -224,6 +224,16 @@ they do without the tail. The modifier queue and pending aim offsets are not
 hashed: creature loadouts hold no modifiers, and a loadout that does must add
 them.
 
+**Installed wand parts.** Only while a wand holds an installed-part record
+(`Wand.installedParts`), after the player statuses and the debris and boss
+words: the word `0xFF`, then for
+each such wand in index order its index and its core, grip and emitter, each as
+words for part type, tier, the `WandStatDeltas` fields in declaration order
+(two's-complement), flags, the `partId` UTF-8 byte count and then one word per
+byte. Runs without a record digest as they do without this tail, and
+`CaveRun.carriedParts` is not folded. `SimulationSnapshot.digest` does not hold
+the record, so `digestVersion` is unaffected.
+
 **Version note:** `sessionDigest` has no version of its own and does not modify
 `digestVersion` (in code `23`, see Digest Version 23 below). Runs containing
 splitter species diverge from pre-split golden sessionDigests (expected rule
@@ -312,10 +322,11 @@ structure rooms differs between versions too.
 whose header carries another digest version is rejected with
 `unsupportedDigestVersion`; there is no migration.
 
-**Rules version:** `SaveCodec.rulesVersion` is 34: debris and the body splash are
+**Rules version:** `SaveCodec.rulesVersion` is 35. Debris and the body splash are
 simulation rules, so the rules version marks them. The body splash changes no
 word of the snapshot digest and no word's meaning, so the digest version does not
-mark it.
+mark it. Version 35 marks the run save's wand parts block and changes no word of
+the snapshot digest.
 
 ## Streamed-world snapshots
 

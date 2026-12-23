@@ -33,7 +33,25 @@ final class WandAssemblyTests: XCTestCase {
     }
 
     private func composed(_ run: CaveRun) -> Wand {
-        WandComposer.composeWand(parts: [core, grip, emitter], baseSeed: run.seed)
+        var wand = WandComposer.composeWand(parts: [core, grip, emitter], baseSeed: run.seed)
+        wand.installedParts = record(core, grip, emitter)
+        return wand
+    }
+
+    private func record(_ core: WandPart, _ grip: WandPart, _ emitter: WandPart) -> InstalledWandParts {
+        InstalledWandParts(core: core.saveState, grip: grip.saveState, emitter: emitter.saveState)
+    }
+
+    /// The `sessionDigest` of a run whose wands have no installed-part record.
+    private func unrecordedDigest(_ run: CaveRun) -> UInt64 {
+        var digest = fnv1aAppendWord(0, run.simulation.snapshot.digest)
+        digest = fnv1aAppendWord(digest, UInt64(run.healthThousandths))
+        digest = CreatureTick.appendCreatures(digest, run.creatures)
+        if run.playerStatuses.count > 0 {
+            digest = CreatureTick.appendStatuses(digest, run.playerStatuses)
+        }
+        run.simulation.debrisState.appendDigest(to: &digest)
+        return digest
     }
 
     private func assemble(_ run: inout CaveRun) -> WandAssemblyResult {
@@ -220,6 +238,146 @@ final class WandAssemblyTests: XCTestCase {
         XCTAssertEqual(restored.wands[0].manaRegenPerTick, run.wands[0].manaRegenPerTick)
         XCTAssertEqual(restored.wands[0].spreadDegrees, run.wands[0].spreadDegrees)
         XCTAssertEqual(spellIds(restored.wands[0]), spellIds(run.wands[0]))
+    }
+
+    func testAssemblyRecordsTheThreePartsFieldForField() throws {
+        var run = try sanctuary()
+        let parts = [
+            WandPart(partType: .core, tier: 2,
+                     statDeltas: WandStatDeltas(capacityDelta: 2, manaMaxDelta: -3),
+                     flags: [.alwaysCast, .chainCast], partId: "core"),
+            WandPart(partType: .grip, tier: 1,
+                     statDeltas: WandStatDeltas(castDelayDelta: -300, rechargeDelta: 400),
+                     flags: .manaFree, partId: "grip"),
+            WandPart(partType: .emitter, tier: 0,
+                     statDeltas: WandStatDeltas(manaRegenDelta: 2, spreadDelta: -1),
+                     flags: .noSpread, partId: "emitter")
+        ]
+        run.testSetCarriedParts(parts.reversed())
+        XCTAssertNil(run.wands[0].installedParts)
+
+        XCTAssertEqual(assemble(&run), .assembled)
+
+        let installed = try XCTUnwrap(run.wands[0].installedParts)
+        XCTAssertEqual(installed.inSlotOrder, parts.map(\.saveState))
+        XCTAssertEqual([installed.core, installed.grip, installed.emitter], installed.inSlotOrder)
+        XCTAssertEqual(installed.parts, parts)
+        XCTAssertNil(run.wands[1].installedParts)
+    }
+
+    func testRecordSurvivesSpellEdits() throws {
+        var run = try sanctuary()
+        XCTAssertEqual(assemble(&run), .assembled)
+        let installed = record(core, grip, emitter)
+
+        XCTAssertEqual(run.placeSpellInActiveWand(spell("a"), at: 0), .applied)
+        XCTAssertEqual(run.wands[0].installedParts, installed)
+        var moved = run.wands[0].slots
+        moved.swapAt(0, 1)
+        XCTAssertEqual(run.commitActiveWandSlots(moved), .applied)
+        XCTAssertEqual(run.wands[0].installedParts, installed)
+        moved[1] = nil
+        XCTAssertEqual(run.commitActiveWandSlots(moved), .applied)
+        XCTAssertEqual(run.cycleActiveWandSlot(by: 1), .applied)
+        XCTAssertEqual(run.wands[0].installedParts, installed)
+    }
+
+    func testRecordSurvivesFasterManaRegenTakenBeforeAssembly() throws {
+        var run = try sanctuary(perks: [.fasterManaRegen])
+        XCTAssertEqual(assemble(&run), .assembled)
+        XCTAssertEqual(run.wands[0].installedParts, record(core, grip, emitter))
+
+        run.reapplyActivePerks()
+
+        XCTAssertEqual(run.wands[0].installedParts, record(core, grip, emitter))
+    }
+
+    func testRecordSurvivesFasterManaRegenTakenAfterAssembly() throws {
+        var run = try sanctuary()
+        XCTAssertEqual(assemble(&run), .assembled)
+
+        XCTAssertTrue(run.selectPerk(.fasterManaRegen))
+        run.reapplyActivePerks()
+
+        XCTAssertEqual(run.wands[0].installedParts, record(core, grip, emitter))
+    }
+
+    func testRecordSurvivesLevelTransition() throws {
+        var run = try sanctuary()
+        XCTAssertEqual(assemble(&run), .assembled)
+
+        let next = try XCTUnwrap(run.exitSanctuary())
+
+        XCTAssertEqual(next.wands[0].installedParts, record(core, grip, emitter))
+    }
+
+    func testBoughtWandHasNoRecord() throws {
+        var run = try sanctuary()
+        XCTAssertEqual(assemble(&run), .assembled)
+        guard case .inSanctuary(let visit) = run.sanctuaryState else { return XCTFail("not in a sanctuary") }
+        let offer = try XCTUnwrap(visit.shopInventory.offers.first { $0.kind == .wand })
+        run.testSetRunGold(offer.price)
+
+        XCTAssertEqual(run.purchaseSanctuaryOffer(offer.id), .success(offer: offer))
+
+        XCTAssertNil(run.wands[0].installedParts)
+    }
+
+    func testReassemblyReplacesTheRecord() throws {
+        var run = try sanctuary()
+        let spareEmitter = WandPart(partType: .emitter, tier: 2, partId: "spare-emitter")
+        run.testSetCarriedParts(carried + [spareEmitter])
+        XCTAssertEqual(assemble(&run), .assembled)
+
+        XCTAssertEqual(run.assembleWand(coreId: "spare-core", gripId: "spare-grip", emitterId: "spare-emitter"),
+                       .assembled)
+
+        XCTAssertEqual(run.wands[0].installedParts, record(spareCore, spareGrip, spareEmitter))
+    }
+
+    func testSessionDigestWithoutRecordIsUnchanged() throws {
+        var run = try sanctuary()
+        XCTAssertEqual(run.sessionDigest, unrecordedDigest(run))
+
+        run.testSetCarriedParts([])
+
+        XCTAssertEqual(run.sessionDigest, unrecordedDigest(run), "carried parts are not folded")
+    }
+
+    /// Pins the record layout: negative deltas are folded sign-extended.
+    func testSessionDigestFoldsTheRecordLayout() throws {
+        var run = try sanctuary()
+        let part = WandPart.SaveState(
+            partType: .emitter, tier: 3,
+            statDeltas: WandStatDeltas(capacityDelta: -1, castDelayDelta: -2, rechargeDelta: 3,
+                                       manaMaxDelta: -4, manaRegenDelta: 5, spreadDelta: -6),
+            flags: .noSpread, partId: "ab")
+        run.wands[0].installedParts = InstalledWandParts(core: part, grip: part, emitter: part)
+        let partWords: [UInt64] = [2, 3,
+                                   0xFFFF_FFFF_FFFF_FFFF, 0xFFFF_FFFF_FFFF_FFFE, 3,
+                                   0xFFFF_FFFF_FFFF_FFFC, 5, 0xFFFF_FFFF_FFFF_FFFA,
+                                   4, 2, 0x61, 0x62]
+        let words: [UInt64] = [0xFF, 0] + partWords + partWords + partWords
+
+        XCTAssertEqual(run.sessionDigest, words.reduce(unrecordedDigest(run), fnv1aAppendWord))
+    }
+
+    func testSessionDigestSeparatesRecordsDifferingInOneField() throws {
+        var run = try sanctuary()
+        func digest(tier: UInt8 = 1, spreadDelta: Int8 = 0, flags: WandPartFlags = [],
+                    partId: String = "emitter") -> UInt64 {
+            let changed = WandPart.SaveState(partType: .emitter, tier: tier,
+                                             statDeltas: WandStatDeltas(spreadDelta: spreadDelta),
+                                             flags: flags, partId: partId)
+            run.wands[0].installedParts = InstalledWandParts(core: core.saveState, grip: grip.saveState,
+                                                             emitter: changed)
+            return run.sessionDigest
+        }
+
+        let digests = [unrecordedDigest(run), digest(), digest(tier: 2), digest(spreadDelta: -1),
+                       digest(flags: .manaFree), digest(partId: "emitteR")]
+
+        XCTAssertEqual(Set(digests).count, digests.count)
     }
 
     func testDefaultSelectionHighestTierEarliestTie() {

@@ -19,6 +19,8 @@ public enum SaveCountField: Equatable, Sendable {
     case bossAdds
     /// Boss reward id count exceeds the number of reward drops.
     case bossRewards
+    /// Carried wand part count exceeds `CaveRun.maxCarriedParts`.
+    case carriedParts
 }
 
 /// Gameplay block fields whose decoded values can violate the run's invariants.
@@ -115,6 +117,22 @@ public enum SaveField: Equatable, Sendable {
     case bossRewardIds
     /// The door of a started or finished fight is not walled up.
     case bossDoor
+    // Wand parts block validation fields
+    /// A carried or installed part's type byte is unknown.
+    case wandPartType
+    /// A carried or installed part's tier is above `WandPartStats.maximumTier`.
+    case wandPartTier
+    /// A carried or installed part sets an unknown flag bit.
+    case wandPartFlags
+    /// A carried or installed part's id is not 1 to
+    /// `ValidationBounds.maxPartIdBytes` UTF-8 bytes.
+    case wandPartId
+    /// An installed part's type does not match its core, grip or emitter slot.
+    case installedPartSlot
+    /// A wand's record flag byte is not 0 or 1.
+    case wandPartRecordFlag
+    /// The block declares no carried part and no record.
+    case wandPartsEmpty
 }
 
 /// Saved pickup fields whose decoded values can violate the run's invariants.

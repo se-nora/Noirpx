@@ -40,8 +40,8 @@ public struct WandPart: Equatable, Sendable {
                   partId: partId)
     }
 
-    /// Plain-value mirror of a part for a future save codec. Holds the raw
-    /// fields; nothing is clamped or validated here.
+    /// Plain-value mirror of a part, as run saves and a wand's record hold it.
+    /// Holds the raw fields; nothing is clamped or validated here.
     public struct SaveState: Equatable, Sendable {
         public let partType: WandPartType
         public let tier: UInt8

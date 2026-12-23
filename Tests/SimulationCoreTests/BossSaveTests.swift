@@ -174,6 +174,20 @@ final class BossSaveTests: XCTestCase {
 
     // MARK: - D2: save and load
 
+    func testWandPartsBlockFollowsTheBossBlock() throws {
+        let fight = try saveState(of: makeMidWindup())
+        let carried = WandPart(partType: .grip, tier: 1, partId: "grip").saveState
+        let state = withModifiedState(fight, carriedParts: [carried])
+        let bossOnly = try codec.encodeRun(fight)
+        let bytes = try codec.encodeRun(state)
+
+        XCTAssertEqual(flagsWord(bytes), flagsWord(bossOnly) | SaveCodec.wandPartsBlockFlag)
+        let bossBlock = block(try XCTUnwrap(fight.boss))
+        let beforeParts = runContent(bytes).dropLast(bytes.count - bossOnly.count)
+        XCTAssertEqual(Array(beforeParts.suffix(bossBlock.count)), bossBlock)
+        XCTAssertEqual(try codec.decodeRun(bytes), state)
+    }
+
     func testMidFightSaveRestoresTheBossTwiceAlike() throws {
         try assertRestoresTwiceAlike(try makeMidWindup(), ticks: 180)
     }

@@ -186,8 +186,8 @@ Header, 24 bytes:
 | --- | --- | --- |
 | 0 | 4 | magic, ASCII `NRSV` = `0x4E 0x52 0x53 0x56` |
 | 4 | 2 | format version, `1` |
-| 6 | 2 | flags, defined per format version: format 1 defines none (`0`; nonzero is rejected), run format 10 defines bit 0 (a sanctuary block follows the pickup block), bit 1 (a perk block ends the sanctuary block), bit 2 (the sanctuary shop is one typed offer list), bit 3 (a creature-relations block follows the pickup and sanctuary blocks), bit 4 (the sanctuary shop was rerolled, one reroll byte ends the sanctuary block) and bit 5 (a boss encounter block ends the content); bits 1, 2 and 4 are valid only with the bits below them (bit 4 needs bits 0, 1 and 2), bit 3 with any of them and bit 5 with none of the sanctuary bits, so the accepted values are `0x0000`, `0x0001`, `0x0003`, `0x0007` and `0x0017`, each with or without `0x0008`, plus `0x0020` and `0x0028`, and the encoder writes `0x0000`, `0x0007` or `0x0017`, with or without `0x0008`, or `0x0020` or `0x0028` |
-| 8 | 2 | rules version, `34` |
+| 6 | 2 | flags, defined per format version: format 1 defines none (`0`; nonzero is rejected), run format 10 defines bit 0 (a sanctuary block follows the pickup block), bit 1 (a perk block ends the sanctuary block), bit 2 (the sanctuary shop is one typed offer list), bit 3 (a creature-relations block follows the pickup and sanctuary blocks), bit 4 (the sanctuary shop was rerolled, one reroll byte ends the sanctuary block), bit 5 (a boss encounter block follows the creature-relations block) and bit 6 (a wand parts block ends the content); bits 1, 2 and 4 are valid only with the bits below them (bit 4 needs bits 0, 1 and 2), bits 3 and 6 with any of them and bit 5 with none of the sanctuary bits, so the accepted values are `0x0000`, `0x0001`, `0x0003`, `0x0007` and `0x0017`, each with or without `0x0008` and `0x0040`, plus `0x0020`, `0x0028`, `0x0060` and `0x0068`, and the encoder writes `0x0000`, `0x0007` or `0x0017`, with or without `0x0008` and `0x0040`, or `0x0020`, `0x0028`, `0x0060` or `0x0068` |
+| 8 | 2 | rules version, `35` |
 | 10 | 2 | digest version, `23` |
 | 12 | 4 | payload byte count u32, excluding the header |
 | 16 | 8 | material digest u64 of the saved world (digest version 23) |
@@ -350,7 +350,7 @@ Three independent numbers appear in the header:
   rejected. Trailing bytes and unknown flags are rejected rather than skipped,
   so v1 is deliberately not forward-compatible. Flags are defined per format
   version; a bit the version does not define is rejected as `unsupportedFlags`.
-- **Rules version** (34): the deterministic ruleset. It must be bumped whenever
+- **Rules version** (35): the deterministic ruleset. It must be bumped whenever
   the same seed, commands, and active region could produce a different state
   than under the previous rules (movement order, reaction order, thermal
   constants, RNG, material identifier reuse, character/course/warden behavior).
@@ -395,7 +395,7 @@ log; it records no input history.
 public struct SaveCodec: Sendable {
     public static let headerByteCount = 24
     public static let formatVersion: UInt16 = 1
-    public static let rulesVersion: UInt16 = 34
+    public static let rulesVersion: UInt16 = 35
     public static let digestVersion = UInt16(SimulationSnapshot.digestVersion)  // 23
 
     public static let maximumPayloadBytes = 16 * 1024 * 1024
@@ -464,7 +464,7 @@ command-enqueueing API other than validated restoration.
 ## Version 10: canonical run format
 
 The canonical `encodeRun`/`decodeRun` format is v10 (`SaveCodec.runFormatVersion`)
-with `rulesVersion = 34` and `digestVersion = 23`. A file is the 24-byte header,
+with `rulesVersion = 35` and `digestVersion = 23`. A file is the 24-byte header,
 the content (the blocks below) and an 8-byte checksum:
 
 | Part | Size | Holds |
@@ -538,7 +538,7 @@ omitted and therefore have zero motion on restore. The arrays are part of the
 chunk snapshot and the saved-world digest.
 
 The Beacon Run v1 layout appends the same two motion fields after `fireElapsed`
-(20 bytes per nonempty cell) and shares `rulesVersion = 34` with the canonical
+(20 bytes per nonempty cell) and shares `rulesVersion = 35` with the canonical
 run format. The legacy Cave Run v3 encoder does not carry motion.
 
 ### Liquid flow block
@@ -588,7 +588,8 @@ flag bit 0 is set ([Sanctuary block](#sanctuary-block)), then the
 creature-relations block when header flag bit 3 is set
 ([Creature relations block](#creature-relations-block)), then the boss encounter
 block when header flag bit 5 is set
-([Boss encounter block](#boss-encounter-block)). The pickup
+([Boss encounter block](#boss-encounter-block)), then the wand parts block when
+header flag bit 6 is set ([Wand parts block](#wand-parts-block)). The pickup
 block is little-endian: a u32 `pickupCount`
 (at most `CaveRun.maxLivePickups` = 24), one entry per pickup in array order,
 then the u64 `nextPickupId`. An entry is the u64 id, a u8 drop kind (1 gold,
@@ -616,13 +617,14 @@ or `.idNotBelowNextPickupId`).
 id, but no creature carried flask.
 `CreatureSaveState` has no `carriedFlask` field: `CaveRun.restore` re-derives
 it from the species for living creatures and sets it to `nil` for dead ones,
-so a restored death cannot drop a flask twice. It holds no
-`CaveRun.materialPalette` or `CaveRun.carriedParts` either: a restored run
-starts with both empty.
+so a restored death cannot drop a flask twice. It holds the carried wand parts
+(`CaveRun.carriedParts`) and each loadout wand's installed-part record
+([Wand parts block](#wand-parts-block)), but no `CaveRun.materialPalette`: a
+restored run starts with an empty palette.
 
 Decode rejects other canonical run formats and rules rather than migrating
 them: a format 9 save fails with `SaveError.unknownFormatVersion(9)`, and a save
-at `rulesVersion` 33 or earlier (Beacon Run v1 included) fails with
+at `rulesVersion` 34 or earlier (Beacon Run v1 included) fails with
 `SaveError.unsupportedRulesVersion`. Version 30 is the creature relations:
 creature factions, packs, provocation and target locks decide whom a creature
 attacks, so the same seed, commands and region no longer reproduce a run
@@ -636,6 +638,9 @@ Version 33 is where debris lives until its material rests in an empty cell, so a
 run with a blast no longer reproduces one recorded under 32.
 Version 34 is where a fall into water or oil or onto sand throws material, so a
 run with such a fall no longer reproduces one recorded under 33.
+Version 35 is where run saves keep wand parts: a run saved at 34 holds neither
+the carried parts nor the installed-part records, so it cannot resume as the
+run that was saved.
 Motion is validated, never clamped:
 empty/non-profile cells require zeroes; sand velocity is [-512, 0], water
 [-768, 0], Steam [0, 1024], and remainders [-255, 255]. Invalid entries throw
@@ -709,7 +714,7 @@ search budget belong to one tick and are not saved.
 A run saved in the sanctuary between two levels carries the open shop, the free
 perk choice and the tick it entered. Header flag bit 0
 (`SaveCodec.sanctuaryBlockFlag`, `0x0001`) says the block follows the pickup
-block; only the creature-relations block can follow it. Header flag bit 1
+block; only the creature-relations and wand parts blocks can follow it. Header flag bit 1
 (`SaveCodec.sanctuaryPerkChoiceFlag`, `0x0002`) says the block ends with the
 perk fields. Header flag bit 2 (`SaveCodec.sanctuaryOfferListFlag`, `0x0004`)
 says the shop is stored as one typed offer list; the codec always writes all
@@ -717,7 +722,8 @@ three bits together. Header flag bit 4 (`SaveCodec.sanctuaryRerollFlag`,
 `0x0010`) says the visit's shop was rerolled; the codec writes it, with the
 three bits below, only when the reroll is used, so a visit with an unused
 reroll carries neither the flag nor the reroll byte.
-A run saved on a level writes flags `0` and no sanctuary block. The block is
+A run saved on a level writes none of the sanctuary bits and no sanctuary block.
+The block is
 selected by a flag, not by a format version of its own: a build that does not
 define the flag rejects a flagged file as `unsupportedFlags`
 (`RunLoadFailureKind.notContent`) instead of misreading it, and unflagged saves
@@ -791,8 +797,9 @@ apply the same rules in this order:
    - a spell's blueprint is in the catalog (`SaveError.invalidBlueprintId`);
    - a wand's ordinal is below 3 (`.sanctuaryOfferPayload`), its wand shape
      holds (capacity equals the slot count, capacity in `1...8`, active slot
-     below capacity) and every spell in its slots is in the catalog
-     (`.invalidBlueprintId`);
+     below capacity), every spell in its slots is in the catalog
+     (`.invalidBlueprintId`) and it holds no installed-part record
+     (`.sanctuaryOfferPayload`);
    - a flask fill's ordinal is below 2, its material is a collectible liquid
      (`Flask.isCollectible`) and its cells are in `1...16`
      (`.sanctuaryOfferPayload`);
@@ -832,9 +839,9 @@ The decoded block then passes the same checks, and re-encoding it writes flags
 `decodeRun` requires the content to end exactly where the last block the header
 flags select ends, for every flag value: a byte left over before the checksum is
 `SaveError.payloadSizeMismatch`.
-Bits 3 and 5 aside, any flag value other than `0x0000`, `0x0001`, `0x0003`,
+Bits 3, 5 and 6 aside, any flag value other than `0x0000`, `0x0001`, `0x0003`,
 `0x0007` and `0x0017` (so a sanctuary bit set without the bits below it, bit 4
-without bits 0 to 2, and every bit above bit 5) is `SaveError.unsupportedFlags`,
+without bits 0 to 2, and every bit above bit 6) is `SaveError.unsupportedFlags`,
 and so is bit 5 with any sanctuary bit. A
 build that does not define bit 4 refuses a rerolled sanctuary save the same way
 (`RunLoadFailureKind.notContent`) instead of misreading it.
@@ -854,10 +861,9 @@ chunks come from the save, not from the generator, which only supplies the
 metadata to compare. `CaveRun.makeSaveState` returns the block for a run in the
 sanctuary and `nil` for a hardcore run, which is never saved.
 
-Known limit: `CaveRun.carriedParts` and `CaveRun.materialPalette` are not
-persisted, so a restored run, in the sanctuary or not, starts with both empty;
-`Goals/Todo/wand-component-assembly/wand-part-save-codec.md` and
-`Goals/Todo/flask-only-liquid-inventory.md` own them.
+Known limit: `CaveRun.materialPalette` is not persisted, so a restored run, in
+the sanctuary or not, starts with an empty palette;
+`Goals/Todo/flask-only-liquid-inventory.md` owns it.
 
 ### Creature relations block
 
@@ -868,8 +874,8 @@ attacks, so a restored run needs them to continue as the saved run would have;
 `provoked` and `lockedTargetId` also enter the session digest. Header flag bit 3
 (`SaveCodec.creatureRelationsBlockFlag`, `0x0008`) says a block with the
 creatures that hold any of them follows, after the sanctuary block if there is
-one; it ends the content unless the
-[boss encounter block](#boss-encounter-block) follows it. A run in which no
+one; only the [boss encounter block](#boss-encounter-block) and the
+[wand parts block](#wand-parts-block) can follow it. A run in which no
 creature holds relation state writes no block
 and no flag, so its bytes are those of a save without the feature except for
 the header's rules version. The bit is independent of the sanctuary bits 0 to
@@ -895,9 +901,9 @@ in ascending id order. `decodeRun` rejects the whole save as
 (`.creatureRelationFlag`) and an entry with every field at its default
 (`.creatureRelationEmpty`). An entry count above the saved creature count is
 `SaveError.oversizedCount(field: .creatureRelations, ...)`, checked before any
-entry is read. A short block is `SaveError.truncatedInput` and, without a boss
-block, a byte left after the last entry is `SaveError.payloadSizeMismatch`, with
-or without the sanctuary block before it.
+entry is read. A short block is `SaveError.truncatedInput` and, with no boss or
+wand parts block after it, a byte left after the last entry is
+`SaveError.payloadSizeMismatch`, with or without the sanctuary block before it.
 
 After the block, `encodeRun`, `decodeRun` and `CaveRun.restore` apply one rule
 (`RunSaveState.validateCreatureRelations`): a `packId` is the id of a saved
@@ -916,9 +922,9 @@ provocation or lock.
 ### Boss encounter block
 
 Header flag bit 5 (`SaveCodec.bossEncounterBlockFlag`, `0x0020`) says a boss
-encounter block (`RunSaveState.boss`, `BossSaveState`) ends the content, after
-the creature-relations block if there is one. A run without a boss writes no
-block and no flag. The bit is invalid with any sanctuary bit
+encounter block (`RunSaveState.boss`, `BossSaveState`) follows the
+creature-relations block if there is one; only the wand parts block can follow
+it. A run without a boss writes no block and no flag. The bit is invalid with any sanctuary bit
 (`SaveError.unsupportedFlags`), and encoding a state that holds both a boss and
 a sanctuary throws `SaveError.invalidGameplayField(.bossSanctuary)`.
 
@@ -940,7 +946,7 @@ Layout, little-endian, in file order:
 | reward count | u8 | at most 2, then that many u64 pickup ids |
 
 A short block is `SaveError.truncatedInput`, a byte left between it and the
-checksum is `SaveError.payloadSizeMismatch`, and an id count above its limit is
+checksum when no wand parts block follows is `SaveError.payloadSizeMismatch`, and an id count above its limit is
 `SaveError.oversizedCount`, checked before any id is read.
 
 `RunSaveState.validateBoss`, shared by encode, decode and `CaveRun.restore`,
@@ -956,6 +962,53 @@ ascending saved creatures of an engaged boss (`.bossAddIds`); and reward ids
 that are not ascending saved pickups of a defeated one (`.bossRewardIds`).
 `CaveRun.restore` also rejects an engaged or defeated boss whose 36 door cells
 are not all `.sanctuaryWall` (`.bossDoor`).
+
+### Wand parts block
+
+A run holds the core, grip and emitter parts the player carries
+(`CaveRun.carriedParts`), and an assembled wand records which three it was built
+from (`Wand.installedParts`). The record is part identity: the wand entry's
+saved stats are what the wand has after a restore, and nothing derives them from
+the record. Header flag bit 6 (`SaveCodec.wandPartsBlockFlag`, `0x0040`) says a
+block with both ends the content. A run that carries no part and whose loadout
+wands hold no record writes no block and no flag, so its bytes are those of a
+save without the feature except for the header's rules version.
+
+Layout, little-endian, in file order:
+
+| Field | Type | Meaning |
+|---|---|---|
+| carried count | u32 | `0...CaveRun.maxCarriedParts` = 24 (`SaveCountField.carriedParts`) |
+| carried parts | part entries | that many, in `carriedParts` order, duplicate ids included |
+| record flag | u8 | for each loadout wand in saved order: `0` no record, `1` a record follows. The block holds no wand count of its own |
+| record | three part entries | when the flag is `1`: core, grip, emitter |
+
+A part entry is the pickup block's wand part without the drop kind: u8
+`partType`, u8 `tier`, the stat deltas (u8 capacity, u16 cast delay, u16
+recharge, u8 mana max, u8 mana regen, u8 spread, each the two's-complement bit
+pattern of its signed value), u8 flags and the string `partId`.
+
+`decodeRun` rejects a carried count above 24 as
+`SaveError.oversizedCount(field: .carriedParts, ...)` before any entry is read,
+a record flag other than 0 or 1 as
+`SaveError.invalidGameplayField(.wandPartRecordFlag)`, an unknown `partType`
+byte as `.invalidGameplayField(.wandPartType)` and a flagged block with no
+carried part and no record as `.invalidGameplayField(.wandPartsEmpty)`. A short
+block is `SaveError.truncatedInput` and a byte left after the last record flag
+or record is `SaveError.payloadSizeMismatch`, as is a block whose flag bit is
+clear.
+
+`encodeRun`, `decodeRun` and `CaveRun.restore` apply one rule
+(`RunSaveState.validateWandParts`): at most 24 carried parts (`.oversizedCount`,
+`.carriedParts`); every carried and installed part has a tier of at most 2
+(`.invalidGameplayField(.wandPartTier)`), only known flag bits
+(`.wandPartFlags`) and a `partId` of 1-64 UTF-8 bytes (`.wandPartId`); and a
+record's core, grip and emitter are parts of those types (`.installedPartSlot`).
+Nothing is clamped or dropped. A sanctuary wand offer holds no record
+(`.sanctuaryOfferPayload`).
+
+A streamed run (NRSW) stores neither: it has no `CaveRun`, and its encoder
+refuses a wand holding a record (`invalidWand(.installedParts)`).
 
 ## Streamed run (NRSW)
 
@@ -1143,6 +1196,7 @@ for perk values other than none, `invalidWand(.manaPool)` for a mana pool whose
 maximum or regeneration differs from the wand's (a restore rebuilds the pool
 from the wand), `invalidWand(.stats)`, `(.capacity)`, `(.slotCount)`,
 `(.activeSlot)` or `(.cooldown)` for a wand the format cannot hold,
+`invalidWand(.installedParts)` for a wand holding an installed-part record,
 `unknownBlueprintId` for a slot spell outside the registry, and
 `invalidGold(field)` for gold the Gold row above rejects, a drop that is not
 gold or an amount above `UInt32.max` (`invalidGold(.amount)`).

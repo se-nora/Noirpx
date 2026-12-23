@@ -6,6 +6,7 @@ public enum WandAssembly {
     /// Composes a wand from the three chosen carried parts and moves the current
     /// wand's spells into its first slots, in slot order and ready to fire. The
     /// selected spell stays selected; an empty selected slot selects slot 0.
+    /// The wand records the three parts as `Wand.installedParts`.
     public static func plan(carried: [WandPart],
                             coreId: String,
                             gripId: String,
@@ -25,6 +26,9 @@ public enum WandAssembly {
         }
 
         var wand = WandComposer.composeWand(parts: parts, baseSeed: baseSeed)
+        wand.installedParts = InstalledWandParts(core: parts[0].saveState,
+                                                 grip: parts[1].saveState,
+                                                 emitter: parts[2].saveState)
         let spells = currentWand.slots.compactMap { $0 }
         guard spells.count <= wand.capacity else {
             return .failure(.spellOverflow(spells: spells.count, capacity: wand.capacity))

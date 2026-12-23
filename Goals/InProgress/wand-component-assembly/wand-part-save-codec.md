@@ -71,3 +71,57 @@ Assembly does not record the installed parts on a wand, so there is nothing for
 `WandSaveState.partIds` to read yet: add that record here. Save enough to
 rebuild each installed part, not only its id; `wand-part-swap-installed` hands a
 replaced part back to the carried parts.
+
+## Result
+
+Every run save made before this version (rules 34 or earlier, Beacon Run v1
+saves included) is now rejected. There is no migration.
+
+Run saves now keep the carried wand parts and the three parts each assembled
+wand was built from, so both survive a reload.
+
+Differences from the goal text:
+
+- The record is `Wand.installedParts`, three full `WandPart.SaveState` values.
+  There is no `partIds` list and no separate `WandPartSaveState` type.
+- It is stored in an optional block behind header flag 0x0040, after the boss
+  encounter block, in run save format 10 (not "v5"). `rulesVersion` is 35, not
+  15.
+- `digestVersion` stays 23: the record is folded into `sessionDigest`, not into
+  `SimulationSnapshot.digest`.
+- Tests ran through `scripts/checks.sh`, not a named
+  `SaveFormatValidationTests` suite or `swift test --parallel -c release`.
+
+Limits:
+
+- A streamed run stores neither carried nor installed parts, and its encoder
+  refuses a wand that holds a record.
+- `sessionDigest` does not fold `carriedParts`, so a matching digest says nothing
+  about them. Equality tests cover them.
+- The assembly seed is not saved, so the record cannot reproduce the wand's
+  stats after leaving the sanctuary. The saved stats are authoritative.
+- A restored wand has no `Wand.flags`: the record keeps each installed part's
+  flags, but restore does not rebuild the wand's union of them
+  (`wand-part-flag-drops`).
+- A part id that is not UTF-8 is rejected, but the error names `.coursePosition`
+  (`save-string-error-field`).
+
+Save fixture re-recorded for the rules bump: byte count and session digest
+unchanged, byte hash moved with the version bump.
+
+No showcase scenario: this is persistence only, and scenarios neither save nor
+load. The `wand-part-flags` scenario's fingerprint was re-recorded: its wand
+comes from the assembly planner, so it now holds a record that `sessionDigest`
+folds. With that fold disabled every committed fingerprint matched.
+
+Evidence, after rebasing onto main at 56dff39cb:
+`NOIRPX_WARNING_GATE=1 scripts/checks.sh --quick` built the package, the macOS
+app and the iOS Simulator app with no new warnings and ran the tests (4976
+XCTest passed, 55 skipped, 65 swift-testing passed) with one failure, the stale
+`wand-part-flags` fingerprint. After re-recording it, the fingerprint, save
+fixture and wand assembly suites passed.
+
+Not verified: a second full test run after the re-record, any run of the app
+since the rebase, what the app shows for a rejected rules-34 save, the installed
+record as a player sees it (no screen shows it), and anything on a physical
+device.

@@ -7,7 +7,7 @@ complexity: 6
 track: noita
 depends: [wand-sanctuary-assemble-ui, wand-part-save-codec]
 blocked-by: []
-areas: [spell-system, ui]
+areas: [spell-system, ui, persistence-core]
 group: wand-component-assembly
 runner: claude
 ---
@@ -38,3 +38,14 @@ would have to be found again, and the replaced part is gone.
 - If the old wand's spells would not fit, the exchange is refused and nothing
   changes.
 - A wand with no recorded parts offers no single-part exchange.
+- After a level transition, exchanging one part leaves the other two parts'
+  contributions unchanged.
+
+## Note from wand-part-save-codec
+
+`Wand.installedParts` saves the three parts in full, but not the assembly seed.
+`WandComposer.composeWand` draws each part's variance (up to 10%) from that seed
+and the part id, so recomposing after the seed changes would also move the kept
+parts' share of the stats. Keeping them unchanged needs the assembly seed, or
+each part's varied deltas, in the record. Either one changes the run save and
+takes another `rulesVersion` bump.

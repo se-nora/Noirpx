@@ -11,8 +11,9 @@ public struct SaveCodec: Sendable {
     /// Cave Run v4 format version (v2 with full run-state block).
     /// Distinct from v3 so old and new saves are never misread as one another.
     public static let v4FormatVersion: UInt16 = 4
-    /// Canonical run format; v7 ends with the live pickups and the next pickup id.
-    public static let v7FormatVersion: UInt16 = 7
+    /// Canonical run format: ends with the live pickups and the next pickup id,
+    /// the optional blocks, then the whole-file checksum (`SaveChecksum`).
+    public static let runFormatVersion: UInt16 = 8
     /// Rules version for the canonical save format.
     public static let rulesVersion: UInt16 = 32
     /// Rules version used by v3 format saves.
@@ -22,19 +23,19 @@ public struct SaveCodec: Sendable {
     private static let goldDropKindCode: UInt8 = 1
     private static let flaskDropKindCode: UInt8 = 2
     private static let wandPartDropKindCode: UInt8 = 3
-    /// Header flag bit 0 of a v7 run save: a sanctuary block follows the next pickup id.
+    /// Header flag bit 0 of a run save: a sanctuary block follows the next pickup id.
     static let sanctuaryBlockFlag: UInt16 = 0x0001
-    /// Header flag bit 1 of a v7 run save: the sanctuary block ends with its perk
+    /// Header flag bit 1 of a run save: the sanctuary block ends with its perk
     /// block. Only valid with bit 0; a sanctuary save without it is a legacy one.
     static let sanctuaryPerkChoiceFlag: UInt16 = 0x0002
-    /// Header flag bit 2 of a v7 run save: the sanctuary block stores its shop as
+    /// Header flag bit 2 of a run save: the sanctuary block stores its shop as
     /// one typed offer list. Only valid with bits 0 and 1; without it the block
     /// holds the legacy spell list and optional wand.
     static let sanctuaryOfferListFlag: UInt16 = 0x0004
-    /// Header flag bit 3 of a v7 run save: a creature-relations block ends the
+    /// Header flag bit 3 of a run save: a creature-relations block ends the
     /// payload (after the sanctuary block, if any).
     static let creatureRelationsBlockFlag: UInt16 = 0x0008
-    /// Header flag bit 4 of a v7 run save: the sanctuary shop was rerolled, and
+    /// Header flag bit 4 of a run save: the sanctuary shop was rerolled, and
     /// one reroll-index byte follows the block's perk fields. Only valid with
     /// bits 0, 1 and 2; an unused reroll is not flagged.
     static let sanctuaryRerollFlag: UInt16 = 0x0010
@@ -210,9 +211,9 @@ public struct SaveCodec: Sendable {
 
     /// Reads the `count` entries of a flow block with the caller's payload
     /// readers. `offset` (the first entry byte) and `byteCount` (the end of the
-    /// input) are in the frame the caller's readers report truncation in, so a
-    /// count the remaining bytes cannot hold throws the same error before
-    /// anything is read or allocated.
+    /// readable content) are in the frame the caller's readers report truncation
+    /// in, so a count the remaining bytes cannot hold throws the same error
+    /// before anything is read or allocated.
     private func decodeChunkFlows(
         count: Int, offset: Int, byteCount: Int,
         readI32: () throws -> Int32, readU16: () throws -> UInt16
@@ -1353,7 +1354,7 @@ public struct SaveCodec: Sendable {
         return SimulationSnapshot.appendChunkFlows(chunkFlows, to: hash)
     }
 
-    // MARK: - v7: encodeRun / decodeRun
+    // MARK: - Run format: encodeRun / decodeRun
 
     /// Builds a `RunSaveState` from a `CaveRun` with the given wand runtime states.
     /// Internal helper for `CaveRun.makeSaveState(wandRuntime:)`.
@@ -1579,8 +1580,8 @@ public struct SaveCodec: Sendable {
         return ordinal
     }
 
-    /// Encodes a full Cave Run state into v7 format payload (simulation header +
-    /// character + chunks + commands + run-state block).
+    /// Encodes a full Cave Run state into the run format (simulation header +
+    /// character + chunks + commands + run-state block + checksum).
     /// Builds a `RunSaveState` with empty wand runtimes (since CaveRun has no controllers)
     /// and delegates to `encodeRun(_ state: RunSaveState)`.
     /// - Throws: `SaveError` for invalid state, size caps, unsupported values,
@@ -1603,7 +1604,7 @@ public struct SaveCodec: Sendable {
         return try encodeRun(state)
     }
 
-    /// Encodes a fully-populated `RunSaveState` into the v7 wire format.
+    /// Encodes a fully-populated `RunSaveState` into the run format.
     /// This is the canonical encoder for pause/resume; `encodeRun(_: CaveRun)` builds a partial state
     /// (with empty wand runtime) and delegates here.
     public func encodeRun(_ state: RunSaveState) throws -> [UInt8] {
@@ -1701,7 +1702,8 @@ public struct SaveCodec: Sendable {
         // ---- Run-state block ----
         try encodeRunStateBlock(encoder, state: state, digest: digest)
 
-        let payloadByteCount = encoder.bytes.count
+        // The declared payload ends with the whole-file checksum.
+        let payloadByteCount = encoder.bytes.count + SaveChecksum.byteCount
         guard payloadByteCount <= SaveCodec.maximumPayloadBytes else {
             throw SaveError.oversizedPayload(declaredBytes: payloadByteCount, limitBytes: SaveCodec.maximumPayloadBytes)
         }
@@ -1710,7 +1712,7 @@ public struct SaveCodec: Sendable {
         var header = [UInt8](repeating: 0, count: 24)
         let magic: [UInt8] = [0x4E, 0x52, 0x53, 0x56] // NRSV
         header[0] = magic[0]; header[1] = magic[1]; header[2] = magic[2]; header[3] = magic[3]
-        writeU16(SaveCodec.v7FormatVersion, into: &header, at: 4)
+        writeU16(SaveCodec.runFormatVersion, into: &header, at: 4)
         var flags: UInt16 = 0
         if let sanctuary = state.sanctuary {
             flags |= SaveCodec.sanctuaryBlockFlag | SaveCodec.sanctuaryPerkChoiceFlag | SaveCodec.sanctuaryOfferListFlag
@@ -1724,10 +1726,15 @@ public struct SaveCodec: Sendable {
         writeU16(flags, into: &header, at: 6)
         writeU16(SaveCodec.rulesVersion, into: &header, at: 8)
         writeU16(SaveCodec.digestVersion, into: &header, at: 10)
-        writeU32(UInt32(encoder.bytes.count), into: &header, at: 12)
+        writeU32(UInt32(payloadByteCount), into: &header, at: 12)
         writeU64(digest, into: &header, at: 16)
 
-        return header + encoder.bytes
+        var file = header
+        file.reserveCapacity(SaveCodec.headerByteCount + payloadByteCount)
+        file += encoder.bytes
+        file += repeatElement(0, count: SaveChecksum.byteCount)
+        SaveChecksum.seal(&file)
+        return file
     }
 
     /// Encodes the run-state block (after chunks + commands) from a `RunSaveState`.
@@ -2011,7 +2018,8 @@ public struct SaveCodec: Sendable {
         }
     }
 
-    /// Decodes a v7 Cave Run save blob into a full `RunSaveState`.
+    /// Decodes a Cave Run save blob into a full `RunSaveState`. The checksum
+    /// is verified after the header and size checks and before any payload parse.
     /// - Throws: `SaveError` for any format, version, size, or content violation.
     public func decodeRun(_ bytes: [UInt8]) throws -> RunSaveState {
         guard bytes.count >= SaveCodec.headerByteCount else {
@@ -2023,7 +2031,7 @@ public struct SaveCodec: Sendable {
             throw SaveError.badMagic
         }
         let formatVersion = readU16(bytes, at: 4)
-        guard formatVersion == SaveCodec.v7FormatVersion else {
+        guard formatVersion == SaveCodec.runFormatVersion else {
             throw SaveError.unknownFormatVersion(formatVersion)
         }
         let flags = readU16(bytes, at: 6)
@@ -2057,11 +2065,19 @@ public struct SaveCodec: Sendable {
             throw SaveError.oversizedPayload(declaredBytes: payloadByteCount, limitBytes: SaveCodec.maximumPayloadBytes)
         }
 
+        // ---- Checksum: verified before any payload byte is parsed ----
+        guard payloadByteCount >= SaveChecksum.byteCount else {
+            throw SaveError.truncatedInput(neededBytes: SaveCodec.headerByteCount + SaveChecksum.byteCount,
+                                           availableBytes: bytes.count)
+        }
+        try SaveChecksum.verify(bytes)
+        let contentEnd = bytes.count - SaveChecksum.byteCount
+
         // ---- Payload reader ----
         var offset = SaveCodec.headerByteCount
         func payloadU8() throws -> UInt8 {
-            guard offset + 1 <= bytes.count else {
-                throw SaveError.truncatedInput(neededBytes: offset + 1, availableBytes: bytes.count)
+            guard offset + 1 <= contentEnd else {
+                throw SaveError.truncatedInput(neededBytes: offset + 1, availableBytes: contentEnd)
             }
             let value = bytes[offset]
             offset += 1
@@ -2072,24 +2088,24 @@ public struct SaveCodec: Sendable {
             return Int32(bitPattern: u32)
         }
         func payloadU32() throws -> UInt32 {
-            guard offset + 4 <= bytes.count else {
-                throw SaveError.truncatedInput(neededBytes: offset + 4, availableBytes: bytes.count)
+            guard offset + 4 <= contentEnd else {
+                throw SaveError.truncatedInput(neededBytes: offset + 4, availableBytes: contentEnd)
             }
             let value = readU32(bytes, at: offset)
             offset += 4
             return value
         }
         func payloadU16() throws -> UInt16 {
-            guard offset + 2 <= bytes.count else {
-                throw SaveError.truncatedInput(neededBytes: offset + 2, availableBytes: bytes.count)
+            guard offset + 2 <= contentEnd else {
+                throw SaveError.truncatedInput(neededBytes: offset + 2, availableBytes: contentEnd)
             }
             let value = readU16(bytes, at: offset)
             offset += 2
             return value
         }
         func payloadU64() throws -> UInt64 {
-            guard offset + 8 <= bytes.count else {
-                throw SaveError.truncatedInput(neededBytes: offset + 8, availableBytes: bytes.count)
+            guard offset + 8 <= contentEnd else {
+                throw SaveError.truncatedInput(neededBytes: offset + 8, availableBytes: contentEnd)
             }
             let value = readU64(bytes, at: offset)
             offset += 8
@@ -2097,8 +2113,8 @@ public struct SaveCodec: Sendable {
         }
         func payloadString() throws -> String {
             let len = Int(try payloadU16())
-            guard offset + len <= bytes.count else {
-                throw SaveError.truncatedInput(neededBytes: offset + len, availableBytes: bytes.count)
+            guard offset + len <= contentEnd else {
+                throw SaveError.truncatedInput(neededBytes: offset + len, availableBytes: contentEnd)
             }
             guard let str = String(data: Data(bytes[offset..<(offset + len)]), encoding: .utf8) else {
                 throw SaveError.invalidGameplayField(.coursePosition)
@@ -2159,7 +2175,7 @@ public struct SaveCodec: Sendable {
             throw SaveError.oversizedCount(field: .chunks, declared: chunkCount, limit: SaveCodec.maximumChunkCount)
         }
         // Validate chunk count against remaining payload to prevent excessive empty chunks
-        try validateChunkCount(chunkCount, remainingPayloadBytes: bytes.count - offset)
+        try validateChunkCount(chunkCount, remainingPayloadBytes: contentEnd - offset)
         var chunks: [ChunkPosition: (cells: [Material], thermalStates: [ThermalCellState], velocityYQ8: [Int32], travelRemainderQ8: [Int32])] = [:]
         var previousChunkPos: ChunkPosition?
         var totalCellEntries = 0
@@ -2311,7 +2327,7 @@ public struct SaveCodec: Sendable {
         // ---- Liquid flow field ----
         let chunkFlowCount = Int(try payloadU32())
         let chunkFlows = try decodeChunkFlows(
-            count: chunkFlowCount, offset: offset, byteCount: bytes.count,
+            count: chunkFlowCount, offset: offset, byteCount: contentEnd,
             readI32: payloadI32, readU16: payloadU16
         )
 
@@ -2915,10 +2931,6 @@ public struct SaveCodec: Sendable {
                                            perkChoice: perkChoice, rerollIndex: rerollIndex)
             try RunSaveState.validateSanctuary(block, seed: seed, level: level, tick: tick, modifiers: modifiers,
                                                activePerks: Set(activePerks))
-            // The relations block, when flagged, follows and owns the tail check.
-            guard flags & SaveCodec.creatureRelationsBlockFlag != 0 || offset == bytes.count else {
-                throw SaveError.payloadSizeMismatch(declaredBytes: bytes.count, actualBytes: offset)
-            }
             sanctuary = block
         }
 
@@ -2969,9 +2981,11 @@ public struct SaveCodec: Sendable {
                 creatures[creatureIndex].provoked = provoked
                 creatures[creatureIndex].lockedTargetId = lockedTargetId
             }
-            guard offset == bytes.count else {
-                throw SaveError.payloadSizeMismatch(declaredBytes: bytes.count, actualBytes: offset)
-            }
+        }
+        // Header flags select the optional blocks, so the content ends here.
+        guard offset == contentEnd else {
+            throw SaveError.payloadSizeMismatch(declaredBytes: bytes.count,
+                                                actualBytes: offset + SaveChecksum.byteCount)
         }
         try RunSaveState.validateCreatureRelations(creatures)
 

@@ -1,4 +1,4 @@
-/// Tests for live pickups in v7 run saves: round trip, resumed behavior and
+/// Tests for live pickups in run saves: round trip, resumed behavior and
 /// rejection of bad pickup data.
 @testable import SimulationCore
 import XCTest
@@ -312,9 +312,9 @@ final class PickupSaveTests: XCTestCase {
     private func assertBytesRejected(_ expected: SaveError,
                                      file: StaticString = #filePath, line: UInt = #line,
                                      _ mutate: (inout [UInt8], (gold: Int, flask: Int, nextId: Int)) -> Void) throws {
-        var bytes = try codec.encodeRun(try baseState(pickups: [goldPickup, flaskPickup]))
-        XCTAssertNoThrow(try codec.decodeRun(bytes), "unpatched save", file: file, line: line)
-        mutate(&bytes, offsets(bytes))
+        let original = try codec.encodeRun(try baseState(pickups: [goldPickup, flaskPickup]))
+        XCTAssertNoThrow(try codec.decodeRun(original), "unpatched save", file: file, line: line)
+        let bytes = editingRunContent(original) { mutate(&$0, offsets($0)) }
         assertThrows(expected, "decode", file: file, line: line) { _ = try codec.decodeRun(bytes) }
     }
 
@@ -443,15 +443,17 @@ final class PickupSaveTests: XCTestCase {
         try assertStateRejected((1...count).map { gold(id: UInt64($0)) }, nextPickupId: UInt64(count + 1),
                                 expected)
 
-        var bytes = try codec.encodeRun(try baseState(pickups: [], nextPickupId: 1))
-        patch(&bytes, at: bytes.count - nextIdBytes - 4, Int64(count), width: 4)
+        let original = try codec.encodeRun(try baseState(pickups: [], nextPickupId: 1))
+        let bytes = editingRunContent(original) { content in
+            let countOffset = content.count - nextIdBytes - 4
+            patch(&content, at: countOffset, Int64(count), width: 4)
+        }
         assertThrows(expected, "decode") { _ = try codec.decodeRun(bytes) }
     }
 
     func testRejectsTruncatedPickupBlock() throws {
-        var bytes = try codec.encodeRun(try baseState(pickups: [goldPickup, flaskPickup]))
-        bytes.removeLast(10)
-        patch(&bytes, at: 12, Int64(bytes.count - SaveCodec.headerByteCount), width: 4)
+        let original = try codec.encodeRun(try baseState(pickups: [goldPickup, flaskPickup]))
+        let bytes = editingRunContent(original) { $0.removeLast(10) }
         XCTAssertThrowsError(try codec.decodeRun(bytes)) { error in
             guard case SaveError.truncatedInput = error else {
                 XCTFail("Expected truncatedInput, got \(error)")
@@ -516,18 +518,18 @@ final class PickupSaveTests: XCTestCase {
     private func partSave(partId: String) throws -> (bytes: [UInt8], kind: Int) {
         let bytes = try codec.encodeRun(try baseState(pickups: [partPickup(partId: partId)]))
         XCTAssertNoThrow(try codec.decodeRun(bytes), "unpatched save")
-        let kind = bytes.count - nextIdBytes - 26 - partId.utf8.count
+        let kind = runContent(bytes).count - nextIdBytes - 26 - partId.utf8.count
         XCTAssertEqual(bytes[kind], 3)
         return (bytes, kind)
     }
 
     /// `partSave` with the stored part id replaced, lengths included.
     private func partSave(replacingIdWith partId: String) throws -> [UInt8] {
-        var (bytes, kind) = try partSave(partId: "p")
-        patch(&bytes, at: kind + 12, Int64(partId.utf8.count), width: 2)
-        bytes.replaceSubrange((kind + 14)..<(kind + 15), with: Array(partId.utf8))
-        patch(&bytes, at: 12, Int64(bytes.count - SaveCodec.headerByteCount), width: 4)
-        return bytes
+        let (original, kind) = try partSave(partId: "p")
+        return editingRunContent(original) { bytes in
+            patch(&bytes, at: kind + 12, Int64(partId.utf8.count), width: 2)
+            bytes.replaceSubrange((kind + 14)..<(kind + 15), with: Array(partId.utf8))
+        }
     }
 
     func testPartPickupRoundTripsEqual() throws {
@@ -550,14 +552,14 @@ final class PickupSaveTests: XCTestCase {
     }
 
     func testRejectsUnknownPartType() throws {
-        var (bytes, kind) = try partSave(partId: "p")
-        patch(&bytes, at: kind + 1, 3, width: 1)
+        let (original, kind) = try partSave(partId: "p")
+        let bytes = editingRunContent(original) { patch(&$0, at: kind + 1, 3, width: 1) }
         assertThrows(.invalidPickup(id: 1, field: .partType), "decode") { _ = try codec.decodeRun(bytes) }
     }
 
     func testRejectsOutOfRangePartTier() throws {
-        var (bytes, kind) = try partSave(partId: "p")
-        patch(&bytes, at: kind + 2, 3, width: 1)
+        let (original, kind) = try partSave(partId: "p")
+        let bytes = editingRunContent(original) { patch(&$0, at: kind + 2, 3, width: 1) }
         assertThrows(.invalidPickup(id: 1, field: .partTier), "decode") { _ = try codec.decodeRun(bytes) }
     }
 
@@ -581,8 +583,8 @@ final class PickupSaveTests: XCTestCase {
     func testRejectsUnknownPartFlagBits() throws {
         let expected = SaveError.invalidPickup(id: 1, field: .partFlags)
         try assertStateRejected([partPickup(flags: WandPartFlags(rawValue: 0x10))], expected)
-        var (bytes, kind) = try partSave(partId: "p")
-        patch(&bytes, at: kind + 11, 0x10, width: 1)
+        let (original, kind) = try partSave(partId: "p")
+        let bytes = editingRunContent(original) { patch(&$0, at: kind + 11, 0x10, width: 1) }
         assertThrows(expected, "decode") { _ = try codec.decodeRun(bytes) }
     }
 

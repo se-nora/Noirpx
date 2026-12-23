@@ -1996,9 +1996,9 @@ public struct CaveRun {
 
     // MARK: - Save / load
 
-    /// Encodes this cave run using the canonical v7 save format, including
+    /// Encodes this cave run using the canonical run save format, including
     /// per-cell material motion state.
-    /// - Returns: Full file bytes (24-byte NRSV header + v7 payload).
+    /// - Returns: Full file bytes (24-byte NRSV header + payload).
     /// - Throws: `SaveError` for invalid state or size-limit violations.
     @available(*, deprecated, message: "Use CaveRun.makeSaveState(wandRuntime:) for full run state")
     public func encodedCaveRun() throws -> [UInt8] {
@@ -2014,10 +2014,10 @@ public struct CaveRun {
         return try encodedCaveRun()
     }
 
-    /// Replaces this cave run's simulation and character state from a v7 save
+    /// Replaces this cave run's simulation and character state from a run save
     /// blob. Other session fields remain at their current values: like health,
     /// the player's statuses are the current ones and the saved ones are ignored.
-    /// - Parameter bytes: A v7 save blob from `encodedCaveRun()`.
+    /// - Parameter bytes: A run save blob from `encodedCaveRun()`.
     /// - Throws: `SaveError` for any format, version, size, or content
     ///   violation.
     /// - Returns: A new `FixtureCharacter` reconstructed from the save

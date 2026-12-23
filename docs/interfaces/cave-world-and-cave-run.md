@@ -1214,8 +1214,8 @@ once while the perk is active.
 
 ### Save/Resume
 
-`CaveRun` is persisted through `RunSaveState` in the v7 save format
-([save format](save-format.md#version-7-canonical-run-format)).
+`CaveRun` is persisted through `RunSaveState` in the v8 save format
+([save format](save-format.md#version-8-canonical-run-format)).
 `makeSaveState(wandRuntime:)` assembles the simulation (chunks, queued
 commands, random state), character, health, gold, kills, level, perks, flask,
 wands and their runtimes, creatures, biome hazards, modifiers, player

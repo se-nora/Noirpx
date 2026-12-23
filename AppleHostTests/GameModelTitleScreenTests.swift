@@ -1,7 +1,7 @@
 import XCTest
 import GamePresentation
 import GamePersistence
-import SimulationCore
+@testable import SimulationCore
 @testable import Noirpx
 
 /// Encodes a run of `seed` advanced by `ticks` (so `runStartTick < tick`) and
@@ -2184,14 +2184,22 @@ final class RunLoadTransitionTests: XCTestCase {
 
     // MARK: - Slot marked after a failed content load
 
-    /// Flips one payload byte of a valid slot file: header and sidecar stay
-    /// valid (`SaveStore.load` succeeds) but the worker's decode rejects it.
-    private func flipPayloadByte(_ dir: URL, slot: Int) throws {
+    /// `data` with its run save checksum recomputed, so the decoder reaches an edit.
+    private func resealed(_ data: Data) -> Data {
+        var bytes = [UInt8](data)
+        SaveChecksum.seal(&bytes)
+        return Data(bytes)
+    }
+
+    /// Flips one payload byte of a valid slot file (the first one unless `offset`
+    /// is given): header and sidecar stay valid (`SaveStore.load` succeeds) but
+    /// the worker's decode rejects it.
+    private func flipPayloadByte(_ dir: URL, slot: Int, at offset: Int? = nil) throws {
         let url = dir.appendingPathComponent("slot_\(slot).nrsv")
         let original = try Data(contentsOf: url)
         let sidecar = try fileData(dir, "slot_\(slot).meta.json")
         var data = original
-        data[24] ^= 0xFF
+        data[offset ?? 24] ^= 0xFF
         try data.write(to: url)
 
         let written = try Data(contentsOf: url)
@@ -2246,6 +2254,31 @@ final class RunLoadTransitionTests: XCTestCase {
         XCTAssertEqual(model.saveSlotStatuses, expected)
         model.returnToTitle()
         XCTAssertEqual(model.saveSlotStatuses, expected)
+    }
+
+    func testMidFileFlipFailsTheChecksumAndTheMarkedSlotCanBeDeleted() async throws {
+        let dir = try makeTempDir()
+        let model = makeModel(dir)
+        try writeValidSave(dir, seed: 31)
+        let byteCount = try Data(contentsOf: dir.appendingPathComponent("slot_1.nrsv")).count
+        try flipPayloadByte(dir, slot: 1, at: byteCount / 2)
+        guard case .success(let loaded, _) = try SaveStore(directory: dir).load(slot: 1) else {
+            return XCTFail("SaveStore.load must succeed for the flipped save")
+        }
+        XCTAssertThrowsError(try SaveCodec().decodeRun([UInt8](loaded))) { error in
+            guard case .payloadChecksumMismatch = error as? SaveError else {
+                return XCTFail("Expected payloadChecksumMismatch, got \(error)")
+            }
+        }
+        model.refreshSaveSlots()
+
+        try await failLoad(model, slot: 1)
+
+        XCTAssertTrue(model.corruptedSlotMarks.isMarked(slot: 1))
+        XCTAssertEqual(model.saveSlotStatuses[0], .corrupted)
+        model.handleActionTag(.titleContinue)
+        model.handleActionTag(.slotDeleteRequest(1))
+        XCTAssertEqual(model.slotConfirmation, SlotConfirmation(kind: .delete, slot: 1))
     }
 
     func testConfirmedDeleteRemovesMarkedSlotAndItCanBeSavedAgain() async throws {
@@ -2343,7 +2376,7 @@ final class RunLoadTransitionTests: XCTestCase {
         let dataURL = dir.appendingPathComponent("slot_1.nrsv")
         var data = try Data(contentsOf: dataURL)
         data.replaceSubrange(try XCTUnwrap(data.range(of: Data(kind.utf8))), with: Data(unknown.utf8))
-        try data.write(to: dataURL)
+        try resealed(data).write(to: dataURL)
         guard case .success(let loaded, _) = try SaveStore(directory: dir).load(slot: 1) else {
             return XCTFail("SaveStore.load must succeed for the unknown-kind save")
         }

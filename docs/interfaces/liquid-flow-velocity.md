@@ -208,7 +208,7 @@ The lookup is a binary search over the sorted array.
 | `SimulationSnapshot.chunkFlows` | yes | Sorted array, copied from the simulation without re-sorting. |
 | `SimulationSnapshot.digest` | yes, since digest version 21 | Appended after the rigid-body block: a count word, then per entry in (chunkY, chunkX) order the x word, the y word, dx and dy as two little-endian bytes each. See `snapshots-digest.md`. |
 | Persisted digests (`computeV4Digest`, run decode) | yes | The same block is the last thing hashed. |
-| Beacon v1, Cave Run v3, run v7, streamed-world NRSW v5 | yes | Every format that restores a `Simulation` stores the flow block, so a restored session continues with the digests of a never-saved run unless the character was saved mid-push ([4.8](#48-character-coupling)). See `save-format.md`. |
+| Beacon v1, Cave Run v3, run v8, streamed-world NRSW v5 | yes | Every format that restores a `Simulation` stores the flow block, so a restored session continues with the digests of a never-saved run unless the character was saved mid-push ([4.8](#48-character-coupling)). See `save-format.md`. |
 
 The flow field is saved because the first completed tick after a restore
 publishes a digest that includes it, and because a restored session must report

@@ -2,7 +2,7 @@ import XCTest
 @testable import SimulationCore
 
 /// The liquid flow field in the persisted digests and in the Beacon v1,
-/// Cave Run v3 and run v7 save blocks: round trips, resume equivalence and
+/// Cave Run v3 and run save blocks: round trips, resume equivalence and
 /// fail-closed decoding.
 final class ChunkFlowSaveTests: XCTestCase {
     private let codec = SaveCodec()
@@ -71,9 +71,9 @@ final class ChunkFlowSaveTests: XCTestCase {
         assertThrows(replacingU16(20, at: 10, in: bytes), .unsupportedDigestVersion(20)) { _ = try self.codec.decode($0) }
     }
 
-    // MARK: - Run v7
+    // MARK: - Run format
 
-    func testRunV7RoundTripKeepsTheFlowField() throws {
+    func testRunFormatRoundTripKeepsTheFlowField() throws {
         let run = try flowingCaveRun()
         let flows = run.simulation.snapshot.chunkFlows
         XCTAssertFalse(flows.isEmpty, "precondition: the painted oil must flow")
@@ -94,16 +94,20 @@ final class ChunkFlowSaveTests: XCTestCase {
         XCTAssertEqual(restored.simulation.snapshot, run.simulation.snapshot)
     }
 
-    func testRunV7DecodeRejectsBadFlowBlocks() throws {
+    func testRunFormatDecodeRejectsBadFlowBlocks() throws {
         let run = try flowingCaveRun()
         let flows = run.simulation.snapshot.chunkFlows
         let bytes = try codec.encodeRun(saveState(of: run))
         let block = try uniqueOffset(of: flowBlock(flows), in: bytes)
 
-        assertThrows(replacingU16(UInt16(bitPattern: -2049), at: dyOffset(block, entry: 0), in: bytes),
-                     .invalidChunkFlow(flows[0].position)) { _ = try self.codec.decodeRun($0) }
-        assertTruncated(replacingU32(.max, at: block, in: bytes)) { _ = try self.codec.decodeRun($0) }
-        XCTAssertThrowsError(try codec.decodeRun(tamperedDX(bytes, block: block, flows: flows))) { error in
+        let badDY = editingRunContent(bytes) {
+            $0 = replacingU16(UInt16(bitPattern: -2049), at: dyOffset(block, entry: 0), in: $0)
+        }
+        assertThrows(badDY, .invalidChunkFlow(flows[0].position)) { _ = try self.codec.decodeRun($0) }
+        let hugeCount = editingRunContent(bytes) { $0 = replacingU32(.max, at: block, in: $0) }
+        assertTruncated(hugeCount) { _ = try self.codec.decodeRun($0) }
+        let movedDX = editingRunContent(bytes) { $0 = tamperedDX($0, block: block, flows: flows) }
+        XCTAssertThrowsError(try codec.decodeRun(movedDX)) { error in
             guard case SaveError.digestMismatch = error else { return XCTFail("expected digestMismatch, got \(error)") }
         }
         assertThrows(replacingU16(20, at: 10, in: bytes), .unsupportedDigestVersion(20)) { _ = try self.codec.decodeRun($0) }

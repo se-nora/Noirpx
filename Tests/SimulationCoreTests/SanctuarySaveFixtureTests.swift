@@ -22,8 +22,10 @@
 // re-record, taking values from the failure message and updating this SHA; no
 // other change may touch them.
 
-/// Pins the v7 run save of a non-sanctuary cave run: the bytes, their hash and
-/// the session digest before and after a decode and restore.
+/// Pins the run save of a non-sanctuary cave run: the byte count and hash of its
+/// format 7 projection (the save without its checksum, so the pins move only
+/// with the content) and the session digest before and after a decode and
+/// restore.
 @testable import SimulationCore
 import XCTest
 
@@ -85,8 +87,10 @@ final class SanctuarySaveFixtureTests: XCTestCase {
         let restored = try CaveRun.restore(from: try codec.decodeRun(bytes))
         XCTAssertEqual(restored.sessionDigest, run.sessionDigest)
 
-        XCTAssertEqual(bytes.count, expectedByteCount, "byte count")
-        XCTAssertEqual(fnv1a64(bytes), expectedByteHash, "byte hash")
+        let projection = formatSevenProjection(bytes)
+        XCTAssertEqual(bytes.count, expectedByteCount + SaveChecksum.byteCount, "file byte count")
+        XCTAssertEqual(projection.count, expectedByteCount, "byte count")
+        XCTAssertEqual(fnv1a64(projection), expectedByteHash, "byte hash")
         XCTAssertEqual(run.sessionDigest, expectedSessionDigest, "session digest")
         XCTAssertEqual(restored.sessionDigest, expectedRestoredSessionDigest, "restored session digest")
     }

@@ -600,7 +600,7 @@ final class SaveDecodeHardeningTests: XCTestCase {
 
         // Magic "NRSV" = 0x4E, 0x52, 0x53, 0x56 (little-endian UInt32 = 0x5653524E)
         encoder.writeU32(0x5653524E)
-        encoder.writeU16(SaveCodec.v7FormatVersion)
+        encoder.writeU16(SaveCodec.runFormatVersion)
         encoder.writeU16(0) // flags
         encoder.writeU16(SaveCodec.rulesVersion)
         encoder.writeU16(SaveCodec.digestVersion)
@@ -640,17 +640,18 @@ final class SaveDecodeHardeningTests: XCTestCase {
         // Stop here - don't write gameplay section
         // This makes remaining payload bytes = 10*12 + 4 = 124 < 800
 
-        var bytes = encoder.bytes
+        var bytes = encoder.bytes + [UInt8](repeating: 0, count: SaveChecksum.byteCount)
         let payloadSize = UInt32(bytes.count - SaveCodec.headerByteCount)
         let payloadSizeData = withUnsafeBytes(of: payloadSize.littleEndian) { Array($0) }
         bytes.replaceSubrange(12..<16, with: payloadSizeData)
 
-        let payload = bytes[SaveCodec.headerByteCount...]
+        let payload = bytes[SaveCodec.headerByteCount..<(bytes.count - SaveChecksum.byteCount)]
         let digest = payload.reduce(UInt64(0xcbf29ce484222325)) { hash, byte in
             (hash ^ UInt64(byte)) &* 0x100000001b3
         }
         let digestData = withUnsafeBytes(of: digest.littleEndian) { Array($0) }
         bytes.replaceSubrange(16..<24, with: digestData)
+        SaveChecksum.seal(&bytes)
 
         XCTAssertThrowsError(try codec.decodeRun(bytes)) { error in
             guard case SaveError.excessiveEmptyChunks(let declared, let payloadBytes) = error else {
@@ -713,6 +714,7 @@ final class SaveDecodeHardeningTests: XCTestCase {
             let byteIndex = SaveCodec.headerByteCount + Int(rng.next() % UInt64(max(1, mutated.count - SaveCodec.headerByteCount)))
             let newValue = UInt8(rng.next() % 256)
             mutated[byteIndex] = newValue
+            SaveChecksum.seal(&mutated)
 
             do {
                 _ = try codec.decodeRun(mutated)
@@ -1288,6 +1290,7 @@ extension SaveDecodeHardeningTests {
                 let byteIndex = SaveCodec.headerByteCount + Int(rng.next() % UInt64(max(1, mutated.count - SaveCodec.headerByteCount)))
                 let newValue = UInt8(rng.next() % 256)
                 mutated[byteIndex] = newValue
+                SaveChecksum.seal(&mutated)
             } else if i < 300 {
                 // Truncation mutations: remove random suffix
                 let keepCount = SaveCodec.headerByteCount + Int(rng.next() % UInt64(max(1, mutated.count - SaveCodec.headerByteCount)))
@@ -1300,6 +1303,7 @@ extension SaveDecodeHardeningTests {
                 let byteIndex = SaveCodec.headerByteCount + Int(rng.next() % UInt64(max(1, mutated.count - SaveCodec.headerByteCount)))
                 let newValue = UInt8(rng.next() % 256)
                 mutated[byteIndex] = newValue
+                SaveChecksum.seal(&mutated)
             }
             
             do {

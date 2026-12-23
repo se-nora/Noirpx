@@ -1,5 +1,5 @@
 /// Persistence of creature relation state (pack id, provoked, locked target):
-/// the optional creature-relations block of the v7 run save (header flag bit 3).
+/// the optional creature-relations block of the run save (header flag bit 3).
 import GamePresentation
 @testable import SimulationCore
 import XCTest
@@ -128,13 +128,6 @@ final class CreatureRelationsSaveTests: XCTestCase {
         bytes[offset + 1] = UInt8(truncatingIfNeeded: value >> 8)
     }
 
-    private func patchPayloadSize(_ bytes: inout [UInt8]) {
-        let size = UInt32(bytes.count - SaveCodec.headerByteCount)
-        for index in 0..<4 {
-            bytes[12 + index] = UInt8(truncatingIfNeeded: size >> (8 * UInt32(index)))
-        }
-    }
-
     private func le(_ value: UInt64, bytes count: Int) -> [UInt8] {
         (0..<count).map { UInt8(truncatingIfNeeded: value >> (8 * UInt64($0))) }
     }
@@ -155,13 +148,14 @@ final class CreatureRelationsSaveTests: XCTestCase {
         block(count: entries.count, entries: entries)
     }
 
-    /// `base` with `block` appended, the given header flags and a matching payload size.
+    /// `base` with `block` appended to its content and the given header flags,
+    /// sealed again.
     private func flagged(_ base: [UInt8], block: [UInt8],
                          flags: UInt16 = SaveCodec.creatureRelationsBlockFlag) -> [UInt8] {
-        var bytes = base + block
-        setU16(flags, in: &bytes, at: 6)
-        patchPayloadSize(&bytes)
-        return bytes
+        editingRunContent(base) { bytes in
+            bytes += block
+            setU16(flags, in: &bytes, at: 6)
+        }
     }
 
     /// The header flags the encoder writes for a sanctuary save.
@@ -321,8 +315,8 @@ final class CreatureRelationsSaveTests: XCTestCase {
                 $0.lockedTargetId = nil
             }
         }
-        // Pinned before the relations block existed, over the bytes with the
-        // header's rulesVersion field zeroed: the only change of a run without
+        // Pinned before the relations block existed, over the format 7 projection
+        // of the bytes (no checksum) with the header's rulesVersion field zeroed: the only change of a run without
         // relation state is that field. Re-pinned for rulesVersion 31, where the
         // phased material pass moves both runs' cells; the fixture's byte count
         // and session digest equal those the phased pass gave before the
@@ -337,7 +331,7 @@ final class CreatureRelationsSaveTests: XCTestCase {
             (seed42, 899_820, 7_219_812_426_651_476_164)
         ]
         for pin in pins {
-            var bytes = try codec.encodeRun(try saveState(of: pin.run))
+            var bytes = formatSevenProjection(try codec.encodeRun(try saveState(of: pin.run)))
             XCTAssertEqual(bytes.count, pin.byteCount)
             XCTAssertEqual(flagsWord(bytes), 0)
             XCTAssertEqual(rulesWord(bytes), 32)

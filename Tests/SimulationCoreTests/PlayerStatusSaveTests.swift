@@ -57,10 +57,11 @@ final class PlayerStatusSaveTests: XCTestCase {
         // The status block precedes the 12-byte pickup tail (no pickups, next id
         // 1): the burning record (presence, status, ticks i32, source, potency
         // i32), then six absent slots.
-        let record = bytes.count - 29
-        XCTAssertEqual(Array(bytes[record..<record + 17]),
+        let content = runContent(bytes)
+        let record = content.count - 29
+        XCTAssertEqual(Array(content[record..<record + 17]),
                        [1, 0, 0x2c, 0x01, 0, 0, StatusSource.spell.rawValue, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0])
-        XCTAssertEqual(Array(bytes.suffix(12)), [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0])
+        XCTAssertEqual(Array(content.suffix(12)), [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0])
 
         let cases: [(offset: Int, value: [UInt8], field: SaveField)] = [
             (0, [2], .playerStatus),
@@ -71,21 +72,17 @@ final class PlayerStatusSaveTests: XCTestCase {
             (7, [0xff, 0xff, 0xff, 0xff], .playerStatus),
         ]
         for entry in cases {
-            var tampered = bytes
-            for (index, byte) in entry.value.enumerated() {
-                tampered[record + entry.offset + index] = byte
+            let tampered = editingRunContent(bytes) { tampered in
+                for (index, byte) in entry.value.enumerated() {
+                    tampered[record + entry.offset + index] = byte
+                }
             }
             XCTAssertThrowsError(try codec.decodeRun(tampered)) {
                 XCTAssertEqual($0 as? SaveError, .invalidGameplayField(entry.field), "offset \(entry.offset)")
             }
         }
 
-        var short = bytes
-        short.removeLast()
-        let payloadByteCount = UInt32(short.count - SaveCodec.headerByteCount)
-        for shift in stride(from: 0, to: 32, by: 8) {
-            short[12 + shift / 8] = UInt8(truncatingIfNeeded: payloadByteCount >> shift)
-        }
+        let short = editingRunContent(bytes) { $0.removeLast() }
         XCTAssertThrowsError(try codec.decodeRun(short)) {
             guard case .truncatedInput = $0 as? SaveError else {
                 return XCTFail("Expected truncatedInput, got \($0)")

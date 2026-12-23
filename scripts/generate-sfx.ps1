@@ -118,7 +118,7 @@ Gen material/steam_hiss       1.5 5590 4 -Event "materialContact lava+water" "st
 Gen material/ice_crack        1.0 5600 4 -Event "needs a hook (ice cracks)" "ice cracking under stress, sharp creaking snap"
 Gen material/ice_shatter      1.5 5610 4 -Event "needs a hook (ice breaks)" "block of ice shattering into pieces, crystalline crash and tinkle"
 Gen material/rock_crumble     1.5 5620 5 -Event "needs a hook (rock landing or breaking: no contact has rock first; key impact-rock)" "rocks crumbling and tumbling down, gravel cascade"
-Gen material/sand_pour        2.0 5630 4 -Event "needs a hook (sand pouring or landing: no contact has sand first; key impact-sand)" "loose sand pouring and shifting, soft hiss of grains"
+Gen material/sand_pour        2.0 5630 4 -Event "materialContact sand into oil, blood, slime or magic liquid (splash, key impact-sand; pouring or landing on solid needs a hook)" "loose sand pouring and shifting, soft hiss of grains"
 Gen material/gunpowder_fizz   1.5 5640 3 -Event "needs a hook (gunpowder + fire: gunpowder is no contact actor; burning emits fire alone)" "gunpowder fuse fizzing and sparking, crackling hiss"
 Gen material/electric_zap     1.0 5650 5 -Event "needs a hook (electricity: no electric material or source exists)" "electric spark zap, crackling discharge, short"
 Gen material/gas_whoosh       2.0 5660 3 -Event "needs a hook (gas ignition: no flammable gas material exists)" "flammable gas igniting, sudden deep whoosh of fire"

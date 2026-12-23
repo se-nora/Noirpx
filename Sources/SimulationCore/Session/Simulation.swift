@@ -224,6 +224,11 @@ public struct Simulation {
     var phasedContactCapacities: [Int] {
         phasedScratch?.workers.map(\.contacts.capacity) ?? []
     }
+    /// Test hook: capacities of each phased worker's two splash buffers; empty
+    /// before the first phased tick.
+    var phasedSplashCapacities: [Int] {
+        phasedScratch?.workers.flatMap { [$0.splashCandidates.capacity, $0.inPlaceStops.capacity] } ?? []
+    }
 
     /// Pending explosions queued from material behaviors, processed FIFO after the material pass.
     var pendingExplosions: [ExplosionInput] = []
@@ -247,6 +252,12 @@ public struct Simulation {
     /// `MaterialContact.eventCap` on the first reset. Not saved, digested or
     /// published.
     var contactCandidates: [ContactCandidate] = []
+    /// Splashes of the running material pass whose liquid is still to be checked
+    /// (`offerSupportedSplashes`), and the cells where a faller stopped without
+    /// moving. Empty between ticks, never allocated without a sink. Not saved,
+    /// digested or published.
+    var splashCandidates: [SplashCandidate] = []
+    var inPlaceStops: Set<CellPosition> = []
     /// Tick of the last played burning event per bucket. Reserved to
     /// `MaterialContact.fireCadenceCapacity` on the first reset with a sink. Not
     /// saved, digested or published.
@@ -931,7 +942,10 @@ public struct Simulation {
                                   collectsContacts: collectsContacts, characterBucket: characterBucket)
         isRunningMaterialPass = false
         publishChunkFlows(flowRecorder.finish())
-        if collectsContacts { drainContactCandidates(nextTick: nextTick) }
+        if collectsContacts {
+            offerSupportedSplashes(activeChunks: activeChunks)
+            drainContactCandidates(nextTick: nextTick)
+        }
 
         // Process pending explosions FIFO after material pass, before tick publish.
         // Bounded by maxChainDepth: requests beyond the depth cap are dropped,
@@ -2635,9 +2649,10 @@ extension Simulation {
     /// occupancy, acting rows rebuilt from the cells, touch stamps, dirty rects
     /// and edge wakes from each entry's merged delta rect, then the phase's
     /// explosions in (unit, sequence) order, then every worker's contact
-    /// candidates folded into the tick buffer, then every worker's liquid-flow
-    /// sums added to the tick's recorder. Provisional chunks join the dirty
-    /// set only when they are committed.
+    /// candidates folded into the tick buffer and its splash buffers appended to
+    /// the tick's, then every worker's liquid-flow sums added to the tick's
+    /// recorder. Provisional chunks join the dirty set only when they are
+    /// committed.
     private mutating func mergePhasedWorkers(_ scratch: PhasedScratch, nextTick: UInt64) {
         let table = scratch.table
         let workers = scratch.workers
@@ -2696,6 +2711,8 @@ extension Simulation {
         pendingExplosions.append(contentsOf: explosions.map(\.input))
         for worker in workers {
             MaterialContact.fold(worker.contacts, into: &contactCandidates)
+            splashCandidates.append(contentsOf: worker.splashCandidates)
+            inPlaceStops.formUnion(worker.inPlaceStops)
         }
         for worker in workers {
             for entryIndex in worker.flowTouchedEntries {

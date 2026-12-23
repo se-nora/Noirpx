@@ -47,6 +47,7 @@ public enum SandboxCatalog {
         .streamedLitBackground,
         .streamedBiomeTransition,
         .streamedRangedCreatureShot,
+        .liquidImpactSplash,
     ]
 
     /// The scenarios the app's sandbox screen plays, in catalog order: its

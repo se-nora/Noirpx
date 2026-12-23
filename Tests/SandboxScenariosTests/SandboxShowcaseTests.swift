@@ -1589,4 +1589,55 @@ final class SandboxShowcaseTests: XCTestCase {
         XCTAssertEqual(scenario.durationTicks, max(lastInFlightTick, lastFireTick) + 1,
                        "the time box ends on the first tick with nothing in flight and no fire")
     }
+
+    // MARK: - liquid-impact-splash
+
+    private struct RecordedContact: Equatable, CustomStringConvertible {
+        let tick: Int
+        let material: Material
+        let secondary: Material?
+        let position: CellPosition
+
+        var description: String {
+            "(\(tick), .\(material), .\(secondary.map { "\($0)" } ?? "none"), \(position.x), \(position.y))"
+        }
+    }
+
+    private final class ContactRecorder: AudioPlayback, @unchecked Sendable {
+        private var _contacts: [RecordedContact] = []
+        private let lock = NSLock()
+        var contacts: [RecordedContact] { lock.withLock { _contacts } }
+
+        func play(_ event: AudioEvent) {
+            guard case .materialContact(let material, let secondary, let position, _, let tick) = event else { return }
+            // The simulation starts one tick ahead of the runner.
+            let contact = RecordedContact(tick: Int(tick) - 1, material: material, secondary: secondary, position: position)
+            lock.withLock { _contacts.append(contact) }
+        }
+    }
+
+    func testLiquidImpactSplashPlaysEachLanding() throws {
+        let scenario = SandboxScenario.liquidImpactSplash
+        var runner = try SandboxRunner(scenario: scenario)
+        let recorder = ContactRecorder()
+        runner.run.setAudioPlayback(recorder)
+        while !runner.isFinished {
+            try runner.step()
+            assertPlayerUnharmed(runner)
+        }
+
+        func splash(_ tick: Int, _ material: Material, _ x: Int) -> RecordedContact {
+            RecordedContact(tick: tick, material: material, secondary: .water, position: CellPosition(x: x, y: 19))
+        }
+        // Row 19 is the first above the still surface. A drop whose cells land
+        // over two ticks plays in both.
+        XCTAssertEqual(recorder.contacts, [
+            splash(7, .sand, 33), splash(8, .sand, 32),
+            splash(37, .water, 81), splash(38, .water, 82),
+            splash(68, .sand, 33), splash(69, .sand, 32),
+            splash(97, .water, 81),
+        ])
+        XCTAssertEqual(scenario.durationTicks, try XCTUnwrap(recorder.contacts.last).tick + 30,
+                       "30 ticks show the last splash settling")
+    }
 }

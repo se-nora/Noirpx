@@ -22,6 +22,19 @@ struct ContactCandidate: Equatable {
         self.key = key
     }
 
+    /// `faller` landing in a resting `liquid`; plays at the landing cell.
+    init(splash faller: Material, liquid: Material, position: CellPosition,
+         intensity: UInt8, characterBucket: ContactBucket?, key: ContactKey) {
+        let bucket = ContactBucket(containing: position)
+        group = .splash(faller: faller, liquid: liquid, bucket: bucket)
+        material = faller
+        secondaryMaterial = liquid
+        self.position = position
+        self.intensity = intensity
+        characterDistance = Self.distance(from: bucket, to: characterBucket)
+        self.key = key
+    }
+
     /// A sustained burning event: `.fire` plays alone, a burning flammable plays
     /// with `.fire` so the host's fire-crackle fallback applies.
     init(burning material: Material, position: CellPosition, characterBucket: ContactBucket?,
@@ -37,10 +50,10 @@ struct ContactCandidate: Equatable {
     }
 
     /// Strict total order over distinct groups; true means `self` is kept and played first.
-    /// Reactions precede burning, then nearer to the character, then bucket y and x,
-    /// then the material raw values.
+    /// Reactions precede splashes and splashes precede burning, then nearer to the
+    /// character, then bucket y and x, then the material raw values.
     func ranksBefore(_ other: ContactCandidate) -> Bool {
-        if group.isReaction != other.group.isReaction { return group.isReaction }
+        if group.rank != other.group.rank { return group.rank < other.group.rank }
         if characterDistance != other.characterDistance { return characterDistance < other.characterDistance }
         let bucket = group.bucket
         let otherBucket = other.group.bucket

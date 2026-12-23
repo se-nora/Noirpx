@@ -126,7 +126,7 @@ published scores, but its weights are CC-BY-NC).
 | `material/ice_crack` | needs a hook (ice cracks) | 4 | 1 s |  | ice cracking under stress, sharp creaking snap |
 | `material/ice_shatter` | needs a hook (ice breaks) | 4 | 1.5 s |  | block of ice shattering into pieces, crystalline crash and tinkle |
 | `material/rock_crumble` | needs a hook (rock landing or breaking: no contact has rock first; key impact-rock) | 5 | 1.5 s |  | rocks crumbling and tumbling down, gravel cascade |
-| `material/sand_pour` | needs a hook (sand pouring or landing: no contact has sand first; key impact-sand) | 4 | 2 s |  | loose sand pouring and shifting, soft hiss of grains |
+| `material/sand_pour` | materialContact sand into oil, blood, slime or magic liquid (splash, key impact-sand; pouring or landing on solid needs a hook) | 4 | 2 s |  | loose sand pouring and shifting, soft hiss of grains |
 | `material/gunpowder_fizz` | needs a hook (gunpowder + fire: gunpowder is no contact actor; burning emits fire alone) | 3 | 1.5 s |  | gunpowder fuse fizzing and sparking, crackling hiss |
 | `material/electric_zap` | needs a hook (electricity: no electric material or source exists) | 5 | 1 s |  | electric spark zap, crackling discharge, short |
 | `material/gas_whoosh` | needs a hook (gas ignition: no flammable gas material exists) | 3 | 2 s |  | flammable gas igniting, sudden deep whoosh of fire |

@@ -292,9 +292,9 @@ uses the push-up-or-swap behavior. Steam movement does not gate on
 
 ## Contact-event contract (audio-material-contact)
 
-Reactions and burning material emit `AudioEvent.materialContact` through the
-simulation's `audioPlayback` sink. The events are derived from the actions the
-material pass already computes. Detection draws no random
+Reactions, burning material, and sand or water falling into a liquid emit
+`AudioEvent.materialContact` through the simulation's `audioPlayback` sink. The
+events are derived from the actions the material pass already computes. Detection draws no random
 numbers, writes no simulation state, and keeps no saved or digested state: grid,
 snapshot, digest, replay, save format, rules version and golden digests are
 unaffected by it.
@@ -302,16 +302,18 @@ unaffected by it.
 ### Emitter
 
 `Simulation.audioPlayback` is a public settable property; `CaveRun.setAudioPlayback` assigns it. With no sink attached
-the material pass does no contact work (one Bool test per acting cell), holds no
-candidate buffer and reserves no worker buffer.
+the material pass does no contact work (at most two Bool tests per acting cell),
+holds no candidate buffer and reserves no worker buffer, splash buffers included.
 
 ### Detection point
 
 Detection runs inside `Simulation.advance()`, in each material pass worker's
 `processCell`, for each acting cell after its empty-action check
 and before any of that action's writes apply, so `materialAt` returns pre-write
-materials. Only actor materials are examined (`MaterialContact.isActor`): lava,
-acid, blood, fire, pitch, oil, magicLiquid and corpse. The candidates are held in
+materials. Two kinds of cell are examined: actor materials
+(`MaterialContact.isActor`: lava, acid, blood, fire, pitch, oil, magicLiquid and
+corpse) for reactions and burning, and sand and water
+(`SplashDetection.isFaller`) for splashes (see "Splashes"). The candidates are held in
 a buffer of at most 16 and played by `play()` once, after the material pass
 finishes and before explosions are processed. Each worker
 keeps its own best 16 and the tick buffer receives them after every phase (see
@@ -328,6 +330,7 @@ runs inside the pass.
 | blood + slime | `blood` | `slime` | the slime cell | 160 |
 | quench | `fire`, `pitch`, `oil`, `blood` or `corpse` | `water` | the water cell | 150 |
 | magicLiquid transform | `magicLiquid` | the target's pre-write material | the target cell | 140 |
+| splash | `sand` or `water` | the liquid hit | the cell where the fall stopped | stored speed / 4 (128 at the threshold, 192 for water at terminal speed) |
 | burning `.fire` | `fire` | nil | first burning cell visited in the bucket | 96 |
 | burning flammable | `pitch`, `oil`, `blood` or `corpse` | `fire` | first burning cell visited in the bucket | 96 |
 
@@ -363,26 +366,85 @@ The quench rows require a burning source: the flammable behaviour also steams
 adjacent water when its cell is merely hot, and that stays silent. A cell that
 quenched does not also count as burning.
 
-Silent cases: sand, water, steam, ice, slime, bone and ash are never actors, so falls,
-swaps (diagonal and sideways too), liquid flow, condensation and freezing are
-silent. Lava cooling (a write to its own cell) and lava spawning fire are
+Silent cases: sand, water, steam, ice, slime, bone and ash are never actors, so
+apart from splashes their falls, swaps (diagonal and sideways too), liquid flow,
+condensation and freezing are silent. Lava cooling (a write to its own cell) and lava spawning fire are
 silent. Fire expiry and flammable burnout (source cleared, nothing placed
 elsewhere) are silent, while burning oil that flows still counts as burning.
 Corpse burnout leaves ash in place and, when the cell above is empty, a fire
 above it: the burnout tick still counts as burning, the ash is silent, and the
 fire plays as burning fire until it expires.
 
+### Splashes
+
+A sand or water cell that falls into a liquid emits one splash candidate when all
+five conditions hold:
+
+1. It stops this tick, and the fall speed stored before its action is at least
+   `SplashDetection.impactSpeedThresholdQ8` = 512, in Q8 cells per tick (2 cells
+   per tick). From rest that takes a drop of at least 5 empty cells.
+2. The cell it hit holds a liquid. That is the cell below its stop, where the stop
+   is the end of a vertical move, or the cell's own position when it is blocked
+   in place or is water that spreads sideways from there. When a cell blocked by
+   the liquid swaps down into it, as sand does, the hit cell is the one it swaps
+   into, and that is also its stop.
+3. That liquid has zero stored motion and is not stamped moved this tick.
+4. That liquid did not itself stop in place this tick.
+5. That liquid is supported: walking down its column at the end of the pass meets
+   static material, a frozen chunk or the coordinate bound before an empty, gas or
+   fire cell. The walk covers `SplashDetection.supportDepthLimit` = 64 cells, and
+   a column without a gap in them counts as supported.
+
+Conditions 1 to 3 are read in the cell's own turn, within `maximumReach`. A
+worker appends the candidate and every in-place stop to its own arrays.
+Conditions 4 and 5 need the whole pass, so `Simulation.offerSupportedSplashes`
+checks them once, serially, after the last phase, and offers what holds to the
+tick buffer just before the drain. They keep falling water from splashing on
+itself in mid-air. Where the upper tile acts first (the seams at `y` = 0, 64, 128
+and every 64th row), a falling cell above the seam is stopped by water still
+waiting for its turn, and the cell above that one would then hit water at rest.
+
+The intensity is the stored speed divided by 4: 128 at the threshold and at
+sand's terminal speed (512), 192 at water's (768).
+
+What plays and what does not:
+
+- A body landing over several ticks plays once per tick, faller, liquid and
+  bucket. Cells that follow in the same tick stop on material that has just
+  stopped, and are silent.
+- Water that lands later on a resting, supported puddle at the threshold speed or
+  above plays (water, water), a puddle left by the same pour included.
+- A continuous pour keeps splashing intermittently rather than on every cell,
+  because a landing on a surface that is still moving is silent. Streams 1 and 3
+  cells wide, falling about 30 cells into a 40-deep pool for 10 seconds, measure
+  3 to 16 splashes per second for sand and water, never more than one in a tick.
+- A frozen chunk is a floor: landing on its edge is silent, and water resting on
+  it is supported.
+- Fast sand that leaves its stop diagonally is silent. Slime, for example, holds
+  sand up without giving way, so sand slides off a single slime cell and splashes
+  only where nothing lets it slide.
+- A real impact is silent when the surface cell moved, was heated or reacted that
+  tick (acid eating the wall beside it, for example), or when the column below it
+  has a gap or a gas cell at the end of the tick. A gap more than 64 cells down is
+  not seen.
+- Water poured onto open lava usually does not splash: lava fills the empty cells
+  around it with fire, and the lava + water reaction plays instead.
+- Sand on acid splashes where the acid lies still. Acid eats only in columns whose
+  `x` is a multiple of 4: there it leaves a gap in its own floor, or eats sand
+  resting on it before the sand's turn, and only the acid reaction plays.
+
 ### Cap and ranking
 
 At most 16 contact events play per tick, one per group. A group is
-`(actor, other, bucket)` for a reaction and the bucket alone for burning, where
+`(actor, other, bucket)` for a reaction, `(faller, liquid, bucket)` for a splash
+and the bucket alone for burning, where
 a bucket is a 16 x 16 cell area (the shift floors negative coordinates). The
 candidate of a group with the smallest key wins; keys are (phase,
 `unit.ordinal`, per-unit index). The buffer holds the best 16 by
 `ContactCandidate.ranksBefore`, a strict total order over distinct groups, and
 plays in that order:
 
-1. Reactions before burning events, regardless of distance.
+1. Reactions, then splashes, then burning events, regardless of distance.
 2. Smaller Chebyshev bucket distance to the character's bucket (0 for every
    candidate when there is no character position).
 3. Bucket `y`, then bucket `x`, ascending.
@@ -401,9 +463,9 @@ played burning event) is written only when the event plays, at the drain after
 the material pass; nothing is forced out. Buckets that are not due never hold a
 slot, so a bucket plays at most once per 10 ticks. Ranking is static, so the
 guarantee is at least once per 30 ticks for N <= 160 burning buckets when no
-reactions compete for slots. With
-more buckets the lowest-ranked can starve, and a flood of reactions defers
-burning events, since reactions rank first. Consecutive acting cells of one
+reactions or splashes compete for slots. With
+more buckets the lowest-ranked can starve, and a flood of reactions or splashes
+defers burning events, since both rank first. Consecutive acting cells of one
 bucket are tested once per run within one unit (the de-duplication resets per
 unit). Every 10th tick the drain drops cadence entries
 that are 10 or more ticks old (they act as absent), which allocates a new
@@ -442,8 +504,8 @@ passes the character's position; every other caller passes nil.
 The material pass merges per-worker contact candidates so that the worker
 count changes only which cells a worker visits, not which events play:
 
-- The total order and the cap are the ones above: reactions first, then
-  character distance, bucket `y`, bucket `x`, material raw values; at most 16
+- The total order and the cap are the ones above: reactions, splashes, burning,
+  then character distance, bucket `y`, bucket `x`, material raw values; at most 16
   per tick, one per group.
 - The due test runs at insertion, against the cadence as it stood at the start
   of the tick; the cadence write happens once, at the drain.
@@ -456,6 +518,10 @@ count changes only which cells a worker visits, not which events play:
   only on the group and an earlier phase has a smaller key, so the result is the
   same for every worker count and fold order. The tick buffer drains once,
   after the phase loop, so `play()` still runs after the material pass.
+- Splash candidates and in-place stops are merged from the workers after every
+  phase and checked once, after the last one. A candidate's key decides which of
+  a group wins, and the in-place stops are used as a set, so the merge order does
+  not matter.
 - Workers receive the phase, `collectsContacts`, the character bucket and the
   cadence through `PhaseContext`, and drop the cadence at the end of
   `runPhase`, so the drain's cadence write does not copy the dictionary.

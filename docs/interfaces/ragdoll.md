@@ -1,0 +1,152 @@
+# Ragdoll Interface
+
+## Overview
+
+A `RagdollBody` is a set of joints held together by rods. It moves by integer Verlet steps and stops at blocked cells. The caller owns the body, steps it once per tick, and answers which cells block it. The body holds no reference to a `Simulation`, uses no random numbers and no clock, and is not `Codable`. No session, host or renderer uses it, and it is not part of any digest, snapshot, save or replay.
+
+All positions, distances and speeds are Q8 (256 = 1 cell) with y up. A joint is a point: it collides with the one cell it is in, and its ground radius holds it above the floor it falls onto.
+
+## RagdollRig
+
+The immutable description of a body, checked once at construction. Joints are named in the definitions and addressed by index afterwards, in the order of the `joints` array.
+
+```swift
+public struct RagdollRig: Equatable, Sendable {
+    public struct JointDefinition { name, referencePosition, inverseMass, groundRadius }
+    public struct RodDefinition { from, to, stiffness }
+    public struct BendLimitDefinition { upper, middle, lower, direction, minimumSpan }
+
+    public init(joints: [JointDefinition], rods: [RodDefinition],
+                bendLimits: [BendLimitDefinition], tuning: RagdollTuning) throws
+    public let jointNames: [String]
+    public let tuning: RagdollTuning
+    public var jointCount: Int { get }
+    public func jointIndex(named: String) -> Int?
+}
+```
+
+- The reference pose is drawn facing right. A rod's rest length is the distance between its joints in that pose.
+- `inverseMass` is 1...256: a joint with a higher value gives way more. `groundRadius` is 0...1024. `stiffness` is 1...256, where 256 corrects the whole length error in one solver pass.
+- One joint without rods and repeated rods are valid.
+- A bend limit keeps `middle` on one side of the line from `upper` to `lower`: `.forward` for a knee, `.backward` for an elbow. Facing left mirrors it. When `upper` and `lower` come closer than `minimumSpan`, they are pushed apart, so the line keeps a direction.
+- **Middle rule:** the middle joint of a limit must not be any joint of an earlier limit. Consecutive limits along one chain, (a, b, c) with (b, c, d), are therefore refused in either order. An earlier limit's middle may be an end of a later limit.
+
+### RagdollTuning
+
+| Field | Default | Range |
+|---|---|---|
+| `gravity` | 64 | 0...4096 Q8 per tick squared, a multiple of `substeps` squared |
+| `substeps` | 4 | 1...16 per tick |
+| `iterations` | 8 | 1...64 solver passes per sub-step, fewer when a pass changes nothing |
+| `damping` | 1 | 0...256, the Q8 fraction of the speed lost per sub-step |
+| `friction` | 32 | 0...4096 Q8 per tick |
+| `speedCap` | 4096 | `substeps`...4096 Q8 per tick (16 cells) |
+
+### RagdollRigError
+
+| Case | Cause |
+|---|---|
+| `noJoints` | The rig has no joint |
+| `duplicateJointName(name)` | Two joints share a name |
+| `invalidInverseMass(joint)`, `invalidGroundRadius(joint)` | Value outside its range |
+| `referencePositionOutOfBounds(joint)` | The joint's cell is outside `Simulation.coordinateBounds` |
+| `rodJointMissing(rod, name)`, `rodJoinsJointToItself(rod)` | A rod does not join two joints of the rig |
+| `rodHasNoLength(rod)` | Both ends are in one place in the reference pose |
+| `invalidStiffness(rod)` | Value outside its range |
+| `bendLimitJointMissing(bendLimit, name)`, `bendLimitRepeatsJoint(bendLimit)` | A limit does not name three joints of the rig |
+| `bendLimitMiddleInEarlierLimit(bendLimit)` | The middle rule; the index is that of the later limit |
+| `invalidMinimumSpan(bendLimit)` | Negative span |
+| `bendLimitBrokenByReferencePose(bendLimit)` | The reference pose has the middle joint on the wrong side, or the ends in one place or closer than `minimumSpan` |
+| `tuningOutOfRange(field)`, `speedCapOutOfRange(value)` | Value outside its range |
+| `gravityNotDivisible(gravity)` | Not a multiple of `substeps` squared |
+| `gravityTooWeak(gravity)` | Gravity is not 0, and a fall of one tick from a standstill covers at most 8 Q8. A resting body would never notice that its support is gone. A low `speedCap` causes this too |
+
+Integer payloads are indices into the arrays given to `init`.
+
+## RagdollBody
+
+```swift
+public struct RagdollBody: Equatable, Sendable {
+    public init(rig: RagdollRig, pose: [FixedPoint], facing: RagdollFacing) throws
+    public let rig: RagdollRig
+    public private(set) var positions: [FixedPoint]   // rig joint order
+    public var facing: RagdollFacing                  // applies from the next step
+    public private(set) var isResting: Bool
+    public var isBuried: Bool { get }                 // any joint is buried
+    public mutating func place(_ pose: [FixedPoint], facing: RagdollFacing) throws
+    public mutating func drive(joint: Int, to target: FixedPoint) throws
+    public mutating func release(from anchorCell: CellPosition, impulse: FixedPoint,
+                                 isBlocked: (CellPosition) -> Bool) throws
+    public mutating func step(isBlocked: (CellPosition) -> Bool)
+}
+```
+
+A joint is either driven or free. A driven joint follows its targets and ignores cells. A free joint is moved by gravity and the rods, and stops at blocked cells.
+
+### Calls
+
+- **`init` and `place`** put every joint where the pose says, free and without velocity, and forget all other state. The pose may lie in blocked cells: the next step pushes those joints out. Use `place` for teleports.
+- **`drive`** moves the joint to the target at once and keeps it there, through any number of steps, until the next `drive` or `release`. During a step the joint travels from its previous target to the current one, so its rods are pulled smoothly. A second `drive` before the next step replaces the target. The first `drive` of a body without driven joints clears the velocity, rest and buried state of all its joints.
+- **`release`** frees every driven joint.
+  - Each keeps the motion between its last two targets, plus `impulse` in Q8 per tick, up to the speed cap. A joint that the last step held in place has no motion to keep.
+  - Each is swept from the centre of `anchorCell` straight to its place and stops at the first wall. It also stays back when its rod would lie across a blocked cell; the rods pull it into place in later steps. In open space every joint stays exactly where it was.
+  - Joints that were already free are neither moved nor given the impulse. If `place` left one in a wall, the next step pushes it out, possibly through a thin wall.
+- **`step`** advances one tick. It cannot fail.
+
+### Refused calls
+
+A refused call throws and leaves the body unchanged.
+
+| Call | Error, in the order of the checks |
+|---|---|
+| `init`, `place` | `poseJointCountMismatch(expected, actual)`; `positionOutOfBounds(joint)` for the first joint whose cell is outside `Simulation.coordinateBounds` |
+| `drive` | `unknownJoint(index)`; `positionOutOfBounds(joint)` |
+| `release` | `noDrivenJoint`; `anchorOutOfBounds(cell)`, without calling `isBlocked`; `anchorBlocked(cell)` |
+
+### Caller duties
+
+- Build `isBlocked` from `Material.blocksCharacter`. The body knows a cell only as blocked or not.
+- A caller with a streamed world answers `true` for cells in chunks that are not resident.
+- Answers must not change during one call. Between calls they may.
+- The body checks world bounds itself: cells outside `Simulation.coordinateBounds` count as blocked, and `isBlocked` is never asked about them.
+- Release from an anchor next to the body, and keep the targets of driven joints close to each other. The sweeps and rod checks of a release are not limited by the speed cap: their cost grows with the distance from the anchor and with the current rod lengths.
+- A step of a uniquely owned body allocates nothing. Keeping a copy of `positions`, or of the body, makes the next step allocate.
+
+## Collision
+
+- Free joints move only through sweeps that visit every cell on the way, so no speed and no rod correction carries one through a wall. Two blocked cells that touch at a corner leave no gap, neither for a joint nor for a rod.
+- A joint that hits a wall slides along it. A falling joint stops at its ground radius above a blocked cell below it.
+- A free joint can be closer to the floor than its ground radius: it came in sideways over a column edge, was placed there, or was left at the anchor by a release. It sinks no further. Once it has held still for 30 ticks (within 16 Q8 per axis), each step raises it by up to 8 Q8, without adding velocity, until it is at its ground radius. The raise stops at a ceiling and is refused where it would lay a clear rod across a blocked cell. A joint on the move is not raised: that would kick it at every column edge, and the body might never rest.
+- On level ground these raises have no limit, so a joint that holds still on a flat floor gets to its ground radius, whatever happened to it before; only a ceiling or a rod ends the raise early. Ground is level where neither neighbouring column is lower: both have a blocked cell at the height of the ground cell under the joint, as part of the floor or of a wall.
+- Anywhere else, on a pillar or in the last column before a drop, the raises lift a joint by at most its ground radius in all. That count starts anew after `init`, `place`, `release`, the first `drive` of a free body, and when a resting body wakes. A joint on the lip of a column can slip back after every raise. **Once its raises are used up it stays below its ground radius there**, so that the body can rest.
+- Release and push-out raise the joints they move to their ground radius at once, as far as the ceiling allows.
+- A move that would lay a clear rod across a blocked cell is refused, so a rod comes to rest on a post. This holds for joints moving less than 1 cell per tick. **Faster rods may skip a floating cell.** So may the raise at once by a release or a push-out with a `groundRadius` of 256 or more. Keep the radius below 256 where that matters.
+- A rod that already lies across a blocked cell, for example because a driven joint pulled it there, does not hold its joints back until it is clear again.
+
+### Push-out
+
+When a cell closes on a free joint, the next step moves the joint to the nearest free cell at most 4 cells away (distance between cell positions). Equally near cells are tried from the highest down, then from left to right. The joint enters the cell at its nearest point and loses its velocity. Rods are ignored, and the way out can cross a thin wall.
+
+With no free cell in reach the joint is buried: it keeps its position, `isBuried` is true, and the other joints move on around it. It resumes without velocity once its cell, or one in reach, is free.
+
+## Accuracy and rest
+
+- Without contact, a default-tuned figure 9 cells tall keeps its rods within 16 Q8 of their rest length once it hangs still, and its knees and elbows within 16 Q8 of the allowed side on every tick.
+- Friction runs after the rods are solved, so on a floor it can leave rods and bend limits off. At default friction, its own contribution is estimated at roughly 64 Q8. This is not a measured bound, and landing impacts may exceed it.
+- A body without driven joints whose joints have all held still for 30 ticks, and none of which is still being raised to its ground radius, is tested on every following tick: would a step from zero velocity move every joint by at most 8 Q8 per axis? If so, `isResting` is true and the pose stays exactly the same. The answer depends only on the pose and the cells, so the body wakes in the step after all its support goes. A body that moves less than that per step stays at rest even if it would go on creeping, for example a steeply leaning rod that loses only part of its support.
+- Coming to rest within 600 ticks after a throw is tested on a flat floor with a two-joint and a four-joint body, and on rough ground with four throws each of the same four-joint body and an 11-joint figure. It is not guaranteed: of 600 random throws per body and ground, these were still awake after 2000 ticks, when the measurement ended. Never wait for `isResting` without a time limit.
+
+  | Body | Rough ground | Flat floor |
+  |---|---|---|
+  | Two joints, ground radius 64 | 1 | 0 |
+  | Two joints, ground radius 300 | 1 | 0 |
+  | Four joints | 0 | 0 |
+  | 11-joint figure | 4 | 3 |
+
+- With gravity 0, a still body rests in the air. A buried body can be resting too.
+
+## Determinism
+
+- Equal rigs, calls and cell answers give equal bodies on every tick, and a copy continues like the original.
+- The arithmetic is integer only. Joints, rods and bend limits are processed in rig order.
+- A scene shifted by whole cells gives exactly shifted positions, in every quadrant.

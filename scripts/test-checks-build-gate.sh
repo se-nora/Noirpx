@@ -341,7 +341,12 @@ bad() {
 # that factor is higher than the one it has used, extends the bound to its base
 # times the factor.
 #
-# Neither pace_unit_ms nor pace_cap is calibrated on a saturated host. No single
+# Both pace_unit_ms and pace_cap keep their values: in subset runs of T2 and I
+# on a saturated host (self-test under taskpolicy -b, 8 copies of yes on 8 CPUs)
+# no wait reached its base, the longest being 27 s of T2's 60 s and 45 s of I's
+# 120 s. No wait was extended, so neither run measured how pace_unit_ms or
+# pace_cap behaves past a bound: the unit is still uncalibrated, and the cap is
+# backed only by those waits being met. No single
 # wait may reach 3600 s. Case I's 120 s base has the least room: a cap of 30
 # gives 3600 s plus the probe. Case I starts no sleeper, so its ceiling is a
 # choice about how late a failure may be reported. The waits of a case with a

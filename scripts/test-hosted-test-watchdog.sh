@@ -77,8 +77,10 @@ listings() {  # the memory monitor's process listings so far (FAKE_PS=log)
     awk 'END { print NR }' "$work/ps-log" 2> /dev/null || echo 0
 }
 # Starts a perl fake host, which dirties 300 MB once $work/grow exists, and
-# returns when the watchdog has listed and measured it: of the three listings
-# awaited, the first two started after its name was visible and are complete.
+# returns when the watchdog has listed and measured it. Of the three new ps-log
+# entries awaited, each a listing ps finished, the second is the first certainly
+# to contain the host. An entry does not mean check() has published that
+# listing: the third one proves the second was published.
 start_host() {
     python3 "$work/detach.py" "$work/host.pid" /usr/bin/perl "$work/Fake.app/Contents/MacOS/Noirpx" \
         -e 'alarm 180; my $w = $ARGV[0]; open(my $r, ">", "$w/host-ready") or die; close $r; select(undef, undef, undef, 0.1) until -e "$w/grow"; my @held; push @held, chr(65 + $_ % 26) x 1048576 for 1 .. 300; open(my $g, ">", "$w/grown") or die; close $g; sleep 180' \
@@ -361,9 +363,14 @@ case "${FAKE_PS:-}" in
     esac
     ;;
   log)
-    # One line per listing of the memory monitor, and of no other probe.
+    # One line per listing of the memory monitor, and of no other probe,
+    # written once the real ps has succeeded: one killed on a timeout adds none.
     case "$*" in
-      *pid=,uid=,args=*) echo listing >> "$FAKE_WORK/ps-log" ;;
+      *pid=,uid=,args=*)
+        /bin/ps "$@" || exit
+        echo listing >> "$FAKE_WORK/ps-log"
+        exit 0
+        ;;
     esac
     ;;
 esac

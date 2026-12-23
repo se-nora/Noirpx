@@ -49,10 +49,10 @@ cannot be written only adds a `warning:` line; the exit code is unchanged.
 
 --first-test-bound, --grace and --memory-limit-mb exist for the self-test
 (scripts/test-hosted-test-watchdog.sh) and for measuring; scripts/checks.sh
-never passes them. It does pass --memory-report. --report FILE writes key=value lines (start_wall,
-first_test_seconds, exit_seconds, exit_code, outcome, host, console_user,
-watchdog_user, peak_footprint_bytes) at every exit after the arguments are
-parsed.
+never passes them. It does pass --memory-report. --report FILE writes key=value
+lines (start_wall, first_test_seconds, exit_seconds, exit_code, outcome, host,
+console_user, watchdog_user, peak_footprint_bytes) at every exit after the
+arguments are parsed.
 
 process_tree and kill_trees are a bounded variant of scripts/run-unit-tests.py's
 (see kill_trees); neither script imports the other. Every host probe (ps, stat,

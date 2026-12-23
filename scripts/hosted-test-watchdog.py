@@ -5,7 +5,7 @@ test host never connects or its memory passes a ceiling.
 usage: python3 scripts/hosted-test-watchdog.py --host-executable PATH
            [--first-test-bound SECONDS] [--grace SECONDS]
            [--memory-limit-mb N] [--report FILE] [--memory-report FILE]
-           -- COMMAND [ARGS...]
+           [--jetsam-dir DIR] -- COMMAND [ARGS...]
 
 The command's stdout and stderr pass through byte for byte, each on its own
 stream. The first line on either stream that matches START_PATTERN (an XCTest
@@ -46,6 +46,22 @@ is the highest reading while the test was running, the periodic ones included.
 At exit up to 12 lines go to stderr: the overall peak and its test, the five
 largest growths (end minus start) and the five highest peaks. A FILE that
 cannot be written only adds a `warning:` line; the exit code is unchanged.
+
+With --memory-report, a post-mortem follows the summary on stderr when the
+command ends on its own with a non-zero code or by a signal, a started test has
+no finish line and no listed test host still runs. Its first line starts with
+`hosted post-mortem: ` and gives that code or signal; then come the last test
+started, up to 5 other tests without a finish line (each unfinished test with
+its peak footprint) and the JetsamEvent-*.ips files of --jetsam-dir (default
+/Library/Logs/DiagnosticReports) modified since the run started: their total and
+the 5 newest. It claims no cause: a host that crashed by itself looks the same,
+and a listed report may concern another process. The footprint is the highest
+reading from that test's start line until the next test's start line, not the
+value at death, and can include a replacement host's readings. A report written
+after the run ends is missed, and the directory may be unreadable. A relaunched
+host still alive at exit suppresses the block, and a `failed` line for the
+killed test would hide it (unverified). The exit code is unchanged. Without
+--memory-report, --jetsam-dir has no effect.
 
 --first-test-bound, --grace and --memory-limit-mb exist for the self-test
 (scripts/test-hosted-test-watchdog.sh) and for measuring; scripts/checks.sh
@@ -115,6 +131,11 @@ TEST_STARTED = re.compile(rb"^Test Case '(.*)' started\.")
 TEST_FINISHED = re.compile(rb"^Test Case '(.*)' (passed|failed|skipped) \([0-9.]+ seconds\)\.")
 # Rows in each of the two lists of the memory report's summary.
 MEMORY_REPORT_TOP = 5
+# Where macOS writes its JetsamEvent reports.
+JETSAM_DIR = "/Library/Logs/DiagnosticReports"
+# Most "unfinished test" lines and report paths of the post-mortem.
+POST_MORTEM_UNFINISHED = 5
+POST_MORTEM_REPORTS = 5
 KNOWN_CAUSES = (
     "  likely cause (not proven): a modal macOS privacy (TCC) prompt blocking the test host at "
     "launch, e.g. app code reading a protected folder (Documents, Desktop, Downloads); Mac saves "
@@ -204,13 +225,14 @@ def parse_args(argv):
         prog="python3 scripts/hosted-test-watchdog.py",
         usage="%(prog)s --host-executable PATH [--first-test-bound SECONDS] "
               "[--grace SECONDS] [--memory-limit-mb N] [--report FILE] "
-              "[--memory-report FILE] -- COMMAND [ARGS...]")
+              "[--memory-report FILE] [--jetsam-dir DIR] -- COMMAND [ARGS...]")
     parser.add_argument("--host-executable", required=True)
     parser.add_argument("--first-test-bound", type=int, default=FIRST_TEST_BOUND_SECONDS)
     parser.add_argument("--grace", type=int, default=STOP_GRACE_SECONDS)
     parser.add_argument("--memory-limit-mb", type=int, default=MEMORY_LIMIT_MB)
     parser.add_argument("--report")
     parser.add_argument("--memory-report")
+    parser.add_argument("--jetsam-dir", default=JETSAM_DIR)
     if "--" not in argv:
         parser.error("missing -- before the command")
     split = argv.index("--")
@@ -506,6 +528,21 @@ class MemoryProfile:
         self.open_row = None  # the running test's row
         self.peak = None  # (bytes, test name or None outside a test)
         self.problem = None  # the first error on_line swallowed
+        # [name, row] per started test without a finish line, in log order; row
+        # is its entry in rows, or None when the read at its start raised.
+        self.unfinished = []
+        self.last_started = None  # the newest such entry, kept after it finishes
+
+    def track(self, name, started):
+        """A test's start or finish line, noted before any footprint is read."""
+        if started:
+            self.last_started = [name, None]
+            self.unfinished.append(self.last_started)
+            return
+        for index in range(len(self.unfinished) - 1, -1, -1):
+            if self.unfinished[index][0] == name:
+                del self.unfinished[index]
+                return
 
     def sample(self, footprint):
         row = self.open_row
@@ -517,6 +554,7 @@ class MemoryProfile:
     def started(self, name, footprint):
         self.open_row = [name, footprint, None, None]
         self.rows.append(self.open_row)
+        self.unfinished[-1][1] = self.open_row
         if footprint is not None:
             self.sample(footprint)
 
@@ -561,6 +599,7 @@ class MemoryMonitor:
                 return
             name = match.group(1).decode(errors="replace")
             with self.lock:
+                self.profile.track(name, started is not None)
                 footprint = None
                 for pid, start_time in self.hosts.items():
                     usage = read_footprint(pid)
@@ -573,6 +612,15 @@ class MemoryMonitor:
         except Exception as error:
             with self.lock:
                 self.profile.problem = self.profile.problem or "test line not recorded: %r" % error
+
+    def host_alive(self):
+        """Whether a listed test host still runs, read without a ps probe; the
+        caller holds the lock."""
+        for pid, start_time in self.hosts.items():
+            usage = read_footprint(pid)
+            if usage is not None and start_time in (None, usage[1]):
+                return True
+        return False
 
     def check(self, test_started):
         """(pid, footprint) of a test host over the limit, else None. Does
@@ -726,6 +774,70 @@ def write_memory_report(path, monitor):
         emit(2, "warning: hosted-test-watchdog: memory report: %r\n" % error)
 
 
+def jetsam_reports(directory, since):
+    """The JetsamEvent-*.ips paths of `directory` modified at or after `since`,
+    newest first. Raises OSError when the directory cannot be listed."""
+    reports = []
+    for name in os.listdir(directory):
+        if not (name.startswith("JetsamEvent-") and name.endswith(".ips")):
+            continue
+        path = os.path.join(directory, name)
+        try:
+            modified = os.stat(path).st_mtime
+        except OSError:
+            continue
+        if modified >= since:
+            reports.append((modified, path))
+    return [path for _, path in sorted(reports, reverse=True)]
+
+
+def peak_shown(peak):
+    """A test's peak footprint as the post-mortem shows it."""
+    return "-" if peak is None else "%d MB" % (peak // BYTES_PER_MB)
+
+
+def write_post_mortem(monitor, jetsam_dir, since, code):
+    """With --memory-report, after a command that failed on its own and left no
+    test host running: the tests without a finish line and the jetsam reports
+    written since `since`, on stderr. `code` is Popen's return code. States no
+    cause; never raises."""
+    try:
+        if monitor.profile is None or code == 0:
+            return
+        # A pump thread may still be running when its join timed out.
+        with monitor.lock:
+            profile = monitor.profile
+            if not profile.unfinished or monitor.host_alive():
+                return
+            last_name = profile.last_started[0]
+            last_unfinished = profile.unfinished[-1] is profile.last_started
+            entries = [(name, None if row is None else row[3]) for name, row in profile.unfinished]
+        lines = ["hosted post-mortem: command ended with %s; no live test host process known; "
+                 "%d started %s without a finish line" % (
+                     "signal %d" % -code if code < 0 else "exit code %d" % code,
+                     len(entries), "test" if len(entries) == 1 else "tests")]
+        last_line = "  last test started: %s" % last_name
+        if last_unfinished:
+            last_line += " (no finish line, peak footprint %s)" % peak_shown(entries.pop()[1])
+        lines.append(last_line)
+        lines += ["  unfinished test: %s (peak footprint %s)" % (name, peak_shown(peak))
+                  for name, peak in entries[:POST_MORTEM_UNFINISHED]]
+        try:
+            reports = jetsam_reports(jetsam_dir, since)
+        except OSError as error:
+            lines.append("  jetsam reports: cannot read %s: %s" % (jetsam_dir, error.strerror))
+        else:
+            if reports:
+                lines.append("  jetsam reports modified since the run started: %d in %s "
+                             "(may concern another process)" % (len(reports), jetsam_dir))
+                lines += ["    " + path for path in reports[:POST_MORTEM_REPORTS]]
+            else:
+                lines.append("  jetsam reports modified since the run started: none found in %s" % jetsam_dir)
+        emit(2, "".join(line + "\n" for line in lines))
+    except Exception as error:
+        emit(2, "warning: hosted-test-watchdog: post-mortem: %r\n" % error)
+
+
 def on_signal(number, _frame):
     received_signals.append(number)
 
@@ -788,7 +900,10 @@ def main():
         if code is not None:
             join_pumps()
             first_test_seconds, _ = state.snapshot()
-            return finish(128 - code if code < 0 else code, "passed-through", first_test_seconds)
+            result = finish(128 - code if code < 0 else code, "passed-through", first_test_seconds)
+            if not received_signals:
+                write_post_mortem(monitor, args.jetsam_dir, start_epoch, code)
+            return result
         if received_signals:
             number = received_signals[0]
             survivors, unchecked = stop_run(child, args.host_executable, 0)

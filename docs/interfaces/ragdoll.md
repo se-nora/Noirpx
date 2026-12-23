@@ -117,9 +117,10 @@ A refused call throws and leaves the body unchanged.
 - Free joints move only through sweeps that visit every cell on the way, so no speed and no rod correction carries one through a wall. Two blocked cells that touch at a corner leave no gap, neither for a joint nor for a rod.
 - A joint that hits a wall slides along it. A falling joint stops at its ground radius above a blocked cell below it.
 - A free joint can be closer to the floor than its ground radius: it came in sideways over a column edge, was placed there, or was left at the anchor by a release. It sinks no further. Once it has held still for 30 ticks (within 16 Q8 per axis), each step raises it by up to 8 Q8, without adding velocity, until it is at its ground radius. The raise stops at a ceiling and is refused where it would lay a clear rod across a blocked cell. A joint on the move is not raised: that would kick it at every column edge, and the body might never rest.
-- These raises lift a joint by at most its ground radius in all, counted anew after `init`, `place`, `release`, the first `drive` of a free body, and when a resting body wakes. On a flat floor that is always enough, because a low joint sinks no further there. On rough ground a joint on the lip of a column can slip back after every raise. **Once its raises are used up it stays below its ground radius**, so that the body can rest. The same holds for a joint that uses them up on rough ground and then slides onto a flat floor without the body having rested in between.
+- On level ground these raises have no limit, so a joint that holds still on a flat floor gets to its ground radius, whatever happened to it before; only a ceiling or a rod ends the raise early. Ground is level where neither neighbouring column is lower: both have a blocked cell at the height of the ground cell under the joint, as part of the floor or of a wall.
+- Anywhere else, on a pillar or in the last column before a drop, the raises lift a joint by at most its ground radius in all. That count starts anew after `init`, `place`, `release`, the first `drive` of a free body, and when a resting body wakes. A joint on the lip of a column can slip back after every raise. **Once its raises are used up it stays below its ground radius there**, so that the body can rest.
 - Release and push-out raise the joints they move to their ground radius at once, as far as the ceiling allows.
-- A move that would lay a clear rod across a blocked cell is refused, so a rod comes to rest on a post. This holds for joints moving less than 1 cell per tick. **Faster rods may skip a floating cell.** So may the raise of a release with a `groundRadius` of 256 or more. Keep the radius below 256 where that matters.
+- A move that would lay a clear rod across a blocked cell is refused, so a rod comes to rest on a post. This holds for joints moving less than 1 cell per tick. **Faster rods may skip a floating cell.** So may the raise at once by a release or a push-out with a `groundRadius` of 256 or more. Keep the radius below 256 where that matters.
 - A rod that already lies across a blocked cell, for example because a driven joint pulled it there, does not hold its joints back until it is clear again.
 
 ### Push-out
@@ -133,7 +134,15 @@ With no free cell in reach the joint is buried: it keeps its position, `isBuried
 - Without contact, a default-tuned figure 9 cells tall keeps its rods within 16 Q8 of their rest length once it hangs still, and its knees and elbows within 16 Q8 of the allowed side on every tick.
 - Friction runs after the rods are solved, so on a floor it can leave rods and bend limits off. At default friction, its own contribution is estimated at roughly 64 Q8. This is not a measured bound, and landing impacts may exceed it.
 - A body without driven joints whose joints have all held still for 30 ticks, and none of which is still being raised to its ground radius, is tested on every following tick: would a step from zero velocity move every joint by at most 8 Q8 per axis? If so, `isResting` is true and the pose stays exactly the same. The answer depends only on the pose and the cells, so the body wakes in the step after all its support goes. A body that moves less than that per step stays at rest even if it would go on creeping, for example a steeply leaning rod that loses only part of its support.
-- Coming to rest within 600 ticks after a throw is tested on a flat floor with a two-joint and a four-joint body, and on rough ground with four throws each of the same four-joint body and an 11-joint figure. Some bodies never come to rest, mostly many-jointed ones, and also on a flat floor. Never wait for `isResting` without a time limit.
+- Coming to rest within 600 ticks after a throw is tested on a flat floor with a two-joint and a four-joint body, and on rough ground with four throws each of the same four-joint body and an 11-joint figure. It is not guaranteed: of 600 random throws per body and ground, these were still awake after 2000 ticks, when the measurement ended. Never wait for `isResting` without a time limit.
+
+  | Body | Rough ground | Flat floor |
+  |---|---|---|
+  | Two joints, ground radius 64 | 1 | 0 |
+  | Two joints, ground radius 300 | 1 | 0 |
+  | Four joints | 0 | 0 |
+  | 11-joint figure | 4 | 3 |
+
 - With gravity 0, a still body rests in the air. A buried body can be resting too.
 
 ## Determinism

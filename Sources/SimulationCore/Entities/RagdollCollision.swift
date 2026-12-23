@@ -98,18 +98,35 @@ enum RagdollCollision {
     /// blocked cell below it, or until a ceiling stops it.
     static func clearGround(at position: FixedPoint, radius: Int32,
                             isBlocked: (CellPosition) -> Bool) -> FixedPoint {
+        guard let groundY = groundCell(below: position, within: radius, isBlocked: isBlocked) else { return position }
+        let wantedY = (Int64(groundY) + 1) * 256 + Int64(radius)
+        return sweep(from: position, by: RagdollVector(x: 0, y: wantedY - Int64(position.y)),
+                     isBlocked: isBlocked).position
+    }
+
+    /// Whether the ground below a position is no lower in either column beside it:
+    /// both have a blocked cell at the height of the ground cell, be it floor or
+    /// wall. False without ground within `radius`.
+    static func isGroundLevel(below position: FixedPoint, within radius: Int32,
+                              isBlocked: (CellPosition) -> Bool) -> Bool {
+        guard let groundY = groundCell(below: position, within: radius, isBlocked: isBlocked) else { return false }
+        let cellX = cell(position.x)
+        return blocked(x: cellX - 1, y: groundY, isBlocked: isBlocked)
+            && blocked(x: cellX + 1, y: groundY, isBlocked: isBlocked)
+    }
+
+    /// The y of the first blocked cell below a position, looking no lower than the
+    /// cell `radius` below it.
+    private static func groundCell(below position: FixedPoint, within radius: Int32,
+                                   isBlocked: (CellPosition) -> Bool) -> Int? {
         let cellX = cell(position.x)
         let lowest = cell(position.y - radius)
         var cellY = cell(position.y) - 1
         while cellY >= lowest {
-            if blocked(x: cellX, y: cellY, isBlocked: isBlocked) {
-                let wantedY = (Int64(cellY) + 1) * 256 + Int64(radius)
-                return sweep(from: position, by: RagdollVector(x: 0, y: wantedY - Int64(position.y)),
-                             isBlocked: isBlocked).position
-            }
+            if blocked(x: cellX, y: cellY, isBlocked: isBlocked) { return cellY }
             cellY -= 1
         }
-        return position
+        return nil
     }
 
     /// Whether the straight line between two points touches no blocked cell,

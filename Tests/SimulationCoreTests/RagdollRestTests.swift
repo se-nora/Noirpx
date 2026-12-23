@@ -66,6 +66,35 @@ final class RagdollRestTests: XCTestCase {
         }
     }
 
+    /// Two throws that leave joint 0 on the lip of a column, where it slips back
+    /// after its raises. Once these are used up it stays below its ground radius and
+    /// the body rests. Without that end both bodies are awake after 2000 ticks.
+    func testJointOnColumnLipStopsRising() throws {
+        let rough = RagdollRoughThrow.isBlocked
+        let throwsOntoLip: [(name: String, fixture: RagdollFixture, cellX: Int, impulse: FixedPoint)] = [
+            ("wand", try .wand(), 3, FixedPoint(x: -920, y: -3093)),
+            ("hat", try .hat(), -21, FixedPoint(x: -3186, y: 2057)),
+        ]
+        for (name, fixture, cellX, impulse) in throwsOntoLip {
+            let start = fixture.pose(cellX: cellX, cellY: 30)
+            var body = try RagdollBody(rig: fixture.rig, pose: start, facing: .right)
+            try body.launch(from: start, impulse: impulse, isBlocked: rough)
+            XCTAssertTrue(settle(&body, isBlocked: rough), name)
+
+            let rest = body.positions
+            let cell = RagdollGeometry.cell(rest[0])
+            XCTAssertLessThan(rest[0].y - Int32(cell.y * 256), fixture.rig.joints[0].groundRadius, name)
+            XCTAssertTrue(rough(CellPosition(x: cell.x, y: cell.y - 1)), "\(name): ground")
+            XCTAssertFalse(rough(CellPosition(x: cell.x, y: cell.y + 1)), "\(name): no ceiling")
+            XCTAssertTrue([-1, 1].contains { !rough(CellPosition(x: cell.x + $0, y: cell.y - 1)) }, "\(name): lip")
+            for tick in 1...60 {
+                body.step(isBlocked: rough)
+                XCTAssertTrue(body.isResting, "\(name), tick \(tick)")
+                XCTAssertEqual(body.positions, rest, "\(name), tick \(tick)")
+            }
+        }
+    }
+
     /// Ground does not lift a joint on the move: one that comes in over a column
     /// edge below its ground radius keeps its height until it stops. A lift there
     /// kicks the body at every crossing and can keep it awake for good.
@@ -164,6 +193,61 @@ final class RagdollRestTests: XCTestCase {
         for _ in 0..<120 { body.step(isBlocked: floor) }
         XCTAssertEqual(body.positions[0], start[0])
         XCTAssertGreaterThanOrEqual(body.positions[1].y, 64)
+    }
+
+    /// The tip of a held wand uses up its raises at the edge of a plateau. Dragged on
+    /// without a release, it still rises where the plateau is level, in the open and
+    /// beside a wall.
+    func testJointWithoutRaisesLeftRisesOnLevelGround() throws {
+        let radius: Int32 = 64
+        let fixture = try RagdollFixture.wand(groundRadius: radius)
+        let openPlateau: (CellPosition) -> Bool = { $0.x >= 4 && $0.y < 0 }
+        let walledPlateau: (CellPosition) -> Bool = { $0.x >= 4 && ($0.y < 0 || $0.x >= 8) }
+        for (name, plateau) in [("open", openPlateau), ("beside a wall", walledPlateau)] {
+            var grip = FixedPoint(x: 128, y: radius)
+            var body = try RagdollBody(rig: fixture.rig, pose: fixture.pose.map { $0 + grip }, facing: .right)
+            try body.drive(joint: 0, to: grip)
+            // The edge is missing for one tick each round, and the tip sinks.
+            for _ in 0..<10 where body.positions[1].y >= radius {
+                body.step(isBlocked: { _ in false })
+                for _ in 0..<60 { body.step(isBlocked: plateau) }
+            }
+            XCTAssertEqual(RagdollGeometry.cell(body.positions[1]), CellPosition(x: 4, y: 0), name)
+            XCTAssertLessThan(body.positions[1].y, radius, "\(name): raises used up")
+            for _ in 0..<24 {
+                grip.x += 32
+                try body.drive(joint: 0, to: grip)
+                body.step(isBlocked: plateau)
+            }
+            XCTAssertEqual(RagdollGeometry.cell(body.positions[1]), CellPosition(x: 7, y: 0), name)
+            XCTAssertLessThan(body.positions[1].y, radius, "\(name): low after the drag")
+            for _ in 0..<120 { body.step(isBlocked: plateau) }
+            XCTAssertEqual(RagdollGeometry.cell(body.positions[1]), CellPosition(x: 7, y: 0), name)
+            XCTAssertGreaterThanOrEqual(body.positions[1].y, radius, name)
+        }
+    }
+
+    /// Removing a ceiling wakes a resting joint on a pillar by raising it. The joint
+    /// had 31 of its raises left, and gets all of them back on that tick.
+    func testRaiseThatWakesBodyStartsOver() throws {
+        let radius: Int32 = 300
+        let fixture = try RagdollFixture.single(groundRadius: radius, tuning: .init())
+        let pillar: (CellPosition) -> Bool = { $0.x == 0 && $0.y < 0 }
+        let ceiling: (CellPosition) -> Bool = { $0.y >= 1 }
+        let both: (CellPosition) -> Bool = { pillar($0) || ceiling($0) }
+        var body = try RagdollBody(rig: fixture.rig, pose: [FixedPoint(x: 128, y: 20)], facing: .right)
+        for _ in 0..<100 where body.positions[0].y < 228 { body.step(isBlocked: both) }
+        XCTAssertEqual(body.positions[0].y, 228)
+        body.step(isBlocked: ceiling)
+        XCTAssertEqual(body.positions[0].y, 194)
+        XCTAssertTrue(settle(&body, isBlocked: both))
+        XCTAssertEqual(body.positions[0].y, 255)
+
+        body.step(isBlocked: pillar)
+        XCTAssertFalse(body.isResting)
+        XCTAssertEqual(body.positions[0].y, 263)
+        XCTAssertTrue(settle(&body, isBlocked: pillar))
+        XCTAssertEqual(body.positions[0].y, radius)
     }
 
     /// The floor is missing for one tick, again and again. The joint sinks a little

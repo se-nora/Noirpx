@@ -21,7 +21,8 @@ public struct RagdollBody: Equatable, Sendable {
         var restReference: FixedPoint
         /// Ticks the joint has held still since then.
         var stillTicks = 0
-        /// How far `raiseLowJoints` has raised the joint since `restartRaises`.
+        /// How far `raiseLowJoints` has raised the joint since `restartRaises`, not
+        /// counting raises on level ground.
         var raisedDistance: Int32 = 0
         var isDriven = false
         /// Driven since the last step.
@@ -351,8 +352,10 @@ public struct RagdollBody: Equatable, Sendable {
     /// that left the joint at the anchor puts it there. Joints on the move are left
     /// alone: raising them at every column edge can keep a body awake for good.
     ///
-    /// So can a joint on the lip of a column that slips back after every raise. All raises of a joint together therefore end at its ground
-    /// radius, which is enough on a flat floor: a low joint sinks no further there.
+    /// So can a joint on the lip of a column, which can slip back after every
+    /// raise. Raises there therefore end at the joint's ground radius in all. Raises
+    /// on level ground do not count and have no such end: a joint cannot slip off it,
+    /// and it reaches its ground radius even after it used up its raises elsewhere.
     /// Returns whether a joint was raised.
     private mutating func raiseLowJoints(isBlocked: (CellPosition) -> Bool) -> Bool {
         var raised = false
@@ -361,14 +364,18 @@ public struct RagdollBody: Equatable, Sendable {
             if !joints[index].isFixed, joints[index].stillTicks >= Self.restTrialTicks {
                 let startY = positions[index].y
                 let previousY = joints[index].previous.y
-                let raiseLeft = rig.joints[index].groundRadius - joints[index].raisedDistance
-                commit(index, at: positions[index], liftLimit: startY + min(Self.raisePerTick, raiseLeft),
-                       isBlocked: isBlocked)
+                let groundRadius = rig.joints[index].groundRadius
+                let isOnLevelGround = RagdollCollision.isGroundLevel(
+                    below: positions[index], within: groundRadius, isBlocked: isBlocked)
+                let raiseLimit = isOnLevelGround
+                    ? Self.raisePerTick
+                    : min(Self.raisePerTick, groundRadius - joints[index].raisedDistance)
+                commit(index, at: positions[index], liftLimit: startY + raiseLimit, isBlocked: isBlocked)
                 let raise = positions[index].y - startY
                 if raise > 0 {
                     joints[index].previous.y = previousY + raise
                     joints[index].restReference.y += raise
-                    joints[index].raisedDistance += raise
+                    if !isOnLevelGround { joints[index].raisedDistance += raise }
                     raised = true
                 }
             }
@@ -556,23 +563,19 @@ public struct RagdollBody: Equatable, Sendable {
     /// a joint still being raised is not tested yet.
     private mutating func updateRest(isRestTrial: Bool, pushedOut: Bool, raised: Bool) {
         let wasResting = isResting
-        isResting = false
-        if isRestTrial, !raised {
-            guard !pushedOut, keptPose() else {
-                if wasResting { restartRaises() }
-                restartRest()
-                return
-            }
+        let isTested = isRestTrial && !raised
+        isResting = isTested && !pushedOut && keptPose()
+        guard !isResting else {
             var index = 0
             while index < joints.count {
                 positions[index] = joints[index].tickStart
                 joints[index].previous = joints[index].tickStart
                 index += 1
             }
-            isResting = true
-        } else {
-            watchForStillness()
+            return
         }
+        if wasResting { restartRaises() }
+        if isTested { restartRest() } else { watchForStillness() }
     }
 
     /// Whether the tick left every joint within the rest radius of where it was.
@@ -617,7 +620,8 @@ public struct RagdollBody: Equatable, Sendable {
         joints[index].restReference = positions[index]
     }
 
-    /// Lets `raiseLowJoints` raise every joint by its full ground radius again.
+    /// Lets `raiseLowJoints` raise every joint by its full ground radius again where
+    /// the ground is not level.
     private mutating func restartRaises() {
         var index = 0
         while index < joints.count {

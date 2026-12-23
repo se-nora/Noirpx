@@ -133,4 +133,25 @@ final class BossBarTests: XCTestCase {
         XCTAssertEqual(narrow.rect.x, 60)
         XCTAssertEqual(narrow.rect.y, WandSlotStrip.bottomEdge(state: narrow.state, provider: .standard) + 8)
     }
+
+    func testNarrowFallbackClearsStatusesFlaskAndExitReadout() throws {
+        let canvas = try XCTUnwrap(HUDCanvas(destinationWidth: 320, destinationHeight: 568))
+        var run = try CaveRun(seed: 42, width: 256, height: 128)
+        for status in CreatureStatus.allCases {
+            run.applyPlayerStatus(StatusEffect(status: status, remainingTicks: 600, source: .spell, potency: 1))
+        }
+        run.flask.contents = [.water: 4, .acid: 4, .lava: 4, .blood: 4]
+        var scene = HUDRender.RunScene()
+        scene.bossBar = BossBarState(name: "Facet Regent", health: 180, maxHealth: 240)
+        scene.touchControls = true
+        scene.minimumTouchTarget = 44
+        scene.safeAreaInsets = HUDInsets(top: 59, bottom: 34)
+        scene.showExitReadout = true
+        let state = try HUDRender.buildState(from: run, scene: scene, canvas: canvas)
+        XCTAssertEqual(state.flaskContents.count, 4)
+        XCTAssertNotNil(state.cellsToExit)
+        XCTAssertGreaterThan(HudBar.statusBlockHeight(state: state, provider: .standard), 0, "no statuses applied")
+        let rect = frameClearOfTheHUD(state, canvas: canvas, "320x568 full cluster")
+        XCTAssertEqual(rect.y, WandSlotStrip.bottomEdge(state: state, provider: .standard) + 8)
+    }
 }

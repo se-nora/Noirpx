@@ -495,6 +495,73 @@ final class BossRunTests: XCTestCase {
         XCTAssertFalse(run.exitIsOpen)
     }
 
+    // MARK: - Indestructible walls
+
+    func testBlastsAcidAndErasingLeaveTheClosedDoorAndPerimeter() throws {
+        let bomb = try XCTUnwrap(RecipeRegistry.blueprintById["bomb"])
+        let acid = try XCTUnwrap(RecipeRegistry.blueprintById["acid_spray"])
+        for arena in Self.arenas {
+            var run = try makeRun(arena: arena, playerColumn: 45)
+            try run.advance(input: CharacterInput())
+            XCTAssertEqual(run.boss?.status, .engaged)
+            let outer = arena.outerRect
+            let walls = arena.doorCells + (outer.minY...outer.maxY).flatMap { y in
+                (outer.minX...outer.maxX).map { CellPosition(x: $0, y: y) }
+            }.filter { arena.material(at: $0) == .sanctuaryWall }
+            func cell(_ column: Int, _ row: Int) -> CellPosition {
+                arena.bodyOrigin(column: column, row: row, bodyWidth: 1)
+            }
+            // The door from inside and outside, the back wall, the ceiling and the floor.
+            let targets = [cell(1, 15), cell(3, 12), cell(-1, 16), cell(102, 20), cell(30, 54), cell(30, 1)]
+            func solidOutside() -> Int {
+                (0..<Self.worldHeight).reduce(0) { total, y in
+                    total + (0..<Self.worldWidth).filter { x in
+                        let position = CellPosition(x: x, y: y)
+                        return !outer.contains(position) && run.simulation.materialForGameplay(at: position) == .solid
+                    }.count
+                }
+            }
+            func step(_ ticks: Int) throws {
+                for _ in 0..<ticks {
+                    run.testSetHealth(100)
+                    try run.advance(input: CharacterInput())
+                }
+            }
+            let solidBefore = solidOutside()
+            for target in targets + [cell(-1, 6)] {
+                XCTAssertTrue(try run.enqueuePaintedBlast(center: target, radius: BrushShape.maxRadius))
+                try step(3)
+            }
+            XCTAssertLessThan(solidOutside(), solidBefore, "the blasts must be able to break ordinary rock")
+            for target in targets {
+                try run.castSpell(blueprint: bomb, target: target)
+                try run.castSpell(blueprint: acid, target: target)
+                try step(30)
+            }
+            var acidPainted = 0
+            for target in targets {
+                try run.enqueuePaintStroke(from: target, to: target, radius: 4, material: .acid)
+                try step(1)
+                acidPainted += (-5...5).reduce(0) { total, dy in
+                    total + (-5...5).filter { dx in
+                        run.simulation.materialForGameplay(
+                            at: CellPosition(x: target.x + dx, y: target.y + dy)) == .acid
+                    }.count
+                }
+                try step(60)
+                try run.enqueuePaintStroke(from: target, to: target, radius: 4, material: .empty)
+                try step(1)
+            }
+            XCTAssertGreaterThan(acidPainted, 0, "no acid ever reached the walls")
+            for position in arena.doorCells {
+                try run.testEnqueueMaterial(.empty, at: position)
+            }
+            try step(1)
+            let changed = walls.filter { run.simulation.materialForGameplay(at: $0) != .sanctuaryWall }
+            XCTAssertEqual(changed, [], "mirrored \(arena.mirrored)")
+        }
+    }
+
     // MARK: - Digest
 
     func testDigestCoversTheEncounter() throws {
@@ -538,6 +605,15 @@ final class BossRunTests: XCTestCase {
             XCTAssertNil(run.world.arena)
             XCTAssertTrue(run.exitIsOpen)
             XCTAssertEqual(run.exitBoundaryRow, run.exitBandY)
+        }
+    }
+
+    func testHardcoreAndNoSanctuaryRunsStillHaveTheBoss() throws {
+        for modifiers: RunModifiers in [.hardcore, .noSanctuary, [.hardcore, .noSanctuary]] {
+            let run = try makeLevel(modifiers: modifiers)
+            XCTAssertEqual(run.boss?.status, .dormant, "\(modifiers)")
+            XCTAssertNotNil(run.world.arena, "\(modifiers)")
+            XCTAssertFalse(run.exitIsOpen, "\(modifiers)")
         }
     }
 

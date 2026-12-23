@@ -63,14 +63,14 @@ final class MaterialVelocitySaveTests: XCTestCase {
         throw NSError(domain: "MaterialVelocitySaveTests", code: 1)
     }
 
-    func testV7RoundTripPreservesMidFallMotionAndCanonicalBytes() throws {
+    func testRunFormatRoundTripPreservesMidFallMotionAndCanonicalBytes() throws {
         var run = try CaveRun(seed: 124, width: 128, height: 64)
         let position = CellPosition(x: 0, y: 0)
         try run.paint(.sand, at: position)
         try run.advance(horizontal: 0, jump: false)
 
         let bytes = try codec.encodeRun(run)
-        XCTAssertEqual(UInt16(bytes[4]) | UInt16(bytes[5]) << 8, 7)
+        XCTAssertEqual(UInt16(bytes[4]) | UInt16(bytes[5]) << 8, SaveCodec.runFormatVersion)
         XCTAssertEqual(UInt16(bytes[8]) | UInt16(bytes[9]) << 8, SaveCodec.rulesVersion)
         let motionOffset = try targetMotionOffset(in: bytes, position: position)
         XCTAssertEqual(Array(bytes[motionOffset..<(motionOffset + 8)]),
@@ -97,7 +97,7 @@ final class MaterialVelocitySaveTests: XCTestCase {
         )
 
         let bytes = try XCTUnwrap(control.makeSaveState())
-        XCTAssertEqual(UInt16(bytes[4]) | UInt16(bytes[5]) << 8, 7)
+        XCTAssertEqual(UInt16(bytes[4]) | UInt16(bytes[5]) << 8, SaveCodec.runFormatVersion)
 
         var restored = try CaveRun(seed: 126, width: 128, height: 64)
         let restoredCharacter = try restored.loadCaveRun(from: bytes)
@@ -133,7 +133,7 @@ final class MaterialVelocitySaveTests: XCTestCase {
         XCTAssertEqual(restored.simulation.snapshot.digest, control.simulation.snapshot.digest)
     }
 
-    func testV7RejectsOlderFormatRulesAndOutOfRangeMotion() throws {
+    func testRunFormatRejectsOlderFormatRulesAndOutOfRangeMotion() throws {
         var run = try CaveRun(seed: 125, width: 128, height: 64)
         let position = CellPosition(x: 0, y: 0)
         try run.paint(.sand, at: position)
@@ -154,11 +154,12 @@ final class MaterialVelocitySaveTests: XCTestCase {
             XCTAssertEqual($0 as? SaveError, .unsupportedRulesVersion(13))
         }
 
-        var invalidMotion = bytes
-        let motionOffset = try targetMotionOffset(in: invalidMotion, position: position)
+        let motionOffset = try targetMotionOffset(in: bytes, position: position)
         let invalidVelocity = UInt32(bitPattern: -513)
-        for shift in stride(from: 0, to: 32, by: 8) {
-            invalidMotion[motionOffset + shift / 8] = UInt8(truncatingIfNeeded: invalidVelocity >> shift)
+        let invalidMotion = editingRunContent(bytes) { content in
+            for shift in stride(from: 0, to: 32, by: 8) {
+                content[motionOffset + shift / 8] = UInt8(truncatingIfNeeded: invalidVelocity >> shift)
+            }
         }
         XCTAssertThrowsError(try codec.decodeRun(invalidMotion)) {
             guard case .invalidMotionState = $0 as? SaveError else {
@@ -204,9 +205,9 @@ final class MaterialVelocitySaveTests: XCTestCase {
             position: .init(x: 0, y: 0), cells: solidCells,
             travelRemainderQ8: validSolid
         )
-        var malformedSolid = try codec.encodeRun(minimalState(chunks: [solidChunk]))
-        let solidMotionOffset = try targetMotionOffset(in: malformedSolid, position: .init(x: 0, y: 0))
-        writeI32(1, into: &malformedSolid, at: solidMotionOffset + 4)
+        let solidBytes = try codec.encodeRun(minimalState(chunks: [solidChunk]))
+        let solidMotionOffset = try targetMotionOffset(in: solidBytes, position: .init(x: 0, y: 0))
+        let malformedSolid = editingRunContent(solidBytes) { writeI32(1, into: &$0, at: solidMotionOffset + 4) }
         XCTAssertThrowsError(try codec.decodeRun(malformedSolid)) {
             guard case .invalidMotionState = $0 as? SaveError else {
                 return XCTFail("Expected decoder to reject non-profile remainder, got \($0)")
@@ -232,9 +233,9 @@ final class MaterialVelocitySaveTests: XCTestCase {
             position: .init(x: 0, y: 0), cells: sandCells,
             travelRemainderQ8: sandRemainders
         )
-        var malformedSand = try codec.encodeRun(minimalState(chunks: [sandChunk]))
-        let sandMotionOffset = try targetMotionOffset(in: malformedSand, position: .init(x: 0, y: 0))
-        writeI32(256, into: &malformedSand, at: sandMotionOffset + 4)
+        let sandBytes = try codec.encodeRun(minimalState(chunks: [sandChunk]))
+        let sandMotionOffset = try targetMotionOffset(in: sandBytes, position: .init(x: 0, y: 0))
+        let malformedSand = editingRunContent(sandBytes) { writeI32(256, into: &$0, at: sandMotionOffset + 4) }
         XCTAssertThrowsError(try codec.decodeRun(malformedSand)) {
             guard case .invalidMotionState = $0 as? SaveError else {
                 return XCTFail("Expected decoder to reject out-of-range remainder, got \($0)")

@@ -101,6 +101,7 @@ public enum RunLoadFailureKind: Equatable, Sendable {
              .chunkCountMismatch, .duplicateChunk, .nonCanonicalChunkOrder, .nonCanonicalCommandOrder,
              .outOfRangeChunk, .outOfRangeCell, .invalidCellEntry, .invalidMotionState,
              .commandTickNotInFuture, .invalidCommandFlag, .invalidGameplayField, .digestMismatch,
+             .payloadChecksumMismatch,
              .invalidChunkFlow, .unsupportedWandCount, .worldMetadataMismatch, .malformedChunk, .wandCountOutOfRange, .levelOutOfRange,
              .worldHeightOutOfRange, .worldWidthOutOfRange, .worldDimensionProductOutOfRange,
              .duplicateCreatureIds, .flaskCountOutOfRange, .flaskEntryCountOutOfRange,

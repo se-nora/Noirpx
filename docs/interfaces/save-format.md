@@ -184,7 +184,7 @@ Header, 24 bytes:
 | --- | --- | --- |
 | 0 | 4 | magic, ASCII `NRSV` = `0x4E 0x52 0x53 0x56` |
 | 4 | 2 | format version, `1` |
-| 6 | 2 | flags, defined per format version: format 1 defines none (`0`; nonzero is rejected), format 7 defines bit 0 (a sanctuary block follows the pickup block), bit 1 (a perk block ends the sanctuary block), bit 2 (the sanctuary shop is one typed offer list), bit 3 (a creature-relations block ends the payload) and bit 4 (the sanctuary shop was rerolled, one reroll byte ends the sanctuary block); bits 1, 2 and 4 are valid only with the bits below them (bit 4 needs bits 0, 1 and 2) and bit 3 with any of them, so the accepted values are `0x0000`, `0x0001`, `0x0003`, `0x0007` and `0x0017`, each with or without `0x0008`, and the encoder writes `0x0000`, `0x0007` or `0x0017`, with or without `0x0008` |
+| 6 | 2 | flags, defined per format version: format 1 defines none (`0`; nonzero is rejected), run format 8 defines bit 0 (a sanctuary block follows the pickup block), bit 1 (a perk block ends the sanctuary block), bit 2 (the sanctuary shop is one typed offer list), bit 3 (a creature-relations block ends the content) and bit 4 (the sanctuary shop was rerolled, one reroll byte ends the sanctuary block); bits 1, 2 and 4 are valid only with the bits below them (bit 4 needs bits 0, 1 and 2) and bit 3 with any of them, so the accepted values are `0x0000`, `0x0001`, `0x0003`, `0x0007` and `0x0017`, each with or without `0x0008`, and the encoder writes `0x0000`, `0x0007` or `0x0017`, with or without `0x0008` |
 | 8 | 2 | rules version, `32` |
 | 10 | 2 | digest version, `22` |
 | 12 | 4 | payload byte count u32, excluding the header |
@@ -323,6 +323,7 @@ public enum SaveError: Error, Equatable, Sendable {
     case commandTickNotInFuture(tick: UInt64, completedTick: UInt64)
     case invalidGameplayField(SaveField)
     case digestMismatch(stored: UInt64, recomputed: UInt64)
+    case payloadChecksumMismatch(stored: UInt64, recomputed: UInt64)
     case invalidPickup(id: UInt64, field: SavePickupField)
     case duplicatePickupIds(ids: [UInt64])
 }
@@ -333,7 +334,8 @@ number of distinct chunks, for example a payload that ends inside the table or
 a declared count inconsistent with the remaining bytes; per-entry damage uses
 the more specific cases. Error payloads are values, not localized strings;
 hosts map them to their own user-facing text. The pickup errors
-(`invalidPickup`, `duplicatePickupIds`) are damaged content
+(`invalidPickup`, `duplicatePickupIds`) and `payloadChecksumMismatch` (the
+[canonical run format](#version-8-canonical-run-format) only) are damaged content
 (`RunLoadFailureKind.damagedContent`).
 
 ### Determinism and compatibility policy
@@ -367,7 +369,9 @@ format exists. For future versions, migration is an explicit, tested transform
 from the old decoded value to the current in-memory value; it is never a silent
 reinterpretation of bytes. Because queued commands and gameplay state are
 outside the digest, byte equality plus digest equality is not a checksum of the
-whole file; it is a test oracle, not an integrity guarantee.
+whole file; it is a test oracle, not an integrity guarantee. The canonical run
+format carries a
+[whole-file checksum](#version-8-canonical-run-format); Beacon Run v1 does not.
 
 Same-device, same-build resume is guaranteed: for
 the same save bytes, same per-tick inputs, and same `activeChunks` region, the
@@ -422,8 +426,8 @@ command-enqueueing API other than validated restoration.
   `GamePersistence`/`SaveStore` layer and its host integration.
 - The material digest covers only the completed world and RNG state. Corruption
   confined to commands or gameplay scalars that still passes range checks is
-  not detected. Adding a whole-file checksum is a format change, not a v1
-  patch.
+  not detected in Beacon Run v1. Adding a whole-file checksum there is a format
+  change, not a v1 patch.
 - The stored course is authoritative and is not regenerated or cross-checked
   against `BeaconCourse(seed:)`. This keeps load independent of generator code,
   but a forged or damaged-but-valid course cannot be detected structurally.
@@ -454,10 +458,41 @@ command-enqueueing API other than validated restoration.
 - No migration provided; rigid bodies are not persisted
 - On load, in-flight rigid bodies vanish; world geometry already reflects any carved terrain
 
-## Version 7: canonical run format
+## Version 8: canonical run format
 
-The canonical `encodeRun`/`decodeRun` format is v7 (`SaveCodec.v7FormatVersion`)
-with `rulesVersion = 32` and `digestVersion = 22`. Material identifiers run
+The canonical `encodeRun`/`decodeRun` format is v8 (`SaveCodec.runFormatVersion`)
+with `rulesVersion = 32` and `digestVersion = 22`. A file is the 24-byte header,
+the content (the blocks below) and an 8-byte checksum:
+
+| Part | Size | Holds |
+| --- | --- | --- |
+| header | 24 | the [header fields](#wire-format) with format version `8`; the payload byte count covers content and checksum |
+| content | payload byte count - 8 | world, commands, liquid flow and run state blocks, then the blocks the flags select |
+| checksum | 8 | u64, little-endian: FNV-1a 64 over every byte before it, header included |
+
+`decodeRun` checks in this order, and parses no content before the checksum
+holds: at least 24 bytes (`truncatedInput`), magic, format version, flags, rules
+version, digest version, payload byte count against the file length
+(`payloadSizeMismatch`) and against `maximumPayloadBytes` (`oversizedPayload`), a
+payload of at least 8 bytes (`truncatedInput`), the checksum
+(`payloadChecksumMismatch`), then the content, which must end exactly at the
+checksum (`payloadSizeMismatch`).
+
+The checksum covers the whole file, so it protects what the material digest does
+not: commands, character, progression, wands, creatures and every other gameplay
+value. Each FNV-1a step is a bijection of the hash state, so a single changed
+byte always changes the result; wider damage is missed only by a 64-bit
+collision. It detects accidents, not forgery: anyone can recompute it.
+
+A damaged slot is marked corrupted as follows. Damaged magic, format version or
+size give `.corruptedSave` from `SaveStore`'s slot validation before any decode.
+Damaged content, digest or checksum reaches the checksum, so the load fails as
+damaged content and the slot is marked. Damaged flags, rules version or digest
+version can fail a header check first, whose error is
+`RunLoadFailureKind.notContent` and leaves the slot unmarked; a flags change to
+another accepted value reaches the checksum and is marked.
+
+Material identifiers run
 0-20; the remains materials `corpse`, `bone` and `ash` (18-20) are ordinary
 cells and round-trip with the chunks. The damage-cause codes (u8) are 0 none,
 1 contact, 2 explosion, 3 fire, 4 lava, 5 acid, 6 fall damage, 7 fell below the
@@ -505,13 +540,13 @@ run format. The legacy Cave Run v3 encoder does not carry motion.
 
 ### Liquid flow block
 
-Beacon Run v1, Cave Run v3 and run v7 each store the completed tick's liquid
+Beacon Run v1, Cave Run v3 and run v8 each store the completed tick's liquid
 flow field (`SimulationSnapshot.chunkFlows`, see
 [liquid flow velocity](liquid-flow-velocity.md)) as a block placed after the
 command queue: u32 count, then per entry in strictly ascending (chunk y, chunk
 x) order x i32, y i32, dx u16 and dy u16 (the `FlowVelocity` components'
 two's-complement bit patterns, 12 bytes). In Beacon v1 the gameplay block
-follows it; in Cave Run v3 it ends the payload; in run v7 the digest and run
+follows it; in Cave Run v3 it ends the payload; in run v8 the digest and run
 state block follow it.
 
 The digest in the header ends with the same flow block bytes the snapshot
@@ -545,7 +580,7 @@ unknown status and out-of-range values with
 `SaveError.truncatedInput`. `encodeRun` and `CaveRun.restore` apply the same
 range rule (`CaveRun.isValidPlayerStatus`) and fail with `.playerStatus`.
 
-The payload ends with the pickup block, then the sanctuary block when header
+The content ends with the pickup block, then the sanctuary block when header
 flag bit 0 is set ([Sanctuary block](#sanctuary-block)), then the
 creature-relations block when header flag bit 3 is set
 ([Creature relations block](#creature-relations-block)). The pickup
@@ -581,7 +616,7 @@ so a restored death cannot drop a flask twice. It holds no
 starts with both empty.
 
 Decode rejects other canonical run formats and rules rather than migrating
-them: a format 6 save fails with `SaveError.unknownFormatVersion(6)`, and a save
+them: a format 7 save fails with `SaveError.unknownFormatVersion(7)`, and a save
 at `rulesVersion` 31 or earlier (Beacon Run v1 included) fails with
 `SaveError.unsupportedRulesVersion`. Version 30 is the creature relations:
 creature factions, packs, provocation and target locks decide whom a creature
@@ -610,11 +645,12 @@ says the shop is stored as one typed offer list; the codec always writes all
 three bits together. Header flag bit 4 (`SaveCodec.sanctuaryRerollFlag`,
 `0x0010`) says the visit's shop was rerolled; the codec writes it, with the
 three bits below, only when the reroll is used, so a visit with an unused
-reroll writes the bytes it wrote before the reroll existed.
-A run saved on a level writes flags `0`, so its bytes are those of a v7 file
-that has no sanctuary block. The version decision: flag, not v8: an older build
-rejects a flagged file as `unsupportedFlags` (`RunLoadFailureKind.notContent`)
-instead of misreading it, and unflagged saves stay byte-identical.
+reroll carries neither the flag nor the reroll byte.
+A run saved on a level writes flags `0` and no sanctuary block. The block is
+selected by a flag, not by a format version of its own: a build that does not
+define the flag rejects a flagged file as `unsupportedFlags`
+(`RunLoadFailureKind.notContent`) instead of misreading it, and unflagged saves
+carry nothing for it.
 
 Layout, little-endian, in file order (`SanctuarySaveState`):
 
@@ -722,16 +758,14 @@ run's active perks, which are the perks it held on entry; the choice is open.
 The decoded block then passes the same checks, and re-encoding it writes flags
 `0x0007` and the offer list.
 
-After the last check `decodeRun` requires the payload to end exactly there,
-unless header flag bit 3 is set (the creature-relations block follows and
-checks the end itself): a byte left over is `SaveError.payloadSizeMismatch`.
-With bit 0 clear the decoder's tail behavior is as before the flag existed.
+`decodeRun` requires the content to end exactly where the last block the header
+flags select ends, for every flag value: a byte left over before the checksum is
+`SaveError.payloadSizeMismatch`.
 Bit 3 aside, any flag value other than `0x0000`, `0x0001`, `0x0003`, `0x0007`
 and `0x0017` (so a sanctuary bit set without the bits below it, bit 4 without
 bits 0 to 2, and every bit above bit 4) is `SaveError.unsupportedFlags`. A
-build that predates bit 4 refuses a rerolled sanctuary save the same way
-(`RunLoadFailureKind.notContent`) instead of misreading it; the format version
-stays 7 and the rules version is unchanged.
+build that does not define bit 4 refuses a rerolled sanctuary save the same way
+(`RunLoadFailureKind.notContent`) instead of misreading it.
 
 `CaveRun.restore` validates the block again, then regenerates the world
 instead of reading it: a block makes `SanctuaryWorldGenerator` run with the raw
@@ -761,7 +795,7 @@ and `lockedTargetId` (the creature it keeps fighting). They decide whom it
 attacks and enter the session digest, so a restored run needs them to continue
 as the saved run would have. Header flag bit 3
 (`SaveCodec.creatureRelationsBlockFlag`, `0x0008`) says a block with the
-creatures that hold any of them ends the payload, after the sanctuary block if
+creatures that hold any of them ends the content, after the sanctuary block if
 there is one. A run in which no creature holds relation state writes no block
 and no flag, so its bytes are those of a save without the feature except for
 the header's rules version. The bit is independent of the sanctuary bits 0 to

@@ -1,6 +1,6 @@
-/// Complete serialized state for a Cave Run (v7 format).
+/// Complete serialized state for a Cave Run (run save format).
 ///
-/// Mirrors the v7 wire format field-by-field. All types are `Equatable` + `Sendable`.
+/// Mirrors the run wire format field-by-field. All types are `Equatable` + `Sendable`.
 /// Canonical traversal orders are enforced by `SaveCodec.encodeRun`/`decodeRun`.
 public struct RunSaveState: Equatable, Sendable {
     /// Validation bounds used by `SaveCodec.decodeRun` and `CaveRun.restore`.

@@ -37,6 +37,7 @@ final class RunPersistenceMessagesTests: XCTestCase {
             .biomeHazardSizeOutOfRange(size: 9, min: 1, max: 2),
             .excessiveEmptyChunks(declared: 9, payloadBytes: 1),
             .invalidPickup(id: 1, field: .position), .duplicatePickupIds(ids: [1]),
+            .payloadChecksumMismatch(stored: 1, recomputed: 2),
         ]
     }
 
@@ -99,7 +100,7 @@ final class RunPersistenceMessagesTests: XCTestCase {
                  .worldWidthOutOfRange, .worldDimensionProductOutOfRange, .duplicateCreatureIds,
                  .flaskCountOutOfRange, .flaskEntryCountOutOfRange, .flaskTotalCountOutOfRange,
                  .wandNextSlotIndexOutOfRange, .wandActiveSlotIndexOutOfRange, .biomeHazardSizeOutOfRange,
-                 .excessiveEmptyChunks, .invalidPickup, .duplicatePickupIds:
+                 .excessiveEmptyChunks, .invalidPickup, .duplicatePickupIds, .payloadChecksumMismatch:
                 break
             }
         }

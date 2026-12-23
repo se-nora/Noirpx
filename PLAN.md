@@ -1689,10 +1689,17 @@ at the pool's right edge orange-brown.
   mouse precision on touch.
 - Saves are versioned representations of authoritative state, seed, and
   progression, written atomically with explicit failure handling.
+- **A Cave Run save ends in a checksum of its own bytes:** format 8 closes the
+  file with FNV-1a 64 over every preceding byte, checked before any content is
+  parsed, because the stored digest covers the simulation only and a damaged
+  inventory, perk or pickup byte could otherwise load as a different run. It
+  detects accidents, not forgery. Format 7 files are refused, not migrated, as
+  every other run format is. See
+  [save format](docs/interfaces/save-format.md#version-8-canonical-run-format).
 - **Dying deletes the run's saves.** A run's identity (an optional UUID) lives
   only in the slot's JSON sidecar (`runIdentity`, omitted when nil), outside
   the NRSV/NRSW payload, so same-seed runs still encode byte-identically and
-  the save format stays v7. The simulation worker mints a fresh identity on a
+  the identity needs no save format of its own. The simulation worker mints a fresh identity on a
   new run, a daily run and a Cave restart, keeps it across saves, loads and
   level transitions (next level, sanctuary, shop and wand), and stamps it into
   each save's sidecar. At death the worker deletes every occupied slot whose
@@ -2235,11 +2242,11 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   files. See
   [replay recording](docs/interfaces/host-and-input.md#replay-recording).
 - **Replay playback:** `ReplayPlayer` (`InputAdapters`) reads a version-1 file into its header and snapshots, lazily, failing closed at the first bad or out-of-order line, because a replay that silently skips a tick diverges without a trace. `InputSnapshot` decoding defaults missing keys and ignores unknown ones, so a field change needs no format version; a changed line shape does. It is not wired into the host: a hosted replay needs the snapshot to be authoritative for one-shots (`worker-snapshot-one-shots`) or the commands recorded (`replay-record-commands`); `replay-host-playback` follows whichever lands. Way back: delete `ReplayPlayer.swift` and the decoder. See [replay playback](docs/interfaces/host-and-input.md#replay-playback).
-- **A sanctuary save is a flag in v7, not v8:** header flag bit 0 says a
+- **A sanctuary save is a header flag, not a format version:** flag bit 0 says a
   sanctuary block (next level, entry tick, the open shop's offers) follows the
   pickup block. An older build rejects a flagged file as `unsupportedFlags`,
   which the load flow reports as not content, instead of misreading it, and an
-  unflagged save stays byte-identical, so no migration or version bump is
+  unflagged save carries nothing for it, so no migration or version bump is
   needed. The world is regenerated from the seed, as for a level, and the shop
   offer ids are derived rather than stored. Tradeoff: a run restored from a
   sanctuary save starts with no carried wand parts and an empty material
@@ -2257,11 +2264,11 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   `purchaseSanctuaryOffer(offerId:)` case, which no adapter emits either: the
   shop panel's buy goes through `GameModel` straight to the worker. A take does not
   rotate the replay recording, as a purchase does not, and the replay that
-  starts at the exit does not carry the active perks. The save stays v7:
-  header flag bit 1 (`0x0002`, written with bit 0) says the sanctuary block
-  ends with the perk offers and the taken perk, and a legacy `0x0001` file
+  starts at the exit does not carry the active perks. The perk choice is a
+  flag: header flag bit 1 (`0x0002`, written with bit 0) says the sanctuary block
+  ends with the perk offers and the taken perk, and a block without it
   regenerates its choice from the seed, level and active perks, so no version
-  bump or migration is needed (flag, not v8). The saved wands carry the
+  bump or migration is needed. The saved wands carry the
   perk-free mana regen while the faster-mana-regen perk is active (the one
   perk that edits it), and a restore sets the wands before it reapplies the
   perks, so the perk is never applied twice. The wand perks that act on casting
@@ -2287,15 +2294,15 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   draws; the spell draw is pinned by a test. The shop's perks and the free
   choice never overlap: the free choice is drawn first, and the shop draws
   from the perks that are neither held, nor in that choice, nor
-  `craftAnywhere` (which no perk draw offers, as in `PerkGenerator`). The save
-  stays v7: header flag bit 2 (`0x0004`,
+  `craftAnywhere` (which no perk draw offers, as in `PerkGenerator`). The list
+  is a flag: header flag bit 2 (`0x0004`,
   written with bits 0 and 1) says the shop is the typed list, and a block
   without it is read in the spell-and-wand layout and mapped to the list, not
-  refused, so older sanctuary saves still load (flag, not v8). Way back: set
+  refused. Way back: set
   the wand, flask fill or perk count in `SanctuaryShopGenerator` to zero. See
   [sanctuary shop](docs/interfaces/cave-world-and-cave-run.md) and
   [sanctuary block](docs/interfaces/save-format.md#sanctuary-block).
-- **One shop reroll per visit is a flag in v7:** the shop's unsold offers can
+- **One shop reroll per visit is a header flag:** the shop's unsold offers can
   be replaced once per visit for 10 gold (`SanctuaryVisit.rerollPrice`): a shop
   that rolled nothing useful for the build becomes a decision (spend 10 gold
   for a second look or keep it for the next sanctuary), not a slot machine. The visit stores a `rerollIndex` (0, or 1 once used,
@@ -2311,11 +2318,11 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   at the reroll; a reroll of a sold-out shop still charges the price and stays
   empty. There is no `RunControlRequest` case: as for the take and the buy, no
   input adapter emits it, so it is the direct `SimulationCommand
-  .rerollSanctuaryShop`, applied only on a successful reroll. The save stays
-  v7: header flag bit 4 (`0x0010`, valid only with bits 0 to 2) says one
+  .rerollSanctuaryShop`, applied only on a successful reroll. The reroll is
+  saved as a flag: header flag bit 4 (`0x0010`, valid only with bits 0 to 2) says one
   reroll-index byte ends the sanctuary block, written only once the reroll is
-  used, so unused saves stay byte-identical and a missing flag reads as unused
-  (flag, not v8). An older build refuses a flagged file as `unsupportedFlags`.
+  used, so unused saves carry nothing for it and a missing flag reads as
+  unused. An older build refuses a flagged file as `unsupportedFlags`.
   The Reroll button sits in the shop panel's header row and is shown only where
   the panel with its 44 px header row still clears the player; on small phones
   with a full shop it is absent until the follow-up goal
@@ -2353,7 +2360,7 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   never feeds back into material rules (its one consumer is the character's
   liquid current push, see "Character liquid coupling"), so recording it does
   not move `rulesVersion`, but it is hashed (since digest version 21) and saved in
-  Beacon v1, Cave Run v3, run v7 and NRSW v5, so a restored session reports the
+  Beacon v1, Cave Run v3, run v8 and NRSW v5, so a restored session reports the
   same field until its first advance and the digests of a resumed run match an
   uninterrupted one unless the character was saved mid-push (see "Character
   liquid coupling"). The

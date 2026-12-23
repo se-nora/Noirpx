@@ -2,7 +2,7 @@ import XCTest
 import GamePresentation
 @testable import SimulationCore
 
-/// The optional sanctuary block of a v7 run save (header flag bit 0): layout,
+/// The optional sanctuary block of a run save (header flag bit 0): layout,
 /// round trip, and every decode refusal.
 final class SanctuarySaveCodecTests: XCTestCase {
     private let codec = SaveCodec()
@@ -70,8 +70,8 @@ final class SanctuarySaveCodecTests: XCTestCase {
 
     /// The bytes of the sanctuary block alone, as the codec writes them.
     private func blockBytes(of state: RunSaveState, _ block: SanctuarySaveState) throws -> [UInt8] {
-        let base = try codec.encodeRun(withModifiedState(state, sanctuary: nil))
-        let flagged = try codec.encodeRun(withModifiedState(state, sanctuary: block))
+        let base = runContent(try codec.encodeRun(withModifiedState(state, sanctuary: nil)))
+        let flagged = runContent(try codec.encodeRun(withModifiedState(state, sanctuary: block)))
         return Array(flagged[base.count...])
     }
 
@@ -211,17 +211,18 @@ final class SanctuarySaveCodecTests: XCTestCase {
         var perkBlock = SanctuarySaveCodecTests.defaultPerkBlock
     }
 
-    /// `base` (a flag-0 save) with `block` appended, the flags set and the
-    /// payload size patched, so the block reader runs instead of the size check.
+    /// `base` (a flag-0 save) with `block` appended to its content and the flags
+    /// set, sealed again, so the block reader runs instead of the size or
+    /// checksum check.
     private func flagged(
         _ base: [UInt8],
         block: [UInt8],
         flags: UInt16 = SaveCodec.sanctuaryBlockFlag | SaveCodec.sanctuaryPerkChoiceFlag | SaveCodec.sanctuaryOfferListFlag
     ) -> [UInt8] {
-        var bytes = base + block
-        setU16(flags, in: &bytes, at: 6)
-        patchPayloadSize(&bytes)
-        return bytes
+        editingRunContent(base) { bytes in
+            bytes += block
+            setU16(flags, in: &bytes, at: 6)
+        }
     }
 
     /// `flagged` for a legacy block: by default the 0x0003 layout with its perk block.
@@ -273,13 +274,6 @@ final class SanctuarySaveCodecTests: XCTestCase {
 
     private func flags(of bytes: [UInt8]) -> UInt16 {
         UInt16(bytes[6]) | (UInt16(bytes[7]) << 8)
-    }
-
-    private func patchPayloadSize(_ bytes: inout [UInt8]) {
-        let size = UInt32(bytes.count - SaveCodec.headerByteCount)
-        for index in 0..<4 {
-            bytes[12 + index] = UInt8(truncatingIfNeeded: size >> (8 * UInt32(index)))
-        }
     }
 
     private func assertDecodeThrows(
@@ -680,11 +674,10 @@ final class SanctuarySaveCodecTests: XCTestCase {
         for full in bothLayouts(base, for: state) {
             XCTAssertNoThrow(try codec.decodeRun(full))
 
-            // Every cut inside the block, with the payload-size header patched to
-            // the cut so the block reader (not the payload-size check) sees it.
-            for cut in base.count..<full.count {
-                var bytes = Array(full[0..<cut])
-                patchPayloadSize(&bytes)
+            // Every cut inside the block, sealed again with the payload size of
+            // the cut, so the block reader (not the size or checksum check) sees it.
+            for cut in runContent(base).count..<runContent(full).count {
+                let bytes = editingRunContent(full) { $0.removeSubrange(cut...) }
                 assertDecodeThrows(bytes) {
                     if case .truncatedInput = $0 { return true }
                     return false
@@ -704,15 +697,14 @@ final class SanctuarySaveCodecTests: XCTestCase {
         }
     }
 
-    func testFlagZeroDecodeKeepsCurrentTailBehavior() throws {
+    func testFlagZeroDecodeRejectsTrailingBytes() throws {
         let state = try makeBaseState()
         let base = try codec.encodeRun(state)
-        var bytes = base + [0]
-        patchPayloadSize(&bytes)
-        // A flag-0 save has no tail check: the extra byte is not read.
-        let decoded = try codec.decodeRun(bytes)
-        XCTAssertNil(decoded.sanctuary)
-        XCTAssertEqual(try codec.encodeRun(decoded), base)
+        let bytes = editingRunContent(base) { $0.append(0) }
+        assertDecodeThrows(bytes) {
+            if case .payloadSizeMismatch(bytes.count, bytes.count - 1) = $0 { return true }
+            return false
+        }
     }
 
     func testUnknownFlagBitRejected() throws {
@@ -849,7 +841,7 @@ final class SanctuarySaveCodecTests: XCTestCase {
         XCTAssertTrue(choice.isOpen)
         let bytes = try codec.encodeRun(saveState(of: run))
         XCTAssertEqual(flags(of: bytes), 0x0007)
-        XCTAssertEqual(Array(bytes.suffix(perkBlockBytes(choice).count)), perkBlockBytes(choice))
+        XCTAssertEqual(Array(runContent(bytes).suffix(perkBlockBytes(choice).count)), perkBlockBytes(choice))
 
         var restored = try CaveRun.restore(from: codec.decodeRun(bytes))
         XCTAssertEqual(try perkChoice(of: restored), choice)
@@ -978,9 +970,9 @@ final class SanctuarySaveCodecTests: XCTestCase {
         let perkBlock: [UInt8] = [2, 0, 2, 1, 2]
         let full = flagged(base, block: rawOfferBlock(for: state) { $0.perkBlock = perkBlock })
         XCTAssertNoThrow(try codec.decodeRun(full))
-        for cut in (full.count - perkBlock.count)..<full.count {
-            var bytes = Array(full[0..<cut])
-            patchPayloadSize(&bytes)
+        let contentEnd = runContent(full).count
+        for cut in (contentEnd - perkBlock.count)..<contentEnd {
+            let bytes = editingRunContent(full) { $0.removeSubrange(cut...) }
             assertDecodeThrows(bytes) {
                 if case .truncatedInput = $0 { return true }
                 return false
@@ -1158,7 +1150,7 @@ final class SanctuarySaveCodecTests: XCTestCase {
 
         let bytes = try codec.encodeRun(saveState(of: run))
         XCTAssertEqual(flags(of: bytes), 0x0017)
-        XCTAssertEqual(bytes.last, 1, "the reroll index byte ends the block")
+        XCTAssertEqual(runContent(bytes).last, 1, "the reroll index byte ends the block")
         let decoded = try codec.decodeRun(bytes)
         XCTAssertEqual(decoded.sanctuary?.rerollIndex, 1)
         XCTAssertEqual(try codec.encodeRun(decoded), bytes)
@@ -1280,12 +1272,12 @@ final class SanctuarySaveCodecTests: XCTestCase {
 
         // The byte sits right after the perk block, before the relations block.
         let relationsLength = try codec.encodeRun(related).count - codec.encodeRun(unrelated).count
-        let byteOffset = usedBytes.count - relationsLength - 1
+        let byteOffset = runContent(usedBytes).count - relationsLength - 1
         XCTAssertEqual(usedBytes[byteOffset], 1)
-        var withoutByte = usedBytes
-        withoutByte.remove(at: byteOffset)
-        setU16(0x000F, in: &withoutByte, at: 6)
-        patchPayloadSize(&withoutByte)
+        let withoutByte = editingRunContent(usedBytes) { bytes in
+            bytes.remove(at: byteOffset)
+            setU16(0x000F, in: &bytes, at: 6)
+        }
         XCTAssertEqual(withoutByte, unusedBytes)
 
         let decoded = try codec.decodeRun(usedBytes)

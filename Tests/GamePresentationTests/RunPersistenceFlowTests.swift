@@ -234,6 +234,11 @@ final class RunPersistenceFlowTests: XCTestCase {
         XCTAssertEqual(RunLoadFailureKind(SaveError.invalidGameplayField(.sanctuaryRerollIndex)), .damagedContent)
     }
 
+    func testChecksumMismatchReadsAsDamagedContent() {
+        let error = SaveError.payloadChecksumMismatch(stored: 1, recomputed: 2)
+        XCTAssertEqual(RunLoadFailureKind(error), .damagedContent)
+    }
+
     func testDeadCaveRunSaveIsRefused() throws {
         var run = try smallRun()
         run.killPlayer(cause: .lava)

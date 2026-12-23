@@ -87,3 +87,40 @@ choose iterations, sub-steps or ragdoll gravity to meet them; loosening one is r
   fall again when the floor is removed.
 - Rig construction rejects bad data (a rod to a missing joint or to itself, a repeated joint name) with a typed error.
 - Existing digests, saves and replay goldens are unchanged.
+
+## Result
+
+Shipped: `RagdollRig`, `RagdollBody` (integer Verlet in Q8 with swept cell collision), `IntegerMath.isqrt` and
+`docs/interfaces/ragdoll.md`. Nothing is wired into a run, renderer, save or digest, so no showcase scenario and
+no visual check apply.
+
+No numbers were loosened: 16 cells, 16 Q8, 600 ticks and 60 ticks all stand.
+
+Limits:
+
+- Rest within 600 ticks is tested for a 2-joint and a 4-joint rig on a flat floor (dropped and thrown), and on
+  rough ground for four 4-joint throws plus one 2-joint and one 4-joint column-edge case. It is not guaranteed for
+  every throw, so callers need a time limit. Awake after 600 / 2000 ticks, out of 600 throws per body:
+
+  | Body | Rough ground | Flat floor |
+  |---|---|---|
+  | 4-joint hat | 0 / 0 | 0 / 0 |
+  | 2-joint wand, radius 64 | 1 / 1 | 0 / 0 |
+  | 2-joint wand, radius 300 | 3 / 1 | 0 / 0 |
+  | 11-joint figure | 4 / 4 | 3 / 3 |
+
+  These counts come from an uncommitted probe run while the final rule was being developed; it was not repeated on
+  the delivered commit. Follow-up: `ragdoll-rest-all-throws`.
+- On a flat floor a resting joint stays at its ground radius. Off level ground (a pillar, or the last column before
+  a drop) a joint may rest below it once its raises are used up.
+- Rods moving faster than 1 cell per tick may skip a floating cell, and push-out can cross a thin wall (see the
+  interface doc).
+
+Checks before delivery: 61 ragdoll and isqrt tests passed; the macOS Debug app built without compiler warnings.
+`scripts/checks.sh --quick` exited 1 at the `hosted-test-watchdog` self-test ("shim never ran", load average 18 to
+37, probably load, not proven; this goal changes nothing under `scripts/`). The steps before it passed (4452 XCTest
+with 50 skipped, 65 Swift Testing) and the eight steps after it passed when run one by one. Delivery runs
+`scripts/checks.sh --full` and merges only if it passes.
+
+Not verified: launching the app by hand (denied by the pass's permissions; nothing in the app uses the new types),
+step time and device performance (`ragdoll-publish` measures step time).

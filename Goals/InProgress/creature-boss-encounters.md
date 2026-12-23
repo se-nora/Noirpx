@@ -36,7 +36,8 @@ Not verified:
   dormant arena, door closing, later phases, adds, defeat, reward and a new run
   are covered by tests and the showcase video only.
 - iPhone and touch.
-- Balance (follow-up `boss-balance-tuning`).
+- Balance (follow-up `boss-balance-tuning`). Starting-spell kills were tested
+  with the character's health held at 100; survival and mana cost were not.
 - Traversal from the spawn to the arena in ordinary play.
 - Level 8 takes up to about 4.7 s to build.
 - Headless replay of a `boss-arena` run would start at the normal spawn.

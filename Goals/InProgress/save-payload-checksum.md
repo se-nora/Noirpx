@@ -82,4 +82,40 @@ says a whole-file checksum is a format change.
 
 ## Result
 
-Written at delivery.
+Cave Run saves are now run format 8: an 8-byte FNV-1a 64 checksum over every
+preceding byte ends the file and is verified after the header and size checks,
+before parsing. A damaged save fails as `payloadChecksumMismatch` (or an
+earlier header error) and its slot shows Corrupted with Delete.
+
+**Existing format 7 saves no longer load** (`unknownFormatVersion(7)`, no
+migration).
+
+- Flip sweep, one byte at a time: small world 62,534 of 62,534 flips rejected;
+  3,508,901-byte save 556 of 556 rejected (stride 8191 plus first and last 64
+  bytes).
+- On `main` before the change, 5,839 of 62,526 flipped bytes decoded.
+- Decode and re-encode is byte-identical; trailing bytes are rejected.
+- Mac Release, 3.5 MB, best of three: encode 32.0 -> 35.1 ms, decode
+  44.5 -> 46.8 ms. The machine was loaded and runs vary widely, so the cost is
+  approximate. Not iPhone evidence.
+- Midpoint-flipped save in the headless Release app: after the load attempt,
+  Continue shows slot 1 as Corrupted with Delete
+  (`build/launch/flip2/after-load-attempt.png`).
+- `rulesVersion` is 32 (the "24" above is stale) and unchanged; the digest
+  version, replay goldens and `Tests/ScenarioFingerprints/` are unchanged.
+- Cutover grep for `v7FormatVersion`: the only hit is this goal's own text (a
+  record of the change).
+- `streamed-world-save-codec`, listed as Todo under Scope, had already merged
+  in 0.316.0 without a checksum. Follow-up: `streamed-save-checksum`.
+- No showcase scenario: persistence only, no visible or behavioral simulation
+  change.
+
+Unverified:
+
+- iPhone and iOS behavior and timing.
+- Pressing Delete in the running app (the host test goes as far as the delete
+  confirmation).
+- A slot is marked only after a failed load (the picker reads header and
+  sidecar by design). A damaged flags, rules-version or digest-version byte is
+  rejected but can leave the slot unmarked.
+- The checksum catches accidental damage, not deliberate tampering.

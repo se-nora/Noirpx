@@ -1,7 +1,7 @@
 ---
 id: spell-payload-modifier-application
 title: Apply stat modifiers in a payload gap to that payload
-status: inprogress
+status: todo
 priority: 33
 complexity: 5
 track: noita

@@ -691,10 +691,15 @@ crumble), `impact-sand` (sand pour), `impact-lava` (lava bubble), and
 `materialContact` for every other pair. Pair keys come first, so lava meeting
 water hisses while fire or oil meeting water splashes.
 
+Splashes (`SplashDetection`) carry the falling material first, sand or water, and
+the liquid it hit second. Any splash with water in it plays `impact-water`; sand
+into acid plays `impact-acid-sand`, and sand into oil, blood, slime or magic
+liquid plays `impact-sand`.
+
 No emitter yet: the simulation never emits a contact whose first material is
-rock or sand, and lava emits only lava + water (`MaterialContact.isActor` /
-`classify`), so `impact-rock`, `impact-sand` and `impact-lava` resolve but do
-not play until `audio-contact-emitters` lands.
+rock, and lava emits only lava + water (`MaterialContact.classify`), so
+`impact-rock` and `impact-lava` resolve but do not play until
+`audio-contact-emitters` lands.
 
 **Event contract.** `AudioEvent.creatureHurt` and `.creatureDeath` carry
 `kind: Creature.Kind`. `Simulation.emitCreatureHurtAudio` /

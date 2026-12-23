@@ -237,7 +237,10 @@ final class AudioContactDetectionTests: XCTestCase {
 
     // MARK: - C2: movement, phase changes and spawns stay silent
 
-    func testSandFallingIntoWaterEmitsNothing() throws {
+    /// The bottom row lands at once and plays one event. Cells that slid off the
+    /// block's edges on the first two ticks fall behind it and land on open water
+    /// beside it, one tick apart.
+    func testSandFallingIntoWaterEmitsOneSplashPerLanding() throws {
         var sim = Simulation(seed: 1)
         fill(&sim, .solid, x: 0...12, y: 0...0)
         fill(&sim, .solid, x: 0...0, y: 1...6)
@@ -247,7 +250,11 @@ final class AudioContactDetectionTests: XCTestCase {
         let playback = sink(&sim)
         try advance(&sim, ticks: 60)
 
-        XCTAssertEqual(contacts(playback), [])
+        XCTAssertEqual(contacts(playback), [
+            Contact(tick: 5, material: .sand, secondary: .water, position: p(4, 4), intensity: 128),
+            Contact(tick: 6, material: .sand, secondary: .water, position: p(3, 4), intensity: 128),
+            Contact(tick: 7, material: .sand, secondary: .water, position: p(10, 4), intensity: 128)
+        ])
     }
 
     func testSandSwappingDiagonallyAndSidewaysIntoWaterEmitsNothing() throws {

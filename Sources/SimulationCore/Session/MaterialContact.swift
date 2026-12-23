@@ -120,11 +120,13 @@ extension Simulation {
     /// Capacity of the candidate buffer; read back by tests.
     var contactCandidateCapacity: Int { contactCandidates.capacity }
 
-    /// Empties the candidate buffer at the start of a material pass with a sink
+    /// Empties the candidate buffers at the start of a material pass with a sink
     /// attached, and reserves the fire cadence and its prune scratch to
     /// `MaterialContact.fireCadenceCapacity` (the scratch holds a subset of the
     /// cadence's keys).
     mutating func resetContactCandidates() {
+        splashCandidates.removeAll(keepingCapacity: true)
+        inPlaceStops.removeAll(keepingCapacity: true)
         contactCandidates.removeAll(keepingCapacity: true)
         if contactCandidates.capacity < MaterialContact.eventCap {
             contactCandidates.reserveCapacity(MaterialContact.eventCap)

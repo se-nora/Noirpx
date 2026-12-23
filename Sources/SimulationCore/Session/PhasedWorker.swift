@@ -8,8 +8,8 @@ import Synchronization
 /// resolution, reading and writing cells only through the table's base
 /// addresses. It never touches `Simulation`; everything the
 /// owner must apply to shared chunk metadata (occupancy, acting rows, dirty
-/// rects, explosions) or to the tick's contact buffer is accumulated here and
-/// merged serially after the phase.
+/// rects, explosions) or to the tick's contact and splash buffers is
+/// accumulated here and merged serially after the phase.
 ///
 /// Same-colour tiles are at least `PhasedChunkTable.tileSize` cells apart and a
 /// cell reaches at most `PhasedChunkTable.maximumReach` cells, so the cells,
@@ -94,6 +94,11 @@ final class PhasedWorker {
     /// This phase's best `MaterialContact.eventCap` contact candidates in rank
     /// order; reserved on the first phase with a sink, never filled without one.
     private(set) var contacts: [ContactCandidate] = []
+    /// This phase's splashes whose liquid the owner still has to check after the
+    /// pass, and the cells where a faller stopped without moving. Never
+    /// allocated without a sink.
+    private(set) var splashCandidates: [SplashCandidate] = []
+    private(set) var inPlaceStops: [CellPosition] = []
     /// Units this worker processed in the current phase.
     private(set) var processedUnitCount = 0
     /// The thread that ran this worker's last phase.
@@ -200,7 +205,8 @@ final class PhasedWorker {
         }
     }
 
-    /// Clears this phase's accumulators, flow sums, explosions, contacts and counters. Serial, after the merge.
+    /// Clears this phase's accumulators, flow sums, explosions, contacts, splash
+    /// buffers and counters. Serial, after the merge.
     func reset() {
         for entry in touchedEntries {
             accumulators[entry] = Accumulator()
@@ -212,6 +218,8 @@ final class PhasedWorker {
         flowTouchedEntries.removeAll(keepingCapacity: true)
         explosions.removeAll(keepingCapacity: true)
         contacts.removeAll(keepingCapacity: true)
+        splashCandidates.removeAll(keepingCapacity: true)
+        inPlaceStops.removeAll(keepingCapacity: true)
         processedUnitCount = 0
     }
 
@@ -376,6 +384,11 @@ final class PhasedWorker {
             }
         }
 
+        // Before any write applies: a vertical move clears the source's motion.
+        if collectsContacts, SplashDetection.isFaller(cellMaterial) {
+            detectSplash(of: cellMaterial, at: position, action: action)
+        }
+
         if let verticalMove = action.verticalMove {
             applyVerticalMove(verticalMove)
             if verticalMove.material.isLiquid {
@@ -432,6 +445,27 @@ final class PhasedWorker {
                 }
             }
         }
+    }
+
+    /// Splash detection for one falling cell: records where it stopped in place
+    /// and, when it hit a resting liquid fast enough, the splash to check after
+    /// the pass.
+    private func detectSplash(of cellMaterial: Material, at position: CellPosition, action: MaterialAction) {
+        let previousMotion = motion(x: position.x, y: position.y)
+        guard let stop = SplashDetection.fallStop(of: action, material: cellMaterial, source: position,
+                                                  previousMotion: previousMotion) else { return }
+        if stop.isInPlace { inPlaceStops.append(stop.position) }
+        let speedQ8 = -previousMotion.velocityYQ8
+        guard let liquid = SplashDetection.liquidHit(
+            by: stop, speedQ8: speedQ8,
+            blocker: verticalMaterialAt(stop.liquidCell.y - position.y),
+            blockerMotion: motion(x: stop.liquidCell.x, y: stop.liquidCell.y),
+            blockerMoved: isMoved(stop.liquidCell)
+        ) else { return }
+        let contact = ContactCandidate(splash: cellMaterial, liquid: liquid, position: stop.position,
+                                       intensity: SplashDetection.intensity(speedQ8: speedQ8),
+                                       characterBucket: characterBucket, key: nextContactKey())
+        splashCandidates.append(SplashCandidate(contact: contact, liquidCell: stop.liquidCell))
     }
 
     private func nextContactKey() -> ContactKey {

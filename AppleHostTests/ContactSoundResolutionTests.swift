@@ -41,6 +41,24 @@ final class ContactSoundResolutionTests: XCTestCase {
         XCTAssertEqual(resolve(.oil, .water), "impact-water")
     }
 
+    func testSplashPairsResolveToTheLiquidOrTheFaller() {
+        let splashes: [(Material, Material, String)] = [
+            (.water, .water, "impact-water"),
+            (.sand, .water, "impact-water"),
+            (.water, .oil, "impact-water"),
+            (.water, .lava, "impact-lava-water"),
+            (.sand, .acid, "impact-acid-sand"),
+            (.sand, .oil, "impact-sand"),
+            (.sand, .blood, "impact-sand"),
+            (.sand, .slime, "impact-sand"),
+            (.sand, .magicLiquid, "impact-sand"),
+            (.sand, .lava, "impact-sand"),
+        ]
+        for (faller, liquid, key) in splashes {
+            XCTAssertEqual(resolve(faller, liquid), key, "\(faller.assetName) into \(liquid.assetName)")
+        }
+    }
+
     func testReactionPairsResolveToTheirOwnSounds() {
         let reactions: [(Material, Material, String)] = [
             (.acid, .solid, "impact-acid-rock"),

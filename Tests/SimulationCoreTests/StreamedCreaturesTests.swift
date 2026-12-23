@@ -548,4 +548,247 @@ final class StreamedCreaturesTests: XCTestCase {
         XCTAssertEqual(run.testAddCreature(kind: .crawler, position: rightOfCharacter(run, gap: 3)), 0)
         XCTAssertEqual(run.creaturePopulation.nextCreatureId, 1, "a fresh population's next id")
     }
+
+    // MARK: - Pinned steps
+
+    /// Folds one population step into `hash`, one word per value: the world's
+    /// snapshot, the listed ids in list order, the population, the populated
+    /// chunks, the damage, and the lengths of the event lists the step leaves
+    /// on the simulation.
+    private func fold(_ hash: UInt64, _ world: StreamedWorld, _ population: StreamedCreatures,
+                      _ damage: StreamedCreatures.Damage) -> UInt64 {
+        var hash = fnv1aAppendWord(hash, world.snapshot.digest)
+        for creature in population.creatures {
+            hash = fnv1aAppendWord(hash, creature.id)
+        }
+        hash = population.appendCreatureDigest(hash)
+        for chunk in population.populatedChunks.sorted(by: { ($0.y, $0.x) < ($1.y, $1.x) }) {
+            hash = fnv1aAppendWord(hash, UInt64(bitPattern: Int64(chunk.x)))
+            hash = fnv1aAppendWord(hash, UInt64(bitPattern: Int64(chunk.y)))
+        }
+        for value in [damage.bite, damage.blast, damage.shot, world.simulation.explosionDamageEvents.count,
+                      world.simulation.lastProjectilePaths.count] {
+            hash = fnv1aAppendWord(hash, UInt64(value))
+        }
+        return hash
+    }
+
+    /// Every step of a scripted population is pinned while chunks load,
+    /// creatures leave the simulated chunks by hand and by falling, a pack
+    /// and a worm step, a territory member and the worm are killed, and the
+    /// simulated chunks move by steps and by jumps.
+    func testScriptedPopulationStepsArePinned() throws {
+        var world = try StreamedWorld(seed: seed, installBudgetPerTick: 2)
+        var population = StreamedCreatures()
+        var hash: UInt64 = 0
+        var pins: [String: UInt64] = [:]
+        func step(_ stepCreatures: Bool) {
+            let damage = population.advance(world: &world, character: farCharacter, stepCreatures: stepCreatures)
+            hash = fold(hash, world, population, damage)
+        }
+        func advance(_ stepCreatures: Bool, focus: CellPosition? = nil) throws {
+            let current = try XCTUnwrap(world.focus)
+            _ = try world.advance(focus: focus ?? current)
+            step(stepCreatures)
+        }
+        func isListed(_ id: UInt64) -> Bool { population.creatures.contains { $0.id == id } }
+
+        // Without a focus no chunk is simulated, so every creature goes.
+        let home = killedHome
+        XCTAssertNotEqual(population.testAdd(kind: .crawler, position: home, character: farCharacter), 0)
+        step(true)
+        XCTAssertTrue(population.creatures.isEmpty)
+        XCTAssertTrue(population.populatedChunks.isEmpty)
+        step(true)
+        pins["no focus"] = hash
+
+        // Two chunks load per step until every simulated chunk is resident.
+        var loadingSteps = 0
+        while StreamedCreatures.eligibleChunks(of: world).count < 81, loadingSteps < 100 {
+            _ = try world.stream(focus: home)
+            step(loadingSteps % 2 == 0)
+            loadingSteps += 1
+        }
+        XCTAssertGreaterThan(loadingSteps, 10)
+        XCTAssertLessThan(loadingSteps, 100, "the simulated chunks load")
+        pins["loading"] = hash
+
+        // A pack of three and a worm step beside the planned creatures, in a
+        // walled empty room so that no hazard of the cave reaches them.
+        for y in (home.y - 4)...(home.y + 24) {
+            for x in (home.x - 60)...(home.x + 60) {
+                let isRoom = (home.y..<(home.y + 20)).contains(y) && abs(x - home.x) < 56
+                try world.enqueue(SimulationCommand(tick: world.currentTick + 1, position: CellPosition(x: x, y: y),
+                                                    material: isRoom ? .empty : .solid))
+            }
+        }
+        try advance(true)
+        let leader = population.testAdd(kind: .scuttler, position: home, character: farCharacter)
+        XCTAssertNotEqual(leader, 0)
+        for offset in 1...2 {
+            let position = CellPosition(x: home.x + 12 * offset, y: home.y)
+            XCTAssertNotEqual(population.testAdd(kind: .scuttler, position: position, character: farCharacter,
+                                                 packId: leader), 0)
+        }
+        XCTAssertNotEqual(population.testAdd(kind: .smallWorm, position: CellPosition(x: home.x - 40, y: home.y),
+                                             character: farCharacter), 0)
+        for _ in 0..<60 { try advance(true) }
+        XCTAssertTrue(population.creatures.contains { $0.alive && $0.packId == leader })
+        pins["stepping"] = hash
+
+        // Moved by hand to a neighbouring simulated chunk, just past the
+        // simulated chunks, and to chunks outside the world.
+        let region = try XCTUnwrap(world.simulatedRegion)
+        let west = region.x.lowerBound * SimulationGrid.chunkSize
+        let moves = [(CellPosition(x: home.x + SimulationGrid.chunkSize, y: home.y), true),
+                     (CellPosition(x: west - 1, y: home.y), false),
+                     (CellPosition(x: -1, y: home.y), false),
+                     (CellPosition(x: home.x, y: 5), false)]
+        for (index, move) in moves.enumerated() {
+            let id = population.testAdd(kind: .crawler, position: CellPosition(x: home.x - 100, y: home.y + 40 * index),
+                                        character: farCharacter)
+            XCTAssertNotEqual(id, 0)
+            population.testMove(id: id, to: move.0)
+            try advance(index % 2 == 0)
+            XCTAssertEqual(isListed(id), move.1, "\(move.0)")
+        }
+        pins["moved out"] = hash
+
+        // A creature falls out of the lowest simulated row during a step.
+        let bottom = region.y.lowerBound * SimulationGrid.chunkSize
+        for y in (bottom - 24)...(bottom + 12) {
+            for x in (home.x - 2)...(home.x + 8) {
+                try world.enqueue(SimulationCommand(tick: world.currentTick + 1, position: CellPosition(x: x, y: y),
+                                                    material: .empty))
+            }
+        }
+        try advance(true)
+        let falling = population.testAdd(kind: .crawler, position: CellPosition(x: home.x, y: bottom + 6),
+                                         character: farCharacter)
+        XCTAssertNotEqual(falling, 0)
+        var fallTicks = 0
+        while isListed(falling), fallTicks < 120 {
+            try advance(true)
+            fallTicks += 1
+        }
+        XCTAssertGreaterThan(fallTicks, 1)
+        XCTAssertFalse(isListed(falling), "the crawler falls out")
+        pins["fell out"] = hash
+
+        // A killed territory member and a killed worm keep their death pose,
+        // also over a step that steps no creature.
+        let worm = population.testAdd(kind: .smallWorm, position: CellPosition(x: home.x - 40, y: home.y + 60),
+                                      character: farCharacter)
+        XCTAssertNotEqual(worm, 0)
+        let member = try XCTUnwrap(population.territoryMemberIds.first)
+        let retention = Int(StreamedCreatures.deathRetentionTicks)
+        population.testKill(id: member)
+        population.testKill(id: worm)
+        for elapsed in 0...retention {
+            try advance(elapsed != 2)
+            XCTAssertEqual(isListed(member), elapsed < retention, "step \(elapsed)")
+            XCTAssertEqual(isListed(worm), elapsed < retention, "step \(elapsed)")
+        }
+        XCTAssertNil(population.territory(of: member))
+        XCTAssertEqual(population.killed.count, 1, "the worm has no planned identity")
+        pins["killed"] = hash
+
+        // The simulated chunks move on by two chunk columns.
+        for offset in 1...16 {
+            try advance(true, focus: CellPosition(x: home.x + 8 * offset, y: home.y))
+        }
+        XCTAssertNotEqual(world.simulatedRegion, region)
+        pins["walked"] = hash
+
+        // Jumps away, to the world's corner, where the simulated region is
+        // clipped and holds the character, and back.
+        for focus in [baseFocus, CellPosition(x: 96, y: -96), home] {
+            try advance(false)
+            _ = try world.recenter(on: focus)
+            step(false)
+            for _ in 0..<20 { try advance(true) }
+            XCTAssertEqual(population.populatedChunks, Set(StreamedCreatures.eligibleChunks(of: world)))
+        }
+        XCTAssertFalse(population.creatures.isEmpty)
+        pins["jumped"] = hash
+
+        XCTAssertEqual(pins, [
+            "no focus": 1_300_149_154_215_344_742,
+            "loading": 11_830_753_050_273_567_638,
+            "stepping": 5_377_707_783_363_209_578,
+            "moved out": 8_101_403_729_233_169_352,
+            "fell out": 15_855_368_835_865_904_472,
+            "killed": 14_042_055_743_637_873_291,
+            "walked": 3_493_940_265_576_866_086,
+            "jumped": 15_852_539_963_013_875_072,
+        ])
+    }
+
+    /// Every tick of a fight is pinned through the run's state digest, its
+    /// creature list and its vitals: bites, a creature's blast, a painted
+    /// blast and spells, then the ticks after the character's death, then a
+    /// run without creatures.
+    func testScriptedRunTicksArePinned() throws {
+        let blueprint = try XCTUnwrap(RecipeRegistry.blueprintById["firebolt"])
+        var camera = StreamedRunCamera()
+        var run = try makePadRun(hitPoints: 100, camera: &camera)
+        var hash: UInt64 = 0
+        var pins: [String: UInt64] = [:]
+        func advance() throws {
+            try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
+            for creature in run.creatures {
+                hash = fnv1aAppendWord(hash, creature.id)
+            }
+            for word in [run.stateDigest, UInt64(run.vitals.healthThousandths),
+                         UInt64(run.world.simulation.explosionDamageEvents.count),
+                         UInt64(run.world.simulation.lastProjectilePaths.count)] {
+                hash = fnv1aAppendWord(hash, word)
+            }
+        }
+
+        XCTAssertNotEqual(run.testAddCreature(kind: .suicidegrub, position: rightOfCharacter(run, gap: 1)), 0)
+        let target = run.testAddCreature(kind: .crawler, position: CellPosition(x: run.spawn.x - 12, y: run.spawn.y))
+        XCTAssertNotEqual(target, 0)
+        var bitten = false
+        var largestLoss = 0
+        for elapsed in 0..<150 {
+            if elapsed == 60 {
+                let center = CellPosition(x: run.spawn.x + 20, y: run.spawn.y + 24)
+                XCTAssertTrue(try run.enqueuePaintedBlast(center: center, radius: 4))
+            }
+            if elapsed >= 90, elapsed % 15 == 0 {
+                XCTAssertNotEqual(run.castSpell(blueprint: blueprint, origin: run.character.cameraCenter,
+                                                toward: CellPosition(x: run.spawn.x - 20, y: run.spawn.y + 2)), 0)
+            }
+            let healthBefore = run.vitals.healthThousandths
+            let blastQueued = run.creaturePopulation.queuedBlastCount > 0
+            try advance()
+            bitten = bitten || run.vitals.lastDamageCause == .contact
+            if blastQueued {
+                largestLoss = max(largestLoss, healthBefore - run.vitals.healthThousandths)
+            }
+        }
+        XCTAssertEqual(run.vitals.outcome, .playing)
+        XCTAssertTrue(bitten)
+        XCTAssertGreaterThanOrEqual(largestLoss, 24_000, "the grub's blast, radius 4 × 6 HP")
+        pins["fight"] = hash
+
+        run.testDamage(1000, cause: .contact)
+        for _ in 0..<20 { try advance() }
+        XCTAssertEqual(run.vitals.outcome, .died)
+        pins["died"] = hash
+
+        camera = StreamedRunCamera()
+        run = try StreamedRun(seed: seed) { camera.residency(focus: $0) }
+        run.testDisableCreatures()
+        for _ in 0..<10 { try advance() }
+        XCTAssertTrue(run.creatures.isEmpty)
+        pins["no creatures"] = hash
+
+        XCTAssertEqual(pins, [
+            "fight": 1_955_465_068_785_490_798,
+            "died": 11_966_029_418_856_252_671,
+            "no creatures": 7_776_624_206_225_425_942,
+        ])
+    }
 }

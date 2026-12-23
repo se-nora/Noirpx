@@ -119,31 +119,41 @@ public struct StreamedCreatures {
                                  stepCreatures: Bool) -> Damage {
         stepDeaths = []
         let tick = world.currentTick
-        let eligibleList = Self.eligibleChunks(of: world)
-        let eligible = Set(eligibleList)
+        let region = world.simulatedRegion
+        /// Whether `chunk` is one of `eligibleChunks(of: world)`.
+        func isEligible(_ chunk: ChunkPosition) -> Bool {
+            guard let region else { return false }
+            return region.contains(chunk) && world.isResident(chunk)
+        }
 
         // Evict creatures outside the simulated chunks and the dead past
         // their death pose. Eviction is not a kill.
         let recordedDeathTicks = deathTicks
         removeCreatures { creature in
-            if !eligible.contains(ChunkPosition(cell: creature.position)) { return true }
+            if !isEligible(ChunkPosition(cell: creature.position)) { return true }
             guard let deathTick = recordedDeathTicks[creature.id] else { return false }
             return tick &- deathTick >= Self.deathRetentionTicks
         }
-        populatedChunks.formIntersection(eligible)
 
-        // Populate every newly simulated chunk from the plan.
-        let heldIdentities = Set(identities.values)
-        var territories: TerritoryGenerator?
-        for chunk in eligibleList where !populatedChunks.contains(chunk) {
-            let plan = world.creatureSpawns(in: chunk)
-            var territory: TerritoryComponent?
-            if !plan.isEmpty {
-                let generator = territories ?? TerritoryGenerator(generator: world.generator)
-                territories = generator
-                territory = generator.territory(containing: chunk)
+        // As many populated chunks as the region holds, all of them eligible,
+        // are the whole region: none to forget and none to populate.
+        if populatedChunks.count != region?.chunkCount || !populatedChunks.allSatisfy(isEligible) {
+            let eligibleList = Self.eligibleChunks(of: world)
+            populatedChunks.formIntersection(eligibleList)
+
+            // Populate every newly simulated chunk from the plan.
+            let heldIdentities = Set(identities.values)
+            var territories: TerritoryGenerator?
+            for chunk in eligibleList where !populatedChunks.contains(chunk) {
+                let plan = world.creatureSpawns(in: chunk)
+                var territory: TerritoryComponent?
+                if !plan.isEmpty {
+                    let generator = territories ?? TerritoryGenerator(generator: world.generator)
+                    territories = generator
+                    territory = generator.territory(containing: chunk)
+                }
+                populate(chunk, plan: plan, territory: territory, held: heldIdentities, character: character)
             }
-            populate(chunk, plan: plan, territory: territory, held: heldIdentities, character: character)
         }
 
         guard stepCreatures else { return Damage() }
@@ -170,7 +180,7 @@ public struct StreamedCreatures {
             killedSet.insert(identity)
         }
 
-        removeCreatures { !eligible.contains(ChunkPosition(cell: $0.position)) }
+        removeCreatures { !isEligible(ChunkPosition(cell: $0.position)) }
 
         // Only the blasts the previous step queued hurt the player.
         var damage = Damage(bite: outcome.biteThousandths, blast: 0, shot: outcome.shotThousandths)
@@ -287,8 +297,10 @@ public struct StreamedCreatures {
     }
 
     /// Removes the listed creatures `shouldRemove` picks with their identity,
-    /// territory membership, death tick and excavation total.
+    /// territory membership, death tick and excavation total. Leaves the list
+    /// untouched when it picks none.
     private mutating func removeCreatures(where shouldRemove: (Creature) -> Bool) {
+        guard creatures.contains(where: shouldRemove) else { return }
         var kept: [Creature] = []
         kept.reserveCapacity(creatures.count)
         for creature in creatures {

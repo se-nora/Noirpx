@@ -1,7 +1,7 @@
 ---
 id: touch-virtual-stick
 title: Touch virtual stick for move/jump (left half)
-status: todo
+status: inprogress
 priority: 42
 complexity: 4
 track: platform

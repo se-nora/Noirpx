@@ -94,13 +94,16 @@ Shipped: `RagdollRig`, `RagdollBody` (integer Verlet in Q8 with swept cell colli
 `docs/interfaces/ragdoll.md`. Nothing is wired into a run, renderer, save or digest, so no showcase scenario and
 no visual check apply.
 
-No numbers were loosened: 16 cells, 16 Q8, 600 ticks and 60 ticks all stand.
+No numbers were loosened: 16 cells, 16 Q8, 600 ticks and 60 ticks all stand. "Static ground" in the rest criterion
+was read as a flat floor, plus the rough scenes named below. It does not mean every throw on rough ground: there
+1 of 600 throws of the radius-64 wand and 3 of 600 of the radius-300 wand were still awake after 600 ticks.
 
 Limits:
 
 - Rest within 600 ticks is tested for a 2-joint and a 4-joint rig on a flat floor (dropped and thrown), and on
-  rough ground for four 4-joint throws plus one 2-joint and one 4-joint column-edge case. It is not guaranteed for
-  every throw, so callers need a time limit. Awake after 600 / 2000 ticks, out of 600 throws per body:
+  rough ground for four 4-joint throws, four throws of the 11-joint figure, and one 2-joint and one 4-joint
+  column-edge case. It is not guaranteed for every throw, so callers need a time limit. Awake after 600 / 2000
+  ticks, out of 600 throws per body:
 
   | Body | Rough ground | Flat floor |
   |---|---|---|
@@ -110,17 +113,21 @@ Limits:
   | 11-joint figure | 4 / 4 | 3 / 3 |
 
   These counts come from an uncommitted probe run while the final rule was being developed; it was not repeated on
-  the delivered commit. Follow-up: `ragdoll-rest-all-throws`.
+  the delivered commit. `docs/interfaces/ragdoll.md` shows the 2000-tick counts from the same probe without saying
+  so; `ragdoll-rest-all-throws` replaces them with a committed measurement.
 - On a flat floor a resting joint stays at its ground radius. Off level ground (a pillar, or the last column before
   a drop) a joint may rest below it once its raises are used up.
 - Rods moving faster than 1 cell per tick may skip a floating cell, and push-out can cross a thin wall (see the
   interface doc).
 
-Checks before delivery: 61 ragdoll and isqrt tests passed; the macOS Debug app built without compiler warnings.
-`scripts/checks.sh --quick` exited 1 at the `hosted-test-watchdog` self-test ("shim never ran", load average 18 to
-37, probably load, not proven; this goal changes nothing under `scripts/`). The steps before it passed (4452 XCTest
-with 50 skipped, 65 Swift Testing) and the eight steps after it passed when run one by one. Delivery runs
-`scripts/checks.sh --full` and merges only if it passes.
+Checks before delivery, on the branch rebased onto current `main`: 61 focused ragdoll and isqrt tests passed.
+`NOIRPX_WARNING_GATE=1 scripts/checks.sh --quick` exited 0, including the watchdog self-test, with 4452 XCTest
+passed, 50 skipped, and 65 Swift Testing passed. The macOS, iOS Simulator and package release builds and their
+warning gates passed. Delivery runs `scripts/checks.sh --full` and merges only if it passes.
 
-Not verified: launching the app by hand (denied by the pass's permissions; nothing in the app uses the new types),
-step time and device performance (`ragdoll-publish` measures step time).
+A muted headless launch of the Release macOS app reached the title screen and a cave run, and both instances were
+closed. This only shows the app still starts, because nothing in it uses the ragdoll.
+
+Not verified: the awake counts on the delivered commit, rest for every throw, step time and device performance
+(`ragdoll-publish` measures step time), how a ragdoll looks or moves on screen, and behaviour with real or
+streamed world cells.

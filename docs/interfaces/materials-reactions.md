@@ -414,8 +414,10 @@ What plays and what does not:
   stopped, and are silent.
 - Water that lands later on a resting, supported puddle at the threshold speed or
   above plays (water, water), a puddle left by the same pour included.
-- A continuous pour is mostly silent after its first landing, because the surface
-  it hits keeps moving.
+- A continuous pour keeps splashing intermittently rather than on every cell,
+  because a landing on a surface that is still moving is silent. Streams 1 and 3
+  cells wide, falling about 30 cells into a 40-deep pool for 10 seconds, measure
+  3 to 16 splashes per second for sand and water, never more than one in a tick.
 - A frozen chunk is a floor: landing on its edge is silent, and water resting on
   it is supported.
 - Fast sand that leaves its stop diagonally is silent. Slime, for example, holds

@@ -1,7 +1,7 @@
 ---
 id: hosted-host-memory-profile
 title: The hosted test step records the host's memory per test
-status: todo
+status: inprogress
 priority: 6
 complexity: 4
 track: tooling

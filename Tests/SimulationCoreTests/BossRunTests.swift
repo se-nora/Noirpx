@@ -626,6 +626,27 @@ final class BossRunTests: XCTestCase {
         }
     }
 
+    func testAPacifistRunReachesTheBossLevelThroughTheSanctuaryWithAnOpenExit() throws {
+        var level = try makeLevel(CaveRun.bossLevel - 1, modifiers: .pacifist)
+        XCTAssertTrue(level.requestLevelComplete())
+        var sanctuary = try XCTUnwrap(level.nextLevel(unlockedSpellIds: []))
+        let next = try XCTUnwrap(sanctuary.exitSanctuary())
+        XCTAssertEqual(next.level, CaveRun.bossLevel)
+        XCTAssertEqual(next.modifiers, .pacifist)
+        XCTAssertNil(next.boss)
+        XCTAssertTrue(next.exitIsOpen)
+    }
+
+    func testAPacifistRunWithoutSanctuaryReachesTheBossLevelWithAnOpenExit() throws {
+        var level = try makeLevel(CaveRun.bossLevel - 1, modifiers: [.pacifist, .noSanctuary])
+        XCTAssertTrue(level.requestLevelComplete())
+        let next = try XCTUnwrap(level.nextLevel(unlockedSpellIds: []))
+        XCTAssertEqual(next.level, CaveRun.bossLevel)
+        XCTAssertEqual(next.modifiers, [.pacifist, .noSanctuary])
+        XCTAssertNil(next.boss)
+        XCTAssertTrue(next.exitIsOpen)
+    }
+
     func testAFullRosterStillGetsSummonedCreatures() throws {
         var run = try makeLevel()
         XCTAssertTrue(run.placeCharacterInBossArena())

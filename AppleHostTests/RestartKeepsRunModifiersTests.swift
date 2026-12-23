@@ -91,6 +91,23 @@ final class RestartKeepsRunModifiersTests: XCTestCase {
         XCTAssertEqual(worker.caveRunForTesting?.modifiers, RunModifiers.none, "restart after newRun with RunModifiers.none keeps RunModifiers.none")
     }
 
+    // MARK: - Boss arena start clears modifiers
+
+    func testBossArenaStartClearsModifiers() throws {
+        let worker = makeWorker()
+        startNewRun(worker, modifiers: .pacifist)
+        XCTAssertEqual(worker.caveRunSessionModifiersForTesting, .pacifist)
+
+        worker.enqueueRunStart(.startBossArena(seed: Self.seed))
+        worker.pump(steps: 0)
+        XCTAssertEqual(worker.caveRunForTesting?.level, CaveRun.bossLevel)
+        XCTAssertNotNil(worker.caveRunForTesting?.boss)
+        XCTAssertEqual(worker.caveRunSessionModifiersForTesting, RunModifiers.none)
+
+        restart(worker, newSeed: true)
+        XCTAssertEqual(worker.caveRunForTesting?.modifiers, RunModifiers.none, "restart after the boss arena keeps RunModifiers.none")
+    }
+
     // MARK: - Streamed run clears modifiers
 
     func testStreamedRunClearsModifiers() throws {

@@ -5,11 +5,16 @@ status: todo
 priority: 6
 complexity: 3
 track: infra
-depends: [checks-build-gate-selftest-case-i-starvation, checks-build-gate-selftest-saturated-calibration]
+depends: [checks-build-gate-selftest-case-i-starvation, checks-build-gate-selftest-saturated-calibration, checks-build-gate-selftest-saturated-runs]
 blocked-by: []
 areas: [tests-infra]
 group: checks-build-gate-selftest-saturated-pass
 ---
+
+## Owner decision (2026-12-23)
+
+Nora granted the delivering runner `taskpolicy -b` and `yes` for this measurement. The saturated
+runs are checks-build-gate-selftest-saturated-runs.
 
 ## Why
 

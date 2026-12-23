@@ -19,6 +19,10 @@ public struct RagdollBody: Equatable, Sendable {
         var tickStart: FixedPoint
         /// Where the joint was when it last started to hold still.
         var restReference: FixedPoint
+        /// Ticks the joint has held still since then.
+        var stillTicks = 0
+        /// How far `raiseLowJoints` has raised the joint since `restartRaises`.
+        var raisedDistance: Int32 = 0
         var isDriven = false
         /// Driven since the last step.
         var isDrivePending = false
@@ -47,6 +51,9 @@ public struct RagdollBody: Equatable, Sendable {
     /// corners can keep shifting by more than that without going anywhere.
     private static let restWatchRadius: Int32 = 16
 
+    /// Farthest a step raises a joint that is below its ground radius, in Q8.
+    private static let raisePerTick: Int32 = 8
+
     public let rig: RagdollRig
     /// Q8 joint positions in the rig's joint order.
     public private(set) var positions: [FixedPoint]
@@ -55,7 +62,6 @@ public struct RagdollBody: Equatable, Sendable {
     /// True after a step that proved the body stays where it is.
     public private(set) var isResting = false
     private var joints: [JointState]
-    private var stillTicks = 0
 
     /// True while any joint is trapped in blocked cells.
     public var isBuried: Bool { joints.contains { $0.isBuried } }
@@ -168,15 +174,17 @@ public struct RagdollBody: Equatable, Sendable {
             index += 1
         }
         restartRest()
+        restartRaises()
     }
 
     /// Advances the body by one tick. `isBlocked` tells whether a cell stops
     /// joints; it is asked only about cells inside `Simulation.coordinateBounds`
     /// and must not change its answers during the call.
     public mutating func step(isBlocked: (CellPosition) -> Bool) {
-        let isRestTrial = stillTicks >= Self.restTrialTicks
+        let isRestTrial = joints.allSatisfy { !$0.isDriven && $0.stillTicks >= Self.restTrialTicks }
         beginTick(isRestTrial: isRestTrial)
         let pushedOut = pushOutTrappedJoints(isBlocked: isBlocked)
+        let raised = raiseLowJoints(isBlocked: isBlocked)
         var substep = 1
         while substep <= rig.tuning.substeps {
             moveDrivenJoints(substep: substep)
@@ -189,7 +197,7 @@ public struct RagdollBody: Equatable, Sendable {
             substep += 1
         }
         applyFriction(isBlocked: isBlocked)
-        updateRest(isRestTrial: isRestTrial, pushedOut: pushedOut)
+        updateRest(isRestTrial: isRestTrial, pushedOut: pushedOut, raised: raised)
     }
 
     // MARK: - Calls between steps
@@ -250,8 +258,9 @@ public struct RagdollBody: Equatable, Sendable {
     private mutating func attempt(_ index: Int, by displacement: RagdollVector,
                                   isBlocked: (CellPosition) -> Bool) -> Bool {
         let candidate = RagdollCollision.slide(from: positions[index], by: displacement, isBlocked: isBlocked)
-        // Ground only holds a joint up here. Lifting it above its old height would
-        // kick it each time it crosses a column edge, and the body would never rest.
+        // Ground only holds a joint up here; `raiseLowJoints` lifts it slowly. A full
+        // lift would kick it each time it crosses a column edge, and the body would
+        // never rest.
         return commit(index, at: candidate, liftLimit: positions[index].y, isBlocked: isBlocked)
     }
 
@@ -335,6 +344,37 @@ public struct RagdollBody: Equatable, Sendable {
             index += 1
         }
         return pushedOut
+    }
+
+    /// Raises each free joint that holds still below its ground radius by a small
+    /// step and keeps its velocity. A pose, a move in from the side, or a release
+    /// that left the joint at the anchor puts it there. Joints on the move are left
+    /// alone: raising them at every column edge can keep a body awake for good.
+    ///
+    /// So can a joint on the lip of a column that slips back after every raise. All raises of a joint together therefore end at its ground
+    /// radius, which is enough on a flat floor: a low joint sinks no further there.
+    /// Returns whether a joint was raised.
+    private mutating func raiseLowJoints(isBlocked: (CellPosition) -> Bool) -> Bool {
+        var raised = false
+        var index = 0
+        while index < joints.count {
+            if !joints[index].isFixed, joints[index].stillTicks >= Self.restTrialTicks {
+                let startY = positions[index].y
+                let previousY = joints[index].previous.y
+                let raiseLeft = rig.joints[index].groundRadius - joints[index].raisedDistance
+                commit(index, at: positions[index], liftLimit: startY + min(Self.raisePerTick, raiseLeft),
+                       isBlocked: isBlocked)
+                let raise = positions[index].y - startY
+                if raise > 0 {
+                    joints[index].previous.y = previousY + raise
+                    joints[index].restReference.y += raise
+                    joints[index].raisedDistance += raise
+                    raised = true
+                }
+            }
+            index += 1
+        }
+        return raised
     }
 
     /// Interpolates driven joints between their last two targets; the last
@@ -512,12 +552,14 @@ public struct RagdollBody: Equatable, Sendable {
     /// Ends a tick. A body that has held still for a while is tested each tick:
     /// from zero velocity, does the step leave it where it was? The answer
     /// depends only on pose and cells, so a body at rest keeps exactly its pose
-    /// until a cell changes, and falls as soon as its support is gone.
-    private mutating func updateRest(isRestTrial: Bool, pushedOut: Bool) {
-        if hasDrivenJoint {
-            restartRest()
-        } else if isRestTrial {
-            guard !pushedOut, holdsStill(since: .tickStart) else {
+    /// until a cell changes, and falls as soon as its support is gone. A body with
+    /// a joint still being raised is not tested yet.
+    private mutating func updateRest(isRestTrial: Bool, pushedOut: Bool, raised: Bool) {
+        let wasResting = isResting
+        isResting = false
+        if isRestTrial, !raised {
+            guard !pushedOut, keptPose() else {
+                if wasResting { restartRaises() }
                 restartRest()
                 return
             }
@@ -528,36 +570,58 @@ public struct RagdollBody: Equatable, Sendable {
                 index += 1
             }
             isResting = true
-        } else if holdsStill(since: .restReference) {
-            stillTicks += 1
         } else {
-            restartRest()
+            watchForStillness()
         }
     }
 
-    private enum StillReference {
-        case tickStart, restReference
-    }
-
-    private func holdsStill(since reference: StillReference) -> Bool {
-        let radius = Int64(reference == .tickStart ? RagdollTuning.restRadius : Self.restWatchRadius)
+    /// Whether the tick left every joint within the rest radius of where it was.
+    private func keptPose() -> Bool {
         var index = 0
         while index < joints.count {
-            let start = reference == .tickStart ? joints[index].tickStart : joints[index].restReference
-            let moved = RagdollVector(from: start, to: positions[index])
-            if max(abs(moved.x), abs(moved.y)) > radius { return false }
+            if !isJoint(index, within: RagdollTuning.restRadius, of: joints[index].tickStart) { return false }
             index += 1
         }
         return true
     }
 
+    private mutating func watchForStillness() {
+        var index = 0
+        while index < joints.count {
+            if isJoint(index, within: Self.restWatchRadius, of: joints[index].restReference) {
+                joints[index].stillTicks += 1
+            } else {
+                restartRest(of: index)
+            }
+            index += 1
+        }
+    }
+
+    private func isJoint(_ index: Int, within radius: Int32, of point: FixedPoint) -> Bool {
+        let moved = RagdollVector(from: point, to: positions[index])
+        return max(abs(moved.x), abs(moved.y)) <= Int64(radius)
+    }
+
     /// Starts to watch for rest anew, from the current positions.
     private mutating func restartRest() {
-        stillTicks = 0
         isResting = false
         var index = 0
         while index < joints.count {
-            joints[index].restReference = positions[index]
+            restartRest(of: index)
+            index += 1
+        }
+    }
+
+    private mutating func restartRest(of index: Int) {
+        joints[index].stillTicks = 0
+        joints[index].restReference = positions[index]
+    }
+
+    /// Lets `raiseLowJoints` raise every joint by its full ground radius again.
+    private mutating func restartRaises() {
+        var index = 0
+        while index < joints.count {
+            joints[index].raisedDistance = 0
             index += 1
         }
     }

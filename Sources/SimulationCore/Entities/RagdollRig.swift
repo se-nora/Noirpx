@@ -7,7 +7,8 @@ public struct RagdollRig: Equatable, Sendable {
         public var referencePosition: FixedPoint
         /// How readily a correction moves this joint, 1...256.
         public var inverseMass: Int
-        /// Q8 height the joint keeps above ground, 0...1024.
+        /// Q8 height above ground at which a falling joint stops, and to which one
+        /// that holds still lower down is raised, 0...1024.
         public var groundRadius: Int32
 
         public init(name: String, referencePosition: FixedPoint, inverseMass: Int, groundRadius: Int32) {

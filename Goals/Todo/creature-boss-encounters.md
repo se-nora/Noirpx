@@ -1,7 +1,7 @@
 ---
 id: creature-boss-encounters
 title: A multi-phase boss with an arena and health bar
-status: inprogress
+status: todo
 priority: 45
 complexity: 9
 runner: claude

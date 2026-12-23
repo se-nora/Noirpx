@@ -102,11 +102,11 @@ final class SanctuaryPerkPanelTests: XCTestCase {
         [(Case(label: "3x portrait",
                screen: Screen(name: "3x portrait", canvas: try canvas(1179, 2556), minimumTouchTarget: 27),
                insets: HUDInsets(top: 36, bottom: 21)),
-          DisplayRect(x: 26, y: 126, width: 182, height: 292)),
+          DisplayRect(x: 26, y: 156, width: 182, height: 262)),
          (Case(label: "iPad portrait",
                screen: Screen(name: "iPad portrait", canvas: try canvas(2048, 2732), minimumTouchTarget: 15),
                insets: HUDInsets(top: 4, bottom: 3)),
-          DisplayRect(x: 44, y: 126, width: 252, height: 254))]
+          DisplayRect(x: 8, y: 126, width: 325, height: 254))]
     }
 
     private func state(_ screen: Screen,
@@ -534,25 +534,33 @@ final class SanctuaryPerkPanelTests: XCTestCase {
         }
     }
 
-    /// The two phones that list the perks in the shop have no room for the
-    /// Reroll control, so the shop there carries none, with or without a perk
-    /// choice; where the perk panel sits beside the shop the control is active.
-    func testRerollIsAbsentWhereTheShopListsThePerks() throws {
-        func reroll(_ items: [DisplayItem]) -> (regions: [DisplayRect], texts: [String]) {
+    /// On the two screens that list the perks in the shop the Reroll button is
+    /// dim and unclickable while they are listed, and active once one is taken;
+    /// where the perk panel sits beside the shop it is active.
+    func testRerollIsDimWhileTheShopListsThePerks() throws {
+        func reroll(_ items: [DisplayItem]) -> (regions: [DisplayRect], colors: [DisplayColor]) {
             (hitRegions(items).filter { $0.tag == .rerollSanctuaryShop }.map(\.rect),
-             texts(items).filter { $0.text == SanctuaryPanelComponent.rerollLabel }.map(\.text))
+             texts(items).filter { $0.text == SanctuaryPanelComponent.rerollLabel }.map(\.color))
         }
         for (item, _) in try portraitCases().map({ ($0.item, $0.shop) }) {
-            for choice in [open, taken] {
-                let shown = state(item.screen, choice: choice, runGold: 1000, touchControls: true,
-                                  safeAreaInsets: item.insets, hoverLabel: longHoverLabel)
-                let drawn = reroll(drawnList(shown).items)
-                XCTAssertEqual(drawn.regions, [], item.label)
-                XCTAssertEqual(drawn.texts, [], item.label)
-            }
             let page = state(item.screen, choice: open, runGold: 1000, touchControls: true,
                              safeAreaInsets: item.insets, hoverLabel: longHoverLabel)
             XCTAssertEqual(perkPlacement(page), .inShop, item.label)
+            let pageDrawn = reroll(drawnList(page).items)
+            XCTAssertEqual(pageDrawn.regions, [], item.label)
+            XCTAssertEqual(pageDrawn.colors, [HUDPanelStyle.dim], item.label)
+
+            let afterTake = state(item.screen, choice: taken, runGold: 1000, touchControls: true,
+                                  safeAreaInsets: item.insets, hoverLabel: longHoverLabel)
+            let takenDrawn = reroll(drawnList(afterTake).items)
+            XCTAssertEqual(takenDrawn.regions.count, 1, item.label)
+            XCTAssertEqual(takenDrawn.colors, [HUDPanelStyle.text], item.label)
+
+            if item.screen.name == "3x portrait" {
+                XCTAssertEqual(shopFrame(page), shopFrame(afterTake), item.label)
+                XCTAssertEqual(hitRegions(drawnList(page).items).filter { isPerkTag($0.tag) }.map(\.rect.height),
+                               [32, 32, 32], item.label)
+            }
         }
 
         let mac = Screen(name: "macOS", canvas: try canvas(895, 511), minimumTouchTarget: 30)
@@ -560,15 +568,15 @@ final class SanctuaryPerkPanelTests: XCTestCase {
         XCTAssertNotEqual(perkPlacement(beside), .inShop)
         let besideDrawn = reroll(drawnList(beside).items)
         XCTAssertEqual(besideDrawn.regions.count, 1)
-        XCTAssertEqual(besideDrawn.texts, [SanctuaryPanelComponent.rerollLabel])
+        XCTAssertEqual(besideDrawn.colors, [HUDPanelStyle.text])
     }
 
     /// Whenever the shop lists the perks in place of its offers, the Reroll
     /// button would replace offers nobody sees, so it never has a hit region
     /// there (the shop's own `renderScaled` reads the page from the provider it
     /// is given). Swept over canvases at a provider scale of 2, which
-    /// `GameUI.standard` does not build for these sizes; elsewhere the control,
-    /// when drawn, is active.
+    /// `GameUI.standard` does not build for these sizes; elsewhere the control
+    /// is active.
     func testRerollInertOnPerkPageAtScaleTwoProvider() throws {
         let doubled = ScaledFrameProvider(scale: 2, outerPadding: 8, fontSize: 12, lineHeight: 14)
         let sizes = stride(from: 150, through: 1500, by: 50).flatMap { width in
@@ -588,9 +596,7 @@ final class SanctuaryPerkPanelTests: XCTestCase {
                 let regions = hitRegions(list.items).filter { $0.tag == .rerollSanctuaryShop }
                 let colors = texts(list.items).filter { $0.text == SanctuaryPanelComponent.rerollLabel }.map(\.color)
                 let name = "\(screen.name) touch \(touch)"
-                if colors.isEmpty {
-                    XCTAssertEqual(regions.count, 0, name)
-                } else if inShop {
+                if inShop {
                     XCTAssertEqual(regions.count, 0, name)
                     XCTAssertEqual(colors, [HUDPanelStyle.dim], name)
                 } else {

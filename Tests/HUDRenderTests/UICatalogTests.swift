@@ -415,4 +415,35 @@ final class UICatalogTests: XCTestCase {
                            buy.tag)
         }
     }
+
+    func testShopSmallPhoneEntriesDrawALitReroll() throws {
+        for name in ["sanctuary-shop-se-landscape", "sanctuary-shop-se-portrait"] {
+            let entry = try XCTUnwrap(UICatalog.entries().first { $0.name == name }, name)
+            guard case .hud(let state) = entry.content else { return XCTFail("\(name) is not a HUD entry") }
+            let canvas = try XCTUnwrap(entry.canvas, name)
+            var ui = GameUI.standard(canvas: canvas)
+            let items = ui.displayList(state: state).items
+            let regions = items.compactMap { item -> DisplayRect? in
+                guard case .hitRegion(let rect, .rerollSanctuaryShop) = item else { return nil }
+                return rect
+            }
+            XCTAssertEqual(regions.count, 1, name)
+            let labels = items.compactMap { item -> (rect: DisplayRect, color: DisplayColor)? in
+                guard case .text(let rect, let runs, _) = item, let run = runs.first,
+                      run.text == SanctuaryPanelComponent.rerollLabel else { return nil }
+                return (rect, run.color)
+            }
+            XCTAssertEqual(labels.map(\.color), [HUDPanelStyle.text], name)
+            let region = try XCTUnwrap(regions.first, name)
+            let label = try XCTUnwrap(labels.first, name).rect
+            XCTAssertGreaterThanOrEqual(region.x, 0, name)
+            XCTAssertGreaterThanOrEqual(region.y, 0, name)
+            XCTAssertLessThanOrEqual(region.x + region.width, canvas.width, name)
+            XCTAssertLessThanOrEqual(region.y + region.height, canvas.height, name)
+            XCTAssertGreaterThanOrEqual(label.x, region.x, name)
+            XCTAssertGreaterThanOrEqual(label.y, region.y, name)
+            XCTAssertLessThanOrEqual(label.x + label.width, region.x + region.width, name)
+            XCTAssertLessThanOrEqual(label.y + label.height, region.y + region.height, name)
+        }
+    }
 }

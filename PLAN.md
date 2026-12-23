@@ -2404,10 +2404,11 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   reroll-index byte ends the sanctuary block, written only once the reroll is
   used, so unused saves carry nothing for it and a missing flag reads as
   unused. An older build refuses a flagged file as `unsupportedFlags`.
-  The Reroll button sits in the shop panel's header row and is shown only where
-  the panel with its 44 px header row still clears the player; on small phones
-  with a full shop it is absent until the follow-up goal
-  `sanctuary-shop-compact-layout` makes room. Way back: set
+  The Reroll button is on every screen: in the shop panel's header row where the
+  panel with that 44 px row clears the player, otherwise among the Assemble
+  Wand, Edit Wand and Continue buttons, sharing a tighter row where it can. If
+  a row of its own would push the panel over the player, the offer rows and then
+  that row shrink to the 44 pt touch target. Way back: set
   `SanctuaryVisit.maximumRerollIndex` to 0 and drop the button; saves with bit 4
   then fail closed (`.invalidGameplayField(.sanctuaryRerollIndex)`). See
   [reroll](docs/interfaces/cave-world-and-cave-run.md),
@@ -2418,6 +2419,9 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   groups the rows by kind. Its bottom-centre fallback takes the fewest columns
   that keep its top inside the safe area (13 offers: 3 or 4 on a landscape
   phone, 2 in portrait), and when none does it holds its top at the safe top.
+  Only a panel that overlaps the wand slot strip or the top-left touch buttons
+  takes more columns, with readable titles that stay distinct, or offer rows
+  at the 44 pt touch target, and only where that clears them.
   The accepted trade-off: on a landscape phone with touch controls (852x393,
   667x375, the mini's 1170x540) a shop of 9 or more offers can cover the
   inventory and palette touch row and the HUD bar until purchases shrink it;

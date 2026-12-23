@@ -247,6 +247,64 @@ public struct WandSlotStrip: UIComponent, Sendable {
         return topEdge(state: state, provider: provider) + provider.scaled(cellSize) + 2 * provider.scaled(vPad)
     }
 
+    /// The frame the strip draws on a `width` pixels wide screen while the
+    /// selected spell is at the start of its cooldown, the widest it gets
+    /// without a change of wand or slot; nil when it does not draw. A panel
+    /// that keeps clear of it stays put while the cooldown runs.
+    static func reservedFrame(state: DisplayListState, provider: ScaledFrameProvider, width: Int) -> DisplayRect? {
+        guard isDrawn(state: state) else { return nil }
+        let runs = nameRuns(state: state) { max($0.cooldownRemaining, $0.blueprint.cooldownTicks) }
+        return frameRect(nameRuns: runs, state: state, provider: provider, width: width)
+    }
+
+    /// The text of the name column: the selected slot only (one line of text,
+    /// so one slot; `[` / `]` reads the others), with its `cooldown` in ticks.
+    /// Empty for a wand with no spells.
+    private static func nameRuns(state: DisplayListState, cooldown: (Spell) -> UInt16) -> [DisplayTextRun] {
+        let wand = state.wand
+        guard wand.slots.contains(where: { $0 != nil }) else { return [] }
+        guard wand.slots.indices.contains(wand.activeSlotIndex), let spell = wand.slots[wand.activeSlotIndex] else {
+            return [DisplayTextRun(text: "-", color: HUDPanelStyle.dim)]
+        }
+        var runs = [DisplayTextRun(text: spell.blueprint.name, color: HUDPanelStyle.text)]
+        if let costRun = manaCostRun(spell, perkValues: WandPerkValues(activePerks: state.activePerks)) {
+            runs.append(costRun)
+        }
+        let ticks = cooldown(spell)
+        if ticks > 0 {
+            runs.append(DisplayTextRun(text: " cd\(ticks)", color: HUDPanelStyle.selected))
+        }
+        return runs
+    }
+
+    /// Where the name column starts, right of the last cell.
+    private static func nameColumnX(state: DisplayListState, provider: ScaledFrameProvider) -> Int {
+        let capacity = state.wand.capacity
+        return provider.scaled(state.safeAreaInsets.left) + provider.scaled(hPad)
+            + capacity * provider.scaled(cellSize) + (capacity - 1) * provider.scaled(cellGap)
+            + provider.scaled(labelGap)
+    }
+
+    /// The width of `nameRuns`, cut at the right edge of the safe area.
+    private static func nameWidth(_ nameRuns: [DisplayTextRun], state: DisplayListState,
+                                  provider: ScaledFrameProvider, width: Int) -> Int {
+        let available = max(0, width - provider.scaled(state.safeAreaInsets.right)
+            - nameColumnX(state: state, provider: provider))
+        return min(BitmapFont.textWidth(nameRuns.map(\.text).joined()), available)
+    }
+
+    /// The strip's frame around its cells and `nameRuns`, at the safe area's left edge.
+    private static func frameRect(nameRuns: [DisplayTextRun], state: DisplayListState,
+                                  provider: ScaledFrameProvider, width: Int) -> DisplayRect {
+        let left = provider.scaled(state.safeAreaInsets.left)
+        let labelGap = provider.scaled(labelGap)
+        let cellsEnd = nameColumnX(state: state, provider: provider) - labelGap
+        let nameWidth = nameWidth(nameRuns, state: state, provider: provider, width: width)
+        return DisplayRect(x: left, y: topEdge(state: state, provider: provider),
+                           width: cellsEnd - left + (nameWidth > 0 ? labelGap + nameWidth : 0) + provider.scaled(hPad),
+                           height: provider.scaled(cellSize) + 2 * provider.scaled(vPad))
+    }
+
     public mutating func renderScaled(into list: inout DisplayList, state: DisplayListState, provider: ScaledFrameProvider) {
         frame = ComponentFrame()
         guard Self.isDrawn(state: state) else { return }
@@ -256,49 +314,20 @@ public struct WandSlotStrip: UIComponent, Sendable {
             state: state, provider: provider, width: list.width, height: list.height) { return }
         let wand = state.wand
         let capacity = wand.capacity
-        let perkValues = WandPerkValues(activePerks: state.activePerks)
 
         let sCellSize = provider.scaled(Self.cellSize)
         let sCellGap = provider.scaled(Self.cellGap)
         let sHPad = provider.scaled(Self.hPad)
         let sVPad = provider.scaled(Self.vPad)
-        let sLabelGap = provider.scaled(Self.labelGap)
         let safeLeft = provider.scaled(state.safeAreaInsets.left)
-        let safeRight = provider.scaled(state.safeAreaInsets.right)
 
-        let originY = Self.topEdge(state: state, provider: provider)
-
-        // Total cell width (cells + gaps between them)
-        let totalCellWidth = capacity * sCellSize + (capacity - 1) * sCellGap
-
-        // Name column: the selected slot only (one line of text, so one slot;
-        // `[` / `]` reads the others). No column for a wand with no spells.
-        var nameRuns: [DisplayTextRun] = []
-        if wand.slots.contains(where: { $0 != nil }) {
-            let selected = wand.slots.indices.contains(wand.activeSlotIndex) ? wand.slots[wand.activeSlotIndex] : nil
-            if let spell = selected {
-                nameRuns.append(DisplayTextRun(text: spell.blueprint.name, color: HUDPanelStyle.text))
-                if let costRun = manaCostRun(spell, perkValues: perkValues) {
-                    nameRuns.append(costRun)
-                }
-                if spell.cooldownRemaining > 0 {
-                    nameRuns.append(DisplayTextRun(text: " cd\(spell.cooldownRemaining)", color: HUDPanelStyle.selected))
-                }
-            } else {
-                nameRuns.append(DisplayTextRun(text: "-", color: HUDPanelStyle.dim))
-            }
-        }
-        let nameColumnX = safeLeft + sHPad + totalCellWidth + sLabelGap
-        let availableForNames = max(0, list.width - safeRight - nameColumnX)
-        let actualNameWidth = min(BitmapFont.textWidth(nameRuns.map(\.text).joined()), availableForNames)
-
-        // Frame: starts at safeLeft, height = cell + 2*vPad
-        let frameWidth = totalCellWidth + (actualNameWidth > 0 ? sLabelGap + actualNameWidth : 0) + sHPad
-        let frameHeight = sCellSize + 2 * sVPad
-        frame = ComponentFrame(
-            origin: ComponentPoint(x: safeLeft, y: originY),
-            size: ComponentSize(width: frameWidth, height: frameHeight)
-        )
+        let nameRuns = Self.nameRuns(state: state) { $0.cooldownRemaining }
+        let nameColumnX = Self.nameColumnX(state: state, provider: provider)
+        let actualNameWidth = Self.nameWidth(nameRuns, state: state, provider: provider, width: list.width)
+        let rect = Self.frameRect(nameRuns: nameRuns, state: state, provider: provider, width: list.width)
+        let originY = rect.y
+        frame = ComponentFrame(origin: ComponentPoint(x: rect.x, y: rect.y),
+                               size: ComponentSize(width: rect.width, height: rect.height))
 
         let resolvedNextSlot = state.nextWandSlot.flatMap { InventoryPanelComponent.firingSlot(of: wand, from: $0) }
         let activeSlot = wand.activeSlotIndex
@@ -467,6 +496,18 @@ public struct TouchControlsComponent: UIComponent {
         let columns = max(topLeft.count, topLeftSecondRow.count)
         return provider.scaled(state.safeAreaInsets.left) + provider.scaled(provider.outerPadding)
             + columns * buttonSide(state: state, provider: provider) + (columns - 1) * provider.scaled(gap)
+    }
+
+    /// The rect around the two top-left button rows; nil without touch controls.
+    static func topLeftArea(state: DisplayListState, provider: ScaledFrameProvider) -> DisplayRect? {
+        guard state.touchControls else { return nil }
+        let columns = max(topLeft.count, topLeftSecondRow.count)
+        let padding = provider.scaled(provider.outerPadding)
+        let top = provider.scaled(state.safeAreaInsets.top) + padding
+        return DisplayRect(x: provider.scaled(state.safeAreaInsets.left) + padding, y: top,
+                           width: columns * buttonSide(state: state, provider: provider)
+                               + (columns - 1) * provider.scaled(gap),
+                           height: topLeftBottom(state: state, provider: provider) - top)
     }
 
     /// Height (display-list pixels) the bottom button row takes above the

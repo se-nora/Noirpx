@@ -551,13 +551,14 @@ back when that closes.
 
 - **Layout**: the panel's bottom edge is at the bottom of the safe area, above
   the touch button row and the hover-label pill. Top to bottom: `Gold
-  <runGold>` with the `Reroll 10 gold` button right-aligned in the same
-  header row (the label is built from `SanctuaryVisit.rerollPrice`), one row
-  per offer in shop order, which groups the kinds (spells,
+  <runGold>`, one row per offer in shop order, which groups the kinds (spells,
   wands, flask fills, perks; the title is the spell's name, `Wand (N slots)`,
   `Flask: <cells> <material>` or `Perk: <name>`), then `Assemble Wand`, `Edit Wand` and `Continue` buttons, side by
-  side or wrapped into rows when the width is too narrow for one. An empty shop
-  shows `Sold out`. Rows and buttons are as tall as a touch button, and so is
+  side or wrapped into rows when the width is too narrow for one; where the
+  `Reroll 10 gold` button goes is described below. An empty shop
+  shows `Sold out`. Rows and buttons are as tall as a touch button (offer rows
+  and Reroll's own row can be lower, as the Fallback and Reroll items below
+  say), and so is
   the header row while it holds the Reroll button (one text line otherwise); a title too
   wide for its column is cut and ended with `..`. The panel keeps clear of the
   player: the sanctuary world is the one 32x24 cell room, so the player is
@@ -573,11 +574,19 @@ back when that closes.
      two.
   3. **Below, relaxed**: as Below with two columns only and a minimum of 2
      title glyphs, so titles are cut short.
-  4. **Fallback**: centred at the bottom of the safe area, in the fewest
-     columns (one up to one per offer) that keep its top at or below the safe
-     top; when none does, one column per offer with the panel held at the safe
-     top. A shop of 13 offers takes 3 or 4 columns on a landscape phone and 2
-     on a portrait one. It can cover the room.
+  4. **Fallback**: centred at the bottom of the safe area. It can cover the
+     room. It takes the fewest columns (one up to one per offer) that keep its
+     top at or below the safe top; when none does, one column per offer with
+     the panel held at the safe top. Only when the panel's rect overlaps the
+     wand slot strip or a touch button at the top left (pause, map, inventory,
+     palette), and only where that clears them all, it changes: to the fewest
+     further columns that keep the minimum width for 8 title glyphs and cut no
+     two different titles to the same text; failing that, to offer rows as low
+     as the 44 pt touch target, in the same columns or in more under the same
+     two conditions. The strip counts at the width it has while the selected
+     spell is on full cooldown (`WandSlotStrip.reservedFrame`), so a cooldown
+     never moves the shop. A shop of 13 offers takes 3 or 4 columns on a
+     landscape phone, where long titles are cut, and 2 on a portrait one.
 
   Columns read left to right, each filled top to bottom: offer `index` sits
   in column `index / offerLines` at line `index % offerLines`, `offerLines`
@@ -594,21 +603,33 @@ back when that closes.
   the inventory and palette row and the HUD bar until purchases shrink the
   shop; the pause and map buttons stay reachable, and crafting stays
   reachable through `toggleCrafting`.
-- **Reroll button**: shown only where the panel with its 44 px header row
-  still has a placement that clears the player, the wand slot strip and the
-  Pause and Map buttons. Where none does, the button is absent: no text, no
-  border, no hit region, no tag and no accessibility element, and the panel is
-  exactly the one laid out without a reroll row, so a tap where the row would
-  be hits the panel backing. A shop of five or six offers has no such
-  placement on the iPhone SE in landscape, on an iPhone in landscape with
-  safe-area insets, on the 3x phone and the iPad in portrait with insets, and
-  on small portrait phones; macOS and the iPad in landscape always show the
-  button. The follow-up goal `sanctuary-shop-compact-layout` owns a
-  layout that fits it there. The button is
-  enabled while the visit has not rerolled and the run holds at least the
-  price; used or unaffordable, it is drawn dim with its border and has no hit
-  region. It is inert while the perk page replaces the offers (the offers it
-  would replace are not on screen), whatever the gold.
+- **Reroll button**: drawn on every screen, with the label built from
+  `SanctuaryVisit.rerollPrice`. It is right-aligned in the header row where the
+  panel with that touch-button-tall row has a placement that clears the player.
+  Otherwise the header is one text line and Reroll is among the `Assemble
+  Wand`, `Edit Wand` and `Continue` buttons: at the end of the first button row
+  with room for it; failing that, all four share one compact row (half the gap,
+  less side padding, no button narrower than a touch button); failing that,
+  Reroll joins the first row that has room for it once compact; failing that,
+  it takes a row of its own. Where the shop would clear the player without
+  Reroll but not with it, placements 1 to 3 are tried again with offer rows as
+  low as the 44 pt touch target, then with Reroll's own row that low too. The button is enabled while the visit has not
+  rerolled and the run holds at least the price; used or unaffordable, it is
+  drawn dim with its border and has no hit region. It is inert while the perk
+  page replaces the offers (the offers it would replace are not on screen),
+  whatever the gold. The perk choice does not change where it goes.
+  Limitation: where Reroll needs a row of its own and rows cannot shrink enough
+  to pay for it, the shop falls back and covers part of the room only because
+  of that row. No iPhone or iPad checked is affected, only window sizes between
+  them. With a 44 px touch target, six offers and no insets these are about 269
+  to 314 px wide by 620 to 684 px tall and 563 to 665 by 372 to 400 with touch
+  controls, and 200 by 720 to 784, 371 to 416 by 508 to 572 and 785 to 887 by
+  320 to 348 with key hints; other offer counts move the heights. With a 22 px
+  target the bands are 269 to 314 by 424 to 436 with touch controls and three
+  offers, and 200 px wide or, with three offers, 340 px tall with key hints.
+  The row can cost the wand slot strip the same way: the one phone checked
+  where it does is an iPhone 8 Plus in portrait (270x480, touch controls) with
+  11 or 12 offers.
 - **Affordability**: an affordable row is a hit region. A row the run's gold
   does not cover is dim and has none.
 - **Clicks**: the panel backing is a `.hudPanel` hit region, so a click on the
@@ -637,7 +658,10 @@ back when that closes.
   nil, because no offer is on screen to buy. The Reroll button has no key and
   its label carries no key hint on any device.
 - **Catalog**: `UICatalog` shows the shop after its reroll as
-  `sanctuary-panel-reroll-used` (the index-1 offers, the button dim).
+  `sanctuary-panel-reroll-used` (the index-1 offers, the button dim), and the
+  iPhone SE shops with Reroll in the button rows as
+  `sanctuary-shop-se-landscape` (six offers) and `sanctuary-shop-se-portrait`
+  (11 offers).
 
 ### Perk choice
 

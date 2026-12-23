@@ -1,7 +1,7 @@
 ---
 id: headless-explosion-brush-route-seed
 title: Make the explosion-brush headless route independent of the random run seed
-status: todo
+status: inprogress
 priority: 40
 track: noita
 depends: []

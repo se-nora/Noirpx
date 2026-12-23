@@ -61,3 +61,36 @@ footprint and whether it grows through the suite.
    with `-` and a suggested ceiling. If the run cannot complete, say so as an
    unverified dimension.
 6. `scripts/checks.sh <worktree> --quick` passes with the warning gate clean.
+
+## Result
+
+The hosted test step now records the test host's physical footprint per test in
+`.build/checks-logs/hosted-memory.tsv` and prints a short summary
+(`scripts/hosted-test-watchdog.py --memory-report`). Exit codes and the 6144 MB
+limit are unchanged.
+
+One real hosted run (1030 tests, 0 failures, one row each):
+
+- Highest sampled peak: 1934 MB, in
+  `HeadlessStateRouteTests testEveryRouteReachesItsScreen`. The next highest
+  test peaked at 725 MB.
+- Top 5 by growth (end minus start):
+  - +340 MB `HeadlessStateRouteTests testEveryRouteReachesItsScreen`
+  - +256 MB `MemoryFootprintTests testTouching256MBRaisesCurrentFootprintAndPeakStaysAtOrAboveCurrent`
+    (touches 256 MB on purpose)
+  - +90 MB `MetalRendererTests testEntitiesUseTheCameraAlpha`
+  - +88 MB `MetalRendererTests testSkippedTickCameraEventQueue`
+  - +84 MB `MetalRendererTests testRunGenerationCameraEventIsolation`
+- Rows with `-`: 0 of 1030.
+- Suggested ceiling: 4096 MB, about twice the one measured peak. Suggestion
+  only; it rests mostly on the one 1934 MB test.
+
+Not verified: run-to-run spread and a loaded machine (one run); a spike between
+two readings; whether xcodebuild batches test lines, which would blur the
+attribution of very short tests; the stderr summary on killed, limit and signal
+exits (the rows are tested); the cost of the extra readings; the forced `ps`
+timeout path of the self-test; that the self-test's growing test lasts under
+2 s. Showcase: none, test tooling only.
+
+The post-mortem of a host killed from outside is the follow-up goal
+`hosted-host-kill-post-mortem`.

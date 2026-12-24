@@ -320,14 +320,61 @@ final class DebrisSaveTests: XCTestCase {
                 XCTAssertEqual(deferred, waitingCount - (debrisSearchRowsPerTick + 399) / 400)
                 XCTAssertGreaterThan(deferred, 0, "the budget defers some of the waiting debris")
             }
-            for simulation in simulations.dropFirst() {
-                XCTAssertEqual(simulation.snapshot.digest, simulations[0].snapshot.digest, "tick \(tick)")
-                XCTAssertEqual(digest(of: simulation.debrisState), digest(of: simulations[0].debrisState),
-                               "tick \(tick)")
-                XCTAssertEqual(simulation.debrisState, simulations[0].debrisState, "tick \(tick)")
-            }
+            assertSameTick(simulations, tick: tick)
         }
         XCTAssertEqual(simulations[0].debrisState, DebrisState(nextId: 200), "all debris has landed")
+    }
+
+    /// Debris thrown by real explosions in, beside and away from water is the
+    /// same on every tick for 1, 2 and 4 workers until it has landed.
+    func testBlastDebrisDigestsMatchAcrossWorkerCounts() throws {
+        var simulations = try [1, 2, 4].map { workers in
+            var simulation = Simulation(seed: 1, schedule: try .phased(workers: workers))
+            // A tank across chunk edges: a sand bed, a pool over its left half.
+            for y in -1...121 {
+                for x in -1...128 {
+                    if x < 0 || x > 127 || y < 0 || y > 120 {
+                        simulation.set(.sanctuaryWall, at: CellPosition(x: x, y: y))
+                    } else if y < 40 {
+                        simulation.set(.sand, at: CellPosition(x: x, y: y))
+                    } else if y < 56 && x < 64 {
+                        simulation.set(.water, at: CellPosition(x: x, y: y))
+                    }
+                }
+            }
+            for x in [32, 64, 96] {
+                simulation.pendingExplosions.append(
+                    ExplosionInput(center: CellPosition(x: x, y: 39), radius: 6, power: 300))
+            }
+            return simulation
+        }
+
+        var tick = 0
+        var spawned: UInt64 = 0
+        var airborneAfterFirstTick = 0
+        repeat {
+            tick += 1
+            for index in simulations.indices { try simulations[index].advance() }
+            let state = simulations[0].debrisState
+            if tick == 1 {
+                spawned = state.nextId - 1
+                airborneAfterFirstTick = state.particles.count
+            }
+            assertSameTick(simulations, tick: tick)
+        } while tick < 300 && !simulations[0].debrisState.particles.isEmpty
+
+        XCTAssertGreaterThan(spawned, 0, "the blasts spawn debris")
+        XCTAssertGreaterThan(airborneAfterFirstTick, 0, "some blast debris is still in flight after its first tick")
+        XCTAssertEqual(simulations[0].debrisState.particles, [], "all debris has landed")
+    }
+
+    private func assertSameTick(_ simulations: [Simulation], tick: Int, line: UInt = #line) {
+        for simulation in simulations.dropFirst() {
+            XCTAssertEqual(simulation.snapshot.digest, simulations[0].snapshot.digest, "tick \(tick)", line: line)
+            XCTAssertEqual(digest(of: simulation.debrisState), digest(of: simulations[0].debrisState),
+                           "tick \(tick)", line: line)
+            XCTAssertEqual(simulation.debrisState, simulations[0].debrisState, "tick \(tick)", line: line)
+        }
     }
 
     // MARK: - Formats

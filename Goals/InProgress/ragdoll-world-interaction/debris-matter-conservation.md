@@ -1,7 +1,7 @@
 ---
 id: debris-matter-conservation
 title: Debris never loses the cell it carries
-status: todo
+status: inprogress
 priority: 9
 complexity: 8
 track: noita

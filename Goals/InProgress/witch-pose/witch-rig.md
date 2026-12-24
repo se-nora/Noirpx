@@ -1,7 +1,7 @@
 ---
 id: witch-rig
 title: Witch ragdoll rig data, reference pose and coordinates
-status: todo
+status: inprogress
 priority: 9
 complexity: 3
 track: noita

@@ -351,10 +351,138 @@ final class WitchMotionTests: XCTestCase {
         }
     }
 
+    /// Seeded walks of short spells, so state changes pile up inside one blend,
+    /// with step-ups, landings and turns among them.
+    func testRepeatedlyInterruptedBlendsStayContinuousAndEnd() {
+        var walk = InterruptionWalk()
+        for seed in 0..<8 {
+            walk.run(seed: UInt64(seed), ticks: 3_000)
+        }
+        XCTAssertNil(walk.firstViolation)
+        XCTAssertEqual(walk.tickCount, 24_000)
+        for facing in Self.facings {
+            let counts = walk.counts[facing == .right ? 0 : 1]
+            XCTAssertGreaterThan(counts.interruptedTwice, 0, "\(facing)")
+            XCTAssertGreaterThan(counts.interruptedThrice, 0, "\(facing)")
+            XCTAssertGreaterThan(counts.stepUps, 0, "\(facing)")
+            XCTAssertGreaterThan(counts.landings, 0, "\(facing)")
+        }
+    }
+
+    private struct InterruptionWalk {
+        /// What happened inside blends that had been interrupted at least twice.
+        struct Counts {
+            var interruptedTwice = 0
+            var interruptedThrice = 0
+            var stepUps = 0
+            var landings = 0
+        }
+
+        private(set) var counts = [Counts(), Counts()]
+        private(set) var tickCount = 0
+        private(set) var firstViolation: String?
+        private var context = ""
+
+        mutating func run(seed: UInt64, ticks: Int) {
+            var random = SplitMix64(seed: seed)
+            func roll(_ bound: Int) -> Int { Int(random.next() % UInt64(bound)) }
+            var motion = WitchMotion()
+            var pose = WitchRig.referencePose
+            motion.writePose(into: &pose)
+            var isGrounded = true
+            var facing = RagdollFacing.right
+            var kind = Sweep.Kind.idle
+            var spellRemaining = 0
+            // State changes since the running blend began, its first one not counted.
+            var interruptions = 0
+            for tick in 0..<ticks {
+                if spellRemaining == 0 {
+                    kind = Sweep.Kind.allCases[roll(Sweep.Kind.allCases.count)]
+                    spellRemaining = 1 + (roll(8) == 0 ? roll(12) : roll(3))
+                    if roll(6) == 0 { facing = facing == .right ? .left : .right }
+                }
+                spellRemaining -= 1
+                var input = kind.input(wasGrounded: isGrounded, facing: facing)
+                if kind == .run && roll(3) == 0 { input.dy = 1 + roll(3) }
+                if kind.isGrounded && !isGrounded { input.landingImpact = 1 + roll(12) }
+                isGrounded = kind.isGrounded
+
+                let state = motion.state
+                let wasBlending = motion.isBlending
+                context = "seed \(seed) tick \(tick): \(input), after state \(state)"
+                advance(&motion, &pose, input)
+                tickCount += 1
+                if motion.state != state {
+                    interruptions = wasBlending ? interruptions + 1 : 0
+                } else if !wasBlending {
+                    interruptions = 0
+                }
+                if interruptions >= 2 {
+                    let side = motion.facing == .right ? 0 : 1
+                    if motion.state != state && interruptions == 2 { counts[side].interruptedTwice += 1 }
+                    if motion.state != state && interruptions == 3 { counts[side].interruptedThrice += 1 }
+                    if input.stepUpCells > 0 { counts[side].stepUps += 1 }
+                    if input.landingImpact > 0 { counts[side].landings += 1 }
+                }
+                checkSettling(motion, pose, kind: kind, wasGrounded: isGrounded)
+            }
+        }
+
+        /// From here, holding `kind` ends the blend on its target pose.
+        private mutating func checkSettling(_ start: WitchMotion, _ startPose: [FixedPoint],
+                                            kind: Sweep.Kind, wasGrounded: Bool) {
+            var motion = start
+            var pose = startPose
+            // Four ticks of grace, six of blend and six of impulse decay at most.
+            for _ in 0..<16 {
+                advance(&motion, &pose, kind.input(wasGrounded: wasGrounded, facing: start.facing))
+            }
+            let expected: WitchMotion.State = switch kind {
+            case .idle: .idle
+            case .run: .run
+            case .rising: .rising
+            case .falling: .falling
+            case .levitating: .levitating
+            }
+            var target = WitchRig.referencePose
+            WitchMotion.writePose(WitchMotion.targets(for: expected, phase: motion.phase), impulseDip: 0,
+                                  facing: motion.facing, into: &target)
+            if motion.state != expected || motion.isBlending || pose != target {
+                fail("holding \(kind) did not settle: \(motion.state), blending \(motion.isBlending)")
+            }
+        }
+
+        private mutating func advance(_ motion: inout WitchMotion, _ pose: inout [FixedPoint],
+                                      _ input: WitchMotionInput) {
+            let before = pose
+            let facing = motion.facing
+            motion.advance(input)
+            motion.writePose(into: &pose)
+            if let violation = WitchPoseGeometry.violation(pose: pose, facing: motion.facing,
+                                                           rootDip: motion.rootDip) {
+                fail(violation)
+            }
+            // A turn mirrors and re-places the pose.
+            guard motion.facing == facing else { return }
+            let root = WitchRig.Joint.root.rawValue
+            for joint in WitchPoseGeometry.drivenIndices {
+                let movedX = (pose[joint].x - pose[root].x) - (before[joint].x - before[root].x)
+                let movedY = (pose[joint].y - pose[root].y) - (before[joint].y - before[root].y)
+                if abs(movedX) > 384 || abs(movedY) > 384 {
+                    fail("\(WitchRig.rig.jointNames[joint]) moved (\(movedX),\(movedY))")
+                }
+            }
+        }
+
+        private mutating func fail(_ message: String) {
+            if firstViolation == nil { firstViolation = "\(context): \(message)" }
+        }
+    }
+
     /// Every input change from every settled start, with every impulse on every
     /// tick: no joint jumps, no pose breaks, every blend ends.
     private struct Sweep {
-        private enum Kind: CaseIterable {
+        fileprivate enum Kind: CaseIterable {
             case idle, run, rising, falling, levitating
 
             var isGrounded: Bool { self == .idle || self == .run }

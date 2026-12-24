@@ -81,6 +81,10 @@ extension SandboxScenario {
         for perk in layout.perks where !perks.insert(perk).inserted {
             throw SandboxError.duplicatePerk(perk)
         }
+        if let arena = layout.boss,
+           !CaveRun.canAttachBoss(arena: arena, width: cave.worldWidth, height: cave.worldHeight) {
+            throw SandboxError.invalidBossArena(originX: arena.originX, originY: arena.originY)
+        }
     }
 
     /// True for a spell that flies (lifetime above 0); modifiers only change the next one.

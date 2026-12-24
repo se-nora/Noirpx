@@ -52,6 +52,8 @@ enum HeadlessCondition: Equatable {
     case sanctuary
     /// A run is on screen with its character at this HUD depth or deeper.
     case depth(Int)
+    /// A run is on screen with its boss winding up an attack.
+    case bossWindup
 }
 
 /// One line of the headless control grammar, shared by `--script` and
@@ -73,6 +75,8 @@ enum HeadlessCommand: Equatable {
     case ui
     case clickTag(String)
     case state
+    /// Starts a run on the boss level with the character in the arena.
+    case bossArena(seed: UInt64)
     /// Clears a shaft under the character down past the cave's exit band.
     case digToExit
     /// Adds gold to the run in the sanctuary.
@@ -198,10 +202,11 @@ enum HeadlessCommand: Equatable {
                 timeout = try integer(String(words[1].dropFirst("timeout=".count)), millisecondsRange, "timeout")
                 words.removeLast()
             }
-            try expect(1, "until screen=<name>|loaded|hurt|sanctuary|depth=N [timeout=MS]")
+            try expect(1, "until screen=<name>|loaded|hurt|sanctuary|boss-windup|depth=N [timeout=MS]")
             if words[0] == "loaded" { return .until(.loaded, timeoutMilliseconds: timeout) }
             if words[0] == "hurt" { return .until(.hurt, timeoutMilliseconds: timeout) }
             if words[0] == "sanctuary" { return .until(.sanctuary, timeoutMilliseconds: timeout) }
+            if words[0] == "boss-windup" { return .until(.bossWindup, timeoutMilliseconds: timeout) }
             if words[0].hasPrefix("depth=") {
                 let depth = try integer(String(words[0].dropFirst("depth=".count)), depthRange, "depth")
                 return .until(.depth(depth), timeoutMilliseconds: timeout)
@@ -209,7 +214,7 @@ enum HeadlessCommand: Equatable {
             guard words[0].hasPrefix("screen="),
                   let screen = AppScreen(rawValue: String(words[0].dropFirst("screen=".count))) else {
                 let names = AppScreen.allCases.map(\.rawValue).joined(separator: "|")
-                throw ParseError("until needs loaded, hurt, sanctuary, depth=N or screen=\(names): \(words[0])")
+                throw ParseError("until needs loaded, hurt, sanctuary, boss-windup, depth=N or screen=\(names): \(words[0])")
             }
             return .until(.screen(screen), timeoutMilliseconds: timeout)
         case "move":
@@ -252,6 +257,12 @@ enum HeadlessCommand: Equatable {
         case "state":
             try expect(0, "state")
             return .state
+        case "boss-arena":
+            try expect(1, "boss-arena SEED")
+            guard let seed = UInt64(words[0]) else {
+                throw ParseError("SEED must be a whole number of 0 or more: \(words[0])")
+            }
+            return .bossArena(seed: seed)
         case "dig-to-exit":
             try expect(0, "dig-to-exit")
             return .digToExit

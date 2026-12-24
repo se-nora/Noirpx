@@ -117,12 +117,12 @@ final class StandardHUDTests: XCTestCase {
         let canvas = HUDCanvas(destinationWidth: 800, destinationHeight: 450, designHeight: 450)!
         let ui = GameUI.standard(canvas: canvas)
         let ids = ui.children.map { $0.id }
-        // Order is intentional: in-game HUD first (HudBar, WandSlotStrip, hoverLabel, then
+        // Order is intentional: in-game HUD first (HudBar, WandSlotStrip, bossBar, hoverLabel, then
         // panels: inventory, materialPicker, debugPanel, wandEditPanel, worldMap, touchControls,
         // sanctuaryPanel, sanctuaryPerkPanel, wandAssemblyPanel), then the sandboxPlayback panel, then screen overlays (titleScreen,
         // seedEntry, sandboxList, deathSummary, craftingPanel), then modals (pauseOverlay, the
         // slotPicker over it with its slotConfirmDialog, settingsScreen).
-        XCTAssertEqual(ids, ["hudBar", "wandSlotStrip", "hoverLabel", "inventoryPanel",
+        XCTAssertEqual(ids, ["hudBar", "wandSlotStrip", "bossBar", "hoverLabel", "inventoryPanel",
                              "materialPicker", "debugPanel", "wandEditPanel", "worldMap",
                              "touchControls", "sanctuaryPanel", "sanctuaryPerkPanel", "wandAssemblyPanel",
                              "sandboxPlayback", "titleScreen",

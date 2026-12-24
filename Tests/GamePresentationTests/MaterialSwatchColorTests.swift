@@ -305,7 +305,7 @@ final class MaterialSwatchColorTests: XCTestCase {
     private func testWorldMapLegendItems(_ items: [DisplayItem], panelName: String, panelColor: DisplayColor) {
         // Legend swatches are fillRect at x = legendX+6, size 8x8
         var legendSwatches: [(String, DisplayRect, DisplayColor)] = []
-        let legendLabels = ["Gold", "Magic Liquid", "Sanctuary", "Biome", "Spawn"]
+        let legendLabels = ["Gold", "Magic Liquid", "Warded wall", "Biome", "Spawn"]
         for item in items {
             if case .fillRect(let rect, let color) = item,
                rect.width == 8, rect.height == 8,
@@ -313,7 +313,7 @@ final class MaterialSwatchColorTests: XCTestCase {
                    // Match by color since we don't have label in item
                    if label == "Gold" { return color == DisplayColor.material(.gold) }
                    if label == "Magic Liquid" { return color == DisplayColor.material(.magicLiquid) }
-                   if label == "Sanctuary" { return color == DisplayColor.rgba(255, 255, 0, 255) }
+                   if label == "Warded wall" { return color == DisplayColor.rgba(255, 255, 0, 255) }
                    if label == "Biome" { return color == DisplayColor.rgba(180, 180, 180, 255) }
                    if label == "Spawn" { return color == DisplayColor.rgba(255, 165, 0, 255) }
                    return false
@@ -321,7 +321,7 @@ final class MaterialSwatchColorTests: XCTestCase {
                 let label = legendLabels.first { lbl in
                     if lbl == "Gold" { return color == DisplayColor.material(.gold) }
                     if lbl == "Magic Liquid" { return color == DisplayColor.material(.magicLiquid) }
-                    if lbl == "Sanctuary" { return color == DisplayColor.rgba(255, 255, 0, 255) }
+                    if lbl == "Warded wall" { return color == DisplayColor.rgba(255, 255, 0, 255) }
                     if lbl == "Biome" { return color == DisplayColor.rgba(180, 180, 180, 255) }
                     if lbl == "Spawn" { return color == DisplayColor.rgba(255, 165, 0, 255) }
                     return false

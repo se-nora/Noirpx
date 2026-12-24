@@ -1,8 +1,8 @@
 import Foundation
 import SimulationCore
 
-/// Draws creatures from RenderFrame using procedural sprite atlas, then loot
-/// pickup glyphs on top of them.
+/// Draws creatures from RenderFrame using procedural sprite atlas, then the
+/// boss, then loot pickup glyphs on top of them.
 /// Animation state machine (presentation-only):
 ///   - idle when velocity ≈ 0
 ///   - walk when velocity ≠ 0 (frame rate ∝ speed)
@@ -30,6 +30,11 @@ public struct CreaturePass: RenderPass {
             renderCreature(creature, into: &pixels, viewport: context.viewport, camX: camX, camY: camY, width: width, height: height, frameIndex: context.frameIndex)
         }
 
+        // The boss over creatures - matches FixturePixels.drawBoss.
+        frame.boss?.draw(columns: width, rows: height, cameraX: camX, cameraY: camY) { pixel, color in
+            FixturePixels.storeRGBA(color, into: &pixels, pixel: pixel)
+        }
+
         // Loot pickup glyphs on top of creatures - matches FixturePixels.drawPickups.
         for pickup in frame.pickups {
             for cell in pickup.glyph {
@@ -40,7 +45,8 @@ public struct CreaturePass: RenderPass {
             }
         }
 
-        return LayerOutput(pixels: pixels, renderedChunks: 0, drawCalls: frame.creatures.count + frame.pickups.count)
+        return LayerOutput(pixels: pixels, renderedChunks: 0,
+                           drawCalls: frame.creatures.count + (frame.boss == nil ? 0 : 1) + frame.pickups.count)
     }
 
     /// Renders a single creature from the sprite atlas.

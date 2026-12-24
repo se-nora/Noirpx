@@ -65,6 +65,13 @@ soon as its condition holds, so a route whose event never comes fails with
 - `playing` covers cave, daily and streamed runs, and the map, inventory and
   material overlays. `key ^` opens the debug panel, which names the mode
   (`CAVE RUN`, `STREAMED RUN`), position and depth.
+- The boss arena is `screen=playing` on level 8: a walled room with the boss
+  (Facet Regent), and the boss bar with its health while the fight is on.
+  `goto boss-arena` gets there: `boss-arena SEED` (headless only) starts a run
+  on that level with the character inside the arena, `until boss-windup` waits
+  until the boss marks its next attack, and the capture shows that mark. The
+  boss keeps attacking, so a character left standing dies. The exit stays
+  sealed until the boss is defeated, and `dig-to-exit` fails at once there.
 - The sanctuary is `screen=playing` with the sanctuary panel (gold, one row per
   offer, Assemble Wand, Edit Wand and Continue) and the free perk choice (up to
   three perks, one to take), reached by descending to the cave's exit band.

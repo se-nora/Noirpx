@@ -106,8 +106,12 @@ public struct SnapshotBundle: Sendable {
     public let worldSpawn: CellPosition
 
     /// Cells left down to the cave's exit, floored at 0; nil where there is no
-    /// exit to reach (sanctuary and streamed runs).
+    /// exit to reach (sanctuary and streamed runs) and while an undefeated boss
+    /// keeps the exit shut.
     public let cellsToExit: Int?
+
+    /// The boss encounter of a boss level; nil elsewhere.
+    public let boss: BossEncounter?
 
     /// Total simulation steps executed since run start (for sim/wall ratio).
     public let totalSteps: UInt64
@@ -180,6 +184,7 @@ public struct SnapshotBundle: Sendable {
         worldSpawnY: Int,
         worldSpawn: CellPosition,
         cellsToExit: Int? = nil,
+        boss: BossEncounter? = nil,
         totalSteps: UInt64,
         simulatedToWallRatio: Double,
         seed: UInt64,
@@ -224,6 +229,7 @@ public struct SnapshotBundle: Sendable {
         self.worldSpawnY = worldSpawnY
         self.worldSpawn = worldSpawn
         self.cellsToExit = cellsToExit
+        self.boss = boss
         self.totalSteps = totalSteps
         self.simulatedToWallRatio = simulatedToWallRatio
         self.seed = seed
@@ -325,6 +331,7 @@ public struct SnapshotBundle: Sendable {
             rigidBodySnapshots: fullSnapshot.rigidBodies,
             deadCreatureTracking: &deadTracking,
             pickups: run.pickups,
+            boss: run.boss,
             exitBoundaryRow: run.exitBoundaryRow,
             background: .cave(run.biomeName)
         )
@@ -361,7 +368,8 @@ public struct SnapshotBundle: Sendable {
             worldSize: (run.world.size.width, run.world.size.height),
             worldSpawnY: run.world.spawn.y,
             worldSpawn: run.world.spawn,
-            cellsToExit: run.sanctuaryState == .notInSanctuary ? max(0, run.cellsToExitBand) : nil,
+            cellsToExit: run.sanctuaryState == .notInSanctuary && run.exitIsOpen ? max(0, run.cellsToExitBand) : nil,
+            boss: run.boss,
             totalSteps: totalSteps,
             simulatedToWallRatio: simulatedToWallRatio,
             seed: run.seed,
@@ -404,6 +412,7 @@ public struct SnapshotBundle: Sendable {
             rigidBodySnapshots: snapshot.rigidBodies,
             deadCreatureTracking: &deadTracking,
             pickups: run.pickups,
+            boss: run.boss,
             exitBoundaryRow: run.exitBoundaryRow,
             background: .cave(run.biomeName)
         )
@@ -440,7 +449,8 @@ public struct SnapshotBundle: Sendable {
             worldSize: (run.world.size.width, run.world.size.height),
             worldSpawnY: run.world.spawn.y,
             worldSpawn: run.world.spawn,
-            cellsToExit: run.sanctuaryState == .notInSanctuary ? max(0, run.cellsToExitBand) : nil,
+            cellsToExit: run.sanctuaryState == .notInSanctuary && run.exitIsOpen ? max(0, run.cellsToExitBand) : nil,
+            boss: run.boss,
             totalSteps: totalSteps,
             simulatedToWallRatio: simulatedToWallRatio,
             seed: run.seed,

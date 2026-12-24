@@ -135,6 +135,9 @@ final class HeadlessStateRouteTests: XCTestCase {
                 XCTAssertTrue(tags.contains(.titleSeedRandom))
                 XCTAssertFalse(tags.contains(.titleDailyRun), "title buttons stay clickable under the seed keypad")
             }
+            if route.name == "boss-arena" {
+                try await assertBossArena(session, host)
+            }
             if route.name == "brush-outline" {
                 XCTAssertNotNil(host.model.displayState?.brushPointer, "the pointer rests on the world")
             }
@@ -179,6 +182,19 @@ final class HeadlessStateRouteTests: XCTestCase {
                 try assertShopRerolled(host, goldBeforeGrant: goldBeforeGrant, state: state)
             }
         }
+    }
+
+    /// The boss level with the boss fighting and its bar shown; its exit is
+    /// sealed, so `dig-to-exit` refuses at once.
+    private func assertBossArena(_ session: HeadlessSession, _ host: HeadlessHost) async throws {
+        let bundle = try XCTUnwrap(host.model.currentBundle)
+        XCTAssertEqual(bundle.level, CaveRun.bossLevel)
+        XCTAssertEqual(bundle.boss?.status, .engaged)
+        XCTAssertNotNil(host.model.displayState?.bossBar, "the boss bar is shown")
+        let refused = await session.execute("dig-to-exit")
+        XCTAssertFalse(refused.ok)
+        XCTAssertEqual(refused.status, 1, "a refusal, not a timeout")
+        XCTAssertEqual(refused.fields["error"] as? String, "dig-to-exit: the exit is sealed by the boss")
     }
 
     /// The shop after the route bought indices 10, 7, 5 and 0 of the seed-42

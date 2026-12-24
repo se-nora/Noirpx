@@ -32,13 +32,17 @@ public struct SaveCodec: Sendable {
     /// one typed offer list. Only valid with bits 0 and 1; without it the block
     /// holds the legacy spell list and optional wand.
     static let sanctuaryOfferListFlag: UInt16 = 0x0004
-    /// Header flag bit 3 of a run save: a creature-relations block ends the
-    /// payload (after the sanctuary block, if any).
+    /// Header flag bit 3 of a run save: a creature-relations block follows the
+    /// next pickup id (after the sanctuary block, if any).
     static let creatureRelationsBlockFlag: UInt16 = 0x0008
     /// Header flag bit 4 of a run save: the sanctuary shop was rerolled, and
     /// one reroll-index byte follows the block's perk fields. Only valid with
     /// bits 0, 1 and 2; an unused reroll is not flagged.
     static let sanctuaryRerollFlag: UInt16 = 0x0010
+    /// Header flag bit 5 of a run save: a boss encounter block ends the content
+    /// (after the creature-relations block, if any). Never valid with a
+    /// sanctuary flag: the sanctuary has no boss.
+    static let bossEncounterBlockFlag: UInt16 = 0x0020
 
     /// Not saved (intentionally excluded from save payload):
     /// - In-flight spell projectiles (SpellProjectileState)
@@ -1533,7 +1537,8 @@ public struct SaveCodec: Sendable {
             modifiers: run.modifiers,
             pickups: run.pickups,
             nextPickupId: run.nextPickupId,
-            sanctuary: try sanctuarySaveState(of: run.sanctuaryState)
+            sanctuary: try sanctuarySaveState(of: run.sanctuaryState),
+            boss: run.boss.map { BossSaveState($0) }
         )
     }
 
@@ -1722,6 +1727,9 @@ public struct SaveCodec: Sendable {
         }
         if state.creatures.contains(where: \.hasRelationState) {
             flags |= SaveCodec.creatureRelationsBlockFlag
+        }
+        if state.boss != nil {
+            flags |= SaveCodec.bossEncounterBlockFlag
         }
         writeU16(flags, into: &header, at: 6)
         writeU16(SaveCodec.rulesVersion, into: &header, at: 8)
@@ -2016,6 +2024,12 @@ public struct SaveCodec: Sendable {
                 encoder.writeOptionalU64(creature.lockedTargetId)
             }
         }
+
+        // ---- Boss encounter (header flag bit 5) ----
+        try state.validateBoss()
+        if let boss = state.boss {
+            encoder.writeBoss(boss)
+        }
     }
 
     /// Decodes a Cave Run save blob into a full `RunSaveState`. The checksum
@@ -2038,13 +2052,15 @@ public struct SaveCodec: Sendable {
         // Each sanctuary flag needs the ones below it: no sanctuary, the legacy
         // block without or with its perk block, the offer-list block, or the
         // offer-list block with a rerolled shop. The creature-relations bit is
-        // independent of them.
+        // independent of them; the boss bit excludes them all.
         let sanctuaryBlock = SaveCodec.sanctuaryBlockFlag
         let perkChoiceBlock = sanctuaryBlock | SaveCodec.sanctuaryPerkChoiceFlag
         let offerListBlock = perkChoiceBlock | SaveCodec.sanctuaryOfferListFlag
-        let sanctuaryFlags = flags & ~SaveCodec.creatureRelationsBlockFlag
+        let hasBossBlock = flags & SaveCodec.bossEncounterBlockFlag != 0
+        let sanctuaryFlags = flags & ~(SaveCodec.creatureRelationsBlockFlag | SaveCodec.bossEncounterBlockFlag)
         let rerolledBlock = offerListBlock | SaveCodec.sanctuaryRerollFlag
-        guard [0, sanctuaryBlock, perkChoiceBlock, offerListBlock, rerolledBlock].contains(sanctuaryFlags) else {
+        guard [0, sanctuaryBlock, perkChoiceBlock, offerListBlock, rerolledBlock].contains(sanctuaryFlags),
+              !hasBossBlock || sanctuaryFlags == 0 else {
             throw SaveError.unsupportedFlags(flags)
         }
         let rulesVersion = readU16(bytes, at: 8)
@@ -2982,6 +2998,62 @@ public struct SaveCodec: Sendable {
                 creatures[creatureIndex].lockedTargetId = lockedTargetId
             }
         }
+
+        // ---- Boss encounter (header flag bit 5) ----
+        // Only what a value cannot represent is refused here; `validateBoss`
+        // checks the values once the state is complete.
+        var boss: BossSaveState?
+        if hasBossBlock {
+            func payloadFlag(_ field: SaveField) throws -> Bool {
+                switch try payloadU8() {
+                case 0: return false
+                case 1: return true
+                default: throw SaveError.invalidGameplayField(field)
+                }
+            }
+            func payloadCell() throws -> CellPosition {
+                let x = Int(try payloadI32())
+                return CellPosition(x: x, y: Int(try payloadI32()))
+            }
+            func payloadAttackKind() throws -> BossEncounter.AttackKind {
+                guard let kind = BossEncounter.AttackKind(rawValue: try payloadU8()) else {
+                    throw SaveError.invalidGameplayField(.bossStage)
+                }
+                return kind
+            }
+            // The count is checked before any id is read.
+            func payloadIds(_ field: SaveCountField, limit: Int) throws -> [UInt64] {
+                let count = Int(try payloadU8())
+                guard count <= limit else {
+                    throw SaveError.oversizedCount(field: field, declared: count, limit: limit)
+                }
+                return try (0..<count).map { _ in try payloadU64() }
+            }
+            let origin = try payloadCell()
+            let arena = BossArena(originX: origin.x, originY: origin.y, mirrored: try payloadFlag(.bossArena))
+            guard let status = BossEncounter.Status(rawValue: try payloadU8()) else {
+                throw SaveError.invalidGameplayField(.bossStatus)
+            }
+            let bossHealth = Int(try payloadU16())
+            let position = try payloadCell()
+            let stage: BossEncounter.Stage
+            switch try payloadU8() {
+            case 0: stage = .recover
+            case 1: stage = .windup(try payloadAttackKind())
+            case 2: stage = .strike(try payloadAttackKind())
+            default: throw SaveError.invalidGameplayField(.bossStage)
+            }
+            let stageTicksRemaining = Int(try payloadU8())
+            let patternIndex = Int(try payloadU8())
+            let target = try payloadFlag(.bossTarget) ? try payloadCell() : nil
+            let hitFlashTicksRemaining = Int(try payloadU8())
+            let addIds = try payloadIds(.bossAdds, limit: BossEncounter.maxAdds)
+            let rewardPickupIds = try payloadIds(.bossRewards, limit: CaveRun.bossRewardDrops.count)
+            boss = BossSaveState(arena: arena, status: status, health: bossHealth, position: position, stage: stage,
+                                 stageTicksRemaining: stageTicksRemaining, patternIndex: patternIndex,
+                                 target: target, hitFlashTicksRemaining: hitFlashTicksRemaining,
+                                 addIds: addIds, rewardPickupIds: rewardPickupIds)
+        }
         // Header flags select the optional blocks, so the content ends here.
         guard offset == contentEnd else {
             throw SaveError.payloadSizeMismatch(declaredBytes: bytes.count,
@@ -3001,7 +3073,7 @@ public struct SaveCodec: Sendable {
                                  travelRemainderQ8: value.travelRemainderQ8)
         }
 
-        return RunSaveState(
+        let state = RunSaveState(
             seed: seed,
             tick: tick,
             randomState: randomState,
@@ -3048,8 +3120,11 @@ public struct SaveCodec: Sendable {
             modifiers: modifiers,
             pickups: pickups,
             nextPickupId: nextPickupId,
-            sanctuary: sanctuary
+            sanctuary: sanctuary,
+            boss: boss
         )
+        try state.validateBoss()
+        return state
     }
 
     // MARK: - Helper functions for CaveRun types
@@ -3135,6 +3210,43 @@ public struct SaveCodec: Sendable {
         func writeI32(_ value: Int32) {
             let u32 = UInt32(bitPattern: value)
             writeU32(u32)
+        }
+
+        /// The boss encounter block; `RunSaveState.validateBoss` has bounded every value.
+        func writeBoss(_ boss: BossSaveState) {
+            func writeCell(_ cell: CellPosition) {
+                writeI32(Int32(cell.x))
+                writeI32(Int32(cell.y))
+            }
+            func writeIds(_ ids: [UInt64]) {
+                writeU8(UInt8(ids.count))
+                ids.forEach(writeU64)
+            }
+            writeCell(CellPosition(x: boss.arena.originX, y: boss.arena.originY))
+            writeU8(boss.arena.mirrored ? 1 : 0)
+            writeU8(boss.status.rawValue)
+            writeU16(UInt16(boss.health))
+            writeCell(boss.position)
+            // The attack kind follows only the stages that have one.
+            switch boss.stage {
+            case .recover:
+                writeU8(0)
+            case .windup(let kind):
+                writeU8(1)
+                writeU8(kind.rawValue)
+            case .strike(let kind):
+                writeU8(2)
+                writeU8(kind.rawValue)
+            }
+            writeU8(UInt8(boss.stageTicksRemaining))
+            writeU8(UInt8(boss.patternIndex))
+            writeU8(boss.target == nil ? 0 : 1)
+            if let target = boss.target {
+                writeCell(target)
+            }
+            writeU8(UInt8(boss.hitFlashTicksRemaining))
+            writeIds(boss.addIds)
+            writeIds(boss.rewardPickupIds)
         }
 
         /// One wand entry: a loadout wand, or a wand the sanctuary shop sells.

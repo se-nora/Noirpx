@@ -20,7 +20,7 @@ without a window and identical on macOS and iOS.
   `placement`. `DisplayListState.viewportWidth/Height` carry the canvas size
   and `safeAreaInsets` the window insets in canvas pixels.
 - **Tree**: `GameUI.standard` lays out its children at scale 1 on the canvas,
-  in draw order: `HudBar`, `WandSlotStrip`, `HoverLabel`, `InventoryPanel`,
+  in draw order: `HudBar`, `WandSlotStrip`, `BossBar`, `HoverLabel`, `InventoryPanel`,
   `MaterialPicker`, `DebugPanel`, `WandEditPanel`, `WorldMap`, `TouchControls`,
   `SanctuaryPanel`, `SanctuaryPerkPanel`, `WandAssemblyPanel`, `SandboxPlayback`, then the screens
   `TitleScreen`, `SeedEntry`,
@@ -133,7 +133,8 @@ catch clicks through it.
   (`state.inStreamedSanctuary`; not `sanctuaryState`, which unlocks wand
   editing). The lines are absent in a sanctuary run, which has neither an exit
   nor a depth, and in sandbox playback, which draws no `HudBar` while a cave
-  scenario's world still shows the marker. The `WandSlotStrip` sits below the
+  scenario's world still shows the marker. `Exit <n>` and the marker are also
+  absent while a boss keeps the exit shut. The `WandSlotStrip` sits below the
   lines. Showcase videos of streamed scenarios, rendered outside sandbox
   playback, draw the two streamed lines alone with `HudBar` under their caption
   (`ScenarioRender.readoutState`, `ScenarioRender.readoutUI`). Showcase videos
@@ -159,6 +160,14 @@ catch clicks through it.
   (`DisplayListState.outcome == .playing`) and neither the inventory nor the
   wand edit panel is open: those cover the strip's place and list the same
   slots. Display-only: no hit regions, clicks pass through to the world.
+- **`BossBar`** (`BossBarComponent`): the boss name ("Facet Regent"),
+  `health/max` and a health bar, drawn from `state.bossBar`
+  (`BossBarState`), which is non-nil only while the boss is engaged, the run is
+  playing and it is outside a sanctuary; hidden wherever `HudBar` is.
+  200 logical px wide, centred in the top gap between the touch buttons (or the
+  left safe edge) and the `HudBar` cluster (`HudBar.clusterWidth`), shrinking
+  to the gap; a gap under 140 px centres it 8 px below the `WandSlotStrip`
+  (`bottomEdge`) instead. Display-only; panels draw over it.
 - **`HoverLabel`**: the name of the material under the cursor or touch, in a
   pill at the bottom left inside the safe area. It sits above the touch
   controls when they are shown. Display-only, and no other component
@@ -294,10 +303,10 @@ consumes the key down, so no `^` is left pending to compose with the next key.
   viewport are revealed. Keyed to `snapshot.tick` for deterministic replay; a
   repeated tick is idempotent.
 - **POIs on explored cells only**: gold (yellow), magic liquid (cyan),
-  sanctuary wall (yellow, in the sanctuary band), biome band boundaries
+  sanctuary wall (yellow), biome band boundaries
   (horizontal gray lines), spawn pad (orange), player position (green).
-- **Legend**: top-left inside the map border: Gold, Magic Liquid, Sanctuary,
-  Biome, Spawn.
+- **Legend**: top-left inside the map border: Gold, Magic Liquid, Warded wall
+  (sanctuary and boss arena walls), Biome, Spawn.
 - **Reset**: cleared on Restart, New Run, and level advance. Not persisted
   across app sessions.
 - **Streamed run**: the same toggle opens `StreamedWorldMapOverlay` over a

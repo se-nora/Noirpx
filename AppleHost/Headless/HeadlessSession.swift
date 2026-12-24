@@ -2,6 +2,7 @@
 import AppKit
 import CryptoKit
 import GamePresentation
+import SimulationCore
 
 /// The reply to one command: one JSON object, plus the batch exit status.
 struct HeadlessReply {
@@ -239,6 +240,11 @@ final class HeadlessSession {
             return ["x": element.center.x, "y": element.center.y]
         case .state:
             return try state()
+        case .bossArena(let seed):
+            guard host.model.startHeadlessBossArena(seed: seed) else {
+                throw CommandFailure(message: "boss-arena needs no sandbox open and no run loading")
+            }
+            await settle()
         case .digToExit:
             return try await digToExit()
         case .grantGold(let amount):
@@ -303,6 +309,9 @@ final class HeadlessSession {
             case .depth(let depth):
                 met = model.appScreen == .playing
                     && model.currentBundle.map { $0.worldSpawnY - $0.character.position.y >= depth } == true
+            case .bossWindup:
+                met = model.appScreen == .playing && model.loadingProgress == nil
+                    && model.currentBundle?.boss.map(Self.isWindingUp) == true
             }
             let elapsed = Int((ProcessInfo.processInfo.systemUptime - started) * 1000)
             if met {
@@ -317,12 +326,20 @@ final class HeadlessSession {
         }
     }
 
+    private static func isWindingUp(_ boss: BossEncounter) -> Bool {
+        guard boss.status == .engaged, case .windup = boss.stage else { return false }
+        return true
+    }
+
     /// Asks the worker to clear a shaft under the character, then runs frames
     /// until the run reaches the sanctuary (or the next level in a world without
-    /// one). Fails on death, a replaced run, or after
-    /// `HeadlessCommand.digToExitTimeoutMilliseconds`.
+    /// one). Fails at once while a boss seals the exit, and on death, a replaced
+    /// run, or after `HeadlessCommand.digToExitTimeoutMilliseconds`.
     private func digToExit() async throws -> [String: Any] {
         let model = host.model
+        guard !model.bossSealsExit else {
+            throw CommandFailure(message: "dig-to-exit: the exit is sealed by the boss")
+        }
         guard let start = model.currentBundle, model.digToExit() else {
             throw CommandFailure(message: "dig-to-exit needs a cave run being played")
         }

@@ -2442,6 +2442,26 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   and restore digest version 21. See
   [cave world](docs/interfaces/cave-world-and-cave-run.md#biome-structures) and
   [snapshots and digest](docs/interfaces/snapshots-digest.md#digest-version-22-biome-structure-rooms).
+- **The boss is a separate session value, not a `Creature.Kind`:** the Facet
+  Regent is `CaveRun.boss` (`BossEncounter`, a pure value with no RNG) with its
+  own hit test, save block, digest block and render data. A species has one
+  attack mode and no phases, statuses could stun-lock it, and a new kind touches
+  about 20 consumers and the palette-lineup fingerprint. Its attacks are danger
+  rects, not projectiles, because projectiles in flight are not saved. Its adds
+  are ordinary bounders that give no loot or kill credit, since it summons
+  without end. It has no contact damage, and its damage counts as a creature
+  shot: a new damage cause is a saved enum value and would force a rules bump.
+  Way back: delete the value, its blocks and the arena pass.
+- **Level 8 (Crystal Lab) holds a sealed boss arena that gates the exit:** a
+  fixed template of indestructible wall goes into the finished cave at a hashed
+  column (authored rooms stamped into generated rock, rather than noise-shaped
+  ones), and the placer carves a connector when the spawn cannot reach the
+  door. The level completes only once the boss is defeated. Levels without an
+  arena (other levels, `.pacifist`, worlds under 1024 x 512, streamed runs)
+  generate and play as if the feature did not exist. A save without a boss
+  block restores without boss or arena and with an open exit, so
+  `rulesVersion` stays 32. See
+  [boss arena and encounter](docs/interfaces/cave-world-and-cave-run.md#boss-arena-and-encounter).
 
 ## Open decisions and risks
 

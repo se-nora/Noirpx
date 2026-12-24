@@ -721,6 +721,97 @@ input types (`InputSnapshot` in `InputAdapters`) depend on `SimulationCore`;
   the pre-pass grid by `CaveSpawnTemplate.termination` and stored.
 - `fallLimit = world.extents.minY - 4` (four-cell safety margin below the
   world's lowest non-empty cell).
+- On a level that needs a boss arena the generator also stamps one
+  (`CaveWorld.arena`), `CaveRun.boss` starts dormant, and no creature of the
+  level's roster is placed inside the arena's outer rect. `init` throws
+  `SimulationError.bossArenaPlacementFailed` when the world has no place for it
+  (see [Boss arena and encounter](#boss-arena-and-encounter)).
+
+### Boss arena and encounter
+
+Level `CaveRun.bossLevel` (8) holds one boss, the Facet Regent, unless the run
+has the `.pacifist` modifier or the world is smaller than 1024 x 512. Any other
+level or run has `boss == nil`, no arena and an open exit.
+
+**Arena** (`BossArena`: `originX`, `originY`, `mirrored`). The origin is the
+bottom-left world cell of a 104 x 56 outer rect, and all geometry derives from
+it. In template cells (`u` right, `v` up, mirroring flips `u`):
+
+| Part | Cells |
+|---|---|
+| Wall ring | 3 thick, `.sanctuaryWall` |
+| Door, the only opening | `u 0..<3, v 9..<21` |
+| Main floor | feet row `v = 9` for `u < 83` |
+| Step | feet row `v = 6` for `u 83..<89` |
+| Exit well | feet row `v = 3` for `u 89..<101` |
+| Boss home | 17 x 13 body, bottom-left `(43, 22)` |
+| Add spots | `u` = 20, 76, 36, 60 at `v = 9` |
+| Reward | `(52, 9)` |
+
+`originY = exitBandY - 3`, so the well floor is on the exit band and the player
+leaves by stepping into the well once the boss is defeated.
+
+**Placement.** `CaveWorldGenerator(includesBossArena: true)` stamps the arena
+into the finished cave. Candidate columns are 64 hashed ones, then a scan of
+every column with both mirrors. A candidate keeps clear of vaults, structure
+rooms, the spawn pad's room, the spawn shaft and its walls, the landing cells
+and the goal. When a character body cannot reach the door from the spawn, or
+the goal is no longer connected to the spawn, the placer carves a connector that
+avoids protected cells and the
+neighbours of dangerous materials. The world's bottom border row becomes
+`.sanctuaryWall`, so the floor of the exit band cannot be dug out. Extents and
+spawn are those of the same level without an arena, and with the flag off the
+output does not depend on the feature.
+
+**Encounter** (`BossEncounter`, no RNG). The boss has 240 health and is
+`dormant` until a whole character body is inside the arena. On that tick it is
+`engaged`, creatures touching the door are removed, and the door is walled with
+`.sanctuaryWall` for good. It has no contact damage, takes no status effects and
+ignores terrain. Phase 1 lasts above two thirds of its health, phase 2 above one
+third, then phase 3.
+
+| Phase | Attack pattern | Recovery between attacks |
+|---|---|---|
+| 1 | shard burst | 60 ticks |
+| 2 | prism beam, shard burst, summon | 45 ticks |
+| 3 | floor eruption, prism beam, summon, shard burst | 30 ticks |
+
+| Attack | Windup / strike (ticks) | Player damage | Danger area, clipped to the interior |
+|---|---|---|---|
+| shard burst | 36 / 6 | 12 | 17 x 17 centred on the target |
+| prism beam | 48 / 8 | 16 | full width, 7 rows from the target's feet row |
+| floor eruption | 60 / 10 | 20 | 12-wide, 20-high columns every 24, one centred on the target |
+| summon | 40 / 0 | none | the add spots |
+
+The target is the player's body position when the windup starts. Damage lands
+once, on the first strike tick, if a danger rect touches the body, with the
+`.creatureProjectile` cause. The fight opens with 60 ticks of recovery, and a
+phase change cancels the current attack, restarts the pattern and recovers for
+60 ticks. While recovering the boss drifts one cell every 2 ticks toward the
+player's column at a fixed height.
+
+A projectile path crossing the boss body hits once per projectile, for 8 plus
+the damage bonus, doubled for the player's shots under glass cannon; creature
+shots are ignored. A blast that reaches the body deals its `power`. Nothing
+hurts a dormant or defeated boss.
+
+**Adds** are bounders: at most 2 per summon and 3 alive, placed on the first add
+spots free of blocking cells, on top of the level's creature cap. They die like
+any creature but give no loot and no `runKills` credit. The boss's defeat
+removes the living ones without remains.
+
+**Defeat and reward.** The reward is 150 gold and a tier 2 core wand part
+(`facet-core`), dropped at the reward cell. These pickups do not age and are not
+evicted by the live-pickup cap. When the player already stands on the exit band
+on the killing tick, the level completes on that tick, so what the player can
+carry is collected directly and only the rest drops.
+
+`exitIsOpen` is true with no boss or a defeated one. While it is false,
+`exitBoundaryRow` is nil, the band rule does not complete the level and
+`requestLevelComplete()` returns false. A player death ends the run and with it
+the encounter; entering the sanctuary sets `boss = nil`.
+`placeCharacterInBossArena()` puts the character on the main floor inside the
+door and serves headless tooling only.
 
 ### Authored runs
 
@@ -747,6 +838,10 @@ showcase scenarios (`SandboxRunner`) use it.
   `SimulationError.worldGenerationFailed` (never clamped); a non-empty cell
   outside the world, or a player body (5 × 9 from `playerPosition`) that does
   not fit inside it, throws `SimulationError.positionOutOfBounds`.
+- `attachBoss(arena:)` adds a dormant boss to an authored run whose `cells`
+  already hold the arena, and throws `SimulationError.bossArenaPlacementFailed`
+  unless `canAttachBoss(arena:width:height:)` accepts it: wholly inside the
+  world, with the exit well's feet row on the exit band.
 - Not resumable: `makeSaveState` encodes an authored run, but
   `restore(from:)` regenerates the world from the seed and size and rejects
   it with `SaveError.worldMetadataMismatch`.
@@ -795,6 +890,15 @@ tick ends after step 7):
 7. **Sanctuary early return**: in the sanctuary the tick ends; the creature
    pass, pickups, material damage, player statuses, fall damage, fall limit and
    completion steps below do not run.
+
+    7b. **Boss encounter** (`advanceBoss()`, only with a boss): the encounter
+    reads this tick's projectile paths and blasts before the creature pass
+    consumes them, and the body position after the character's move, so the door
+    closes behind a body that is wholly inside. It engages, takes hits, moves
+    and attacks, then the run seals the door, drops the reward, spawns adds and
+    applies attack damage (see
+    [Boss arena and encounter](#boss-arena-and-encounter)). Death returns here.
+
 8. **Creature pass** (`advanceCreatures()`): path search (see
    [Chase pathing in a Cave Run](#chase-pathing-in-a-cave-run)), spawns, AI,
    movement, hazards, and projectile, explosion and bite damage. The creature step itself is
@@ -838,10 +942,10 @@ tick ends after step 7):
     `fallLimit = world.extents.minY - 4` (four-cell safety margin below the
     world's lowest non-empty cell).
 13. **Level completion (band rule)**: if `outcome == .playing &&
-    sanctuaryState == .notInSanctuary`, then `character.position.y <= exitBandY`
+    sanctuaryState == .notInSanctuary && exitIsOpen`, then `character.position.y <= exitBandY`
     → `levelComplete = true`. The exit band is at `exitBandY = extents.minY +
     size.height / completionBandFraction` (default fraction = 16). Death on the
-    same tick takes precedence: death from damage in steps 5, 8, 10, 10b and 11
+    same tick takes precedence: death from damage in steps 5, 7b, 8, 10, 10b and 11
     returns early, and the fall-limit step (12) sets `.died` and returns before
     this step.
 
@@ -852,8 +956,8 @@ by the test harness as `insufficientDescent`, not as a `CaveRun.Outcome`.
 ### Exit boundary marker
 
 `exitBoundaryRow` publishes `exitBandY` for hosts that mark the level exit.
-It is nil in a sanctuary (no exit band) and once completion has latched; a
-dead run still publishes it. The simulation never reads it back.
+It is nil in a sanctuary (no exit band), while a boss keeps the exit shut and
+once completion has latched; a dead run still publishes it. The simulation never reads it back.
 `RenderFrameBuilder.make(..., exitBoundaryRow:)` copies it into
 `RenderFrame.exitBoundaryRow`, and `ExitBandMarker` draws that row as a
 dotted line one cell high across the visible columns: dash cells take the
@@ -1207,7 +1311,10 @@ once while the perk is active.
   `movementPhase`, `bitePauseRemaining`, status count, and per active status
   (raw value order) raw value, remaining ticks, source and potency. While the
   player has a status, the player's status count and the same four values per
-  active status follow the creatures.
+  active status follow the creatures. Only with a boss, a block tagged
+  `0x424F_5353` comes last and covers every saved boss value: arena, status,
+  health, position, stage and attack, stage ticks, pattern index, target, flash
+  ticks, add ids and reward pickup ids.
 - Character state (`healthThousandths`, `lastLandingImpactVelocity`) is outside
   the simulation snapshot and its digest; health is part of `sessionDigest`.
 - No wall-clock or platform input is read; the host supplies ticks.
@@ -1241,6 +1348,13 @@ starts with both empty.
 Creature path state is not saved either: a restored run starts with an empty
 pathfinder and no creature holding a path or goal (see
 [Chase pathing in a Cave Run](#chase-pathing-in-a-cave-run)).
+
+A boss encounter round-trips through the
+[boss encounter block](save-format.md#boss-encounter-block). The saved arena
+governs, not the one the generator places today, and `restore` asks the
+generator for an arena only when the block is present: a save without one loads
+with no boss, no arena and an open exit. Projectiles in flight, and which of
+them already hit the boss, are not saved.
 
 ### Sanctuary (Safe Zone Between Levels)
 
@@ -1454,8 +1568,9 @@ shop. The generator is a pure function of its arguments.
 
 #### Indestructible Sanctuary Walls
 
-- **`Material.sanctuaryWall`** (raw value 16) — new material used for sanctuary
-  room borders.
+- **`Material.sanctuaryWall`** (raw value 16) — material of sanctuary room
+  borders, the boss arena's walls, floors and closed door, and the bottom border
+  row of a level with a boss arena.
 - **`isIndestructible: Bool`** property on `Material` — `true` only for
   `sanctuaryWall`.
 - Simulation paint/dig/explosion paths check `isIndestructible` and no-op on

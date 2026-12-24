@@ -806,6 +806,14 @@ public struct Simulation {
         set(.empty, at: position)
     }
 
+    /// Writes `material` into `cells` at once, between ticks: no command budget
+    /// can drop the write. Indestructible cells keep their material.
+    mutating func sealCells(_ cells: [CellPosition], with material: Material) {
+        for cell in cells where isInBounds(cell) {
+            set(material, at: cell)
+        }
+    }
+
     public func materialForGameplay(at position: CellPosition) -> Material {
         material(at: position)
     }

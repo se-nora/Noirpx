@@ -205,6 +205,31 @@ internal enum CaveSpawnTemplate {
                 1...min(layout.roomRightCol + clearanceRadius, layout.width - 2))
     }
 
+    /// Cells (`gy * width + gx`) that a later connector must not carve: the pad
+    /// with its closed room, the shaft with its flank walls, and the end of the
+    /// fall. At a capped shaft the lowest body height of the flanks may open, so
+    /// the way out is sideways off the cap, never down through it. The landing
+    /// floor of an open shaft is not included.
+    static func connectorKeepOut(layout: Layout, termination: Termination) -> Set<Int> {
+        var cells = Set<Int>()
+        func add(cols: ClosedRange<Int>, rows: ClosedRange<Int>) {
+            for gy in rows {
+                for gx in cols { cells.insert(gy * layout.width + gx) }
+            }
+        }
+        let shaftCols = layout.leftFlankLeft...layout.rightFlankRight
+        let shaftTopRow = layout.padFloorRow - 1
+        add(cols: layout.leftFlankLeft...layout.rightWallRight, rows: shaftTopRow...layout.ceilingBottomRow)
+        switch termination.kind {
+        case .openCave:
+            add(cols: shaftCols, rows: termination.carveBottomRow...shaftTopRow)
+        case .cap:
+            add(cols: shaftCols, rows: (termination.carveBottomRow + bodyHeight)...shaftTopRow)
+            add(cols: shaftCols, rows: (termination.carveBottomRow - 1)...(termination.carveBottomRow - 1))
+        }
+        return cells
+    }
+
     /// Scans the unmodified grid for a full-width two-row opening in the shaft band.
     /// - Parameters:
     ///   - layout: The precomputed layout (must have valid capRow, minBottomRow, shaft band columns).

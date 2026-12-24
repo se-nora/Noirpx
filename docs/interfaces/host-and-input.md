@@ -77,6 +77,11 @@ Blocking material paint inside the character body is rejected by `CaveRun.paint`
   - iOS: Metal-drawn touch controls (`TouchControlsComponent`, see [hud.md](hud.md)): left/right/jump held per touch, cycle material, world map, pause, inventory, material picker; no pulse, no wand, no spell crafting in CaveRun
 - **Restart / New Run:** Restart reuses same seed; New Run advances seed by
   golden-ratio constant `0x9e3779b97f4a7c15` (Knuth).
+- **Boss arena start:** `.startBossArena(seed:)` is headless tooling only:
+  `GameModel.startHeadlessBossArena(seed:)` (macOS) is its one sender. The
+  worker starts a run as for `.newRun`, but on `CaveRun.bossLevel` and with
+  `CaveRun.placeCharacterInBossArena()` applied before the first frame. A later
+  restart starts level 1 of the same seed.
 - **Sanctuary run control:** `.exitSanctuary`,
   `.purchaseSanctuaryOffer(offerId:)` and `.grantGold(amount)` target tick 0 and
   apply as soon as the worker drains them. A purchase or grant outside the
@@ -126,8 +131,11 @@ Blocking material paint inside the character body is rejected by `CaveRun.paint`
   its first key-down (not a repeat or key-up) runs the row's action, through the
   same `handleActionTag` path as a click.
 - **Exit readout:** `SnapshotBundle.cellsToExit` is the Cave Run's
-  `cellsToExitBand` floored at 0, nil in the sanctuary and in streamed runs;
-  `GameModel` passes it to `DisplayListState.cellsToExit`.
+  `cellsToExitBand` floored at 0, nil in the sanctuary, while a boss keeps the
+  exit shut, and in streamed runs; `GameModel` passes it to
+  `DisplayListState.cellsToExit`.
+- **Boss:** `SnapshotBundle.boss` is the Cave Run's `CaveRun.boss` (nil outside
+  a boss level); both cave builders also pass it to `RenderFrameBuilder.make`.
 - **Exit marker:** the host passes the Cave Run's `exitBoundaryRow` to
   `RenderFrameBuilder.make(..., exitBoundaryRow:)` (nil in the sanctuary,
   after completion latches, and in streamed runs); the renderer draws
@@ -497,9 +505,9 @@ decides whether the worker is unpaused.
   tick-0 bundle. `.endSandbox` is not a run start: it drops the runner and
   any recorded failure and, if a scenario had been installed (even one whose
   runner failed to build), publishes `.empty`; with nothing installed it does
-  nothing. `.restart`, `.newRun`, `.newStreamedRun`, `.loadRunFromSlot` and the
-  test-only `.loadRun` call the same end step first, so any run replaces a
-  scenario.
+  nothing. `.restart`, `.newRun`, `.startBossArena`, `.newStreamedRun`,
+  `.loadRunFromSlot` and the test-only `.loadRun` call the same end step first,
+  so any run replaces a scenario.
 - **Stepping.** While a runner is installed, `pump(steps:)` drains commands and
   then, unless paused, calls only `SandboxRunner.step()`, up to `steps` times
   and never past `durationTicks`. A step that throws holds the run at that
@@ -514,10 +522,11 @@ decides whether the worker is unpaused.
   `UInt64` run counter at every run start (restart, new run, load, next level,
   sanctuary exit, scenario start) and every bundle carries it as
   `SnapshotBundle.runGeneration`, so the renderer can tell two runs with equal
-  seed and level apart. Next level bumps it only once the level is built; a
-  failed build keeps the generation, leaves the run latched at the exit, and
-  calls `onNextLevelFailed(runGeneration)`, so `GameModel` shows one error and
-  never asks again for that generation. `SnapshotBundle.sandbox` is nil outside sandbox mode;
+  seed and level apart. Next level and sanctuary exit bump it only once the
+  level is built; a failed build keeps the generation, leaves the run latched
+  at the exit or in its sanctuary, and calls
+  `onNextLevelFailed(runGeneration)`, so `GameModel` shows one error; it never
+  asks again for a latched run. `SnapshotBundle.sandbox` is nil outside sandbox mode;
   otherwise it holds `SandboxPlaybackState` (`scenarioId`, the scenario's
   `cameraCenter` and `cameraLongEdgeCells`, `completedTicks`,
   `durationTicks`, and `isFinished` once `completedTicks >= durationTicks`).
@@ -1129,7 +1138,7 @@ with a new header when:
 | Event | Action |
 |---|---|
 | Restart (same seed or new seed) installs a run, cave or streamed | new file |
-| New run installs a run | new file |
+| New run or headless boss arena start installs a run | new file |
 | New streamed run installs a run | new file |
 | Next level: into the sanctuary, or with the no-sanctuary modifier into the next level | new file |
 | Exit sanctuary into the next level | new file |
@@ -1286,9 +1295,14 @@ screens, and a clock reset clears them. `dig-to-exit`
 has the worker clear a shaft under a Cave Run's character on every simulation
 tick until it falls into the exit band, and returns (`elapsedMs`) once the run
 is in the sanctuary, or on the next level in a world without one. It fails
-outside a played Cave Run, if the character dies, if the run is replaced, and
+outside a played Cave Run, at once while an undefeated boss seals the exit
+(`GameModel.bossSealsExit`), if the character dies, if the run is replaced, and
 after 600 s (the shared hang limit, status 4); it exists to reach the sanctuary
-without aiming drags. `grant-gold N` (1...1000000, headless only) adds gold to
+without aiming drags. `boss-arena SEED` (a `UInt64`, headless only) starts a run
+on the boss level with the character in the arena, in place of any run being
+played; it fails on a sandbox screen and while another run start is loading.
+`until boss-windup` waits for an engaged boss in an attack windup.
+`grant-gold N` (1...1000000, headless only) adds gold to
 the run in the sanctuary and fails anywhere else. `grant-wand-parts` (headless
 only) adds the fixed wand parts there, two of each type, and fails anywhere
 else.
@@ -1364,8 +1378,12 @@ read-only copy and cannot mutate simulation state:
 - `debris: [DebrisParticleSnapshot]` — debris from `snapshot.debris`.
 - `blastFlash: BlastFlash` — blast flash overlay from `snapshot.blastFlash`.
 - `pickups: [RenderPickup]` — loot pickups, ascending id, from `CaveRun.pickups`.
+- `boss: RenderBoss?` — body and attack marks of the boss from `CaveRun.boss`
+  (`nil` without a boss and once it is defeated). Drawn after creatures and
+  before pickups, never interpolated; its lights are in `lightSources`.
 - `exitBoundaryRow: Int?` — world row of the cave's exit boundary (`nil` in the
-  sanctuary, after completion latches, and in streamed runs).
+  sanctuary, after completion latches, while a boss keeps the exit shut, and in
+  streamed runs).
 - `background: BackgroundBiomeSource` — which biome background empty cells show
   (`.none` keeps the legacy colour).
 

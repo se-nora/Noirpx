@@ -586,19 +586,22 @@ start one (`click-tag titleStreamedRun`, `until loaded`).
 Commands, one per line (`#` starts a comment line):
 
 ```text
-size W H | frames N | wait MS | until screen=<name>|loaded|hurt|sanctuary|depth=N [timeout=MS]
+size W H | frames N | wait MS | until screen=<name>|loaded|hurt|sanctuary|boss-windup|depth=N [timeout=MS]
 move X Y | click X Y [right] | down X Y [right] | up X Y [right]
 drag X1 Y1 X2 Y2 MS [right] | key NAME [hold=MS] | keydown NAME | keyup NAME
-type TEXT | ui | click-tag TAG | state | dig-to-exit
+type TEXT | ui | click-tag TAG | state | dig-to-exit | boss-arena SEED
 capture NAME | record start NAME | record stop | quit
 ```
 
 `until` without `timeout=` waits up to 600 s, a hang guard that returns as soon
-as its condition holds; `dig-to-exit` uses the shared 600 s hang limit.
+as its condition holds; `dig-to-exit` uses the shared 600 s hang limit and
+fails at once while a boss seals the exit. `boss-arena SEED` starts a run on
+the boss level with the character in the arena.
 
 `until hurt` waits for a run on screen whose health is below its maximum,
 `until sanctuary` for one whose character is in a sanctuary of the streamed
-world, and `until depth=N` for one whose character is at HUD depth N or deeper.
+world, `until boss-windup` for one whose boss is winding up an attack, and
+`until depth=N` for one whose character is at HUD depth N or deeper.
 `state` also replies with `health` (a run's health, else null), and
 `footprintBytes` and `footprintPeakBytes`, the app
 process's physical memory footprint now and at its highest.

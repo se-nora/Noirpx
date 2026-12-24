@@ -4,8 +4,8 @@ import SimulationCore
 import XCTest
 @testable import Noirpx
 
-/// A next level the worker cannot build leaves the run latched at the exit:
-/// the host reports the failure once, never asks again for that run, and a
+/// A next level the worker cannot build leaves the run latched at the exit or
+/// in its sanctuary: the host reports the failure once, never asks again for that run, and a
 /// new run or restart clears the report. Runs are driven through the
 /// unstarted worker: every tick and every frame update is one the test makes.
 @MainActor
@@ -134,7 +134,85 @@ final class LevelBuildFailureTests: XCTestCase {
         return (latched, sent)
     }
 
+    /// Plays a run into its first sanctuary, then leaves it with a next level
+    /// that fails to build. The worker has applied the exit; its failure report
+    /// is only queued for the main actor. Returns the sanctuary bundle.
+    private func failSanctuaryExit(_ model: GameModel,
+                                   file: StaticString = #filePath, line: UInt = #line) throws -> SnapshotBundle {
+        model.newRun(seed: Self.seed)
+        step(model, 0)
+        try reachLatch(model, file: file, line: line)
+        model.update(at: 0)
+        step(model, 0)
+        let sanctuary = try XCTUnwrap(model.currentBundle, file: file, line: line)
+        guard case .inSanctuary = sanctuary.sanctuaryState else {
+            XCTFail("expected the sanctuary, got \(sanctuary.sanctuaryState)", file: file, line: line)
+            return sanctuary
+        }
+        model.simulationWorker.failsNextLevelBuildForTesting = true
+        model.exitSanctuary()
+        model.simulationWorker.pump(steps: 0)
+        return sanctuary
+    }
+
     // MARK: - Tests
+
+    func testFailedSanctuaryExitStaysInTheSanctuaryWithTheMessage() throws {
+        let model = makeModel()
+        let sanctuary = try failSanctuaryExit(model)
+        XCTAssertNil(model.errorMessage)
+        settle()
+        XCTAssertEqual(model.errorMessage, Self.failureMessage)
+        XCTAssertTrue(model.debugPanelOpen)
+
+        step(model, 1)
+        let bundle = try XCTUnwrap(model.currentBundle)
+        XCTAssertEqual(bundle.runGeneration, sanctuary.runGeneration)
+        XCTAssertEqual(bundle.sanctuaryState, sanctuary.sanctuaryState)
+        XCTAssertEqual(bundle.level, sanctuary.level)
+        XCTAssertEqual(model.sanctuaryState, sanctuary.sanctuaryState)
+        XCTAssertEqual(model.appScreen, .playing)
+        XCTAssertEqual(model.displayState?.errorMessage, Self.failureMessage)
+    }
+
+    func testRetriedSanctuaryExitClearsMessage() throws {
+        let model = makeModel()
+        let sanctuary = try failSanctuaryExit(model)
+        settle()
+        XCTAssertEqual(model.errorMessage, Self.failureMessage)
+
+        model.simulationWorker.failsNextLevelBuildForTesting = false
+        model.exitSanctuary()
+        XCTAssertNil(model.errorMessage)
+        step(model, 0)
+        settle()
+        XCTAssertNil(model.errorMessage)
+        XCTAssertEqual(try XCTUnwrap(model.currentBundle).level, sanctuary.level + 1)
+    }
+
+    func testNewRunAfterFailedSanctuaryExitClearsMessage() throws {
+        let model = makeModel()
+        let sanctuary = try failSanctuaryExit(model)
+        settle()
+        XCTAssertEqual(model.errorMessage, Self.failureMessage)
+
+        model.newRun(seed: Self.seed)
+        step(model, 0)
+        XCTAssertEqual(model.sanctuaryState, .notInSanctuary)
+        try assertFreshRun(model, after: sanctuary)
+    }
+
+    func testLateSanctuaryExitReportAfterNewRunIsAppliedIsDropped() throws {
+        let model = makeModel()
+        let sanctuary = try failSanctuaryExit(model)
+        model.newRun(seed: Self.seed)
+        step(model, 0)
+        XCTAssertNotEqual(try XCTUnwrap(model.currentBundle).runGeneration, sanctuary.runGeneration)
+
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        XCTAssertNil(model.errorMessage, "a report for a replaced run must be dropped")
+        XCTAssertFalse(model.debugPanelOpen)
+    }
 
     func testFailedBuildSendsOneNextLevel() throws {
         let model = makeModel()

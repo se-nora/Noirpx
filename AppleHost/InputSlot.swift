@@ -249,6 +249,10 @@ enum SimulationCommand: Sendable, Equatable {
     /// Add gold to a run in the sanctuary. Headless tooling only
     /// (`GameModel.grantHeadlessGold`): no key, tag or UI path sends it.
     case grantGold(Int)
+    /// Start a new run on the boss level with the character in the arena.
+    /// Headless tooling only (`GameModel.startHeadlessBossArena`): no key, tag,
+    /// launch setting or UI path sends it.
+    case startBossArena(seed: UInt64)
     /// Clear the way under the character down to the exit band of the run
     /// `runGeneration`. Headless tooling only: `GameModel.digToExit()` (macOS)
     /// is its one sender. Not behind `#if os(macOS)`, like `.grantGold`; no iOS

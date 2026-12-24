@@ -55,6 +55,16 @@ public struct SandboxRunner {
                 cells[cell] = shape.material == .empty ? nil : shape.material
             }
         }
+        if let arena = cave.layout.boss {
+            let outer = arena.outerRect
+            for y in outer.minY...outer.maxY {
+                for x in outer.minX...outer.maxX {
+                    let position = CellPosition(x: x, y: y)
+                    let material = arena.material(at: position)
+                    cells[position] = material == .empty ? nil : material
+                }
+            }
+        }
         // Border ring; it wins over any authored shape.
         for x in 0..<width {
             cells[CellPosition(x: x, y: 0)] = Self.borderMaterial
@@ -76,6 +86,9 @@ public struct SandboxRunner {
         }
         if slots.isEmpty { slots.append(nil) }
         run.wands = [Wand(slots: slots, capacity: slots.count)]
+        if let arena = cave.layout.boss {
+            try run.attachBoss(arena: arena)
+        }
         for perk in cave.layout.perks {
             _ = run.selectPerk(perk)
         }

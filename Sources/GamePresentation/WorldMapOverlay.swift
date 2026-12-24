@@ -140,7 +140,7 @@ public enum WorldMapOverlay {
         let legendItems: [(String, DisplayColor)] = [
             ("Gold", .material(.gold)),
             ("Magic Liquid", .material(.magicLiquid)),
-            ("Sanctuary", .rgba(255, 255, 0, 255)),
+            ("Warded wall", .rgba(255, 255, 0, 255)),
             ("Biome", .rgba(180, 180, 180, 255)),
             ("Spawn", .rgba(255, 165, 0, 255)),
         ]

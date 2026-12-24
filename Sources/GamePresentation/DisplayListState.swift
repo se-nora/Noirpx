@@ -169,6 +169,8 @@ public struct DisplayListState: Equatable, Sendable {
     /// The pointer on the world this frame; nil when the brush outline has
     /// nowhere to go (no run being played, pointer off the world).
     public let brushPointer: BrushPointer?
+    /// The engaged boss, drawn by `BossBarComponent`; nil without one.
+    public let bossBar: BossBarState?
     public let touchControls: Bool
     /// Smallest side of a touch target in canvas pixels: 44 points converted
     /// through the canvas magnification (`TouchControlsComponent` sizes its
@@ -338,7 +340,8 @@ public struct DisplayListState: Equatable, Sendable {
         playerFrozen: Bool = false,
         playerStunned: Bool = false,
         playerStatuses: StatusSlots = StatusSlots(),
-        brushPointer: BrushPointer? = nil
+        brushPointer: BrushPointer? = nil,
+        bossBar: BossBarState? = nil
     ) {
         self.version = version
         self.worldKind = worldKind
@@ -430,6 +433,7 @@ public struct DisplayListState: Equatable, Sendable {
         self.sandboxList = sandboxList
         self.sandboxPlayback = sandboxPlayback
         self.brushPointer = brushPointer
+        self.bossBar = bossBar
     }
 
     /// A minimal empty state for use when no simulation state is available.

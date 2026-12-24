@@ -121,6 +121,16 @@ public struct HudBar: UIComponent, Sendable {
         return labelWidth + provider.scaled(barSpacing) + provider.scaled(barWidth)
     }
 
+    /// Width of the cluster in list pixels: the widest of a bar row, the flask
+    /// swatch row and the readout lines.
+    static func clusterWidth(state: DisplayListState, provider: ScaledFrameProvider) -> Int {
+        let swatches = state.flaskContents.count
+        let swatchRowWidth = swatches == 0
+            ? 0 : swatches * provider.scaled(flaskSize) + (swatches - 1) * provider.scaled(flaskSpacing)
+        let readoutWidth = readoutLines(state: state).map { BitmapFont.textWidth($0) }.max() ?? 0
+        return max(rowWidth(provider: provider), swatchRowWidth, readoutWidth)
+    }
+
     /// Height (display-list pixels) the status lines add to the cluster; 0
     /// with no status. The swatches and readout sit below them.
     static func statusBlockHeight(state: DisplayListState, provider: ScaledFrameProvider) -> Int {
@@ -192,7 +202,7 @@ public struct HudBar: UIComponent, Sendable {
         let readoutWidths = readoutLines.map { BitmapFont.textWidth($0) }
         let readoutHeight = Self.readoutRowHeight(state: state, provider: provider)
 
-        let totalWidth = max(rowWidth, swatchRowWidth, readoutWidths.max() ?? 0)
+        let totalWidth = Self.clusterWidth(state: state, provider: provider)
         let totalHeight = Self.clusterHeight(state: state, provider: provider)
 
         // Top-right anchor; a canvas narrower than the cluster keeps its left edge on screen.

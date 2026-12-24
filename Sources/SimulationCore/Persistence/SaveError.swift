@@ -15,6 +15,10 @@ public enum SaveCountField: Equatable, Sendable {
     case sanctuaryPerkOffers
     /// Creature-relations entry count exceeds the saved creature count.
     case creatureRelations
+    /// Boss add id count exceeds `BossEncounter.maxAdds`.
+    case bossAdds
+    /// Boss reward id count exceeds the number of reward drops.
+    case bossRewards
 }
 
 /// Gameplay block fields whose decoded values can violate the run's invariants.
@@ -82,6 +86,35 @@ public enum SaveField: Equatable, Sendable {
     case creaturePackId
     /// A locked target is not a living saved creature, or is the holder itself.
     case creatureLockedTargetId
+    // Boss encounter block validation fields
+    /// The run is in the sanctuary, which has no boss.
+    case bossSanctuary
+    /// The level has no boss arena, the arena is not where a level holds one,
+    /// or its mirrored byte is not 0 or 1.
+    case bossArena
+    /// The status code is unknown.
+    case bossStatus
+    /// The health does not fit the status.
+    case bossHealth
+    /// The body is outside the interior, off its row, or away from home before the fight.
+    case bossPosition
+    /// The stage or attack code is unknown, or the attack is not the pattern's current one.
+    case bossStage
+    /// The ticks left do not fit the stage and status.
+    case bossStageTicks
+    /// The index is outside the phase's pattern.
+    case bossPatternIndex
+    /// The target is outside the world, missing in an attack, there without
+    /// one, or its presence byte is not 0 or 1.
+    case bossTarget
+    /// The hit flash is longer than a hit makes it.
+    case bossHitFlash
+    /// Too many adds, not in ascending order, or not saved creatures.
+    case bossAddIds
+    /// Too many rewards, not in ascending order, or not saved pickups.
+    case bossRewardIds
+    /// The door of a started or finished fight is not walled up.
+    case bossDoor
 }
 
 /// Saved pickup fields whose decoded values can violate the run's invariants.

@@ -11,12 +11,14 @@ public struct CaveWorld: Equatable, Sendable {
     public let vaults: [SealedPocket]
     /// Themed biome structures stamped into the rock, in placement order.
     public let structures: [CaveStructure]
+    /// The boss arena stamped into the rock; nil on levels without one.
+    public let arena: BossArena?
 
-    /// `structures` defaults to none so worlds built outside the cave
-    /// generator (sanctuary, restored runs, tests) need not name it.
+    /// `structures` and `arena` default to none so worlds built outside the
+    /// cave generator (sanctuary, restored runs, tests) need not name them.
     init(seed: UInt64, size: CaveWorldSize, extents: CaveWorldExtents, spawn: CellPosition,
          goal: CellPosition, cells: [CellPosition: Material], vaults: [SealedPocket],
-         structures: [CaveStructure] = []) {
+         structures: [CaveStructure] = [], arena: BossArena? = nil) {
         self.seed = seed
         self.size = size
         self.extents = extents
@@ -25,6 +27,7 @@ public struct CaveWorld: Equatable, Sendable {
         self.cells = cells
         self.vaults = vaults
         self.structures = structures
+        self.arena = arena
     }
 
     public func material(at position: CellPosition) -> Material {

@@ -70,6 +70,36 @@ final class SandboxValidationTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(files, 8)
     }
 
+    // MARK: - Boss arena
+
+    private func bossScenario(originX: Int, originY: Int) -> SandboxScenario {
+        SandboxScenario(id: "fixture", title: "Fixture", summary: "A small valid scenario.",
+                        durationTicks: 10, durationRationale: "Ten ticks.",
+                        worldWidth: 160, worldHeight: 64, seed: 1,
+                        layout: SandboxLayout(shapes: [], player: CellPosition(x: 2, y: 10),
+                                              boss: BossArena(originX: originX, originY: originY, mirrored: false)),
+                        inputs: [], camera: SandboxCamera(center: CellPosition(x: 80, y: 32), longEdgeCells: 160))
+    }
+
+    /// A 160x64 world has its exit band on row 4, so the arena's origin is on row 1.
+    func testBossArenaOnTheExitBandUpToTheRightEdgeIsValid() throws {
+        for originX in [0, 160 - BossArena.width] {
+            try bossScenario(originX: originX, originY: 1).validate()
+        }
+    }
+
+    func testBossArenaOffTheExitBandRejected() {
+        for originY in [0, 2] {
+            assertRejects(bossScenario(originX: 12, originY: originY),
+                          .invalidBossArena(originX: 12, originY: originY))
+        }
+    }
+
+    func testBossArenaPastTheRightEdgeRejected() {
+        let originX = 160 - BossArena.width + 1
+        assertRejects(bossScenario(originX: originX, originY: 1), .invalidBossArena(originX: originX, originY: 1))
+    }
+
     // MARK: - Time box
 
     func testDurationBoundsAcceptedAndRejectedWithoutClamping() throws {

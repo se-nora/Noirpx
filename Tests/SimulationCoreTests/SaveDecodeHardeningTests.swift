@@ -1373,7 +1373,9 @@ func withModifiedState(
     fallLimit: Int? = nil,
     sanctuary: SanctuarySaveState? = nil,
     clearSanctuary: Bool = false,
-    activePerks: [PerkType]? = nil
+    activePerks: [PerkType]? = nil,
+    boss: BossSaveState? = nil,
+    clearBoss: Bool = false
 ) -> RunSaveState {
     return RunSaveState(
         seed: state.seed,
@@ -1421,6 +1423,7 @@ func withModifiedState(
         modifiers: modifiers ?? state.modifiers,
         pickups: pickups ?? state.pickups,
         nextPickupId: nextPickupId ?? state.nextPickupId,
-        sanctuary: clearSanctuary ? nil : sanctuary ?? state.sanctuary
+        sanctuary: clearSanctuary ? nil : sanctuary ?? state.sanctuary,
+        boss: clearBoss ? nil : boss ?? state.boss
     )
 }

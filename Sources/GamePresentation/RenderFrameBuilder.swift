@@ -22,6 +22,7 @@ public struct RenderFrameBuilder {
     ///   - deadCreatureTracking: Tracking of dead creatures (ID -> death tick).
     ///     Updated in-place: new deaths added, old deaths removed after 6 ticks.
     ///   - pickups: Loot pickups lying in the world (CaveRun.pickups).
+    ///   - boss: The boss of a boss level (CaveRun.boss).
     ///   - exitBoundaryRow: World row of the exit boundary (CaveRun.exitBoundaryRow).
     ///   - background: Biome background behind empty cells (`.cave(run.biomeName)`
     ///     or `.streamed(generator:residentChunks:)`); `.none` keeps the legacy colour.
@@ -37,6 +38,7 @@ public struct RenderFrameBuilder {
         rigidBodySnapshots: [RigidBodySnapshot],
         deadCreatureTracking: inout DeadCreatureTracking,
         pickups: [PickupEntity] = [],
+        boss: BossEncounter? = nil,
         exitBoundaryRow: Int? = nil,
         background: BackgroundBiomeSource = .none
     ) -> RenderFrame {
@@ -69,12 +71,14 @@ public struct RenderFrameBuilder {
             longEdgeCells: FixtureViewport.longEdgeCells,
             worldBounds: nil
         )!
+        let renderBoss = boss.flatMap(RenderBoss.init)
         let lightSources = computeLightSources(
             snapshot: snapshot,
             character: character,
             viewport: viewport,
             particleEmitters: particleEmitters,
-            creatures: creatures
+            creatures: creatures,
+            boss: renderBoss
         )
 
         // 5. Camera target and events
@@ -97,6 +101,7 @@ public struct RenderFrameBuilder {
             debris: debrisSnapshots,
             blastFlash: blastFlash ?? BlastFlash(cells: [], tick: 0),
             pickups: RenderPickup.make(pickups),
+            boss: renderBoss,
             exitBoundaryRow: exitBoundaryRow,
             background: background
         )
@@ -407,13 +412,14 @@ public struct RenderFrameBuilder {
     }
 
     /// Computes light sources from emissive materials, published spell impacts,
-    /// emissive creatures, player light, and ambient.
+    /// emissive creatures, the boss, player light, and ambient.
     private static func computeLightSources(
         snapshot: SimulationSnapshot,
         character: FixtureCharacter,
         viewport: FixtureViewport,
         particleEmitters: [RenderParticleEmitter],
-        creatures: [Creature]
+        creatures: [Creature],
+        boss: RenderBoss?
     ) -> [RenderLightSource] {
         var lights: [RenderLightSource] = []
         var nextId: UInt64 = 1000 // Start after fixed IDs
@@ -478,6 +484,10 @@ public struct RenderFrameBuilder {
                 intensity: 0.35,
                 shadowSoftness: RenderLightSource.defaultShadowSoftness
             ))
+        }
+
+        if let boss {
+            lights.append(contentsOf: boss.lightSources)
         }
 
         // Player light

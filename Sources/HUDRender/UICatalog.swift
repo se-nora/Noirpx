@@ -111,6 +111,12 @@ enum UICatalog {
 
         /// The fight with three quarters of the boss's health left.
         let bossBar = BossBarState(name: BossEncounter.displayName, health: 180, maxHealth: BossEncounter.maxHealth)
+        /// A run with spell efficiency and quick hands whose selected spell costs
+        /// 15 mp without them: the HUD shows 12.
+        func perkEffectsScene(_ scene: inout HUDRender.RunScene) throws {
+            scene.activePerks = [.spellEfficiency, .quickHands]
+            scene.wand = Wand(slots: [try spell("blood_boil"), nil, nil, nil], activeSlotIndex: 0, capacity: 4)
+        }
 
         return [
             menu("title") { _ in },
@@ -188,6 +194,9 @@ enum UICatalog {
                 $0.activePerks = [.levitationMaster]
                 $0.levitationEnergy = 135
             },
+            // Spell efficiency: the wand strip shows Blood Boil at 12 mp, not 15.
+            // Quick hands changes no text on the HUD.
+            try run("hud-perk-effects") { try perkEffectsScene(&$0) },
             // Burning 3 s and wet 2 s share a line; stunned 1 s wraps to the next.
             try run("hud-player-statuses") {
                 $0.playerStatuses = [
@@ -203,6 +212,11 @@ enum UICatalog {
                 $0.material = .empty
             },
             try run("inventory") { $0.openInventory = true },
+            // The same run's inventory, which takes the wand strip's place.
+            try run("inventory-perk-effects") {
+                try perkEffectsScene(&$0)
+                $0.openInventory = true
+            },
             try run("material-picker") { $0.openPicker = true },
             try run("material-picker-explosion") { $0.openPicker = true; $0.explosionBrush = true; $0.brushRadius = 32 },
             try run("debug-panel") { $0.openDebug = true; $0.framesPerSecond = 60; $0.renderedChunks = 12 },

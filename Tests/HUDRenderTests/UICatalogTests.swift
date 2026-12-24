@@ -199,6 +199,34 @@ final class UICatalogTests: XCTestCase {
         XCTAssertEqual(playing.energy, 180)
     }
 
+    /// Spell efficiency takes Blood Boil from 15 mp to 12 on the wand strip and
+    /// in the inventory. Quick hands draws nothing, so only the state shows it.
+    func testPerkEffectsEntriesShowTheEffectiveManaCost() throws {
+        let canvas = try UICatalog.canvas().canvas
+        let entries = try UICatalog.entries()
+        /// The entry's texts that name Blood Boil, each checked to be unclipped.
+        func bloodBoilTexts(_ name: String, inventoryOpen: Bool) throws -> [String] {
+            let entry = try XCTUnwrap(entries.first { $0.name == name }, name)
+            guard case .hud(let state) = entry.content else { throw NotAHUDEntry(name: name) }
+            XCTAssertEqual(state.activePerks, [.spellEfficiency, .quickHands], name)
+            XCTAssertEqual(state.inventoryOpen, inventoryOpen, name)
+            let selected = try XCTUnwrap(state.wand.activeSpell, name)
+            XCTAssertEqual(selected.blueprint.id, "blood_boil", name)
+            XCTAssertEqual(selected.blueprint.manaCost, 15, "the base cost differs from the shown one")
+            var ui = GameUI.standard(canvas: canvas)
+            return ui.displayList(state: state).items.compactMap { item in
+                guard case .text(let rect, let runs, _) = item else { return nil }
+                let text = runs.map(\.text).joined()
+                guard text.contains("Blood Boil") else { return nil }
+                XCTAssertEqual(rect.width, BitmapFont.textWidth(text), "\(name) clips \(text)")
+                XCTAssertLessThanOrEqual(rect.x + rect.width, canvas.width, name)
+                return text
+            }
+        }
+        XCTAssertEqual(try bloodBoilTexts("hud-perk-effects", inventoryOpen: false), ["Blood Boil 12mp"])
+        XCTAssertEqual(try bloodBoilTexts("inventory-perk-effects", inventoryOpen: true), [">1 Blood Boil 12mp"])
+    }
+
     func testCatalogPlayerStatusesSceneCarriesStatuses() throws {
         let canvas = try UICatalog.canvas().canvas
         let entry = try XCTUnwrap(UICatalog.entries().first { $0.name == "hud-player-statuses" })

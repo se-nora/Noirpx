@@ -67,7 +67,14 @@ Showcase: scenario `wand-part-flags` (100 ticks),
 The two firebolts in each group overlap and look like one; tests, not the
 picture, prove the firebolt count, free casting and zero spread.
 
-Checks before delivery:
+Checks after rebasing onto the boss encounter work (two conflicts in the
+scenario model and runner, and the scenario added to the hosted catalog list):
+
+- 190 focused tests (scenario, wand part, fingerprint and boss suites) passed in
+  release through `scripts/run-unit-tests.py`.
+- Hosted `GameModelSandboxTests` (Debug): 17 passed, 0 failed.
+
+Checks before that rebase:
 
 - Focused suites through `scripts/run-unit-tests.py`: 423 passed, 0 failed.
 - `scripts/checks.sh <worktree> --quick`: exit 0; XCTest 4493 passed, 50

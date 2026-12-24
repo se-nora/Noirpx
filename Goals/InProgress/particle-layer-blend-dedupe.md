@@ -1,7 +1,7 @@
 ---
 id: particle-layer-blend-dedupe
 title: One shared overlay composite for the dynamic layers (particle source-over included)
-status: todo
+status: inprogress
 priority: 40
 complexity: 4
 track: noita

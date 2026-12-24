@@ -1448,6 +1448,7 @@ public struct Simulation {
             maxRange: blueprint.maxRange,
             payloadTrigger: blueprint.payloadTrigger,
             payloadBlueprintId: blueprint.payloadBlueprintId,
+            payloadModifiers: blueprint.payloadModifiers,
             nestedPayloads: blueprint.nestedPayloads,
             payloadDepth: payloadDepth
         )
@@ -1553,7 +1554,8 @@ public struct Simulation {
     /// Payloads: a carrier with a payload trigger releases its payload spell at
     /// most once (`ProjectileEntity.takePayloadRelease`). Releases are collected
     /// during the loop and spawned after it, in carrier order, as the registry
-    /// blueprint flying along the carrier's velocity with the carrier's owner.
+    /// blueprint with its gap's stat modifiers applied, flying along the
+    /// carrier's velocity with the carrier's owner.
     /// A payload starts at age 0 and first moves on the next tick. It takes the
     /// carrier's first `nestedPayloads` link as its own trigger and payload and
     /// the remaining links as its own, and spawns one `payloadDepth` lower; at
@@ -1577,7 +1579,7 @@ public struct Simulation {
         var stillActive: [ProjectileEntity] = []
         stillActive.reserveCapacity(projectiles.count)
         var payloadReleases: [(blueprintId: String, cell: CellPosition, velocity: FixedPoint, owner: ProjectileOwner,
-                               nested: [PayloadLink], depth: UInt8)] = []
+                               modifiers: [StatModifier], nested: [PayloadLink], depth: UInt8)] = []
 
         for var entity in projectiles {
             guard let blueprint = RecipeRegistry.blueprintById[entity.blueprintId] else {
@@ -1604,7 +1606,7 @@ public struct Simulation {
                 if let cell = entity.takePayloadRelease(impactCell: impact),
                    let payloadId = entity.payloadBlueprintId {
                     payloadReleases.append((payloadId, cell, entity.velocity, entity.owner,
-                                            entity.nestedPayloads, entity.payloadDepth))
+                                            entity.payloadModifiers, entity.nestedPayloads, entity.payloadDepth))
                 }
                 if let impactCell = impact {
                     impactedEntities.append((entity, impactCell, blueprint))
@@ -1632,7 +1634,7 @@ public struct Simulation {
                 if let cell = entity.takePayloadRelease(impactCell: impact),
                    let payloadId = entity.payloadBlueprintId {
                     payloadReleases.append((payloadId, cell, entity.velocity, entity.owner,
-                                            entity.nestedPayloads, entity.payloadDepth))
+                                            entity.payloadModifiers, entity.nestedPayloads, entity.payloadDepth))
                 }
                 if let impactCell = impact {
                     impactedEntities.append((entity, impactCell, blueprint))
@@ -1662,9 +1664,11 @@ public struct Simulation {
         for release in payloadReleases {
             guard isInBounds(release.cell),
                   var payload = RecipeRegistry.blueprintById[release.blueprintId] else { continue }
+            payload = release.modifiers.reduce(payload) { blueprint, modifier in modifier.apply(to: blueprint) }
             if let next = release.nested.first {
                 payload.payloadTrigger = next.trigger
                 payload.payloadBlueprintId = next.blueprintId
+                payload.payloadModifiers = next.modifiers
                 payload.nestedPayloads = Array(release.nested.dropFirst())
             }
             let target = CellPosition(x: release.cell.x + Int(release.velocity.x),

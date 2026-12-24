@@ -26,6 +26,9 @@ public struct ProjectileBlueprint: Equatable, Sendable {
     /// Registry id of the spell released as payload; attached by the wand when
     /// the carrier fires. Released only when `payloadTrigger` is set too.
     public var payloadBlueprintId: String?
+    /// Stat modifiers the first payload is released with, applied in order over
+    /// its registry blueprint.
+    public var payloadModifiers: [StatModifier]
     /// Links after the first hop: `nestedPayloads[0]` is the trigger the first
     /// payload flies with and the payload it releases, and so on. Empty for a
     /// single-hop payload or none.
@@ -74,6 +77,7 @@ public struct ProjectileBlueprint: Equatable, Sendable {
                 recoil: Int = 0,
                 payloadTrigger: PayloadTrigger? = nil,
                 payloadBlueprintId: String? = nil,
+                payloadModifiers: [StatModifier] = [],
                 nestedPayloads: [PayloadLink] = []) {
         precondition(maxRange.map { (1...Self.unrangedLifetimeTicks).contains($0) } ?? true,
                      "maxRange must be 1…\(Self.unrangedLifetimeTicks) cells when set")
@@ -104,6 +108,7 @@ public struct ProjectileBlueprint: Equatable, Sendable {
         self.recoil = recoil
         self.payloadTrigger = payloadTrigger
         self.payloadBlueprintId = payloadBlueprintId
+        self.payloadModifiers = payloadModifiers
         self.nestedPayloads = nestedPayloads
     }
 

@@ -790,6 +790,88 @@ final class SandboxShowcaseTests: XCTestCase {
         XCTAssertEqual(explosion, 79)
     }
 
+    // MARK: - payload-speed-up
+
+    /// One released bomb over a run: when and where it appeared, and the last
+    /// snapshot that still held it in flight.
+    private struct BombFlight: Equatable {
+        let releaseTick: Int
+        let releaseCell: CellPosition
+        var lastTick: Int
+        var lastCell: CellPosition
+    }
+
+    /// `scenario` stepped to the end of its time box: the released bombs in
+    /// release order and the last ticks with anything in flight or flashing.
+    private func runBombFlights(_ scenario: SandboxScenario)
+        throws -> (runner: SandboxRunner, bombs: [BombFlight], lastInFlightTick: Int, lastFlashTick: Int) {
+        var runner = try SandboxRunner(scenario: scenario)
+        var bombs: [UInt64: BombFlight] = [:]
+        var lastInFlightTick = 0
+        var lastFlashTick = 0
+        while !runner.isFinished {
+            try runner.step()
+            assertPlayerUnharmed(runner)
+            let snapshot = runner.run.simulation.snapshot
+            for projectile in snapshot.projectiles where projectile.blueprintId == "bomb" {
+                let cell = projectile.position.cell()
+                var flight = bombs[projectile.id]
+                    ?? BombFlight(releaseTick: runner.tick, releaseCell: cell, lastTick: runner.tick, lastCell: cell)
+                flight.lastTick = runner.tick
+                flight.lastCell = cell
+                bombs[projectile.id] = flight
+            }
+            if !snapshot.projectiles.isEmpty { lastInFlightTick = runner.tick }
+            if !snapshot.blastFlash.cells.isEmpty { lastFlashTick = runner.tick }
+        }
+        let final = runner.run.simulation.snapshot
+        XCTAssertTrue(final.projectiles.isEmpty, "nothing is left in flight")
+        XCTAssertTrue(final.blastFlash.cells.isEmpty, "the flash is gone at the end of the time box")
+        return (runner, bombs.sorted { $0.key < $1.key }.map(\.value), lastInFlightTick, lastFlashTick)
+    }
+
+    func testPayloadSpeedUpThrowsTheSecondBombFarther() throws {
+        let scenario = SandboxScenario.payloadSpeedUp
+        let cave = try XCTUnwrap(scenario.cave)
+        let layout = SandboxLayout(shapes: cave.layout.shapes, player: cave.layout.player,
+                                   spells: cave.layout.spells.filter { $0 != "speed_up" })
+        let control = SandboxScenario(id: scenario.id, title: scenario.title, summary: scenario.summary,
+                                      durationTicks: scenario.durationTicks,
+                                      durationRationale: scenario.durationRationale,
+                                      worldWidth: cave.worldWidth, worldHeight: cave.worldHeight,
+                                      seed: scenario.seed, layout: layout, inputs: scenario.inputs,
+                                      camera: cave.camera)
+        let modified = try runBombFlights(scenario)
+        let plain = try runBombFlights(control)
+
+        XCTAssertEqual(modified.bombs.count, 2, "one bomb per carrier")
+        XCTAssertEqual(plain.bombs.count, 2, "one bomb per carrier")
+        let first = try XCTUnwrap(modified.bombs.first)
+        let fast = try XCTUnwrap(modified.bombs.last)
+        let unmodified = try XCTUnwrap(plain.bombs.last)
+        XCTAssertEqual(first, plain.bombs.first, "the first bomb is not modified")
+        XCTAssertEqual(fast.releaseTick, unmodified.releaseTick)
+        XCTAssertEqual(fast.releaseCell, unmodified.releaseCell)
+        XCTAssertNotEqual(fast.lastCell, unmodified.lastCell, "speed_up moves the impact")
+        XCTAssertGreaterThan(fast.lastCell.x, unmodified.lastCell.x, "the faster bomb lands farther along")
+
+        // Below the top row, where the sand settles on its own.
+        let farSand = cells(x: 92...98, y: 8...10)
+        let intact = farSand.filter { plain.runner.run.simulation.material(at: $0) == .sand }.count
+        let remaining = farSand.filter { modified.runner.run.simulation.material(at: $0) == .sand }.count
+        XCTAssertEqual(intact, farSand.count, "without speed_up the far sand is untouched")
+        XCTAssertLessThan(remaining, farSand.count, "the faster bomb craters the far sand")
+
+        // Measured: the bombs are released at ticks 71 and 73, the plain one is
+        // gone at tick 77 and the faster one at tick 80, as is the second one
+        // without speed_up, short of it; the second 12-tick flash last shows at
+        // tick 91.
+        XCTAssertEqual([first.releaseTick, fast.releaseTick], [71, 73])
+        XCTAssertEqual([first.lastTick + 1, fast.lastTick + 1, unmodified.lastTick + 1], [77, 80, 80])
+        XCTAssertEqual(scenario.durationTicks, max(modified.lastInFlightTick, modified.lastFlashTick) + 1,
+                       "the time box ends on the first tick with nothing in flight and no flash")
+    }
+
     // MARK: - light-through-liquids
 
     /// Every cell's material with fire read as empty (lava keeps lighting and

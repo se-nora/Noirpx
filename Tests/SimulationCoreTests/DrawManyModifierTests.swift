@@ -255,15 +255,17 @@ final class DrawManyModifierTests: XCTestCase {
         XCTAssertEqual(controller.castState, .recharging(remaining: 5))
     }
 
-    /// AC: a modifier between the carrier and its payload sits inside the
-    /// window at or before the payload index: skipped (not queued) but counted.
-    func testModifierSlotBeforePayloadInWindowIsSkipped() {
+    /// AC: a stat modifier between the carrier and its payload sits inside the
+    /// window at or before the payload index: it applies to the payload, is not
+    /// queued, and the slot still counts toward the window.
+    func testStatModifierBeforePayloadInWindowAppliesToThePayload() {
         var controller = makeController(["timer", "draw_many", "firebolt", "damage_plus", "bomb"],
                                         castDelay: 3, recharge: 5)
         started(&controller)
         let log = runTicks(&controller, 5)
         XCTAssertEqual(slots(log), [[], [], [], [], [2]])
-        XCTAssertTrue(controller.modifierQueue.isEmpty, "the skipped damage_plus was not queued")
+        XCTAssertTrue(controller.modifierQueue.isEmpty, "the gap damage_plus was not queued")
+        XCTAssertEqual(log[4][0].blueprint.payloadModifiers, [.damagePlus])
         XCTAssertEqual(log[4][0].blueprint.damageBonus, blueprint("firebolt").damageBonus)
         XCTAssertEqual(controller.castState, .recharging(remaining: 5))
     }

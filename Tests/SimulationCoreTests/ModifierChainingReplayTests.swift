@@ -17,7 +17,23 @@ final class ModifierChainingReplayTests: XCTestCase {
     private static let drawManyLayout = ["damage_plus", "draw_many", "trigger", "firebolt",
                                          "trigger", "golden_touch", "trigger", "waterjet"]
 
+    /// A two-hop chain with a stat modifier in each payload's gap.
+    private static let gapModifierLayout = ["trigger", "firebolt", "trigger", "damage_plus",
+                                            "golden_touch", "speed_up", "waterjet"]
+
     // MARK: - Helpers
+
+    /// Starts a sequence and ticks until the wand is idle again.
+    private func runSequence(_ controller: inout Controller) -> [Controller.PendingCast] {
+        XCTAssertEqual(controller.tryStartCast(), .started)
+        var casts: [Controller.PendingCast] = []
+        for _ in 0..<20 {
+            casts.append(contentsOf: controller.tick())
+            if controller.isIdle { break }
+        }
+        XCTAssertTrue(controller.isIdle, "sequence ends")
+        return casts
+    }
 
     private func blueprint(_ id: String) -> ProjectileBlueprint {
         RecipeRegistry.blueprintById[id]!
@@ -47,8 +63,10 @@ final class ModifierChainingReplayTests: XCTestCase {
         let id: UInt64
         let blueprintId: String
         let damageBonus: Int
+        let maxSpeed: ProjectileSpeed
         let payloadTrigger: PayloadTrigger?
         let payloadBlueprintId: String?
+        let payloadModifiers: [StatModifier]
         let nestedPayloads: [PayloadLink]
         let payloadDepth: UInt8
         let payloadFired: Bool
@@ -57,8 +75,10 @@ final class ModifierChainingReplayTests: XCTestCase {
             id = entity.id
             blueprintId = entity.blueprintId
             damageBonus = entity.damageBonus
+            maxSpeed = entity.maxSpeed
             payloadTrigger = entity.payloadTrigger
             payloadBlueprintId = entity.payloadBlueprintId
+            payloadModifiers = entity.payloadModifiers
             nestedPayloads = entity.nestedPayloads
             payloadDepth = entity.payloadDepth
             payloadFired = entity.payloadFired
@@ -226,5 +246,30 @@ final class ModifierChainingReplayTests: XCTestCase {
 
         assertBitIdentical(first, second)
         try assertOtherSeedDiverges(from: first, layout: Self.drawManyLayout)
+    }
+
+    func testGapStatModifiersReplayBitIdentically() throws {
+        let first = try replay(Self.gapModifierLayout, wandSeed: 5)
+        let second = try replay(Self.gapModifierLayout, wandSeed: 5)
+
+        let goldenBonus = blueprint("golden_touch").damageBonus + 5
+        let golden = first.traces("golden_touch")
+        XCTAssertFalse(golden.isEmpty, "the carrier releases its payload")
+        XCTAssertTrue(golden.allSatisfy { $0.damageBonus == goldenBonus }, "damage_plus reaches the first hop")
+        let waterjet = first.traces("waterjet")
+        XCTAssertFalse(waterjet.isEmpty, "the first hop releases the second")
+        XCTAssertTrue(waterjet.allSatisfy { $0.maxSpeed == 2048 }, "speed_up reaches the second hop")
+
+        assertBitIdentical(first, second)
+        try assertOtherSeedDiverges(from: first, layout: Self.gapModifierLayout)
+    }
+
+    func testGapStatModifiersDrawNothing() {
+        var modified = makeController(Self.gapModifierLayout, spreadDegrees: 10, seed: 5)
+        var control = makeController(["trigger", "firebolt", "trigger", "golden_touch", "waterjet"],
+                                     spreadDegrees: 10, seed: 5)
+        XCTAssertEqual(runSequence(&modified).map(\.blueprint.id), ["firebolt"])
+        XCTAssertEqual(runSequence(&control).map(\.blueprint.id), ["firebolt"])
+        XCTAssertEqual(modified.rng, control.rng)
     }
 }

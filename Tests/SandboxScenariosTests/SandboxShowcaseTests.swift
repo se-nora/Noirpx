@@ -1590,6 +1590,151 @@ final class SandboxShowcaseTests: XCTestCase {
                        "the time box ends on the first tick with nothing in flight and no fire")
     }
 
+    // MARK: - wand-part-flags
+
+    /// A projectile as first seen: its spell, the tick and its velocity.
+    private struct FirstSight: Equatable {
+        let blueprint: String
+        let tick: Int
+        let velocity: FixedPoint
+    }
+
+    /// Steps `scenario` to its end, returning every projectile's first sight in
+    /// spawn order.
+    private func firstSights(_ scenario: SandboxScenario) throws -> [FirstSight] {
+        var runner = try SandboxRunner(scenario: scenario)
+        var sights: [UInt64: FirstSight] = [:]
+        while !runner.isFinished {
+            try runner.step()
+            for projectile in runner.run.simulation.snapshot.projectiles where sights[projectile.id] == nil {
+                sights[projectile.id] = FirstSight(blueprint: projectile.blueprintId, tick: runner.tick,
+                                                   velocity: projectile.velocity)
+            }
+        }
+        return sights.sorted { $0.key < $1.key }.map { $0.value }
+    }
+
+    /// The first-tick velocity of `blueprint` cast straight at the scenario's
+    /// aim, with no wand involved.
+    private func straightVelocity(_ blueprint: String, in scenario: SandboxScenario) throws -> FixedPoint {
+        var run = try SandboxRunner(scenario: scenario).run
+        let aim = try XCTUnwrap(scenario.inputs.compactMap { input -> CellPosition? in
+            guard case .castWand(let aim) = input.action else { return nil }
+            return aim
+        }.first)
+        _ = run.castSpell(blueprint: try XCTUnwrap(RecipeRegistry.blueprintById[blueprint]),
+                          origin: run.character.cameraCenter, toward: aim)
+        try run.advance(horizontal: 0, jump: false, heldJump: false, activeChunks: nil)
+        return try XCTUnwrap(run.simulation.snapshot.projectiles.first).velocity
+    }
+
+    /// The `wand-part-flags` scenario with `flag` removed from its parts.
+    private func wandPartFlagsScenario(without flag: WandPartFlags) throws -> SandboxScenario {
+        let scenario = SandboxScenario.wandPartFlags
+        let cave = try XCTUnwrap(scenario.cave)
+        let parts = cave.layout.wandParts.map { part in
+            WandPart(partType: part.partType, tier: part.tier, statDeltas: part.statDeltas,
+                     flags: part.flags.subtracting(flag), partId: part.partId)
+        }
+        return SandboxScenario(
+            id: scenario.id, title: scenario.title, summary: scenario.summary,
+            durationTicks: scenario.durationTicks, durationRationale: scenario.durationRationale,
+            worldWidth: cave.worldWidth, worldHeight: cave.worldHeight, seed: scenario.seed,
+            layout: SandboxLayout(shapes: cave.layout.shapes, player: cave.layout.player,
+                                  spells: cave.layout.spells, wandParts: parts),
+            inputs: scenario.inputs, camera: cave.camera
+        )
+    }
+
+    func testWandPartFlagsCastsBothGroupsFreeStraightAndChained() throws {
+        let scenario = SandboxScenario.wandPartFlags
+        let wand = try SandboxRunner(scenario: scenario).wandController.wand
+        XCTAssertEqual(wand.flags, .allKnown)
+        XCTAssertEqual(wand.capacity, 4)
+        XCTAssertEqual(wand.castDelayTicks, 20)
+        let cheapest = try XCTUnwrap(wand.slots.compactMap { $0?.blueprint.manaCost }.min())
+        XCTAssertLessThan(wand.manaMax, cheapest, "no spell is affordable without manaFree")
+        XCTAssertGreaterThanOrEqual(wand.spreadDegrees, 30, "the cone is wide without noSpread")
+
+        // One step casts two slots, each followed by a firebolt; the other two
+        // slots follow after the cast delay.
+        let group = ["waterjet", "firebolt", "ice_shard", "firebolt"]
+        let sights = try firstSights(scenario)
+        XCTAssertEqual(sights.map(\.blueprint), group + group)
+        XCTAssertEqual(sights.map(\.tick), [11, 11, 11, 11, 32, 32, 32, 32])
+        for sight in sights {
+            XCTAssertEqual(sight.velocity, try straightVelocity(sight.blueprint, in: scenario),
+                           "\(sight.blueprint) at tick \(sight.tick) has a zero aim offset")
+        }
+    }
+
+    func testWandPartFlagsInteractionFinishesInsideTheTimeBox() throws {
+        let scenario = SandboxScenario.wandPartFlags
+        var runner = try SandboxRunner(scenario: scenario)
+        var lastInFlightTick = 0
+        var lastFireTick = 0
+        var sawWater = false
+        var sawIce = false
+
+        while !runner.isFinished {
+            try runner.step()
+            assertPlayerUnharmed(runner)
+            let snapshot = runner.run.simulation.snapshot
+            let counts = materialCounts(snapshot)
+            sawWater = sawWater || counts[.water, default: 0] > 0
+            sawIce = sawIce || counts[.ice, default: 0] > 0
+            if !snapshot.projectiles.isEmpty { lastInFlightTick = runner.tick }
+            if counts[.fire, default: 0] > 0 { lastFireTick = runner.tick }
+        }
+
+        XCTAssertTrue(sawWater, "the waterjets left water")
+        XCTAssertTrue(sawIce, "the ice shards left ice")
+        let final = runner.run.simulation.snapshot
+        XCTAssertTrue(final.projectiles.isEmpty, "nothing is left in flight")
+        XCTAssertEqual(materialCounts(final)[.fire, default: 0], 0, "the fire is out at the end of the time box")
+        // Measured: the second group's firebolts are in flight until tick 67 and
+        // the fire they light is last alight at tick 99.
+        XCTAssertEqual(lastInFlightTick, 67)
+        XCTAssertEqual(scenario.durationTicks, max(lastInFlightTick, lastFireTick) + 1,
+                       "the time box ends on the first tick with nothing in flight and no fire")
+    }
+
+    func testWandPartFlagsWithoutManaFreeCannotStartTheCast() throws {
+        let control = try wandPartFlagsScenario(without: .manaFree)
+        let manaMax = try SandboxRunner(scenario: control).wandController.wand.manaMax
+        let cost = try XCTUnwrap(RecipeRegistry.blueprintById["waterjet"]).manaCost
+        XCTAssertThrowsError(try firstSights(control)) { error in
+            XCTAssertEqual(error as? SandboxError,
+                           .wandCastFailed(tick: 10, result: .insufficientMana(required: cost, available: manaMax)))
+        }
+    }
+
+    func testWandPartFlagsWithoutChainCastFiresOneSpellPerStep() throws {
+        let sights = try firstSights(try wandPartFlagsScenario(without: .chainCast))
+        let spells = sights.filter { $0.blueprint != "firebolt" }
+        XCTAssertEqual(spells.map(\.blueprint), ["waterjet", "ice_shard", "waterjet", "ice_shard"])
+        XCTAssertEqual(spells.map(\.tick), [11, 32, 53, 74], "the second spell comes 21 ticks later")
+    }
+
+    func testWandPartFlagsWithoutAlwaysCastFiresNoFirebolts() throws {
+        let sights = try firstSights(try wandPartFlagsScenario(without: .alwaysCast))
+        XCTAssertEqual(sights.map(\.blueprint), ["waterjet", "ice_shard", "waterjet", "ice_shard"])
+    }
+
+    func testWandPartFlagsWithoutNoSpreadScattersTheSpells() throws {
+        let control = try wandPartFlagsScenario(without: .noSpread)
+        var scattered = 0
+        for sight in try firstSights(control) {
+            let straight = try straightVelocity(sight.blueprint, in: control)
+            if sight.blueprint == "firebolt" {
+                XCTAssertEqual(sight.velocity, straight, "always-cast firebolts never spread")
+            } else if sight.velocity != straight {
+                scattered += 1
+            }
+        }
+        XCTAssertEqual(scattered, 4, "every slotted spell leaves the aim line")
+    }
+
     // MARK: - liquid-impact-splash
 
     private struct RecordedContact: Equatable, CustomStringConvertible {

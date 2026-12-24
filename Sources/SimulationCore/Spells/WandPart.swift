@@ -1,5 +1,5 @@
 /// One craftable wand component: a type, a quality tier, its stat deltas,
-/// inert flags, and a stable id that seeds its per-part variance.
+/// behavior flags, and a stable id that seeds its per-part variance.
 public struct WandPart: Equatable, Sendable {
     /// Which wand slot this part fills.
     public let partType: WandPartType
@@ -7,7 +7,7 @@ public struct WandPart: Equatable, Sendable {
     public let tier: UInt8
     /// Stat adjustments before variance.
     public let statDeltas: WandStatDeltas
-    /// Special-behavior bits (inert).
+    /// Special-behavior bits the composed wand carries (`WandPartFlags`).
     public let flags: WandPartFlags
     /// Stable identifier; also the variance seed input (equal ids vary equally).
     public let partId: String

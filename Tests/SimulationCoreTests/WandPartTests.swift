@@ -316,7 +316,7 @@ final class WandPartTests: XCTestCase {
 
     // MARK: - Flags
 
-    func testFlags_haveNoEffectOnComposition() {
+    func testFlags_areUnionedAndLeaveStatsUnchanged() {
         for seed in seeds {
             var plain: [WandPart] = []
             var flagged: [WandPart] = []
@@ -327,8 +327,12 @@ final class WandPartTests: XCTestCase {
                     flagged.append(WandPart(partType: type, tier: tier, partId: id, flags: allFlags))
                 }
             }
-            XCTAssertEqual(WandComposer.composeWand(parts: plain, baseSeed: seed),
-                           WandComposer.composeWand(parts: flagged, baseSeed: seed), "seed \(seed)")
+            let plainWand = WandComposer.composeWand(parts: plain, baseSeed: seed)
+            var flaggedWand = WandComposer.composeWand(parts: flagged, baseSeed: seed)
+            XCTAssertEqual(plainWand.flags, [], "seed \(seed)")
+            XCTAssertEqual(flaggedWand.flags, allFlags, "seed \(seed)")
+            flaggedWand.flags = []
+            XCTAssertEqual(plainWand, flaggedWand, "seed \(seed)")
             for (a, b) in zip(plain, flagged) {
                 XCTAssertEqual(WandComposer.variedDeltas(for: a, baseSeed: seed),
                                WandComposer.variedDeltas(for: b, baseSeed: seed))

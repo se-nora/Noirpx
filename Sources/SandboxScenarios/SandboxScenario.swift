@@ -148,20 +148,54 @@ public struct SandboxLayout: Equatable, Sendable {
     public let creatures: [SandboxCreature]
     /// Blueprint ids loaded into the single wand, in slot order (at most 8).
     public let spells: [String]
+    /// Empty for the plain wand with one slot per spell, else exactly a core, a
+    /// grip and an emitter, assembled into the wand that takes the spells.
+    public let wandParts: [WandPart]
     /// Perks the run starts with, selected in this order; none repeats.
     public let perks: [PerkType]
     /// A boss arena stamped over the shapes, with its boss waiting inside.
     public let boss: BossArena?
 
     public init(shapes: [SandboxShape], player: CellPosition,
-                creatures: [SandboxCreature] = [], spells: [String] = [], perks: [PerkType] = [],
-                boss: BossArena? = nil) {
+                creatures: [SandboxCreature] = [], spells: [String] = [], wandParts: [WandPart] = [],
+                perks: [PerkType] = [], boss: BossArena? = nil) {
         self.shapes = shapes
         self.player = player
         self.creatures = creatures
         self.spells = spells
+        self.wandParts = wandParts
         self.perks = perks
         self.boss = boss
+    }
+
+    /// The wand a run of this layout starts with, before any perk: one slot per
+    /// spell, or the wand assembled from `wandParts`, which takes those spells.
+    /// Validation and the runner both build it here; `spells` holds at most
+    /// `SandboxValidation.maxSpells` ids.
+    /// - Throws: `SandboxError.spellNotCastable` for an unknown spell id;
+    ///   `SandboxError.invalidWandParts` unless `wandParts` is empty, or a core,
+    ///   a grip and an emitter in that order that `WandAssembly.plan` accepts.
+    func startingWand(seed: UInt64) throws -> Wand {
+        // One slot per spell; a spell-less layout still needs one (empty) slot.
+        var slots: [Spell?] = []
+        for id in spells {
+            guard let blueprint = RecipeRegistry.blueprintById[id] else { throw SandboxError.spellNotCastable(id) }
+            slots.append(Spell(blueprint: blueprint))
+        }
+        if slots.isEmpty { slots.append(nil) }
+        let spellWand = Wand(slots: slots, capacity: slots.count)
+        guard !wandParts.isEmpty else { return spellWand }
+        guard wandParts.map(\.partType) == [.core, .grip, .emitter],
+              case .success(let plan) = WandAssembly.plan(carried: wandParts,
+                                                          coreId: wandParts[0].partId,
+                                                          gripId: wandParts[1].partId,
+                                                          emitterId: wandParts[2].partId,
+                                                          currentWand: spellWand,
+                                                          baseSeed: seed,
+                                                          fasterManaRegen: false) else {
+            throw SandboxError.invalidWandParts
+        }
+        return plan.wand
     }
 }
 

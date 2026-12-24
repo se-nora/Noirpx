@@ -1739,10 +1739,13 @@ scenarios instead.
   (no Foundation, UI, Metal, audio, or clock). A `SandboxScenario` is data: id,
   caption title, one-line summary, `durationTicks` (1...18000, required by
   type, never clamped) with a one-line rationale beside it, world size, seed,
-  an authored layout (material rectangles, player, creatures, wand spells),
-  tick-indexed scripted inputs (move, jump, hold or release levitation, cast
-  toward an aim cell, start the wand's cast sequence (`castWand`), paint a
-  rectangle, place a painted blast), and a fixed camera. `SandboxCatalog.all` lists every scenario;
+  an authored layout (material rectangles, player, creatures, wand spells and
+  optional wand parts: a core, a grip and an emitter in that order, assembled
+  over the spell wand; any other set fails validation with
+  `SandboxError.invalidWandParts`), tick-indexed scripted inputs (move, jump,
+  hold or release levitation, cast toward an aim cell, start the wand's cast
+  sequence (`castWand`), paint a rectangle, place a painted blast), and a fixed
+  camera. `SandboxCatalog.all` lists every scenario;
   each lives in its own file in `Sources/SandboxScenarios/Scenarios/`, so a
   new scenario is one file and one catalog line.
 - **Run kinds.** A scenario has one of two run kinds, `SandboxRunKind`. A
@@ -2242,6 +2245,13 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   files. See
   [replay recording](docs/interfaces/host-and-input.md#replay-recording).
 - **Replay playback:** `ReplayPlayer` (`InputAdapters`) reads a version-1 file into its header and snapshots, lazily, failing closed at the first bad or out-of-order line, because a replay that silently skips a tick diverges without a trace. `InputSnapshot` decoding defaults missing keys and ignores unknown ones, so a field change needs no format version; a changed line shape does. It is not wired into the host: a hosted replay needs the snapshot to be authoritative for one-shots (`worker-snapshot-one-shots`) or the commands recorded (`replay-record-commands`); `replay-host-playback` follows whichever lands. Way back: delete `ReplayPlayer.swift` and the decoder. See [replay playback](docs/interfaces/host-and-input.md#replay-playback).
+- **Wand part flags live on the wand value:** `WandComposer.composeWand` puts the
+  union of the parts' flags on `Wand`, so every copy of a wand carries them and
+  `WandController` needs no access to parts. Tradeoffs: neither save codec holds
+  `Wand.flags`, so a restored wand has none and part drops that carry flags must
+  land after the save codec goal (`wand-part-save-codec`); HUD and panel
+  readouts show composed values and do not reflect the flags. See
+  [wand part flags](docs/interfaces/spells-crafting.md#wand-part-flags).
 - **A sanctuary save is a header flag, not a format version:** flag bit 0 says a
   sanctuary block (next level, entry tick, the open shop's offers) follows the
   pickup block. An older build rejects a flagged file as `unsupportedFlags`,

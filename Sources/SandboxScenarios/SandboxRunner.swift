@@ -78,14 +78,7 @@ public struct SandboxRunner {
         var run = try CaveRun.authored(seed: scenario.seed, width: width, height: height,
                                        cells: cells, playerPosition: cave.layout.player,
                                        biomeName: cave.biomeName)
-        // One slot per spell; a spell-less layout still needs one (empty) slot.
-        var slots: [Spell?] = []
-        for id in cave.layout.spells {
-            guard let blueprint = RecipeRegistry.blueprintById[id] else { throw SandboxError.spellNotCastable(id) }
-            slots.append(Spell(blueprint: blueprint))
-        }
-        if slots.isEmpty { slots.append(nil) }
-        run.wands = [Wand(slots: slots, capacity: slots.count)]
+        run.wands = [try cave.layout.startingWand(seed: scenario.seed)]
         if let arena = cave.layout.boss {
             try run.attachBoss(arena: arena)
         }
@@ -107,7 +100,9 @@ public struct SandboxRunner {
             }
         }
         self.run = run
-        wandController = WandController(wand: run.wands[0], manaPool: ManaPool(), seed: scenario.seed, wandIndex: 0)
+        let wand = run.wands[0]
+        let manaPool = ManaPool(maximum: wand.manaMax, regenerationPerTick: wand.manaRegenPerTick)
+        wandController = WandController(wand: wand, manaPool: manaPool, seed: scenario.seed, wandIndex: 0)
         wandController.perkValues = run.wandPerkValues
         actionsByTick = scenario.actionsByTick
     }

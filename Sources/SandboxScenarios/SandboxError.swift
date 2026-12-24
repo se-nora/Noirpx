@@ -21,6 +21,7 @@ public enum SandboxError: Error, Equatable, Sendable, CustomStringConvertible {
     case invalidBossArena(originX: Int, originY: Int)
     case tooManySpells(Int)
     case spellNotCastable(String)
+    case invalidWandParts
     case duplicatePerk(PerkType)
     case inputOutsideTimeBox(tick: Int, durationTicks: Int)
     case invalidMove(tick: Int, value: Int)
@@ -69,6 +70,9 @@ public enum SandboxError: Error, Equatable, Sendable, CustomStringConvertible {
             return "\(count) spells exceed the wand capacity of \(SandboxValidation.maxSpells)"
         case .spellNotCastable(let spell):
             return "spell \"\(spell)\" is not a castable blueprint"
+        case .invalidWandParts:
+            return "wand parts must be empty, or a core, a grip and an emitter in that order "
+                + "that assemble into a wand holding the layout's spells"
         case .duplicatePerk(let perk):
             return "duplicate perk \"\(perk.description)\""
         case .inputOutsideTimeBox(let tick, let durationTicks):

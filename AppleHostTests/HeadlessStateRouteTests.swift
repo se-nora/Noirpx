@@ -14,6 +14,12 @@ final class HeadlessStateRouteTests: XCTestCase {
         let screen: AppScreen
         let streamedRun: String?
         let lines: [String]
+
+        /// The seed the route types on the keypad, nil when it types none.
+        var typedSeed: UInt64? {
+            let digit = "click-tag titleSeedDigit:"
+            return UInt64(lines.filter { $0.hasPrefix(digit) }.map { $0.dropFirst(digit.count) }.joined())
+        }
     }
 
     private func routes() throws -> [Route] {
@@ -30,6 +36,32 @@ final class HeadlessStateRouteTests: XCTestCase {
             return Route(name: file.deletingPathExtension().lastPathComponent, screen: screen,
                          streamedRun: header("args").map { String($0.dropFirst("--streamed-run ".count)) },
                          lines: lines.filter { !HeadlessCommand.isIgnorable($0) })
+        }
+    }
+
+    /// Which run a failure happened in, so its seed can be replayed.
+    private func runSummary(_ bundle: SnapshotBundle?, typedSeed: UInt64?) -> String {
+        guard let bundle, bundle.renderFrame != nil else {
+            return "no run loaded, route types \(typedSeed.map { "seed \($0)" } ?? "no seed")"
+        }
+        return "seed \(bundle.seed), health \(bundle.health), tick \(bundle.totalSteps)"
+    }
+
+    func testRunSummaryNamesTheSeedOrSaysNoRun() {
+        for bundle in [SnapshotBundle.empty, nil] {
+            XCTAssertEqual(runSummary(bundle, typedSeed: 7), "no run loaded, route types seed 7")
+            XCTAssertEqual(runSummary(bundle, typedSeed: nil), "no run loaded, route types no seed")
+        }
+    }
+
+    /// A route whose run draws its own seed can die in it at random.
+    func testStreamedRoutesTypeTheirSeed() throws {
+        for route in try routes() {
+            XCTAssertFalse(route.lines.contains("click-tag titleStreamedRun"), "\(route.name) draws a seed")
+            XCTAssertFalse(route.lines.contains("click-tag titleSeedRandom"), "\(route.name) draws a seed")
+            if route.streamedRun != nil {
+                XCTAssertNotNil(route.typedSeed, route.name)
+            }
         }
     }
 
@@ -76,15 +108,28 @@ final class HeadlessStateRouteTests: XCTestCase {
                     goldBeforeGrant = host.model.currentBundle?.runGold ?? 0
                 }
                 let reply = await session.execute(line)
-                XCTAssertTrue(reply.ok, "\(route.name): \(line): \(reply.json)")
+                XCTAssertTrue(reply.ok, "\(route.name): \(line): \(reply.json); "
+                              + runSummary(host.model.currentBundle, typedSeed: route.typedSeed))
                 if !reply.ok { break }
             }
-            XCTAssertEqual(host.model.appScreen, route.screen, route.name)
+            let summary = "\(route.name): \(runSummary(host.model.currentBundle, typedSeed: route.typedSeed))"
+            XCTAssertEqual(host.model.appScreen, route.screen, summary)
             let state = await session.execute("state").fields
             let inRun = [AppScreen.playing, .paused, .died].contains(route.screen)
-            XCTAssertEqual(state["position"] is [String: Any], inRun, "\(route.name): position")
-            let streamed = route.streamedRun != nil || route.lines.contains("click-tag titleStreamedRun")
-            XCTAssertEqual(state["world"] as? String, inRun ? (streamed ? "streamed" : "cave") : nil, route.name)
+            XCTAssertEqual(state["position"] is [String: Any], inRun, "\(summary): position")
+            let streamed = route.streamedRun != nil
+            XCTAssertEqual(state["world"] as? String, inRun ? (streamed ? "streamed" : "cave") : nil, summary)
+            if let bundle = host.model.currentBundle, bundle.renderFrame != nil, bundle.runWorldKind == .streamed {
+                XCTAssertEqual(state["seed"] as? String, route.typedSeed.map(String.init), summary)
+            }
+            if ["explosion-brush", "streamed-run", "streamed-gallery"].contains(route.name) {
+                let seed = try XCTUnwrap(route.typedSeed, route.name)
+                XCTAssertEqual(state["seed"] as? String, String(seed), summary)
+                XCTAssertEqual(state["health"] as? Int, CaveRun.baseMaxHealth, summary)
+            }
+            if route.name == "title" {
+                XCTAssertTrue(session.clickableElements().map(\.tag).contains(.titleStreamedRun))
+            }
             if route.name == "seed-entry" {
                 let tags = session.clickableElements().map(\.tag)
                 XCTAssertTrue(tags.contains(.titleSeedRandom))

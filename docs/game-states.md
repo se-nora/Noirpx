@@ -120,17 +120,24 @@ falls, materials flow and creatures move on their own.
 - If that value did not change, the claim is not shown, whatever else changed.
   Report it as such. A wall may be in the way: look, and try from a place with
   room.
-- A Streamed Run picks a new seed on every start, so the surroundings differ
-  from run to run.
+- The title's Streamed Run button picks a random seed on every start, so its
+  surroundings differ from run to run. The routes type a fixed seed on the seed
+  keypad instead.
 
 ## Other states
 
 Start from the nearest route and continue with `ui`, `click-tag` and keys: for
 example `goto sandbox-list`, then `click-tag sandboxScenario:<n>` for the scene
-you need. A deeper streamed start is `goto streamed-run --streamed-run
-corridor:<depth>` (80...32000) or `gallery:<band>` (0...7). `goto
-streamed-creature` starts the band 0 gallery of seed 2 through the seed keypad,
-with a creature in view of the character. `goto
+you need. `goto streamed-run` and `goto explosion-brush` start seed 7 at the
+spawn pad, and `goto streamed-gallery` starts seed 7 in the band 0 gallery. A
+deeper streamed start is `goto streamed-run --streamed-run corridor:<depth>`
+(80...32000) or `gallery:<band>` (0...7); it still runs seed 7, and a seed
+checked at one start is not guaranteed safe at another. `goto streamed-run
+--streamed-run corridor:2048` runs seed 7 and the character dies of the fall
+(tick 222, depth 2696), the same on every retry because the seed is fixed; `goto
+streamed-corridor` is the checked start for the depth 2048 shaft (seed 28).
+`goto streamed-creature` starts the band 0 gallery of seed 2 through the seed
+keypad, with a creature in view of the character. `goto
 explosion-brush` picks the Explosion brush in a streamed run and blasts the
 spawn chamber's walls at a small and a large radius. `goto brush-outline` rests
 the pointer over rock in the cave run and captures the brush outline at radius 6
@@ -149,8 +156,9 @@ whose character dies of the fall at tick 412, and ends on the death screen.
 landing. `goto streamed-sanctuary` starts seed 6275742153477980177 in the
 depth 4190 corridor above the sanctuary at the first band boundary, and
 captures the character above the room, inside it and below it after walking
-through both floors. A streamed run with a random seed can die before you act
-on it: a fall of about 250 cells or more, or a creature, ends it, and `state`
-then reports `screen` `died` and `health` 0. `until hurt` waits for a run whose
+through both floors. A run from the Streamed Run button, or a route moved to
+another start with `--streamed-run`, can die before you act on it: a fall of
+about 250 cells or more, or a creature, ends it, and `state` then reports
+`screen` `died` and `health` 0. `until hurt` waits for a run whose
 health is below its maximum, `until sanctuary` for a character in a sanctuary
 and `until depth=N` for one at HUD depth N or deeper.

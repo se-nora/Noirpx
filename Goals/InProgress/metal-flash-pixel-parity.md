@@ -73,4 +73,34 @@ GPU timing, the Linux/SwiftPM test tier (the suite is Apple-host only).
 
 ## Result
 
-Written at delivery.
+`MetalRendererTests` now renders `explosion-flash` frames through
+`MetalRenderer` and compares read-back pixels with the CPU `RenderGraph` lit
+composite, within 4/255 per channel (largest measured difference: 1). Flash
+pixel at ages 0, 3 and 12; a ring pixel and an overlapping-rings pixel at ages
+3 and 12; a particle pixel with alpha 127 at age 9. Tests only, no showcase
+scenario.
+
+- Ages count from the published frame tick of the burst (10; the scenario calls
+  it tick 9): the published flash tick stops matching once the flash expires at
+  age 12. There is no ring at age 0.
+- Frames are lit by one light at ambient 0.5.
+
+Mutation evidence (each reverted; `AppleHost/` and `Sources/` are unchanged):
+
+- Flash loop disabled, flash/ring case fails: `("97") is greater than ("4") -
+  flash age 0 tick 10 cell (28, 4) screen (285, 355) Metal [19, 23, 15] CPU
+  [116, 38, 30]`
+- Particle blend made opaque, particle case fails: `("45") is greater than
+  ("4") - particle alpha 127 age 9 tick 19 cell (35, 19) screen (355, 205)
+  Metal [111, 33, 25] CPU [66, 30, 20]`
+- Ring drawn for the first flash cell only, overlapping-rings pixel fails:
+  `("18") is greater than ("4") - overlapping rings age 3 tick 13 cell (23, 27)
+  screen (235, 125) Metal [92, 35, 27] CPU [110, 37, 29]`
+
+Checks: `MetalRendererTests` 24 of 24 passed; `scripts/checks.sh --quick`
+passed.
+
+Not verified: parity under the scenario's own point or shadow lights, where the
+light is not uniform, at other drawable sizes, with a follow camera or for
+alpha. The first two mutations ran before the overlapping-rings pixel was added
+and were not rerun. Nothing was checked on screen or on iOS devices.

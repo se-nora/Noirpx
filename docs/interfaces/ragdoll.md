@@ -252,7 +252,11 @@ After a teleport call `reset()` and place the body anew.
 
 ### Foot lock
 
-While the gait is shown and she moves 1 cell per tick either way, a stance ankle's world position changes by at most 1 Q8 per tick, including the near foot's first stance from idle. Two exceptions, each for up to 6 ticks: a stance foot can slide after a jump or fall lands in a run, and when she runs again before the blend to idle has ended.
+While the gait is shown and she moves 1 cell per tick either way, a stance ankle's world position changes by at most 1 Q8 per tick, including the near foot's first stance from idle. Exceptions:
+
+- A stance foot can slide for up to 6 ticks after a jump or fall lands in a run, and when she runs again before the blend to idle has ended.
+- Turning while running mirrors the pose, so a stance foot jumps in world x on that tick: a near foot at root-relative x 352 moves 704 Q8.
+- On step-ups and while walking down steps the feet move vertically with the box, 256 Q8 per cell.
 
 ### Evidence
 
@@ -260,7 +264,7 @@ While the gait is shown and she moves 1 cell per tick either way, a stance ankle
 
 ```sh
 NOIRPX_WITCH_POSE_EVIDENCE="$PWD/docs/comparisons/witch-pose" \
-  swift test -c release --filter WitchPoseEvidenceTests --scratch-path .build
+  python3 scripts/run-unit-tests.py -c release --filter WitchPoseEvidenceTests --scratch-path .build
 ```
 
 ## Collision

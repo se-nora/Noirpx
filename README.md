@@ -858,8 +858,10 @@ retention model. It exits 1 when a `retention=app` line is over its budgets
 be trusted; `retention=stress` lines are information only. The `app` budgets are
 the chunk array allocations and bytes per dirty chunk, and the total heap bytes
 per tick on any thread (`allBytesPerTick`, printed with `allBytesBudget=<n>`
-before the verdict; `-` on `stress` lines): 142,452 for the cave run and 86,684
-for the streamed run, each 110% of the measured figure. The total covers all of
+before the verdict; `-` on `stress` lines): 142,452 for the cave run and 50,463
+for the streamed run, each 110% of a measured figure. The snapshot cache keeps a
+ring of up to three chunk tables that no snapshot reader ever sees written, so
+the streamed run copies no chunk table per tick. The total covers all of
 `Simulation.advance` and the run wrapper, so it is a ceiling for regressions on
 the publish path, not a measure of the snapshot alone. `--full` runs it as the
 snapshot churn guard:

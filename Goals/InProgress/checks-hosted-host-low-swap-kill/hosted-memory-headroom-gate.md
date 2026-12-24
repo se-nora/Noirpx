@@ -1,7 +1,7 @@
 ---
 id: hosted-memory-headroom-gate
 title: The hosted step waits, then refuses, when the machine is short of memory
-status: todo
+status: inprogress
 priority: 6
 complexity: 4
 track: tooling

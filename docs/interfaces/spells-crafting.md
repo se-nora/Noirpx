@@ -223,8 +223,8 @@ The seeded four-argument init derives the controller's own random stream from th
 
 `perkValues` (`WandPerkValues`: `spellEfficiency`, `quickHands`) is what the run's perks change about casting. It is not part of `WandRuntimeState`. The controller's owner sets it from `CaveRun.wandPerkValues` whenever the run changes: the host's worker assigns it each time it installs a run (every run start, load, level change, sanctuary exit, perk take and sanctuary purchase), and the sandbox scenario runner assigns it once.
 
-`WandPerkValues.init(activePerks:)` derives the values from a perk set: `spellEfficiency` is true exactly when the set holds `PerkType.spellEfficiency`, `quickHands` exactly when it holds `PerkType.quickHands`. `CaveRun.wandPerkValues` is that init applied to `activePerks`; the HUD applies it to `DisplayListState.activePerks`, so the displayed costs are the effective ones. `manaCost(_:)` maps a cost `c` to `c - c / 4` with `spellEfficiency` (10 -> 8, 1 -> 1) and leaves it unchanged without; `rechargeTicks(_:)` maps `t > 0` to `t - t / 4` with `quickHands` and leaves `0` and every other value unchanged.
-- `spellEfficiency`: each spell's mana cost, payload spells included, is a quarter less, rounded up. This reduced cost is what the controller checks, spends and reports (`insufficientMana(required:)`, `CastEvent.manaCost`).
+`WandPerkValues.init(activePerks:)` derives the values from a perk set: `spellEfficiency` is true exactly when the set holds `PerkType.spellEfficiency`, `quickHands` exactly when it holds `PerkType.quickHands`. `CaveRun.wandPerkValues` is that init applied to `activePerks`; the HUD applies it to `DisplayListState.activePerks`, so the displayed costs include the perk reduction. HUD and panel readouts show the composed wand values and do not reflect the wand's [part flags](#wand-part-flags): `manaFree` still shows costs and `noSpread` still shows the spread (no play path produces a flagged wand). `manaCost(_:)` maps a cost `c` to `c - c / 4` with `spellEfficiency` (10 -> 8, 1 -> 1) and leaves it unchanged without; `rechargeTicks(_:)` maps `t > 0` to `t - t / 4` with `quickHands` and leaves `0` and every other value unchanged.
+- `spellEfficiency`: each spell's mana cost, payload spells included, is a quarter less, rounded up. This reduced cost is what the controller checks, spends and reports (`insufficientMana(required:)`, `CastEvent.manaCost`). A wand with the `manaFree` flag checks, spends and reports 0 instead.
 - `quickHands`: the recharge that ends a cast sequence takes a quarter fewer ticks, rounded up. Cast delay and per-slot cooldowns are unchanged.
 
 ### `CastStartResult`
@@ -314,7 +314,7 @@ The timer delay is a fixed 60 ticks. When several payload modifiers precede one 
 - Nothing spawns when the carrier's velocity is zero (for example at the apex of a gravity arc), when the release cell is outside the world (an impact or expiry at the world edge), or when the payload id is unknown. A release that cannot spawn still counts as the carrier's one release.
 - A creature hit is not an impact: `CaveRun` reads `lastProjectilePaths` only to apply creature damage, and the carrier keeps flying, so only terrain impact, the world edge, a bounce, or expiry trigger a release.
 - The payload spawns through `Simulation.spawnProjectile`, which emits the normal spell-cast audio event for the payload spell.
-- The payload spell draws no RNG; the wand's spread draw is taken once per fired non-modifier spell, so a carrier with a payload draws once.
+- The payload spell draws no RNG; the wand's spread draw is taken once per fired non-modifier spell, so a carrier with a payload draws once. No spread draw is taken at spread 0 or with the `noSpread` flag.
 - `payloadTrigger`, `payloadBlueprintId`, `nestedPayloads`, `ProjectileEntity.payloadDepth` and the carrier's release state (`ProjectileEntity.payloadFired`, the last bounce cell) are session-only: they are neither saved nor part of `ProjectileSnapshot`.
 
 ### Draw many
@@ -330,7 +330,7 @@ The timer delay is a fixed 60 ticks. When several payload modifiers precede one 
 - A nested `draw_many` inside the window is inert, with no cast and no cost, but counts toward the window.
 - A window slot at or before the payload index of an earlier carrier in the window is skipped but counts. A payload slot beyond the window is consumed by its carrier, and the sequence continues after it. A payload chain reaching past the window is consumed by its carrier the same way, and the sequence continues after the chain's last slot.
 
-**Cost and RNG.** `draw_many` spends no mana and sets no cooldown, and draws no RNG. Each window spell and payload pays its `perkValues`-adjusted cost, as in an ordinary step. Fired spells draw in slot order: a spell's modifier draws (one per copy) first, then its one spread draw.
+**Cost and RNG.** `draw_many` spends no mana and sets no cooldown, and draws no RNG. Each window spell and payload pays its `perkValues`-adjusted cost, as in an ordinary step (0 with the `manaFree` flag). Fired spells draw in slot order: a spell's modifier draws (one per copy) first, then its spread draw, which is not taken at spread 0 or with `noSpread`. A window never chains (`chainCast`); `alwaysCast` follows each spell the window fires ([part flags](#wand-part-flags)).
 
 **State.** The window is atomic within one tick, so `WandRuntimeState` and the save format carry no draw-many state.
 
@@ -346,6 +346,7 @@ The timer delay is a fixed 60 ticks. When several payload modifiers precede one 
   - In-flight spell casts (`SpellCasting.liveCasts`)
   - `CraftingGrid` contents
   - `WandController` cast sequence beyond the active wand's mana and cooldowns
+  - `Wand.flags`: neither the run save nor the streamed run save holds it, so a restored wand has no flags
 - Wand loadouts are saved with the run (`CaveRun.wands`, each wand's slots and selected slot), so a crafted spell, a committed wand edit and the selected slot survive save and load. Beside them, only the active wand's mana and per-slot cooldowns are saved from its `WandController`.
 - Perks are saved by their index in `PerkType.allCases`: new cases go at the end.
 
@@ -371,6 +372,7 @@ The timer delay is a fixed 60 ticks. When several payload modifiers precede one 
 ## Cooldown & Mana Rules
 
 - A spell's cooldown and mana cost apply when it fires in `tick()`, not when `tryStartCast()` starts the sequence.
+- A wand with the `manaFree` flag pays 0 for every slot, so mana never refuses or aborts its casts; cooldowns, cast delay and recharge are unchanged.
 - `WandController.cancelCast()` keeps spent mana and cooldowns and starts the recharge; it never refunds.
 - Mana regenerates 1/tick via `WandController.tickMana()` (called from `tick()`).
 - Insufficient mana returns `.insufficientMana` without consuming cooldown.
@@ -435,6 +437,7 @@ The `craftAnywhere` perk has no other effect and is never offered by a sanctuary
 - `PayloadModifierTests` — trigger/timer/death recipes and modifier application, next-spell payload attachment and slot consumption, mana and cooldown spent once, fallbacks (nothing follows, cooldown, unaffordable), multicast copies, last modifier wins, release cell and tick per trigger (impact, age 60, range expiry, death, bounce once, digging carrier), no spawn for unknown id, zero velocity and world edge, owner inheritance, replay determinism
 - `NestedPayloadTests` — two-hop chain, depth cap in wand and sim, truncation fallbacks, gap trigger kinds and last-wins, skipped gap modifiers, bounce and copies release each level once, draw_many window, replay and RNG. The showcase scenario `nested-payload-chain` (`SandboxCatalog`) plays a two-hop chain.
 - `DrawManyModifierTests` — window of the next 2 occupied slots in the first tick, each slot spawned once, slots beyond the window after one castDelay, empty slots not counted, lone and trailing draw_many as no-ops, modifiers before, inside and trailing the window, cooldown slot skipped but counted, unaffordable drawn and first spell, abort dropping queued modifiers, payload carriers inside and beyond the window, nested draw_many, cancel, RNG draw order, replay determinism, unchanged sequences without draw_many, runtime-state round trip, a second draw_many opening its own window, spell efficiency scaling window, payload and abort costs, quick hands recharge after the window. The showcase scenario `draw-many-volley` (`SandboxCatalog`) plays a draw_many volley.
+- `WandPartFlagTests`: flags on the composed wand, through assembly and a level transition, and dropped by both save codecs; per flag, its casting rule beside an unflagged control; every `chainCast` branch; all flags together; same seed and parts replay identically.
 - `ModifierChainingReplayTests` — parent-level combined chain: damage_plus and a trigger carrier with a two-hop payload chain at the maxPayloadDepth cap, without and with draw_many, replayed through Simulation; the carrier holds the damage bonus and the whole chain, each hop releases one level lower, no third hop spawns, the draw_many window fires the carrier in the draw_many tick; the same seeds give equal casts, projectile payload state, projectiles, digest and snapshot on every one of 200 ticks; another wand seed diverges
 - `DiggingSpellsTests` — Digging bolt path/removal, bomb fuse+impact detonation, gunpowder chain, digestVersion 8
 - `ProjectileEntityTests` — digestVersion assertion updated to 8
@@ -466,7 +469,7 @@ Excluded from starting pool: explosive (`bomb`, `gunpowder_blast`), digging (`di
 | Recharge time | 10–30 ticks | |
 | Mana max | cheapest spell cost + 10 … 120 | Guarantees at least one slotted spell is affordable |
 | Mana regen | 1–2 per tick | |
-| Spread | 0–2 degrees | Stub, unused this slice |
+| Spread | 0–2 degrees | Aim cone of fired spells, one RNG draw each when above 0 |
 
 ### Determinism Guarantees
 
@@ -481,7 +484,7 @@ Excluded from starting pool: explosive (`bomb`, `gunpowder_blast`), digging (`di
 
 ## Wand Parts
 
-`WandPart` (`partType` core/grip/emitter, `tier` 0...2, `statDeltas: WandStatDeltas`, inert `flags: WandPartFlags`, `partId`) plus `WandPart.SaveState` (raw mirror; `WandPart(saveState:)` clamps tier, keeps deltas verbatim). `WandComposer.composeWand(parts:baseSeed:) -> Wand` is a pure function in an enum (the one-type-per-file gate forbids a free function). Creature deaths drop parts as `LootDrop.wandPart` pickups ([Cave Run death outputs](cave-world-and-cave-run.md#creature-death-outputs)). A collected part is appended to `CaveRun.carriedParts`, at most `CaveRun.maxCarriedParts` = 24; that list is neither saved nor digested. In a sanctuary the player assembles a new active wand from one carried core, grip and emitter ([wand assembly panel](hud.md#wand-assembly-panel)): `WandAssembly.plan` is the one pure planner for the preview and for the commit, `CaveRun.assembleWand(coreId:gripId:emitterId:)`. The assembled wand is composed with the sanctuary run's seed, replaces `wands[0]` with its spells kept, and consumes the three parts; spells that would not fit its capacity refuse the assembly. Part pickups on the ground round-trip in run saves ([save format](save-format.md)), where `WandPartFlags.allKnown` is the mask of accepted flag bits. Flags have no effect.
+`WandPart` (`partType` core/grip/emitter, `tier` 0...2, `statDeltas: WandStatDeltas`, `flags: WandPartFlags`, `partId`) plus `WandPart.SaveState` (raw mirror; `WandPart(saveState:)` clamps tier, keeps deltas verbatim). `WandComposer.composeWand(parts:baseSeed:) -> Wand` is a pure function in an enum (the one-type-per-file gate forbids a free function). Creature deaths drop parts as `LootDrop.wandPart` pickups ([Cave Run death outputs](cave-world-and-cave-run.md#creature-death-outputs)). A collected part is appended to `CaveRun.carriedParts`, at most `CaveRun.maxCarriedParts` = 24; that list is neither saved nor digested. In a sanctuary the player assembles a new active wand from one carried core, grip and emitter ([wand assembly panel](hud.md#wand-assembly-panel)): `WandAssembly.plan` is the one pure planner for the preview and for the commit, `CaveRun.assembleWand(coreId:gripId:emitterId:)`. The assembled wand is composed with the sanctuary run's seed, replaces `wands[0]` with its spells kept, and consumes the three parts; spells that would not fit its capacity refuse the assembly. Part pickups on the ground round-trip in run saves ([save format](save-format.md)), where `WandPartFlags.allKnown` is the mask of accepted flag bits. The composed wand's `Wand.flags` is the union of its parts' [flags](#wand-part-flags).
 
 Tier-0 deltas (negative castDelay, recharge, spread are improvements; unlisted deltas are 0):
 
@@ -496,3 +499,33 @@ Tier 1 scales each delta by 3/2, tier 2 by 2, rounded half away from zero (integ
 Variance: per part, `SplitMix64(seed: baseSeed ^ fnv1a64(partId))`, never the simulation RNG. Six draws in the order capacity, castDelay, recharge, manaMax, manaRegen, spread (drawn even for a zero delta), each `Int(next() % 201) - 100` permille, delta scaled by `1000 + permille` over 1000, rounded half away from zero. Identical `partId`s produce identical variance; parts with different ids are seeded independently (their rolls may still coincide).
 
 Compose: start from `WandPartStats.baseStats` (capacity 1, castDelay 20, recharge 60, manaMax 30, manaRegen 1, spread 10), add each part's varied deltas (order independent), then clamp capacity 1...8, manaMax 1...255, manaRegen 0...255, spread 0...45, castDelay and recharge `>= 0` (no upper bound). Slots are `nil` x capacity, `activeSlotIndex` 0. Zero parts return `baseStats`.
+
+### Wand part flags
+
+Flags belong to the wand value, so they travel with it through assembly, slot edits and level changes. They change no composed stat and draw no RNG. `WandController` reads them while casting; a wand without them casts by the rules above. Saves do not hold them ([Save Codec Impact](#save-codec-impact)).
+
+| Flag | Casting rule |
+|------|--------------|
+| `alwaysCast` | Each fired non-modifier spell is followed by one unmodified registry `firebolt` from the same slot, with no aim offset, mana, cooldown, RNG draw or `CastEvent`. One per fired slot, not per multicast copy. It follows ordinary steps, `draw_many` window slots, chained spells and a slotted `firebolt`, but no modifier, `draw_many`, skipped or aborted slot, or payload slot consumed by a carrier. |
+| `manaFree` | Every slot, modifiers and payloads included, costs 0, and `CastEvent.manaCost` is 0. Mana never refuses or aborts a cast. Cooldowns, cast delay and recharge are unchanged. |
+| `noSpread` | The wand casts as with spread 0: no spread draw, no spread offset, a zero `CastEvent.direction`. `multicast` and `divide_by` offsets and their jitter draws stay. `wand.spreadDegrees` keeps the composed value. |
+| `chainCast` | An ordinary step that fired a spell also fires, in the same tick, the next spell after it, then one cast delay follows. There is no second hop, and a `draw_many` window does not chain. |
+
+**Chain target.** The target is the first non-modifier spell after the last slot the step consumed, payload slots included, in ascending order with no wrap. Without one the sequence advances as without the flag. The slots up to and including the target resolve in order by the ordinary rules, so modifiers between the two spells apply to the target (`[A, double_cast, B]` fires A, then B twice), and a trigger carrier as the target consumes its payload.
+- A `draw_many` before the target is consumed without opening its window.
+- A target on cooldown is consumed without firing; queued modifiers stay for the next spell.
+- An unaffordable slot ends the sequence in that tick, even though mana would regenerate during the cast delay. Earlier casts stay fired.
+
+**Step order.**
+1. Cooldown check, then the `draw_many` check.
+2. Mana check and spend (0 with `manaFree`); the cooldown starts.
+3. A modifier is queued and the slot ends here; a spell takes the queued modifiers (jitter draws).
+4. Payload chain.
+5. Spread draw (skipped with `noSpread`).
+6. The spell spawns.
+7. `alwaysCast` firebolt.
+8. `CastEvent`.
+9. In an ordinary step only, the `chainCast` hop, repeating steps 1-8 for each slot up to the target.
+10. The cast index advances and one cast delay follows.
+
+With all four flags, `[A, B]` fires A, firebolt, B, firebolt in one tick.

@@ -201,7 +201,7 @@ public struct WandController: Equatable, Sendable {
             return .onCooldown(ticksRemaining: Int(spell.cooldownRemaining))
         }
         // Check mana availability (do NOT deduct yet; deducted at fire time in tick)
-        let cost = perkValues.manaCost(spell.blueprint.manaCost)
+        let cost = castingCost(spell.blueprint.manaCost)
         if !manaPool.canAfford(cost) {
             return .insufficientMana(required: cost, available: manaPool.current)
         }
@@ -286,6 +286,20 @@ public struct WandController: Equatable, Sendable {
         case aborted                        // unaffordable or empty slot: sequence ends
     }
 
+    /// The mana a cast of base cost `cost` spends: nothing with `manaFree`,
+    /// else the perk-adjusted cost.
+    private func castingCost(_ cost: UInt8) -> UInt8 {
+        wand.flags.contains(.manaFree) ? 0 : perkValues.manaCost(cost)
+    }
+
+    /// The spread cone casting uses: none with `noSpread`.
+    private var castingSpreadDegrees: Int {
+        wand.flags.contains(.noSpread) ? 0 : wand.spreadDegrees
+    }
+
+    /// The spell `alwaysCast` adds after every fired spell.
+    private static let alwaysCastBlueprint = RecipeRegistry.blueprintById["firebolt"]!
+
     /// Main per-tick update. Returns all projectiles to spawn this tick (origin/target supplied by host).
     /// Handles cast state machine: fires spells, applies castDelay/recharge, consumes modifiers.
     /// A carrier with a payload trigger (trigger/timer/death) takes the next
@@ -304,14 +318,29 @@ public struct WandController: Equatable, Sendable {
     /// the sequence with no cast if X is unaffordable, like a modifier-first
     /// sequence does.
     ///
+    /// The wand's flags change casting:
+    ///   - `manaFree`: every slot, modifiers and payloads included, costs 0.
+    ///   - `noSpread`: the wand casts as with spread 0; multicast and divide_by
+    ///     offsets stay.
+    ///   - `alwaysCast`: each fired non-modifier spell is followed by one
+    ///     unmodified `firebolt` with no mana, cooldown, draw or cast event.
+    ///     Payload slots consumed by a carrier add none.
+    ///   - `chainCast`: an ordinary step that fired also fires, in the same tick,
+    ///     the next non-modifier spell (`resolveChainCast`). A draw_many window
+    ///     does not chain.
+    ///
     /// **RNG contract** (determinism): each wand owns exactly one `SplitMix64`.
-    ///   - Spread: exactly 1 draw per fired non-modifier spell (consumed before spawning).
+    ///   - Spread: 1 draw per fired non-modifier spell (consumed before spawning),
+    ///     none when the wand's spread is 0 or it has `noSpread`.
     ///   - Multicast: exactly 1 draw per copy (3 draws total for N=3).
     ///   - Divide By: exactly 1 draw per copy (3 draws total for N=3).
-    ///   - Total per cast with multicast/divide_by: 1 (spread) + 3×(modifier applications).
-    ///   - Payload spells attached by trigger/timer/death draw nothing.
+    ///   - Total per cast with multicast/divide_by: the spread draw, if any,
+    ///     + 3×(modifier applications).
+    ///   - Payload spells attached by trigger/timer/death draw nothing, as do
+    ///     `alwaysCast` firebolts.
     ///   - draw_many draws nothing; the spells fired in its window draw in
     ///     ascending slot order, each its modifier draws then its spread draw.
+    ///   - A `chainCast` hop draws as ordinary steps do, after the first spell.
     /// No other code path consumes from this stream.
     public mutating func tick() -> [PendingCast] {
         tickCooldowns()
@@ -344,7 +373,7 @@ public struct WandController: Equatable, Sendable {
                 advanceToNextSlot(after: spellIndex)
             case .fired(let lastConsumed):
                 // Past a consumed payload slot
-                advanceToNextSlot(after: lastConsumed)
+                resolveChainCast(after: lastConsumed, into: &pending)
             case .drawMany:
                 resolveDrawMany(at: spellIndex, into: &pending)
             }
@@ -384,7 +413,7 @@ public struct WandController: Equatable, Sendable {
         }
 
         // Check mana at fire time
-        let cost = perkValues.manaCost(spell.blueprint.manaCost)
+        let cost = castingCost(spell.blueprint.manaCost)
         if !manaPool.canAfford(cost) {
             // Insufficient mana: the caller aborts the sequence → recharge
             return .aborted
@@ -437,12 +466,13 @@ public struct WandController: Equatable, Sendable {
             }
         }
 
-        // Compute spread aim offset using per-wand RNG (one draw per fired spell).
+        // Compute spread aim offset using per-wand RNG (one draw per spread spell).
         // Integer-only, aim-relative: one signed Q8 scalar in [-spread/2, +spread/2].
+        let spreadDegrees = castingSpreadDegrees
         let spreadScalar: Int8
-        if wand.spreadDegrees > 0 {
+        if spreadDegrees > 0 {
             let raw = Int64(bitPattern: rng.next())
-            let halfCone = Int(wand.spreadDegrees) / 2
+            let halfCone = spreadDegrees / 2
             let scalar = Int(raw % Int64(2 * halfCone + 1)) - halfCone  // -spread/2 ... +spread/2
             spreadScalar = Int8(clamping: scalar)
         } else {
@@ -451,7 +481,7 @@ public struct WandController: Equatable, Sendable {
 
         // Queue all resulting blueprints for spawn.
         // Apply aimOffsets: multicast offsets come from pendingAimOffsets (jittered),
-        // spread offset applies only to the first spawn when spreadDegrees > 0.
+        // spread offset applies only to the first spawn when the casting spread > 0.
         var offsetIndex = 0
         for (index, bp) in blueprintsToSpawn.enumerated() {
             let aimOffset: CellPosition
@@ -463,7 +493,7 @@ public struct WandController: Equatable, Sendable {
                 // Consume remaining multicast offsets
                 aimOffset = pendingAimOffsets[offsetIndex]
                 offsetIndex += 1
-            } else if wand.spreadDegrees > 0 && index == 0 {
+            } else if spreadDegrees > 0 && index == 0 {
                 aimOffset = CellPosition(x: Int(spreadScalar), y: 0)
             } else {
                 aimOffset = CellPosition(x: 0, y: 0)
@@ -471,6 +501,10 @@ public struct WandController: Equatable, Sendable {
             pending.append(PendingCast(blueprint: bp, slotIndex: slotIndex, aimOffset: aimOffset))
         }
         pendingAimOffsets.removeAll()
+
+        if wand.flags.contains(.alwaysCast) {
+            pending.append(PendingCast(blueprint: Self.alwaysCastBlueprint, slotIndex: slotIndex))
+        }
 
         // Record cast event for the fired spell (recoil consumers take first spawn).
         // projectileId=0 is patched by host after spawn; recorded here with projectileId=0.
@@ -521,6 +555,36 @@ public struct WandController: Equatable, Sendable {
             }
         }
         advanceToNextSlot(after: highestConsumed)
+    }
+
+    /// Ends an ordinary step that fired and consumed through `fired`. With
+    /// `chainCast`, the next non-modifier spell after it (ascending, no wrap)
+    /// also fires in this tick, after the modifiers before it: a draw_many
+    /// there is consumed without opening a window, a slot on cooldown is
+    /// consumed without firing, and an unaffordable one ends the sequence with
+    /// the earlier casts standing. There is no second hop.
+    private mutating func resolveChainCast(after fired: Int, into pending: inout [PendingCast]) {
+        guard wand.flags.contains(.chainCast),
+              let target = ((fired + 1)..<wand.capacity).first(where: { index in
+                  wand.slots[index].map { !$0.blueprint.flags.contains(.isModifier) } ?? false
+              }) else {
+            advanceToNextSlot(after: fired)
+            return
+        }
+
+        var lastConsumed = target
+        for index in (fired + 1)...target where wand.slots[index] != nil {
+            switch fireSlot(at: index, into: &pending) {
+            case .aborted:
+                endSequence()
+                return
+            case .fired(let consumed):
+                lastConsumed = consumed
+            case .skipped, .drawMany, .queuedModifier:
+                break
+            }
+        }
+        advanceToNextSlot(after: lastConsumed)
     }
 
     /// Helper: advance to next occupied slot after `index` (no wrap) or enter recharge.
@@ -579,8 +643,8 @@ public struct WandController: Equatable, Sendable {
                 break
             }
             guard let found, var payload = wand.slots[found], payload.cooldownRemaining == 0,
-                  manaPool.canAfford(perkValues.manaCost(payload.blueprint.manaCost)) else { break }
-            _ = manaPool.spend(perkValues.manaCost(payload.blueprint.manaCost))
+                  manaPool.canAfford(castingCost(payload.blueprint.manaCost)) else { break }
+            _ = manaPool.spend(castingCost(payload.blueprint.manaCost))
             payload.cooldownRemaining = payload.blueprint.cooldownTicks
             payload.modifierApplied = false
             wand.slots[found] = payload

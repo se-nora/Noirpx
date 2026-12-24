@@ -1,5 +1,6 @@
-/// Special-behavior bits a wand part can carry. Stored and round-tripped only;
-/// no system reads them yet, so they never affect `WandComposer.composeWand`.
+/// Special-behavior bits a wand part can carry. `WandComposer.composeWand` gives
+/// the wand the union of its parts' bits without changing any stat, and
+/// `WandController` reads them while casting.
 public struct WandPartFlags: OptionSet, Equatable, Sendable {
     public let rawValue: UInt8
 
@@ -7,13 +8,13 @@ public struct WandPartFlags: OptionSet, Equatable, Sendable {
         self.rawValue = rawValue
     }
 
-    /// Reserved: a spell cast without being slotted.
+    /// Each fired spell also casts an unslotted firebolt at no cost.
     public static let alwaysCast = WandPartFlags(rawValue: 1 << 0)
-    /// Reserved: casts cost no mana.
+    /// Casts cost no mana.
     public static let manaFree = WandPartFlags(rawValue: 1 << 1)
-    /// Reserved: projectiles ignore wand spread.
+    /// Projectiles ignore wand spread.
     public static let noSpread = WandPartFlags(rawValue: 1 << 2)
-    /// Reserved: a cast triggers the next slot immediately.
+    /// An ordinary step also fires the next spell, with no cast delay between them.
     public static let chainCast = WandPartFlags(rawValue: 1 << 3)
 
     /// Every bit defined above.

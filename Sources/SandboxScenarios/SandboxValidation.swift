@@ -40,14 +40,14 @@ extension SandboxScenario {
               SandboxValidation.worldSizeRange.contains(cave.worldHeight) else {
             throw SandboxError.worldSizeOutOfRange(width: cave.worldWidth, height: cave.worldHeight)
         }
-        try Self.validateLayout(cave)
+        try Self.validateLayout(cave, seed: seed)
         try validateCaveInputs(cave)
         guard cave.contains(cave.camera.center), SandboxValidation.longEdgeRange.contains(cave.camera.longEdgeCells) else {
             throw SandboxError.invalidCamera
         }
     }
 
-    private static func validateLayout(_ cave: SandboxCaveWorld) throws {
+    private static func validateLayout(_ cave: SandboxCaveWorld, seed: UInt64) throws {
         let layout = cave.layout
         for (index, shape) in layout.shapes.enumerated() where !cave.fits(shape.rect) {
             throw SandboxError.shapeOutsideWorld(index: index)
@@ -77,6 +77,7 @@ extension SandboxScenario {
         if let first = layout.spells.first, !layout.spells.contains(where: Self.flies) {
             throw SandboxError.spellNotCastable(first)
         }
+        _ = try layout.startingWand(seed: seed)
         var perks: Set<PerkType> = []
         for perk in layout.perks where !perks.insert(perk).inserted {
             throw SandboxError.duplicatePerk(perk)

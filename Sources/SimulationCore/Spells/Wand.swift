@@ -7,7 +7,8 @@ public struct Wand: Equatable, Sendable {
     public var rechargeTimeTicks: Int         // ticks after last occupied slot before next sequence (default 0)
     public var manaMax: UInt8                 // wand's mana ceiling (default 255)
     public var manaRegenPerTick: UInt8        // wand's regen rate (default 1)
-    public var spreadDegrees: Int             // stub: projectile spread angle (default 0, unused this slice)
+    public var spreadDegrees: Int             // projectile spread cone, aim-relative (default 0)
+    public var flags: WandPartFlags           // part behaviors read by WandController (default none; not saved)
 
     public init(slots: [Spell?] = [nil, nil, nil, nil],
                 activeSlotIndex: Int = 0,
@@ -16,7 +17,8 @@ public struct Wand: Equatable, Sendable {
                 rechargeTimeTicks: Int = 0,
                 manaMax: UInt8 = 255,
                 manaRegenPerTick: UInt8 = 1,
-                spreadDegrees: Int = 0) {
+                spreadDegrees: Int = 0,
+                flags: WandPartFlags = []) {
         precondition(capacity >= 1 && capacity <= 8, "capacity must be 1…8")
         precondition(slots.count == capacity, "slots.count must equal capacity")
         precondition(activeSlotIndex >= 0 && activeSlotIndex < capacity, "activeSlotIndex out of bounds")
@@ -28,6 +30,7 @@ public struct Wand: Equatable, Sendable {
         self.manaMax = manaMax
         self.manaRegenPerTick = manaRegenPerTick
         self.spreadDegrees = spreadDegrees
+        self.flags = flags
     }
 
     /// Returns the currently active spell, if any.

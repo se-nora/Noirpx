@@ -55,7 +55,8 @@ public enum WandComposer {
     /// to `manaMaxRange`, manaRegen to `manaRegenRange`, spread to `spreadRange`;
     /// cast delay and recharge are clamped to `>= 0` with no upper bound. The wand
     /// has empty slots sized to its capacity and `activeSlotIndex` 0. No parts
-    /// returns the base stats. Flags are ignored.
+    /// returns the base stats. The wand's flags are the union of every part's
+    /// flags; they never change a stat.
     public static func composeWand(parts: [WandPart], baseSeed: UInt64) -> Wand {
         let base = WandPartStats.baseStats
         var capacity = base.capacity
@@ -64,6 +65,7 @@ public enum WandComposer {
         var manaMax = Int(base.manaMax)
         var manaRegen = Int(base.manaRegenPerTick)
         var spread = base.spreadDegrees
+        var flags: WandPartFlags = []
 
         for part in parts {
             let varied = variedDeltas(for: part, baseSeed: baseSeed)
@@ -73,6 +75,7 @@ public enum WandComposer {
             manaMax += Int(varied.manaMaxDelta)
             manaRegen += Int(varied.manaRegenDelta)
             spread += Int(varied.spreadDelta)
+            flags.formUnion(part.flags)
         }
 
         let finalCapacity = clamp(capacity, to: capacityRange)
@@ -83,7 +86,8 @@ public enum WandComposer {
                     rechargeTimeTicks: max(recharge, 0),
                     manaMax: UInt8(clamp(manaMax, to: manaMaxRange)),
                     manaRegenPerTick: UInt8(clamp(manaRegen, to: manaRegenRange)),
-                    spreadDegrees: clamp(spread, to: spreadRange))
+                    spreadDegrees: clamp(spread, to: spreadRange),
+                    flags: flags)
     }
 
     private static func clamp(_ value: Int, to range: ClosedRange<Int>) -> Int {

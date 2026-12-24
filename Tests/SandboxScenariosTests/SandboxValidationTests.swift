@@ -16,6 +16,7 @@ enum SandboxFixture {
                          player: CellPosition = CellPosition(x: 10, y: 6),
                          creatures: [SandboxCreature] = [],
                          spells: [String] = [],
+                         wandParts: [WandPart] = [],
                          perks: [PerkType] = [],
                          inputs: [SandboxInput] = [],
                          camera: SandboxCamera = SandboxCamera(center: CellPosition(x: 16, y: 16), longEdgeCells: 32))
@@ -24,7 +25,7 @@ enum SandboxFixture {
                         durationTicks: durationTicks, durationRationale: durationRationale,
                         worldWidth: worldWidth, worldHeight: worldHeight, seed: 1,
                         layout: SandboxLayout(shapes: shapes, player: player, creatures: creatures, spells: spells,
-                                              perks: perks),
+                                              wandParts: wandParts, perks: perks),
                         inputs: inputs, camera: camera)
     }
 
@@ -240,6 +241,29 @@ final class SandboxValidationTests: XCTestCase {
         assertRejects(SandboxFixture.scenario(spells: ["firebolt"], inputs: [outside]), .aimOutsideWorld(tick: 1))
         try SandboxFixture.scenario(spells: ["firebolt"],
                                     inputs: [SandboxInput(tick: 1, action: .castWand(aim: CellPosition(x: 31, y: 5)))]).validate()
+    }
+
+    func testWandPartsMustBeACoreGripAndEmitterThatAssemble() throws {
+        func part(_ type: WandPartType, capacityDelta: Int8 = 0) -> WandPart {
+            WandPart(partType: type, tier: 0, statDeltas: WandStatDeltas(capacityDelta: capacityDelta),
+                     flags: [], partId: "fixture-\(type)")
+        }
+        let spells = ["firebolt", "waterjet"]
+        let core = part(.core, capacityDelta: 1)
+        let grip = part(.grip)
+        let emitter = part(.emitter)
+        try SandboxFixture.scenario(spells: spells, wandParts: [core, grip, emitter]).validate()
+
+        // Wrong count, then wrong order.
+        for parts in [[core], [core, grip], [core, grip, emitter, emitter], [grip, core, emitter]] {
+            assertRejects(SandboxFixture.scenario(spells: spells, wandParts: parts), .invalidWandParts)
+        }
+        // A core adding no slot leaves capacity 1, which the plan refuses for two spells.
+        let refused = SandboxFixture.scenario(spells: spells, wandParts: [part(.core), grip, emitter])
+        assertRejects(refused, .invalidWandParts)
+        XCTAssertThrowsError(try SandboxRunner(scenario: refused)) { error in
+            XCTAssertEqual(error as? SandboxError, .invalidWandParts)
+        }
     }
 
     // MARK: - Inputs

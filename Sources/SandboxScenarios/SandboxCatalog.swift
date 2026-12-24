@@ -41,6 +41,7 @@ public enum SandboxCatalog {
         .jumpBufferLanding,
         .liquidCurrentCarry,
         .drawManyVolley,
+        .wandPartFlags,
         .nestedPayloadChain,
         .creatureFactionBrawl,
         .hexmageVolley,

@@ -169,7 +169,7 @@ the constants and assume `python3`, `date` and `sleep` start promptly.
   30 ms probe and never reached the cap of 45.
 - `scripts/checks.sh <worktree> --quick` passes (4391 passed, 50 skipped, no
   warnings). One earlier run at load 30-54 failed only in
-  `scripts/test-hosted-test-watchdog.sh`, case `unwatched`, which this goal
+  `scripts/test-hosted-test-watchdog.sh`, case `unwatched`, a case this goal
   does not touch.
 - No `yes` process was left by any run that wrote its summary.
 - Code review: approved.

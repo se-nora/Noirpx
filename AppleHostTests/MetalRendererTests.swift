@@ -1446,17 +1446,18 @@ final class MetalRendererTests: XCTestCase {
     }
 
     /// `bundle` at `tick` with its render frame showing `background` and lit
-    /// only by one full ambient light, so the lit composite of an empty cell is
-    /// its background colour: the GPU light kernel and the CPU light layer
-    /// differ in ways a background comparison must not see (the CPU layer has
+    /// only by one ambient light of intensity `level`; at the full default the
+    /// lit composite of an empty cell is its background colour. No other light
+    /// is kept because the GPU light kernel and the CPU light layer
+    /// differ in ways a pixel comparison must not see (the CPU layer has
     /// no residency mask; a soft-shadow ray can flip between them). Every other
     /// frame field is kept, camera events dropped.
     private static func ambientLit(_ bundle: SnapshotBundle, tick: UInt64,
-                                   background: BackgroundBiomeSource) -> SnapshotBundle {
+                                   background: BackgroundBiomeSource, level: Float = 1) -> SnapshotBundle {
         let old = bundle.renderFrame!
         let ambient = RenderLightSource(id: 0, type: .ambient, position: CellPosition(x: 0, y: 0),
                                         color: SIMD3<Float>(1, 1, 1), radius: 1, castsOcclusion: false,
-                                        intensity: 1, shadowSoftness: 0)
+                                        intensity: level, shadowSoftness: 0)
         let frame = RenderFrame(
             materialDirtyRects: old.materialDirtyRects, creatures: old.creatures,
             particleEmitters: old.particleEmitters, lightSources: [ambient],
@@ -1483,6 +1484,382 @@ final class MetalRendererTests: XCTestCase {
             playerStatuses: bundle.playerStatuses, inStreamedSanctuary: bundle.inStreamedSanctuary,
             carriedParts: bundle.carriedParts
         )
+    }
+
+    // MARK: - Overlay pixel parity
+
+    /// Largest per-channel difference between a Metal pixel and the CPU composite.
+    private static let pixelParityTolerance = 4
+
+    /// A cell of the viewport canvas, row 0 at the top.
+    private struct CanvasCell {
+        let column: Int
+        let row: Int
+    }
+
+    /// One drawn `explosion-flash` frame: the Metal pixels and the inputs of
+    /// the CPU composites they are compared with.
+    private struct OverlayCapture {
+        let age: UInt64
+        let frame: RenderFrame
+        let viewport: FixtureViewport
+        let camera: RenderCamera
+        let layers: [LayerOutput]
+        let lit: [UInt8]
+        /// BGRA, `targetWidth` pixels a row.
+        let metal: [UInt8]
+        let targetWidth: Int
+        let hud: [UInt8]
+        let hudWidth: Int
+        let hudHeight: Int
+
+        /// The CPU composite of this frame, lit by its ambient light unless
+        /// `lighting` says otherwise, with `layers` or `frame` replaced.
+        func composite(layers otherLayers: [LayerOutput]? = nil, frame otherFrame: RenderFrame? = nil,
+                       lighting: CompositeLighting? = nil) -> [UInt8] {
+            RenderGraph.composite(otherLayers ?? layers, viewport: viewport, frame: otherFrame ?? frame,
+                                  camera: camera, lighting: lighting ?? .lit(ambient: frame.ambientLevel))
+        }
+
+        func compositeWithoutFlash() -> [UInt8] {
+            composite(frame: RenderFrame(
+                materialDirtyRects: frame.materialDirtyRects, creatures: frame.creatures,
+                particleEmitters: frame.particleEmitters, lightSources: frame.lightSources,
+                camera: frame.camera, tick: frame.tick, projectiles: frame.projectiles, debris: frame.debris,
+                blastFlash: BlastFlash(cells: [], tick: frame.tick), pickups: frame.pickups, boss: frame.boss,
+                exitBoundaryRow: frame.exitBoundaryRow, background: frame.background
+            ))
+        }
+
+        func compositeWithoutParticles() -> [UInt8] {
+            var replaced = layers
+            replaced[3] = LayerOutput(pixels: [UInt8](repeating: 0, count: layers[3].pixels.count))
+            return composite(layers: replaced)
+        }
+
+        func compositeWithOpaqueParticles() -> [UInt8] {
+            var pixels = layers[3].pixels
+            for alpha in stride(from: 3, to: pixels.count, by: 4) where pixels[alpha] > 0 {
+                pixels[alpha] = 255
+            }
+            var replaced = layers
+            replaced[3] = LayerOutput(pixels: pixels)
+            return composite(layers: replaced)
+        }
+
+        /// The first cell, by row then column, that `qualifies`.
+        func firstCell(where qualifies: (CanvasCell) -> Bool) -> CanvasCell? {
+            for row in 0..<viewport.rows {
+                for column in 0..<viewport.columns {
+                    let cell = CanvasCell(column: column, row: row)
+                    if qualifies(cell) { return cell }
+                }
+            }
+            return nil
+        }
+
+        func worldCell(_ cell: CanvasCell) -> CellPosition {
+            CellPosition(x: cell.column + viewport.center.x - viewport.columns / 2,
+                         y: viewport.rows / 2 - 1 - cell.row + viewport.center.y)
+        }
+
+        /// The drawable pixel at the centre of `cell`.
+        func screenPixel(_ cell: CanvasCell) -> (x: Int, y: Int) {
+            (Int(viewport.x + (Double(cell.column) + 0.5) * viewport.scale),
+             Int(viewport.y + (Double(cell.row) + 0.5) * viewport.scale))
+        }
+
+        /// The HUD overlay pixel `draw` blends over the centre of `cell`.
+        func hudPixel(_ cell: CanvasCell) -> (x: Int, y: Int) {
+            let screen = screenPixel(cell)
+            return (Int((Double(screen.x) + 0.5 - viewport.x) / viewport.width * Double(hudWidth)),
+                    Int((Double(screen.y) + 0.5 - viewport.y) / viewport.height * Double(hudHeight)))
+        }
+
+        func hudAlpha(_ cell: CanvasCell) -> Int {
+            let pixel = hudPixel(cell)
+            return Int(hud[(pixel.y * hudWidth + pixel.x) * 4 + 3])
+        }
+
+        func metalRGB(_ cell: CanvasCell) -> [Int] {
+            let screen = screenPixel(cell)
+            let offset = (screen.y * targetWidth + screen.x) * 4
+            return [Int(metal[offset + 2]), Int(metal[offset + 1]), Int(metal[offset])]
+        }
+
+        /// RGB of `cell` in a CPU composite or layer.
+        func rgb(_ pixels: [UInt8], _ cell: CanvasCell) -> [Int] {
+            let offset = (cell.row * viewport.columns + cell.column) * 4
+            return [Int(pixels[offset]), Int(pixels[offset + 1]), Int(pixels[offset + 2])]
+        }
+
+        func layerAlpha(_ layer: Int, _ cell: CanvasCell) -> Int {
+            Int(layers[layer].pixels[(cell.row * viewport.columns + cell.column) * 4 + 3])
+        }
+
+        /// Whether the CPU light layer holds one colour over `columns` x `rows`
+        /// (clamped to the canvas), the texels the shader's linear light
+        /// sampler may mix into a pixel.
+        func lightIsUniform(columns: ClosedRange<Int>, rows: ClosedRange<Int>) -> Bool {
+            let columns = columns.clamped(to: 0...(viewport.columns - 1))
+            let rows = rows.clamped(to: 0...(viewport.rows - 1))
+            let first = rgb(layers[5].pixels, CanvasCell(column: columns.lowerBound, row: rows.lowerBound))
+            return rows.allSatisfy { row in
+                columns.allSatisfy { rgb(layers[5].pixels, CanvasCell(column: $0, row: row)) == first }
+            }
+        }
+    }
+
+    private static func maxChannelDifference(_ lhs: [Int], _ rhs: [Int]) -> Int {
+        zip(lhs, rhs).map { abs($0 - $1) }.max() ?? 0
+    }
+
+    /// Plays `explosion-flash` through the real renderer and captures the
+    /// frames `ages` (ascending) ticks after the blast that raised the flash,
+    /// each lit only by a half-strength ambient light.
+    private func captureExplosion(ages: [UInt64]) async throws -> [OverlayCapture] {
+        let device = try XCTUnwrap(MTLCreateSystemDefaultDevice(), "No Metal device")
+        let model = GameModel(settingsStorage: InMemorySettingsStorage(), startsSimulationThread: false)
+        let index = try XCTUnwrap(model.sandboxCatalog.firstIndex { $0.id == "explosion-flash" })
+        var errors: [String] = []
+        let renderer = MetalRenderer(
+            device: device,
+            onError: { errors.append($0) },
+            onViewport: { _ in },
+            onRasterizeTime: { _ in },
+            onLightMapTime: { _ in },
+            onFrameTime: { _ in },
+            onUpdate: { model.update(at: $0) }
+        )
+        renderer.setGameModel(model, seed: 1)
+        let view = makeInputView(device: device)
+        let target = try makeReadbackTarget(device: device)
+        XCTAssertEqual(CGSize(width: target.width, height: target.height), view.drawableSize)
+        var drawn: MTLCommandBuffer?
+        renderer.frameTargetProvider = { _ in
+            FrameTarget(texture: target, finish: { commandBuffer in
+                if target.storageMode == .managed, let blit = commandBuffer.makeBlitCommandEncoder() {
+                    blit.synchronize(resource: target)
+                    blit.endEncoding()
+                }
+                drawn = commandBuffer
+            })
+        }
+
+        model.handleActionTag(.titleSandbox)
+        model.handleActionTag(.sandboxScenario(index))
+        model.simulationWorker.pump(steps: 0)
+        renderer.draw(in: view)
+
+        func currentFrame() throws -> RenderFrame {
+            try XCTUnwrap(model.currentBundle?.renderFrame, "no scenario frame was published")
+        }
+        var burst: UInt64?
+        for _ in 0..<model.sandboxCatalog[index].durationTicks where burst == nil {
+            model.simulationWorker.pump(steps: 1)
+            let frame = try currentFrame()
+            if !frame.blastFlash.cells.isEmpty, frame.blastFlash.tick == frame.tick {
+                burst = frame.tick
+            }
+        }
+        let burstTick = try XCTUnwrap(burst, "the scenario raised no blast flash")
+
+        var captures: [OverlayCapture] = []
+        for age in ages {
+            while try currentFrame().tick - burstTick < age {
+                let before = try currentFrame().tick
+                model.simulationWorker.pump(steps: 1)
+                let after = try currentFrame().tick
+                _ = try XCTUnwrap(after > before ? after : nil,
+                                  "the scenario stopped at tick \(before), before flash age \(age)")
+            }
+            let bundle = try XCTUnwrap(model.currentBundle)
+            let frame = try currentFrame()
+            XCTAssertEqual(frame.tick - burstTick, age, "flash age")
+            XCTAssertEqual(bundle.tick, frame.tick)
+            XCTAssertNil(bundle.residentChunks, "a scenario light map has no residency mask")
+            if age < BlastFlash.maxLifetimeTicks {
+                XCTAssertEqual(frame.blastFlash.tick, burstTick, "another blast renewed the flash at age \(age)")
+            } else {
+                XCTAssertTrue(frame.blastFlash.cells.isEmpty, "the flash is still published at age \(age)")
+            }
+            let published = Self.ambientLit(bundle, tick: frame.tick, background: frame.background, level: 0.5)
+            model.simulationWorker.publishForTesting(published)
+
+            drawn = nil
+            renderer.draw(in: view)
+            let commandBuffer = try XCTUnwrap(drawn, "the frame at flash age \(age) was not drawn")
+            await commandBuffer.completed()
+            XCTAssertNil(commandBuffer.error)
+            XCTAssertEqual(renderer.atlasSyncForTesting?.tick, published.tick, "another bundle was drawn")
+            let screen = readback(target)
+
+            let litFrame = try XCTUnwrap(published.renderFrame)
+            XCTAssertEqual(litFrame.ambientLevel, 0.5)
+            let sandbox = try XCTUnwrap(published.sandbox)
+            let viewport = try XCTUnwrap(MetalRenderer.worldViewport(
+                drawableSize: view.drawableSize,
+                followCenter: sandbox.cameraCenter,
+                sandbox: sandbox,
+                worldBounds: published.worldBounds
+            ))
+            // The projection `draw` builds for scenario playback: no follow
+            // camera, so the viewport's center at zoom 1.
+            let camera = RenderCamera(
+                position: SIMD2<Float>(Float(viewport.center.x), Float(viewport.center.y)),
+                zoom: 1,
+                columns: viewport.columns,
+                rows: viewport.rows,
+                longEdgeCells: max(viewport.columns, viewport.rows)
+            )
+            let layers = RenderGraph.defaultGraph.execute(frame: litFrame, viewport: viewport, camera: camera,
+                                                          snapshot: published.snapshot)
+            let canvas = try XCTUnwrap(HUDCanvas(destinationWidth: Int(viewport.width),
+                                                 destinationHeight: Int(viewport.height)))
+            var gameUI = GameUI.standard(canvas: canvas)
+            let hud = DisplayListRaster.overlay(gameUI.displayList(state: try XCTUnwrap(model.displayState)))
+            let capture = OverlayCapture(
+                age: age, frame: litFrame, viewport: viewport, camera: camera, layers: layers,
+                lit: RenderGraph.composite(layers, viewport: viewport, frame: litFrame, camera: camera,
+                                           lighting: .lit(ambient: litFrame.ambientLevel)),
+                metal: screen, targetWidth: target.width, hud: hud, hudWidth: canvas.width,
+                hudHeight: canvas.height
+            )
+            // Both mappings are monotonic, so the corner cells bound every index.
+            for corner in [CanvasCell(column: 0, row: 0),
+                           CanvasCell(column: viewport.columns - 1, row: viewport.rows - 1)] {
+                let pixel = capture.screenPixel(corner)
+                XCTAssertTrue((0..<target.width).contains(pixel.x) && (0..<target.height).contains(pixel.y),
+                              "screen pixel \(pixel) is off the target")
+                let hudPixel = capture.hudPixel(corner)
+                XCTAssertTrue((0..<canvas.width).contains(hudPixel.x) && (0..<canvas.height).contains(hudPixel.y),
+                              "HUD pixel \(hudPixel) is off the canvas")
+            }
+            captures.append(capture)
+        }
+
+        // Error callbacks arrive through the main queue.
+        // Timing assertion: no renderer error within 1 s.
+        try await Task.sleep(nanoseconds: 1_000_000_000)
+        XCTAssertEqual(errors, [])
+        return captures
+    }
+
+    /// Asserts the Metal pixel of `cell` is the CPU lit composite's, clear of
+    /// the HUD, and returns a label naming the pixel for later assertions.
+    private func assertPixelParity(_ capture: OverlayCapture, _ cell: CanvasCell, _ name: String) -> String {
+        let screen = capture.screenPixel(cell)
+        let world = capture.worldCell(cell)
+        let metal = capture.metalRGB(cell)
+        let expected = capture.rgb(capture.lit, cell)
+        let label = "\(name) age \(capture.age) tick \(capture.frame.tick) cell (\(world.x), \(world.y)) "
+            + "screen (\(screen.x), \(screen.y)) Metal \(metal) CPU \(expected)"
+        print("pixel parity: \(label)")
+        XCTAssertEqual(capture.hudAlpha(cell), 0, "HUD covers \(label)")
+        XCTAssertLessThanOrEqual(Self.maxChannelDifference(metal, expected), Self.pixelParityTolerance, label)
+        return label
+    }
+
+    /// On the `explosion-flash` frames the Metal blast flash and its shockwave
+    /// ring match the CPU lit composite, at the blast, mid fade and after it.
+    func testBlastFlashAndRingMatchCPULitComposite() async throws {
+        let captures = try await captureExplosion(ages: [0, 3, BlastFlash.maxLifetimeTicks])
+        let (burst, mid, faded) = (captures[0], captures[1], captures[2])
+        let tolerance = Self.pixelParityTolerance
+        let difference = Self.maxChannelDifference
+        let burstWithoutFlash = burst.compositeWithoutFlash()
+        let midWithoutFlash = mid.compositeWithoutFlash()
+        let burstUnlit = burst.composite(lighting: .unlit)
+
+        // A blast cell, clear of particles and creatures. Its light footprint
+        // is itself and its right and lower neighbours: at 10 pixels a cell the
+        // centre sample gives the left and upper texels no weight.
+        let flashCell = try XCTUnwrap(burst.firstCell { cell in
+            let world = burst.worldCell(cell)
+            return burst.frame.blastFlash.cells.contains(world) && mid.frame.blastFlash.cells.contains(world)
+                && captures.allSatisfy { capture in
+                    capture.hudAlpha(cell) == 0 && capture.layerAlpha(3, cell) == 0
+                        && capture.layerAlpha(4, cell) == 0
+                        && capture.lightIsUniform(columns: cell.column...(cell.column + 1),
+                                                  rows: cell.row...(cell.row + 1))
+                }
+                && difference(burst.rgb(burst.lit, cell), burst.rgb(burstWithoutFlash, cell)) > 2 * tolerance
+                && difference(mid.rgb(mid.lit, cell), mid.rgb(midWithoutFlash, cell)) > 2 * tolerance
+                && difference(burst.rgb(burst.lit, cell), faded.rgb(faded.lit, cell)) > 6 * tolerance
+                && difference(burst.rgb(burst.lit, cell), burst.rgb(burstUnlit, cell)) > 2 * tolerance
+        }, "no blast flash pixel qualifies")
+
+        // A cell only the age-3 shockwave ring (radius 24) reaches, from at
+        // least `rings` flash cells, each blending over it once.
+        func firstRingCell(rings: Int) -> CanvasCell? {
+            mid.firstCell { cell in
+                let world = mid.worldCell(cell)
+                return !mid.frame.blastFlash.cells.contains(world)
+                    && mid.frame.blastFlash.cells.filter { flash in
+                        let distance = hypot(Float(world.x - flash.x), Float(world.y - flash.y))
+                        return distance > 23 && distance <= 24
+                    }.count >= rings
+                    && [mid, faded].allSatisfy { capture in
+                        capture.hudAlpha(cell) == 0 && capture.layerAlpha(3, cell) == 0
+                            && capture.layerAlpha(4, cell) == 0
+                            && capture.lightIsUniform(columns: (cell.column - 1)...(cell.column + 1),
+                                                      rows: (cell.row - 1)...(cell.row + 1))
+                    }
+                    && difference(mid.rgb(mid.lit, cell), mid.rgb(midWithoutFlash, cell)) > 2 * tolerance
+            }
+        }
+        let ringCell = try XCTUnwrap(firstRingCell(rings: 1), "no shockwave ring pixel qualifies")
+        let overlapCell = try XCTUnwrap(firstRingCell(rings: 2), "no overlapping shockwave ring pixel qualifies")
+
+        let burstLabel = assertPixelParity(burst, flashCell, "flash")
+        let midLabel = assertPixelParity(mid, flashCell, "flash")
+        _ = assertPixelParity(faded, flashCell, "flash")
+        let ringLabel = assertPixelParity(mid, ringCell, "ring")
+        _ = assertPixelParity(faded, ringCell, "ring")
+        let overlapLabel = assertPixelParity(mid, overlapCell, "overlapping rings")
+        _ = assertPixelParity(faded, overlapCell, "overlapping rings")
+
+        XCTAssertGreaterThan(difference(burst.metalRGB(flashCell), faded.metalRGB(flashCell)), 4 * tolerance,
+                             "the flash did not fade: \(burstLabel), faded Metal \(faded.metalRGB(flashCell))")
+        XCTAssertGreaterThan(difference(burst.metalRGB(flashCell), burst.rgb(burstWithoutFlash, flashCell)),
+                             tolerance, "no flash drawn: \(burstLabel)")
+        XCTAssertGreaterThan(difference(mid.metalRGB(flashCell), mid.rgb(midWithoutFlash, flashCell)),
+                             tolerance, "no flash drawn: \(midLabel)")
+        XCTAssertGreaterThan(difference(mid.metalRGB(ringCell), mid.rgb(midWithoutFlash, ringCell)),
+                             tolerance, "no ring drawn: \(ringLabel)")
+        XCTAssertGreaterThan(difference(mid.metalRGB(overlapCell), mid.rgb(midWithoutFlash, overlapCell)),
+                             tolerance, "no ring drawn: \(overlapLabel)")
+        XCTAssertGreaterThan(difference(burst.rgb(burst.lit, flashCell), burst.rgb(burstUnlit, flashCell)),
+                             tolerance, "lighting does not change the flash: \(burstLabel)")
+    }
+
+    /// On a late `explosion-flash` frame a translucent blast particle matches
+    /// the CPU lit composite's source-over blend.
+    func testTranslucentParticleMatchesCPULitComposite() async throws {
+        let capture = try await captureExplosion(ages: [9])[0]
+        let tolerance = Self.pixelParityTolerance
+        let difference = Self.maxChannelDifference
+        let withoutFlash = capture.compositeWithoutFlash()
+        let withoutParticles = capture.compositeWithoutParticles()
+        let opaqueParticles = capture.compositeWithOpaqueParticles()
+
+        let cell = try XCTUnwrap(capture.firstCell { cell in
+            (1..<255).contains(capture.layerAlpha(3, cell)) && capture.layerAlpha(4, cell) == 0
+                && capture.hudAlpha(cell) == 0
+                && capture.lightIsUniform(columns: (cell.column - 1)...(cell.column + 1),
+                                          rows: (cell.row - 1)...(cell.row + 1))
+                && capture.rgb(capture.lit, cell) == capture.rgb(withoutFlash, cell)
+                && difference(capture.rgb(capture.lit, cell), capture.rgb(withoutParticles, cell)) > 2 * tolerance
+                && difference(capture.rgb(capture.lit, cell), capture.rgb(opaqueParticles, cell)) > 2 * tolerance
+        }, "no translucent particle pixel qualifies")
+
+        let alpha = capture.layerAlpha(3, cell)
+        XCTAssertTrue((1..<255).contains(alpha), "particle alpha \(alpha) is not translucent")
+        let label = assertPixelParity(capture, cell, "particle alpha \(alpha)")
+        XCTAssertGreaterThan(difference(capture.metalRGB(cell), capture.rgb(withoutParticles, cell)),
+                             tolerance, "no particle drawn: \(label)")
+        XCTAssertGreaterThan(difference(capture.metalRGB(cell), capture.rgb(opaqueParticles, cell)),
+                             tolerance, "particle drawn opaque: \(label)")
     }
 }
 

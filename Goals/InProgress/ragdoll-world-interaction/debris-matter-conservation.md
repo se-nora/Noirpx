@@ -73,14 +73,14 @@ Versions: rulesVersion 33, snapshot digestVersion 23, run save format 9, streame
 Behaviour you may notice:
 - Waiting matter may come up through water or lava into a pool connected to the one it was thrown into, far from the
   blast after a long flooded tunnel.
-- Waiting matter can pass a one-cell wall of sand or other powder (not solid rock).
+- Waiting matter can pass a wall of loose sand or other powder, however thick (not solid rock).
 - Sealed matter stays as visible particles. It counts toward the 512 live-particle cap, which can fill; new blasts
   then throw no debris until some particles return.
 
 Search cost with 512 waiting particles (local Mac release, loaded machine, median ms per tick, not a gate): open pool
 0.42, sealed 9 x 9 chunks 0.55, corner opening 0.87. 4 ms is not guaranteed for two cases: a flooded maze of one-cell
 shafts (open 2.02, sealed 3.13) and a fully flooded sealed 1024 x 1024 world (1.34 measured; it was 38 before the
-row-mask search).
+row-mask search). Worst single ticks measured: 36.2 ms corner opening, 26.6 ms the 1024 x 1024 world, 12.7 ms maze.
 
 Changed old tests: debris that had no free neighbour now waits instead of being dropped
 (`testBombDebrisWithEveryNeighbourFullWaitsInsteadOfVanishing`); the particle-motion tests in `DebrisParticleTests`
@@ -95,8 +95,10 @@ pool), `explosion-blast-shape`, `explosion-brush-craters`, `explosion-propagatio
 `painted-blast-creature-reach`, `timer-payload-bomb`. That control did not cover the slow cross-seed and creature
 relations save hashes.
 
-Showcase: `bomb-crater` now throws sand into a water pool.
+`explosion-blast-shape` also behaves differently: a thrown grain of gunpowder lands on fire and flashes at tick 36,
+so the scenario runs 99 ticks instead of 96.
 
-Not verified: iPhone behaviour and performance; in-app rejection of an old save (code and unit tests only); the blast
-frame itself in the running app (only before and after were captured); material counts come from tests, not from
-captures.
+Showcase: `bomb-crater` now throws sand into a water pool. The landing is a single small grain and easy to miss.
+
+Not verified: iPhone behaviour and performance; in-app rejection of an old save (code and unit tests only); material
+counts come from tests, not from captures.

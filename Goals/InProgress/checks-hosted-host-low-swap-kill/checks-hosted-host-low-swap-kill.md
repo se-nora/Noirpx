@@ -1,7 +1,7 @@
 ---
 id: checks-hosted-host-low-swap-kill
 title: The delivery gate survives memory pressure on a busy machine
-status: todo
+status: inprogress
 priority: 6
 complexity: 2
 track: tooling

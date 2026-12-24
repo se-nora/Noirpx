@@ -38,3 +38,46 @@ group: wand-component-assembly
 
 Dropped wand parts carry no flags, so in play no part has one yet. This goal or
 a follow-up must decide which drops get them.
+
+## Result
+
+A wand assembled from parts now carries the union of their flags, and
+`WandController` honors them with no new random draws. The rules are in
+`docs/interfaces/spells-crafting.md`, "Wand part flags":
+
+- `manaFree`: every slot costs 0 mana.
+- `noSpread`: the wand casts as with spread 0; multicast and divide_by offsets
+  stay.
+- `alwaysCast`: one free, unmodified firebolt per fired non-modifier spell.
+- `chainCast`: one extra spell in the same tick, with no second hop and no
+  chaining from a `draw_many` window.
+
+The firebolt as the always-cast spell and the one-hop limit on chaining are the
+loop's assumptions, not owner decisions; both can be changed later.
+
+No effect in play yet: dropped parts carry no flags, and this goal gives none to
+any drop. `wand-part-flag-drops` takes that over, after `wand-part-save-codec`.
+
+Known limits: neither save codec keeps `Wand.flags` (pinned by tests), and HUD
+and panel readouts still show the mana cost and spread that a flagged wand
+ignores (`wand-part-flag-display`).
+
+Showcase: scenario `wand-part-flags` (100 ticks),
+`/Users/nora/Noirpx-worktrees/wand-part-flag-semantics/.goal/showcase/wand-part-flags.mp4`.
+The two firebolts in each group overlap and look like one; tests, not the
+picture, prove the firebolt count, free casting and zero spread.
+
+Checks before delivery:
+
+- Focused suites through `scripts/run-unit-tests.py`: 423 passed, 0 failed.
+- `scripts/checks.sh <worktree> --quick`: exit 0; XCTest 4493 passed, 50
+  skipped, 0 failed; Swift Testing 65 passed; warning gate 0 warnings in the
+  package release build.
+- macOS and iOS app builds and the full check set: run by
+  `merge-goal.sh --checks full`, which refuses the merge if they fail.
+
+Code review APPROVE, PO ACCEPT. QA skipped: no visual area or path, and review
+plus tests give command evidence for every criterion.
+
+Unverified: the app was not launched, nobody played the MP4, no device or
+performance measurement, and the balance of the flags is unjudged.

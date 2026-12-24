@@ -257,6 +257,7 @@ While the gait is shown and she moves 1 cell per tick either way, a stance ankle
 - A stance foot can slide for up to 6 ticks after a jump or fall lands in a run, and when she runs again before the blend to idle has ended.
 - Turning while running mirrors the pose, so a stance foot jumps in world x on that tick: a near foot at root-relative x 352 moves 704 Q8.
 - On step-ups and while walking down steps the feet move vertically with the box, 256 Q8 per cell.
+- On each airborne tick of a step down the gait phase holds while she moves 1 cell in x, so the feet also move 256 Q8 in world x: 2 such ticks for a 1-cell step, 4 for a 3-cell step.
 
 ### Evidence
 

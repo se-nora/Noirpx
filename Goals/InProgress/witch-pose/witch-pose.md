@@ -140,13 +140,14 @@ Changes to the starting design:
 Foot-lock exceptions: a stance foot can slide for up to 6 ticks after a jump or fall lands in a run, and when she
 runs again before the blend to idle has ended; turning while running mirrors the pose, so a stance foot jumps in
 world x on that tick (a near foot at root-relative x 352 moves 704 Q8); on step-ups and while walking down steps the
-feet move vertically with the box (256 Q8 per cell).
+feet move vertically with the box (256 Q8 per cell); on each airborne tick of a step down the gait phase holds while
+she moves 1 cell in x, so the feet also move 256 Q8 in world x (2 such ticks for a 1-cell step, 4 for a 3-cell
+step).
 
 Seen in the evidence frames, for the cutover to judge: right after a step-up a foot can stand on air above the lower
 ground, up to 3 cells (the pose follows the box, with no per-foot ground contact); on a running landing both feet
 stay up to about a cell above the ground until the blend ends; in the run the knees jut far forward and the hem rods
-cross the legs; in the jump stills the free hem joints swing up to about chest height during fall and landing; at 1 px
-per cell the limbs cannot be told apart.
+cross the legs; at 1 px per cell the limbs cannot be told apart.
 
 Not verified: the project owner has not yet judged the look (the in-game judgment belongs to
 `ragdoll-witch-cutover`), and the app builds are left to the merge gate. There is no showcase scenario because

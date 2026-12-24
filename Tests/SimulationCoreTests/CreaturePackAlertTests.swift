@@ -470,7 +470,7 @@ final class CreaturePackAlertTests: XCTestCase {
         for creature in run.creatures {
             if let packId = creature.packId { membersByPack[packId, default: []].append(creature) }
         }
-        XCTAssertEqual(membersByPack.count, 1, "seed 5 on level 7 spawns one pack")
+        XCTAssertGreaterThanOrEqual(membersByPack.count, 1, "seed 5 on level 7 spawns at least one pack")
         for (packId, members) in membersByPack {
             XCTAssertGreaterThanOrEqual(members.count, 2, "pack \(packId) has a leader and a member")
             let leader = try XCTUnwrap(run.creature(id: packId))

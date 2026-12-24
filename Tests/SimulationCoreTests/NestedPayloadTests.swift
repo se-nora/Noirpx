@@ -134,7 +134,7 @@ final class NestedPayloadTests: XCTestCase {
         XCTAssertEqual(slots(log), [[], [1], [6], []], "firebolt at tick 2, golden_touch at tick 3")
         let third = log[2].first
         XCTAssertEqual(third?.blueprint.id, "golden_touch")
-        XCTAssertNil(third?.blueprint.payloadTrigger, "the slot-4 trigger was skipped, not queued")
+        XCTAssertNil(third?.blueprint.payloadTrigger, "the slot-4 trigger is consumed by the chain, not queued")
         XCTAssertNil(third?.blueprint.payloadBlueprintId)
         XCTAssertEqual(third?.blueprint.nestedPayloads, [])
         XCTAssertTrue(controller.modifierQueue.isEmpty)
@@ -196,19 +196,18 @@ final class NestedPayloadTests: XCTestCase {
         var cooling = makeController(layout)
         cooling.wand.slots[4]?.cooldownRemaining = 50
         XCTAssertEqual(cooling.tryStartCast(), .started)
-        var coolingCasts: [Controller.PendingCast] = []
-        var coolingTicks = 0
-        while !cooling.isIdle || coolingTicks == 0 {
-            coolingCasts.append(contentsOf: cooling.tick())
-            coolingTicks += 1
-            XCTAssertLessThan(coolingTicks, 20)
-        }
+        XCTAssertTrue(cooling.tick().isEmpty, "tick 1 queues the trigger")
+        let coolingCasts = cooling.tick()
+        XCTAssertEqual(cooling.castState, .casting(spellIndex: 4, delayRemaining: 0))
+        XCTAssertTrue(cooling.tick().isEmpty, "the cooling waterjet is skipped")
+        XCTAssertEqual(cooling.castState, .recharging(remaining: 0))
+        XCTAssertTrue(cooling.tick().isEmpty)
         XCTAssertEqual(coolingCasts.map(\.blueprint.id), ["firebolt"])
         XCTAssertEqual(coolingCasts.first?.blueprint.payloadBlueprintId, "ice_shard")
         XCTAssertEqual(coolingCasts.first?.blueprint.nestedPayloads, [])
         XCTAssertEqual(Int(cooling.manaPool.current), 100 - 10 - 10)
         XCTAssertEqual(Int(cooling.manaPool.current), 80)
-        XCTAssertEqual(cooling.wand.slots[4]?.cooldownRemaining, UInt16(max(0, 50 - coolingTicks)),
+        XCTAssertEqual(cooling.wand.slots[4]?.cooldownRemaining, 50 - 4,
                        "the cooling waterjet is not reset")
         XCTAssertEqual(cooling.castState, .idle)
 
@@ -284,7 +283,7 @@ final class NestedPayloadTests: XCTestCase {
                        [PayloadLink(trigger: .afterTicks(60), blueprintId: "waterjet")])
     }
 
-    func testNonPayloadModifierInAGapIsSkipped() {
+    func testStatModifierInAGapAppliesToItsPayload() {
         var controller = makeController(["trigger", "firebolt", "trigger", "speed_up", "ice_shard", "waterjet"])
         XCTAssertEqual(controller.tryStartCast(), .started)
         _ = controller.tick()
@@ -292,8 +291,10 @@ final class NestedPayloadTests: XCTestCase {
         XCTAssertEqual(casts.count, 1)
         XCTAssertEqual(casts.first?.blueprint.payloadBlueprintId, "ice_shard")
         XCTAssertEqual(casts.first?.blueprint.nestedPayloads, [PayloadLink(trigger: .onImpact, blueprintId: "waterjet")])
-        XCTAssertEqual(casts.first?.blueprint.speed, blueprint("firebolt").speed, "speed_up does not apply")
-        XCTAssertTrue(controller.modifierQueue.isEmpty, "the gap modifier is skipped, not queued")
+        XCTAssertEqual(casts.first?.blueprint.speed, blueprint("firebolt").speed,
+                       "speed_up does not apply to the carrier")
+        XCTAssertEqual(casts.first?.blueprint.payloadModifiers, [.speedUp])
+        XCTAssertTrue(controller.modifierQueue.isEmpty, "the gap modifier is consumed by the chain, not queued")
         XCTAssertEqual(controller.castState, .recharging(remaining: 0))
         XCTAssertTrue(controller.tick().isEmpty)
         XCTAssertTrue(controller.modifierQueue.isEmpty)

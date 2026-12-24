@@ -5,9 +5,12 @@
 public struct PayloadLink: Equatable, Sendable {
     public let trigger: PayloadTrigger
     public let blueprintId: String
+    /// Stat modifiers of the payload this link releases, applied in order.
+    public let modifiers: [StatModifier]
 
-    public init(trigger: PayloadTrigger, blueprintId: String) {
+    public init(trigger: PayloadTrigger, blueprintId: String, modifiers: [StatModifier] = []) {
         self.trigger = trigger
         self.blueprintId = blueprintId
+        self.modifiers = modifiers
     }
 }

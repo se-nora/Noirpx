@@ -305,7 +305,8 @@ public struct WandController: Equatable, Sendable {
     /// A carrier with a payload trigger (trigger/timer/death) takes the next
     /// non-modifier slots as its payload chain, up to
     /// `ProjectileBlueprint.maxPayloadDepth` hops (`resolvePayloadChain`): those
-    /// slots' mana and cooldown are spent at the carrier's fire, every carrier
+    /// slots' mana and cooldown, and those of the trigger and stat modifiers
+    /// applied from their gaps, are spent at the carrier's fire, every carrier
     /// copy carries the whole chain, and the sequence continues after the last
     /// slot of the chain. A chain reaching beyond a draw_many window is consumed
     /// by its carrier and the sequence continues after it.
@@ -453,6 +454,7 @@ public struct WandController: Equatable, Sendable {
                 blueprintsToSpawn = blueprintsToSpawn.map { blueprint in
                     var copy = blueprint
                     copy.payloadBlueprintId = chain.blueprintId
+                    copy.payloadModifiers = chain.modifiers
                     copy.nestedPayloads = chain.nested
                     return copy
                 }
@@ -616,48 +618,70 @@ public struct WandController: Equatable, Sendable {
     /// Builds the payload chain of a carrier fired from slot `carrierIndex`,
     /// up to `ProjectileBlueprint.maxPayloadDepth` hops. Each hop is the first
     /// occupied non-modifier slot after the previous one (ascending, no wrap).
-    /// The payload modifier in the gap before a payload (the last one wins) is
-    /// that payload's own trigger; other modifiers in a gap are skipped, never
-    /// applied or queued. Every attached payload's mana and cooldown are spent
-    /// now, in slot order. A cooldown, unaffordable, or missing slot ends the
-    /// chain before it (earlier spends stay), and a payload without a trigger
-    /// after it ends the chain. Returns nil when the first hop cannot attach,
-    /// so the carrier fires plain; `lastSlot` is the last slot consumed.
+    /// In the gap before a payload, the payload modifier (the last ready one
+    /// wins) is that payload's own trigger and every ready `StatModifier`
+    /// applies to that payload in slot order; a cooling modifier slot is
+    /// ignored, and other modifiers are inert. A hop attaches only when its
+    /// payload is ready and the mana covers the gap's applied modifiers plus
+    /// the payload; their mana and cooldown are then spent, in slot order. A
+    /// hop that does not attach spends nothing and ends the chain (earlier
+    /// spends stay), and a payload without a trigger after it ends the chain.
+    /// Returns nil when the first hop cannot attach, so the carrier fires
+    /// plain; `lastSlot` is the last slot consumed.
     private mutating func resolvePayloadChain(
         after carrierIndex: Int
-    ) -> (blueprintId: String, nested: [PayloadLink], lastSlot: Int)? {
-        var head: String?
+    ) -> (blueprintId: String, modifiers: [StatModifier], nested: [PayloadLink], lastSlot: Int)? {
+        var head: (blueprintId: String, modifiers: [StatModifier])?
         var nested: [PayloadLink] = []
         var lastSlot = carrierIndex
         var carrierTrigger: PayloadTrigger?
         for hop in 1...Int(ProjectileBlueprint.maxPayloadDepth) {
             var gapTrigger: PayloadTrigger?
+            var modifiers: [StatModifier] = []
+            var charged: [Int] = []
             var found: Int?
             for slot in (lastSlot + 1)..<wand.capacity {
                 guard let spell = wand.slots[slot] else { continue }
-                if spell.blueprint.flags.contains(.isModifier) {
-                    if let trigger = Self.payloadTrigger(ofModifier: spell.blueprint.id) { gapTrigger = trigger }
-                    continue
+                guard spell.blueprint.flags.contains(.isModifier) else {
+                    found = slot
+                    break
                 }
-                found = slot
-                break
+                guard spell.cooldownRemaining == 0 else { continue }
+                if let trigger = Self.payloadTrigger(ofModifier: spell.blueprint.id) {
+                    gapTrigger = trigger
+                    charged.append(slot)
+                } else if let stat = StatModifier(rawValue: spell.blueprint.id) {
+                    modifiers.append(stat)
+                    charged.append(slot)
+                }
             }
-            guard let found, var payload = wand.slots[found], payload.cooldownRemaining == 0,
-                  manaPool.canAfford(castingCost(payload.blueprint.manaCost)) else { break }
-            _ = manaPool.spend(castingCost(payload.blueprint.manaCost))
-            payload.cooldownRemaining = payload.blueprint.cooldownTicks
-            payload.modifierApplied = false
-            wand.slots[found] = payload
+            guard let found, let payload = wand.slots[found], payload.cooldownRemaining == 0 else { break }
+            charged.append(found)
+            // Summed as Int: the slots of one hop can cost more than a UInt8 holds.
+            let cost = charged.reduce(0) { total, slot in
+                total + Int(castingCost(wand.slots[slot]?.blueprint.manaCost ?? 0))
+            }
+            guard cost <= Int(manaPool.current) else { break }
+            for slot in charged {
+                guard var spell = wand.slots[slot] else { continue }
+                _ = manaPool.spend(castingCost(spell.blueprint.manaCost))
+                spell.cooldownRemaining = spell.blueprint.cooldownTicks
+                spell.modifierApplied = false
+                wand.slots[slot] = spell
+            }
             if hop == 1 {
-                head = payload.blueprint.id
+                head = (payload.blueprint.id, modifiers)
             } else if let carrierTrigger {
-                nested.append(PayloadLink(trigger: carrierTrigger, blueprintId: payload.blueprint.id))
+                nested.append(PayloadLink(trigger: carrierTrigger, blueprintId: payload.blueprint.id,
+                                          modifiers: modifiers))
             }
             lastSlot = found
             guard let gapTrigger else { break }
             carrierTrigger = gapTrigger
         }
-        return head.map { (blueprintId: $0, nested: nested, lastSlot: lastSlot) }
+        return head.map {
+            (blueprintId: $0.blueprintId, modifiers: $0.modifiers, nested: nested, lastSlot: lastSlot)
+        }
     }
 
     /// Pending aimOffsets produced by a multicast modifier, consumed by tick()
@@ -666,10 +690,8 @@ public struct WandController: Equatable, Sendable {
 
     /// Applies a single modifier to a list of blueprints, returning the modified list.
     /// Effects:
+    ///   - damage_plus, heavy_shot, speed_up: `StatModifier.apply(to:)`.
     ///   - double_cast: duplicates each blueprint (regression-tested).
-    ///   - speed_up: doubles speed, reduces a set maxRange by 2 (min 1); no range stays none.
-    ///   - heavy_shot: adds +10 damageBonus, reduces speed to 3/4, adds +8 recoil.
-    ///   - damage_plus: adds +5 damageBonus.
     ///   - multicast: returns N copies (N=3) with deterministic symmetric aim offsets;
     ///     consumes rng.next() for jitter; stores aimOffsets in pendingAimOffsets.
     ///   - divide_by: returns N copies (N=3) with symmetric perpendicular aim offsets
@@ -677,10 +699,13 @@ public struct WandController: Equatable, Sendable {
     ///     consumes rng.next() for jitter; stores aimOffsets in pendingAimOffsets.
     ///   - trigger / timer / death: set `payloadTrigger` to `.onImpact`,
     ///     `.afterTicks(60)`, or `.onDeath` on every blueprint; the last one
-    ///     applied wins. `tick()` attaches the payload chain (`payloadBlueprintId`
-    ///     and `nestedPayloads`) when the carrier fires.
+    ///     applied wins. `tick()` attaches the payload chain (`payloadBlueprintId`,
+    ///     `payloadModifiers` and `nestedPayloads`) when the carrier fires.
     ///   - unknown modifiers: passed through unchanged.
     private mutating func applyModifier(_ modifier: ProjectileBlueprint, to blueprints: [ProjectileBlueprint]) -> [ProjectileBlueprint] {
+        if let stat = StatModifier(rawValue: modifier.id) {
+            return blueprints.map(stat.apply(to:))
+        }
         switch modifier.id {
         case "double_cast":
             // Duplicate each blueprint — regression-tested behavior.
@@ -705,31 +730,6 @@ public struct WandController: Equatable, Sendable {
                 return CellPosition(x: 0, y: baseOffset + jitter)
             }
             return blueprints.flatMap { Array(repeating: $0, count: 3) }
-
-        case "speed_up":
-            return blueprints.map { bp in
-                var copy = bp
-                // speed is UInt16; use Int math to avoid overflow, then clamp.
-                copy.speed = ProjectileSpeed(min(Int(UInt16.max), Int(bp.speed) * 2))
-                copy.maxRange = bp.maxRange.map { max(1, $0 - 2) }
-                return copy
-            }
-
-        case "heavy_shot":
-            return blueprints.map { bp in
-                var copy = bp
-                copy.damageBonus += 10
-                copy.speed = ProjectileSpeed(max(1, Int(bp.speed) * 3 / 4))
-                copy.recoil += 8
-                return copy
-            }
-
-        case "damage_plus":
-            return blueprints.map { bp in
-                var copy = bp
-                copy.damageBonus += 5
-                return copy
-            }
 
         case "trigger", "timer", "death":
             let trigger = Self.payloadTrigger(ofModifier: modifier.id)

@@ -156,14 +156,16 @@ final class PayloadModifierTests: XCTestCase {
         XCTAssertEqual(Int(controller.manaPool.current), expected, "nothing is spent later")
     }
 
-    func testModifierBetweenCarrierAndPayloadIsConsumedNotApplied() {
+    func testModifierBetweenCarrierAndPayloadSkipsTheCarrier() {
         var controller = makeController(["trigger", "firebolt", "speed_up", "ice_shard"])
         XCTAssertEqual(controller.tryStartCast(), .started)
         _ = controller.tick()
         let casts = controller.tick()
         XCTAssertEqual(casts.count, 1)
-        XCTAssertEqual(casts.first?.blueprint.speed, blueprint("firebolt").speed, "speed_up does not apply")
+        XCTAssertEqual(casts.first?.blueprint.speed, blueprint("firebolt").speed,
+                       "speed_up does not apply to the carrier")
         XCTAssertEqual(casts.first?.blueprint.payloadBlueprintId, "ice_shard")
+        XCTAssertEqual(casts.first?.blueprint.payloadModifiers, [.speedUp])
         XCTAssertTrue(controller.modifierQueue.isEmpty)
         XCTAssertEqual(controller.castState, .recharging(remaining: 0), "the sequence ends after the payload slot")
         XCTAssertTrue(controller.tick().isEmpty)

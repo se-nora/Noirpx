@@ -33,6 +33,8 @@ public struct ProjectileEntity: Sendable {
     public let payloadTrigger: PayloadTrigger?
     /// Registry id of the payload spell, captured at spawn.
     public let payloadBlueprintId: String?
+    /// Stat modifiers of the first payload, captured at spawn.
+    public let payloadModifiers: [StatModifier]
     /// Links after the first hop, captured at spawn; the released payload takes
     /// the first as its own trigger and payload.
     public let nestedPayloads: [PayloadLink]
@@ -58,6 +60,7 @@ public struct ProjectileEntity: Sendable {
                 maxRange: Int? = nil,
                 payloadTrigger: PayloadTrigger? = nil,
                 payloadBlueprintId: String? = nil,
+                payloadModifiers: [StatModifier] = [],
                 nestedPayloads: [PayloadLink] = [],
                 payloadDepth: UInt8 = ProjectileBlueprint.maxPayloadDepth) {
         self.id = id
@@ -73,6 +76,7 @@ public struct ProjectileEntity: Sendable {
         self.maxRange = maxRange
         self.payloadTrigger = payloadTrigger
         self.payloadBlueprintId = payloadBlueprintId
+        self.payloadModifiers = payloadModifiers
         self.nestedPayloads = nestedPayloads
         self.payloadDepth = payloadDepth
         self.distanceTraveled = 0

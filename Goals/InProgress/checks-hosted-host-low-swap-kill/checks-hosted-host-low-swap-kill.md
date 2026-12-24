@@ -61,11 +61,12 @@ Related: `sanctuary-route-load-flake` (dropped, covered by
 ## Result
 
 The hosted test step now records the host's memory per test
-(`hosted-host-memory-profile`), prints a post-mortem when the host dies
-(`hosted-host-kill-post-mortem`), and waits for, then insists on, 3072 MB of
-free memory before it starts (`hosted-memory-headroom-gate`). This goal made the
-comment of the unchanged 6144 MB ceiling cite the measured peak.
-`scripts/checks.sh <worktree> --quick`: <VERDICT>
+(`hosted-host-memory-profile`), prints a post-mortem when the host dies during a
+test (`hosted-host-kill-post-mortem`), and waits for, then insists on, 3072 MB
+of free memory before it starts (`hosted-memory-headroom-gate`). This goal made
+the comment of the unchanged 6144 MB ceiling cite the measured peak.
+`scripts/checks.sh <worktree> --quick`: passed (4589 XCTest passed, 52 skipped;
+65 Swift Testing tests passed). Code review: APPROVE.
 
 MB values are rounded down, as the watchdog prints them (1 MB = 1048576 bytes).
 
@@ -107,3 +108,7 @@ Not verified:
 - What sent the 2026-12-13 kill near 03:57.
 
 No showcase scenario: tooling only.
+
+QA skipped: tooling only (`areas: [tests-infra]`, no app, presentation or
+shader path changed), and the code review and test run cover all three
+acceptance criteria.

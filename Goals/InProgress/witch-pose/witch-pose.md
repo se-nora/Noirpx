@@ -1,7 +1,7 @@
 ---
 id: witch-pose
 title: Distance-driven integer witch pose and gait
-status: todo
+status: inprogress
 priority: 9
 complexity: 6
 track: noita

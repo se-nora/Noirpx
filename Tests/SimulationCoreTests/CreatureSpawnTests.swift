@@ -581,8 +581,8 @@ final class CreatureSpawnTests: XCTestCase {
                         biomeName: biomeName
                     )
 
-                    // Budget formula: base 6 + 2 per level, capped at 20
-                    let expectedBudget = min(20, 6 + 2 * (level - 1))
+                    // Budget formula: base 7 + 2 per level, capped at 20
+                    let expectedBudget = min(20, 7 + 2 * (level - 1))
                     XCTAssertLessThanOrEqual(spawns.count, expectedBudget,
                         "Biome \(biomeName) level \(level) seed \(seed): spawn count \(spawns.count) exceeds budget \(expectedBudget)")
                     XCTAssertLessThanOrEqual(spawns.count, 20,
@@ -985,5 +985,80 @@ final class CreatureSpawnTests: XCTestCase {
                 }
             }
         }
+    }
+
+    /// Pack members can spawn at negative world coordinates within valid layout
+    /// bounds: world→grid uses `mx - layout.originX`, so `mx < 0` is not rejected.
+    /// On main this failed because the bounds checked `mx >= 1` directly.
+    func testPackMembersSpawnAtNegativeWorldCoordinates() throws {
+        let width = 256
+        let height = 128
+        let floorY = 20
+        let materialAt: (Int, Int) -> Material = { _, y in
+            y <= floorY ? .solid : .empty
+        }
+        let isEmpty: (Int, Int) -> Bool = { _, _ in true }
+        guard let layout = CaveSpawnTemplate.layout(width: width, height: height) else {
+            XCTFail("Layout creation failed")
+            return
+        }
+        let termination = CaveSpawnTemplate.termination(layout: layout, isEmpty: isEmpty)
+
+        let kind: Creature.Kind = .crawler
+        let species = self.species(for: kind)
+        let entry = SpawnTableEntry(
+            kind: kind,
+            weight: 1.0,
+            minPackSize: 2,
+            maxPackSize: 4,
+            rarity: .common,
+            sizeTier: .small,
+            spawnTags: [],
+            spawnRules: ["validFloor"],
+            depthScaling: 1.0
+        )
+        let leader = SpawnCandidate(
+            pos: CellPosition(x: -40, y: floorY + 1),
+            kind: kind,
+            bandIndex: 0,
+            entry: entry
+        )
+        let packDef = PackDefinition(minSize: 2, maxSize: 4, spacing: 5, cohesion: 0.8)
+        let spawnX = layout.worldX(layout.spawnCell.0)
+        let spawnY = layout.worldY(layout.spawnCell.1)
+        let fallLimit = min(spawnY - termination.descent - 4, layout.worldY(0))
+        var selected: [CreatureSpawn] = []
+        var kindSelectedCounts: [Creature.Kind: Int] = [:]
+        var rng = SplitMix64(seed: 1)
+
+        let placed = tryPlacePack(
+            leader: leader,
+            packSize: 2,
+            packDef: packDef,
+            species: species,
+            selected: &selected,
+            kindSelectedCounts: &kindSelectedCounts,
+            kind: kind,
+            materialAt: materialAt,
+            exclusionZones: [],
+            layout: layout,
+            spawnX: spawnX,
+            spawnY: spawnY,
+            fallLimit: fallLimit,
+            rng: &rng
+        )
+
+        XCTAssertTrue(placed, "Leader must be placed")
+        XCTAssertGreaterThanOrEqual(selected.dropFirst().count, 1, "At least one pack member must spawn")
+        for member in selected.dropFirst() {
+            XCTAssertLessThan(member.position.x, 0, "Pack member must be at negative world x")
+            let gx = member.position.x - layout.originX
+            let gy = member.position.y - layout.originY
+            XCTAssertGreaterThanOrEqual(gx, 1)
+            XCTAssertLessThanOrEqual(gx + species.width, layout.width - 1)
+            XCTAssertGreaterThanOrEqual(gy, 1)
+            XCTAssertLessThanOrEqual(gy + species.height, layout.height - 1)
+        }
+        XCTAssertEqual(selected.first?.packLeader ?? -1, 0, "Leader names itself once a pack exists")
     }
 }

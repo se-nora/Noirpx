@@ -570,7 +570,9 @@ internal func tryPlacePack(
             // Top edge
             let mx1 = lx + dx * spacing
             let my1 = ly + negR * spacing
-            if mx1 >= 1 && mx1 + sWidth <= lWidth && my1 >= 1 && my1 + sHeight <= lHeight {
+            let gx1 = mx1 - layout.originX
+            let gy1 = my1 - layout.originY
+            if gx1 >= 1 && gx1 + sWidth <= lWidth && gy1 >= 1 && gy1 + sHeight <= lHeight {
                 let pos1 = CellPosition(x: mx1, y: my1)
                 var excluded1 = false
                 var zi1 = 0
@@ -623,7 +625,9 @@ internal func tryPlacePack(
             let my2 = ly + r * spacing
             if my2 != my1 {
                 let mx2 = mx1
-                if mx2 >= 1 && mx2 + sWidth <= lWidth && my2 >= 1 && my2 + sHeight <= lHeight {
+                let gx2 = mx2 - layout.originX
+                let gy2 = my2 - layout.originY
+                if gx2 >= 1 && gx2 + sWidth <= lWidth && gy2 >= 1 && gy2 + sHeight <= lHeight {
                     let pos2 = CellPosition(x: mx2, y: my2)
                     var excluded2 = false
                     var zi2 = 0
@@ -680,7 +684,9 @@ internal func tryPlacePack(
             // Left edge
             let mx3 = lx + negR * spacing
             let my3 = ly + dy * spacing
-            if mx3 >= 1 && mx3 + sWidth <= lWidth && my3 >= 1 && my3 + sHeight <= lHeight {
+            let gx3 = mx3 - layout.originX
+            let gy3 = my3 - layout.originY
+            if gx3 >= 1 && gx3 + sWidth <= lWidth && gy3 >= 1 && gy3 + sHeight <= lHeight {
                 let pos3 = CellPosition(x: mx3, y: my3)
                 var excluded3 = false
                 var zi3 = 0
@@ -730,7 +736,9 @@ internal func tryPlacePack(
             // Right edge
             let mx4 = lx + r * spacing
             let my4 = my3
-            if mx4 >= 1 && mx4 + sWidth <= lWidth && my4 >= 1 && my4 + sHeight <= lHeight {
+            let gx4 = mx4 - layout.originX
+            let gy4 = my4 - layout.originY
+            if gx4 >= 1 && gx4 + sWidth <= lWidth && gy4 >= 1 && gy4 + sHeight <= lHeight {
                 let pos4 = CellPosition(x: mx4, y: my4)
                 var excluded4 = false
                 var zi4 = 0

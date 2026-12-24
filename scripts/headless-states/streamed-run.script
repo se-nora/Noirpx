@@ -1,6 +1,9 @@
 # screen: playing
-# shows: streamed world with HP bars and the debug panel bottom right, at the spawn pad
-click-tag titleStreamedRun
+# shows: streamed world with HP bars and the debug panel bottom right, at the spawn pad of seed 7, health 100
+# args: --streamed-run spawn
+click-tag titleNewRun
+click-tag titleSeedDigit:7
+click-tag titleSeedStart
 until loaded
 wait 1500
 key ^

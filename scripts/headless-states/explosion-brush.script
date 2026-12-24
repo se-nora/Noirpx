@@ -1,6 +1,9 @@
 # screen: playing
-# shows: spawn chamber of a streamed run with a small crater in its left wall and a large one past its right side, blasted by the explosion brush
-click-tag titleStreamedRun
+# shows: spawn chamber of the streamed run of seed 7, health 100, with a small crater in its left wall and a large one past its right side, blasted by the explosion brush
+# args: --streamed-run spawn
+click-tag titleNewRun
+click-tag titleSeedDigit:7
+click-tag titleSeedStart
 until loaded
 wait 1500
 key q

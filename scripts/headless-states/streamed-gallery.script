@@ -1,7 +1,9 @@
 # screen: playing
-# shows: streamed world in a horizontal gallery, debug panel bottom right
+# shows: streamed world in a horizontal gallery of seed 7, health 100, debug panel bottom right
 # args: --streamed-run gallery:0
-click-tag titleStreamedRun
+click-tag titleNewRun
+click-tag titleSeedDigit:7
+click-tag titleSeedStart
 until loaded
 wait 1500
 key ^

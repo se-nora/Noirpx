@@ -37,3 +37,30 @@ recorded.
   seed, same health.
 - `docs/game-states.md` describes the route as it now behaves.
 - Showcase: test tooling only; state that in `## Result`.
+
+## Result
+
+The `explosion-brush`, `streamed-run` and `streamed-gallery` routes type seed 7
+on the title's seed keypad. The route test asserts that seed and full health for
+all three, names the seed (or says no run is loaded) when a route fails, and
+fails if a streamed route draws its own seed. `docs/game-states.md` describes
+the routes. Players' Streamed Run button still picks a random seed.
+
+Showcase: none (test tooling only).
+
+Seed 7 was the first and only seed tried for these routes. No idle player died
+at the routes' own starts: at least 1800 ticks each at health 100, and a
+420-second footprint run of `streamed-run` never sampled health below 100. With
+the override `--streamed-run corridor:2048`, seed 7 dies of the fall (tick 222,
+depth 2696). That start is not a route's own and not spawn; the docs name it.
+The seed of the original failure was not recorded, so its cause is unknown.
+
+Side effects: no route presses the Streamed Run button any more (the title route
+checks it is clickable, and hosted tests dispatch its action), and
+`footprint-run.py streamed-run` now always measures seed 7.
+
+Unverified: the visual check is recorded UNVERIFIED (QA opened all six captures
+and they match, but its role may not record the verdict); muted windowed launch
+(denied by the pass's permission mode); other start overrides and depths; iOS
+and physical devices. The new tests were not run red on `main`; deliberate
+breakages showed them failing instead.

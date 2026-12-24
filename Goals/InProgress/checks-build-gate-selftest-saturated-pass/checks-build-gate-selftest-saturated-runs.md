@@ -61,10 +61,18 @@ Outcome B: three consecutive saturated passes are **unverified**. The first full
 saturated run failed 7 of 21 cases; the second passed, at much lower load, so it
 does not show those failures fixed.
 
-Only `scripts/test-checks-build-gate.sh` changed: waits with a 60 s base are
-capped at factor 45 (all others stay at 29), case I also reports the trailing
-gap when its build is killed at the limit, cases T2 and I run alone, and the
-bounds comment is corrected.
+For the goal, `scripts/test-checks-build-gate.sh` changed: waits with a 60 s
+base are capped at factor 45 (all others stay at 29), case I also reports the
+trailing gap when its build is killed at the limit, cases T2 and I run alone,
+and the bounds comment is corrected.
+
+Delivery also needed a fix in two other self-tests. The first delivery attempt
+failed in `scripts/test-run-unit-tests.sh`, case `cpu-sample-stuck-ps`: macOS
+answers EPERM to `killpg` for a process group that holds only zombies, and
+`group_gone` did not catch it. The helper now reaps its own children and keeps
+polling, so "gone" still means the group no longer exists. The same helper in
+`scripts/test-hosted-test-watchdog.sh` has the same fix. A forced zombie group
+reproduces the crash with the old helper; it was not recreated under load.
 
 ### Saturated runs
 

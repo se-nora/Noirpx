@@ -149,11 +149,19 @@ def gone(pid):
 
 
 def group_gone(group):
+    # macOS answers EPERM while a group holds only zombies: dead, but not gone
+    # until reaped, ours here and an orphan's by launchd, so keep polling.
     for _ in range(50):
+        try:
+            os.waitpid(-group, os.WNOHANG)
+        except ChildProcessError:
+            pass
         try:
             os.killpg(group, 0)
         except ProcessLookupError:
             return True
+        except PermissionError:
+            pass
         time.sleep(0.1)
     return False
 

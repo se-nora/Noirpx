@@ -116,3 +116,35 @@ Wiring into `CaveRun` or `StreamedRun`, publishing, drawing in game, a second ga
 - The evidence picture and clip are committed and `## Result` names them and the command that regenerates them.
   `## Result` also says that the project owner has not yet judged the look (the in-game judgment belongs to
   `ragdoll-witch-cutover`), and that there is no showcase scenario because nothing is wired.
+
+## Result
+
+The witch now has a pose and gait in SimulationCore: `WitchMotion` turns what `FixtureCharacter` did into joint
+positions (idle, run, rising, falling, levitating, step-up and landing dips) in pure integer code. No run uses it,
+so nothing in the game looks different yet. Contracts: `docs/interfaces/ragdoll.md`, "Witch pose".
+
+Evidence, drawn from the real pose code with a `RagdollBody` moving the free joints:
+
+- `docs/comparisons/witch-pose/overview.png`
+- `docs/comparisons/witch-pose/motion.mp4`
+- Regenerate both (needs `ffmpeg`):
+  `NOIRPX_WITCH_POSE_EVIDENCE="$PWD/docs/comparisons/witch-pose" swift test -c release --filter WitchPoseEvidenceTests --scratch-path .build`
+
+Changes to the starting design:
+
+- A blend takes 4 ticks, or up to 6 when a foot has too far to travel (the goal said at most 4).
+- The impulse dip is capped at 220: a step-up of any height dips 220, not 256 per cell, and landings at impact
+  speed 11 and 12 look the same. It decays 40 per tick; a landing adds 20 per unit of impact speed.
+- The gait phase advances at most one cell per tick (the goal said `256 * |dx|`).
+
+Foot-lock exceptions: a stance foot can slide for up to 6 ticks after a jump or fall lands in a run, and when she
+runs again before the blend to idle has ended.
+
+Seen in the evidence frames, for the cutover to judge: right after a step-up a foot can stand on air above the lower
+ground, up to 3 cells (the pose follows the box, with no per-foot ground contact); on a running landing both feet
+stay up to about a cell above the ground until the blend ends; in the run the knees jut far forward and the hem rods
+cross the legs; at 1 px per cell the limbs cannot be told apart.
+
+Not verified: the project owner has not yet judged the look (the in-game judgment belongs to
+`ragdoll-witch-cutover`), and the app builds are left to the merge gate. There is no showcase scenario because
+nothing is wired into the game.

@@ -537,10 +537,11 @@ final class StreamedRunTests: XCTestCase {
 
     /// A resident chunk emptied by paints leaves the published chunks but
     /// stays resident, and is reported removed that tick; a chunk beyond the
-    /// keep gap of the view is in neither.
+    /// keep gap of the view is in neither. Band 1's pockets are few enough
+    /// that a chunk and its neighbors can hold no acting cell.
     func testResidencyMaskSemantics() throws {
         var camera = StreamedRunCamera()
-        var run = try StreamedRun(seed: Self.seed, start: .gallery(band: 0)) { camera.residency(focus: $0) }
+        var run = try StreamedRun(seed: Self.seed, start: .gallery(band: 1)) { camera.residency(focus: $0) }
         let generator = run.world.generator
         for _ in 0..<8 {
             try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }

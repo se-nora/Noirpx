@@ -766,8 +766,8 @@ final class StreamedCreatureSpawnPlanTests: XCTestCase {
     }
 
     /// For boundaries 1, 4 and 7, the first 8 chunks of `straddlingChunks`
-    /// with a spawn and a mixed anchor, taken seed by seed (boundary 7 lies
-    /// between the two sparsest bands and needs several seeds), give the same
+    /// with a spawn and a mixed anchor, taken seed by seed (one seed can
+    /// hold fewer than 8 at a boundary), give the same
     /// list on a fresh generator, after their 8 neighbors on another, and from
     /// the one-pass content and plan.
     func testZoneChunkPlansDoNotDependOnNeighbors() {
@@ -960,7 +960,7 @@ final class StreamedCreatureSpawnPlanTests: XCTestCase {
     /// the deep bands 2-7 (the other 30). Bands 0-1 hold no ranged kind; their
     /// plans move only through the safe distance.
     private let expectedShallowBandPlanFingerprints: [UInt64] = [0x67C7_B757_C349_076B, 0x1649_4E36_5515_FBD1]
-    private let expectedDeepBandPlanFingerprints: [UInt64] = [0x2FB8_A0A5_9221_59AC, 0x7DA3_D8F5_A31E_FA4D]
+    private let expectedDeepBandPlanFingerprints: [UInt64] = [0x2FB8_A0A5_9221_59AC, 0x70BA_9249_BADE_D58A]
     private let shallowPlanChunkCount = 10
 
     func testCreaturePlansOutsideBlendWindowsMatchTheirPins() {

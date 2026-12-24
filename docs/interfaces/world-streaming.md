@@ -41,7 +41,7 @@ rectangle with shared lattice values and is bit-equal to it;
 `simulationChunkContent(at:)` returns one 64 × 64 chunk with each material's
 initial thermal state and zero motion.
 
-`StreamedWorldGenerator.terrainVersion` (3) names the terrain this output
+`StreamedWorldGenerator.terrainVersion` (4) names the terrain this output
 belongs to. `StreamedWorldGeneratorFingerprintTests` pins an FNV-1a
 fingerprint over every plane (materials, thermal states, velocities,
 remainders) of eight sampled chunks for two seeds next to it: any change to
@@ -72,10 +72,10 @@ Layers, in priority order per cell:
    near the band's average instead of swinging with the coarse caverns alone.
 6. **Pockets:** rock more than 24 cells from every carved path and outside
    every room's `outer` grown by 24 cells (`pocketClearance`) takes one of
-   its owner band's two palette materials where pocket noise is above the
-   owner band's `pocketAbove` threshold. A cell's owner is its band, or inside
-   a blend zone the band its owner noise picks. Two seams keep rock between
-   materials (below).
+   its owner band's two palette materials where pocket noise (lattices 32 × 8
+   and 8 × 4 cells) is above the owner band's `pocketAbove` threshold. A
+   cell's owner is its band, or inside a blend zone the band its owner noise
+   picks. Two seams keep rock between materials (below).
 7. Rock otherwise.
 
 The gallery of band b is centred at depth 4,096b + 2,304, meandering ±640
@@ -83,14 +83,14 @@ cells with the column, so it lies at least 1,200 rows inside its band.
 
 | Band | Biome | Depth at every column | Primary (score) | Secondary (score) | `primaryBelow` | `pocketAbove` |
 | --- | --- | --- | --- | --- | --- | --- |
-| 0 | Mossy Surface | 8 to 4,159 | slime (550) | ice (450) | 36,044 | 62,500 |
-| 1 | Collapsed Mine | 4,544 to 8,255 | lava (470) | pitch (400) | 35,404 | 64,000 |
-| 2 | Coal Works | 8,640 to 12,351 | pitch (700) | oil (620) | 34,753 | 62,500 |
-| 3 | Flooded Galleries | 12,736 to 16,447 | water (950) | slime (570) | 40,960 | 62,500 |
-| 4 | Frozen Vault | 16,832 to 20,543 | ice (1,000) | gold (550) | 42,281 | 62,500 |
-| 5 | Fungal Hollow | 20,928 to 24,639 | slime (900) | blood (560) | 40,398 | 62,500 |
-| 6 | Ember Shafts | 25,024 to 28,735 | lava (900) | gunpowder (480) | 42,740 | 64,000 |
-| 7 | Crystal Lab | 29,120 to 32,759 | magic liquid (900) | acid (510) | 41,831 | 62,500 |
+| 0 | Mossy Surface | 8 to 4,159 | slime (550) | ice (450) | 36,044 | 58,000 |
+| 1 | Collapsed Mine | 4,544 to 8,255 | lava (470) | pitch (400) | 35,404 | 61,500 |
+| 2 | Coal Works | 8,640 to 12,351 | pitch (700) | oil (620) | 34,753 | 58,925 |
+| 3 | Flooded Galleries | 12,736 to 16,447 | water (950) | slime (570) | 40,960 | 58,925 |
+| 4 | Frozen Vault | 16,832 to 20,543 | ice (1,000) | gold (550) | 42,281 | 58,925 |
+| 5 | Fungal Hollow | 20,928 to 24,639 | slime (900) | blood (560) | 40,398 | 58,925 |
+| 6 | Ember Shafts | 25,024 to 28,735 | lava (900) | gunpowder (480) | 42,740 | 60,750 |
+| 7 | Crystal Lab | 29,120 to 32,759 | magic liquid (900) | acid (510) | 41,831 | 59,750 |
 
 The depth column is `nominalDepths(band:)`: the rows that belong to the band
 whatever the boundary wobble. Boundary k = 1...7 also holds sanctuary room k,
@@ -120,9 +120,9 @@ owner: the deeper band below T - S, the shallower band at or above T + S,
 rock in between (the owner seam). The deeper band's share of the zone's pockets
 therefore grows with depth, with edges set by noise instead of a straight
 line, and an owner's pockets use the owner's `pocketAbove`, palette and
-`primaryBelow`. Pockets are sparse (the threshold keeps the acting-cell
-budget) and none lie within `pocketClearance` of a sanctuary room, which
-stands at every boundary, so a zone holds few of them.
+`primaryBelow`. No pocket lies within `pocketClearance` of a sanctuary room,
+and one stands at every boundary, so a zone's pockets lie to both sides of its
+room.
 
 **Seams.** A pocket cell picks its material from a selector noise in
 0...65,535: primary below `primaryBelow` - 1,280, secondary at or above
@@ -156,7 +156,16 @@ the owner of a pocket cell, for the creature roster and tests.
 
 Pocket cells are the only cells the generator produces that act every tick
 (empty and rock never act), so `pocketAbove` sets the streamed world's tick
-cost. It is sized against the acting-cell budget below.
+cost. It is sized between two bounds. From below, the acting-cell budget
+([Budget](#budget)): a lower threshold makes more pocket cells. From above, what
+the player sees: the 509 × 318 view centred on the start position of every
+band's gallery holds at least min(64, 96 / charged factor) cells of the band's
+two pocket materials, which is 64, 10, 64, 64, 64, 64, 10 and 32 cells for bands
+0 to 7 (`testEveryGalleryStartViewShowsItsBandsPockets`, four seeds). Bands 2 to
+5 share one threshold, because the deeper palette's share must rise with the
+owner's across their boundaries. Pitch is a pocket material of bands 1 and 2,
+so the blend zones charge it band 1's factor, and that sets the shared
+threshold's lower bound.
 
 ### Sanctuary rooms
 
@@ -902,9 +911,9 @@ on each other count of `phasedReplayWorkerCounts` (2 and 4) in one process,
 each with a fresh camera, requires equal final state digest, vitals,
 character, resident set and store, and pins the state digest
 (`GoldenDigests`: `StreamedRunReplayTests/testTwoRunsMatchFinalState` =
-`0x7e5f045111a29f71`; state
+`0x76d839d49c0664a6`; state
 digest (snapshot, health, outcome, used sanctuaries, creature population,
-debris), terrain version 3 (band blend zones),
+debris), terrain version 4,
 load/keep gaps 4/5, priority cap 8, simulated radius 4, phased schedule, workers-independent,
 digest v23, 509 × 509 view focus clamp through `StreamedRunCamera`);
 `scripts/replay-gate.sh` cross-checks it as a fifth absolute entry.
@@ -1044,12 +1053,12 @@ depths:
 | Band | W_b | Target | Measured | Kinds placed / rolled |
 | --- | --- | --- | --- | --- |
 | 0 | 6.8 | 0.053 | 0.043 | crawler 88/96, scuttler 59/67, bounder 30/34, slimeskimmer 0/29 |
-| 1 | 5.7 | 0.045 | 0.019 | basher 61/75, crawler 0/77, skitter 18/19, emberwing 0/42 |
+| 1 | 5.7 | 0.045 | 0.020 | basher 61/75, crawler 0/77, skitter 18/19, emberwing 1/42 |
 | 2 | 6.5 | 0.051 | 0.039 | basher 51/62, bounder 54/57, emberwing 0/18, spitling 54/61 |
-| 3 | 10.4 | 0.081 | 0.051 | crawler 54/55, scuttler 54/56, slimeskimmer 0/92, spitling 55/65, burstback 45/61 |
+| 3 | 10.4 | 0.081 | 0.051 | crawler 54/55, scuttler 54/56, slimeskimmer 0/92, spitling 55/65, burstback 46/61 |
 | 4 | 10.2 | 0.080 | 0.062 | basher 27/35, crawler 59/66, crystalstalker 0/26, spitling 50/61, burstback 55/72, turretmoth 62/74 |
 | 5 | 11.0 | 0.086 | 0.064 | scuttler 83/88, slimeskimmer 0/56, spitling 53/59, burstback 68/81, turretmoth 58/67 |
-| 6 | 9.4 | 0.073 | 0.046 | basher 16/18, emberwing 0/81, spitling 66/72, burstback 56/70, turretmoth 52/58 |
+| 6 | 9.4 | 0.073 | 0.047 | basher 16/18, emberwing 3/81, spitling 66/72, burstback 56/70, turretmoth 52/58 |
 | 7 | 9.0 | 0.070 | 0.049 | bounder 28/30, crystalstalker 0/66, spitling 56/66, burstback 59/73, turretmoth 56/62 |
 
 A rolled kind with no site leaves its slot empty, so the measured density
@@ -1057,7 +1066,8 @@ stays below the target. Two kinds cannot spawn on generated terrain at all:
 slimeskimmer's `inSlime` needs a slime floor cell, but every floor cell must
 block a character and slime does not; band 7's crystalstalker needs crystal
 (`inCrystal`), and no band's pockets hold crystal. Crawler in band 1, emberwing
-in bands 1, 2 and 6, and crystalstalker in band 4 are not seen in this sample.
+in band 2 and crystalstalker in band 4 are not seen in this sample, and
+emberwing places 1 of 42 rolls in band 1 and 3 of 81 in band 6.
 The reason is a prediction: lava and gunpowder lie only in the pockets of
 bands 1 and 6, more than 24 cells from every carved path, so few floors have
 them within 3 cells of the body (`nearLava`; in band 2 only a band 1 pocket
@@ -1066,7 +1076,7 @@ above the body (`onCeiling`) and ice within 2 cells (`inIce`). These kinds
 take 119 of band 1's 213 rolls, which puts band 1 below half its target. They
 also take 81 of band 6's 299 rolls and 66 of band 7's 297. The ranged kinds
 (spitling, burstback, turretmoth) need only `validFloor` and `air`, and place
-74 to 92 percent of their rolls, so bands 2 to 7 reach 62 to 78 percent of
+75 to 92 percent of their rolls, so bands 2 to 7 reach 63 to 78 percent of
 their target.
 
 **Cost (estimated, unmeasured).** A chunk whose slots roll nothing costs two
@@ -1157,16 +1167,15 @@ and the streamed sandbox fingerprint.
 162 creatures leaves about 6.2 µs per creature per tick (an estimate). Both
 streaming benchmarks time the creature step inside the tick. The figures below
 are from the local Mac under other agents' load (not iPhone evidence), one run
-each; both benchmarks pass and meet at most 7 live creatures. `--streaming`
-measures tick P95 366 µs, P99 394 µs without creatures (1-minute load average
-5.8) and P95 555 µs, P99 746 µs with them (7.6), inside the 8 ms budget, with
-acting cells peaking at 92 of 3,328 and memory growing 22 MiB (limit 128); the
-52% P95 difference is not confirmed by a repeat run. `--streaming-priority`
-measures tick P95/P99 266/542 µs without creatures and 173/217 µs with them
-with background pre-generation on (cache hit rate 91.7% and 99.5%), and
-1199/2056 µs and 619/723 µs with it off. Its load average is 5.4 without
-creatures and 16 to 17 with them, so differences below 2x there are not
-meaningful. Populating a chunk reads its plan from the world, which keeps each resident
+each with creatures; both benchmarks pass and meet at most 11 live creatures and
+945 of 3,328 acting cells. `--streaming` (1-minute load average 5.52) measures
+tick P95 1,110 µs and P99 1,498 µs, inside the 8 ms budget, with memory growing
+37 MiB (limit 128). `--streaming-priority` measures tick P95/P99 2,815/8,305 µs
+with background pre-generation on (cache hit rate 28.8%, load average 6.35) and
+3,180/12,472 µs with it off (14.08); both P99 are above the budget. Wall time
+and hit rate vary run to run and the cause is not isolated.
+
+Populating a chunk reads its plan from the world, which keeps each resident
 chunk's plan until the chunk is evicted. A chunk installed from the
 [pre-generation cache](#background-pre-generation) brings the plan its worker
 made from the same terrain window as its content, so populating it generates
@@ -1275,7 +1284,7 @@ what is simulated, so the digest depends on it.
 [Background pre-generation](#background-pre-generation) changes neither a
 result nor a digest. `StreamedWorldReplayTests`
 compares two workers-1 runs and runs on 2 and 4 workers every tick, and pins
-a final digest (`GoldenDigests`: terrain version 3, radii 6/8/4, cap 4, phased
+a final digest (`GoldenDigests`: terrain version 4, radii 6/8/4, cap 4, phased
 schedule, workers-independent, digest v23).
 
 A priority run is reproducible for a given seed, sequence of
@@ -1283,7 +1292,7 @@ A priority run is reproducible for a given seed, sequence of
 depends on the viewport sequence and not only on the seed, and the plan draws
 no random numbers (map iteration feeds a total-order sort, evictions are
 sorted). `StreamedWorldPriorityReplayTests` pins a second final digest
-(`GoldenDigests`: terrain version 3, load and keep gaps 4/5, priority cap 8,
+(`GoldenDigests`: terrain version 4, load and keep gaps 4/5, priority cap 8,
 simulated radius 4, view 509 × 286 through `GamePresentation`
 `FixtureViewport` and `ViewportTracker`, phased schedule, workers-independent,
 digest v23), and compares worker counts like `StreamedWorldReplayTests`. That
@@ -1309,26 +1318,31 @@ over 1,168 acting cells). ⌊5,000 / 1.45⌋ = 3,448, and the budget is **3,328*
 acting cells. These are not iPhone figures, and the tick bound itself is
 judged in retired instructions; the five p95 samples of a scene vary 3 to 4
 times under that load, and the largest sample would give a budget of 1,536.
-The generator keeps every sampled 9 × 9-chunk region within 3/4 of the budget,
-2,496 cells, after multiplying its generated acting cells by the band's
-charged reaction factor (`StreamedWorldContentBudgetTests`, one case per band).
+The generator keeps every 9 × 9-chunk region that
+`StreamedWorldContentBudgetTests` samples (6 per band, one case per band) within
+3/4 of the budget, 2,496 cells, after multiplying its generated acting cells by
+the band's charged reaction factor. The limit holds for those samples only: one
+`--streaming` band 6 region generated 352 acting cells, 352 × 9 = 3,168, above
+2,496 and under the 3,328 budget, while the test's band 6 samples reach 188
+generated. The band's measured live peak, 582, is a separate maximum over the
+band's samples, not necessarily that region's.
 A band's charged factor is the larger of its path `FACTOR` from
 `SimBenchmark --streaming` (moving camera path, phased, WORKERS=2) or a higher
 inherited floor, and its dwell `FACTOR` (camera held still), where the band
 still fits the budget at its dwell factor; a band that does not keeps its path
-factor and is named by a planning goal. The figures are release builds on base
-commit 8168ee48c, the dwell lines from the tree with the dwell probe:
+factor and is named by a planning goal. The figures are from a release build on
+terrain version 4:
 
 | Band | Biome | `SAMPLE_TICKS` | `GENERATED_PEAK` | `LIVE_PEAK` | `FACTOR` | Dwell `FOCUS` | `DWELL_TICKS` | Dwell `GENERATED` | Dwell `LIVE_PEAK` | Dwell `FACTOR` | Charged | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 0 | Mossy Surface | 448 | 92 | 92 | 1 | 8638,-1851 | 3,600 | 85 | 85 | 1 | 1 | measured |
-| 1 | Collapsed Mine | 400 | 14 | 14 | 1 | 16126,-6350 | 3,600 | 14 | 14 | 1 | 9 | inherited floor |
-| 2 | Coal Works | 400 | 52 | 52 | 1 | 5182,-10405 | 3,600 | 59 | 59 | 1 | 1 | measured |
-| 3 | Flooded Galleries | 400 | 41 | 41 | 1 | 2302,-14685 | 3,600 | 54 | 54 | 1 | 1 | measured |
-| 4 | Frozen Vault | 400 | 37 | 37 | 1 | 574,-18524 | 3,600 | 47 | 47 | 1 | 1 | measured |
-| 5 | Fungal Hollow | 400 | 35 | 35 | 1 | 6334,-23140 | 3,600 | 50 | 50 | 1 | 1 | measured |
-| 6 | Ember Shafts | 400 | 6 | 6 | 1 | 16126,-26267 | 3,600 | 16 | 16 | 1 | 9 | inherited floor |
-| 7 | Crystal Lab | 3,442 | 74 | 92 | 2 | 14974,-30818 | 3,600 | 49 | 108 | 3 | 3 | dwell |
+| 0 | Mossy Surface | 448 | 945 | 945 | 1 | 1150,-2387 | 3,600 | 1,013 | 1,013 | 1 | 1 | measured |
+| 1 | Collapsed Mine | 400 | 106 | 315 | 3 | 574,-6256 | 3,600 | 123 | 213 | 2 | 9 | inherited floor |
+| 2 | Coal Works | 400 | 594 | 594 | 1 | 5758,-10574 | 3,600 | 916 | 916 | 1 | 1 | measured |
+| 3 | Flooded Galleries | 400 | 734 | 734 | 1 | 9214,-14328 | 3,600 | 913 | 913 | 1 | 1 | measured |
+| 4 | Frozen Vault | 400 | 756 | 756 | 1 | 14974,-19045 | 3,600 | 786 | 786 | 1 | 1 | measured |
+| 5 | Fungal Hollow | 400 | 804 | 804 | 1 | 574,-22407 | 3,600 | 644 | 644 | 1 | 1 | measured |
+| 6 | Ember Shafts | 400 | 352 | 582 | 2 | 7486,-26776 | 3,600 | 261 | 332 | 2 | 9 | inherited floor |
+| 7 | Crystal Lab | 3,442 | 535 | 512 | 1 | 14974,-30818 | 3,600 | 714 | 1,269 | 2 | 3 | inherited floor |
 
 Status `measured` means the charged factor is the path factor and the dwell
 factor does not exceed it, `inherited floor` that a higher inherited factor is
@@ -1336,21 +1350,22 @@ charged, `dwell` that the charged factor comes from the dwell, and
 `over budget at dwell (<planning id>)` (planning ids of the form
 `streamed-band-<n>-dwell-budget-shortfall`) that the band's sampled maximum
 times its dwell factor exceeds 2,496. No band is over budget at its dwell
-factor: the largest sampled maximum times a dwell factor is band 7's 35 × 3 =
-105.
+factor. The largest sampled maximum times its charged factor is band 1's
+232 × 9 = 2,088, then band 6's 188 × 9 = 1,692 and band 7's 400 × 3 = 1,200.
 
 Lava sets fire to every empty neighbor each turn and cools only over about
 120,000 processed turns, so its live acting cells can outgrow the generated
-count. Bands 1 and 6 (lava primary) measured 1 on the descent on small
-generated peaks, and 1 again in their densest dwell window (generated 14 and
-16, live peak 14 and 16, no growth in 3,600 ticks), so their measured 1 is weak
-evidence: they are charged 9, the ratio measured for a lava band on a
-full-width traverse (generated 12, live 108), and their pockets are sparser
-(`pocketAbove` 64,000) to fit. Band 7's factor comes from magic liquid turning
-its own rock walls into acting products; held still it peaks at tick 3 (108
-live from 49 generated) and falls back to 32 by tick 3,599, so its dwell factor
-of 3 exceeds the path's 2. The live count includes chunks the tick's streaming
-step has just installed, which have not been ticked yet.
+count. Bands 1 and 6 (lava primary) measure 3 and 2 on the descent and 2 each
+in their densest dwell window. How far they grow depends on the open cells
+around each pocket, so they are charged 9, the ratio measured for a lava band on
+a full-width traverse (generated 12, live 108), and have the highest thresholds
+(`pocketAbove` 61,500 and 60,750) to fit. Band 7 grows because magic liquid turns
+its own rock walls into acting products: held still it peaks at tick 2 (1,269
+live from 714 generated) and falls back to 428 by tick 3,599. A small pocket has
+more wall per cell, so band 7 is charged 3, the ratio of a window of small
+pockets (generated 49, live 108), above the 2 this terrain measures. The live
+count includes chunks the tick's streaming step has just installed, which have
+not been ticked yet.
 
 **Dwell.** Each band's dwell is measured on a fresh `StreamedWorld` per band
 (no creatures, no installs after the recenter): the world recenters on the
@@ -1362,16 +1377,17 @@ first tick. The focus rule picks the densest of 28 candidate windows: whole
 of the band's gallery start, at 8 cells below the gallery's center row there,
 by the generator's acting-cell count over the 9 × 9-chunk region around the
 focus; ties go to the smaller shift in magnitude (the gallery start,
-then -1, 1, -2, 2 and so on). A
-36,000-tick trial printed the same `LIVE_PEAK`, `PEAK_TICK` and `FACTOR` in
-every band, and no `PEAK_TICK` is later than 3, so 3,600 is the shortest dwell
-that measures a band. The dwell `FACTOR` is the ratio in the densest of the 28
-fixed windows, not a bound over every pocket of the band. The dwell figures are
-hand-copied into `StreamedWorldContentBudgetTests` (`dwellFactor`), which no
-test links to the probe: re-measure and re-copy them when the generator, the
-materials or the probe change. The path's acting-cell peak is 92 of the 3,328
-(margin 3,236), in band 0, and `SimBenchmark --streaming` fails a run whose
-acting-cell peak, or any dwell's live peak, exceeds the budget.
+then -1, 1, -2, 2 and so on). No
+`PEAK_TICK` is later than 32, so a dwell of 3,600 ticks, the shortest the
+benchmark accepts, holds every band's live peak. The dwell `FACTOR` is the ratio
+in the densest of the 28 fixed windows, not a bound over every pocket of the
+band. The charged factors are hand-copied into `StreamedWorldContentBudgetTests`
+(`pathFactor`, `dwellFactor`), which no test links to the probe: re-measure them
+when the generator, the materials or the probe change, and copy any that rose.
+The path's acting-cell peak is 945 of the 3,328
+(margin 2,383), in band 0, and the highest dwell peak is band 7's 1,269;
+`SimBenchmark --streaming` fails a run whose acting-cell peak, or any dwell's
+live peak, exceeds the budget.
 
 **Measured.** See the streamed-world row of the PLAN.md baselines.
 

@@ -215,6 +215,8 @@ final class StreamedRunCodecTests: XCTestCase {
         assertDecodeThrows(patched(encoded, .header, at: 6, u16(other)), .terrainVersionMismatch(other))
         assertDecodeThrows(patched(encoded, .header, at: 6, u16(2)), .terrainVersionMismatch(2),
                            "a terrain version 2 save, from before the band blend zones")
+        assertDecodeThrows(patched(encoded, .header, at: 6, u16(3)), .terrainVersionMismatch(3),
+                           "a terrain version 3 save, with other pocket thresholds")
     }
 
     func testRejectsCaveRunBytes() throws {

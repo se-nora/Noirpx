@@ -45,7 +45,7 @@ public struct StreamedWorldGenerator: Sendable {
     /// `StreamedWorldGeneratorFingerprintTests`. Streamed run saves
     /// (`StreamedRunCodec`) record it and reject another version, because
     /// they store only the chunks that differ from generation.
-    public static let terrainVersion: UInt16 = 3
+    public static let terrainVersion: UInt16 = 4
 
     // World geometry in cells; depth = -1 - y.
     static let worldWidth = 16_384
@@ -96,11 +96,15 @@ public struct StreamedWorldGenerator: Sendable {
     /// Pocket threshold per band: a cell is a pocket when its pocket noise is
     /// above its owner band's threshold. Sized so a simulated region stays within
     /// `StreamedWorld.maxActingCellsInSimulatedRegion` acting cells once each
-    /// band's generated count is charged its reaction growth
-    /// (`StreamedWorldContentBudgetTests`). Bands 1 and 6 are sparser because
-    /// their primary is lava, which sets fire to every empty neighbor each
-    /// turn and cools only over about 120,000 processed turns.
-    static let pocketAbove = [62_500, 64_000, 62_500, 62_500, 62_500, 62_500, 64_000, 62_500]
+    /// band's generated count is charged its reaction growth, while the view at
+    /// every gallery start still shows the band's pockets
+    /// (`StreamedWorldContentBudgetTests`). Bands 1 and 6 have the highest
+    /// thresholds because their primary is lava, which sets fire to every
+    /// empty neighbor each turn and cools only over about 120,000 processed
+    /// turns. Bands 2...5 share one value, so the palette share across their
+    /// boundaries follows the owner alone; pitch, charged like lava in the
+    /// blend zones of band 2, sets its lower bound.
+    static let pocketAbove = [58_000, 61_500, 58_925, 58_925, 58_925, 58_925, 60_750, 59_750]
 
     /// The pocket materials of one band, derived from its roster biome.
     struct BandPalette: Equatable, Sendable {
@@ -149,7 +153,7 @@ public struct StreamedWorldGenerator: Sendable {
     static let densityCoarse = Layer(salt: 10, shiftX: 8, shiftY: 7)
     static let densityMedium = Layer(salt: 11, shiftX: 6, shiftY: 5)
     static let densityFine = Layer(salt: 12, shiftX: 4, shiftY: 3)
-    static let pocketCoarse = Layer(salt: 13, shiftX: 5, shiftY: 4)
+    static let pocketCoarse = Layer(salt: 13, shiftX: 5, shiftY: 3)
     static let pocketFine = Layer(salt: 14, shiftX: 3, shiftY: 2)
     static let pocketSelector = Layer(salt: 15, shiftX: 7, shiftY: 6)
     /// Salt 26: 24 and 25 belong to the creature slot and territory tile

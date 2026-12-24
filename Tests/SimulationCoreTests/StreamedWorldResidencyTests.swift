@@ -415,13 +415,15 @@ final class StreamedWorldResidencyTests: XCTestCase {
 
     /// Emptying every cell of a chunk by commands leaves it unallocated but
     /// flagged: it is stored as all-empty content and returns empty, not
-    /// regenerated.
+    /// regenerated. The focus lies in band 1, whose pockets are few enough that
+    /// a chunk's neighbors can hold no acting cell.
     func testExternallyEmptiedChunkIsStoredEmptyAndStaysEmpty() throws {
         var world = try StreamedWorld(seed: seed)
         let generator = world.generator
-        let chunk = try XCTUnwrap(isolatedPocketChunk(generator, around: ChunkPosition(cell: home), radius: 3),
-                                  "a pocket chunk with inert neighbors must exist near home")
-        _ = try world.recenter(on: home)
+        let sparseHome = CellPosition(x: 4_000, y: -7_000)
+        let chunk = try XCTUnwrap(isolatedPocketChunk(generator, around: ChunkPosition(cell: sparseHome), radius: 3),
+                                  "a pocket chunk with inert neighbors must exist near the focus")
+        _ = try world.recenter(on: sparseHome)
         let original = generator.simulationChunkContent(at: chunk)
         XCTAssertTrue(world.isResident(chunk))
         // Tick 1 is exempt from the command budget.
@@ -432,7 +434,7 @@ final class StreamedWorldResidencyTests: XCTestCase {
                 tick: tick, position: CellPosition(x: chunk.x * 64 + index % 64, y: chunk.y * 64 + index / 64),
                 material: .empty))
         }
-        _ = try world.advance(focus: home)
+        _ = try world.advance(focus: sparseHome)
         XCTAssertNil(world.snapshot.chunks.chunk(at: chunk), "the emptied chunk is unallocated")
         XCTAssertTrue(world.simulation.isExternallyModified(chunk))
 
@@ -442,7 +444,7 @@ final class StreamedWorldResidencyTests: XCTestCase {
         XCTAssertTrue(stored.cells.allSatisfy { $0 == .empty })
         XCTAssertTrue(stored.cells != original.cells)
 
-        let back = try world.recenter(on: home)
+        let back = try world.recenter(on: sparseHome)
         XCTAssertTrue(back.installedFromStore.contains(chunk))
         let reloaded = published(world, chunk)
         XCTAssertTrue(reloaded.cells.allSatisfy { $0 == .empty }, "the chunk stays empty")
@@ -588,8 +590,8 @@ final class StreamedWorldResidencyTests: XCTestCase {
     }
 
     /// A band-3 water cell with an empty cell below it, so the material pass
-    /// moves it on the first ticks. Pockets are sparse, so a fixed position
-    /// could hold none.
+    /// moves it on the first ticks. Most cells hold no pocket, so a fixed
+    /// position could hold none.
     private func fallingWaterCell(_ generator: StreamedWorldGenerator) -> CellPosition? {
         let span = 256
         let bandTop = StreamedWorldGenerator.bandSpacing * 3

@@ -1,7 +1,7 @@
 ---
 id: remove-inputpayload-shim
 title: Remove the legacy InputPayload bridge
-status: todo
+status: inprogress
 priority: 45
 complexity: 3
 track: core

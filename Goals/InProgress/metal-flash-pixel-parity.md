@@ -1,7 +1,7 @@
 ---
 id: metal-flash-pixel-parity
 title: Pixel-test the Metal overlay composite (blast flash, particles) against the CPU RenderGraph
-status: todo
+status: inprogress
 priority: 38
 complexity: 5
 track: noita

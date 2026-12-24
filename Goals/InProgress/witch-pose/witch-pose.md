@@ -147,8 +147,12 @@ step).
 Seen in the evidence frames, for the cutover to judge: right after a step-up a foot can stand on air above the lower
 ground, up to 3 cells (the pose follows the box, with no per-foot ground contact); on a running landing both feet
 stay up to about a cell above the ground until the blend ends; in the run the knees jut far forward and the hem rods
-cross the legs; at 1 px per cell the limbs cannot be told apart.
+cross the legs; in the jump frames the free hem joints swing up to about chest height during fall and landing (seen in
+the jump sequence in `motion.mp4`); at 1 px per cell the limbs cannot be told apart.
 
 Not verified: the project owner has not yet judged the look (the in-game judgment belongs to
 `ragdoll-witch-cutover`), and the app builds are left to the merge gate. There is no showcase scenario because
 nothing is wired into the game.
+
+QA skipped: the goal's only area is ragdoll, no app, presentation or Metal path changed, and code review (APPROVE) plus
+the tester's PASS (focused Witch tests and checks.sh --quick) cover every acceptance line.

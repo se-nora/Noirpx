@@ -59,3 +59,40 @@ then a clear refusal costs less than a killed host and a lost gate run.
    machine (quoted in `## Result`; if memory was too low to pass, the refusal
    message is the evidence).
 4. `scripts/checks.sh <worktree> --quick` passes with the warning gate clean.
+
+## Result
+
+`checks.sh --full` now runs `scripts/memory-headroom-gate.py` between the hosted
+build and the hosted tests. It waits up to 600 s, holding the heavy slot, for
+3072 MB free (the 1934 MB highest sampled peak of one 1030-test run in
+`0.424.1.hosted-host-memory-profile.md` plus 1138 MB). It exits 75 when memory
+stays short and 70 when the probe fails. It lowers the odds of a low-swap kill
+and guarantees nothing. `checks.sh --quick` passed (4589 tests, 52 skipped);
+its warning gate covered the package build only.
+
+Real probe run on this machine, exit 0:
+
+    memory headroom: total 16384 MB, free 11141 MB (68%), swap used 0 MB of 0 MB, needed 3072 MB
+
+This confirms the three `sysctl` names and the output format. A direct `sysctl`
+call was denied to the pass, so the figures come from the gate itself.
+
+Needed from the integrator: until `classify-checks-failure.py` (skill
+repository) has a rule for the refusal, it is classed `unknown unknown final`
+and `merge-goal.sh` does not rerun it. Add to `RULES` after `test-host-crash`,
+with a fixture in `test-classify-checks-failure.sh`:
+
+    ("low-memory", MACHINERY, RERUN,
+     r"^error: not enough free memory to start the hosted tests: "),
+
+Exit 70 needs no rule.
+
+No showcase scenario: tooling only. QA skipped: tests-infra only, no app or
+presentation paths, and review plus test cover every acceptance criterion.
+
+Not verified when this was written: `checks.sh --full` with the gate in place
+(the merge runs it); a real wait or refusal on a loaded machine (fake probes
+only); that waiting prevents kills; how much the 1934 MB peak varies between
+runs; what the kernel's free percentage counts; a non-zero swap figure from the
+real probe; other macOS versions. No test covers a probe that cannot start or
+the default durations (600, 10 and 30 s).

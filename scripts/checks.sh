@@ -28,6 +28,9 @@
 # scripts/hosted-test-watchdog.py, which stops the step with "test host never
 # connected" when no test starts within its bound. It writes the test host's
 # memory per test to .build/checks-logs/hosted-memory.tsv (--memory-report).
+# Before the hosted step of --full, scripts/memory-headroom-gate.py waits for
+# free memory and stops the run with exit 75 when it stays short, or 70 when it
+# cannot read the figures.
 #
 # Package.swift and the Xcode project turn every Swift warning into an error,
 # so a Swift warning fails the build that compiles it. Each build writes
@@ -251,6 +254,7 @@ case "$mode" in
     run_step "unit tests" python3 scripts/run-unit-tests.py -c release --scratch-path "$SCRATCH"
     run_step "showcase-videos self-test" sh scripts/test-showcase-videos.sh "$SCRATCH/release/CaptureComparison"
     run_step "hosted-test-watchdog self-test" sh scripts/test-hosted-test-watchdog.sh
+    run_step "memory-headroom-gate self-test" sh scripts/test-memory-headroom-gate.sh
     run_step "footprint-run self-test" sh scripts/test-footprint-run.sh
     run_step "measure-audio-sink-cost self-test" sh scripts/test-measure-audio-sink-cost.sh
     run_step "legacy-input self-test" sh scripts/test-legacy-input-check.sh
@@ -283,6 +287,7 @@ case "$mode" in
     run_step "diagnose-goal-queue self-test" sh scripts/test-diagnose-goal-queue.sh
     run_step "showcase-videos self-test" sh scripts/test-showcase-videos.sh "$SCRATCH/release/CaptureComparison"
     run_step "hosted-test-watchdog self-test" sh scripts/test-hosted-test-watchdog.sh
+    run_step "memory-headroom-gate self-test" sh scripts/test-memory-headroom-gate.sh
     run_step "footprint-run self-test" sh scripts/test-footprint-run.sh
     run_step "measure-audio-sink-cost self-test" sh scripts/test-measure-audio-sink-cost.sh
     run_step "bundle-music-assets self-test" sh scripts/test-bundle-music-assets.sh
@@ -298,6 +303,9 @@ case "$mode" in
         -configuration Release -destination 'platform=macOS,arch=arm64' \
         -derivedDataPath DerivedData/mac-release-testable CODE_SIGNING_ALLOWED=NO \
         ENABLE_TESTABILITY=YES build-for-testing
+    # Waits up to 600 s for free memory, holding the heavy slot meanwhile. It
+    # lowers the odds of a low-memory kill of the test host and guarantees nothing.
+    run_step "memory headroom gate" python3 scripts/memory-headroom-gate.py
     run_step "hosted tests macOS Release (all AppleHostTests)" \
         python3 scripts/hosted-test-watchdog.py --host-executable \
         "$PWD/DerivedData/mac-release-testable/Build/Products/Release/Noirpx.app/Contents/MacOS/Noirpx" \

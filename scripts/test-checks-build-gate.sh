@@ -341,25 +341,25 @@ bad() {
 # that factor is higher than the one it has used, extends the bound to its base
 # times the factor.
 #
-# Both pace_unit_ms and pace_cap keep their values. In the three subset runs on
-# a saturated host (self-test under taskpolicy -b, 8 copies of yes on 8 CPUs)
-# that recorded waits (T2 twice, I once), no wait reached its base: the longest
-# were 27 s of T2's 60 s and 45 s of I's 120 s. A fourth, of T2, recorded no
-# wait before the machine was restarted, so it says nothing about either value.
-# No wait was extended: the unit is still uncalibrated, and the cap is backed
-# only by those waits being met. It does not cover a T2 wait of 2119 s seen
-# once on a saturated host, above the 1740 s that 29 allows a 60 s base.
+# pace_unit_ms is uncalibrated: no wait was extended in a saturated run with a
+# wait log, so there is no probe row to set it from. The three subset runs on a
+# saturated host that recorded waits met them all within base (longest: 27 s of
+# T2's 60 s, 45 s of I's 120 s). In the full saturated run of 2026-12-24, at cap
+# 29, M3's 60 s wait was met after 1513 s and C2's timed out after 1771 s. So
+# 60 s waits are capped at 45 (2700 s, which also covers a T2 wait of 2119 s
+# seen once earlier) and all others at 29.
 # No single wait may reach 3600 s. Case I's 120 s base has the least room: a cap
 # of 30 gives 3600 s plus the probe. Case I starts no sleeper, so its ceiling is
 # a choice about how late a failure may be reported. The waits of a case with a
 # hanging fake must add up to less than 3600 s, because the fake's sleepers end
 # by themselves then. One probe is bounded at 3 rounds of 3 starts of 10 s, 90 s.
 # So the longest single wait is 3573 s (case I), and a hanging case's waits add
-# up to at most 3077 s (S1-S4) or 2365 s (T2, T3, R1, R2, C1). These figures
-# assume that python3, date and sleep start promptly; a host that delays them
-# adds to them.
+# up to at most 3323 s (T2, T3, R1, R2, C1: 2829 s and 494 s) or 3077 s
+# (S1-S4). These figures assume that python3, date and sleep start promptly; a
+# host that delays them adds to them.
 pace_unit_ms=150
 pace_cap=29
+pace_cap_60=45
 
 # Times three rounds of process starts and prints the factor and the slowest
 # round's milliseconds. A start that takes 10 s reads as the cap.
@@ -381,7 +381,7 @@ print(min(cap, max(1, math.ceil(ms / unit))), ms)'
 
 # Set pace_next and pace_ms; fail without a usable reading.
 pace_probe() {
-    pace_reading="$(python3 -S -c "$pace_py" "$pace_unit_ms" "$pace_cap")" || return 1
+    pace_reading="$(python3 -S -c "$pace_py" "$pace_unit_ms" "$pace_limit")" || return 1
     case "$pace_reading" in
       *[!0-9\ ]*|*' '*' '*) return 1 ;;
       ?*' '?*) ;;
@@ -389,7 +389,7 @@ pace_probe() {
     esac
     pace_next="${pace_reading% *}"
     pace_ms="${pace_reading#* }"
-    [ "$pace_next" -ge 1 ] && [ "$pace_next" -le "$pace_cap" ]
+    [ "$pace_next" -ge 1 ] && [ "$pace_next" -le "$pace_limit" ]
 }
 
 # pace_wait <base seconds> <poll tenths> <command...>: poll until the command
@@ -398,6 +398,8 @@ pace_probe() {
 # Call it only under if, ! or ||.
 pace_wait() {
     pace_base="$1"; pace_tick="$2"; shift 2
+    pace_limit="$pace_cap"    # the highest factor for this base
+    [ "$pace_base" != 60 ] || pace_limit="$pace_cap_60"
     pace_factor=1
     pace_used=-             # the reading that chose pace_factor, in ms
     pace_ms=-
@@ -955,7 +957,7 @@ pace_max=1
 for file in "$top"/*/pace; do
     [ ! -f "$file" ] || [ "$(cat "$file")" -le "$pace_max" ] || pace_max="$(cat "$file")"
 done
-echo "test-checks-build-gate: slowdown factor $pace_max (cap $pace_cap, unit $pace_unit_ms ms; uncalibrated under saturation)"
+echo "test-checks-build-gate: slowdown factor $pace_max (cap $pace_cap, $pace_cap_60 for 60 s waits from a saturated run; unit $pace_unit_ms ms, uncalibrated)"
 
 reported=1
 if [ -s "$top/failures" ]; then

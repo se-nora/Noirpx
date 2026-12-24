@@ -162,6 +162,24 @@ final class WandPartFlagTests: XCTestCase {
         XCTAssertEqual(controller.wand.slots[3]?.cooldownRemaining, blueprint("ice_shard").cooldownTicks)
     }
 
+    func testManaFreeStaysFreeWithTheSpellEfficiencyPerk() {
+        var controller = makeController(["waterjet", "ice_shard"], flags: .manaFree)
+        controller.perkValues = WandPerkValues(spellEfficiency: true, quickHands: false)
+
+        XCTAssertEqual(ids(runSequence(&controller)), [["waterjet"], [], [], [], ["ice_shard"]])
+        XCTAssertEqual(controller.manaPool.current, 100)
+        XCTAssertEqual(controller.castEvents.map(\.manaCost), [0, 0])
+    }
+
+    func testManaFreeFiresADrawManyWindowOnAnEmptyPool() {
+        var controller = makeController(["draw_many", "waterjet", "ice_shard"], flags: .manaFree,
+                                        startingMana: 0)
+
+        XCTAssertEqual(ids(runSequence(&controller)), [["waterjet", "ice_shard"]])
+        XCTAssertEqual(controller.manaPool.current, 0)
+        XCTAssertEqual(controller.castEvents.map(\.manaCost), [0, 0])
+    }
+
     func testManaFreeNeverSpendsMana() {
         var controller = makeController(["waterjet", "ice_shard"], flags: .manaFree)
 

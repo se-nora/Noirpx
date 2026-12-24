@@ -449,6 +449,34 @@ the fake host during the last test and before a test that a new host finishes,
 and checks the runs that must print no block and a report folder that cannot be
 read.
 
+Between the hosted build and the hosted tests, `--full` runs
+`scripts/memory-headroom-gate.py`, so a hosted run does not start while another
+build holds most of the memory. It reads `hw.memsize`,
+`kern.memorystatus_level` and `vm.swapusage` with `sysctl` and prints one line
+per probe with total memory, free memory, swap used and swap total, and the
+amount needed. Swap is information only. Free memory is the availability
+percentage (`kern.memorystatus_level`) applied to total memory, and the gate
+passes once it reaches 3072 MB: the measured peak of the hosted tests, 1934 MB,
+plus a 1138 MB margin, from one run of 1030 tests
+(`Goals/Merged/checks-hosted-host-low-swap-kill/0.424.1.hosted-host-memory-profile.md`,
+`## Result`; the spread between runs is not measured). While memory is short it
+probes again about every 10 s, up to 600 s, holding the heavy slot meanwhile.
+
+The gate exits:
+
+- 0 when free memory is enough.
+- 75 when it is still short at the bound, with
+  `error: not enough free memory to start the hosted tests: free X MB, need Y MB`.
+- 70 when the probe fails, hangs for 30 s or prints something the gate cannot
+  read, with `error: memory probe failed: <reason>`.
+- 2 on a usage error.
+
+No switch skips the gate. After exit 75, let the other build finish, then run
+the checks again. Its limit: memory free at the start does not predict memory in
+the middle of the run, so the gate lowers the odds of a low-memory kill and
+guarantees nothing. `scripts/test-memory-headroom-gate.sh` (a step of `--quick`
+and `--full`) tests the gate with fake probes only.
+
 ### Save folder
 
 The macOS app saves to `~/Library/Application Support/Noirpx/saves`; the iOS

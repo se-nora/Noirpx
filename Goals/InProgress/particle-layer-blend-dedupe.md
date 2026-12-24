@@ -60,4 +60,30 @@ performance tuning of the loop.
 
 ## Result
 
-Written at delivery.
+Projectiles, particles and creatures are drawn over the world by one shared
+function, `RenderGraph.compositeDynamicLayers`. Both the CPU capture path
+(`RenderGraph.composite`) and the app (`MetalRenderer.draw`) call it. The inline
+copy in `MetalRenderer.draw` and both private `blendParticleLayerOver` functions
+are gone. The formula, layer order and layer indices are unchanged, so no visible
+change is intended.
+
+`DynamicLayerCompositeTests` (10 tests) pins the result to literal bytes:
+particle alpha 0, 1, 128, 254 and 255, the layer order, and that projectiles and
+creatures draw only at full alpha. The blend truncates rather than rounds (99,
+not 100), as before; "exact rounded bytes" above means those truncated bytes.
+The Metal/CPU parity tests cannot catch an arithmetic mistake in code both sides
+share, so this literal test is what guards it.
+
+Checks before merge: `scripts/checks.sh --quick` passed (4623 passed, 52
+skipped), with existing tests unmodified. All 24 hosted `MetalRendererTests`
+passed, including the translucent-particle and blast-flash parity cases. The
+macOS Debug and Release builds succeeded with no new warnings. The Release app
+ran headless, and the captures the PO opened show a normal world. The merge is
+gated on `scripts/checks.sh --full`.
+
+Unverified: a windowed `--muted` launch (denied by the permission mode), a
+before/after capture comparison, a clearly identified creature in the captures
+(visual check recorded UNVERIFIED), draw performance, and physical devices. No
+iOS build was run before the merge checks.
+
+No showcase scenario: pure refactor.

@@ -168,7 +168,8 @@ public final class RenderGraph: Sendable {
     /// Composite steps, in order:
     /// 1. Background layer (index 0) seeds the buffer — fully opaque clear color.
     /// 2. Layer 1 (materials): opaque overwrite.
-    /// 3. Layers 2..<5 (projectiles, particles, creatures):
+    /// 3. Layers 2..<5 (projectiles, particles, creatures), by
+    ///    `compositeDynamicLayers`:
     ///    - Index 3 (particles): source-over alpha blend using pixel alpha.
     ///    - Others (projectiles index 2, creatures index 4): opaque overwrite.
     ///    This preserves FixturePixels parity for debris/projectiles/creatures.
@@ -214,25 +215,8 @@ public final class RenderGraph: Sendable {
             }
         }
 
-        // Step 3: layers 2..<5 — projectiles (2), particles (3), creatures (4).
-        // Particles layer (index 3) uses source-over blend; others opaque overwrite.
-        for i in 2..<min(layers.count, 5) {
-            let layer = layers[i]
-            if i == 3 {
-                // Particles layer: alpha blend
-                blendParticleLayerOver(&composite, layer: layer, pixelCount: pixelCount)
-            } else {
-                // Projectiles/creatures: opaque overwrite
-                for p in 0..<pixelCount {
-                    if layer.pixels[p * 4 + 3] == 255 {
-                        composite[p * 4]     = layer.pixels[p * 4]
-                        composite[p * 4 + 1] = layer.pixels[p * 4 + 1]
-                        composite[p * 4 + 2] = layer.pixels[p * 4 + 2]
-                        composite[p * 4 + 3] = layer.pixels[p * 4 + 3]
-                    }
-                }
-            }
-        }
+        // Step 3: projectiles, particles and creatures (layers 2..<5).
+        compositeDynamicLayers(layers, onto: &composite, pixelCount: pixelCount)
         // Step 3: blast flash overlay (age-faded source-over of existing pixels).
         // Matches FixturePixels.rasterizeFromRenderFrame blast flash block.
         if let fade = FixturePixels.blastFlashFade(frameTick: frame.tick, flashTick: frame.blastFlash.tick),
@@ -306,35 +290,61 @@ public final class RenderGraph: Sendable {
         return composite
     }
 
-    /// Source-over alpha blend for particle layer: dst = (src * srcA + dst * (255 - srcA)) / 255.
-    /// srcAlpha is layer.pixels[p*4+3]. All math in integer domain for determinism.
-    private static func blendParticleLayerOver(
-        _ dst: inout [UInt8],
-        layer: LayerOutput,
+    /// Composite the dynamic layers onto `rgba`, in order: projectiles (index 2),
+    /// particles (index 3), creatures (index 4). Layers missing from a shorter
+    /// list are not drawn. Used by `composite` and by the Metal host's draw.
+    ///
+    /// - Projectiles and creatures overwrite RGBA where their alpha is 255 and
+    ///   draw nothing at any other alpha.
+    /// - Particles blend source-over with their pixel alpha `a`, in integers and
+    ///   truncated: `(src * a + dst * (255 - a)) / 255`. Alpha 0 draws nothing,
+    ///   255 copies the colour, and every pixel drawn gets alpha 255.
+    ///
+    /// - Precondition: `layers` holds at least layers 0 and 1; `rgba` and each
+    ///   composited layer hold at least `pixelCount * 4` bytes.
+    public static func compositeDynamicLayers(
+        _ layers: [LayerOutput],
+        onto rgba: inout [UInt8],
         pixelCount: Int
     ) {
-        for p in 0..<pixelCount {
-            let srcA = Int(layer.pixels[p * 4 + 3])
-            if srcA == 0 { continue }
-            if srcA == 255 {
-                // Opaque fast path
-                dst[p * 4]     = layer.pixels[p * 4]
-                dst[p * 4 + 1] = layer.pixels[p * 4 + 1]
-                dst[p * 4 + 2] = layer.pixels[p * 4 + 2]
-                dst[p * 4 + 3] = 0xFF
-                continue
+        for i in 2..<min(layers.count, 5) {
+            let layer = layers[i]
+            if i == 3 {
+                // Particles: alpha blend
+                for p in 0..<pixelCount {
+                    let srcA = Int(layer.pixels[p * 4 + 3])
+                    if srcA == 0 { continue }
+                    if srcA == 255 {
+                        // Opaque fast path
+                        rgba[p * 4]     = layer.pixels[p * 4]
+                        rgba[p * 4 + 1] = layer.pixels[p * 4 + 1]
+                        rgba[p * 4 + 2] = layer.pixels[p * 4 + 2]
+                        rgba[p * 4 + 3] = 0xFF
+                        continue
+                    }
+                    let inv = 255 - srcA
+                    let sr = Int(layer.pixels[p * 4])
+                    let sg = Int(layer.pixels[p * 4 + 1])
+                    let sb = Int(layer.pixels[p * 4 + 2])
+                    let dr = Int(rgba[p * 4])
+                    let dg = Int(rgba[p * 4 + 1])
+                    let db = Int(rgba[p * 4 + 2])
+                    rgba[p * 4]     = UInt8((sr * srcA + dr * inv) / 255)
+                    rgba[p * 4 + 1] = UInt8((sg * srcA + dg * inv) / 255)
+                    rgba[p * 4 + 2] = UInt8((sb * srcA + db * inv) / 255)
+                    rgba[p * 4 + 3] = 0xFF
+                }
+            } else {
+                // Projectiles/creatures: opaque overwrite
+                for p in 0..<pixelCount {
+                    if layer.pixels[p * 4 + 3] == 255 {
+                        rgba[p * 4]     = layer.pixels[p * 4]
+                        rgba[p * 4 + 1] = layer.pixels[p * 4 + 1]
+                        rgba[p * 4 + 2] = layer.pixels[p * 4 + 2]
+                        rgba[p * 4 + 3] = layer.pixels[p * 4 + 3]
+                    }
+                }
             }
-            let inv = 255 - srcA
-            let sr = Int(layer.pixels[p * 4])
-            let sg = Int(layer.pixels[p * 4 + 1])
-            let sb = Int(layer.pixels[p * 4 + 2])
-            let dr = Int(dst[p * 4])
-            let dg = Int(dst[p * 4 + 1])
-            let db = Int(dst[p * 4 + 2])
-            dst[p * 4]     = UInt8((sr * srcA + dr * inv) / 255)
-            dst[p * 4 + 1] = UInt8((sg * srcA + dg * inv) / 255)
-            dst[p * 4 + 2] = UInt8((sb * srcA + db * inv) / 255)
-            dst[p * 4 + 3] = 0xFF
         }
     }
 }

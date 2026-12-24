@@ -100,8 +100,12 @@ import time
 # Run 1 is the first launch after a cold build, not after a cold boot or a
 # Gatekeeper/XProtect first-launch scan; the 1200 s floor absorbs those.
 FIRST_TEST_BOUND_SECONDS = 1200
-# 6 GiB: the machine has 16 GB and a leaking test host once reached 64 GB, so
-# the run stops while the rest of the machine still has memory to work with.
+# 6 GiB, to stop a leaking test host while a 16 GB machine still has memory to
+# work with. Highest sampled healthy peak: 1967 MB (2063305224 bytes; 1 MB is
+# 1048576 bytes), in HeadlessStateRouteTests.testEveryRouteReachesItsScreen,
+# which passed in four hosted runs with peaks of 1934 to 1967 MB. Margin: 4177 MB
+# (the ceiling is about 3.1 times that peak). Source: goal
+# checks-hosted-host-low-swap-kill, ## Result.
 MEMORY_LIMIT_MB = 6 * 1024
 MEMORY_LIMIT_EXIT = 125
 MEMORY_CHECK_SECONDS = 2

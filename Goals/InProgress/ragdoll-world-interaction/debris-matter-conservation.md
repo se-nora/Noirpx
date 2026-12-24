@@ -59,3 +59,44 @@ material from a body (`player-body-splash`).
 - Digests are identical at 1, 2 and 4 workers.
 - The updated showcase scenario shows debris landing on water and staying in the world; a test confirms it within
   the time box, and the MP4 path is part of the QA evidence.
+
+## Result
+
+Debris no longer destroys what a blast throws up. A thrown particle comes to rest in the last empty cell before
+water, sand or rock (gas does not stop it). With no room it stays alive and retries, and it stops at the edge of the
+active or resident region. Particles in flight are part of the run digests and both save formats, so saving and
+resuming keeps them.
+
+Versions: rulesVersion 33, snapshot digestVersion 23, run save format 9, streamed format 6. Older saves are rejected
+(no migration).
+
+Behaviour you may notice:
+- Waiting matter may come up through water or lava into a pool connected to the one it was thrown into, far from the
+  blast after a long flooded tunnel.
+- Waiting matter can pass a one-cell wall of sand or other powder (not solid rock).
+- Sealed matter stays as visible particles. It counts toward the 512 live-particle cap, which can fill; new blasts
+  then throw no debris until some particles return.
+
+Search cost with 512 waiting particles (local Mac release, loaded machine, median ms per tick, not a gate): open pool
+0.42, sealed 9 x 9 chunks 0.55, corner opening 0.87. 4 ms is not guaranteed for two cases: a flooded maze of one-cell
+shafts (open 2.02, sealed 3.13) and a fully flooded sealed 1024 x 1024 world (1.34 measured; it was 38 before the
+row-mask search).
+
+Changed old tests: debris that had no free neighbour now waits instead of being dropped
+(`testBombDebrisWithEveryNeighbourFullWaitsInsteadOfVanishing`); the particle-motion tests in `DebrisParticleTests`
+became state tests, with landing behaviour covered by `DebrisConservationTests`;
+`testDebrisPerTickCapTruncation` became `testExplosionThrowsDebrisUpToTheFlyingLimit`; saves now keep debris in
+flight; bomb blast tests expect no lost cells.
+
+Moved goldens and fingerprints: run digests now always fold the debris state and the new version word, which moves
+every golden and scenario fingerprint. With the debris words removed, 40 of 47 fingerprints match `main`; the other
+7 are blast scenarios whose end state differs because thrown matter now lands: `bomb-crater` (also gained a water
+pool), `explosion-blast-shape`, `explosion-brush-craters`, `explosion-propagation`, `nested-payload-chain`,
+`painted-blast-creature-reach`, `timer-payload-bomb`. That control did not cover the slow cross-seed and creature
+relations save hashes.
+
+Showcase: `bomb-crater` now throws sand into a water pool.
+
+Not verified: iPhone behaviour and performance; in-app rejection of an old save (code and unit tests only); the blast
+frame itself in the running app (only before and after were captured); material counts come from tests, not from
+captures.

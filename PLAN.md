@@ -1739,10 +1739,13 @@ scenarios instead.
   (no Foundation, UI, Metal, audio, or clock). A `SandboxScenario` is data: id,
   caption title, one-line summary, `durationTicks` (1...18000, required by
   type, never clamped) with a one-line rationale beside it, world size, seed,
-  an authored layout (material rectangles, player, creatures, wand spells),
-  tick-indexed scripted inputs (move, jump, hold or release levitation, cast
-  toward an aim cell, start the wand's cast sequence (`castWand`), paint a
-  rectangle, place a painted blast), and a fixed camera. `SandboxCatalog.all` lists every scenario;
+  an authored layout (material rectangles, player, creatures, wand spells and
+  optional wand parts: a core, a grip and an emitter in that order, assembled
+  over the spell wand; any other set fails validation with
+  `SandboxError.invalidWandParts`), tick-indexed scripted inputs (move, jump,
+  hold or release levitation, cast toward an aim cell, start the wand's cast
+  sequence (`castWand`), paint a rectangle, place a painted blast), and a fixed
+  camera. `SandboxCatalog.all` lists every scenario;
   each lives in its own file in `Sources/SandboxScenarios/Scenarios/`, so a
   new scenario is one file and one catalog line.
 - **Run kinds.** A scenario has one of two run kinds, `SandboxRunKind`. A

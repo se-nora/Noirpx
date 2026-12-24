@@ -19,7 +19,7 @@
 // so the byte hash moved (1_474_147_339_935_315_126 -> 17_818_775_775_547_975_177);
 // the byte count did not, as a stamped room replaces cells in place.
 // Re-recorded for rulesVersion 33, digestVersion 23 and save format 9 (debris
-// lives until it is deposited, and is saved) at commit 5be644602 plus that
+// lives until it is deposited, and is saved) at commit a9b0df8b1 plus that
 // change: the empty debris block adds 12 bytes (902_658 -> 902_670), the session
 // digest folds the debris state and the new version word (12_022_692_499_392_411_592
 // -> 8_920_276_985_480_984_228), and the byte hash follows

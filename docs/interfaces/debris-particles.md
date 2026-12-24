@@ -7,9 +7,9 @@ destroys a cell to `.empty`, the particle carries the cell's material through
 the air and puts it back into the grid.
 
 **Conservation.** A particle lives until its material rests in an empty cell.
-It is never dropped, never duplicated and never replaces other matter. For each
-material, grid cells plus live particles is therefore a constant of flight and
-landing; only blasts and material reactions change it.
+It is never dropped, never duplicated and never replaces other matter. Debris
+flight and landing therefore never change, for any material, the total of grid
+cells plus live particles.
 
 A particle is in one of three situations:
 
@@ -127,6 +127,8 @@ What follows from these rules:
   cell there and does not sink.
 - A sealed particle stays in `SimulationSnapshot.debris` and is drawn at its
   cell.
+- A particle caught in the middle column of a boss door when it seals has wall
+  on all sides, so it stays waiting and holds one of the 512 slots.
 
 A particle waits for one of two reasons only:
 

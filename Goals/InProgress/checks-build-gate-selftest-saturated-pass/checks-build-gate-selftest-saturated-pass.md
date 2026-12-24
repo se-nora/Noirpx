@@ -51,3 +51,27 @@ Non-goals: raising any limit under test (`NOIRPX_CHECKS_BUILD_LIMIT=15`, the
 - [ ] At default priority the wall time is at or under 25 s, and the 21 case
       names and the failing set against `git show 8d87a2d6^:scripts/checks.sh`
       are unchanged.
+
+## Result
+
+Partial: three consecutive saturated passes are **unverified**. The umbrella
+closes under its third acceptance item, not because the title was achieved.
+With 8 `yes` on 8 CPUs and `taskpolicy -b sh
+scripts/test-checks-build-gate.sh` (PRI 4), the first full run (1-minute load
+7.5 before, 80.1 peak, 4158 s) failed 7 of 21 cases: T2, T3, R1, R2, C1, C2 and
+S1. The second, after the 60 s wait cap was raised to factor 45 (load 6.0
+before, 27.9 peak, 219 s), passed, at too low a load to show those failures
+fixed. The causes are unproven hypotheses: in T2, T3, R1, R2 and C1 the limit
+under test fired on a healthy step of a starved host, or before the hang
+stand-in was ready; C2's wait cap was too low (changed, not retried at that
+load); S1 left a sleeper alive, likely through the `kill_trees` fallback. Also
+unverified: `pace_unit_ms`, whether cap 45 suffices, the M3 drain under load,
+the cause of the original case I failure, and where the first T2-only run was
+stuck until the machine rebooted. At default priority the self-test passed in
+24 s at load 6.25 (PRI 31) with 21 case names and the same 36 failing lines
+against `8d87a2d6^:scripts/checks.sh`, measured at 08e2f1ace; the self-test and
+the four files it tests are unchanged since. Follow-ups:
+`checks-build-gate-selftest-saturated-residual` and
+`kill-trees-fallback-survivor`.
+
+No showcase scenario: goal records only.

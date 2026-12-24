@@ -176,24 +176,66 @@ public struct Simulation {
     /// start of the next tick (`advance()`).
     private var removedChunksThisTick: Set<ChunkPosition> = []
     /// The chunk part of the last built snapshot, kept so the next build
-    /// publishes the same dictionary and key set again instead of rebuilding
-    /// them. Published snapshots share this storage by copy-on-write: the
-    /// first write while a snapshot holds it copies it, so a published
-    /// snapshot never changes.
+    /// publishes the same table and key set again instead of rebuilding them.
+    ///
+    /// Up to three chunk tables: `current`, which the last build published,
+    /// and two spares that earlier builds published. A build writes only a
+    /// table no snapshot references (`isKnownUniquelyReferenced`), so a
+    /// published snapshot never changes. While a host holds the last two
+    /// snapshots, the build writes the spare their predecessor released
+    /// instead of copying the held table. `advance` empties the free spares
+    /// before it writes any cell, so a spare never keeps chunk buffers alive
+    /// that the live chunks could write again.
     ///
     /// A class box, so the non-mutating `snapshot` getter can update it.
     /// Copies of a `Simulation` share the box, so it stores no tick or stamp:
-    /// every build checks the cached key set against the live chunks and
-    /// rebuilds each entry from live chunk storage, which leaves the cache
+    /// every build checks the table it writes against the live chunks and
+    /// takes each entry from live chunk storage, which leaves the cache
     /// correct for every copy. Only the thread that owns a `Simulation`
     /// value touches its box (a save encodes a copy on that same thread).
     private final class SnapshotCache {
         /// The last built snapshot's chunks by position; its keys are `keys`.
-        var all: [ChunkPosition: ChunkSnapshot] = [:]
+        var current = SnapshotChunkTable()
+        /// The table `current` replaced last; nil until a build replaces one.
+        var spareNewer: SnapshotChunkTable?
+        /// The table `spareNewer` held before; nil until a second replacement.
+        var spareOlder: SnapshotChunkTable?
         /// `keys` in (chunkY, chunkX) order.
         var sortedPositions: [ChunkPosition] = []
         /// Positions of the live chunks when the cache was last refreshed.
         var keys: Set<ChunkPosition> = []
+
+        /// Makes a table no snapshot references `current` and returns it,
+        /// keeping the shared `current` as the newer spare. Takes the older
+        /// spare, else the newer one, when nothing else references it; when
+        /// every table is held, makes a new one that holds `current`'s entries
+        /// (whose first write copies them once) or, when the live count
+        /// differs, empty storage sized for the live chunks. Call only while
+        /// `current` is shared.
+        func takeWritableSpare() -> SnapshotChunkTable {
+            let previous = current
+            let taken: SnapshotChunkTable
+            if isKnownUniquelyReferenced(&spareOlder), let spare = spareOlder {
+                taken = spare
+                spareOlder = spareNewer
+            } else if isKnownUniquelyReferenced(&spareNewer), let spare = spareNewer {
+                taken = spare
+            } else {
+                spareOlder = spareNewer
+                taken = SnapshotChunkTable(entries: previous.entries.count == sortedPositions.count
+                    ? previous.entries : Dictionary(minimumCapacity: sortedPositions.count))
+            }
+            spareNewer = previous
+            current = taken
+            return taken
+        }
+
+        /// Empties each spare that nothing else references, keeping its
+        /// capacity. Never touches `current`.
+        func clearFreeSpares() {
+            if isKnownUniquelyReferenced(&spareNewer) { spareNewer?.clearKeepingCapacity() }
+            if isKnownUniquelyReferenced(&spareOlder) { spareOlder?.clearKeepingCapacity() }
+        }
     }
     private let snapshotAssemblyCache = SnapshotCache()
 
@@ -515,26 +557,30 @@ public struct Simulation {
         assertCacheKeysMatchLiveSet()
 
         // Every entry comes fresh from its live chunk, sharing the chunk's
-        // buffers. An entry is stored only when its buffers differ from the
-        // cached one, so a build that changes nothing never copies `all`.
-        for pos in cache.sortedPositions {
-            guard let liveChunk = chunk(at: pos) else { continue }
-            let fresh = ChunkSnapshot(
-                position: pos,
-                cells: liveChunk.cells,
-                thermalStates: liveChunk.thermalStates,
-                velocityYQ8: liveChunk.velocityYQ8,
-                travelRemainderQ8: liveChunk.travelRemainderQ8
-            )
-            if let stored = cache.all[pos], fresh.sharesStorage(with: stored) { continue }
-            cache.all[pos] = fresh
+        // buffers, and is stored only when its buffers differ from the
+        // table's. A table no snapshot references is written in place. A held
+        // table that matches the live chunks is published again; otherwise
+        // the build writes a spare (see `SnapshotCache`). The uniqueness
+        // check reads `cache.current` in place: a local reference to it would
+        // make it look shared.
+        let table: SnapshotChunkTable
+        if isKnownUniquelyReferenced(&cache.current) {
+            cache.current.update(cache.sortedPositions) { liveSnapshotEntry(at: $0) }
+            table = cache.current
+        } else if cache.current.matches(cache.sortedPositions, liveEntry: { liveSnapshotEntry(at: $0) }) {
+            table = cache.current
+        } else {
+            table = cache.takeWritableSpare()
+            table.update(cache.sortedPositions) { liveSnapshotEntry(at: $0) }
         }
+        assertTableMatchesLiveSet(table)
 
-        // Build dirty array from dirtySet positions, in canonical order, using `all` values
+        // Build dirty array from dirtySet positions, in canonical order, using the table's entries
+        let entries = table.entries
         var dirty: [ChunkSnapshot] = []
         dirty.reserveCapacity(dirtySet.count)
         for pos in cache.sortedPositions where dirtySet.contains(pos) {
-            if let snap = cache.all[pos] { dirty.append(snap) }
+            if let snap = entries[pos] { dirty.append(snap) }
         }
 
         // Return SimulationSnapshot with IncrementalChunks
@@ -545,8 +591,8 @@ public struct Simulation {
             chunks: SimulationSnapshot.IncrementalChunks(
                 dirty: dirty,
                 fullKeys: cache.keys,
-                allCount: cache.all.count,
-                all: cache.all
+                allCount: entries.count,
+                table: table
             ),
             blastFlash: lastBlastFlash,
             projectiles: projectiles.map { $0.snapshot() },
@@ -653,13 +699,14 @@ public struct Simulation {
     }
 
     /// Makes the snapshot cache's positions and keys the live chunk positions
-    /// and drops the entries of chunks no longer live. `sortedPositions` still
-    /// lists the keys of `all` here, so the stale entries are found without an
-    /// intermediate collection.
+    /// and, when no snapshot references the current table, drops its entries
+    /// of chunks no longer live. `sortedPositions` still lists the table's
+    /// keys here, so the stale entries are found without an intermediate
+    /// collection. A shared table is left alone; the build writes another.
     private func refreshLiveSetCache() {
         let cache = snapshotAssemblyCache
-        for pos in cache.sortedPositions where chunk(at: pos) == nil {
-            cache.all.removeValue(forKey: pos)
+        if isKnownUniquelyReferenced(&cache.current) {
+            cache.current.removeEntries(at: cache.sortedPositions) { chunk(at: $0) == nil }
         }
         cache.sortedPositions.removeAll(keepingCapacity: true)
         cache.sortedPositions.reserveCapacity(allocatedSlots.count + overflowChunks.count)
@@ -681,6 +728,44 @@ public struct Simulation {
         live.formUnion(overflowChunks.keys)
         assert(snapshotAssemblyCache.keys == live, "snapshot cache keys differ from the live chunks")
         #endif
+    }
+
+    /// Debug builds: `table` holds one entry per cached key, and each shares
+    /// its buffers with the live chunk there.
+    private func assertTableMatchesLiveSet(_ table: SnapshotChunkTable) {
+        #if DEBUG
+        let cache = snapshotAssemblyCache
+        assert(table.entries.count == cache.keys.count, "snapshot table count differs from the live chunks")
+        for pos in cache.sortedPositions {
+            guard let stored = table.entries[pos], let live = liveSnapshotEntry(at: pos) else {
+                assertionFailure("snapshot table lacks the live chunk at \(pos)")
+                continue
+            }
+            assert(stored.sharesStorage(with: live), "snapshot table entry at \(pos) is stale")
+        }
+        #endif
+    }
+
+    /// The live chunk at `position` as a snapshot entry sharing its buffers,
+    /// or nil when no chunk is live there.
+    private func liveSnapshotEntry(at position: ChunkPosition) -> ChunkSnapshot? {
+        guard let liveChunk = chunk(at: position) else { return nil }
+        return ChunkSnapshot(
+            position: position,
+            cells: liveChunk.cells,
+            thermalStates: liveChunk.thermalStates,
+            velocityYQ8: liveChunk.velocityYQ8,
+            travelRemainderQ8: liveChunk.travelRemainderQ8
+        )
+    }
+
+    /// Test-only: identities of the snapshot cache's current table and of its
+    /// spares (newer first), with each spare's entry count. Keeps no reference.
+    internal var snapshotTableIdentitiesForTesting: (current: ObjectIdentifier, spares: [ObjectIdentifier],
+                                                    spareEntryCounts: [Int]) {
+        let cache = snapshotAssemblyCache
+        let spares = [cache.spareNewer, cache.spareOlder].compactMap { $0 }
+        return (ObjectIdentifier(cache.current), spares.map { ObjectIdentifier($0) }, spares.map { $0.entries.count })
     }
 
     // MARK: - Save / load (Cave Run v2)
@@ -842,9 +927,12 @@ public struct Simulation {
             tickCommands = Array(tickCommands.prefix(Simulation.maxSpellCommandsPerTick))
         }
 
+        // Free snapshot tables let go of chunk buffers before any cell write,
+        // so the live chunks can write their spare buffers again.
+        snapshotAssemblyCache.clearFreeSpares()
+        detachSharedChunkTable()
         // Enable stamping during this advance. Stamps use nextTick (the in-progress tick)
         // so the end-of-tick sleep check can compare against tick (which will be nextTick).
-        detachSharedChunkTable()
         isAdvancing = true
         dirtyChunks.removeAll(keepingCapacity: true)
         dirtyGeneration &+= 1

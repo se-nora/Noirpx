@@ -28,27 +28,37 @@ public struct SimulationSnapshot: Equatable, Sendable {
         /// Total count of active chunks (fullKeys.count).
         public let allCount: Int
 
+        /// The table behind `all`. Snapshots built by one simulation share it
+        /// until that simulation's next build changes an entry; the build then
+        /// writes a table no snapshot references, so this one never changes.
+        internal let table: SnapshotChunkTable
+
         /// Internal O(1) lookup: all live chunks by position.
-        /// Every entry is rebuilt from live chunk storage on each build and
-        /// shares its buffers with the previous entry when nothing changed.
-        internal let all: [ChunkPosition: ChunkSnapshot]
+        /// Every entry comes from live chunk storage and shares its buffers
+        /// with the previous entry when nothing changed.
+        internal var all: [ChunkPosition: ChunkSnapshot] { table.entries }
 
         public init(dirty: [ChunkSnapshot], fullKeys: Set<ChunkPosition>, allCount: Int, all: [ChunkPosition: ChunkSnapshot]) {
+            self.init(dirty: dirty, fullKeys: fullKeys, allCount: allCount, table: SnapshotChunkTable(entries: all))
+        }
+
+        internal init(dirty: [ChunkSnapshot], fullKeys: Set<ChunkPosition>, allCount: Int, table: SnapshotChunkTable) {
             self.dirty = dirty
             self.fullKeys = fullKeys
             self.allCount = allCount
-            self.all = all
+            self.table = table
         }
 
         /// Returns all live chunks as a sorted array (chunkY, then chunkX).
         /// Zero-copy for shared chunks; dirty/new chunks are already in `all`.
         public var fullChunks: [ChunkSnapshot] {
-            fullKeys.sorted { $0.y < $1.y || ($0.y == $1.y && $0.x < $1.x) }.compactMap { all[$0] }
+            let all = self.all
+            return fullKeys.sorted { $0.y < $1.y || ($0.y == $1.y && $0.x < $1.x) }.compactMap { all[$0] }
         }
 
         /// O(1) lookup of a chunk by position.
         public func chunk(at position: ChunkPosition) -> ChunkSnapshot? {
-            all[position]
+            table.entries[position]
         }
     }
 
@@ -182,8 +192,9 @@ public struct SimulationSnapshot: Equatable, Sendable {
             if posA.y != posB.y { return posA.y < posB.y }
             return posA.x < posB.x
         }
+        let all = chunks.all
         for pos in sortedPositions {
-            guard let chunk = chunks.all[pos] else { continue }
+            guard let chunk = all[pos] else { continue }
             appendWord(UInt64(bitPattern: Int64(pos.x)))
             appendWord(UInt64(bitPattern: Int64(pos.y)))
             for cell in chunk.cells {
@@ -259,6 +270,6 @@ public struct SimulationSnapshot: Equatable, Sendable {
 // dirty, fullKeys, allCount are derived from `all` and thus redundant for equality.
 extension SimulationSnapshot.IncrementalChunks: Equatable {
     public static func == (lhs: SimulationSnapshot.IncrementalChunks, rhs: SimulationSnapshot.IncrementalChunks) -> Bool {
-        lhs.all == rhs.all
+        lhs.table === rhs.table || lhs.table.entries == rhs.table.entries
     }
 }

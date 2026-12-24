@@ -67,16 +67,20 @@ enum SnapshotChurnBenchmark {
 
         /// Upper bound on `allBytesPerTick` of the `retention=app` line: every
         /// byte one tick allocates on any thread, a ceiling for regressions on
-        /// the publish path. Each value is 110% (rounded down) of the largest
-        /// of three final-tree runs of `--snapshot-churn`: cave 129,502.13,
-        /// streamed 78,804.50 bytes per tick. The cave figure is mostly
+        /// the publish path. The streamed value is 110% (rounded down) of the
+        /// largest of three runs of `--snapshot-churn`, 45,875.80 bytes per
+        /// tick, which is mostly `Simulation.advance`: the snapshot chunk
+        /// tables are updated in place, so the publish path copies no
+        /// dictionary. The cave value is 110% (rounded down) of an earlier
+        /// measurement, 129,502.13 bytes per tick, and stays above the three
+        /// current runs (136,933.60 to 136,978.33): 110% of those would exceed
+        /// it, so the cave scene's figure is not lowered. Its bytes are mostly
         /// `Simulation.advance` and the creatures, which this guard does not
-        /// attribute; the streamed figure is mostly the one copy of the
-        /// assembled chunk dictionary per tick that retention forces.
+        /// attribute.
         var allBytesPerTickBudget: Double {
             switch self {
             case .cave: return 142_452
-            case .streamed: return 86_684
+            case .streamed: return 50_463
             }
         }
 

@@ -22,6 +22,10 @@ them alive.
 - Buffers are reused without allocation while readers hold no older publishes
   than the app does. A reader that holds older ones makes the simulation
   allocate again: its snapshots stay correct, but the write is not free.
+- A snapshot's chunk entries sit in a table shared with the snapshot cache.
+  The cache holds up to three tables and never writes one that a snapshot
+  references; free tables are emptied at the start of `advance`, before any
+  cell write, so they never keep a chunk's buffers from being reused.
 - A chunk releases its spares when it sleeps. A sleeping chunk that the phased
   pass still holds writable, because a neighbour is awake, keeps them and
   releases them at the end of the first tick it is no longer writable. A chunk
@@ -51,9 +55,20 @@ alongside the full `SimulationSnapshot`. It contains three fields:
    only when the set changed. It then rebuilds each entry from the live chunk
    storage and writes it into the cache only when its buffers differ from the
    stored entry, so a build that changes no entry never copies the chunk
-   dictionary or its key set (it can still allocate the dirty array and the
-   entity arrays) and a published snapshot shares the dictionary by
-   copy-on-write and never changes.
+   table or its key set (it can still allocate the dirty array and the entity
+   arrays). The entries live in a `SnapshotChunkTable`, a class box that
+   `IncrementalChunks.all` shares with the cache; the cache keeps a ring of up
+   to three tables (the current one and two spares). A table that a snapshot
+   references is never written, so a published snapshot never changes. The
+   build updates the current table in place when nothing else references it,
+   republishes a clean held table with no write, and otherwise writes a free
+   spare. Free tables are emptied at the start of `advance`, before any cell
+   write, so their entries do not pin chunk buffers. When every table is held,
+   the build makes one new table holding one copy of the entries. While a table
+   is in the ring, its old entries are released on the simulation thread. When
+   every table is held, the build also drops the older spare from the ring while
+   a reader still holds it, so that table and its entries are freed on whichever
+   thread lets go of it last.
    The cache stores no tick or stamp, so a skipped build, a second build in
    one tick or a build on another copy leaves it correct.
 2. `incrementalSnapshot` — builds the incremental payload from the current

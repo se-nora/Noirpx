@@ -484,33 +484,48 @@ order-independent towards `snapshot`.
 Lifetime: the cache holds the buffer it stored, so `COWArray`'s uniqueness
 check fails and the writer never recycles that buffer in place; a held
 snapshot stays immutable, and equal buffer identities imply equal content.
-Floor: retention keeps snapshots N and N-1 alive while N+1 is built, so the
-first changed entry written in a tick copies the dictionary's storage once; a
-build that changes no entry never copies the chunk dictionary or its key set (it
-can still allocate the dirty array and the entity arrays). Removing that copy needs a class box
-behind `IncrementalChunks.all` (a change to `SimulationSnapshot.swift`), a
-follow-up option.
+Snapshot chunk tables: `IncrementalChunks.all` is a class box
+(`SnapshotChunkTable`) holding the chunk entries, and the cache keeps a ring of
+three such tables: the current one and two spares. A table that a snapshot
+references is never written. When the current table is unique, a build updates
+it in place; a build that changes no entry republishes a clean held table with
+no write. A build that must write while the current table is held takes a spare
+that nothing else references. Free tables are emptied (capacity kept) at the
+start of `advance`, before any cell write, so their entries do not pin chunk
+buffers and `COWArray`'s spare reuse works. When every table is held, the
+fallback is one copy of the entries at one capacity. While a table is in the
+ring, its old entries are released on the simulation thread. The fallback drops
+the older spare from the ring while a reader still holds it, so that table and
+its entries are freed on whichever thread lets go of it last. A
+build that changes no entry never copies the chunk table or its key set (it can
+still allocate the dirty array and the entity arrays).
 
 Rejected: a generation or tick stamp per value or per box (copies share the
 box); a process-wide atomic counter (global mutable state); a per-table
 identity token (a missed bump fails silently); copy-on-divergence of the box
 (allocates the whole cache on any copy's mutation); a cross-thread buffer pool
 (wall-clock-dependent return order); a new representation of `all`;
-`reserveCapacity` on the temporaries; a ring of dictionaries (it blocks the
-spare reuse and brings the allocation churn back).
+`reserveCapacity` on the temporaries (a ring table is not a temporary: it
+persists and is reused across builds); a ring whose free tables stay filled
+(their entries pin chunk buffers and block `COWArray`'s spare reuse; the ring
+kept here empties free tables at the start of `advance`, before any cell
+write).
 
-Measured 2026-12-20 with `SimBenchmark --snapshot-churn` (Release, app
-retention, all heap bytes allocated per tick on any thread, before this change
-/ with it), and the budget the guard enforces on the second figure:
+Measured 2026-12-21 with `SimBenchmark --snapshot-churn` (Release, app
+retention, all heap bytes allocated per tick on any thread, three runs each,
+without / with the chunk tables), and the budget the guard enforces:
 
-| Scene | Bytes per tick, before / with | Budget |
+| Scene | Bytes per tick, without / with | Budget |
 | --- | --- | --- |
-| cave | 139,654 / 129,502 | 142,452 |
-| streamed | 161,712 / 78,805 | 86,684 |
+| cave | 138,056-138,082 / 136,934-136,978 | 142,452 |
+| streamed | 78,748-78,762 / 45,856-45,876 | 50,463 |
 
-The cave's remaining bytes are almost all `Simulation.advance` and the run
-wrapper's allocations, which this change does not touch; the streamed scene's
-remaining bytes are mostly the one dictionary copy per tick.
+The streamed budget is 110% (rounded down) of the largest figure; streamed
+allocations per tick in `advance` are 262.88 without and 258.13 with the
+tables. The cave budget stays at 142,452: 110% of the cave figure exceeds it,
+so the cave scene's figure is not lowered by the tables. The cave's bytes are
+almost all `Simulation.advance` and the run wrapper's allocations; the
+streamed scene's bytes are mostly `Simulation.advance` as well.
 
 Measured 2026-12-13 with `SimBenchmark --snapshot-churn` (Release, 240 counted
 ticks, local Mac) without recycling (bbb49d84 plus the guard) and with it.

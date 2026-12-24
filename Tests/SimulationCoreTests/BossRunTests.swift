@@ -100,6 +100,57 @@ final class BossRunTests: XCTestCase {
         return creature.bodyCells.contains(where: door.contains)
     }
 
+    private func sandCells(in run: CaveRun) -> [CellPosition] {
+        run.simulation.snapshot.fullChunks.flatMap { chunk in
+            chunk.cells.enumerated().compactMap { index, material in
+                material == .sand
+                    ? CellPosition(x: chunk.position.x * 64 + index % 64, y: chunk.position.y * 64 + index / 64)
+                    : nil
+            }
+        }
+    }
+
+    /// Sealing writes wall over debris in the doorway: both particles stay
+    /// live, the one in an outer column leaves beside the wall exactly once and
+    /// the one in the middle column, walled in on every side, keeps waiting.
+    func testSealingTheDoorOverDebrisNeitherLosesNorDoublesIt() throws {
+        var run = try makeRun(playerColumn: 45)
+        run.testSetHealth(100)
+        let door = arena.doorCells
+        // The row halfway up: its left, middle and right door cells.
+        let row = BossArena.doorHeight / 2 * BossArena.wallThickness
+        let outer = door[row]
+        let middle = door[row + 1]
+        let flying = DebrisParticle(id: 1, material: .sand, position: .fromCells(x: outer.x, y: outer.y),
+                                    velocity: FixedPoint(x: 0, y: 0), gravityFactor: debrisGravityFactor,
+                                    lifetimeTicks: debrisLifetimeTicks)
+        var waiting = DebrisParticle(id: 2, material: .sand, position: .fromCells(x: middle.x, y: middle.y),
+                                     velocity: FixedPoint(x: 0, y: 0), gravityFactor: debrisGravityFactor,
+                                     lifetimeTicks: 0)
+        waiting.age = 40
+        let thrown = DebrisState(particles: [flying, waiting], nextId: 3)
+        run.mutateSimulation { $0.restoreDebris(thrown) }
+        XCTAssertEqual(sandCells(in: run), [], "the fixture holds no sand of its own")
+
+        run.advanceBoss()
+        XCTAssertEqual(run.boss?.status, .engaged)
+        XCTAssertEqual(try doorMaterials(run, arena), Array(repeating: .sanctuaryWall, count: door.count))
+        XCTAssertEqual(run.simulation.debrisState, thrown, "sealing touches no particle")
+        XCTAssertEqual(sandCells(in: run), [])
+
+        for tick in 1...30 {
+            run.testSetHealth(100)
+            try run.advance(input: CharacterInput())
+            let particles = run.simulation.debrisState.particles
+            XCTAssertEqual(particles.map(\.id), [2], "tick \(tick)")
+            XCTAssertEqual(particles.first?.position.cell(), middle, "tick \(tick)")
+            XCTAssertEqual(particles.first?.lifetimeTicks, 0, "tick \(tick)")
+            XCTAssertEqual(sandCells(in: run).count, 1, "tick \(tick)")
+            XCTAssertFalse(sandCells(in: run).contains(where: door.contains), "tick \(tick)")
+        }
+        XCTAssertEqual(try doorMaterials(run, arena), Array(repeating: .sanctuaryWall, count: door.count))
+    }
+
     // MARK: - Door
 
     private static let settleTicks = 40

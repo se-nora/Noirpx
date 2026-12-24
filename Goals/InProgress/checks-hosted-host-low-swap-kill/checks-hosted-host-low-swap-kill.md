@@ -57,3 +57,53 @@ Related: `sanctuary-route-load-flake` (dropped, covered by
    <worktree> --quick` passes.
 3. This goal's `## Result` states whether the footprint grows through the suite
    and, if it does, names the Planning goal that follows up.
+
+## Result
+
+The hosted test step now records the host's memory per test
+(`hosted-host-memory-profile`), prints a post-mortem when the host dies
+(`hosted-host-kill-post-mortem`), and waits for, then insists on, 3072 MB of
+free memory before it starts (`hosted-memory-headroom-gate`). This goal made the
+comment of the unchanged 6144 MB ceiling cite the measured peak.
+`scripts/checks.sh <worktree> --quick`: <VERDICT>
+
+MB values are rounded down, as the watchdog prints them (1 MB = 1048576 bytes).
+
+**Peak.** `HeadlessStateRouteTests testEveryRouteReachesItsScreen` had the
+highest peak in all four measured runs and passed in each: 1934, 1934, 1953 and
+1967 MB (2063305224 bytes). The ceiling leaves 4177 MB above the highest, about
+3.1 times that peak.
+
+**Does the footprint grow through the suite?** It ends higher than it starts,
+but it does not climb steadily, and only one run can show it (2026-12-24: 1049
+tests, 0 failures, one host process). The median end footprint was 151 MB over
+the first 100 tests and 363 MB over the last 100. It was already 351 MB after
+test 600, fell to 171 MB after test 794, then rose to 363 MB over the last 255
+tests with no drop above 1 MB. What holds that memory (live `GameModel` or
+`HeadlessHost` objects, caches, the allocator) is unknown. It is far below the
+ceiling, and it says nothing either way about the 2026-12-13 kills: that older
+code was never measured. Follow-up: `hosted-suite-footprint-growth` (Planning).
+
+The route test's own memory is mostly released: 259 MB at its start, 799 MB at
+its end, 250 MB twelve tests later.
+
+**The other runs cannot answer the question.** Two runs on 2026-12-23 (1042
+tests each) failed with exit 65: the host crashed on the uncaught audio
+exception `player did not see an IO cycle.` and was relaunched 147 and 72 times.
+Each relaunch is a fresh process, so their final footprint says nothing about
+growth. The relaunches also explain their 279 and 210 rows with `-`: a test that
+crashed has no end reading, and a new host is not read until the watchdog next
+lists processes, at most about every 2 s. The clean run has one such row, its
+first test. The fourth run's per-test table (from `hosted-host-memory-profile`,
+1030 tests, 0 failures) was not kept. Follow-up for the exception:
+`hosted-audio-restart-crash` (Planning).
+
+Not verified:
+
+- Growth rests on one run, and the four runs came from different branches.
+- Spikes between two readings are not seen.
+- That the gate prevents a low-swap kill, and a real wait or refusal on a loaded
+  machine.
+- What sent the 2026-12-13 kill near 03:57.
+
+No showcase scenario: tooling only.

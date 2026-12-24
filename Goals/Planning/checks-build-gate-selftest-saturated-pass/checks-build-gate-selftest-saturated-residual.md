@@ -2,7 +2,7 @@
 id: checks-build-gate-selftest-saturated-residual
 title: Keep the build gate self-test's limits from firing on healthy steps under load
 status: planning
-priority: 30
+priority: 6
 track: infra
 depends: [checks-build-gate-selftest-saturated-runs]
 blocked-by: []
@@ -27,12 +27,20 @@ never observed. A later run passed at peak load 28 only.
   queue lengths are not raised for the step under test.
 - Check M3: in that run its flood did not finish within 30 s, so the drain was
   not tested.
+- Check C2: in that run the harness's own cap for its 60 s wait was too low. The
+  cap of 45 that replaced it has not been run at that load.
+- Add the `tooling` area if the fix touches `scripts/checks.sh`.
 - Out of scope: the surviving process in S1
   (`kill-trees-fallback-survivor`).
+- The umbrella goal `checks-build-gate-selftest-saturated-pass` should depend on
+  this goal, so it cannot close while the self-test fails under saturation.
 
 ## Acceptance
 
-- Three consecutive saturated full passes with a recorded peak load, or the
-  failing lines with a stated hypothesis.
+- First, a deterministic reproduction without saturation: a healthy earlier step,
+  and the hang stand-in's start-up, each delayed past the limit under test, fail
+  today and pass with the fix.
+- Then, as the final check, three consecutive saturated full passes with a
+  recorded peak load.
 - At default priority the case names are unchanged and the failing set against
   `git show 8d87a2d6^:scripts/checks.sh` is unchanged.

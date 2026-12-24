@@ -62,9 +62,9 @@ saturated run failed 7 of 21 cases; the second passed, at much lower load, so it
 does not show those failures fixed.
 
 Only `scripts/test-checks-build-gate.sh` changed: waits with a 60 s base are
-capped at factor 45 (all others stay at 29), case I reports its largest gap
-between wait marks, cases T2 and I run alone, and the bounds comment is
-corrected.
+capped at factor 45 (all others stay at 29), case I also reports the trailing
+gap when its build is killed at the limit, cases T2 and I run alone, and the
+bounds comment is corrected.
 
 ### Saturated runs
 
@@ -72,8 +72,8 @@ corrected.
 (PRI 4; the `yes` priorities moved between samples). Command:
 `taskpolicy -b sh scripts/test-checks-build-gate.sh [T2|I]`; subsets set
 `NOIRPX_SELFTEST_WAIT_LOG`, so their wall times are not evidence. Script blobs:
-e3a3c729 (subsets), 53beae1d (full-1), b099c693 (full-2). Loads are 1-minute:
-before / at self-test start / peak.
+e3a3c729 (T2-2, I-1, I-2; T2-1 not recorded), 53beae1d (full-1), b099c693
+(full-2). Loads are 1-minute: before / at self-test start / peak.
 
 | Run | Load | Wall | rc | Factor | Failing |
 |---|---|---|---|---|---|
@@ -85,8 +85,9 @@ before / at self-test start / peak.
 | full-2 | 6.0 / 17.8 / 27.9 | 219 s | 0 | 30 | none |
 
 T2-1 ignored the wrapper's SIGTERM and ended with a machine reboot; where it was
-stuck is unknown. The wrapper was then changed to record the process tree and
-escalate to SIGKILL.
+stuck is unknown. Its 8 `yes` processes ran until then and were not stopped by
+PID. The wrapper was then changed to record the process tree and escalate to
+SIGKILL.
 
 Waits from the logged subsets:
 
@@ -115,7 +116,8 @@ added.
 - `pace_unit_ms=150`: unchanged and **uncalibrated**; no wait was extended in a
   logged saturated run.
 - `pace_cap=29` (bases 10, 30, 120 s): unchanged. S1's 30 s none_alive wait
-  timed out at 29; the spec's rule keeps the cap and records it here.
+  timed out at 29; the cap is kept, since a surviving process does not end by
+  waiting.
 - `pace_cap_60=45`: from full-1 (M3 met after 1513 s, C2 timed out after
   1771 s). full-2 needed at most 86 s, so 45 is **not shown sufficient** under
   load like full-1's.
@@ -127,10 +129,12 @@ the constants and assume `python3`, `date` and `sleep` start promptly.
 ### What still fails under heavy load, and why (hypothesis)
 
 - T2, T3, R1, R2, C1: the case's limit under test (15 s or 8 s) applies to
-  every step run through `build-limit.py`. On a starved host it fired on a
-  healthy earlier step (T2, T3, R1, R2) or before the hang stand-in had
-  recorded its processes (C1), so the staged hang was never observed. No limit
-  under test was raised.
+  every step run through `build-limit.py`. On a starved host, in T2, R1 and R2
+  it fired on a healthy earlier step (`invalidate mac-debug` in T2, `mac-debug`
+  in R1 and R2), so the staged hang was never reached. In T3 and C1 it fired on
+  the step under test (`package-release`, `invalidate mac-debug`) before the
+  hang stand-in had recorded its processes, so the kill of the staged tree was
+  not checked. No limit under test was raised.
 - C2: the harness's own cap was too low (changed to 45, not retried at that
   load).
 - S1: one fake sleeper in its own process group survived (`processes still
@@ -143,7 +147,8 @@ the constants and assume `python3`, `date` and `sleep` start promptly.
 
 ### Checks at 08e2f1ace
 
-- Subsets T2 and I pass and print no PASS line; wrong arguments exit 2.
+- At 341569e5c (later changes are the 60 s cap, comments and message text):
+  subsets T2 and I pass and print no PASS line; wrong arguments exit 2.
 - Default priority: passes in 24 s at load 6.25 (PRI 31); 21 case names, no
   changed spawn line or assertion.
 - Failing set against `8d87a2d6^:scripts/checks.sh`: identical, 36 lines.

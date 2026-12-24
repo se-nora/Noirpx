@@ -19,6 +19,10 @@ proven, is the stated fallback of `kill_trees` in
 `scripts/hosted-test-watchdog.py`: when its `ps` read fails or passes the 15 s
 deadline it kills only stopped pids and the roots' process groups.
 
+In the same run, case C1's output says "a process outside the build still holds
+its output" for `invalidate mac-debug`. This may be a second survivor; that is
+not proven.
+
 ## Scope
 
 - Log when the fallback runs, so a survivor can be attributed.

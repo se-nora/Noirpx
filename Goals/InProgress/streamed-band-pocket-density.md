@@ -59,8 +59,17 @@ has to fit.
   streamed goldens and streamed fingerprints change, and the Result lists them.
 - The `streamed-band-boundary` summary and rationale match its test's
   assertions.
+- `SimBenchmark --snapshot-churn` passes with `main`'s budget unchanged.
 
 ## Result
+
+**Not delivered.** `merge-goal.sh --checks full` passed all unit tests (4637
+XCTest, 5 skipped, 65 Swift Testing) and then failed the snapshot churn guard:
+streamed `retention=app` allocates 366,017 bytes per tick against a budget of
+86,684 (`main`: 79,597). Resting slime and ice cells build temporary arrays every
+tick. Delivery waits for a `sim-engine` goal (proposed id
+`streamed-pocket-tick-cost`: resting slime and ice cost nothing per tick); add it
+to `depends` once its file is on `main`.
 
 Denser streamed pockets: `pocketAbove` lowered per band, `pocketCoarse` shiftY
 4 to 3, `terrainVersion` 3 to 4, so existing streamed saves are rejected. The
@@ -120,6 +129,5 @@ or path); QA accepted with limits.
 - Not verified: any physical device; idle-machine timing; the videos as motion
   (only earlier single frames were opened); in-app captures after merging `main`;
   the lava factor of 9 (inherited); band 4's gold across the whole band.
-- Other follow-ups: `streamed-pocket-tick-cost`,
-  `streamed-lava-budget-coverage`,
+- Other follow-ups: `streamed-lava-budget-coverage`,
   `streaming-window-instruction-attribution`.

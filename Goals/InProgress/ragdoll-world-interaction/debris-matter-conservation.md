@@ -62,7 +62,8 @@ material from a body (`player-body-splash`).
 
 ## Result
 
-Debris no longer destroys what a blast throws up. A thrown particle comes to rest in the last empty cell before
+Cells a blast throws up as debris are no longer lost (cells a blast destroys without throwing them, for example
+when the particle cap refuses the spawn, are still destroyed). A thrown particle comes to rest in the last empty cell before
 water, sand or rock (gas does not stop it). With no room it stays alive and retries, and it stops at the edge of the
 active or resident region. Particles in flight are part of the run digests and both save formats, so saving and
 resuming keeps them.
@@ -76,11 +77,13 @@ Behaviour you may notice:
 - Waiting matter can pass a wall of loose sand or other powder, however thick (not solid rock).
 - Sealed matter stays as visible particles. It counts toward the 512 live-particle cap, which can fill; new blasts
   then throw no debris until some particles return.
+- Rock thrown into liquid comes to rest on the surface and does not sink.
+- Submerged matter appears at the surface in one tick, with no visible rise.
+- A particle caught in the middle column of a boss door as it seals stays there and keeps one of the 512 slots.
 
 Search cost with 512 waiting particles (local Mac release, loaded machine, median ms per tick, not a gate): open pool
-0.42, sealed 9 x 9 chunks 0.55, corner opening 0.87. 4 ms is not guaranteed for two cases: a flooded maze of one-cell
-shafts (open 2.02, sealed 3.13) and a fully flooded sealed 1024 x 1024 world (1.34 measured; it was 38 before the
-row-mask search). Worst single ticks measured: 36.2 ms corner opening, 26.6 ms the 1024 x 1024 world, 12.7 ms maze.
+0.42, sealed 9 x 9 chunks 0.55 (38 before the row-mask search), corner opening 0.87. 4 ms is not guaranteed for two cases: a flooded maze of one-cell
+shafts (open 2.02, sealed 3.13) and a fully flooded sealed 1024 x 1024 world (1.34 measured). Worst single ticks measured: 36.2 ms corner opening, 26.6 ms the 1024 x 1024 world, 12.7 ms maze.
 
 Changed old tests: debris that had no free neighbour now waits instead of being dropped
 (`testBombDebrisWithEveryNeighbourFullWaitsInsteadOfVanishing`); the particle-motion tests in `DebrisParticleTests`
@@ -101,4 +104,5 @@ so the scenario runs 99 ticks instead of 96.
 Showcase: `bomb-crater` now throws sand into a water pool. The landing is a single small grain and easy to miss.
 
 Not verified: iPhone behaviour and performance; in-app rejection of an old save (code and unit tests only); material
-counts come from tests, not from captures.
+counts come from tests, not from captures; with real blasts, worker counts were compared for flying debris only
+(waiting debris is compared with hand-placed particles).

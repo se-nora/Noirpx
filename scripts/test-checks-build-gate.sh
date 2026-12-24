@@ -344,19 +344,22 @@ bad() {
 # pace_unit_ms is uncalibrated: no wait was extended in a saturated run with a
 # wait log, so there is no probe row to set it from. The three subset runs on a
 # saturated host that recorded waits met them all within base (longest: 27 s of
-# T2's 60 s, 45 s of I's 120 s). In the full saturated run of 2026-12-24, at cap
-# 29, M3's 60 s wait was met after 1513 s and C2's timed out after 1771 s. So
-# 60 s waits are capped at 45 (2700 s, which also covers a T2 wait of 2119 s
-# seen once earlier) and all others at 29.
+# T2's 60 s, 45 s of I's 120 s). The cap of 45 for 60 s waits (2700 s; all other
+# waits are capped at 29) was chosen after a saturated run in which 29 was too
+# low: in the full run of 2026-12-24, at cap 29, M3's 60 s wait was met after
+# 1513 s and C2's timed out after 1771 s. 2700 s is also above a T2 wait of
+# 2119 s seen once earlier. For what later runs showed, see the Result of goal
+# checks-build-gate-selftest-saturated-runs under Goals/.
 # No single wait may reach 3600 s. Case I's 120 s base has the least room: a cap
 # of 30 gives 3600 s plus the probe. Case I starts no sleeper, so its ceiling is
 # a choice about how late a failure may be reported. The waits of a case with a
 # hanging fake must add up to less than 3600 s, because the fake's sleepers end
 # by themselves then. One probe is bounded at 3 rounds of 3 starts of 10 s, 90 s.
 # So the longest single wait is 3573 s (case I), and a hanging case's waits add
-# up to at most 3323 s (T2, T3, R1, R2, C1: 2829 s and 494 s) or 3077 s
-# (S1-S4). These figures assume that python3, date and sleep start promptly; a
-# host that delays them adds to them.
+# up to at most about 3330 s (T2, T3, R1, R2, C1: 2829 s, 494 s and about 5 s of
+# kill_recorded's TERM grace between them) or about 3080 s (S1-S4). These
+# figures include the 1 s that date +%s can hide in each wait and assume that
+# python3, date and sleep start promptly; a host that delays them adds to them.
 pace_unit_ms=150
 pace_cap=29
 pace_cap_60=45
@@ -957,7 +960,7 @@ pace_max=1
 for file in "$top"/*/pace; do
     [ ! -f "$file" ] || [ "$(cat "$file")" -le "$pace_max" ] || pace_max="$(cat "$file")"
 done
-echo "test-checks-build-gate: slowdown factor $pace_max (cap $pace_cap, $pace_cap_60 for 60 s waits from a saturated run; unit $pace_unit_ms ms, uncalibrated)"
+echo "test-checks-build-gate: slowdown factor $pace_max (cap $pace_cap, $pace_cap_60 for 60 s waits, chosen after a saturated run in which 29 was too low; unit $pace_unit_ms ms, uncalibrated)"
 
 reported=1
 if [ -s "$top/failures" ]; then

@@ -1,7 +1,7 @@
 ---
 id: creature-pack-placement-coords
 title: Creature packs placed at negative world coordinates
-status: todo
+status: inprogress
 priority: 43
 track: noita
 depends: []

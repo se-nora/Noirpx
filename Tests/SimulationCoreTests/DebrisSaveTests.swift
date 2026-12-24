@@ -54,6 +54,52 @@ final class DebrisSaveTests: XCTestCase {
         XCTAssertEqual(try restored.simulation.snapshot.material(at: pocket), .solid)
     }
 
+    /// One save holds both the boss block of an engaged fight and debris flying
+    /// and waiting.
+    func testBossLevelResumeMatchesUninterrupted() throws {
+        var run = try CaveRun(seed: 1, level: CaveRun.bossLevel)
+        XCTAssertTrue(run.placeCharacterInBossArena())
+        run.testSetHealth(100)
+        try run.advance(horizontal: 0, jump: false)
+        XCTAssertEqual(run.boss?.status, .engaged)
+        let pocket = try XCTUnwrap(try enclosedRock(in: run), "a rock cell enclosed by rock")
+        try run.paint(.water, at: pocket)
+        run.testSetHealth(100)
+        try run.advance(horizontal: 0, jump: false)
+        let center = bodyCenter(of: run.character)
+        run.mutateSimulation {
+            $0.restoreDebris(DebrisState(particles: [
+                particle(1, .sand, at: center, velocityY: 512),
+                particle(2, .solid, at: pocket, lifetime: 0),
+            ], nextId: 10))
+        }
+        run.testSetHealth(100)
+        try run.advance(horizontal: 0, jump: false)
+        let saved = run.simulation.debrisState
+        XCTAssertEqual(saved.particles.map(\.lifetimeTicks), [119, 0], "one flies and one waits")
+
+        let decoded = try caveCodec.decodeRun(try caveCodec.encodeRun(saveState(of: run)))
+        XCTAssertNotNil(decoded.boss)
+        XCTAssertEqual(decoded.debris, saved)
+        var restored = try CaveRun.restore(from: decoded)
+        XCTAssertEqual(restored.sessionDigest, run.sessionDigest)
+
+        for tick in 1...200 where !run.simulation.debrisState.particles.isEmpty {
+            if tick == 20 {
+                XCTAssertEqual(run.simulation.debrisState.particles.map(\.id), [2], "the flying debris has landed")
+                try run.paint(.empty, at: pocket)
+                try restored.paint(.empty, at: pocket)
+            }
+            run.testSetHealth(100)
+            restored.testSetHealth(100)
+            try run.advance(horizontal: 0, jump: false)
+            try restored.advance(horizontal: 0, jump: false)
+            XCTAssertEqual(restored.sessionDigest, run.sessionDigest, "tick \(tick)")
+        }
+        XCTAssertEqual(run.simulation.debrisState, DebrisState(nextId: 10), "all debris has landed")
+        XCTAssertEqual(restored.simulation.debrisState, run.simulation.debrisState)
+    }
+
     /// The run is saved a chunk ring away from its start with debris flying
     /// beside the character, waiting in a sealed pocket above it and held in
     /// the evicted start chunk, then walks back until all of it has landed.

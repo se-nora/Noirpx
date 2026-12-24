@@ -1,7 +1,7 @@
 ---
 id: world-biome-hazards
 title: Biome-specific hazard placement
-status: inprogress
+status: todo
 priority: 43
 complexity: 6
 track: noita

@@ -1,7 +1,7 @@
 ---
 id: streamed-band-pocket-density
 title: Make each streamed band's pockets visible at its gallery start
-status: inprogress
+status: todo
 priority: 25
 complexity: 6
 track: noita

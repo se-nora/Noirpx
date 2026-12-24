@@ -85,3 +85,31 @@ Gait, tick input, motion state, wiring into a run, drawing, changes to `ragdoll-
 - In free fall the root's terminal speed is within 32 Q8 per tick of 768.
 - No floats. No change to digests, saves or `Tests/ScenarioFingerprints`; no showcase scenario because nothing is
   wired, and `## Result` says so.
+
+## Result
+
+`WitchRig` in SimulationCore holds the witch's 19 joints, 26 rods, 4 bend limits, reference pose, tuning and the
+box-origin, world-position and facing-mirror helpers. No run uses it. `docs/interfaces/ragdoll.md` describes it.
+There is no showcase scenario because nothing is wired.
+
+Values: soft rod stiffness 8, inverse mass 1 (driven) and 4 (free), ground radii from the planned limb widths (feet
+128; they may not match the final drawing), iterations 8, friction 32, gravity 64, 4 substeps, damping 4, speed cap 4096. Terminal root speed is
+772 Q8 per tick (measured facing right).
+
+Ticks to rest on flat ground, released from the reference pose:
+
+| Facing | No impulse | Impulse (768, 768) |
+|---|---|---|
+| right | 62 | 129 |
+| left | 62 | 224 |
+
+In the throws the four free joints (`hatTip`, `hairTip`, `hemFront`, `hemBack`) start still, because release gives
+the impulse only to driven joints.
+
+Unverified: the look of the witch (nothing draws her), the step cost of this rig, rest for any throw, anchor or
+terrain other than these four flat-ground cases, and the documented turn sequence (mirror, `place`, `drive`) run end
+to end on a body; only the mirroring is tested. The helpers do not allocate only when the caller's buffer is
+uniquely owned.
+
+QA skipped: the change touches no app, presentation, input, asset or Metal path, and the code review (APPROVE) and
+the tester (PASS, with command results) cover the acceptance criteria.

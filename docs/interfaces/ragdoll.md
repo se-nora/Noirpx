@@ -112,6 +112,70 @@ A refused call throws and leaves the body unchanged.
 - Release from an anchor next to the body, and keep the targets of driven joints close to each other. The sweeps and rod checks of a release are not limited by the speed cap: their cost grows with the distance from the anchor and with the current rod lengths.
 - A step of a uniquely owned body allocates nothing. Keeping a copy of `positions`, or of the body, makes the next step allocate.
 
+## Witch rig
+
+`WitchRig` holds the data of the witch's ragdoll, so that everything which moves or draws her agrees on her joints, their names and their pose. No run uses it.
+
+```swift
+public enum WitchRig {
+    public enum Joint: Int, CaseIterable, Sendable   // raw value = index in the rig, in poses and in positions
+    public static let rig: RagdollRig
+    public static let referencePose: [FixedPoint]    // relative to the box origin, facing right
+    public static let drivenJoints: [Joint]
+    public static func boxOrigin(at position: CellPosition) -> FixedPoint
+    public static func writePose(_ pose: [FixedPoint], from drawnFacing: RagdollFacing,
+                                 to facing: RagdollFacing, into buffer: inout [FixedPoint])
+    public static func writeWorldPose(_ pose: [FixedPoint], boxOrigin: FixedPoint,
+                                      into buffer: inout [FixedPoint])
+}
+```
+
+### Coordinates
+
+The box origin is the bottom centre of the 5 by 9 character box: `(256 * position.x + 640, 256 * position.y)`. The reference pose is Q8 relative to it, with y up, facing right. Facing left mirrors x about the root. Near and far mean the viewer's side, so the near limbs stay near when she turns.
+
+### Joints
+
+Driven joints follow a pose while she lives; the free ones hang from them. Free joints are lighter (inverse mass 4, driven joints 1). Ground radii stay below 256, and the feet use 128, so their soles meet the bottom of the box.
+
+| # | Name | x, y | Mode | Ground radius |
+|---|---|---|---|---|
+| 0 | `root` (pelvis) | 0, 960 | driven | 208 |
+| 1 | `chest` (both shoulders) | 0, 1440 | driven | 184 |
+| 2 | `head` | 16, 1728 | driven | 216 |
+| 3 | `hatBase` | 0, 1888 | driven | 112 |
+| 4 | `hatFront` | 272, 1872 | driven | 48 |
+| 5 | `hatBack` | -272, 1904 | driven | 48 |
+| 6 | `hatTip` | -96, 2256 | free | 48 |
+| 7 | `kneeNear` | 206, 562 | driven | 88 |
+| 8 | `footNear` (ankle) | 96, 128 | driven | 128 |
+| 9 | `kneeFar` | 111, 525 | driven | 88 |
+| 10 | `footFar` | -96, 128 | driven | 128 |
+| 11 | `elbowNear` | 80, 1160 | driven | 80 |
+| 12 | `handNear` | 320, 1248 | driven | 80 |
+| 13 | `wandTip` | 528, 1456 | driven | 48 |
+| 14 | `elbowFar` | -96, 1168 | driven | 80 |
+| 15 | `handFar` | -32, 920 | driven | 80 |
+| 16 | `hairTip` | -224, 1424 | free | 80 |
+| 17 | `hemFront` | 224, 512 | free | 48 |
+| 18 | `hemBack` | -256, 512 | free | 48 |
+
+- **Rods:** 22 rigid rods (stiffness 256) make the body, hat, limbs and wand, and 4 soft rods (stiffness 8, first in rig order) hold `hatTip` from `hatFront` and `hatBack`, `hairTip` from `chest`, and `hemFront` from `hemBack`.
+- **Bend limits:** both knees bend forward (minimum span 256) and both elbows backward (minimum span 128); the `elbowNear` to `wandTip` rod holds the wand, as the wrist has no limit.
+- **Tuning:** gravity 64, 4 sub-steps, 8 iterations, damping 4, friction 32, speed cap 4096. Terminal fall speed is 772 Q8 per tick.
+
+### Helpers
+
+The writers fill a buffer of the caller with one position per joint, do not allocate, and stop the program on a pose or buffer of another size.
+
+- `boxOrigin(at:)` is the box origin of a character at `position`.
+- `writePose` copies a pose, mirroring x about the pose's own root when the two facings differ. It takes the reference pose as well as `RagdollBody.positions`.
+- `writeWorldPose` adds the box origin to a pose that already has its facing. It does not check `Simulation.coordinateBounds`.
+
+To turn a body, call `writePose(body.positions, from: old, to: new, into: &buffer)`, then `body.place(buffer, facing: new)`, then `drive` every joint of `drivenJoints` again: `place` frees all joints and clears their velocity, so no joint picks up speed from turning.
+
+The root of a standing witch is in cell `(position.x + 2, position.y + 3)`, a usable anchor for `release`.
+
 ## Collision
 
 - Free joints move only through sweeps that visit every cell on the way, so no speed and no rod correction carries one through a wall. Two blocked cells that touch at a corner leave no gap, neither for a joint nor for a rod.

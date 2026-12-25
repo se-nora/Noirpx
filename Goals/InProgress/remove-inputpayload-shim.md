@@ -34,7 +34,7 @@ group: input-controls-core
 
 ## Result
 
-The legacy input bridge is gone: `InputPayload`, `InputPayload(snapshot:)`, `payload.snapshot` and `HeldInput(snapshot:)` are deleted, and the worker applies the held cast and brush rules to the consumed `InputSnapshot`. The rules moved out of `HeldInput` into `HeldCastRule` (new) and `BrushAction.held`; `HeldInput` keeps its methods for the shim and delegates to them. No behavior change is intended, and no scenario fingerprint file changed.
+The legacy input bridge is gone: `InputPayload`, `InputPayload(snapshot:)`, `payload.snapshot` and `HeldInput(snapshot:)` are deleted, and the worker applies the held cast and brush rules to the consumed `InputSnapshot`. The rules moved out of `HeldInput` into `HeldCastRule` (new) and `BrushAction.held`; `HeldInput` delegates to them, and its rule methods remain only for the legacy tests until `remove-legacy-gameplay-input`. The unused `TickInput` struct in `InputSlot.swift` is deleted too. No behavior change is intended, and no scenario fingerprint file changed.
 
 The four bridge tests were deleted with the bridge. `Tests/GamePresentationTests/HeldRuleTests.swift` covers the rules, and `SimulationWorkerInputTests.testQueueAndSnapshotNeverApplyOneActionTwice` checks that the queue and the snapshot arrays never apply one action twice.
 
@@ -51,4 +51,4 @@ Showcase scenario: exempt (pure refactor).
 
 Not verified: input feel by a human, iPhone/iOS device behavior, timing under contention.
 
-Follow-ups: `Goals/Planning/remove-legacy-gameplay-input.md` lists `HeldInput(snapshot:)`, which no longer exists, and `Goals/Todo/touch-virtual-stick.md:43` names `InputPayload.controls`.
+Follow-ups: `Goals/Planning/remove-legacy-gameplay-input.md` lists `HeldInput(snapshot:)`, which no longer exists, `Goals/Todo/touch-virtual-stick.md:43` names `InputPayload.controls`, and `Goals/Todo/input-controls.md` (lines 26 and 39) names `InputPayload`.

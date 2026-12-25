@@ -173,10 +173,10 @@ final class MaterialVelocityMotionTests: XCTestCase {
             chunks: [right, left], blastFlash: .init(cells: [], tick: 0),
             projectiles: [], debris: [], rigidBodies: []
         )
-        XCTAssertEqual(SimulationSnapshot.digestVersion, 22)
+        XCTAssertEqual(SimulationSnapshot.digestVersion, 23)
         // The canonical bytes end with the flow block: a count word of zero here.
-        // Re-pinned for digest version 22: only the version word differs (was 0xbed040861b0610a1).
-        XCTAssertEqual(snapshot.digest, 0x0c80d1bc314726b6)
+        // Re-pinned for digest version 23: only the version word differs (was 0x0c80d1bc314726b6).
+        XCTAssertEqual(snapshot.digest, 0xd74282c47b3c866f)
 
         // Two flows: count word 2, then per entry the x and y words and dx, dy as
         // two little-endian bytes each (negative components as two's complement).
@@ -189,8 +189,8 @@ final class MaterialVelocityMotionTests: XCTestCase {
                 ChunkFlowVelocity(position: .init(x: -3, y: 2), velocity: FlowVelocity(dx: 300, dy: -1))
             ]
         )
-        // Re-pinned for digest version 22 (was 0x0bf405a6724db46b).
-        XCTAssertEqual(flowing.digest, 0xd1306891012ec338)
+        // Re-pinned for digest version 23 (was 0xd1306891012ec338).
+        XCTAssertEqual(flowing.digest, 0xda8d638153517f15)
     }
 
     func testSameSeedReplayComparesMotionStateEachTick() throws {

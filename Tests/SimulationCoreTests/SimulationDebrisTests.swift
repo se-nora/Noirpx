@@ -77,9 +77,6 @@ final class SimulationDebrisTests: XCTestCase {
             sim.set(.sand, at: p(dx, dy))
         }
 
-        // Count initial sand
-        let initialSand = countMaterial(in: sim, .sand)
-
         // Trigger explosion
         var explodedCells: Set<CellPosition> = []
         var blastCellCount = 0
@@ -90,17 +87,17 @@ final class SimulationDebrisTests: XCTestCase {
             blastCellCount: &blastCellCount
         )
 
-        // Advance enough ticks for debris to expire and deposit (lifetime = 120)
-        for _ in 0..<150 {
+        // What the blast left in the grid plus what it threw stays the same
+        // until all debris has landed (lifetime = 120).
+        let spawned = sim.snapshot.debris.count
+        XCTAssertGreaterThan(spawned, 0)
+        XCTAssertTrue(sim.snapshot.debris.allSatisfy { $0.material == .sand })
+        let sand = countMaterial(in: sim, .sand) + spawned
+        for tick in 1...150 {
             try sim.advance()
+            XCTAssertEqual(countMaterial(in: sim, .sand) + sim.snapshot.debris.count, sand, "tick \(tick)")
         }
-
-        let finalSand = countMaterial(in: sim, .sand)
-        // Conservation: total sand should not duplicate.
-        // Only ~40% of destroyed cells spawn debris, so expect at least ~30%
-        // of initial sand to come back (spawn chance minus neighborhood losses).
-        XCTAssertLessThanOrEqual(finalSand, initialSand, "Sand should not duplicate")
-        XCTAssertGreaterThanOrEqual(finalSand, initialSand * 3 / 10, "Most sand should be conserved")
+        XCTAssertTrue(sim.snapshot.debris.isEmpty)
     }
 
     func testDebrisConservationNoDuplication() throws {
@@ -217,7 +214,7 @@ final class SimulationDebrisTests: XCTestCase {
             chunks: snapshot.chunks, blastFlash: snapshot.blastFlash,
             projectiles: snapshot.projectiles, debris: [], rigidBodies: snapshot.rigidBodies)
         XCTAssertEqual(snapshot.digest, withoutDebris.digest)
-        XCTAssertEqual(SimulationSnapshot.digestVersion, 22, "Digest version must be 22")
+        XCTAssertEqual(SimulationSnapshot.digestVersion, 23, "Digest version must be 23")
     }
 
     // MARK: - Boundary Tests
@@ -284,12 +281,12 @@ final class SimulationDebrisTests: XCTestCase {
         // Chain depth should be bounded by maxChainDepth (8)
         // Blast cells bounded by maxBlastCellsPerTick (512)
         XCTAssertLessThanOrEqual(blastCount, 512, "Blast cells should not exceed maxBlastCellsPerTick")
-        // Debris per tick bounded by maxDebrisPerTick (512)
+        // Live debris bounded by maxLiveDebris (512)
         let snapshot = sim.snapshot
-        XCTAssertLessThanOrEqual(snapshot.debris.count, 512, "Debris per tick should not exceed maxDebrisPerTick")
+        XCTAssertLessThanOrEqual(snapshot.debris.count, maxLiveDebris, "Live debris should not exceed maxLiveDebris")
     }
 
-    func testDebrisPerTickCapTruncation() {
+    func testExplosionThrowsDebrisUpToTheFlyingLimit() {
         var sim = Simulation(seed: 4)
         // Place many cells to destroy
         for x in -10..<10 {
@@ -299,15 +296,26 @@ final class SimulationDebrisTests: XCTestCase {
         }
         var exploded: Set<CellPosition> = []
         var blastCount = 0
-        _ = sim.applyExplosion(
-            input: ExplosionInput(center: p(0, 0), radius: 15, power: 500),
-            tick: 1,
-            explodedCells: &exploded,
-            blastCellCount: &blastCount
-        )
-        // Per-tick debris cap is 128
-        let snapshot = sim.snapshot
-        XCTAssertLessThanOrEqual(snapshot.debris.count, 128, "Debris per tick capped at 128")
+        func blast(tick: UInt64) -> [UInt64] {
+            _ = sim.applyExplosion(
+                input: ExplosionInput(center: p(0, 0), radius: 15, power: 500),
+                tick: tick,
+                explodedCells: &exploded,
+                blastCellCount: &blastCount
+            )
+            return sim.snapshot.debris.map(\.id)
+        }
+        let ids = Array(1...UInt64(maxDebrisPerExplosion))
+        XCTAssertEqual(blast(tick: 1), ids)
+
+        // While all of it is flying, a second blast throws nothing.
+        for x in -10..<10 {
+            sim.set(.sand, at: p(x, 0))
+        }
+        exploded = []
+        blastCount = 0
+        XCTAssertEqual(blast(tick: 2), ids)
+        XCTAssertEqual(sim.debrisState.nextId, UInt64(maxDebrisPerExplosion) + 1)
     }
 
     // MARK: - Helpers

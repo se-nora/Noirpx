@@ -9,7 +9,7 @@ final class StreamedRunCodecTests: XCTestCase {
     private static let seed: UInt64 = 0x5717_EA3D_0000_00B2
     private static let start = StreamedRun.Start.corridor(depth: 2_000)
     private static let sections: [StreamedRunSaveSection] = [.header, .run, .character, .vitals, .wand, .commands,
-                                                             .brush, .resident, .store, .flows]
+                                                             .brush, .resident, .store, .flows, .debris]
     private typealias Encoded = (bytes: [UInt8], offsets: [StreamedRunSaveSection: Int])
     private typealias ResidentEntry = (position: ChunkPosition, externallyModified: Bool, content: ChunkSnapshot?)
 
@@ -66,18 +66,23 @@ final class StreamedRunCodecTests: XCTestCase {
         XCTAssertEqual(encoded.offsets[.resident]! - encoded.offsets[.brush]!, 5, "no stroke, no blast")
         XCTAssertEqual(encoded.offsets[.store]! - encoded.offsets[.resident]!, 4 + residentCount * 10)
         XCTAssertEqual(encoded.offsets[.flows]! - encoded.offsets[.store]!, 16)
-        XCTAssertEqual(encoded.bytes.count - encoded.offsets[.flows]!, 4, "no tick, no flow")
+        XCTAssertEqual(encoded.offsets[.debris]! - encoded.offsets[.flows]!, 4, "no tick, no flow")
+        XCTAssertEqual(encoded.bytes.count - encoded.offsets[.debris]!, 12, "the next id and no particle")
     }
 
     func testMaximumEncodedByteCountValue() {
         XCTAssertEqual(StreamedRunCodec.maximumChunkContentBytes, 90_116)
-        XCTAssertEqual(StreamedRunCodec.maximumEncodedByteCount, 278_710_596)
+        XCTAssertEqual(StreamedRunCodec.maximumEncodedByteCount, 278_726_480)
+        let debrisBound = 12 + maxLiveDebris * 31
+        XCTAssertEqual(debrisBound, 15_884)
+        XCTAssertEqual(StreamedRunCodec.maximumEncodedByteCount - 278_710_596, debrisBound,
+                       "the debris section adds its largest size to the version 5 bound")
         let flowBound = 4 + StreamedWorld.maxResidentSimulationChunks * StreamedRunCodec.flowEntryByteCount
         XCTAssertEqual(flowBound, 12_292)
-        XCTAssertEqual(StreamedRunCodec.maximumEncodedByteCount - StreamedRunCodec.maximumWandSectionByteCount
-                       - 278_698_110, flowBound,
+        XCTAssertEqual(StreamedRunCodec.maximumEncodedByteCount - debrisBound
+                       - StreamedRunCodec.maximumWandSectionByteCount - 278_698_110, flowBound,
                        "the flows section adds one entry per resident chunk to the version 3 bound")
-        XCTAssertEqual(StreamedRunCodec.maximumEncodedByteCount - 278_710_402,
+        XCTAssertEqual(StreamedRunCodec.maximumEncodedByteCount - debrisBound - 278_710_402,
                        StreamedRunCodec.maximumWandSectionByteCount,
                        "the wand section adds its largest size to the version 4 bound")
     }
@@ -90,7 +95,7 @@ final class StreamedRunCodecTests: XCTestCase {
         XCTAssertFalse(flows.isEmpty, "the saved tick moved liquid")
 
         let encoded = try encodeWithSectionOffsets(run)
-        XCTAssertEqual(encoded.bytes.count - encoded.offsets[.flows]!, 4 + flows.count * 12)
+        XCTAssertEqual(encoded.offsets[.debris]! - encoded.offsets[.flows]!, 4 + flows.count * 12)
         let decoded = try decodeRun(encoded.bytes)
         XCTAssertEqual(decoded.world.simulation.chunkFlows, flows)
         XCTAssertEqual(decoded.snapshot.chunkFlows, run.snapshot.chunkFlows)
@@ -123,13 +128,13 @@ final class StreamedRunCodecTests: XCTestCase {
 
         let oneEntry = flowSection([(first, 0, 1)])
         for cut in 0..<oneEntry.count {
-            assertDecodeThrows(replacing(encoded, .flows, with: Array(oneEntry[..<cut])), .truncated(.flows),
+            assertDecodeThrows(replacing(encoded, [.flows: Array(oneEntry[..<cut]), .debris: []]), .truncated(.flows),
                                "cut at flow byte \(cut)")
         }
-        assertDecodeThrows(replacing(encoded, .flows, with: oneEntry + [0]), .trailingBytes(1))
+        assertDecodeThrows(encoded.bytes + [0], .trailingBytes(1))
         // A count the remaining bytes cannot hold is refused before reading entries.
-        assertDecodeThrows(replacing(encoded, .flows, with: u32(residents.count + 1) + Array(oneEntry.dropFirst(4))),
-                           .truncated(.flows))
+        let overcounted = u32(residents.count + 1) + Array(oneEntry.dropFirst(4))
+        assertDecodeThrows(replacing(encoded, [.flows: overcounted, .debris: []]), .truncated(.flows))
         assertDecodeThrows(patched(encoded, .flows, at: 0, u32(UInt32.max)), .truncated(.flows))
     }
 
@@ -171,22 +176,26 @@ final class StreamedRunCodecTests: XCTestCase {
 
     /// Version 1 saves (no vitals section), version 2 saves (no used
     /// sanctuary byte) and version 3 saves (no flows section), none of them
-    /// with a wand section, are rejected, not migrated.
+    /// with a wand section, and version 5 saves (no debris section, like all
+    /// before them) are rejected, not migrated.
     func testRejectsUnknownFormatVersion() throws {
         let encoded = try baseEncoding()
-        XCTAssertEqual(Array(encoded.bytes[4..<6]), u16(5))
+        XCTAssertEqual(Array(encoded.bytes[4..<6]), u16(6))
         assertDecodeThrows(patched(encoded, .header, at: 4, u16(1)), .unknownFormatVersion(1))
-        var versionOne = replacing(encoded, [.vitals: [], .wand: []])
+        var versionOne = replacing(encoded, [.vitals: [], .wand: [], .debris: []])
         versionOne.replaceSubrange(4..<6, with: u16(1))
         assertDecodeThrows(versionOne, .unknownFormatVersion(1), "a version 1 layout")
         let vitals = Array(encoded.bytes[sectionRange(.vitals, in: encoded)])
-        var versionTwo = replacing(encoded, [.vitals: Array(vitals.dropLast()), .wand: []])
+        var versionTwo = replacing(encoded, [.vitals: Array(vitals.dropLast()), .wand: [], .debris: []])
         versionTwo.replaceSubrange(4..<6, with: u16(2))
         assertDecodeThrows(versionTwo, .unknownFormatVersion(2), "a version 2 layout")
-        var versionThree = replacing(encoded, [.wand: [], .flows: []])
+        var versionThree = replacing(encoded, [.wand: [], .flows: [], .debris: []])
         versionThree.replaceSubrange(4..<6, with: u16(3))
         assertDecodeThrows(versionThree, .unknownFormatVersion(3), "a version 3 layout")
-        assertDecodeThrows(patched(encoded, .header, at: 4, u16(6)), .unknownFormatVersion(6))
+        var versionFive = replacing(encoded, .debris, with: [])
+        versionFive.replaceSubrange(4..<6, with: u16(5))
+        assertDecodeThrows(versionFive, .unknownFormatVersion(5), "a version 5 layout")
+        assertDecodeThrows(patched(encoded, .header, at: 4, u16(7)), .unknownFormatVersion(7))
     }
 
     func testRejectsOtherTerrainVersion() throws {
@@ -226,7 +235,7 @@ final class StreamedRunCodecTests: XCTestCase {
             assertDecodeThrows(Array(bytes[..<offset]), .truncated(section), "cut at the start of \(section)")
             assertDecodeThrows(Array(bytes[..<(offset + 1)]), .truncated(section), "cut inside \(section)")
         }
-        assertDecodeThrows(Array(bytes.dropLast()), .truncated(.flows))
+        assertDecodeThrows(Array(bytes.dropLast()), .truncated(.debris))
 
         let residentContent = try XCTUnwrap(firstResidentContentOffset(encoded))
         assertDecodeThrows(Array(bytes[..<(residentContent + 2_048)]), .truncated(.resident), "mid resident chunk")
@@ -869,7 +878,9 @@ final class StreamedRunCodecTests: XCTestCase {
         }
     }
 
-    func testSaveWithDebrisInFlightDropsIt() throws {
+    // MARK: Debris
+
+    func testSaveWithDebrisInFlightKeepsIt() throws {
         var camera = StreamedRunCamera()
         var run = try StreamedRun(seed: Self.seed, start: Self.start) { camera.residency(focus: $0) }
         let start = run.character.cameraCenter
@@ -882,8 +893,10 @@ final class StreamedRunCodecTests: XCTestCase {
         XCTAssertTrue(try run.enqueuePaintedBlast(center: center, radius: 6))
         try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
         XCTAssertFalse(run.world.simulation.snapshot.debris.isEmpty, "the rock blast throws debris")
-        var decoded = try decodeRun(try encode(run))
-        XCTAssertTrue(decoded.world.simulation.snapshot.debris.isEmpty)
+        let bytes = try encode(run)
+        var decoded = try decodeRun(bytes)
+        XCTAssertEqual(decoded.world.simulation.debrisState, run.world.simulation.debrisState)
+        XCTAssertEqual(try encode(decoded), bytes)
         var decodedCamera = StreamedRunCamera()
         let tick = decoded.currentTick
         for _ in 0..<10 {

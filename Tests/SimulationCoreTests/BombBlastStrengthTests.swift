@@ -30,8 +30,8 @@ final class BombBlastStrengthTests: XCTestCase {
         }
     }
 
-    /// Debris is lost when what settles 150 ticks later (past its 120-tick
-    /// lifetime) falls short of what was thrown.
+    /// `debrisLost` is what was thrown less what has settled 150 ticks later
+    /// (past the 120-tick lifetime). It must be 0.
     private func totals(_ material: Material, radius: Int, power: Int) throws -> BlastTotals {
         var totals = BlastTotals()
         for tick in UInt64(1)...20 {
@@ -77,9 +77,9 @@ final class BombBlastStrengthTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(rock.destroyed, 88)
 
         XCTAssertEqual(sand.debrisSpawned, 202, "sand debris spawned")
-        XCTAssertEqual(sand.debrisLost, 26, "sand debris lost")
+        XCTAssertEqual(sand.debrisLost, 0, "sand debris lost")
         XCTAssertEqual(rock.debrisSpawned, 54, "rock debris spawned")
-        XCTAssertEqual(rock.debrisLost, 14, "rock debris lost")
+        XCTAssertEqual(rock.debrisLost, 0, "rock debris lost")
     }
 
     func testCastBombDestroysSandAndRock() throws {
@@ -124,9 +124,9 @@ final class BombBlastStrengthTests: XCTestCase {
         XCTAssertEqual(gunpowderBlast.explosionPower, bomb.explosionPower)
     }
 
-    /// Accepted limit: debris whose landing cell and its eight neighbours are
-    /// all full vanishes instead of being deposited elsewhere.
-    func testBombDebrisWithEveryNeighbourFullIsDroppedNotDeposited() throws {
+    /// Debris walled in on every side waits; none of it vanishes and none
+    /// replaces the rock around it.
+    func testBombDebrisWithEveryNeighbourFullWaitsInsteadOfVanishing() throws {
         let bomb = try XCTUnwrap(RecipeRegistry.blueprintById["bomb"])
         var sim = filledSimulation(.sand)
         _ = blast(&sim, radius: bomb.explosionRadius, power: bomb.explosionPower, tick: 1)
@@ -137,15 +137,16 @@ final class BombBlastStrengthTests: XCTestCase {
             }
         }
         let solid = count(.solid, in: sim)
-        let sand = count(.sand, in: sim)
+        let sand = count(.sand, in: sim) + sim.snapshot.debris.count
 
         for _ in 0..<150 {
             try sim.advance()
         }
 
-        XCTAssertTrue(sim.snapshot.debris.isEmpty)
+        XCTAssertFalse(sim.snapshot.debris.isEmpty)
+        XCTAssertTrue(sim.snapshot.debris.allSatisfy { $0.lifetimeTicks == 0 && $0.material == .sand })
         XCTAssertEqual(count(.solid, in: sim), solid)
-        XCTAssertEqual(count(.sand, in: sim), sand)
+        XCTAssertEqual(count(.sand, in: sim) + sim.snapshot.debris.count, sand)
     }
 
     /// The square rule dug the 81 cells within Chebyshev 4 with chance

@@ -102,7 +102,7 @@ public enum RunLoadFailureKind: Equatable, Sendable {
              .outOfRangeChunk, .outOfRangeCell, .invalidCellEntry, .invalidMotionState,
              .commandTickNotInFuture, .invalidCommandFlag, .invalidGameplayField, .digestMismatch,
              .payloadChecksumMismatch,
-             .invalidChunkFlow, .unsupportedWandCount, .worldMetadataMismatch, .malformedChunk, .wandCountOutOfRange, .levelOutOfRange,
+             .invalidChunkFlow, .invalidDebris, .unsupportedWandCount, .worldMetadataMismatch, .malformedChunk, .wandCountOutOfRange, .levelOutOfRange,
              .worldHeightOutOfRange, .worldWidthOutOfRange, .worldDimensionProductOutOfRange,
              .duplicateCreatureIds, .flaskCountOutOfRange, .flaskEntryCountOutOfRange,
              .flaskTotalCountOutOfRange, .wandNextSlotIndexOutOfRange, .wandActiveSlotIndexOutOfRange,
@@ -138,7 +138,7 @@ extension StreamedRunSaveError {
              .invalidVitals, .missingWand, .invalidWand, .invalidCommand, .commandNotResident, .chunkOutsideWorld,
              .duplicateChunk, .nonCanonicalChunkOrder, .residentAboveCeiling, .storeBoundMismatch,
              .storedCountAboveBound, .invalidRevertedCount, .invalidThermalState, .invalidMotionState, .malformedChunk,
-             .invalidChunkFlow, .restoreFailed:
+             .invalidChunkFlow, .invalidDebris, .restoreFailed:
             return .damagedBytes
         }
     }

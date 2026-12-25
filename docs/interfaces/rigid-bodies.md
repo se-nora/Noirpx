@@ -170,7 +170,7 @@ All words FNV-1a hashed in little-endian byte order.
 
 ## Save Format
 
-**Rigid bodies are NOT saved** (transient session state, like debris, projectiles, blastFlash, pendingExplosions). On load, in-flight bodies vanish; world geometry already reflects any carved terrain.
+**Rigid bodies are NOT saved** (transient session state, like projectiles, blastFlash, pendingExplosions). On load, in-flight bodies vanish; world geometry already reflects any carved terrain.
 
 **Version bumps:**
 - `SaveCodec.rulesVersion: 9 → 10` (rules change: new entity pass affects world state via collision/moved stamps)

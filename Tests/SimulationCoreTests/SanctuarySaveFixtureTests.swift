@@ -18,6 +18,12 @@
 // 12_022_692_499_392_411_592) and the digest version in the header bytes all moved,
 // so the byte hash moved (1_474_147_339_935_315_126 -> 17_818_775_775_547_975_177);
 // the byte count did not, as a stamped room replaces cells in place.
+// Re-recorded for rulesVersion 33, digestVersion 23 and save format 9 (debris
+// lives until it is deposited, and is saved) at commit a9b0df8b1 plus that
+// change: the empty debris block adds 12 bytes (902_658 -> 902_670), the session
+// digest folds the debris state and the new version word (12_022_692_499_392_411_592
+// -> 8_920_276_985_480_984_228), and the byte hash follows
+// (17_818_775_775_547_975_177 -> 11_701_808_995_628_459_060). No cell moved.
 // Re-record protocol: only a commit that bumps rulesVersion or digestVersion may
 // re-record, taking values from the failure message and updating this SHA; no
 // other change may touch them.
@@ -35,10 +41,10 @@ final class SanctuarySaveFixtureTests: XCTestCase {
     private let fixtureSeed: UInt64 = 7
     private let fixtureTicks = 120
 
-    private let expectedByteCount = 902_658
-    private let expectedByteHash: UInt64 = 17_818_775_775_547_975_177
-    private let expectedSessionDigest: UInt64 = 12_022_692_499_392_411_592
-    private let expectedRestoredSessionDigest: UInt64 = 12_022_692_499_392_411_592
+    private let expectedByteCount = 902_670
+    private let expectedByteHash: UInt64 = 11_701_808_995_628_459_060
+    private let expectedSessionDigest: UInt64 = 8_920_276_985_480_984_228
+    private let expectedRestoredSessionDigest: UInt64 = 8_920_276_985_480_984_228
 
     /// FNV-1a 64-bit over the bytes.
     private func fnv1a64(_ bytes: [UInt8]) -> UInt64 {
@@ -81,8 +87,8 @@ final class SanctuarySaveFixtureTests: XCTestCase {
         let bytes = try codec.encodeRun(try saveState(of: run))
         let flags = UInt16(bytes[6]) | UInt16(bytes[7]) << 8
         XCTAssertEqual(flags, 0, "no optional blocks")
-        XCTAssertEqual(SaveCodec.rulesVersion, 32)
-        XCTAssertEqual(SaveCodec.digestVersion, 22)
+        XCTAssertEqual(SaveCodec.rulesVersion, 33)
+        XCTAssertEqual(SaveCodec.digestVersion, 23)
 
         let restored = try CaveRun.restore(from: try codec.decodeRun(bytes))
         XCTAssertEqual(restored.sessionDigest, run.sessionDigest)
@@ -97,10 +103,10 @@ final class SanctuarySaveFixtureTests: XCTestCase {
 
     func testSaveFromThePreviousDigestVersionIsRejected() throws {
         var bytes = try codec.encodeRun(try saveState(of: try makeFixtureRun()))
-        bytes[10] = 20
+        bytes[10] = 22
         bytes[11] = 0
         XCTAssertThrowsError(try codec.decodeRun(bytes)) { error in
-            XCTAssertEqual(error as? SaveError, .unsupportedDigestVersion(20))
+            XCTAssertEqual(error as? SaveError, .unsupportedDigestVersion(22))
         }
     }
 }

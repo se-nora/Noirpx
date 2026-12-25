@@ -328,7 +328,7 @@ may yield fewer children than configured. Placement rejects out-of-world coordin
 overlap, and overlap with any alive creature.
 
 **Digest.** `sessionDigest` folds all creatures by ascending id — children are
-auto-included. `digestVersion` is 22. The digest excludes pickups and
+auto-included. `digestVersion` is 23. The digest excludes pickups and
 `carriedFlask`; `RunSaveState` saves creatures (`CreatureSaveState`) and
 pickups (in the run-state tail), and `carriedFlask` is derived on restore.
 Runs containing splitter species diverge from pre-split golden
@@ -504,7 +504,7 @@ can travel past any fixed margin, and seeds outside the matrix were not tested.
 
 ### Digest version
 
-`SimulationSnapshot.digestVersion` is 22; what each version covers is documented in
+`SimulationSnapshot.digestVersion` is 23; what each version covers is documented in
 [snapshots and digest](snapshots-digest.md). `SaveCodec` accepts only a save or replay
 whose stored digest version equals the current one and rejects any other, older or
 newer, with `SaveError.unsupportedDigestVersion`. Same seed + size + config →
@@ -1311,20 +1311,21 @@ once while the perk is active.
   `movementPhase`, `bitePauseRemaining`, status count, and per active status
   (raw value order) raw value, remaining ticks, source and potency. While the
   player has a status, the player's status count and the same four values per
-  active status follow the creatures. Only with a boss, a block tagged
-  `0x424F_5353` comes last and covers every saved boss value: arena, status,
-  health, position, stage and attack, stage ticks, pattern index, target, flash
-  ticks, add ids and reward pickup ids.
+  active status follow the creatures. The live debris comes next, also when
+  there is none ([debris words](snapshots-digest.md#debris-words)). Only with a
+  boss, a block tagged `0x424F_5353` comes last and covers every saved boss
+  value: arena, status, health, position, stage and attack, stage ticks, pattern
+  index, target, flash ticks, add ids and reward pickup ids.
 - Character state (`healthThousandths`, `lastLandingImpactVelocity`) is outside
   the simulation snapshot and its digest; health is part of `sessionDigest`.
 - No wall-clock or platform input is read; the host supplies ticks.
 
 ### Save/Resume
 
-`CaveRun` is persisted through `RunSaveState` in the v8 save format
-([save format](save-format.md#version-8-canonical-run-format)).
+`CaveRun` is persisted through `RunSaveState` in the v9 save format
+([save format](save-format.md#version-9-canonical-run-format)).
 `makeSaveState(wandRuntime:)` assembles the simulation (chunks, queued
-commands, random state), character, health, gold, kills, level, perks, flask,
+commands, random state, liquid flow field, live debris), character, health, gold, kills, level, perks, flask,
 wands and their runtimes, creatures, biome hazards, modifiers, player
 statuses, live pickups, the next pickup id and, in the sanctuary, the open shop
 and the tick the run entered it (the sanctuary block);

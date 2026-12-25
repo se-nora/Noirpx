@@ -85,12 +85,12 @@ import Foundation
 internal struct GoldenDigests {
     static let table: [String: UInt64] = [
         "CreatureDefensesTests/testDeterministicReplayGoldenDigest": $creature_val,
-        // Streamed run: state digest (snapshot + health + outcome + used sanctuaries + creature population), 100,000 HP script, terrain version 3 (band blend zones), load/keep gaps 4/5, priority cap 8, simulated radius 4, focus clamped for a 509 x 509 view through GamePresentation StreamedRunCamera (FixtureViewport + ViewportTracker critical/high bands), phased schedule, workers-independent, digest v22.
+        // Streamed run: state digest (snapshot + health + outcome + used sanctuaries + creature population + debris state), 100,000 HP script, terrain version 3 (band blend zones), load/keep gaps 4/5, priority cap 8, simulated radius 4, focus clamped for a 509 x 509 view through GamePresentation StreamedRunCamera (FixtureViewport + ViewportTracker critical/high bands), phased schedule, workers-independent, digest v23.
         "StreamedRunReplayTests/testTwoRunsMatchFinalState": $run_val,
-        // Priority-driven streamed world: terrain version 3, load/keep gaps 4/5, priority cap 8, simulated radius 4, view 509 × 286 through GamePresentation FixtureViewport + ViewportTracker (tracker band drift changes it: see testTrackerBandsMatchPriorityGaps), phased schedule, workers-independent, digest v22.
+        // Priority-driven streamed world: terrain version 3, load/keep gaps 4/5, priority cap 8, simulated radius 4, view 509 × 286 through GamePresentation FixtureViewport + ViewportTracker (tracker band drift changes it: see testTrackerBandsMatchPriorityGaps), phased schedule, workers-independent, digest v23.
         "StreamedWorldPriorityReplayTests/testPriorityTwoRunsMatchEveryTick": $priority_val,
         // Streamed world: terrain version 3, wanted/keep/simulated radii 6/8/4,
-        // install cap 4, phased schedule, workers-independent, digest v22.
+        // install cap 4, phased schedule, workers-independent, digest v23.
         "StreamedWorldReplayTests/testTwoRunsMatchEveryTick": $streamed_val,
         "WorldTests/testFixtureReplayAndGoldenDigest": $world_val,
     ]

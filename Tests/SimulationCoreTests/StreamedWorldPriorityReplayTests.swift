@@ -134,8 +134,8 @@ final class StreamedWorldPriorityReplayTests: XCTestCase {
 
         // Generator v2, load/keep gaps 4/5, priority cap 8, simulated radius
         // 4, view 509 × 286 through FixtureViewport + ViewportTracker,
-        // `.phased`, workers-independent, digest v22.
-        let expectedPriorityGolden: UInt64 = 0x799b0b75163e2e99
+        // `.phased`, workers-independent, digest v23.
+        let expectedPriorityGolden: UInt64 = 0xe4661f5274be07c8
         XCTAssertEqual(first.last?.digest, expectedPriorityGolden)
     }
 

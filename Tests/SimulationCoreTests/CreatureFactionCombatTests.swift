@@ -873,10 +873,10 @@ final class CreatureFactionCombatTests: XCTestCase {
         // pin is re-recorded for rulesVersion 31, where the phased material pass
         // with its keyed draws became the only one.
         XCTAssertEqual(staticDigest, 11_697_219_171_000_693_365)
-        // Re-pinned for digest version 22: the session digest folds the snapshot
-        // digest, whose first word is the version; the population hash above did
-        // not move (was 16_185_457_705_751_462_916).
-        XCTAssertEqual(run.sessionDigest, 14_640_028_063_993_794_977)
+        // Re-pinned for digest version 23: the session digest folds the snapshot
+        // digest, whose first word is the version, and the empty debris state; the
+        // population hash above did not move (was 14_640_028_063_993_794_977).
+        XCTAssertEqual(run.sessionDigest, 4_471_042_761_593_185_593)
     }
 
     // MARK: - Streamed helpers

@@ -21,8 +21,9 @@ func editingRunContent(_ file: [UInt8], _ edit: (inout [UInt8]) throws -> Void) 
     return bytes
 }
 
-/// The format 7 layout of a run save: the same header and content with no
-/// checksum. Byte pins recorded from that layout stay valid through it.
+/// A run save as format 7 framed it: the same header and content, labelled 7,
+/// with no checksum. Byte pins taken over it move only with the header's other
+/// words and the content, not with the format number.
 func formatSevenProjection(_ file: [UInt8]) -> [UInt8] {
     var bytes = runContent(file)
     writePayloadByteCount(into: &bytes)

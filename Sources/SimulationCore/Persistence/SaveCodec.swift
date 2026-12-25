@@ -11,11 +11,12 @@ public struct SaveCodec: Sendable {
     /// Cave Run v4 format version (v2 with full run-state block).
     /// Distinct from v3 so old and new saves are never misread as one another.
     public static let v4FormatVersion: UInt16 = 4
-    /// Canonical run format: ends with the live pickups and the next pickup id,
-    /// the optional blocks, then the whole-file checksum (`SaveChecksum`).
-    public static let runFormatVersion: UInt16 = 8
+    /// Canonical run format: the debris block follows the liquid flow field; the
+    /// file ends with the live pickups and the next pickup id, the optional
+    /// blocks, then the whole-file checksum (`SaveChecksum`).
+    public static let runFormatVersion: UInt16 = 9
     /// Rules version for the canonical save format.
-    public static let rulesVersion: UInt16 = 32
+    public static let rulesVersion: UInt16 = 33
     /// Rules version used by v3 format saves.
     public static let v3RulesVersion: UInt16 = 11
     public static let digestVersion = UInt16(SimulationSnapshot.digestVersion)
@@ -237,6 +238,57 @@ public struct SaveCodec: Sendable {
         }
         try Self.validateChunkFlows(flows)
         return flows
+    }
+
+    // MARK: - Debris block
+
+    /// Bytes of a debris block without its particles: u64 next debris id and
+    /// u32 particle count.
+    static let debrisHeaderByteCount = 12
+    /// Bytes of one saved debris particle: u64 id, u8 material, i32 position x
+    /// and y and i32 velocity x and y (raw Q8), then u16 gravity factor, flying
+    /// ticks left and age.
+    static let debrisEntryByteCount = 31
+
+    /// Checks debris for saving or restoring: every particle passes
+    /// `DebrisState.firstInvalidId` with its cell in `Simulation.coordinateBounds`.
+    static func validateDebris(_ state: DebrisState) throws {
+        let bounds = Simulation.coordinateBounds
+        if let id = state.firstInvalidId(isInsideWorld: { bounds ~= $0.x && bounds ~= $0.y }) {
+            throw SaveError.invalidDebris(id: id)
+        }
+    }
+
+    /// Reads a debris block with the caller's payload readers. `offset` (the
+    /// first byte after the block's header) and `byteCount` are in the frame
+    /// the readers report truncation in, as in `decodeChunkFlows`: a count the
+    /// remaining bytes cannot hold, or above `maxLiveDebris`, throws before any
+    /// particle is read or allocated.
+    private func decodeDebris(
+        nextId: UInt64, count: Int, offset: Int, byteCount: Int,
+        readU64: () throws -> UInt64, readMaterial: () throws -> Material,
+        readI32: () throws -> Int32, readU16: () throws -> UInt16
+    ) throws -> DebrisState {
+        guard count <= (byteCount - offset) / Self.debrisEntryByteCount else {
+            throw SaveError.truncatedInput(neededBytes: offset + count * Self.debrisEntryByteCount,
+                                           availableBytes: byteCount)
+        }
+        guard count <= maxLiveDebris else { throw SaveError.invalidDebris(id: 0) }
+        var state = DebrisState(nextId: nextId)
+        state.particles.reserveCapacity(count)
+        for _ in 0..<count {
+            var particle = DebrisParticle(
+                id: try readU64(),
+                material: try readMaterial(),
+                position: FixedPoint(x: try readI32(), y: try readI32()),
+                velocity: FixedPoint(x: try readI32(), y: try readI32()),
+                gravityFactor: try readU16(),
+                lifetimeTicks: try readU16())
+            particle.age = try readU16()
+            state.particles.append(particle)
+        }
+        try Self.validateDebris(state)
+        return state
     }
 
     /// Encodes the run's authoritative state. Throws `SaveError` only for the
@@ -1538,6 +1590,7 @@ public struct SaveCodec: Sendable {
             pickups: run.pickups,
             nextPickupId: run.nextPickupId,
             sanctuary: try sanctuarySaveState(of: run.sanctuaryState),
+            debris: run.simulation.debrisState,
             boss: run.boss.map { BossSaveState($0) }
         )
     }
@@ -1694,6 +1747,10 @@ public struct SaveCodec: Sendable {
 
         // ---- Liquid flow field ----
         try encodeChunkFlows(state.chunkFlows, into: encoder)
+
+        // ---- Debris ----
+        try Self.validateDebris(state.debris)
+        encoder.writeDebris(state.debris)
 
         // ---- Digest ----
         let digest = computeV4Digest(
@@ -2345,6 +2402,14 @@ public struct SaveCodec: Sendable {
         let chunkFlows = try decodeChunkFlows(
             count: chunkFlowCount, offset: offset, byteCount: contentEnd,
             readI32: payloadI32, readU16: payloadU16
+        )
+
+        // ---- Debris ----
+        let nextDebrisId = try payloadU64()
+        let debrisCount = Int(try payloadU32())
+        let debris = try decodeDebris(
+            nextId: nextDebrisId, count: debrisCount, offset: offset, byteCount: contentEnd,
+            readU64: payloadU64, readMaterial: payloadMaterial, readI32: payloadI32, readU16: payloadU16
         )
 
         // ---- Run-state block ----
@@ -3121,6 +3186,7 @@ public struct SaveCodec: Sendable {
             pickups: pickups,
             nextPickupId: nextPickupId,
             sanctuary: sanctuary,
+            debris: debris,
             boss: boss
         )
         try state.validateBoss()
@@ -3247,6 +3313,24 @@ public struct SaveCodec: Sendable {
             writeU8(UInt8(boss.hitFlashTicksRemaining))
             writeIds(boss.addIds)
             writeIds(boss.rewardPickupIds)
+        }
+
+        /// One debris block (`debrisHeaderByteCount`, `debrisEntryByteCount`);
+        /// the caller has validated the state.
+        func writeDebris(_ state: DebrisState) {
+            writeU64(state.nextId)
+            writeU32(UInt32(state.particles.count))
+            for particle in state.particles {
+                writeU64(particle.id)
+                writeU8(particle.material.rawValue)
+                writeI32(particle.position.x)
+                writeI32(particle.position.y)
+                writeI32(particle.velocity.x)
+                writeI32(particle.velocity.y)
+                writeU16(particle.gravityFactor)
+                writeU16(particle.lifetimeTicks)
+                writeU16(particle.age)
+            }
         }
 
         /// One wand entry: a loadout wand, or a wand the sanctuary shop sells.

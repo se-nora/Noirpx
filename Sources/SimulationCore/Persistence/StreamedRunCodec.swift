@@ -2,7 +2,7 @@
 /// ("NRSW"), separate from the Cave and Beacon formats ("NRSV"): each rejects
 /// the other's bytes by magic.
 ///
-/// Little-endian layout, version 5:
+/// Little-endian layout, version 6:
 /// 1. header (8 B): magic, format version u16, terrain version u16;
 /// 2. run (37 B): seed, tick and random state u64, start tag u8 and
 ///    parameter i32, focus x and y i32;
@@ -33,7 +33,11 @@
 /// 10. flows (the completed tick's liquid flow field): count u32, then per
 ///    resident chunk with an entry in strictly ascending (y, x) order x i32,
 ///    y i32, dx u16 and dy u16 (two's-complement bit patterns, each within
-///    `±FlowVelocity.maximumMagnitudeQ8`).
+///    `±FlowVelocity.maximumMagnitudeQ8`);
+/// 11. debris: next debris id u64, count u32 (at most `maxLiveDebris`), then
+///    per particle in strictly ascending id order id u64, material u8,
+///    position x and y and velocity x and y i32 (raw Q8), gravity factor,
+///    flying ticks left and age u16. A particle's chunk need not be resident.
 ///
 /// The wand is the run's one `WandController`, saved beside the run and kept
 /// out of it: it never enters the run section, the simulation's random state
@@ -56,15 +60,15 @@
 /// A stroke's clip and character body and a blast's power are derived again
 /// by the run's brush API, which the decoder replays the brush work through;
 /// the encoder refuses brush work that API would not rebuild.
-/// In-flight projectiles, debris and rigid bodies are not saved, and the
-/// encoder refuses a run with a queued explosion; entity ids restart at 1
-/// after a restore. The character's id and perks are not saved: the encoder
+/// In-flight projectiles and rigid bodies are not saved, and the encoder
+/// refuses a run with a queued explosion; their ids restart at 1 after a
+/// restore, debris ids continue. The character's id and perks are not saved: the encoder
 /// refuses values other than the defaults a restore gives. Vitals are saved
 /// only as the run's damage rules leave them (`StreamedRunSaveLimits`
 /// `.validateVitals`), and a dead run holds no queued writes.
 public struct StreamedRunCodec: Sendable {
     public static let magic: [UInt8] = [0x4E, 0x52, 0x53, 0x57] // NRSW
-    public static let formatVersion: UInt16 = 5
+    public static let formatVersion: UInt16 = 6
     /// Most queued commands a save holds. Painting has no per-tick cap, so the
     /// encoder refuses a run past it.
     public static let maximumCommandCount = 65_536
@@ -102,7 +106,7 @@ public struct StreamedRunCodec: Sendable {
     /// Content with a thermal and a motion entry for every cell (90,116).
     public static let maximumChunkContentBytes = SimulationGrid.cellCount
         * (1 + thermalEntryByteCount + motionEntryByteCount) + 4
-    /// The longest save: every section at its limit (278,710,596).
+    /// The longest save: every section at its limit (278,726,480).
     public static let maximumEncodedByteCount = headerByteCount + runByteCount + characterByteCount
         + vitalsByteCount
         + maximumWandSectionByteCount
@@ -111,6 +115,7 @@ public struct StreamedRunCodec: Sendable {
         + (4 + StreamedWorld.maxResidentSimulationChunks * (residentEntryByteCount + maximumChunkContentBytes))
         + (storeHeaderByteCount + ModifiedChunkStore.shippedBound * (storeEntryByteCount + maximumChunkContentBytes))
         + (4 + StreamedWorld.maxResidentSimulationChunks * flowEntryByteCount)
+        + (SaveCodec.debrisHeaderByteCount + maxLiveDebris * SaveCodec.debrisEntryByteCount)
 
     public init() {}
 
@@ -184,6 +189,8 @@ public struct StreamedRunCodec: Sendable {
         let flows = simulation.chunkFlows.map { ChunkFlowVelocity(position: $0.key, velocity: $0.value) }
             .sorted { ($0.position.y, $0.position.x) < ($1.position.y, $1.position.x) }
         try StreamedRunSaveLimits.validateChunkFlows(flows, resident: resident)
+        let debris = simulation.debrisState
+        try StreamedRunSaveLimits.validateDebris(debris)
 
         let encoder = SaveCodec.Encoder()
         var offsets: [StreamedRunSaveSection: Int] = [:]
@@ -291,6 +298,9 @@ public struct StreamedRunCodec: Sendable {
             encoder.writeU16(UInt16(bitPattern: flow.velocity.dx))
             encoder.writeU16(UInt16(bitPattern: flow.velocity.dy))
         }
+
+        offsets[.debris] = encoder.bytes.count
+        encoder.writeDebris(debris)
         return (encoder.bytes, offsets)
     }
 
@@ -570,6 +580,9 @@ public struct StreamedRunCodec: Sendable {
             previousFlow = flow.position
         }
 
+        reader.section = .debris
+        let debris = try reader.debris()
+
         guard reader.remaining == 0 else { throw StreamedRunSaveError.trailingBytes(reader.remaining) }
 
         // Validated: every slot id is in the registry, so none is emptied.
@@ -584,7 +597,7 @@ public struct StreamedRunCodec: Sendable {
         do {
             let world = try StreamedWorld(restoringSeed: seed, workers: workers, tick: tick, randomState: randomState,
                                           resident: residentEntries, commands: commands, store: store, focus: focus,
-                                          chunkFlows: flows)
+                                          chunkFlows: flows, debris: debris)
             var run = try StreamedRun(restoring: start, world: world, character: character, vitals: vitals,
                                       usedSanctuaries: usedSanctuaries)
             for stroke in strokes {

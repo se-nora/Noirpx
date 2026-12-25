@@ -103,9 +103,10 @@ public struct StreamedRun {
 
     /// FNV-1a, one word per value from 0, over the snapshot digest, the health
     /// in thousandths, the outcome (0 playing, 1 died), the used sanctuary
-    /// bits, then the creature population's words
-    /// (`StreamedCreatures.appendCreatureDigest`): what a replay of the run
-    /// pins.
+    /// bits, the creature population's words
+    /// (`StreamedCreatures.appendCreatureDigest`), then the live debris, also
+    /// when there is none (`DebrisState.appendDigest`): what a replay of the
+    /// run pins.
     public var stateDigest: UInt64 {
         var hash = fnv1aAppendWord(0, snapshot.digest)
         hash = fnv1aAppendWord(hash, UInt64(vitals.healthThousandths))
@@ -116,7 +117,9 @@ public struct StreamedRun {
         }
         hash = fnv1aAppendWord(hash, outcomeCode)
         hash = fnv1aAppendWord(hash, UInt64(usedSanctuaries))
-        return creaturePopulation.appendCreatureDigest(hash)
+        hash = creaturePopulation.appendCreatureDigest(hash)
+        world.simulation.debrisState.appendDigest(to: &hash)
+        return hash
     }
 
     /// The world's focus: the clamped camera center of the last step.

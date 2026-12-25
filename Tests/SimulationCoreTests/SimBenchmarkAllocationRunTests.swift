@@ -499,16 +499,17 @@ final class SimBenchmarkAllocationRunTests: XCTestCase {
     /// replay and catch accidental script changes. Re-recorded for rulesVersion 32
     /// (lava spends heat boiling water): 0x2f7a55f9cee23e07 -> 0x425805722ae6420e.
     /// Re-recorded for digest version 22 (biome structure rooms in roster worlds):
-    /// 0x425805722ae6420e -> 0xd99d8c8b3abe621d.
+    /// 0x425805722ae6420e -> 0xd99d8c8b3abe621d. Re-recorded for digest version 23
+    /// (saved debris), the version word alone: 0xd99d8c8b3abe621d -> 0x027bd0769d2a8f04.
     func testCaveRun1024x512DigestsPinned() throws {
         // Phased-1 schedule
         let phased1Scene = try CaveRun1024x512Scene(schedule: try .phased(workers: 1))
         let phased1Run = try runAllocationScene(phased1Scene, schedule: try .phased(workers: 1), meter: try AllocationMeter())
-        XCTAssertEqual(phased1Run.digest, 0xd99d8c8b3abe621d, "phased-1 digest must match seeded replay")
+        XCTAssertEqual(phased1Run.digest, 0x027bd0769d2a8f04,"phased-1 digest must match seeded replay")
 
         // Phased-4 schedule
         let phased4Scene = try CaveRun1024x512Scene(schedule: try .phased(workers: 4))
         let phased4Run = try runAllocationScene(phased4Scene, schedule: try .phased(workers: 4), meter: try AllocationMeter())
-        XCTAssertEqual(phased4Run.digest, 0xd99d8c8b3abe621d, "phased-4 digest must match seeded replay")
+        XCTAssertEqual(phased4Run.digest, 0x027bd0769d2a8f04,"phased-4 digest must match seeded replay")
     }
 }

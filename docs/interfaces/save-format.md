@@ -151,7 +151,7 @@ refuses, before it writes anything, bytes whose magic is not that of
 Each kind has a size cap. A Cave Run's is `SaveStore.maximumDataFileBytes` =
 16_777_240 bytes (the 24-byte header plus `SaveCodec.maximumPayloadBytes`,
 16 MiB); a streamed run's is `SaveStore.maximumStreamedDataFileBytes` =
-278_710_596 bytes (`StreamedRunCodec.maximumEncodedByteCount`). `SimulationCore`
+278_726_480 bytes (`StreamedRunCodec.maximumEncodedByteCount`). `SimulationCore`
 tests pin both, because `GamePersistence` cannot import the codecs. A file past
 the streamed cap could never decode as either kind, so it is
 `.corrupted(.corruptedSave)` from its size alone: the check is the first one in
@@ -184,11 +184,11 @@ Header, 24 bytes:
 | --- | --- | --- |
 | 0 | 4 | magic, ASCII `NRSV` = `0x4E 0x52 0x53 0x56` |
 | 4 | 2 | format version, `1` |
-| 6 | 2 | flags, defined per format version: format 1 defines none (`0`; nonzero is rejected), run format 8 defines bit 0 (a sanctuary block follows the pickup block), bit 1 (a perk block ends the sanctuary block), bit 2 (the sanctuary shop is one typed offer list), bit 3 (a creature-relations block follows the pickup and sanctuary blocks), bit 4 (the sanctuary shop was rerolled, one reroll byte ends the sanctuary block) and bit 5 (a boss encounter block ends the content); bits 1, 2 and 4 are valid only with the bits below them (bit 4 needs bits 0, 1 and 2), bit 3 with any of them and bit 5 with none of the sanctuary bits, so the accepted values are `0x0000`, `0x0001`, `0x0003`, `0x0007` and `0x0017`, each with or without `0x0008`, plus `0x0020` and `0x0028`, and the encoder writes `0x0000`, `0x0007` or `0x0017`, with or without `0x0008`, or `0x0020` or `0x0028` |
-| 8 | 2 | rules version, `32` |
-| 10 | 2 | digest version, `22` |
+| 6 | 2 | flags, defined per format version: format 1 defines none (`0`; nonzero is rejected), run format 9 defines bit 0 (a sanctuary block follows the pickup block), bit 1 (a perk block ends the sanctuary block), bit 2 (the sanctuary shop is one typed offer list), bit 3 (a creature-relations block follows the pickup and sanctuary blocks), bit 4 (the sanctuary shop was rerolled, one reroll byte ends the sanctuary block) and bit 5 (a boss encounter block ends the content); bits 1, 2 and 4 are valid only with the bits below them (bit 4 needs bits 0, 1 and 2), bit 3 with any of them and bit 5 with none of the sanctuary bits, so the accepted values are `0x0000`, `0x0001`, `0x0003`, `0x0007` and `0x0017`, each with or without `0x0008`, plus `0x0020` and `0x0028`, and the encoder writes `0x0000`, `0x0007` or `0x0017`, with or without `0x0008`, or `0x0020` or `0x0028` |
+| 8 | 2 | rules version, `33` |
+| 10 | 2 | digest version, `23` |
 | 12 | 4 | payload byte count u32, excluding the header |
-| 16 | 8 | material digest u64 of the saved world (digest version 22) |
+| 16 | 8 | material digest u64 of the saved world (digest version 23) |
 
 The payload, in this order:
 
@@ -233,9 +233,9 @@ decoder still materializes full 4,096-entry arrays so the restored `Simulation`
 is byte-for-byte equivalent in layout to one built by gameplay.
 
 The material digest in the header is the existing `SimulationSnapshot.digest`
-(FNV-1a, digest version 22) of the reconstructed world. It intentionally covers
+(FNV-1a, digest version 23) of the reconstructed world. It intentionally covers
 only the completed world, RNG state and liquid flow field; it does not cover
-queued commands or the gameplay block. It detects accidental world corruption and mismatched
+queued commands, live debris or the gameplay block. It detects accidental world corruption and mismatched
 version/layout, not tampering with gameplay scalars.
 
 ### Validation, limits, and errors
@@ -335,8 +335,9 @@ a declared count inconsistent with the remaining bytes; per-entry damage uses
 the more specific cases. Error payloads are values, not localized strings;
 hosts map them to their own user-facing text. The pickup errors
 (`invalidPickup`, `duplicatePickupIds`) and `payloadChecksumMismatch` (the
-[canonical run format](#version-8-canonical-run-format) only) are damaged content
-(`RunLoadFailureKind.damagedContent`).
+[canonical run format](#version-9-canonical-run-format) only) are damaged content
+(`RunLoadFailureKind.damagedContent`), and so is `invalidDebris(id:)`
+([Debris block](#debris-block)).
 
 ### Determinism and compatibility policy
 
@@ -347,13 +348,13 @@ Three independent numbers appear in the header:
   rejected. Trailing bytes and unknown flags are rejected rather than skipped,
   so v1 is deliberately not forward-compatible. Flags are defined per format
   version; a bit the version does not define is rejected as `unsupportedFlags`.
-- **Rules version** (32): the deterministic ruleset. It must be bumped whenever
+- **Rules version** (33): the deterministic ruleset. It must be bumped whenever
   the same seed, commands, and active region could produce a different state
   than under the previous rules (movement order, reaction order, thermal
   constants, RNG, material identifier reuse, character/course/warden behavior).
   A save resumed under different rules is rejected instead of silently
   producing a different game.
-- **Digest version** (22): the FNV-1a layout for `SimulationSnapshot` and the
+- **Digest version** (23): the FNV-1a layout for `SimulationSnapshot` and the
   header's `materialDigest`. `SaveCodec.digestVersion` derives from
   `SimulationSnapshot.digestVersion`, so the header cannot drift from the hash.
   A change that only adds state to the digest without changing what any rule
@@ -361,7 +362,7 @@ Three independent numbers appear in the header:
   does a change of generated chunk content alone (the biome structure rooms of roster-generated worlds).
   A change of generated creatures alone (rosters, the streamed spawn plan) bumps neither version, because
   creatures lie outside the snapshot digest (see
-  [snapshots and digest](snapshots-digest.md#cave-run-session-digest-creatures)). The exact
+  [snapshots and digest](snapshots-digest.md#cave-run-session-digest-creatures-and-debris)). The exact
   digest-version check rejects every other version's file.
 
 There is no v0 save and no migration: nothing has shipped, and no earlier save
@@ -371,7 +372,7 @@ reinterpretation of bytes. Because queued commands and gameplay state are
 outside the digest, byte equality plus digest equality is not a checksum of the
 whole file; it is a test oracle, not an integrity guarantee. The canonical run
 format carries a
-[whole-file checksum](#version-8-canonical-run-format); Beacon Run v1 does not.
+[whole-file checksum](#version-9-canonical-run-format); Beacon Run v1 does not.
 
 Same-device, same-build resume is guaranteed: for
 the same save bytes, same per-tick inputs, and same `activeChunks` region, the
@@ -392,8 +393,8 @@ log; it records no input history.
 public struct SaveCodec: Sendable {
     public static let headerByteCount = 24
     public static let formatVersion: UInt16 = 1
-    public static let rulesVersion: UInt16 = 32
-    public static let digestVersion = UInt16(SimulationSnapshot.digestVersion)  // 22
+    public static let rulesVersion: UInt16 = 33
+    public static let digestVersion = UInt16(SimulationSnapshot.digestVersion)  // 23
 
     public static let maximumPayloadBytes = 16 * 1024 * 1024
     public static let maximumChunkCount = 1_024
@@ -451,23 +452,23 @@ command-enqueueing API other than validated restoration.
 - `rulesVersion: 9 → 10` (new rigid body pass changes deterministic rules; command queue schema changed)
 - `digestVersion: 15 → 16` (derives from `SimulationSnapshot.digestVersion`)
 
-**Save payload:** No rigid body state or command queue changes. Rigid bodies are transient session state (like debris, projectiles) and are **not saved**. The command queue shape changed (new `CommandKind` variants), which bumps `rulesVersion`.
+**Save payload:** No rigid body state or command queue changes. Rigid bodies are transient session state (like projectiles) and are **not saved**. The command queue shape changed (new `CommandKind` variants), which bumps `rulesVersion`.
 
 **Compatibility:**
 - Old saves (rulesVersion 9, digestVersion 15) are rejected with `SaveError.unsupportedRulesVersion(9)`
 - No migration provided; rigid bodies are not persisted
 - On load, in-flight rigid bodies vanish; world geometry already reflects any carved terrain
 
-## Version 8: canonical run format
+## Version 9: canonical run format
 
-The canonical `encodeRun`/`decodeRun` format is v8 (`SaveCodec.runFormatVersion`)
-with `rulesVersion = 32` and `digestVersion = 22`. A file is the 24-byte header,
+The canonical `encodeRun`/`decodeRun` format is v9 (`SaveCodec.runFormatVersion`)
+with `rulesVersion = 33` and `digestVersion = 23`. A file is the 24-byte header,
 the content (the blocks below) and an 8-byte checksum:
 
 | Part | Size | Holds |
 | --- | --- | --- |
-| header | 24 | the [header fields](#wire-format) with format version `8`; the payload byte count covers content and checksum |
-| content | payload byte count - 8 | world, commands, liquid flow and run state blocks, then the blocks the flags select |
+| header | 24 | the [header fields](#wire-format) with format version `9`; the payload byte count covers content and checksum |
+| content | payload byte count - 8 | world, commands, liquid flow, debris and run state blocks, then the blocks the flags select |
 | checksum | 8 | u64, little-endian: FNV-1a 64 over every byte before it, header included |
 
 `decodeRun` checks in this order, and parses no content before the checksum
@@ -479,8 +480,8 @@ payload of at least 8 bytes (`truncatedInput`), the checksum
 checksum (`payloadSizeMismatch`).
 
 The checksum covers the whole file, so it protects what the material digest does
-not: commands, character, progression, wands, creatures and every other gameplay
-value. Each FNV-1a step is a bijection of the hash state, so a single changed
+not: commands, debris, character, progression, wands, creatures and every other
+gameplay value. Each FNV-1a step is a bijection of the hash state, so a single changed
 byte always changes the result; wider damage is missed only by a 64-bit
 collision. It detects accidents, not forgery: anyone can recompute it.
 
@@ -535,19 +536,19 @@ omitted and therefore have zero motion on restore. The arrays are part of the
 chunk snapshot and the saved-world digest.
 
 The Beacon Run v1 layout appends the same two motion fields after `fireElapsed`
-(20 bytes per nonempty cell) and shares `rulesVersion = 32` with the canonical
+(20 bytes per nonempty cell) and shares `rulesVersion = 33` with the canonical
 run format. The legacy Cave Run v3 encoder does not carry motion.
 
 ### Liquid flow block
 
-Beacon Run v1, Cave Run v3 and run v8 each store the completed tick's liquid
+Beacon Run v1, Cave Run v3 and run v9 each store the completed tick's liquid
 flow field (`SimulationSnapshot.chunkFlows`, see
 [liquid flow velocity](liquid-flow-velocity.md)) as a block placed after the
 command queue: u32 count, then per entry in strictly ascending (chunk y, chunk
 x) order x i32, y i32, dx u16 and dy u16 (the `FlowVelocity` components'
 two's-complement bit patterns, 12 bytes). In Beacon v1 the gameplay block
-follows it; in Cave Run v3 it ends the payload; in run v8 the digest and run
-state block follow it.
+follows it; in Cave Run v3 it ends the payload; in run v9 the
+[debris block](#debris-block) and then the digest and run state block follow it.
 
 The digest in the header ends with the same flow block bytes the snapshot
 digest ends with (`SimulationSnapshot.appendChunkFlows`), so a flow-only
@@ -563,9 +564,9 @@ Decode is fail-closed: a count the remaining bytes cannot hold throws
 component beyond `FlowVelocity.maximumMagnitudeQ8` (2,048) throw
 `SaveError.invalidChunkFlow(ChunkPosition)`. Encode validates the same way.
 The change adds no rules, so it leaves `rulesVersion` as it was; the exact
-`digestVersion` check (22) rejects every older file with
+`digestVersion` check (23) rejects every file of another digest version with
 `SaveError.unsupportedDigestVersion`, and no migration exists. The streamed run
-format (NRSW version 5) stores the same field as its flows section, see
+format (NRSW version 6) stores the same field as its flows section, see
 below.
 
 The player's status block follows the u16 modifiers: seven
@@ -618,8 +619,8 @@ so a restored death cannot drop a flask twice. It holds no
 starts with both empty.
 
 Decode rejects other canonical run formats and rules rather than migrating
-them: a format 7 save fails with `SaveError.unknownFormatVersion(7)`, and a save
-at `rulesVersion` 31 or earlier (Beacon Run v1 included) fails with
+them: a format 8 save fails with `SaveError.unknownFormatVersion(8)`, and a save
+at `rulesVersion` 32 or earlier (Beacon Run v1 included) fails with
 `SaveError.unsupportedRulesVersion`. Version 30 is the creature relations:
 creature factions, packs, provocation and target locks decide whom a creature
 attacks, so the same seed, commands and region no longer reproduce a run
@@ -629,11 +630,58 @@ the same seed, commands and region no longer reproduce a run recorded under 30.
 Version 32 is where lava spends heat boiling water: a quench costs the lava
 3000 of its heat and hardens it only at 3000 or less, so the same seed, commands
 and region no longer reproduce a run recorded under 31.
+Version 33 is where debris lives until its material rests in an empty cell, so a
+run with a blast no longer reproduces one recorded under 32.
 Motion is validated, never clamped:
 empty/non-profile cells require zeroes; sand velocity is [-512, 0], water
 [-768, 0], Steam [0, 1024], and remainders [-255, 255]. Invalid entries throw
 `SaveError.invalidMotionState`. `steamDragPhase` is thermal save state and is
 preserved verbatim; Steam movement does not consume it.
+
+### Debris block
+
+The canonical run format and the [streamed run format](#streamed-run-nrsw) store
+every live [debris particle](debris-particles.md), flying, waiting and held, and
+the next debris id. The block is always present, also with no particle. In run
+v9 it follows the liquid flow block; in NRSW it is the last section. Beacon Run
+v1 and Cave Run v3 do not carry it.
+
+| Field | Type |
+| --- | --- |
+| next debris id | u64 |
+| particle count | u32, at most `maxLiveDebris` = 512 |
+| per particle, by strictly ascending id: | 31 bytes |
+| id | u64 |
+| material | u8 |
+| position x, y; velocity x, y | i32 each, raw Q8 |
+| gravity factor | u16 |
+| `lifetimeTicks` (flying ticks left) | u16 |
+| `age` (ticks flown) | u16 |
+
+The largest block is 12 + 512 x 31 = 15,884 bytes.
+
+Decode checks the count before it reads or allocates a particle: a count the
+remaining bytes cannot hold is `SaveError.truncatedInput`
+(`StreamedRunSaveError.truncated(.debris)` in NRSW), then a count above 512 is
+`invalidDebris(id: 0)`. An unknown material byte is `unknownMaterial`. Every
+other fault is `invalidDebris(id:)` with the id of the first bad particle, or 0
+for a next debris id of 0. Both error types have the case. A valid block has:
+
+- ids of 1 or more, strictly ascending, all below the next debris id
+- a known material that is neither empty nor indestructible, and the gravity
+  factor 128
+- each particle either flying (`lifetimeTicks` 1 to 120, `age` = 120 -
+  `lifetimeTicks`, velocity x within ±512 and y within ±15,872) or waiting
+  (`lifetimeTicks` 0, `age` at most 120, zero velocity, position at its cell's
+  origin)
+- each particle's cell inside `Simulation.coordinateBounds` (run v9) or
+  `StreamedWorld.worldChunks` (NRSW); the chunk need not be resident, because
+  held debris waits there
+
+Encode and `CaveRun.restore` apply the same rules (`DebrisState.firstInvalidId`).
+The material digest does not cover the block; the run digests do
+([debris words](snapshots-digest.md#debris-words)). A sealed region and the
+search budget belong to one tick and are not saved.
 
 ### Sanctuary block
 
@@ -795,8 +843,8 @@ persisted, so a restored run, in the sanctuary or not, starts with both empty;
 A creature's relations are three fields of `CreatureSaveState`: `packId` (the
 creature that leads its pack), `provoked` (the player's hit turned it hostile)
 and `lockedTargetId` (the creature it keeps fighting). They decide whom it
-attacks and enter the session digest, so a restored run needs them to continue
-as the saved run would have. Header flag bit 3
+attacks, so a restored run needs them to continue as the saved run would have;
+`provoked` and `lockedTargetId` also enter the session digest. Header flag bit 3
 (`SaveCodec.creatureRelationsBlockFlag`, `0x0008`) says a block with the
 creatures that hold any of them follows, after the sanctuary block if there is
 one; it ends the content unless the
@@ -837,8 +885,8 @@ array (`.creaturePackId`); a `lockedTargetId` is the id of a living saved
 creature other than the holder (`.creatureLockedTargetId`). The creature pass
 drops a lock on a dead target at the end of each tick, so a saved lock always
 meets the rule. `CaveRun.restore` copies the three fields onto the restored
-creatures, and the recomputed session digest, which holds them, then has to
-match the saved one.
+creatures. No session digest is saved: the whole-file checksum covers the block,
+and the header's material digest covers only the world.
 
 A streamed run (NRSW) does not save creatures, so it carries no relation state:
 a resumed streamed run repopulates creatures from the spawn plan with no pack,
@@ -909,15 +957,16 @@ A format, terrain, material or spell blueprint id the build does not know reads
 as "save is from another game version", which includes a version-1 file (it has no vitals
 section), a version-2 file (its vitals have no used sanctuaries and its
 terrain has no sanctuary rooms), a version-3 file (it has no flows
-section) and a version-4 file (it has no wand section); such a slot keeps its
+section), a version-4 file (it has no wand section) and a version-5 file (it
+has no debris section); such a slot keeps its
 files and is not marked damaged. Any other
 decode error, `invalidVitals` among them, reads as "save is damaged".
 
 ### Layout
 
-Little-endian, version 5:
+Little-endian, version 6:
 
-1. **header** (8 B): magic `4E 52 53 57`, `formatVersion` u16 = 5,
+1. **header** (8 B): magic `4E 52 53 57`, `formatVersion` u16 = 6,
    `StreamedWorldGenerator.terrainVersion` u16 = 3.
 2. **run** (37 B): seed u64, completed tick u64, random state u64, start tag
    u8 (0 spawn pad with parameter 0, 1 corridor with its depth, 2 gallery with
@@ -967,14 +1016,17 @@ Little-endian, version 5:
    field): count u32, then per entry in strictly ascending (y, x) order x i32,
    y i32, dx u16 and dy u16 (the `FlowVelocity` components' two's-complement
    bit patterns, 12 B). Every entry is on a resident chunk.
+11. **debris** (12 to 15,884 B): next debris id u64, count u32, then per
+   particle 31 B in strictly ascending id order, laid out as in the
+   [debris block](#debris-block). Its chunk need not be resident.
 
 Content: 4,096 material bytes, then the non-zero thermal states (count u16;
 index u16, heat u16, burning u8, burn elapsed u16, fire elapsed u16, steam
 drag phase u16) and the non-zero motion states (count u16; index u16,
 velocity i32, remainder i32), each by strictly increasing index. The encoding
 is canonical: residents and flows by (y, x), the store in storage order,
-commands and strokes in queue order, sparse entries by index; no set or
-dictionary order reaches the bytes.
+commands and strokes in queue order, sparse entries by index, debris by id; no
+set or dictionary order reaches the bytes.
 
 ### Measured size
 
@@ -997,9 +1049,9 @@ cache. The decode worker count is a fixed benchmark setting (2), not read from
 the machine; the app's streamed-run load decodes on
 `SimulationWorker.hostPhasedWorkerCount` workers, which is 2 when the device has
 at least 2 active processors and 1 otherwise. These are not iPhone evidence. The encoded size is about 2.3% of
-`maximumEncodedByteCount` (278,710,596 bytes), and each dug chunk costs roughly
-4.1 KB. The figures were not re-measured since the wand section; a save grows
-by at most 194 bytes (the section's largest size).
+`maximumEncodedByteCount` (278,726,480 bytes), and each dug chunk costs roughly
+4.1 KB. The figures leave out the wand and debris sections, which add at most
+194 and 15,884 bytes.
 
 ### Limits and errors
 
@@ -1011,9 +1063,9 @@ its limit and the remaining bytes before anything is allocated).
 | Check | Limit | Error |
 |---|---|---|
 | Workers | `1...SimulationSchedule.maximumWorkerCount` contains `decode(_:workers:)`'s `workers`, checked before any byte | `SimulationError.invalidWorkerCount` |
-| Input length | `maximumEncodedByteCount` = 278,710,596 (every section at its limit) | `oversizedInput` |
+| Input length | `maximumEncodedByteCount` = 278,726,480 (every section at its limit) | `oversizedInput` |
 | Any read past the end | | `truncated(section)` |
-| Magic, version, terrain | NRSW, 5, `terrainVersion` | `badMagic`, `unknownFormatVersion`, `terrainVersionMismatch` |
+| Magic, version, terrain | NRSW, 6, `terrainVersion` | `badMagic`, `unknownFormatVersion`, `terrainVersionMismatch` |
 | Start | known tag, start position computable | `invalidStart` |
 | Focus | inside `StreamedWorld.worldCells`; equal to `StreamedRun.focus(forCameraCenter:)` of the character | `focusOutsideWorld`, `focusMismatch` |
 | Character body | every cell of the 5 × 9 body within `Simulation.coordinateBounds` (±1,000,000) | `characterOutOfBounds` |
@@ -1031,7 +1083,8 @@ its limit and the remaining bytes before anything is allocated).
 | Content | known materials; indices strictly increasing below 4,096; thermal and motion entries only on occupied cells, non-zero, burning 0/1, motion within the material's profile | `unknownMaterial`, `malformedChunk`, `invalidThermalState`, `invalidMotionState` |
 | Store | bound = `shippedBound`; reverted count ≤ `Int64.max`; count ≤ bound; inside `worldChunks`; no position twice in the store or also resident | `storeBoundMismatch`, `invalidRevertedCount`, `storedCountAboveBound`, `chunkOutsideWorld`, `duplicateChunk` |
 | Flows | count entries fit in the remaining bytes; strictly ascending (y, x); each on a resident chunk; dx and dy within ±2,048 (`FlowVelocity.maximumMagnitudeQ8`) | `truncated(.flows)`, `invalidChunkFlow` |
-| After the flows | no byte left | `trailingBytes` |
+| Debris | count entries fit in the remaining bytes; count ≤ 512 (`maxLiveDebris`); known material; the rules of the [debris block](#debris-block), each cell inside `worldChunks` | `truncated(.debris)`, `unknownMaterial`, `invalidDebris(id:)` |
+| After the debris | no byte left | `trailingBytes` |
 | Restore | any error of the restore hooks (unreachable after the checks above) | `restoreFailed` |
 
 **Encode implies decode.** Whatever encodes decodes to an equal run. Encoder
@@ -1063,7 +1116,7 @@ from the wand), `invalidWand(.stats)`, `(.capacity)`, `(.slotCount)`,
 `(.activeSlot)` or `(.cooldown)` for a wand the format cannot hold, and
 `unknownBlueprintId` for a slot spell outside the registry.
 
-Decode holds the input for the whole parse: the worst case is the 278,710,596-byte
+Decode holds the input for the whole parse: the worst case is the 278,726,480-byte
 input plus the 152 MiB store it rebuilds.
 
 ### Saved, derived and dropped
@@ -1079,7 +1132,8 @@ input plus the 152 MiB store it rebuilds.
   per slot the blueprint id, remaining cooldown and modifier flag) and the
   current mana; the store's chunks, storage
   order, bound and reverted count; the liquid flow field, published until the
-  first step after the restore.
+  first step after the restore; every live debris particle and the next debris
+  id, so debris ids continue after a resume.
 - **Derived on restore:** the generator, the spawn (from the start), a fresh
   pre-generator, the shipped install budget and ceilings; the simulation's
   world rect, phased schedule on the worker count the caller passes to
@@ -1093,7 +1147,7 @@ resolved from `RecipeRegistry` by its saved id; an empty creature population:
   the first step populates every eligible chunk from the plan, so kills
   made before the save return. The residency inputs are not run state: the caller's camera
   supplies them on every step after the restore as before it.
-- **Dropped:** in-flight projectiles, debris, rigid bodies, entity commands,
+- **Dropped:** in-flight projectiles, rigid bodies, entity commands,
   last-explosion and blast-flash state, projectile paths, audio playback,
   contact candidates, fire cadence and scheduling scratch (per-chunk touched
   and moved stamps); the creature population (`StreamedCreatures`: creatures,
@@ -1101,8 +1155,8 @@ resolved from `RecipeRegistry` by its saved id; an empty creature population:
   ticks and creature tick counters). A successful encode never holds a
   queued creature blast, since a queued explosion is refused. Saving with a projectile in flight succeeds and the
   restored run has none
-  (`StreamedRunCodecTests/testSaveWithProjectileInFlightDropsIt`). Entity ids
-  restart at 1, so `castSpell` returns different ids after a resume; ids enter
+  (`StreamedRunCodecTests/testSaveWithProjectileInFlightDropsIt`). Projectile and
+  body ids restart at 1, so `castSpell` returns different ids after a resume; ids enter
   neither the digest nor the encoding. A queued explosion is not dropped: the
   encoder refuses the run (`invalidBrush`). The wand's cast state, next slot
   index, modifier queue, pending aim offsets and cast events are not saved,

@@ -324,13 +324,13 @@ public struct Simulation {
     private(set) var projectiles: [ProjectileEntity] = []
     /// Monotonically increasing ID for new projectiles.
     private var nextProjectileId: UInt64 = 1
-    /// Active debris particles in the simulation. Advanced after projectiles each tick.
-    /// Not saved (transient session state, like pendingExplosions/lastBlastFlash).
+    /// Live debris particles, flying or waiting, in ascending id order.
+    /// Advanced after projectiles each tick.
     private var debris: [DebrisParticle] = []
     /// Monotonically increasing ID for new debris particles.
     private var nextDebrisId: UInt64 = 1
     /// Active rigid bodies in the simulation. Advanced after debris each tick.
-    /// Not saved (transient session state, like debris).
+    /// Not saved (transient session state).
     var rigidBodies: [RigidBodyEntity] = []
     /// Monotonically increasing ID for new rigid bodies.
     private var nextRigidBodyId: UInt64 = 1
@@ -770,7 +770,8 @@ public struct Simulation {
 
     // MARK: - Save / load (Cave Run v2)
 
-    /// Encodes this simulation's current state to the Cave Run v2 save format.
+    /// Encodes this simulation's current state to the Cave Run v2 save format,
+    /// which carries no debris (tests only; run saves carry it).
     /// - Parameters:
     ///   - digest: The header digest (typically `snapshot.digest`) to embed so
     ///     decoders can verify material-state integrity.
@@ -803,7 +804,8 @@ public struct Simulation {
     }
 
     /// Replaces this simulation's state with the contents of a v2 Cave Run save
-    /// blob, preserving enqueue order of queued commands.
+    /// blob, preserving enqueue order of queued commands. The blob carries no
+    /// debris: the restored simulation has none and its debris ids start at 1.
     /// - Parameters:
     ///   - bytes: Full file bytes (24-byte NRSV header + v2 payload).
     ///   - expectedDigest: Optional digest to verify integrity. If provided,
@@ -856,7 +858,8 @@ public struct Simulation {
             )
         }
 
-        let restored = Simulation(
+        try SaveCodec.validateDebris(state.debris)
+        var restored = Simulation(
             seed: state.seed,
             tick: state.tick,
             randomState: state.randomState,
@@ -866,6 +869,7 @@ public struct Simulation {
             schedule: schedule,
             chunkFlows: try SaveCodec.restorableChunkFlows(state.chunkFlows)
         )
+        restored.restoreDebris(state.debris)
         self = restored
     }
 
@@ -1722,157 +1726,194 @@ public struct Simulation {
         return localFlash.sorted { ($0.y, $0.x) < ($1.y, $1.x) }
     }
 
-    /// Advances all debris particles for the current tick.
-    /// Runs after projectiles, before tick publish.
-    /// Deposits material on collision or lifetime expiry (conservation invariant:
-    /// every spawned particle deposits exactly once, unless all 9 neighborhood
-    /// cells are occupied).
+    /// The live debris and the id the next particle gets.
+    var debrisState: DebrisState { DebrisState(particles: debris, nextId: nextDebrisId) }
+
+    /// Replaces the live debris with `state`.
+    mutating func restoreDebris(_ state: DebrisState) {
+        debris = state.particles
+        nextDebrisId = state.nextId
+    }
+
+    /// Advances all debris particles for the current tick, in ascending id
+    /// order. Runs after projectiles, before tick publish.
+    ///
+    /// Conservation: a particle stays alive until it puts its material into an
+    /// empty cell; it is never dropped and never replaces another material. It
+    /// crosses neither a solid cell nor a diagonal corner between two of them.
     mutating func advanceDebris(tick: UInt64, moved: inout MovedTracker, activeChunks: ChunkRegion?) {
         guard !debris.isEmpty else { return }
 
-        // Per-tick cap: keep lowest IDs for determinism.
-        if debris.count > maxDebrisPerTick {
-            debris = Array(debris.prefix(maxDebrisPerTick))
-        }
-
-        // Material lookup and bounds check closures — avoid capturing self in mutating context
-        // by using local copies of the methods.
-        // Note: We can't use closures capturing self while also mutating self, so we inline deposit.
-
-        var stillActive: [DebrisParticle] = []
-        stillActive.reserveCapacity(debris.count)
-
+        var search = DebrisSurfaceSearch()
+        var survivors: [DebrisParticle] = []
+        survivors.reserveCapacity(debris.count)
         for var particle in debris {
-            // Decrement lifetime; if it reaches 0 this tick, particle deposits and dies.
+            if let cell = advanceDebrisParticle(&particle, search: &search, activeChunks: activeChunks) {
+                assert(material(at: cell) == .empty, "debris deposit would replace matter at \(cell)")
+                set(particle.material, at: cell)
+                assert(material(at: cell) == particle.material, "debris deposit dropped at \(cell)")
+                search.recordDeposit(of: particle.material, at: cell)
+                moved.insert(cell)
+            } else {
+                survivors.append(particle)
+            }
+        }
+        debris = survivors
+    }
+
+    /// One particle's turn. Returns the cell its material comes to rest in, or
+    /// nil when the particle stays alive.
+    private func advanceDebrisParticle(_ particle: inout DebrisParticle, search: inout DebrisSurfaceSearch,
+                                       activeChunks: ChunkRegion?) -> CellPosition? {
+        var cell = particle.position.cell()
+        // Held: its chunk is frozen or evicted, so its lifetime stands still.
+        guard isOpenToDebris(cell, activeChunks: activeChunks) else { return nil }
+
+        let material = particle.material
+        if particle.lifetimeTicks > 0 {
             particle.lifetimeTicks -= 1
             particle.age += 1
-
-            let fromCell = particle.position.cell()
-
-            let newPosition = FixedPoint(
+            let target = FixedPoint(
                 x: particle.position.x &+ particle.velocity.x,
                 y: particle.position.y &+ particle.velocity.y
             )
+            particle.velocity.y = particle.velocity.y &- Int32(particle.gravityFactor)
 
-            if particle.gravityFactor > 0 {
-                particle.velocity.y = particle.velocity.y &- Int32(particle.gravityFactor)
-            }
-
-            let toCell = newPosition.cell()
-
-            if particle.lifetimeTicks == 0 {
-                // Lifetime expiry: deposit at current cell (no movement this tick for deposit target).
-                let depositCell = fromCell == toCell ? fromCell : toCell
-                // Inline deposit logic
-                if isInBounds(depositCell) && material(at: depositCell) == .empty {
-                    set(particle.material, at: depositCell)
-                    moved.insert(depositCell)
-                } else {
-                    let neighborOffsets: [(dx: Int, dy: Int)] = [
-                        (-1, -1), (0, -1), (1, -1),
-                        (-1, 0), (1, 0),
-                        (-1, 1), (0, 1), (1, 1)
-                    ]
-                    for offset in neighborOffsets {
-                        let candidate = CellPosition(x: depositCell.x + offset.dx, y: depositCell.y + offset.dy)
-                        if isInBounds(candidate) && material(at: candidate) == .empty {
-                            set(particle.material, at: candidate)
-                            moved.insert(candidate)
-                            break
-                        }
-                    }
-                    // Lost if no empty neighbor
+            if isFlyableByDebris(cell, activeChunks: activeChunks) {
+                let flight = debrisFlight(of: material, from: cell, to: target.cell(), activeChunks: activeChunks)
+                if !flight.isStopped && particle.lifetimeTicks > 0 {
+                    particle.position = target
+                    return nil
                 }
-                continue
+                if let restingCell = flight.restingCell { return restingCell }
+                cell = flight.lastCell
             }
-
-            // Normal movement (lifetime > 0).
-            if fromCell == toCell {
-                particle.position = newPosition
-                stillActive.append(particle)
-                continue
-            }
-
-            // Bresenham traversal from fromCell (exclusive) to toCell (inclusive),
-            // checking each stepped cell for collision. Same algorithm as ProjectileEntity.
-            var x = fromCell.x
-            var y = fromCell.y
-            let dx = abs(toCell.x - fromCell.x)
-            let dy = abs(toCell.y - fromCell.y)
-            let sx = fromCell.x < toCell.x ? 1 : -1
-            let sy = fromCell.y < toCell.y ? 1 : -1
-            var err = dx - dy
-
-            var collided = false
-            var impactCell = CellPosition(x: 0, y: 0)
-            /// Bresenham step cap: `max(dx, dy)` plus a small guard. Beyond this,
-            /// the tick must stop rather than spin forever on a pathological trace.
-            let stepCap = max(dx, dy) + 4
-            var steps = 0
-
-            while true {
-                let cell = CellPosition(x: x, y: y)
-
-                steps += 1
-                guard steps <= stepCap else {
-                    collided = true
-                    impactCell = CellPosition(x: x - sx, y: y - sy)
-                    break
-                }
-
-                if cell != fromCell {
-                    if !isInBounds(cell) {
-                        collided = true
-                        impactCell = CellPosition(x: x - sx, y: y - sy)
-                        break
-                    }
-
-                    let material = material(at: cell)
-                    if material.blocksCharacter {
-                        collided = true
-                        impactCell = cell
-                        break
-                    }
-                }
-
-                if x == toCell.x && y == toCell.y { break }
-
-                let e2 = 2 * err
-                if e2 > -dy { err -= dy; x += sx }
-                if e2 < dx  { err += dx; y += sy }
-            }
-
-            if collided {
-                // Inline deposit logic
-                if isInBounds(impactCell) && material(at: impactCell) == .empty {
-                    set(particle.material, at: impactCell)
-                    moved.insert(impactCell)
-                } else {
-                    let neighborOffsets: [(dx: Int, dy: Int)] = [
-                        (-1, -1), (0, -1), (1, -1),
-                        (-1, 0), (1, 0),
-                        (-1, 1), (0, 1), (1, 1)
-                    ]
-                    for offset in neighborOffsets {
-                        let candidate = CellPosition(x: impactCell.x + offset.dx, y: impactCell.y + offset.dy)
-                        if isInBounds(candidate) && material(at: candidate) == .empty {
-                            set(particle.material, at: candidate)
-                            moved.insert(candidate)
-                            break
-                        }
-                    }
-                    // Lost if no empty neighbor
-                }
-            } else {
-                particle.position = newPosition
-                stillActive.append(particle)
-            }
+            particle.lifetimeTicks = 0
+            particle.position = FixedPoint.fromCells(x: cell.x, y: cell.y)
+            particle.velocity = FixedPoint(x: 0, y: 0)
         }
 
-        debris = stillActive
+        return search.nearestRestingCell(
+            from: cell, blocksCharacter: material.blocksCharacter,
+            rows: { debrisRows(of: $0, activeChunks: activeChunks) }).cell
     }
 
-    /// Maximum rigid bodies processed per tick (deterministic cap, like debris).
+    /// What one tick of debris flight met on its way.
+    private struct DebrisFlight {
+        /// The last cell of the walk the material may rest in, if any.
+        var restingCell: CellPosition?
+        /// The last cell the particle could fly into.
+        var lastCell: CellPosition
+        /// Whether something kept the particle from its target cell.
+        var isStopped = false
+    }
+
+    /// Walks the Bresenham line from `start` to `target` up to the first cell
+    /// debris cannot fly into. A diagonal step also needs one of the two cells
+    /// beside it, so the walk is always connected through cell edges.
+    private func debrisFlight(of material: Material, from start: CellPosition, to target: CellPosition,
+                              activeChunks: ChunkRegion?) -> DebrisFlight {
+        var flight = DebrisFlight(lastCell: start)
+        if isRestable(start, for: material, activeChunks: activeChunks) { flight.restingCell = start }
+
+        let dx = abs(target.x - start.x)
+        let dy = abs(target.y - start.y)
+        let sx = start.x < target.x ? 1 : -1
+        let sy = start.y < target.y ? 1 : -1
+        var err = dx - dy
+        while flight.lastCell != target {
+            let cell = flight.lastCell
+            var x = cell.x
+            var y = cell.y
+            let e2 = 2 * err
+            if e2 > -dy { err -= dy; x += sx }
+            if e2 < dx { err += dx; y += sy }
+
+            let next = CellPosition(x: x, y: y)
+            guard isFlyableByDebris(next, activeChunks: activeChunks),
+                  x == cell.x || y == cell.y
+                    || isFlyableByDebris(CellPosition(x: x, y: cell.y), activeChunks: activeChunks)
+                    || isFlyableByDebris(CellPosition(x: cell.x, y: y), activeChunks: activeChunks) else {
+                flight.isStopped = true
+                break
+            }
+            flight.lastCell = next
+            if isRestable(next, for: material, activeChunks: activeChunks) { flight.restingCell = next }
+        }
+        return flight
+    }
+
+    /// Whether debris may enter `cell` this tick: inside the world and in a
+    /// chunk that is active and resident. An active region implies residency:
+    /// `advance` rejects one with a chunk that is not resident.
+    private func isOpenToDebris(_ cell: CellPosition, activeChunks: ChunkRegion?) -> Bool {
+        guard isInBounds(cell) else { return false }
+        let (chunk, _) = SimulationGrid.locate(cell)
+        return isOpenToDebris(chunk, activeChunks: activeChunks)
+    }
+
+    private func isOpenToDebris(_ chunk: ChunkPosition, activeChunks: ChunkRegion?) -> Bool {
+        activeChunks?.contains(chunk) ?? admitsAllocation(at: chunk)
+    }
+
+    private func isFlyableByDebris(_ cell: CellPosition, activeChunks: ChunkRegion?) -> Bool {
+        guard isOpenToDebris(cell, activeChunks: activeChunks) else { return false }
+        switch material(at: cell).properties.phase {
+        case .empty, .gas, .energy: return true
+        case .static, .powder, .liquid: return false
+        }
+    }
+
+    /// Whether `material` may come to rest in `cell`: only in an empty one, and
+    /// never in the player's body when it blocks the character.
+    private func isRestable(_ cell: CellPosition, for material: Material, activeChunks: ChunkRegion?) -> Bool {
+        self.material(at: cell) == .empty && isOpenToDebris(cell, activeChunks: activeChunks)
+            && !(material.blocksCharacter && ownerBodyCells.contains(cell))
+    }
+
+    /// The cells of one chunk as the search of waiting debris reads them.
+    private func debrisRows(of position: ChunkPosition, activeChunks: ChunkRegion?) -> DebrisChunkRows {
+        guard isOpenToDebris(position, activeChunks: activeChunks) else { return .closed }
+        // The world's edge does not fall on a chunk edge.
+        let columns = Self.localCellsInBounds(chunkCoordinate: position.x)
+        let lines = Self.localCellsInBounds(chunkCoordinate: position.y)
+        var rows = DebrisChunkRows.closed
+        let cells = chunk(at: position)?.cells.storage
+        let classes = DebrisChunkRows.classByRawValue
+        for y in 0..<Self.chunkWidth where lines & (1 << UInt64(y)) != 0 {
+            guard let cells else {
+                rows.empty[y] = columns
+                continue
+            }
+            var empty: UInt64 = 0
+            var filled: UInt64 = 0
+            for x in 0..<Self.chunkWidth {
+                let cellClass = classes[Int(cells[y * Self.chunkWidth + x].rawValue)]
+                empty |= UInt64(cellClass & DebrisChunkRows.emptyClass) << UInt64(x)
+                filled |= UInt64((cellClass & DebrisChunkRows.filledClass) >> 1) << UInt64(x)
+            }
+            rows.empty[y] = empty & columns
+            rows.filled[y] = filled & columns
+        }
+        for cell in ownerBodyCells {
+            let (bodyChunk, index) = SimulationGrid.locate(cell)
+            guard bodyChunk == position else { continue }
+            rows.body[index / Self.chunkWidth] |= 1 << UInt64(index % Self.chunkWidth)
+        }
+        return rows
+    }
+
+    /// Bit n is set when local coordinate n of the chunks at `chunkCoordinate`
+    /// on one axis lies inside `coordinateBounds`.
+    private static func localCellsInBounds(chunkCoordinate: Int) -> UInt64 {
+        let origin = chunkCoordinate * chunkWidth
+        let first = max(coordinateBounds.lowerBound - origin, 0)
+        let last = min(coordinateBounds.upperBound - origin, chunkWidth - 1)
+        guard first <= last else { return 0 }
+        return (UInt64.max << UInt64(first)) & (UInt64.max >> UInt64(chunkWidth - 1 - last))
+    }
+
+    /// Maximum rigid bodies processed per tick (deterministic cap).
     private static let maxRigidBodiesPerTick = 256
 
     /// Advances all rigid bodies for the current tick.
@@ -2209,6 +2250,14 @@ extension Simulation {
             blastFlash.insert(center)
         }
 
+        // Only debris that flies this tick uses up the spawn limit: waiting debris
+        // and debris held in a frozen or evicted chunk do not.
+        var flyingDebrisCount = debris.reduce(0) { count, particle in
+            let flies = particle.lifetimeTicks > 0
+                && isOpenToDebris(particle.position.cell(), activeChunks: activeChunks)
+            return flies ? count + 1 : count
+        }
+
         let origin = input.blastOrigin
         let radiusSquared = radius * radius
         let side = 2 * radius + 1
@@ -2343,7 +2392,8 @@ extension Simulation {
                 // Spawn debris when cell is destroyed to .empty (not fire/steam conversion).
                 if newMaterial == .empty {
                     let roll = blastRoll(at: pos, tick: tick, salt: debrisSpawnSalt)
-                    if roll % 100 < debrisSpawnChance && debris.count < maxDebrisPerExplosion {
+                    if roll % 100 < debrisSpawnChance && flyingDebrisCount < maxDebrisPerExplosion
+                        && debris.count < maxLiveDebris {
                         let dx = pos.x - origin.x
                         let dy = pos.y - origin.y
                         let distance = max(abs(dx), abs(dy))
@@ -2366,6 +2416,7 @@ extension Simulation {
                         )
                         nextDebrisId &+= 1
                         debris.append(particle)
+                        flyingDebrisCount += 1
                     }
                 }
 

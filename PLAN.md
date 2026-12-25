@@ -1298,7 +1298,7 @@ emitter and are the same as without it.
   calling thread; the app host runs the host worker count (2 on machines with
   2+ active cores, otherwise 1); `StreamedWorld` and `StreamedRun` take
   `workers:`. The schedule is not part of snapshots, digests or saves.
-  `SaveCodec.rulesVersion` is 32; saves recorded under 31 or earlier are
+  `SaveCodec.rulesVersion` is 33; saves recorded under 32 or earlier are
   rejected. Contract:
   [core grid](docs/interfaces/core-grid-commands.md#material-pass-schedule).
 - The simulation reproduces the same state for the same initial state, seed,
@@ -1704,13 +1704,13 @@ at the pool's right edge orange-brown.
   mouse precision on touch.
 - Saves are versioned representations of authoritative state, seed, and
   progression, written atomically with explicit failure handling.
-- **A Cave Run save ends in a checksum of its own bytes:** format 8 closes the
+- **A Cave Run save ends in a checksum of its own bytes:** format 9 closes the
   file with FNV-1a 64 over every preceding byte, checked before any content is
   parsed, because the stored digest covers the simulation only and a damaged
   inventory, perk or pickup byte could otherwise load as a different run. It
-  detects accidents, not forgery. Format 7 files are refused, not migrated, as
-  every other run format is. See
-  [save format](docs/interfaces/save-format.md#version-8-canonical-run-format).
+  detects accidents, not forgery. Files of every other run format are refused,
+  not migrated. See
+  [save format](docs/interfaces/save-format.md#version-9-canonical-run-format).
 - **Dying deletes the run's saves.** A run's identity (an optional UUID) lives
   only in the slot's JSON sidecar (`runIdentity`, omitted when nil), outside
   the NRSV/NRSW payload, so same-seed runs still encode byte-identically and
@@ -2188,15 +2188,15 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   also drives the start exclusion and the sanctuary clearance, so bodies at a
   gap of 49 or 50 from a start or sanctuary leave the plan in every band,
   bands 0 and 1 included; that is the only change those bands see. Versions:
-  `terrainVersion` stays 3 and `rulesVersion` stays 32 (no generated cell and
-  no rule changes; the biome structure rooms and the streamed blend are the
-  precedents). `digestVersion` stays 22: it marks what `SimulationSnapshot.digest`
-  hashes, generated chunk content included, creatures lie outside it, and
-  rosters and the spawn plan change no cell. A level 3+ Cave Run save or a
-  streamed save resumed on this build meets the new rosters; nothing has
-  shipped and resume is promised for the same build only. A bump to 23 would
-  move every digest through the version word and hide whether a level 1 or 2
-  golden moved. See [world streaming](docs/interfaces/world-streaming.md#creatures)
+  the rosters move none of `terrainVersion`, `rulesVersion` and `digestVersion`
+  (no generated cell and no rule changes; the biome structure rooms and the
+  streamed blend are the precedents). The digest version marks what
+  `SimulationSnapshot.digest` hashes, generated chunk content included,
+  creatures lie outside it, and rosters and the spawn plan change no cell. A
+  level 3+ Cave Run save or a streamed save resumed on this build meets the new
+  rosters; nothing has shipped and resume is promised for the same build only. A
+  digest bump for a roster would move every digest through the version word and
+  hide whether a level 1 or 2 golden moved. See [world streaming](docs/interfaces/world-streaming.md#creatures)
   and [save format](docs/interfaces/save-format.md). Way back: delete the
   appended roster entries and restore the safe distance 48.
 - **Streamed sanctuaries are terrain:** a streamed run's sanctuary at each band
@@ -2385,7 +2385,7 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   never feeds back into material rules (its one consumer is the character's
   liquid current push, see "Character liquid coupling"), so recording it does
   not move `rulesVersion`, but it is hashed (since digest version 21) and saved in
-  Beacon v1, Cave Run v3, run v8 and NRSW v5, so a restored session reports the
+  Beacon v1, Cave Run v3, run v9 and NRSW v6, so a restored session reports the
   same field until its first advance and the digests of a resumed run match an
   uninterrupted one unless the character was saved mid-push (see "Character
   liquid coupling"). The
@@ -2412,8 +2412,8 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   the cells the push moved. Tradeoffs: the sample is one 64 x 64 chunk, so the
   push is blocky in narrow channels, and `StreamedRun` advances the character
   before the world tick, so its push lags the flow by one tick. Compatibility:
-  `SaveCodec.rulesVersion` is 32 and the canonical save formats accept only
-  that exact version, so a save recorded under 31 or earlier is rejected. Way
+  `SaveCodec.rulesVersion` is 33 and the canonical save formats accept only
+  that exact version, so a save recorded under 32 or earlier is rejected. Way
   back: revert the push and bump `rulesVersion` again. See
   [liquid flow velocity](docs/interfaces/liquid-flow-velocity.md#48-character-coupling)
   and [character](docs/interfaces/character.md).
@@ -2421,7 +2421,7 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   with `SaveStore.openPayload(slot:)` on the main thread and hands the open
   `SlotPayload` to the worker (`.loadRunFromSlot(payload:request:)`), which
   reads the bytes with `readBytes()` and decodes them. A streamed slot can be
-  278,710,596 bytes, so reading it on the main thread stalls the frame and
+  278,726,480 bytes, so reading it on the main thread stalls the frame and
   copying it there costs a payload-sized allocation; opening on the main thread
   keeps every synchronous error mapping (invalid slot, empty, corrupted) as it
   was, and the open descriptor pins the inode, so a save replacing the slot
@@ -2459,14 +2459,12 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   margin 1 (5 changed at margin 0) and is not kept in the repository. No margin
   width can be proven safe, since flowing and chained hazards can travel past
   any fixed distance, and other seeds were not tested; the census is the
-  evidence, not a proof. `rulesVersion` stays as it was (32):
-  no material behavior or rule changed, only the generated content. The digest
-  version moves to 22, because every roster-generated world holds the rooms
-  and every digest hashes the version word; saves of version 21 are rejected
-  rather than migrated. Way back: drop the pass and the `structureKind` fields
-  and restore digest version 21. See
+  evidence, not a proof. The rooms are generated content, not a material
+  behavior or rule, so they count toward the digest version, which every digest
+  hashes as a word, and not toward `rulesVersion`. Way back: drop the pass and
+  the `structureKind` fields and bump the digest version. See
   [cave world](docs/interfaces/cave-world-and-cave-run.md#biome-structures) and
-  [snapshots and digest](docs/interfaces/snapshots-digest.md#digest-version-22-biome-structure-rooms).
+  [snapshots and digest](docs/interfaces/snapshots-digest.md#digest-version-23-debris-lives-until-deposited).
 - **The boss is a separate session value, not a `Creature.Kind`:** the Facet
   Regent is `CaveRun.boss` (`BossEncounter`, a pure value with no RNG) with its
   own hit test, save block, digest block and render data. A species has one
@@ -2484,9 +2482,51 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   door. The level completes only once the boss is defeated. Levels without an
   arena (other levels, `.pacifist`, worlds under 1024 x 512, streamed runs)
   generate and play as if the feature did not exist. A save without a boss
-  block restores without boss or arena and with an open exit, so
-  `rulesVersion` stays 32. See
+  block restores without boss or arena and with an open exit, so the boss
+  needs no `rulesVersion` bump. See
   [boss arena and encounter](docs/interfaces/cave-world-and-cave-run.md#boss-arena-and-encounter).
+- **Debris lives until its material rests in an empty cell:** a debris particle
+  is the cell a blast threw, so it is never dropped at the end of its flight, by
+  a cap, or because liquid, powder or a frozen chunk is in the way. Matter that
+  comes down in a liquid or under powder waits and searches for the nearest
+  empty cell beside its connected liquid, powder, gas and fire, and surfaces
+  there in one tick; matter sealed in by solids stays a visible particle until a
+  way opens. Particles are part of the state: the run digests fold them and both
+  run save formats carry them. Rejected: a local walk with a remembered heading
+  (it needs saved state to leave dead ends and can circle an island forever), a
+  search radius (matter deep in a pool would never surface), retrying less often
+  by tick or id (the same peak cost, and no 152-tick bound), charging failed
+  searches to the budget (long ways out would never be found without a saved
+  resume point), remembering a sealed region across ticks (moving liquid makes
+  it wrong), and a cell-by-cell flood (512 sealed particles in 9 x 9 flooded
+  chunks took 38 ms per tick, so `DebrisSurfaceSearch` fills whole row pieces on
+  64-bit masks and remembers sealed regions within the tick only).
+  Bounds: a blast with no older debris around has put back every particle that
+  can reach an empty cell within 152 ticks, held time not counted; one pass over
+  9 x 9 fully flooded chunks enters at most 32,448 row pieces. Measured in a
+  local Release build on a loaded development Mac with 512 waiting particles, in
+  ms per tick:
+
+  | Case | ms per tick |
+  | --- | --- |
+  | Open pool | 0.42 |
+  | Sealed, 9 x 9 chunks flooded | 0.55 |
+  | Pocket sealed by the player's body | 0.98 |
+  | Opening at one corner | 0.87 |
+  | Flooded maze of one-cell shafts, open | 2.02 |
+  | Flooded maze of one-cell shafts, sealed | 3.13 |
+  | 1024 x 1024 world (Cave Run), flooded and sealed | 1.34 |
+
+  These figures are no gate and no iPhone evidence. Staying under 4 ms is not
+  guaranteed for the maze and the 1024 x 1024 (Cave Run) cases. Tradeoffs: the
+  rise through a liquid is not seen, rock comes to rest on a liquid's surface,
+  and while sealed or held particles fill the cap of 512, blasts throw no
+  debris. The rule needs `rulesVersion` 33, digest version 23, run format 9 and
+  NRSW version 6; saves of other versions are rejected. Way back: end particles
+  with their flight again, drop the debris block and the digest fold, and bump
+  all four versions. See
+  [debris particles](docs/interfaces/debris-particles.md) and
+  [save format](docs/interfaces/save-format.md#debris-block).
 
 ## Open decisions and risks
 

@@ -2,20 +2,21 @@ import Foundation
 
 /// A ballistic debris particle spawned when an explosion destroys a cell to `.empty`.
 ///
-/// Carries its original `Material` back into the grid on collision or lifetime
-/// expiry (conservation invariant: every spawned particle deposits exactly once).
-/// Presentation-only — excluded from `SimulationSnapshot.digest` and not saved.
+/// Carries its original `Material` back into the grid exactly once. While
+/// `lifetimeTicks` is above 0 it flies; at 0 it waits in its cell, at rest, for
+/// an empty cell it can reach. Excluded from `SimulationSnapshot.digest`; run
+/// saves carry every particle and the run digests fold it (`DebrisState`).
 ///
 /// Modeled on `ProjectileEntity` (Bresenham traversal, gravity, world-edge stop)
 /// but deposits material into the grid instead of applying a spell footprint.
-public struct DebrisParticle: Sendable {
+public struct DebrisParticle: Equatable, Sendable {
     public let id: UInt64
     public let material: Material              // original material being carried
     public var position: FixedPoint            // Q8 world position
     public var velocity: FixedPoint            // Q8 velocity
     public let gravityFactor: GravityFactor    // Q8 gravity per tick²
-    public var lifetimeTicks: UInt16           // remaining ticks
-    public var age: UInt16 = 0                 // elapsed ticks
+    public var lifetimeTicks: UInt16           // remaining flying ticks, 0 = waiting
+    public var age: UInt16 = 0                 // elapsed flying ticks
 
     public init(id: UInt64,
                 material: Material,
@@ -37,20 +38,26 @@ public struct DebrisParticle: Sendable {
     }
 }
 
-/// Maximum lifetime for all debris particles (120 ticks = 2 seconds at 60 Hz).
+/// Maximum flight time for all debris particles (120 ticks = 2 seconds at 60 Hz).
 /// Fixed constant, not configurable per material.
 public let debrisLifetimeTicks: UInt16 = 120
 
 /// Default gravity factor for debris (128 = 0.5 cells/tick²).
 public let debrisGravityFactor: GravityFactor = 128
 
-/// Maximum debris particles spawned per single explosion.
+/// Explosions throw debris only while fewer particles than this are flying.
+/// Waiting particles, and particles held in a frozen or evicted chunk, do not
+/// count.
 public let maxDebrisPerExplosion: Int = 32
 
-/// Maximum debris particles alive per tick (bounds the advance pass).
-/// Explosions spawn debris only while fewer than maxDebrisPerExplosion (32) are
-/// alive, so truncation to this cap is an unreachable backstop.
-public let maxDebrisPerTick: Int = 512
+/// Maximum debris particles alive. Explosions throw no debris at this count;
+/// live particles are never dropped.
+public let maxLiveDebris: Int = 512
+
+/// Row pieces (`DebrisSurfaceSearch`) the waiting searches that find a resting
+/// cell may enter per tick. Once reached, no further search starts in that
+/// tick; a started one always finishes.
+let debrisSearchRowsPerTick = 16_384
 
 /// Salt for deterministic debris spawn hash rolls (distinct from destruction
 /// and conversion salts, does not consume the seeded nextRandom() stream).

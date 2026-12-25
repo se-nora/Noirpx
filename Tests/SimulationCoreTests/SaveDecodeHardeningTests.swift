@@ -169,11 +169,11 @@ final class SaveDecodeHardeningTests: XCTestCase {
 
     func testSaveWithPreviousFormatVersionIsRejected() throws {
         var bytes = try encodeState(try makeValidRunSaveState())
-        bytes[4] = 6
+        bytes[4] = 8
         bytes[5] = 0
         XCTAssertThrowsError(try codec.decodeRun(bytes)) { error in
-            guard case SaveError.unknownFormatVersion(6) = error else {
-                XCTFail("Expected unknownFormatVersion(6), got \(error)")
+            guard case SaveError.unknownFormatVersion(8) = error else {
+                XCTFail("Expected unknownFormatVersion(8), got \(error)")
                 return
             }
         }
@@ -1424,6 +1424,7 @@ func withModifiedState(
         pickups: pickups ?? state.pickups,
         nextPickupId: nextPickupId ?? state.nextPickupId,
         sanctuary: clearSanctuary ? nil : sanctuary ?? state.sanctuary,
+        debris: state.debris,
         boss: clearBoss ? nil : boss ?? state.boss
     )
 }

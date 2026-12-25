@@ -354,4 +354,13 @@ enum StreamedRunSaveLimits {
             previous = flow.position
         }
     }
+
+    /// Every particle passes `DebrisState.firstInvalidId` with its cell in the
+    /// world. Its chunk need not be resident: held debris waits there.
+    static func validateDebris(_ state: DebrisState) throws {
+        let invalidId = state.firstInvalidId { StreamedWorld.worldChunks.contains(ChunkPosition(cell: $0)) }
+        if let invalidId {
+            throw StreamedRunSaveError.invalidDebris(id: invalidId)
+        }
+    }
 }

@@ -196,19 +196,24 @@ final class DiggingSpellsTests: XCTestCase {
             }
             return count
         }
+        func thrownSandCount() -> Int {
+            sim.debrisState.particles.count { $0.material == .sand }
+        }
         XCTAssertEqual(sandCount(), 49)
 
-        // Advance until impact
-        for _ in 0..<8 {
+        // The bomb hits the block's near face in the first tick; its radius-4
+        // blast destroys sand cells there and throws some of them as debris.
+        // Thrown grains live until they are deposited, so cells and thrown
+        // grains together stay the same in every later tick.
+        for tick in 1...8 {
             try sim.advance()
+            XCTAssertEqual(sandCount() + thrownSandCount(), 39, "tick \(tick)")
         }
 
-        // The bomb hits the block's near face in the first tick; its radius-4
-        // blast destroys sand cells there.
         XCTAssertTrue(sim.projectiles.isEmpty, "The bomb is consumed by its detonation")
         XCTAssertEqual(sim.lastBlastFlash.tick, 1)
         XCTAssertFalse(sim.lastBlastFlash.cells.isEmpty)
-        XCTAssertEqual(sandCount(), 37, "Sand near explosion should be destroyed")
+        XCTAssertEqual(sandCount(), 36, "Sand near explosion should be destroyed")
     }
 
     func testRangedBombFuseDetonatesOnExpiry() throws {
@@ -449,7 +454,7 @@ final class DiggingSpellsTests: XCTestCase {
 
         XCTAssertEqual(snap1, snap2)
         XCTAssertEqual(digest1, digest2)
-        XCTAssertEqual(SimulationSnapshot.digestVersion, 22)
+        XCTAssertEqual(SimulationSnapshot.digestVersion, 23)
     }
 
     func testBombDeterministicReplay() throws {
@@ -481,7 +486,7 @@ final class DiggingSpellsTests: XCTestCase {
 
         XCTAssertEqual(snap1, snap2)
         XCTAssertEqual(digest1, digest2)
-        XCTAssertEqual(SimulationSnapshot.digestVersion, 22)
+        XCTAssertEqual(SimulationSnapshot.digestVersion, 23)
     }
 
     // MARK: - Crafting Match Tests

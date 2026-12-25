@@ -120,6 +120,10 @@ own save directory. Margin unverified: the test host was never backgrounded.
   processes ran at `pri` 17 to 46. That is below the host, so the load competed
   only weakly.
 - `taskpolicy -b xcodebuild -version` was denied by the runner.
+  `taskpolicy -b -p <hostpid>` was not attempted after that denial.
+- At the 20x to 100x delivery slowdown cited under Why, 26.791 s becomes 536
+  to 2,679 s: the low end already misses the 450 s margin rule and the high
+  end exceeds 1800 s. The split lowers the risk; it does not show it is gone.
 
 Unverified: the margin at background priority (`host_pri` was 54, not 4 or
 less), and behaviour under delivery load. The probe route sorts last, so no run

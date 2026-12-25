@@ -1,7 +1,7 @@
 ---
 id: perk-effective-recharge-display
 title: The inventory wand header shows the effective recharge
-status: todo
+status: inprogress
 priority: 40
 complexity: 4
 track: noita

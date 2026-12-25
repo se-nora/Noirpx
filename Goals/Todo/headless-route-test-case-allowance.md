@@ -8,6 +8,7 @@ track: tooling
 depends: []
 blocked-by: []
 areas: [tests-infra, app-host]
+runner: claude
 ---
 
 ## Why

@@ -847,6 +847,11 @@ the title, and never saved. Layout and drawing are in
   loading screen.
 - Up to 361 chunks (19 × 19, 1,478,656 cells) are resident; only non-empty
   ones allocate cell storage.
+- Play is silent: the host installs no audio sink on a `StreamedRun`, so no
+  simulation sound effect plays, and `MusicDirector` gives it no music or
+  ambience bed. Only the loading and death summary music play (see
+  [Host and input](host-and-input.md), "Sound effects"). Goals:
+  `streamed-run-sound-effects`, `streamed-run-music-and-beds`.
 
 **Determinism.** A streamed run is reproducible for a given seed, start, input
 sequence and build, whatever the worker count: the spawn search, start

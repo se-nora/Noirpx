@@ -604,10 +604,11 @@ the app uses to walk the streamed world. It owns a `StreamedWorld`, a
 `FixtureCharacter`, the character's `PlayerVitals` (health, outcome and
 damage causes under Cave Run's contact and fall rules, plus creature bites,
 blasts and shots) and the planned [creatures](#creatures) of the simulated
-chunks (`creaturePopulation`, published as `creatures`) and the run's gold
-(`runGold`, `pickups`), and nothing else: no perks, flask, statuses or level
-exit, and nothing to spend the gold on. It saves to the same three slots as a
-Cave Run ([save format](save-format.md), "Streamed run (NRSW)"), without its
+chunks (`creaturePopulation`, published as `creatures`), the run's gold
+(`runGold`, `pickups`) and the cosmetic witch rig (`witchBody`), and nothing
+else: no perks, flask, statuses or level exit, and nothing to spend the gold
+on. It saves to the same three slots as a Cave Run
+([save format](save-format.md), "Streamed run (NRSW)"), without its
 creatures. Cave Run stays the default; the streamed run is opt-in through the
 entry key below.
 

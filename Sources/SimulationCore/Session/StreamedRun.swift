@@ -1,16 +1,19 @@
 /// A run in the streamed world: a `StreamedWorld`, a `FixtureCharacter`, the
-/// character's `PlayerVitals`, the world's `StreamedCreatures` and the run's
-/// gold (`StreamedGold`), nothing else (no perks, flask or statuses).
+/// character's `PlayerVitals`, the world's `StreamedCreatures`, the run's
+/// gold (`StreamedGold`) and the cosmetic witch rig (`witchBody`, a
+/// `WitchBody` outside digests and saves), nothing else (no perks, flask or
+/// statuses).
 ///
 /// Each tick the character moves against the previous step's snapshot, then
 /// the world ticks and streams by the camera's chunk priorities around the
-/// new focus, then the creature population is evicted, populated and
-/// stepped, then a living character takes the creatures' bites, blasts and
-/// shots, then Cave Run's contact and fall damage rules apply to the
-/// character on the new state. A living character is paid one gold for each
-/// gold cell within reach of its body, which leaves the world that tick, and
-/// the amount of each gold pickup it reaches; kills drop the pickups. Only
-/// resident cells hurt. Inside a sanctuary
+/// new focus, then, after that commit, `witchBody` steps if the run was
+/// playing at the start of the tick, then the creature population is evicted,
+/// populated and stepped, then a living character takes the creatures' bites,
+/// blasts and shots, then Cave Run's contact and fall damage rules apply to
+/// the character on the new state. A living character is paid one gold for
+/// each gold cell within reach of its body, which leaves the world that tick,
+/// and the amount of each gold pickup it reaches; kills drop the pickups.
+/// Only resident cells hurt. Inside a sanctuary
 /// room's interior a landing does no fall damage, and the first tick a living
 /// character's center spends in a room marks the room used and restores full
 /// health, once per room and run. A character that died this tick leaves no

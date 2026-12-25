@@ -333,7 +333,7 @@ final class EntityInterpolationTests: XCTestCase {
         XCTAssertEqual(blended.creatures.map(\.position), [CellPosition(x: 7, y: 7), CellPosition(x: 27, y: 7)])
         XCTAssertEqual(blended.projectiles.map(\.position),
                        [FixedPoint(x: 18 * 256 - 384, y: 15 * 256 + 256)])
-        XCTAssertEqual(blended.replacingEntities(creatures: frame.creatures, projectiles: frame.projectiles), frame)
+        XCTAssertEqual(blended.replacingEntities(creatures: frame.creatures, projectiles: frame.projectiles, witch: nil), frame)
         for (drawn, original) in zip(blended.creatures, frame.creatures) {
             XCTAssertEqual(drawn.moved(to: original.position), original)
         }

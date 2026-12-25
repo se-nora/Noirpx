@@ -14,6 +14,7 @@ public struct RenderFrameBuilder {
     ///   - snapshot: Current simulation snapshot.
     ///   - previousSnapshot: Previous simulation snapshot for dirty rect diff (nil on first frame).
     ///   - character: Current character state (for camera target and player light).
+    ///   - witch: The run's `witchBody`, copied into the frame; nil without a run.
     ///   - creatures: All creatures in the run.
     ///   - blastFlash: Active blast flash from simulation.
     ///   - projectileSnapshots: Projectiles from snapshot.
@@ -32,6 +33,7 @@ public struct RenderFrameBuilder {
         snapshot: SimulationSnapshot,
         previousSnapshot: SimulationSnapshot?,
         character: FixtureCharacter,
+        witch: WitchBody?,
         creatures: [Creature],
         blastFlash: BlastFlash?,
         projectileSnapshots: [ProjectileSnapshot],
@@ -104,7 +106,8 @@ public struct RenderFrameBuilder {
             pickups: RenderPickup.make(pickups),
             boss: renderBoss,
             exitBoundaryRow: exitBoundaryRow,
-            background: background
+            background: background,
+            witch: witch.map(RenderWitch.init)
         )
         return frame
     }

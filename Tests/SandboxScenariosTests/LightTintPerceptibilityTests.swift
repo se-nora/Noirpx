@@ -191,6 +191,7 @@ final class LightTintPerceptibilityTests: XCTestCase {
             snapshot: snapshot,
             previousSnapshot: nil,
             character: run.character,
+            witch: nil,
             creatures: run.creatures,
             blastFlash: snapshot.blastFlash,
             projectileSnapshots: snapshot.projectiles,

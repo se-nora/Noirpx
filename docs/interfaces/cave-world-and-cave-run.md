@@ -1726,6 +1726,14 @@ radius `r` disk (along an axis, `max(r, 4)` cells).
   `CaveRun.restore` or a save load, and on sanctuary entry. A restored run can
   therefore kick up to 14 ticks earlier than the original.
 
+### Witch body
+
+`CaveRun.witchBody` is the witch's ragdoll, stepped once per tick right after
+the character has moved. It is cosmetic session state like `kickReadyTick`: it
+is in no snapshot, `sessionDigest` or save, and it is placed anew in every new
+or restored `CaveRun`, on sanctuary entry, on loading a level and in the boss
+arena. See [Witch body of a run](ragdoll.md#witch-body-of-a-run).
+
 ### Touches hazard
 
 `CaveRun.touchesHazard` checks the character body cells for `.fire`, `.lava`,

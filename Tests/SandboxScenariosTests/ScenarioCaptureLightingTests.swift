@@ -16,7 +16,7 @@ final class ScenarioCaptureLightingTests: XCTestCase {
         let run = runner.run
         let snapshot = run.simulation.snapshot
         XCTAssertFalse(snapshot.blastFlash.cells.isEmpty)
-        let lights = ScenarioRender.renderFrame(snapshot: snapshot, character: run.character,
+        let lights = ScenarioRender.renderFrame(snapshot: snapshot, character: run.character, witch: nil,
                                                 creatures: run.creatures).lightSources
         XCTAssertFalse(lights.contains { $0.type == .creature })
         let spellLights = lights.filter { $0.type == .spell }
@@ -25,7 +25,7 @@ final class ScenarioCaptureLightingTests: XCTestCase {
         XCTAssertEqual(spell.radius, 8)
 
         let fixture = FixturePixels.lightMap(snapshot: snapshot, viewport: viewport, character: run.character)
-        let light = ScenarioRender.frameLightMap(snapshot: snapshot, viewport: viewport, character: run.character,
+        let light = ScenarioRender.frameLightMap(snapshot: snapshot, viewport: viewport, character: run.character, witch: nil,
                                                  creatures: run.creatures, residentChunks: nil)
         var brighterInside = 0
         var outside = 0
@@ -68,14 +68,14 @@ final class ScenarioCaptureLightingTests: XCTestCase {
         let emberwing = try XCTUnwrap(run.creatures.first { $0.kind == .emberwing })
         XCTAssertTrue(emberwing.alive)
         XCTAssertEqual(emberwing.position, CellPosition(x: 20, y: 11))
-        let creatureLights = ScenarioRender.renderFrame(snapshot: snapshot, character: run.character,
+        let creatureLights = ScenarioRender.renderFrame(snapshot: snapshot, character: run.character, witch: nil,
                                                         creatures: run.creatures)
             .lightSources.filter { $0.type == .creature }
         XCTAssertEqual(creatureLights.count, 1)
         let glow = try reach(of: XCTUnwrap(creatureLights.first), viewport: viewport)
 
         let fixture = FixturePixels.lightMap(snapshot: snapshot, viewport: viewport, character: run.character)
-        let light = ScenarioRender.frameLightMap(snapshot: snapshot, viewport: viewport, character: run.character,
+        let light = ScenarioRender.frameLightMap(snapshot: snapshot, viewport: viewport, character: run.character, witch: nil,
                                                  creatures: run.creatures, residentChunks: nil)
         var brighterNear = 0
         for texel in 0..<(viewport.columns * viewport.rows) {
@@ -100,7 +100,7 @@ final class ScenarioCaptureLightingTests: XCTestCase {
             let snapshot = run.simulation.snapshot
             guard snapshot.fullChunks.contains(where: { $0.cells.contains(.lava) }) else { continue }
             func map(_ residentChunks: Set<ChunkPosition>?) -> [UInt8] {
-                ScenarioRender.frameLightMap(snapshot: snapshot, viewport: viewport, character: run.character,
+                ScenarioRender.frameLightMap(snapshot: snapshot, viewport: viewport, character: run.character, witch: nil,
                                              creatures: run.creatures, residentChunks: residentChunks)
             }
             XCTAssertNotEqual(map([]), map(nil), "tick \(runner.tick)")
@@ -118,7 +118,7 @@ final class ScenarioCaptureLightingTests: XCTestCase {
             var hasExplosion = false
             var hasEmberwing = false
             func inspect(snapshot: SimulationSnapshot, character: FixtureCharacter, creatures: [Creature]) {
-                let frame = ScenarioRender.renderFrame(snapshot: snapshot, character: character, creatures: creatures)
+                let frame = ScenarioRender.renderFrame(snapshot: snapshot, character: character, witch: nil, creatures: creatures)
                 if frame.particleEmitters.contains(where: { $0.type == .magic }) { hasMagic = true }
                 if frame.particleEmitters.contains(where: { $0.type == .explosion }) {
                     hasExplosion = true
@@ -182,12 +182,12 @@ final class ScenarioCaptureLightingTests: XCTestCase {
             let run = runner.run
             let snapshot = run.simulation.snapshot
             XCTAssertNotEqual(viewport.center, run.character.cameraCenter, "tick \(runner.tick)")
-            let lights = ScenarioRender.renderFrame(snapshot: snapshot, character: run.character,
+            let lights = ScenarioRender.renderFrame(snapshot: snapshot, character: run.character, witch: nil,
                                                     creatures: run.creatures).lightSources
             XCTAssertFalse(lights.contains { $0.type == .spell || $0.type == .creature }, "tick \(runner.tick)")
             if lights.contains(where: { $0.type == .lava || $0.type == .fire }) { emissiveFrames += 1 }
             XCTAssertEqual(
-                ScenarioRender.frameLightMap(snapshot: snapshot, viewport: viewport, character: run.character,
+                ScenarioRender.frameLightMap(snapshot: snapshot, viewport: viewport, character: run.character, witch: nil,
                                              creatures: run.creatures, residentChunks: nil),
                 FixturePixels.lightMap(snapshot: snapshot, viewport: viewport, character: run.character),
                 "tick \(runner.tick)")
@@ -225,6 +225,7 @@ final class ScenarioCaptureLightingTests: XCTestCase {
                 snapshot: snapshot,
                 previousSnapshot: nil,
                 character: run.character,
+                witch: nil,
                 creatures: run.creatures,
                 blastFlash: snapshot.blastFlash,
                 projectileSnapshots: snapshot.projectiles,
@@ -264,16 +265,32 @@ final class ScenarioCaptureLightingTests: XCTestCase {
                                           blastFlash: BlastFlash(cells: [], tick: 0), projectiles: [impact],
                                           debris: [], rigidBodies: [])
         let character = FixtureCharacter(position: CellPosition(x: 0, y: 0))
-        let spellLights = ScenarioRender.renderFrame(snapshot: snapshot, character: character, creatures: [])
+        let spellLights = ScenarioRender.renderFrame(snapshot: snapshot, character: character, witch: nil, creatures: [])
             .lightSources.filter { $0.type == .spell }
         XCTAssertEqual(spellLights.map(\.position), [CellPosition(x: 2, y: 0)])
 
         let viewport = try XCTUnwrap(FixtureViewport(drawableWidth: 64, drawableHeight: 36,
                                                      center: CellPosition(x: 2, y: 0), longEdgeCells: 64))
         XCTAssertNotEqual(
-            ScenarioRender.frameLightMap(snapshot: snapshot, viewport: viewport, character: character,
+            ScenarioRender.frameLightMap(snapshot: snapshot, viewport: viewport, character: character, witch: nil,
                                          creatures: [], residentChunks: nil),
             FixturePixels.lightMap(snapshot: snapshot, viewport: viewport, character: character))
+    }
+
+    func testScenarioFramesCarryTheRunsWitch() throws {
+        let cave = try caveRunner(.jumpBufferLanding, atTick: 12).0.run
+        XCTAssertNotEqual(cave.witchBody, WitchBody(at: cave.character.position), "she has fallen and jumped")
+        let caveFrame = ScenarioRender.renderFrame(snapshot: cave.simulation.snapshot, character: cave.character,
+                                                   witch: cave.witchBody, creatures: cave.creatures)
+        XCTAssertEqual(caveFrame.witch, RenderWitch(cave.witchBody))
+
+        var runner = try StreamedSandboxRunner(scenario: .streamedFallThenHazard, residency: StreamedRunCamera())
+        while runner.tick < 12 { try runner.step() }
+        let streamed = runner.run
+        XCTAssertNotEqual(streamed.witchBody, WitchBody(at: streamed.character.position), "she has walked")
+        let streamedFrame = ScenarioRender.renderFrame(snapshot: streamed.snapshot, character: streamed.character,
+                                                       witch: streamed.witchBody, creatures: streamed.creatures)
+        XCTAssertEqual(streamedFrame.witch, RenderWitch(streamed.witchBody))
     }
 
     /// A light's position and full-intensity radius in the texels of a light map.

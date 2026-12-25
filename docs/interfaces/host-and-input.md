@@ -67,7 +67,12 @@ Blocking material paint inside the character body is rejected by `CaveRun.paint`
   the way from the previous to the current tick, rounded half away from zero
   and in Q8 for projectiles, while spawned entities, jumps of more than 32 cells
   per axis, stale frames, and scenario playback draw at the frame's own tick and
-  removed entities are not drawn. Every other layer input, including the player
+  removed entities are not drawn. The frame's witch is blended with them as one
+  body, in Q8: every joint, or the current joints when there is no previous
+  witch, her discontinuity counter changed, or her root moved more than 32 cells
+  on an axis. The camera drops the previous frame when the run generation
+  changes, so a new run never blends with the old one. No layer draws the witch.
+  Every other layer input, including the player
   sprite, debris, particles, and lights, stays at the current tick (PLAN.md,
   "Rendering and scheduling").
 - **Explosion camera events:** Render frames carry `CameraEvent(kind: .explosion(radius:center:))` for explosions created on that tick (radius = half the larger side of the flash bounding box, minimum 1.0 cell). The host captures events at the bundle publication boundary and delivers them to `CameraController` in tick order, including events from frames that were never rendered (see `MetalRenderer` implementation).
@@ -1401,6 +1406,10 @@ read-only copy and cannot mutate simulation state:
   streamed runs).
 - `background: BackgroundBiomeSource` — which biome background empty cells show
   (`.none` keeps the legacy colour).
+- `witch: RenderWitch?` (`internal(set) var`) — a copy of the run's `witchBody`
+  ([ragdoll.md](ragdoll.md#published-form)). `RenderFrameBuilder.make` takes it
+  as `witch:` with no default, so each caller states it; `nil` for a frame built
+  without a run. Nothing draws it.
 
 ### Ownership
 

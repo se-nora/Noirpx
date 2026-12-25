@@ -470,7 +470,7 @@ final class CreatureRenderingTests: XCTestCase {
         var deadTracking: RenderFrameBuilder.DeadCreatureTracking = [:]
         let snapshot = run.simulation.snapshot
         let frame = RenderFrameBuilder.make(
-            snapshot: snapshot, previousSnapshot: nil, character: run.character, creatures: run.creatures,
+            snapshot: snapshot, previousSnapshot: nil, character: run.character, witch: nil, creatures: run.creatures,
             blastFlash: snapshot.blastFlash, projectileSnapshots: snapshot.projectiles,
             debrisSnapshots: snapshot.debris, rigidBodySnapshots: snapshot.rigidBodies,
             deadCreatureTracking: &deadTracking

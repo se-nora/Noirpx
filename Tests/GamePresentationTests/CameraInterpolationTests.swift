@@ -676,6 +676,7 @@ final class CameraInterpolationTests: XCTestCase {
             snapshot: snapshot,
             previousSnapshot: nil,
             character: makeTestCharacter(at: characterCenter),
+            witch: nil,
             creatures: [],
             blastFlash: snapshot.blastFlash,
             projectileSnapshots: [],

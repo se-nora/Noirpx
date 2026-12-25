@@ -91,3 +91,29 @@ Any drawing, removing the block draws, moving hazard marks, death collapse, deta
   benchmark builds no `RenderFrame`, and its streamed character stands still).
 - No showcase scenario: nothing on screen changes, and `## Result` says so. The walk, step-up and jump scenario
   belongs to `ragdoll-render-layer`.
+
+## Result
+
+Cave and streamed runs each own a `WitchBody` that follows the character once per tick. Every render frame
+carries a copy as `RenderFrame.witch`, and `EntityInterpolation` blends it as one body. Nothing draws it: frames
+0, 5 and 11 of `jump-buffer-landing` and 0, 15 and 30 of `streamed-fall-then-hazard`, and both videos, are byte
+for byte the ones from before the change. So are the digests and save bytes of a scripted run of each type.
+
+Measured in the release configuration on a MacBook Air (Mac15,12, Apple M3, macOS 27.3.1) while other builds ran
+on the same machine: a witch walking back and forth on a flat floor, 200 batches of 1000 ticks or copies. This is
+not iPhone evidence.
+
+| Cost | Median | Slowest batch | Allocations | Bytes |
+|---|---|---|---|---|
+| Rig step, body held by nothing else (streamed runs) | 20.5 us | 37.1 us | 0 | 0 |
+| Rig step, a copy of the run held (cave runs) | 20.2 us | 27.0 us | 3 | 1464 |
+| Copying the body into a render frame | 0.11 us | 0.12 us | 1 | 184 |
+
+An earlier run of the same two step cases had medians of 27.0 and 26.6 us.
+
+No showcase scenario: nothing on screen changes. The walk, step-up and jump scenario belongs to
+`ragdoll-render-layer`.
+
+For `ragdoll-render-layer`: a turn mirrors the body about its root within one tick and blends like any other tick,
+so near alpha 0.5 her joints lie close to the root's x and she would look squashed for part of that tick. That goal
+decides whether a turn should snap instead.

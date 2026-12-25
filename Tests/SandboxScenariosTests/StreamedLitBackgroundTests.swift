@@ -45,7 +45,7 @@ final class StreamedLitBackgroundTests: XCTestCase {
         let background = BackgroundBiomeSource.streamed(generator: run.world.generator,
                                                        residentChunks: run.residentChunks)
         let light = ScenarioRender.frameLightMap(snapshot: run.snapshot, viewport: viewport,
-                                                 character: run.character, creatures: run.creatures,
+                                                 character: run.character, witch: nil, creatures: run.creatures,
                                                  residentChunks: run.residentChunks, background: background)
         let columns = viewport.columns
         let rows = viewport.rows

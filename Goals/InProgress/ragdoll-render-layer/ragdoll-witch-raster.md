@@ -1,7 +1,7 @@
 ---
 id: ragdoll-witch-raster
 title: Rasterise the witch from posed joints into a sub-pixel buffer
-status: todo
+status: inprogress
 priority: 9
 complexity: 6
 track: noita

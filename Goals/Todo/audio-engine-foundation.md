@@ -1,7 +1,7 @@
 ---
 id: audio-engine-foundation
 title: Audio engine foundation
-status: inprogress
+status: todo
 priority: 38
 complexity: 3
 track: noita

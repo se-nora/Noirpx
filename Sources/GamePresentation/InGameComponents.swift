@@ -618,6 +618,7 @@ enum HUDPanelLine: Equatable {
 /// buttons when they are shown): the active wand's stats, its slots in order
 /// with each spell's name (empty slots dashed), the slot that fires next
 /// (`>`), the selected slot (highlighted row), and the second held wand when there is one. Opened by `inventoryOpen`.
+/// The recharge shown is the effective one (`WandPerkValues.rechargeTicks`).
 /// Display-only: slot selection is `[` / `]`, so clicks over it reach the world.
 public struct InventoryPanelComponent: UIComponent {
     public let id: String = "inventoryPanel"
@@ -656,7 +657,7 @@ public struct InventoryPanelComponent: UIComponent {
                                   perkValues: WandPerkValues) -> [HUDPanelLine] {
         var lines: [HUDPanelLine] = [
             .text([DisplayTextRun(text: title, color: HUDPanelStyle.text, bold: true),
-                   DisplayTextRun(text: "  Cap \(wand.capacity)  Delay \(wand.castDelayTicks)  Recharge \(wand.rechargeTimeTicks)  Mana \(wand.manaMax)",
+                   DisplayTextRun(text: "  Cap \(wand.capacity)  Delay \(wand.castDelayTicks)  Recharge \(perkValues.rechargeTicks(wand.rechargeTimeTicks))  Mana \(wand.manaMax)",
                                   color: HUDPanelStyle.dim)]),
         ]
         for (index, slot) in wand.slots.enumerated() {

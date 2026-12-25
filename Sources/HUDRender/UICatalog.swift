@@ -195,7 +195,7 @@ enum UICatalog {
                 $0.levitationEnergy = 135
             },
             // Spell efficiency: the wand strip shows Blood Boil at 12 mp, not 15.
-            // Quick hands changes no text on the HUD.
+            // Quick hands changes no text while the inventory is closed.
             try run("hud-perk-effects") { try perkEffectsScene(&$0) },
             // Burning 3 s and wet 2 s share a line; stunned 1 s wraps to the next.
             try run("hud-player-statuses") {
@@ -213,6 +213,7 @@ enum UICatalog {
             },
             try run("inventory") { $0.openInventory = true },
             // The same run's inventory, which takes the wand strip's place.
+            // Quick hands takes WAND 2's recharge from 20 to 15.
             try run("inventory-perk-effects") {
                 try perkEffectsScene(&$0)
                 $0.openInventory = true

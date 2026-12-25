@@ -816,6 +816,64 @@ final class StandardHUDTests: XCTestCase {
         XCTAssertTrue(plain.contains(" 2 Blood Boil 15mp"), "\(plain)")
     }
 
+    /// The inventory's two wand header rows for wands with these recharges,
+    /// cast delays 4 and 7.
+    private func inventoryHeaders(perks: Set<PerkType>, recharge: Int, secondaryRecharge: Int) -> [String] {
+        let wand = Wand(slots: [nil, nil], capacity: 2, castDelayTicks: 4, rechargeTimeTicks: recharge)
+        let secondary = Wand(slots: [nil, nil], capacity: 2, castDelayTicks: 7, rechargeTimeTicks: secondaryRecharge)
+        let state = perkState(perks: perks, wand: wand, secondary: secondary, inventory: true)
+        return texts(items(of: "inventoryPanel", state: state)).filter { $0.hasPrefix("WAND ") }
+    }
+
+    /// Quick hands takes a quarter off each wand's recharge, rounded up (22
+    /// becomes 17, 20 becomes 15); cast delay is unchanged.
+    func testInventoryHeadersShowTheEffectiveRecharge() {
+        XCTAssertEqual(inventoryHeaders(perks: [.quickHands], recharge: 22, secondaryRecharge: 20),
+                       ["WAND 1  Cap 2  Delay 4  Recharge 17  Mana 255",
+                        "WAND 2  Cap 2  Delay 7  Recharge 15  Mana 255"])
+        XCTAssertEqual(inventoryHeaders(perks: [.quickHands], recharge: 3, secondaryRecharge: 0),
+                       ["WAND 1  Cap 2  Delay 4  Recharge 3  Mana 255",
+                        "WAND 2  Cap 2  Delay 7  Recharge 0  Mana 255"])
+    }
+
+    func testInventoryHeadersKeepTheBaseRechargeWithoutQuickHands() {
+        let base = ["WAND 1  Cap 2  Delay 4  Recharge 22  Mana 255",
+                    "WAND 2  Cap 2  Delay 7  Recharge 20  Mana 255"]
+        XCTAssertEqual(inventoryHeaders(perks: [], recharge: 22, secondaryRecharge: 20), base)
+        XCTAssertEqual(inventoryHeaders(perks: [.spellEfficiency], recharge: 22, secondaryRecharge: 20), base)
+    }
+
+    /// After the perk is picked, the panel's number is the one the live wand
+    /// recharges for.
+    func testInventoryRechargeMatchesTheLiveWandAfterThePick() throws {
+        var run = try CaveRun(seed: 42, width: 128, height: 64)
+        XCTAssertTrue(run.selectPerk(.quickHands))
+        let wand = run.wands[0]
+        var controller = WandController(
+            wand: wand,
+            manaPool: ManaPool(maximum: wand.manaMax, regenerationPerTick: wand.manaRegenPerTick,
+                               startingMana: wand.manaMax),
+            seed: run.seed,
+            wandIndex: 0
+        )
+        controller.perkValues = run.wandPerkValues
+        XCTAssertEqual(controller.tryStartCast(), .started)
+        var recharge: Int?
+        for _ in 0..<200 where recharge == nil {
+            _ = controller.tick()
+            if case .recharging(let remaining) = controller.castState { recharge = remaining }
+        }
+        let live = try XCTUnwrap(recharge, "the cast sequence never reached recharge")
+
+        let state = perkState(perks: run.activePerks, wand: wand, secondary: run.wands[1], inventory: true)
+        let header = try XCTUnwrap(texts(items(of: "inventoryPanel", state: state)).first { $0.hasPrefix("WAND 1 ") })
+        let words = header.split(separator: " ")
+        let label = try XCTUnwrap(words.firstIndex(of: "Recharge"), header)
+        let shown = try XCTUnwrap(Int(words[label + 1]), header)
+        XCTAssertEqual(shown, live, header)
+        XCTAssertNotEqual(shown, wand.rechargeTimeTicks, header)
+    }
+
     func testWandSlotStripEmptySlotsDashed() {
         let s = state(width: 800, height: 450, outcome: .playing)
         let items = items(of: "wandSlotStrip", state: s)

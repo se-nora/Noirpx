@@ -527,6 +527,17 @@ so the cave scene's figure is not lowered by the tables. The cave's bytes are
 almost all `Simulation.advance` and the run wrapper's allocations; the
 streamed scene's bytes are mostly `Simulation.advance` as well.
 
+Measured 2026-12-25 the same way (three runs each), without (443c809bf) / with
+allocation-free resting slime and ice turns and retained phased pass buffers.
+The last row applies the denser pocket terrain of 2b30d0a72 locally to both
+sides; that terrain is not in the tree. The budgets are unchanged:
+
+| Scene | Bytes per tick, without / with | Budget |
+| --- | --- | --- |
+| cave | 136,735-136,813 / 59,495-59,526 | 142,452 |
+| streamed | 46,701-46,771 / 38,673-38,684 | 50,463 |
+| streamed, denser pockets | 333,229-333,357 / 43,974-43,981 | 50,463 |
+
 Measured 2026-12-13 with `SimBenchmark --snapshot-churn` (Release, 240 counted
 ticks, local Mac) without recycling (bbb49d84 plus the guard) and with it.
 `app` retains what the app's threads hold; `stress` adds a lagging main thread.

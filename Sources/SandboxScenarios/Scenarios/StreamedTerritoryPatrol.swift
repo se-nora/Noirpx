@@ -4,7 +4,8 @@ extension SandboxScenario {
     /// A streamed run from the band 5 gallery of seed 48: the character stands
     /// still 148 cells from a planned scuttler, outside the scuttler's
     /// territory, and the scuttler patrols: it wanders from tick 120 and walks
-    /// 8 cells toward its first waypoint.
+    /// 8 cells right toward its first waypoint, where a plain wanderer on the
+    /// same ground would turn around and walk left.
     static let streamedTerritoryPatrol = SandboxScenario(
         id: "streamed-territory-patrol",
         title: "Streamed territory patrol",

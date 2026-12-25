@@ -5,9 +5,10 @@ extension SandboxScenario {
     /// per row from the bottom in `Creature.Kind.allCases` order. The idle player
     /// fills the right chamber of the bottom row, so no species reaches the
     /// player or another species. The grid is as tight as the worms' trails and
-    /// the headroom for the app's playback panel allow, so a one-cell worm head
-    /// stays readable. Every species starts on its chamber floor: flyers,
-    /// swimmers and climbers move as ground walkers and die unsupported.
+    /// the headroom for the app's playback panel allow. A worm shows only its
+    /// one dim head cell, so each head sits in a bright crystal backing. Every
+    /// species starts on its chamber floor: flyers, swimmers and climbers move
+    /// as ground walkers and die unsupported.
     static let creatureSpeciesGallery = SandboxScenario(
         id: "creature-species-gallery",
         title: "Creature species gallery",
@@ -19,20 +20,27 @@ extension SandboxScenario {
         seed: 42,
         layout: SandboxLayout(
             shapes: [SandboxShape(.sanctuaryWall, SandboxRect(x: 10, y: 0, width: 76, height: 45))]
-                + (0..<24).map { SandboxShape(.empty, galleryChamber($0)) },
+                + (0..<24).map { SandboxShape(.empty, galleryChamber($0)) }
+                + galleryCreatures.filter { species(for: $0.kind).movementMode == .burrower }.flatMap { worm in
+                    let head = worm.position
+                    return [SandboxShape(.crystal, SandboxRect(x: head.x - 2, y: head.y, width: 5, height: 3)),
+                            SandboxShape(.empty, SandboxRect(x: head.x, y: head.y, width: 1, height: 1))]
+                },
             player: CellPosition(x: 71, y: 1),
-            creatures: zip(Creature.Kind.allCases, (0..<24).filter { $0 != 5 }).map { kind, index in
-                let chamber = galleryChamber(index)
-                let body = species(for: kind)
-                // A worm trails its segments to the left of its head.
-                let inset = body.movementMode == .burrower ? chamber.width - 2 : (chamber.width - body.width) / 2
-                return SandboxCreature(kind: kind, position: CellPosition(x: chamber.x + inset, y: chamber.y),
-                                       direction: 1)
-            }
+            creatures: galleryCreatures
         ),
         inputs: [],
         camera: SandboxCamera(center: CellPosition(x: 48, y: 27), longEdgeCells: 96)
     )
+
+    private static let galleryCreatures = zip(Creature.Kind.allCases, (0..<24).filter { $0 != 5 }).map { kind, index in
+        let chamber = galleryChamber(index)
+        let body = species(for: kind)
+        // A worm trails its segments to the left of its head; its head leaves
+        // two columns for the backing on its right.
+        let inset = body.movementMode == .burrower ? chamber.width - 3 : (chamber.width - body.width) / 2
+        return SandboxCreature(kind: kind, position: CellPosition(x: chamber.x + inset, y: chamber.y), direction: 1)
+    }
 
     /// Chamber `index`, counted along rows of six from the bottom left. The
     /// last two columns are wider for the worms' trails.

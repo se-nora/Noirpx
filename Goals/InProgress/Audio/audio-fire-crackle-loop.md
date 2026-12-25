@@ -1,7 +1,7 @@
 ---
 id: audio-fire-crackle-loop
 title: Loop a fire crackle while fire burns nearby
-status: todo
+status: inprogress
 priority: 38
 complexity: 5
 track: noita

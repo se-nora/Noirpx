@@ -49,6 +49,8 @@ Medians on the unchanged code, two runs: one-tick `write` 625 and 542 ns, `consu
 
 Showcase scenario: exempt (pure refactor).
 
-Not verified: input feel by a human, iPhone/iOS device behavior, timing under contention.
+Visual check: UNVERIFIED. A headless Release session showed the explosion brush blasting at the pressed cells. The held material brush and the tapped and held wand cast were driven, but the captures do not show them clearly enough to count; hosted worker tests cover both.
+
+Not verified: input feel by a human, a launch of the built app window, iPhone/iOS device behavior, timing under contention.
 
 Follow-ups: `Goals/Planning/remove-legacy-gameplay-input.md` lists `HeldInput(snapshot:)`, which no longer exists, `Goals/Todo/touch-virtual-stick.md:43` names `InputPayload.controls`, and `Goals/Todo/input-controls.md` (lines 26 and 39) names `InputPayload`.

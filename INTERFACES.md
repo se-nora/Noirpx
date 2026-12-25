@@ -36,7 +36,7 @@ This file is an index. Each contract lives in one subsystem document under
   AABB collision, gravity, impulse sources, and deterministic tick integration.
 - [Ragdoll](docs/interfaces/ragdoll.md) - integer Verlet joints and rods with
   swept cell collision: rig validation, drive, release, rest, caller duties, and
-  the witch's rig data.
+  the witch's rig data and pose.
 - [Beacon Run](docs/interfaces/beacon-run.md) - course generation, heat vent,
   damage, Chime Warden, and Silt Pulse.
 - [Spells and crafting](docs/interfaces/spells-crafting.md) - spell/wand

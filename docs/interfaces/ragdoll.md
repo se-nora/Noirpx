@@ -176,6 +176,98 @@ To turn a body, call `writePose(body.positions, from: old, to: new, into: &buffe
 
 The root of a standing witch is in cell `(position.x + 2, position.y + 3)`, a usable anchor for `release`.
 
+## Witch pose
+
+`WitchMotion` poses the driven joints from what the character did, one tick at a time, in integers only. Neither `advance` nor `writePose` allocates. No run uses it.
+
+```swift
+public struct WitchMotion: Equatable, Sendable {
+    public enum State: CaseIterable, Sendable { case idle, run, rising, falling, levitating }
+    public private(set) var state: State            // starts idle
+    public private(set) var phase: Int              // gait phase, 0 to 4095; starts 416
+    public private(set) var facing: RagdollFacing   // starts right
+    public internal(set) var impulseDip: Int        // the step-up and landing part of the dip
+    public var isBlending: Bool { get }
+    public var rootDip: Int { get }                 // 0 to 320
+    public init()
+    public mutating func reset()
+    public mutating func advance(_ input: WitchMotionInput)
+    public func writePose(into buffer: inout [FixedPoint])
+}
+public struct WitchMotionInput: Equatable, Sendable {
+    public var dx, dy: Int                  // cells moved across the tick, y up
+    public var groundedBefore, groundedAfter: Bool
+    public var verticalDirection: Int       // sign of the vertical velocity after the tick
+    public var isLevitating: Bool
+    public var facing: RagdollFacing?       // nil keeps the facing
+    public var landingImpact: Int           // impact speed of a landing on this tick, else 0
+    public var stepUpCells: Int { get }
+    public init(dx: Int, dy: Int, groundedBefore: Bool, groundedAfter: Bool, verticalDirection: Int,
+                isLevitating: Bool, facing: RagdollFacing?, landingImpact: Int)
+    public init(before: FixtureCharacter, after: FixtureCharacter, horizontal: Int)
+}
+```
+
+### Input
+
+`init(before:after:horizontal:)` derives the input from the character on both sides of one `FixtureCharacter.advance`. `horizontal` is the value passed to that call, not the key held, so a status that blocks movement passes 0.
+
+- `facing` is the sign of `horizontal`, or nil for 0, which keeps the last facing.
+- `isLevitating` is true when `levitationEnergy` fell across the call.
+- `verticalDirection` is the sign of `verticalVelocity`, since `dy` is 0 on some airborne ticks.
+- `landingImpact` is `lastLandingImpactVelocity` when `landedThisTick`.
+- `stepUpCells` is `dy` when she is grounded after, `dx` is not 0 and `dy` is 1 to 3. She may have landed on the same tick.
+
+### States
+
+- Grounded after the tick: `run` when `dx` is not 0, else `idle`. Blocked walking is idle, facing the wall.
+- Airborne: `levitating` when levitating, else `rising` when the vertical velocity is up, else `falling`.
+- **Grace:** a spell in the air that starts without either of those two keeps `idle` or `run` for up to 4 ticks, so walking down steps does not show falling. Only levitation or upward velocity ends the grace early.
+
+`idle` is the rig's reference pose. The other states have their own anchors for the root dip, feet and hands; knees, elbows and the wand tip are solved from them.
+
+### Gait
+
+- One cycle is 4096 Q8 of distance. The phase advances 256 on each grounded `run` tick (one cell at most, whatever `dx` is) and holds otherwise. A gait that starts from a settled idle sets it to 416, where the near foot already is.
+- The far leg is 2048 ahead of the near leg. A leg is in stance while its phase is 0 to 1024 and swings for the rest.
+
+### Dip, blend and facing
+
+- The root sits `rootDip` below its reference height of 960: the state's own dip (the gait's 0 to 192, levitating 48) plus `impulseDip`, clamped to 0 to 320.
+- `impulseDip` decays by 40 per tick, then gains 256 per cell stepped up and 20 per unit of landing impact speed, and is capped at 220.
+- A state change blends the dip, feet and hands over 4 ticks. A foot moves at most 288 Q8 per axis and tick, which holds the blend open for up to 6 ticks. When the gait starts from a settled idle the near foot follows the gait at once.
+- `writePose` draws no foot higher than 288 below the root, so a dip never folds a leg past its minimum span.
+- `writePose` applies the facing: facing left mirrors x about the root.
+
+### Free joints and call order
+
+`writePose` writes `WitchRig.drivenJoints` relative to the box origin and leaves `hatTip`, `hairTip`, `hemFront` and `hemBack` alone. Those hang from the driven joints in a `RagdollBody`.
+
+1. Once per tick, after `FixtureCharacter.advance`, call `advance`.
+2. Call `writePose` into a rig-sized buffer, then `WitchRig.writeWorldPose` into a second one.
+3. When `facing` differs from the body's, turn the body first (see [Helpers](#helpers)).
+4. `drive` every driven joint and `step`.
+
+After a teleport call `reset()` and place the body anew.
+
+### Foot lock
+
+While the gait is shown and she moves 1 cell per tick either way, a stance ankle's world position changes by at most 1 Q8 per tick, including the near foot's first stance from idle. Exceptions:
+
+- A stance foot can slide for up to 6 ticks after a jump or fall lands in a run, and when she runs again before the blend to idle has ended.
+- Turning while running mirrors the pose, so a stance foot jumps in world x on that tick: a near foot at root-relative x 352 moves 704 Q8.
+- On step-ups and while walking down steps the feet move vertically with the box, 256 Q8 per cell.
+- On each airborne tick of a step down the gait phase holds while she moves 1 cell in x, so the feet also move 256 Q8 in world x: 2 such ticks for a 1-cell step, 4 for a 3-cell step.
+
+### Evidence
+
+`docs/comparisons/witch-pose/` holds `overview.png` (every state in both facings and 16 run phases) and `motion.mp4` (run at full and quarter speed, step-ups, a jump). Both need `ffmpeg` to regenerate:
+
+```sh
+NOIRPX_WITCH_POSE_EVIDENCE="$PWD/docs/comparisons/witch-pose" \
+  python3 scripts/run-unit-tests.py -c release --filter WitchPoseEvidenceTests --scratch-path .build
+```
+
 ## Collision
 
 - Free joints move only through sweeps that visit every cell on the way, so no speed and no rod correction carries one through a wall. Two blocked cells that touch at a corner leave no gap, neither for a joint nor for a rod.

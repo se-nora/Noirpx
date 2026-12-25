@@ -1,13 +1,14 @@
 import Foundation
 import SimulationCore
 
-/// Draw positions of creatures and projectiles between two published ticks.
+/// Draw positions of creatures, projectiles and the witch's joints between two
+/// published ticks.
 /// Alpha: 0 = previous tick, 1 = current tick; clamped to 0...1, NaN reads as 1.
 ///
 /// Pure: the drawn frame is a function of (previous, current, alpha) only. It
-/// equals `current` except for the positions of creatures and projectiles that
-/// also appear in `previous`; facing, animation, hit flash and every other field
-/// come from `current`. An entity only in `previous` is not drawn.
+/// equals `current` except for the positions of creatures, projectiles and the
+/// witch that also appear in `previous`; facing, animation, hit flash and every
+/// other field come from `current`. An entity only in `previous` is not drawn.
 enum EntityInterpolation {
     /// Largest per-axis movement (cells) between the paired ticks that still
     /// interpolates; a larger jump draws at the current position. Above one
@@ -17,8 +18,8 @@ enum EntityInterpolation {
     /// can glide for at most one tick interval.
     static let teleportCells = 32
 
-    /// The frame to draw: `current` with matched creatures and projectiles
-    /// moved toward their `previous` positions by `1 - alpha`. Returns `current`
+    /// The frame to draw: `current` with matched creatures and projectiles and the
+    /// witch moved toward their `previous` positions by `1 - alpha`. Returns `current`
     /// itself with no previous frame, a previous frame that is not older, or an
     /// alpha of 1.
     static func blend(previous: RenderFrame?, current: RenderFrame, alpha: Float) -> RenderFrame {
@@ -54,7 +55,28 @@ enum EntityInterpolation {
                 hasImpacted: projectile.hasImpacted
             )
         }
-        return current.replacingEntities(creatures: creatures, projectiles: projectiles)
+        let witch = blendedWitch(previous: previous.witch, current: current.witch, alpha: alpha)
+        return current.replacingEntities(creatures: creatures, projectiles: projectiles, witch: witch)
+    }
+
+    /// `current` with every joint moved toward its `previous` position by
+    /// `1 - alpha`. Decided once for the whole body, so she is never torn between
+    /// two poses: `current` itself when there is no `previous`, when the body was
+    /// placed anew between the two, or when its root moved more than
+    /// `teleportCells` cells on either axis.
+    static func blendedWitch(previous: RenderWitch?, current: RenderWitch?, alpha: Float) -> RenderWitch? {
+        guard let previous, let current,
+              previous.discontinuityCount == current.discontinuityCount,
+              previous.joints.count == current.joints.count else { return current }
+        let root = WitchRig.Joint.root.rawValue
+        let limit = teleportCells * 256
+        guard abs(Int(current.joints[root].x) - Int(previous.joints[root].x)) <= limit,
+              abs(Int(current.joints[root].y) - Int(previous.joints[root].y)) <= limit else { return current }
+        var blended = current
+        for index in blended.joints.indices {
+            blended.joints[index] = point(from: previous.joints[index], to: current.joints[index], alpha: alpha)
+        }
+        return blended
     }
 
     /// `alpha` clamped to 0...1; NaN reads as 1 (draw at the current tick).
@@ -86,9 +108,15 @@ enum EntityInterpolation {
         let dx = Int(to.x) - Int(from.x)
         let dy = Int(to.y) - Int(from.y)
         guard abs(dx) <= limit, abs(dy) <= limit else { return nil }
-        return FixedPoint(
-            x: Int32(Int(from.x) + offset(delta: dx, alpha: alpha)),
-            y: Int32(Int(from.y) + offset(delta: dy, alpha: alpha))
+        return point(from: from, to: to, alpha: alpha)
+    }
+
+    /// The Q8 point `alpha` of the way from `from` to `to`, per raw axis, however
+    /// far apart they are.
+    private static func point(from: FixedPoint, to: FixedPoint, alpha: Float) -> FixedPoint {
+        FixedPoint(
+            x: Int32(Int(from.x) + offset(delta: Int(to.x) - Int(from.x), alpha: alpha)),
+            y: Int32(Int(from.y) + offset(delta: Int(to.y) - Int(from.y), alpha: alpha))
         )
     }
 }

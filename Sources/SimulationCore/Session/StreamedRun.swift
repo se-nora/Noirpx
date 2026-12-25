@@ -1,16 +1,19 @@
 /// A run in the streamed world: a `StreamedWorld`, a `FixtureCharacter`, the
-/// character's `PlayerVitals`, the world's `StreamedCreatures` and the run's
-/// gold (`StreamedGold`), nothing else (no perks, flask or statuses).
+/// character's `PlayerVitals`, the world's `StreamedCreatures`, the run's
+/// gold (`StreamedGold`) and the cosmetic witch rig (`witchBody`, a
+/// `WitchBody` outside digests and saves), nothing else (no perks, flask or
+/// statuses).
 ///
 /// Each tick the character moves against the previous step's snapshot, then
 /// the world ticks and streams by the camera's chunk priorities around the
-/// new focus, then the creature population is evicted, populated and
-/// stepped, then a living character takes the creatures' bites, blasts and
-/// shots, then Cave Run's contact and fall damage rules apply to the
-/// character on the new state. A living character is paid one gold for each
-/// gold cell within reach of its body, which leaves the world that tick, and
-/// the amount of each gold pickup it reaches; kills drop the pickups. Only
-/// resident cells hurt. Inside a sanctuary
+/// new focus, then, after that commit, `witchBody` steps if the run was
+/// playing at the start of the tick, then the creature population is evicted,
+/// populated and stepped, then a living character takes the creatures' bites,
+/// blasts and shots, then Cave Run's contact and fall damage rules apply to
+/// the character on the new state. A living character is paid one gold for
+/// each gold cell within reach of its body, which leaves the world that tick,
+/// and the amount of each gold pickup it reaches; kills drop the pickups.
+/// Only resident cells hurt. Inside a sanctuary
 /// room's interior a landing does no fall damage, and the first tick a living
 /// character's center spends in a room marks the room used and restores full
 /// health, once per room and run. A character that died this tick leaves no
@@ -91,6 +94,10 @@ public struct StreamedRun {
     public private(set) var vitals = PlayerVitals()
     /// Bit i is set once sanctuary room i has restored health this run.
     public internal(set) var usedSanctuaries: UInt8 = 0
+    /// The cosmetic witch rig that follows the character. No tick result reads
+    /// it, and it is not in `stateDigest` or a save: a restored run starts with
+    /// a new one at the character.
+    public internal(set) var witchBody: WitchBody
     /// The creatures of the simulated chunks. A save drops them; a restored
     /// run repopulates them from the spawn plan on its first step.
     public private(set) var creaturePopulation = StreamedCreatures()
@@ -171,6 +178,7 @@ public struct StreamedRun {
         self.start = start
         self.spawn = spawn
         self.character = character
+        witchBody = WitchBody(at: character.position)
         snapshot = world.snapshot
         self.world = world
     }
@@ -188,6 +196,7 @@ public struct StreamedRun {
         spawn = try Self.startPosition(start, generator: world.generator)
         self.world = world
         self.character = character
+        witchBody = WitchBody(at: character.position)
         self.vitals = vitals
         self.usedSanctuaries = usedSanctuaries
         snapshot = world.snapshot
@@ -274,12 +283,13 @@ public struct StreamedRun {
     /// dead), its body becomes the world's `ownerBodyCells`, the gold cells
     /// within reach of the body before the move are queued as removals, the
     /// world ticks and streams by `residency` of the focus of the new camera
-    /// center, those cells are paid, then the creature population steps (frozen
-    /// once dead) and its kills drop gold pickups, then a living character
-    /// takes bite, blast and creature shot damage, moves and collects the
-    /// pickups, takes material contact damage, then fall damage for a landing
-    /// this tick outside a sanctuary room; a living character in an unused
-    /// room then marks it used and restores full health. When the character
+    /// center, those cells are paid, the cosmetic witch rig steps (frozen once
+    /// dead), then the creature population steps (frozen once dead) and its
+    /// kills drop gold pickups, then a living character takes bite, blast and
+    /// creature shot damage, moves and collects the pickups, takes material
+    /// contact damage, then fall damage for a landing this tick outside a
+    /// sanctuary room; a living character in an unused room then marks it used
+    /// and restores full health. When the character
     /// is dead after that, every queued write is dropped. `residency` is
     /// called once, after the character's move (also once dead), and not at
     /// all when that move throws. Throws before any change.
@@ -292,8 +302,9 @@ public struct StreamedRun {
     @discardableResult
     public mutating func advance(input: CharacterInput,
                                  residency: (CellPosition) -> Residency) throws -> StreamedWorld.StepReport {
+        let wasPlaying = vitals.outcome == .playing
         var next = character
-        if vitals.outcome == .playing {
+        if wasPlaying {
             try next.advance(snapshot: snapshot, horizontal: input.horizontal, jump: input.jump,
                              heldJump: input.heldJump)
         }
@@ -323,10 +334,14 @@ public struct StreamedRun {
             world.ownerBodyCells = previousBody
             throw error
         }
+        let characterBefore = character
         character = next
         snapshot = world.snapshot
         lastReport = report
         gold.credit(queuedGold)
+        if wasPlaying {
+            stepWitchBody(before: characterBefore, after: character, horizontal: input.horizontal)
+        }
         let damage = creaturePopulation.advance(world: &world, character: character,
                                                 stepCreatures: vitals.outcome == .playing)
         gold.spawnDrops(of: creaturePopulation.stepDeaths, runSeed: seed, deathTick: world.currentTick)
@@ -370,6 +385,19 @@ public struct StreamedRun {
                                  residency: (CellPosition) -> Residency) throws -> StreamedWorld.StepReport {
         try advance(input: CharacterInput(horizontal: horizontal, jump: jump, heldJump: heldJump),
                     residency: residency)
+    }
+
+    /// Steps the witch rig after the world's tick, against the cells it left.
+    mutating func stepWitchBody(before: FixtureCharacter, after: FixtureCharacter, horizontal: Int) {
+        witchBody.advance(before: before, after: after, horizontal: horizontal,
+                          isBlocked: { Self.blocksWitchBody($0, in: world) })
+    }
+
+    /// Whether `cell` stops the witch rig: a blocking material, or any cell
+    /// whose chunk is not resident, so no joint falls through unloaded ground.
+    static func blocksWitchBody(_ cell: CellPosition, in world: StreamedWorld) -> Bool {
+        !world.isResident(ChunkPosition(cell: cell))
+            || world.simulation.materialForGameplay(at: cell).blocksCharacter
     }
 
     /// The gold cells within collect reach of the character's body, row-major

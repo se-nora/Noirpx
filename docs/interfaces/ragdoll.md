@@ -2,7 +2,7 @@
 
 ## Overview
 
-A `RagdollBody` is a set of joints held together by rods. It moves by integer Verlet steps and stops at blocked cells. The caller owns the body, steps it once per tick, and answers which cells block it. The body holds no reference to a `Simulation`, uses no random numbers and no clock, and is not `Codable`. No session, host or renderer uses it, and it is not part of any digest, snapshot, save or replay.
+A `RagdollBody` is a set of joints held together by rods. It moves by integer Verlet steps and stops at blocked cells. The caller owns the body, steps it once per tick, and answers which cells block it. The body holds no reference to a `Simulation`, uses no random numbers and no clock, and is not `Codable`. The runs use one for [the witch's body](#witch-body-of-a-run); no host or renderer draws it, and it is not part of any digest, snapshot, save or replay.
 
 All positions, distances and speeds are Q8 (256 = 1 cell) with y up. A joint is a point: it collides with the one cell it is in, and its ground radius holds it above the floor it falls onto.
 
@@ -114,7 +114,7 @@ A refused call throws and leaves the body unchanged.
 
 ## Witch rig
 
-`WitchRig` holds the data of the witch's ragdoll, so that everything which moves or draws her agrees on her joints, their names and their pose. No run uses it.
+`WitchRig` holds the data of the witch's ragdoll, so that everything which moves or draws her agrees on her joints, their names and their pose. The [`WitchBody`](#witch-body-of-a-run) of a run is built from it.
 
 ```swift
 public enum WitchRig {
@@ -178,7 +178,7 @@ The root of a standing witch is in cell `(position.x + 2, position.y + 3)`, a us
 
 ## Witch pose
 
-`WitchMotion` poses the driven joints from what the character did, one tick at a time, in integers only. Neither `advance` nor `writePose` allocates. No run uses it.
+`WitchMotion` poses the driven joints from what the character did, one tick at a time, in integers only. Neither `advance` nor `writePose` allocates. A run uses it through its [`WitchBody`](#witch-body-of-a-run).
 
 ```swift
 public struct WitchMotion: Equatable, Sendable {
@@ -267,6 +267,56 @@ While the gait is shown and she moves 1 cell per tick either way, a stance ankle
 NOIRPX_WITCH_POSE_EVIDENCE="$PWD/docs/comparisons/witch-pose" \
   python3 scripts/run-unit-tests.py -c release --filter WitchPoseEvidenceTests --scratch-path .build
 ```
+
+## Witch body of a run
+
+`WitchBody` is the witch's ragdoll in a run: a `RagdollBody` of `WitchRig`, posed by a `WitchMotion` and stepped once per character tick. `CaveRun` and `StreamedRun` each publish theirs as `witchBody`, and render frames carry a copy of it ([Published form](#published-form)). No host or renderer draws it.
+
+```swift
+public struct WitchBody: Equatable, Sendable {
+    public private(set) var discontinuityCount: UInt64
+    public private(set) var lastError: RagdollBodyError?
+    public internal(set) var isHatWorn: Bool    // true; no run changes it
+    public internal(set) var isWandHeld: Bool   // true; no run changes it
+    public var positions: [FixedPoint] { get }  // world Q8, in WitchRig.Joint order
+    public var facing: RagdollFacing { get }
+    public init(at position: CellPosition)
+    public mutating func place(at position: CellPosition)
+    public mutating func advance(before: FixtureCharacter, after: FixtureCharacter, horizontal: Int,
+                                 isBlocked: (CellPosition) -> Bool)
+}
+```
+
+**Cosmetic.** The body only reads the character. It is session state, in no snapshot, digest, save or replay, and nothing it does changes a tick result, draws a random number or throws. A run made by a save load or a restore starts with a new body.
+
+### Tick position
+
+Each run advances its body in one place, right after the character has moved, with the character on both sides of the move and the horizontal input the move was given.
+
+- `CaveRun`: directly after `FixtureCharacter.advance`. A status that blocks movement passes 0. A cell blocks a joint when its `materialForGameplay` has `blocksCharacter`.
+- `StreamedRun`: after the step is committed, so a tick that throws leaves the body as it was. A cell in a chunk that is not resident blocks as well.
+
+A tick that does not advance the character (a dead run, a completed level) does not step the body.
+
+### Discontinuity
+
+`place(at:)` puts every joint in the idle pose, facing right and without velocity, and raises `discontinuityCount`. A reader that interpolates between two ticks does so only while the count is the same on both. Only whether two counts differ means anything, not by how much.
+
+- `init` places the body, so a new or restored run starts at 1.
+- `CaveRun` places it on sanctuary entry, on loading a level, and in the boss arena. The run of the next level starts from a count the previous run never had.
+- `advance` places it when the character is not where the body last followed her to, or moved more than 2 cells across or 7 cells along y in the tick.
+
+A turn is not a discontinuity: the body is mirrored about its root and keeps its count.
+
+### Errors
+
+An error of the ragdoll is kept in `lastError`, and the body is placed anew, so the count rises. Where the pose does not fit in `Simulation.coordinateBounds` the joints stay where they are.
+
+### Published form
+
+`RenderWitch` (GamePresentation) is the body as a render frame carries it in `RenderFrame.witch`: `joints` (world Q8, in `WitchRig.Joint` order), `facing`, `isHatWorn`, `isWandHeld` and `discontinuityCount`. Its joints are a copy with their own storage. A frame that shared the body's array would make the next step copy it, because the renderer holds the last frames while the run steps on.
+
+`EntityInterpolation.blendedWitch` blends two of them. It decides once for the whole body: every joint is blended, rounded half away from zero, or every joint is the current one. She snaps to the current joints without a previous witch, when the count differs, and when the root moved more than 32 cells on an axis. A limb's own distance does not matter. Facing and the two flags are always the current ones. A turn blends like any other tick, so halfway through it the mirrored joints lie close to the root's x.
 
 ## Collision
 

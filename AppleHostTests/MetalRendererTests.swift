@@ -938,9 +938,60 @@ final class MetalRendererTests: XCTestCase {
         XCTAssertEqual(seam.alpha, 1)
     }
 
+    /// The first frame of a new run is not blended with the last of the old one,
+    /// even when their ticks follow each other.
+    func testANewRunGenerationDropsThePreviousFrame() throws {
+        let device = try XCTUnwrap(MTLCreateSystemDefaultDevice(), "No Metal device")
+        let renderer = MetalRenderer(
+            device: device,
+            onError: { _ in },
+            onViewport: { _ in },
+            onRasterizeTime: { _ in },
+            onLightMapTime: { _ in },
+            onFrameTime: { _ in },
+            onUpdate: { _ in }
+        )
+        let interval = FixedTickScheduler().interval
+        var now = 100_000.0
+        renderer.frameClock = { now }
+        let view = makeView(device: device)
+
+        let model = GameModel(settingsStorage: InMemorySettingsStorage(), startsSimulationThread: false)
+        model.startTitleRun(seed: 42)
+        model.simulationWorker.pump(steps: 0)
+        model.update(at: 0)
+        XCTAssertNil(model.loadingProgress)
+        let base = try XCTUnwrap(model.currentBundle)
+        let frame = try XCTUnwrap(base.renderFrame)
+        let center = frame.camera.targetCenter
+        renderer.setGameModel(model, seed: 1)
+        model.simulationWorker.publishForTesting(base, publishedAt: now)
+        renderer.draw(in: view)
+
+        now += interval
+        model.simulationWorker.publishForTesting(
+            Self.withCamera(base, tick: frame.tick + 1, targetCenter: center), publishedAt: now)
+        now += 0.5 * interval
+        renderer.draw(in: view)
+        var seam = try XCTUnwrap(renderer.entityInterpolationForTesting)
+        XCTAssertEqual(seam.previousTick, frame.tick, "two ticks of one run are paired")
+        XCTAssertGreaterThan(seam.alpha, 0)
+        XCTAssertLessThan(seam.alpha, 1)
+
+        now += 0.5 * interval
+        model.simulationWorker.publishForTesting(
+            Self.withCamera(base, tick: frame.tick + 2, targetCenter: center,
+                            runGeneration: base.runGeneration + 1), publishedAt: now)
+        now += 0.5 * interval
+        renderer.draw(in: view)
+        seam = try XCTUnwrap(renderer.entityInterpolationForTesting)
+        XCTAssertNil(seam.previousTick, "the new run was blended with the old one's last frame")
+        XCTAssertEqual(seam.alpha, 1)
+    }
+
     /// `bundle` with its render frame replaced by one of `tick` carrying this camera data.
     private static func withCamera(_ bundle: SnapshotBundle, tick: UInt64, targetCenter: SIMD2<Float>,
-                                   events: [CameraEvent] = []) -> SnapshotBundle {
+                                   events: [CameraEvent] = [], runGeneration: UInt64? = nil) -> SnapshotBundle {
         let frame = RenderFrame(
             materialDirtyRects: [], creatures: [], particleEmitters: [], lightSources: [],
             camera: CameraData(targetCenter: targetCenter, events: events), tick: tick
@@ -960,7 +1011,7 @@ final class MetalRendererTests: XCTestCase {
             simulatedToWallRatio: bundle.simulatedToWallRatio, seed: bundle.seed,
             runModifiers: bundle.runModifiers, renderFrame: frame,
             incrementalSnapshot: bundle.incrementalSnapshot, residentChunks: bundle.residentChunks,
-            runGeneration: bundle.runGeneration, sandbox: bundle.sandbox
+            runGeneration: runGeneration ?? bundle.runGeneration, sandbox: bundle.sandbox
         )
     }
 

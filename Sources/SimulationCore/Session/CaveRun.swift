@@ -123,6 +123,10 @@ public struct CaveRun {
     /// Session state: not in the snapshot, its digest, `sessionDigest` or saves;
     /// reset to 0 whenever the character is replaced.
     var kickReadyTick: UInt64 = 0
+    /// The cosmetic witch rig that follows the character. Session state: no tick result reads it,
+    /// and it is not in the snapshot, its digest, `sessionDigest` or saves. Placed again whenever
+    /// the character is replaced; only its discontinuity count is carried across levels.
+    public internal(set) var witchBody: WitchBody
     public func paletteCount(for material: Material) -> Int { materialPalette[material] ?? 0 }
     /// Palette keys by ascending `rawValue` (deterministic order for hosts).
     public var paletteMaterials: [Material] { materialPalette.keys.sorted { $0.rawValue < $1.rawValue } }
@@ -396,6 +400,7 @@ public struct CaveRun {
             verticalVelocity: 0,
             verticalRemainder: 0
         )
+        self.witchBody = WitchBody(at: character.position)
 
         // Fall limit: 4 cells below the world's bottom extent (actual world boundary)
         // Use world.extents.minY which is the minimum Y of any non-empty cell (includes border walls)
@@ -887,6 +892,7 @@ public struct CaveRun {
 
     /// Advances one tick. Order: collect gold on current snapshot → material tick →
     /// falling-hazard damage → character advance (owns the landing event) →
+    /// witch rig step (cosmetic, also in a sanctuary) →
     /// boss encounter (door, hits, reward, attack damage, summons) →
     /// creature pass (death remains and loot, then bite, blast and shot damage) →
     /// pickups → material damage → player statuses → fall damage → fall-limit
@@ -938,10 +944,13 @@ public struct CaveRun {
         //    A blocking status zeroes the input and drops any buffered jump press;
         //    gravity and landing still run.
         if movementBlocked { character.clearJumpBuffer() }
+        let characterBefore = character
         try character.advance(snapshot: simulation.snapshot,
                               horizontal: movementBlocked ? 0 : input.horizontal,
                               jump: movementBlocked ? false : input.jump,
                               heldJump: movementBlocked ? false : input.heldJump)
+        stepWitchBody(before: characterBefore, after: character,
+                      horizontal: movementBlocked ? 0 : input.horizontal)
 
         // 3b. Enqueue character contact impulse to rigid bodies (applies next tick)
         let nextTick = simulation.currentTick + 1
@@ -1031,6 +1040,12 @@ public struct CaveRun {
                 levelComplete = true
             }
         }
+    }
+
+    /// Steps the witch rig after the character's move, against the cells of the completed material tick.
+    mutating func stepWitchBody(before: FixtureCharacter, after: FixtureCharacter, horizontal: Int) {
+        witchBody.advance(before: before, after: after, horizontal: horizontal,
+                          isBlocked: { simulation.materialForGameplay(at: $0).blocksCharacter })
     }
 
     /// Equivalent to advance(input: CharacterInput(horizontal:jump:heldJump:), activeChunks:).
@@ -1129,6 +1144,7 @@ public struct CaveRun {
         resetCreaturePathing()
         character = FixtureCharacter(position: sanctuaryWorld.spawn)
         kickReadyTick = 0
+        witchBody.place(at: character.position)
         fallLimit = CaveRun.sanctuaryFallLimit(for: sanctuaryWorld)
         biomeName = CaveRun.sanctuaryBiomeName
 
@@ -1205,6 +1221,7 @@ public struct CaveRun {
         var playTimeTicks: UInt64
         var causeOfDeath: DamageCause?
         var lastDamageCause: DamageCause?
+        var witchDiscontinuityCount: UInt64
     }
 
     private func captureCarriedState() -> CarriedRunState {
@@ -1221,7 +1238,8 @@ public struct CaveRun {
             healthThousandths: healthThousandths,
             playTimeTicks: playTimeTicks,
             causeOfDeath: causeOfDeath,
-            lastDamageCause: lastDamageCause
+            lastDamageCause: lastDamageCause,
+            witchDiscontinuityCount: witchBody.discontinuityCount
         )
     }
 
@@ -1239,6 +1257,7 @@ public struct CaveRun {
         runStartTick = currentTick &- state.playTimeTicks
         causeOfDeath = state.causeOfDeath
         lastDamageCause = state.lastDamageCause
+        witchBody.continueCounting(after: state.witchDiscontinuityCount)
         reapplyActivePerks()  // caps health at new max, idempotent
         character.levitationEnergy = character.effectiveMaxLevitationEnergy
     }
@@ -1981,6 +2000,7 @@ public struct CaveRun {
         self.size = size
         self.world = world
         self.character = character
+        self.witchBody = WitchBody(at: character.position)
         self.vitals.outcome = outcome
         self.simulation = simulation
         self.fallLimit = fallLimit
@@ -2106,6 +2126,7 @@ public struct CaveRun {
             fallStartY: state.characterFallStartY
         )
         kickReadyTick = 0
+        witchBody.place(at: character.position)
         return character
     }
 
@@ -2591,6 +2612,7 @@ extension CaveRun {
                                                                      row: BossArena.mainFloorRow,
                                                                      bodyWidth: FixtureCharacter.width))
         kickReadyTick = 0
+        witchBody.place(at: character.position)
         reapplyActivePerks()
         character.levitationEnergy = character.effectiveMaxLevitationEnergy
         return true

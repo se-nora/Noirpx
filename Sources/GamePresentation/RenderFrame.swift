@@ -50,6 +50,10 @@ public struct RenderFrame: Equatable, Sendable {
     /// `.none` keeps the legacy colour.
     public let background: BackgroundBiomeSource
 
+    /// The witch's body (from the run's `witchBody`); nil for a frame built
+    /// without a run. Nothing draws it.
+    public internal(set) var witch: RenderWitch?
+
     public init(
         materialDirtyRects: [CellRect],
         creatures: [RenderCreature],
@@ -63,7 +67,8 @@ public struct RenderFrame: Equatable, Sendable {
         pickups: [RenderPickup] = [],
         boss: RenderBoss? = nil,
         exitBoundaryRow: Int? = nil,
-        background: BackgroundBiomeSource = .none
+        background: BackgroundBiomeSource = .none,
+        witch: RenderWitch? = nil
     ) {
         self.materialDirtyRects = materialDirtyRects
         self.creatures = creatures
@@ -78,6 +83,7 @@ public struct RenderFrame: Equatable, Sendable {
         self.boss = boss
         self.exitBoundaryRow = exitBoundaryRow
         self.background = background
+        self.witch = witch
     }
 }
 
@@ -284,12 +290,14 @@ extension RenderFrame {
         lightSources.reduce(0) { $1.type.isAmbient ? $0 + $1.intensity * $1.color.max() : $0 }
     }
 
-    /// This frame with creatures and projectiles replaced. Copies self, so every
-    /// other field, including ones added later, is kept.
-    func replacingEntities(creatures: [RenderCreature], projectiles: [ProjectileSnapshot]) -> RenderFrame {
+    /// This frame with creatures, projectiles and the witch replaced. Copies self,
+    /// so every other field, including ones added later, is kept.
+    func replacingEntities(creatures: [RenderCreature], projectiles: [ProjectileSnapshot],
+                           witch: RenderWitch?) -> RenderFrame {
         var copy = self
         copy.creatures = creatures
         copy.projectiles = projectiles
+        copy.witch = witch
         return copy
     }
 }

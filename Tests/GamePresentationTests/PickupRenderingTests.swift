@@ -53,6 +53,7 @@ final class PickupRenderingTests: XCTestCase {
             snapshot: snapshot,
             previousSnapshot: nil,
             character: run.character,
+            witch: nil,
             creatures: [],
             blastFlash: snapshot.blastFlash,
             projectileSnapshots: snapshot.projectiles,

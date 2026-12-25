@@ -64,7 +64,7 @@ final class WitchMotionAllocationTests: XCTestCase {
         let entities = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Sources/SimulationCore/Entities")
-        for file in ["WitchMotion", "WitchMotionInput", "WitchPoseTargets", "WitchLimb"] {
+        for file in ["WitchMotion", "WitchMotionInput", "WitchPoseTargets", "WitchLimb", "WitchBody"] {
             let source = try String(contentsOf: entities.appendingPathComponent("\(file).swift"),
                                     encoding: .utf8)
             for word in ["Float", "Double", "CGFloat", "Date", "random", "import "] {

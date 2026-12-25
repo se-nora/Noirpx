@@ -186,7 +186,7 @@ enum ScenarioRender {
     /// Empty cells show the level's biome background.
     static func litCells(_ run: CaveRun, viewport: FixtureViewport, frame: UInt64) -> [UInt8] {
         lit(snapshot: run.simulation.snapshot, viewport: viewport, character: run.character,
-            creatures: run.creatures, pickups: run.pickups, boss: run.boss, residentChunks: nil,
+            witch: run.witchBody, creatures: run.creatures, pickups: run.pickups, boss: run.boss, residentChunks: nil,
             background: .cave(run.biomeName), frame: frame)
     }
 
@@ -195,7 +195,8 @@ enum ScenarioRender {
     /// chunks that are not resident still need `fillUnloadedChunks`.
     static func streamedLitCells(run: StreamedRun, viewport: FixtureViewport, frame: UInt64) -> [UInt8] {
         lit(snapshot: run.snapshot, viewport: viewport, character: run.character,
-            creatures: run.creatures, pickups: run.pickups, boss: nil, residentChunks: run.residentChunks,
+            witch: run.witchBody, creatures: run.creatures, pickups: run.pickups, boss: nil,
+            residentChunks: run.residentChunks,
             background: .streamed(generator: run.world.generator, residentChunks: run.residentChunks),
             frame: frame)
     }
@@ -269,12 +270,12 @@ enum ScenarioRender {
     /// snapshot and no creature death seen on an earlier tick. Impacted
     /// projectiles would also make light here, but the simulation never
     /// publishes them. `background` is the run's biome background.
-    static func renderFrame(snapshot: SimulationSnapshot, character: FixtureCharacter,
+    static func renderFrame(snapshot: SimulationSnapshot, character: FixtureCharacter, witch: WitchBody?,
                             creatures: [Creature], boss: BossEncounter? = nil,
                             background: BackgroundBiomeSource = .none) -> RenderFrame {
         var deadCreatureTracking: RenderFrameBuilder.DeadCreatureTracking = [:]
         return RenderFrameBuilder.make(snapshot: snapshot, previousSnapshot: nil, character: character,
-                                       creatures: creatures, blastFlash: snapshot.blastFlash,
+                                       witch: witch, creatures: creatures, blastFlash: snapshot.blastFlash,
                                        projectileSnapshots: snapshot.projectiles, debrisSnapshots: snapshot.debris,
                                        rigidBodySnapshots: snapshot.rigidBodies,
                                        deadCreatureTracking: &deadCreatureTracking, boss: boss,
@@ -285,24 +286,24 @@ enum ScenarioRender {
     /// `residentChunks` is the run's residency mask (nil for a cave run); the
     /// glint treats a cell outside it as unknown.
     static func frameLightMap(snapshot: SimulationSnapshot, viewport: FixtureViewport, character: FixtureCharacter,
-                              creatures: [Creature], boss: BossEncounter? = nil,
+                              witch: WitchBody?, creatures: [Creature], boss: BossEncounter? = nil,
                               residentChunks: Set<ChunkPosition>?,
                               background: BackgroundBiomeSource = .none) -> [UInt8] {
-        let frame = renderFrame(snapshot: snapshot, character: character, creatures: creatures,
+        let frame = renderFrame(snapshot: snapshot, character: character, witch: witch, creatures: creatures,
                                 boss: boss, background: background)
         return FixturePixels.lightMapFromRenderFrame(renderFrame: frame, viewport: viewport,
                                                      snapshot: snapshot, residentChunks: residentChunks)
     }
 
     private static func lit(snapshot: SimulationSnapshot, viewport: FixtureViewport, character: FixtureCharacter,
-                            creatures: [Creature], pickups: [PickupEntity], boss: BossEncounter?,
+                            witch: WitchBody?, creatures: [Creature], pickups: [PickupEntity], boss: BossEncounter?,
                             residentChunks: Set<ChunkPosition>?,
                             background: BackgroundBiomeSource, frame: UInt64) -> [UInt8] {
         var (cells, _) = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport,
                                                  character: character, creatures: creatures,
                                                  pickups: pickups, boss: boss, frame: frame, background: background)
         let light = frameLightMap(snapshot: snapshot, viewport: viewport, character: character,
-                                  creatures: creatures, boss: boss, residentChunks: residentChunks,
+                                  witch: witch, creatures: creatures, boss: boss, residentChunks: residentChunks,
                                   background: background)
         FixturePixels.applyLightMap(to: &cells, lightMap: light, width: viewport.columns, height: viewport.rows,
                                     ambient: ambientLevel)

@@ -604,10 +604,11 @@ the app uses to walk the streamed world. It owns a `StreamedWorld`, a
 `FixtureCharacter`, the character's `PlayerVitals` (health, outcome and
 damage causes under Cave Run's contact and fall rules, plus creature bites,
 blasts and shots) and the planned [creatures](#creatures) of the simulated
-chunks (`creaturePopulation`, published as `creatures`) and the run's gold
-(`runGold`, `pickups`), and nothing else: no perks, flask, statuses or level
-exit, and nothing to spend the gold on. It saves to the same three slots as a
-Cave Run ([save format](save-format.md), "Streamed run (NRSW)"), without its
+chunks (`creaturePopulation`, published as `creatures`), the run's gold
+(`runGold`, `pickups`) and the cosmetic witch rig (`witchBody`), and nothing
+else: no perks, flask, statuses or level exit, and nothing to spend the gold
+on. It saves to the same three slots as a Cave Run
+([save format](save-format.md), "Streamed run (NRSW)"), without its
 creatures. Cave Run stays the default; the streamed run is opt-in through the
 entry key below.
 
@@ -627,7 +628,7 @@ mutating func castSpell(blueprint: ProjectileBlueprint, origin: CellPosition, to
 static func focus(forCameraCenter center: CellPosition) -> CellPosition
 // state: seed, start, spawn, world, character, snapshot, lastReport, vitals,
 // usedSanctuaries, sanctuaryIndex, runGold, pickups, stateDigest, currentTick,
-// focus, residentChunks, incrementalSnapshot, biomeName
+// focus, residentChunks, incrementalSnapshot, biomeName, witchBody
 
 protocol StreamedRunResidencySource: Sendable {
     mutating func residency(focus: CellPosition) -> StreamedRun.Residency
@@ -648,6 +649,8 @@ i has healed the character (or found it at full health).
 outcome (0 playing, 1 died) and `usedSanctuaries`, one FNV-1a word each from
 0, then the creature population and last the live debris
 ([debris words](snapshots-digest.md#debris-words)): what a replay pins.
+`witchBody` is the witch's ragdoll, cosmetic and in neither the digest nor a
+save ([Witch body of a run](ragdoll.md#witch-body-of-a-run)).
 
 **Start modes.** `StreamedRun.Start` is `.spawnPad` (default),
 `.corridor(depth:)` (80...32,000) or `.gallery(band:)` (0..<8); an out-of-range
@@ -676,6 +679,8 @@ entry points give the same state for the same values.
 character against the previous step's snapshot, asks `residency` for the focus
 of the new camera center, calls `StreamedWorld.advance(focus:visible:priorities:)`
 with the result, and only then commits the character and the new snapshot.
+The body of a witch who was alive when the tick began then follows her on the
+committed world.
 Cave Run does the opposite (it ticks the material world, then moves the
 character), because it has no focus. The streamed world needs the post-move
 camera center to pick the next focus, so the character must move first; the

@@ -122,6 +122,7 @@ private func builtFrame() -> RenderFrame {
         snapshot: Simulation(seed: 1).snapshot,
         previousSnapshot: nil,
         character: FixtureCharacter(position: CellPosition(x: 0, y: 0)),
+        witch: nil,
         creatures: [],
         blastFlash: nil,
         projectileSnapshots: [],

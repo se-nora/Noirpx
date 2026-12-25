@@ -184,6 +184,24 @@ final class StreamedRunHostTests: XCTestCase {
         )
     }
 
+    /// The bundle's frame carries the witch of the run at its tick; a dead run's keeps its joints.
+    func testStreamedBundleCarriesTheWitch() throws {
+        var camera = StreamedRunCamera()
+        var run = try StreamedRun(seed: Self.seed) { camera.residency(focus: $0) }
+        XCTAssertEqual(bundle(of: run).renderFrame?.witch, RenderWitch(run.witchBody))
+        for _ in 0..<5 {
+            try run.advance(horizontal: -1, jump: false) { camera.residency(focus: $0) }
+        }
+        let walked = RenderWitch(run.witchBody)
+        XCTAssertNotEqual(walked, RenderWitch(WitchBody(at: run.character.position)), "she has walked")
+        XCTAssertEqual(bundle(of: run).renderFrame?.witch, walked)
+
+        run.testDamage(1_000, cause: .explosion)
+        XCTAssertEqual(run.vitals.outcome, .died)
+        try run.advance(horizontal: 1, jump: false) { camera.residency(focus: $0) }
+        XCTAssertEqual(bundle(of: run).renderFrame?.witch, walked)
+    }
+
     /// `run` rebuilt with a gold total and uncollected pickups.
     private func withGold(_ run: StreamedRun, total: Int, pickups: [PickupEntity] = []) throws -> StreamedRun {
         try StreamedRun(
@@ -296,6 +314,49 @@ final class StreamedRunHostTests: XCTestCase {
         )
         XCTAssertNil(baseline.residentChunks)
         XCTAssertNil(SnapshotBundle.empty.residentChunks)
+    }
+
+    /// Both cave bundle builders publish the witch of the run, dead or alive.
+    func testCaveBundlesCarryTheWitch() throws {
+        var run = try CaveRun(seed: Self.seed, width: 256, height: 128, level: 1)
+        for _ in 0..<5 {
+            try run.advance(horizontal: -1, jump: false)
+        }
+        let walked = RenderWitch(run.witchBody)
+        XCTAssertNotEqual(walked, RenderWitch(WitchBody(at: run.character.position)), "she has walked")
+        try assertCaveBundles(of: run, carry: walked)
+
+        run.damagePlayer(thousandths: 1_000_000, cause: .explosion)
+        XCTAssertEqual(run.outcome, .died)
+        try run.advance(horizontal: 1, jump: false)
+        try assertCaveBundles(of: run, carry: walked)
+    }
+
+    private func assertCaveBundles(of run: CaveRun, carry witch: RenderWitch) throws {
+        var run = run
+        let wandController = makeWandController(seed: run.seed)
+        let steady = SnapshotBundle.fromIncremental(
+            run,
+            wandController: wandController,
+            snapshot: run.simulation.snapshot,
+            incrementalSnapshot: run.incrementalSnapshot,
+            totalSteps: 5,
+            simulatedToWallRatio: 1.0,
+            worldBounds: nil,
+            previousSnapshot: nil
+        )
+        XCTAssertEqual(try XCTUnwrap(steady.renderFrame).witch, witch)
+
+        let baseline = SnapshotBundle.from(
+            &run,
+            wandController: wandController,
+            totalSteps: 5,
+            simulatedToWallRatio: 1.0,
+            worldBounds: nil,
+            previousSnapshot: nil,
+            runGeneration: 0
+        )
+        XCTAssertEqual(try XCTUnwrap(baseline.renderFrame).witch, witch)
     }
 
     // MARK: - Worker and entry setting

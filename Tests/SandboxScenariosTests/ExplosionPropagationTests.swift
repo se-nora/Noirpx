@@ -115,6 +115,7 @@ final class ExplosionPropagationTests: XCTestCase {
                 snapshot: snapshot,
                 previousSnapshot: nil,
                 character: runner.run.character,
+                witch: nil,
                 creatures: creatures,
                 blastFlash: flash,
                 projectileSnapshots: snapshot.projectiles,

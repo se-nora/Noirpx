@@ -1434,7 +1434,12 @@ emitter and are the same as without it.
   sprite and its hit flash land on whole cells. A frame older than the
   camera's current one and scenario playback draw at their own tick
   positions. Everything else in the frame (facing, animation, hit flash,
-  lights, debris, blast flash) comes from the current tick.
+  lights, debris, blast flash) comes from the current tick. The witch is
+  decided once for her whole body, never per joint, so no joint can blend while
+  another snaps: a changed discontinuity counter or a root jump past
+  `teleportCells` draws every joint at the current tick. Her rig only follows
+  the character, so it stays out of digests and saves: it can change without a
+  save version or a change to recorded digests.
 - **Lighting model:** light falls on the world rather than glowing in the air.
   The composite multiplies the scene by `clamp(ambient + light, 0, 1)`
   (ambient `RenderLightSource.defaultAmbientLevel`, 0.15, carried by the

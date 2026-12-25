@@ -13,7 +13,7 @@ final class RenderFrameBuilderBackgroundTests: XCTestCase {
         let character = FixtureCharacter(position: CellPosition(x: -2, y: 6))
         XCTAssertEqual(makeFrame(snapshot: snapshot, character: character, background: style).background, style)
         var tracking: RenderFrameBuilder.DeadCreatureTracking = [:]
-        let defaulted = RenderFrameBuilder.make(snapshot: snapshot, previousSnapshot: nil, character: character,
+        let defaulted = RenderFrameBuilder.make(snapshot: snapshot, previousSnapshot: nil, character: character, witch: nil,
                                                 creatures: [], blastFlash: nil, projectileSnapshots: [],
                                                 debrisSnapshots: [], rigidBodySnapshots: [],
                                                 deadCreatureTracking: &tracking)
@@ -31,7 +31,7 @@ final class RenderFrameBuilderBackgroundTests: XCTestCase {
             RenderFrame(materialDirtyRects: [], creatures: [], particleEmitters: [], lightSources: [],
                         camera: CameraData(targetCenter: .zero), tick: tick, background: style)
         }
-        XCTAssertEqual(frame(tick: 1).replacingEntities(creatures: [], projectiles: []).background, style)
+        XCTAssertEqual(frame(tick: 1).replacingEntities(creatures: [], projectiles: [], witch: nil).background, style)
         XCTAssertEqual(EntityInterpolation.blend(previous: frame(tick: 1), current: frame(tick: 2),
                                                  alpha: 0.5).background, style)
     }
@@ -125,7 +125,7 @@ final class RenderFrameBuilderBackgroundTests: XCTestCase {
     private func makeFrame(snapshot: SimulationSnapshot, character: FixtureCharacter,
                            background: BackgroundBiomeSource) -> RenderFrame {
         var tracking: RenderFrameBuilder.DeadCreatureTracking = [:]
-        return RenderFrameBuilder.make(snapshot: snapshot, previousSnapshot: nil, character: character,
+        return RenderFrameBuilder.make(snapshot: snapshot, previousSnapshot: nil, character: character, witch: nil,
                                        creatures: [], blastFlash: nil, projectileSnapshots: [],
                                        debrisSnapshots: [], rigidBodySnapshots: [],
                                        deadCreatureTracking: &tracking, background: background)

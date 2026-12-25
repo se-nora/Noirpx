@@ -297,9 +297,8 @@ bounds; the ranking is the useful part.
 | Other matrices and replays (8 tests) | 10–16 s each |
 | `SimBenchmark` five Release scenes (600 ticks each) | sand_avalanche: P50=26.8µs P95=28.2µs MAX=40.3µs PUBLISH=26.9µs RASTER=17µs; water_oil_pool: P50=9.8µs P95=10.2µs MAX=11.7µs PUBLISH=9.8µs RASTER=7µs; fire_oil_burn: P50=12.2µs P95=12.7µs MAX=15.0µs PUBLISH=12.2µs RASTER=7µs; idle_cave: P50=2.3µs P95=2.7µs MAX=3.1µs PUBLISH=2.3µs RASTER=47µs; cave_run: P50=2.0µs P95=2.7µs MAX=3.0µs PUBLISH=2.1µs RASTER=50µs |
 | `SimBenchmark --incremental` harness (1000 ticks; local M3 Release, proxy, not device) | sand_avalanche, spurious/comparable dirty for seeds 1001, 42, 123, 999 (the last three from the slow tier): 291/13895 = 0.0209, 36/13658 = 0.0026, 152/14200 = 0.0107, 131/13932 = 0.0094 (max 0.0209 ≤ 0.10 gate); all four seeds: dirty/active P95=0.1080, activeChunksMin=250, gateBinding=true, dirty/live P95=1.0000, liveChunksMax=27; seed 1001 only: dirty/active P50=0.0520, dirty/live P50=0.8667, publish proxy P50=28µs P95=41µs, draw proxy P50=314µs P95=645µs; digestMatch true for all 4 seeds (4000/4000). cave_run (seed 42): spurious/comparable dirty 0/7068 = 0.0000; dirty/active P50=0.0350 P95=0.0350, activeChunksMin=200, gateBinding=false; dirty/live P50=0.8750 P95=1.0000, liveChunksMax=8; publish proxy P50=8µs P95=12µs; draw proxy P50=149µs P95=196µs; digestMatch true for seeds 42, 123 (1000/1000 each, 2000/2000 total) |
-| `SimBenchmark --streaming` (Release; phased schedule, 2 workers; local Mac under other agents' load, load average 5.69/10.28/12.80, not device) | 7,193 ticks (4,096 descent, 2,048 traverse) on the 16,384 × 32,768 streamed world, one run: tick P50=137µs P95=443µs P99=656µs MAX=1,108µs; descent first/last 10% P95=496µs/421µs; publish proxy P50=59µs P95=76µs; generation per 64 × 64 chunk P50=73µs P95=80µs MAX=138µs (12,512 chunks, fastest of 3); initial fill 91 chunks in 7 ms; peaks 9/16 generation chunks, 221/1,024 resident and allocated simulation chunks (of 131,072 slots), 905,216/4,194,304 resident cells, 92/3,328 acting cells (P95 43); reaction growth (live / generated acting-cell peak, bands 0 to 7) 92/92, 14/14, 52/52, 41/41, 37/37, 35/35, 6/6, 92/74 (ratios 1.000 for bands 0 to 6, 1.244 for band 7); RSS 16 MiB after the fill, 45 MiB at the end (+29 MiB) |
-| `SimBenchmark --streaming-priority`, run without background pre-generation (Release; phased schedule, 2 workers; local Mac under other agents' load, load average 6.46/10.66/12.98, not device) | 4,096 descent ticks on the streamed world, 509 × 286-cell camera, seed 5717ea3d00000001, load gap 4, keep gap 5, cap 8, one run: tick P50=94µs P95=749µs P99=793µs MAX=1,391µs; camera step (viewport, keep rectangle, tracker update over at most 304 chunks) P50=9µs P95=11µs MAX=28µs; initial fill 119 chunks in 8 ms; residency peak 268, first-tenth peak 268, final 136 (slack 34), 9,639 installs, 9,622 evictions, 0 stored; peaks 12/16 generation chunks, 268/1,024 simulation chunks, 1,097,728/4,194,304 resident cells, 92/3,328 acting cells; 0 ticks with a visible or simulated chunk missing, 0 chunks beyond the keep gap at the end; RSS 19 MiB after the fill, 42 MiB at the end (+23 MiB) |
-| `SimBenchmark --streaming-priority`, background pre-generation on and off (Release; phased schedule, 2 workers; local Mac under other agents' load, load average 6.18/6.73/7.07, not device) | 4,096 descent ticks, one run, on then off: tick P50=84µs P95=151µs P99=268µs MAX=747µs on, P50=73µs P95=587µs P99=620µs MAX=953µs off; generation on the tick (re-timed after each tick on the tick thread, as SimulationCore reads no clock; an estimate) 235 chunks, 15,859µs total, P99=139µs MAX=419µs per tick on, 9,639 chunks, 544,881µs total, P99=512µs MAX=815µs per tick off; 9,404 cache hits (97.6%), cache peak 33/64, 10,480 worker generations; RSS 19 MiB after the fill, 43 MiB at the end (+24 MiB) on (the off run shares the process peak, so its growth is not independent); both PASS |
+| `SimBenchmark --streaming` (Release; phased schedule, 2 workers; local Mac under other agents' load, load average 5.52/12.04/13.29, not device) | 7,193 ticks (4,096 descent, 2,048 traverse) on the 16,384 × 32,768 streamed world, one run, creatures included (wall time varies run to run and the cause is not isolated): tick P50=535µs P95=1,110µs P99=1,498µs MAX=6,830µs; whole-process instructions inside the tick P50=5,520,002 P95=12,995,272 MAX=22,523,939 (asserted bound 79,200,000; the P95 is 1,312µs on the reference core); descent first/last 10% P95=845µs/740µs; publish proxy P50=40µs P95=97µs; generation per 64 × 64 chunk P50=76µs P95=93µs MAX=200µs (12,509 chunks, fastest of 3); initial fill 91 chunks in 8 ms; peaks 9/16 generation chunks, 221/1,024 resident and allocated simulation chunks (of 131,072 slots), 905,216/4,194,304 resident cells, 945/3,328 acting cells (P95 658), 11 live creatures; reaction growth (live / generated acting-cell peak, bands 0 to 7) 945/945, 315/106, 594/594, 734/734, 756/756, 804/804, 582/352, 512/535 (ratio 2.972 in band 1, 1.654 in band 6, 0.958 in band 7, 1.000 elsewhere); RSS 14 MiB after the fill, 51 MiB at the end (+37 MiB) |
+| `SimBenchmark --streaming-priority`, background pre-generation on and off (Release; phased schedule, 2 workers; local Mac under other agents' load, load average 6.35/11.78/13.16 on, 14.08/13.24/13.67 off, not device) | 4,096 descent ticks on the streamed world, 509 × 286-cell camera, seed 5717ea3d00000001, load gap 4, keep gap 5, cap 8, one run, on then off, creatures included (cache hit rate varies run to run, 28.8% to 99.6% over four runs, and the cause is not isolated): tick P50=655µs P95=2,815µs P99=8,305µs MAX=57,266µs on, P50=717µs P95=3,180µs P99=12,472µs MAX=71,456µs off; whole-process instructions inside the tick P95=19,856,895 MAX=84,797,112 on, P95=19,070,167 MAX=28,337,284 off (bound 79,200,000, asserted on the P95); generation on the tick (re-timed after each tick on the tick thread, as SimulationCore reads no clock; an estimate) 6,866 chunks, 1,064,150µs total, P99=1,245µs MAX=48,373µs per tick on, 9,639 chunks, 1,480,879µs total, P99=1,763µs MAX=36,972µs per tick off; 2,773 cache hits (28.8%), cache peak 48/64, 3,301 worker generations; camera step (viewport, keep rectangle, tracker update over at most 304 chunks) P50=15µs P95=18µs MAX=1,826µs on, P50=15µs P95=19µs MAX=8,371µs off; initial fill 119 chunks in 17 ms; residency peak 268, first-tenth peak 268, final 136 (slack 34), 9,639 installs, 9,622 evictions, 2 stored; peaks 12/16 generation chunks, 268/1,024 simulation chunks, 1,097,728/4,194,304 resident cells, 945/3,328 acting cells, 11 live creatures; 0 ticks with a visible or simulated chunk missing, 0 chunks beyond the keep gap at the end; RSS 17 MiB after the fill, 52 MiB at the end (+35 MiB) on (the off run shares the process peak, so its growth is not independent); both PASS |
 | `SimBenchmark --phased` acting-cell budget measurement (Release; phased schedule, WORKERS=2, median of 5 whole runs; Apple M3, 8 cores, macOS 27.2.1, 1-minute load average 5.6 to 24 across the runs, normal priority (ps PRI 31, nice 0); host wall-clock, not device; 2026-12-17) | idle_cave (600 ticks): 309 acting cells, P95 448µs (samples 351, 822, 892, 232, 448), c_cell 1.45µs/cell, 3,448 cells in 5,000µs; cave_run_512x256: 1,168 acting cells, P95 1,629µs (samples 1,596, 2,881, 2,158, 670, 1,629), c_cell 1.39µs/cell, 3,585 cells; deciding scene idle_cave, budget 3,328 (largest-sample sensitivity: 1,536); same session on the removed scan pass (WORKERS=0), for information: idle_cave 305 cells, P95 626µs, 2.05µs/cell; cave_run_512x256 1,178 cells, P95 2,563µs, 2.18µs/cell, would give 2,048; the five P95 samples of a scene vary 3 to 4 times |
 | Headless app, Streamed Run and Cave Run (Release with temporary stderr timing lines; local Mac, headless, not device, background priority; 1343 × 767 points at scale 2; each walking right for 13 s) | Streamed Run and Cave Run figures measured against the removed scan pass. Streamed Run (`gallery:0`, seed 2234898074736690163, start (9214, −4073), ticks 332–1319, load average 11.81/29.30/31.05): worker tick P50=259µs P95=300µs; worker publish (bundle build + buffer write) P50=467µs P95=494µs (600 ticks); `GameModel.update` frame work P50=4,890µs P95=5,260µs (600 frames); app publish telemetry 1µs (168 of 600 frames had a sample; measured when publishTimeUs was taken before the bundle was built). Cave Run (seed 42, start (−495, 234), ticks 221–1174, load average 10.46/27.59/30.39): worker tick P50=6,920µs P95=7,966µs; worker publish P50=364µs P95=548µs (600 ticks); frame work P50=4,105µs P95=5,019µs (600 frames); app publish telemetry 1–2µs (measured the same way as the streamed figure); both app publish figures came from the retired one-sample-per-frame bundle field and are not comparable with `state.workerTiming`. Frames come from a 60 Hz offscreen timer; presentation, vsync and GPU compositing are not measured |
 | Worker tick and publish telemetry (headless Release; local Mac only, not iPhone; load average about 5/6/8 from other sessions) | Cave Run (seed 42, tick 1291, 600-sample window): tick P50=2,377µs P95=2,806µs; publish P50=326µs P95=363µs. Streamed Run (`gallery:0`, tick 1274, 600-sample window): tick P50=391µs P95=467µs; publish P50=411µs P95=518µs. Publish covers the bundle build plus the buffer write |
@@ -343,30 +342,36 @@ ceiling, 128 MiB growth or the acting-cell budget. That budget,
 material-pass share of the 8 ms tick divided by the largest p95 tick time per
 acting cell of the cave scenes (1.45 µs, `idle_cave`, `SimBenchmark --phased`
 on the phased schedule at 2 workers, median of 5 runs, Apple M3 under load),
-rounded down to a multiple of 256; the generator's pocket thresholds keep each simulated
-region within 3/4 of it once each band's generated count is scaled by its
-charged reaction factor, the rounded-up ratio of live to generated acting-cell
+rounded down to a multiple of 256; the generator's pocket thresholds keep each region
+that `StreamedWorldContentBudgetTests` samples (6 per band) within 3/4 of it
+once each band's generated count is scaled by its charged reaction factor, the rounded-up ratio of live to generated acting-cell
 peak that `STREAMING_GROWTH` measures on the moving camera path (phased,
 WORKERS=2) or a higher inherited floor: 1 in bands 0 and 2 to 5 (ratio 1.000),
-2 on the path and 3 held still in band 7 (path ratio 1.244, dwell ratio 2.205,
-magic liquid turning its rock walls into acting products), and 9 in the
-lava-primary bands 1 and 6, which measured ratio 1.000 on too few cells to
-replace the floor, on the path and held still. Those two bands are thinner
-(pocket threshold 64,000) for that factor, and the run's acting-cell peak is 92
-of 3,328, in band 0. A camera held still for 3,600 ticks on the densest of 28
-windows per band measured the dwell factors 1, 1, 1, 1, 1, 1, 1, 3 (bands 0 to
-7; a 36,000-tick trial matched), so band 7 is charged 3 and no band is over
-budget at its dwell factor; that factor is the densest window's ratio, not a
-bound over every pocket. The p95 of 443 µs (phased,
-WORKERS=2, one run under load) shows the time budget is conservative on this
-Mac; it is the bound content must respect until the streamed world runs on
-device.
+9 in the lava-primary bands 1 and 6 (path ratios 2.972 and 1.654, below the
+floor), and 3 in band 7 (path ratio 0.958, dwell ratio 1.778, magic liquid
+turning its rock walls into acting products; the floor is the ratio of a window
+of small pockets). A region outside that sample can exceed 3/4: one
+`--streaming` band 6 region generated 352 acting cells, 3,168 at the charged
+factor of 9, above 2,496 and under the 3,328 budget, while the test's band 6
+regions reach 188 generated. The band's measured live peak, 582, is a separate
+maximum over the band's samples, not necessarily that region's.
+Bands 1 and 6 have the highest pocket thresholds (61,500 and
+60,750) for that factor, and the run's acting-cell peak is 945 of 3,328, in
+band 0. A camera held still for 3,600 ticks on the densest of 28 windows per
+band measured the dwell factors 1, 2, 1, 1, 1, 1, 2, 2 (bands 0 to 7; highest
+live peak 1,269, in band 7), so no band is over budget at its dwell factor; that
+factor is the densest window's ratio, not a bound over every pocket. The
+P95 tick retires 12,995,272 instructions, 1,312 µs on the reference core
+against the 8,000 µs tick, at a peak of 945 acting cells; wall-clock P95 was
+1,110 µs and P99 1,498 µs under load. The acting-cell budget is the bound
+content must respect until the streamed world runs on device.
 
 The priority-driven row is the same timed tick with the priority plan, plus the
 camera step timed separately, and fails on the same budgets plus a missing
 visible or simulated chunk, a chunk beyond the keep gap at the end, and
-resident growth over the first-tenth peak. Its 8 ms fill and sub-millisecond
-p95 are local Mac numbers and not iPhone evidence.
+resident growth over the first-tenth peak. Its 17 ms fill and its tick P95
+(2.8 ms with pre-generation, 3.2 ms without) are local Mac numbers and not
+iPhone evidence.
 
 Both streaming benchmarks judge the p95 tick in instructions retired by the
 whole process inside the tick, against 8,000 × a reference rate of
@@ -2144,17 +2149,17 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
 - **Streamed world bands and pocket palette:** the streamed world stacks one
   band per `CaveBiomeRoster` biome, in roster order, with blend zones at the
   boundaries and seams of rock between materials. Each band's two pocket
-  materials come from a
-  rule over the roster's placement data, not from a hand-written list, so
-  terrain follows the roster and the pocket threshold is the only per-band
-  budget knob. Rejected: every material scoring at least 3/4 of the top one (a
+  materials come from a rule over the roster's placement data, not from a
+  hand-written list, so terrain follows the roster and the pocket threshold is
+  the only per-band knob. It is bounded on both sides: from above by the view at each gallery
+  start, which must show the band's pockets, and from below by the acting-cell
+  budget. Rejected: every material scoring at least 3/4 of the top one (a
   cutoff that flips on small data changes and varies the palette size) and
   every placed material (bands stop being distinct). Tradeoff: the lava-primary
   bands 1 and 6 are charged an inherited reaction factor of 9 although they
-  measured 1 on small samples (14 and 6 generated cells), so their pockets are
-  sparser than the measurement alone requires; only a heavier measurement
-  replaces the floor; held still for 3,600 ticks they also measured 1 (14 and
-  16 generated cells), and only band 7 grew (dwell factor 3). See
+  measure 3 and 2 on the camera path and 2 each held still, so their pockets are
+  sparser than the measurement alone requires; only a higher measurement
+  replaces the floor. See
   [world streaming](docs/interfaces/world-streaming.md#generator).
 - **Streamed band boundaries blend over 128 rows:** each boundary is the middle
   of a zone 128 rows tall (64 above to 63 below) in which pocket ownership
@@ -2169,14 +2174,15 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   is that of the owner band. The creature roster mixes the same way, by bits
   16 to 23 of the anchor draw (a byte no other part of the plan reads) against
   the same weight. Carved paths, caverns and rooms stay on the hard band;
-  terrain version 3 marks the layout, and the codec rejects saves of version
-  2. Scope: streamed runs only; Cave Run's `transitionRows` (1 or 2 rows) is
+  the terrain version (4) marks the layout, and the codec rejects saves of any
+  other version. Scope: streamed runs only; Cave Run's `transitionRows` (1 or 2 rows) is
   untouched (structure and hazard blending there belongs to
   `cave-run-biome-blend-structures`). Not blended, and still hard at the
   boundary: the background tint (`world-background-biome-blend`), the ambient
   light and colour (`streamed-biome-ambient-light`) and any transition motif
   (`streamed-biome-transition-motifs`).
-  Pockets are sparse, so few cells of either palette stand in a zone. See
+  A sanctuary room stands at every boundary and keeps pockets out of its
+  surroundings, so a zone's pockets lie to both sides of the room. See
   [blend zones](docs/interfaces/world-streaming.md#generator).
 - **Ranged creatures are rostered from level 3:** spitling joins the rosters
   of levels 3 to 8, burstback those of levels 4 to 8 and turretmoth those of

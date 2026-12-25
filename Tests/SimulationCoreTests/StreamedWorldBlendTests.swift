@@ -21,10 +21,10 @@ final class StreamedWorldBlendTests: XCTestCase {
     /// FNV-1a 64 over x, y and the raw material of every cell outside the
     /// blend zones in one 256 × 1,024 rect per boundary k, at x = 1,000 +
     /// 2,000k over depths 4,096k - 256 ..< 4,096k + 768, per seed.
-    /// Pinned on the terrain before the blend zones (terrain version 2).
-    private let expectedOutsideZoneFingerprints: [UInt64] = [0xB25A_CB1E_E7C8_2DEF, 0x80DD_F17E_CA5B_7954]
+    /// Pinned for terrain version 4.
+    private let expectedOutsideZoneFingerprints: [UInt64] = [0x91E9_A442_40B8_29C4, 0xC96C_EF41_E8AE_D538]
 
-    func testCellsOutsideBlendZonesMatchPreChangeFingerprint() {
+    func testCellsOutsideBlendZonesMatchPinnedFingerprint() {
         let fingerprints = seeds.map { seed -> UInt64 in
             let generator = Generator(seed: seed)
             var hash: UInt64 = 0xcbf2_9ce4_8422_2325
@@ -66,10 +66,9 @@ final class StreamedWorldBlendTests: XCTestCase {
     // MARK: - Acting-cell budget
 
     /// Per band, copied from `StreamedWorldContentBudgetTests.swift`:
-    /// `pathFactor` (line 28) and `dwellFactor` (line 37), with the same
-    /// re-measure rule.
+    /// `pathFactor` and `dwellFactor`, with the same re-measure rule.
     private let pathFactor = [1, 9, 1, 1, 1, 1, 9, 2]
-    private let dwellFactor = [1, 1, 1, 1, 1, 1, 1, 3]
+    private let dwellFactor = [1, 2, 1, 1, 1, 1, 2, 3]
     private let actingLimit = 3 * StreamedWorld.maxActingCellsInSimulatedRegion / 4
     private let regionChunks = 2 * StreamedWorld.simulatedRadius + 1
 
@@ -283,8 +282,8 @@ final class StreamedWorldBlendTests: XCTestCase {
         isPaletteMaterial[Int(material.rawValue)]
     }
 
-    /// Seeds pooled for the palette share: one strip holds only a few pockets
-    /// per eighth of a zone, too few to measure a share on.
+    /// Seeds pooled for the palette share: one strip holds about 400 pocket
+    /// cells per eighth of a zone, in clumps, too few to measure a share on.
     private let pooledSeeds: [UInt64] = Array(1...32)
 
     /// The pocket cells in the rows -64...62 below boundary `k`, with their
@@ -309,9 +308,9 @@ final class StreamedWorldBlendTests: XCTestCase {
     /// Boundaries 3, 4 and 5 join bands with equal pocket thresholds and
     /// disjoint palettes: pooled over 32 seeds, the deeper palette's share of
     /// the pocket cells rises across the zone, and both bands' primaries meet
-    /// in its middle quarter. Pockets come in clumps of tens of cells, so the
-    /// share follows the owner share less closely: its middle eighths measure
-    /// 0.34 ... 0.71, inside 0.25 ... 0.75.
+    /// in its middle quarter. Pockets come in clumps, so the bounds are wider
+    /// than the owner share's: its middle eighths measure 0.37 ... 0.66, inside
+    /// 0.25 ... 0.75.
     func testDeeperPaletteShareRisesOnEqualThresholdBoundaries() {
         for k in [3, 4, 5] {
             XCTAssertEqual(Generator.pocketAbove[k - 1], Generator.pocketAbove[k])
@@ -441,7 +440,7 @@ final class StreamedWorldBlendTests: XCTestCase {
 
     // MARK: - Contract
 
-    func testTerrainVersionIsThree() {
-        XCTAssertEqual(Generator.terrainVersion, 3)
+    func testTerrainVersionIsFour() {
+        XCTAssertEqual(Generator.terrainVersion, 4)
     }
 }

@@ -6,8 +6,8 @@ import XCTest
 /// bumped and the fingerprints are pinned again in the same change.
 final class StreamedWorldGeneratorFingerprintTests: XCTestCase {
     private let seeds: [UInt64] = [0x5717_EA3D_0000_0003, 0x0D1C_E5EE_D000_0042]
-    /// Pinned per seed, for terrain version 3.
-    private let expectedFingerprints: [UInt64] = [0x5842_57FE_BD8D_B53E, 0x634B_BEE9_FDFC_4C7F]
+    /// Pinned per seed, for terrain version 4.
+    private let expectedFingerprints: [UInt64] = [0xAD9C_AB69_C1B9_3362, 0xF0A4_11FB_C792_8955]
 
     /// World corners, spawn chunk, a band-boundary row, the chunk holding
     /// boundary 2 itself at x 4,000 (the middle of its blend zone), a
@@ -70,7 +70,7 @@ final class StreamedWorldGeneratorFingerprintTests: XCTestCase {
 
     func testGeneratorFingerprintPinnedToTerrainVersion() {
         let fingerprints = seeds.map { fingerprint(StreamedWorldGenerator(seed: $0)) }
-        XCTAssertEqual(StreamedWorldGenerator.terrainVersion, 3)
+        XCTAssertEqual(StreamedWorldGenerator.terrainVersion, 4)
         XCTAssertEqual(fingerprints, expectedFingerprints,
                        "generator output changed: bump terrainVersion and pin the new fingerprints "
                            + fingerprints.map { String(format: "0x%016llX", $0) }.joined(separator: ", "))

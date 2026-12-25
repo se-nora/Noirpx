@@ -49,8 +49,8 @@ enum StreamingBenchmark {
     static let workerCount = ProcessInfo.processInfo.activeProcessorCount >= 2 ? 2 : 1
     /// Shortest dwell that measures a band: one minute at 60 ticks a second.
     static let minimumDwellTicks = 3_600
-    /// Ticks of each band's dwell. A 36,000-tick trial reached the same live
-    /// peak in every band, so the minimum suffices.
+    /// Ticks of each band's dwell. Every band reaches its live peak within the
+    /// first 33 ticks, so the minimum suffices.
     static let dwellTicks = 3_600
     /// Columns between neighboring dwell candidates: one simulated region
     /// (9 chunks), so candidate regions never overlap.

@@ -19,7 +19,10 @@ final class StreamedBandBoundaryTests: XCTestCase {
     /// The first completed tick by which the follow camera, at the default
     /// video size, has shown a band-3 and a band-4 pocket material, as
     /// measured.
-    private let bothBiomesShownTick = 274
+    private let bothBiomesShownTick = 271
+    /// The first completed tick at which the same camera has shown each pocket
+    /// material of the two bands that the scenario shows at all, as measured.
+    private let firstShownTicks: [Material: Int] = [.water: 1, .slime: 88, .ice: 271, .gold: 289]
 
     /// The materials of `targets` that lie in the follow camera's view of
     /// `run` at the scenario's long edge and the default video size.
@@ -53,8 +56,9 @@ final class StreamedBandBoundaryTests: XCTestCase {
     /// The character's center first crosses from band 3 into band 4 at the
     /// measured tick, inside the sanctuary, stays in band 4 once it has left
     /// through the undercroft floor, and by the other measured tick the camera
-    /// has shown a pocket material of each band; the time box ends 30 ticks
-    /// after the later one.
+    /// has shown a pocket material of each band; each material first shows at
+    /// its measured tick, and the time box ends 30 ticks after the later of
+    /// the exit and the tick that has shown both bands.
     func testDescentCrossesTheSanctuaryAndShowsBothBiomesAtTheMeasuredTicks() throws {
         let streamed = try XCTUnwrap(scenario.streamed)
         XCTAssertEqual(scenario.runKind, .streamed)
@@ -73,7 +77,7 @@ final class StreamedBandBoundaryTests: XCTestCase {
         var entered = false
         var exited: Int?
         var bothShown: Int?
-        var seen: Set<Material> = []
+        var firstShown: [Material: Int] = [:]
         while !runner.isFinished {
             try runner.step()
             let current = band(runner.run)
@@ -89,7 +93,11 @@ final class StreamedBandBoundaryTests: XCTestCase {
             if runner.tick >= undercroftExitTick {
                 XCTAssertEqual(current, 4, "tick \(runner.tick)")
             }
-            seen.formUnion(try shown(runner.run, among: upperMaterials.union(lowerMaterials)))
+            for material in try shown(runner.run, among: upperMaterials.union(lowerMaterials))
+            where firstShown[material] == nil {
+                firstShown[material] = runner.tick
+            }
+            let seen = Set(firstShown.keys)
             if bothShown == nil && !seen.isDisjoint(with: upperMaterials) && !seen.isDisjoint(with: lowerMaterials) {
                 bothShown = runner.tick
             }
@@ -97,6 +105,7 @@ final class StreamedBandBoundaryTests: XCTestCase {
         XCTAssertEqual(crossed, crossingTick)
         XCTAssertEqual(exited, undercroftExitTick)
         XCTAssertEqual(bothShown, bothBiomesShownTick)
+        XCTAssertEqual(firstShown, firstShownTicks)
         XCTAssertEqual(runner.run.biomeName, "Frozen Vault")
     }
 

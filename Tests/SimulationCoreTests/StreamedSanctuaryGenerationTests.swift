@@ -10,7 +10,7 @@ final class StreamedSanctuaryGenerationTests: XCTestCase {
     /// The 0x5717_EA3D_0000_00xx family around the `StreamedRunTests` seed.
     private let seeds: [UInt64] = (0..<16).map { 0x5717_EA3D_0000_0010 + UInt64($0) }
     /// FNV-1a 64 over the 7 room chunks of each seed in `seeds` order, for
-    /// terrain version 3: the blend zones left every room chunk unchanged.
+    /// terrain version 4. Pocket thresholds and blend zones reach no room chunk.
     private let expectedRoomChunkFingerprints: [UInt64] = [
         0x0737_C9A6_4A2A_9936, 0x1936_6A1D_F3DE_07CB, 0xBF62_2E94_99AB_413F, 0x6270_5D94_71D4_9DB5,
         0x024A_C893_3F15_7AFA, 0xCC08_8092_BAE1_DF2C, 0x4136_B9C7_FF3B_1BF0, 0xB30E_F42F_A01C_BFB8,

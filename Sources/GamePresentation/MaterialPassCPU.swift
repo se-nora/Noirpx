@@ -33,7 +33,7 @@ public struct MaterialPassCPU: Sendable {
             return [UInt8](repeating: 0, count: pixelCount * 4)
         }
         
-        var hazardMarks: [(index: Int, parity: Int)] = []
+        var hazardMarks: [PlayerOverlay.Mark] = []
         var renderedChunks = 0
         let visibleChunks = viewport.visibleChunks
 
@@ -46,15 +46,7 @@ public struct MaterialPassCPU: Sendable {
         var pixels = FixturePixels.backgroundPixels(width: width, height: height, originX: camX - width / 2,
                                                     topY: camY + height / 2 - 1, source: frame.background)
 
-        // Character position (lower-left) derived from camera target center
-        let charWidth = FixtureCharacter.width
-        let charHeight = FixtureCharacter.height
-        let cameraTarget = CellPosition(
-            x: Int(frame.camera.targetCenter.x.rounded()),
-            y: Int(frame.camera.targetCenter.y.rounded())
-        )
-        let charX = cameraTarget.x - charWidth / 2
-        let charY = cameraTarget.y - charHeight / 2
+        let player = PlayerOverlay.origin(cameraTarget: frame.camera.targetCenter)
         
         // Render material from visible chunks using snapshot data
         for chunk in snapshot.fullChunks where visibleChunks.contains(chunk.position) {
@@ -82,70 +74,18 @@ public struct MaterialPassCPU: Sendable {
                 
                 pixels[y * width + x] = color.littleEndian
                 
-                // Hazard marks (fire/lava/acid/burning pitch/oil) - character-based logic
-                let inside = (worldX >= charX && worldX < charX + charWidth &&
-                              worldY >= charY && worldY < charY + charHeight)
-                let pitchEdge = material == .pitch
-                    && ((worldX >= charX && worldX < charX + charWidth
-                         && (worldY == charY - 1 || worldY == charY + charHeight))
-                        || (worldY >= charY && worldY < charY + charHeight
-                            && (worldX == charX - 1 || worldX == charX + charWidth)))
-                if (inside && material == .fire)
-                    || ((inside || pitchEdge) && (material == .oil || material == .pitch)
-                        && chunk.thermalStates[index].isBurning) {
-                    hazardMarks.append((y * width + x, (worldX ^ worldY) & 1))
+                if PlayerOverlay.isMarkCell(material: material, isBurning: isBurning,
+                                            worldX: worldX, worldY: worldY, player: player) {
+                    hazardMarks.append(.init(index: y * width + x, parity: (worldX ^ worldY) & 1))
                 }
             }
             if chunkVisible { renderedChunks += 1 }
         }
         
-        // Draw character block (player)
-        for dy in 0..<charHeight {
-            for dx in 0..<charWidth {
-                let x = charX + dx - camX + width / 2
-                let y = height / 2 - 1 - charY - dy + camY
-                guard (0..<width).contains(x), (0..<height).contains(y) else { continue }
-                let color: UInt32 = 0xffe6e2b4
-                pixels[y * width + x] = color.littleEndian
-            }
-        }
-        
-        // Hazard contrast (fire/lava/acid/burning pitch-oil boundaries against character)
-        let marked = Set(hazardMarks.map(\.index))
-        for mark in hazardMarks {
-            let x = mark.index % width
-            let y = mark.index / width
-            var neighbors: [Int] = []
-            if x > 0 { neighbors.append(mark.index - 1) }
-            if x + 1 < width { neighbors.append(mark.index + 1) }
-            if y > 0 { neighbors.append(mark.index - width) }
-            if y + 1 < height { neighbors.append(mark.index + width) }
-            let color: UInt32
-            let visible = neighbors.filter { !marked.contains($0) }
-            if !visible.isEmpty {
-                let values = visible.map { luminance(UInt32(littleEndian: pixels[$0])) }
-                let black = values.map { ($0 + 0.05) / 0.05 }.min() ?? 1
-                let white = values.map { 1.05 / ($0 + 0.05) }.min() ?? 1
-                color = white >= black ? 0xffffffff : 0xff000000
-            } else {
-                color = mark.parity == 0 ? 0xff000000 : 0xffffffff
-            }
-            pixels[mark.index] = color.littleEndian
-        }
+        PlayerOverlay.drawBlock(at: player, into: &pixels, width: width, height: height, camX: camX, camY: camY)
+        PlayerOverlay.drawMarks(hazardMarks, into: &pixels, width: width, height: height)
         
         // Convert to [UInt8] (RGBA little-endian)
         return pixels.withUnsafeBytes { Array($0) }
     }
-}
-
-// MARK: - Helpers (copied from FixturePixels for parity)
-
-private func luminance(_ base: UInt32) -> Double {
-    func linear(_ component: UInt32) -> Double {
-        let value = Double(component) / 255
-        return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
-    }
-    return 0.2126 * linear(base & 0xff)
-        + 0.7152 * linear((base >> 8) & 0xff)
-        + 0.0722 * linear((base >> 16) & 0xff)
 }

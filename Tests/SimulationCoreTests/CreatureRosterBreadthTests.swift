@@ -134,6 +134,24 @@ final class CreatureRosterBreadthTests: XCTestCase {
         XCTAssertEqual(gaps, Self.caveRunRowGaps, "measured zero rows: \(measured)")
     }
 
+    /// Level 1 adds only species that cannot hurt the player to what `main`
+    /// places. The maximum and the species are `main`'s, measured on the same
+    /// sample of seeds.
+    func testLevelOneAddsOnlyHarmlessCreaturesToMain() throws {
+        let mainAttackerMaximum = 3
+        let mainSpecies: Set<Creature.Kind> = [.crawler, .scuttler, .bounder, .slimeskimmer]
+        let harmlessAdditions: Set<Creature.Kind> = [.cowardmite, .healmender]
+        for kind in harmlessAdditions {
+            XCTAssertFalse(canDamagePlayer(kind), "\(kind)")
+        }
+        for seed in sampleSeeds {
+            let kinds = try CaveRun(seed: seed, width: width, height: height, level: 1).creatures.map(\.kind)
+            XCTAssertLessThanOrEqual(kinds.filter(canDamagePlayer).count, mainAttackerMaximum, "seed \(seed)")
+            let added = Set(kinds).subtracting(mainSpecies)
+            XCTAssertTrue(added.isSubset(of: harmlessAdditions), "seed \(seed) added: \(added)")
+        }
+    }
+
     func testSameSeedRunsMatchAtEveryLevel() throws {
         for level in levels {
             var first = try CaveRun(seed: 42, width: width, height: height, level: level)
@@ -144,6 +162,13 @@ final class CreatureRosterBreadthTests: XCTestCase {
             }
             XCTAssertEqual(first.sessionDigest, second.sessionDigest, "level \(level)")
         }
+    }
+
+    /// A bite, a shot or a suicide blast is how a species hurts the player.
+    private func canDamagePlayer(_ kind: Creature.Kind) -> Bool {
+        let spec = species(for: kind)
+        return spec.biteHitPoints > 0 || spec.shotHitPoints > 0
+            || (spec.attackMode == .suicideBlast && spec.explosionDamage > 0)
     }
 
     private func footprints(_ kinds: Set<Creature.Kind>) -> Set<String> {

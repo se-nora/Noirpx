@@ -139,6 +139,11 @@ final class PhasedWorker {
     private let noRandom: () -> Bool = { false }
     private var moved = MovedTracker.empty
 
+    /// The transfers of the action being applied, with each source's cell as it
+    /// was before any write. Empty between actions; keeps its capacity.
+    private var transferStates: [(source: CellPosition, destination: CellPosition, material: Material,
+                                  thermal: ThermalCellState, motion: MaterialMotionState)] = []
+
     init() {
         accumulators = UnsafeMutablePointer<Accumulator>.allocate(capacity: 1)
         accumulators.initialize(to: Accumulator())
@@ -339,6 +344,7 @@ final class PhasedWorker {
                 direction: direction,
                 canVisit: canVisit,
                 materialAt: materialAt,
+                thermal: thermalAt,
                 rng: rng
             )
             let secondary = MaterialBehavior.secondaryDestinations(
@@ -406,6 +412,7 @@ final class PhasedWorker {
 
         if action.writes.isEmpty && action.moved.isEmpty
             && action.thermalTransfers.isEmpty && action.thermalWrites.isEmpty
+            && action.restingThermalWrite == nil
             && action.motionWrites.isEmpty && action.explosions.isEmpty {
             return
         }
@@ -473,36 +480,43 @@ final class PhasedWorker {
         return ContactKey(phase: phase, unitOrdinal: unitOrdinal, index: contactIndex)
     }
 
-    /// Applies a resolved action: material writes, thermal writes, transferred
-    /// motion, motion writes, moved cells, explosions.
+    /// Applies a resolved action: material writes, thermal writes, the resting
+    /// cell's thermal write, transferred motion, motion writes, moved cells,
+    /// explosions.
     private func apply(_ action: MaterialAction) {
-        let transfers = Dictionary(uniqueKeysWithValues: action.thermalTransfers.map {
-            ($0.destination, thermal(x: $0.source.x, y: $0.source.y))
-        })
-        let motionTransfers = action.thermalTransfers.map {
-            (source: $0.source,
-             destination: $0.destination,
-             material: material(x: $0.source.x, y: $0.source.y),
-             motion: motion(x: $0.source.x, y: $0.source.y))
+        for (source, destination) in action.thermalTransfers {
+            precondition(!transferStates.contains { $0.destination == destination },
+                         "An action transfers two cells to one destination")
+            transferStates.append((source: source,
+                                   destination: destination,
+                                   material: material(x: source.x, y: source.y),
+                                   thermal: thermal(x: source.x, y: source.y),
+                                   motion: motion(x: source.x, y: source.y)))
         }
         for (writePosition, writeMaterial) in action.writes {
-            let state = transfers[writePosition] ?? thermal(x: writePosition.x, y: writePosition.y)
+            let state = transferStates.first { $0.destination == writePosition }?.thermal
+                ?? thermal(x: writePosition.x, y: writePosition.y)
             set(writeMaterial, x: writePosition.x, y: writePosition.y, thermal: state)
         }
         for (writePosition, state) in action.thermalWrites {
             set(material(x: writePosition.x, y: writePosition.y), x: writePosition.x, y: writePosition.y,
                 thermal: state)
         }
+        if let (restingPosition, state) = action.restingThermalWrite {
+            set(material(x: restingPosition.x, y: restingPosition.y), x: restingPosition.x, y: restingPosition.y,
+                thermal: state)
+        }
         // Motion follows its material only; a reaction that transformed the
         // destination must not inherit motion valid for the old material.
         // The same test decides whether a liquid moved and feeds the flow field.
-        for transfer in motionTransfers
+        for transfer in transferStates
         where material(x: transfer.destination.x, y: transfer.destination.y) == transfer.material {
             setMotionState(transfer.motion, x: transfer.destination.x, y: transfer.destination.y)
             if transfer.material.isLiquid && transfer.source != transfer.destination {
                 recordFlow(from: transfer.source, to: transfer.destination)
             }
         }
+        transferStates.removeAll(keepingCapacity: true)
         for (writePosition, state) in action.motionWrites {
             setMotionState(state, x: writePosition.x, y: writePosition.y)
         }

@@ -74,9 +74,11 @@ enum MaterialCatalog {
                 assetName: "slime", viscosity: 3, blastFireChance: 30)
         case .ice:
             // Ice falls, but without powder pressure spread, so it is static.
+            // Resting ice reads this row many times a tick; a bare tag, unlike
+            // an array literal, allocates nothing in a debug build either.
             return MaterialProperties(
                 stepper: .ice, phase: .static, hardness: 40, density: 35,
-                tags: [.blocksCharacter], assetName: "ice",
+                tags: .blocksCharacter, assetName: "ice",
                 blastSteamChance: 40, meltPoint: 50)
         case .gunpowder:
             return MaterialProperties(

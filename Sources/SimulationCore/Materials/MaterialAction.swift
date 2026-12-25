@@ -5,6 +5,9 @@ struct MaterialAction {
     var moved: [CellPosition] = []
     var thermalTransfers: [(source: CellPosition, destination: CellPosition)] = []
     var thermalWrites: [(CellPosition, ThermalCellState)] = []
+    /// Thermal state of an acting cell that stays in place, stored inline.
+    /// Applied as a thermal write, after `thermalWrites`.
+    var restingThermalWrite: (CellPosition, ThermalCellState)? = nil
     var motionWrites: [(CellPosition, MaterialMotionState)] = []
     /// Explosion requests produced by this cell's behavior this tick.
     /// Drained by Simulation.advance() after the material pass, before the tick is published.

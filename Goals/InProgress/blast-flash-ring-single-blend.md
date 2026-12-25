@@ -72,4 +72,28 @@ shader.
 
 ## Result
 
-Written at delivery.
+Each pixel covered by a flash cell or a shockwave ring is now blended once per
+frame, however many cells cover it. `FixturePixels.applyBlastFlash` is the one
+implementation; `RenderGraph.composite`, `MetalRenderer.draw` and both
+`FixturePixels` rasterize paths call it.
+
+Visible effect: overlapping rings of a multi-cell blast are fainter and even,
+and fade at the same rate as a single-cell flash, which looks as before. A flash
+cell whose own pixel is outside the viewport still draws no ring, even where the
+ring would reach into view (documented and tested).
+
+Evidence: the three new or extended tests fail on main at 74257bd1f from
+repeated blending and pass here; hosted `MetalRendererTests` 24 tests, 0
+failures, parity tolerance unchanged; `checks.sh --quick` with the warning gate
+passed; the Release macOS app built and launched muted. `checks.sh --full` runs
+at delivery, after this text was written.
+
+Showcase: no scenario file changed, because `explosion-flash` already shows the
+flash; its test gained the shared-ring assertion, so the merge report attaches
+no video. The offline render (video frames 5 and 6 show the difference) is at
+`/Users/nora/Noirpx-worktrees/blast-flash-ring-single-blend/.goal/showcase/explosion-flash.mp4`
+until the worktree is pruned.
+
+Not verified: the flash in the running app (two headless attempts did not catch
+the 12-tick flash, so the visual check is recorded UNVERIFIED), performance,
+physical devices.

@@ -1,4 +1,5 @@
-/// A loot drop lying in the world, owned by `CaveRun` as session state. It
+/// A loot drop lying in the world, owned by `CaveRun` or, for a streamed run,
+/// `StreamedRun`'s `StreamedGold` (gold only) as session state. It
 /// falls one cell per tick until terrain blocks it, is collected on contact,
 /// and expires after `lifetimeTicks`. Not part of the snapshot, its digest or
 /// the session digest. Run saves carry it; array order is id order.

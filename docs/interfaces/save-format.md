@@ -121,7 +121,9 @@ A slot holds either run kind in the same `slot_N.nrsv` file: a Cave Run
 "NRSW", see [Streamed run (NRSW)](#streamed-run-nrsw)). The sidecar names the
 kind in its `runKind` key, `"streamed"` for a streamed run; only a streamed
 sidecar writes the key, and a sidecar without it is a Cave Run, so Cave
-sidecars keep their bytes. Any other value fails the sidecar decode
+sidecars keep their bytes. A streamed sidecar's `runGold` is the run's gold
+total and its `playTimeTicks` is the run's tick; its level is 0 and it has no
+preview fields. Any other value of `runKind` fails the sidecar decode
 (`.jsonDecodeFailed`), so the slot is corrupted.
 
 The sidecar's optional `runIdentity` key (a UUID string) names the run the
@@ -151,7 +153,7 @@ refuses, before it writes anything, bytes whose magic is not that of
 Each kind has a size cap. A Cave Run's is `SaveStore.maximumDataFileBytes` =
 16_777_240 bytes (the 24-byte header plus `SaveCodec.maximumPayloadBytes`,
 16 MiB); a streamed run's is `SaveStore.maximumStreamedDataFileBytes` =
-278_726_480 bytes (`StreamedRunCodec.maximumEncodedByteCount`). `SimulationCore`
+278_727_028 bytes (`StreamedRunCodec.maximumEncodedByteCount`). `SimulationCore`
 tests pin both, because `GamePersistence` cannot import the codecs. A file past
 the streamed cap could never decode as either kind, so it is
 `.corrupted(.corruptedSave)` from its size alone: the check is the first one in
@@ -566,7 +568,7 @@ component beyond `FlowVelocity.maximumMagnitudeQ8` (2,048) throw
 The change adds no rules, so it leaves `rulesVersion` as it was; the exact
 `digestVersion` check (23) rejects every file of another digest version with
 `SaveError.unsupportedDigestVersion`, and no migration exists. The streamed run
-format (NRSW version 6) stores the same field as its flows section, see
+format (NRSW version 7) stores the same field as its flows section, see
 below.
 
 The player's status block follows the u16 modifiers: seven
@@ -643,7 +645,8 @@ preserved verbatim; Steam movement does not consume it.
 The canonical run format and the [streamed run format](#streamed-run-nrsw) store
 every live [debris particle](debris-particles.md), flying, waiting and held, and
 the next debris id. The block is always present, also with no particle. In run
-v9 it follows the liquid flow block; in NRSW it is the last section. Beacon Run
+v9 it follows the liquid flow block; in NRSW it follows the flows section and
+precedes the gold section. Beacon Run
 v1 and Cave Run v3 do not carry it.
 
 | Field | Type |
@@ -957,16 +960,16 @@ A format, terrain, material or spell blueprint id the build does not know reads
 as "save is from another game version", which includes a version-1 file (it has no vitals
 section), a version-2 file (its vitals have no used sanctuaries and its
 terrain has no sanctuary rooms), a version-3 file (it has no flows
-section), a version-4 file (it has no wand section) and a version-5 file (it
-has no debris section); such a slot keeps its
-files and is not marked damaged. Any other
+section), a version-4 file (it has no wand section), a version-5 file (it
+has no debris section) and a version-6 file (it has no gold section); such a
+slot keeps its files and is not marked damaged. Any other
 decode error, `invalidVitals` among them, reads as "save is damaged".
 
 ### Layout
 
-Little-endian, version 6:
+Little-endian, version 7:
 
-1. **header** (8 B): magic `4E 52 53 57`, `formatVersion` u16 = 6,
+1. **header** (8 B): magic `4E 52 53 57`, `formatVersion` u16 = 7,
    `StreamedWorldGenerator.terrainVersion` u16 = 3.
 2. **run** (37 B): seed u64, completed tick u64, random state u64, start tag
    u8 (0 spawn pad with parameter 0, 1 corridor with its depth, 2 gallery with
@@ -1019,14 +1022,19 @@ Little-endian, version 6:
 11. **debris** (12 to 15,884 B): next debris id u64, count u32, then per
    particle 31 B in strictly ascending id order, laid out as in the
    [debris block](#debris-block). Its chunk need not be resident.
+12. **gold** (20 to 548 B): the run's gold total u64, next pickup id u64,
+   pickup count u32, then per live drop 22 B in strictly ascending id order:
+   id u64, amount u32, position x and y i32 and remaining ticks u16. Only gold
+   drops exist in a streamed run, so no drop kind is written. A drop's chunk
+   need not be resident.
 
 Content: 4,096 material bytes, then the non-zero thermal states (count u16;
 index u16, heat u16, burning u8, burn elapsed u16, fire elapsed u16, steam
 drag phase u16) and the non-zero motion states (count u16; index u16,
 velocity i32, remainder i32), each by strictly increasing index. The encoding
 is canonical: residents and flows by (y, x), the store in storage order,
-commands and strokes in queue order, sparse entries by index, debris by id; no
-set or dictionary order reaches the bytes.
+commands and strokes in queue order, sparse entries by index, debris and gold
+drops by id; no set or dictionary order reaches the bytes.
 
 ### Measured size
 
@@ -1049,9 +1057,9 @@ cache. The decode worker count is a fixed benchmark setting (2), not read from
 the machine; the app's streamed-run load decodes on
 `SimulationWorker.hostPhasedWorkerCount` workers, which is 2 when the device has
 at least 2 active processors and 1 otherwise. These are not iPhone evidence. The encoded size is about 2.3% of
-`maximumEncodedByteCount` (278,726,480 bytes), and each dug chunk costs roughly
-4.1 KB. The figures leave out the wand and debris sections, which add at most
-194 and 15,884 bytes.
+`maximumEncodedByteCount` (278,727,028 bytes), and each dug chunk costs roughly
+4.1 KB. The figures leave out the wand, debris and gold sections, which add at
+most 194, 15,884 and 548 bytes.
 
 ### Limits and errors
 
@@ -1063,9 +1071,9 @@ its limit and the remaining bytes before anything is allocated).
 | Check | Limit | Error |
 |---|---|---|
 | Workers | `1...SimulationSchedule.maximumWorkerCount` contains `decode(_:workers:)`'s `workers`, checked before any byte | `SimulationError.invalidWorkerCount` |
-| Input length | `maximumEncodedByteCount` = 278,726,480 (every section at its limit) | `oversizedInput` |
+| Input length | `maximumEncodedByteCount` = 278,727,028 (every section at its limit) | `oversizedInput` |
 | Any read past the end | | `truncated(section)` |
-| Magic, version, terrain | NRSW, 6, `terrainVersion` | `badMagic`, `unknownFormatVersion`, `terrainVersionMismatch` |
+| Magic, version, terrain | NRSW, 7, `terrainVersion` | `badMagic`, `unknownFormatVersion`, `terrainVersionMismatch` |
 | Start | known tag, start position computable | `invalidStart` |
 | Focus | inside `StreamedWorld.worldCells`; equal to `StreamedRun.focus(forCameraCenter:)` of the character | `focusOutsideWorld`, `focusMismatch` |
 | Character body | every cell of the 5 × 9 body within `Simulation.coordinateBounds` (±1,000,000) | `characterOutOfBounds` |
@@ -1084,7 +1092,8 @@ its limit and the remaining bytes before anything is allocated).
 | Store | bound = `shippedBound`; reverted count ≤ `Int64.max`; count ≤ bound; inside `worldChunks`; no position twice in the store or also resident | `storeBoundMismatch`, `invalidRevertedCount`, `storedCountAboveBound`, `chunkOutsideWorld`, `duplicateChunk` |
 | Flows | count entries fit in the remaining bytes; strictly ascending (y, x); each on a resident chunk; dx and dy within ±2,048 (`FlowVelocity.maximumMagnitudeQ8`) | `truncated(.flows)`, `invalidChunkFlow` |
 | Debris | count entries fit in the remaining bytes; count ≤ 512 (`maxLiveDebris`); known material; the rules of the [debris block](#debris-block), each cell inside `worldChunks` | `truncated(.debris)`, `unknownMaterial`, `invalidDebris(id:)` |
-| After the debris | no byte left | `trailingBytes` |
+| Gold | total ≤ `Int64.max`; next pickup id at least 1 and above every drop's id; count entries fit in the remaining bytes; count ≤ 24 (`CaveRun.maxLivePickups`); ids at least 1 and strictly ascending; amount at least 1; position inside `StreamedWorld.worldCells`; remaining ticks `1...1800` (`PickupEntity.lifetimeTicks`). A dead run may hold a total and drops | `truncated(.gold)`, `invalidGold(field)` (`total`, `nextPickupId`, `pickupCount`, `pickupOrder`, `amount`, `position`, `remainingTicks`) |
+| After the gold | no byte left | `trailingBytes` |
 | Restore | any error of the restore hooks (unreachable after the checks above) | `restoreFailed` |
 
 **Encode implies decode.** Whatever encodes decodes to an equal run. Encoder
@@ -1113,10 +1122,12 @@ any other, such as health set past the maximum by a test hook. It throws
 for perk values other than none, `invalidWand(.manaPool)` for a mana pool whose
 maximum or regeneration differs from the wand's (a restore rebuilds the pool
 from the wand), `invalidWand(.stats)`, `(.capacity)`, `(.slotCount)`,
-`(.activeSlot)` or `(.cooldown)` for a wand the format cannot hold, and
-`unknownBlueprintId` for a slot spell outside the registry.
+`(.activeSlot)` or `(.cooldown)` for a wand the format cannot hold,
+`unknownBlueprintId` for a slot spell outside the registry, and
+`invalidGold(field)` for gold the Gold row above rejects, a drop that is not
+gold or an amount above `UInt32.max` (`invalidGold(.amount)`).
 
-Decode holds the input for the whole parse: the worst case is the 278,726,480-byte
+Decode holds the input for the whole parse: the worst case is the 278,727,028-byte
 input plus the 152 MiB store it rebuilds.
 
 ### Saved, derived and dropped
@@ -1133,7 +1144,9 @@ input plus the 152 MiB store it rebuilds.
   current mana; the store's chunks, storage
   order, bound and reverted count; the liquid flow field, published until the
   first step after the restore; every live debris particle and the next debris
-  id, so debris ids continue after a resume.
+  id, so debris ids continue after a resume; the run's gold total, every live
+  gold drop with its amount, position and remaining ticks, and the next pickup
+  id, so a collected drop is not paid again.
 - **Derived on restore:** the generator, the spawn (from the start), a fresh
   pre-generator, the shipped install budget and ceilings; the simulation's
   world rect, phased schedule on the worker count the caller passes to

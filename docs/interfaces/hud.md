@@ -125,9 +125,10 @@ catch clicks through it.
   `Exit <n>`, the cells left down to the cave's exit (`cellsToExit`), the
   distance down to the exit boundary row, which the world shows as a dotted
   line (`ExitBandMarker`, under the HUD) once it is in view. A streamed run,
-  which has no exit, shows two instead: the place, then `Depth <n>`
+  which has no exit, shows three instead: the place, `Depth <n>`
   (`state.depth`, `StreamedWorldMap.depth(forWorldY:)` = -1 - y: cells below
-  the world's top edge, not below the spawn pad, which reads about 71). The
+  the world's top edge, not below the spawn pad, which reads about 71), then
+  `Gold <n>` (`state.runGold`, also at 0). The
   place is the roster name of the biome band (`state.biomeName`), or
   `Sanctuary` while the character is inside a streamed sanctuary room
   (`state.inStreamedSanctuary`; not `sanctuaryState`, which unlocks wand

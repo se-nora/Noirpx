@@ -43,8 +43,8 @@ public struct SaveSlotMetadataExtraction {
 
     /// Builds `SaveSlotMetadata` from a live `StreamedRun`: depth below the
     /// world's top edge (as the HUD shows it), the band's biome name, and the
-    /// run's tick as its play time. Level, gold and the preview fields have no
-    /// streamed counterpart and stay 0 or nil.
+    /// run's gold total and tick as its play time. Level and the preview fields
+    /// have no streamed counterpart and stay 0 or nil.
     /// - Parameters:
     ///   - run: The streamed run to extract metadata from.
     ///   - slot: Save slot index (1...3).
@@ -63,7 +63,7 @@ public struct SaveSlotMetadataExtraction {
             level: 0,
             biomeName: run.biomeName,
             depthY: StreamedWorld.worldCells.maxY - run.character.position.y,
-            runGold: 0,
+            runGold: run.runGold,
             playTimeTicks: run.currentTick,
             saveDate: date,
             formatVersion: StreamedRunCodec.formatVersion,

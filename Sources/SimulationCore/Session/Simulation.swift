@@ -881,6 +881,19 @@ public struct Simulation {
         commands[command.tick, default: []].append(command)
     }
 
+    /// Spell commands queued for `tick`.
+    func spellCommandCount(at tick: UInt64) -> Int {
+        commands[tick]?.reduce(0) { $0 + ($1.isSpellCommand ? 1 : 0) } ?? 0
+    }
+
+    /// Takes back the newest `count` commands of `tick`; no-op when the tick
+    /// already ran.
+    mutating func discardNewestCommands(_ count: Int, at tick: UInt64) {
+        guard count > 0, var queued = commands[tick] else { return }
+        queued.removeLast(min(count, queued.count))
+        commands[tick] = queued.isEmpty ? nil : queued
+    }
+
     /// Drops every queued command and explosion: a streamed run whose player
     /// died this tick keeps no write its creature step queued.
     mutating func discardQueuedWrites() {

@@ -55,7 +55,7 @@ final class RunPersistenceMessagesTests: XCTestCase {
     private var allStreamedErrors: [(error: StreamedRunSaveError, category: StreamedSaveErrorCategory)] {
         [
             (.truncated(.store), .damagedBytes), (.badMagic, .damagedBytes),
-            (.unknownFormatVersion(1), .otherGameVersion), (.terrainVersionMismatch(9), .otherGameVersion),
+            (.unknownFormatVersion(6), .otherGameVersion), (.terrainVersionMismatch(9), .otherGameVersion),
             (.oversizedInput(300_000_000), .damagedBytes), (.trailingBytes(3), .damagedBytes),
             (.invalidStart, .damagedBytes), (.focusOutsideWorld, .damagedBytes), (.focusMismatch, .damagedBytes),
             (.simulatedRegionNotResident(chunk), .damagedBytes), (.characterOutOfBounds, .damagedBytes),
@@ -72,7 +72,7 @@ final class RunPersistenceMessagesTests: XCTestCase {
             (.unknownMaterial(250), .otherGameVersion), (.invalidThermalState(chunk), .damagedBytes),
             (.invalidMotionState(chunk), .damagedBytes), (.malformedChunk(chunk), .damagedBytes),
             (.invalidChunkFlow(chunk), .damagedBytes), (.invalidDebris(id: 1), .damagedBytes),
-            (.restoreFailed("x"), .damagedBytes),
+            (.invalidGold(.total), .damagedBytes), (.restoreFailed("x"), .damagedBytes),
         ]
     }
 
@@ -126,7 +126,7 @@ final class RunPersistenceMessagesTests: XCTestCase {
                  .chunkOutsideWorld, .duplicateChunk, .nonCanonicalChunkOrder, .residentAboveCeiling,
                  .storeBoundMismatch, .storedCountAboveBound, .invalidRevertedCount, .unknownMaterial,
                  .invalidThermalState, .invalidMotionState, .malformedChunk, .invalidChunkFlow, .invalidDebris,
-                 .restoreFailed:
+                 .invalidGold, .restoreFailed:
                 break
             }
         }
@@ -143,6 +143,8 @@ final class RunPersistenceMessagesTests: XCTestCase {
         let damaged = "Slot 2: save is damaged"
         XCTAssertEqual(message(.load, StreamedRunSaveError.terrainVersionMismatch(9)), otherVersion)
         XCTAssertEqual(RunLoadFailureKind(StreamedRunSaveError.terrainVersionMismatch(9)), .notContent)
+        XCTAssertEqual(message(.load, StreamedRunSaveError.unknownFormatVersion(6)), otherVersion)
+        XCTAssertEqual(RunLoadFailureKind(StreamedRunSaveError.unknownFormatVersion(6)), .notContent)
         XCTAssertEqual(message(.load, StreamedRunSaveError.invalidStart), damaged)
         XCTAssertEqual(RunLoadFailureKind(StreamedRunSaveError.invalidStart), .damagedContent)
         for (error, category) in allStreamedErrors {

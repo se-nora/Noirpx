@@ -2,7 +2,7 @@
 /// ("NRSW"), separate from the Cave and Beacon formats ("NRSV"): each rejects
 /// the other's bytes by magic.
 ///
-/// Little-endian layout, version 6:
+/// Little-endian layout, version 7:
 /// 1. header (8 B): magic, format version u16, terrain version u16;
 /// 2. run (37 B): seed, tick and random state u64, start tag u8 and
 ///    parameter i32, focus x and y i32;
@@ -37,7 +37,13 @@
 /// 11. debris: next debris id u64, count u32 (at most `maxLiveDebris`), then
 ///    per particle in strictly ascending id order id u64, material u8,
 ///    position x and y and velocity x and y i32 (raw Q8), gravity factor,
-///    flying ticks left and age u16. A particle's chunk need not be resident.
+///    flying ticks left and age u16. A particle's chunk need not be resident;
+/// 12. gold: total u64 (at most `Int64.max`), next pickup id u64 (above every
+///     live id), count u32 (at most `CaveRun.maxLivePickups`), then per drop
+///     in strictly ascending id order id u64, amount u32 (at least 1), cell x
+///     and y i32 (in the world) and ticks left u16 (1 to
+///     `PickupEntity.lifetimeTicks`). A dead run may hold both a total and
+///     drops.
 ///
 /// The wand is the run's one `WandController`, saved beside the run and kept
 /// out of it: it never enters the run section, the simulation's random state
@@ -68,7 +74,7 @@
 /// `.validateVitals`), and a dead run holds no queued writes.
 public struct StreamedRunCodec: Sendable {
     public static let magic: [UInt8] = [0x4E, 0x52, 0x53, 0x57] // NRSW
-    public static let formatVersion: UInt16 = 6
+    public static let formatVersion: UInt16 = 7
     /// Most queued commands a save holds. Painting has no per-tick cap, so the
     /// encoder refuses a run past it.
     public static let maximumCommandCount = 65_536
@@ -101,12 +107,14 @@ public struct StreamedRunCodec: Sendable {
     static let thermalEntryByteCount = 11
     static let motionEntryByteCount = 10
     static let flowEntryByteCount = 12
+    static let goldHeaderByteCount = 20
+    static let goldEntryByteCount = 22
     /// Content with no thermal or motion entry.
     static let minimumChunkContentBytes = SimulationGrid.cellCount + 4
     /// Content with a thermal and a motion entry for every cell (90,116).
     public static let maximumChunkContentBytes = SimulationGrid.cellCount
         * (1 + thermalEntryByteCount + motionEntryByteCount) + 4
-    /// The longest save: every section at its limit (278,726,480).
+    /// The longest save: every section at its limit (278,727,028).
     public static let maximumEncodedByteCount = headerByteCount + runByteCount + characterByteCount
         + vitalsByteCount
         + maximumWandSectionByteCount
@@ -116,6 +124,7 @@ public struct StreamedRunCodec: Sendable {
         + (storeHeaderByteCount + ModifiedChunkStore.shippedBound * (storeEntryByteCount + maximumChunkContentBytes))
         + (4 + StreamedWorld.maxResidentSimulationChunks * flowEntryByteCount)
         + (SaveCodec.debrisHeaderByteCount + maxLiveDebris * SaveCodec.debrisEntryByteCount)
+        + (goldHeaderByteCount + CaveRun.maxLivePickups * goldEntryByteCount)
 
     public init() {}
 
@@ -191,6 +200,8 @@ public struct StreamedRunCodec: Sendable {
         try StreamedRunSaveLimits.validateChunkFlows(flows, resident: resident)
         let debris = simulation.debrisState
         try StreamedRunSaveLimits.validateDebris(debris)
+        let gold = run.gold
+        try StreamedRunSaveLimits.validateGold(gold)
 
         let encoder = SaveCodec.Encoder()
         var offsets: [StreamedRunSaveSection: Int] = [:]
@@ -301,6 +312,9 @@ public struct StreamedRunCodec: Sendable {
 
         offsets[.debris] = encoder.bytes.count
         encoder.writeDebris(debris)
+
+        offsets[.gold] = encoder.bytes.count
+        try Self.writeGold(gold, to: encoder)
         return (encoder.bytes, offsets)
     }
 
@@ -362,6 +376,21 @@ public struct StreamedRunCodec: Sendable {
         case .spawnPad: return (0, 0)
         case .corridor(let depth): return (1, depth)
         case .gallery(let band): return (2, band)
+        }
+    }
+
+    /// Writes validated gold.
+    private static func writeGold(_ gold: StreamedGold, to encoder: SaveCodec.Encoder) throws {
+        encoder.writeU64(UInt64(gold.total))
+        encoder.writeU64(gold.nextPickupId)
+        encoder.writeU32(UInt32(gold.pickups.count))
+        for pickup in gold.pickups {
+            guard case .gold(let amount) = pickup.drop else { throw StreamedRunSaveError.invalidGold(.amount) }
+            encoder.writeU64(pickup.id)
+            encoder.writeU32(UInt32(amount))
+            encoder.writeI32(Int32(pickup.position.x))
+            encoder.writeI32(Int32(pickup.position.y))
+            encoder.writeU16(UInt16(pickup.remainingTicks))
         }
     }
 
@@ -583,6 +612,9 @@ public struct StreamedRunCodec: Sendable {
         reader.section = .debris
         let debris = try reader.debris()
 
+        reader.section = .gold
+        let gold = try reader.gold()
+
         guard reader.remaining == 0 else { throw StreamedRunSaveError.trailingBytes(reader.remaining) }
 
         // Validated: every slot id is in the registry, so none is emptied.
@@ -599,7 +631,7 @@ public struct StreamedRunCodec: Sendable {
                                           resident: residentEntries, commands: commands, store: store, focus: focus,
                                           chunkFlows: flows, debris: debris)
             var run = try StreamedRun(restoring: start, world: world, character: character, vitals: vitals,
-                                      usedSanctuaries: usedSanctuaries)
+                                      usedSanctuaries: usedSanctuaries, gold: gold)
             for stroke in strokes {
                 try run.enqueuePaintStroke(from: stroke.from, to: stroke.to, radius: stroke.radius,
                                            material: stroke.material)

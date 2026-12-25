@@ -16,10 +16,11 @@ settings never start a run by themselves.
   painting (materials and the Explosion brush) work; creatures spawn near the
   character as the world streams in, and bite. Creatures, fire, lava, acid and
   long falls hurt and can kill: the HUD shows the health, and a death opens
-  the death screen with the depth and the cause (its summary shows Level 1,
-  Gold 0, Kills 0, which streamed runs do not track). The HUD shows the depth
-  below the world's top, and `m` opens a map of what has been seen, with the
-  start and the character marked.
+  the death screen with the depth, the gold and the cause (its summary shows
+  Level 1 and Kills 0, which streamed runs do not track). Gold cells within
+  reach and the drops of killed creatures are collected. The HUD shows the
+  depth below the world's top and `Gold <n>` under it, and `m` opens a map of
+  what has been seen, with the start and the character marked.
 - **Sandbox**: scripted showcase scenes that play by themselves; input does not
   affect them.
 

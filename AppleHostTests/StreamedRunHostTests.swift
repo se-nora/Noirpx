@@ -1,6 +1,6 @@
 import XCTest
 import GamePersistence
-import GamePresentation
+@testable import GamePresentation
 import InputAdapters
 @testable import SimulationCore
 @testable import Noirpx
@@ -160,7 +160,6 @@ final class StreamedRunHostTests: XCTestCase {
         XCTAssertEqual(bundle.level, 1)
         XCTAssertTrue(bundle.activePerks.isEmpty)
         XCTAssertEqual(bundle.flask, Flask())
-        XCTAssertEqual(bundle.runGold, 0)
         XCTAssertEqual(bundle.runKills, 0)
         XCTAssertEqual(bundle.sanctuaryState, .notInSanctuary)
         XCTAssertFalse(bundle.isLevelComplete)
@@ -183,6 +182,29 @@ final class StreamedRunHostTests: XCTestCase {
             simulatedToWallRatio: 1.0,
             runGeneration: 0
         )
+    }
+
+    /// `run` rebuilt with a gold total and uncollected pickups.
+    private func withGold(_ run: StreamedRun, total: Int, pickups: [PickupEntity] = []) throws -> StreamedRun {
+        try StreamedRun(
+            restoring: run.start, world: run.world, character: run.character, vitals: run.vitals,
+            usedSanctuaries: run.usedSanctuaries,
+            gold: StreamedGold(total: total, pickups: pickups, nextPickupId: UInt64(pickups.count) + 1))
+    }
+
+    /// The bundle carries the run's gold total and pickups, and the pickups
+    /// reach the render frame.
+    func testStreamedBundleCarriesGoldAndPickups() throws {
+        var camera = StreamedRunCamera()
+        let run = try StreamedRun(seed: Self.seed) { camera.residency(focus: $0) }
+        let position = CellPosition(x: run.character.position.x + 40, y: run.character.position.y)
+        let pickup = PickupEntity(id: 1, drop: .gold(amount: 5), position: position)
+        let bundle = bundle(of: try withGold(run, total: 37, pickups: [pickup]))
+        XCTAssertEqual(bundle.runGold, 37)
+        let frame = try XCTUnwrap(bundle.renderFrame)
+        XCTAssertEqual(frame.pickups.map(\.id), [1])
+        XCTAssertEqual(frame.pickups.map(\.position), [position])
+        XCTAssertEqual(frame.pickups.map(\.kind), [.gold])
     }
 
     func testStreamedBundlePublishesTheGalleryBandName() throws {
@@ -1134,16 +1156,26 @@ final class StreamedRunHostTests: XCTestCase {
     }
 
     /// A streamed death switches the model to the death screen, which shows
-    /// the streamed depth (`-1 - y`) and the cause; the run then stands still.
+    /// the streamed depth (`-1 - y`), the gold total and the cause; the run
+    /// then stands still. The debug panel of the run shows its total.
     @MainActor
     func testStreamedDeathShowsDeathScreenWithStreamedDepthAndCause() throws {
         let model = makePumpedModel(streamedStart: "corridor:600")
         model.startTitleRun(seed: Self.seed)
         pumpRunStart(model)
         let worker = model.simulationWorker
-        var run = try XCTUnwrap(worker.streamedRunForTesting)
-        run.testSetHealth(1)
+        var run = try withGold(try XCTUnwrap(worker.streamedRunForTesting), total: 37)
         run.testDisableCreatures()
+        worker.streamedRunForTesting = run
+        worker.pump(steps: 1)
+        model.update(at: ProcessInfo.processInfo.systemUptime)
+        model.toggleDebugPanel()
+        let playing = try XCTUnwrap(model.displayState)
+        XCTAssertGreaterThanOrEqual(playing.runGold, 37)
+        XCTAssertTrue(DebugPanelComponent.lines(state: playing).contains(.plain("Gold \(playing.runGold)")))
+
+        run = try XCTUnwrap(worker.streamedRunForTesting)
+        run.testSetHealth(1)
         worker.streamedRunForTesting = run
         paintLavaPocket(worker, around: run.character)
 
@@ -1159,8 +1191,16 @@ final class StreamedRunHostTests: XCTestCase {
         XCTAssertEqual(state.causeOfDeath, "lava")
         XCTAssertEqual(state.health, 0)
         XCTAssertEqual(state.level, 1)
-        XCTAssertEqual(state.runGold, 0)
+        XCTAssertGreaterThanOrEqual(state.runGold, 37)
+        XCTAssertEqual(state.runGold, worker.streamedRunForTesting?.runGold)
         XCTAssertEqual(state.kills, 0)
+        let canvas = try XCTUnwrap(HUDCanvas(destinationWidth: 1_920, destinationHeight: 1_080))
+        var ui = GameUI.standard(canvas: canvas)
+        let texts = ui.displayList(state: state).items.compactMap { item -> String? in
+            if case .text(_, let runs, _) = item { return runs.map(\.text).joined() }
+            return nil
+        }
+        XCTAssertTrue(texts.contains("Gold \(state.runGold)"), "\(texts)")
 
         worker.pump(steps: 1)
         model.update(at: ProcessInfo.processInfo.systemUptime)

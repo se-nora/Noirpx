@@ -146,14 +146,16 @@ scripts/open-app.sh DerivedData/mac/Build/Products/Debug/Noirpx.app --craft-anyw
 To walk the 16,384 × 32,768-cell streamed world instead of Cave Run (the
 character and the planned creatures near it; creature, contact and fall
 damage apply, the HUD shows the health, and a death opens the death screen
-with the depth and the cause (its summary shows Level 1, Gold 0 and Kills 0,
+with the depth, the gold and the cause (its summary shows Level 1 and Kills 0,
 which streamed runs do not track; a sanctuary room at each of the seven band
-boundaries restores full health once, with no shop or perks); Save &
-Quit saves the run and its health to a slot, without its creatures
+boundaries restores full health once, with no shop or perks); gold cells within
+reach and the drops of killed creatures are collected, with nowhere to spend
+them; Save &
+Quit saves the run, its health and its gold to a slot, without its creatures
 or explored map, and refuses once the character is dead), choose **Streamed Run**
 on the title screen; it starts on the spawn pad. The HUD shows the biome name
 (`Sanctuary` inside a room) above `Depth <n>`, the
-cells below the world's top, and **M** (MAP on touch) opens a map of the
+cells below the world's top, and `Gold <n>`, and **M** (MAP on touch) opens a map of the
 explored world with the start and the character marked; the map is cleared on
 every run start. This path is experimental. To start elsewhere, launch
 with the `noirpx.settings.debug.streamedRun` key set to `spawn`,
@@ -541,7 +543,7 @@ with a fixed camera. A streamed run plays on the generated streamed world, one
 tick at a time with the chunks around the character loaded as it moves, and its
 video renders with the camera following the character and the HUD's
 readout under the caption (the biome name, or `Sanctuary` inside a sanctuary,
-above `Depth <n>`); the camera size comes from the scenario. For example `--scenario guide-corridor-descent` follows the
+above `Depth <n>` and `Gold <n>`); the camera size comes from the scenario. For example `--scenario guide-corridor-descent` follows the
 character down a guide corridor to depth 600. The app's sandbox list plays Cave
 Runs only.
 

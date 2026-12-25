@@ -338,6 +338,21 @@ final class HudBarLayoutTests: XCTestCase {
         XCTAssertEqual(HudBar.depthLabel(600), "Depth 600")
     }
 
+    /// The streamed readout ends in the run's gold, also at 0; a cave run shows
+    /// no such line however much it carries.
+    func testStreamedReadoutEndsWithTheGoldLine() {
+        for gold in [0, 137] {
+            let state = streamedState(worldKind: .streamed, depth: 120, tick: 1, runGold: gold)
+            XCTAssertEqual(HudBar.readoutLines(state: state), ["Depth 120", "Gold \(gold)"])
+            let list = renderStreamed(worldKind: .streamed, depth: 120, tick: 1, runGold: gold)
+            XCTAssertEqual(texts(list).filter { $0.hasPrefix("Gold") }, ["Gold \(gold)"])
+        }
+        for worldKind in [DisplayWorldKind.cave, .beacon] {
+            let list = renderStreamed(worldKind: worldKind, depth: 120, tick: 1, runGold: 137)
+            XCTAssertFalse(texts(list).contains { $0.hasPrefix("Gold") }, "\(worldKind)")
+        }
+    }
+
     func testWandStripClearsDepthReadout() {
         let provider = ScaledFrameProvider(scale: 1, outerPadding: outerPadding, fontSize: 12, lineHeight: 14)
         func frames(depth: Int?) -> (bar: DisplayRect, strip: DisplayRect) {
@@ -390,11 +405,11 @@ final class HudBarLayoutTests: XCTestCase {
                     tick: 1, depth: 32_767,
                     biomeName: place.inSanctuary ? StreamedWorldGenerator.bandNames[0] : place.name,
                     inStreamedSanctuary: place.inSanctuary, outcome: .playing, health: 3, maxHealth: 3,
-                    energy: 5, maxEnergy: 10, flaskContents: [.water: 20], flaskCapacity: 20,
+                    energy: 5, maxEnergy: 10, runGold: Int.max, flaskContents: [.water: 20], flaskCapacity: 20,
                     selectedMaterial: .sand, wand: Wand(), viewportWidth: canvas.width,
                     viewportHeight: canvas.height, safeAreaInsets: insets)
                 let context = "\(place.name) on \(destination)"
-                let lines = [place.name, "Depth 32767"]
+                let lines = [place.name, "Depth 32767", "Gold \(Int.max)"]
                 XCTAssertEqual(HudBar.readoutLines(state: state), lines, context)
 
                 var list = DisplayList(width: canvas.width, height: canvas.height)
@@ -411,7 +426,7 @@ final class HudBarLayoutTests: XCTestCase {
                     }
                     return nil
                 }
-                XCTAssertEqual(readouts.count, 2, context)
+                XCTAssertEqual(readouts.count, 3, context)
                 for rect in readouts {
                     XCTAssertGreaterThanOrEqual(rect.x, 0, context)
                     XCTAssertGreaterThanOrEqual(rect.y, insets.top, context)
@@ -448,20 +463,23 @@ final class HudBarLayoutTests: XCTestCase {
         }
     }
 
-    private func streamedState(worldKind: DisplayWorldKind, depth: Int?, tick: UInt64) -> DisplayListState {
+    private func streamedState(worldKind: DisplayWorldKind, depth: Int?, tick: UInt64,
+                               runGold: Int = 0) -> DisplayListState {
         DisplayListState(
             version: "test", worldKind: worldKind, seed: 42, worldWidth: 16_384, worldHeight: 32_768,
             position: depth.map { CellPosition(x: 8_192, y: -1 - $0) }, tick: tick, depth: depth,
-            outcome: .playing, health: 3, maxHealth: 3, energy: 5, maxEnergy: 10,
+            outcome: .playing, health: 3, maxHealth: 3, energy: 5, maxEnergy: 10, runGold: runGold,
             flaskContents: [.water: 20], flaskCapacity: 20, selectedMaterial: .sand,
             wand: Wand(), viewportWidth: canvasWidth, viewportHeight: canvasHeight)
     }
 
-    private func renderStreamed(worldKind: DisplayWorldKind, depth: Int?, tick: UInt64) -> DisplayList {
+    private func renderStreamed(worldKind: DisplayWorldKind, depth: Int?, tick: UInt64,
+                                runGold: Int = 0) -> DisplayList {
         var ui = GameUI(outputHeight: canvasHeight, designHeight: canvasHeight,
                         outerPadding: outerPadding, fontSize: 12, lineHeight: 14)
         ui.addChild(HudBar())
-        return ui.displayList(state: streamedState(worldKind: worldKind, depth: depth, tick: tick))
+        return ui.displayList(state: streamedState(worldKind: worldKind, depth: depth, tick: tick,
+                                                   runGold: runGold))
     }
 
     private func texts(_ list: DisplayList) -> [String] {

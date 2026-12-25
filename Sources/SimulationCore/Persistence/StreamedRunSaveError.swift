@@ -8,7 +8,7 @@ public enum StreamedRunSaveError: Error, Equatable, Sendable {
     case terrainVersionMismatch(UInt16)
     /// The input is longer than `StreamedRunCodec.maximumEncodedByteCount`.
     case oversizedInput(Int)
-    /// Bytes left after the debris section.
+    /// Bytes left after the gold section.
     case trailingBytes(Int)
     case invalidStart
     case focusOutsideWorld
@@ -67,6 +67,8 @@ public enum StreamedRunSaveError: Error, Equatable, Sendable {
     /// Debris a streamed simulation cannot hold (`DebrisState.firstInvalidId`):
     /// the first bad particle's id, or 0 for a bad count or next debris id.
     case invalidDebris(id: UInt64)
+    /// Gold a streamed run cannot hold (`StreamedRunSaveLimits.validateGold`).
+    case invalidGold(StreamedRunGoldField)
     /// Validated values the world still refused to restore from.
     case restoreFailed(String)
 }

@@ -149,6 +149,7 @@ final class UICatalogTests: XCTestCase {
 
         let hud = try items("streamed-hud")
         XCTAssertTrue(texts(hud).contains("Depth 2399"), "\(texts(hud))")
+        XCTAssertTrue(texts(hud).contains("Gold 137"), "\(texts(hud))")
         XCTAssertTrue(texts(hud).contains { StreamedWorldGenerator.bandNames.contains($0) }, "\(texts(hud))")
         XCTAssertTrue(texts(try items("streamed-sanctuary-hud")).contains("Sanctuary"))
         XCTAssertFalse(texts(hud).contains { $0.hasPrefix("Exit") })
@@ -181,6 +182,45 @@ final class UICatalogTests: XCTestCase {
         XCTAssertTrue(togglesView(local))
         XCTAssertTrue(texts(local).contains("WORLD"), "\(texts(local))")
         XCTAssertFalse(drawsSpawnMarker(local), "the spawn is far above the local window")
+    }
+
+    /// The streamed gold pictures, at the catalog window and on the phone: the
+    /// HUD readout inside the safe area, and the death summary with the run's
+    /// gold, level 1 and no kills.
+    func testStreamedGoldEntriesShowTheTotal() throws {
+        let entries = try UICatalog.entries()
+        func scene(_ name: String) throws -> (canvas: HUDCanvas, state: DisplayListState) {
+            let entry = try XCTUnwrap(entries.first { $0.name == name }, name)
+            guard case .hud(let state) = entry.content else { throw NotAHUDEntry(name: name) }
+            return (try entry.canvas ?? UICatalog.canvas().canvas, state)
+        }
+        for name in ["streamed-hud", "streamed-hud-phone"] {
+            let (canvas, state) = try scene(name)
+            XCTAssertEqual(state.worldKind, .streamed, name)
+            var ui = GameUI.standard(canvas: canvas)
+            let gold = try XCTUnwrap(ui.displayList(state: state).items.compactMap { item -> DisplayRect? in
+                guard case .text(let rect, let runs, _) = item,
+                      runs.map(\.text).joined() == "Gold 137" else { return nil }
+                return rect
+            }.first, name)
+            XCTAssertGreaterThanOrEqual(gold.x, state.safeAreaInsets.left, name)
+            XCTAssertLessThanOrEqual(gold.y + gold.height, canvas.height - state.safeAreaInsets.bottom, name)
+        }
+        for name in ["streamed-death-summary", "streamed-death-summary-phone"] {
+            let (canvas, state) = try scene(name)
+            XCTAssertEqual(state.worldKind, .streamed, name)
+            let texts = HUDLayout.summaryOverlay(width: canvas.width, height: canvas.height, state: state)
+                .items.compactMap { item -> String? in
+                    guard case .text(_, let runs, _) = item else { return nil }
+                    return runs.map(\.text).joined()
+                }
+            for line in ["Level 1 . \(state.biomeName ?? "")", "Depth 2399", "Gold 137", "Kills 0",
+                         "Session Best: Level 1 / Depth 2399"] {
+                XCTAssertTrue(texts.contains(line), "\(name): \(line) in \(texts)")
+            }
+        }
+        XCTAssertEqual(try scene("streamed-hud-phone").canvas.width, 852)
+        XCTAssertEqual(try scene("streamed-death-summary-phone").canvas.width, 852)
     }
 
     func testLevitationMasterEntryShowsAHalfFullBarOfTheEffectiveMaximum() throws {

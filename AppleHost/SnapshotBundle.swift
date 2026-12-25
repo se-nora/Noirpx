@@ -470,8 +470,9 @@ public struct SnapshotBundle: Sendable {
     /// `PlayerVitals.baseMaxHealth`, outcome and cause of death). The outcome
     /// and cause are assigned as they are, without a switch:
     /// `CaveRun.Outcome` and `CaveRun.DamageCause` are the `PlayerVitals`
-    /// types. Only the Cave Run-only fields stay neutral (level 1, no flask
-    /// contents, gold or kills). `activePerks` are the launch-granted ones.
+    /// types. Gold and the gold pickups are the run's. Only the Cave Run-only
+    /// fields stay neutral (level 1, no flask contents or kills). `activePerks`
+    /// are the launch-granted ones.
     /// Does not drain the run's dirty/removed sets; the next tick clears them.
     public static func from(
         streamed run: StreamedRun,
@@ -495,6 +496,7 @@ public struct SnapshotBundle: Sendable {
             debrisSnapshots: snapshot.debris,
             rigidBodySnapshots: snapshot.rigidBodies,
             deadCreatureTracking: &deadTracking,
+            pickups: run.pickups,
             background: .streamed(generator: run.world.generator, residentChunks: run.residentChunks)
         )
 
@@ -506,7 +508,7 @@ public struct SnapshotBundle: Sendable {
             health: run.vitals.health,
             maxHealth: PlayerVitals.baseMaxHealth,
             levitationEnergy: run.character.levitationEnergy,
-            runGold: 0,
+            runGold: run.runGold,
             runKills: 0,
             level: 1,
             biomeName: run.biomeName,

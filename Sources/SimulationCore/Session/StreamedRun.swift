@@ -1,13 +1,16 @@
 /// A run in the streamed world: a `StreamedWorld`, a `FixtureCharacter`, the
-/// character's `PlayerVitals` and the world's `StreamedCreatures`, nothing
-/// else (no gold, perks, flask or statuses).
+/// character's `PlayerVitals`, the world's `StreamedCreatures` and the run's
+/// gold (`StreamedGold`), nothing else (no perks, flask or statuses).
 ///
 /// Each tick the character moves against the previous step's snapshot, then
 /// the world ticks and streams by the camera's chunk priorities around the
 /// new focus, then the creature population is evicted, populated and
 /// stepped, then a living character takes the creatures' bites, blasts and
 /// shots, then Cave Run's contact and fall damage rules apply to the
-/// character on the new state. Only resident cells hurt. Inside a sanctuary
+/// character on the new state. A living character is paid one gold for each
+/// gold cell within reach of its body, which leaves the world that tick, and
+/// the amount of each gold pickup it reaches; kills drop the pickups. Only
+/// resident cells hurt. Inside a sanctuary
 /// room's interior a landing does no fall damage, and the first tick a living
 /// character's center spends in a room marks the room used and restores full
 /// health, once per room and run. A character that died this tick leaves no
@@ -95,6 +98,15 @@ public struct StreamedRun {
     /// The listed creatures, in ascending id order.
     public var creatures: [Creature] { creaturePopulation.creatures }
 
+    /// The run's gold total and uncollected drops.
+    private(set) var gold = StreamedGold()
+
+    /// Gold collected this run.
+    public var runGold: Int { gold.total }
+
+    /// The uncollected gold drops, in ascending id order.
+    public var pickups: [PickupEntity] { gold.pickups }
+
     public var currentTick: UInt64 { world.currentTick }
 
     /// The index of the sanctuary room whose interior holds the character's
@@ -164,12 +176,13 @@ public struct StreamedRun {
     }
 
     /// A run restored from a streamed run save: `world`, `character`,
-    /// `vitals` and `usedSanctuaries` as saved, the spawn recomputed from
-    /// `start`, and an empty last report with the world's stats. No tick runs.
-    /// The world's `ownerBodyCells` are not restored: the next step sets them
-    /// before the world ticks.
+    /// `vitals`, `usedSanctuaries` and `gold` as saved, the spawn recomputed
+    /// from `start`, and an empty last report with the world's stats. No tick
+    /// runs. The world's `ownerBodyCells` are not restored: the next step sets
+    /// them before the world ticks.
     init(restoring start: Start, world: StreamedWorld, character: FixtureCharacter, vitals: PlayerVitals,
-         usedSanctuaries: UInt8) throws {
+         usedSanctuaries: UInt8, gold: StreamedGold) throws {
+        self.gold = gold
         seed = world.generator.seed
         self.start = start
         spawn = try Self.startPosition(start, generator: world.generator)
@@ -258,16 +271,24 @@ public struct StreamedRun {
     }
 
     /// One tick: the character moves against the previous snapshot (not once
-    /// dead), its body becomes the world's `ownerBodyCells`, the world ticks
-    /// and streams by `residency` of the focus of the new camera center, then
-    /// the creature population steps (frozen once dead), then a living
-    /// character takes bite, blast and creature shot damage, material contact
-    /// damage, then fall damage for a landing this tick outside a sanctuary
-    /// room; a living character in an unused room then marks it used and
-    /// restores full health. When the character
+    /// dead), its body becomes the world's `ownerBodyCells`, the gold cells
+    /// within reach of the body before the move are queued as removals, the
+    /// world ticks and streams by `residency` of the focus of the new camera
+    /// center, those cells are paid, then the creature population steps (frozen
+    /// once dead) and its kills drop gold pickups, then a living character
+    /// takes bite, blast and creature shot damage, moves and collects the
+    /// pickups, takes material contact damage, then fall damage for a landing
+    /// this tick outside a sanctuary room; a living character in an unused
+    /// room then marks it used and restores full health. When the character
     /// is dead after that, every queued write is dropped. `residency` is
     /// called once, after the character's move (also once dead), and not at
     /// all when that move throws. Throws before any change.
+    ///
+    /// Gold removals are spell commands, at most the room the tick's budget
+    /// (`Simulation.maxSpellCommandsPerTick`) has left, so every paid cell is
+    /// removed; the rest is collected on a later tick. A brush stroke applies
+    /// before them: its material on a paid cell is erased, except the
+    /// indestructible sanctuary wall.
     @discardableResult
     public mutating func advance(input: CharacterInput,
                                  residency: (CellPosition) -> Residency) throws -> StreamedWorld.StepReport {
@@ -280,22 +301,47 @@ public struct StreamedRun {
         let requested = residency(focus)
         let previousBody = world.ownerBodyCells
         world.ownerBodyCells = next.bodyCells
+        let (tick, overflow) = currentTick.addingReportingOverflow(1)
+        var queuedGold = 0
         let report: StreamedWorld.StepReport
         do {
+            // `character` is still the one before the move.
+            if vitals.outcome == .playing, !overflow {
+                let cells = goldCellsInReach()
+                if !cells.isEmpty {
+                    let room = max(0, Simulation.maxSpellCommandsPerTick - world.spellCommandCount(at: tick))
+                    for position in cells.prefix(room) {
+                        try world.enqueue(SimulationCommand(tick: tick, position: position, material: .empty,
+                                                            isSpellCommand: true))
+                        queuedGold += 1
+                    }
+                }
+            }
             report = try world.advance(focus: focus, visible: requested.visible, priorities: requested.priorities)
         } catch {
+            world.discardNewestCommands(queuedGold, at: tick)
             world.ownerBodyCells = previousBody
             throw error
         }
         character = next
         snapshot = world.snapshot
         lastReport = report
+        gold.credit(queuedGold)
         let damage = creaturePopulation.advance(world: &world, character: character,
                                                 stepCreatures: vitals.outcome == .playing)
+        gold.spawnDrops(of: creaturePopulation.stepDeaths, runSeed: seed, deathTick: world.currentTick)
         if vitals.outcome == .playing {
             vitals.damage(thousandths: damage.bite, cause: .contact)
             vitals.damage(thousandths: damage.blast, cause: .explosion)
             vitals.damage(thousandths: damage.shot, cause: .creatureProjectile)
+        }
+        if vitals.outcome == .playing, !gold.pickups.isEmpty {
+            var updated = gold   // the closure reads self, so gold cannot be mutated in place
+            updated.advancePickups(body: character.bodyRect,
+                                   radius: StreamedGold.collectRadius(of: character)) { cell in
+                world.isResident(ChunkPosition(cell: cell)) ? world.simulation.materialForGameplay(at: cell) : nil
+            }
+            gold = updated
         }
         if vitals.outcome == .playing {
             let cells = PlayerVitals.hazardCellCounts(origin: character.position) { contactMaterial(at: $0) }
@@ -324,6 +370,22 @@ public struct StreamedRun {
                                  residency: (CellPosition) -> Residency) throws -> StreamedWorld.StepReport {
         try advance(input: CharacterInput(horizontal: horizontal, jump: jump, heldJump: heldJump),
                     residency: residency)
+    }
+
+    /// The gold cells within collect reach of the character's body, row-major
+    /// (y, then x ascending).
+    private func goldCellsInReach() -> [CellPosition] {
+        let radius = StreamedGold.collectRadius(of: character)
+        let body = character.bodyRect
+        let cells = StreamedWorld.worldCells
+        var found: [CellPosition] = []
+        for y in stride(from: max(body.minY - radius, cells.minY), through: min(body.maxY + radius, cells.maxY), by: 1) {
+            for x in stride(from: max(body.minX - radius, cells.minX), through: min(body.maxX + radius, cells.maxX), by: 1)
+            where contactMaterial(at: CellPosition(x: x, y: y)) == .gold {
+                found.append(CellPosition(x: x, y: y))
+            }
+        }
+        return found
     }
 
     /// The material at `position` for contact damage: the world's cell when

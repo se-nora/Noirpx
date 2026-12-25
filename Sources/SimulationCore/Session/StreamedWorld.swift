@@ -333,6 +333,16 @@ public struct StreamedWorld {
         body(&simulation)
     }
 
+    /// `Simulation.spellCommandCount(at:)`.
+    func spellCommandCount(at tick: UInt64) -> Int {
+        simulation.spellCommandCount(at: tick)
+    }
+
+    /// `Simulation.discardNewestCommands(_:at:)`.
+    mutating func discardNewestCommands(_ count: Int, at tick: UInt64) {
+        simulation.discardNewestCommands(count, at: tick)
+    }
+
     /// Drops every queued command and explosion (`Simulation.discardQueuedWrites`).
     mutating func discardQueuedWrites() {
         simulation.discardQueuedWrites()

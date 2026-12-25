@@ -447,8 +447,8 @@ final class DebrisSaveTests: XCTestCase {
                 $0.replaceSubrange(cave.block.lowerBound..., with: full[..<cut])
             }
             assertCaveTruncated(caveCut, "cut at debris byte \(cut)")
-            assertStreamedDecodeThrows(replacing(streamed, with: Array(full[..<cut])), .truncated(.debris),
-                                       "cut at debris byte \(cut)")
+            assertStreamedDecodeThrows(Array(streamed.bytes[..<streamed.block.lowerBound]) + full[..<cut],
+                                       .truncated(.debris), "cut at debris byte \(cut)")
         }
         // A count the remaining bytes cannot hold is refused before reading particles.
         let overcounted = littleEndian(UInt64(9)) + littleEndian(UInt32.max) + full[12...]
@@ -585,13 +585,15 @@ final class DebrisSaveTests: XCTestCase {
         return (bytes, start..<(start + needle.count))
     }
 
-    /// A streamed run save without live debris; its debris block ends it.
+    /// A streamed run save without live debris; only the gold section follows
+    /// its debris block.
     private func streamedEncoding() throws -> Encoded {
         let encoded = try streamedCodec.encodeWithSectionOffsets(try streamedRun(debris: DebrisState()),
                                                                  wands: Self.wand)
         let start = try XCTUnwrap(encoded.offsets[.debris])
-        XCTAssertEqual(Array(encoded.bytes[start...]), block(DebrisState()))
-        return (encoded.bytes, start..<encoded.bytes.count)
+        let end = try XCTUnwrap(encoded.offsets[.gold])
+        XCTAssertEqual(Array(encoded.bytes[start..<end]), block(DebrisState()))
+        return (encoded.bytes, start..<end)
     }
 
     private func replacing(_ encoded: Encoded, with state: DebrisState) -> [UInt8] {
@@ -756,7 +758,8 @@ final class DebrisSaveTests: XCTestCase {
     private func injecting(_ debris: DebrisState, into run: StreamedRun) throws -> StreamedRun {
         let encoded = try streamedCodec.encodeWithSectionOffsets(run, wands: .streamedRunStart(seed: run.seed))
         let start = try XCTUnwrap(encoded.offsets[.debris])
-        var injected = try streamedCodec.decode(encoded.bytes[..<start] + block(debris)).run
+        let end = try XCTUnwrap(encoded.offsets[.gold])
+        var injected = try streamedCodec.decode(encoded.bytes[..<start] + block(debris) + encoded.bytes[end...]).run
         injected.testDisableCreatures()
         XCTAssertEqual(injected.world.simulation.debrisState, debris)
         return injected
@@ -777,6 +780,6 @@ final class DebrisSaveTests: XCTestCase {
                                       resident: resident, commands: [], store: ModifiedChunkStore(), focus: focus,
                                       debris: debris)
         return try StreamedRun(restoring: Self.streamedStart, world: world, character: character,
-                               vitals: PlayerVitals(), usedSanctuaries: 0)
+                               vitals: PlayerVitals(), usedSanctuaries: 0, gold: StreamedGold())
     }
 }

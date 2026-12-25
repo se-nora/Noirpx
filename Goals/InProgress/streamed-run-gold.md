@@ -1,7 +1,7 @@
 ---
 id: streamed-run-gold
 title: Gold in the streamed run
-status: todo
+status: inprogress
 priority: 18
 complexity: 6
 runner: claude

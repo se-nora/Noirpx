@@ -97,7 +97,16 @@ Any drawing, removing the block draws, moving hazard marks, death collapse, deta
 Cave and streamed runs each own a `WitchBody` that follows the character once per tick. Every render frame
 carries a copy as `RenderFrame.witch`, and `EntityInterpolation` blends it as one body. Nothing draws it: frames
 0, 5 and 11 of `jump-buffer-landing` and 0, 15 and 30 of `streamed-fall-then-hazard`, and both videos, are byte
-for byte the ones from before the change. So are the digests and save bytes of a scripted run of each type.
+for byte the ones `main` renders. The digests of a scripted run of each type and the cave save bytes equal the
+values recorded before the change. The streamed save bytes equal them too once the empty gold section added by
+`streamed-run-gold` is taken out; this comparison was made with `main` at 0.441.0.
+
+Visual check: recorded as unverified. A headless Release build showed walking right in both run types and the
+sanctuary panel; its jump input did not show the character rising in either run type. The scripted jump is covered
+only by the `jump-buffer-landing` comparison above.
+
+Not verified: nothing on a physical iPhone; the timings below are from the branch before it took in later `main`
+work.
 
 Measured in the release configuration on a MacBook Air (Mac15,12, Apple M3, macOS 27.3.1) while other builds ran
 on the same machine: a witch walking back and forth on a flat floor, 200 batches of 1000 ticks or copies. This is

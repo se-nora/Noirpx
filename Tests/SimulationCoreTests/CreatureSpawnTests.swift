@@ -555,13 +555,30 @@ final class CreatureSpawnTests: XCTestCase {
         }
     }
 
-    /// The spawns a per-kind budget pays for: pack leaders and solo creatures.
-    private func leadersAndSolos(_ spawns: [CreatureSpawn]) -> [CreatureSpawn] {
-        spawns.enumerated().filter { $0.element.packLeader == nil || $0.element.packLeader == $0.offset }.map(\.element)
+    /// The most spawns of each rostered kind `makeTestWorld` may hold. Every
+    /// spawn is charged to its kind's effective budget, pack members included,
+    /// and a kind gets another pack only while it is below that budget. So only
+    /// its last pack can go past it, by at most that pack's size less one.
+    private func mostSpawnsByKind(
+        roster: [CreatureRosterEntry], biomeBands: [CaveBiomeBand], biomeName: String, level: Int,
+        layout: CaveSpawnTemplate.Layout, floorY: Int = 20
+    ) throws -> [Creature.Kind: Int] {
+        let table = buildBiomeSpawnTable(roster: roster, biomeBands: biomeBands, biomeName: biomeName, level: level)
+        // The world's one floor puts every candidate in one band.
+        let row = try XCTUnwrap((0..<layout.height).first { layout.worldY($0) == floorY + 1 })
+        let band = try XCTUnwrap(biomeBands.firstIndex { $0.rowRange.contains(row) })
+        let bandWeight = max(0.2, 1.0 - 0.2 * Double(biomeBands.count - 1 - band))
+        var most: [Creature.Kind: Int] = [:]
+        for entry in roster {
+            let budget = Int((Double(entry.countBudget) * entry.depthScaling * bandWeight
+                              * table.budgetDepthScaling).rounded())
+            let largestPack = try XCTUnwrap(table.packDefs[entry.kind]).maxSize
+            most[entry.kind] = budget == 0 ? 0 : budget + largestPack - 1
+        }
+        return most
     }
 
-    /// Budget: leaders and solos ≤ populationBudget(level, table) ≤ 20, and
-    /// the total stays within 20.
+    /// Budget: spawn count ≤ the kinds' budgets plus each one's last pack ≤ 20.
     func testPopulationBudgetRespected() throws {
         let biomes = CaveBiomeRoster.biomes
         let seeds = Array(1...10)
@@ -587,12 +604,16 @@ final class CreatureSpawnTests: XCTestCase {
                         biomeName: biomeName
                     )
 
-                    // Budget formula: base 7 + 2 per level, capped at 20.
-                    // Pack members come on top, so only leaders and solos count.
-                    let expectedBudget = min(20, 7 + 2 * (level - 1))
-                    let budgeted = leadersAndSolos(spawns).count
-                    XCTAssertLessThanOrEqual(budgeted, expectedBudget,
-                        "Biome \(biomeName) level \(level) seed \(seed): \(budgeted) leaders and solos exceed budget \(expectedBudget)")
+                    let most = try mostSpawnsByKind(roster: biome.creatureRoster, biomeBands: biomeBands,
+                                                    biomeName: biomeName, level: level, layout: layout)
+                    for (kind, limit) in most {
+                        let count = spawns.count(where: { $0.kind == kind })
+                        XCTAssertLessThanOrEqual(count, limit,
+                            "Biome \(biomeName) level \(level) seed \(seed): \(count) \(kind) exceed \(limit)")
+                    }
+                    let expectedBudget = min(20, most.values.reduce(0, +))
+                    XCTAssertLessThanOrEqual(spawns.count, expectedBudget,
+                        "Biome \(biomeName) level \(level) seed \(seed): spawn count \(spawns.count) exceeds budget \(expectedBudget)")
                     XCTAssertLessThanOrEqual(spawns.count, 20,
                         "Biome \(biomeName) level \(level) seed \(seed): spawn count \(spawns.count) exceeds hard cap 20")
                 }
@@ -954,7 +975,8 @@ final class CreatureSpawnTests: XCTestCase {
         }
     }
 
-    /// Per-kind budget: each kind respects its effective budget (countBudget × depthScaling).
+    /// Per-kind budget: each kind stays within its effective budget (countBudget
+    /// × depthScaling × band weight × level scale) plus its last pack.
     func testPerKindEffectiveBudget() throws {
         let biomes = CaveBiomeRoster.biomes
         let seeds = Array(1...10)
@@ -979,18 +1001,18 @@ final class CreatureSpawnTests: XCTestCase {
                     biomeName: biomeName
                 )
 
-                // Pack members come on top, so only leaders and solos count.
                 var countsByKind: [Creature.Kind: Int] = [:]
-                for spawn in leadersAndSolos(spawns) {
+                for spawn in spawns {
                     countsByKind[spawn.kind, default: 0] += 1
                 }
 
+                let most = try mostSpawnsByKind(roster: biome.creatureRoster, biomeBands: biomeBands,
+                                                biomeName: biomeName, level: 4, layout: layout)
                 for entry in biome.creatureRoster {
                     let selected = countsByKind[entry.kind] ?? 0
-                    // Effective budget accounts for depthScaling across bands
-                    // With 3 bands, max depthScaling is 1.0, so effective ≤ countBudget
-                    XCTAssertLessThanOrEqual(selected, entry.countBudget,
-                        "Biome \(biomeName) seed \(seed) kind \(entry.kind): selected \(selected) exceeds countBudget \(entry.countBudget)")
+                    let limit = try XCTUnwrap(most[entry.kind])
+                    XCTAssertLessThanOrEqual(selected, limit,
+                        "Biome \(biomeName) seed \(seed) kind \(entry.kind): selected \(selected) exceeds \(limit)")
                 }
             }
         }

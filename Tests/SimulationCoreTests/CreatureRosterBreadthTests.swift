@@ -52,9 +52,9 @@ final class CreatureRosterBreadthTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(reachableKinds.count, 19, "reachable: \(reachableKinds)")
     }
 
-    func testEveryReachableSpeciesIsDistinct() {
+    func testEverySpeciesIsDistinct() {
         var seen: [String: Creature.Kind] = [:]
-        for kind in Creature.Kind.allCases where reachableKinds.contains(kind) {
+        for kind in Creature.Kind.allCases {
             let entry = species(for: kind)
             let resistances = DamageType.allCases.map { entry.resistanceProfile.multiplier(for: $0) }
             let traits = [

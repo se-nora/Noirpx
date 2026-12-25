@@ -39,21 +39,54 @@ final class CreatureDocumentationTests: XCTestCase {
         return rows
     }
 
-    private func column(_ name: String, of table: [[String]]) throws -> Int {
-        try XCTUnwrap(table.first?.firstIndex(of: name), "no column \(name)")
+    /// The loot cell: the shared tables by name, any other by its species and
+    /// the flasks it can drop, then the flask the species carries.
+    private func loot(of entry: CreatureSpecies) -> String {
+        let table: String
+        switch entry.lootTable {
+        case .standard: table = "standard"
+        case .none: table = "none"
+        default:
+            let flasks = entry.lootTable.entries.compactMap { lootEntry -> String? in
+                guard case .flask(let fill) = lootEntry.drop else { return nil }
+                return "\(fill.material) flask"
+            }
+            table = "\(entry.id) (\(flasks.joined(separator: ", ")))"
+        }
+        guard let carried = entry.carriedFlask else { return table }
+        return "\(table), carries \(carried.cells) \(carried.material)"
+    }
+
+    private func status(of kind: Creature.Kind) -> String {
+        let marks = Set(levels.map { mark(kind, level: $0) })
+        if marks.contains("S") { return "split child" }
+        return marks == ["-"] ? "not spawned: no roster row" : "rostered"
     }
 
     func testSpeciesTableMatchesTheCatalog() throws {
         let species = try table("Species")
         let rows = try rowsByID(species)
-        let size = try column("size", of: species)
-        let health = try column("health", of: species)
-        let faction = try column("faction", of: species)
-        for entry in speciesCatalog {
+        let header = [
+            "id", "size", "segments", "health", "movement", "attack", "resistance, armor",
+            "faction", "gold", "loot", "detection", "spawn tags", "status",
+        ]
+        XCTAssertEqual(species.first, header)
+        for kind in Creature.Kind.allCases {
+            let entry = SimulationCore.species(for: kind)
             let row = try XCTUnwrap(rows[entry.id], "no row for \(entry.id)")
-            XCTAssertEqual(row[size], "\(entry.width)x\(entry.height)", "\(entry.id) size")
-            XCTAssertEqual(row[health], "\(entry.maxHealth)", "\(entry.id) health")
-            XCTAssertEqual(row[faction], entry.faction?.rawValue, "\(entry.id) faction")
+            let faction = try XCTUnwrap(entry.faction, "\(entry.id) has no faction to document")
+            let expected = [
+                "`\(entry.id)`", "\(entry.width)x\(entry.height)", "\(entry.segmentCount)",
+                "\(entry.maxHealth)", entry.movementMode.rawValue, entry.attackMode.rawValue,
+                "\(entry.defenseProfile), \(entry.baseArmor)", faction.rawValue,
+                "\(entry.goldDropCount)", loot(of: entry), "\(entry.detectionRadius)",
+                entry.spawnTags.isEmpty ? "none" : entry.spawnTags.joined(separator: ", "),
+                status(of: kind),
+            ]
+            XCTAssertEqual(expected.count, header.count)
+            for (name, cells) in zip(header, zip(row, expected)) {
+                XCTAssertEqual(cells.0, cells.1, "\(entry.id) \(name)")
+            }
         }
     }
 

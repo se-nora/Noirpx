@@ -102,8 +102,10 @@ values recorded before the change. The streamed save bytes equal them too once t
 `streamed-run-gold` is taken out; this comparison was made with `main` at 0.441.0.
 
 Visual check: recorded as unverified. A headless Release build showed walking right in both run types and the
-sanctuary panel; its jump input did not show the character rising in either run type. Unit tests and the recorded
-digests cover a scripted jump, and the `jump-buffer-landing` comparison above is the only drawn evidence of one.
+sanctuary panel. Its jump check was inconclusive: the position was read more than two seconds after the key was
+released, so a rise and landing would have been missed, and the build before the change was not given the same
+input. Unit tests and the recorded digests cover a scripted jump, and the `jump-buffer-landing` comparison above
+is the only drawn evidence of one.
 
 Not verified: nothing on a physical iPhone. The unit tests, the digest and save comparison, the hosted tests and
 the timings below are from before the branch was last rebased onto `main`; delivery reruns

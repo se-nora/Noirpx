@@ -336,7 +336,9 @@ struct HUDRender {
 
         // A streamed scene keeps the cave run's HUD fields but stands at
         // `streamedPosition` in the streamed world, with what a streamed bundle
-        // publishes there: the band name, an empty flask and no Exit line.
+        // publishes there: the band name, an empty flask and no Exit line. Its
+        // death has no kills, and its session best is this run's level 1 and
+        // death depth.
         var streamedWorldMap: StreamedWorldMap?
         if scene.includeStreamedMap {
             // The app's camera (the long edge by the 291 rows it has on the
@@ -379,6 +381,8 @@ struct HUDRender {
             : room.map { CellPosition(x: $0.centerX, y: $0.hallFloorTopY + 1) } ?? streamedPosition
         let wand = scene.wand ?? run.wands.first ?? Wand()
 
+        let depth = scene.streamed ? StreamedWorldMap.depth(forWorldY: position.y) : run.world.spawn.y - position.y
+
         return DisplayListState(
             version: scene.version,
             worldKind: scene.streamed ? .streamed : .cave,
@@ -388,7 +392,7 @@ struct HUDRender {
             worldHeight: scene.streamed ? StreamedWorldMap.worldCells.y.count : run.size.height,
             position: position,
             tick: scene.tick,
-            depth: scene.streamed ? StreamedWorldMap.depth(forWorldY: position.y) : run.world.spawn.y - position.y,
+            depth: depth,
             cellsToExit: scene.showExitReadout && !scene.streamed ? max(0, run.cellsToExitBand) : nil,
             level: scene.showRunDetails ? run.level : nil,
             biomeName: scene.showRunDetails ? streamedWorld?.biomeName(at: position) ?? run.biomeName : nil,
@@ -401,11 +405,11 @@ struct HUDRender {
             runGold: died ? 137 : scene.gold ?? run.runGold,
             flaskContents: scene.streamed ? streamedFlask.contents : run.flask.contents,
             flaskCapacity: scene.streamed ? streamedFlask.capacity : run.flask.capacity,
-            kills: died ? 9 : run.runKills,
+            kills: died ? scene.streamed ? 0 : 9 : run.runKills,
             playTimeTicks: died ? 7_500 : run.playTimeTicks,
             causeOfDeath: died ? "fire" : run.causeOfDeath?.displayName,
-            sessionBestLevel: died ? 3 : 1,
-            sessionBestDepth: died ? 212 : 0,
+            sessionBestLevel: died && !scene.streamed ? 3 : 1,
+            sessionBestDepth: died ? scene.streamed ? depth : 212 : 0,
             activePerks: run.activePerks.union(scene.activePerks),
             collectedBeacons: 0,
             warden: nil,

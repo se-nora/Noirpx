@@ -273,10 +273,26 @@ enum UICatalog {
                 $0.minimumTouchTarget = 44
                 $0.safeAreaInsets = HUDInsets(left: 59, bottom: 21, right: 59)
             },
-            // A streamed run 2,399 cells down: the biome and Depth lines, then
-            // its map in the world and local views; then the HUD inside the
-            // first sanctuary room.
-            try run("streamed-hud") { $0.streamed = true },
+            // A streamed run 2,399 cells down with gold collected: the biome,
+            // Depth and Gold lines and the death summary, both also on the
+            // phone; then its map in the world and local views; then the HUD
+            // inside the first sanctuary room.
+            try run("streamed-hud") { $0.streamed = true; $0.gold = 137 },
+            try run("streamed-hud-phone", canvas: phoneCanvas) {
+                $0.streamed = true
+                $0.gold = 137
+                $0.touchControls = true
+                $0.minimumTouchTarget = 44
+                $0.safeAreaInsets = HUDInsets(left: 59, bottom: 21, right: 59)
+            },
+            try run("streamed-death-summary") { $0.streamed = true; $0.died = true },
+            try run("streamed-death-summary-phone", canvas: phoneCanvas) {
+                $0.streamed = true
+                $0.died = true
+                $0.touchControls = true
+                $0.minimumTouchTarget = 44
+                $0.safeAreaInsets = HUDInsets(left: 59, bottom: 21, right: 59)
+            },
             try run("streamed-map") {
                 $0.streamed = true
                 $0.includeStreamedMap = true
@@ -387,13 +403,14 @@ enum UICatalog {
     }
 
     /// `saveSlots(withPreview: true)` with a streamed run in slot 2: no
-    /// level, gold or preview fields, a depth in cells below the world's top.
+    /// level or preview fields, a depth in cells below the world's top. The
+    /// card shows no gold.
     private static func saveSlotsWithStreamedRun() -> [SaveSlotStatus] {
         var slots = saveSlots(withPreview: true)
         guard case .occupied(let cave) = slots[0] else { preconditionFailure("slot 1 of the fixture is occupied") }
         slots[1] = .occupied(SaveSlotMetadata(
             slotIndex: 2, seed: 4242, level: 0, biomeName: StreamedWorldGenerator.bandNames[0], depthY: 2_087,
-            runGold: 0, playTimeTicks: 18_000, saveDate: cave.saveDate, formatVersion: StreamedRunCodec.formatVersion,
+            runGold: 137, playTimeTicks: 18_000, saveDate: cave.saveDate, formatVersion: StreamedRunCodec.formatVersion,
             fileSize: 4096, runKind: .streamed
         ))
         return slots

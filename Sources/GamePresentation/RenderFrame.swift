@@ -34,7 +34,8 @@ public struct RenderFrame: Equatable, Sendable {
     /// Blast flash overlay (from snapshot.blastFlash).
     public let blastFlash: BlastFlash
 
-    /// Loot pickups lying in the world (from CaveRun.pickups), ascending id.
+    /// Loot pickups lying in the world (from CaveRun.pickups or
+    /// StreamedRun.pickups), ascending id.
     public let pickups: [RenderPickup]
 
     /// The boss of a boss level (from CaveRun.boss); nil without one and once

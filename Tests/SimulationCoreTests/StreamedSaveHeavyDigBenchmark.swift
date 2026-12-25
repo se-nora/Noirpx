@@ -70,7 +70,7 @@ final class StreamedSaveHeavyDigBenchmark: XCTestCase {
         let character = FixtureCharacter(position: CellPosition(x: focus.x - FixtureCharacter.width / 2,
                                                                y: focus.y - FixtureCharacter.height / 2))
         let run = try StreamedRun(restoring: .spawnPad, world: world, character: character, vitals: PlayerVitals(),
-                                  usedSanctuaries: 0)
+                                  usedSanctuaries: 0, gold: StreamedGold())
         return (run, dug, world.stats.revertedModifiedChunks)
     }
 

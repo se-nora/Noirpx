@@ -176,6 +176,29 @@ struct StreamedRunSaveReader {
         return state
     }
 
+    /// The gold section: total u64, next pickup id u64, count u32, then per
+    /// drop its id u64, amount u32, cell x and y i32 and ticks left u16
+    /// (`StreamedRunCodec.goldEntryByteCount`).
+    mutating func gold() throws -> StreamedGold {
+        let total = Int(truncatingIfNeeded: try u64())
+        let nextPickupId = try u64()
+        let count = Int(try u32())
+        try require(count: count, byteCount: StreamedRunCodec.goldEntryByteCount)
+        try StreamedRunSaveLimits.validateGoldPickupCount(count)
+        var pickups: [PickupEntity] = []
+        pickups.reserveCapacity(count)
+        for _ in 0..<count {
+            let id = try u64()
+            let amount = Int(try u32())
+            let position = CellPosition(x: try i32(), y: try i32())
+            pickups.append(PickupEntity(id: id, drop: .gold(amount: amount), position: position,
+                                        remainingTicks: Int(try u16())))
+        }
+        let state = StreamedGold(total: total, pickups: pickups, nextPickupId: nextPickupId)
+        try StreamedRunSaveLimits.validateGold(state)
+        return state
+    }
+
     /// One chunk's content: dense materials, then the sparse thermal and
     /// motion entries, which must be non-zero, on occupied cells and in
     /// strictly increasing index order.

@@ -29,6 +29,7 @@ public enum SandboxCatalog {
         .perkGlassCannonMeleeImmunity,
         .streamedFallDeath,
         .streamedCreatureEncounter,
+        .streamedGoldPickup,
         .streamedFallThenHazard,
         .emissiveSelfLight,
         .streamedSanctuaryCrossing,

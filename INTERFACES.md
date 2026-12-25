@@ -20,7 +20,7 @@ This file is an index. Each contract lives in one subsystem document under
   install and eviction rules, priority-driven residency, modified-chunk store,
   per-chunk creature spawn plan and territories, acting-cell budget,
   `SimBenchmark --streaming`, `SimBenchmark --streaming-priority`, and the
-  opt-in `StreamedRun` session the app enters with the
+  opt-in `StreamedRun` session, with its gold, the app enters with the
   `noirpx.settings.debug.streamedRun` launch argument.
 - [Snapshots and digest](docs/interfaces/snapshots-digest.md) - immutable
   snapshots, thermal sidecars, and the FNV-1a digest.

@@ -21,7 +21,8 @@ public struct RenderFrameBuilder {
     ///   - rigidBodySnapshots: Rigid bodies from snapshot.
     ///   - deadCreatureTracking: Tracking of dead creatures (ID -> death tick).
     ///     Updated in-place: new deaths added, old deaths removed after 6 ticks.
-    ///   - pickups: Loot pickups lying in the world (CaveRun.pickups).
+    ///   - pickups: Loot pickups lying in the world (CaveRun.pickups or
+    ///     StreamedRun.pickups).
     ///   - boss: The boss of a boss level (CaveRun.boss).
     ///   - exitBoundaryRow: World row of the exit boundary (CaveRun.exitBoundaryRow).
     ///   - background: Biome background behind empty cells (`.cave(run.biomeName)`

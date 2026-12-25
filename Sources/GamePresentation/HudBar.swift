@@ -47,12 +47,12 @@ public struct HudBar: UIComponent, Sendable {
 
     /// The lines under the cluster, top first: `Exit <n>` while the cave has
     /// an exit to reach; else in a streamed run the biome name (`Sanctuary`
-    /// inside one) over `Depth <n>`; else none.
+    /// inside one) over `Depth <n>` over `Gold <n>`; else none.
     static func readoutLines(state: DisplayListState) -> [String] {
         if let cellsToExit = state.cellsToExit { return ["Exit \(cellsToExit)"] }
         guard state.worldKind == .streamed, let depth = state.depth else { return [] }
         let place = state.inStreamedSanctuary ? "Sanctuary" : state.biomeName
-        return [place, depthLabel(depth)].compactMap { $0 }
+        return [place, depthLabel(depth), "Gold \(state.runGold)"].compactMap { $0 }
     }
 
     /// The streamed run's readout for `depth` cells below the world's top.

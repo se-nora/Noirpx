@@ -604,9 +604,10 @@ the app uses to walk the streamed world. It owns a `StreamedWorld`, a
 `FixtureCharacter`, the character's `PlayerVitals` (health, outcome and
 damage causes under Cave Run's contact and fall rules, plus creature bites,
 blasts and shots) and the planned [creatures](#creatures) of the simulated
-chunks (`creaturePopulation`, published as `creatures`), and nothing else: no
-gold, perks, flask, statuses or level exit. It saves to the same three slots as
-a Cave Run ([save format](save-format.md), "Streamed run (NRSW)"), without its
+chunks (`creaturePopulation`, published as `creatures`) and the run's gold
+(`runGold`, `pickups`), and nothing else: no perks, flask, statuses or level
+exit, and nothing to spend the gold on. It saves to the same three slots as a
+Cave Run ([save format](save-format.md), "Streamed run (NRSW)"), without its
 creatures. Cave Run stays the default; the streamed run is opt-in through the
 entry key below.
 
@@ -625,8 +626,8 @@ mutating func enqueuePaintedBlast(center: CellPosition, radius: Int) throws -> B
 mutating func castSpell(blueprint: ProjectileBlueprint, origin: CellPosition, toward: CellPosition) -> UInt64
 static func focus(forCameraCenter center: CellPosition) -> CellPosition
 // state: seed, start, spawn, world, character, snapshot, lastReport, vitals,
-// usedSanctuaries, sanctuaryIndex, stateDigest, currentTick, focus,
-// residentChunks, incrementalSnapshot, biomeName
+// usedSanctuaries, sanctuaryIndex, runGold, pickups, stateDigest, currentTick,
+// focus, residentChunks, incrementalSnapshot, biomeName
 
 protocol StreamedRunResidencySource: Sendable {
     mutating func residency(focus: CellPosition) -> StreamedRun.Residency
@@ -697,6 +698,31 @@ the run, its vitals and `ownerBodyCells` unchanged, and `residency` is not
 called when the character's move throws. Per-tick displacement is at most 1
 cell across and 6 cells up or down (a 3-cell step-up plus a 3-cell velocity
 step), within `maxFocusStepPerTick` (8).
+
+**Gold.** `runGold` is the total collected, saturating at `Int.max`; `pickups`
+are the drops not yet collected, gold only, in ascending id order. Both are
+saved. Gold comes from two sources under Cave Run's rules, and only a living
+character collects it:
+- *Gold cells.* The gold cells within the collect radius (Chebyshev, 1 cell
+  times `perkGoldMagnetMultiplier`) of the character's body before its move are
+  queued as removals, and each pays 1 once the world has ticked. The removals
+  are spell commands and take only the room left in the tick's budget
+  (`Simulation.maxSpellCommandsPerTick`), so every paid cell is removed and the
+  rest is collected on a later tick.
+- *Kills.* After the creature step, the gold of each dead creature's
+  `LootTable` drops becomes pickups above it, once per death; other drops are
+  discarded. At most `CaveRun.maxLivePickups` exist, the oldest going first.
+  After the damage of creatures a living character's pickups move and are
+  collected: each falls one cell per tick while the cell below is resident,
+  inside the world and does not block the character (over a cell that is not
+  resident it holds still), is credited within the collect radius of the body,
+  and expires after `PickupEntity.lifetimeTicks`.
+
+Brush strokes apply before commands. If a stroke covers a gold cell on the tick
+that cell is collected, the gold is still paid and the stroke's material there
+is erased, except the indestructible sanctuary wall, which stays in the cell.
+Gold painted with the brush counts like natural gold, so a player can farm it;
+this is intended while painting is available in streamed runs.
 
 **Residency is a closure.** The world receives two plain values, the visible
 `ChunkRegion` and the priority map, so `SimulationCore` imports no
@@ -812,8 +838,8 @@ the title, and never saved. Layout and drawing are in
 
 **Known limits.**
 - Save & Quit writes the streamed run to the chosen slot as NRSW
-  ([save format](save-format.md), "Streamed run (NRSW)"), its vitals
-  included. Continue or Load of that slot resumes it, and Restart and New Run
+  ([save format](save-format.md), "Streamed run (NRSW)"), its vitals, gold
+  total and uncollected pickups included. Continue or Load of that slot resumes it, and Restart and New Run
   then stay streamed and start at full health; loading a Cave Run slot starts
   a Cave Run whatever mode was running. A save holds all live debris, held
   debris in stored chunks included. It does not hold the creatures,
@@ -827,12 +853,12 @@ the title, and never saved. Layout and drawing are in
   included) is refused with "Save failed: resume a moment, then retry" and
   leaves the slot unchanged; the work clears within a few ticks.
 - The core run takes creature, contact and fall damage and can die. The HUD
-  and the published bundle carry its health, also after loading a hurt run,
-  and a death opens the death screen with the depth and the cause; the run
-  then publishes nothing more until Restart or New Run. The Cave Run-only
-  values stay neutral (level 1, gold 0, kills 0), so the death summary shows
-  those. The explored map has no points of interest, biome lines, scrolling
-  or zoom, and resets with every run.
+  and the published bundle carry its health and gold, also after loading a
+  saved run, and a death opens the death screen with the depth, the gold and
+  the cause; the run then publishes nothing more until Restart or New Run. The
+  Cave Run-only values stay neutral (level 1, kills 0), so the death summary
+  shows those. The explored map has no points of interest, biome lines,
+  scrolling or zoom, and resets with every run.
 - The view is modelled as a 509 × 509 square, not the drawable: a window that
   is shorter or narrower than the square holds chunks it never shows.
 - Explosions of creature projectiles are drained inside `Simulation`'s tick,

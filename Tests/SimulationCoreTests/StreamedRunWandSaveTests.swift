@@ -271,7 +271,7 @@ final class StreamedRunWandSaveTests: XCTestCase {
         var relabelled = encoded.bytes
         relabelled[4] = 4
         relabelled[5] = 0
-        assertDecodeThrows(relabelled, .unknownFormatVersion(4), "a version 6 layout labelled 4")
+        assertDecodeThrows(relabelled, .unknownFormatVersion(4), "a version 7 layout labelled 4")
     }
 
     func testWandErrorCategories() throws {

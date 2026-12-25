@@ -363,4 +363,35 @@ enum StreamedRunSaveLimits {
             throw StreamedRunSaveError.invalidDebris(id: invalidId)
         }
     }
+
+    static func validateGoldPickupCount(_ count: Int) throws {
+        guard count <= CaveRun.maxLivePickups else { throw StreamedRunSaveError.invalidGold(.pickupCount) }
+    }
+
+    /// A total that is not negative (a saved value above `Int64.max` reads as
+    /// negative), at most `CaveRun.maxLivePickups` gold drops in strictly
+    /// ascending id order from 1, each with an amount from 1 to `UInt32.max`,
+    /// a cell in the world and 1 to `PickupEntity.lifetimeTicks` ticks left,
+    /// and a next id above every live one.
+    static func validateGold(_ gold: StreamedGold) throws {
+        guard gold.total >= 0 else { throw StreamedRunSaveError.invalidGold(.total) }
+        try validateGoldPickupCount(gold.pickups.count)
+        var previousId: UInt64 = 0
+        for pickup in gold.pickups {
+            guard pickup.id > previousId else { throw StreamedRunSaveError.invalidGold(.pickupOrder) }
+            previousId = pickup.id
+            guard case .gold(let amount) = pickup.drop, (1...Int(UInt32.max)).contains(amount) else {
+                throw StreamedRunSaveError.invalidGold(.amount)
+            }
+            guard StreamedWorld.worldCells.contains(pickup.position) else {
+                throw StreamedRunSaveError.invalidGold(.position)
+            }
+            guard (1...PickupEntity.lifetimeTicks).contains(pickup.remainingTicks) else {
+                throw StreamedRunSaveError.invalidGold(.remainingTicks)
+            }
+        }
+        guard gold.nextPickupId >= 1, gold.nextPickupId > previousId else {
+            throw StreamedRunSaveError.invalidGold(.nextPickupId)
+        }
+    }
 }

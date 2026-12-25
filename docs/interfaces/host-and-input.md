@@ -233,8 +233,10 @@ the running app cover is in that section's "Verification status" paragraph.
   `worldSpawnY` -1, `worldSpawn` the character's start, `cellsToExit` nil,
   `creatures` the run's (`StreamedRun.creatures`), the run's vitals
   (`health`, `outcome` and `causeOfDeath` from `StreamedRun.vitals`, `maxHealth`
-  `PlayerVitals.baseMaxHealth`), and neutral Cave Run-only
-  values (level 1, no perks, flask contents, gold or kills). `biomeName` is the run's
+  `PlayerVitals.baseMaxHealth`), `runGold` the run's
+  (`StreamedRun.runGold`), the render frame's pickups from `StreamedRun.pickups`,
+  and neutral Cave Run-only
+  values (level 1, no perks, flask contents or kills). `biomeName` is the run's
   own: the roster name of the band the character is in (`StreamedRun.biomeName`),
   and `inStreamedSanctuary` is true while `StreamedRun.sanctuaryIndex` is set.
   `residentChunks` is nil and `inStreamedSanctuary` false for Cave Run. The core run underneath takes
@@ -1389,7 +1391,8 @@ read-only copy and cannot mutate simulation state:
   is outside the viewport draws neither itself nor its ring.
   `FixturePixels.applyBlastFlash` is the only implementation; every renderer
   calls it.
-- `pickups: [RenderPickup]` — loot pickups, ascending id, from `CaveRun.pickups`.
+- `pickups: [RenderPickup]` — loot pickups, ascending id, from `CaveRun.pickups`
+  or `StreamedRun.pickups`.
 - `boss: RenderBoss?` — body and attack marks of the boss from `CaveRun.boss`
   (`nil` without a boss and once it is defeated). Drawn after creatures and
   before pickups, never interpolated; its lights are in `lightSources`.

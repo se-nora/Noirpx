@@ -52,6 +52,8 @@ public struct StreamedCreatures {
 
     /// Listed creatures, in ascending id order.
     public private(set) var creatures: [Creature] = []
+    /// The creatures that died in the last step, in ascending id order.
+    private(set) var stepDeaths: [Creature] = []
     /// The planned identity of each listed planned creature, by id.
     private var identities: [UInt64: SpawnIdentity] = [:]
     /// The territory of each listed creature that joined one, by id. Joined
@@ -115,6 +117,7 @@ public struct StreamedCreatures {
     /// tick that the previous step queued and that reach `character`.
     public mutating func advance(world: inout StreamedWorld, character: FixtureCharacter,
                                  stepCreatures: Bool) -> Damage {
+        stepDeaths = []
         let tick = world.currentTick
         let eligibleList = Self.eligibleChunks(of: world)
         let eligible = Set(eligibleList)
@@ -156,6 +159,7 @@ public struct StreamedCreatures {
                                  territories: memberships)
         }
 
+        stepDeaths = outcome.deaths
         for dead in outcome.deaths {
             deathTicks[dead.id] = tick
             guard let identity = identities[dead.id], !killedSet.contains(identity) else { continue }

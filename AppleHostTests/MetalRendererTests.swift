@@ -1790,7 +1790,7 @@ final class MetalRendererTests: XCTestCase {
         }, "no blast flash pixel qualifies")
 
         // A cell only the age-3 shockwave ring (radius 24) reaches, from at
-        // least `rings` flash cells, each blending over it once.
+        // least `rings` flash cells; it is blended once however many reach it.
         func firstRingCell(rings: Int) -> CanvasCell? {
             mid.firstCell { cell in
                 let world = mid.worldCell(cell)

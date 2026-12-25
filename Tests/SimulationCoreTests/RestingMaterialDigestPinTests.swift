@@ -94,6 +94,35 @@ final class RestingMaterialDigestPinTests: XCTestCase {
         }
     }
 
+    // MARK: Freeze order
+
+    /// Cold ice freezes the first visitable water cell, sides before corners,
+    /// and a turn that freezes nothing and does not move is a resting write.
+    func testIceFreezeOrderIsUnchanged() {
+        let source = CellPosition(x: -8, y: -64)
+        let order = [(0, -1), (-1, 0), (1, 0), (0, 1), (-1, -1), (1, -1), (-1, 1), (1, 1)]
+            .map { CellPosition(x: source.x + $0.0, y: source.y + $0.1) }
+        func turn(water: ArraySlice<CellPosition>, hidden: CellPosition? = nil) -> MaterialAction {
+            MaterialBehavior.forMaterial(.ice).resolve(
+                source: source, current: .ice, destinations: [], direction: 1, maximumY: 10,
+                canVisit: { $0 != hidden },
+                material: { water.contains($0) ? .water : .solid },
+                moved: .empty, secondary: [], thermal: { _ in .zero })
+        }
+
+        for first in order.indices {
+            let action = turn(water: order[first...])
+            XCTAssertEqual(action.writes.map(\.0), [order[first]], "water from offset \(first)")
+            XCTAssertEqual(action.thermalWrites.map(\.0), [order[first], source], "water from offset \(first)")
+            XCTAssertNil(action.restingThermalWrite)
+        }
+        XCTAssertEqual(turn(water: order[...], hidden: order[0]).writes.map(\.0), [order[1]])
+
+        let resting = turn(water: [])
+        XCTAssertTrue(resting.writes.isEmpty && resting.moved.isEmpty && resting.thermalWrites.isEmpty)
+        XCTAssertEqual(resting.restingThermalWrite?.0, source)
+    }
+
     private func assertCandidates(of mover: Material, direction: Int, cellsAbove: Int = 0,
                                   around surroundings: Material = .empty, _ expected: [(Int, Int)],
                                   line: UInt = #line) {

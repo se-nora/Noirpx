@@ -15,8 +15,9 @@ final class SimulationWorkerInputTests: XCTestCase {
 
     /// A started run with one published tick and a viewport around the
     /// character (the cave run clips paint to the chunks around it).
-    private func startedWorker(streamed: Bool) -> SimulationWorker {
+    private func startedWorker(streamed: Bool, craftAnywhere: Bool = false) -> SimulationWorker {
         let worker = SimulationWorker()
+        if craftAnywhere { worker.grantCraftAnywhere() }
         let start: Noirpx.SimulationCommand = streamed
             ? .newStreamedRun(seed: Self.seed, start: .spawnPad)
             : .newRun(seed: Self.seed, modifiers: .none)
@@ -170,5 +171,214 @@ final class SimulationWorkerInputTests: XCTestCase {
                        "wandSlotDelta is not applied")
         XCTAssertEqual(after.nextWandSlotIndex, before.nextWandSlotIndex, "wandSlotDelta is not applied")
         XCTAssertEqual(worker.runGenerationForTesting, generation, "runControl is not applied")
+    }
+
+    // MARK: - Cast edges
+
+    /// A started run whose wand holds firebolts in slots 0 and 1 and nothing
+    /// else, so a cast is still `.casting` after its first tick.
+    private func fireboltWorker(streamed: Bool) throws -> SimulationWorker {
+        let worker = startedWorker(streamed: streamed)
+        var controller = try XCTUnwrap(worker.wandControllerForTesting)
+        XCTAssertGreaterThanOrEqual(controller.wand.capacity, 2)
+        let firebolt = Spell(blueprint: try XCTUnwrap(RecipeRegistry.blueprintById["firebolt"]))
+        for slot in controller.wand.slots.indices {
+            if slot < 2 { controller.setSpell(firebolt, at: slot) } else { controller.clearSlot(slot) }
+        }
+        worker.wandControllerForTesting = controller
+        XCTAssertTrue(controller.isIdle)
+        return worker
+    }
+
+    private func castInput(on worker: SimulationWorker, held: Bool, pressed: Bool) -> InputSnapshot {
+        let position = worker.readFront().character.position
+        return InputSnapshot(castHeld: held, castAim: CellPosition(x: position.x + 40, y: position.y + 10),
+                             castPressed: pressed)
+    }
+
+    private func isCasting(_ worker: SimulationWorker) throws -> Bool {
+        if case .casting = try XCTUnwrap(worker.wandControllerForTesting).castState { return true }
+        return false
+    }
+
+    private func isRecharging(_ worker: SimulationWorker) throws -> Bool {
+        if case .recharging = try XCTUnwrap(worker.wandControllerForTesting).castState { return true }
+        return false
+    }
+
+    /// 60 ticks outlast the recharge and the firebolt's cooldown, so a press
+    /// that stayed set would start a second cast.
+    func testCastTapStartsExactlyOneCast() throws {
+        for streamed in [false, true] {
+            let worker = try fireboltWorker(streamed: streamed)
+            worker.writeInput(castInput(on: worker, held: false, pressed: true))
+            var starts = 0
+            var wasIdle = true
+            for _ in 0..<60 {
+                worker.pump(steps: 1)
+                if wasIdle, try isCasting(worker) { starts += 1 }
+                wasIdle = try XCTUnwrap(worker.wandControllerForTesting).isIdle
+            }
+            XCTAssertEqual(starts, 1, "streamed: \(streamed)")
+            XCTAssertTrue(wasIdle, "the wand could cast again, streamed: \(streamed)")
+        }
+    }
+
+    func testReleasingHeldCastCancelsTheSequence() throws {
+        for streamed in [false, true] {
+            let worker = try fireboltWorker(streamed: streamed)
+            worker.writeInput(castInput(on: worker, held: true, pressed: true))
+            worker.pump(steps: 1)
+            XCTAssertTrue(try isCasting(worker), "streamed: \(streamed)")
+            worker.writeInput(castInput(on: worker, held: false, pressed: false))
+            worker.pump(steps: 1)
+            XCTAssertTrue(try isRecharging(worker), "streamed: \(streamed)")
+        }
+    }
+
+    /// The controller after three ticks of a Cave Run.
+    private func controllerAfterThreeTicks(frozen: Bool, casts: Bool) throws -> WandController {
+        let worker = try fireboltWorker(streamed: false)
+        if frozen {
+            var run = try XCTUnwrap(worker.caveRunForTesting)
+            XCTAssertTrue(run.applyPlayerStatus(
+                StatusEffect(status: .frozen, remainingTicks: 600, source: .materialIce, potency: 0)))
+            worker.caveRunForTesting = run
+        }
+        if casts { worker.writeInput(castInput(on: worker, held: true, pressed: true)) }
+        worker.pump(steps: 3)
+        XCTAssertEqual(try XCTUnwrap(worker.caveRunForTesting).playerAttackBlocked, frozen)
+        return try XCTUnwrap(worker.wandControllerForTesting)
+    }
+
+    func testBlockedAttackStartsNoCastInACaveRun() throws {
+        let blocked = try controllerAfterThreeTicks(frozen: true, casts: true)
+        let blockedIdle = try controllerAfterThreeTicks(frozen: true, casts: false)
+        let unblocked = try controllerAfterThreeTicks(frozen: false, casts: true)
+        XCTAssertEqual(blocked, blockedIdle, "a frozen player starts no cast")
+        XCTAssertFalse(unblocked.isIdle, "the same input casts when nothing blocks it")
+    }
+
+    // MARK: - Queue and snapshot
+
+    /// The one-shots a snapshot field and a queued command both describe.
+    private enum OneShot: CaseIterable {
+        case paintClick, paintStroke, pour, craft, wandSlot, restart
+    }
+
+    /// What a one-shot can change.
+    private struct Observation: Equatable {
+        let digest: UInt64
+        let wand: WandController?
+        let flaskCells: Int?
+        let generation: UInt64
+    }
+
+    private static let craftedSpellId = "golden_touch"
+
+    private func snapshot(_ oneShot: OneShot, air: CellPosition, beside: CellPosition) -> InputSnapshot {
+        switch oneShot {
+        case .paintClick:
+            return InputSnapshot(paintClicks: [InputSnapshot.PaintClick(cell: air, material: .solid)])
+        case .paintStroke:
+            return InputSnapshot(paintStrokes: [InputSnapshot.PaintStroke(from: air, to: air, radius: 2,
+                                                                          material: .solid)])
+        case .pour:
+            return InputSnapshot(fluidActions: [.pour(at: beside)])
+        case .craft:
+            return InputSnapshot(craftingActions: [.tryCraft])
+        case .wandSlot:
+            return InputSnapshot(wandSlotDelta: 1)
+        case .restart:
+            return InputSnapshot(runControl: .restart(newSeed: false))
+        }
+    }
+
+    private func enqueue(_ oneShot: OneShot, on worker: SimulationWorker,
+                         air: CellPosition, beside: CellPosition) throws {
+        let nextTick = worker.readFront().totalSteps + 1
+        switch oneShot {
+        case .paintClick:
+            worker.enqueueCommand(.paint(at: air, material: .solid), targetTick: nextTick)
+        case .paintStroke:
+            worker.enqueueCommand(.paintStroke(from: air, to: air, radius: 2, material: .solid), targetTick: nextTick)
+        case .pour:
+            worker.enqueueCommand(.fluidAction(.pour(at: beside)), targetTick: nextTick)
+        case .craft:
+            let blueprint = try XCTUnwrap(RecipeRegistry.blueprintById[Self.craftedSpellId])
+            worker.enqueueCommand(.tryCraft(spell: Spell(blueprint: blueprint), request: 1), targetTick: 0)
+        case .wandSlot:
+            worker.enqueueCommand(.cycleWandSlot(1), targetTick: nextTick)
+        case .restart:
+            worker.enqueueRunStart(.restart(newSeed: false))
+        }
+    }
+
+    /// The state three ticks after `oneShot` reached a new worker through its
+    /// snapshot field, its command, both or neither. A Cave Run's flask starts
+    /// with four water cells.
+    private func observe(_ oneShot: OneShot, streamed: Bool, field: Bool, command: Bool) throws -> Observation {
+        let worker = startedWorker(streamed: streamed, craftAnywhere: true)
+        // The worker delivers a craft only while this callback is set.
+        worker.onCraftSettled = { _, _ in }
+        if var run = worker.caveRunForTesting {
+            run.flask.contents = [.water: 4]
+            worker.caveRunForTesting = run
+        }
+        let air = try XCTUnwrap(airCell(in: worker))
+        // The flask reaches 3 cells from the body's center; the body is 5 wide.
+        let center = worker.readFront().character.cameraCenter
+        let beside = CellPosition(x: center.x + 3, y: center.y)
+        XCTAssertEqual(try worker.readFront().snapshot.material(at: beside), .empty)
+
+        if field { worker.writeInput(snapshot(oneShot, air: air, beside: beside)) }
+        if command { try enqueue(oneShot, on: worker, air: air, beside: beside) }
+        worker.pump(steps: 3)
+        return Observation(digest: worker.readFront().snapshot.digest,
+                           wand: worker.wandControllerForTesting,
+                           flaskCells: worker.caveRunForTesting?.flask.totalCells,
+                           generation: worker.runGenerationForTesting)
+    }
+
+    /// The command queue owns these actions: the snapshot field alone changes
+    /// nothing, and beside its command it adds nothing.
+    func testQueueAndSnapshotNeverApplyOneActionTwice() throws {
+        for streamed in [false, true] {
+            for oneShot in OneShot.allCases {
+                let message = "\(oneShot), streamed: \(streamed)"
+                let neither = try observe(oneShot, streamed: streamed, field: false, command: false)
+                let fieldOnly = try observe(oneShot, streamed: streamed, field: true, command: false)
+                let commandOnly = try observe(oneShot, streamed: streamed, field: false, command: true)
+                let both = try observe(oneShot, streamed: streamed, field: true, command: true)
+
+                XCTAssertEqual(fieldOnly, neither, message)
+                XCTAssertEqual(both, commandOnly, message)
+                if oneShot == .pour, streamed {
+                    XCTAssertEqual(commandOnly, neither, "a streamed run ignores fluid commands")
+                    continue
+                }
+                XCTAssertNotEqual(commandOnly, neither, message)
+
+                switch oneShot {
+                case .paintClick, .paintStroke:
+                    XCTAssertNotEqual(commandOnly.digest, neither.digest, message)
+                case .pour:
+                    XCTAssertEqual(neither.flaskCells, 4, message)
+                    XCTAssertEqual(commandOnly.flaskCells, 3, message)
+                case .craft:
+                    let before = try XCTUnwrap(neither.wand).wand.slots.compactMap { $0?.blueprint.id }
+                    let after = try XCTUnwrap(commandOnly.wand).wand.slots.compactMap { $0?.blueprint.id }
+                    XCTAssertFalse(before.contains(Self.craftedSpellId), message)
+                    XCTAssertEqual(after.filter { $0 == Self.craftedSpellId }.count, 1, message)
+                case .wandSlot:
+                    let before = try XCTUnwrap(neither.wand).wand
+                    XCTAssertGreaterThanOrEqual(before.capacity, 3, "a double step must differ from a single one")
+                    XCTAssertEqual(try XCTUnwrap(commandOnly.wand).wand.activeSlotIndex,
+                                   (before.activeSlotIndex + 1) % before.capacity, message)
+                case .restart:
+                    XCTAssertEqual(commandOnly.generation, neither.generation + 1, message)
+                }
+            }
+        }
     }
 }

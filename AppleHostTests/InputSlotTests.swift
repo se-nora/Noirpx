@@ -327,6 +327,93 @@ final class InputSlotTests: XCTestCase {
         XCTAssertEqual(final.paintClicks, [])
     }
 
+    // MARK: Lock timing
+
+    /// One frame with every one-shot array filled; `index` tells frames apart.
+    private func filledFrame(_ index: Int) -> InputSnapshot {
+        func cell(_ offset: Int) -> CellPosition { CellPosition(x: index, y: offset) }
+        return InputSnapshot(
+            paintClicks: (0..<8).map { InputSnapshot.PaintClick(cell: cell($0), material: .sand) },
+            paintStrokes: (0..<4).map {
+                InputSnapshot.PaintStroke(from: cell($0), to: cell($0 + 1), radius: 2, material: .water)
+            },
+            fluidActions: [.collect(at: cell(0)), .pour(at: cell(1))],
+            craftingActions: [.placeInGrid(index: index, material: .sand), .clearGridSlot(index: index)]
+        )
+    }
+
+    private func machineModel() -> String {
+        var size = 0
+        guard sysctlbyname("hw.model", nil, &size, nil, 0) == 0, size > 0 else { return "unknown" }
+        var bytes = [UInt8](repeating: 0, count: size)
+        guard sysctlbyname("hw.model", &bytes, &size, nil, 0) == 0 else { return "unknown" }
+        return String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
+    }
+
+    /// Times one write onto `pendingFrames` unconsumed frames, then the consume
+    /// that follows, on a new slot per sample. Every pending frame is a real
+    /// write of a fresh value, so the slot alone owns its arrays and the timed
+    /// write also frees the ones it replaces.
+    private func measureLockTiming(_ load: String, pendingFrames: Int, samples: Int) {
+        let expected = (0...pendingFrames).map(filledFrame)
+        let clicks = expected.flatMap(\.paintClicks)
+        let strokes = expected.flatMap(\.paintStrokes)
+        let fluids = expected.flatMap(\.fluidActions)
+        let crafts = expected.flatMap(\.craftingActions)
+        var writeTimes: [UInt64] = []
+        var consumeTimes: [UInt64] = []
+        var mismatches = 0
+        for _ in 0..<samples {
+            let slot = InputSlot()
+            for index in 0..<pendingFrames { slot.write(filledFrame(index)) }
+            let newest = filledFrame(pendingFrames)
+
+            let writeStart = DispatchTime.now().uptimeNanoseconds
+            slot.write(newest)
+            let writeEnd = DispatchTime.now().uptimeNanoseconds
+            let consumeStart = DispatchTime.now().uptimeNanoseconds
+            let consumed = slot.consumeTransient()
+            let consumeEnd = DispatchTime.now().uptimeNanoseconds
+            withExtendedLifetime(consumed) {
+                writeTimes.append(writeEnd - writeStart)
+                consumeTimes.append(consumeEnd - consumeStart)
+            }
+            if consumed.paintClicks != clicks || consumed.paintStrokes != strokes
+                || consumed.fluidActions != fluids || consumed.craftingActions != crafts {
+                mismatches += 1
+            }
+        }
+        XCTAssertEqual(clicks.count, 8 * (pendingFrames + 1))
+        XCTAssertEqual(strokes.count, 4 * (pendingFrames + 1))
+        XCTAssertEqual(fluids.count, 2 * (pendingFrames + 1))
+        XCTAssertEqual(crafts.count, 2 * (pendingFrames + 1))
+        XCTAssertEqual(mismatches, 0, "\(load): every element arrives once, in order")
+
+        #if DEBUG
+        let configuration = "Debug"
+        #else
+        let configuration = "Release"
+        #endif
+        let model = machineModel()
+        let system = ProcessInfo.processInfo.operatingSystemVersionString
+        for (operation, times) in [("write", writeTimes.sorted()), ("consumeTransient", consumeTimes.sorted())] {
+            print("""
+                LOCK-TIMING load=\(load) operation=\(operation) configuration=\(configuration) \
+                machine=\(model) os="\(system)" pendingFrames=\(pendingFrames) \
+                clicks=\(clicks.count) strokes=\(strokes.count) fluids=\(fluids.count) crafts=\(crafts.count) \
+                samples=\(samples) medianNs=\(times[times.count / 2]) maxNs=\(times[times.count - 1])
+                """)
+        }
+    }
+
+    /// Prints how long the slot's lock section takes with filled arrays; the
+    /// printed counts are those stored after the write. Asserts the elements,
+    /// never a time.
+    func testLockTimingWithFilledArrays() {
+        measureLockTiming("one-tick", pendingFrames: 1, samples: 2000)
+        measureLockTiming("backlog", pendingFrames: 600, samples: 50)
+    }
+
     // MARK: Legacy bridge
 
     func testBridgeRoundTripsLegacyPayloads() {

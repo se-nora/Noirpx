@@ -249,6 +249,37 @@ final class ReplayRecorderHostTests: XCTestCase {
         XCTAssertEqual(recorded[1].input.horizontal, 1)
     }
 
+    /// The tick's input is consumed before its drain starts a run, so the line
+    /// goes to the new run's file, as its tick 1. The run start drops the press
+    /// for the brush, not for the recording.
+    func testRecordedLineKeepsThePaintPressOfATickThatStartsARun() throws {
+        let spell = Spell(blueprint: try XCTUnwrap(RecipeRegistry.blueprintById["firebolt"]))
+        for streamed in [false, true] {
+            let (worker, _, directory) = try makeWorker()
+            let command: Noirpx.SimulationCommand = streamed
+                ? .newStreamedRun(seed: Self.seed, start: .spawnPad)
+                : .newRun(seed: Self.seed, modifiers: .none)
+            start(worker, command)
+            // Queued from the callback of a command the pump step drains first.
+            worker.onCraftSettled = { [unowned worker] _, _ in worker.enqueueRunStart(command) }
+            let pressCell = worker.readFront().character.position
+            worker.writeInput(InputSnapshot(brushRadius: 8, explosionBrushSelected: true,
+                                            paintPressed: true, paintPressCell: pressCell))
+            worker.enqueueCommand(.tryCraft(spell: spell, request: 1), targetTick: 0)
+            worker.pump(steps: 1)
+            worker.onCraftSettled = nil
+
+            XCTAssertEqual(worker.runStartsApplied(), 2, "streamed: \(streamed)")
+            let urls = try files(in: directory)
+            XCTAssertEqual(urls.count, 2, "streamed: \(streamed)")
+            guard urls.count == 2 else { continue }
+            XCTAssertEqual(try ticks(of: urls[0]), [], "streamed: \(streamed)")
+            let recorded = try XCTUnwrap(try tickLines(of: urls[1]).first { $0.tick == 1 }, "streamed: \(streamed)")
+            XCTAssertTrue(recorded.input.paintPressed, "streamed: \(streamed)")
+            XCTAssertEqual(recorded.input.paintPressCell, pressCell, "streamed: \(streamed)")
+        }
+    }
+
     func testRecordingDoesNotChangeTheCaveRun() throws {
         let (recordedWorker, _, _) = try makeWorker()
         let plainWorker = SimulationWorker()

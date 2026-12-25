@@ -74,9 +74,11 @@ such range that crosses 1.10, here and below, is UNVERIFIED against the 10% line
 
 **Fix.** `StreamedCreatures.advance` no longer rebuilds the eligible-chunk list,
 its sets and two creature-list copies on a settled tick. Behaviour is unchanged:
-two pinned tests pass with the same constants with and without it, the 9
-shipping `--digest` scenes and the 2 streamed overlay digests are identical on
-`cbcb0507e`, and no golden or fingerprint was re-recorded.
+two pinned tests (new in this goal) pass with the same constants with and
+without it on `d80297e41`, and the 9 shipping `--digest` scenes are identical
+there; the 2 streamed overlay digests were identical on `cbcb0507e`. The pin
+constants were updated after later rule changes on `main` moved them, to values
+`main` without the fix also produces. No golden or fingerprint was re-recorded.
 
 **Arms.** A `bbb49d84`, B `64d80e7e7`, C `44d14e9aa` (branch point), D C plus the
 fix. One `SimBenchmark` source overlaid on every arm, app retention.
@@ -150,8 +152,8 @@ end of the others; priority 31, no counted run invalid):
 
 **Not verified:** idle-CPU timing (the bisection ran under load and used
 instruction counts instead); device timing; benchmarks of the fix on current
-`main` (timings are on `44d14e9aa`, tests and digests were rerun on
-`cbcb0507e`); the CPU model was not recorded. The app launch check failed: the
+`main` (timings are on `44d14e9aa`; tests and digests were rerun on
+`d80297e41`); the CPU model was not recorded. The app launch check failed: the
 muted Debug app aborted twice at music start (AVFAudio `player did not see an
 IO cycle`), an audio path this change does not touch; whether `main` does the
 same was not checked. The Debug and iOS Simulator builds passed in

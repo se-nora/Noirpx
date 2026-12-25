@@ -4,7 +4,7 @@ final class GoldBehavior: MovingBehavior, @unchecked Sendable {
     }
     override var acts: Bool { true }
     override var usesDirection: Bool { true }
-    override func offsets(direction: Int) -> [(Int, Int)] {
-        [(0, -1), (direction, -1), (-direction, -1)]
+    override func offsets(direction: Int) -> MoveOffsets {
+        MoveOffsets((0, -1), (direction, -1), (-direction, -1))
     }
 }

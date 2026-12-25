@@ -29,8 +29,8 @@ final class SteamBehavior: MovingBehavior, @unchecked Sendable {
     /// Steam created by explosion conversion: warm but not burning.
     static let explosionSteamThermalState = ThermalCellState(heat: 200)
 
-    override func offsets(direction: Int) -> [(Int, Int)] {
-        [(0, 1), (direction, 1), (-direction, 1), (direction, 0), (-direction, 0)]
+    override func offsets(direction: Int) -> MoveOffsets {
+        MoveOffsets((0, 1), (direction, 1), (-direction, 1), (direction, 0), (-direction, 0))
     }
 
     override func destinations(source: CellPosition, direction: Int,
@@ -40,7 +40,9 @@ final class SteamBehavior: MovingBehavior, @unchecked Sendable {
         // Include empty cells and liquid cells (water, oil) when moving upward.
         // Sideways destinations only if empty (for ceiling spreading).
         var result: [CellPosition] = []
-        for (dx, dy) in offsets(direction: direction) {
+        let offsets = self.offsets(direction: direction)
+        for index in 0..<offsets.count {
+            let (dx, dy) = offsets[index]
             let target = CellPosition(x: source.x + dx, y: source.y + dy)
             guard canVisit(target) else { continue }
             if dx != 0 && dy != 0 {

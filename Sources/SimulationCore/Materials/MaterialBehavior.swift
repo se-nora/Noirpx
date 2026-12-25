@@ -45,17 +45,20 @@ class MaterialBehavior: @unchecked Sendable {
         MaterialCatalog.withBehavior(of: material) { $0.usesDirection }
     }
 
-    /// Static dispatch for `destinations(source:direction:canVisit:material:)`.
+    /// Static dispatch for `destinations(source:direction:canVisit:material:)`;
+    /// empty, without a scan, when the cell may not move this turn.
     static func destinations(
         for material: Material,
         source: CellPosition,
         direction: Int,
         canVisit: (CellPosition) -> Bool,
         materialAt: (CellPosition) -> Material,
+        thermal: (CellPosition) -> ThermalCellState,
         rng: () -> Bool = { false }
     ) -> [CellPosition] {
         MaterialCatalog.withBehavior(of: material) {
-            $0.destinations(source: source, direction: direction, canVisit: canVisit, material: materialAt, rng: rng)
+            guard $0.movesThisTurn(source: source, thermal: thermal) else { return [] }
+            return $0.destinations(source: source, direction: direction, canVisit: canVisit, material: materialAt, rng: rng)
         }
     }
 
@@ -132,6 +135,9 @@ class MaterialBehavior: @unchecked Sendable {
                      material: (CellPosition) -> Material) -> MaterialAction {
         MaterialAction(moved: [target], thermalWrites: [(target, heated(state, amount: amount))])
     }
+
+    /// Whether this cell may move this turn; false skips the candidate scan.
+    func movesThisTurn(source: CellPosition, thermal: (CellPosition) -> ThermalCellState) -> Bool { true }
 
     func destinations(source: CellPosition, direction: Int,
                       canVisit: (CellPosition) -> Bool,

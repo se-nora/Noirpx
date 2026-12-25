@@ -60,4 +60,15 @@ final class CreaturePaletteTests: XCTestCase {
         XCTAssertEqual(b, 0x00, "Emberwing B should be 0 (0x00)")
         XCTAssertEqual(a, 0xFF, "Emberwing A should be 255 (0xFF)")
     }
+
+    /// No two species look alike: name, body footprint and palette colour never
+    /// all coincide.
+    func testNoTwoSpeciesShareNameFootprintAndColor() {
+        let looks = Creature.Kind.allCases.map { kind in
+            let body = species(for: kind)
+            return "\(body.id) \(body.width)x\(body.height) \(FixturePixels.creatureColor(kind: kind))"
+        }
+        XCTAssertEqual(speciesCatalog.count, looks.count)
+        XCTAssertEqual(Set(looks).count, speciesCatalog.count)
+    }
 }

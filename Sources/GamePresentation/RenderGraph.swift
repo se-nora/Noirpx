@@ -174,10 +174,10 @@ public final class RenderGraph: Sendable {
     ///    - Others (projectiles index 2, creatures index 4): opaque overwrite.
     ///    This preserves FixturePixels parity for debris/projectiles/creatures.
     /// 4. Blast flash overlay: age-faded source-over of
-    ///    `FixturePixels.blastFlashColor` onto the existing pixels at
-    ///    `frame.blastFlash.cells`, projected using `camera`. Matches the blast flash
-    ///    block in FixturePixels.rasterizeFromRenderFrame. Skipped when camera is nil
-    ///    or no flash is active.
+    ///    `FixturePixels.blastFlashColor` onto the union of the flash cells
+    ///    (`frame.blastFlash.cells`) and their shockwave rings, projected using
+    ///    `camera`, each pixel blended once, by `FixturePixels.applyBlastFlash`.
+    ///    Skipped when camera is nil or no flash is active.
     /// 5. Lighting layer (index 5): with `.lit(ambient:)`, applied by
     ///    `FixturePixels.applyLightMap`, the same formula as the Metal fragment
     ///    shader's `noirpxLit`. With `.unlit` (the default) it is skipped.
@@ -218,34 +218,16 @@ public final class RenderGraph: Sendable {
         // Step 3: projectiles, particles and creatures (layers 2..<5).
         compositeDynamicLayers(layers, onto: &composite, pixelCount: pixelCount)
         // Step 3: blast flash overlay (age-faded source-over of existing pixels).
-        // Matches FixturePixels.rasterizeFromRenderFrame blast flash block.
-        if let fade = FixturePixels.blastFlashFade(frameTick: frame.tick, flashTick: frame.blastFlash.tick),
-           !frame.blastFlash.cells.isEmpty,
-           let cam = camera {
-            let shockwaveRadius = Float(fade.age) * 8.0
-            let camX = Int(cam.position.x.rounded())
-            let camY = Int(cam.position.y.rounded())
-            for cell in frame.blastFlash.cells {
-                let cx = cell.x - camX + viewport.columns / 2
-                let cy = viewport.rows / 2 - 1 - cell.y + camY
-                guard (0..<viewport.columns).contains(cx), (0..<viewport.rows).contains(cy) else { continue }
-                let index = cy * viewport.columns + cx
-                FixturePixels.blendBlastFlash(rgba: &composite, pixel: index, alpha: fade.alpha)
-                // Shockwave ring
-                let rInt = Int(shockwaveRadius.rounded())
-                if rInt > 0 {
-                    for dy in -rInt...rInt {
-                        for dx in -rInt...rInt {
-                            let dist = hypot(Float(dx), Float(dy))
-                            guard dist <= Float(rInt), dist > Float(rInt - 1) else { continue }
-                            let rx = cx + dx, ry = cy + dy
-                            guard (0..<viewport.columns).contains(rx), (0..<viewport.rows).contains(ry) else { continue }
-                            let rindex = ry * viewport.columns + rx
-                            FixturePixels.blendBlastFlash(rgba: &composite, pixel: rindex, alpha: fade.alpha)
-                        }
-                    }
-                }
-            }
+        if let cam = camera {
+            FixturePixels.applyBlastFlash(
+                frame.blastFlash,
+                frameTick: frame.tick,
+                to: &composite,
+                columns: viewport.columns,
+                rows: viewport.rows,
+                cameraX: Int(cam.position.x.rounded()),
+                cameraY: Int(cam.position.y.rounded())
+            )
         }
 
         // Step 4: lighting (layer 5), after the blast flash and before the UI.

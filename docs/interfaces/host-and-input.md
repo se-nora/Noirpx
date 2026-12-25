@@ -1384,6 +1384,11 @@ read-only copy and cannot mutate simulation state:
   `snapshot.projectiles`.
 - `debris: [DebrisParticleSnapshot]` — debris from `snapshot.debris`.
 - `blastFlash: BlastFlash` — blast flash overlay from `snapshot.blastFlash`.
+  Every pixel covered by a flash cell or a shockwave ring is blended exactly
+  once per frame, however many cells or rings cover it. A cell whose own pixel
+  is outside the viewport draws neither itself nor its ring.
+  `FixturePixels.applyBlastFlash` is the only implementation; every renderer
+  calls it.
 - `pickups: [RenderPickup]` — loot pickups, ascending id, from `CaveRun.pickups`.
 - `boss: RenderBoss?` — body and attack marks of the boss from `CaveRun.boss`
   (`nil` without a boss and once it is defeated). Drawn after creatures and

@@ -320,5 +320,153 @@ final class OverlayColorTests: XCTestCase {
             XCTAssertEqual(render(age: age, flashCells: flashCell), render(age: age, flashCells: []),
                            "No flash drawn at age \(age)")
         }
+
+        // Eight flash cells in a row at age 6 (ring radius 48): world (3, 47) is
+        // on seven of the rings and half faded, like a pixel covered once.
+        let burst = render(age: 6, flashCells: (0...7).map { CellPosition(x: $0, y: 0) })
+        let sharedRingOffset = centerOffset + (3 - 47 * viewport.columns) * 4
+        XCTAssertEqual(Array(burst[centerOffset..<centerOffset + 3]), [122, 47, 45], "A flash cell of the burst")
+        XCTAssertEqual(Array(burst[sharedRingOffset..<sharedRingOffset + 3]), [122, 47, 45],
+                       "A pixel on seven rings of the burst")
+    }
+
+    /// Every pixel the blast flash covers, as a flash cell or on a shockwave
+    /// ring, is blended once, however many flash cells cover it; every other
+    /// pixel is untouched. A flash cell outside the viewport draws nothing, not
+    /// even the part of its ring that reaches into the view.
+    func testBlastFlashBlendsEachCoveredPixelOnceHoweverManyCellsCoverIt() throws {
+        let center = CellPosition(x: 5, y: -3)
+        let viewport = try XCTUnwrap(FixtureViewport(
+            drawableWidth: 200, drawableHeight: 200, center: center, longEdgeCells: 200
+        ))
+        let columns = viewport.columns
+        let rows = viewport.rows
+        XCTAssertEqual([columns, rows], [200, 200])
+        let camera = RenderCamera(
+            position: SIMD2<Float>(Float(center.x), Float(center.y)), columns: columns, rows: rows, longEdgeCells: 200
+        )
+        let style = try XCTUnwrap(BackgroundPattern.styleIndex(forBiome: "Ember Shafts"))
+        let background = BackgroundBiomeSource.uniform(style: style)
+        let character = FixtureCharacter(position: CellPosition(x: 1000, y: 1000))
+        let transparent = LayerOutput(pixels: [UInt8](repeating: 0, count: columns * rows * 4))
+        let pattern = LayerOutput(pixels: (0..<columns * rows).flatMap { pixel -> [UInt8] in
+            [UInt8(pixel * 7 % 256), UInt8(pixel * 13 % 251), UInt8(pixel * 29 % 241), 255]
+        })
+        let layers = [pattern, transparent, transparent, transparent, transparent]
+        let flashTick: UInt64 = 100
+
+        func snapshotAndFrame(age: Int, flashCells: [CellPosition]) -> (SimulationSnapshot, RenderFrame) {
+            let snapshot = SimulationSnapshot(
+                tick: flashTick + UInt64(age), seed: 42, randomState: 42,
+                chunks: [], blastFlash: BlastFlash(cells: flashCells, tick: flashTick),
+                projectiles: [], debris: [], rigidBodies: []
+            )
+            var deadTracking: RenderFrameBuilder.DeadCreatureTracking = [:]
+            let frame = RenderFrameBuilder.make(
+                snapshot: snapshot,
+                previousSnapshot: nil,
+                character: character,
+                creatures: [],
+                blastFlash: snapshot.blastFlash,
+                projectileSnapshots: [],
+                debrisSnapshots: [],
+                rigidBodySnapshots: [],
+                deadCreatureTracking: &deadTracking,
+                background: background
+            )
+            return (snapshot, frame)
+        }
+        let paths: [(name: String, render: (SimulationSnapshot, RenderFrame) -> [UInt8])] = [
+            ("composite", { _, frame in
+                RenderGraph.composite(layers, viewport: viewport, frame: frame, camera: camera, lighting: .unlit)
+            }),
+            ("rasterize", { snapshot, _ in
+                FixturePixels.rasterize(snapshot: snapshot, viewport: viewport, character: character,
+                                        background: background).pixels
+            }),
+            ("rasterizeFromRenderFrame", { snapshot, frame in
+                FixturePixels.rasterizeFromRenderFrame(renderFrame: frame, viewport: viewport, camera: camera,
+                                                       snapshot: snapshot).pixels
+            }),
+        ]
+
+        func pixelIndex(column: Int, row: Int) -> Int? {
+            (0..<columns).contains(column) && (0..<rows).contains(row) ? row * columns + column : nil
+        }
+        /// Pixel of each flash cell whose own pixel is in the viewport.
+        func flashPixels(_ flashCells: [CellPosition]) -> [Int] {
+            flashCells.compactMap {
+                pixelIndex(column: $0.x - center.x + columns / 2, row: rows / 2 - 1 - $0.y + center.y)
+            }
+        }
+        /// How many times each pixel is covered, as a flash cell or on a ring.
+        func coverage(_ flashCells: [CellPosition], age: Int) -> [Int] {
+            var counts = [Int](repeating: 0, count: columns * rows)
+            let radius = 8 * age
+            for flashPixel in flashPixels(flashCells) {
+                counts[flashPixel] += 1
+                guard radius > 0 else { continue }
+                for dy in -radius...radius {
+                    for dx in -radius...radius {
+                        let squared = dx * dx + dy * dy
+                        guard squared > (radius - 1) * (radius - 1), squared <= radius * radius,
+                              let ringPixel = pixelIndex(column: flashPixel % columns + dx, row: flashPixel / columns + dy)
+                        else { continue }
+                        counts[ringPixel] += 1
+                    }
+                }
+            }
+            return counts
+        }
+
+        let cases: [(name: String, offsets: [(x: Int, y: Int)])] = [
+            ("one cell", [(0, 0)]),
+            ("eight adjacent", (0...7).map { ($0, 0) }),
+            ("eight apart", [(0, 0), (8, 0)]),
+            ("duplicate", [(0, 0), (0, 0)]),
+            ("outside the viewport", [(0, 0), (101, 0)]),
+            ("clipped by the edges", [(-98, 98)]),
+        ]
+        let lifetime = Int(BlastFlash.maxLifetimeTicks)
+        for age in 0...lifetime {
+            let (baseSnapshot, baseFrame) = snapshotAndFrame(age: age, flashCells: [])
+            let bases = paths.map { $0.render(baseSnapshot, baseFrame) }
+            let alpha = UInt8(255 * (lifetime - age) / lifetime)
+            for (caseName, offsets) in cases {
+                let flashCells = offsets.map { CellPosition(x: center.x + $0.x, y: center.y + $0.y) }
+                let counts = age < lifetime
+                    ? coverage(flashCells, age: age) : [Int](repeating: 0, count: columns * rows)
+                if (1..<lifetime).contains(age) {
+                    let ownPixels = Set(flashPixels(flashCells))
+                    let ringCounts = counts.indices.filter { !ownPixels.contains($0) }.map { counts[$0] }
+                    XCTAssertTrue(ringCounts.contains { $0 >= 1 }, "\(caseName) shows a ring at age \(age)")
+                    if caseName == "eight adjacent" {
+                        XCTAssertTrue(ringCounts.contains { $0 >= 2 }, "\(caseName) overlaps its rings at age \(age)")
+                    }
+                    if caseName == "eight apart", age == 1 {
+                        XCTAssertEqual(ownPixels.map { counts[$0] }, [2, 2], "each flash cell is on the other's ring")
+                    }
+                }
+
+                let (snapshot, frame) = snapshotAndFrame(age: age, flashCells: flashCells)
+                for (path, base) in zip(paths, bases) {
+                    var expected = base
+                    for pixel in counts.indices where counts[pixel] > 0 {
+                        let blended = FixturePixels.blendBlastFlash(
+                            onto: FixturePixels.loadRGBA(base, pixel: pixel), alpha: alpha
+                        )
+                        FixturePixels.storeRGBA(blended, into: &expected, pixel: pixel)
+                    }
+                    let actual = path.render(snapshot, frame)
+                    guard actual != expected else { continue }
+                    let differingByte = zip(actual, expected).enumerated().first { $0.element.0 != $0.element.1 }?.offset
+                    let pixel = (differingByte ?? 0) / 4
+                    XCTFail("""
+                    \(path.name), \(caseName), age \(age): first differing pixel at column \(pixel % columns), \
+                    row \(pixel / columns), covered \(counts[pixel]) times
+                    """)
+                }
+            }
+        }
     }
 }

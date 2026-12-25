@@ -780,33 +780,15 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         // Projectiles, particles and creatures (layers 2..4), shared with RenderGraph.composite.
         RenderGraph.compositeDynamicLayers(layers, onto: &composite, pixelCount: pixelCount)
         // Blast flash overlay (matches RenderGraph.composite: uses camera.position for projection).
-        if let fade = FixturePixels.blastFlashFade(frameTick: renderFrame.tick, flashTick: renderFrame.blastFlash.tick),
-           !renderFrame.blastFlash.cells.isEmpty {
-            let shockwaveRadius = Float(fade.age) * 8.0
-            let camX = Int(camera.position.x.rounded())
-            let camY = Int(camera.position.y.rounded())
-            for cell in renderFrame.blastFlash.cells {
-                let cx = cell.x - camX + viewport.columns / 2
-                let cy = viewport.rows / 2 - 1 - cell.y + camY
-                guard (0..<viewport.columns).contains(cx), (0..<viewport.rows).contains(cy) else { continue }
-                let index = cy * textureWidth + cx
-                FixturePixels.blendBlastFlash(rgba: &composite, pixel: index, alpha: fade.alpha)
-                // Shockwave ring
-                let rInt = Int(shockwaveRadius.rounded())
-                if rInt > 0 {
-                    for dy in -rInt...rInt {
-                        for dx in -rInt...rInt {
-                            let dist = hypot(Float(dx), Float(dy))
-                            guard dist <= Float(rInt), dist > Float(rInt - 1) else { continue }
-                            let rx = cx + dx, ry = cy + dy
-                            guard (0..<viewport.columns).contains(rx), (0..<viewport.rows).contains(ry) else { continue }
-                            let rindex = ry * textureWidth + rx
-                            FixturePixels.blendBlastFlash(rgba: &composite, pixel: rindex, alpha: fade.alpha)
-                        }
-                    }
-                }
-            }
-        }
+        FixturePixels.applyBlastFlash(
+            renderFrame.blastFlash,
+            frameTick: renderFrame.tick,
+            to: &composite,
+            columns: viewport.columns,
+            rows: viewport.rows,
+            cameraX: camX,
+            cameraY: camY
+        )
 
         // Exit band marker, written unlit: the shader skips lighting for its
         // dashes, so they keep a fixed colour in the dark (matches RenderGraph.composite).

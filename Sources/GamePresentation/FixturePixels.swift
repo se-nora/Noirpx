@@ -128,7 +128,7 @@ public enum FixturePixels {
     /// Source-over of `blastFlashColor` onto `destination` (both 0xAABBGGRR),
     /// per RGB channel: (flash * alpha + destination * (255 - alpha)) / 255,
     /// truncating; the result is opaque. The only per-channel blast flash
-    /// arithmetic: every flash renderer calls it.
+    /// arithmetic: `applyBlastFlash` calls it once per covered pixel.
     public static func blendBlastFlash(onto destination: UInt32, alpha: UInt8) -> UInt32 {
         let flashWeight = UInt32(alpha)
         let destinationWeight = 255 - flashWeight
@@ -145,6 +145,54 @@ public enum FixturePixels {
     @inline(__always)
     public static func blendBlastFlash(rgba buffer: inout [UInt8], pixel: Int, alpha: UInt8) {
         storeRGBA(blendBlastFlash(onto: loadRGBA(buffer, pixel: pixel), alpha: alpha), into: &buffer, pixel: pixel)
+    }
+
+    /// Draws `flash` as seen at `frameTick` over an RGBA byte buffer of
+    /// `columns` x `rows` pixels (row 0 on top) centered on the camera cell:
+    /// the flash cells and, around each, the one-pixel shockwave ring that
+    /// grows with the flash's age. Every pixel of their union is blended once,
+    /// however many cells or rings cover it, so overlapping rings are no
+    /// stronger than a single one. A cell whose own pixel is outside the
+    /// viewport draws nothing, not even the part of its ring inside it.
+    ///
+    /// Blended on the CPU because Metal does not alpha-blend. The buffer's
+    /// alpha is a lit flag, 255 = lit by the lighting pass, 0 = drawn unlit
+    /// (used only by the exit band marker); no other value may be written.
+    /// Presentation only: excluded from the snapshot digest and save format.
+    public static func applyBlastFlash(_ flash: BlastFlash, frameTick: UInt64, to rgba: inout [UInt8],
+                                       columns: Int, rows: Int, cameraX: Int, cameraY: Int) {
+        guard !flash.cells.isEmpty,
+              let fade = blastFlashFade(frameTick: frameTick, flashTick: flash.tick) else { return }
+        precondition(columns > 0 && rows > 0 && rgba.count >= columns * rows * 4)
+
+        let shockwaveRadius = fade.age * 8
+        var offsets = [(dx: 0, dy: 0)]
+        if shockwaveRadius > 0 {
+            for dy in -shockwaveRadius...shockwaveRadius {
+                for dx in -shockwaveRadius...shockwaveRadius {
+                    let dist = hypot(Float(dx), Float(dy))
+                    guard dist <= Float(shockwaveRadius), dist > Float(shockwaveRadius - 1) else { continue }
+                    offsets.append((dx: dx, dy: dy))
+                }
+            }
+        }
+
+        // One bit per pixel, set once the pixel is blended.
+        var blended = [UInt64](repeating: 0, count: (columns * rows + 63) / 64)
+        for cell in flash.cells {
+            let cx = cell.x - cameraX + columns / 2
+            let cy = rows / 2 - 1 - cell.y + cameraY
+            guard (0..<columns).contains(cx), (0..<rows).contains(cy) else { continue }
+            for offset in offsets {
+                let x = cx + offset.dx, y = cy + offset.dy
+                guard (0..<columns).contains(x), (0..<rows).contains(y) else { continue }
+                let pixel = y * columns + x
+                let bit: UInt64 = 1 << UInt64(pixel % 64)
+                guard blended[pixel / 64] & bit == 0 else { continue }
+                blended[pixel / 64] |= bit
+                blendBlastFlash(rgba: &rgba, pixel: pixel, alpha: fade.alpha)
+            }
+        }
     }
 
     /// Single authoritative per-cell color for a material at a world position,
@@ -325,39 +373,11 @@ public enum FixturePixels {
         drawPickups(RenderPickup.make(pickups), into: &pixels, width: width, height: height,
                     camX: viewport.center.x, camY: viewport.center.y)
 
-        // Blast flash overlay (presentation only): age-based fade + shockwave
-        // ring, alpha-composited over existing pixels on the CPU because Metal
-        // does not alpha-blend. Composite alpha is a lit flag, 255 = lit by the
-        // lighting pass, 0 = drawn unlit (used only by the exit band marker); no
-        // other value may be written.
-        // Excluded from the snapshot digest and save format.
-        if let fade = blastFlashFade(frameTick: snapshot.tick, flashTick: snapshot.blastFlash.tick),
-           !snapshot.blastFlash.cells.isEmpty {
-            let shockwaveRadius = Float(fade.age) * 8.0
-            for cell in snapshot.blastFlash.cells {
-                let cx = cell.x - viewport.center.x + width / 2
-                let cy = height / 2 - 1 - cell.y + viewport.center.y
-                guard (0..<width).contains(cx), (0..<height).contains(cy) else { continue }
-                let index = cy * width + cx
-                pixels[index] = blendBlastFlash(onto: UInt32(littleEndian: pixels[index]), alpha: fade.alpha).littleEndian
-                // Shockwave ring: outline at shockwaveRadius around flash cell.
-                let rInt = Int(shockwaveRadius.rounded())
-                if rInt > 0 {
-                    for dy in -rInt...rInt {
-                        for dx in -rInt...rInt {
-                            let dist = hypot(Float(dx), Float(dy))
-                            guard dist <= Float(rInt), dist > Float(rInt - 1) else { continue }
-                            let rx = cx + dx, ry = cy + dy
-                            guard (0..<width).contains(rx), (0..<height).contains(ry) else { continue }
-                            let rindex = ry * width + rx
-                            pixels[rindex] = blendBlastFlash(onto: UInt32(littleEndian: pixels[rindex]), alpha: fade.alpha).littleEndian
-                        }
-                    }
-                }
-            }
-        }
-
-        return (pixels.withUnsafeBytes { Array($0) }, renderedChunks)
+        // Blast flash over everything drawn so far.
+        var rgba = pixels.withUnsafeBytes { Array($0) }
+        applyBlastFlash(snapshot.blastFlash, frameTick: snapshot.tick, to: &rgba, columns: width, rows: height,
+                        cameraX: viewport.center.x, cameraY: viewport.center.y)
+        return (rgba, renderedChunks)
     }
 
     /// Rasterizes a single chunk into a 64x64 RGBA pixel buffer.
@@ -771,38 +791,10 @@ public enum FixturePixels {
         // Draw loot pickup glyphs on top of creatures - matches rasterize.
         drawPickups(renderFrame.pickups, into: &pixels, width: width, height: height, camX: camX, camY: camY)
 
-        // Blast flash overlay (presentation only): age-based fade + shockwave
-        // ring, alpha-composited over existing pixels on the CPU because Metal
-        // does not alpha-blend. Composite alpha is a lit flag, 255 = lit by the
-        // lighting pass, 0 = drawn unlit (used only by the exit band marker); no
-        // other value may be written.
-        // Excluded from the snapshot digest and save format.
-        if let fade = blastFlashFade(frameTick: renderFrame.tick, flashTick: renderFrame.blastFlash.tick),
-           !renderFrame.blastFlash.cells.isEmpty {
-            let shockwaveRadius = Float(fade.age) * 8.0
-            for cell in renderFrame.blastFlash.cells {
-                let cx = cell.x - camX + width / 2
-                let cy = height / 2 - 1 - cell.y + camY
-                guard (0..<width).contains(cx), (0..<height).contains(cy) else { continue }
-                let index = cy * width + cx
-                pixels[index] = blendBlastFlash(onto: UInt32(littleEndian: pixels[index]), alpha: fade.alpha).littleEndian
-                // Shockwave ring: outline at shockwaveRadius around flash cell.
-                let rInt = Int(shockwaveRadius.rounded())
-                if rInt > 0 {
-                    for dy in -rInt...rInt {
-                        for dx in -rInt...rInt {
-                            let dist = hypot(Float(dx), Float(dy))
-                            guard dist <= Float(rInt), dist > Float(rInt - 1) else { continue }
-                            let rx = cx + dx, ry = cy + dy
-                            guard (0..<width).contains(rx), (0..<height).contains(ry) else { continue }
-                            let rindex = ry * width + rx
-                            pixels[rindex] = blendBlastFlash(onto: UInt32(littleEndian: pixels[rindex]), alpha: fade.alpha).littleEndian
-                        }
-                    }
-                }
-            }
-        }
-
-        return (pixels.withUnsafeBytes { Array($0) }, renderedChunks)
+        // Blast flash over everything drawn so far - matches rasterize.
+        var rgba = pixels.withUnsafeBytes { Array($0) }
+        applyBlastFlash(renderFrame.blastFlash, frameTick: renderFrame.tick, to: &rgba, columns: width, rows: height,
+                        cameraX: camX, cameraY: camY)
+        return (rgba, renderedChunks)
     }
 }

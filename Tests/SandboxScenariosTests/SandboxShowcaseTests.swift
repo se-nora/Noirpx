@@ -280,6 +280,7 @@ final class SandboxShowcaseTests: XCTestCase {
         var presentTicks: [Int] = []
         var creationTicks: [Int] = []
         var ageByTick: [Int: UInt64] = [:]
+        var fadingSnapshot: SimulationSnapshot?
 
         while !runner.isFinished {
             try runner.step()
@@ -287,7 +288,9 @@ final class SandboxShowcaseTests: XCTestCase {
             let snapshot = runner.run.simulation.snapshot
             guard !snapshot.blastFlash.cells.isEmpty else { continue }
             presentTicks.append(runner.tick)
-            ageByTick[runner.tick] = snapshot.tick - snapshot.blastFlash.tick
+            let age = snapshot.tick - snapshot.blastFlash.tick
+            ageByTick[runner.tick] = age
+            if age == 3 { fadingSnapshot = snapshot }
             if snapshot.blastFlash.tick == snapshot.tick { creationTicks.append(runner.tick) }
         }
 
@@ -312,6 +315,50 @@ final class SandboxShowcaseTests: XCTestCase {
         XCTAssertEqual(lastPresent, runner.tick - 1, "the flash showed on the step before the end")
         XCTAssertEqual(scenario.durationTicks, lastCreation + lifetime, "the time box ends on the first flash-free tick")
         XCTAssertNil(materialCounts(final)[.gunpowder], "the whole strip exploded")
+
+        let fading = try XCTUnwrap(fadingSnapshot, "the flash reached age 3")
+        try assertSharedRingPixelsBlendOnce(fading, cave: XCTUnwrap(scenario.cave))
+    }
+
+    /// At flash age 3 the shockwave rings have radius 24 and the flash alpha
+    /// 191. Every pixel on two or more rings is the flash-free picture's pixel
+    /// with the flash blended over it once.
+    private func assertSharedRingPixelsBlendOnce(_ snapshot: SimulationSnapshot, cave: SandboxCaveWorld) throws {
+        let viewport = try XCTUnwrap(ScenarioRender.caveViewport(cave, width: 640, height: 360))
+        let withoutFlash = SimulationSnapshot(
+            tick: snapshot.tick, seed: snapshot.seed, randomState: snapshot.randomState, chunks: snapshot.chunks,
+            blastFlash: BlastFlash(cells: [], tick: snapshot.tick),
+            projectiles: snapshot.projectiles, debris: snapshot.debris, rigidBodies: snapshot.rigidBodies,
+            chunkFlows: snapshot.chunkFlows
+        )
+        let flashed = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport).pixels
+        let plain = FixturePixels.rasterize(snapshot: withoutFlash, viewport: viewport).pixels
+        let flashCells = snapshot.blastFlash.cells
+        var ringsByCell: [CellPosition: Int] = [:]
+        var wronglyBlended: [CellPosition] = []
+        for row in 0..<viewport.rows {
+            for column in 0..<viewport.columns {
+                let cell = CellPosition(x: viewport.center.x - viewport.columns / 2 + column,
+                                        y: viewport.center.y + viewport.rows / 2 - 1 - row)
+                let rings = flashCells.filter { flashCell in
+                    let dx = cell.x - flashCell.x, dy = cell.y - flashCell.y
+                    let squared = dx * dx + dy * dy
+                    return squared > 23 * 23 && squared <= 24 * 24
+                }.count
+                guard rings >= 2, !flashCells.contains(cell) else { continue }
+                ringsByCell[cell] = rings
+                let pixel = row * viewport.columns + column
+                let blendedOnce = FixturePixels.blendBlastFlash(
+                    onto: FixturePixels.loadRGBA(plain, pixel: pixel), alpha: 191
+                )
+                if FixturePixels.loadRGBA(flashed, pixel: pixel) != blendedOnce { wronglyBlended.append(cell) }
+            }
+        }
+        XCTAssertEqual(ringsByCell[CellPosition(x: 31, y: 27)], 7, "seven rings cross above the strip")
+        XCTAssertEqual(wronglyBlended.count, 0, """
+        of \(ringsByCell.count) pixels on several rings not blended once, first \
+        \(wronglyBlended.first.map { "(\($0.x), \($0.y)) on \(ringsByCell[$0, default: 0]) rings" } ?? "none")
+        """)
     }
 
     // MARK: - bomb-crater

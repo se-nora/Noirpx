@@ -244,6 +244,7 @@ public struct CaveBiomeRoster: Sendable {
             CreatureRosterEntry(kind: .spitling, countBudget: 2, depthScaling: 1.0, spawnRules: ["validFloor", "air"]),
             CreatureRosterEntry(kind: .burstback, countBudget: 2, depthScaling: 1.0, spawnRules: ["validFloor", "air"]),
             CreatureRosterEntry(kind: .healmender, countBudget: 2, depthScaling: 1.0, spawnRules: ["validFloor", "air"]),
+            CreatureRosterEntry(kind: .crystalstalker, countBudget: 2, depthScaling: 1.0, spawnRules: ["validFloor"]),
         ],
         ambientColor: SIMD3<Float>(0.25, 0.35, 0.55),
         ambientLight: 0.50,

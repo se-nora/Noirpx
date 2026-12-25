@@ -334,6 +334,9 @@ final class StreamedCreatureSpawnPlanTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(placed.count, 4, "band \(band) species")
             XCTAssertGreaterThanOrEqual(footprints.count, 4, "band \(band) footprints")
             print("band \(band): \(placed.count) species, footprints \(footprints.sorted())")
+            if band == 3 {
+                XCTAssertGreaterThan(placed[.crystalstalker] ?? 0, 0, "band 3 crystalstalker")
+            }
             placedAnywhere.formUnion(placed.keys)
             rowGaps.formUnion(rosters[band].filter { placed[$0.kind] == nil }.map { "b\(band) \($0.kind)" })
             let target = rosters[band].reduce(0.0) { $0 + Double($1.countBudget) * $1.depthScaling } / 128
@@ -347,7 +350,7 @@ final class StreamedCreatureSpawnPlanTests: XCTestCase {
         print("StreamedCreatureSpawnPlan sweep (seed \(String(seed, radix: 16)))\n" + report.joined(separator: "\n"))
         XCTAssertEqual(rowGaps, streamedRowGaps, "measured zero rows: \(rowGaps.sorted())")
         let neverPlaced = Set(rosters.flatMap { $0.map(\.kind) }).subtracting(placedAnywhere)
-        XCTAssertEqual(neverPlaced, [.slimeskimmer, .emberwing, .crystalstalker], "species placed in no band")
+        XCTAssertEqual(neverPlaced, [.slimeskimmer, .emberwing], "species placed in no band")
     }
 
     /// Spitling is placed from band 2, burstback from band 3 and turretmoth
@@ -991,7 +994,7 @@ final class StreamedCreatureSpawnPlanTests: XCTestCase {
     /// the deep bands 2-7 (the other 30). Bands 0-1 hold no ranged kind; their
     /// plans move only through the safe distance.
     private let expectedShallowBandPlanFingerprints: [UInt64] = [0xBF1C_1E1D_FB51_4C05, 0x1C0F_3FBC_117C_7247]
-    private let expectedDeepBandPlanFingerprints: [UInt64] = [0x09A6_52E9_35E0_09E3, 0xCC2F_8533_EB97_68F0]
+    private let expectedDeepBandPlanFingerprints: [UInt64] = [0xCC4C_F721_1DF0_C624, 0xCC2F_8533_EB97_68F0]
     private let shallowPlanChunkCount = 10
 
     func testCreaturePlansOutsideBlendWindowsMatchTheirPins() {

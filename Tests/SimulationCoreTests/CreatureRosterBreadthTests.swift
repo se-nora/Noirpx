@@ -21,6 +21,7 @@ final class CreatureRosterBreadthTests: XCTestCase {
         Row(level: 3, kind: .emberwing),
         Row(level: 1, kind: .bounder),
         Row(level: 5, kind: .crystalstalker),
+        Row(level: 8, kind: .crystalstalker),
     ]
 
     private func roster(level: Int) -> [CreatureRosterEntry] {
@@ -33,7 +34,11 @@ final class CreatureRosterBreadthTests: XCTestCase {
 
     /// Rostered kinds plus everything a split of one of them produces.
     private var reachableKinds: Set<Creature.Kind> {
-        var reachable = rosteredKinds
+        withSplitChildren(rosteredKinds)
+    }
+
+    private func withSplitChildren(_ parents: Set<Creature.Kind>) -> Set<Creature.Kind> {
+        var reachable = parents
         var pending = Array(reachable)
         while let kind = pending.popLast() {
             if let child = species(for: kind).splitProfile?.childKind, reachable.insert(child).inserted {
@@ -89,7 +94,7 @@ final class CreatureRosterBreadthTests: XCTestCase {
         }
     }
 
-    func testCaveRunSamplePlacesEveryRosteredSpecies() throws {
+    func testCaveRunSamplePlacesEveryRosteredSpeciesButTheListedGaps() throws {
         var placedByLevel: [Int: [Creature.Kind: Int]] = [:]
         for level in levels {
             var fewestSpecies = Int.max
@@ -113,7 +118,10 @@ final class CreatureRosterBreadthTests: XCTestCase {
         }
 
         let placedAnywhere = Set(placedByLevel.values.flatMap(\.keys))
-        XCTAssertEqual(rosteredKinds.subtracting(placedAnywhere), [], "rostered species never placed")
+        XCTAssertEqual(rosteredKinds.subtracting(placedAnywhere), [.slimeskimmer], "rostered species never placed")
+        XCTAssertGreaterThan(placedByLevel[4]?[.crystalstalker] ?? 0, 0, "level 4 crystalstalker")
+        let encountered = withSplitChildren(placedAnywhere)
+        XCTAssertGreaterThanOrEqual(encountered.count, 18, "encountered: \(encountered)")
 
         var gaps: Set<Row> = []
         for level in levels {

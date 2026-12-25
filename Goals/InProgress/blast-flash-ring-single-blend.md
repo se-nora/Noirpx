@@ -1,7 +1,7 @@
 ---
 id: blast-flash-ring-single-blend
 title: Blend each blast-flash pixel once, however many flash cells cover it
-status: todo
+status: inprogress
 priority: 41
 complexity: 4
 track: noita

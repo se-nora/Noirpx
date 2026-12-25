@@ -102,7 +102,7 @@ final class HeadlessStateRouteTests: XCTestCase {
     }
 
     func testRouteGroupsStayBounded() throws {
-        XCTAssertLessThanOrEqual(try routes().count, 40, "Route count exceeded 40 — add route groups (10 routes per group) or split further.")
+        XCTAssertLessThanOrEqual(try routes().count, 10 * 4, "more than 4 routes per group: add route groups")
     }
 
     private func runRoute(_ route: Route) async {
@@ -202,7 +202,7 @@ final class HeadlessStateRouteTests: XCTestCase {
                 try assertShopRerolled(host, goldBeforeGrant: goldBeforeGrant, state: state)
             }
         } catch {
-            XCTFail("\(route.name): \(error.localizedDescription)")
+            XCTFail("\(route.name): \(error)")
         }
     }
 

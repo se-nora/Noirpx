@@ -22,6 +22,9 @@ final class HeadlessStateRouteTests: XCTestCase {
         }
     }
 
+    private var saveRoot: URL?
+    private var previousSaveDirectory: String?
+
     private func routes() throws -> [Route] {
         let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().appendingPathComponent("scripts/headless-states")
@@ -65,6 +68,28 @@ final class HeadlessStateRouteTests: XCTestCase {
         }
     }
 
+    override func setUp() async throws {
+        try await super.setUp()
+        previousSaveDirectory = ProcessInfo.processInfo.environment[SaveStore.directoryEnvironmentKey]
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("headless-routes-\(UUID().uuidString)", isDirectory: true)
+        saveRoot = root
+        SaveStore.setSharedForTesting(SaveStore(directory: root.appendingPathComponent("test-saves")))
+    }
+
+    override func tearDown() async throws {
+        if let previousSaveDirectory {
+            setenv(SaveStore.directoryEnvironmentKey, previousSaveDirectory, 1)
+        } else {
+            unsetenv(SaveStore.directoryEnvironmentKey)
+        }
+        SaveStore.setSharedForTesting(nil)
+        if let root = saveRoot { try? FileManager.default.removeItem(at: root) }
+        saveRoot = nil
+        previousSaveDirectory = nil
+        try await super.tearDown()
+    }
+
     func testEveryAppScreenHasARoute() throws {
         XCTAssertEqual(Set(try routes().map(\.screen)), Set(AppScreen.allCases))
     }
@@ -76,27 +101,22 @@ final class HeadlessStateRouteTests: XCTestCase {
         }
     }
 
-    func testEveryRouteReachesItsScreen() async throws {
-        let previousSaveDirectory = ProcessInfo.processInfo.environment[SaveStore.directoryEnvironmentKey]
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("headless-routes-\(UUID().uuidString)", isDirectory: true)
-        SaveStore.setSharedForTesting(SaveStore(directory: root.appendingPathComponent("test-saves")))
-        defer {
-            if let previousSaveDirectory {
-                setenv(SaveStore.directoryEnvironmentKey, previousSaveDirectory, 1)
-            } else {
-                unsetenv(SaveStore.directoryEnvironmentKey)
-            }
-            SaveStore.setSharedForTesting(nil)
-            try? FileManager.default.removeItem(at: root)
+    func testRouteGroupsStayBounded() throws {
+        XCTAssertLessThanOrEqual(try routes().count, 10 * 4, "more than 4 routes per group: add route groups")
+    }
+
+    private func runRoute(_ route: Route) async {
+        guard let root = saveRoot else {
+            XCTFail("\(route.name): saveRoot not set")
+            return
         }
-        for route in try routes() {
-            let directory = root.appendingPathComponent(route.name, isDirectory: true)
-            var options = HeadlessOptions(outputDirectory: directory, mode: .serve(idleTimeoutSeconds: 60))
-            // `click x y` and `move x y` count capture pixels, so such a route needs the scale `goto` runs at.
-            let pointsAtPixels = route.lines.contains { $0.hasPrefix("click ") || $0.hasPrefix("move ") }
-            options.scale = pointsAtPixels ? HeadlessOptions.defaultScale : 1
-            options.streamedRun = route.streamedRun
+        let directory = root.appendingPathComponent(route.name, isDirectory: true)
+        var options = HeadlessOptions(outputDirectory: directory, mode: .serve(idleTimeoutSeconds: 60))
+        // `click x y` and `move x y` count capture pixels, so such a route needs the scale `goto` runs at.
+        let pointsAtPixels = route.lines.contains { $0.hasPrefix("click ") || $0.hasPrefix("move ") }
+        options.scale = pointsAtPixels ? HeadlessOptions.defaultScale : 1
+        options.streamedRun = route.streamedRun
+        do {
             let trace = try HeadlessSession.claimTrace(in: directory)
             let host = try HeadlessHost(options: options)
             defer { host.shutdown() }
@@ -181,6 +201,8 @@ final class HeadlessStateRouteTests: XCTestCase {
             if route.name == "sanctuary-shop-rerolled" {
                 try assertShopRerolled(host, goldBeforeGrant: goldBeforeGrant, state: state)
             }
+        } catch {
+            XCTFail("\(route.name): \(error)")
         }
     }
 
@@ -196,6 +218,27 @@ final class HeadlessStateRouteTests: XCTestCase {
         XCTAssertEqual(refused.status, 1, "a refusal, not a timeout")
         XCTAssertEqual(refused.fields["error"] as? String, "dig-to-exit: the exit is sealed by the boss")
     }
+
+    private func runRouteGroup(_ groupIndex: Int) async throws {
+        let allRoutes = try routes()
+        let groupRoutes = allRoutes.enumerated().compactMap { index, route in
+            index % 10 == groupIndex ? route : nil
+        }
+        for route in groupRoutes {
+            await runRoute(route)
+        }
+    }
+
+    func testRouteGroup0() async throws { try await runRouteGroup(0) }
+    func testRouteGroup1() async throws { try await runRouteGroup(1) }
+    func testRouteGroup2() async throws { try await runRouteGroup(2) }
+    func testRouteGroup3() async throws { try await runRouteGroup(3) }
+    func testRouteGroup4() async throws { try await runRouteGroup(4) }
+    func testRouteGroup5() async throws { try await runRouteGroup(5) }
+    func testRouteGroup6() async throws { try await runRouteGroup(6) }
+    func testRouteGroup7() async throws { try await runRouteGroup(7) }
+    func testRouteGroup8() async throws { try await runRouteGroup(8) }
+    func testRouteGroup9() async throws { try await runRouteGroup(9) }
 
     /// The shop after the route bought indices 10, 7, 5 and 0 of the seed-42
     /// level-1 list: those four offers are gone, each kind took effect and the

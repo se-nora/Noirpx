@@ -8,6 +8,7 @@ depends: []
 blocked-by: []
 areas: [world-gen, sim-rules]
 complexity: 4
+runner: claude
 ---
 
 ## Why

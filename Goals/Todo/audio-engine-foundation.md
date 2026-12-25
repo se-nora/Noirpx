@@ -9,6 +9,7 @@ depends: [audio-event-velocity, audio-spatial-3d-doppler, audio-occlusion-stub, 
 blocked-by: []
 areas: [audio, platform]
 group: audio-engine
+runner: claude
 ---
 
 ## Why

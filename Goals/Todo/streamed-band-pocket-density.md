@@ -5,7 +5,7 @@ status: todo
 priority: 25
 complexity: 6
 track: noita
-depends: [streamed-lava-dwell-growth]
+depends: [streamed-lava-dwell-growth, streamed-pocket-tick-cost]
 blocked-by: []
 areas: [worldgen, streaming]
 runner: claude

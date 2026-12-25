@@ -555,7 +555,13 @@ final class CreatureSpawnTests: XCTestCase {
         }
     }
 
-    /// Budget: spawn count ≤ populationBudget(level, table) ≤ 20.
+    /// The spawns a per-kind budget pays for: pack leaders and solo creatures.
+    private func leadersAndSolos(_ spawns: [CreatureSpawn]) -> [CreatureSpawn] {
+        spawns.enumerated().filter { $0.element.packLeader == nil || $0.element.packLeader == $0.offset }.map(\.element)
+    }
+
+    /// Budget: leaders and solos ≤ populationBudget(level, table) ≤ 20, and
+    /// the total stays within 20.
     func testPopulationBudgetRespected() throws {
         let biomes = CaveBiomeRoster.biomes
         let seeds = Array(1...10)
@@ -581,10 +587,12 @@ final class CreatureSpawnTests: XCTestCase {
                         biomeName: biomeName
                     )
 
-                    // Budget formula: base 7 + 2 per level, capped at 20
+                    // Budget formula: base 7 + 2 per level, capped at 20.
+                    // Pack members come on top, so only leaders and solos count.
                     let expectedBudget = min(20, 7 + 2 * (level - 1))
-                    XCTAssertLessThanOrEqual(spawns.count, expectedBudget,
-                        "Biome \(biomeName) level \(level) seed \(seed): spawn count \(spawns.count) exceeds budget \(expectedBudget)")
+                    let budgeted = leadersAndSolos(spawns).count
+                    XCTAssertLessThanOrEqual(budgeted, expectedBudget,
+                        "Biome \(biomeName) level \(level) seed \(seed): \(budgeted) leaders and solos exceed budget \(expectedBudget)")
                     XCTAssertLessThanOrEqual(spawns.count, 20,
                         "Biome \(biomeName) level \(level) seed \(seed): spawn count \(spawns.count) exceeds hard cap 20")
                 }
@@ -971,8 +979,9 @@ final class CreatureSpawnTests: XCTestCase {
                     biomeName: biomeName
                 )
 
+                // Pack members come on top, so only leaders and solos count.
                 var countsByKind: [Creature.Kind: Int] = [:]
-                for spawn in spawns {
+                for spawn in leadersAndSolos(spawns) {
                     countsByKind[spawn.kind, default: 0] += 1
                 }
 

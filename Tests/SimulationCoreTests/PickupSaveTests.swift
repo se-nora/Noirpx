@@ -273,7 +273,12 @@ final class PickupSaveTests: XCTestCase {
     }
 
     private func baseState(pickups: [PickupEntity], nextPickupId: UInt64 = 3) throws -> RunSaveState {
-        let run = try CaveRun(seed: runSeed, width: 256, height: 128)
+        var run = try CaveRun(seed: runSeed, width: 256, height: 128)
+        // No packs: a creature-relations block would follow the pickup block,
+        // and these tests patch the pickups from the end of the payload.
+        for index in run.creatures.indices {
+            run.testMutateCreature(at: index) { $0.packId = nil }
+        }
         return withModifiedState(try saveState(of: run), pickups: pickups, nextPickupId: nextPickupId)
     }
 

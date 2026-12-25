@@ -163,7 +163,8 @@ final class CrawlerTests: XCTestCase {
 
         for (index, crawler) in first.creatures.enumerated() {
             XCTAssertEqual(crawler.id, UInt64(index + 1))
-            XCTAssertTrue([Creature.Kind.crawler, .scuttler, .bounder, .slimeskimmer].contains(crawler.kind),
+            XCTAssertTrue([Creature.Kind.crawler, .scuttler, .bounder, .slimeskimmer,
+                           .cowardmite, .healmender].contains(crawler.kind),
                           "Unexpected kind \(crawler.kind)")
             XCTAssertEqual(crawler.health, crawler.maxHealth)
 

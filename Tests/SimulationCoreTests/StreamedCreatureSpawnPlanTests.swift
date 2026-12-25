@@ -17,6 +17,13 @@ final class StreamedCreatureSpawnPlanTests: XCTestCase {
     private let rosters = (0..<StreamedWorldGenerator.bandCount).map {
         CaveBiomeRoster.config(forLevel: $0 + 1, height: 128).creatureRoster
     }
+    /// Roster rows ("band kind") the sweep never places.
+    private let streamedRowGaps: Set<String> = [
+        "b0 slimeskimmer", "b3 slimeskimmer", "b5 slimeskimmer",
+        "b1 crawler",
+        "b1 emberwing", "b2 emberwing", "b6 emberwing",
+        "b4 crystalstalker", "b7 crystalstalker",
+    ]
 
     // MARK: - Helpers
 
@@ -300,11 +307,14 @@ final class StreamedCreatureSpawnPlanTests: XCTestCase {
     // MARK: - Sweep
 
     /// 4,096 chunks per band inside its nominal depths: every rule holds, each
-    /// band has a spawn, and the measured density per band is printed next to
-    /// the roster target W_b / 128.
+    /// band places at least four species of four footprints, only the listed
+    /// roster rows stay empty, and the measured density per band is printed
+    /// next to the roster target W_b / 128.
     func testSweepHoldsEveryRuleInEveryBandAndPrintsDensity() {
         let generator = Generator(seed: seed)
         var twoSpawnChunks = 0
+        var rowGaps: Set<String> = []
+        var placedAnywhere: Set<Creature.Kind> = []
         var report = ["band chunks spawns measured target measured/target kinds(placed/rolled)"]
         for band in 0..<Generator.bandCount {
             let chunks = sweepChunks(band: band)
@@ -320,6 +330,12 @@ final class StreamedCreatureSpawnPlanTests: XCTestCase {
                 for roll in rolledKinds(chunk, generator: generator) { rolled[roll.kind, default: 0] += 1 }
             }
             XCTAssertGreaterThan(spawnCount, 0, "band \(band): no spawn in \(chunks.count) chunks")
+            let footprints = Set(placed.keys.map { "\(species(for: $0).width)x\(species(for: $0).height)" })
+            XCTAssertGreaterThanOrEqual(placed.count, 4, "band \(band) species")
+            XCTAssertGreaterThanOrEqual(footprints.count, 4, "band \(band) footprints")
+            print("band \(band): \(placed.count) species, footprints \(footprints.sorted())")
+            placedAnywhere.formUnion(placed.keys)
+            rowGaps.formUnion(rosters[band].filter { placed[$0.kind] == nil }.map { "b\(band) \($0.kind)" })
             let target = rosters[band].reduce(0.0) { $0 + Double($1.countBudget) * $1.depthScaling } / 128
             let measured = Double(spawnCount) / Double(chunks.count)
             let kinds = rosters[band].map { "\($0.kind.rawValue) \(placed[$0.kind] ?? 0)/\(rolled[$0.kind] ?? 0)" }
@@ -329,6 +345,9 @@ final class StreamedCreatureSpawnPlanTests: XCTestCase {
         }
         report.append("two-spawn chunks: \(twoSpawnChunks)")
         print("StreamedCreatureSpawnPlan sweep (seed \(String(seed, radix: 16)))\n" + report.joined(separator: "\n"))
+        XCTAssertEqual(rowGaps, streamedRowGaps, "measured zero rows: \(rowGaps.sorted())")
+        let neverPlaced = Set(rosters.flatMap { $0.map(\.kind) }).subtracting(placedAnywhere)
+        XCTAssertEqual(neverPlaced, [.slimeskimmer, .emberwing, .crystalstalker], "species placed in no band")
     }
 
     /// Spitling is placed from band 2, burstback from band 3 and turretmoth
@@ -392,6 +411,18 @@ final class StreamedCreatureSpawnPlanTests: XCTestCase {
             }
             XCTAssertEqual(fresh.creatureSpawns(in: chunk), spawns, "neighbors changed chunk \(chunk)")
         }
+    }
+
+    /// 64 chunks of every band give equal plans from a second generator that
+    /// is queried in reverse order.
+    func testPlansMatchAcrossGeneratorsAndQueryOrder() {
+        let chunks = (0..<Generator.bandCount).flatMap { sweepChunks(band: $0).prefix(64) }
+        let first = Generator(seed: seed)
+        let second = Generator(seed: seed)
+        let forward = chunks.map { first.creatureSpawns(in: $0) }
+        let reversed: [[StreamedCreatureSpawn]] = chunks.reversed().map { second.creatureSpawns(in: $0) }
+        XCTAssertEqual(forward, Array(reversed.reversed()))
+        XCTAssertFalse(forward.allSatisfy(\.isEmpty))
     }
 
     /// The pre-generation workers' one-pass content and plan equal the
@@ -959,8 +990,8 @@ final class StreamedCreatureSpawnPlanTests: XCTestCase {
     /// and `seed`, split into the shallow bands 0-1 (the first 10 chunks) and
     /// the deep bands 2-7 (the other 30). Bands 0-1 hold no ranged kind; their
     /// plans move only through the safe distance.
-    private let expectedShallowBandPlanFingerprints: [UInt64] = [0x67C7_B757_C349_076B, 0x1649_4E36_5515_FBD1]
-    private let expectedDeepBandPlanFingerprints: [UInt64] = [0x2FB8_A0A5_9221_59AC, 0x70BA_9249_BADE_D58A]
+    private let expectedShallowBandPlanFingerprints: [UInt64] = [0xBF1C_1E1D_FB51_4C05, 0x1C0F_3FBC_117C_7247]
+    private let expectedDeepBandPlanFingerprints: [UInt64] = [0x09A6_52E9_35E0_09E3, 0xCC2F_8533_EB97_68F0]
     private let shallowPlanChunkCount = 10
 
     func testCreaturePlansOutsideBlendWindowsMatchTheirPins() {

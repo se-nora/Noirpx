@@ -886,7 +886,9 @@ final class SanctuarySaveCodecTests: XCTestCase {
         var run = try CaveRun(seed: 42, width: 256, height: 128, level: 1)
         for _ in 0..<5 { try run.advance(horizontal: 0, jump: false) }
         let bytes = try codec.encodeRun(saveState(of: run))
-        XCTAssertEqual(UInt16(bytes[6]) | (UInt16(bytes[7]) << 8), 0, "a level save sets no flag")
+        // Level 1 spawns a pack, so the creature-relations block is present.
+        XCTAssertEqual(UInt16(bytes[6]) | (UInt16(bytes[7]) << 8), SaveCodec.creatureRelationsBlockFlag,
+                       "a level save sets no sanctuary flag")
         XCTAssertEqual(try codec.encodeRun(codec.decodeRun(bytes)), bytes)
 
         // The sanctuary save of the same state is that save plus the block: only

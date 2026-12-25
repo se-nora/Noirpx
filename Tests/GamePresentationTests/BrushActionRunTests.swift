@@ -71,6 +71,8 @@ final class BrushActionRunTests: XCTestCase {
         for radius in [32, 128] {
             var camera = StreamedRunCamera()
             var run = try StreamedRun(seed: 1) { camera.residency(focus: $0) }
+            // The brush footprint is under test, not creatures standing in it.
+            run.testDisableCreatures()
             // Low enough that the largest disk stays under the top of the world.
             let center = p(run.character.position.x, run.character.position.y - 88)
             let stroke = try solidStroke(at: center, radius: radius)

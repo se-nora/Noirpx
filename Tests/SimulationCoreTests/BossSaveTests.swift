@@ -191,9 +191,13 @@ final class BossSaveTests: XCTestCase {
 
         var run = try reload(defeated)
         XCTAssertTrue(run.exitIsOpen)
-        XCTAssertEqual(run.pickups.map(\.drop), CaveRun.bossRewardDrops)
+        // The level's creatures may leave loot of their own.
+        func rewards(_ run: CaveRun) -> [LootDrop] {
+            run.pickups.map(\.drop).filter { CaveRun.bossRewardDrops.contains($0) }
+        }
+        XCTAssertEqual(rewards(run), CaveRun.bossRewardDrops)
         for _ in 0..<60 { try step(&run) }
-        XCTAssertEqual(run.pickups.map(\.drop), CaveRun.bossRewardDrops, "a restored defeat drops nothing more")
+        XCTAssertEqual(rewards(run), CaveRun.bossRewardDrops, "a restored defeat drops nothing more")
 
         let gold = run.runGold
         try standOnMainFloor(&run, column: 50)
@@ -205,7 +209,7 @@ final class BossSaveTests: XCTestCase {
         var collected = try reload(run)
         for _ in 0..<30 { try step(&collected) }
         XCTAssertEqual(collected.runGold, gold + 150)
-        XCTAssertTrue(collected.pickups.isEmpty)
+        XCTAssertEqual(rewards(collected), [])
         XCTAssertEqual(collected.boss?.status, .defeated)
     }
 

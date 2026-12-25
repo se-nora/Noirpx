@@ -536,6 +536,51 @@ final class StreamedCreaturesTests: XCTestCase {
         }
     }
 
+    // MARK: - Splits
+
+    /// A killed streamed broodmaw leaves two broodmites at its split offsets,
+    /// and the run that holds them saves, restores and keeps stepping.
+    func testKilledBroodmawSplitsAndTheRunRoundTrips() throws {
+        var camera = StreamedRunCamera()
+        var run = try makePadRun(hitPoints: 100, camera: &camera)
+        let origin = rightOfCharacter(run, gap: 10)
+        let id = run.testAddCreature(kind: .broodmaw, position: origin)
+        XCTAssertNotEqual(id, 0)
+        let others = Set(run.creatures.map(\.id))
+        run.testKillCreature(id: id)
+        try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
+
+        let children = run.creatures.filter { !others.contains($0.id) && $0.kind == .broodmite }
+        XCTAssertEqual(children.map(\.position), [CellPosition(x: origin.x - 3, y: origin.y),
+                                                  CellPosition(x: origin.x + 5, y: origin.y)])
+
+        let bytes = try codec.encode(run, wands: .streamedRunStart(seed: run.seed))
+        var decoded = try codec.decode(bytes).run
+        XCTAssertEqual(try codec.encode(decoded, wands: .streamedRunStart(seed: decoded.seed)), bytes)
+        var decodedCamera = StreamedRunCamera()
+        for _ in 0..<60 {
+            try decoded.advance(horizontal: 0, jump: false) { decodedCamera.residency(focus: $0) }
+        }
+        XCTAssertNoThrow(try codec.encode(decoded, wands: .streamedRunStart(seed: decoded.seed)))
+    }
+
+    /// A split spawns only as many children as the live creature cap leaves
+    /// room for.
+    func testSplitSpawnsFewerChildrenAtTheCreatureCap() throws {
+        let bystander = CellPosition(x: baseFocus.x + 30, y: baseFocus.y)
+        for (maxLive, expected) in [(2, 1), (64, 2)] {
+            var population = StreamedCreatures(maxLive: maxLive, maxKilled: 4)
+            let id = population.testAdd(kind: .broodmaw, position: baseFocus, character: farCharacter)
+            XCTAssertNotEqual(id, 0)
+            XCTAssertNotEqual(population.testAdd(kind: .crawler, position: bystander, character: farCharacter), 0)
+            var world = try makeWorld(population: &population)
+            population.testKill(id: id)
+            try tick(&world, &population, stepCreatures: true)
+            XCTAssertEqual(population.creatures.filter { $0.kind == .broodmite }.count, expected,
+                           "cap \(maxLive)")
+        }
+    }
+
     /// The fixtures' disabled population spawns nothing and draws no id.
     func testDisabledPopulationSpawnsNothing() throws {
         var camera = StreamedRunCamera()

@@ -24,9 +24,14 @@
 // digest folds the debris state and the new version word (12_022_692_499_392_411_592
 // -> 8_920_276_985_480_984_228), and the byte hash follows
 // (17_818_775_775_547_975_177 -> 11_701_808_995_628_459_060). No cell moved.
-// Re-record protocol: only a commit that bumps rulesVersion or digestVersion may
-// re-record, taking values from the failure message and updating this SHA; no
-// other change may touch them.
+// Re-recorded for the wider biome creature rosters (content only, no version
+// change): level 1 spawns different creatures, so the byte count (902_670 ->
+// 902_869), byte hash (11_701_808_995_628_459_060 -> 10_228_799_631_564_547_174)
+// and session digest (8_920_276_985_480_984_228 -> 17_608_294_974_961_150_890)
+// moved.
+// Re-record protocol: only a commit that bumps rulesVersion or digestVersion, or
+// changes what the fixture level spawns, may re-record, taking values from the
+// failure message; no other change may touch them.
 
 /// Pins the run save of a non-sanctuary cave run: the byte count and hash of its
 /// format 7 projection (the save without its checksum, so the pins move only
@@ -41,10 +46,10 @@ final class SanctuarySaveFixtureTests: XCTestCase {
     private let fixtureSeed: UInt64 = 7
     private let fixtureTicks = 120
 
-    private let expectedByteCount = 902_670
-    private let expectedByteHash: UInt64 = 11_701_808_995_628_459_060
-    private let expectedSessionDigest: UInt64 = 8_920_276_985_480_984_228
-    private let expectedRestoredSessionDigest: UInt64 = 8_920_276_985_480_984_228
+    private let expectedByteCount = 902_869
+    private let expectedByteHash: UInt64 = 10_228_799_631_564_547_174
+    private let expectedSessionDigest: UInt64 = 17_608_294_974_961_150_890
+    private let expectedRestoredSessionDigest: UInt64 = 17_608_294_974_961_150_890
 
     /// FNV-1a 64-bit over the bytes.
     private func fnv1a64(_ bytes: [UInt8]) -> UInt64 {

@@ -368,7 +368,9 @@ struct BiomeRegistryTests {
         // for rulesVersion 31, where the phased schedule became the only material pass,
         // for digest version 22, which adds biome structure rooms to roster worlds,
         // and for digest version 23 (saved debris), which moves only the version word.
-        let expectedDigest: UInt64 = 3_478_975_482_513_364_251
+        // Re-pinned for the wider biome creature rosters (no version change): the run
+        // is level 1, whose creatures changed (was 3_478_975_482_513_364_251).
+        let expectedDigest: UInt64 = 18_295_344_010_634_402_497
 
         let seed: UInt64 = 0xDEADBEEF
         let size = (width: 128, height: 64)

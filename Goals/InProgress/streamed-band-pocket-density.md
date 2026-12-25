@@ -63,21 +63,18 @@ has to fit.
 
 ## Result
 
-**Not delivered.** `merge-goal.sh --checks full` passed all unit tests (4637
-XCTest, 5 skipped, 65 Swift Testing) and then failed the snapshot churn guard:
-streamed `retention=app` allocates 366,017 bytes per tick against a budget of
-86,684 (`main`: 79,597). Resting slime and ice cells build temporary arrays every
-tick. Delivery waits for a `sim-engine` goal (proposed id
-`streamed-pocket-tick-cost`: resting slime and ice cost nothing per tick); add it
-to `depends` once its file is on `main`.
-
 Denser streamed pockets: `pocketAbove` lowered per band, `pocketCoarse` shiftY
-4 to 3, `terrainVersion` 3 to 4, so existing streamed saves are rejected. The
-pockets now exist at every gallery start and show in the unlit benchmark images.
-**In the running app bands 2, 4 and 7 are practically invisible and 0, 3 and 5
-are dim; only 1 and 6 read well** (seed 1 captures). Follow-up:
-`streamed-pocket-readability-spike`. No visual check was required (no visual area
-or path); QA accepted with limits.
+4 to 3, `terrainVersion` 3 to 4. Each of the eight bands now generates its
+palette around its gallery start.
+
+**This does not establish that a player can tell the bands apart.** In the app
+captures (seed 1, taken before the final rebase) bands 2, 4 and 7 were
+practically invisible, 0, 3 and 5 were dim, and only the lava in 1 and 6 read
+clearly. No app capture exists for the delivered code. Follow-up:
+`streamed-pocket-readability-spike`.
+
+Player-visible effects: existing streamed saves are rejected (terrain version 3
+to 4; save format stays 7), and natural band 4 gold now counts toward run gold.
 
 | Band | `pocketAbove` old to new | View minimum, 4 seeds | Floor | Factor | Generated peak x factor |
 |---|---|---|---|---|---|
@@ -90,44 +87,54 @@ or path); QA accepted with limits.
 | 6 | 64000 to 60750 | 25 | 10 | 9 | 188 x 9 = 1,692 |
 | 7 | 62500 to 59750 | 45 | 32 | 3 | 400 x 3 = 1,200 |
 
-- Band 1 view counts are 50, 24, 11, 53. Peaks come from the 6 regions per band
-  the budget test samples. `--streaming` also met a band 6 region generating 352
-  (352 x 9 = 3,168, above the test's 2,496 limit, under the 3,328 budget);
-  the band's live peak, a separate maximum, was 582.
-- Benchmark screenshots: 0 slime and ice; 1 small lava specks; 2 very faint
+- Bands 1, 6 and 7 have a floor below 64 (charged factor and peak arithmetic in
+  the table). Band 1 passes by one cell (view counts 50, 24, 11, 53). Only four
+  seeds were tested.
+- Band 6 risk: the peaks come from the 6 regions per band the budget test
+  samples. `--streaming` also met a band 6 region generating 352 cells, and
+  352 x 9 = 3,168 is above the test's 2,496 limit and under the 3,328 budget.
+  188 is not a bound, and the factor of 9 is inherited, not measured.
+- Benchmark screenshots are unlit corridor-descent views, not the gallery-start
+  views the generator test counts: 0 slime and ice; 1 sparse lava; 2 very faint
   purple and olive flecks (marginal); 3 water and slime specks; 4 ice and one
-  gold dot; 5 slime and dark red specks; 6 two or three red specks (marginal);
-  7 small dark clusters (marginal). They are corridor-descent views, not the
-  gallery-start views the generator test counts.
-- Cost, `--streaming` base to final: acting-cell peak 92 to 945, median tick
-  instructions 2,566,381 to 6,908,881 (2.7 times), P95 9,774,373 to 14,918,400,
-  memory growth 23 to 42 MiB. Tick P95 811 us (load 30.0) to 3,413 us (load
-  26.7); other runs gave 1,123, 1,440 and 6,799 us, so wall time is too noisy to
-  conclude from. The final run's P99 of 18,413 us is above the 8 ms tick (base
-  1,095 us); the benchmark asserts instructions only. Priority cache hit rate 38.6% to 99.6% across runs, cause not
-  isolated.
+  gold dot; 5 slime and dark red specks; 6 two tiny red marks (marginal); 7
+  small dark clusters (marginal).
+- `--streaming` on the delivered content: median 5,516,147 and P95 12,984,761
+  instructions per tick, acting peak 945 of 3,328, memory growth 45 of 128 MiB.
+  Wall time at load 9.65: P95 1,533 us, P99 2,127 us, one maximum of 21,873 us.
+  For scale only: `main` before this change, on an earlier base and not
+  re-measured, showed acting peak 92 and median 2,566,381.
+- `--streaming-priority` passes with pregeneration on (median 5,633,200, P95
+  21,779,496) and off (4,687,097 and 19,028,184). One earlier run had a single
+  tick of 84.8M instructions, above the 79.2M bound asserted on P95 only, cause
+  unknown. Cache hit rate ranges from 28.8% to 99.6% across runs, cause unknown.
 - Instruction test loosened: with two workers the tick-window figure may be 97%
   to 106% of one worker's (was within 3%); it failed at 3.6% and 3.9%. Work
-  outside the windows is now held to 3% of the outside total. Worker dispatch
-  cost is the suspected cause only.
-- Checks before delivery: warning-gated and plain `checks.sh --quick` (4590
-  XCTest, 52 skipped, 65 swift-testing), `replay-gate.sh`,
-  `phased-replay-gate.sh`, `--streaming`, `--streaming-priority`.
+  outside the windows is held to 3% of the outside total. Worker dispatch cost
+  is only suspected.
+- `--snapshot-churn`: streamed 43,788 bytes per tick against 50,463, cave 59,315
+  against 142,452; budgets unchanged.
+- Checks: `checks.sh --quick` (4811 XCTest, 53 skipped, 65 Swift Testing),
+  `replay-gate.sh`, `phased-replay-gate.sh`; delivery runs the full gate, which
+  covers the hosted tests and app builds not rerun after the last rebase. Review
+  approved; QA accepted with limits; no visual check was required (no visual
+  area or path).
 - Changed goldens: the three streamed replay golden literals, the streamed
   snapshot pins, and the streamed generator, blend and creature-plan
-  fingerprints. Changed scenario fingerprints: `guide-corridor-descent`,
-  `streamed-band-boundary`, `streamed-biome-transition`,
-  `streamed-creature-encounter`, `streamed-fall-death`,
-  `streamed-fall-then-hazard`, `streamed-lava-band`, `streamed-lit-background`,
+  fingerprints. Changed scenario fingerprints (13, all streamed-world runs):
+  `guide-corridor-descent`, `streamed-band-boundary`,
+  `streamed-biome-transition`, `streamed-creature-encounter`,
+  `streamed-fall-death`, `streamed-fall-then-hazard`, `streamed-gold-pickup`,
+  `streamed-lava-band`, `streamed-lit-background`,
   `streamed-ranged-creature-shot`, `streamed-sanctuary-crossing`,
   `streamed-territory-aggro`, `streamed-territory-patrol`.
-- Showcase MP4s (pruned with the worktree; rendered with `CaptureComparison`
-  because the loop's permissions deny `scripts/showcase-videos.sh`), under
-  `/Users/nora/Noirpx-worktrees/streamed-band-pocket-density/.goal/showcase/`:
+- Showcase MP4s (pruned with the worktree), under
+  `/Users/nora/Noirpx-worktrees/streamed-band-pocket-density/.goal/showcase-rebased/`:
   `streamed-band-boundary.mp4`, `streamed-lava-band.mp4`,
-  `streamed-biome-transition.mp4`.
-- Not verified: any physical device; idle-machine timing; the videos as motion
-  (only earlier single frames were opened); in-app captures after merging `main`;
-  the lava factor of 9 (inherited); band 4's gold across the whole band.
+  `guide-corridor-descent.mp4`. The other ten changed scenarios were not
+  rendered and nobody watched the videos.
+- Not verified: in-app readability, launch or capture on the delivered code; any
+  physical device; idle-machine timing; the videos as motion; the lava factor,
+  denser band 6 regions and seeds beyond the four tested.
 - Other follow-ups: `streamed-lava-budget-coverage`,
   `streaming-window-instruction-attribution`.

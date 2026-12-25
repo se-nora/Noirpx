@@ -777,48 +777,8 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             }
         }
 
-        // Composite overlay layers (use 2..4 projectiles/particles/creatures, 6 UI).
-        // Particles (index 3) use source-over alpha blend; projectiles (2) and creatures (4) opaque overwrite.
-        for i in 2..<min(layers.count, 5) {
-            let layer = layers[i]
-            if i == 3 {
-                // Particles layer: alpha blend
-                for p in 0..<pixelCount {
-                    let lp = p * 4
-                    let srcA = Int(layer.pixels[lp + 3])
-                    if srcA == 0 { continue }
-                    if srcA == 255 {
-                        composite[p * 4]     = layer.pixels[lp]
-                        composite[p * 4 + 1] = layer.pixels[lp + 1]
-                        composite[p * 4 + 2] = layer.pixels[lp + 2]
-                        composite[p * 4 + 3] = 0xff
-                        continue
-                    }
-                    let inv = 255 - srcA
-                    let sr = Int(layer.pixels[lp])
-                    let sg = Int(layer.pixels[lp + 1])
-                    let sb = Int(layer.pixels[lp + 2])
-                    let dr = Int(composite[p * 4])
-                    let dg = Int(composite[p * 4 + 1])
-                    let db = Int(composite[p * 4 + 2])
-                    composite[p * 4]     = UInt8((sr * srcA + dr * inv) / 255)
-                    composite[p * 4 + 1] = UInt8((sg * srcA + dg * inv) / 255)
-                    composite[p * 4 + 2] = UInt8((sb * srcA + db * inv) / 255)
-                    composite[p * 4 + 3] = 0xff
-                }
-            } else {
-                // Projectiles/creatures: opaque overwrite
-                for p in 0..<pixelCount {
-                    let lp = p * 4
-                    if layer.pixels[lp + 3] == 255 {
-                        composite[p * 4]     = layer.pixels[lp]
-                        composite[p * 4 + 1] = layer.pixels[lp + 1]
-                        composite[p * 4 + 2] = layer.pixels[lp + 2]
-                        composite[p * 4 + 3] = layer.pixels[lp + 3]
-                    }
-                }
-            }
-        }
+        // Projectiles, particles and creatures (layers 2..4), shared with RenderGraph.composite.
+        RenderGraph.compositeDynamicLayers(layers, onto: &composite, pixelCount: pixelCount)
         // Blast flash overlay (matches RenderGraph.composite: uses camera.position for projection).
         if let fade = FixturePixels.blastFlashFade(frameTick: renderFrame.tick, flashTick: renderFrame.blastFlash.tick),
            !renderFrame.blastFlash.cells.isEmpty {
@@ -1503,38 +1463,6 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         return float4(clamp(tinted, 0.0, 1.0), 1.0);
     }
     """
-    // Source-over alpha blend for particle layer: dst = (src * srcA + dst * (255 - srcA)) / 255.
-    // srcAlpha is layer.pixels[p*4+3]. All math in integer domain for determinism.
-    // Duplicate of RenderGraph.composite's helper (not shared across modules).
-    private static func blendParticleLayerOver(
-        _ dst: inout [UInt8],
-        layer: LayerOutput,
-        pixelCount: Int
-    ) {
-        for p in 0..<pixelCount {
-            let srcA = Int(layer.pixels[p * 4 + 3])
-            if srcA == 0 { continue }
-            if srcA == 255 {
-                // Opaque fast path
-                dst[p * 4]     = layer.pixels[p * 4]
-                dst[p * 4 + 1] = layer.pixels[p * 4 + 1]
-                dst[p * 4 + 2] = layer.pixels[p * 4 + 2]
-                dst[p * 4 + 3] = 0xFF
-                continue
-            }
-            let inv = 255 - srcA
-            let sr = Int(layer.pixels[p * 4])
-            let sg = Int(layer.pixels[p * 4 + 1])
-            let sb = Int(layer.pixels[p * 4 + 2])
-            let dr = Int(dst[p * 4])
-            let dg = Int(dst[p * 4 + 1])
-            let db = Int(dst[p * 4 + 2])
-            dst[p * 4]     = UInt8((sr * srcA + dr * inv) / 255)
-            dst[p * 4 + 1] = UInt8((sg * srcA + dg * inv) / 255)
-            dst[p * 4 + 2] = UInt8((sb * srcA + db * inv) / 255)
-            dst[p * 4 + 3] = 0xFF
-        }
-    }
 }
 
 // MARK: - GraphicsSettingsSink

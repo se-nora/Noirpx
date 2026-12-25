@@ -102,11 +102,12 @@ values recorded before the change. The streamed save bytes equal them too once t
 `streamed-run-gold` is taken out; this comparison was made with `main` at 0.441.0.
 
 Visual check: recorded as unverified. A headless Release build showed walking right in both run types and the
-sanctuary panel; its jump input did not show the character rising in either run type. The scripted jump is covered
-only by the `jump-buffer-landing` comparison above.
+sanctuary panel; its jump input did not show the character rising in either run type. Unit tests and the recorded
+digests cover a scripted jump, and the `jump-buffer-landing` comparison above is the only drawn evidence of one.
 
-Not verified: nothing on a physical iPhone; the timings below are from the branch before it took in later `main`
-work.
+Not verified: nothing on a physical iPhone. The unit tests, the digest and save comparison, the hosted tests and
+the timings below are from before the branch was last rebased onto `main`; delivery reruns
+`scripts/checks.sh --full`, including the churn budgets, on the merged tree.
 
 Measured in the release configuration on a MacBook Air (Mac15,12, Apple M3, macOS 27.3.1) while other builds ran
 on the same machine: a witch walking back and forth on a flat floor, 200 batches of 1000 ticks or copies. This is
@@ -118,7 +119,8 @@ not iPhone evidence.
 | Rig step, a copy of the run held (cave runs) | 20.2 us | 27.0 us | 3 | 1464 |
 | Copying the body into a render frame | 0.11 us | 0.12 us | 1 | 184 |
 
-An earlier run of the same two step cases had medians of 27.0 and 26.6 us.
+An earlier run of the same two step cases had medians of 27.0 and 26.6 us, and its slowest held-copy batch took
+165 us per tick.
 
 No showcase scenario: nothing on screen changes. The walk, step-up and jump scenario belongs to
 `ragdoll-render-layer`.

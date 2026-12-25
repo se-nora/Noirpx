@@ -1,7 +1,7 @@
 ---
 id: biome-hazard-scan-coords
 title: Biome hazard scan reads the right cells
-status: inprogress
+status: todo
 priority: 43
 track: noita
 depends: []

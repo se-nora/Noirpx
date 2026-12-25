@@ -1,6 +1,7 @@
 import XCTest
 import GamePersistence
 import GamePresentation
+import InputAdapters
 import SandboxScenarios
 @testable import SimulationCore
 @testable import Noirpx
@@ -349,12 +350,8 @@ final class AudioOcclusionLiveWiringTests: XCTestCase {
         }
 
         engine.listenerPosition = listener
-        var payload = InputPayload()
-        payload.explosionBrushSelected = true
-        payload.heldInput.setBrushRadius(8)
-        payload.heldInput.setPaintHeld(true, cell: blastCell)
-        payload.heldInput.setPaintHeld(false, cell: nil)
-        worker.writeInput(payload.snapshot)
+        worker.writeInput(InputSnapshot(brushRadius: 8, explosionBrushSelected: true,
+                                        paintPressed: true, paintPressCell: blastCell))
         worker.pump(steps: 3)
 
         let explosions = engine.pendingItems.filter { $0.soundID == .explosionMedium }

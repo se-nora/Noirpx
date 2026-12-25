@@ -14,17 +14,27 @@ public struct PaintedBlastTrail: Equatable, Sendable {
     /// The center of this tick's blast, if any. Call once per tick; the caller
     /// clears the paint press of `held` afterwards.
     public mutating func blastThisTick(held: HeldInput) -> CellPosition? {
-        if held.paintPressed, let cell = held.paintCell ?? held.paintPressCell {
+        blastThisTick(paintHeld: held.paintHeld, paintCell: held.paintCell, paintPressed: held.paintPressed,
+                      paintPressCell: held.paintPressCell, brushRadius: held.brushRadius)
+    }
+
+    /// The same rule on the separate held fields. `paintCell` counts only
+    /// while `paintHeld`, `paintPressCell` only with `paintPressed`;
+    /// `brushRadius` is at least 1.
+    mutating func blastThisTick(paintHeld: Bool, paintCell: CellPosition?, paintPressed: Bool,
+                                paintPressCell: CellPosition?, brushRadius: Int) -> CellPosition? {
+        let heldCell = paintHeld ? paintCell : nil
+        if paintPressed, let cell = heldCell ?? paintPressCell {
             return fire(at: cell)
         }
-        guard held.paintHeld else {
+        guard paintHeld else {
             reset()
             return nil
         }
-        guard let cell = held.paintCell else { return nil }
+        guard let cell = heldCell else { return nil }
         ticksSinceBlast += 1
         if let last = lastBlastCell, ticksSinceBlast < Self.repeatTicks,
-           !Self.isApart(cell, last, by: max(1, held.brushRadius)) {
+           !Self.isApart(cell, last, by: brushRadius) {
             return nil
         }
         return fire(at: cell)
@@ -53,25 +63,41 @@ public enum BrushAction: Equatable, Sendable {
     case blast(center: CellPosition, radius: Int)
 
     /// The work of one click or drag segment. Nil with the explosion brush:
-    /// the held path (`HeldInput.brushAction`) owns every blast.
+    /// the held path (`BrushAction.held`) owns every blast.
     public static func perCell(from start: CellPosition, to end: CellPosition, radius: Int,
                                material: SimulationCore.Material, explosionSelected: Bool) -> BrushAction? {
         guard !explosionSelected else { return nil }
         return .stroke(from: start, to: end, radius: radius, material: material)
     }
-}
 
-extension HeldInput {
     /// The held brush's work for this tick: a blast when `trail` fires one, or
-    /// a dab of `material` under the held cursor. Call once per tick.
-    public func brushAction(explosionSelected: Bool, material: SimulationCore.Material,
-                            trail: inout PaintedBlastTrail) -> BrushAction? {
+    /// a dab of `material` under the held cursor. `paintCell` counts only
+    /// while `paintHeld`, `paintPressCell` only with `paintPressed`, and
+    /// `brushRadius` is clamped to `1...BrushShape.maxRadius`. Call once per
+    /// tick.
+    public static func held(paintHeld: Bool, paintCell: CellPosition?, paintPressed: Bool,
+                            paintPressCell: CellPosition?, brushRadius: Int, explosionSelected: Bool,
+                            material: SimulationCore.Material, trail: inout PaintedBlastTrail) -> BrushAction? {
+        let radius = BrushRadius.clamped(brushRadius)
         if explosionSelected {
-            return trail.blastThisTick(held: self).map { .blast(center: $0, radius: brushRadius) }
+            return trail.blastThisTick(paintHeld: paintHeld, paintCell: paintCell, paintPressed: paintPressed,
+                                       paintPressCell: paintPressCell, brushRadius: radius)
+                .map { .blast(center: $0, radius: radius) }
         }
         trail.reset()
         guard paintHeld, let paintCell else { return nil }
-        return .stroke(from: paintCell, to: paintCell, radius: brushRadius, material: material)
+        return .stroke(from: paintCell, to: paintCell, radius: radius, material: material)
+    }
+}
+
+extension HeldInput {
+    /// The held brush's work for this tick (`BrushAction.held`). Call once per
+    /// tick.
+    public func brushAction(explosionSelected: Bool, material: SimulationCore.Material,
+                            trail: inout PaintedBlastTrail) -> BrushAction? {
+        BrushAction.held(paintHeld: paintHeld, paintCell: paintCell, paintPressed: paintPressed,
+                         paintPressCell: paintPressCell, brushRadius: brushRadius,
+                         explosionSelected: explosionSelected, material: material, trail: &trail)
     }
 }
 
@@ -81,10 +107,15 @@ public enum BrushRadius {
     public static let steps = [1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32, 40, 48, 64, 80, 96, 112,
                                BrushShape.maxRadius]
 
+    /// `radius` limited to `1...BrushShape.maxRadius`.
+    public static func clamped(_ radius: Int) -> Int {
+        max(1, min(BrushShape.maxRadius, radius))
+    }
+
     /// The next step above `radius` for a positive `direction`, below it for a
     /// negative one; the result stays within `1...BrushShape.maxRadius`.
     public static func stepped(from radius: Int, direction: Int) -> Int {
-        let clamped = max(1, min(BrushShape.maxRadius, radius))
+        let clamped = Self.clamped(radius)
         if direction > 0 { return steps.first { $0 > clamped } ?? clamped }
         if direction < 0 { return steps.last { $0 < clamped } ?? clamped }
         return clamped

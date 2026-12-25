@@ -1,6 +1,7 @@
 import XCTest
 import GamePersistence
 import GamePresentation
+import InputAdapters
 import SandboxScenarios
 import SimulationCore
 @testable import Noirpx
@@ -141,13 +142,19 @@ final class SandboxWorkerTests: XCTestCase {
 
         playToEnd(worker, scenario) { index in
             let cell = CellPosition(x: 20 + index % 40, y: 30)
-            var payload = InputPayload()
-            payload.controls = GameplayInputResult(horizontal: index % 2 == 0 ? 1 : -1, jump: true, heldJump: true)
-            payload.heldInput.setPaintHeld(true, cell: cell)
-            payload.heldInput.setCastHeld(true)
-            payload.castAim = CellPosition(x: 64, y: 20)
-            payload.selectedMaterial = .water
-            worker.writeInput(payload.snapshot)
+            worker.writeInput(InputSnapshot(
+                horizontal: index % 2 == 0 ? 1 : -1,
+                heldJump: true,
+                paintHeld: true,
+                paintCell: cell,
+                castHeld: true,
+                castAim: CellPosition(x: 64, y: 20),
+                selectedMaterial: .water,
+                jump: true,
+                paintPressed: true,
+                paintPressCell: cell,
+                castPressed: true
+            ))
 
             let due = worker.readFront().totalSteps + 1
             worker.enqueueCommand(.paint(at: cell, material: .lava), targetTick: due)

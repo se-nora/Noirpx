@@ -498,19 +498,33 @@ final class GameModelInputAdapterTests: XCTestCase {
         legacyHeld.updatePaintCell(moved)
         legacyHeld.setCastHeld(true)
         legacyHeld.setBrushRadius(4)
-        func legacyPayload() -> InputPayload {
-            InputPayload(controls: legacyControls.consumeTick(), heldInput: legacyHeld, castAim: aim,
-                         selectedMaterial: .water, explosionBrushSelected: false)
+        func legacySnapshot() -> InputSnapshot {
+            let controls = legacyControls.consumeTick()
+            return InputSnapshot(
+                horizontal: Int8(clamping: controls.horizontal),
+                heldJump: controls.heldJump,
+                paintHeld: legacyHeld.paintHeld,
+                paintCell: legacyHeld.paintCell,
+                castHeld: legacyHeld.castHeld,
+                castAim: aim,
+                brushRadius: UInt8(clamping: legacyHeld.brushRadius),
+                selectedMaterial: .water,
+                explosionBrushSelected: false,
+                jump: controls.jump,
+                paintPressed: legacyHeld.paintPressed,
+                paintPressCell: legacyHeld.paintPressCell,
+                castPressed: legacyHeld.castPressed
+            )
         }
 
         frame(model)
-        XCTAssertEqual(try consumedInput(model), legacyPayload().snapshot)
+        XCTAssertEqual(try consumedInput(model), legacySnapshot())
 
         // The old update cleared the presses it had just written.
         legacyHeld.clearCastPress()
         legacyHeld.clearPaintPress()
         frame(model)
-        XCTAssertEqual(try consumedInput(model), legacyPayload().snapshot)
+        XCTAssertEqual(try consumedInput(model), legacySnapshot())
     }
 
     // MARK: - Held input across pause and run changes

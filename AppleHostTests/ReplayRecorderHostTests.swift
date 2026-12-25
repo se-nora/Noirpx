@@ -154,10 +154,8 @@ final class ReplayRecorderHostTests: XCTestCase {
         XCTAssertFalse(try lines(of: url)[0].contains("\"modifiers\""), file: file, line: line)
     }
 
-    private func moving(_ horizontal: Int) -> InputPayload {
-        var payload = InputPayload()
-        payload.controls = GameplayInputResult(horizontal: horizontal, jump: false, heldJump: false)
-        return payload
+    private func moving(_ horizontal: Int) -> InputSnapshot {
+        InputSnapshot(horizontal: Int8(clamping: horizontal))
     }
 
     /// Latches level completion and asks for the next level.
@@ -230,16 +228,13 @@ final class ReplayRecorderHostTests: XCTestCase {
     func testRecordedLineIsTheConsumedInput() throws {
         let (worker, _, directory) = try makeWorker()
         startCaveRun(worker)
-        var payload = InputPayload()
-        payload.controls = GameplayInputResult(horizontal: 1, jump: true, heldJump: true)
-        payload.selectedMaterial = .solid
-        worker.writeInput(payload.snapshot)
+        let written = InputSnapshot(horizontal: 1, heldJump: true, selectedMaterial: .solid, jump: true)
+        worker.writeInput(written)
         worker.pump(steps: 2)
 
         let url = try XCTUnwrap(try files(in: directory).first)
         let recorded = try tickLines(of: url)
         XCTAssertEqual(recorded.count, 2)
-        let written = payload.snapshot
         XCTAssertEqual(recorded[0].input, written)
         XCTAssertTrue(recorded[0].input.jump, "the first tick consumed the jump press")
         var cleared = written
@@ -247,6 +242,37 @@ final class ReplayRecorderHostTests: XCTestCase {
         XCTAssertEqual(recorded[1].input, cleared, "the held fields remain; the one-shots were consumed once")
         XCTAssertFalse(recorded[1].input.jump)
         XCTAssertEqual(recorded[1].input.horizontal, 1)
+    }
+
+    /// The tick's input is consumed before its drain starts a run, so the line
+    /// goes to the new run's file, as its tick 1. The run start drops the press
+    /// for the brush, not for the recording.
+    func testRecordedLineKeepsThePaintPressOfATickThatStartsARun() throws {
+        let spell = Spell(blueprint: try XCTUnwrap(RecipeRegistry.blueprintById["firebolt"]))
+        for streamed in [false, true] {
+            let (worker, _, directory) = try makeWorker()
+            let command: Noirpx.SimulationCommand = streamed
+                ? .newStreamedRun(seed: Self.seed, start: .spawnPad)
+                : .newRun(seed: Self.seed, modifiers: .none)
+            start(worker, command)
+            // Queued from the callback of a command the pump step drains first.
+            worker.onCraftSettled = { [unowned worker] _, _ in worker.enqueueRunStart(command) }
+            let pressCell = worker.readFront().character.position
+            worker.writeInput(InputSnapshot(brushRadius: 8, explosionBrushSelected: true,
+                                            paintPressed: true, paintPressCell: pressCell))
+            worker.enqueueCommand(.tryCraft(spell: spell, request: 1), targetTick: 0)
+            worker.pump(steps: 1)
+            worker.onCraftSettled = nil
+
+            XCTAssertEqual(worker.runStartsApplied(), 2, "streamed: \(streamed)")
+            let urls = try files(in: directory)
+            XCTAssertEqual(urls.count, 2, "streamed: \(streamed)")
+            guard urls.count == 2 else { continue }
+            XCTAssertEqual(try ticks(of: urls[0]), [], "streamed: \(streamed)")
+            let recorded = try XCTUnwrap(try tickLines(of: urls[1]).first { $0.tick == 1 }, "streamed: \(streamed)")
+            XCTAssertTrue(recorded.input.paintPressed, "streamed: \(streamed)")
+            XCTAssertEqual(recorded.input.paintPressCell, pressCell, "streamed: \(streamed)")
+        }
     }
 
     func testRecordingDoesNotChangeTheCaveRun() throws {
@@ -257,7 +283,7 @@ final class ReplayRecorderHostTests: XCTestCase {
         }
         for direction in [1, -1, 0] {
             for worker in [recordedWorker, plainWorker] {
-                worker.writeInput(moving(direction).snapshot)
+                worker.writeInput(moving(direction))
                 worker.pump(steps: 10)
             }
         }
@@ -275,7 +301,7 @@ final class ReplayRecorderHostTests: XCTestCase {
         }
         for direction in [1, -1, 0] {
             for worker in [recordedWorker, plainWorker] {
-                worker.writeInput(moving(direction).snapshot)
+                worker.writeInput(moving(direction))
                 worker.pump(steps: 10)
             }
         }
@@ -530,7 +556,7 @@ final class ReplayRecorderHostTests: XCTestCase {
         startCaveRun(worker)
         worker.pump(steps: 2)
         try killCaveRun(worker)
-        worker.writeInput(moving(1).snapshot)
+        worker.writeInput(moving(1))
         worker.pump(steps: 5)
 
         let url = try XCTUnwrap(try files(in: directory).first)
@@ -547,7 +573,7 @@ final class ReplayRecorderHostTests: XCTestCase {
         run.testDamage(10_000, cause: .lava)
         worker.streamedRunForTesting = run
         XCTAssertEqual(worker.streamedRunForTesting?.vitals.outcome, .died)
-        worker.writeInput(moving(1).snapshot)
+        worker.writeInput(moving(1))
         worker.pump(steps: 5)
 
         let url = try XCTUnwrap(try files(in: directory).first)

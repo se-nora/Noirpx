@@ -111,92 +111,6 @@ final class InputSlot: @unchecked Sendable {
     }
 }
 
-// Legacy bridge: remove in remove-inputpayload-shim.
-/// One tick's input in the legacy shape. `GameModel` no longer builds one: it
-/// writes its `InputAdapter`'s snapshot to `SimulationWorker.writeInput`, and
-/// the worker builds its `HeldInput` with `HeldInput(snapshot:)`.
-/// `payload.snapshot` documents the snapshot `ShimInputAdapter.tick` reports
-/// for the same state, and `init(snapshot:)` backs the bridge tests in
-/// `InputSlotTests`. Both stay for the shim equivalence and legacy tests
-/// until `remove-inputpayload-shim`.
-struct InputPayload: Equatable, @unchecked Sendable {
-    /// Aggregated keyboard/touch controls for this tick.
-    var controls: GameplayInputResult = GameplayInputResult(horizontal: 0, jump: false, heldJump: false)
-
-    /// Held paint/cast state (continuous actions).
-    var heldInput: HeldInput = HeldInput()
-
-    /// Current cast aim cell.
-    var castAim: CellPosition? = nil
-
-    /// Current selected material for painting.
-    var selectedMaterial: Material = .sand
-
-    /// Whether the brush draws explosions instead of `selectedMaterial`.
-    var explosionBrushSelected = false
-}
-
-// Legacy bridge: remove in remove-inputpayload-shim.
-extension InputPayload {
-    /// `input` in the legacy shape. It drops what that shape cannot hold:
-    /// `paintClicks`, `paintStrokes`, `fluidActions`, `craftingActions`,
-    /// `wandSlotDelta` and `runControl` (the command queue carries those);
-    /// `heldInput` comes from `HeldInput(snapshot:)`.
-    init(snapshot input: InputSnapshot) {
-        self.init(
-            controls: GameplayInputResult(horizontal: Int(input.horizontal), jump: input.jump,
-                                          heldJump: input.heldJump),
-            heldInput: HeldInput(snapshot: input),
-            castAim: input.castAim,
-            selectedMaterial: input.selectedMaterial,
-            explosionBrushSelected: input.explosionBrushSelected
-        )
-    }
-
-    /// This payload as a snapshot, the way `ShimInputAdapter.tick` reports
-    /// the same state; clears nothing. The `InputSnapshot` initializer clamps
-    /// `controls.horizontal` to -1...1, so a payload outside that range does
-    /// not round-trip (the core clamps movement the same way).
-    var snapshot: InputSnapshot {
-        InputSnapshot(
-            horizontal: Int8(clamping: controls.horizontal),
-            heldJump: controls.heldJump,
-            paintHeld: heldInput.paintHeld,
-            paintCell: heldInput.paintCell,
-            castHeld: heldInput.castHeld,
-            castAim: castAim,
-            brushRadius: UInt8(clamping: heldInput.brushRadius),
-            selectedMaterial: selectedMaterial,
-            explosionBrushSelected: explosionBrushSelected,
-            jump: controls.jump,
-            paintPressed: heldInput.paintPressed,
-            paintPressCell: heldInput.paintPressCell,
-            castPressed: heldInput.castPressed
-        )
-    }
-}
-
-// Legacy bridge: remove in remove-inputpayload-shim.
-extension HeldInput {
-    /// The held paint and cast state of `input`, as the worker reads it each
-    /// tick. It drops `paintCell` when `paintHeld` is false and
-    /// `paintPressCell` when `paintPressed` is false, and `setBrushRadius`
-    /// clamps a `brushRadius` outside 1...`BrushShape.maxRadius`.
-    init(snapshot input: InputSnapshot) {
-        self.init()
-        setBrushRadius(Int(input.brushRadius))
-        // Both setters latch a press; the explicit edge below decides it.
-        if input.paintHeld { setPaintHeld(true, cell: input.paintCell) }
-        if input.paintPressed {
-            latchPaintPress(cell: input.paintPressCell)
-        } else {
-            clearPaintPress()
-        }
-        if input.castHeld { setCastHeld(true) }
-        if input.castPressed { latchCastPress() } else { clearCastPress() }
-    }
-}
-
 /// Fluid action types for one-shot flask operations.
 enum FluidAction: Sendable, Equatable {
     case collect(at: CellPosition)
@@ -305,13 +219,4 @@ enum SimulationCommand: Sendable, Equatable {
     /// End scenario playback: drops the runner and any failure and publishes
     /// `.empty`; a no-op when no scenario is installed. Not a run start.
     case endSandbox
-}
-
-/// Helper for consuming tick-based input on the main thread.
-/// Mirrors GameplayInput.consumeTick() but without consuming pendingJump
-/// (which is consumed once per tick on the main thread).
-struct TickInput {
-    var horizontal: Int = 0
-    var jump: Bool = false
-    var heldJump: Bool = false
 }

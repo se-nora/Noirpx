@@ -286,8 +286,9 @@ midnight still belongs to the day whose seed it plays.
 
 #### Hold-to-draw input (this increment, v0.31.0)
 
-- **Held state model:** `HeldInput` (GamePresentation) tracks `paintHeld` +
-  `paintCell` (left button / touch) and `castHeld` (right button, macOS only).
+- **Held state model:** `HeldInput` (GamePresentation) is the shim's held state:
+  `paintHeld` + `paintCell` (left button / touch) and `castHeld` (right button,
+  macOS only). The worker reads the same fields from the `InputSnapshot`.
   `GameModel` holds an `InputAdapter` (by default the `ShimInputAdapter`, whose
   `HeldInput` the legacy setters drive). Each rendered frame on the playing path
   `GameModel.update(at:)` copies the aim and the brush selections into the
@@ -303,20 +304,25 @@ midnight still belongs to the day whose seed it plays.
   `setTouch`, `activateControl`, `setPaintHeld`, `updatePaintHeldCell`,
   `setCastHeld`, `startCasting`, `stopCasting`) forward to the shim and do
   nothing with any other adapter; `GameModel.heldInput` is the shim's.
-- **Held brush:** once per tick the worker takes
-  `HeldInput.brushAction(explosionSelected:material:trail:)`: while `paintHeld`
-  and `paintCell != nil`, one dab of the brush radius, or with the Explosion brush
-  the blast due this tick, if any. Cursor movement while held updates `paintCell`
-  via `mouseDragged`/`touchesMoved`, and each drag segment is also enqueued as
-  its own `.paintStroke`. The cave clips strokes to `activeChunks`.
+- **Held brush:** once per tick the worker calls `BrushAction.held(...)` with the
+  fields of the consumed snapshot: while `paintHeld` and `paintCell != nil`, one
+  dab of the brush radius, or with the Explosion brush the blast due this tick,
+  if any. It ignores `paintCell` unless `paintHeld` and `paintPressCell` unless
+  `paintPressed`, and clamps the radius to `1...BrushShape.maxRadius`. A run
+  start in the same tick drops the press. Cursor movement while held updates
+  `paintCell` via `mouseDragged`/`touchesMoved`, and each drag segment is also
+  enqueued as its own `.paintStroke`. The cave clips strokes to `activeChunks`.
 - **Wand cast (hold, macOS right button):** `rightMouseDown` sets `castHeld=true`
   (unless it lands on a HUD region, which consumes it together with its drag and
-  up); each tick, if `castHeld && !isCasting`, `startCasting()` is attempted (gated by
-  cooldown/mana via `WandController.tryStartCast()`). While `isCasting`, the
+  up). Each tick the worker calls `WandController.tryStartCast()` (gated by
+  cooldown and mana) when `HeldCastRule.shouldAttempt(...)` holds: cast is held or
+  was pressed since the last tick, no cast is running, and attack is not blocked.
+  Only Cave Run passes `attackBlocked`. While `isCasting`, the
   existing per-tick ray advancement runs. When the ray completes and the button is
   still held, the next tick attempts a new cast. `rightMouseUp` sets
-  `castHeld=false`; the next tick calls `stopCasting()` which cancels for mana
-  refund if no batch was placed.
+  `castHeld=false`; the next tick `HeldCastRule.shouldStop(...)` holds for a
+  running cast and the worker calls `WandController.cancelCast()`, which refunds
+  mana if no batch was placed.
 - **iOS:** touch hold drives material paint only; no right-button equivalent, so
   `castHeld` stays false on iOS.
 - **Reset:** starting a run, resetting the clock and leaving the sandbox call
@@ -342,10 +348,12 @@ midnight still belongs to the day whose seed it plays.
   sequence of (tick, held, cell) pairs reproduces identical snapshot digests.
   No wall-clock timers are used; the held brush acts at most once per tick.
 - **Brush types (GamePresentation):** `HeldInput` latches `paintPressed` /
-  `paintPressCell` when paint goes from up to down, until `clearPaintPress()`;
-  its radius is `1...BrushShape.maxRadius`, and `BrushRadius.stepped` walks the
-  radius ladder. `brushAction(explosionSelected:material:trail:)` gives at most
-  one `BrushAction` per tick: a `.stroke`, or a `.blast` timed by
+  `paintPressCell` for the shim when paint goes from up to down, until
+  `clearPaintPress()`; the worker's edge is the snapshot's `paintPressed`, which
+  `consumeTransient()` clears. The radius is `1...BrushShape.maxRadius`, and
+  `BrushRadius.stepped` walks the radius ladder. `BrushAction.held(...)`, to which
+  `HeldInput.brushAction(explosionSelected:material:trail:)` delegates, gives at
+  most one `BrushAction` per tick: a `.stroke`, or a `.blast` timed by
   `PaintedBlastTrail` (a press fires once even if already released; a held
   brush fires again after moving `radius` cells or `repeatTicks` ticks).
 
@@ -923,9 +931,9 @@ shim is the only adapter the app creates.
   worker passes `characterInput` of the consumed snapshot to
   `CaveRun.advance(input:activeChunks:)`, and its `horizontal`, `jump` and
   `heldJump` to `StreamedRun.advance`; it never clamps or converts
-  `horizontal` itself. Held paint and cast run on the `HeldInput` the worker
-  builds with `HeldInput(snapshot:)`.
-- **Slot and bridge:** `InputSlot.write(_:)` merges each frame into the
+  `horizontal` itself. Held paint and cast run on the snapshot's fields through
+  `BrushAction.held` and `HeldCastRule`.
+- **Input slot:** `InputSlot.write(_:)` merges each frame into the
   unconsumed snapshot. Held fields come from the newest frame; `jump` and
   `castPressed` OR together; an older paint press and its cell survive only if
   the new frame has no press; `paintClicks`, `paintStrokes`, `fluidActions` and
@@ -939,20 +947,10 @@ shim is the only adapter the app creates.
   `drainCommands`, its own lock) is the only path for paint clicks and
   strokes, fluid, wand-slot, crafting and run-control one-shots. The worker
   ignores the snapshot's `paintClicks`, `paintStrokes`, `fluidActions`,
-  `craftingActions`, `wandSlotDelta` and `runControl` until
-  `remove-inputpayload-shim`, and no caller fills them, so nothing is applied
-  twice.
-- **Temporary bridge:** `GameModel` does not build an `InputPayload` and owns
-  no `GameplayInput` or `HeldInput` of its own; the shim does. `InputPayload`
-  is the legacy shape of one tick's input: `payload.snapshot` narrows
-  `controls.horizontal` to -1...1 and documents the snapshot
-  `ShimInputAdapter.tick` reports for the same state. `HeldInput(snapshot:)`
-  (used by the worker) drops `paintCell` when `paintHeld` is false and
-  `paintPressCell` when no press is pending. `InputPayload(snapshot:)`
-  additionally drops the one-shot arrays, `wandSlotDelta` and `runControl`;
-  only the `InputSlotTests` bridge tests use it. `HeldInput(snapshot:)`,
-  `InputPayload`, `InputPayload(snapshot:)` and `payload.snapshot` stay for the
-  shim equivalence and legacy tests until `remove-inputpayload-shim`.
+  `craftingActions`, `wandSlotDelta` and `runControl`, and no caller fills
+  them, so nothing is applied twice.
+- **Legacy input state:** `GameModel` owns no `GameplayInput` or `HeldInput` of
+  its own; the shim does.
 - **JSON:** encoding is synthesized: keys are property names and nil optionals
   are omitted. `CellPosition` is `{"x":…,"y":…}`, `Material` is its raw number,
   and a `FluidAction`, `CraftingAction` or `RunControlRequest` is an object

@@ -1,6 +1,7 @@
 import XCTest
 import GamePersistence
 import GamePresentation
+import InputAdapters
 import SimulationCore
 @testable import Noirpx
 
@@ -157,11 +158,11 @@ final class StreamedRunSaveSlotHostTests: XCTestCase {
     /// One worker tick with `input`; returns the bundle it published.
     private func step(_ worker: SimulationWorker,
                       _ input: (horizontal: Int, jump: Bool, heldJump: Bool)) -> SnapshotBundle {
-        worker.writeInput(InputPayload(controls: GameplayInputResult(
-            horizontal: input.horizontal,
-            jump: input.jump,
-            heldJump: input.heldJump
-        )).snapshot)
+        worker.writeInput(InputSnapshot(
+            horizontal: Int8(clamping: input.horizontal),
+            heldJump: input.heldJump,
+            jump: input.jump
+        ))
         worker.pump(steps: 1)
         return worker.readFront()
     }

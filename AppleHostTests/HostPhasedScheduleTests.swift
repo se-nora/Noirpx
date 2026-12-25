@@ -1,6 +1,7 @@
 import XCTest
 import GamePersistence
 import GamePresentation
+import InputAdapters
 import SimulationCore
 @testable import Noirpx
 
@@ -164,11 +165,9 @@ final class HostPhasedScheduleTests: XCTestCase {
         var digests: Set<UInt64> = []
         var positions: Set<CellPosition> = []
         for tick in 1...300 {
-            var payload = InputPayload()
-            payload.controls = GameplayInputResult(horizontal: (201...300).contains(tick) ? -1 : 1,
-                                                   jump: tick % 60 == 30)
+            let input = InputSnapshot(horizontal: (201...300).contains(tick) ? -1 : 1, jump: tick % 60 == 30)
             for worker in workers {
-                worker.writeInput(payload.snapshot)
+                worker.writeInput(input)
                 worker.pump(steps: 1)
             }
             let one = workers[0].readFront()

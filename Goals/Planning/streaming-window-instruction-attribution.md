@@ -21,7 +21,7 @@ Dispatch cost is suspected but not isolated.
 
 Isolate the growth, then set the test bound from the measurement.
 
-Also explain the `--streaming-priority` cache hit rate variation (38.6% to 99.6%
+Also explain the `--streaming-priority` cache hit rate variation (28.8% to 99.6%
 across runs, cause unknown), including whether the denser chunks of terrain
 version 4 lower it.
 

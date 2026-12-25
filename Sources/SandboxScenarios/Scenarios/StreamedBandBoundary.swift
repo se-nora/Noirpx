@@ -8,9 +8,7 @@ extension SandboxScenario {
     /// sanctuary room, so three `move` inputs take the character from the hall
     /// floor's hole to the undercroft floor's opening. Seed 1 at a 240-cell
     /// long edge shows water from tick 1 and slime from tick 88, above the
-    /// room, and ice from tick 271 and gold from tick 289, below it. A narrower
-    /// camera shows the Frozen Vault's pockets later, too late for the time box
-    /// to end before the character lands, hurt by the fall.
+    /// room, and ice from tick 271 and gold from tick 289, below it.
     static let streamedBandBoundary = SandboxScenario(
         id: "streamed-band-boundary",
         title: "Streamed band boundary",

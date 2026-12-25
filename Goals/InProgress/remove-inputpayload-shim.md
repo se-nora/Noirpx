@@ -49,8 +49,8 @@ Medians on the unchanged code, two runs: one-tick `write` 625 and 542 ns, `consu
 
 Showcase scenario: exempt (pure refactor).
 
-Visual check: UNVERIFIED. A headless Release session showed the explosion brush blasting at the pressed cells. The held material brush and the tapped and held wand cast were driven, but the captures do not show them clearly enough to count; hosted worker tests cover both.
+Visual check: UNVERIFIED. A headless Release session showed the explosion brush blasting at the pressed cells. The held material brush and the tapped and held wand cast were driven, but the captures do not show them clearly enough to count. Hosted worker tests check cast start, stop and mana use and the brush's world digests, not what is drawn on screen. One headless trace had a worker tick p95 of about 40 ms while the brush was held against about 13 ms before; there is no run on `main` to compare.
 
-Not verified: input feel by a human, a launch of the built app window, iPhone/iOS device behavior, timing under contention.
+Not verified: input feel by a human, a launch of the built app window (the permission mode denied the muted launch), iPhone/iOS device behavior, timing under contention.
 
 Follow-ups: `Goals/Planning/remove-legacy-gameplay-input.md` lists `HeldInput(snapshot:)`, which no longer exists, `Goals/Todo/touch-virtual-stick.md:43` names `InputPayload.controls`, and `Goals/Todo/input-controls.md` (lines 26 and 39) names `InputPayload`.

@@ -24,3 +24,17 @@ Show the effective recharge in the inventory wand header: `quickHands` gives `t 
 - Existing GamePresentation and HUDRender tests pass unmodified.
 
 ## Result
+
+The inventory wand header now shows the effective recharge: with `quickHands`
+it prints `t - t/4` through `WandPerkValues.rechargeTicks`, the same call the
+live `WandController` waits on; without the perk the text is unchanged.
+
+No showcase scenario: sandbox scenarios and `CaptureComparison` do not draw the
+inventory panel, and the simulation is unchanged.
+
+Unverified: a muted launch of the Release app in a real window (denied by
+permissions; only the headless app ran), a recharge timed in the running app,
+and physical-device behaviour.
+
+The Assemble Wand table and the Edit Wand `RC:` line still show the base value;
+`wand-panels-effective-recharge` covers them.

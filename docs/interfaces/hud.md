@@ -175,7 +175,7 @@ catch clicks through it.
   reserves room for it, so it never pushes the rest of the HUD up.
 - **`InventoryPanel`** (`Tab`, `INV`): top-left inside the safe area, below
   the top-left touch buttons when they are shown. The active wand's stats
-  (capacity, cast delay, recharge, mana cap), its slots in order with each spell's name,
+  (capacity, cast delay, effective recharge, mana cap), its slots in order with each spell's name,
   effective mana cost (as on the wand strip) and cooldown (empty slots dashed), the slot that fires next
   (`>`, the first occupied slot from `nextWandSlot`, as `WandController`
   picks it), the selected slot (highlighted row; `[` / `]` cycle it), and

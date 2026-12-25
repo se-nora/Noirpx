@@ -56,6 +56,29 @@ final class HeldRuleTests: XCTestCase {
         }
     }
 
+    /// The ticks on which a held explosion brush dragged 70 cells per tick
+    /// toward negative coordinates fires, with its trail kept across ticks.
+    private func firingTicks(brushRadius: Int, step: Int) -> [Int] {
+        var trail = PaintedBlastTrail()
+        return (0..<32).filter { tick in
+            BrushAction.held(paintHeld: true, paintCell: CellPosition(x: -step * tick, y: -5), paintPressed: false,
+                             paintPressCell: nil, brushRadius: brushRadius, explosionSelected: true,
+                             material: .water, trail: &trail) != nil
+        }
+    }
+
+    func testBlastRepeatSpacingUsesTheClampedRadius() {
+        // Held still: radius 1 repeats only at the interval, not every tick.
+        for radius in [-3, 0, 1] {
+            XCTAssertEqual(firingTicks(brushRadius: radius, step: 0), [0, 15, 30], "radius \(radius)")
+        }
+        // Dragged: 140 cells clear the maximum radius, 70 do not.
+        for radius in [BrushShape.maxRadius, BrushShape.maxRadius + 72] {
+            XCTAssertEqual(firingTicks(brushRadius: radius, step: 70), Array(stride(from: 0, to: 32, by: 2)),
+                           "radius \(radius)")
+        }
+    }
+
     func testCastRuleTruthTable() {
         // The rows that start a cast; every other combination does not.
         let starting: Set<[Bool]> = [[true, false], [false, true], [true, true]]

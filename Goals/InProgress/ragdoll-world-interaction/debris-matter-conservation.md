@@ -96,7 +96,8 @@ every golden and scenario fingerprint. With the debris words removed, 40 of 47 f
 7 are blast scenarios whose end state differs because thrown matter now lands: `bomb-crater` (also gained a water
 pool), `explosion-blast-shape`, `explosion-brush-craters`, `explosion-propagation`, `nested-payload-chain`,
 `painted-blast-creature-reach`, `timer-payload-bomb`. That control did not cover the slow cross-seed and creature
-relations save hashes.
+relations save hashes. `payload-speed-up`, added to `main` while this goal was open, was recorded again too; it
+throws bombs and was not part of that control, so whether its move is only the digest words is not checked.
 
 `explosion-blast-shape` also behaves differently: a thrown grain of gunpowder lands on fire and flashes at tick 36,
 so the scenario runs 99 ticks instead of 96.

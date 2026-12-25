@@ -859,7 +859,8 @@ the title, and never saved. Layout and drawing are in
   debris in stored chunks included. It does not hold the creatures,
   the explored map, or projectiles and explosions in flight: a loaded run rebuilds
   its creatures from the plan, so killed creatures return and damaged ones are
-  whole again.
+  whole again. Split children are not in the plan: they vanish on load, and a
+  parent that split before the save can return.
 - Save & Quit of a dead run is refused with "Save failed: Run has ended" and
   leaves the slot unchanged, so a dead run never resumes.
 - A save made while brush strokes or commands wait for the next tick that the
@@ -1052,39 +1053,36 @@ depths:
 
 | Band | W_b | Target | Measured | Kinds placed / rolled |
 | --- | --- | --- | --- | --- |
-| 0 | 6.8 | 0.053 | 0.043 | crawler 88/96, scuttler 59/67, bounder 30/34, slimeskimmer 0/29 |
-| 1 | 5.7 | 0.045 | 0.020 | basher 61/75, crawler 0/77, skitter 18/19, emberwing 1/42 |
-| 2 | 6.5 | 0.051 | 0.039 | basher 51/62, bounder 54/57, emberwing 0/18, spitling 54/61 |
-| 3 | 10.4 | 0.081 | 0.051 | crawler 54/55, scuttler 54/56, slimeskimmer 0/92, spitling 55/65, burstback 46/61 |
-| 4 | 10.2 | 0.080 | 0.062 | basher 27/35, crawler 59/66, crystalstalker 0/26, spitling 50/61, burstback 55/72, turretmoth 62/74 |
-| 5 | 11.0 | 0.086 | 0.064 | scuttler 83/88, slimeskimmer 0/56, spitling 53/59, burstback 68/81, turretmoth 58/67 |
-| 6 | 9.4 | 0.073 | 0.047 | basher 16/18, emberwing 3/81, spitling 66/72, burstback 56/70, turretmoth 52/58 |
-| 7 | 9.0 | 0.070 | 0.049 | bounder 28/30, crystalstalker 0/66, spitling 56/66, burstback 59/73, turretmoth 56/62 |
+| 0 | 8.8 | 0.069 | 0.057 | crawler 88/96, scuttler 59/67, bounder 30/34, slimeskimmer 0/29, cowardmite 34/34, healmender 21/23 |
+| 1 | 8.7 | 0.068 | 0.039 | basher 61/75, crawler 0/77, skitter 18/19, emberwing 0/42, suicidegrub 25/27, healmender 30/34, cowardmite 24/25 |
+| 2 | 12.5 | 0.098 | 0.078 | basher 51/62, bounder 54/57, emberwing 0/18, spitling 54/61, chargeshade 59/72, splitwing 43/60, skitter 58/62 |
+| 3 | 14.4 | 0.113 | 0.080 | crawler 54/55, scuttler 54/56, slimeskimmer 0/92, spitling 55/65, burstback 45/61, healmender 71/83, crystalstalker 50/55 |
+| 4 | 13.2 | 0.103 | 0.082 | basher 27/35, crawler 59/66, crystalstalker 0/26, spitling 50/61, burstback 55/72, turretmoth 62/74, suicidegrub 56/62, healmender 26/30 |
+| 5 | 14.0 | 0.109 | 0.092 | scuttler 83/88, slimeskimmer 0/56, spitling 53/59, burstback 68/81, turretmoth 58/67, broodmaw 41/44, cowardmite 75/80 |
+| 6 | 13.4 | 0.105 | 0.069 | basher 16/18, emberwing 0/81, spitling 66/72, burstback 56/70, turretmoth 52/58, chargeshade 20/22, splitwing 49/61, suicidegrub 24/29 |
+| 7 | 12.0 | 0.094 | 0.074 | bounder 28/30, crystalstalker 0/66, spitling 56/66, burstback 59/73, turretmoth 56/62, healmender 27/35, cowardmite 77/80 |
 
 A rolled kind with no site leaves its slot empty, so the measured density
-stays below the target. Two kinds cannot spawn on generated terrain at all:
-slimeskimmer's `inSlime` needs a slime floor cell, but every floor cell must
-block a character and slime does not; band 7's crystalstalker needs crystal
+stays below the target. Slimeskimmer cannot spawn on generated terrain at all:
+its `inSlime` needs a slime floor cell, but every floor cell must block a
+character and slime does not. Band 7's crystalstalker needs crystal
 (`inCrystal`), and no band's pockets hold crystal. Crawler in band 1, emberwing
-in band 2 and crystalstalker in band 4 are not seen in this sample, and
-emberwing places 1 of 42 rolls in band 1 and 3 of 81 in band 6.
-The reason is a prediction: lava and gunpowder lie only in the pockets of
-bands 1 and 6, more than 24 cells from every carved path, so few floors have
-them within 3 cells of the body (`nearLava`; in band 2 only a band 1 pocket
-across the boundary could), and few cavern floors have both a ceiling within 2 rows
-above the body (`onCeiling`) and ice within 2 cells (`inIce`). These kinds
-take 119 of band 1's 213 rolls, which puts band 1 below half its target. They
-also take 81 of band 6's 299 rolls and 66 of band 7's 297. The ranged kinds
-(spitling, burstback, turretmoth) need only `validFloor` and `air`, and place
-75 to 92 percent of their rolls, so bands 2 to 7 reach 63 to 78 percent of
-their target.
+in bands 1, 2 and 6, and crystalstalker in band 4 are not seen in this sample:
+no floor in the sampled chunks has lava or gunpowder within 3 cells of the body
+(`nearLava`), or both a ceiling within 2 rows above the body (`onCeiling`) and
+ice within 2 cells (`inIce`) ([placement gaps](creatures.md#placement-gaps)).
+These kinds take 119 of band 1's 299 rolls, which leaves band 1 at 57 percent
+of its target. They also take 81 of band 6's 411 rolls and 66 of band 7's 412.
+The ranged kinds (spitling, burstback, turretmoth) need only `validFloor`, plus
+`air` for spitling and burstback, and place 74 to 92 percent of their rolls.
+Bands 2 to 7 reach 66 to 84 percent of their target.
 
 **Cost (estimated, unmeasured).** A chunk whose slots roll nothing costs two
 hashes, four draws and two `bandBlend(atX:depth:)` calls: well under 1 µs. A chunk with a
 rolled kind generates its 72 × 72-cell window (about 1.3 times a 64 × 64
 chunk generation, 73 µs P50 in the PLAN.md baselines) and scans at most 4,096
 sites per rolled slot: about 100 to 200 µs. At the roll rates above, a call
-averaged over the bands takes under 10 µs.
+averaged over the bands takes about 10 to 20 µs.
 
 **Generated terrain only.** The plan reads the generator, never the resident
 world: a chunk the simulation changed, or one restored from
@@ -1127,7 +1125,10 @@ chunks × 2 slots); a split that would exceed it is refused as in Cave Run.
 The killed record keeps at most `maxKilledSpawns` = 512 identities (more than
 three simulated regions of spawns), forgetting the oldest first; a forgotten
 kill returns the next time its chunk is populated. Split children have no
-identity: they are never recorded and never return. Ids grow by `&+= 1`.
+identity: they are never recorded, and one that is evicted or left behind by a
+save never returns; the parent's kill is recorded like any other. Saves hold
+neither the children nor the kill record, so after a load the children are gone
+and the parent can return. Ids grow by `&+= 1`.
 
 **Terrain reads.** The creature step reads and writes the world through
 `StreamedCreatureCells`: a cell of a non-resident chunk reads as

@@ -18,7 +18,7 @@ final class StreamedCreatureSpawnPlanTests: XCTestCase {
         CaveBiomeRoster.config(forLevel: $0 + 1, height: 128).creatureRoster
     }
     /// Roster rows ("band kind") the sweep never places.
-    private let streamedRowGaps: Set<String> = [
+    static let streamedRowGaps: Set<String> = [
         "b0 slimeskimmer", "b3 slimeskimmer", "b5 slimeskimmer",
         "b1 crawler",
         "b1 emberwing", "b2 emberwing", "b6 emberwing",
@@ -348,7 +348,7 @@ final class StreamedCreatureSpawnPlanTests: XCTestCase {
         }
         report.append("two-spawn chunks: \(twoSpawnChunks)")
         print("StreamedCreatureSpawnPlan sweep (seed \(String(seed, radix: 16)))\n" + report.joined(separator: "\n"))
-        XCTAssertEqual(rowGaps, streamedRowGaps, "measured zero rows: \(rowGaps.sorted())")
+        XCTAssertEqual(rowGaps, Self.streamedRowGaps, "measured zero rows: \(rowGaps.sorted())")
         let neverPlaced = Set(rosters.flatMap { $0.map(\.kind) }).subtracting(placedAnywhere)
         XCTAssertEqual(neverPlaced, [.slimeskimmer, .emberwing], "species placed in no band")
     }

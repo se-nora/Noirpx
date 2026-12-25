@@ -30,6 +30,9 @@ This file is an index. Each contract lives in one subsystem document under
   world generation, authored worlds, the deterministic Cave Run session, and
   creature death outputs (remains, loot tables, pickups), and the creature
   pathfinder.
+- [Creatures](docs/interfaces/creatures.md) - the species catalog table, the
+  biome matrix for Cave Run and the streamed world, placement gaps and axis
+  coverage.
 - [Character](docs/interfaces/character.md) - `FixtureCharacter` physics shared
   by Beacon Run and Cave Run.
 - [Rigid bodies](docs/interfaces/rigid-bodies.md) - rigid body entities with

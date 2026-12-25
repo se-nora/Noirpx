@@ -2,7 +2,7 @@ import XCTest
 @testable import SimulationCore
 
 final class CreatureRosterBreadthTests: XCTestCase {
-    private struct Row: Hashable {
+    struct Row: Hashable {
         let level: Int
         let kind: Creature.Kind
     }
@@ -13,7 +13,7 @@ final class CreatureRosterBreadthTests: XCTestCase {
     private let height = 512
 
     /// Roster rows the Cave Run sample never places.
-    private static let caveRunRowGaps: Set<Row> = [
+    static let caveRunRowGaps: Set<Row> = [
         Row(level: 1, kind: .slimeskimmer),
         Row(level: 4, kind: .slimeskimmer),
         Row(level: 6, kind: .slimeskimmer),

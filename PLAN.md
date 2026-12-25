@@ -2109,10 +2109,15 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   hostile to every other kind. Only melee biters pick a creature target, and
   they bite it through the same damage path as the player's hits. A target
   lock wins over the player until the lock dies or the holder goes idle, so a
-  fight does not flip between targets each tick. Rosters stay all-cavern and
-  the brood species stay out of every biome roster: brood creatures reach a
-  run through authored placement and splitting, so no shipped band mixes the
-  factions unasked and generated worlds keep their creature mix. The skitter
+  fight does not flip between targets each tick. The brood parents are
+  rostered, `splitwing` on levels 3 and 7 and `broodmaw` on level 6, so those
+  levels and their streamed bands mix the factions and the two sides fight
+  each other as well as the player. Tradeoff: every split species can be met
+  in play and a level holds fights the player can use or walk into, but those
+  fights can thin a level before the player arrives, their splits count
+  against the live-creature cap, and split children are not saved. Way back:
+  delete the three appended roster entries; `broodmite` and `splitling` are
+  never rostered and reach a run only by splitting. The skitter
   is the neutral species: it leaves the player alone until the player hurts
   it, because the cavern needs one harmless creature that shows a
   creature-versus-creature rule without a player check, and it keeps the

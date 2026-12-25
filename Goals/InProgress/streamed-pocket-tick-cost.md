@@ -1,7 +1,7 @@
 ---
 id: streamed-pocket-tick-cost
 title: Stop resting slime and ice from allocating every tick
-status: todo
+status: inprogress
 priority: 25
 complexity: 6
 track: perf

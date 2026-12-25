@@ -3,7 +3,8 @@ import XCTest
 @testable import SimulationCore
 
 /// Resting slime and ice take their turns without heap allocations: a tick
-/// allocates the same whatever the number of resting cells.
+/// allocates the same whatever the number of resting cells, and the same as a
+/// tick over stone that does nothing.
 ///
 /// Every scene lies inside chunk (0, 0), at least the phased reach from its
 /// edges, so no tick needs a provisional chunk. The smallest of several windows
@@ -82,6 +83,80 @@ final class RestingMaterialAllocationTests: XCTestCase {
         }
         XCTAssertTrue(few.movedBetweenWindows)
         XCTAssertTrue(many.movedBetweenWindows)
+    }
+
+    /// A cup of stone has no work, so equal costs mean that the material pass
+    /// over slime allocates nothing at all: no turn and no pass buffer.
+    func testRestingSlimeAllocatesLikeStone() throws {
+        try assertAllocatesLikeStone(.slime)
+    }
+
+    func testRestingIceAllocatesLikeStone() throws {
+        try assertAllocatesLikeStone(.ice)
+    }
+
+    private func assertAllocatesLikeStone(_ material: Material) throws {
+        let meter = try AllocationMeter()
+        defer { meter.remove() }
+        let stone = try measureCup(of: .solid, rowStep: 1, meter: meter)
+        XCTAssertEqual(stone.simulation.phasedDiagnostics.unitsPerPhase, [0, 0, 0, 0])
+        for rowStep in [2, 1] {
+            let run = try measureCup(of: material, rowStep: rowStep, meter: meter)
+            XCTAssertEqual(run.cost, stone.cost, "every \(rowStep). row of \(material)")
+            XCTAssertEqual(run.simulation.phasedDiagnostics.unitsPerPhase, [1, 1, 1, 1])
+        }
+    }
+
+    // MARK: Copies
+
+    /// A copy shares the retained pass buffers until either simulation
+    /// advances; both then go on as if no copy had been made. The copy is taken
+    /// after the buffers were used but while no chunk is live, because copies
+    /// share the contents of live chunks.
+    func testCopiedSimulationKeepsAdvancingIdentically() throws {
+        var untouched = try simulationWithUsedBuffers()
+        var original = try simulationWithUsedBuffers()
+        var copy = original
+        Self.dropSlimeAndIce(into: &untouched)
+        Self.dropSlimeAndIce(into: &original)
+        Self.dropSlimeAndIce(into: &copy)
+
+        for tick in 21...80 {
+            try Self.advance(&untouched, ticks: 1)
+            try Self.advance(&copy, ticks: 1)
+            try Self.advance(&original, ticks: 1)
+            let expected = untouched.snapshot.digest
+            XCTAssertEqual(original.snapshot.digest, expected, "original, tick \(tick)")
+            XCTAssertEqual(copy.snapshot.digest, expected, "copy, tick \(tick)")
+        }
+        XCTAssertGreaterThan(copy.phasedDiagnostics.unitsPerPhase.reduce(0, +), 4)
+        XCTAssertEqual(copy.material(at: CellPosition(x: 0, y: 40)), .empty, "nothing fell")
+    }
+
+    /// Twenty ticks of falling slime and ice, then every cell erased.
+    private func simulationWithUsedBuffers() throws -> Simulation {
+        var simulation = Simulation(seed: 42, schedule: try .phased(workers: 2))
+        Self.dropSlimeAndIce(into: &simulation)
+        try Self.advance(&simulation, ticks: 20)
+        XCTAssertGreaterThan(simulation.phasedDiagnostics.unitsPerPhase.reduce(0, +), 4)
+        for position in simulation.snapshot.fullChunks.map(\.position) {
+            for y in 0..<SimulationGrid.chunkSize {
+                for x in 0..<SimulationGrid.chunkSize {
+                    simulation.set(.empty, at: CellPosition(x: position.x * SimulationGrid.chunkSize + x,
+                                                            y: position.y * SimulationGrid.chunkSize + y))
+                }
+            }
+        }
+        XCTAssertEqual(simulation.allocatedChunkCount, 0)
+        return simulation
+    }
+
+    /// A row of slime and ice above a floor, across several chunks.
+    private static func dropSlimeAndIce(into simulation: inout Simulation) {
+        for x in -40...100 {
+            simulation.set(.solid, at: CellPosition(x: x, y: -10))
+            simulation.set(x % 2 == 0 ? .slime : .ice, at: CellPosition(x: x, y: 40))
+        }
     }
 
     // MARK: Filled cups

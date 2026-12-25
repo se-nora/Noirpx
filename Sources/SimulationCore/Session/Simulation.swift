@@ -239,15 +239,32 @@ public struct Simulation {
     }
     private let snapshotAssemblyCache = SnapshotCache()
 
+    /// A live active chunk with work at tick start, and the state the phased
+    /// material pass captures for it.
+    private typealias PhasedSource = (position: ChunkPosition, chunk: SimulationChunk,
+                                      isActing: Bool, dirtyRect: ChunkRect?)
+
     /// Reusable state of the phased material pass: the chunk table with its
-    /// recycle pool, one worker per worker index, the unit cursor, and the
-    /// diagnostics of the last phased tick. A class box so `Simulation` stays a
-    /// value; `advance` replaces it when a copy of this simulation shares it.
+    /// recycle pool, one worker per worker index, the unit cursor, the pass
+    /// buffers, and the diagnostics of the last phased tick. A class box so
+    /// `Simulation` stays a value; `advance` replaces it when a copy of this
+    /// simulation shares it.
     private final class PhasedScratch {
         let table = PhasedChunkTable()
         let workers: [PhasedWorker]
         let cursor = PhasedWorker.UnitCursor()
         var diagnostics = PhasedChunkTable.Diagnostics()
+        // Buffers of the pass, empty between ticks. The owner thread takes one
+        // out, uses it as a local and puts it back emptied with its capacity.
+        var sources: [PhasedSource] = []
+        /// Position of each source.
+        var sourcePositions: [ChunkPosition] = []
+        /// Table entry of each source.
+        var sourceEntries: [Int] = []
+        /// Threads that processed a unit this tick.
+        var threads: Set<UInt64> = []
+        /// Entries the workers touched in the current phase.
+        var touched: [Int] = []
 
         init(workerCount: Int) {
             workers = (0..<workerCount).map { _ in PhasedWorker() }
@@ -2589,11 +2606,6 @@ extension Simulation {
 // MARK: - Phased material pass
 
 extension Simulation {
-    /// A live active chunk with work at tick start, and the state the pass
-    /// captures for it.
-    private typealias PhasedSource = (position: ChunkPosition, chunk: SimulationChunk,
-                                      isActing: Bool, dirtyRect: ChunkRect?)
-
     /// Runs the material pass as four checkerboard phases of tiles
     /// (`SimulationSchedule.phased(workers:)`).
     ///
@@ -2611,12 +2623,14 @@ extension Simulation {
         let scratch = phasedScratchForAdvance(workerCount: workerCount)
         let table = scratch.table
         var diagnostics = PhasedChunkTable.Diagnostics()
-        var threads = Set<UInt64>()
+        var threads = scratch.threads
+        scratch.threads = []
         for worker in scratch.workers {
             worker.resetReachAudit()
         }
 
-        var sources: [PhasedSource] = []
+        var sources = scratch.sources
+        scratch.sources = []
         for slot in allocatedSlots {
             guard let contents = chunks[slot], contents.actingCellCount > 0 || contents.dirtyRect != nil else {
                 continue
@@ -2633,8 +2647,19 @@ extension Simulation {
         sources.sort { ordered($0.position, $1.position) }
 
         let tickRandomState = randomState
-        table.begin(sources: sources.map(\.position))
-        let sourceEntries = sources.map { table.addExisting($0.chunk, at: $0.position, writable: true) }
+        var sourcePositions = scratch.sourcePositions
+        scratch.sourcePositions = []
+        for source in sources {
+            sourcePositions.append(source.position)
+        }
+        table.begin(sources: sourcePositions)
+        sourcePositions.removeAll(keepingCapacity: true)
+        scratch.sourcePositions = sourcePositions
+        var sourceEntries = scratch.sourceEntries
+        scratch.sourceEntries = []
+        for source in sources {
+            sourceEntries.append(table.addExisting(source.chunk, at: source.position, writable: true))
+        }
 
         for phase in 0..<PhasedChunkTable.phaseCount {
             buildPhasedUnits(phase: phase, sources: sources, sourceEntries: sourceEntries,
@@ -2650,11 +2675,20 @@ extension Simulation {
             }
             mergePhasedWorkers(scratch, nextTick: nextTick)
         }
+        // Before the commit, so the scratch never keeps a chunk alive.
+        sources.removeAll(keepingCapacity: true)
+        scratch.sources = sources
+        sourceEntries.removeAll(keepingCapacity: true)
+        scratch.sourceEntries = sourceEntries
 
         diagnostics.provisionalEntryCount = commitPhasedTable(table)
         _ = nextRandom()
         diagnostics.threadCount = threads.count
-        diagnostics.maxObservedReach = scratch.workers.map(\.maxObservedReach).max() ?? 0
+        threads.removeAll(keepingCapacity: true)
+        scratch.threads = threads
+        for worker in scratch.workers {
+            diagnostics.maxObservedReach = max(diagnostics.maxObservedReach, worker.maxObservedReach)
+        }
         scratch.diagnostics = diagnostics
     }
 
@@ -2821,7 +2855,8 @@ extension Simulation {
         let table = scratch.table
         let workers = scratch.workers
         let width = Self.chunkWidth
-        var touched: [Int] = []
+        var touched = scratch.touched
+        scratch.touched = []
         for worker in workers {
             touched.append(contentsOf: worker.touchedEntries)
         }
@@ -2866,6 +2901,8 @@ extension Simulation {
             }
             wakePhasedEdgeNeighbours(of: entry.position, delta: delta, table: table)
         }
+        touched.removeAll(keepingCapacity: true)
+        scratch.touched = touched
 
         var explosions: [PhasedWorker.PendingExplosion] = []
         for worker in workers {

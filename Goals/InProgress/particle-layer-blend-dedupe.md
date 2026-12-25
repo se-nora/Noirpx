@@ -79,11 +79,12 @@ skipped), with existing tests unmodified. All 24 hosted `MetalRendererTests`
 passed, including the translucent-particle and blast-flash parity cases. The
 macOS Debug and Release builds succeeded with no new warnings. The Release app
 ran headless, and the captures the PO opened show a normal world. The merge is
-gated on `scripts/checks.sh --full`.
+gated on `scripts/checks.sh --full`, which also passed on each of three gate runs
+that could not deliver because `main` moved (latest: 4753 unit and 1051 hosted
+tests, iOS simulator build and headless smoke included).
 
 Unverified: a windowed `--muted` launch (denied by the permission mode), a
 before/after capture comparison, a clearly identified creature in the captures
-(visual check recorded UNVERIFIED), draw performance, and physical devices. No
-iOS build was run before the merge checks.
+(visual check recorded UNVERIFIED), draw performance, and physical devices.
 
 No showcase scenario: pure refactor.

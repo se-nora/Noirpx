@@ -59,7 +59,7 @@ public struct HeldInput: Equatable, Sendable {
 
     /// Sets the brush radius, clamped to 1...`BrushShape.maxRadius`.
     public mutating func setBrushRadius(_ radius: Int) {
-        brushRadius = max(1, min(BrushShape.maxRadius, radius))
+        brushRadius = BrushRadius.clamped(radius)
     }
 
     public mutating func reset() { self = HeldInput() }
@@ -72,17 +72,14 @@ public struct HeldInput: Equatable, Sendable {
             .map { ($0, material) }
     }
 
-    /// Whether a cast should be attempted this tick: cast is held or was
-    /// pressed since the last tick, no cast sequence is running, and the
-    /// player's statuses do not block attack. A press dropped while blocked is
-    /// not buffered; a held cast fires on the first unblocked tick.
+    /// Whether a cast should be attempted this tick (`HeldCastRule.shouldAttempt`).
     public func shouldAttemptCast(isCasting: Bool, attackBlocked: Bool = false) -> Bool {
-        (castHeld || castPressed) && !isCasting && !attackBlocked
+        HeldCastRule.shouldAttempt(castHeld: castHeld, castPressed: castPressed, isCasting: isCasting, attackBlocked: attackBlocked)
     }
 
-    /// Whether a cast should be stopped this tick given held state and current casting.
+    /// Whether a cast should be stopped this tick (`HeldCastRule.shouldStop`).
     public func shouldStopCast(isCasting: Bool) -> Bool {
-        !castHeld && isCasting
+        HeldCastRule.shouldStop(castHeld: castHeld, isCasting: isCasting)
     }
 }
 

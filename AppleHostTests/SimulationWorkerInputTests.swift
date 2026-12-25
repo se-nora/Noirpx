@@ -6,8 +6,8 @@ import SimulationCore
 
 /// The worker's tick reads the `InputSnapshot` it consumed, on a worker whose
 /// thread is never started, driven by `pump(steps:)`. Movement reaches the
-/// core through `characterInput`, held paint and cast through
-/// `HeldInput(snapshot:)`, and one-shot actions only through the
+/// core through `characterInput`, held paint through `BrushAction.held`, held
+/// cast through `HeldCastRule`, and one-shot actions only through the
 /// `SimulationCommand` queue.
 final class SimulationWorkerInputTests: XCTestCase {
 

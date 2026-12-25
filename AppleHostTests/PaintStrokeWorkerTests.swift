@@ -76,12 +76,9 @@ final class PaintStrokeWorkerTests: XCTestCase {
 
     /// An explosion tap on the middle of the painted stroke, not yet consumed.
     private func writeExplosionTap(on painted: PaintedRun) {
-        var payload = InputPayload()
-        payload.explosionBrushSelected = true
-        payload.heldInput.setBrushRadius(8)
-        payload.heldInput.setPaintHeld(true, cell: CellPosition(x: painted.start.x + 20, y: painted.start.y))
-        payload.heldInput.setPaintHeld(false, cell: nil)
-        painted.worker.writeInput(payload.snapshot)
+        let cell = CellPosition(x: painted.start.x + 20, y: painted.start.y)
+        painted.worker.writeInput(InputSnapshot(brushRadius: 8, explosionBrushSelected: true,
+                                                paintPressed: true, paintPressCell: cell))
     }
 
     func testExplosionTapBreaksPaintedRock() throws {

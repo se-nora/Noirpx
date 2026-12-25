@@ -1191,8 +1191,8 @@ and `lockedTargetId` in the creature relations block
   `StatusSlots.blocks(_:)`, the table creatures use.
   `CaveRun.playerMovementBlocked` / `playerAttackBlocked` report it. Frozen
   blocks movement, `throwFlask` and wand casts (the host through
-  `HeldInput.shouldAttemptCast(isCasting:attackBlocked:)`, and
-  `SandboxRunner`). Stunned blocks movement only. A status present when an
+  `HeldCastRule.shouldAttempt(castHeld:castPressed:isCasting:attackBlocked:)`,
+  and `SandboxRunner`). Stunned blocks movement only. A status present when an
   advance begins blocks that advance. One applied during a tick blocks the next
   D-1 advances. One applied between ticks blocks the next D. Ticks apply
   statuses through `applyPlayerStatus(_:)`, except that water contact calls

@@ -290,8 +290,7 @@ final class SimulationWorker {
     /// reads its held fields, `jump`, `paintPressed`, `paintPressCell` and
     /// `castPressed`. It ignores `paintClicks`, `paintStrokes`,
     /// `fluidActions`, `craftingActions`, `wandSlotDelta` and `runControl`;
-    /// those actions go only through `enqueueCommand` and `enqueueRunStart`
-    /// until `remove-inputpayload-shim`.
+    /// those actions go only through `enqueueCommand` and `enqueueRunStart`.
     func writeInput(_ snapshot: InputSnapshot) {
         inputSlot.write(snapshot)
     }
@@ -1031,15 +1030,28 @@ final class SimulationWorker {
         self.previousSnapshot = nil
     }
 
-    /// The drain of a tick whose input is already consumed. A run start in it
-    /// drops that input's paint press, as `resetPaintedBlast` does for one
-    /// still in the slot.
-    private func drainCommands(clearingPaintPressIn held: inout HeldInput) {
+    /// Applies the commands due this tick; returns whether one of them started
+    /// a new run generation.
+    private func drainTickCommands() -> Bool {
         let generation = runGeneration
         drainAndProcessCommands(upToTick: totalSteps + 1)
-        if runGeneration != generation {
-            held.clearPaintPress()
-        }
+        return runGeneration != generation
+    }
+
+    /// The held brush's work for the tick that consumed `input`. A run start
+    /// in that tick's drain drops the consumed paint press, as
+    /// `resetPaintedBlast` does for one still in the slot.
+    private func heldBrushAction(for input: InputSnapshot, runStarted: Bool) -> BrushAction? {
+        BrushAction.held(
+            paintHeld: input.paintHeld,
+            paintCell: input.paintCell,
+            paintPressed: input.paintPressed && !runStarted,
+            paintPressCell: input.paintPressCell,
+            brushRadius: Int(input.brushRadius),
+            explosionSelected: input.explosionBrushSelected,
+            material: input.selectedMaterial,
+            trail: &paintedBlastTrail
+        )
     }
 
     /// Advances the simulation by one tick and publishes the bundle.
@@ -1059,7 +1071,6 @@ final class SimulationWorker {
         // cast press); the slot keeps only held state for later ticks.
         let input = inputSlot.consumeTransient()
         let movement = input.characterInput
-        var held = HeldInput(snapshot: input)
 
         // Compute active chunks from worker's viewport + character camera center
         let activeChunks = computeActiveChunks(run: run)
@@ -1069,7 +1080,12 @@ final class SimulationWorker {
         let isCasting: Bool
         if var wc = wandController {
             isCasting = !wc.isIdle
-            let shouldAttempt = held.shouldAttemptCast(isCasting: isCasting, attackBlocked: run.playerAttackBlocked)
+            let shouldAttempt = HeldCastRule.shouldAttempt(
+                castHeld: input.castHeld,
+                castPressed: input.castPressed,
+                isCasting: isCasting,
+                attackBlocked: run.playerAttackBlocked
+            )
             if shouldAttempt {
                 _ = wc.tryStartCast()
             }
@@ -1086,14 +1102,14 @@ final class SimulationWorker {
         }
 
         // Release path: cancel cast when held is released mid-sequence
-        if held.shouldStopCast(isCasting: isCasting),
+        if HeldCastRule.shouldStop(castHeld: input.castHeld, isCasting: isCasting),
            var wc = wandController {
             wc.cancelCast()
             self.wandController = wc
         }
 
         // Drain commands due at or before the next worker tick.
-        drainCommands(clearingPaintPressIn: &held)
+        let runStarted = drainTickCommands()
         recordReplayTick(input)
 
         // Re-fetch run after drain (run-control may have replaced it).
@@ -1116,11 +1132,7 @@ final class SimulationWorker {
         }
 
         // Held brush: this tick's dab or painted blast
-        switch held.brushAction(
-            explosionSelected: input.explosionBrushSelected,
-            material: input.selectedMaterial,
-            trail: &paintedBlastTrail
-        ) {
+        switch heldBrushAction(for: input, runStarted: runStarted) {
         case let .stroke(from, to, radius, material):
             try? run.enqueuePaintStroke(from: from, to: to, radius: radius, material: material, clip: activeChunks)
         case let .blast(center, radius):
@@ -1242,12 +1254,12 @@ final class SimulationWorker {
     private func advanceStreamedRun() {
         let input = inputSlot.consumeTransient()
         let movement = input.characterInput
-        var held = HeldInput(snapshot: input)
 
         let isCasting: Bool
         if var wc = wandController {
             isCasting = !wc.isIdle
-            if held.shouldAttemptCast(isCasting: isCasting) {
+            if HeldCastRule.shouldAttempt(castHeld: input.castHeld, castPressed: input.castPressed,
+                                          isCasting: isCasting) {
                 _ = wc.tryStartCast()
             }
             self.wandController = wc
@@ -1261,13 +1273,13 @@ final class SimulationWorker {
             self.wandController = wc
         }
 
-        if held.shouldStopCast(isCasting: isCasting),
+        if HeldCastRule.shouldStop(castHeld: input.castHeld, isCasting: isCasting),
            var wc = wandController {
             wc.cancelCast()
             self.wandController = wc
         }
 
-        drainCommands(clearingPaintPressIn: &held)
+        let runStarted = drainTickCommands()
         recordReplayTick(input)
 
         // Run control may have replaced or ended the streamed run.
@@ -1287,11 +1299,7 @@ final class SimulationWorker {
             }
         }
 
-        switch held.brushAction(
-            explosionSelected: input.explosionBrushSelected,
-            material: input.selectedMaterial,
-            trail: &paintedBlastTrail
-        ) {
+        switch heldBrushAction(for: input, runStarted: runStarted) {
         case let .stroke(from, to, radius, material):
             try? streamedRun?.enqueuePaintStroke(from: from, to: to, radius: radius, material: material)
         case let .blast(center, radius):
@@ -1481,9 +1489,8 @@ final class SimulationWorker {
             break
 
         case .setCastHeld:
-            // Cast held state lives in HeldInput (read from the input snapshot
-            // each tick). This command remains a no-op to avoid double-fire; the
-            // input snapshot path drives held cast via HeldInput.shouldAttemptCast.
+            // The held cast comes from the input snapshot each tick, through
+            // HeldCastRule. This command is a no-op to avoid double-fire.
             break
 
         case .cycleWandMaterial:

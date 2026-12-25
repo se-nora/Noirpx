@@ -31,3 +31,24 @@ group: input-controls-core
 - The lock hold time of `InputSlot.write` and `consumeTransient` is measured once callers fill the one-shot arrays (name the measuring tool or test in `## Result`), and the number is recorded in `## Result`.
 - The `SimulationCommand` queue and the snapshot arrays never apply one action twice; a test checks this.
 - Docs are current, there are zero new warnings, and existing digests are unchanged.
+
+## Result
+
+The legacy input bridge is gone: `InputPayload`, `InputPayload(snapshot:)`, `payload.snapshot` and `HeldInput(snapshot:)` are deleted, and the worker applies the held cast and brush rules to the consumed `InputSnapshot`. The rules moved out of `HeldInput` into `HeldCastRule` (new) and `BrushAction.held`; `HeldInput` keeps its methods for the shim and delegates to them. No behavior change is intended, and no scenario fingerprint file changed.
+
+The four bridge tests were deleted with the bridge. `Tests/GamePresentationTests/HeldRuleTests.swift` covers the rules, and `SimulationWorkerInputTests.testQueueAndSnapshotNeverApplyOneActionTwice` checks that the queue and the snapshot arrays never apply one action twice.
+
+Lock timing, from `InputSlotTests.testLockTimingWithFilledArrays` (Release, Mac15,12, macOS 27.3.1), on the finished code:
+
+| Load | Stored elements | Samples | `write` median / max | `consumeTransient` median / max |
+|---|---|---|---|---|
+| one tick | 16 clicks, 8 strokes, 4 fluid, 4 crafting | 2000 | 542 / 20834 ns | 83 / 292 ns |
+| backlog of 600 frames | 4808 clicks, 2404 strokes, 1202 fluid, 1202 crafting | 50 | 8250 / 9875 ns | 125 / 917 ns |
+
+Medians on the unchanged code, two runs: one-tick `write` 625 and 542 ns, `consumeTransient` 83 ns; backlog `write` 9292 and 8583 ns, `consumeTransient` 208 and 125 ns. An earlier run on the finished code, inside the larger host test run, had lower medians (375, 42, 4458 and 83 ns). This goal does not touch the slot's methods, so that spread is between runs, not a speedup. Uncontended whole-call time, standing in for lock hold time as an upper bound; the arrays were filled by the test, since no caller fills them.
+
+Showcase scenario: exempt (pure refactor).
+
+Not verified: input feel by a human, iPhone/iOS device behavior, timing under contention.
+
+Follow-ups: `Goals/Planning/remove-legacy-gameplay-input.md` lists `HeldInput(snapshot:)`, which no longer exists, and `Goals/Todo/touch-virtual-stick.md:43` names `InputPayload.controls`.

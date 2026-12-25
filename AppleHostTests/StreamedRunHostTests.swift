@@ -1,6 +1,7 @@
 import XCTest
 import GamePersistence
 import GamePresentation
+import InputAdapters
 @testable import SimulationCore
 @testable import Noirpx
 
@@ -318,9 +319,7 @@ final class StreamedRunHostTests: XCTestCase {
         let shaftX = StreamedWorldGenerator(seed: Self.seed).corridorCenterX(atY: -80) - 2
         let startX = bundle.character.position.x
         let direction = shaftX < startX ? -1 : 1
-        var payload = InputPayload()
-        payload.controls = GameplayInputResult(horizontal: direction, jump: false, heldJump: false)
-        worker.writeInput(payload.snapshot)
+        worker.writeInput(InputSnapshot(horizontal: Int8(clamping: direction)))
         XCTAssertTrue(poll { worker.readFront().character.position.x != startX }, "character never moved")
         let moved = worker.readFront()
         XCTAssertEqual((moved.character.position.x - startX).signum(), direction)
@@ -866,11 +865,11 @@ final class StreamedRunHostTests: XCTestCase {
     /// One worker tick with `input`; returns the bundle it published.
     private func step(_ worker: SimulationWorker,
                       _ input: (horizontal: Int, jump: Bool, heldJump: Bool)) -> SnapshotBundle {
-        worker.writeInput(InputPayload(controls: GameplayInputResult(
-            horizontal: input.horizontal,
-            jump: input.jump,
-            heldJump: input.heldJump
-        )).snapshot)
+        worker.writeInput(InputSnapshot(
+            horizontal: Int8(clamping: input.horizontal),
+            heldJump: input.heldJump,
+            jump: input.jump
+        ))
         worker.pump(steps: 1)
         return worker.readFront()
     }

@@ -6,11 +6,9 @@ import os
 @testable import Noirpx
 
 /// Input edges written by the main thread reach the worker exactly once,
-/// even when more frames are written than ticks consume. The slot stores
-/// `InputSnapshot`s. `bridged(_:)` reads a consumed snapshot through
-/// `InputPayload(snapshot:)`, which builds its `HeldInput` with the same
-/// `HeldInput(snapshot:)` the worker uses. The worker itself no longer goes
-/// through `InputPayload`.
+/// even when more frames are written than ticks consume. The tests read
+/// `consumeTransient()` as the worker does and apply the worker's rules,
+/// `HeldCastRule` and `BrushAction.held`.
 final class InputSlotTests: XCTestCase {
 
     private let tapCell = CellPosition(x: 3, y: 4)
@@ -51,18 +49,21 @@ final class InputSlotTests: XCTestCase {
         )
     }
 
-    /// What the worker reads for one tick.
-    private func bridged(_ slot: InputSlot) -> InputPayload {
-        InputPayload(snapshot: slot.consumeTransient())
+    /// Whether the worker would start a cast on a tick that consumed `input`.
+    private func attemptsCast(_ input: InputSnapshot) -> Bool {
+        HeldCastRule.shouldAttempt(castHeld: input.castHeld, castPressed: input.castPressed, isCasting: false)
     }
 
     /// The painted blasts of the next `ticks` ticks the worker would run.
     private func paintedBlasts(from slot: InputSlot, ticks: Int) -> [BrushAction] {
         var trail = PaintedBlastTrail()
         return (0..<ticks).compactMap { _ in
-            let payload = bridged(slot)
-            return payload.heldInput.brushAction(explosionSelected: payload.explosionBrushSelected,
-                                                 material: payload.selectedMaterial, trail: &trail)
+            let input = slot.consumeTransient()
+            return BrushAction.held(paintHeld: input.paintHeld, paintCell: input.paintCell,
+                                    paintPressed: input.paintPressed, paintPressCell: input.paintPressCell,
+                                    brushRadius: Int(input.brushRadius),
+                                    explosionSelected: input.explosionBrushSelected,
+                                    material: input.selectedMaterial, trail: &trail)
         }
     }
 
@@ -87,40 +88,40 @@ final class InputSlotTests: XCTestCase {
     func testCastTapBetweenFramesReachesWorkerOnce() {
         let slot = InputSlot()
         slot.write(castTap)
-        let tick1 = bridged(slot)
-        XCTAssertFalse(tick1.heldInput.castHeld)
-        XCTAssertTrue(tick1.heldInput.shouldAttemptCast(isCasting: false), "a tap starts a cast")
-        let tick2 = bridged(slot)
-        XCTAssertFalse(tick2.heldInput.shouldAttemptCast(isCasting: false), "a tap starts only one cast")
+        let tick1 = slot.consumeTransient()
+        XCTAssertFalse(tick1.castHeld)
+        XCTAssertTrue(attemptsCast(tick1), "a tap starts a cast")
+        let tick2 = slot.consumeTransient()
+        XCTAssertFalse(attemptsCast(tick2), "a tap starts only one cast")
     }
 
     func testCastPressIsNotOverwrittenByALaterFrameBeforeATick() {
         let slot = InputSlot()
         slot.write(castTap)
         slot.write(.empty)  // next frame, no press, written before the worker ticks
-        XCTAssertTrue(bridged(slot).heldInput.castPressed)
-        XCTAssertFalse(bridged(slot).heldInput.castPressed)
+        XCTAssertTrue(slot.consumeTransient().castPressed)
+        XCTAssertFalse(slot.consumeTransient().castPressed)
     }
 
     func testJumpPressIsNotOverwrittenByALaterFrameBeforeATick() {
         let slot = InputSlot()
         slot.write(InputSnapshot(heldJump: true, jump: true))
         slot.write(InputSnapshot(horizontal: 1))
-        let tick1 = bridged(slot)
-        XCTAssertTrue(tick1.controls.jump, "the unconsumed jump edge survives the newer frame")
-        XCTAssertEqual(tick1.controls.horizontal, 1, "held state comes from the newest frame")
-        XCTAssertFalse(tick1.controls.heldJump)
-        XCTAssertFalse(bridged(slot).controls.jump, "the jump edge is consumed once")
+        let tick1 = slot.consumeTransient()
+        XCTAssertTrue(tick1.jump, "the unconsumed jump edge survives the newer frame")
+        XCTAssertEqual(tick1.horizontal, 1, "held state comes from the newest frame")
+        XCTAssertFalse(tick1.heldJump)
+        XCTAssertFalse(slot.consumeTransient().jump, "the jump edge is consumed once")
     }
 
     func testHeldCastPersistsAcrossTicks() {
         let slot = InputSlot()
         slot.write(InputSnapshot(castHeld: true, castPressed: true))
-        XCTAssertTrue(bridged(slot).heldInput.castHeld)
-        let later = bridged(slot)
-        XCTAssertTrue(later.heldInput.castHeld, "held state is not a one-shot")
-        XCTAssertFalse(later.heldInput.castPressed)
-        XCTAssertFalse(later.heldInput.shouldStopCast(isCasting: true), "holding does not cancel")
+        XCTAssertTrue(slot.consumeTransient().castHeld)
+        let later = slot.consumeTransient()
+        XCTAssertTrue(later.castHeld, "held state is not a one-shot")
+        XCTAssertFalse(later.castPressed)
+        XCTAssertFalse(HeldCastRule.shouldStop(castHeld: later.castHeld, isCasting: true), "holding does not cancel")
     }
 
     // MARK: Snapshot storage and merging
@@ -253,11 +254,11 @@ final class InputSlotTests: XCTestCase {
         XCTAssertFalse(next.castPressed)
 
         slot.write(InputSnapshot(paintHeld: true, paintCell: cellA, castHeld: true))
-        let payload = bridged(slot)
-        XCTAssertTrue(payload.heldInput.paintHeld)
-        XCTAssertFalse(payload.heldInput.paintPressed, "a held paint without a press edge does not press again")
-        XCTAssertTrue(payload.heldInput.castHeld)
-        XCTAssertFalse(payload.heldInput.castPressed, "a held cast without a press edge does not press again")
+        let later = slot.consumeTransient()
+        XCTAssertTrue(later.paintHeld)
+        XCTAssertFalse(later.paintPressed, "a held paint without a press edge does not press again")
+        XCTAssertTrue(later.castHeld)
+        XCTAssertFalse(later.castPressed, "a held cast without a press edge does not press again")
     }
 
     func testClearPaintPressKeepsPaintHeld() {
@@ -412,109 +413,5 @@ final class InputSlotTests: XCTestCase {
     func testLockTimingWithFilledArrays() {
         measureLockTiming("one-tick", pendingFrames: 1, samples: 2000)
         measureLockTiming("backlog", pendingFrames: 600, samples: 50)
-    }
-
-    // MARK: Legacy bridge
-
-    func testBridgeRoundTripsLegacyPayloads() {
-        var payloads: [InputPayload] = [InputPayload()]
-
-        var castTapPayload = InputPayload()
-        castTapPayload.heldInput.setCastHeld(true)
-        castTapPayload.heldInput.setCastHeld(false)
-        payloads.append(castTapPayload)
-
-        var heldCast = InputPayload()
-        heldCast.heldInput.setCastHeld(true)
-        payloads.append(heldCast)
-        heldCast.heldInput.clearCastPress()
-        payloads.append(heldCast)
-
-        var explosionTap = InputPayload()
-        explosionTap.explosionBrushSelected = true
-        explosionTap.heldInput.setBrushRadius(8)
-        explosionTap.heldInput.setPaintHeld(true, cell: tapCell)
-        explosionTap.heldInput.setPaintHeld(false, cell: nil)
-        payloads.append(explosionTap)
-
-        var heldPaint = InputPayload()
-        heldPaint.heldInput.setPaintHeld(true, cell: cellA)
-        payloads.append(heldPaint)
-        heldPaint.heldInput.clearPaintPress()
-        payloads.append(heldPaint)
-
-        for horizontal in -1...1 {
-            for jump in [false, true] {
-                for heldJump in [false, true] {
-                    payloads.append(InputPayload(controls: GameplayInputResult(
-                        horizontal: horizontal, jump: jump, heldJump: heldJump)))
-                }
-            }
-        }
-
-        var aimed = InputPayload()
-        aimed.castAim = CellPosition(x: 5, y: 6)
-        aimed.selectedMaterial = .water
-        payloads.append(aimed)
-
-        for radius in [1, 128] {
-            var sized = InputPayload()
-            sized.heldInput.setBrushRadius(radius)
-            payloads.append(sized)
-        }
-
-        for payload in payloads {
-            XCTAssertEqual(InputPayload(snapshot: payload.snapshot), payload)
-        }
-    }
-
-    func testBridgeRoundTripsRepresentableSnapshots() {
-        let snapshots = [
-            InputSnapshot.empty,
-            InputSnapshot(paintHeld: true, paintCell: cellA, paintPressed: true, paintPressCell: cellB),
-            InputSnapshot(castHeld: true),
-            InputSnapshot(horizontal: -1, heldJump: true, paintHeld: true, paintCell: cellA, castHeld: true,
-                          castAim: cellB, brushRadius: 7, selectedMaterial: .water, explosionBrushSelected: true,
-                          jump: true, paintPressed: true, paintPressCell: tapCell, castPressed: true),
-        ]
-        for snapshot in snapshots {
-            XCTAssertEqual(InputPayload(snapshot: snapshot).snapshot, snapshot)
-        }
-    }
-
-    func testBridgeDoesNotCarryOneShotArraysOrUnheldCells() {
-        var source = allFields
-        source.paintHeld = false
-        source.brushRadius = 0
-
-        var expected = source
-        expected.paintClicks = []
-        expected.paintStrokes = []
-        expected.fluidActions = []
-        expected.craftingActions = []
-        expected.wandSlotDelta = 0
-        expected.runControl = nil
-        expected.paintCell = nil
-        expected.brushRadius = 1
-        XCTAssertEqual(InputPayload(snapshot: source).snapshot, expected)
-
-        let wide = InputPayload(controls: GameplayInputResult(horizontal: 2, jump: false))
-        XCTAssertEqual(wide.snapshot.horizontal, 1, "the bridge narrows horizontal to -1...1")
-        XCTAssertNotEqual(InputPayload(snapshot: wide.snapshot), wide)
-    }
-
-    func testBridgedMovementEqualsCharacterInput() {
-        for horizontal: Int8 in [-128, -2, -1, 0, 1, 2, 127] {
-            for jump in [false, true] {
-                for heldJump in [false, true] {
-                    var snapshot = InputSnapshot(heldJump: heldJump, jump: jump)
-                    snapshot.horizontal = horizontal
-                    let controls = InputPayload(snapshot: snapshot).controls
-                    XCTAssertEqual(CharacterInput(horizontal: controls.horizontal, jump: controls.jump,
-                                                  heldJump: controls.heldJump),
-                                   snapshot.characterInput, "horizontal \(horizontal)")
-                }
-            }
-        }
     }
 }

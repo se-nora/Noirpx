@@ -1,7 +1,7 @@
 ---
 id: save-string-error-field
 title: Name the right field when a run save holds a non-UTF-8 string
-status: todo
+status: inprogress
 priority: 20
 complexity: 2
 track: noita

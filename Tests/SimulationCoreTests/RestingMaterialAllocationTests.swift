@@ -111,8 +111,7 @@ final class RestingMaterialAllocationTests: XCTestCase {
 
     /// A copy shares the retained pass buffers until either simulation
     /// advances; both then go on as if no copy had been made. The copy is taken
-    /// after the buffers were used but while no chunk is live, because copies
-    /// share the contents of live chunks.
+    /// after the buffers were used.
     func testCopiedSimulationKeepsAdvancingIdentically() throws {
         var untouched = try simulationWithUsedBuffers()
         var original = try simulationWithUsedBuffers()

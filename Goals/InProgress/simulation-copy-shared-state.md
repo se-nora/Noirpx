@@ -95,12 +95,12 @@ Behavior and limits:
 Checks:
 
 - On base 603d62777: `NOIRPX_WARNING_GATE=1 scripts/checks.sh <worktree> --quick` exit 0 (4860 XCTest passed, 55 skipped; 65 Swift Testing passed; warning gate passed with one baselined warning each for mac-debug and ios-simulator).
-- On base 37268df32: 29 focused copy tests passed; release builds with no warnings; `phased-replay-gate.sh`, `phased-replay-gate.sh --tsan` (0 ThreadSanitizer warnings) and `replay-gate.sh` exit 0; no golden or fingerprint re-recorded.
+- On base 37268df32: 29 focused copy tests passed; SwiftPM release builds of SimBenchmark (not app builds) with no warnings; `phased-replay-gate.sh`, `phased-replay-gate.sh --tsan` (0 ThreadSanitizer warnings) and `replay-gate.sh` exit 0; no golden or fingerprint re-recorded.
 - `SimBenchmark --digest`: identical to main in all 9 scenes.
 - `SimBenchmark --allocations`: 1-worker lines equal to main in all 9 scenes (the output has no scan lines). 4-worker lines are information and differ by under 0.1%.
 - `SimBenchmark --snapshot-churn`: passes.
 
-Phased P50 (not met as written): the limit was branch median <= 1.05 x main median on every row. Neither measurement met it. No run was discarded.
+Phased P50 (not met as written): the limit was branch median <= 1.05 x main median on every row. Neither measurement met it. No run was discarded. The second measurement ran the same change again on a newer base. No code change answered the rows over the limit; the fallback in the spec (moving the copy check out of chunkMutating into the callers outside a tick) was not applied.
 
 ### First measurement (branch e5b42d644 against main 901103d26, 5 runs per side, alternating)
 
@@ -160,4 +160,5 @@ Not verified:
 - Whether tick time changed: the machine noise was larger than the 5% limit.
 - The phased digest match was checked for round 1 of the second measurement only.
 - Physical iPhone.
+- The full hosted AppleHost test suite has not run on this branch; the host copy tests ran in a subset. The delivery checks in merge-goal.sh cover the merged tree.
 - Visual check (recorded UNVERIFIED): in the Release macOS app driven headless, a live Cave Run advanced, movement and damage accumulated across ticks, and New Run started clean. A lasting player edit of the terrain was not shown (a firebolt left no visible terrain change), so that part rests on the host tests.

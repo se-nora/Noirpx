@@ -1,7 +1,7 @@
 ---
 id: streamed-run-flask
 title: Flask in the streamed run
-status: todo
+status: inprogress
 priority: 19
 complexity: 6
 runner: claude

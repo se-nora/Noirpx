@@ -2,7 +2,7 @@
 
 ## Overview
 
-A `RagdollBody` is a set of joints held together by rods. It moves by integer Verlet steps and stops at blocked cells. The caller owns the body, steps it once per tick, and answers which cells block it. The body holds no reference to a `Simulation`, uses no random numbers and no clock, and is not `Codable`. The runs use one for [the witch's body](#witch-body-of-a-run); no host or renderer draws it, and it is not part of any digest, snapshot, save or replay.
+A `RagdollBody` is a set of joints held together by rods. It moves by integer Verlet steps and stops at blocked cells. The caller owns the body, steps it once per tick, and answers which cells block it. The body holds no reference to a `Simulation`, uses no random numbers and no clock, and is not `Codable`. The runs use one for [the witch's body](#witch-body-of-a-run), which the renderers draw ([Witch layer](#witch-layer)); it is not part of any digest, snapshot, save or replay.
 
 All positions, distances and speeds are Q8 (256 = 1 cell) with y up. A joint is a point: it collides with the one cell it is in, and its ground radius holds it above the floor it falls onto.
 
@@ -270,7 +270,7 @@ NOIRPX_WITCH_POSE_EVIDENCE="$PWD/docs/comparisons/witch-pose" \
 
 ## Witch body of a run
 
-`WitchBody` is the witch's ragdoll in a run: a `RagdollBody` of `WitchRig`, posed by a `WitchMotion` and stepped once per character tick. `CaveRun` and `StreamedRun` each publish theirs as `witchBody`, and render frames carry a copy of it ([Published form](#published-form)). No host or renderer draws it.
+`WitchBody` is the witch's ragdoll in a run: a `RagdollBody` of `WitchRig`, posed by a `WitchMotion` and stepped once per character tick. `CaveRun` and `StreamedRun` each publish theirs as `witchBody`, and render frames carry a copy of it ([Published form](#published-form)), which the renderers draw ([Witch layer](#witch-layer)).
 
 ```swift
 public struct WitchBody: Equatable, Sendable {
@@ -340,8 +340,38 @@ public struct WitchRasterizer: Sendable {
 - **Alpha is a class mark, not opacity:** 0 is empty, 128 is glow and 255 is lit. A glow pixel is drawn fully opaque with its RGB as stored. Never blend with this alpha.
 - **Glow:** a held wand puts a block of 3 by 3 glow pixels, and no others, around the pixel of `wandTip`. That pixel lies in the floored cell of the joint.
 - **Clipping:** every unstretched pose fits. Parts outside the picture are cut off, joints anywhere in `Int32` are accepted, and joints that lie on each other fall back to the direction of the torso, or to upright.
-- **Floor:** the figure has an outline of 1 sub-pixel. Standing, its lowest row is the one directly above the box bottom. When she lies, the picture reaches into the floor: 2 sub-pixels, outline included, in the tested pose on her back.
+- **Floor:** the figure has an outline of 1 sub-pixel. Standing, its lowest row is the one directly above the box bottom. When she lies, the picture reaches into the floor: 2 sub-pixels, outline included, in the tested pose on her back. This overlap is accepted: a raised picture would not sit on her joints.
 - **Allocation:** a call allocates nothing while the rasteriser and the pixel array are each uniquely held. Copying the `WitchRasterizer`, or keeping a copy of the pixel array, makes the next call allocate through copy-on-write. Keep one `var` of each and pass the array `inout`.
+
+## Witch layer
+
+The player is drawn as the witch picture of her run's body. `RenderFrame.drawnWitch(previous:alpha:)` is the source of the drawn joints of a frame: the frame's `witch`, blended from the previous frame's by [`EntityInterpolation.blendedWitch`](#published-form), or an idle witch facing right at `RenderFrame.playerPosition` when the frame publishes none.
+
+`WitchLayer` (GamePresentation) is that picture placed on the cell grid, with everything in front of her resolved into it:
+
+```swift
+public struct WitchLayer: Sendable {
+    public static let texelBias: Float = 1.0 / 128
+    public private(set) var pixels: [UInt8]     // WitchRasterizer.byteCount, row 0 on top
+    public private(set) var column: Int         // grid cell of the top left corner,
+    public private(set) var row: Int            // may lie outside the grid
+    public init()
+    public mutating func draw(_ witch: RenderWitch, cameraX: Int, cameraY: Int, columns: Int, rows: Int)
+    public mutating func hide(column: Int, row: Int)
+    public mutating func hideHazardMarks(in snapshot: SimulationSnapshot, player: CellPosition)
+    public mutating func applyDynamicLayers(_ layers: [LayerOutput])
+    public mutating func applyFlash(_ coverage: BlastFlashCoverage?)
+    public mutating func hideExitDashes(boundaryRow: Int?, tick: UInt64)
+    public func composite(onto image: inout [UInt8], width: Int, height: Int, lightMap: [UInt8], ambient: Float)
+}
+```
+
+- **Draw order:** she is over the materials. Hazard marks, projectiles, debris, particles, creatures, the boss, pickups, the blast flash, the exit marker and the HUD are in front of her. Hazard marks stay whole cells on the cells of her box and beside it, placed from `playerPosition`, which is never interpolated.
+- **Resolving what is in front:** the picture is aligned to whole cells, so each texel belongs to one cell. An opaque cell in front empties its 16 texels and the cell picture shows through. A translucent particle or the flash is blended onto her colour with the integer formula the cells use, and the texel keeps its class alpha.
+- **Call order:** the draw order of the cells: `draw`, `hideHazardMarks`, `applyDynamicLayers`, `applyFlash`, `hideExitDashes`, then `composite`. An emptied texel stays empty until the next `draw`.
+- **Output:** `composite` draws her over the upscaled scene, lit from the light map read bilinearly; a glow texel gets at least `LightingPass.selfLightFloor`. `texelBias` settles which texel a pixel centre on a texel edge takes, on the CPU and in the shader.
+- **Paths:** the Metal renderer uploads `pixels` and draws them in its fragment shader ([host-and-input.md](host-and-input.md#renderframe-actual-fields)). `FixturePixels.rasterize(snapshot:viewport:character:witch:frame:)` with a character and `rasterizeFromRenderFrame` return the resolved layer beside the cell pixels, `RenderGraph.image` returns the finished picture, and the capture tool composites the layer after its upscale. `RenderGraph.composite` is one pixel per cell and does not hold her.
+- **Allocation:** the buffers are reused. Keep one `var`: a copy alive during the next `draw` makes it allocate.
 
 ## Collision
 

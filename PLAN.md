@@ -1424,8 +1424,8 @@ emitter and are the same as without it.
   cannot change tick results.
 - UI, lighting, effects, and audio consume game state; they are not sources
   of physics.
-- **Entity interpolation:** creatures and projectiles are drawn between the
-  two newest ticks with the frame pair and alpha the follow camera moved with
+- **Entity interpolation:** creatures, projectiles and the witch are drawn
+  between the two newest ticks with the frame pair and alpha the follow camera moved with
   (`CameraController.entityInterpolation(for:)`; alpha 0 is the previous tick,
   1 the current one). `RenderGraph.execute(previousFrame:interpolationAlpha:)`
   blends once before the passes (`EntityInterpolation.blend`, a pure function
@@ -2604,12 +2604,11 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
 
 - Physical device access, signing, and display settings for the selected
   M4 MacBook Air and iPhone 16 Pro remain to be confirmed.
-- Only creatures and projectiles are drawn between ticks. The player sprite
-  (drawn in the material layer at the current tick's `camera.targetCenter`),
-  terrain, debris, particles, the projectile spawn point, and emitter lights
-  (emberwings, magic, explosions) stay at the current tick, so creatures and
-  projectiles move relative to them by up to one tick of travel while the
-  camera lags; interpolating them is a follow-up.
+- Only creatures, projectiles and the witch are drawn between ticks. Terrain,
+  debris, particles, the hazard marks on the player's box, the projectile spawn
+  point, and emitter lights (emberwings, magic, explosions) stay at the current
+  tick, so what is drawn between ticks moves relative to them by up to one tick
+  of travel while the camera lags; interpolating them is a follow-up.
 - Chunk size, cell layout and snapshot buffering still need measurement in
   the app; full snapshots and per-frame texture rebuilds will not scale to a
   Noita-sized world. Streaming is measured by `SimBenchmark --streaming` and

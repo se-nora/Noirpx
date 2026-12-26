@@ -1,5 +1,5 @@
 # screen: playing
-# shows: cave world, the character (pale blue block), HP MP LV FL bars top right, selected material bottom left
+# shows: cave world, the character (witch in a dark robe and pointed hat), HP MP LV FL bars top right, selected material bottom left
 click-tag titleNewRun
 click-tag titleSeedDigit:4
 click-tag titleSeedDigit:2

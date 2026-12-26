@@ -159,10 +159,14 @@ public enum FixturePixels {
     /// alpha is a lit flag, 255 = lit by the lighting pass, 0 = drawn unlit
     /// (used only by the exit band marker); no other value may be written.
     /// Presentation only: excluded from the snapshot digest and save format.
+    ///
+    /// Returns the pixels it blended, for a layer drawn at another resolution;
+    /// nil when no flash is active.
+    @discardableResult
     public static func applyBlastFlash(_ flash: BlastFlash, frameTick: UInt64, to rgba: inout [UInt8],
-                                       columns: Int, rows: Int, cameraX: Int, cameraY: Int) {
+                                       columns: Int, rows: Int, cameraX: Int, cameraY: Int) -> BlastFlashCoverage? {
         guard !flash.cells.isEmpty,
-              let fade = blastFlashFade(frameTick: frameTick, flashTick: flash.tick) else { return }
+              let fade = blastFlashFade(frameTick: frameTick, flashTick: flash.tick) else { return nil }
         precondition(columns > 0 && rows > 0 && rgba.count >= columns * rows * 4)
 
         let shockwaveRadius = fade.age * 8
@@ -193,6 +197,7 @@ public enum FixturePixels {
                 blendBlastFlash(rgba: &rgba, pixel: pixel, alpha: fade.alpha)
             }
         }
+        return BlastFlashCoverage(bits: blended, columns: columns, rows: rows, alpha: fade.alpha)
     }
 
     /// Single authoritative per-cell color for a material at a world position,
@@ -433,11 +438,18 @@ public enum FixturePixels {
         for i in 0..<pixelCount {
             let offset = i * 4
             for channel in offset..<(offset + 3) {
-                let factor = min(max(ambient + Float(lightMap[channel]) / 255, 0), LightingPass.maxBrightness)
-                basePixels[channel] = UInt8(min(255, (Float(basePixels[channel]) * factor).rounded(.toNearestOrEven)))
+                basePixels[channel] = lit(basePixels[channel], light: Float(lightMap[channel]) / 255, ambient: ambient)
             }
             // alpha unchanged
         }
+    }
+
+    /// One colour channel under `light` (0...1): base * clamp(ambient + light, 0,
+    /// maxBrightness), rounded to the nearest byte.
+    @inline(__always)
+    static func lit(_ base: UInt8, light: Float, ambient: Float) -> UInt8 {
+        let factor = min(max(ambient + light, 0), LightingPass.maxBrightness)
+        return UInt8(min(255, (Float(base) * factor).rounded(.toNearestOrEven)))
     }
 
     /// Returns the base palette color for a creature kind.

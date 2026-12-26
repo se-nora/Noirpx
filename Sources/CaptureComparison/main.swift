@@ -456,32 +456,6 @@ func writeFramesToStdout(_ frames: [[UInt8]]) throws {
     }
 }
 
-/// Nearest-neighbor upscale of RGBA pixels from (fromW × fromH) to (toW × toH).
-/// Crisp (no interpolation), matching MetalRenderer's nearest sampling so the
-/// cell grid and HUD scale cleanly to production resolution.
-func upscaleNearest(_ pixels: [UInt8], fromWidth: Int, fromHeight: Int,
-                    toWidth: Int, toHeight: Int) -> [UInt8] {
-    precondition(pixels.count == fromWidth * fromHeight * 4)
-    var out = [UInt8](repeating: 0, count: toWidth * toHeight * 4)
-    let xScale = Double(fromWidth) / Double(toWidth)
-    let yScale = Double(fromHeight) / Double(toHeight)
-    for y in 0..<toHeight {
-        let sy = Int(Double(y) * yScale)
-        let srcRow = sy * fromWidth
-        let dstRow = y * toWidth
-        for x in 0..<toWidth {
-            let sx = Int(Double(x) * xScale)
-            let srcIdx = (srcRow + sx) * 4
-            let dstIdx = (dstRow + x) * 4
-            out[dstIdx] = pixels[srcIdx]
-            out[dstIdx + 1] = pixels[srcIdx + 1]
-            out[dstIdx + 2] = pixels[srcIdx + 2]
-            out[dstIdx + 3] = pixels[srcIdx + 3]
-        }
-    }
-    return out
-}
-
 /// Locate an executable on PATH via /usr/bin/which.
 func findExecutable(_ name: String) -> String? {
     let process = Process()

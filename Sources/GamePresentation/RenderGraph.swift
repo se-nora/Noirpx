@@ -272,15 +272,21 @@ public final class RenderGraph: Sendable {
         return composite
     }
 
+    /// One colour channel of `source` over `destination`, in integers and
+    /// truncated: `(source * alpha + destination * (255 - alpha)) / 255`.
+    @inline(__always)
+    static func sourceOver(_ source: UInt8, onto destination: UInt8, alpha: UInt8) -> UInt8 {
+        UInt8((Int(source) * Int(alpha) + Int(destination) * (255 - Int(alpha))) / 255)
+    }
+
     /// Composite the dynamic layers onto `rgba`, in order: projectiles (index 2),
     /// particles (index 3), creatures (index 4). Layers missing from a shorter
     /// list are not drawn. Used by `composite` and by the Metal host's draw.
     ///
     /// - Projectiles and creatures overwrite RGBA where their alpha is 255 and
     ///   draw nothing at any other alpha.
-    /// - Particles blend source-over with their pixel alpha `a`, in integers and
-    ///   truncated: `(src * a + dst * (255 - a)) / 255`. Alpha 0 draws nothing,
-    ///   255 copies the colour, and every pixel drawn gets alpha 255.
+    /// - Particles blend with their pixel alpha by `sourceOver`. Alpha 0 draws
+    ///   nothing, 255 copies the colour, and every pixel drawn gets alpha 255.
     ///
     /// - Precondition: `layers` holds at least layers 0 and 1; `rgba` and each
     ///   composited layer hold at least `pixelCount * 4` bytes.
@@ -294,7 +300,7 @@ public final class RenderGraph: Sendable {
             if i == 3 {
                 // Particles: alpha blend
                 for p in 0..<pixelCount {
-                    let srcA = Int(layer.pixels[p * 4 + 3])
+                    let srcA = layer.pixels[p * 4 + 3]
                     if srcA == 0 { continue }
                     if srcA == 255 {
                         // Opaque fast path
@@ -304,16 +310,9 @@ public final class RenderGraph: Sendable {
                         rgba[p * 4 + 3] = 0xFF
                         continue
                     }
-                    let inv = 255 - srcA
-                    let sr = Int(layer.pixels[p * 4])
-                    let sg = Int(layer.pixels[p * 4 + 1])
-                    let sb = Int(layer.pixels[p * 4 + 2])
-                    let dr = Int(rgba[p * 4])
-                    let dg = Int(rgba[p * 4 + 1])
-                    let db = Int(rgba[p * 4 + 2])
-                    rgba[p * 4]     = UInt8((sr * srcA + dr * inv) / 255)
-                    rgba[p * 4 + 1] = UInt8((sg * srcA + dg * inv) / 255)
-                    rgba[p * 4 + 2] = UInt8((sb * srcA + db * inv) / 255)
+                    rgba[p * 4]     = sourceOver(layer.pixels[p * 4], onto: rgba[p * 4], alpha: srcA)
+                    rgba[p * 4 + 1] = sourceOver(layer.pixels[p * 4 + 1], onto: rgba[p * 4 + 1], alpha: srcA)
+                    rgba[p * 4 + 2] = sourceOver(layer.pixels[p * 4 + 2], onto: rgba[p * 4 + 2], alpha: srcA)
                     rgba[p * 4 + 3] = 0xFF
                 }
             } else {

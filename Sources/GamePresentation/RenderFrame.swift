@@ -54,6 +54,11 @@ public struct RenderFrame: Equatable, Sendable {
     /// without a run. Nothing draws it.
     public internal(set) var witch: RenderWitch?
 
+    /// The player's lower-left cell at this tick (from the run's character),
+    /// never interpolated.
+    public let playerPosition: CellPosition
+
+    /// A nil `playerPosition` places the player where the camera target says.
     public init(
         materialDirtyRects: [CellRect],
         creatures: [RenderCreature],
@@ -68,7 +73,8 @@ public struct RenderFrame: Equatable, Sendable {
         boss: RenderBoss? = nil,
         exitBoundaryRow: Int? = nil,
         background: BackgroundBiomeSource = .none,
-        witch: RenderWitch? = nil
+        witch: RenderWitch? = nil,
+        playerPosition: CellPosition? = nil
     ) {
         self.materialDirtyRects = materialDirtyRects
         self.creatures = creatures
@@ -84,6 +90,7 @@ public struct RenderFrame: Equatable, Sendable {
         self.exitBoundaryRow = exitBoundaryRow
         self.background = background
         self.witch = witch
+        self.playerPosition = playerPosition ?? PlayerOverlay.origin(cameraTarget: camera.targetCenter)
     }
 }
 

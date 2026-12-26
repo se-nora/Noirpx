@@ -36,6 +36,29 @@ enum PlayerOverlay {
             || (rows.contains(worldY) && (worldX == columns.lowerBound - 1 || worldX == columns.upperBound))
     }
 
+    /// The marks of `player` that a camera centered on (`cameraX`, `cameraY`)
+    /// shows in a buffer of `columns` x `rows` pixels, by `isMarkCell`. A cell
+    /// outside the world or in a chunk the snapshot does not hold has none.
+    static func hazardMarks(in snapshot: SimulationSnapshot, player: CellPosition, cameraX: Int, cameraY: Int,
+                            columns: Int, rows: Int) -> [Mark] {
+        var marks: [Mark] = []
+        // One cell more on each side, where burning pitch still marks.
+        for worldY in (player.y - 1)...(player.y + FixtureCharacter.height) {
+            for worldX in (player.x - 1)...(player.x + FixtureCharacter.width) {
+                let x = worldX - cameraX + columns / 2
+                let y = rows / 2 - 1 - worldY + cameraY
+                guard (0..<columns).contains(x), (0..<rows).contains(y) else { continue }
+                let cell = CellPosition(x: worldX, y: worldY)
+                guard let material = try? snapshot.material(at: cell),
+                      let thermal = try? snapshot.thermalState(at: cell),
+                      isMarkCell(material: material, isBurning: thermal.isBurning, worldX: worldX, worldY: worldY,
+                                 player: player) else { continue }
+                marks.append(Mark(index: y * columns + x, parity: (worldX ^ worldY) & 1))
+            }
+        }
+        return marks
+    }
+
     /// Fills the player's box, clipped to the buffer.
     static func drawBlock(at player: CellPosition, into pixels: inout [UInt32],
                           width: Int, height: Int, camX: Int, camY: Int) {

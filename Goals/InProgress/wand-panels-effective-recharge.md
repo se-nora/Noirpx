@@ -1,7 +1,7 @@
 ---
 id: wand-panels-effective-recharge
 title: The wand assembly and edit panels show the effective recharge
-status: todo
+status: inprogress
 priority: 42
 complexity: 3
 track: noita

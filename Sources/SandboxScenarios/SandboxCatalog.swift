@@ -51,6 +51,7 @@ public enum SandboxCatalog {
         .streamedBiomeTransition,
         .streamedRangedCreatureShot,
         .liquidImpactSplash,
+        .audioEngineFoundation,
         .bossFacetRegent,
         .creatureSpeciesGallery,
         .playerBodySplash,

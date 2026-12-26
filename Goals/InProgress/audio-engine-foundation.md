@@ -60,3 +60,55 @@ All sub-goals merged and passing their acceptance criteria. The foundation provi
 - Voice chat or multiplayer audio
 
 ## Result
+
+Umbrella closed: all 15 `depends` sub-goals are merged, and
+`audio-assets-material-pairs` (0.115.0, in Scope) is merged too. Occlusion
+already shipped live (`audio-occlusion-live-wiring`, 0.383.0), beyond the
+"stubbed" wording under Acceptance. No engine code or audio asset changes. This delivery adds one showcase,
+`audio-engine-foundation` (Cave Run, seed 10, 69 ticks), its tests and its
+fingerprint `8569207eb524581a`.
+
+The showcase test asserts, in order, the audio events the replay emits:
+`ambientBed`, `materialContact` twice (sand into water), `playerHurt`,
+`spellCast`, `creatureHurt`, `spellHit`, `explosion`, `creatureDeath`,
+`goldPickup`. A silent replay, so it proves emission, not sound.
+
+Test coverage per acceptance bullet (`AppleHostTests/`; the delivery's
+`checks.sh --full` run is what executes them, not this pass):
+
+| Bullet | Tests |
+|---|---|
+| Deterministic scheduling | `AudioDeterministicGoldenTests.testRenderMatchesGoldenSHA256` |
+| Material-pair bank | `ContactSoundResolutionTests.testAllMaterialPairsResolveToAKeyWithTakes`, `SoundCatalogTests.testEveryEventResolvesToAKeyWithTakes` |
+| Listener smoothing | `AudioEngineListenerSmoothingTests`, `GameModelListenerWiringTests` |
+| 5-bus mixer, stealing, ducking | `AudioEngineMixerTests` |
+| Occlusion | `AudioEngineOcclusionTests`, `AudioOcclusionLiveWiringTests` |
+| Velocity consumed for Doppler | `AudioEngineDopplerTests` |
+| Identical headless buffers | `AudioEngineDeterministicTests.testSameThousandEventSequenceIsByteIdenticalAcrossEngines` |
+| Asset pipeline | `SoundCatalogTests.testRealBundleManifestParses`, `MusicAssetTests`, `AudioCreatureVocalTests` |
+
+The showcase does not cover, against the brief's list (which also asked for
+300 ticks):
+
+- Ambience bed switch and music crossfade: host-driven, not visible in a sim
+  replay. Covered by `AmbienceBedTests.testTwoRealBedsSwitch`,
+  `GameModelMusicTests.testBedFollowsTheBiomeAndStopsOutsideARun` and
+  `AudioEngineMusicLayersTests.testCrossfadeCurve`.
+- Camera follow: a streamed run has no audio sink, so the showcase is a Cave
+  Run, and a Cave Run scenario has a fixed `SandboxCamera`.
+
+The new entry also appears in the app's sandbox list, where it has no sound
+effects (the sandbox plays music only).
+
+Seen on screen (Release, headless): the playing screen, the new sandbox list
+entry and the scenario running in the app to Finished.
+
+Not verified: the blast inside the running app (seen in the showcase video
+only), any sound by ear, so the "no audible pops on camera lerp" criterion is
+covered by smoothing tests only (listening check: Todo goal
+`audio-cave-run-listening-pass`, blocked on a person listening),
+physical-iPhone behavior, and audio in Streamed Run, which emits none (Todo goal
+`streamed-run-sound-effects`). Before delivery only
+`checks.sh --quick` and the hosted `GameModelSandboxTests` ran; the full-only
+items (golden buffer hash and other hosted suites, iOS Simulator build, replay
+gates, headless smoke) are left to the delivery gate.

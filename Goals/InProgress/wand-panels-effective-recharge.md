@@ -49,3 +49,15 @@ the simulation applies recharge.
   Edit Wand show the inventory header's recharge for the active wand.
 - No showcase scenario: scenarios do not draw these panels and the simulation is
   unchanged. State this in `## Result`.
+
+## Result
+The Assemble Wand table (Now and New) and the Edit Wand `RC:` show the effective
+recharge (`WandPerkValues.rechargeTicks` of `DisplayListState.activePerks`). The
+planned wand, saved wands and save formats keep the base value. Text without
+Quick Hands is unchanged. The catalog has `wand-edit-quick-hands` and
+`sanctuary-wand-assembly-quick-hands`.
+
+No showcase scenario: scenarios do not draw these panels and the simulation is
+unchanged.
+
+Not verified: a physical iPhone.

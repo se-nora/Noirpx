@@ -41,7 +41,8 @@ public enum WandEditLayout {
         y += lh + 4
 
         // Wand stats line
-        let statsText = "CAP:\(state.wand.capacity) CD:\(state.wand.castDelayTicks) RC:\(state.wand.rechargeTimeTicks) MANA:\(state.wand.manaMax)/\(state.wand.manaRegenPerTick)/tick SPREAD:\(state.wand.spreadDegrees)deg"
+        let perkValues = WandPerkValues(activePerks: state.activePerks)
+        let statsText = "CAP:\(state.wand.capacity) CD:\(state.wand.castDelayTicks) RC:\(perkValues.rechargeTicks(state.wand.rechargeTimeTicks)) MANA:\(state.wand.manaMax)/\(state.wand.manaRegenPerTick)/tick SPREAD:\(state.wand.spreadDegrees)deg"
         let statsRect = DisplayRect(x: contentX, y: y, width: min(BitmapFont.textWidth(statsText), panelW - 2 * ip), height: lh)
         list.append(.text(rect: statsRect, runs: [DisplayTextRun(text: statsText, color: .rgba(160, 160, 160, 255))], baselineFromTop: 6))
         y += lh + 4

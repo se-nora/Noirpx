@@ -49,6 +49,44 @@ final class UICatalogTests: XCTestCase {
         XCTAssertFalse(tags.contains(.exitSanctuary), "the sanctuary panel gives way")
     }
 
+    func testQuickHandsWandPanelEntriesShowTheEffectiveRecharge() throws {
+        let canvas = try UICatalog.canvas().canvas
+        let entries = try UICatalog.entries()
+        func hud(_ name: String) throws -> DisplayListState {
+            let entry = try XCTUnwrap(entries.first { $0.name == name }, name)
+            guard case .hud(let state) = entry.content else { throw NotAHUDEntry(name: name) }
+            XCTAssertEqual(state.activePerks, [.quickHands], name)
+            return state
+        }
+
+        let edit = try hud("wand-edit-quick-hands")
+        let base = edit.wand.rechargeTimeTicks
+        XCTAssertNotEqual(base - base / 4, base)
+        var editUI = GameUI.standard(canvas: canvas)
+        let statsLines = editUI.displayList(state: edit).items.compactMap { item -> String? in
+            guard case .text(_, let runs, _) = item else { return nil }
+            let text = runs.map(\.text).joined()
+            return text.hasPrefix("CAP:") ? text : nil
+        }
+        XCTAssertEqual(statsLines.count, 1)
+        XCTAssertTrue(statsLines.first?.contains(" RC:\(base - base / 4) ") == true, "\(statsLines)")
+
+        let assembly = try hud("sanctuary-wand-assembly-quick-hands")
+        let display = try XCTUnwrap(assembly.wandAssembly)
+        guard case .ready(let plan) = display.preview else { return XCTFail("\(display.preview)") }
+        var assemblyUI = GameUI(outputHeight: canvas.height, designHeight: canvas.height)
+        assemblyUI.addChild(WandAssemblyPanelComponent())
+        let drawn = assemblyUI.displayList(state: assembly).items.compactMap { item -> (DisplayRect, String)? in
+            guard case .text(let rect, let runs, _) = item else { return nil }
+            return (rect, runs.map(\.text).joined())
+        }
+        let label = try XCTUnwrap(drawn.first { $0.1 == "Recharge" }).0
+        let values = drawn.filter { $0.0.y == label.y && $0.0.x > label.x }.map(\.1)
+        let bases = [display.currentWand.rechargeTimeTicks, plan.wand.rechargeTimeTicks]
+        XCTAssertEqual(values, bases.map { "\($0 - $0 / 4)" })
+        XCTAssertNotEqual(values, bases.map { "\($0)" })
+    }
+
     private struct NotASanctuaryEntry: Error { let name: String }
     private struct NotAHUDEntry: Error { let name: String }
 
@@ -240,7 +278,8 @@ final class UICatalogTests: XCTestCase {
     }
 
     /// Spell efficiency takes Blood Boil from 15 mp to 12 on the wand strip and
-    /// in the inventory. Quick hands draws nothing, so only the state shows it.
+    /// in the inventory. Quick hands does not change the mana costs this test
+    /// reads; it shortens the recharge the inventory shows.
     func testPerkEffectsEntriesShowTheEffectiveManaCost() throws {
         let canvas = try UICatalog.canvas().canvas
         let entries = try UICatalog.entries()

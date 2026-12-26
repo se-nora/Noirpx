@@ -70,8 +70,11 @@ final class WandAssemblyPanelLayoutTests: XCTestCase {
                        worldMapOpen: Bool = false,
                        wandEditMode: Bool = false,
                        touchControls: Bool = true,
-                       hoverLabel: String? = nil) -> DisplayListState {
-        let wand = wand(spells: 1)
+                       hoverLabel: String? = nil,
+                       activePerks: Set<PerkType> = [],
+                       wand: Wand? = nil,
+                       inventoryOpen: Bool = false) -> DisplayListState {
+        let wand = wand ?? self.wand(spells: 1)
         let shop = SanctuaryShopInventory(offers: [], generationSeed: 42)
         return DisplayListState(
             version: "0.0.0",
@@ -85,10 +88,12 @@ final class WandAssemblyPanelLayoutTests: XCTestCase {
             runGold: 100,
             flaskContents: [.water: 3],
             flaskCapacity: 10,
+            activePerks: activePerks,
             selectedMaterial: .sand,
             wand: wand,
             nextWandSlot: 0,
             worldMapOpen: worldMapOpen,
+            inventoryOpen: inventoryOpen,
             hoverLabel: hoverLabel,
             touchControls: touchControls,
             minimumTouchTarget: screen.minimumTouchTarget,
@@ -330,6 +335,118 @@ final class WandAssemblyPanelLayoutTests: XCTestCase {
         XCTAssertEqual(try statRow("Mana max", in: items), ["103", "\(plan.wand.manaMax)"])
         XCTAssertEqual(try statRow("Mana regen", in: items), ["104", "\(plan.wand.manaRegenPerTick)"])
         XCTAssertEqual(try statRow("Spread", in: items), ["105", "\(plan.wand.spreadDegrees)"])
+    }
+
+    /// A wand with no spells and the given base recharge.
+    private func wand(recharge: Int) -> Wand {
+        Wand(slots: Array(repeating: nil, count: 4), activeSlotIndex: 0, capacity: 4,
+             rechargeTimeTicks: recharge)
+    }
+
+    /// The number following `marker` in the first drawn text that has it.
+    private func number(after marker: String, in items: [DisplayItem]) throws -> Int {
+        let line = try XCTUnwrap(items.compactMap { item -> String? in
+            guard case .text(_, let runs, _) = item else { return nil }
+            let text = runs.map(\.text).joined()
+            return text.contains(marker) ? text : nil
+        }.first, marker)
+        let tail = try XCTUnwrap(line.components(separatedBy: marker).last, line)
+        return try XCTUnwrap(Int(tail.prefix { $0.isNumber }), line)
+    }
+
+    func testRechargeRowShowsTheEffectiveValueWithQuickHands() throws {
+        let screen = try XCTUnwrap(screens().first)
+        // 102 / 4 rounds down.
+        for (base, shown) in [(102, 77), (20, 15)] {
+            let display = WandAssemblyDisplay(carried: fullParts, selection: [:], currentWand: wand(recharge: base),
+                                              baseSeed: 42, fasterManaRegen: false)
+            guard case .ready(let plan) = display.preview else { return XCTFail("\(display.preview)") }
+            let planned = plan.wand.rechargeTimeTicks
+            let items = panel(state(screen, display, activePerks: [.quickHands])).items
+            XCTAssertEqual(try statRow("Recharge", in: items), ["\(shown)", "\(planned - planned / 4)"])
+        }
+    }
+
+    func testNewRechargeReadsDashWhenNotReadyWithQuickHands() throws {
+        let screen = try XCTUnwrap(screens().first)
+        let display = WandAssemblyDisplay(carried: [], selection: [:], currentWand: wand(recharge: 102),
+                                          baseSeed: 42, fasterManaRegen: false)
+        let items = panel(state(screen, display, activePerks: [.quickHands])).items
+        XCTAssertEqual(try statRow("Recharge", in: items), ["77", "-"])
+    }
+
+    func testStatTableIsUnchangedWithoutQuickHands() throws {
+        let screen = try XCTUnwrap(screens().first)
+        let display = WandAssemblyDisplay(carried: fullParts, selection: [:], currentWand: wand(recharge: 102),
+                                          baseSeed: 42, fasterManaRegen: false)
+        guard case .ready(let plan) = display.preview else { return XCTFail("\(display.preview)") }
+        let plain = panel(state(screen, display)).items
+        XCTAssertEqual(try statRow("Recharge", in: plain), ["102", "\(plan.wand.rechargeTimeTicks)"])
+        XCTAssertEqual(panel(state(screen, display, activePerks: [.spellEfficiency])).items, plain)
+    }
+
+    func testInventoryAssemblyAndEditPanelsShowTheSameRecharge() throws {
+        let screen = try XCTUnwrap(screens().first)
+        let shared = wand(recharge: 22)
+        let perks: Set<PerkType> = [.quickHands]
+
+        let open = state(screen, nil, activePerks: perks, wand: shared, inventoryOpen: true)
+        var inventory = InventoryPanelComponent()
+        var list = DisplayList(width: open.viewportWidth, height: open.viewportHeight)
+        inventory.renderScaled(into: &list, state: open, provider: provider)
+
+        let display = WandAssemblyDisplay(carried: fullParts, selection: [:], currentWand: shared,
+                                          baseSeed: 42, fasterManaRegen: false)
+        let assemblyItems = panel(state(screen, display, activePerks: perks, wand: shared)).items
+
+        let editing = state(screen, nil, wandEditMode: true, activePerks: perks, wand: shared)
+        let edit = WandEditLayout.wandEditPanel(width: editing.viewportWidth, height: editing.viewportHeight,
+                                                state: editing)
+
+        XCTAssertEqual(try number(after: "Recharge ", in: list.items), 17)
+        XCTAssertEqual(try statRow("Recharge", in: assemblyItems).first, "17")
+        XCTAssertEqual(try number(after: "RC:", in: edit.items), 17)
+    }
+
+    func testAssembledWandKeepsBaseRechargeAndTheLiveWandWaitsTheShownOne() throws {
+        var first = try CaveRun(seed: 7, width: 128, height: 64)
+        XCTAssertTrue(first.selectPerk(.quickHands))
+        XCTAssertTrue(first.requestLevelComplete())
+        var run = try XCTUnwrap(first.nextLevel(unlockedSpellIds: []))
+        run.testSetCarriedParts(fullParts)
+
+        let selection = WandAssembly.cycled([:], type: .emitter, carried: run.carriedParts)
+        let display = WandAssemblyDisplay(carried: run.carriedParts, selection: selection,
+                                          currentWand: run.wands[0], baseSeed: run.seed, fasterManaRegen: false)
+        guard case .ready(let plan) = display.preview else { return XCTFail("\(display.preview)") }
+
+        let screen = try XCTUnwrap(screens().first)
+        let items = panel(state(screen, display, activePerks: run.activePerks)).items
+        let shown = try XCTUnwrap(Int(try statRow("Recharge", in: items)[1]))
+
+        let ids = display.selection
+        XCTAssertEqual(run.assembleWand(coreId: try XCTUnwrap(ids[.core]), gripId: try XCTUnwrap(ids[.grip]),
+                                        emitterId: try XCTUnwrap(ids[.emitter])), .assembled)
+        let assembled = run.wands[0]
+        XCTAssertEqual(assembled.rechargeTimeTicks, plan.wand.rechargeTimeTicks)
+
+        var controller = WandController(
+            wand: assembled,
+            manaPool: ManaPool(maximum: assembled.manaMax, regenerationPerTick: assembled.manaRegenPerTick,
+                               startingMana: assembled.manaMax),
+            seed: run.seed,
+            wandIndex: 0
+        )
+        controller.perkValues = run.wandPerkValues
+        XCTAssertEqual(controller.tryStartCast(), .started)
+        var recharge: Int?
+        for _ in 0..<200 where recharge == nil {
+            _ = controller.tick()
+            if case .recharging(let remaining) = controller.castState { recharge = remaining }
+        }
+        let live = try XCTUnwrap(recharge, "the cast sequence never reached recharge")
+        XCTAssertEqual(live, shown)
+        XCTAssertNotEqual(live, assembled.rechargeTimeTicks)
     }
 
     func testSanctuaryPanelHiddenWhileAssemblyOpenAndKeysDoNothing() throws {

@@ -116,8 +116,8 @@ published scores, but its weights are CC-BY-NC).
 | `material/explosion_small` | AudioEvent.explosion (low power) | 3 | 2 s |  | small explosion in a cave, sharp blast, dirt and pebbles falling |
 | `material/explosion_medium` | AudioEvent.explosion (mid power) | 3 | 3 s |  | medium explosion in a cave, punchy blast, rumbling debris |
 | `material/explosion_large` | AudioEvent.explosion (high power) | 3 | 4.5 s |  | huge explosion in a cave, deep boom, shockwave, long rumbling collapse |
-| `material/ignite` | materialContact fire | 4 | 1 s |  | fire igniting, quick whoosh as flames catch, short |
-| `material/fire` | needs a hook (burning loop: no continuous emitter) | 2 | 16 s | loop | steady crackling fire, burning wood and oil, flames, close |
+| `material/ignite` | materialContact fire, on the contact that starts the fire loop (every contact, 45-tick cooldown, while no loop can play) | 4 | 1 s |  | fire igniting, quick whoosh as flames catch, short |
+| `material/fire` | materialContact fire: take 1 loops while contacts continue (90 steps hold, 30 steps fade, 1/60 s each; a burning bucket may wait 30 ticks between events, so the hold bridges it down to one third of full simulation speed, and below that the loop may stop and start again) | 2 | 16 s | loop | steady crackling fire, burning wood and oil, flames, close |
 | `material/splash` | materialContact water | 5 | 1 s |  | splash into water, falling debris hitting a pool, close |
 | `material/water_flow` | needs a hook (flowing water loop: no continuous emitter) | 2 | 16 s | loop | steady trickling water flowing over cave rocks, close |
 | `material/lava_bubble` | needs a hook (lava bubbling: lava emits only lava + water; key impact-lava) | 4 | 1.5 s |  | thick molten lava bubble popping, deep gloopy burst |

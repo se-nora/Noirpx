@@ -82,6 +82,11 @@ for biome in biomes:
                     "qa_pass": True, "loop": True, "loop_start_frame": 44100, "loop_frames": 1000 + number})
     beds[f"ambientBed-{biome}"] = {"resource": f"sfx/ambience/{biome}.m4a",
                                    "loopStartFrame": 44100, "loopFrames": 1000 + number}
+# Both fire takes pass QA; only take 1 is looped. Listed in reverse like the rest.
+for take, frames in ((2, 690547), (1, 702677)):
+    entries.append({"file": f"material/fire_{take}.m4a", "sound": "material/fire", "take": take,
+                    "qa_pass": True, "loop": True, "loop_start_frame": 44100, "loop_frames": frames})
+loop_files = {"sfx/material/fire_1.m4a"}
 # A sound no key plays is not bundled.
 entries.append({"file": "ui/click_1.m4a", "sound": "ui/click", "take": 1, "qa_pass": True,
                 "loop": False, "start_frame": 2048, "frames": 10})
@@ -95,11 +100,15 @@ expected = {key: takes[sound] for key, sound in keys.items()}
 expected["materialContact"] = [{"resource": "material-contact.caf"}]
 json.dump({"sounds": expected, "beds": beds}, open("expected.json", "w"))
 files = {take["resource"] for list_ in expected.values() for take in list_ if "/" in take["resource"]}
-files |= {bed["resource"] for bed in beds.values()}
+bed_files = {bed["resource"] for bed in beds.values()}
+Path("summary").write_text(f"{len(files)} one-shot files + {len(bed_files)} bed files + "
+                           f"{len(loop_files)} loop files = {len(files | bed_files | loop_files)} files\n")
+files |= bed_files | loop_files
 Path("files").write_text("".join(f"{name}\n" for name in sorted(files)))
 PY
 
 run || fail "the first run failed"
+grep -qF -f summary out || fail "the summary line does not count the files"
 while read -r name; do
     cmp -s "src/${name#sfx/}" "dest/$name" || fail "$name is not a copy of its source"
 done < files
@@ -111,7 +120,7 @@ python3 - > out 2>&1 <<'PY' || fail "wrong AudioManifest.json"
 import json
 manifest = json.load(open("dest/AudioManifest.json"))
 expected = json.load(open("expected.json"))
-assert list(manifest) == ["version", "assets", "defaults", "music", "sounds", "beds"], list(manifest)
+assert list(manifest) == ["version", "assets", "defaults", "music", "sounds", "beds", "loops"], list(manifest)
 assert manifest["version"] == 2, manifest["version"]
 assert manifest["assets"] == {"materialContact": "material-contact"}, manifest["assets"]
 assert manifest["defaults"] == {"spell": "spell"}, manifest["defaults"]
@@ -125,6 +134,8 @@ beds = manifest["beds"]
 for key, value in beds.items():
     assert 0 < value.pop("gain") <= 1, key
 assert beds == expected["beds"], beds
+assert manifest["loops"] == {"impact-fire": {"resource": "sfx/material/fire_1.m4a", "loopStartFrame": 44100,
+                                             "loopFrames": 702677, "gain": 1.0}}, manifest["loops"]
 PY
 
 listing > first
@@ -151,6 +162,33 @@ json.dump(entries, open("src/manifest.json", "w"))
 PY
 run && fail "a row without a passing take was accepted"
 grep -q 'impact-fire: no take of material/ignite passed QA' out || fail "the empty row is not named"
+listing | cmp -s first - || fail "a failing run changed the destination"
+cp manifest.json src/manifest.json
+
+# Take 2 passes QA and must not stand in for take 1.
+python3 - <<'PY'
+import json
+entries = json.load(open("src/manifest.json"))
+for entry in entries:
+    if entry["sound"] == "material/fire" and entry["take"] == 1:
+        entry["qa_pass"] = False
+json.dump(entries, open("src/manifest.json", "w"))
+PY
+run && fail "a loop take that failed QA was accepted"
+grep -q 'impact-fire: take 1 of material/fire did not pass QA' out || fail "the failed loop take is not named"
+listing | cmp -s first - || fail "a failing run changed the destination"
+cp manifest.json src/manifest.json
+
+python3 - <<'PY'
+import json
+entries = json.load(open("src/manifest.json"))
+for entry in entries:
+    if entry["sound"] == "material/fire" and entry["take"] == 1:
+        entry["loop"] = False
+json.dump(entries, open("src/manifest.json", "w"))
+PY
+run && fail "a loop take without a loop region was accepted"
+grep -q 'material/fire_1\.m4a has no loop region' out || fail "the take without a region is not named"
 listing | cmp -s first - || fail "a failing run changed the destination"
 cp manifest.json src/manifest.json
 

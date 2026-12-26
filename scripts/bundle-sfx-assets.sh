@@ -120,7 +120,13 @@ ambientBed-ember|ambience/ember|0.92
 ambientBed-crystallab|ambience/crystallab|0.54
 '
 
-SFX_TABLE="$sfx_table" BED_TABLE="$bed_table" exec python3 - "$source_dir" "$dest_dir" <<'PY'
+# One row per sustained loop: one-shot key|sound|take|gain (at most 1). The take
+# is streamed and its region is copied verbatim, like a bed's.
+loop_table='
+impact-fire|material/fire|1|1.0
+'
+
+SFX_TABLE="$sfx_table" BED_TABLE="$bed_table" LOOP_TABLE="$loop_table" exec python3 - "$source_dir" "$dest_dir" <<'PY'
 import filecmp
 import json
 import os
@@ -182,6 +188,16 @@ def check_source(entry):
     copies[entry["file"]] = path
 
 
+def loop_region(entry, gain):
+    check_source(entry)
+    if (entry.get("loop") is not True or not is_frame_count(entry.get("loop_start_frame"))
+            or not is_frame_count(entry.get("loop_frames")) or entry["loop_frames"] == 0):
+        errors.append(f"{entry['file']} has no loop region")
+        return None
+    return {"resource": f"sfx/{entry['file']}", "loopStartFrame": entry["loop_start_frame"],
+            "loopFrames": entry["loop_frames"], "gain": gain}
+
+
 def rows(name, widths):
     for line in os.environ[name].split():
         fields = line.split("|")
@@ -196,6 +212,7 @@ manifest = load_json(manifest_path)
 copies = {}
 sounds = {}
 beds = {}
+loops = {}
 
 for key, sound, gain_text, *retrigger in rows("SFX_TABLE", (3, 4)):
     if key in sounds:
@@ -231,13 +248,24 @@ for key, sound, gain_text in rows("BED_TABLE", (3,)):
     if len(takes) > 1:
         errors.append(f"{key}: a bed has one take, {sound} has {len(takes)}")
     for entry in takes[:1]:
-        check_source(entry)
-        if (entry.get("loop") is not True or not is_frame_count(entry.get("loop_start_frame"))
-                or not is_frame_count(entry.get("loop_frames")) or entry["loop_frames"] == 0):
-            errors.append(f"{entry['file']} has no loop region")
-            continue
-        beds[key] = {"resource": f"sfx/{entry['file']}", "loopStartFrame": entry["loop_start_frame"],
-                     "loopFrames": entry["loop_frames"], "gain": gain}
+        region = loop_region(entry, gain)
+        if region:
+            beds[key] = region
+
+for key, sound, take_text, gain_text in rows("LOOP_TABLE", (4,)):
+    if key in loops:
+        errors.append(f"{key}: listed twice")
+    if key not in sounds:
+        errors.append(f"{key}: a loop needs a sound of the same key")
+    gain = parse_gain(key, gain_text, 1)
+    entry = next((e for e in entries if e.get("sound") == sound and e.get("take") == int(take_text)
+                  and e.get("qa_pass") is True), None)
+    if entry is None:
+        errors.append(f"{key}: take {take_text} of {sound} did not pass QA")
+        continue
+    region = loop_region(entry, gain)
+    if region:
+        loops[key] = region
 
 if errors:
     fail(sorted(set(errors)))
@@ -261,12 +289,15 @@ for path in sorted(sfx_dir.rglob("*"), reverse=True):
 # Key order is kept, so every other entry stays as it was.
 manifest["sounds"] = sounds
 manifest["beds"] = beds
+manifest["loops"] = loops
 text = (json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
 if manifest_path.read_bytes() != text:
     manifest_path.write_bytes(text)
 
 bed_files = {bed["resource"] for bed in beds.values()}
-print(f"bundle-sfx-assets: {len(sounds)} sound keys, {len(beds)} beds; "
-      f"{len(copies) - len(bed_files)} one-shot files + {len(bed_files)} bed files = "
-      f"{len(copies)} files, {total_bytes} bytes ({total_bytes / (1024 * 1024):.2f} MiB)")
+loop_files = {loop["resource"] for loop in loops.values()}
+print(f"bundle-sfx-assets: {len(sounds)} sound keys, {len(beds)} beds, {len(loops)} loops; "
+      f"{len(copies) - len(bed_files | loop_files)} one-shot files + {len(bed_files)} bed files + "
+      f"{len(loop_files)} loop files = {len(copies)} files, "
+      f"{total_bytes} bytes ({total_bytes / (1024 * 1024):.2f} MiB)")
 PY

@@ -1058,6 +1058,9 @@ final class SimulationWorker {
     /// edges (jump press, cast press) do not repeat on catch-up ticks. Drains commands due at or
     /// before the next worker tick (`totalSteps + 1`). Mutates `caveRun` in
     /// place: a local copy would duplicate its chunk storage every tick.
+    /// So a tick whose `advance` throws keeps the effects already applied that
+    /// tick (casts, strokes, drained dirty sets); `Simulation.advance` itself
+    /// throws only before mutating.
     private func advanceRun() {
         refreshOcclusionWorld()
         defer { clearOcclusionWorld() }

@@ -1965,4 +1965,45 @@ final class SandboxShowcaseTests: XCTestCase {
         XCTAssertEqual(scenario.durationTicks, try XCTUnwrap(recorder.contacts.last).tick + 30,
                        "30 ticks show the last splash settling")
     }
+
+    // MARK: - creature-species-gallery
+
+    func testCreatureSpeciesGalleryKeepsEverySpeciesAliveInItsOwnChamberAndInFrame() throws {
+        let scenario = SandboxScenario.creatureSpeciesGallery
+        let cave = try XCTUnwrap(scenario.cave)
+        XCTAssertEqual(cave.layout.creatures.map(\.kind), Creature.Kind.allCases)
+        let viewport = try XCTUnwrap(ScenarioRender.caveViewport(cave, width: 640, height: 360))
+        let visible = viewport.visibleCellRange
+        let chambers = cave.layout.shapes.filter { $0.material == .empty }.map(\.rect)
+        let ownChambers = try cave.layout.creatures.map { creature in
+            try XCTUnwrap(chambers.firstIndex { rect in
+                (rect.x..<rect.x + rect.width).contains(creature.position.x)
+                    && (rect.y..<rect.y + rect.height).contains(creature.position.y)
+            }, "\(creature.kind) starts in a chamber")
+        }
+        XCTAssertEqual(Set(ownChambers).count, ownChambers.count, "one species per chamber")
+
+        var runner = try SandboxRunner(scenario: scenario)
+        func checkTick() {
+            let creatures = runner.run.creatures
+            XCTAssertEqual(creatures.map(\.kind), Creature.Kind.allCases, "tick \(runner.tick)")
+            for (creature, chamber) in zip(creatures, ownChambers) {
+                let rect = chambers[chamber]
+                XCTAssertTrue(creature.alive, "tick \(runner.tick): \(creature.kind)")
+                XCTAssertFalse(creature.bodyCells.isEmpty, "tick \(runner.tick): \(creature.kind)")
+                XCTAssertTrue(creature.bodyCells.allSatisfy { cell in
+                    visible.x.contains(cell.x) && visible.y.contains(cell.y)
+                        && (rect.x..<rect.x + rect.width).contains(cell.x)
+                        && (rect.y..<rect.y + rect.height).contains(cell.y)
+                }, "tick \(runner.tick): \(creature.kind) at \(creature.position)")
+            }
+            assertPlayerUnharmed(runner)
+            XCTAssertEqual(runner.run.runKills, 0, "tick \(runner.tick)")
+        }
+        checkTick()
+        while !runner.isFinished {
+            try runner.step()
+            checkTick()
+        }
+    }
 }

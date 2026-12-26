@@ -112,9 +112,38 @@ final class StreamedRunReplayTests: XCTestCase {
         // `.phased`, workers-independent, digest v23,
         // focus clamped for a 509 × 509 view through `StreamedRunCamera`
         // (FixtureViewport + ViewportTracker bands).
-        let expectedStreamedRunGolden: UInt64 = 0x76d839d49c0664a6
+        let expectedStreamedRunGolden: UInt64 = 0x18bdabdad76eaee9
         XCTAssertEqual(first.run.stateDigest, expectedStreamedRunGolden,
                        String(format: "state digest 0x%016llx", first.run.stateDigest))
+    }
+
+    /// Two runs of one seed stay equal with each band's creatures alive.
+    func testEveryBandReplaysWithItsCreatures() throws {
+        func bandRun(_ band: Int) throws -> (run: StreamedRun, mostAlive: Int, digests: [UInt64]) {
+            var camera = StreamedRunCamera()
+            var run = try StreamedRun(seed: Self.seed, start: .gallery(band: band)) {
+                camera.residency(focus: $0)
+            }
+            run.testSetHealth(100_000)
+            var mostAlive = 0
+            var digests: [UInt64] = []
+            for tick in 1...60 {
+                try run.advance(horizontal: tick <= 30 ? 1 : -1, jump: tick % 20 == 0) {
+                    camera.residency(focus: $0)
+                }
+                mostAlive = max(mostAlive, run.creatures.count(where: \.alive))
+                if tick % 20 == 0 { digests.append(run.stateDigest) }
+            }
+            return (run, mostAlive, digests)
+        }
+        for band in 0...7 {
+            let first = try bandRun(band)
+            let second = try bandRun(band)
+            XCTAssertGreaterThan(first.mostAlive, 0, "no live creature in band \(band)")
+            XCTAssertEqual(first.digests, second.digests, "band \(band)")
+            XCTAssertEqual(first.run.snapshot.digest, second.run.snapshot.digest, "band \(band)")
+            XCTAssertEqual(first.run.creatures, second.run.creatures, "band \(band)")
+        }
     }
 
     func testDifferentSeedOrInputDiffers() throws {

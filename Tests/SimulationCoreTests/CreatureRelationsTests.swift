@@ -5,9 +5,18 @@
 import XCTest
 
 final class CreatureRelationsTests: XCTestCase {
-    /// Roster pairs allowed to be hostile, with the reason. Empty: the shipped
-    /// rosters are all one faction, so real runs see no brawls between species.
-    static let rosterHostilityAllowlist: [(Creature.Kind, Creature.Kind, reason: String)] = []
+    /// Roster pairs allowed to be hostile, with the reason. The brood species
+    /// share levels and bands with other factions, so they brawl there.
+    static let rosterHostilityAllowlist: [(Creature.Kind, Creature.Kind, reason: String)] = {
+        let neighbors: [(Creature.Kind, [Creature.Kind])] = [
+            (.splitwing, [.basher, .bounder, .emberwing, .spitling, .chargeshade, .skitter, .burstback,
+                          .turretmoth, .suicidegrub]),
+            (.broodmaw, [.scuttler, .slimeskimmer, .spitling, .burstback, .turretmoth, .cowardmite]),
+        ]
+        return neighbors.flatMap { brood, others in
+            others.map { (brood, $0, reason: "\(brood) is brood and brawls with its roster neighbors") }
+        }
+    }()
 
     private let shipped = CreatureRelations.shipped
 

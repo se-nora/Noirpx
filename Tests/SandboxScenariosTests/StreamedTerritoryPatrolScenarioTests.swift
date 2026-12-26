@@ -7,7 +7,7 @@ import XCTest
 final class StreamedTerritoryPatrolScenarioTests: XCTestCase {
     private let scenario = SandboxScenario.streamedTerritoryPatrol
     /// The planned scuttler that patrols.
-    private let memberId: UInt64 = 5
+    private let memberId: UInt64 = 6
     /// The first completed tick on which it wanders, as measured.
     private let wanderTick = 120
     /// The first completed tick on which it is 8 columns closer to its
@@ -15,15 +15,19 @@ final class StreamedTerritoryPatrolScenarioTests: XCTestCase {
     private let walkTick = 152
     private let walkCells = 8
     /// Its horizontal distance to the waypoint on those ticks.
-    private let wanderTargetDistance = 27
-    private let walkTargetDistance = 19
-    /// The direction it walks, as measured: toward a waypoint to its left.
-    /// A wanderer starts out with `direction` 1, so this walk alone tells
-    /// patrol from plain wandering.
-    private let walkDirection = -1
+    private let wanderTargetDistance = 101
+    private let walkTargetDistance = 93
+    /// The direction it walks, as measured: toward a waypoint to its right.
+    /// A creature turns around when it starts wandering, so without its
+    /// territory it would walk left.
+    private let walkDirection = 1
+    /// The columns it covers from the tick before `wanderTick` through
+    /// `walkTick`, as measured, with its territory and without it.
+    private let patrolOffset = 9
+    private let plainWanderOffset = -9
     /// Its Chebyshev distance from the character's center on those ticks.
-    private let wanderGap = 150
-    private let walkGap = 158
+    private let wanderGap = 148
+    private let walkGap = 140
 
     /// The scuttler wanders from tick 120 and patrols for the rest of the time
     /// box: it never chases, stays more than 128 cells from the standing
@@ -43,6 +47,7 @@ final class StreamedTerritoryPatrolScenarioTests: XCTestCase {
         var runner = try StreamedSandboxRunner(scenario: scenario, residency: StreamedRunCamera())
         XCTAssertEqual(runner.run.creatures, [], "nothing patrols before the first tick")
         var startX = 0
+        var beforeWander: Creature?
         while !runner.isFinished {
             try runner.step()
             let tick = runner.tick
@@ -84,12 +89,28 @@ final class StreamedTerritoryPatrolScenarioTests: XCTestCase {
                     XCTAssertLessThan(drop, walkCells, "tick \(tick)")
                 }
             }
+            if tick == wanderTick - 1 {
+                beforeWander = member
+            }
             if tick == walkTick {
                 XCTAssertEqual(gap, walkGap)
                 XCTAssertEqual(targetDistance, walkTargetDistance)
                 XCTAssertEqual(wanderTargetDistance - targetDistance, walkCells)
             }
         }
+
+        let start = try XCTUnwrap(beforeWander)
+        let patroller = try XCTUnwrap(runner.run.creatures.first { $0.id == memberId })
+        let run = runner.run
+        var plain = start
+        for _ in wanderTick...walkTick {
+            _ = plain.advance(bounds: Simulation.coordinateBounds,
+                              materialAt: { run.contactMaterial(at: $0) },
+                              characterPosition: run.character.position, characterBody: [])
+        }
+        XCTAssertEqual(patroller.position.x - start.position.x, patrolOffset)
+        XCTAssertEqual(plain.position.x - start.position.x, plainWanderOffset, "without its territory it walks left")
+        XCTAssertEqual(plain.direction, -walkDirection)
     }
 
     /// At every captured frame each chunk the follow camera shows is resident,

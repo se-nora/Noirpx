@@ -328,9 +328,11 @@ final class CreatureRelationsSaveTests: XCTestCase {
         // both hashes moved; neither byte count did. Re-recorded for save format
         // 9 and digest version 23 (saved debris): the header words and the
         // run-state digest moved, and the empty debris block adds 12 bytes.
+        // Re-recorded for the wider level 1 roster (cowardmite, healmender):
+        // both runs save more creatures, so both byte counts and hashes moved.
         let pins: [(run: CaveRun, byteCount: Int, hash: UInt64)] = [
-            (fixture, 902_670, 8_749_356_720_102_489_289),
-            (seed42, 899_832, 14_047_577_348_759_103_920)
+            (fixture, 902_869, 2_099_754_031_411_015_005),
+            (seed42, 900_146, 17_921_189_830_794_979_877)
         ]
         for pin in pins {
             var bytes = formatSevenProjection(try codec.encodeRun(try saveState(of: pin.run)))

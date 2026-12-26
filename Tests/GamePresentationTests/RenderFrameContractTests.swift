@@ -134,13 +134,15 @@ final class RenderFrameContractTests: XCTestCase {
             deadCreatureTracking: &deadTracking
         )
 
-        // Verify all alive creatures are in the frame
-        let aliveCreatures = run.creatures.filter { $0.alive }
-        XCTAssertEqual(frame.creatures.count, aliveCreatures.count, "RenderFrame should contain all alive creatures")
+        // Verify all creatures the frame must show are in it: the living and
+        // those that died on this tick, which stay for their death animation.
+        let shownCreatures = run.creatures.filter { $0.alive || $0.diedThisTick }
+        XCTAssertEqual(frame.creatures.count, shownCreatures.count,
+                       "RenderFrame should contain all living and just-dead creatures")
 
         // Verify each creature's fields match
         for (i, renderCreature) in frame.creatures.enumerated() {
-            let simCreature = aliveCreatures.sorted { $0.id < $1.id }[i]
+            let simCreature = shownCreatures.sorted { $0.id < $1.id }[i]
             XCTAssertEqual(renderCreature.id, simCreature.id, "Creature ID mismatch")
             XCTAssertEqual(renderCreature.position, simCreature.position, "Creature position mismatch")
             XCTAssertEqual(renderCreature.kind, simCreature.kind, "Creature kind mismatch")

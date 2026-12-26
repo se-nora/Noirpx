@@ -19,7 +19,7 @@ final class StreamedTerritoryPatrolRunTests: XCTestCase {
     /// The scripted run's member, the first patrol candidate: the focus shift
     /// that lists it (shift 0 lists none), its id and kind.
     private let scriptShift = 10
-    private let scriptMemberId: UInt64 = 3
+    private let scriptMemberId: UInt64 = 4
     private let scriptMemberKind: Creature.Kind = .basher
     /// Ticks of the scripted run, and the tick from which the character
     /// stands `interruptDistance` columns beside the member for
@@ -34,7 +34,7 @@ final class StreamedTerritoryPatrolRunTests: XCTestCase {
     /// is a skip at a ledge or wall.
     private let scriptResumeTick = 264
     private let scriptArrivals = 0
-    private let scriptBlockedSkips = 52
+    private let scriptBlockedSkips = 121
     /// Ticks of the lifecycle run, and the ticks from which the character
     /// stands in the member's territory for `lifecycleInsideTicks` ticks.
     private let lifecycleTicks = 450
@@ -74,10 +74,11 @@ final class StreamedTerritoryPatrolRunTests: XCTestCase {
     }
 
     /// Whether `creature` is a live member of a territory with waypoints, of
-    /// a kind that follows paths.
+    /// a kind that follows paths and whose attack does not remove it.
     private func patrols(_ creature: Creature, in population: StreamedCreatures) -> Bool {
         guard let territory = population.territory(of: creature.id) else { return false }
         return creature.alive && Creature.followsPaths(creature.kind) && !territory.waypoints.isEmpty
+            && species(for: creature.kind).attackMode != .suicideBlast
     }
 
     /// The first focus shift whose population lists a member that patrols.

@@ -52,6 +52,7 @@ public enum SandboxCatalog {
         .streamedRangedCreatureShot,
         .liquidImpactSplash,
         .bossFacetRegent,
+        .creatureSpeciesGallery,
     ]
 
     /// The scenarios the app's sandbox screen plays, in catalog order: its

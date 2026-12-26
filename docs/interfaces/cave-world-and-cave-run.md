@@ -248,15 +248,32 @@ clamp to biome 8.
 `CreatureRosterEntry` (in `Sources/SimulationCore/World/CreatureRosterEntry.swift`) specifies:
 
 - `kind: Creature.Kind` — species to spawn
-- `countBudget: Int` — max individuals of this kind (before depth scaling)
-- `depthScaling: Double` — base weight; actual weight per candidate uses band depth (deep=1.0, mid=0.8, surface=0.6)
+- `countBudget: Int` — target individuals of this kind before scaling
+- `depthScaling: Double` — multiplier on `countBudget`
 - `spawnRules: [String]` — spatial filters: `validFloor` (any floor the placement
   accepts), `nearLava` (lava or gunpowder within 3 cells of the body), `inSlime` /
   `inWater` (that liquid in the floor row under the body), `onCeiling` (blocking cell
   within 2 rows above the body), `air` (no blocking cell 3 rows above the body's top),
   `inIce` / `inCrystal` (that material within 2 cells of the body)
 
-The generator builds per-kind candidate pools filtered by `spawnRules`, then selects via round-robin across kinds in roster order, enforcing per-kind effective budget (budget × depthScaling × bandWeight). Global cap: 20 creatures per run.
+The generator builds per-kind candidate pools filtered by `spawnRules`, then
+selects via round-robin across kinds in roster order up to each kind's
+effective budget:
+
+`round(countBudget × depthScaling × bandWeight × levelScale)`
+
+- `bandWeight` is the mean weight of the distinct bands holding the kind's
+  candidates: 0.6, 0.8 and 1.0 for the deep, mid and surface entries of
+  `CaveBiomeConfig.bands`. Floors above the foot of the spawn descent are
+  preferred; lower floors count only for a kind with no preferred one.
+- `levelScale` is 1.0 on levels 1-2, 0.75 on 3-4, 1.0 on 5-6 and 1.25 from
+  level 7.
+
+A budget that rounds to 0 places nothing, whatever the terrain. Flyers and
+swimmers arrive in groups of one or two, so a group can pass the budget by
+one. Global cap: 20 creatures per run; budgets summing past it are scaled
+down in proportion. [Creatures](creatures.md) lists every species, the levels
+that place it and the rows that place nothing.
 
 | Biome | Kind | Count Budget | Depth Scaling | Spawn Rules |
 |-------|------|--------------|---------------|-------------|
@@ -264,66 +281,86 @@ The generator builds per-kind candidate pools filtered by `spawnRules`, then sel
 | | scuttler | 2 | 1.0 | validFloor |
 | | bounder | 1 | 0.8 | validFloor |
 | | slimeskimmer | 1 | 1.0 | validFloor, inSlime |
+| | cowardmite | 1 | 1.0 | validFloor |
+| | healmender | 1 | 1.0 | validFloor, air |
 | 2. Collapsed Mine | basher | 2 | 1.0 | validFloor |
 | | crawler | 2 | 1.2 | validFloor, nearLava |
 | | skitter | 1 | 0.5 | validFloor |
 | | emberwing | 1 | 0.8 | validFloor, nearLava, air |
+| | suicidegrub | 1 | 1.0 | validFloor |
+| | healmender | 1 | 1.0 | validFloor, air |
+| | cowardmite | 1 | 1.0 | validFloor |
 | 3. Coal Works | basher | 2 | 1.0 | validFloor |
 | | bounder | 2 | 1.0 | validFloor |
 | | emberwing | 1 | 0.5 | validFloor, nearLava, air |
 | | spitling | 2 | 1.0 | validFloor, air |
+| | chargeshade | 2 | 1.0 | validFloor |
+| | splitwing | 2 | 1.0 | validFloor, air |
+| | skitter | 2 | 1.0 | validFloor |
 | 4. Flooded Galleries | crawler | 2 | 1.0 | validFloor |
 | | scuttler | 2 | 1.0 | validFloor |
 | | slimeskimmer | 2 | 1.2 | validFloor, inSlime |
 | | spitling | 2 | 1.0 | validFloor, air |
 | | burstback | 2 | 1.0 | validFloor, air |
+| | healmender | 2 | 1.0 | validFloor, air |
+| | crystalstalker | 2 | 1.0 | validFloor |
 | 5. Frozen Vault | basher | 1 | 1.0 | validFloor |
 | | crawler | 2 | 1.2 | validFloor |
 | | crystalstalker | 1 | 0.8 | validFloor, onCeiling, inIce |
 | | spitling | 2 | 1.0 | validFloor, air |
 | | burstback | 2 | 1.0 | validFloor, air |
 | | turretmoth | 2 | 1.0 | validFloor |
+| | suicidegrub | 2 | 1.0 | validFloor |
+| | healmender | 1 | 1.0 | validFloor, air |
 | 6. Fungal Hollow | scuttler | 3 | 1.0 | validFloor |
 | | slimeskimmer | 2 | 1.0 | validFloor, inSlime |
 | | spitling | 2 | 1.0 | validFloor, air |
 | | burstback | 2 | 1.0 | validFloor, air |
 | | turretmoth | 2 | 1.0 | validFloor |
+| | broodmaw | 1 | 1.0 | validFloor |
+| | cowardmite | 2 | 1.0 | validFloor |
 | 7. Ember Shafts | basher | 1 | 1.0 | validFloor |
 | | emberwing | 2 | 1.2 | validFloor, nearLava, air |
 | | spitling | 2 | 1.0 | validFloor, air |
 | | burstback | 2 | 1.0 | validFloor, air |
 | | turretmoth | 2 | 1.0 | validFloor |
+| | chargeshade | 1 | 1.0 | validFloor |
+| | splitwing | 2 | 1.0 | validFloor, air |
+| | suicidegrub | 1 | 1.0 | validFloor |
 | 8. Crystal Lab | bounder | 1 | 1.0 | validFloor |
 | | crystalstalker | 2 | 1.0 | validFloor, onCeiling, inCrystal |
 | | spitling | 2 | 1.0 | validFloor, air |
 | | burstback | 2 | 1.0 | validFloor, air |
 | | turretmoth | 2 | 1.0 | validFloor |
+| | healmender | 1 | 1.0 | validFloor, air |
+| | cowardmite | 2 | 1.0 | validFloor |
 
 ### Splitter species (split-on-death)
 
-Four splitter species were added to the catalog in the first split-on-death slice.
-They are **not** in any main-path biome roster — they must be injected via
-`CaveRun.requestCreatureSpawn(kind:at:)` or `CaveRun.addCreature(kind:at:direction:)`
-by tests or host code.
+Four species form the `brood` faction and split when they die. Biome rosters
+hold the two top parents, `splitwing` on levels 3 and 7 and `broodmaw` on
+level 6; `broodmite` and `splitling` appear only as children. Brood creatures
+are hostile to every `cavern` creature, so these levels hold fights the player
+did not start.
 
 | Kind | Splits Into | Child Count | Child Offsets | Terminal |
 |------|-------------|-------------|---------------|----------|
-| `broodmaw` | `broodmite` | 2 | clockwise ring (radius 1) | No |
-| `broodmite` | `splitling` | 2 | clockwise ring (radius 1) | No |
-| `splitwing` | `splitling` | 2 | clockwise ring (radius 1) | No |
+| `broodmaw` | `broodmite` | 2 | (-3, 0), (5, 0) | No |
+| `broodmite` | `splitling` | 2 | (-2, 0), (3, 0) | No |
+| `splitwing` | `splitling` | 2 | (-2, 0), (4, 0) | No |
 | `splitling` | — | 0 | — | **Yes** |
 
 **Behavior.** When a splitter creature dies (any death cause: projectile, explosion,
-hazard, starvation), `advanceCreatures` spawns children at deterministic clockwise-ring
-offsets around the death cell. Children receive deterministic IDs from the monotonic
-`nextCreatureId` sequence. Children do not act on their spawn tick.
+hazard, starvation), `advanceCreatures` spawns one child at each of its
+`SplitProfile` offsets from the parent's position, beside the parent's body.
+Children receive deterministic IDs from the monotonic `nextCreatureId`
+sequence. Children do not act on their spawn tick.
 
-**Cap.** The per-level alive creature cap `maxAliveCreatures` is derived from the
-global cap of 20 scaled by `budgetDepthScaling` for the current level:
-Level 1-2 → 10, Level 3-4 → 15, Level 5-6 → 20, Level 7+ → 25.
-The cap counts **alive** creatures only (dead creatures remain in the array, skipped
-by the alive gate). It is evaluated per child at placement time; mid-split cap hit
-may yield fewer children than configured. Placement rejects out-of-world coordinates
+**Cap.** The per-level alive creature cap `maxAliveCreatures` is 10 on levels
+1-2, 15 on 3-4, 20 on 5-6 and 25 from level 7 (its own scale, not the spawn
+budget's `levelScale`). The cap counts **alive** creatures only (dead creatures
+remain in the array, skipped by the alive gate). It is evaluated per child at
+placement time; mid-split cap hit may yield fewer children than configured. Placement rejects out-of-world coordinates
 (via explicit `Simulation.coordinateBounds` check per body rect), character body
 overlap, and overlap with any alive creature.
 
@@ -331,9 +368,6 @@ overlap, and overlap with any alive creature.
 auto-included. `digestVersion` is 23. The digest excludes pickups and
 `carriedFlask`; `RunSaveState` saves creatures (`CreatureSaveState`) and
 pickups (in the run-state tail), and `carriedFlask` is derived on restore.
-Runs containing splitter species diverge from pre-split golden
-`sessionDigest` values (expected rule change); non-splitter replays are unaffected
-because appended catalog entries keep `species(for:)` indices 0-16 stable.
 
 ### Wand caster (hexmage)
 
@@ -1054,8 +1088,10 @@ Tests spawn a pickup through the same path with the internal
 and `neutralToPlayer`. Equal factions are allied, `cavern` against `brood` is
 hostile and a species without a faction is hostile to every other kind and
 allied to its own. The `skitter` is the only species neutral to the player;
-it turns hostile (`Creature.provoked`) once the player hurts it. Rosters are
-all-cavern and the brood species are placed by authoring or by splitting.
+it turns hostile (`Creature.provoked`) once the player hurts it. Rosters mix
+the factions on levels 3, 6 and 7, where `splitwing` or `broodmaw` share the
+cave with `cavern` species; their fights with each other and with everything
+else are intended.
 A pure function of species data, it holds no state and uses no RNG.
 
 **Tick order inside `CreatureTick.advance`.** Each creature aims at the

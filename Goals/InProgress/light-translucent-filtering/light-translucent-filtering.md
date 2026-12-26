@@ -1,7 +1,7 @@
 ---
 id: light-translucent-filtering
 title: Light filtering, refraction, and falloff through translucent materials
-status: todo
+status: inprogress
 priority: 30
 complexity: 9
 track: noita

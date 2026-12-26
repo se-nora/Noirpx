@@ -60,4 +60,10 @@ Quick Hands is unchanged. The catalog has `wand-edit-quick-hands` and
 No showcase scenario: scenarios do not draw these panels and the simulation is
 unchanged.
 
-Not verified: a physical iPhone.
+Checked: code review, focused tests (the Quick Hands tests fail on `main`),
+`checks.sh --quick`, unchanged existing catalog pictures, and headless macOS
+Release screenshots at seed 1 (recharge 15 reads 12 in the inventory, Edit Wand
+and Assemble Now; Assemble New 46 reads 35).
+
+Not verified: a physical iPhone, the iOS Simulator, app captures with other
+seeds, and live recharge timing in the app (covered by a `WandController` test).

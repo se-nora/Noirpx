@@ -113,17 +113,24 @@ exit 0 (XCTest 4878 passed, 55 skipped; swift-testing 65 passed).
 
 Evidence from 2026-12-22, before that rebase and not repeated since (the
 rebuild was denied permission): macOS app Debug and Release builds succeeded
-with no Swift warnings, a muted Debug launch stayed up for 5 s and was stopped,
-and a headless Release Cave Run walked and jumped with synthetic key events.
+with no Swift warnings, and a headless Release Cave Run walked and jumped with
+synthetic key events.
 That input goes through the app's key monitor and the shim, not
 `KeyboardMouseAdapter`.
 
-Not verified: the launch and visual check of the macOS app on the rebased code,
-the iOS app (not built or run), a physical keyboard
-or controller, touch play in the Simulator, feel and
-performance on an iPhone, and the touch scheme, which awaits the owner's
-decision (touch-sibling-goals-reconcile). The parity tests feed both adapters
-the same points, so they do not check the hosts' coordinate conversion.
+Not verified: the build, launch and visual check of the macOS app on the
+rebased code, the iOS app (not built or run), a physical keyboard or
+controller, touch play in the Simulator, and feel and performance on an iPhone.
+The parity tests feed both adapters the same points, so they do not check the
+hosts' coordinate conversion. The iOS figures under criterion 7 come from a
+report on app 0.411.0.
+
+Touch firing changes next: the owner decided on 2026-12-23 that firing on
+iPhone is a button, and that neither touching the world nor holding a finger
+still fires (touch-sibling-goals-reconcile). The long-press cast described
+under criteria 2 and 7 is current code due to be removed
+(touch-adapter-host-wiring), and the cast and stationary-hold parity tests
+change with it.
 
 No showcase scenario: only tests and documents changed.
 

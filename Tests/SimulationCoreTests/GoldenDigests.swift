@@ -16,11 +16,11 @@ import Foundation
 internal struct GoldenDigests {
     static let table: [String: UInt64] = [
         "CreatureDefensesTests/testDeterministicReplayGoldenDigest": 0xa3425633f58d0bb8,
-        // Streamed run: state digest (snapshot + health + outcome + used sanctuaries + creature population + debris state), 100,000 HP script, terrain version 3 (band blend zones), load/keep gaps 4/5, priority cap 8, simulated radius 4, focus clamped for a 509 x 509 view through GamePresentation StreamedRunCamera (FixtureViewport + ViewportTracker critical/high bands), phased schedule, workers-independent, digest v23.
-        "StreamedRunReplayTests/testTwoRunsMatchFinalState": 0xd568e7051e22f57e,
-        // Priority-driven streamed world: terrain version 3, load/keep gaps 4/5, priority cap 8, simulated radius 4, view 509 × 286 through GamePresentation FixtureViewport + ViewportTracker (tracker band drift changes it: see testTrackerBandsMatchPriorityGaps), phased schedule, workers-independent, digest v23.
-        "StreamedWorldPriorityReplayTests/testPriorityTwoRunsMatchEveryTick": 0xe4661f5274be07c8,
-        // Streamed world: terrain version 3, wanted/keep/simulated radii 6/8/4,
+        // Streamed run: state digest (snapshot + health + outcome + used sanctuaries + creature population + debris state), 100,000 HP script, terrain version 4, load/keep gaps 4/5, priority cap 8, simulated radius 4, focus clamped for a 509 x 509 view through GamePresentation StreamedRunCamera (FixtureViewport + ViewportTracker critical/high bands), phased schedule, workers-independent, digest v23.
+        "StreamedRunReplayTests/testTwoRunsMatchFinalState": 0x18bdabdad76eaee9,
+        // Priority-driven streamed world: terrain version 4, load/keep gaps 4/5, priority cap 8, simulated radius 4, view 509 × 286 through GamePresentation FixtureViewport + ViewportTracker (tracker band drift changes it: see testTrackerBandsMatchPriorityGaps), phased schedule, workers-independent, digest v23.
+        "StreamedWorldPriorityReplayTests/testPriorityTwoRunsMatchEveryTick": 0xe0bde8bd6db1da55,
+        // Streamed world: terrain version 4, wanted/keep/simulated radii 6/8/4,
         // install cap 4, phased schedule, workers-independent, digest v23.
         "StreamedWorldReplayTests/testTwoRunsMatchEveryTick": 0xf551d77c3cd5e808,
         "WorldTests/testFixtureReplayAndGoldenDigest": 10_457_135_789_498_093_187,

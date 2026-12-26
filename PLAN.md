@@ -2115,7 +2115,8 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   each other as well as the player. Tradeoff: every split species can be met
   in play and a level holds fights the player can use or walk into, but those
   fights can thin a level before the player arrives, their splits count
-  against the live-creature cap, and split children are not saved. Way back:
+  against the live-creature cap, and a streamed save drops split children while
+  it keeps the gold already dropped. Way back:
   delete the three appended roster entries; `broodmite` and `splitling` are
   never rostered and reach a run only by splitting. The skitter
   is the neutral species: it leaves the player alone until the player hurts
@@ -2203,8 +2204,8 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   0.75 at levels 3 and 4: budget 1 rounds to 0 there (0.45), budget 2 to at
   least 1 (0.9). Spitling and burstback use `validFloor` and `air`, like
   emberwing's flyer body but without `nearLava`: lava and gunpowder lie only in
-  pockets of bands 1 and 6, so `nearLava` yields no streamed placement in
-  bands 1, 2 and 6. Turretmoth is a ground turret and uses `validFloor` alone.
+  pockets of bands 1 and 6, so `nearLava` yields few streamed placements in
+  bands 1 and 6 and none in band 2. Turretmoth is a ground turret and uses `validFloor` alone.
   `creatureSafeDistance` is 50, the largest rostered detection radius
   (turretmoth); the old margin of 8 is dropped because a body gap above D puts
   the two centres at least D + 3 apart, so no planned creature starts within

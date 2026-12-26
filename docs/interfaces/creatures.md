@@ -75,7 +75,7 @@ Run) and `StreamedCreatureSpawnPlanTests` (streamed).
 | `scuttler` | R | - | - | R | - | R | - | - |
 | `bounder` | B | - | R | - | - | - | - | R |
 | `skitter` | - | B | R | - | - | - | - | - |
-| `emberwing` | - | C | 0 | - | - | - | C | - |
+| `emberwing` | - | R | 0 | - | - | - | R | - |
 | `slimeskimmer` | 0 | - | - | 0 | - | 0 | - | - |
 | `crystalstalker` | - | - | - | R | 0 | - | - | 0 |
 | `spitling` | - | - | R | R | R | R | R | R |
@@ -97,7 +97,7 @@ Run) and `StreamedCreatureSpawnPlanTests` (streamed).
 
 A gap is a rostered row that places nothing in one mode: over Cave Run seeds
 42 and 1 to 8 (the breadth test), or in the streamed sweep's sample of 4,096
-chunks per band (the sweep test). Two causes recur:
+chunks per band (the sweep test). Three causes recur:
 
 - **Rounding.** The Cave Run budget
   `round(countBudget × depthScaling × bandWeight × levelScale)` comes to 0
@@ -107,6 +107,8 @@ chunks per band (the sweep test). Two causes recur:
   kind's spawn rules together. For the rows below this is a count over every
   open floor position in those nine Cave Run worlds, or over 256 chunks of the
   streamed band; it does not prove that no seed or chunk holds one.
+- **Rare site.** That count finds a few sites, but the sweep's sample places
+  the kind on none.
 
 | Mode | Rows | Cause |
 |------|------|-------|
@@ -117,9 +119,9 @@ chunks per band (the sweep test). Two causes recur:
 | Cave Run | `bounder` L1 | Rounding: 1 × 0.8 × 0.6 = 0.48, the weight of the deep band just below the spawn. |
 | Cave Run | `crystalstalker` L5 | No site: few floors have a ceiling within 2 rows above the body, and none of those has ice within 2 cells (`onCeiling`, `inIce`). The budget, 1 × 0.8 × 0.6 = 0.48, would also round to 0 in the deep band. |
 | Cave Run | `crystalstalker` L8 | No site: none satisfies both `onCeiling` and `inCrystal`; crystal comes only from crystal clusters. |
-| Streamed | `crawler` b1 | No site: lava and gunpowder are scarce in the sampled chunks and no floor has them within 3 cells of the body (`nearLava`). |
-| Streamed | `emberwing` b1, b2, b6 | No site, for the same `nearLava` reason; the band 2 sample holds neither lava nor gunpowder. |
-| Streamed | `crystalstalker` b4 | No site: ceiling positions and a little ice exist, never together (`onCeiling`, `inIce`). |
+| Streamed | `crawler` b1 | Rare site: 5 of 5,249 floor positions have lava or gunpowder within 3 cells of the body (`nearLava`). |
+| Streamed | `emberwing` b2 | No site: the sample holds neither lava nor gunpowder (`nearLava`). |
+| Streamed | `crystalstalker` b4 | Rare site: 4 of 5,227 floor positions satisfy both `onCeiling` and `inIce`. |
 | Streamed | `crystalstalker` b7 | No site: the sample holds no crystal (`inCrystal`). |
 
 ## Axis coverage

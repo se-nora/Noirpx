@@ -20,6 +20,7 @@ final class RenderGraphTests: XCTestCase {
             snapshot: snapshot,
             previousSnapshot: nil,
             character: run.character,
+            witch: nil,
             // The graph and the monolithic raster shade a creature that is
             // winding up differently.
             creatures: run.creatures.filter { $0.state != .windingUp },

@@ -21,7 +21,7 @@ final class StreamedCreatureSpawnPlanTests: XCTestCase {
     static let streamedRowGaps: Set<String> = [
         "b0 slimeskimmer", "b3 slimeskimmer", "b5 slimeskimmer",
         "b1 crawler",
-        "b1 emberwing", "b2 emberwing", "b6 emberwing",
+        "b2 emberwing",
         "b4 crystalstalker", "b7 crystalstalker",
     ]
 
@@ -350,7 +350,7 @@ final class StreamedCreatureSpawnPlanTests: XCTestCase {
         print("StreamedCreatureSpawnPlan sweep (seed \(String(seed, radix: 16)))\n" + report.joined(separator: "\n"))
         XCTAssertEqual(rowGaps, Self.streamedRowGaps, "measured zero rows: \(rowGaps.sorted())")
         let neverPlaced = Set(rosters.flatMap { $0.map(\.kind) }).subtracting(placedAnywhere)
-        XCTAssertEqual(neverPlaced, [.slimeskimmer, .emberwing], "species placed in no band")
+        XCTAssertEqual(neverPlaced, [.slimeskimmer], "species placed in no band")
     }
 
     /// Spitling is placed from band 2, burstback from band 3 and turretmoth
@@ -994,7 +994,7 @@ final class StreamedCreatureSpawnPlanTests: XCTestCase {
     /// the deep bands 2-7 (the other 30). Bands 0-1 hold no ranged kind; their
     /// plans move only through the safe distance.
     private let expectedShallowBandPlanFingerprints: [UInt64] = [0xBF1C_1E1D_FB51_4C05, 0x1C0F_3FBC_117C_7247]
-    private let expectedDeepBandPlanFingerprints: [UInt64] = [0xCC4C_F721_1DF0_C624, 0xCC2F_8533_EB97_68F0]
+    private let expectedDeepBandPlanFingerprints: [UInt64] = [0xCC4C_F721_1DF0_C624, 0x4FC3_4576_A170_31FF]
     private let shallowPlanChunkCount = 10
 
     func testCreaturePlansOutsideBlendWindowsMatchTheirPins() {

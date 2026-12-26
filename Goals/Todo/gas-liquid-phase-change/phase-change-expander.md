@@ -1,7 +1,7 @@
 ---
 id: phase-change-expander
 title: Core expansion/contraction logic for liquid↔gas phase changes
-status: inprogress
+status: todo
 priority: 50
 complexity: 5
 track: noita

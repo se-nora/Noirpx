@@ -88,7 +88,9 @@ listed below.
    `TouchAdapterUIKit.swift`) and in the macOS-only
    `KeyboardMouseAdapter.swift`, all under platform guards
    (`PlatformBoundaryTests`). Reading that as meeting the intent is an
-   interpretation, not the literal criterion.
+   interpretation, not the literal criterion. The wording is item 7 of
+   touch-sibling-goals-reconcile, which must also cover
+   `KeyboardMouseAdapter.swift`.
 5. Bindings from `bindings.json`: PARTLY. `BindingStore` loads and saves
    (Sources/InputAdapters/BindingStore.swift:110-159); the app uses
    `.defaults`. Owner: keyboard-mouse-host-wiring.
@@ -114,8 +116,7 @@ exit 0 (XCTest 4878 passed, 55 skipped; swift-testing 65 passed).
 Evidence from 2026-12-22, before that rebase and not repeated since (the
 rebuild was denied permission): macOS app Debug and Release builds succeeded
 with no Swift warnings, and a headless Release Cave Run walked and jumped with
-synthetic key events.
-That input goes through the app's key monitor and the shim, not
+synthetic key events. That input goes through the app's key monitor and the shim, not
 `KeyboardMouseAdapter`.
 
 Not verified: the build, launch and visual check of the macOS app on the
@@ -143,6 +144,9 @@ Notes for sibling goals, not edited here:
   `GameModel`).
 - Item 7 of touch-sibling-goals-reconcile names
   Goals/Todo/input-controls.md, a stale path.
+- touch-adapter-host-wiring still accepts long-press casting and depends on
+  neither touch-sibling-goals-reconcile nor ios-simulator-touch-route. It
+  should depend on both, so the reconcile runs first.
 
 Follow-ups: gamepad-adapter-real, gamepad-host-wiring, touch-remaining-actions,
 and ios-simulator-touch-route (which touch-adapter-host-wiring needs for its

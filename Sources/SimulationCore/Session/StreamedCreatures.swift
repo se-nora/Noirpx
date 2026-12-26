@@ -348,4 +348,11 @@ public struct StreamedCreatures {
         creatures[index].health = 0
         creatures[index].remove()
     }
+
+    /// Test helper: adds to `populatedChunks` a chunk position no region can
+    /// hold, so the next `advance` takes the full population pass, whose
+    /// `formIntersection` drops it again.
+    mutating func testForceFullPopulationPass() {
+        populatedChunks.insert(ChunkPosition(x: .min, y: .min))
+    }
 }

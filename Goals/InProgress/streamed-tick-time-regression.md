@@ -73,12 +73,16 @@ after a ratio are the minimum and maximum of the per-round paired ratios; every
 such range that crosses 1.10, here and below, is UNVERIFIED against the 10% line.
 
 **Fix.** `StreamedCreatures.advance` no longer rebuilds the eligible-chunk list,
-its sets and two creature-list copies on a settled tick. Behaviour is unchanged:
-two pinned tests (new in this goal) pass with the same constants with and
-without it on `d80297e41`, and the 9 shipping `--digest` scenes are identical
-there; the 2 streamed overlay digests were identical on `cbcb0507e`. The pin
-constants were updated after later rule changes on `main` moved them, to values
-`main` without the fix also produces. No golden or fingerprint was re-recorded.
+its sets and two creature-list copies on a settled tick. Behaviour is unchanged.
+Two tests (new in this goal) run scripted population steps and run ticks twice
+in one build, with the settled skip and with the full population pass forced,
+and require equal hashes. Both sides use the new eviction check and the
+`removeCreatures` early return, so the comparison does not cover those two. With
+the skip condition deliberately broken, the steps comparison and four older
+tests fail; the run-ticks comparison still passes. Against the code without the
+fix, checked once: the 9 shipping `--digest` scenes were identical on
+`d80297e41` and the 2 streamed overlay digests on `cbcb0507e`. No golden or
+fingerprint was re-recorded.
 
 **Arms.** A `bbb49d84`, B `64d80e7e7`, C `44d14e9aa` (branch point), D C plus the
 fix. One `SimBenchmark` source overlaid on every arm, app retention.

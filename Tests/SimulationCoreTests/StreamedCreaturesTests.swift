@@ -549,7 +549,7 @@ final class StreamedCreaturesTests: XCTestCase {
         XCTAssertEqual(run.creaturePopulation.nextCreatureId, 1, "a fresh population's next id")
     }
 
-    // MARK: - Pinned steps
+    // MARK: - Settled skip against the full pass
 
     /// Folds one population step into `hash`, one word per value: the world's
     /// snapshot, the listed ids in list order, the population, the populated
@@ -573,16 +573,19 @@ final class StreamedCreaturesTests: XCTestCase {
         return hash
     }
 
-    /// Every step of a scripted population is pinned while chunks load,
-    /// creatures leave the simulated chunks by hand and by falling, a pack
-    /// and a worm step, a territory member and the worm are killed, and the
-    /// simulated chunks move by steps and by jumps.
-    func testScriptedPopulationStepsArePinned() throws {
+    /// A scripted population steps while chunks load, creatures leave the
+    /// simulated chunks by hand and by falling, a pack and a worm step, a
+    /// territory member and the worm are killed, and the simulated chunks
+    /// move by steps and by jumps. Returns the fold of every step so far at
+    /// the end of each phase. With `forceFullPass` no step skips the
+    /// population pass.
+    private func scriptedStepPins(forceFullPass: Bool) throws -> [String: UInt64] {
         var world = try StreamedWorld(seed: seed, installBudgetPerTick: 2)
         var population = StreamedCreatures()
         var hash: UInt64 = 0
         var pins: [String: UInt64] = [:]
         func step(_ stepCreatures: Bool) {
+            if forceFullPass { population.testForceFullPopulationPass() }
             let damage = population.advance(world: &world, character: farCharacter, stepCreatures: stepCreatures)
             hash = fold(hash, world, population, damage)
         }
@@ -712,29 +715,22 @@ final class StreamedCreaturesTests: XCTestCase {
         XCTAssertFalse(population.creatures.isEmpty)
         pins["jumped"] = hash
 
-        XCTAssertEqual(pins, [
-            "no focus": 16_832_495_237_026_181_824,
-            "loading": 916_245_155_552_521_119,
-            "stepping": 2_789_455_732_105_643_938,
-            "moved out": 2_280_266_075_053_851_492,
-            "fell out": 4_131_240_398_431_641_904,
-            "killed": 17_370_499_798_074_130_024,
-            "walked": 9_221_007_792_090_465_775,
-            "jumped": 6_468_137_217_791_767_715,
-        ])
+        return pins
     }
 
-    /// Every tick of a fight is pinned through the run's state digest, its
-    /// creature list and its vitals: bites, a creature's blast, a painted
-    /// blast and spells, then the ticks after the character's death, then a
-    /// run without creatures.
-    func testScriptedRunTicksArePinned() throws {
+    /// A scripted run fights with bites, a creature's blast, a painted blast
+    /// and spells, ticks on after the character's death, then a run without
+    /// creatures ticks. Returns, at the end of each phase, the fold of every
+    /// tick so far: the run's state digest, creature list, vitals and event
+    /// list lengths. With `forceFullPass` no tick skips the population pass.
+    private func scriptedRunPins(forceFullPass: Bool) throws -> [String: UInt64] {
         let blueprint = try XCTUnwrap(RecipeRegistry.blueprintById["firebolt"])
         var camera = StreamedRunCamera()
         var run = try makePadRun(hitPoints: 100, camera: &camera)
         var hash: UInt64 = 0
         var pins: [String: UInt64] = [:]
         func advance() throws {
+            if forceFullPass { run.testForceFullPopulationPass() }
             try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
             for creature in run.creatures {
                 hash = fnv1aAppendWord(hash, creature.id)
@@ -785,10 +781,14 @@ final class StreamedCreaturesTests: XCTestCase {
         XCTAssertTrue(run.creatures.isEmpty)
         pins["no creatures"] = hash
 
-        XCTAssertEqual(pins, [
-            "fight": 7_148_100_287_296_556_199,
-            "died": 14_060_405_675_429_714_962,
-            "no creatures": 3_559_913_354_242_881_199,
-        ])
+        return pins
+    }
+
+    func testSettledSkipMatchesFullPassOverScriptedSteps() throws {
+        XCTAssertEqual(try scriptedStepPins(forceFullPass: false), try scriptedStepPins(forceFullPass: true))
+    }
+
+    func testSettledSkipMatchesFullPassOverScriptedRunTicks() throws {
+        XCTAssertEqual(try scriptedRunPins(forceFullPass: false), try scriptedRunPins(forceFullPass: true))
     }
 }

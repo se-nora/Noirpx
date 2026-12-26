@@ -508,6 +508,12 @@ public struct StreamedRun {
         creaturePopulation.testKill(id: id)
     }
 
+    /// Test helper: the next tick's population step takes the full pass
+    /// (`StreamedCreatures.testForceFullPopulationPass`).
+    mutating func testForceFullPopulationPass() {
+        creaturePopulation.testForceFullPopulationPass()
+    }
+
     /// Test helper: a population that spawns nothing, for fixtures whose
     /// exact resume needs no live creature (a save drops creatures).
     mutating func testDisableCreatures() {

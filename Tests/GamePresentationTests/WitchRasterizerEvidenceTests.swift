@@ -9,25 +9,30 @@ final class WitchRasterizerEvidenceTests: XCTestCase {
     private typealias Fixtures = WitchRasterizerFixtures
 
     private struct Tile {
-        let pose: Fixtures.Pose
+        let figure: WitchWalk.Figure
         var isHatWorn = true
         var isWandHeld = true
     }
 
-    /// Two to a row, each facing right and then left. The eighth place is blank.
-    private static let tiles = Fixtures.all.map { Tile(pose: $0) } + [
-        Tile(pose: Fixtures.reference, isHatWorn: false),
-        Tile(pose: Fixtures.reference, isWandHeld: false),
-    ]
+    private struct Background {
+        let name: String
+        let wall: [UInt8]
+        let floor: [UInt8]
+    }
+
     private static let tileWidth = 320
     private static let tileHeight = 256
     private static let sheetWidth = 4 * tileWidth
-    private static let sheetHeight = 4 * tileHeight
+    private static let sheetHeight = 6 * tileHeight
     private static let enlargement = 4
 
     /// NOIRPX_WITCH_RASTER_SHEET=<absolute dir> writes `lit.png`, over a stone
-    /// colour, and `dark.png`, over a dark cave colour. Every tile holds the
-    /// picture at 1x beside 4x.
+    /// colour, and `dark.png`, over a dark cave colour. The poses come from
+    /// `WitchMotion` and `RagdollBody`. Every tile holds the picture at 1x beside
+    /// 4x, with the floor under a witch who stands or lies on it. Two poses to a
+    /// row, each facing right and then left: idle, four run phases, rising,
+    /// falling, levitating, lying, then idle without the hat and without the
+    /// wand. The last place is blank.
     func testWriteSheets() throws {
         guard let path = ProcessInfo.processInfo.environment["NOIRPX_WITCH_RASTER_SHEET"] else {
             throw XCTSkip("Set NOIRPX_WITCH_RASTER_SHEET=<absolute dir> to write the witch sheets.")
@@ -36,9 +41,12 @@ final class WitchRasterizerEvidenceTests: XCTestCase {
             return XCTFail("NOIRPX_WITCH_RASTER_SHEET must be an absolute path, not \(path)")
         }
         try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
-        let backgrounds: [(name: String, color: [UInt8])] = [("lit", [112, 121, 139]), ("dark", [30, 27, 34])]
-        for background in backgrounds {
-            try PNGWriter.write(Self.sheet(over: background.color), width: Self.sheetWidth,
+        let tiles = try Self.tiles()
+        for background in [
+            Background(name: "lit", wall: [112, 121, 139], floor: [80, 87, 101]),
+            Background(name: "dark", wall: [30, 27, 34], floor: [52, 47, 58]),
+        ] {
+            try PNGWriter.write(Self.sheet(tiles, over: background), width: Self.sheetWidth,
                                 height: Self.sheetHeight, to: "\(path)/\(background.name).png")
         }
     }
@@ -70,21 +78,49 @@ final class WitchRasterizerEvidenceTests: XCTestCase {
             + " p95_us=\(String(format: "%.1f", slow)) calls=\(timedCalls) checksum=\(checksum)")
     }
 
-    private static func sheet(over background: [UInt8]) -> [UInt8] {
+    private static func tiles() throws -> [Tile] {
+        let sides = try Fixtures.facings.map { facing -> [Tile] in
+            let idle = try WitchWalk.standing(facing).figure("idle")
+            let cycle = try WitchWalk.runCycle(facing)
+            var figures = [idle]
+            figures += stride(from: 0, to: cycle.count, by: cycle.count / 4).map { cycle[$0].figure }
+            for state in [WitchMotion.State.rising, .falling, .levitating] {
+                figures.append(try WitchWalk.airborne(state, facing: facing))
+            }
+            figures.append(try WitchWalk.lying(facing))
+            return figures.map { Tile(figure: $0) }
+                + [Tile(figure: idle, isHatWorn: false), Tile(figure: idle, isWandHeld: false)]
+        }
+        return zip(sides[0], sides[1]).flatMap { [$0, $1] }
+    }
+
+    private static func sheet(_ tiles: [Tile], over background: Background) -> [UInt8] {
         var sheet: [UInt8] = []
         sheet.reserveCapacity(sheetWidth * sheetHeight * 4)
-        for _ in 0..<(sheetWidth * sheetHeight) { sheet += background + [255] }
+        for _ in 0..<(sheetWidth * sheetHeight) { sheet += background.wall + [255] }
         for (index, tile) in tiles.enumerated() {
-            for (turn, facing) in Fixtures.facings.enumerated() {
-                let picture = Fixtures.draw(Fixtures.worldJoints(tile.pose, facing: facing), facing: facing,
-                                            isHatWorn: tile.isHatWorn, isWandHeld: tile.isWandHeld)
-                let left = (2 * (index % 2) + turn) * tileWidth
-                let top = index / 2 * tileHeight
-                paste(picture, into: &sheet, left: left, top: top, scale: 1)
-                paste(picture, into: &sheet, left: left + WitchRasterizer.width, top: top, scale: enlargement)
+            let figure = tile.figure
+            let picture = Fixtures.draw(figure.joints, facing: figure.facing, isHatWorn: tile.isHatWorn,
+                                        isWandHeld: tile.isWandHeld)
+            let left = index % 4 * tileWidth
+            let top = index / 4 * tileHeight
+            let floorRow = figure.isOnFloor ? picture.firstRow(below: figure.position.y) : WitchRasterizer.height
+            for (left, scale) in [(left, 1), (left + WitchRasterizer.width, enlargement)] {
+                fill(background.floor, in: &sheet, columns: left..<(left + WitchRasterizer.width * scale),
+                     rows: (top + floorRow * scale)..<(top + WitchRasterizer.height * scale))
+                paste(picture, into: &sheet, left: left, top: top, scale: scale)
             }
         }
         return sheet
+    }
+
+    private static func fill(_ color: [UInt8], in sheet: inout [UInt8], columns: Range<Int>, rows: Range<Int>) {
+        for y in rows {
+            for x in columns {
+                let start = 4 * (y * sheetWidth + x)
+                for channel in 0..<3 { sheet[start + channel] = color[channel] }
+            }
+        }
     }
 
     /// Every pixel that is not empty is drawn opaque, as alpha is only a mark.

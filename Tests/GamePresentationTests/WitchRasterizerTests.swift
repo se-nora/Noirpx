@@ -230,7 +230,84 @@ final class WitchRasterizerTests: XCTestCase {
             let picture = Fixtures.draw(Fixtures.worldJoints(Fixtures.reference, facing: facing), facing: facing)
             XCTAssertEqual(picture.origin.y, -5)
             // The box bottom, y 0, is the upper edge of row 44.
-            XCTAssertEqual(Self.allPixels.last { !Self.isEmpty($0, in: picture) }?.row, 43, "\(facing)")
+            XCTAssertEqual(Self.lowestRow(of: picture), 43, "\(facing)")
+        }
+    }
+
+    /// `WitchBody(at:)` faces right; facing left she has walked there and stopped.
+    func testStandingWitchFitsHerHitBox() throws {
+        let spawn = CellPosition(x: 0, y: 0)
+        let spawned = WitchBody(at: spawn)
+        let figures = [
+            WitchWalk.Figure(name: "spawned", facing: spawned.facing, joints: spawned.positions, position: spawn,
+                             isOnFloor: true),
+            try WitchWalk.standing(.right).figure("right"),
+            try WitchWalk.standing(.left).figure("left"),
+        ]
+        XCTAssertEqual(figures.map(\.facing), [.right, .right, .left])
+        // Cloth, leather and the satchel, which covers the skirt's back edge once she has walked.
+        let bodyColors = Set(Fixtures.litColors.filter { "01234lmnfF".contains($0.character) }.map(\.rgba))
+        for figure in figures {
+            let picture = Fixtures.draw(figure.joints, facing: figure.facing)
+            let box = figure.position
+            let firstColumn = 4 * (box.x - picture.origin.x)
+            XCTAssertEqual(firstColumn...(firstColumn + 4 * FixtureCharacter.width - 1), 24...43, figure.name)
+            let rows = picture.firstRow(below: box.y + FixtureCharacter.height)...(picture.firstRow(below: box.y) - 1)
+            XCTAssertEqual(rows, 8...43, figure.name)
+
+            XCTAssertEqual(Self.lowestRow(of: picture), 43, figure.name)
+            XCTAssertTrue((0..<WitchRasterizer.width).allSatisfy { picture.isEmpty(column: $0, row: 44) }, figure.name)
+
+            // Below the chest these are the torso and legs, not the hat, hair or hand.
+            let chest = Int(figure.joints[WitchRig.Joint.chest.rawValue].y)
+            let columns = Self.allPixels.filter {
+                Self.worldCenter(of: $0, in: picture).y < chest
+                    && bodyColors.contains(picture.rgba(column: $0.column, row: $0.row))
+            }.map(\.column)
+            let first = try XCTUnwrap(columns.min()), last = try XCTUnwrap(columns.max())
+            // Twice the way from the line between columns 33 and 34 to the middle of the span.
+            XCTAssertLessThanOrEqual(abs(first + last + 1 - 2 * 34), 2, "\(figure.name) \(first)...\(last)")
+        }
+    }
+
+    func testFacingShowsAndHoldsAfterStopping() throws {
+        var pictures: [Fixtures.Picture] = []
+        for facing in Fixtures.facings {
+            var walk = try WitchWalk.standing(facing == .right ? .left : .right)
+            for _ in 0..<8 { try walk.tick(horizontal: facing == .right ? 1 : -1) }
+            for tick in 1...60 {
+                try walk.tick()
+                XCTAssertEqual(walk.body.facing, facing, "tick \(tick) after stopping")
+            }
+            pictures.append(Fixtures.draw(walk.body.positions, facing: walk.body.facing))
+        }
+        XCTAssertFalse(pictures[0].pixels == pictures[1].pixels)
+    }
+
+    /// A run has a flight in each half of its cycle, both feet off the ground
+    /// between two steps. The picture shows exactly that lift, and no gap in a step.
+    func testBootsFollowTheAnklesThroughTheRun() throws {
+        for facing in Fixtures.facings {
+            let cycle = try WitchWalk.runCycle(facing)
+            XCTAssertEqual(cycle.count, 16)
+            for (phase, figure) in cycle {
+                let picture = Fixtures.draw(figure.joints, facing: facing)
+                let ankles = [WitchRig.Joint.footNear, .footFar].map {
+                    Int(figure.joints[$0.rawValue].y) - 256 * figure.position.y
+                }
+                // A planted ankle is 128 Q8 above the ground, a sub-pixel is 64 Q8.
+                let lift = try XCTUnwrap(ankles.min()) - 128
+                let gap = picture.firstRow(below: figure.position.y) - 1
+                    - (try XCTUnwrap(Self.lowestRow(of: picture)))
+                let message = "\(facing) phase \(phase) ankles \(ankles) gap \(gap)"
+                XCTAssertTrue(figure.isOnFloor, message)
+                XCTAssertEqual(lift > 0, phase % 2048 > 1024, message)
+                if lift == 0 {
+                    XCTAssertEqual(gap, 0, message)
+                } else {
+                    XCTAssertLessThanOrEqual(abs(64 * gap - lift), 64, message)
+                }
+            }
         }
     }
 
@@ -239,7 +316,7 @@ final class WitchRasterizerTests: XCTestCase {
             let picture = Fixtures.draw(Fixtures.worldJoints(Fixtures.lying, facing: facing), facing: facing)
             XCTAssertEqual(picture.origin.y, -8)
             // The floor, y 0, is the upper edge of row 32.
-            XCTAssertEqual(Self.allPixels.last { !Self.isEmpty($0, in: picture) }?.row, 33, "\(facing)")
+            XCTAssertEqual(Self.lowestRow(of: picture), 33, "\(facing)")
         }
     }
 
@@ -325,6 +402,10 @@ final class WitchRasterizerTests: XCTestCase {
 
     private static func isEmpty(_ pixel: Pixel, in picture: Fixtures.Picture) -> Bool {
         picture.isEmpty(column: pixel.column, row: pixel.row)
+    }
+
+    private static func lowestRow(of picture: Fixtures.Picture) -> Int? {
+        allPixels.last { !isEmpty($0, in: picture) }?.row
     }
 
     private static func glow(in picture: Fixtures.Picture) -> [Pixel: [UInt8]] {

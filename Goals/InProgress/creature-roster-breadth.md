@@ -22,11 +22,11 @@ Fill the roster to at least eighteen original species spanning the movement, att
 
 ## Result
 
-More kinds of creatures now appear, and there are more of them: level 1 goes from about 3 to about 5 per run, and level 7 from about 10 to about 13. At level 1 the extra ones do not attack. Nobody has play-tested whether this is too many; if it is, a follow-up can lower the numbers.
+More kinds of creatures now appear, and there are more of them: level 1 goes from about 3 to about 5 per run, level 3 from about 4 to about 7 (nearly double), and level 7 from about 10 to about 13. At level 1 the extra ones do not attack. Nobody has play-tested whether this is too many; if it is, a follow-up can lower the numbers.
 
 Added roster rows to the eight biomes (no new species, mechanics, stats, art or save format). 19 species are now rostered or come from a split of a rostered parent; hexmage and the two worms are not spawned. `docs/interfaces/creatures.md` lists all 22 with stats and the biome matrix. New showcase `creature-species-gallery` shows all 22 in one frame (the renderer draws a worm as its one head cell). "Distinct silhouettes" means distinct rectangle footprints only. "At least 18 species encountered" is shown on the Cave Run sample (16 placed, 2 by split).
 
-Cave Run creatures per run, main -> branch (seeds 42 and 1-8, 1024x512):
+Cave Run creatures per run, main -> branch (seeds 42 and 1-8, 1024x512; "attackers" includes the skitter, which is neutral until hurt):
 
 | Level | Mean all | Mean attackers | Max attackers |
 | --- | --- | --- | --- |
@@ -46,7 +46,7 @@ Streamed density, separate sweep (creatures per chunk, bands 0-7): main 0.043, 0
 Behaviour to know about:
 - Brood parents are rostered (splitwing levels 3 and 7, broodmaw level 6) and factions fight, so fights can thin a level before the player arrives; split children count against the creature cap (PLAN.md).
 - A streamed save drops split children and keeps the gold they dropped, so a parent that returns after load can be killed for gold again. This is main's behaviour; broodmaw makes it more relevant.
-- Placement gaps (documented and tested): slimeskimmer places nothing in either world, crystalstalker's unchanged level 5 and 8 rows place nothing in Cave Run; goal `streamed-creature-habitat-gaps` covers the habitat problem.
+- Placement gaps (documented and tested): slimeskimmer places nothing in either world, crystalstalker's unchanged level 5 and 8 rows place nothing in Cave Run. Goal `streamed-creature-habitat-gaps` covers only the streamed world; new goal `cave-run-creature-habitat-gaps` covers the Cave Run gaps. New goal `creature-density-tuning` covers attacker limits at levels 2-8.
 - crystalstalker has budget 2 at level 4 because 1 rounds to 0 at that level's scale.
 
 Tests that changed meaning:
@@ -66,4 +66,4 @@ Moved pins, all because the rosters are wider (no version change), old -> new:
 
 Not verified: no newly added species was identified in a capture of a generated world; no hand-launched app (headless Release captures only), hosted tests, iPhone, performance (the streaming benchmark figures predate these rosters), difficulty or game feel. The gallery test proves every species is alive and in frame, not that it is easy to see; small dark creatures may be hard to tell apart in caves.
 
-Undo: remove the added rows in `CaveBiomeRoster.swift` and restore the pins above.
+Undo: revert the whole merge; removing the rows in `CaveBiomeRoster.swift` alone also needs the pins above, the changed test expectations, the new breadth, gap and documentation tests and the docs reverted.

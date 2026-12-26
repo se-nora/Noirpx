@@ -896,7 +896,8 @@ public struct CaveRun {
     /// boss encounter (door, hits, reward, attack damage, summons) →
     /// creature pass (death remains and loot, then bite, blast and shot damage) →
     /// pickups → material damage → player statuses → fall damage → fall-limit
-    /// check → level completion (band rule). Death ends the tick at once.
+    /// check → body splash (queued for the next material tick, also in a
+    /// sanctuary) → level completion (band rule). Death ends the tick at once.
     /// Terminal outcomes freeze further input and paint.
     /// When in sanctuary (sanctuaryState == .inSanctuary), biome hazards do not advance,
     /// the boss, the creature pass and pickups are skipped, and the exit-band completion check is not evaluated.
@@ -918,7 +919,9 @@ public struct CaveRun {
         collectGold()
 
         // 2. Material tick — set owner body cells for friendly fire gating before
-        //     the projectile pass runs inside Simulation.advance.
+        //     the projectile pass runs inside Simulation.advance, which also
+        //     applies the throws of the last move.
+        let previousSplash = simulation.debrisState.queuedThrows
         simulation.ownerBodyCells = Set(character.bodyCells)
         try simulation.advance(activeChunks: activeChunks, characterPosition: character.position)
 
@@ -945,12 +948,17 @@ public struct CaveRun {
         //    gravity and landing still run.
         if movementBlocked { character.clearJumpBuffer() }
         let characterBefore = character
-        try character.advance(snapshot: simulation.snapshot,
+        let moveSnapshot = simulation.snapshot
+        try character.advance(snapshot: moveSnapshot,
                               horizontal: movementBlocked ? 0 : input.horizontal,
                               jump: movementBlocked ? false : input.jump,
                               heldJump: movementBlocked ? false : input.heldJump)
         stepWitchBody(before: characterBefore, after: character,
                       horizontal: movementBlocked ? 0 : input.horizontal)
+        let bodySplash = BodySplash.materialThrows(before: characterBefore, after: character,
+                                                   previous: previousSplash) {
+            (try? moveSnapshot.material(at: $0)) ?? .empty
+        }
 
         // 3b. Enqueue character contact impulse to rigid bodies (applies next tick)
         let nextTick = simulation.currentTick + 1
@@ -963,6 +971,7 @@ public struct CaveRun {
 
         // In sanctuary: skip damage, exit-band completion, fall-limit, and creatures.
         if case .inSanctuary = sanctuaryState {
+            queueBodySplash(bodySplash)
             return
         }
 
@@ -1031,6 +1040,9 @@ public struct CaveRun {
             return
         }
 
+        // 7b. The body splash of step 3: only a player who survived the tick throws.
+        queueBodySplash(bodySplash)
+
         // 8. Level completion (band rule) — body bottom row at or below extents.minY + height/16.
         //    Only evaluated when playing, not in sanctuary and with the exit open: a boss keeps it
         //    shut until its defeat. Death on same tick takes precedence
@@ -1039,6 +1051,13 @@ public struct CaveRun {
             if character.position.y <= exitBandY {
                 levelComplete = true
             }
+        }
+    }
+
+    /// Queues what the character's move threw up for the next material tick.
+    private mutating func queueBodySplash(_ materialThrows: [MaterialThrow]) {
+        for materialThrow in materialThrows {
+            simulation.queueMaterialThrow(materialThrow)
         }
     }
 

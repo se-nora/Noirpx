@@ -159,7 +159,8 @@ public enum SaveError: Error, Equatable, Sendable {
     /// `±FlowVelocity.maximumMagnitudeQ8`.
     case invalidChunkFlow(ChunkPosition)
     /// Saved debris a simulation cannot hold (`DebrisState.firstInvalidId`):
-    /// the first bad particle's id, or 0 for a bad count or next debris id.
+    /// the first bad particle's id, or 0 for a bad count, next debris id or
+    /// queued throw.
     case invalidDebris(id: UInt64)
 
     // v4 additions

@@ -4,9 +4,11 @@ import XCTest
 /// The debris value types. What debris does in a world is covered by
 /// `DebrisConservationTests` and `SimulationDebrisTests`.
 final class DebrisParticleTests: XCTestCase {
-    private func particle(id: UInt64 = 7, lifetimeTicks: UInt16 = 10) -> DebrisParticle {
+    private func particle(id: UInt64 = 7, lifetimeTicks: UInt16 = 10,
+                          origin: DebrisOrigin = .explosion) -> DebrisParticle {
         DebrisParticle(id: id, material: .sand, position: .fromCells(x: -3, y: 5),
-                       velocity: FixedPoint(x: 256, y: -128), gravityFactor: 128, lifetimeTicks: lifetimeTicks)
+                       velocity: FixedPoint(x: 256, y: -128), gravityFactor: 128, lifetimeTicks: lifetimeTicks,
+                       origin: origin)
     }
 
     func testNewParticleKeepsItsValuesAndHasAgeZero() {
@@ -27,6 +29,18 @@ final class DebrisParticleTests: XCTestCase {
         var older = particle()
         older.age = 1
         XCTAssertNotEqual(particle(), older)
+        XCTAssertNotEqual(particle(), particle(origin: .thrown))
+    }
+
+    func testOriginDefaultsToExplosionAndKeepsItsSavedValues() {
+        let debris = DebrisParticle(id: 1, material: .sand, position: .zero, velocity: .zero,
+                                    gravityFactor: debrisGravityFactor, lifetimeTicks: 1)
+        XCTAssertEqual(debris.origin, .explosion)
+        XCTAssertEqual(particle(origin: .thrown).origin, .thrown)
+        XCTAssertEqual(DebrisOrigin.explosion.rawValue, 0)
+        XCTAssertEqual(DebrisOrigin.thrown.rawValue, 1)
+        XCTAssertEqual(ThrownMatter.liquid.rawValue, 0)
+        XCTAssertEqual(ThrownMatter.sand.rawValue, 1)
     }
 
     func testSnapshotCopiesEveryValue() {
@@ -63,6 +77,12 @@ final class DebrisParticleTests: XCTestCase {
         XCTAssertEqual(debrisGravityFactor, 128)
         XCTAssertEqual(maxDebrisPerExplosion, 32)
         XCTAssertEqual(maxLiveDebris, 512)
+        XCTAssertEqual(maxLiveThrownDebris, 64)
+        XCTAssertEqual(maxLiveDebrisOfAllOrigins, 576)
+        XCTAssertEqual(maxQueuedMaterialThrows, 4)
+        XCTAssertEqual(maxThrowRectSide, 64)
+        XCTAssertEqual(maxThrowImpulseX, 384)
+        XCTAssertEqual(maxThrowImpulseY, 1_024)
         XCTAssertEqual(debrisSpawnChance, 40)
         XCTAssertEqual(debrisSearchRowsPerTick, 16_384)
     }

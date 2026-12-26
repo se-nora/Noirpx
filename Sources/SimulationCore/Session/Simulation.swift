@@ -346,6 +346,8 @@ public struct Simulation {
     private var debris: [DebrisParticle] = []
     /// Monotonically increasing ID for new debris particles.
     private var nextDebrisId: UInt64 = 1
+    /// Material throws the next tick applies, in that order.
+    private var queuedThrows: [MaterialThrow] = []
     /// Active rigid bodies in the simulation. Advanced after debris each tick.
     /// Not saved (transient session state).
     var rigidBodies: [RigidBodyEntity] = []
@@ -911,12 +913,29 @@ public struct Simulation {
         commands[tick] = queued.isEmpty ? nil : queued
     }
 
-    /// Drops every queued command and explosion: a streamed run whose player
-    /// died this tick keeps no write its creature step queued.
+    /// Drops every queued command, explosion and material throw: a streamed run
+    /// whose player died this tick keeps no write its creature step queued.
     mutating func discardQueuedWrites() {
         commands.removeAll()
         pendingExplosions.removeAll()
         explosionQueueHead = 0
+        queuedThrows.removeAll()
+    }
+
+    /// Queues `materialThrow` for the next tick, its rectangle clamped to
+    /// `coordinateBounds`. Ignored when nothing of the rectangle is left or
+    /// `maxQueuedMaterialThrows` are queued already. The rectangle may reach
+    /// past the world or its resident chunks: cells there are never thrown.
+    mutating func queueMaterialThrow(_ materialThrow: MaterialThrow) {
+        precondition(materialThrow.isWithinLimits, "material throw beyond its limits: \(materialThrow)")
+        let cells = materialThrow.cells
+        let bounds = Self.coordinateBounds
+        let clamped = CellRect(minX: max(cells.minX, bounds.lowerBound), minY: max(cells.minY, bounds.lowerBound),
+                               maxX: min(cells.maxX, bounds.upperBound), maxY: min(cells.maxY, bounds.upperBound))
+        guard clamped.minX <= clamped.maxX, clamped.minY <= clamped.maxY,
+              queuedThrows.count < maxQueuedMaterialThrows else { return }
+        queuedThrows.append(MaterialThrow(cells: clamped, impulse: materialThrow.impulse,
+                                          cellLimit: materialThrow.cellLimit, matter: materialThrow.matter))
     }
 
     /// Game rules may remove sand after physics, before publishing the completed game tick.
@@ -1008,6 +1027,8 @@ public struct Simulation {
                 }
             }
         }
+
+        applyMaterialThrows(tick: nextTick, activeChunks: activeChunks)
 
         // Shared MovedTracker backed by per-chunk stamp arrays.
         // Readers hold the live chunk table so mid-pass allocations are visible.
@@ -1756,13 +1777,58 @@ public struct Simulation {
         return localFlash.sorted { ($0.y, $0.x) < ($1.y, $1.x) }
     }
 
-    /// The live debris and the id the next particle gets.
-    var debrisState: DebrisState { DebrisState(particles: debris, nextId: nextDebrisId) }
+    /// The live debris, the id the next particle gets, and the queued throws.
+    var debrisState: DebrisState {
+        DebrisState(particles: debris, nextId: nextDebrisId, queuedThrows: queuedThrows)
+    }
 
-    /// Replaces the live debris with `state`.
+    /// Replaces the live debris and the queued throws with `state`.
     mutating func restoreDebris(_ state: DebrisState) {
         debris = state.particles
         nextDebrisId = state.nextId
+        queuedThrows = state.queuedThrows
+    }
+
+    /// Empties the throw queue into debris: in queue order, then by row from
+    /// the bottom, then by column from the left. Runs before the material pass
+    /// on one thread, so the result does not depend on the worker count.
+    ///
+    /// Conservation: every cell taken becomes one particle; a cell that cannot
+    /// be thrown stays as it is. The particle starts in the cell above, because
+    /// a neighbouring liquid refills the emptied one before debris first moves.
+    /// Needing that cell open also limits a throw to surface cells.
+    private mutating func applyMaterialThrows(tick: UInt64, activeChunks: ChunkRegion?) {
+        guard !queuedThrows.isEmpty else { return }
+        let throwsToApply = queuedThrows
+        queuedThrows.removeAll()
+
+        var liveThrownCount = debris.reduce(0) { $1.origin == .thrown ? $0 + 1 : $0 }
+        for materialThrow in throwsToApply {
+            let cells = materialThrow.cells
+            let impulse = materialThrow.impulse
+            var remainingCells = materialThrow.cellLimit
+            for y in cells.minY...cells.maxY {
+                for x in cells.minX...cells.maxX where remainingCells > 0 && liveThrownCount < maxLiveThrownDebris {
+                    let cell = CellPosition(x: x, y: y)
+                    guard isOpenToDebris(cell, activeChunks: activeChunks) else { continue }
+                    let cellMaterial = material(at: cell)
+                    guard materialThrow.matter.contains(cellMaterial), thermalUnchecked(at: cell) == .zero,
+                          isFlyableByDebris(CellPosition(x: x, y: y + 1), activeChunks: activeChunks) else { continue }
+
+                    let roll = blastRoll(at: cell, tick: tick, salt: materialThrowSalt)
+                    let velocity = FixedPoint(x: impulse.x + impulse.x.signum() * Int32(roll % 96),
+                                              y: impulse.y + Int32((roll >> 32) % 128))
+                    set(.empty, at: cell)
+                    debris.append(DebrisParticle(id: nextDebrisId, material: cellMaterial,
+                                                 position: FixedPoint.fromCells(x: x, y: y + 1), velocity: velocity,
+                                                 gravityFactor: debrisGravityFactor,
+                                                 lifetimeTicks: debrisLifetimeTicks, origin: .thrown))
+                    nextDebrisId &+= 1
+                    liveThrownCount += 1
+                    remainingCells -= 1
+                }
+            }
+        }
     }
 
     /// Advances all debris particles for the current tick, in ascending id
@@ -2280,12 +2346,16 @@ extension Simulation {
             blastFlash.insert(center)
         }
 
-        // Only debris that flies this tick uses up the spawn limit: waiting debris
-        // and debris held in a frozen or evicted chunk do not.
-        var flyingDebrisCount = debris.reduce(0) { count, particle in
-            let flies = particle.lifetimeTicks > 0
-                && isOpenToDebris(particle.position.cell(), activeChunks: activeChunks)
-            return flies ? count + 1 : count
+        // Thrown debris has a limit of its own and counts toward neither of these.
+        // Of the explosion debris, only what flies this tick uses up the spawn
+        // limit: waiting debris and debris held in a frozen or evicted chunk do not.
+        var liveDebrisCount = 0
+        var flyingDebrisCount = 0
+        for particle in debris where particle.origin == .explosion {
+            liveDebrisCount += 1
+            if particle.lifetimeTicks > 0 && isOpenToDebris(particle.position.cell(), activeChunks: activeChunks) {
+                flyingDebrisCount += 1
+            }
         }
 
         let origin = input.blastOrigin
@@ -2423,7 +2493,7 @@ extension Simulation {
                 if newMaterial == .empty {
                     let roll = blastRoll(at: pos, tick: tick, salt: debrisSpawnSalt)
                     if roll % 100 < debrisSpawnChance && flyingDebrisCount < maxDebrisPerExplosion
-                        && debris.count < maxLiveDebris {
+                        && liveDebrisCount < maxLiveDebris {
                         let dx = pos.x - origin.x
                         let dy = pos.y - origin.y
                         let distance = max(abs(dx), abs(dy))
@@ -2446,6 +2516,7 @@ extension Simulation {
                         )
                         nextDebrisId &+= 1
                         debris.append(particle)
+                        liveDebrisCount += 1
                         flyingDebrisCount += 1
                     }
                 }

@@ -343,9 +343,15 @@ public struct StreamedWorld {
         simulation.discardNewestCommands(count, at: tick)
     }
 
-    /// Drops every queued command and explosion (`Simulation.discardQueuedWrites`).
+    /// Drops every queued command, explosion and material throw
+    /// (`Simulation.discardQueuedWrites`).
     mutating func discardQueuedWrites() {
         simulation.discardQueuedWrites()
+    }
+
+    /// `Simulation.queueMaterialThrow(_:)`.
+    mutating func queueMaterialThrow(_ materialThrow: MaterialThrow) {
+        simulation.queueMaterialThrow(materialThrow)
     }
 
     /// `generator.creatureSpawns(in: chunk)`, kept while `chunk` stays

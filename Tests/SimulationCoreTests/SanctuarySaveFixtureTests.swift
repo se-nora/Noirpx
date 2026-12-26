@@ -29,6 +29,10 @@
 // 902_869), byte hash (11_701_808_995_628_459_060 -> 10_228_799_631_564_547_174)
 // and session digest (8_920_276_985_480_984_228 -> 17_608_294_974_961_150_890)
 // moved.
+// Re-recorded for rulesVersion 34 and save format 10 (material throws) at commit
+// 8ab7e732d plus that change: the empty debris block's throw count adds one byte
+// (902_869 -> 902_870) and the byte hash follows (10_228_799_631_564_547_174 ->
+// 640_754_704_335_935_460); neither the session digest nor any cell moved.
 // Re-record protocol: only a commit that bumps rulesVersion or digestVersion, or
 // changes what the fixture level spawns, may re-record, taking values from the
 // failure message; no other change may touch them.
@@ -46,8 +50,8 @@ final class SanctuarySaveFixtureTests: XCTestCase {
     private let fixtureSeed: UInt64 = 7
     private let fixtureTicks = 120
 
-    private let expectedByteCount = 902_869
-    private let expectedByteHash: UInt64 = 10_228_799_631_564_547_174
+    private let expectedByteCount = 902_870
+    private let expectedByteHash: UInt64 = 640_754_704_335_935_460
     private let expectedSessionDigest: UInt64 = 17_608_294_974_961_150_890
     private let expectedRestoredSessionDigest: UInt64 = 17_608_294_974_961_150_890
 
@@ -92,7 +96,7 @@ final class SanctuarySaveFixtureTests: XCTestCase {
         let bytes = try codec.encodeRun(try saveState(of: run))
         let flags = UInt16(bytes[6]) | UInt16(bytes[7]) << 8
         XCTAssertEqual(flags, 0, "no optional blocks")
-        XCTAssertEqual(SaveCodec.rulesVersion, 33)
+        XCTAssertEqual(SaveCodec.rulesVersion, 34)
         XCTAssertEqual(SaveCodec.digestVersion, 23)
 
         let restored = try CaveRun.restore(from: try codec.decodeRun(bytes))

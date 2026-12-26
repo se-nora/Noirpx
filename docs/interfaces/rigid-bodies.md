@@ -67,7 +67,8 @@ public mutating func enqueueEntityCommand(_ command: RigidBodyCommand, forTick t
 ```
 advance():
   1. Apply material commands (spell budget)
-  2. Apply entity commands (spawn/remove/impulse) in enqueue order
+  2. Apply entity commands (spawn/remove/impulse) in enqueue order,
+     then the queued material throws
   3. Material pass (chunk-row-band-major)
   4. Explosion pass (processPendingExplosions) — applies radial impulse to bodies
   5. Projectile pass

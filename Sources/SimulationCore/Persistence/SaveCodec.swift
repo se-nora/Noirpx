@@ -14,9 +14,9 @@ public struct SaveCodec: Sendable {
     /// Canonical run format: the debris block follows the liquid flow field; the
     /// file ends with the live pickups and the next pickup id, the optional
     /// blocks, then the whole-file checksum (`SaveChecksum`).
-    public static let runFormatVersion: UInt16 = 9
+    public static let runFormatVersion: UInt16 = 10
     /// Rules version for the canonical save format.
-    public static let rulesVersion: UInt16 = 33
+    public static let rulesVersion: UInt16 = 34
     /// Rules version used by v3 format saves.
     public static let v3RulesVersion: UInt16 = 11
     public static let digestVersion = UInt16(SimulationSnapshot.digestVersion)
@@ -242,16 +242,27 @@ public struct SaveCodec: Sendable {
 
     // MARK: - Debris block
 
-    /// Bytes of a debris block without its particles: u64 next debris id and
-    /// u32 particle count.
+    /// Bytes a debris block starts with: u64 next debris id and u32 particle
+    /// count. The particles follow, then the queued throws.
     static let debrisHeaderByteCount = 12
     /// Bytes of one saved debris particle: u64 id, u8 material, i32 position x
-    /// and y and i32 velocity x and y (raw Q8), then u16 gravity factor, flying
-    /// ticks left and age.
-    static let debrisEntryByteCount = 31
+    /// and y and i32 velocity x and y (raw Q8), u16 gravity factor, flying
+    /// ticks left and age, then u8 origin (`DebrisOrigin`).
+    static let debrisEntryByteCount = 32
+    /// Bytes of the queued throws' u8 count, which follows the particles.
+    static let materialThrowCountByteCount = 1
+    /// Bytes of one saved queued throw: i32 rectangle minX, minY, maxX and
+    /// maxY, i32 impulse x and y (raw Q8), u8 cell limit and u8 matter
+    /// (`ThrownMatter`).
+    static let materialThrowByteCount = 26
+    /// The longest debris block: every particle and throw limit reached (18,549).
+    static let maximumDebrisBlockByteCount = debrisHeaderByteCount
+        + maxLiveDebrisOfAllOrigins * debrisEntryByteCount
+        + materialThrowCountByteCount + maxQueuedMaterialThrows * materialThrowByteCount
 
-    /// Checks debris for saving or restoring: every particle passes
-    /// `DebrisState.firstInvalidId` with its cell in `Simulation.coordinateBounds`.
+    /// Checks debris for saving or restoring: every particle and queued throw
+    /// passes `DebrisState.firstInvalidId`, a particle with its cell in
+    /// `Simulation.coordinateBounds`.
     static func validateDebris(_ state: DebrisState) throws {
         let bounds = Simulation.coordinateBounds
         if let id = state.firstInvalidId(isInsideWorld: { bounds ~= $0.x && bounds ~= $0.y }) {
@@ -262,30 +273,45 @@ public struct SaveCodec: Sendable {
     /// Reads a debris block with the caller's payload readers. `offset` (the
     /// first byte after the block's header) and `byteCount` are in the frame
     /// the readers report truncation in, as in `decodeChunkFlows`: a count the
-    /// remaining bytes cannot hold, or above `maxLiveDebris`, throws before any
-    /// particle is read or allocated.
+    /// remaining bytes cannot hold, or above `maxLiveDebrisOfAllOrigins`, throws
+    /// before any particle is read or allocated. An unknown origin byte is
+    /// `invalidDebris` with the particle's id, an unknown matter byte or a throw
+    /// count above `maxQueuedMaterialThrows` the same with id 0.
     private func decodeDebris(
         nextId: UInt64, count: Int, offset: Int, byteCount: Int,
         readU64: () throws -> UInt64, readMaterial: () throws -> Material,
-        readI32: () throws -> Int32, readU16: () throws -> UInt16
+        readI32: () throws -> Int32, readU16: () throws -> UInt16, readU8: () throws -> UInt8
     ) throws -> DebrisState {
         guard count <= (byteCount - offset) / Self.debrisEntryByteCount else {
             throw SaveError.truncatedInput(neededBytes: offset + count * Self.debrisEntryByteCount,
                                            availableBytes: byteCount)
         }
-        guard count <= maxLiveDebris else { throw SaveError.invalidDebris(id: 0) }
+        guard count <= maxLiveDebrisOfAllOrigins else { throw SaveError.invalidDebris(id: 0) }
         var state = DebrisState(nextId: nextId)
         state.particles.reserveCapacity(count)
         for _ in 0..<count {
-            var particle = DebrisParticle(
-                id: try readU64(),
-                material: try readMaterial(),
-                position: FixedPoint(x: try readI32(), y: try readI32()),
-                velocity: FixedPoint(x: try readI32(), y: try readI32()),
-                gravityFactor: try readU16(),
-                lifetimeTicks: try readU16())
-            particle.age = try readU16()
+            let id = try readU64()
+            let material = try readMaterial()
+            let position = FixedPoint(x: try readI32(), y: try readI32())
+            let velocity = FixedPoint(x: try readI32(), y: try readI32())
+            let gravityFactor = try readU16()
+            let lifetimeTicks = try readU16()
+            let age = try readU16()
+            guard let origin = DebrisOrigin(rawValue: try readU8()) else { throw SaveError.invalidDebris(id: id) }
+            var particle = DebrisParticle(id: id, material: material, position: position, velocity: velocity,
+                                          gravityFactor: gravityFactor, lifetimeTicks: lifetimeTicks, origin: origin)
+            particle.age = age
             state.particles.append(particle)
+        }
+        let throwCount = Int(try readU8())
+        guard throwCount <= maxQueuedMaterialThrows else { throw SaveError.invalidDebris(id: 0) }
+        for _ in 0..<throwCount {
+            let cells = CellRect(minX: Int(try readI32()), minY: Int(try readI32()),
+                                 maxX: Int(try readI32()), maxY: Int(try readI32()))
+            let impulse = FixedPoint(x: try readI32(), y: try readI32())
+            let cellLimit = Int(try readU8())
+            guard let matter = ThrownMatter(rawValue: try readU8()) else { throw SaveError.invalidDebris(id: 0) }
+            state.queuedThrows.append(MaterialThrow(cells: cells, impulse: impulse, cellLimit: cellLimit, matter: matter))
         }
         try Self.validateDebris(state)
         return state
@@ -2409,7 +2435,8 @@ public struct SaveCodec: Sendable {
         let debrisCount = Int(try payloadU32())
         let debris = try decodeDebris(
             nextId: nextDebrisId, count: debrisCount, offset: offset, byteCount: contentEnd,
-            readU64: payloadU64, readMaterial: payloadMaterial, readI32: payloadI32, readU16: payloadU16
+            readU64: payloadU64, readMaterial: payloadMaterial, readI32: payloadI32, readU16: payloadU16,
+            readU8: payloadU8
         )
 
         // ---- Run-state block ----
@@ -3315,8 +3342,8 @@ public struct SaveCodec: Sendable {
             writeIds(boss.rewardPickupIds)
         }
 
-        /// One debris block (`debrisHeaderByteCount`, `debrisEntryByteCount`);
-        /// the caller has validated the state.
+        /// One debris block (`debrisHeaderByteCount`, `debrisEntryByteCount`,
+        /// `materialThrowByteCount`); the caller has validated the state.
         func writeDebris(_ state: DebrisState) {
             writeU64(state.nextId)
             writeU32(UInt32(state.particles.count))
@@ -3330,6 +3357,18 @@ public struct SaveCodec: Sendable {
                 writeU16(particle.gravityFactor)
                 writeU16(particle.lifetimeTicks)
                 writeU16(particle.age)
+                writeU8(particle.origin.rawValue)
+            }
+            writeU8(UInt8(state.queuedThrows.count))
+            for materialThrow in state.queuedThrows {
+                writeI32(Int32(materialThrow.cells.minX))
+                writeI32(Int32(materialThrow.cells.minY))
+                writeI32(Int32(materialThrow.cells.maxX))
+                writeI32(Int32(materialThrow.cells.maxY))
+                writeI32(materialThrow.impulse.x)
+                writeI32(materialThrow.impulse.y)
+                writeU8(UInt8(materialThrow.cellLimit))
+                writeU8(materialThrow.matter.rawValue)
             }
         }
 

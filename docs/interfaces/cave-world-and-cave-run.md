@@ -896,7 +896,8 @@ tick ends after step 7):
 2. **Gold collection**: gold touched by the character body on the current
    snapshot is collected before material physics can move it.
 3. **Material tick**: `simulation.advance(activeChunks:)` processes one full
-   deterministic physics tick on the active region (default: all chunks).
+   deterministic physics tick on the active region (default: all chunks). It
+   applies the body splash queued by the previous tick before its material pass.
 4. **Biome hazard advance**: biome hazards (e.g., falling ice) advance on the
    post-material snapshot; hazards that landed are removed.
 5. **Biome hazard damage**: every hazard that hit the body this tick damages
@@ -917,11 +918,14 @@ tick ends after step 7):
    `playerMovementBlocked` (a frozen or stunned status present when the call
    begins), `horizontal`, `jump` and `heldJump` are passed as `0`/`false`.
    Gravity, the liquid current push (see [character](character.md)), landing,
-   the landing event and the contact impulse still run.
+   the landing event and the contact impulse still run. The material the move
+   throws up ([body splash](character.md#body-splash)) is worked out here, on the
+   snapshot the move read, and queued in step 7 or 12b.
    A `kick(facing:)` call, like `dig(at:)` and the paint calls, is made by the
    host between ticks, not by `advance`; it queues its impulses for the next
    tick, beside the contact impulse (see "Kick").
-7. **Sanctuary early return**: in the sanctuary the tick ends; the creature
+7. **Sanctuary early return**: in the sanctuary the body splash is queued and the
+   tick ends; the creature
    pass, pickups, material damage, player statuses, fall damage, fall limit and
    completion steps below do not run.
 
@@ -975,6 +979,12 @@ tick ends after step 7):
 12. **Fall-limit check**: `character.position.y <= fallLimit` → outcome = `.died`.
     `fallLimit = world.extents.minY - 4` (four-cell safety margin below the
     world's lowest non-empty cell).
+
+    12b. **Body splash**: the throws of step 6 are queued for the next material
+    tick. A player who died in this tick has returned before and throws nothing.
+    Entering the sanctuary or the next level builds a new `Simulation`, so a
+    throw queued on the tick before is dropped with the old world.
+
 13. **Level completion (band rule)**: if `outcome == .playing &&
     sanctuaryState == .notInSanctuary && exitIsOpen`, then `character.position.y <= exitBandY`
     → `levelComplete = true`. The exit band is at `exitBandY = extents.minY +
@@ -1348,8 +1358,8 @@ once while the perk is active.
   (raw value order) raw value, remaining ticks, source and potency. While the
   player has a status, the player's status count and the same four values per
   active status follow the creatures. The live debris comes next, also when
-  there is none ([debris words](snapshots-digest.md#debris-words)). Only with a
-  boss, a block tagged `0x424F_5353` comes last and covers every saved boss
+  there is none, with any queued body splash
+  ([debris words](snapshots-digest.md#debris-words)). Only with a boss, a block tagged `0x424F_5353` comes last and covers every saved boss
   value: arena, status, health, position, stage and attack, stage ticks, pattern
   index, target, flash ticks, add ids and reward pickup ids.
 - Character state (`healthThousandths`, `lastLandingImpactVelocity`) is outside
@@ -1358,10 +1368,11 @@ once while the perk is active.
 
 ### Save/Resume
 
-`CaveRun` is persisted through `RunSaveState` in the v9 save format
-([save format](save-format.md#version-9-canonical-run-format)).
+`CaveRun` is persisted through `RunSaveState` in the v10 save format
+([save format](save-format.md#version-10-canonical-run-format)).
 `makeSaveState(wandRuntime:)` assembles the simulation (chunks, queued
-commands, random state, liquid flow field, live debris), character, health, gold, kills, level, perks, flask,
+commands, random state, liquid flow field, live debris, queued body
+splash), character, health, gold, kills, level, perks, flask,
 wands and their runtimes, creatures, biome hazards, modifiers, player
 statuses, live pickups, the next pickup id and, in the sanctuary, the open shop
 and the tick the run entered it (the sanctuary block);

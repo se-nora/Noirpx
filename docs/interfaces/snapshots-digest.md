@@ -186,10 +186,21 @@ for each particle, ascending id:
     gravityFactor
     lifetimeTicks
     age
+    origin rawValue (0 explosion, 1 thrown)
+only while material throws are queued:
+    throw count
+    for each throw, in queue order:
+        least x, least y, greatest x, greatest y (Int64 bit patterns)
+        impulse x, impulse y (Q8, Int32 bit patterns, zero-extended)
+        cell limit
+        matter rawValue (0 liquid, 1 sand)
 ```
 
 The two header words are folded without any debris too, so the next id a blast
-would hand out is part of what a replay pins.
+or a throw would hand out is part of what a replay pins. These words belong to
+the run digests only: `SimulationSnapshot.digest` covers neither debris nor the
+[queued throws](debris-particles.md#material-throws), so they do not count toward
+`digestVersion`.
 
 **Creature wand tail.** A living creature that holds a `wandController` (the
 `hexmage`) appends, after its statuses and any relation words, these words from
@@ -290,8 +301,10 @@ structure rooms differs between versions too.
 whose header carries another digest version is rejected with
 `unsupportedDigestVersion`; there is no migration.
 
-**Rules version:** `SaveCodec.rulesVersion` is 33: debris is a simulation rule,
-so the rules version marks it as well.
+**Rules version:** `SaveCodec.rulesVersion` is 34: debris and the body splash are
+simulation rules, so the rules version marks them. The body splash changes no
+word of the snapshot digest and no word's meaning, so the digest version does not
+mark it.
 
 ## Streamed-world snapshots
 

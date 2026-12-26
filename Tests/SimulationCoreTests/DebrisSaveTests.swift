@@ -4,13 +4,9 @@ import GamePresentation
 
 /// Live debris in the run digests and in both save formats: Cave Run saves
 /// ("NRSV") and streamed run saves ("NRSW").
-final class DebrisSaveTests: XCTestCase {
-    private static let streamedStart = StreamedRun.Start.gallery(band: 0)
+final class DebrisSaveTests: DebrisSaveTestCase {
     /// Most ticks each leg of the streamed route may take.
     private static let legTickLimit = 2_000
-
-    private let caveCodec = SaveCodec()
-    private let streamedCodec = StreamedRunCodec()
 
     // MARK: - Resume
 
@@ -265,7 +261,8 @@ final class DebrisSaveTests: XCTestCase {
             changed { $0.velocity.y += 1 },
             changed { $0.lifetimeTicks -= 1 },
             changed { $0.age += 1 },
-        ]
+            state(particle(3, .sand, at: cell, velocityX: 5, velocityY: 6, origin: .thrown)),
+        ] + Self.queuedThrowStates
 
         var cave = try CaveRun(seed: 12345, width: 128, height: 64)
         let caveWorldDigest = cave.simulation.snapshot.digest
@@ -284,6 +281,35 @@ final class DebrisSaveTests: XCTestCase {
         XCTAssertEqual(streamedDigests.count, states.count)
         XCTAssertEqual(streamedWorldDigests.count, 1)
     }
+
+    /// Queued throws that each differ from the first in one value, in their
+    /// order, or in their number.
+    private static let queuedThrowStates: [DebrisState] = {
+        let first = MaterialThrow(cells: CellRect(minX: 1_000, minY: -1_000, maxX: 1_005, maxY: -996),
+                                  impulse: FixedPoint(x: 64, y: 512), cellLimit: 4, matter: .liquid)
+        let second = MaterialThrow(cells: CellRect(minX: 1_010, minY: -1_000, maxX: 1_015, maxY: -996),
+                                   impulse: FixedPoint(x: -64, y: 512), cellLimit: 4, matter: .sand)
+        let changes: [(inout MaterialThrow) -> Void] = [
+            { $0.cells = CellRect(minX: 1_001, minY: -1_000, maxX: 1_005, maxY: -996) },
+            { $0.cells = CellRect(minX: 1_000, minY: -999, maxX: 1_005, maxY: -996) },
+            { $0.cells = CellRect(minX: 1_000, minY: -1_000, maxX: 1_006, maxY: -996) },
+            { $0.cells = CellRect(minX: 1_000, minY: -1_000, maxX: 1_005, maxY: -995) },
+            { $0.impulse.x = -64 },
+            { $0.impulse.y = 513 },
+            { $0.cellLimit = 5 },
+            { $0.matter = .sand },
+        ]
+        let changed = changes.map { change in
+            var copy = first
+            change(&copy)
+            return DebrisState(queuedThrows: [copy])
+        }
+        return [
+            DebrisState(queuedThrows: [first]),
+            DebrisState(queuedThrows: [first, second]),
+            DebrisState(queuedThrows: [second, first]),
+        ] + changed
+    }()
 
     /// Debris the search budget defers, and debris in flight, are the same on
     /// every tick for 1, 2 and 4 workers.
@@ -379,9 +405,14 @@ final class DebrisSaveTests: XCTestCase {
 
     // MARK: - Formats
 
-    /// Saves from before the debris block are refused, not migrated.
+    /// Saves from before the debris block, or from before it held origins and
+    /// queued throws, are refused, not migrated.
     func testPreviousFormatsAreRejected() throws {
         let cave = try caveEncoding()
+        let versionNine = editingRunContent(cave.bytes) {
+            $0.remove(at: cave.block.upperBound - 1)
+            $0.replaceSubrange(4..<6, with: littleEndian(UInt16(9)))
+        }
         let versionEight = editingRunContent(cave.bytes) {
             $0.removeSubrange(cave.block)
             $0.replaceSubrange(4..<6, with: littleEndian(UInt16(8)))
@@ -392,13 +423,14 @@ final class DebrisSaveTests: XCTestCase {
             copy.replaceSubrange(offset..<(offset + 2), with: littleEndian(version))
             return copy
         }
+        assertCaveDecodeThrows(versionNine, .unknownFormatVersion(9), "a version 9 layout")
         assertCaveDecodeThrows(versionEight, .unknownFormatVersion(8), "a version 8 layout")
         assertCaveDecodeThrows(formatSevenProjection(versionEight), .unknownFormatVersion(7), "a version 7 layout")
-        assertCaveDecodeThrows(relabelled(cave.bytes, 8, at: 4), .unknownFormatVersion(8), "labelled 8")
-        assertCaveDecodeThrows(relabelled(cave.bytes, 32, at: 8), .unsupportedRulesVersion(32), "rules 32")
+        assertCaveDecodeThrows(relabelled(cave.bytes, 9, at: 4), .unknownFormatVersion(9), "labelled 9")
+        assertCaveDecodeThrows(relabelled(cave.bytes, 33, at: 8), .unsupportedRulesVersion(33), "rules 33")
         assertCaveDecodeThrows(relabelled(cave.bytes, 22, at: 10), .unsupportedDigestVersion(22), "digest 22")
-        XCTAssertThrowsError(try caveCodec.decode(relabelled(beacon, 32, at: 8))) {
-            XCTAssertEqual($0 as? SaveError, .unsupportedRulesVersion(32))
+        XCTAssertThrowsError(try caveCodec.decode(relabelled(beacon, 33, at: 8))) {
+            XCTAssertEqual($0 as? SaveError, .unsupportedRulesVersion(33))
         }
         XCTAssertThrowsError(try caveCodec.decode(relabelled(beacon, 22, at: 10))) {
             XCTAssertEqual($0 as? SaveError, .unsupportedDigestVersion(22))
@@ -407,7 +439,10 @@ final class DebrisSaveTests: XCTestCase {
         let streamed = try streamedEncoding()
         let versionFive = relabelled(Array(streamed.bytes[..<streamed.block.lowerBound]), 5, at: 4)
         assertStreamedDecodeThrows(versionFive, .unknownFormatVersion(5), "a version 5 layout")
-        assertStreamedDecodeThrows(relabelled(streamed.bytes, 5, at: 4), .unknownFormatVersion(5), "labelled 5")
+        var versionSeven = streamed.bytes
+        versionSeven.remove(at: streamed.block.upperBound - 1)
+        assertStreamedDecodeThrows(relabelled(versionSeven, 7, at: 4), .unknownFormatVersion(7), "a version 7 layout")
+        assertStreamedDecodeThrows(relabelled(streamed.bytes, 7, at: 4), .unknownFormatVersion(7), "labelled 7")
     }
 
     func testMalformedDebrisBlocksAreRejected() throws {
@@ -440,8 +475,8 @@ final class DebrisSaveTests: XCTestCase {
             try assertRejectedByStreamedRun(outside(x, y), id: 7, streamed, "cell (\(x), \(y))")
         }
 
-        let full = block(DebrisState(particles: [Self.flying], nextId: 9))
-        XCTAssertEqual(full.count, 43)
+        let full = block(DebrisState(particles: [Self.flying], nextId: 9, queuedThrows: [Self.queuedThrow]))
+        XCTAssertEqual(full.count, 71)
         for cut in 0..<full.count {
             let caveCut = editingRunContent(cave.bytes) {
                 $0.replaceSubrange(cave.block.lowerBound..., with: full[..<cut])
@@ -463,10 +498,11 @@ final class DebrisSaveTests: XCTestCase {
 
     // MARK: - Malformed states
 
-    /// Inside the world of both formats.
-    private static let sharedCell = CellPosition(x: 1_000, y: -1_000)
     private static let flying = particle(3, .sand, at: sharedCell, velocityX: 5, velocityY: 6)
     private static let resting = particle(7, .solid, at: sharedCell, lifetime: 0)
+    private static let queuedThrow = MaterialThrow(
+        cells: CellRect(minX: 1_000, minY: -1_000, maxX: 1_005, maxY: -996),
+        impulse: FixedPoint(x: 64, y: 512), cellLimit: 4, matter: .liquid)
 
     /// States both formats refuse, each with one defect, and the id they name.
     private static let malformedStates: [(label: String, state: DebrisState, id: UInt64)] = {
@@ -512,41 +548,6 @@ final class DebrisSaveTests: XCTestCase {
         DebrisState(particles: [particle(7, .solid, at: CellPosition(x: x, y: y), lifetime: 0)], nextId: 9)
     }
 
-    /// Decode, encode and both restores refuse `state`.
-    private func assertRejectedByCaveRun(_ state: DebrisState, id: UInt64, _ encoded: Encoded, _ label: String,
-                                         line: UInt = #line) throws {
-        assertCaveDecodeThrows(replacing(encoded, with: state), .invalidDebris(id: id), "decode \(label)", line: line)
-        var run = try CaveRun(seed: 12345, width: 128, height: 64)
-        var simulation = run.simulation
-        run.mutateSimulation { $0.restoreDebris(state) }
-        let saveState = try saveState(of: run)
-        func check(_ error: Error, _ path: String) {
-            XCTAssertEqual(error as? SaveError, .invalidDebris(id: id), "\(path) \(label)", line: line)
-        }
-        XCTAssertThrowsError(try caveCodec.encodeRun(saveState), line: line) { check($0, "encode") }
-        XCTAssertThrowsError(try CaveRun.restore(from: saveState), line: line) { check($0, "restore") }
-        XCTAssertThrowsError(try simulation.loadRunSaveState(saveState), line: line) { check($0, "load") }
-        XCTAssertEqual(simulation.debrisState, DebrisState(), "\(label)", line: line)
-    }
-
-    /// Decode and encode refuse `state`.
-    private func assertRejectedByStreamedRun(_ state: DebrisState, id: UInt64, _ encoded: Encoded, _ label: String,
-                                             line: UInt = #line) throws {
-        assertStreamedDecodeThrows(replacing(encoded, with: state), .invalidDebris(id: id), "decode \(label)",
-                                   line: line)
-        let run = try streamedRun(debris: state)
-        XCTAssertThrowsError(try streamedCodec.encode(run, wands: Self.wand), line: line) {
-            XCTAssertEqual($0 as? StreamedRunSaveError, .invalidDebris(id: id), "encode \(label)", line: line)
-        }
-    }
-
-    private func assertCaveDecodeThrows(_ bytes: [UInt8], _ expected: SaveError, _ label: String,
-                                        line: UInt = #line) {
-        XCTAssertThrowsError(try caveCodec.decodeRun(bytes), label, line: line) {
-            XCTAssertEqual($0 as? SaveError, expected, label, line: line)
-        }
-    }
-
     private func assertCaveTruncated(_ bytes: [UInt8], _ label: String, line: UInt = #line) {
         XCTAssertThrowsError(try caveCodec.decodeRun(bytes), label, line: line) { error in
             guard case SaveError.truncatedInput(let needed, let available) = error else {
@@ -558,102 +559,7 @@ final class DebrisSaveTests: XCTestCase {
         }
     }
 
-    private func assertStreamedDecodeThrows(_ bytes: [UInt8], _ expected: StreamedRunSaveError, _ label: String,
-                                            line: UInt = #line) {
-        XCTAssertThrowsError(try streamedCodec.decode(bytes), label, line: line) {
-            XCTAssertEqual($0 as? StreamedRunSaveError, expected, label, line: line)
-        }
-    }
-
-    // MARK: - Bytes
-
-    /// Save bytes and where their debris block is.
-    private typealias Encoded = (bytes: [UInt8], block: Range<Int>)
-
-    /// A Cave Run save without live debris.
-    private func caveEncoding() throws -> Encoded {
-        var run = try CaveRun(seed: 12345, width: 128, height: 64)
-        let marker = DebrisState(nextId: 0x0123_4567_89AB_CDEF)
-        run.mutateSimulation { $0.restoreDebris(marker) }
-        let bytes = try caveCodec.encodeRun(saveState(of: run))
-        let needle = block(marker)
-        let offsets = (0...(bytes.count - needle.count)).filter {
-            bytes[$0] == needle[0] && bytes[$0..<($0 + needle.count)].elementsEqual(needle)
-        }
-        XCTAssertEqual(offsets.count, 1, "the debris block occurs exactly once")
-        let start = try XCTUnwrap(offsets.first)
-        return (bytes, start..<(start + needle.count))
-    }
-
-    /// A streamed run save without live debris; only the gold section follows
-    /// its debris block.
-    private func streamedEncoding() throws -> Encoded {
-        let encoded = try streamedCodec.encodeWithSectionOffsets(try streamedRun(debris: DebrisState()),
-                                                                 wands: Self.wand)
-        let start = try XCTUnwrap(encoded.offsets[.debris])
-        let end = try XCTUnwrap(encoded.offsets[.gold])
-        XCTAssertEqual(Array(encoded.bytes[start..<end]), block(DebrisState()))
-        return (encoded.bytes, start..<end)
-    }
-
-    private func replacing(_ encoded: Encoded, with state: DebrisState) -> [UInt8] {
-        replacing(encoded, with: block(state))
-    }
-
-    /// `encoded` with another debris block; a Cave Run save also gets the
-    /// matching payload size and checksum.
-    private func replacing(_ encoded: Encoded, with block: [UInt8]) -> [UInt8] {
-        func replaceBlock(_ bytes: inout [UInt8]) { bytes.replaceSubrange(encoded.block, with: block) }
-        if encoded.bytes.starts(with: Array("NRSV".utf8)) {
-            return editingRunContent(encoded.bytes, replaceBlock)
-        }
-        var bytes = encoded.bytes
-        replaceBlock(&bytes)
-        return bytes
-    }
-
-    /// The documented debris block of both formats.
-    private func block(_ state: DebrisState) -> [UInt8] {
-        var bytes = littleEndian(state.nextId) + littleEndian(UInt32(state.particles.count))
-        for particle in state.particles {
-            bytes += littleEndian(particle.id)
-            bytes.append(particle.material.rawValue)
-            for value in [particle.position.x, particle.position.y, particle.velocity.x, particle.velocity.y] {
-                bytes += littleEndian(value)
-            }
-            bytes += littleEndian(particle.gravityFactor)
-            bytes += littleEndian(particle.lifetimeTicks)
-            bytes += littleEndian(particle.age)
-        }
-        return bytes
-    }
-
-    private func littleEndian<Value: FixedWidthInteger>(_ value: Value) -> [UInt8] {
-        (0..<(Value.bitWidth / 8)).map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) }
-    }
-
     // MARK: - Fixtures
-
-    private static let wand = WandController.streamedRunStart(seed: StreamedRunTests.seed)
-
-    /// A particle at the lower left corner of `cell`; one with a lifetime has
-    /// aged as long as it has flown unless `age` says otherwise.
-    private static func particle(_ id: UInt64, _ material: Material, at cell: CellPosition, velocityX: Int32 = 0,
-                                 velocityY: Int32 = 0, gravity: GravityFactor = debrisGravityFactor,
-                                 lifetime: UInt16 = debrisLifetimeTicks, age: UInt16? = nil) -> DebrisParticle {
-        var particle = DebrisParticle(id: id, material: material, position: .fromCells(x: cell.x, y: cell.y),
-                                      velocity: FixedPoint(x: velocityX, y: velocityY), gravityFactor: gravity,
-                                      lifetimeTicks: lifetime)
-        particle.age = age ?? (lifetime == 0 ? 0 : debrisLifetimeTicks - lifetime)
-        return particle
-    }
-
-    private func particle(_ id: UInt64, _ material: Material, at cell: CellPosition, velocityX: Int32 = 0,
-                          velocityY: Int32 = 0, gravity: GravityFactor = debrisGravityFactor,
-                          lifetime: UInt16 = debrisLifetimeTicks, age: UInt16? = nil) -> DebrisParticle {
-        Self.particle(id, material, at: cell, velocityX: velocityX, velocityY: velocityY, gravity: gravity,
-                      lifetime: lifetime, age: age)
-    }
 
     private func digest(of state: DebrisState) -> UInt64 {
         var hash: UInt64 = 0xcbf2_9ce4_8422_2325
@@ -691,15 +597,6 @@ final class DebrisSaveTests: XCTestCase {
         return true
     }
 
-    private func settledCaveRun() throws -> CaveRun {
-        var run = try CaveRun(seed: 12345, width: 128, height: 64)
-        for _ in 0..<120 where !run.character.grounded {
-            try run.advance(horizontal: 0, jump: false)
-        }
-        XCTAssertTrue(run.character.grounded, "the cave start lands within 120 ticks")
-        return run
-    }
-
     private func enclosedRock(in run: CaveRun) throws -> CellPosition? {
         let extents = run.world.extents
         for y in (extents.minY + 1)..<extents.maxY {
@@ -709,14 +606,6 @@ final class DebrisSaveTests: XCTestCase {
             }
         }
         return nil
-    }
-
-    private func saveState(of run: CaveRun) throws -> RunSaveState {
-        let wandRuntimes = run.wands.indices.map { index in
-            WandController(wand: run.wands[index], manaPool: ManaPool(),
-                           seed: run.seed, wandIndex: index).saveRuntimeState()
-        }
-        return try XCTUnwrap(run.makeSaveState(wandRuntime: wandRuntimes))
     }
 
     /// A streamed run without creatures (a save drops them), standing on its
@@ -763,23 +652,5 @@ final class DebrisSaveTests: XCTestCase {
         injected.testDisableCreatures()
         XCTAssertEqual(injected.world.simulation.debrisState, debris)
         return injected
-    }
-
-    /// A streamed run at tick 0 with freshly generated chunks and any debris,
-    /// valid or not.
-    private func streamedRun(debris: DebrisState) throws -> StreamedRun {
-        let seed = StreamedRunTests.seed
-        let generator = StreamedWorldGenerator(seed: seed)
-        let character = FixtureCharacter(position: try StreamedRun.startPosition(Self.streamedStart,
-                                                                                 generator: generator))
-        let focus = StreamedRun.focus(forCameraCenter: character.cameraCenter)
-        let resident: [(position: ChunkPosition, externallyModified: Bool, content: ChunkSnapshot?)] =
-            StreamedWorld.chunkWindow(around: focus, radius: StreamedWorld.wantedRadius).positions
-                .map { ($0, false, nil) }
-        let world = try StreamedWorld(restoringSeed: seed, workers: 1, tick: 0, randomState: seed,
-                                      resident: resident, commands: [], store: ModifiedChunkStore(), focus: focus,
-                                      debris: debris)
-        return try StreamedRun(restoring: Self.streamedStart, world: world, character: character,
-                               vitals: PlayerVitals(), usedSanctuaries: 0, gold: StreamedGold())
     }
 }

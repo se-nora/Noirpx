@@ -289,7 +289,8 @@ public struct StreamedRun {
     /// creature shot damage, moves and collects the pickups, takes material
     /// contact damage, then fall damage for a landing this tick outside a
     /// sanctuary room; a living character in an unused room then marks it used
-    /// and restores full health. When the character
+    /// and restores full health. When the character is still living, the
+    /// material its move threw up is queued for the next world tick; when it
     /// is dead after that, every queued write is dropped. `residency` is
     /// called once, after the character's move (also once dead), and not at
     /// all when that move throws. Throws before any change.
@@ -304,9 +305,14 @@ public struct StreamedRun {
                                  residency: (CellPosition) -> Residency) throws -> StreamedWorld.StepReport {
         let wasPlaying = vitals.outcome == .playing
         var next = character
+        var bodySplash: [MaterialThrow] = []
         if wasPlaying {
             try next.advance(snapshot: snapshot, horizontal: input.horizontal, jump: input.jump,
                              heldJump: input.heldJump)
+            bodySplash = BodySplash.materialThrows(before: character, after: next,
+                                                   previous: world.simulation.debrisState.queuedThrows) {
+                (try? snapshot.material(at: $0)) ?? .empty
+            }
         }
         let focus = Self.focus(forCameraCenter: next.cameraCenter)
         let requested = residency(focus)
@@ -371,8 +377,13 @@ public struct StreamedRun {
             }
         }
         // Only the creature step has queued writes now: the player's writers
-        // target the tick the world just ran.
-        if vitals.outcome == .died {
+        // target the tick the world just ran, and the body splash is empty for
+        // a character that was already dead.
+        if vitals.outcome == .playing {
+            for materialThrow in bodySplash {
+                world.queueMaterialThrow(materialThrow)
+            }
+        } else {
             world.discardQueuedWrites()
             creaturePopulation.discardPendingBlasts()
         }

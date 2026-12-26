@@ -135,7 +135,7 @@ enum StreamedRunSaveLimits {
     }
 
     /// A dead run's writers refuse every write, so it holds no queued
-    /// command, stroke or blast.
+    /// command, stroke, blast or material throw.
     static func validateQueuedWrites(outcome: PlayerVitals.Outcome, hasQueuedWrites: Bool) throws {
         guard outcome == .playing || !hasQueuedWrites else {
             throw StreamedRunSaveError.invalidVitals(.queuedWrites)
@@ -355,8 +355,9 @@ enum StreamedRunSaveLimits {
         }
     }
 
-    /// Every particle passes `DebrisState.firstInvalidId` with its cell in the
-    /// world. Its chunk need not be resident: held debris waits there.
+    /// Every particle and queued throw passes `DebrisState.firstInvalidId`, a
+    /// particle with its cell in the world. Its chunk need not be resident: held
+    /// debris waits there. A throw's rectangle may reach past the world.
     static func validateDebris(_ state: DebrisState) throws {
         let invalidId = state.firstInvalidId { StreamedWorld.worldChunks.contains(ChunkPosition(cell: $0)) }
         if let invalidId {

@@ -689,7 +689,11 @@ character against the previous step's snapshot, asks `residency` for the focus
 of the new camera center, calls `StreamedWorld.advance(focus:visible:priorities:)`
 with the result, and only then commits the character and the new snapshot.
 The body of a witch who was alive when the tick began then follows her on the
-committed world.
+committed world. The material her move threw up
+([body splash](character.md#body-splash)) is worked out on the snapshot the move
+read and queued at the end of the step, only while the run is still playing, so
+the next world tick applies it. A step that ends with a dead character drops every
+queued write instead, a queued throw included.
 Cave Run does the opposite (it ticks the material world, then moves the
 character), because it has no focus. The streamed world needs the post-move
 camera center to pick the next focus, so the character must move first; the
@@ -856,8 +860,8 @@ the title, and never saved. Layout and drawing are in
   total and uncollected pickups included. Continue or Load of that slot resumes it, and Restart and New Run
   then stay streamed and start at full health; loading a Cave Run slot starts
   a Cave Run whatever mode was running. A save holds all live debris, held
-  debris in stored chunks included. It does not hold the creatures,
-  the explored map, or projectiles and explosions in flight: a loaded run rebuilds
+  debris in stored chunks included, and the queued body splash. It does not
+  hold the creatures, the explored map, or projectiles and explosions in flight: a loaded run rebuilds
   its creatures from the plan, so killed creatures return and damaged ones are
   whole again. Split children are not in the plan: they vanish on load, and a
   parent that split before the save can return. The gold those deaths dropped

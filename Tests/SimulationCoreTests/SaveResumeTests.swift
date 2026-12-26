@@ -732,8 +732,8 @@ final class SaveResumeTests: XCTestCase {
         let wandRuntime = captureWandRuntime(controllers: controllers)
         let state = try XCTUnwrap(run.makeSaveState(wandRuntime: wandRuntime))
         let runBytes = try codec.encodeRun(state)
-        // Verify the run format version in the header, little-endian u16: bytes[4]=9, bytes[5]=0
-        XCTAssertEqual(runBytes[4], 9, "run format major version byte")
+        // Verify the run format version in the header, little-endian u16: bytes[4]=10, bytes[5]=0
+        XCTAssertEqual(runBytes[4], 10, "run format major version byte")
         XCTAssertEqual(runBytes[5], 0, "run format minor version byte")
 
         // Decode the blob into RunSaveState

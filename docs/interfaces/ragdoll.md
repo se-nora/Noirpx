@@ -318,6 +318,31 @@ An error of the ragdoll is kept in `lastError`, and the body is placed anew, so 
 
 `EntityInterpolation.blendedWitch` blends two of them. It decides once for the whole body: every joint is blended, rounded half away from zero, or every joint is the current one. She snaps to the current joints without a previous witch, when the count differs, and when the root moved more than 32 cells on an axis. A limb's own distance does not matter. Facing and the two flags are always the current ones. A turn blends like any other tick, so halfway through it the mirrored joints lie close to the root's x.
 
+## Witch picture
+
+`WitchRasterizer` (GamePresentation) turns the fields of a `RenderWitch` into a picture with 4 sub-pixels per cell. It reads nothing else, uses integers only, and has no random numbers and no clock: equal arguments give equal bytes in every build.
+
+```swift
+public struct WitchRasterizer: Sendable {
+    public static let width = 64, height = 64, pixelsPerCell = 4
+    public static let byteCount = width * height * 4
+    public static let emptyAlpha: UInt8 = 0, glowAlpha: UInt8 = 128, litAlpha: UInt8 = 255
+    public init()
+    public mutating func rasterize(joints: [FixedPoint], facing: RagdollFacing,
+                                   isHatWorn: Bool, isWandHeld: Bool,
+                                   into pixels: inout [UInt8]) -> CellPosition
+}
+```
+
+- **Input:** one world position per `WitchRig.Joint`, already mirrored for the facing, as `RenderWitch.joints` holds them. The hat joints are ignored without the hat, `wandTip` without the wand. The call stops the program when `joints` or `pixels` has another size.
+- **Buffer:** RGBA, row by row, row 0 on top. Every byte is overwritten; an empty pixel is four zeros.
+- **Origin:** the returned cell is the lower left of the 16 by 16 cells the picture covers, 8 cells left of and below the root's cell. Pixel (column, row) covers a quarter cell from x `origin.x + column / 4` and y `origin.y + (63 - row) / 4`. Moving every joint by whole cells changes only the origin.
+- **Alpha is a class mark, not opacity:** 0 is empty, 128 is glow and 255 is lit. A glow pixel is drawn fully opaque with its RGB as stored. Never blend with this alpha.
+- **Glow:** a held wand puts a block of 3 by 3 glow pixels, and no others, around the pixel of `wandTip`. That pixel lies in the floored cell of the joint.
+- **Clipping:** every unstretched pose fits. Parts outside the picture are cut off, joints anywhere in `Int32` are accepted, and joints that lie on each other fall back to the direction of the torso, or to upright.
+- **Floor:** the figure has an outline of 1 sub-pixel. Standing, its lowest row is the one directly above the box bottom. When she lies, the picture reaches into the floor: 2 sub-pixels, outline included, in the tested pose on her back.
+- **Allocation:** a call allocates nothing while the rasteriser and the pixel array are each uniquely held. Copying the `WitchRasterizer`, or keeping a copy of the pixel array, makes the next call allocate through copy-on-write. Keep one `var` of each and pass the array `inout`.
+
 ## Collision
 
 - Free joints move only through sweeps that visit every cell on the way, so no speed and no rod correction carries one through a wall. Two blocked cells that touch at a corner leave no gap, neither for a joint nor for a rod.

@@ -49,3 +49,35 @@ screen.
   facings, at 1x and enlarged, over a lit and a dark cave colour, is part of the QA evidence; hat, face, body,
   legs and wand are each distinguishable.
 - Showcase scenario: exempt, nothing is drawn in game.
+
+## Result
+
+`WitchRasterizer` (GamePresentation) turns the witch's posed joints into a 64x64 RGBA sub-pixel picture and a
+whole-cell origin, with integer arithmetic only and no allocation per call. Nothing in the game calls it yet; the
+input and output contract is in `docs/interfaces/ragdoll.md`, "Witch picture". Four full-buffer pictures are
+pinned (right, left, no hat, no wand).
+
+Timing: median 13.7 us, p95 13.8 us per call on the reference pose (2001 calls, Release, this Mac, shared use;
+limit 100 us), from
+`NOIRPX_BENCHMARK=1 swift test -c release --scratch-path .build --filter WitchRasterizerEvidenceTests/testRasterizeTiming`.
+
+The picture sheets (every pose, both facings, 1x and 4x, lit and dark) are written by
+`NOIRPX_WITCH_RASTER_SHEET="$PWD/.goal/witch-raster" python3 scripts/run-unit-tests.py -c release --filter WitchRasterizerEvidenceTests --scratch-path .build`.
+
+What reads poorly:
+
+- At 1x the eyes, nose, mouth, strap and wand stick are lost and the legs run together; the glow and the green
+  flask stand out most.
+- On the dark background the outline disappears, the far boot and back hair nearly do, and the hat and robe are
+  low in contrast.
+- The wand shaft is very short, so the wand reads mostly as its glow; in the rising pose the glow covers the front
+  of the face.
+- Standing, the legs read as nearly one leg even at 4x; mainly the boots show that there are two.
+- The near arm has no edge against the torso, the lying boots look like upright bars, and the falling pose is close
+  to the running one.
+- Lying, the outline reaches 2 sub-pixels (half a cell) into the floor; the cutover has to lift the figure or
+  accept the overlap.
+
+Not verified: how she looks in game against terrain and light (nothing draws her until
+`ragdoll-witch-cutover`), iPhone timing, and the project owner's judgement of the look. No showcase scenario:
+nothing changes in the game.

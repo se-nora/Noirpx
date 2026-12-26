@@ -65,5 +65,5 @@ it; pause, settings and a failed load keep it. The ambience bed is unchanged.
   always plays the workshop cue.
 - Not verified: audible quality, mix level, how the thresholds feel in play.
   The low-health cue was never heard or observed in the running app (the visual
-  check is recorded UNVERIFIED: headless reports no music cue and cannot drop
-  health to 30%), and no iOS build or device run was done in this pass.
+  check is recorded UNVERIFIED: headless runs with audio disabled and reports no
+  music cue), and no iOS build or device run was done in this pass.

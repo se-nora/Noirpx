@@ -1,7 +1,7 @@
 ---
 id: music-launch-evidence
 title: Observe the music in the launched macOS app
-status: inprogress
+status: todo
 priority: 35
 complexity: 5
 track: noita

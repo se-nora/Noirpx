@@ -95,3 +95,34 @@ are not in the app.
   listened.
 
 ## Result
+
+Sustained fire now plays one looping crackle (`material/fire` take 1) instead of
+repeated ignitions. The ignite sound plays only for the contact that starts the
+loop, still under the 45-tick cooldown, so a loop can start without it. The loop
+ends 120 steps (about 2 s) after the last audible fire contact and fades in and
+out over 30 steps. An interruption or engine restart closes it at once; the next
+fire contact starts it again. Below one third of full simulation speed it may
+stop and restart. With an unusable loop entry or file, one line is logged and
+fire plays the ignite sound as before. It applies to the Cave Run; the Streamed
+Run has no simulation sound effects yet (`streamed-run-sound-effects`).
+
+**Nobody listened to it**, and it was not seen playing in the running app: the
+launch check did not reach burning fire, and the headless host has audio off.
+
+Unverified:
+
+- How it sounds: loop seam, level against other effects, fade, the take choice.
+  Listening is left to `audio-cave-run-listening-pass`.
+- Pause and run end are shown only in parts (contacts stopping ends the loop,
+  only playing screens advance the simulation, a paused worker does not tick).
+  An uncommitted real-run test saw pause stop the loop and resume start it
+  again, but counted 20 contact sounds where it expected 1 because it counted
+  every material contact sound; by code reading the extra ones are water
+  contacts, not confirmed by a corrected run. Run end was never driven. Follow-up:
+  `fire-loop-real-run-test`.
+- The loop tests need an audio output device and most skip without one.
+- The visual check, and any physical iPhone, including the cost of the extra
+  stream.
+
+No showcase scenario: the change is audio only and scenario videos carry no
+sound. No simulation source or fingerprint change.

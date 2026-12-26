@@ -1,7 +1,7 @@
 ---
 id: host-error-visible
 title: Host errors are readable without the debug panel
-status: inprogress
+status: todo
 priority: 40
 track: infra
 depends: [level-request-failure-fail-closed]

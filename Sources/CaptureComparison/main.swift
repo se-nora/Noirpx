@@ -141,13 +141,13 @@ struct BeaconCapture {
     }
 
     mutating func captureFrame() -> [UInt8] {
-        let (pixels, _) = FixturePixels.rasterize(snapshot: simulation.snapshot, viewport: viewport, character: character)
-        var lit = pixels
+        // `BeaconRun` has no witch body, so the raster draws her idle.
+        let raster = FixturePixels.rasterize(snapshot: simulation.snapshot, viewport: viewport, character: character)
         let light = FixturePixels.lightMap(snapshot: simulation.snapshot, viewport: viewport, character: character)
-        FixturePixels.applyLightMap(to: &lit, lightMap: light, width: viewport.columns, height: viewport.rows, ambient: RenderLightSource.defaultAmbientLevel)
-        // Upscale the game view to output resolution, then draw the app's HUD tree over it
+        let scene = LitScene(raster: raster, lightMap: light, viewport: viewport, ambient: RenderLightSource.defaultAmbientLevel)
+        // Bring the game view to output resolution, then draw the app's HUD tree over it
         // through the HUD canvas (`HeadlessHUD`), so frames show the HUD the launched game shows.
-        var outPixels = upscaleNearest(lit, fromWidth: viewport.columns, fromHeight: viewport.rows, toWidth: width, toHeight: height)
+        var outPixels = scene.image(width: width, height: height)
         guard hudEnabled else { return outPixels }
         let run = challenge
         // The HUD canvas for the output size, as the app builds it for its drawable.
@@ -240,15 +240,14 @@ struct CaveCapture {
         let frame = frameCount
         frameCount += 1
 
-        let (pixels, _) = FixturePixels.rasterize(snapshot: caveRun.simulation.snapshot, viewport: viewport, character: caveRun.character,
-                                                  pickups: caveRun.pickups, boss: caveRun.boss, frame: frame,
-                                                  background: .cave(caveRun.biomeName))
-        var lit = pixels
+        let raster = FixturePixels.rasterize(snapshot: caveRun.simulation.snapshot, viewport: viewport, character: caveRun.character,
+                                             witch: RenderWitch(caveRun.witchBody), pickups: caveRun.pickups, boss: caveRun.boss,
+                                             frame: frame, background: .cave(caveRun.biomeName))
         let light = FixturePixels.lightMap(snapshot: caveRun.simulation.snapshot, viewport: viewport, character: caveRun.character)
-        FixturePixels.applyLightMap(to: &lit, lightMap: light, width: viewport.columns, height: viewport.rows, ambient: RenderLightSource.defaultAmbientLevel)
-        // Upscale the game view to output resolution, then draw the app's HUD tree over it
+        let scene = LitScene(raster: raster, lightMap: light, viewport: viewport, ambient: RenderLightSource.defaultAmbientLevel)
+        // Bring the game view to output resolution, then draw the app's HUD tree over it
         // through the HUD canvas (`HeadlessHUD`), so frames show the HUD the launched game shows.
-        var outPixels = upscaleNearest(lit, fromWidth: viewport.columns, fromHeight: viewport.rows, toWidth: width, toHeight: height)
+        var outPixels = scene.image(width: width, height: height)
         guard hudEnabled else { return outPixels }
         // The HUD canvas for the output size, as the app builds it for its drawable.
         guard let canvas = HUDCanvas(destinationWidth: width, destinationHeight: height) else { return outPixels }
@@ -454,32 +453,6 @@ func writeFramesToStdout(_ frames: [[UInt8]]) throws {
             try? stdout.write(contentsOf: buffer)
         }
     }
-}
-
-/// Nearest-neighbor upscale of RGBA pixels from (fromW × fromH) to (toW × toH).
-/// Crisp (no interpolation), matching MetalRenderer's nearest sampling so the
-/// cell grid and HUD scale cleanly to production resolution.
-func upscaleNearest(_ pixels: [UInt8], fromWidth: Int, fromHeight: Int,
-                    toWidth: Int, toHeight: Int) -> [UInt8] {
-    precondition(pixels.count == fromWidth * fromHeight * 4)
-    var out = [UInt8](repeating: 0, count: toWidth * toHeight * 4)
-    let xScale = Double(fromWidth) / Double(toWidth)
-    let yScale = Double(fromHeight) / Double(toHeight)
-    for y in 0..<toHeight {
-        let sy = Int(Double(y) * yScale)
-        let srcRow = sy * fromWidth
-        let dstRow = y * toWidth
-        for x in 0..<toWidth {
-            let sx = Int(Double(x) * xScale)
-            let srcIdx = (srcRow + sx) * 4
-            let dstIdx = (dstRow + x) * 4
-            out[dstIdx] = pixels[srcIdx]
-            out[dstIdx + 1] = pixels[srcIdx + 1]
-            out[dstIdx + 2] = pixels[srcIdx + 2]
-            out[dstIdx + 3] = pixels[srcIdx + 3]
-        }
-    }
-    return out
 }
 
 /// Locate an executable on PATH via /usr/bin/which.

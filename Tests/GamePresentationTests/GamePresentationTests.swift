@@ -265,7 +265,8 @@ final class GamePresentationTests: XCTestCase {
         let frame = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport, character: character)
         let offset = ((viewport.rows / 2 - 1 - character.position.y) * viewport.columns
                       + character.position.x + viewport.columns / 2) * 4
-        XCTAssertEqual(Array(frame.pixels[offset..<offset + 4]), [180, 226, 230, 255])
+        XCTAssertEqual(Array(frame.pixels[offset..<offset + 4]), [15, 20, 31, 255], "the cells do not hold her")
+        try assertIdleWitch(frame.witch, of: character, viewport: viewport)
         XCTAssertEqual(frame.renderedChunks, 0)
         XCTAssertEqual(snapshot.fullChunks.count, 0)
     }
@@ -378,7 +379,20 @@ final class GamePresentationTests: XCTestCase {
         }
         let offset = (py * viewport.columns + px) * 4
         let pixel = Array(frame.pixels[offset..<offset + 4])
-        XCTAssertEqual(pixel, [180, 226, 230, 255], "Character should render with its default color")
+        XCTAssertEqual(pixel, [15, 20, 31, 255], "the cells do not hold her")
+        try assertIdleWitch(frame.witch, of: character, viewport: viewport)
+    }
+
+    /// `witch` is the idle witch of `character` with nothing in front of her.
+    private func assertIdleWitch(_ witch: WitchLayer?, of character: FixtureCharacter, viewport: FixtureViewport,
+                                 line: UInt = #line) throws {
+        let witch = try XCTUnwrap(witch, line: line)
+        var expected = WitchLayer()
+        expected.draw(RenderWitch(WitchBody(at: character.position)), cameraX: viewport.center.x,
+                      cameraY: viewport.center.y, columns: viewport.columns, rows: viewport.rows)
+        XCTAssertTrue(witch.pixels == expected.pixels, line: line)
+        XCTAssertEqual([witch.column, witch.row], [expected.column, expected.row], line: line)
+        XCTAssertTrue(witch.pixels.contains { $0 != 0 }, line: line)
     }
 
     func testRasterHazardMarksForFireContact() throws {
@@ -1046,8 +1060,6 @@ final class GamePresentationTests: XCTestCase {
             rows: viewport.rows,
             longEdgeCells: FixtureViewport.longEdgeCells
         )
-        let camX = Int(camera.position.x.rounded())
-        let camY = Int(camera.position.y.rounded())
 
         // Run MaterialPassCPU (uses MaterialAtlas)
         let materialPassCPU = MaterialPassCPU()
@@ -1059,57 +1071,14 @@ final class GamePresentationTests: XCTestCase {
         )
 
         // Run FixturePixels.rasterizeFromRenderFrame for comparison
-        let (fixturePixels, _) = FixturePixels.rasterizeFromRenderFrame(
+        let (fixturePixels, _, _) = FixturePixels.rasterizeFromRenderFrame(
             renderFrame: frame,
             viewport: viewport,
             camera: camera,
             snapshot: snapshot
         )
 
-        // Build character body set to skip (FixturePixels draws character on top)
-        let charBody: Set<CellPosition> = character.bodyCells
-        let charScreenRect: (x: ClosedRange<Int>, y: ClosedRange<Int>) = {
-            let xs = charBody.map { $0.x - camX + viewport.columns / 2 }
-            let ys = charBody.map { viewport.rows / 2 - 1 - $0.y + camY }
-            return (xs.min()! ... xs.max()!, ys.min()! ... ys.max()!)
-        }()
-
-        // Compare only material pixels (non-background, non-character)
-        // Background color in FixturePixels: 0xff1f140f (little-endian bytes: 0f 14 1f ff)
-        // Material pixels have alpha=255 in both outputs
-        var mismatchCount = 0
-        var firstMismatch: (x: Int, y: Int, cpu: [UInt8], fixture: [UInt8])?
-
-        let backgroundBytes: [UInt8] = [0x0f, 0x14, 0x1f, 0xff]
-
-        for y in 0..<viewport.rows {
-            for x in 0..<viewport.columns {
-                // Skip character body region (FixturePixels draws character on top)
-                if charScreenRect.x.contains(x) && charScreenRect.y.contains(y) {
-                    continue
-                }
-                let idx = y * viewport.columns + x
-                let base = idx * 4
-                let cpuPixel = Array(cpuPixels[base..<base + 4])
-                let fixturePixel = Array(fixturePixels[base..<base + 4])
-
-                // Skip background (both should be 0xff1f140f little-endian) and transparent
-                if cpuPixel != fixturePixel {
-                    // Check if it's a material pixel (not background)
-                    let cpuIsBackground = cpuPixel == backgroundBytes
-                    let fixtureIsBackground = fixturePixel == backgroundBytes
-                    if !cpuIsBackground && !fixtureIsBackground {
-                        mismatchCount += 1
-                        if firstMismatch == nil {
-                            firstMismatch = (x, y, cpuPixel, fixturePixel)
-                        }
-                    }
-                }
-            }
-        }
-
-        XCTAssertEqual(mismatchCount, 0,
-            "MaterialPassCPU vs FixturePixels material parity failed: \(mismatchCount) mismatches. First at (\(firstMismatch?.x ?? -1), \(firstMismatch?.y ?? -1)): CPU=\(firstMismatch?.cpu.map { String(format: "%02x", $0) }.joined() ?? "") Fixture=\(firstMismatch?.fixture.map { String(format: "%02x", $0) }.joined() ?? "")")
+        XCTAssertTrue(cpuPixels == fixturePixels, "MaterialPassCPU and FixturePixels differ")
     }
 
     /// Verifies animation frame index formula matches FixturePixels expectations.

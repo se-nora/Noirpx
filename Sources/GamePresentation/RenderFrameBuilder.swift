@@ -107,7 +107,8 @@ public struct RenderFrameBuilder {
             boss: renderBoss,
             exitBoundaryRow: exitBoundaryRow,
             background: background,
-            witch: witch.map(RenderWitch.init)
+            witch: witch.map(RenderWitch.init),
+            playerPosition: character.position
         )
         return frame
     }

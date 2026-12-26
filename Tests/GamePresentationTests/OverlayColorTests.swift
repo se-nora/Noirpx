@@ -60,7 +60,7 @@ final class OverlayColorTests: XCTestCase {
             longEdgeCells: FixtureViewport.longEdgeCells
         )
         let context = RenderContext(viewport: viewport, frameIndex: 1, camera: camera)
-        // Off screen, so the player block never covers the overlay pixel.
+        // Off screen, so no hazard mark covers the overlay pixel.
         let character = FixtureCharacter(position: CellPosition(x: 1000, y: 1000))
         let centerOffset = ((viewport.rows / 2 - 1) * viewport.columns + viewport.columns / 2) * 4
         func centerRGB(_ pixels: [UInt8]) -> [UInt8] {
@@ -91,7 +91,7 @@ final class OverlayColorTests: XCTestCase {
         }
         func fixturePathsRGB(_ snapshot: SimulationSnapshot) -> (rasterize: [UInt8], fromRenderFrame: [UInt8]) {
             let monolithic = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport, character: character)
-            let (fromFrame, _) = FixturePixels.rasterizeFromRenderFrame(
+            let (fromFrame, _, _) = FixturePixels.rasterizeFromRenderFrame(
                 renderFrame: renderFrame(for: snapshot), viewport: viewport, camera: camera, snapshot: snapshot
             )
             return (centerRGB(monolithic.pixels), centerRGB(fromFrame))
@@ -297,7 +297,7 @@ final class OverlayColorTests: XCTestCase {
                 deadCreatureTracking: &deadTracking
             )
             let monolithic = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport, character: character).pixels
-            let (fromFrame, _) = FixturePixels.rasterizeFromRenderFrame(
+            let (fromFrame, _, _) = FixturePixels.rasterizeFromRenderFrame(
                 renderFrame: frame, viewport: viewport, camera: camera, snapshot: snapshot
             )
             XCTAssertEqual(monolithic, fromFrame, "rasterize and rasterizeFromRenderFrame agree at age \(age)")

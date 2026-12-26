@@ -1,7 +1,8 @@
 import Foundation
 import SimulationCore
 
-/// The flat player block and the hazard marks drawn over it.
+/// The hazard marks: whole cells drawn over the player's box so that fire on
+/// her can be read. She is drawn by `WitchLayer`, never here.
 enum PlayerOverlay {
     /// A marked cell: its pixel index and its world-locked checker parity (0 or 1).
     struct Mark: Equatable {
@@ -9,8 +10,9 @@ enum PlayerOverlay {
         let parity: Int
     }
 
-    /// Color of every block cell, 0xAABBGGRR.
-    static let blockColor: UInt32 = 0xffe6e2b4
+    /// Middle tone of the witch's robe, 0xAABBGGRR. It stands for her in the
+    /// contrast of a mark, because her picture is not in the cell buffer.
+    static let robeTone: UInt32 = 0xff502a38
 
     /// The player's lower-left cell for a camera target on the player's center.
     static func origin(cameraTarget: SIMD2<Float>) -> CellPosition {
@@ -36,23 +38,40 @@ enum PlayerOverlay {
             || (rows.contains(worldY) && (worldX == columns.lowerBound - 1 || worldX == columns.upperBound))
     }
 
-    /// Fills the player's box, clipped to the buffer.
-    static func drawBlock(at player: CellPosition, into pixels: inout [UInt32],
-                          width: Int, height: Int, camX: Int, camY: Int) {
-        for dy in 0..<FixtureCharacter.height {
-            for dx in 0..<FixtureCharacter.width {
-                let x = player.x + dx - camX + width / 2
-                let y = height / 2 - 1 - player.y - dy + camY
-                guard (0..<width).contains(x), (0..<height).contains(y) else { continue }
-                pixels[y * width + x] = blockColor.littleEndian
+    /// The marks of `player` that a camera centered on (`cameraX`, `cameraY`)
+    /// shows in a buffer of `columns` x `rows` pixels, by `isMarkCell`. A cell
+    /// outside the world or in a chunk the snapshot does not hold has none.
+    static func hazardMarks(in snapshot: SimulationSnapshot, player: CellPosition, cameraX: Int, cameraY: Int,
+                            columns: Int, rows: Int) -> [Mark] {
+        var marks: [Mark] = []
+        // One cell more on each side, where burning pitch still marks.
+        for worldY in (player.y - 1)...(player.y + FixtureCharacter.height) {
+            for worldX in (player.x - 1)...(player.x + FixtureCharacter.width) {
+                let x = worldX - cameraX + columns / 2
+                let y = rows / 2 - 1 - worldY + cameraY
+                guard (0..<columns).contains(x), (0..<rows).contains(y) else { continue }
+                let cell = CellPosition(x: worldX, y: worldY)
+                guard let material = try? snapshot.material(at: cell),
+                      let thermal = try? snapshot.thermalState(at: cell),
+                      isMarkCell(material: material, isBurning: thermal.isBurning, worldX: worldX, worldY: worldY,
+                                 player: player) else { continue }
+                marks.append(Mark(index: y * columns + x, parity: (worldX ^ worldY) & 1))
             }
         }
+        return marks
     }
 
     /// Colors each mark black or white: the better contrast against its
-    /// unmarked neighbors, or a checker where every neighbor is marked. Call it
-    /// after everything the marks must contrast with is drawn.
-    static func drawMarks(_ marks: [Mark], into pixels: inout [UInt32], width: Int, height: Int) {
+    /// unmarked neighbors, or a checker where every neighbor is marked. A
+    /// neighbor in the box of `player`, projected by a camera centered on
+    /// (`cameraX`, `cameraY`), counts as `robeTone`. Call it after everything
+    /// else the marks must contrast with is drawn.
+    static func drawMarks(_ marks: [Mark], player: CellPosition, cameraX: Int, cameraY: Int,
+                          into pixels: inout [UInt32], width: Int, height: Int) {
+        let left = player.x - cameraX + width / 2
+        let bottom = height / 2 - 1 - player.y + cameraY
+        let boxColumns = left..<left + FixtureCharacter.width
+        let boxRows = bottom - FixtureCharacter.height + 1..<bottom + 1
         let marked = Set(marks.map(\.index))
         for mark in marks {
             let x = mark.index % width
@@ -65,7 +84,10 @@ enum PlayerOverlay {
             let color: UInt32
             let visible = neighbors.filter { !marked.contains($0) }
             if !visible.isEmpty {
-                let values = visible.map { luminance(UInt32(littleEndian: pixels[$0])) }
+                let values = visible.map { index in
+                    let isRobe = boxColumns.contains(index % width) && boxRows.contains(index / width)
+                    return luminance(isRobe ? robeTone : UInt32(littleEndian: pixels[index]))
+                }
                 let black = values.map { ($0 + 0.05) / 0.05 }.min() ?? 1
                 let white = values.map { 1.05 / ($0 + 0.05) }.min() ?? 1
                 color = white >= black ? 0xffffffff : 0xff000000

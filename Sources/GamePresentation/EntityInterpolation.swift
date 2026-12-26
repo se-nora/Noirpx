@@ -23,8 +23,7 @@ enum EntityInterpolation {
     /// itself with no previous frame, a previous frame that is not older, or an
     /// alpha of 1.
     static func blend(previous: RenderFrame?, current: RenderFrame, alpha: Float) -> RenderFrame {
-        let alpha = clampedAlpha(alpha)
-        guard let previous, previous.tick < current.tick, alpha < 1 else { return current }
+        guard let (previous, alpha) = pair(previous: previous, current: current, alpha: alpha) else { return current }
 
         let previousCreatures = Dictionary(
             previous.creatures.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -55,8 +54,17 @@ enum EntityInterpolation {
                 hasImpacted: projectile.hasImpacted
             )
         }
-        let witch = blendedWitch(previous: previous.witch, current: current.witch, alpha: alpha)
+        let witch = current.witch == nil ? nil : current.drawnWitch(previous: previous, alpha: alpha)
         return current.replacingEntities(creatures: creatures, projectiles: projectiles, witch: witch)
+    }
+
+    /// The frame to blend from and the clamped alpha; nil when there is nothing to
+    /// blend: no previous frame, one that is not older, or an alpha of 1.
+    fileprivate static func pair(previous: RenderFrame?, current: RenderFrame,
+                                 alpha: Float) -> (previous: RenderFrame, alpha: Float)? {
+        let alpha = clampedAlpha(alpha)
+        guard let previous, previous.tick < current.tick, alpha < 1 else { return nil }
+        return (previous, alpha)
     }
 
     /// `current` with every joint moved toward its `previous` position by
@@ -64,8 +72,8 @@ enum EntityInterpolation {
     /// two poses: `current` itself when there is no `previous`, when the body was
     /// placed anew between the two, or when its root moved more than
     /// `teleportCells` cells on either axis.
-    static func blendedWitch(previous: RenderWitch?, current: RenderWitch?, alpha: Float) -> RenderWitch? {
-        guard let previous, let current,
+    static func blendedWitch(previous: RenderWitch?, current: RenderWitch, alpha: Float) -> RenderWitch {
+        guard let previous,
               previous.discontinuityCount == current.discontinuityCount,
               previous.joints.count == current.joints.count else { return current }
         let root = WitchRig.Joint.root.rawValue
@@ -118,5 +126,18 @@ enum EntityInterpolation {
             x: Int32(Int(from.x) + offset(delta: Int(to.x) - Int(from.x), alpha: alpha)),
             y: Int32(Int(from.y) + offset(delta: Int(to.y) - Int(from.y), alpha: alpha))
         )
+    }
+}
+
+extension RenderFrame {
+    /// The witch to draw for this frame, `alpha` of the way from `previous`: the
+    /// only source of drawn joints. Blended as `EntityInterpolation.blend` does.
+    /// A frame that publishes no witch draws her idle at `playerPosition`,
+    /// facing right.
+    public func drawnWitch(previous: RenderFrame?, alpha: Float) -> RenderWitch {
+        guard let witch else { return RenderWitch(WitchBody(at: playerPosition)) }
+        guard let (previous, alpha) = EntityInterpolation.pair(previous: previous, current: self, alpha: alpha)
+        else { return witch }
+        return EntityInterpolation.blendedWitch(previous: previous.witch, current: witch, alpha: alpha)
     }
 }

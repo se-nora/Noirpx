@@ -30,12 +30,12 @@ public struct CreaturePass: RenderPass {
             renderCreature(creature, into: &pixels, viewport: context.viewport, camX: camX, camY: camY, width: width, height: height, frameIndex: context.frameIndex)
         }
 
-        // The boss over creatures - matches FixturePixels.drawBoss.
+        // The boss over creatures - matches FixturePixels.rasterize.
         frame.boss?.draw(columns: width, rows: height, cameraX: camX, cameraY: camY) { pixel, color in
             FixturePixels.storeRGBA(color, into: &pixels, pixel: pixel)
         }
 
-        // Loot pickup glyphs on top of creatures - matches FixturePixels.drawPickups.
+        // Loot pickup glyphs on top of creatures - matches FixturePixels.rasterize.
         for pickup in frame.pickups {
             for cell in pickup.glyph {
                 let x = pickup.position.x + cell.dx - camX + width / 2

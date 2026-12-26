@@ -9,6 +9,7 @@ import SimulationCore
 /// builder's 509-cell box, the blast flash fading with age, live emberwings and
 /// the player light) over a brighter ambient than the game's (`ambientLevel`),
 /// a Cave Run's exit boundary marker drawn after lighting,
+/// the witch drawn in her run's pose after the upscale (`LitScene`),
 /// the scenario title burned in as a caption; a streamed run, which has no
 /// exit, shows the app's place and `Depth <n>` readout (`HudBar`) under the
 /// caption, and a Cave Run frame shows the player's statuses there (`HudBar`)
@@ -70,9 +71,8 @@ enum ScenarioRender {
             try runner.step()
             guard runner.tick % ticksPerFrame == 0 || runner.isFinished else { continue }
             let run = runner.run
-            let cells = frameCells(run, viewport: viewport, frame: UInt64(frameCount))
-            var pixels = upscaleNearest(cells, fromWidth: viewport.columns, fromHeight: viewport.rows,
-                                        toWidth: width, toHeight: height)
+            var pixels = frameCells(run, viewport: viewport, frame: UInt64(frameCount))
+                .image(width: width, height: height)
             let caption = captionList(title: captionTitle(scenario, health: run.health), width: width, height: height)
             DisplayListRaster.composite(onto: &pixels, caption)
             if let statusState = caveStatusState(run: run, canvas: canvas, topInset: topInset) {
@@ -112,12 +112,11 @@ enum ScenarioRender {
                                                   width: width, height: height) else {
                 throw viewportFailure(scenario)
             }
-            var cells = streamedLitCells(run: run, viewport: viewport, frame: UInt64(frameCount))
-            if !fillUnloadedChunks(&cells, viewport: viewport, residentChunks: run.residentChunks).isEmpty {
+            var scene = streamedLitCells(run: run, viewport: viewport, frame: UInt64(frameCount))
+            if !fillUnloadedChunks(&scene.cells, viewport: viewport, residentChunks: run.residentChunks).isEmpty {
                 framesWithUnloadedChunks += 1
             }
-            var pixels = upscaleNearest(cells, fromWidth: viewport.columns, fromHeight: viewport.rows,
-                                        toWidth: width, toHeight: height)
+            var pixels = scene.image(width: width, height: height)
             let caption = captionList(title: captionTitle(scenario, health: run.vitals.health),
                                       width: width, height: height)
             DisplayListRaster.composite(onto: &pixels, caption)
@@ -172,19 +171,23 @@ enum ScenarioRender {
     /// One Cave Run frame's cells: `litCells` with the exit boundary row's
     /// `ExitBandMarker` drawn over them after lighting, projected through the
     /// viewport's camera and stepped by the simulation tick (`frame` is only the
-    /// video frame index and never moves the pattern).
-    static func frameCells(_ run: CaveRun, viewport: FixtureViewport, frame: UInt64) -> [UInt8] {
-        var cells = litCells(run, viewport: viewport, frame: frame)
-        ExitBandMarker.draw(into: &cells, columns: viewport.columns, rows: viewport.rows,
-                            boundaryRow: run.exitBoundaryRow, tick: run.simulation.snapshot.tick,
+    /// video frame index and never moves the pattern). The dashes are in front
+    /// of the witch.
+    static func frameCells(_ run: CaveRun, viewport: FixtureViewport, frame: UInt64) -> LitScene {
+        var scene = litCells(run, viewport: viewport, frame: frame)
+        let boundaryRow = run.exitBoundaryRow
+        let tick = run.simulation.snapshot.tick
+        ExitBandMarker.draw(into: &scene.cells, columns: viewport.columns, rows: viewport.rows,
+                            boundaryRow: boundaryRow, tick: tick,
                             cameraX: viewport.center.x, cameraY: viewport.center.y)
-        return cells
+        scene.witch.hideExitDashes(boundaryRow: boundaryRow, tick: tick)
+        return scene
     }
 
-    /// The camera's cells under the lights of `renderFrame` over
+    /// The camera's cells and the witch under the lights of `renderFrame` over
     /// `ambientLevel`, one RGBA pixel per cell, before upscale and caption.
     /// Empty cells show the level's biome background.
-    static func litCells(_ run: CaveRun, viewport: FixtureViewport, frame: UInt64) -> [UInt8] {
+    static func litCells(_ run: CaveRun, viewport: FixtureViewport, frame: UInt64) -> LitScene {
         lit(snapshot: run.simulation.snapshot, viewport: viewport, character: run.character,
             witch: run.witchBody, creatures: run.creatures, pickups: run.pickups, boss: run.boss, residentChunks: nil,
             background: .cave(run.biomeName), frame: frame)
@@ -193,7 +196,7 @@ enum ScenarioRender {
     /// The same for a streamed run, which has no boss; empty cells show the
     /// depth bands' backgrounds over the resident chunks. Visible
     /// chunks that are not resident still need `fillUnloadedChunks`.
-    static func streamedLitCells(run: StreamedRun, viewport: FixtureViewport, frame: UInt64) -> [UInt8] {
+    static func streamedLitCells(run: StreamedRun, viewport: FixtureViewport, frame: UInt64) -> LitScene {
         lit(snapshot: run.snapshot, viewport: viewport, character: run.character,
             witch: run.witchBody, creatures: run.creatures, pickups: run.pickups, boss: nil,
             residentChunks: run.residentChunks,
@@ -296,18 +299,16 @@ enum ScenarioRender {
     }
 
     private static func lit(snapshot: SimulationSnapshot, viewport: FixtureViewport, character: FixtureCharacter,
-                            witch: WitchBody?, creatures: [Creature], pickups: [PickupEntity], boss: BossEncounter?,
+                            witch: WitchBody, creatures: [Creature], pickups: [PickupEntity], boss: BossEncounter?,
                             residentChunks: Set<ChunkPosition>?,
-                            background: BackgroundBiomeSource, frame: UInt64) -> [UInt8] {
-        var (cells, _) = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport,
-                                                 character: character, creatures: creatures,
-                                                 pickups: pickups, boss: boss, frame: frame, background: background)
+                            background: BackgroundBiomeSource, frame: UInt64) -> LitScene {
+        let raster = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport,
+                                             character: character, witch: RenderWitch(witch), creatures: creatures,
+                                             pickups: pickups, boss: boss, frame: frame, background: background)
         let light = frameLightMap(snapshot: snapshot, viewport: viewport, character: character,
                                   witch: witch, creatures: creatures, boss: boss, residentChunks: residentChunks,
                                   background: background)
-        FixturePixels.applyLightMap(to: &cells, lightMap: light, width: viewport.columns, height: viewport.rows,
-                                    ambient: ambientLevel)
-        return cells
+        return LitScene(raster: raster, lightMap: light, viewport: viewport, ambient: ambientLevel)
     }
 
     /// The caption text of one frame: the scenario title, followed by the

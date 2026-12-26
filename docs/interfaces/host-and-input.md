@@ -71,10 +71,11 @@ Blocking material paint inside the character body is rejected by `CaveRun.paint`
   body, in Q8: every joint, or the current joints when there is no previous
   witch, her discontinuity counter changed, or her root moved more than 32 cells
   on an axis. The camera drops the previous frame when the run generation
-  changes, so a new run never blends with the old one. No layer draws the witch.
-  Every other layer input, including the player
-  sprite, debris, particles, and lights, stays at the current tick (PLAN.md,
-  "Rendering and scheduling").
+  changes, so a new run never blends with the old one. The renderer draws her
+  from `RenderFrame.drawnWitch(previous:alpha:)` with the same pair and alpha
+  ([ragdoll.md](ragdoll.md#witch-layer)). Every other layer input, including the
+  hazard marks, debris, particles, and lights, stays at the current tick
+  (PLAN.md, "Rendering and scheduling").
 - **Explosion camera events:** Render frames carry `CameraEvent(kind: .explosion(radius:center:))` for explosions created on that tick (radius = half the larger side of the flash bounding box, minimum 1.0 cell). The host captures events at the bundle publication boundary and delivers them to `CameraController` in tick order, including events from frames that were never rendered (see `MetalRenderer` implementation).
 - **Default world size:** 256 × 128 cells. Minimum playable: 128 × 64.
 - **Input mapping (CaveRun mode):**
@@ -1482,7 +1483,20 @@ read-only copy and cannot mutate simulation state:
 - `witch: RenderWitch?` (`internal(set) var`) — a copy of the run's `witchBody`
   ([ragdoll.md](ragdoll.md#published-form)). `RenderFrameBuilder.make` takes it
   as `witch:` with no default, so each caller states it; `nil` for a frame built
-  without a run. Nothing draws it.
+  without a run, which draws an idle witch at `playerPosition`
+  (`drawnWitch(previous:alpha:)`).
+- `playerPosition: CellPosition`: the lower-left cell of the player's box at
+  this tick, from the run's character; never interpolated. An initialiser
+  argument of `nil` derives it from the camera target.
+
+`MetalRenderer` draws the witch from her own 64 x 64 `rgba8Unorm` picture
+(`WitchLayer`, [ragdoll.md](ragdoll.md#witch-layer)), one per frame of the
+lighting ring, at fragment texture 3. Fragment `buffer(1)` is a `float4`: the
+grid cell of the picture's top left corner in `xy`, the grid size (columns,
+rows) in `zw`. The shader replaces the cell colour by her texel before lighting,
+raises the light of a glow texel to the self-light floor, and blends the HUD on
+top. A quad without a world (menus, loading) binds a blank texture there and a
+corner outside the grid.
 
 ### Ownership
 

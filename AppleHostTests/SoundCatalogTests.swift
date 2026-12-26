@@ -457,12 +457,14 @@ final class SoundCatalogTests: XCTestCase {
 
     // MARK: - Helpers
 
-    /// A version 3 manifest with no sounds or beds whose `stingers` section
+    /// A version 3 manifest with no sounds or beds whose `loops` section
     /// holds `entries`.
     private func loopManifest(_ entries: String) -> Data {
         Data(#"{"version": 3, "sounds": {}, "beds": {}, "loops": {\#(entries)}}"#.utf8)
     }
 
+    /// A version 3 manifest with no sounds or beds whose `stingers` section
+    /// holds `entries`.
     private func stingerManifest(_ entries: String) -> Data {
         Data(#"{"version": 3, "sounds": {}, "beds": {}, "stingers": {\#(entries)}}"#.utf8)
     }

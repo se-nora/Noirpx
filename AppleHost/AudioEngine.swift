@@ -867,7 +867,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
 
         pendingLock.lock()
         let wasEmpty = pending.isEmpty
-        pending.append(PendingItem(soundID: soundID, volume: effectiveVolume, level: level, pan: pan,sound: sound, soundKey: key, position: event.position, tick: event.tick, rate: rate))
+        pending.append(PendingItem(soundID: soundID, volume: effectiveVolume, level: level, pan: pan, sound: sound, soundKey: key, position: event.position, tick: event.tick, rate: rate))
         // .deterministic skips the overflow drop: which items survive it depends
         // on how fast the async drain runs, which would break byte identity.
         if pending.count > Self.pendingCap && engineStartMode != .deterministic {
@@ -1915,25 +1915,31 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     private func openFireLoopSource() {
         engine.attach(fireLoopPlayer)
         guard let loop = soundCatalog.loops[SoundCatalog.fireLoopKey] else {
-            logFireLoop("fire loop unavailable: the manifest has no loop")
+            reportFireLoopUnavailable("the manifest has no loop")
             return
         }
         guard let url = assetLoader.url(forResource: loop.resource) else {
-            logFireLoop("fire loop unavailable: \(loop.resource) is missing")
+            reportFireLoopUnavailable("\(loop.resource) is missing")
             return
         }
         do {
             let file = try AVAudioFile(forReading: url)
             guard loop.region.startFrame <= file.length,
                   Int64(loop.region.frameCount) <= file.length - loop.region.startFrame else {
-                logFireLoop("fire loop unavailable: the loop region ends past \(loop.resource)")
+                reportFireLoopUnavailable("the loop region ends past \(loop.resource)")
                 return
             }
             engine.connect(fireLoopPlayer, to: sfxMixer, format: file.processingFormat)
             fireLoopSource = FireLoopSource(file: file, region: loop.region, gain: loop.gain)
         } catch {
-            logFireLoop("fire loop unavailable: \(error.localizedDescription)")
+            reportFireLoopUnavailable(error.localizedDescription)
         }
+    }
+
+    private func reportFireLoopUnavailable(_ reason: String) {
+        let line = "fire loop unavailable: \(reason)"
+        Logger.audio.error(line)
+        fireLoopLogSink?(line)
     }
 
     /// The loop's look at one drained batch, before the retrigger cooldown: the

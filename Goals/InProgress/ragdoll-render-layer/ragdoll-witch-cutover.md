@@ -114,7 +114,8 @@ Seen in the running app. All of it was judged from headless stills; nothing was 
   face, robe and wand stay visible. With fire painted over her whole box (`build/launch/a14d/run3/witch-fire-1.png` and
   `witch-fire-2.png`), the marks hide the whole figure: only her boot soles show below them, so hat, face, body, wand and
   facing cannot be read while the whole box burns. The red ring in those captures is the brush outline.
-- Smoke: the simulation has no smoke material, and no steam appeared in any captured scene.
+- Smoke: the simulation has no smoke material. Steam appeared in one scene (`build/launch/v3-fire-lava/f2.png`), but no
+  still shows it overlapping her.
 - Creature: a flat grey crawler about a quarter of her height walked up to her side; she stayed distinct. No still shows
   it overlapping her.
 - Projectile: small red bolts moved along the ground near her feet; no still shows one crossing her. The draw order is
@@ -131,4 +132,4 @@ Limits:
 - `docs/interfaces/beacon-run.md:44-54` was already stale on main and is not changed here.
 
 Unverified: iOS and iPhone appearance and performance, motion smoothness in a real window, and the owner's judgement of
-how she looks. Possible follow-up: `witch-silhouette-readability`.
+how she looks. Follow-up idea: `Goals/Planning/witch-silhouette-readability.md`.

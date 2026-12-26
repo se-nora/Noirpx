@@ -45,7 +45,7 @@ layered stems stay in tune and in time as far as the model follows them
 | Sanctuary | F major | 68 | Safety, shop, the pull downward | `hearth` 180, `merchant` 150, `threshold` 150 |
 | Sandbox | C major / A minor | 92 / 85 | Playful tinkering, no danger | `workshop_a` 150, `workshop_b` 150 |
 | Boss | D minor | 120 | One track per phase, escalating | `phase1`, `phase2`, `phase3`, 90 s each |
-| Overlay states | - | 60 / 120 | Over or ducking the biome music | `state/low_health` 60, `state/world_event` 60 |
+| Overlay states | - | 60 / 120 | Replaces the biome music by crossfade | `state/low_health` 60, `state/world_event` 60 |
 | Run summary | D minor | 66 | Reflective, invites another run | `elegy` 120, `aftermath` 120 |
 | Stingers | various | - | One-shots, not looped | run_start, level_complete, perk_taken, new_best, boss_appears, boss_defeated, death (4-10 s) |
 

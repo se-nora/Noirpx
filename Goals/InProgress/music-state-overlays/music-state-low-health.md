@@ -58,7 +58,12 @@ it; pause, settings and a failed load keep it. The ambience bed is unchanged.
 - A Cave Run has no healing inside a level (only sanctuary entry and the
   max-health perk's one-time bonus), so the 45% exit is tested but rarely or
   never reached in current gameplay.
-- Loading a run saved at 30% or less plays the low-health music directly.
+- Loading a run saved at 30% or less plays the low-health music directly. No
+  test of its own covers this; it follows from the completed-load test plus the
+  first-frame rule.
 - No showcase scenario: the change is audio-only and host-side, and the sandbox
   always plays the workshop cue.
 - Not verified: audible quality, mix level, how the thresholds feel in play.
+  The low-health cue was never heard or observed in the running app (the visual
+  check is recorded UNVERIFIED: headless reports no music cue and cannot drop
+  health to 30%), and no iOS build or device run was done in this pass.

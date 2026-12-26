@@ -1,7 +1,7 @@
 ---
 id: wand-part-pickup-sound
 title: Play the item pickup sound when a wand part is collected
-status: todo
+status: inprogress
 priority: 46
 complexity: 4
 track: noita

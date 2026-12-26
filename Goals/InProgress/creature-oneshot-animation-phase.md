@@ -1,7 +1,7 @@
 ---
 id: creature-oneshot-animation-phase
 title: Creature attack and death animations start at their first frame
-status: todo
+status: inprogress
 priority: 25
 complexity: 4
 track: noita

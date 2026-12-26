@@ -56,6 +56,7 @@ sandbox/workshop_b|music-sandbox-b
 run_summary/aftermath|music-summary-a
 run_summary/elegy|music-summary-b
 sanctuary/hearth|music-hearth
+state/low_health|music-state-low-health
 '
 
 # One row per bundled one-shot stinger, same shape: the asset name is

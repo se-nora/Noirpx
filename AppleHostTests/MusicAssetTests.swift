@@ -46,7 +46,7 @@ final class MusicAssetTests: XCTestCase {
 
     func testEveryBundledTrackMatchesItsSource() throws {
         let tracks = try bundledTracks()
-        XCTAssertEqual(tracks.count, 32)
+        XCTAssertEqual(tracks.count, 33)
         let data = try Data(contentsOf: sourceDirectory.appendingPathComponent("manifest.json"))
         let entries = try JSONDecoder().decode([SourceEntry].self, from: data)
         let sources = Dictionary(uniqueKeysWithValues: entries.map { ($0.file, $0) })

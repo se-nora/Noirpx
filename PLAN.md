@@ -2686,7 +2686,7 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   accepted run frame; the simulation core has no part in it) and picks a
   biome's variant with a hash of seed and level that is stable across
   processes. The bundled `.m4a`
-  tracks total about 103 MB. One-shot stingers (`AudioEngine.playStinger`)
+  tracks total about 105 MB. One-shot stingers (`AudioEngine.playStinger`)
   play once on a player of their own, through a stinger mixer into the master
   mixer, at the music volume, so the music crossfade and its eviction never
   touch them, and count toward the four open files. The stinger mixer is

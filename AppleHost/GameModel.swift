@@ -1190,6 +1190,7 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
         worldMap = nil
         streamedMapTracker.reset()
         musicMomentDetector.reset()
+        musicDirector.startNewRun()
         runWallStart = 0
     }
 

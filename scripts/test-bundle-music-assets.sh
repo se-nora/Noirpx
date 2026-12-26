@@ -28,6 +28,7 @@ sandbox/workshop_b music-sandbox-b
 run_summary/aftermath music-summary-a
 run_summary/elegy music-summary-b
 sanctuary/hearth music-hearth
+state/low_health music-state-low-health
 EOF
 
 cat > stingers <<'EOF'
@@ -91,7 +92,7 @@ while read -r key asset; do
     cmp -s "src/$key.m4a" "dest/$asset.m4a" || fail "$asset.m4a is not a copy of $key.m4a"
 done < stingers
 count="$(find dest -name 'music-*.m4a' | wc -l | tr -d ' ')"
-[ "$count" = 37 ] || fail "$count music-*.m4a files, expected 37"
+[ "$count" = 38 ] || fail "$count music-*.m4a files, expected 38"
 [ -z "$(find dest -name 'music-*.caf')" ] || fail "a music-*.caf is left"
 [ "$(cat dest/spell.caf)" = sfx ] || fail "a non-music asset changed"
 python3 - > out 2>&1 <<'PY' || fail "wrong AudioManifest.json"

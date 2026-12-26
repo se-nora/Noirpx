@@ -114,14 +114,15 @@ load. The `wand-part-flags` scenario's fingerprint was re-recorded: its wand
 comes from the assembly planner, so it now holds a record that `sessionDigest`
 folds. With that fold disabled every committed fingerprint matched.
 
-Evidence, after rebasing onto main at 56dff39cb:
-`NOIRPX_WARNING_GATE=1 scripts/checks.sh --quick` built the package, the macOS
-app and the iOS Simulator app with no new warnings and ran the tests (4976
-XCTest passed, 55 skipped, 65 swift-testing passed) with one failure, the stale
-`wand-part-flags` fingerprint. After re-recording it, the fingerprint, save
-fixture and wand assembly suites passed.
+Evidence, after rebasing onto main at 56dff39cb: code review approved, and
+`scripts/checks.sh --quick` passed on the reviewed commit (4977 XCTest passed,
+55 skipped, 0 failures, 65 swift-testing passed, package build with no new
+warnings). An earlier run with `NOIRPX_WARNING_GATE=1` also built the macOS and
+iOS Simulator apps with no new warnings.
 
-Not verified: a second full test run after the re-record, any run of the app
-since the rebase, what the app shows for a rejected rules-34 save, the installed
-record as a player sees it (no screen shows it), and anything on a physical
-device.
+QA skipped: persistence only, no app-host, UI or rendering path in the diff, and
+the review and test results cover each acceptance criterion.
+
+Not verified: any run of the app since the rebase, what the app shows for a
+rejected rules-34 save, the installed record as a player sees it (no screen
+shows it), and anything on a physical device.

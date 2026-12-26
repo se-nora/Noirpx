@@ -133,3 +133,7 @@ Limits:
 
 Unverified: iOS and iPhone appearance and performance, motion smoothness in a real window, and the owner's judgement of
 how she looks. Follow-up idea: `Goals/Planning/witch-silhouette-readability.md`.
+
+Delivery: at the project owner's request this was merged on `scripts/checks.sh --quick` (with the warning gate) only.
+`--full` (hosted tests, slow tier, ThreadSanitizer replay gate) did not run on the merged tree; it last passed on an
+older `main` base. The last code review and visual check predate the rebase and were not repeated.

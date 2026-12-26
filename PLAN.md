@@ -2423,9 +2423,9 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   `Simulation: WorldProvider`: `Simulation` is a non-Sendable struct, its
   `Material` does not match the provider's `Material?`, the core must not
   depend on the host protocol, and a per-tick copy is expensive: the first
-  change to that copy, or to the original while the copy lives, copies all
-  chunk storage. Way back: remove the
-  `setAudioOcclusionSink` line in `GameModel`. See
+  change to that copy, or to the original while the copy lives, replaces the
+  whole chunk table, and each cell buffer is then copied on its first write.
+  Way back: remove the `setAudioOcclusionSink` line in `GameModel`. See
   [occlusion](docs/interfaces/host-and-input.md#listener-relative-spatial-audio-this-increment).
 - **The chunk flow field is saved and hashed, and feeds no material rule:** each
   completed advance records, per chunk, the mean displacement of the liquid

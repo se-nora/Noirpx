@@ -1,7 +1,7 @@
 ---
 id: creature-roster-breadth
 title: Reach a varied bestiary across every biome
-status: inprogress
+status: todo
 priority: 46
 complexity: 7
 track: noita

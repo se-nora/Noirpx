@@ -53,6 +53,10 @@ Unverified and known limits:
 - The held attack frame looks like the first one for the species in the strips; others not compared.
 - Entry-tick continuity across streamed-run publishes has no test (cave and sandbox paths have).
 - A cave save made in the middle of a death loses the remaining death frames.
+- A cave-slot load that fails also resets the tracking of the run that continues: an attack restarts
+  and a corpse in its 6-tick window disappears early.
+- The app build of the rebased branch was launched into a cave and a streamed run without error text;
+  idle and walk cycling were not judged visually.
 - Blood emitters still repeat for cave corpses (`diedThisTick` stays true; follow-up
   `creature-died-flag-one-tick`).
 - No physical-iPhone run.

@@ -459,7 +459,7 @@ final class ScenarioCaptureTests: XCTestCase {
                                             background: .cave(run.biomeName)).pixels
         let light = ScenarioRender.frameLightMap(snapshot: snapshot, viewport: viewport, character: run.character, witch: nil,
                                                  creatures: run.creatures, residentChunks: nil)
-        let lit = ScenarioRender.litCells(run, viewport: viewport, frame: 0)
+        let lit = ScenarioRender.litCells(run, viewport: viewport, frame: 0).cells
 
         var dimmed = 0
         for pixel in 0..<(viewport.columns * viewport.rows) {
@@ -474,10 +474,12 @@ final class ScenarioCaptureTests: XCTestCase {
         }
         XCTAssertGreaterThan(dimmed, 0, "cells away from light are dimmed toward the ambient")
 
-        let frameCells = ScenarioRender.frameCells(run, viewport: viewport, frame: 0)
-        XCTAssertNotEqual(frameCells, lit, "the exit marker is drawn over the lit cells")
-        var expectedFrame = upscaleNearest(frameCells, fromWidth: viewport.columns, fromHeight: viewport.rows,
+        let scene = ScenarioRender.frameCells(run, viewport: viewport, frame: 0)
+        XCTAssertNotEqual(scene.cells, lit, "the exit marker is drawn over the lit cells")
+        var expectedFrame = upscaleNearest(scene.cells, fromWidth: viewport.columns, fromHeight: viewport.rows,
                                            toWidth: width, toHeight: height)
+        scene.witch.composite(onto: &expectedFrame, width: width, height: height, lightMap: light,
+                              ambient: ScenarioRender.ambientLevel)
         DisplayListRaster.composite(onto: &expectedFrame, ScenarioRender.captionList(title: scenario.title, width: width, height: height))
         var frames: [[UInt8]] = []
         _ = try ScenarioRender.render(scenario, width: width, height: height) { frames.append($0) }
@@ -513,9 +515,11 @@ final class ScenarioCaptureTests: XCTestCase {
             let target = min((frames + 1) * ScenarioRender.ticksPerFrame, scenario.durationTicks)
             while mirror.tick < target { try mirror.step() }
             let run = mirror.run
-            let cells = ScenarioRender.frameCells(run, viewport: viewport, frame: UInt64(frames))
-            var expected = upscaleNearest(cells, fromWidth: viewport.columns, fromHeight: viewport.rows,
+            let scene = ScenarioRender.frameCells(run, viewport: viewport, frame: UInt64(frames))
+            var expected = upscaleNearest(scene.cells, fromWidth: viewport.columns, fromHeight: viewport.rows,
                                           toWidth: width, toHeight: height)
+            scene.witch.composite(onto: &expected, width: width, height: height, lightMap: scene.lightMap,
+                                  ambient: ScenarioRender.ambientLevel)
             let title = ScenarioRender.captionTitle(scenario, health: run.health)
             DisplayListRaster.composite(onto: &expected, ScenarioRender.captionList(title: title, width: width, height: height))
             if let statusState = ScenarioRender.caveStatusState(run: run, canvas: canvas, topInset: topInset) {

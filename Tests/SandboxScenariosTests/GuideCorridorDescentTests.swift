@@ -102,7 +102,7 @@ final class GuideCorridorDescentTests: XCTestCase {
         }
     }
 
-    /// Every captured frame is the lit follow view, the caption, and the app's
+    /// Every captured frame is the lit follow view, the witch, the caption, and the app's
     /// `HudBar` readout for that frame's character; the readout's value rises
     /// with the fall and reaches depth 600 inside the time box.
     func testStreamedCaptureCompositesDepthReadout() throws {
@@ -123,10 +123,12 @@ final class GuideCorridorDescentTests: XCTestCase {
             let viewport = try XCTUnwrap(ScenarioRender.streamedViewport(
                 center: run.character.cameraCenter, longEdgeCells: streamed.cameraLongEdgeCells,
                 width: width, height: height))
-            var cells = ScenarioRender.streamedLitCells(run: run, viewport: viewport, frame: UInt64(frames))
-            _ = ScenarioRender.fillUnloadedChunks(&cells, viewport: viewport, residentChunks: run.residentChunks)
-            var expected = upscaleNearest(cells, fromWidth: viewport.columns, fromHeight: viewport.rows,
+            var scene = ScenarioRender.streamedLitCells(run: run, viewport: viewport, frame: UInt64(frames))
+            _ = ScenarioRender.fillUnloadedChunks(&scene.cells, viewport: viewport, residentChunks: run.residentChunks)
+            var expected = upscaleNearest(scene.cells, fromWidth: viewport.columns, fromHeight: viewport.rows,
                                           toWidth: width, toHeight: height)
+            scene.witch.composite(onto: &expected, width: width, height: height, lightMap: scene.lightMap,
+                                  ambient: ScenarioRender.ambientLevel)
             DisplayListRaster.composite(onto: &expected,
                                         ScenarioRender.captionList(title: scenario.title, width: width, height: height))
             lastHUD = HeadlessHUD.composite(

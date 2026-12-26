@@ -46,7 +46,7 @@ final class ScenarioCaptureLightingTests: XCTestCase {
         XCTAssertGreaterThan(brighterInside, 0)
         XCTAssertGreaterThan(outside, 0)
 
-        let cells = ScenarioRender.litCells(run, viewport: viewport, frame: 4)
+        let cells = ScenarioRender.litCells(run, viewport: viewport, frame: 4).cells
         let fixtureCells = fixtureLitCells(snapshot: snapshot, viewport: viewport, character: run.character,
                                            creatures: run.creatures, pickups: run.pickups,
                                            background: .cave(run.biomeName), residentChunks: nil, frame: 4)
@@ -192,7 +192,7 @@ final class ScenarioCaptureLightingTests: XCTestCase {
                 FixturePixels.lightMap(snapshot: snapshot, viewport: viewport, character: run.character),
                 "tick \(runner.tick)")
             XCTAssertEqual(
-                ScenarioRender.litCells(run, viewport: viewport, frame: UInt64(frames)),
+                ScenarioRender.litCells(run, viewport: viewport, frame: UInt64(frames)).cells,
                 fixtureLitCells(snapshot: snapshot, viewport: viewport, character: run.character,
                                 creatures: run.creatures, pickups: run.pickups,
                                 background: .cave(run.biomeName), residentChunks: nil, frame: UInt64(frames)),
@@ -242,7 +242,7 @@ final class ScenarioCaptureLightingTests: XCTestCase {
                                                               residentChunks: run.residentChunks)
             FixturePixels.applyLightMap(to: &expected, lightMap: light, width: viewport.columns,
                                         height: viewport.rows, ambient: ScenarioRender.ambientLevel)
-            XCTAssertEqual(ScenarioRender.streamedLitCells(run: run, viewport: viewport, frame: UInt64(frames)),
+            XCTAssertEqual(ScenarioRender.streamedLitCells(run: run, viewport: viewport, frame: UInt64(frames)).cells,
                            expected, "tick \(runner.tick)")
             frames += 1
         }

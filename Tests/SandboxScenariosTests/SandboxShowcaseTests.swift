@@ -624,8 +624,8 @@ final class SandboxShowcaseTests: XCTestCase {
             let tick = runner.tick
             XCTAssertEqual(snapshot.tick, UInt64(tick) + 1)
             XCTAssertEqual(run.exitBoundaryRow, boundaryRow, "tick \(tick)")
-            let frame = ScenarioRender.frameCells(run, viewport: viewport, frame: 0)
-            let lit = ScenarioRender.litCells(run, viewport: viewport, frame: 0)
+            let frame = ScenarioRender.frameCells(run, viewport: viewport, frame: 0).cells
+            let lit = ScenarioRender.litCells(run, viewport: viewport, frame: 0).cells
             var dashes = 0
             var pocketGaps = 0
             var rockGaps = 0
@@ -1192,7 +1192,7 @@ final class SandboxShowcaseTests: XCTestCase {
         FixturePixels.applyLightMap(to: &on, lightMap: glinting, width: width, height: height, ambient: ambient)
         var off = base
         FixturePixels.applyLightMap(to: &off, lightMap: plain, width: width, height: height, ambient: ambient)
-        XCTAssertEqual(on, ScenarioRender.litCells(run, viewport: viewport, frame: 0),
+        XCTAssertEqual(on, ScenarioRender.litCells(run, viewport: viewport, frame: 0).cells,
                        "the rendered scenario shows the glinting composite")
 
         // The surface is the top row of the pool and nothing else; the camera

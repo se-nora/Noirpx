@@ -48,10 +48,11 @@ video would show none of this change.
 
 Unverified and known limits:
 
-- Attack and death were not seen in the running app: no creature could be driven into either. The
-  evidence is before/after strips rendered through the creature pass, plus headless and host tests.
+- Attack and death were not captured in the running app. The evidence is before/after strips rendered
+  through the creature pass before the rebase, plus headless and host tests.
 - The held attack frame looks like the first one for the species in the strips; others not compared.
-- Entry-tick continuity across streamed-run publishes has no test (cave and sandbox paths have).
+- Only the cave path has a test for entry-tick continuity across publishes; the streamed and sandbox
+  paths have none.
 - A cave save made in the middle of a death loses the remaining death frames.
 - A cave-slot load that fails also resets the tracking of the run that continues: an attack restarts
   and a corpse in its 6-tick window disappears early.

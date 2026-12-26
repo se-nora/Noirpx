@@ -73,8 +73,8 @@ explosion debris keeps its budget and no spell command is used. Beacon Run has n
   902,671 bytes, both creature-relations fixtures one byte longer, the streamed empty debris section 12 to 13
   bytes. No replay golden or existing scenario fingerprint moved; the `player-body-splash` fingerprint is new.
 - Checks: `scripts/checks.sh --quick` with the warning gate, macOS and iOS simulator builds: 4869 passed,
-  53 skipped, 65 swift-testing passed. The full checks run at delivery. The Debug macOS app launched muted and
-  was closed.
+  53 skipped, 65 swift-testing passed. The Debug macOS app launched muted and was closed. The full checks run at
+  delivery; their first run found the hosted sandbox-list test still without the new scenario, fixed since.
 - Sand keeps one-cell-deep marks beside the feet. A few one-cell notches remain in the water at the end of the
   video, and whether they close was not checked.
 - Showcase: `/Users/nora/Noirpx-worktrees/player-body-splash/.goal/showcase/player-body-splash.mp4` (sand landing

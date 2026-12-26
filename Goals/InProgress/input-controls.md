@@ -59,16 +59,15 @@ listed below.
 
 1. Snapshot each tick, simulation reads only it: PARTLY. `GameModel` ticks the
    adapter once per rendered frame, not once per simulation tick, and writes
-   the snapshot (AppleHost/GameModel.swift:1925,1932). The worker reads it each
+   the snapshot (AppleHost/GameModel.swift:1949,1956). The worker reads it each
    tick and reuses the latest one, without its one-shots, on catch-up ticks
-   (AppleHost/SimulationWorker.swift:1031,1214). The adapter is still the shim
-   (GameModel.swift:885). Movement, jump, held paint and held cast with its aim
+   (AppleHost/SimulationWorker.swift:1072,1255). The adapter is still the shim
+   (GameModel.swift:887). Movement, jump, held paint and held cast with its aim
    go through the snapshot. Paint clicks and strokes, fluid, wand-slot changes,
    crafting and run control use the command queue. Cast aim is also still
-   enqueued (GameModel.swift:1676), but the worker ignores that command.
+   enqueued (GameModel.swift:1700), but the worker ignores that command.
    Owners: keyboard-mouse-host-wiring, touch-adapter-host-wiring,
-   worker-snapshot-one-shots, remove-inputpayload-shim,
-   remove-legacy-gameplay-input.
+   worker-snapshot-one-shots, remove-legacy-gameplay-input.
 2. Same actions from keyboard, gamepad and touch: UNMET.
    - The gamepad is a stub (Sources/InputAdapters/GamepadAdapter.swift:35-41)
      and no host creates it. Owners: gamepad-adapter-real for the adapter,
@@ -108,14 +107,19 @@ listed below.
 8. Record 10 s, identical playback: MET at library level only (750 ticks, same
    test as 3); not shown in the app. Owner: replay-host-playback.
 
-Evidence: InputAdaptersTests in release 158 passed, exit 0 (the 16 new tests
-included); `checks.sh --quick` exit 0 (XCTest 4356 passed, 49 skipped;
-swift-testing 65 passed); macOS app Debug and Release builds succeeded with no
-Swift warnings, and a muted Debug launch stayed up for 5 s, then was stopped. A headless
-Release Cave Run walked and jumped with synthetic key events. That input goes
-through the app's key monitor and the shim, not `KeyboardMouseAdapter`.
+Evidence on the branch rebased onto main (2026-12-26): InputAdaptersTests in
+release 158 passed, exit 0 (the 16 new tests included); `checks.sh --quick`
+exit 0 (XCTest 4878 passed, 55 skipped; swift-testing 65 passed).
 
-Not verified: the iOS app (not built or run in this pass), a physical keyboard
+Evidence from 2026-12-22, before that rebase and not repeated since (the
+rebuild was denied permission): macOS app Debug and Release builds succeeded
+with no Swift warnings, a muted Debug launch stayed up for 5 s and was stopped,
+and a headless Release Cave Run walked and jumped with synthetic key events.
+That input goes through the app's key monitor and the shim, not
+`KeyboardMouseAdapter`.
+
+Not verified: the launch and visual check of the macOS app on the rebased code,
+the iOS app (not built or run), a physical keyboard
 or controller, touch play in the Simulator, feel and
 performance on an iPhone, and the touch scheme, which awaits the owner's
 decision (touch-sibling-goals-reconcile). The parity tests feed both adapters

@@ -123,7 +123,7 @@ Seen in the running app. All of it was judged from headless stills; nothing was 
 Limits:
 
 - She is small and dim, much less visible than the old block.
-- The streamed death screen shows no witch.
+- No witch is visible on the streamed death screen; the run-summary panel covers the middle of the view.
 - The dark half of the showcase looks as bright as the lit half, because captures use ambient 0.5.
 - The lying pose overlaps the floor by 2 sub-pixels (accepted, `docs/interfaces/ragdoll.md`).
 - Body centring passes exactly at its limit, and only with the satchel colours counted as body.

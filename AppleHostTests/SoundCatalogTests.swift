@@ -92,6 +92,50 @@ final class SoundCatalogTests: XCTestCase {
         }
     }
 
+    // MARK: - Loops
+
+    func testLoopSectionParses() throws {
+        let parsed = try SoundCatalog(json: loopManifest(
+            #""impact-fire": {"resource": "a.m4a", "loopStartFrame": 44100, "loopFrames": 2, "gain": 0.5}"#))
+        XCTAssertEqual(parsed.loops, [
+            SoundCatalog.fireLoopKey: SoundCatalog.Bed(
+                resource: "a.m4a", region: MusicLoopRegion(startFrame: 44100, frameCount: 2), gain: 0.5),
+        ])
+        XCTAssertTrue(parsed.sounds.isEmpty)
+        XCTAssertTrue(parsed.beds.isEmpty)
+    }
+
+    func testAbsentLoopSectionIsEmpty() throws {
+        let parsed = try SoundCatalog(json: Data(#"{"version": 3, "sounds": {}, "beds": {}}"#.utf8))
+        XCTAssertEqual(parsed.loops, [:])
+        XCTAssertEqual(SoundCatalog(sounds: [:], beds: [:]).loops, [:])
+        XCTAssertEqual(SoundCatalog.empty.loops, [:])
+    }
+
+    func testInvalidLoopRejectsTheDocument() {
+        let cases: [(key: String, resource: String, start: Int, frames: Int, gain: Int)] = [
+            ("impact-fire", "a.caf", 0, 1, 1),
+            ("impact-fire", "a.m4a", -1, 1, 1),
+            ("impact-fire", "a.m4a", 0, 0, 1),
+            ("impact-fire", "a.m4a", 0, 1, 0),
+            ("impact-water", "a.m4a", 0, 1, 1),
+        ]
+        for (key, resource, start, frames, gain) in cases {
+            let entry = #""\#(key)": {"resource": "\#(resource)", "loopStartFrame": \#(start), "#
+                + #""loopFrames": \#(frames), "gain": \#(gain)}"#
+            XCTAssertThrowsError(try SoundCatalog(json: loopManifest(entry)), entry) { error in
+                XCTAssertEqual(error as? SoundCatalog.ParseError, .invalidLoop(key), entry)
+            }
+        }
+    }
+
+    func testBundledLoopFitsItsFile() throws {
+        let loop = try XCTUnwrap(catalog.loops[SoundCatalog.fireLoopKey])
+        let root = try XCTUnwrap(Bundle.main.resourceURL)
+        let file = try AVAudioFile(forReading: root.appendingPathComponent(loop.resource))
+        XCTAssertLessThanOrEqual(loop.region.startFrame + Int64(loop.region.frameCount), file.length)
+    }
+
     // MARK: - Keys
 
     func testEveryEventResolvesToAKeyWithTakes() throws {
@@ -138,7 +182,7 @@ final class SoundCatalogTests: XCTestCase {
     func testEveryResourceIsInTheBundleAndNoneIsARetiredSound() throws {
         let root = try XCTUnwrap(Bundle.main.resourceURL)
         let takes = catalog.sounds.values.flatMap(\.takes).map(\.resource)
-        for resource in takes + catalog.beds.values.map(\.resource) {
+        for resource in takes + catalog.beds.values.map(\.resource) + catalog.loops.values.map(\.resource) {
             XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent(resource).path), resource)
         }
         XCTAssertEqual(Set(takes.filter { $0.hasSuffix(".caf") }), ["material-contact.caf"])
@@ -412,6 +456,12 @@ final class SoundCatalogTests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    /// A version 3 manifest with no sounds or beds whose `loops` section
+    /// holds `entries`.
+    private func loopManifest(_ entries: String) -> Data {
+        Data(#"{"version": 3, "sounds": {}, "beds": {}, "loops": {\#(entries)}}"#.utf8)
+    }
 
     /// A version 3 manifest with no sounds or beds whose `stingers` section
     /// holds `entries`.

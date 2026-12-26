@@ -115,7 +115,7 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
 | Hostile caves | One scripted Beacon Run enemy | Creature framework and cave enemies (`creatures`), per-biome rosters (`biome-creature-rosters`), gold drops (`gold-pickups`) |
 | Descent and run structure | One shaft, per-level regeneration, restart/new run; a Cave Run saved in the sanctuary resumes there with its shop as it was; the Streamed Run descends one continuous world with a sanctuary room at each of its seven band boundaries that restores health once, with no shop or perks, and collects gold from gold cells and kills with nowhere to spend it | Levels and biomes (`biome-descent`), eight-biome roster (`biome-roster-expansion`), optional branches and secrets (`cave-side-areas`), safe zone and shop (`sanctuary`), perks (`perks`), death summary (`run-summary`), persistence of runs (streamed-run save in place: `streamed-world-save-codec`, `streamed-run-save-slots`; autosave is not yet queued) |
 | Survival kit | Move, jump and levitation (held jump, 180 ticks of energy, recharged on the ground); 100 health lost to creature bites, blasts and shots, fire, lava and acid contact, falls over 24 cells and falling ice in the Frozen Vault (level 5), plus burning (fire, lava) and poison (acid) damage over time; a blast stuns; frozen stops movement, casting and flask throws, stunned stops movement; water puts out burning and makes the player wet; the HUD lists the active statuses with the seconds left; a flask that collects and pours liquids. The streamed run has health, levitation, the death screen and the contact, creature and fall damage, but no statuses, falling ice or flask | Statuses driven by damage type (the type is recorded; statuses come from contacts) |
-| Presentation | Flat colors, unclamped camera; in a Cave Run: generated sound effects, music, spatial mix, ambience beds and volume settings. The Streamed Run is silent during play (no sound effects, music or beds) and the sandbox plays music only | Per-cell texture and camera bounds (`pixel-look`), glow and darkness (`lighting-glow`), sound effects in the Streamed Run (`streamed-run-sound-effects`), a burning-fire loop (`audio-fire-crackle-loop`), a decision on Streamed Run music and beds (`streamed-run-music-and-beds`) |
+| Presentation | Flat colors, unclamped camera; in a Cave Run: generated sound effects, music, spatial mix, ambience beds and volume settings. The Streamed Run is silent during play (no sound effects, music or beds) and the sandbox plays music only | Per-cell texture and camera bounds (`pixel-look`), glow and darkness (`lighting-glow`), sound effects in the Streamed Run (`streamed-run-sound-effects`), a decision on Streamed Run music and beds (`streamed-run-music-and-beds`) |
 | Scale and performance | 1024 × 512 fully resident world in the app; 16,384 × 32,768 streamed world (`StreamedWorld`), started from the title screen's Streamed Run button or the launch argument `-noirpx.settings.debug.streamedRun`, with a depth readout, an explored-world map, Cave Run's contact and fall damage with the health bar and death screen, camera-priority residency and chunk pre-generation on background workers | Benchmark (`sim-benchmark-harness`), allocation-free tick (`sim-hot-loop-allocations`), dirty rects (`sim-dirty-rects`), incremental snapshots (`snapshot-incremental`), multithreading (`sim-parallel-chunks`), larger resident baseline (`world-scale-baseline`), explored-world map (`world-map-discovery`), streamed-save cost on a heavily dug world (`streamed-save-heavy-dig-cost`) |
 
 ### World scale: Noita versus Noirpx
@@ -2651,9 +2651,11 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   once off the tick thread into mono PCM, so `play()` does no file I/O and
   creature kinds, spells and material pairs resolve through tables built at
   init. A seeded picker varies the takes without touching simulation
-  randomness, and each biome's ambience bed (about 60 s) is streamed. The
-  one procedural sound is the soft material contact click. Open: memory and
-  CPU of the decoded takes on iPhone are not measured.
+  randomness, and each biome's ambience bed (about 60 s) is streamed.
+  Sustained fire plays one looping crackle (`material/fire` take 1), and the
+  ignite one-shot plays only for the contact that starts it. The one
+  procedural sound is the soft material contact click. Open: memory and CPU
+  of the decoded takes on iPhone are not measured.
 - **Music:** the ACE-Step tracks (`docs/music-bgm-plan.md`) ship as the AAC
   `.m4a` files at 192 kbps unchanged, streamed from disk with `scheduleSegment`
   loops, at most four files open. The host owns the choice of track (screen and

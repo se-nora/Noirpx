@@ -10,6 +10,7 @@ AppleHostTests/AudioEngineMixerTests.swift	1	machine has no audio output device 
 AppleHostTests/AudioEngineMusicLayersTests.swift	1	machine has no audio output device (hardware)
 AppleHostTests/AudioEngineStingerTests.swift	3	machine has no audio output device (hardware)
 AppleHostTests/AudioRateResamplerTests.swift	1	machine has no audio output device (hardware)
+AppleHostTests/FireLoopTests.swift	1	machine has no audio output device (hardware)
 AppleHostTests/ChunkAtlasTests.swift	1	machine has no Metal device (hardware)
 AppleHostTests/SettingsStoreTests.swift	1	machine has no Metal device (hardware)
 AppleHostTests/GameModelTitleScreenTests.swift	4	read-only-folder tests cannot run as root: root ignores permissions

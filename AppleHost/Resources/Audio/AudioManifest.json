@@ -1917,5 +1917,13 @@
     "music-sting-death": {
       "source": "sting/death"
     }
+  },
+  "loops": {
+    "impact-fire": {
+      "resource": "sfx/material/fire_1.m4a",
+      "loopStartFrame": 44100,
+      "loopFrames": 702677,
+      "gain": 1.0
+    }
   }
 }

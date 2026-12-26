@@ -180,6 +180,9 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     private struct PendingItem: @unchecked Sendable {
         let soundID: AudioRouter.SoundID
         let volume: Float
+        /// Gain from distance and occlusion times the contact intensity: the
+        /// loudness without the volume settings, so a mute leaves it unchanged.
+        let level: Float
         let pan: Float
         /// Nil for ambient events, and for an event with nothing loaded that
         /// `.skipped` mode still reports to its sinks.
@@ -589,6 +592,22 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     private var reportedStingerErrors: Set<String> = []
     private var stingerLogSink: (@Sendable (String) -> Void)?
 
+    // Fire crackle loop state, accessed ONLY on audioQueue. `fireLoopSource` is
+    // nil without a loop that can play; `fireLoop` is nil while none plays.
+    private struct FireLoopSource {
+        let file: AVAudioFile
+        let region: MusicLoopRegion
+        let gain: Float
+    }
+    private struct FireLoop {
+        let stream: MusicStream
+        var level: FireLoopLevel
+    }
+    private let fireLoopPlayer = AVAudioPlayerNode()
+    private var fireLoopSource: FireLoopSource?
+    private var fireLoop: FireLoop?
+    private var fireLoopLogSink: (@Sendable (String) -> Void)?
+
     // Lifecycle observers removed in deinit.
     private var lifecycleObservers: [Any] = []
 
@@ -844,9 +863,11 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         }()
         let effectiveVolume = baseVolume * gain * intensityScale
 
+        let level = gain * intensityScale
+
         pendingLock.lock()
         let wasEmpty = pending.isEmpty
-        pending.append(PendingItem(soundID: soundID, volume: effectiveVolume, pan: pan, sound: sound, soundKey: key, position: event.position, tick: event.tick, rate: rate))
+        pending.append(PendingItem(soundID: soundID, volume: effectiveVolume, level: level, pan: pan, sound: sound, soundKey: key, position: event.position, tick: event.tick, rate: rate))
         // .deterministic skips the overflow drop: which items survive it depends
         // on how fast the async drain runs, which would break byte identity.
         if pending.count > Self.pendingCap && engineStartMode != .deterministic {
@@ -1021,8 +1042,8 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         audioQueue.sync { busDucker.isAtRest }
     }
 
-    /// Whether the step ticker has work to do: a crossfade, a duck or a music
-    /// intensity above rest in progress. Pure predicate; does not read whether a tick is queued (for tests).
+    /// Whether the step ticker has work to do: a crossfade, a duck, a music
+    /// intensity above rest or a fire loop in progress. Pure predicate; does not read whether a tick is queued (for tests).
     var stepTickerWantsToRunForTesting: Bool {
         audioQueue.sync { stepTickerWantsToRun }
     }
@@ -1084,6 +1105,33 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
 
     var stingerPlayerNodeForTesting: AVAudioPlayerNode { stingerPlayer }
 
+    /// Synchronously advance the fire loop's hold and fade by `steps` ticks (for .skipped mode tests).
+    func advanceFireLoopForTesting(steps: Int) {
+        precondition(steps >= 0, "steps must not be negative")
+        audioQueue.sync {
+            for _ in 0..<steps { stepFireLoop() }
+        }
+    }
+
+    /// The live fire loop's player volume and pan, the segments its stream ever
+    /// scheduled and whether the player plays; nil while no loop is live.
+    var fireLoopStateForTesting: (volume: Float, pan: Float, scheduledSegments: Int, isPlaying: Bool)? {
+        audioQueue.sync {
+            fireLoop.map {
+                (volume: fireLoopPlayer.volume, pan: fireLoopPlayer.pan,
+                 scheduledSegments: $0.stream.scheduledSegmentCountForTesting,
+                 isPlaying: fireLoopPlayer.isPlaying)
+            }
+        }
+    }
+
+    var fireLoopPlayerNodeForTesting: AVAudioPlayerNode { fireLoopPlayer }
+
+    /// Receives each fire loop start, stop and unavailable line.
+    func setFireLoopLogSinkForTesting(_ sink: @escaping @Sendable (String) -> Void) {
+        audioQueue.sync { fireLoopLogSink = sink }
+    }
+
     /// Ends the playing stinger through the path its playback completion takes.
     func finishStingerForTesting() {
         audioQueue.sync {
@@ -1118,7 +1166,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     }
 
     /// Re-reads the music volume from the router and applies it to the live
-    /// tracks, the bed and the stinger.
+    /// tracks, the bed and the stinger, and the SFX volume to the fire loop.
     func refreshMusicVolume() {
         audioQueue.async { [weak self] in
             guard let self else { return }
@@ -1126,6 +1174,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             self.applyCrossfadeGains()
             self.applyBedVolume()
             self.stingerPlayer.volume = self.lastKnownMusicVolume
+            self.applyFireLoopOutput()
         }
     }
 
@@ -1186,7 +1235,14 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             // deterministic across repeated batches.
             var allocatedVoiceIndices: [Int] = []
 
-            for item in items {
+            // In .skipped mode, configure the mixer graph and start the engine so
+            // tests can inspect graph state just like .real mode. Both come before
+            // the items: the fire loop starts only on a running engine.
+            configureGraphIfNeeded()
+            startIfNeeded()
+            let fireLoopStarter = handleFireContacts(in: items)
+
+            for (index, item) in items.enumerated() {
                 // Emit MixerTrace for ALL events (including ambientBed/ambientStop
                 // which have voiceIndex = nil since they don't use pool voices).
                 let allocation: VoiceAllocator.VoiceAllocation?
@@ -1194,6 +1250,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
                     allocation = nil
                     if item.soundID == .ambientStop { resetMusicIntensity() }
                 } else {
+                    if fireLoop != nil, item.soundKey == SoundCatalog.fireLoopKey, index != fireLoopStarter { continue }
                     guard passesRetriggerCooldown(item) else { continue }
                     _ = pickTake(for: item)
 
@@ -1239,10 +1296,6 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
                 voiceAllocator.release(voiceIndex)
             }
 
-            // In .skipped mode, configure the mixer graph and start the engine so
-            // tests can inspect graph state just like .real mode.
-            configureGraphIfNeeded()
-            startIfNeeded()
             applyBusDuckGains()
         case .deterministic:
             // Hardware-free mix: no graph, no engine, no VoiceAllocator. Each
@@ -1313,7 +1366,8 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
 
             var triggered = false
             var intensityRaised = false
-            for item in items {
+            let fireLoopStarter = handleFireContacts(in: items)
+            for (index, item) in items.enumerated() {
                 switch item.soundID {
                 case .ambientBed:
                     continue // the host drives setMusicCue and setAmbienceBed
@@ -1321,6 +1375,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
                     resetMusicIntensity()
                     continue // the host drives setMusicCue and setAmbienceBed
                 default:
+                    if fireLoop != nil, item.soundKey == SoundCatalog.fireLoopKey, index != fireLoopStarter { continue }
                     guard passesRetriggerCooldown(item),
                           let buffer = pickTake(for: item) else { continue }
 
@@ -1654,15 +1709,15 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         }
     }
 
-    /// True while a crossfade, a duck or a music intensity above rest is in
-    /// progress, so the step ticker must keep running.
+    /// True while a crossfade, a duck, a music intensity above rest or a fire
+    /// loop is in progress, so the step ticker must keep running.
     private var stepTickerWantsToRun: Bool {
-        crossfadeTargetKey != nil || !busDucker.isAtRest || !musicIntensity.isAtRest
+        crossfadeTargetKey != nil || !busDucker.isAtRest || !musicIntensity.isAtRest || fireLoop != nil
     }
 
     /// Schedule the next step tick on audioQueue (real mode only). One chain
-    /// serves the crossfade, the bus ducker and the music intensity; it ends
-    /// when none has work.
+    /// serves the crossfade, the bus ducker, the music intensity and the fire
+    /// loop; it ends when none has work.
     private func scheduleStepTick() {
         guard engineStartMode == .real, !stepTickPending, stepTickerWantsToRun else { return }
         stepTickPending = true
@@ -1672,13 +1727,15 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         }
     }
 
-    /// Advance the music intensity, the crossfade and the bus ducker by one step
-    /// (1/60 s). The intensity goes first so the crossfade's gain write in the
-    /// same tick uses the new intensity. Called from the ticker on audioQueue.
+    /// Advance the music intensity, the crossfade, the bus ducker and the fire
+    /// loop by one step (1/60 s). The intensity goes first so the crossfade's gain
+    /// write in the same tick uses the new intensity. Called from the ticker on
+    /// audioQueue.
     private func runStepTick() {
         stepMusicIntensity()
         stepCrossfade()
         stepBusDucker()
+        stepFireLoop()
         scheduleStepTick()
     }
 
@@ -1850,6 +1907,103 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         bedLogSink?(line)
     }
 
+    // MARK: - Fire loop
+
+    /// Attaches `fireLoopPlayer`, opens the catalog's fire loop and connects the
+    /// player to `sfxMixer` in the file's format. Any failure logs one line and
+    /// leaves `fireLoopSource` nil, so fire keeps playing the ignite sound.
+    private func openFireLoopSource() {
+        engine.attach(fireLoopPlayer)
+        guard let loop = soundCatalog.loops[SoundCatalog.fireLoopKey] else {
+            reportFireLoopUnavailable("the manifest has no loop")
+            return
+        }
+        guard let url = assetLoader.url(forResource: loop.resource) else {
+            reportFireLoopUnavailable("\(loop.resource) is missing")
+            return
+        }
+        do {
+            let file = try AVAudioFile(forReading: url)
+            guard loop.region.startFrame <= file.length,
+                  Int64(loop.region.frameCount) <= file.length - loop.region.startFrame else {
+                reportFireLoopUnavailable("the loop region ends past \(loop.resource)")
+                return
+            }
+            engine.connect(fireLoopPlayer, to: sfxMixer, format: file.processingFormat)
+            fireLoopSource = FireLoopSource(file: file, region: loop.region, gain: loop.gain)
+        } catch {
+            reportFireLoopUnavailable(error.localizedDescription)
+        }
+    }
+
+    private func reportFireLoopUnavailable(_ reason: String) {
+        let line = "fire loop unavailable: \(reason)"
+        Logger.audio.error(line)
+        fireLoopLogSink?(line)
+    }
+
+    /// The loop's look at one drained batch, before the retrigger cooldown: the
+    /// loudest audible fire contact refreshes a live loop, or starts one when
+    /// the loop can play. Returns the index of the contact that started it, the
+    /// only fire contact of the batch that may then play the ignite sound.
+    private func handleFireContacts(in items: [PendingItem]) -> Int? {
+        var loudest: Int?
+        for (index, item) in items.enumerated()
+        where item.soundKey == SoundCatalog.fireLoopKey && item.level > 0 {
+            if let loudest, items[loudest].level >= item.level { continue }
+            loudest = index
+        }
+        guard let loudest else { return nil }
+        let contact = items[loudest]
+        if fireLoop != nil {
+            fireLoop?.level.noteContact(level: contact.level, pan: contact.pan)
+            return nil
+        }
+        guard let fireLoopSource, isOutputRunning, !failed, !isInterrupted else { return nil }
+        startFireLoop(source: fireLoopSource, level: contact.level, pan: contact.pan)
+        return loudest
+    }
+
+    /// Starts the loop from the region start. The engine must be running.
+    private func startFireLoop(source: FireLoopSource, level: Float, pan: Float) {
+        let stream = MusicStream(file: source.file, region: source.region, player: fireLoopPlayer, queue: audioQueue)
+        fireLoop = FireLoop(stream: stream, level: FireLoopLevel(level: level, pan: pan))
+        // Volume first: the player still has the last loop's volume until then.
+        applyFireLoopOutput()
+        stream.start(at: nil)
+        logFireLoop("fire loop start")
+        scheduleStepTick()
+    }
+
+    private func stepFireLoop() {
+        guard var loop = fireLoop else { return }
+        loop.level.step()
+        fireLoop = loop
+        if loop.level.isFinished {
+            closeFireLoop()
+        } else {
+            applyFireLoopOutput()
+        }
+    }
+
+    private func applyFireLoopOutput() {
+        guard let fireLoop, let fireLoopSource else { return }
+        fireLoopPlayer.volume = router.effectiveVolume(for: .materialContact) * fireLoopSource.gain * fireLoop.level.gain
+        fireLoopPlayer.pan = fireLoop.level.pan
+    }
+
+    private func closeFireLoop() {
+        guard let loop = fireLoop else { return }
+        loop.stream.stop()
+        fireLoop = nil
+        logFireLoop("fire loop stop")
+    }
+
+    private func logFireLoop(_ line: String) {
+        Logger.audio.info(line)
+        fireLoopLogSink?(line)
+    }
+
     /// Opens `key`'s stinger file in place of the playing one and plays it once
     /// on `stingerPlayer`, holding the music duck for the file's length. Writes
     /// no music cue state; making room may drop the outgoing crossfade track.
@@ -1964,6 +2118,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             engine.attach(node)
             return node
         }
+        openFireLoopSource()
     }
 
     private func startIfNeeded() {
@@ -2120,10 +2275,11 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         audioQueue.async { [weak self] in self?.resumeAfterInterruption() }
     }
 
-    /// A stinger is closed, never resumed.
+    /// A stinger and the fire loop are closed, never resumed.
     private func pauseForInterruption() {
         isInterrupted = true
         closeStinger()
+        closeFireLoop()
         if started { engine.pause() }
     }
 
@@ -2160,9 +2316,12 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     /// after pause/resume cycles (on macOS a paused engine still reports
     /// isRunning). A failed start logs once and leaves the engine stopped
     /// (started false, failed true). The restart that ends a failure replays
-    /// the requests recorded meanwhile from silence. Called ONLY on audioQueue.
+    /// the requests recorded meanwhile from silence. The fire loop is closed
+    /// before the stop, so it is closed even when the start fails. Called ONLY
+    /// on audioQueue.
     private func restartEngine() {
         guard !isInterrupted, graphConfigured else { return }
+        closeFireLoop()
         engineRestartAttemptCount += 1
         engine.stop()
         do {

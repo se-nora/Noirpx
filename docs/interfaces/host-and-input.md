@@ -639,8 +639,8 @@ for the streamed run are the goal `streamed-run-sound-effects`.
 
 **Files.** `scripts/bundle-sfx-assets.sh [--source DIR] [--dest DIR]` copies the
 takes the game uses from `Assets/audio/sfx/` unchanged into
-`AppleHost/Resources/Audio/sfx/` and writes the `sounds` and `beds` sections of
-`AudioManifest.json`; its key tables name the source sound, gain and retrigger
+`AppleHost/Resources/Audio/sfx/` and writes the `sounds`, `beds` and `loops`
+sections of `AudioManifest.json`; its key tables name the source sound, gain and retrigger
 window of every key. It validates every row before writing, rejects a Git LFS
 pointer, and a second run changes nothing. The Xcode project bundles `sfx/` as a
 folder reference, which an incremental build may not copy again when only file
@@ -660,6 +660,7 @@ of unknown origin.
                                       "startFrame": Int?, "frames": Int? } ] } },
   "beds":   { "ambientBed-<slug>": { "resource": String, "loopStartFrame": Int,
                                      "loopFrames": Int, "gain": Float } },
+  "loops":  { "impact-fire": { "resource": String, "loopStartFrame": Int, "loopFrames": Int, "gain": Float } },
   "stingers": { "music-sting-<name>": { "source": "sting/<name>" } } }
 ```
 
@@ -674,6 +675,11 @@ of unknown origin.
   `impact-acid-rock`, `impact-acid-sand`, `impact-acid-corpse` and
   `impact-lava-water`, and `impact-rock`, `impact-sand` and `impact-lava`
   use 45; `goldPickup`, `flaskCollect` and `flaskPour` use 6.
+- `loops` (optional; written by `scripts/bundle-sfx-assets.sh`) names the take
+  that loops while contacts of that key continue. Its region, like a bed's, is
+  the source manifest's `loop_start_frame` and `loop_frames` without priming
+  correction, because the file wraps 1 s of its own audio on each side. An entry
+  that cannot play rejects the document.
 - `stingers` (optional; written by `scripts/bundle-music-assets.sh`) names
   each one-shot music file by asset name, without extension, and its source
   key, which `SoundCatalog.stingers` is keyed by. A stinger has no loop region:
@@ -780,6 +786,9 @@ A take that fails to decode is left out, and a key with no take stays silent.
   negative coordinates work), for the key's `retriggerTicks`, measured in event
   ticks. An event with an earlier tick than the recorded one plays, so a new run
   on the same engine is not silenced. The table is cleared above 4096 entries.
+  Exception: while the fire loop is live, an `impact-fire` contact plays no
+  one-shot and does not touch the table, except the contact that started the
+  loop (see "Fire loop").
 - Takes: `TakePicker`, a seeded SplitMix64 generator, picks one per event that
   passes the cooldown, never the same take of a key twice in a row. The same
   seed and event sequence pick the same takes.
@@ -790,7 +799,8 @@ A take that fails to decode is left out, and a key with no take stays silent.
   (hard left leaves the right channel silent). The ambience bed player
   connects at the file's processing format into the stereo `ambientMixer`, so
   a stereo bed stays stereo through the master path (no render test covers
-  it). No gain compensation: a voice panned hard to one side carries twice the
+  it). The fire loop player connects at its file's processing format into the
+  stereo `sfxMixer`. No gain compensation: a voice panned hard to one side carries twice the
   energy (+3 dB) on that channel of the same voice centred, and a one-sided
   music file plays at full level on its side. `.deterministic` mode never
   builds the graph and still renders the mono buffer below.
@@ -813,6 +823,36 @@ master and music volume (0 when muted) times the bed's gain, applied to the
 playing bed at once when settings change. It restarts after an interruption or
 engine restart. A missing or unreadable bed logs and is silent;
 `.deterministic` records the key and renders no bed.
+
+#### Fire loop
+
+Sustained fire plays one looping crackle, and the ignite one-shot plays when the
+loop starts. The manifest's `loops` entry `impact-fire` is streamed with
+`MusicStream` on a player of its own under the sfx mixer; it takes no pool
+voice. `AudioEngine` looks at each drained batch once, before the retrigger
+cooldown: the loudest audible fire contact (distance and occlusion gain times
+intensity, above 0; the first wins a tie) refreshes a live loop, or starts one
+on a running engine that is not interrupted. A contact the cooldown drops
+counts too. While the loop is live, fire contacts play no one-shot, except that
+the contact that started it goes through the cooldown to the ignite sound.
+
+`FireLoopLevel` (`AppleHost/AudioFireLoop.swift`, no clock, mutated on
+`audioQueue`) steps the loop at 1/60 s. A contact holds it for 90 steps, then it
+fades out over 30 steps and stops; it fades in over 30 steps too, and a contact
+during the fade raises the same stream again. The level moves toward the last
+batch's loudest contact by at most 1/120 a step and the pan by at most 1/60.
+A burning bucket may wait 30 ticks between events, so the 90 host steps bridge
+it down to one third of full simulation speed; below that the loop may stop and
+start again. Pause and run end need no call: contacts stop and the hold ends the
+loop.
+
+The player's volume is the effective master and SFX volume (0 when muted) times
+the loop's gain, the envelope and the level, applied to the playing loop at once
+when settings change. An interruption or engine restart stops the loop and it is
+never resumed. Without a loop that can play (no `loops` entry, a missing or
+unreadable file, a region past its end) the engine logs one line and every fire
+contact plays the ignite sound under the cooldown. `.deterministic` renders no
+loop and keeps its ignite sounds.
 
 #### Bus ducking
 
@@ -850,8 +890,8 @@ steps left, so the step timer keeps running.
 The music, ambient and voice bus mixers' `outputVolume` carries only the duck
 gain; the bus and master volume settings stay in
 `AudioRouter.effectiveVolume` and the player volumes. One 1/60 s step timer
-(`.real` only) also steps the music crossfade and the music intensity and
-stops when all three are idle.
+(`.real` only) also steps the music crossfade, the music intensity and the fire
+loop and stops when all four are idle.
 `MixerTrace.duckGain` is the duck gain of the drained item's own bus
 (test sink, `.skipped`).
 
@@ -882,7 +922,7 @@ so the layer's onset is partly under the duck.
 
 #### Engine lifecycle
 
-`AudioEngine` registers its lifecycle observers once in `init` and removes them in `deinit`: interruptions (iOS `AVAudioSession.interruptionNotification`, macOS app resign and become active), `AVAudioEngineConfigurationChange` for its own `AVAudioEngine` on both platforms (the engine stops itself when the output device's sample rate or channel count changes: headphones, Bluetooth, a new default output), and on iOS `AVAudioSession.routeChangeNotification`, where only `oldDeviceUnavailable`, `newDeviceAvailable` and `override` count. Handlers only dispatch to `audioQueue`, and only `.real` engines react. One restart serves every trigger: stop the engine, start it, then restart every player (voices stopped, music tracks and the bed restarted at their current gains, a playing stinger stopped, music intensity reset). A configuration or route change restarts only an engine that is not running, reactivating the iOS session first, so all the notifications for one change, and any a restart posts itself, restart it once. Nothing restarts or reactivates during an interruption (its end restarts) or before the first sound or cue configured the graph. A failed start logs one error and leaves the engine stopped and silent until the next configuration change, route change or interruption end; drains and cues do not retry it, and cues and beds chosen meanwhile are recorded. The restart that ends a failure replays the last requested cue and bed from silence. Sounds drained while the engine is stopped, and on iOS while it is paused for an interruption, are dropped.
+`AudioEngine` registers its lifecycle observers once in `init` and removes them in `deinit`: interruptions (iOS `AVAudioSession.interruptionNotification`, macOS app resign and become active), `AVAudioEngineConfigurationChange` for its own `AVAudioEngine` on both platforms (the engine stops itself when the output device's sample rate or channel count changes: headphones, Bluetooth, a new default output), and on iOS `AVAudioSession.routeChangeNotification`, where only `oldDeviceUnavailable`, `newDeviceAvailable` and `override` count. Handlers only dispatch to `audioQueue`, and only `.real` engines react. One restart serves every trigger: stop the engine, start it, then restart every player (voices stopped, music tracks and the bed restarted at their current gains, a playing stinger stopped, music intensity reset, the fire loop stopped, even when the start fails). An interruption also closes the fire loop, and the next audible fire contact starts it again. A configuration or route change restarts only an engine that is not running, reactivating the iOS session first, so all the notifications for one change, and any a restart posts itself, restart it once. Nothing restarts or reactivates during an interruption (its end restarts) or before the first sound or cue configured the graph. A failed start logs one error and leaves the engine stopped and silent until the next configuration change, route change or interruption end; drains and cues do not retry it, and cues and beds chosen meanwhile are recorded. The restart that ends a failure replays the last requested cue and bed from silence. Sounds drained while the engine is stopped, and on iOS while it is paused for an interruption, are dropped.
 
 #### Deterministic render mode
 

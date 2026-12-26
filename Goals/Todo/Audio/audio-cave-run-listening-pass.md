@@ -31,7 +31,9 @@ known defect that would hide others.
 - Checklist:
   1. Explosions, several casts in a row, creature hurt and death: clicks,
      cut-offs, late or missing sounds.
-  2. Water splashes and a steady fire: clicks or machine-gun repeats.
+  2. Water splashes and a steady fire: clicks or machine-gun repeats. The fire
+     crackle: loop seam, level, and how it fades when the fire ends or the game
+     is paused.
   3. A loud explosion over music: zipper noise or an unpleasant dip and
      recovery.
   4. Combat starting and ending: steps or imbalance in the music layer.

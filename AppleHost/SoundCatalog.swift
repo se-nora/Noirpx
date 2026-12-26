@@ -3,8 +3,8 @@ import Foundation
 import SimulationCore
 
 /// The sound effects of `AudioManifest.json` version 3: each logical key's
-/// takes, gain and retrigger window, one looped bed per biome, and the
-/// one-shot music stingers.
+/// takes, gain and retrigger window, one looped bed per biome, the sustained
+/// sound loops, and the one-shot music stingers.
 struct SoundCatalog: Sendable, Equatable {
     struct Take: Sendable, Equatable {
         /// Path below the bundle's resource directory, with extension.
@@ -41,20 +41,27 @@ struct SoundCatalog: Sendable, Equatable {
         case invalidSound(String)
         case invalidBed(String)
         case invalidStinger(String)
+        case invalidLoop(String)
     }
 
     static let defaultRetriggerTicks: UInt64 = 4
+    /// The only sound key that has a loop.
+    static let fireLoopKey = "impact-fire"
     static let empty = SoundCatalog(sounds: [:], beds: [:])
 
     let sounds: [String: Sound]
     let beds: [String: Bed]
     /// Keyed by source key, e.g. "sting/death".
     let stingers: [String: Stinger]
+    /// Keyed by sound key; streamed and looped like a bed.
+    let loops: [String: Bed]
 
-    init(sounds: [String: Sound], beds: [String: Bed], stingers: [String: Stinger] = [:]) {
+    init(sounds: [String: Sound], beds: [String: Bed], stingers: [String: Stinger] = [:],
+         loops: [String: Bed] = [:]) {
         self.sounds = sounds
         self.beds = beds
         self.stingers = stingers
+        self.loops = loops
     }
 }
 
@@ -89,6 +96,7 @@ extension SoundCatalog {
         let sounds: [String: Sound]
         let beds: [String: Bed]
         let stingers: [String: Stinger]?
+        let loops: [String: Bed]?
     }
 
     /// Fails closed: another version, or any entry that cannot play, rejects the
@@ -109,13 +117,25 @@ extension SoundCatalog {
             return (key, Sound(takes: takes, gain: sound.gain,
                                retriggerTicks: sound.retriggerTicks ?? Self.defaultRetriggerTicks))
         })
-        beds = try Dictionary(uniqueKeysWithValues: document.beds.map { key, bed in
-            guard bed.resource.hasSuffix(".m4a"), bed.loopStartFrame >= 0, bed.loopFrames > 0,
-                  bed.gain > 0 else { throw ParseError.invalidBed(key) }
-            let region = MusicLoopRegion(startFrame: bed.loopStartFrame, frameCount: bed.loopFrames)
-            return (key, Bed(resource: bed.resource, region: region, gain: bed.gain))
+        beds = try Dictionary(uniqueKeysWithValues: document.beds.map { key, entry in
+            guard let bed = Self.parseBed(entry) else { throw ParseError.invalidBed(key) }
+            return (key, bed)
         })
         stingers = try Self.parseStingers(document.stingers ?? [:])
+        loops = try Dictionary(uniqueKeysWithValues: (document.loops ?? [:]).map { key, entry in
+            guard key == Self.fireLoopKey, let loop = Self.parseBed(entry) else {
+                throw ParseError.invalidLoop(key)
+            }
+            return (key, loop)
+        })
+    }
+
+    /// A looped region of a bed or loop entry; nil when it cannot play.
+    private static func parseBed(_ entry: Document.Bed) -> Bed? {
+        guard entry.resource.hasSuffix(".m4a"), entry.loopStartFrame >= 0, entry.loopFrames > 0,
+              entry.gain > 0 else { return nil }
+        let region = MusicLoopRegion(startFrame: entry.loopStartFrame, frameCount: entry.loopFrames)
+        return Bed(resource: entry.resource, region: region, gain: entry.gain)
     }
 
     /// The stingers by source key. Checks entries in asset-name order, so a

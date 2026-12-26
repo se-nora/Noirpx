@@ -1118,6 +1118,26 @@ shim is the only adapter the app creates.
     `cancelled` until `reset()`. `tick(previous:)` returns `previous` with only
     `castAim` replaced, and only while an aim exists. How it combines with
     `TouchAdapter`'s zones, paint and long-press `castAim` is not decided.
+- **Keyboard and touch parity:** with the default bindings and the same
+  resolver, both adapters give equal snapshots for moving, both directions
+  held, a held jump and a jump between two ticks, apart from `castAim`. The
+  keyboard sets `castAim` whenever the pointer is over a cell, also while
+  painting or clicking; touch sets it only while it casts. The first cast-held
+  snapshot is equal; touch reaches it on the 21st tick. Paint matches in
+  `paintHeld` and `paintCell` once a drag passes the slop, and in `paintClicks`
+  for a click or tap. It differs in two ways:
+  - **Press:** mouse down presses and clicks at once. A tap has no
+    `paintPressed`, and a touch drag presses at the slop-crossing cell without
+    a click.
+  - **Holding still:** a held left button paints from mouse down. A finger that
+    stays within the slop does not paint and casts from the 21st tick, so touch
+    must move past the slop before the 21st tick to pour in one place.
+
+  `InputParityTests` pins this for the adapters only; no host uses either yet.
+  `PlatformBoundaryTests` keeps AppKit, UIKit and GameController out of
+  `SimulationCore`. In `InputAdapters` it allows them only in the two bridge
+  files (`KeyboardMouseAppKit.swift`, `TouchAdapterUIKit.swift`) and the
+  macOS-only `KeyboardMouseAdapter.swift`, under their platform guards.
 - **Shim:** `ShimInputAdapter` (ID `shim`) is the transitional adapter
   `GameModel` uses by default. Its caller mutates a `GameplayInput`, a
   `HeldInput`, the aim and the selections, and each tick consumes the pending

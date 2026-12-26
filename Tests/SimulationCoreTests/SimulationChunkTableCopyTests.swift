@@ -1,9 +1,10 @@
 import XCTest
 @testable import SimulationCore
 
-/// A copied `Simulation` shares its chunk table until one side writes: chunks
-/// allocated or deallocated afterwards never appear in, or vanish from, the
-/// other copy. (`SimulationChunk` contents are not covered.)
+/// A copied `Simulation` takes its own chunk storage before its first write:
+/// chunks allocated or deallocated afterwards never appear in, or vanish from,
+/// the other copy. `SimulationCopyIndependenceTests` covers chunk contents and
+/// the snapshot cache.
 final class SimulationChunkTableCopyTests: XCTestCase {
     /// Mid-way up chunk (1, 0), which does not exist until the command applies.
     private let cell = CellPosition(x: 96, y: 32)

@@ -129,6 +129,33 @@ final class HostPhasedScheduleTests: XCTestCase {
         }
     }
 
+    // MARK: - Run storage ownership
+
+    /// Painting, pouring and advancing mutate the worker's run in place, so it
+    /// never copies the chunk storage it already owns.
+    func testAdvancingAndCommandsMutateTheRunWithoutCopyingItsStorage() throws {
+        let worker = startedWorker()
+        worker.caveRunForTesting?.flask.contents = [.water: 4]
+        // Read single values: a run held across the pump would share the
+        // worker's storage and force the copy this test counts.
+        let copies = try XCTUnwrap(worker.caveRunForTesting?.simulation.storageCopyCount)
+        let startTick = try XCTUnwrap(worker.caveRunForTesting?.currentTick)
+        let spawn = try XCTUnwrap(worker.caveRunForTesting?.character.position)
+        let cell = CellPosition(x: spawn.x + 10, y: spawn.y + FixtureCharacter.height + 8)
+        // The flask reaches 3 cells from the body's center; the body is 5 wide.
+        let center = worker.readFront().character.cameraCenter
+        let beside = CellPosition(x: center.x + 3, y: center.y)
+        XCTAssertEqual(try worker.readFront().snapshot.material(at: beside), .empty)
+
+        worker.enqueueCommand(.paint(at: cell, material: .sand), targetTick: 1)
+        worker.enqueueCommand(.fluidAction(.pour(at: beside)), targetTick: 2)
+        worker.pump(steps: 30)
+
+        XCTAssertEqual(worker.caveRunForTesting?.currentTick, startTick + 30)
+        XCTAssertEqual(worker.caveRunForTesting?.flask.totalCells, 3, "the pour landed")
+        XCTAssertEqual(worker.caveRunForTesting?.simulation.storageCopyCount, copies)
+    }
+
     // MARK: - Host worker count
 
     func testHostWorkerCountIsTwoOnMultiCoreMachinesAndDefaultsNewRuns() {

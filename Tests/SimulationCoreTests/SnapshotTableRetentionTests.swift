@@ -426,8 +426,9 @@ final class SnapshotTableRetentionTests: XCTestCase {
         }
     }
 
-    // Copies of a `Simulation` share their `SimulationChunk` objects, so the
-    // copy tests below make each copy differ by a chunk only it allocates.
+    // Copies of a `Simulation` share chunk storage and the snapshot cache until
+    // one is mutated; the copy tests below make each copy differ by a chunk
+    // only it allocates.
 
     func testCopiesBuildingABAWithEachFirstSnapshotHeld() throws {
         let cellA = anchor(in: ChunkPosition(x: 5, y: 0))

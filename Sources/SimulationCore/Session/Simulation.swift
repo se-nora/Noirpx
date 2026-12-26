@@ -6,6 +6,14 @@ private func ordered(_ left: ChunkPosition, _ right: ChunkPosition) -> Bool {
 }
 
 /// The single owner of authoritative simulation state.
+///
+/// A copy shares chunk storage and the snapshot cache until its first advance
+/// or cell write, when it takes its own chunk storage and an empty snapshot
+/// cache. Draining dirty or removed chunks changes only the value's own sets.
+/// Reading `snapshot` on an unmutated copy may refresh the shared cache; every
+/// build checks it against the live chunks, so this never changes what another
+/// copy publishes. A value and its unmutated copies must stay on one thread or
+/// isolation domain (`Simulation` is not `Sendable`).
 public struct Simulation {
     /// One allocated chunk. Internal so the phased material pass
     /// (`PhasedChunkTable`) can address its arrays; only `Simulation` and the
@@ -59,6 +67,24 @@ public struct Simulation {
             self.travelRemainderQ8 = travelRemainderQ8
         }
 
+        /// A chunk with this chunk's state that shares its cell buffers until
+        /// either writes (no spares). A new stored field must be copied here.
+        func independentCopy() -> SimulationChunk {
+            let copy = SimulationChunk(cells: COWArray(sharing: cells.readOnly),
+                                       thermalStates: COWArray(sharing: thermalStates.readOnly),
+                                       velocityYQ8: COWArray(sharing: velocityYQ8.readOnly),
+                                       travelRemainderQ8: COWArray(sharing: travelRemainderQ8.readOnly))
+            copy.occupiedCount = occupiedCount
+            copy.actingRows = actingRows
+            copy.actingCellCount = actingCellCount
+            copy.dirtyRect = dirtyRect
+            copy.lastTouchedTick = lastTouchedTick
+            copy.movedStamp = movedStamp
+            copy.dirtyGeneration = dirtyGeneration
+            copy.phasedWritableTick = phasedWritableTick
+            return copy
+        }
+
         /// Frees the spare buffers of a chunk that sleeps at the end of
         /// `tick`. A chunk the phased pass of that tick held writable keeps
         /// them: asleep beside an awake neighbour, it is still copied every
@@ -105,13 +131,17 @@ public struct Simulation {
     private var tick: UInt64 = 0
     /// Current simulation tick (read-only).
     public var currentTick: UInt64 { tick }
+    /// Times this value replaced chunk storage (with its snapshot cache) that
+    /// it shared with a copy; a value that is never copied keeps it at 0. A
+    /// diagnostic: not saved, digested or compared.
+    public private(set) var storageCopyCount: UInt64 = 0
     private var randomState: UInt64
     /// Flat array of chunks within worldRect. Index: slot = (chunk.y - y.lowerBound) * width + (chunk.x - x.lowerBound).
     /// nil = no chunk allocated. Chunk is deallocated (set to nil) when occupiedCount reaches 0.
     private var chunks: [SimulationChunk?] {
         _read { yield chunkTable.slots }
         _modify {
-            detachSharedChunkTable()
+            makeChunkStorageUnique()
             yield &chunkTable.slots
         }
     }
@@ -119,14 +149,14 @@ public struct Simulation {
     private var overflowChunks: [ChunkPosition: SimulationChunk] {
         _read { yield chunkTable.overflow }
         _modify {
-            detachSharedChunkTable()
+            makeChunkStorageUnique()
             yield &chunkTable.overflow
         }
     }
     /// Storage behind `chunks` and `overflowChunks`. A reference, so the tick's
     /// cell readers can hold it and see chunks allocated mid-pass. Copies of a
-    /// `Simulation` share it until one of them writes. That separates which
-    /// slots are occupied, not cell contents: `SimulationChunk` is a class.
+    /// `Simulation` share it copy-on-write: `makeChunkStorageUnique()` gives a
+    /// value its own table of independent chunks before its first write.
     private final class ChunkTable {
         // Unchecked: the tick reads these per cell, where the runtime
         // exclusivity check costs 10-28% of a single-threaded tick.
@@ -188,11 +218,14 @@ public struct Simulation {
     /// that the live chunks could write again.
     ///
     /// A class box, so the non-mutating `snapshot` getter can update it.
-    /// Copies of a `Simulation` share the box, so it stores no tick or stamp:
-    /// every build checks the table it writes against the live chunks and
-    /// takes each entry from live chunk storage, which leaves the cache
-    /// correct for every copy. Only the thread that owns a `Simulation`
-    /// value touches its box (a save encodes a copy on that same thread).
+    /// Unmutated copies of a `Simulation` share the box until the first advance
+    /// or cell write of one of them, which gives that value an empty box
+    /// (`makeChunkStorageUnique()`). Any of the unmutated copies may refresh a
+    /// shared box, so it stores no tick or stamp: every build checks the table
+    /// it writes against the live chunks and takes each entry from live chunk
+    /// storage, which leaves the cache correct for every copy. A value and its
+    /// unmutated copies must stay on one thread or isolation domain (a save
+    /// encodes a copy on the thread that owns the value).
     private final class SnapshotCache {
         /// The last built snapshot's chunks by position; its keys are `keys`.
         var current = SnapshotChunkTable()
@@ -237,7 +270,7 @@ public struct Simulation {
             if isKnownUniquelyReferenced(&spareOlder) { spareOlder?.clearKeepingCapacity() }
         }
     }
-    private let snapshotAssemblyCache = SnapshotCache()
+    private var snapshotAssemblyCache = SnapshotCache()
 
     /// A live active chunk with work at tick start, and the state the phased
     /// material pass captures for it.
@@ -381,11 +414,20 @@ public struct Simulation {
         self.flowRecorder = ChunkFlowRecorder(worldRect: worldRect)
     }
 
-    /// Gives this value its own chunk table before a write. `advance()` calls it
-    /// once up front and then writes in place, because its readers hold the table.
-    private mutating func detachSharedChunkTable() {
+    /// Gives this value its own chunk storage and an empty snapshot cache
+    /// before a write when a copy shares them: a new table of independent
+    /// chunks, so neither the occupied slots nor the cell contents stay shared.
+    /// `advance()` calls it once up front and then writes in place, because
+    /// its readers hold the table. A shared table implies a shared cache box:
+    /// only a value copy shares them, and it shares both. The new box is empty,
+    /// not a copy, because a copied box would share its `SnapshotChunkTable`
+    /// objects; the next build fills it from the live chunks.
+    private mutating func makeChunkStorageUnique() {
         guard !isAdvancing, !isKnownUniquelyReferenced(&chunkTable) else { return }
-        chunkTable = ChunkTable(slots: chunkTable.slots, overflow: chunkTable.overflow)
+        chunkTable = ChunkTable(slots: chunkTable.slots.map { $0?.independentCopy() },
+                                overflow: chunkTable.overflow.mapValues { $0.independentCopy() })
+        snapshotAssemblyCache = SnapshotCache()
+        storageCopyCount &+= 1
     }
 
     /// Returns the flat-array slot index for `chunk` when inside `worldRect`,
@@ -434,8 +476,10 @@ public struct Simulation {
     internal struct WeakObjectReference { weak var object: AnyObject? }
 
     /// Returns the mutable chunk at `position`, creating it lazily when `create`
-    /// is true. Never allocates when `create` is false.
+    /// is true. Never allocates when `create` is false. Outside a tick it first
+    /// separates storage a copy shares, so the caller writes this value's chunk.
     private mutating func chunkMutating(at position: ChunkPosition, create: Bool) -> SimulationChunk? {
+        if !isAdvancing { makeChunkStorageUnique() }
         if let slot = slot(for: position) {
             if let existing = chunks[slot] { return existing }
             guard create, admitsAllocation(at: position) else { return nil }
@@ -980,10 +1024,10 @@ public struct Simulation {
             tickCommands = Array(tickCommands.prefix(Simulation.maxSpellCommandsPerTick))
         }
 
+        makeChunkStorageUnique()
         // Free snapshot tables let go of chunk buffers before any cell write,
         // so the live chunks can write their spare buffers again.
         snapshotAssemblyCache.clearFreeSpares()
-        detachSharedChunkTable()
         // Enable stamping during this advance. Stamps use nextTick (the in-progress tick)
         // so the end-of-tick sleep check can compare against tick (which will be nextTick).
         isAdvancing = true

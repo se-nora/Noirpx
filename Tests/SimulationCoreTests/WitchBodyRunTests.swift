@@ -161,7 +161,7 @@ final class WitchBodyRunTests: XCTestCase {
 
     func testForcedErrorLeavesTickAndDigestUnchanged() throws {
         var run = try makeWalkedRun()
-        // Not a copy of `run`: copies share their chunks, so only one of them may advance.
+        // Built on its own, not copied from `run`, so the control does not rely on copy independence.
         var control = try makeWalkedRun()
         run.witchBody.errorForTesting = .noDrivenJoint
 

@@ -312,9 +312,6 @@ final class PlayerDamageModelTests: XCTestCase {
         return run
     }
 
-    // Copies of a run share chunk contents, so a probe that advances the
-    // simulation alone needs a world built on its own, not a copy.
-
     func testEachExplosionOfAChainHurtsOnce() throws {
         func makeChain() throws -> CaveRun {
             var run = try makeGunpowderRow([20, 23])

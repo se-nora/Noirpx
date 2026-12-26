@@ -239,8 +239,8 @@ final class BossRunTests: XCTestCase {
         return tick
     }
 
-    /// A run one tick before the latch, the player walking in. Built afresh each time: copies of
-    /// a run share their cells, so advancing one would seal the door in the other.
+    /// A run one tick before the latch, the player walking in. Built afresh each time, so callers
+    /// do not rely on copy independence.
     private func makeRunBeforeLatch() throws -> CaveRun {
         let latch = try latchTick()
         var run = try makeRun()

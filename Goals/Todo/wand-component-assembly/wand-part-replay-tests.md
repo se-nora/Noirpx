@@ -23,7 +23,7 @@ The acceptance criteria for wand-component-assembly require measurable proof tha
   - `testSamePartsSameSeedIdenticalWand()`: two identical part sets + same seed → bit-identical Wand stats
   - `testDifferentPartsDifferentStats()`: two different part sets (core A vs core B) → measurably different capacity/recharge/spread
   - `testAssemblyChangesCastBehavior()`: compose wand A (parts X,Y,Z) vs wand B (parts A,B,C) → simulate 10 casts each → different spell sequences / timing / mana usage
-  - `testSaveLoadRoundTripPreservesParts()`: assemble wand with parts → save → load → verify partIds match → recompose → identical stats
+  - `testSaveLoadRoundTripPreservesParts()`: assemble wand with parts → save → load → verify `Wand.installedParts` (three full `WandPart.SaveState`) matches → identical stats (recomposing with `run.seed` reproduces them only while still in that sanctuary; leaving it changes the seed)
   - `testCarriedPartsPersisted()`: carry loose parts → save → load → carriedParts array identical
 
 **Test vectors:**
@@ -46,3 +46,9 @@ The acceptance criteria for wand-component-assembly require measurable proof tha
 - Implementation of part types, loot, assembly, or save codec (those are separate goals)
 - Visual regression tests
 - Performance benchmarks
+
+## Note from wand-part-save-codec
+
+`Tests/SimulationCoreTests/WandPartSaveTests.swift` already covers the save/load
+and carried-parts tests named in Scope. What remains is the proof that different
+parts change cast behaviour.

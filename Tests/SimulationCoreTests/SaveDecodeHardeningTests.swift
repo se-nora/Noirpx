@@ -1375,7 +1375,8 @@ func withModifiedState(
     clearSanctuary: Bool = false,
     activePerks: [PerkType]? = nil,
     boss: BossSaveState? = nil,
-    clearBoss: Bool = false
+    clearBoss: Bool = false,
+    carriedParts: [WandPart.SaveState]? = nil
 ) -> RunSaveState {
     return RunSaveState(
         seed: state.seed,
@@ -1425,6 +1426,7 @@ func withModifiedState(
         nextPickupId: nextPickupId ?? state.nextPickupId,
         sanctuary: clearSanctuary ? nil : sanctuary ?? state.sanctuary,
         debris: state.debris,
-        boss: clearBoss ? nil : boss ?? state.boss
+        boss: clearBoss ? nil : boss ?? state.boss,
+        carriedParts: carriedParts ?? state.carriedParts
     )
 }

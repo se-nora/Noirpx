@@ -931,9 +931,9 @@ final class SaveCodecTests: XCTestCase {
         // flags = 0
         let flags = UInt16(bytes[6]) | (UInt16(bytes[7]) << 8)
         XCTAssertEqual(flags, 0)
-        // rulesVersion = 34 (material throws)
+        // rulesVersion = 35 (run saves keep wand parts)
         let rulesVersion = UInt16(bytes[8]) | (UInt16(bytes[9]) << 8)
-        XCTAssertEqual(rulesVersion, 34)
+        XCTAssertEqual(rulesVersion, 35)
         // digestVersion = 23
         let digestVersion = UInt16(bytes[10]) | (UInt16(bytes[11]) << 8)
         XCTAssertEqual(digestVersion, 23)

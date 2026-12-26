@@ -605,7 +605,7 @@ extension SanctuaryTests {
 
     func testSanctuarySaveRoundTripRestoresEqualRun() throws {
         var run = try enterSanctuary()
-        XCTAssertTrue(run.carriedParts.isEmpty, "Control run carries no wand parts (not persisted)")
+        XCTAssertTrue(run.carriedParts.isEmpty, "Control run carries no wand parts")
         XCTAssertTrue(run.materialPalette.isEmpty, "Control run has an empty palette (not persisted)")
         for _ in 0..<5 { try run.advance(horizontal: 0, jump: false) }
         run.testSetRunGold(500)

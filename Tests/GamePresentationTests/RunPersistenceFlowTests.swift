@@ -266,6 +266,34 @@ final class RunPersistenceFlowTests: XCTestCase {
         XCTAssertEqual(state.seed, run.seed)
     }
 
+    /// The app's save entry point, in the sanctuary and on the level after it:
+    /// the prepared bytes keep the carried parts and the assembled wand's record.
+    func testPreparedSaveKeepsCarriedPartsAndInstalledRecord() throws {
+        let core = WandPart(partType: .core, tier: 2, partId: "core")
+        let grip = WandPart(partType: .grip, tier: 1, partId: "grip")
+        let emitter = WandPart(partType: .emitter, tier: 0, partId: "emitter")
+        let spares = [WandPart(partType: .grip, tier: 2, partId: "spare"),
+                      WandPart(partType: .core, tier: 0, partId: "spare")]
+        var run = try CaveRun(seed: 42, width: 256, height: 128, level: 1)
+        run.levelComplete = true
+        var sanctuary = try XCTUnwrap(run.nextLevel(unlockedSpellIds: []))
+        sanctuary.testSetCarriedParts(spares + [core, grip, emitter])
+        XCTAssertEqual(sanctuary.assembleWand(coreId: "core", gripId: "grip", emitterId: "emitter"), .assembled)
+        let level = try XCTUnwrap(sanctuary.exitSanctuary())
+        let record = InstalledWandParts(core: core.saveState, grip: grip.saveState, emitter: emitter.saveState)
+
+        for (label, live) in [("sanctuary", sanctuary), ("level", level)] {
+            let controller = WandController(wand: live.activeWand, manaPool: ManaPool())
+            let state = try RunSavePreparation.saveState(run: live, wandController: controller)
+            let restored = try CaveRun.restore(from: try SaveCodec().decodeRun(try SaveCodec().encodeRun(state)))
+
+            XCTAssertEqual(restored.carriedParts, spares, label)
+            XCTAssertEqual(restored.wands[0].installedParts, record, label)
+            XCTAssertNil(restored.wands[1].installedParts, label)
+            XCTAssertEqual(restored.sessionDigest, live.sessionDigest, label)
+        }
+    }
+
     /// The save worker's path: save state, encode, sidecar from the live run.
     func testSaveSidecarCarriesRunPreview() throws {
         func spell(_ id: String) throws -> Spell {

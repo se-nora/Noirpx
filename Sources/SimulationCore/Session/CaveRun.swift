@@ -225,8 +225,8 @@ public struct CaveRun {
     /// Most pickups alive at once; spawning past it evicts the oldest that is
     /// no boss reward.
     public static let maxLivePickups = 24
-    /// Collected wand parts, in collection order. Session state like `materialPalette`:
-    /// not in the snapshot, its digest, `sessionDigest` or saves; carried across levels.
+    /// Collected wand parts, in collection order. Not in the snapshot, its digest
+    /// or `sessionDigest`; kept in run saves and carried across levels.
     public private(set) var carriedParts: [WandPart] = []
     /// Most wand parts carried; a further part pickup stays on the ground.
     public static let maxCarriedParts = 24
@@ -719,6 +719,11 @@ public struct CaveRun {
     ///     (`CreatureTick.appendStatuses`)
     ///   - the live debris, also when there is none (`DebrisState.appendDigest`)
     ///   - only on a level with a boss: the encounter (`appendBoss`)
+    ///   - only while a wand has `installedParts`: the word 0xFF, then for each
+    ///     such wand in index order its index and its core, grip and emitter,
+    ///     each as type, tier, the `WandStatDeltas` fields in declaration order
+    ///     (sign-extended), flags, the id's UTF-8 byte count and each id byte.
+    ///     `carriedParts` are not folded.
     public var sessionDigest: UInt64 {
         var digest: UInt64 = 0
         digest = fnv1aAppendWord(digest, simulation.snapshot.digest)
@@ -730,6 +735,32 @@ public struct CaveRun {
         simulation.debrisState.appendDigest(to: &digest)
         if let boss {
             digest = CaveRun.appendBoss(digest, boss)
+        }
+        if wands.contains(where: { $0.installedParts != nil }) {
+            digest = CaveRun.appendInstalledParts(digest, wands)
+        }
+        return digest
+    }
+
+    private static func appendInstalledParts(_ hash: UInt64, _ wands: [Wand]) -> UInt64 {
+        var digest = fnv1aAppendWord(hash, 0xFF)
+        for (index, wand) in wands.enumerated() {
+            guard let installed = wand.installedParts else { continue }
+            digest = fnv1aAppendWord(digest, UInt64(index))
+            for part in installed.inSlotOrder {
+                let deltas = part.statDeltas
+                let fields = [Int64(part.partType.rawValue), Int64(part.tier),
+                              Int64(deltas.capacityDelta), Int64(deltas.castDelayDelta),
+                              Int64(deltas.rechargeDelta), Int64(deltas.manaMaxDelta),
+                              Int64(deltas.manaRegenDelta), Int64(deltas.spreadDelta),
+                              Int64(part.flags.rawValue), Int64(part.partId.utf8.count)]
+                for field in fields {
+                    digest = fnv1aAppendWord(digest, UInt64(bitPattern: field))
+                }
+                for byte in part.partId.utf8 {
+                    digest = fnv1aAppendWord(digest, UInt64(byte))
+                }
+            }
         }
         return digest
     }
@@ -2229,6 +2260,7 @@ public struct CaveRun {
                 throw SaveError.wandActiveSlotIndexOutOfRange(index: Int(wandState.activeSlotIndex), capacity: Int(wandState.capacity))
             }
         }
+        try RunSaveState.validateWandParts(carried: state.carriedParts, wands: state.wands)
         // Each wand's runtime nextSlotIndex must be < capacity
         guard state.wandRuntimes.count == state.wands.count else {
             throw SaveError.wandCountOutOfRange(count: state.wandRuntimes.count, min: bounds.minWandCount, max: bounds.maxWandCount)
@@ -2507,6 +2539,7 @@ public struct CaveRun {
 
         result.pickups = state.pickups
         result.nextPickupId = state.nextPickupId
+        result.carriedParts = state.carriedParts.map(WandPart.init(saveState:))
 
         result.boss = state.boss?.encounter
 
@@ -2540,7 +2573,7 @@ public struct CaveRun {
                 slots.append(nil)
             }
         }
-        return Wand(
+        var wand = Wand(
             slots: slots,
             activeSlotIndex: Int(wandState.activeSlotIndex),
             capacity: Int(wandState.capacity),
@@ -2550,6 +2583,8 @@ public struct CaveRun {
             manaRegenPerTick: wandState.manaRegenPerTick,
             spreadDegrees: wandState.spreadDegrees
         )
+        wand.installedParts = wandState.installedParts
+        return wand
     }
 
     /// Rebuilds the open shop from a validated sanctuary block in saved order,

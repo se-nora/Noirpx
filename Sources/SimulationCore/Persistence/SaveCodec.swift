@@ -16,7 +16,7 @@ public struct SaveCodec: Sendable {
     /// blocks, then the whole-file checksum (`SaveChecksum`).
     public static let runFormatVersion: UInt16 = 10
     /// Rules version for the canonical save format.
-    public static let rulesVersion: UInt16 = 34
+    public static let rulesVersion: UInt16 = 35
     /// Rules version used by v3 format saves.
     public static let v3RulesVersion: UInt16 = 11
     public static let digestVersion = UInt16(SimulationSnapshot.digestVersion)
@@ -40,10 +40,13 @@ public struct SaveCodec: Sendable {
     /// one reroll-index byte follows the block's perk fields. Only valid with
     /// bits 0, 1 and 2; an unused reroll is not flagged.
     static let sanctuaryRerollFlag: UInt16 = 0x0010
-    /// Header flag bit 5 of a run save: a boss encounter block ends the content
-    /// (after the creature-relations block, if any). Never valid with a
-    /// sanctuary flag: the sanctuary has no boss.
+    /// Header flag bit 5 of a run save: a boss encounter block follows the
+    /// creature-relations block (if any). Never valid with a sanctuary flag:
+    /// the sanctuary has no boss.
     static let bossEncounterBlockFlag: UInt16 = 0x0020
+    /// Header flag bit 6 of a run save: a wand parts block (carried parts and
+    /// the loadout wands' records) ends the content, after any other block.
+    static let wandPartsBlockFlag: UInt16 = 0x0040
 
     /// Not saved (intentionally excluded from save payload):
     /// - In-flight spell projectiles (SpellProjectileState)
@@ -1617,7 +1620,8 @@ public struct SaveCodec: Sendable {
             nextPickupId: run.nextPickupId,
             sanctuary: try sanctuarySaveState(of: run.sanctuaryState),
             debris: run.simulation.debrisState,
-            boss: run.boss.map { BossSaveState($0) }
+            boss: run.boss.map { BossSaveState($0) },
+            carriedParts: run.carriedParts.map(\.saveState)
         )
     }
 
@@ -1813,6 +1817,9 @@ public struct SaveCodec: Sendable {
         }
         if state.boss != nil {
             flags |= SaveCodec.bossEncounterBlockFlag
+        }
+        if state.hasWandParts {
+            flags |= SaveCodec.wandPartsBlockFlag
         }
         writeU16(flags, into: &header, at: 6)
         writeU16(SaveCodec.rulesVersion, into: &header, at: 8)
@@ -2034,16 +2041,7 @@ public struct SaveCodec: Sendable {
                 encoder.writeI32(Int32(fill.cells))
             case .wandPart(let part):
                 encoder.writeU8(SaveCodec.wandPartDropKindCode)
-                encoder.writeU8(part.partType.rawValue)
-                encoder.writeU8(part.tier)
-                encoder.writeU8(UInt8(bitPattern: part.statDeltas.capacityDelta))
-                encoder.writeU16(UInt16(bitPattern: part.statDeltas.castDelayDelta))
-                encoder.writeU16(UInt16(bitPattern: part.statDeltas.rechargeDelta))
-                encoder.writeU8(UInt8(bitPattern: part.statDeltas.manaMaxDelta))
-                encoder.writeU8(UInt8(bitPattern: part.statDeltas.manaRegenDelta))
-                encoder.writeU8(UInt8(bitPattern: part.statDeltas.spreadDelta))
-                encoder.writeU8(part.flags.rawValue)
-                encoder.writeString(part.partId)
+                encoder.writeWandPart(part.saveState)
             }
             encoder.writeI32(Int32(pickup.position.x))
             encoder.writeI32(Int32(pickup.position.y))
@@ -2113,6 +2111,26 @@ public struct SaveCodec: Sendable {
         if let boss = state.boss {
             encoder.writeBoss(boss)
         }
+
+        // ---- Wand parts (header flag bit 6) ----
+        try RunSaveState.validateWandParts(carried: state.carriedParts, wands: state.wands)
+        if state.hasWandParts {
+            encoder.writeU32(UInt32(state.carriedParts.count))
+            for part in state.carriedParts {
+                encoder.writeWandPart(part)
+            }
+            // One record flag per loadout wand, in saved order.
+            for wand in state.wands {
+                guard let record = wand.installedParts else {
+                    encoder.writeU8(0)
+                    continue
+                }
+                encoder.writeU8(1)
+                for part in record.inSlotOrder {
+                    encoder.writeWandPart(part)
+                }
+            }
+        }
     }
 
     /// Decodes a Cave Run save blob into a full `RunSaveState`. The checksum
@@ -2134,13 +2152,14 @@ public struct SaveCodec: Sendable {
         let flags = readU16(bytes, at: 6)
         // Each sanctuary flag needs the ones below it: no sanctuary, the legacy
         // block without or with its perk block, the offer-list block, or the
-        // offer-list block with a rerolled shop. The creature-relations bit is
-        // independent of them; the boss bit excludes them all.
+        // offer-list block with a rerolled shop. The creature-relations and
+        // wand parts bits are independent of them; the boss bit excludes them all.
         let sanctuaryBlock = SaveCodec.sanctuaryBlockFlag
         let perkChoiceBlock = sanctuaryBlock | SaveCodec.sanctuaryPerkChoiceFlag
         let offerListBlock = perkChoiceBlock | SaveCodec.sanctuaryOfferListFlag
         let hasBossBlock = flags & SaveCodec.bossEncounterBlockFlag != 0
-        let sanctuaryFlags = flags & ~(SaveCodec.creatureRelationsBlockFlag | SaveCodec.bossEncounterBlockFlag)
+        let sanctuaryFlags = flags & ~(SaveCodec.creatureRelationsBlockFlag | SaveCodec.bossEncounterBlockFlag
+                                       | SaveCodec.wandPartsBlockFlag)
         let rerolledBlock = offerListBlock | SaveCodec.sanctuaryRerollFlag
         guard [0, sanctuaryBlock, perkChoiceBlock, offerListBlock, rerolledBlock].contains(sanctuaryFlags),
               !hasBossBlock || sanctuaryFlags == 0 else {
@@ -2235,6 +2254,23 @@ public struct SaveCodec: Sendable {
                 throw SaveError.unknownMaterial(raw)
             }
             return material
+        }
+        /// One wand part entry. Type and tier are checked on the raw bytes, before
+        /// anything can clamp the tier.
+        func readWandPart(typeError: SaveError, tierError: SaveError) throws -> WandPart.SaveState {
+            guard let partType = WandPartType(rawValue: try payloadU8()) else { throw typeError }
+            let tier = try payloadU8()
+            guard tier <= WandPartStats.maximumTier else { throw tierError }
+            let statDeltas = WandStatDeltas(
+                capacityDelta: Int8(bitPattern: try payloadU8()),
+                castDelayDelta: Int16(bitPattern: try payloadU16()),
+                rechargeDelta: Int16(bitPattern: try payloadU16()),
+                manaMaxDelta: Int8(bitPattern: try payloadU8()),
+                manaRegenDelta: Int8(bitPattern: try payloadU8()),
+                spreadDelta: Int8(bitPattern: try payloadU8()))
+            let partFlags = WandPartFlags(rawValue: try payloadU8())
+            return WandPart.SaveState(partType: partType, tier: tier, statDeltas: statDeltas,
+                                      flags: partFlags, partId: try payloadString())
         }
 
         // ---- Simulation state ----
@@ -2890,25 +2926,9 @@ public struct SaveCodec: Sendable {
                 let material = try payloadMaterial()
                 drop = .flask(FlaskFill(material: material, cells: Int(try payloadI32())))
             case SaveCodec.wandPartDropKindCode:
-                // Type and tier are checked on the raw bytes, before `WandPart` clamps the tier.
-                guard let partType = WandPartType(rawValue: try payloadU8()) else {
-                    throw SaveError.invalidPickup(id: id, field: .partType)
-                }
-                let tier = try payloadU8()
-                guard tier <= WandPartStats.maximumTier else {
-                    throw SaveError.invalidPickup(id: id, field: .partTier)
-                }
-                let statDeltas = WandStatDeltas(
-                    capacityDelta: Int8(bitPattern: try payloadU8()),
-                    castDelayDelta: Int16(bitPattern: try payloadU16()),
-                    rechargeDelta: Int16(bitPattern: try payloadU16()),
-                    manaMaxDelta: Int8(bitPattern: try payloadU8()),
-                    manaRegenDelta: Int8(bitPattern: try payloadU8()),
-                    spreadDelta: Int8(bitPattern: try payloadU8()))
-                let flags = WandPartFlags(rawValue: try payloadU8())
-                drop = .wandPart(WandPart(saveState: WandPart.SaveState(
-                    partType: partType, tier: tier, statDeltas: statDeltas,
-                    flags: flags, partId: try payloadString())))
+                drop = .wandPart(WandPart(saveState: try readWandPart(
+                    typeError: .invalidPickup(id: id, field: .partType),
+                    tierError: .invalidPickup(id: id, field: .partTier))))
             default:
                 throw SaveError.invalidPickup(id: id, field: .dropKind)
             }
@@ -3146,12 +3166,46 @@ public struct SaveCodec: Sendable {
                                  target: target, hitFlashTicksRemaining: hitFlashTicksRemaining,
                                  addIds: addIds, rewardPickupIds: rewardPickupIds)
         }
+
+        // ---- Wand parts (header flag bit 6) ----
+        var carriedParts: [WandPart.SaveState] = []
+        if flags & SaveCodec.wandPartsBlockFlag != 0 {
+            // Checked before any entry is read, so a damaged count allocates nothing.
+            let partCount = Int(try payloadU32())
+            guard partCount <= CaveRun.maxCarriedParts else {
+                throw SaveError.oversizedCount(field: .carriedParts, declared: partCount,
+                                               limit: CaveRun.maxCarriedParts)
+            }
+            func readBlockPart() throws -> WandPart.SaveState {
+                try readWandPart(typeError: .invalidGameplayField(.wandPartType),
+                                 tierError: .invalidGameplayField(.wandPartTier))
+            }
+            for _ in 0..<partCount {
+                carriedParts.append(try readBlockPart())
+            }
+            for index in wands.indices {
+                switch try payloadU8() {
+                case 0:
+                    break
+                case 1:
+                    wands[index].installedParts = InstalledWandParts(
+                        core: try readBlockPart(), grip: try readBlockPart(), emitter: try readBlockPart())
+                default:
+                    throw SaveError.invalidGameplayField(.wandPartRecordFlag)
+                }
+            }
+            guard !carriedParts.isEmpty || wands.contains(where: { $0.installedParts != nil }) else {
+                throw SaveError.invalidGameplayField(.wandPartsEmpty)
+            }
+        }
         // Header flags select the optional blocks, so the content ends here.
         guard offset == contentEnd else {
             throw SaveError.payloadSizeMismatch(declaredBytes: bytes.count,
                                                 actualBytes: offset + SaveChecksum.byteCount)
         }
         try RunSaveState.validateCreatureRelations(creatures)
+        let savedWands = wands.map { WandSaveState(fromWand: $0) }
+        try RunSaveState.validateWandParts(carried: carriedParts, wands: savedWands)
 
         // Build chunks array in canonical (y, x) order for deterministic round-trips.
         let sortedChunkKeys = chunks.keys.sorted { posA, posB in
@@ -3197,7 +3251,7 @@ public struct SaveCodec: Sendable {
             activePerks: activePerks,
             flaskCapacity: flaskCapacity,
             flaskContents: flaskContents,
-            wands: wands.map { WandSaveState(fromWand: $0) },
+            wands: savedWands,
             wandRuntimes: wandRuntimes,
             worldWidth: worldWidth,
             worldHeight: worldHeight,
@@ -3214,7 +3268,8 @@ public struct SaveCodec: Sendable {
             nextPickupId: nextPickupId,
             sanctuary: sanctuary,
             debris: debris,
-            boss: boss
+            boss: boss,
+            carriedParts: carriedParts
         )
         try state.validateBoss()
         return state
@@ -3370,6 +3425,20 @@ public struct SaveCodec: Sendable {
                 writeU8(UInt8(materialThrow.cellLimit))
                 writeU8(materialThrow.matter.rawValue)
             }
+        }
+
+        /// One wand part entry: the pickup part layout without its kind byte.
+        func writeWandPart(_ part: WandPart.SaveState) {
+            writeU8(part.partType.rawValue)
+            writeU8(part.tier)
+            writeU8(UInt8(bitPattern: part.statDeltas.capacityDelta))
+            writeU16(UInt16(bitPattern: part.statDeltas.castDelayDelta))
+            writeU16(UInt16(bitPattern: part.statDeltas.rechargeDelta))
+            writeU8(UInt8(bitPattern: part.statDeltas.manaMaxDelta))
+            writeU8(UInt8(bitPattern: part.statDeltas.manaRegenDelta))
+            writeU8(UInt8(bitPattern: part.statDeltas.spreadDelta))
+            writeU8(part.flags.rawValue)
+            writeString(part.partId)
         }
 
         /// One wand entry: a loadout wand, or a wand the sanctuary shop sells.

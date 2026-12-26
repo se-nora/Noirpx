@@ -517,10 +517,16 @@ final class PickupSaveTests: XCTestCase {
         assertThrows(.unsupportedRulesVersion(33), "decode") { _ = try codec.decodeRun(bytes) }
     }
 
-    func testSavesStampRulesVersion34() throws {
+    func testRejectsRulesVersion34() throws {
+        var bytes = try codec.encodeRun(try baseState(pickups: []))
+        patch(&bytes, at: 8, 34, width: 2)
+        assertThrows(.unsupportedRulesVersion(34), "decode") { _ = try codec.decodeRun(bytes) }
+    }
+
+    func testSavesStampRulesVersion35() throws {
         let bytes = try codec.encodeRun(try baseState(pickups: []))
-        XCTAssertEqual(SaveCodec.rulesVersion, 34)
-        XCTAssertEqual(Array(bytes[8..<10]), [34, 0])
+        XCTAssertEqual(SaveCodec.rulesVersion, 35)
+        XCTAssertEqual(Array(bytes[8..<10]), [35, 0])
     }
 
     // MARK: - Wand part pickups
@@ -605,10 +611,11 @@ final class PickupSaveTests: XCTestCase {
         assertThrows(expected, "decode") { _ = try codec.decodeRun(bytes) }
     }
 
-    func testRestoredRunHasEmptyCarriedPartsUntilSaveCodecGoal() throws {
+    func testRestoredRunKeepsCarriedParts() throws {
         var run = try makeRun(seed: runSeed)
-        run.testSetCarriedParts([WandPart(partType: .core, tier: 0, partId: "held")])
-        XCTAssertEqual(try roundTrip(run).carriedParts, [])
+        let held = [WandPart(partType: .core, tier: 0, partId: "held")]
+        run.testSetCarriedParts(held)
+        XCTAssertEqual(try roundTrip(run).carriedParts, held)
     }
 
     func testPartIdsStayUniqueAndMatchControlAfterRestore() throws {

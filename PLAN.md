@@ -1315,7 +1315,7 @@ emitter and are the same as without it.
   calling thread; the app host runs the host worker count (2 on machines with
   2+ active cores, otherwise 1); `StreamedWorld` and `StreamedRun` take
   `workers:`. The schedule is not part of snapshots, digests or saves.
-  `SaveCodec.rulesVersion` is 34; saves recorded under 33 or earlier are
+  `SaveCodec.rulesVersion` is 35; saves recorded under 34 or earlier are
   rejected. Contract:
   [core grid](docs/interfaces/core-grid-commands.md#material-pass-schedule).
 - The simulation reproduces the same state for the same initial state, seed,
@@ -1355,12 +1355,22 @@ emitter and are the same as without it.
   Parts follow gold and flask in the drop list and fill what is left of the four
   drops. Weighted entries in the existing `LootTable` were rejected: they change
   its totals and shift every gold and flask roll. Collected parts are `CaveRun`
-  session state like the material palette.
+  session state, and run saves keep them.
 - **A sanctuary assembles carried parts into the active wand.** The new wand
   replaces `wands[0]` and uses up one core, grip and emitter. One pure planner
   serves the preview and the commit, composing with the sanctuary run's seed, so
   what the panel shows is what the player gets. Spells that would not fit the
   new capacity refuse the assembly rather than being dropped.
+- **An assembled wand records which parts built it.** The record holds the
+  three parts as raw save states and is part identity: the wand's own stats are
+  what is saved and played, since leaving the sanctuary changes the run seed the
+  composition used. `sessionDigest` folds the record only while a wand has one,
+  so two runs that differ only in the parts used do not compare equal and runs
+  without a record keep their digests. `digestVersion` does not move: it marks what
+  `SimulationSnapshot.digest` hashes, and the record lies outside it.
+  `rulesVersion` moves with the save block, so a save that lacks the parts is
+  rejected rather than resumed without them. Contract:
+  [wand parts block](docs/interfaces/save-format.md#wand-parts-block).
 - **The material palette is run session state.** Cells collected with the flask
   also count into a `CaveRun` palette. It is player inventory like the flask, so
   it follows the character across levels, and it stays out of the digest and
@@ -2310,8 +2320,8 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
 - **Wand part flags live on the wand value:** `WandComposer.composeWand` puts the
   union of the parts' flags on `Wand`, so every copy of a wand carries them and
   `WandController` needs no access to parts. Tradeoffs: neither save codec holds
-  `Wand.flags`, so a restored wand has none and part drops that carry flags must
-  land after the save codec goal (`wand-part-save-codec`); HUD and panel
+  `Wand.flags` (the run save keeps each installed part's flags, but restore does
+  not rebuild the wand's union), so a restored wand has none; HUD and panel
   readouts show composed values and do not reflect the flags. See
   [wand part flags](docs/interfaces/spells-crafting.md#wand-part-flags).
 - **A sanctuary save is a header flag, not a format version:** flag bit 0 says a
@@ -2321,9 +2331,8 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   unflagged save carries nothing for it, so no migration or version bump is
   needed. The world is regenerated from the seed, as for a level, and the shop
   offer ids are derived rather than stored. Tradeoff: a run restored from a
-  sanctuary save starts with no carried wand parts and an empty material
-  palette, because neither is persisted (`wand-part-save-codec`,
-  `flask-only-liquid-inventory` own them). See
+  sanctuary save starts with an empty material palette, because it is not
+  persisted (`flask-only-liquid-inventory` owns it). See
   [sanctuary block](docs/interfaces/save-format.md#sanctuary-block).
 - **Each sanctuary offers one free perk out of three:** the visit is the
   struct payload `SanctuaryVisit` (level, shop, entry tick and `perkChoice`)
@@ -2460,8 +2469,8 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   the cells the push moved. Tradeoffs: the sample is one 64 x 64 chunk, so the
   push is blocky in narrow channels, and `StreamedRun` advances the character
   before the world tick, so its push lags the flow by one tick. Compatibility:
-  `SaveCodec.rulesVersion` is 34 and the canonical save formats accept only
-  that exact version, so a save recorded under 33 or earlier is rejected. Way
+  `SaveCodec.rulesVersion` is 35 and the canonical save formats accept only
+  that exact version, so a save recorded under 34 or earlier is rejected. Way
   back: revert the push and bump `rulesVersion` again. See
   [liquid flow velocity](docs/interfaces/liquid-flow-velocity.md#48-character-coupling)
   and [character](docs/interfaces/character.md).

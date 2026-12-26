@@ -355,15 +355,17 @@ public struct StreamedRunCodec: Sendable {
     }
 
     /// The save form of the run's wand and its current mana, after the checks
-    /// decoding applies and those of state a restore rebuilds: no perks, and
-    /// a mana pool whose maximum and regeneration are the wand's. The Int
-    /// fields are checked before `WandSaveState(fromWand:)` narrows them.
+    /// decoding applies and those of state a restore rebuilds: no perks, no
+    /// installed-part record, and a mana pool whose maximum and regeneration
+    /// are the wand's. The Int fields are checked before
+    /// `WandSaveState(fromWand:)` narrows them.
     private static func wandState(of controller: WandController?) throws
         -> (wand: WandSaveState, manaCurrent: UInt8) {
         guard let controller else { throw StreamedRunSaveError.missingWand }
         let wand = controller.wand
         let pool = controller.manaPool
         guard controller.perkValues == .none else { throw StreamedRunSaveError.invalidWand(.perks) }
+        guard wand.installedParts == nil else { throw StreamedRunSaveError.invalidWand(.installedParts) }
         guard pool.maximum == wand.manaMax, pool.regenerationPerTick == wand.manaRegenPerTick else {
             throw StreamedRunSaveError.invalidWand(.manaPool)
         }

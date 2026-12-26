@@ -107,6 +107,36 @@ public struct RunSaveState: Equatable, Sendable {
         }
     }
 
+    /// Fails closed on wand parts no live run can hold: at most
+    /// `CaveRun.maxCarriedParts` carried, every carried or installed part with
+    /// a known tier, known flag bits and a bounded id, and each installed part
+    /// of its slot's type. Shared by `SaveCodec.decodeRun`,
+    /// `SaveCodec.encodeRun` and `CaveRun.restore`.
+    static func validateWandParts(carried: [WandPart.SaveState], wands: [WandSaveState]) throws {
+        guard carried.count <= CaveRun.maxCarriedParts else {
+            throw SaveError.oversizedCount(field: .carriedParts, declared: carried.count,
+                                           limit: CaveRun.maxCarriedParts)
+        }
+        let records = wands.compactMap(\.installedParts)
+        for part in carried + records.flatMap(\.inSlotOrder) {
+            guard part.tier <= WandPartStats.maximumTier else {
+                throw SaveError.invalidGameplayField(.wandPartTier)
+            }
+            guard part.flags.rawValue & ~WandPartFlags.allKnown.rawValue == 0 else {
+                throw SaveError.invalidGameplayField(.wandPartFlags)
+            }
+            guard (1...ValidationBounds.maxPartIdBytes).contains(part.partId.utf8.count) else {
+                throw SaveError.invalidGameplayField(.wandPartId)
+            }
+        }
+        for record in records {
+            guard record.core.partType == .core, record.grip.partType == .grip,
+                  record.emitter.partType == .emitter else {
+                throw SaveError.invalidGameplayField(.installedPartSlot)
+            }
+        }
+    }
+
     /// Fails closed on a sanctuary block no live run can hold. Shared by
     /// `SaveCodec.decodeRun`, `SaveCodec.encodeRun` and `CaveRun.restore`;
     /// the first failure throws. `nil` (not in the sanctuary) is always valid.
@@ -175,6 +205,10 @@ public struct RunSaveState: Equatable, Sendable {
                 for spell in wand.slots.compactMap({ $0 })
                 where RecipeRegistry.blueprintById[spell.blueprintId] == nil {
                     throw SaveError.invalidBlueprintId(spell.blueprintId)
+                }
+                // A shop wand is not assembled, and its entry has no place for a record.
+                guard wand.installedParts == nil else {
+                    throw SaveError.invalidGameplayField(.sanctuaryOfferPayload)
                 }
             case .flaskFill(let ordinal, let fill):
                 guard (0..<SanctuaryShopGenerator.flaskFillCount).contains(ordinal),
@@ -354,6 +388,15 @@ public struct RunSaveState: Equatable, Sendable {
     /// The boss fight of the level; `nil` on a level without one.
     public let boss: BossSaveState?
 
+    // MARK: - Wand Parts
+    /// Carried wand parts in collection order, unclamped.
+    public let carriedParts: [WandPart.SaveState]
+
+    /// Whether a run save needs the wand parts block.
+    var hasWandParts: Bool {
+        !carriedParts.isEmpty || wands.contains { $0.installedParts != nil }
+    }
+
     public init(
         seed: UInt64,
         tick: UInt64,
@@ -403,7 +446,8 @@ public struct RunSaveState: Equatable, Sendable {
         nextPickupId: UInt64 = 1,
         sanctuary: SanctuarySaveState? = nil,
         debris: DebrisState = DebrisState(),
-        boss: BossSaveState? = nil
+        boss: BossSaveState? = nil,
+        carriedParts: [WandPart.SaveState] = []
     ) {
         self.seed = seed
         self.tick = tick
@@ -454,5 +498,6 @@ public struct RunSaveState: Equatable, Sendable {
         self.sanctuary = sanctuary
         self.debris = debris
         self.boss = boss
+        self.carriedParts = carriedParts
     }
 }

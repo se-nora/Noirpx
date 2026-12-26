@@ -180,7 +180,7 @@ final class CreatureRelationsSaveTests: XCTestCase {
 
     func testFlagValuesAndRulesVersion() {
         XCTAssertEqual(SaveCodec.creatureRelationsBlockFlag, 0x0008)
-        XCTAssertEqual(SaveCodec.rulesVersion, 34)
+        XCTAssertEqual(SaveCodec.rulesVersion, 35)
     }
 
     func testBlockLayoutIsCountThenAscendingEntries() throws {
@@ -340,7 +340,7 @@ final class CreatureRelationsSaveTests: XCTestCase {
             var bytes = formatSevenProjection(try codec.encodeRun(try saveState(of: pin.run)))
             XCTAssertEqual(bytes.count, pin.byteCount)
             XCTAssertEqual(flagsWord(bytes), 0)
-            XCTAssertEqual(rulesWord(bytes), 34)
+            XCTAssertEqual(rulesWord(bytes), 35)
             bytes[8] = 0
             bytes[9] = 0
             XCTAssertEqual(fnv1a64(bytes), pin.hash)
@@ -352,9 +352,9 @@ final class CreatureRelationsSaveTests: XCTestCase {
     func testLoneRerollAndUnassignedFlagBitsStayRejected() throws {
         let (plain, _) = try makePlainState()
         var bytes = try codec.encodeRun(plain)
-        // Bit 4 (the shop reroll) needs the sanctuary bits; bit 6 is assigned to nothing.
+        // Bit 4 (the shop reroll) needs the sanctuary bits; bit 7 is assigned to nothing.
         for flags: UInt16 in [0x0010, 0x0010 | SaveCodec.creatureRelationsBlockFlag,
-                              0x0040, 0x0040 | SaveCodec.creatureRelationsBlockFlag] {
+                              0x0080, 0x0080 | SaveCodec.creatureRelationsBlockFlag] {
             setU16(flags, in: &bytes, at: 6)
             XCTAssertThrowsError(try codec.decodeRun(bytes)) { error in
                 XCTAssertEqual(error as? SaveError, .unsupportedFlags(flags))

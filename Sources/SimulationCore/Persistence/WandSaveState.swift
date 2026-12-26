@@ -8,6 +8,8 @@ public struct WandSaveState: Equatable, Sendable {
     public let manaRegenPerTick: UInt8
     public let spreadDegrees: Int
     public let slots: [SpellSaveState?]  // count == capacity, index = slot index
+    /// The parts an assembled wand was built from; `nil` for any other wand.
+    public let installedParts: InstalledWandParts?
 
     public init(
         capacity: UInt8,
@@ -17,7 +19,8 @@ public struct WandSaveState: Equatable, Sendable {
         manaMax: UInt8,
         manaRegenPerTick: UInt8,
         spreadDegrees: Int,
-        slots: [SpellSaveState?]
+        slots: [SpellSaveState?],
+        installedParts: InstalledWandParts? = nil
     ) {
         self.capacity = capacity
         self.activeSlotIndex = activeSlotIndex
@@ -27,6 +30,7 @@ public struct WandSaveState: Equatable, Sendable {
         self.manaRegenPerTick = manaRegenPerTick
         self.spreadDegrees = spreadDegrees
         self.slots = slots
+        self.installedParts = installedParts
     }
 
     public init(fromWand wand: Wand) {
@@ -45,5 +49,6 @@ public struct WandSaveState: Equatable, Sendable {
                 modifierApplied: spell.modifierApplied
             )
         }
+        self.installedParts = wand.installedParts
     }
 }

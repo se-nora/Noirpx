@@ -1080,8 +1080,8 @@ through `Flask.collect` (overflow is lost) and a wand part appending to
 stays in the world. A pickup that is not collected ages and is removed after
 `PickupEntity.lifetimeTicks` = 1800 ticks. Pickups and `carriedParts` are not
 part of the simulation snapshot, its digest or `sessionDigest`; run saves carry
-the pickups but not `carriedParts`. `carriedParts` is carried across levels and
-starts empty in a new or restored run. `enterSanctuary` clears the pickups.
+both. `carriedParts` is carried across levels and starts empty in a new run.
+`enterSanctuary` clears the pickups.
 Presentation copies them into `RenderFrame.pickups`
 (`[RenderPickup]`, ascending id: `id`, `kind` gold, a flask tinted by its
 liquid or a violet wand part, `position`, and a small opaque cell `glyph`);
@@ -1359,9 +1359,11 @@ once while the perk is active.
   player has a status, the player's status count and the same four values per
   active status follow the creatures. The live debris comes next, also when
   there is none, with any queued body splash
-  ([debris words](snapshots-digest.md#debris-words)). Only with a boss, a block tagged `0x424F_5353` comes last and covers every saved boss
+  ([debris words](snapshots-digest.md#debris-words)). Only with a boss, a block tagged `0x424F_5353` comes next and covers every saved boss
   value: arena, status, health, position, stage and attack, stage ticks, pattern
   index, target, flash ticks, add ids and reward pickup ids.
+  While a wand holds an installed-part record, the records come last
+  ([session digest](snapshots-digest.md#cave-run-session-digest-creatures-and-debris)).
 - Character state (`healthThousandths`, `lastLandingImpactVelocity`) is outside
   the simulation snapshot and its digest; health is part of `sessionDigest`.
 - No wall-clock or platform input is read; the host supplies ticks.
@@ -1374,8 +1376,10 @@ once while the perk is active.
 commands, random state, liquid flow field, live debris, queued body
 splash), character, health, gold, kills, level, perks, flask,
 wands and their runtimes, creatures, biome hazards, modifiers, player
-statuses, live pickups, the next pickup id and, in the sanctuary, the open shop
-and the tick the run entered it (the sanctuary block);
+statuses, live pickups, the next pickup id, the carried wand parts and each
+wand's installed-part record
+([wand parts block](save-format.md#wand-parts-block)) and, in the sanctuary,
+the open shop and the tick the run entered it (the sanctuary block);
 `SaveCodec.encodeRun`/`decodeRun` write and read it, and
 `CaveRun.restore(from:schedule:)` rebuilds the run, regenerating the world from
 the seed and size and rejecting a metadata mismatch. A run in the sanctuary is
@@ -1390,8 +1394,8 @@ Pickups round-trip with their ids, drops, positions and `remainingTicks`, and
 `restore` keeps their id order. A creature's carried flask is not saved:
 `restore` re-derives `carriedFlask` from the species for living creatures and
 leaves it `nil` for dead ones, so a restored creature cannot drop a second
-flask. The material palette and `carriedParts` are not saved: a restored run
-starts with both empty.
+flask. The material palette is not saved: a restored run starts with an empty
+one.
 
 Creature path state is not saved either: a restored run starts with an empty
 pathfinder and no creature holding a path or goal (see
@@ -1594,8 +1598,9 @@ shop. The generator is a pure function of its arguments.
 
 - **`assembleWand(coreId:gripId:emitterId:)`** — plans with
   `WandAssembly.plan` from the carried parts, `wands[0]`, the sanctuary run's
-  seed and the faster-mana-regen perk. On success it replaces `wands[0]` and
-  removes the three parts from `carriedParts`, only the first carried part
+  seed and the faster-mana-regen perk. On success it replaces `wands[0]`,
+  which records the three parts as `installedParts`, and
+  removes them from `carriedParts`, only the first carried part
   with each consumed id. Returns `.assembled` or
   `.refused(WandAssemblyRefusal)`; outside a sanctuary that is
   `.refused(.notInSanctuary)`. The assembly panel

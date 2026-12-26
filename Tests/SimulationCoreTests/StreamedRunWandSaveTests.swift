@@ -309,6 +309,11 @@ final class StreamedRunWandSaveTests: XCTestCase {
         var regeneration = try layoutWand()
         regeneration.manaPool.regenerationPerTick = regeneration.wand.manaRegenPerTick + 1
         assertEncodeThrows(run, regeneration, .invalidWand(.manaPool), "mana regeneration")
+
+        var recorded = try layoutWand()
+        let part = WandPart(partType: .core, tier: 0, partId: "core").saveState
+        recorded.wand.installedParts = InstalledWandParts(core: part, grip: part, emitter: part)
+        assertEncodeThrows(run, recorded, .invalidWand(.installedParts), "installed parts")
     }
 
     func testEncodeRejectsWandTheFormatCannotHold() throws {

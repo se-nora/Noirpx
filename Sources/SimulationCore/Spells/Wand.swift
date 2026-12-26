@@ -9,6 +9,7 @@ public struct Wand: Equatable, Sendable {
     public var manaRegenPerTick: UInt8        // wand's regen rate (default 1)
     public var spreadDegrees: Int             // projectile spread cone, aim-relative (default 0)
     public var flags: WandPartFlags           // part behaviors read by WandController (default none; not saved)
+    public var installedParts: InstalledWandParts?  // parts it was assembled from; nil for any other wand
 
     public init(slots: [Spell?] = [nil, nil, nil, nil],
                 activeSlotIndex: Int = 0,
@@ -18,7 +19,8 @@ public struct Wand: Equatable, Sendable {
                 manaMax: UInt8 = 255,
                 manaRegenPerTick: UInt8 = 1,
                 spreadDegrees: Int = 0,
-                flags: WandPartFlags = []) {
+                flags: WandPartFlags = [],
+                installedParts: InstalledWandParts? = nil) {
         precondition(capacity >= 1 && capacity <= 8, "capacity must be 1…8")
         precondition(slots.count == capacity, "slots.count must equal capacity")
         precondition(activeSlotIndex >= 0 && activeSlotIndex < capacity, "activeSlotIndex out of bounds")
@@ -31,6 +33,7 @@ public struct Wand: Equatable, Sendable {
         self.manaRegenPerTick = manaRegenPerTick
         self.spreadDegrees = spreadDegrees
         self.flags = flags
+        self.installedParts = installedParts
     }
 
     /// Returns the currently active spell, if any.

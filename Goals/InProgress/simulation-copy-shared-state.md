@@ -65,4 +65,99 @@ The reproduction has not been tried on an older base.
 
 ## Result
 
-Written at delivery.
+A copied `Simulation` or `CaveRun` now owns its state. A copy gets its own chunk storage and an empty snapshot cache on its first change (`Simulation.makeChunkStorageUnique()`, called from `advance` and from outside-tick writes). `Simulation.storageCopyCount` counts these copies.
+
+Shared members that caused it: the `SimulationChunk` objects behind `ChunkTable` (cells, thermal state, velocities, dirty rectangles, moved stamps) changed the result. The `SnapshotCache` box was also shared; on main the only observable difference from that was published table identity, so the test `testDrainingOneUnmutatedCopyLeavesWhatTheOtherPublishes` is a contract test and does not fail on main. The other new independence tests fail on main (7 failed, 1 passed; first failure "single worker edit, original changed: cells of chunk (4,4)").
+
+Reference members of a run:
+
+- ChunkTable and SimulationChunk: independent.
+- SnapshotCache: independent (empty box on first write).
+- PhasedScratch: independent (replaced when shared).
+- audioPlayback: shared by design.
+- COWArray.Buffer: copy on write.
+- ChunkSnapshot and SimulationSnapshot buffers: immutable.
+- Material behavior singletons: immutable.
+- StreamedWorld.pregenerator: shared by design (affects timing only).
+- Creature.movementStepper: struct existentials.
+- Generator closures: pure.
+- MovedTracker.PositionBuffer and SaveCodec.Encoder: locals.
+- SnapshotChunkTable: owned by the cache box.
+- ResidentSimulation.ProposalBuffer: out of scope.
+
+Behavior and limits:
+
+- The simulation worker and the beacon capture now change their run in place. A tick that throws leaves its partial effects on the run.
+- `storageCopyCount` is per value: a copy that advances and is discarded does not raise the original's count. `--snapshot-churn` covers the core streamed run, not the worker; host and cost tests cover the worker.
+- No copy test has a material throw queued at copy time.
+- No showcase scenario and no UI catalog entry: the fix has no visible change.
+
+Checks:
+
+- On base 603d62777: `NOIRPX_WARNING_GATE=1 scripts/checks.sh <worktree> --quick` exit 0 (4860 XCTest passed, 55 skipped; 65 Swift Testing passed; warning gate passed with one baselined warning each for mac-debug and ios-simulator).
+- On base 37268df32: 29 focused copy tests passed; release builds with no warnings; `phased-replay-gate.sh`, `phased-replay-gate.sh --tsan` (0 ThreadSanitizer warnings) and `replay-gate.sh` exit 0; no golden or fingerprint re-recorded.
+- `SimBenchmark --digest`: identical to main in all 9 scenes.
+- `SimBenchmark --allocations`: 1-worker lines equal to main in all 9 scenes (the output has no scan lines). 4-worker lines are information and differ by under 0.1%.
+- `SimBenchmark --snapshot-churn`: passes.
+
+Phased P50 (not met as written): the limit was branch median <= 1.05 x main median on every row. Neither measurement met it. No run was discarded.
+
+### First measurement (branch e5b42d644 against main 901103d26, 5 runs per side, alternating)
+
+P50_TICK_US in microseconds. Ratio is branch median / main median.
+
+| row | main per run | main median | branch per run | branch median | ratio | verdict |
+|---|---|---|---|---|---|---|
+| cave_run_512x256 w1 | 753, 640, 912, 728, 1017 | 753 | 1040, 1366, 951, 732, 746 | 951 | 1.263 | FAIL |
+| cave_run_512x256 w2 | 587, 520, 662, 578, 766 | 587 | 724, 800, 627, 599, 585 | 627 | 1.068 | FAIL |
+| cave_run_512x256 w4 | 596, 478, 631, 654, 783 | 631 | 784, 876, 647, 599, 701 | 701 | 1.111 | FAIL |
+| fire_oil_burn w1 | 116953, 86902, 108370, 114580, 140196 | 114580 | 106169, 99155, 106640, 111027, 109909 | 106640 | 0.931 | PASS |
+| fire_oil_burn w2 | 64062, 53993, 65423, 63138, 74353 | 64062 | 56722, 86200, 61392, 66709, 74082 | 66709 | 1.041 | PASS |
+| fire_oil_burn w4 | 46229, 37268, 44745, 48498, 50000 | 46229 | 39970, 74544, 52030, 63746, 58963 | 58963 | 1.275 | FAIL |
+| idle_cave w1 | 354, 341, 437, 362, 480 | 362 | 429, 603, 532, 360, 370 | 429 | 1.185 | FAIL |
+| idle_cave w2 | 328, 307, 448, 342, 435 | 342 | 385, 709, 452, 330, 320 | 385 | 1.126 | FAIL |
+| idle_cave w4 | 372, 291, 435, 386, 479 | 386 | 453, 713, 474, 340, 368 | 453 | 1.174 | FAIL |
+| sand_avalanche w1 | 8633, 8051, 8152, 7560, 6335 | 8051 | 6542, 5534, 6505, 6441, 6973 | 6505 | 0.808 | PASS |
+| sand_avalanche w2 | 10866, 5129, 4987, 6555, 4982 | 5129 | 5604, 3560, 4360, 4531, 4745 | 4531 | 0.883 | PASS |
+| sand_avalanche w4 | 6304, 3571, 5703, 4599, 5512 | 5512 | 4527, 2638, 5765, 4154, 4352 | 4352 | 0.790 | PASS |
+| water_oil_pool w1 | 145076, 98773, 110586, 112677, 109091 | 110586 | 109438, 93823, 105575, 111261, 109809 | 109438 | 0.990 | PASS |
+| water_oil_pool w2 | 89715, 55640, 64469, 66729, 62193 | 64469 | 64863, 60191, 65673, 69118, 73070 | 65673 | 1.019 | PASS |
+| water_oil_pool w4 | 54846, 39606, 44574, 55411, 57065 | 54846 | 53364, 49537, 57722, 67036, 55631 | 55631 | 1.014 | PASS |
+
+7 of 15 rows are over 1.05.
+
+Load averages (1 min) before each run:
+
+- main runs 1-5 (start of each run): 27.73, 5.26, 14.20, 6.19, 7.38
+- branch runs 1-5 (start of each run): 7.53, 5.59, 5.56, 7.31, 9.71
+
+### Second measurement (branch d8bf7c2f2 against main 37268df32, 9 rounds, 3 arms: main, branch, control = the main binary again)
+
+Load (1 min) ranged from 5.06 to 37.86. P50_TICK_US in microseconds.
+
+| row | main per run | branch per run | control per run | main median | branch median | control median | branch/main | control/main | verdict |
+|---|---|---|---|---|---|---|---|---|---|
+| cave_run_512x256 w1 | 672, 743, 1054, 691, 751, 659, 777, 961, 899 | 969, 802, 780, 852, 992, 1562, 699, 633, 940 | 720, 1102, 769, 791, 747, 1105, 1345, 1224, 1350 | 751 | 852 | 1102 | 1.134 | 1.467 | FAIL |
+| cave_run_512x256 w2 | 559, 619, 1126, 616, 667, 540, 647, 713, 913 | 611, 626, 672, 647, 728, 1668, 582, 519, 790 | 569, 1262, 770, 704, 627, 885, 1483, 1509, 1228 | 647 | 647 | 885 | 1.000 | 1.368 | PASS |
+| cave_run_512x256 w4 | 565, 605, 910, 694, 785, 472, 613, 635, 757 | 569, 585, 480, 712, 498, 1595, 531, 470, 655 | 512, 678, 773, 741, 608, 905, 1282, 1134, 1205 | 635 | 569 | 773 | 0.896 | 1.217 | PASS |
+| fire_oil_burn w1 | 88627, 117743, 105315, 92861, 107897, 113645, 116043, 98000, 261619 | 95402, 115461, 197182, 118243, 116966, 105652, 110646, 92850, 115822 | 114264, 112241, 107531, 107945, 143297, 115967, 239716, 122199, 158304 | 107897 | 115461 | 115967 | 1.070 | 1.075 | FAIL |
+| fire_oil_burn w2 | 52626, 68398, 70031, 57677, 101318, 79853, 79514, 68191, 175328 | 66345, 69905, 61705, 115111, 81330, 62071, 73248, 56995, 65417 | 81373, 67556, 68177, 64441, 90366, 71723, 187457, 109957, 136705 | 70031 | 66345 | 81373 | 0.947 | 1.162 | PASS |
+| fire_oil_burn w4 | 32150, 46776, 48713, 39413, 68187, 66706, 59300, 43775, 55267 | 42536, 50537, 39789, 49159, 46369, 109465, 43798, 38127, 48560 | 55386, 48120, 48341, 49354, 53970, 70856, 102654, 71148, 131212 | 48713 | 46369 | 55386 | 0.952 | 1.137 | PASS |
+| idle_cave w1 | 336, 390, 561, 352, 330, 530, 456, 503, 415 | 470, 431, 333, 445, 409, 679, 360, 333, 406 | 480, 441, 378, 453, 376, 507, 593, 549, 639 | 415 | 409 | 480 | 0.986 | 1.157 | PASS |
+| idle_cave w2 | 298, 336, 676, 330, 326, 526, 428, 498, 469 | 422, 419, 316, 494, 595, 771, 313, 299, 328 | 448, 432, 338, 500, 352, 573, 712, 660, 599 | 428 | 419 | 500 | 0.979 | 1.168 | PASS |
+| idle_cave w4 | 296, 343, 569, 304, 332, 416, 365, 448, 425 | 434, 374, 316, 500, 623, 695, 299, 293, 444 | 374, 507, 388, 463, 355, 574, 621, 597, 646 | 365 | 434 | 507 | 1.189 | 1.389 | FAIL |
+| sand_avalanche w1 | 5646, 6578, 8064, 5567, 6230, 7895, 13005, 9477, 9515 | 6366, 7446, 18628, 8413, 9506, 5490, 7627, 15300, 7381 | 6336, 8096, 6489, 6891, 6014, 7335, 6209, 5552, 5773 | 7895 | 7627 | 6336 | 0.966 | 0.803 | PASS |
+| sand_avalanche w2 | 3530, 4689, 5012, 5028, 5758, 6599, 8361, 10555, 6936 | 3606, 4259, 17591, 6821, 5653, 4507, 4319, 10559, 8144 | 4571, 6579, 4105, 5909, 5449, 5022, 4708, 3938, 3315 | 5758 | 5653 | 4708 | 0.982 | 0.818 | PASS |
+| sand_avalanche w4 | 2941, 3583, 3393, 2744, 4948, 6212, 7637, 4299, 6259 | 2049, 2678, 14313, 3928, 4274, 4777, 3672, 7134, 5048 | 5067, 5051, 4165, 4831, 2993, 4505, 6653, 3160, 2504 | 4299 | 4274 | 4505 | 0.994 | 1.048 | PASS |
+| water_oil_pool w1 | 93829, 108076, 107351, 91360, 112774, 161224, 112289, 118640, 267635 | 97565, 113148, 264073, 110295, 110851, 95939, 107362, 118987, 131799 | 102950, 114293, 111546, 106766, 119145, 127683, 95421, 94036, 117638 | 112289 | 110851 | 111546 | 0.987 | 0.993 | PASS |
+| water_oil_pool w2 | 53856, 65803, 63889, 53293, 100726, 65538, 66875, 69476, 148692 | 60026, 60985, 148892, 84399, 61858, 59606, 72927, 65433, 80272 | 70909, 65961, 58603, 95226, 78855, 74751, 64317, 59158, 73945 | 65803 | 65433 | 70909 | 0.994 | 1.078 | PASS |
+| water_oil_pool w4 | 40123, 52828, 51751, 40859, 81909, 48862, 49256, 51363, 97321 | 44252, 44347, 88375, 62602, 42298, 48320, 66271, 45232, 62226 | 52683, 44664, 50605, 65489, 55279, 51126, 96006, 48164, 58683 | 51363 | 48320 | 52683 | 0.941 | 1.026 | PASS |
+
+3 of 15 branch rows are over 1.05. The control is over 1.05 on 10 of 15 rows and under 0.95 on 2. So this machine's noise is larger than the 5% limit, and the measurement can neither show nor rule out a slowdown of that size.
+
+Not verified:
+
+- Whether tick time changed: the machine noise was larger than the 5% limit.
+- The phased digest match was checked for round 1 of the second measurement only.
+- Physical iPhone.
+- Visual check (recorded UNVERIFIED): in the Release macOS app driven headless, a live Cave Run advanced, movement and damage accumulated across ticks, and New Run started clean. A lasting player edit of the terrain was not shown (a firebolt left no visible terrain change), so that part rests on the host tests.

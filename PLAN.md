@@ -2422,8 +2422,9 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   no live chunk reader. Tradeoff: same-tick changes are not heard. Rejected
   `Simulation: WorldProvider`: `Simulation` is a non-Sendable struct, its
   `Material` does not match the provider's `Material?`, the core must not
-  depend on the host protocol, and a per-tick copy shares the ChunkTable and
-  phasedScratch and forces a detach. Way back: remove the
+  depend on the host protocol, and a per-tick copy is expensive: the first
+  change to that copy, or to the original while the copy lives, copies all
+  chunk storage. Way back: remove the
   `setAudioOcclusionSink` line in `GameModel`. See
   [occlusion](docs/interfaces/host-and-input.md#listener-relative-spatial-audio-this-increment).
 - **The chunk flow field is saved and hashed, and feeds no material rule:** each

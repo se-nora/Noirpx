@@ -141,7 +141,7 @@ struct BeaconCapture {
     }
 
     mutating func captureFrame() -> [UInt8] {
-        let (pixels, _) = FixturePixels.rasterize(snapshot: simulation.snapshot, viewport: viewport, character: character)
+        let (pixels, _, _) = FixturePixels.rasterize(snapshot: simulation.snapshot, viewport: viewport, character: character)
         var lit = pixels
         let light = FixturePixels.lightMap(snapshot: simulation.snapshot, viewport: viewport, character: character)
         FixturePixels.applyLightMap(to: &lit, lightMap: light, width: viewport.columns, height: viewport.rows, ambient: RenderLightSource.defaultAmbientLevel)
@@ -240,7 +240,7 @@ struct CaveCapture {
         let frame = frameCount
         frameCount += 1
 
-        let (pixels, _) = FixturePixels.rasterize(snapshot: caveRun.simulation.snapshot, viewport: viewport, character: caveRun.character,
+        let (pixels, _, _) = FixturePixels.rasterize(snapshot: caveRun.simulation.snapshot, viewport: viewport, character: caveRun.character,
                                                   pickups: caveRun.pickups, boss: caveRun.boss, frame: frame,
                                                   background: .cave(caveRun.biomeName))
         var lit = pixels

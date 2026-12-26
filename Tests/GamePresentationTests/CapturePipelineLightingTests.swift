@@ -16,7 +16,7 @@ final class CapturePipelineLightingTests: XCTestCase {
         let snapshot = simulation.snapshot
 
         // Unlit rasterization (base color at cell resolution).
-        let (basePixels, _) = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport, character: nil)
+        let (basePixels, _, _) = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport, character: nil)
 
         // Lit pipeline: lightMap (no character = emissive only) + applyLightMap(ambient: 0.15).
         let light = FixturePixels.lightMap(snapshot: snapshot, viewport: viewport, character: nil)
@@ -57,7 +57,7 @@ final class CapturePipelineLightingTests: XCTestCase {
         try simulation.advance(activeChunks: ChunkRegion(x: 1000...1000, y: 1000...1000))
         let snapshot = simulation.snapshot
 
-        let (basePixels, _) = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport, character: character)
+        let (basePixels, _, _) = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport, character: character)
         let light = FixturePixels.lightMap(snapshot: snapshot, viewport: viewport, character: character)
         var litPixels = basePixels
         FixturePixels.applyLightMap(to: &litPixels, lightMap: light, width: viewport.columns, height: viewport.rows, ambient: 0.15)
@@ -107,12 +107,12 @@ final class CapturePipelineLightingTests: XCTestCase {
         try simulation.advance(activeChunks: ChunkRegion(x: 1000...1000, y: 1000...1000))
         let snapshot = simulation.snapshot
 
-        let (base1, _) = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport, character: nil)
+        let (base1, _, _) = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport, character: nil)
         let light1 = FixturePixels.lightMap(snapshot: snapshot, viewport: viewport, character: nil)
         var lit1 = base1
         FixturePixels.applyLightMap(to: &lit1, lightMap: light1, width: viewport.columns, height: viewport.rows, ambient: 0.15)
 
-        let (base2, _) = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport, character: nil)
+        let (base2, _, _) = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport, character: nil)
         let light2 = FixturePixels.lightMap(snapshot: snapshot, viewport: viewport, character: nil)
         var lit2 = base2
         FixturePixels.applyLightMap(to: &lit2, lightMap: light2, width: viewport.columns, height: viewport.rows, ambient: 0.15)

@@ -100,7 +100,7 @@ func runScene(_ scene: any BenchmarkScene, measuredTicks: Int,
         let t1 = nowMicroseconds()
         let snapshot = scene.snapshot
         let t2 = nowMicroseconds()
-        let (pixels, _) = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport!,
+        let (pixels, _, _) = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport!,
                                                   character: scene.character)
         _ = pixels // keep rasterization work live
         let t3 = nowMicroseconds()

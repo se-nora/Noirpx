@@ -264,6 +264,91 @@ final class WitchLayerTests: XCTestCase {
         XCTAssertEqual(untouched.pixels, layer.pixels)
     }
 
+    /// In the whole picture, every cell that something in front of her changes
+    /// shows that thing alone; every other cell looks as it does without it.
+    func testWholePictureKeepsEveryFrontLayerInFrontOfHer() throws {
+        let side = Self.side, width = Self.columns * side, height = Self.rows * side
+        let center = CellPosition(x: player.x + 2, y: player.y + 4)
+        let viewport = try XCTUnwrap(FixtureViewport(drawableWidth: Double(width), drawableHeight: Double(height),
+                                                     center: camera, longEdgeCells: Self.columns, worldBounds: nil))
+        XCTAssertEqual([viewport.columns, viewport.rows], [Self.columns, Self.rows])
+        let target = SIMD2(Float(camera.x), Float(camera.y))
+        let renderCamera = RenderCamera(position: target, columns: Self.columns, rows: Self.rows,
+                                        longEdgeCells: Self.columns)
+        func frame(creatures: [RenderCreature] = [], projectiles: [ProjectileSnapshot] = [],
+                   debris: [DebrisParticleSnapshot] = [], pickups: [RenderPickup] = [], boss: RenderBoss? = nil,
+                   exitBoundaryRow: Int? = nil) -> RenderFrame {
+            RenderFrame(materialDirtyRects: [], creatures: creatures, particleEmitters: [], lightSources: [],
+                        camera: CameraData(targetCenter: target), tick: 4, projectiles: projectiles, debris: debris,
+                        pickups: pickups, boss: boss, exitBoundaryRow: exitBoundaryRow, playerPosition: player)
+        }
+        /// The whole picture, and the lit cells under her at the same size.
+        func pictures(_ frame: RenderFrame, _ snapshot: SimulationSnapshot,
+                      userInterface: LayerOutput? = nil) -> (whole: [UInt8], cells: [UInt8]) {
+            var layers = RenderGraph.executeHeadless(frame: frame, viewport: viewport, camera: renderCamera,
+                                                     snapshot: snapshot)
+            if let userInterface { layers[6] = userInterface }
+            let whole = RenderGraph.image(layers, viewport: viewport, frame: frame, camera: renderCamera,
+                                          snapshot: snapshot, ambient: 1, width: width, height: height)
+            let cells = RenderGraph.composite(layers, viewport: viewport, frame: frame, camera: renderCamera,
+                                              lighting: .lit(ambient: 1))
+            return (whole, upscaleNearest(cells, fromWidth: Self.columns, fromHeight: Self.rows,
+                                          toWidth: width, toHeight: height))
+        }
+        /// The cells in which two pictures differ, and the number of pixels.
+        func difference(_ first: [UInt8], _ second: [UInt8]) -> (cells: Set<Cell>, pixels: Int) {
+            let changed = (0..<width * height).filter { first[4 * $0..<4 * $0 + 4] != second[4 * $0..<4 * $0 + 4] }
+            return (Set(changed.map { Cell(column: $0 % width / side, row: $0 / width / side) }), changed.count)
+        }
+
+        let empty = snapshot([])
+        let alone = pictures(frame(), empty)
+        let her = difference(alone.whole, alone.cells)
+        let layer = drawn()
+        XCTAssertEqual(her.cells, Set(try bodyCells(of: layer)))
+        XCTAssertEqual(her.pixels, (0..<layer.pixels.count / 4).filter { layer.pixels[4 * $0 + 3] != 0 }.count)
+
+        let position = FixedPoint.fromCells(x: center.x, y: center.y)
+        let projectile = ProjectileSnapshot(id: 1, blueprintId: "firebolt", position: position, velocity: .zero,
+                                            gravityFactor: 1, maxSpeed: 256, lifetimeTicks: 100, age: 0,
+                                            hasImpacted: false)
+        let debris = DebrisParticleSnapshot(from: DebrisParticle(id: 1, material: .sand, position: position,
+                                                                 velocity: .zero, gravityFactor: 128,
+                                                                 lifetimeTicks: 120))
+        let creature = RenderCreature(id: 1, position: center, kind: .crawler, velocity: .zero, animationState: .idle,
+                                      facing: 1, hitFlashTicks: 0)
+        // Its lower corners are empty: the wide upper rows end on her center column.
+        let bossPosition = CellPosition(x: center.x - 16, y: center.y - 8)
+        let boss = try XCTUnwrap(RenderBoss(BossEncounter(
+            arena: BossArena(originX: 0, originY: 0, mirrored: false), status: .engaged,
+            health: BossEncounter.maxHealth, position: bossPosition, stage: .recover, stageTicksRemaining: 10,
+            patternIndex: 0, target: nil, hitFlashTicksRemaining: 0, addIds: [], rewardPickupIds: []
+        )))
+        let pickup = RenderPickup(PickupEntity(id: 1, drop: .gold(amount: 5), position: center))
+        let column = center.x - camera.x + Self.columns / 2, row = Self.rows / 2 - 1 - center.y + camera.y
+        var interface = [UInt8](repeating: 0, count: Self.columns * Self.rows * 4)
+        interface.replaceSubrange(4 * (row * Self.columns + column)..<4 * (row * Self.columns + column) + 4,
+                                  with: [10, 200, 30, 255])
+        let fronts: [(name: String, pictures: (whole: [UInt8], cells: [UInt8]))] = [
+            ("projectile", pictures(frame(projectiles: [projectile]), empty)),
+            ("debris", pictures(frame(debris: [debris]), empty)),
+            ("creature", pictures(frame(creatures: [creature]), empty)),
+            ("boss", pictures(frame(boss: boss), empty)),
+            ("pickup", pictures(frame(pickups: [pickup]), empty)),
+            ("hazard mark", pictures(frame(), snapshot([(center, .fire, false)]))),
+            ("exit dash", pictures(frame(exitBoundaryRow: center.y), empty)),
+            ("UI cell", pictures(frame(), empty, userInterface: LayerOutput(pixels: interface))),
+        ]
+        for (name, front) in fronts {
+            let changed = difference(front.cells, alone.cells).cells
+            XCTAssertFalse(changed.isDisjoint(with: her.cells), "\(name) does not reach her")
+            XCTAssertTrue(difference(front.whole, front.cells).cells == her.cells.subtracting(changed),
+                          "she shows through the \(name) or is hidden beside it")
+            XCTAssertTrue(difference(front.whole, alone.whole).cells.isSubset(of: changed),
+                          "the \(name) changes her elsewhere")
+        }
+    }
+
     // MARK: - Hazard marks
 
     func testHazardMarksMatchTheChunkWalk() {

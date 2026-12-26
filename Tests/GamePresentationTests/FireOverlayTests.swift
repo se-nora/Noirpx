@@ -55,10 +55,16 @@ final class FireOverlayTests: XCTestCase {
         try simulation.setThermalState(.init(heat: 80, isBurning: true), at: oil)
         try simulation.setThermalState(.init(heat: 79), at: cold)
         try simulation.setThermalState(.init(heat: 99), at: warmPitch)
-        let normal: [UInt8] = [180, 226, 230, 255]
+        let background: [UInt8] = [15, 20, 31, 255]
+        let robe: [UInt8] = [56, 42, 80, 255]
         func frame() -> [UInt8] {
             FixturePixels.rasterize(snapshot: simulation.snapshot, viewport: viewport,
                                     character: character).pixels
+        }
+        /// What the cell shows without a player.
+        func scene(at cell: CellPosition) -> [UInt8] {
+            pixel(FixturePixels.rasterize(snapshot: simulation.snapshot, viewport: viewport).pixels,
+                  viewport: viewport, at: cell)
         }
         let old = simulation.snapshot
         let isolated = frame()
@@ -66,27 +72,33 @@ final class FireOverlayTests: XCTestCase {
             let mark = pixel(isolated, viewport: viewport, at: cell)
             for neighbor in neighbors(cell) {
                 let visible = pixel(isolated, viewport: viewport, at: neighbor)
-                XCTAssertEqual(visible, normal)
+                XCTAssertEqual(visible, background)
                 XCTAssertGreaterThanOrEqual(contrast(mark, visible), 4.5)
             }
+            XCTAssertGreaterThanOrEqual(contrast(mark, robe), 4.5)
         }
-        XCTAssertEqual(pixel(isolated, viewport: viewport, at: cold), normal)
-        XCTAssertEqual(pixel(isolated, viewport: viewport, at: warmPitch), normal)
+        for cell in [cold, warmPitch] {
+            XCTAssertNotEqual(scene(at: cell), background)
+            XCTAssertEqual(pixel(isolated, viewport: viewport, at: cell), scene(at: cell))
+        }
         XCTAssertEqual(simulation.snapshot, old)
 
         try simulation.advance()
         let movedOil = CellPosition(x: 1, y: 11)
         XCTAssertEqual(try simulation.snapshot.material(at: movedOil), .oil)
         XCTAssertTrue(try simulation.snapshot.thermalState(at: movedOil).isBurning)
-        XCTAssertGreaterThanOrEqual(contrast(pixel(frame(), viewport: viewport, at: movedOil), normal), 4.5)
-        XCTAssertEqual(pixel(frame(), viewport: viewport, at: oil), normal)
+        for tone in [background, robe] {
+            XCTAssertGreaterThanOrEqual(contrast(pixel(frame(), viewport: viewport, at: movedOil), tone), 4.5)
+        }
+        XCTAssertEqual(pixel(frame(), viewport: viewport, at: oil), scene(at: oil))
 
         try simulation.enqueue(.init(tick: 3, position: .init(x: 1, y: 12), material: .water))
         try simulation.enqueue(.init(tick: 3, position: fire, material: .empty))
         try simulation.advance()
         XCTAssertEqual(try simulation.snapshot.thermalState(at: movedOil), ThermalCellState(heat: 0, isBurning: false, burnElapsed: 1, fireElapsed: 0))
-        XCTAssertEqual(pixel(frame(), viewport: viewport, at: movedOil), normal)
-        XCTAssertEqual(pixel(frame(), viewport: viewport, at: fire), normal)
+        for cell in [movedOil, fire] {
+            XCTAssertEqual(pixel(frame(), viewport: viewport, at: cell), scene(at: cell))
+        }
     }
 
     func testAllAdjacentPitchEdgesAreVisibleWithoutFalsePositives() throws {

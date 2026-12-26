@@ -299,7 +299,7 @@ enum ScenarioRender {
                             witch: WitchBody?, creatures: [Creature], pickups: [PickupEntity], boss: BossEncounter?,
                             residentChunks: Set<ChunkPosition>?,
                             background: BackgroundBiomeSource, frame: UInt64) -> [UInt8] {
-        var (cells, _) = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport,
+        var (cells, _, _) = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport,
                                                  character: character, creatures: creatures,
                                                  pickups: pickups, boss: boss, frame: frame, background: background)
         let light = frameLightMap(snapshot: snapshot, viewport: viewport, character: character,

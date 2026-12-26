@@ -51,7 +51,8 @@ public struct RenderFrame: Equatable, Sendable {
     public let background: BackgroundBiomeSource
 
     /// The witch's body (from the run's `witchBody`); nil for a frame built
-    /// without a run. Nothing draws it.
+    /// without a run, which shows an idle witch at `playerPosition`
+    /// (`drawnWitch`).
     public internal(set) var witch: RenderWitch?
 
     /// The player's lower-left cell at this tick (from the run's character),

@@ -413,7 +413,7 @@ final class RenderGraphTests: XCTestCase {
         let (snapshot, frame, viewport, character) = try makeTestFrame(seed: 0xDEAD_BEEF_CAFE_BABE)
         let camera = makeCamera(viewport: viewport, character: character)
 
-        // Character covers a 5x9 block at camera target center - (2, 4).
+        // The 5x9 box of the character is at camera target center - (2, 4).
         let frameCameraTarget = CellPosition(
             x: Int(frame.camera.targetCenter.x.rounded()),
             y: Int(frame.camera.targetCenter.y.rounded())
@@ -421,7 +421,7 @@ final class RenderGraphTests: XCTestCase {
         let charX = frameCameraTarget.x - FixtureCharacter.width / 2
         let charY = frameCameraTarget.y - FixtureCharacter.height / 2
 
-        // Overlap position: center of character block (world coordinates)
+        // Overlap position: center of the character box (world coordinates)
         let overlapX = charX + 2
         let overlapY = charY + 4
 
@@ -508,9 +508,9 @@ final class RenderGraphTests: XCTestCase {
         XCTAssertEqual(basePixels[index * 4 + 3], 0xff, "Alpha should be opaque")
     }
 
-    /// Test hazard contrast: MaterialPass draws character block with opaque pixels.
-    /// Hazard marks (adjacent burning materials) read character pixel luminance for contrast.
-    func testBurningPitchOilAdjacentToCharacter() throws {
+    /// The materials layer shows the scene in the character box; the witch has
+    /// a picture of her own.
+    func testMaterialsLayerShowsTheSceneInTheCharacterBox() throws {
         let (snapshot, frame, viewport, character) = try makeTestFrame(seed: 0xFEED_FACE_DEAD_BEEF)
         let camera = makeCamera(viewport: viewport, character: character)
 
@@ -520,32 +520,24 @@ final class RenderGraphTests: XCTestCase {
             camera: camera,
             snapshot: snapshot
         )
+        let scene = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport, frame: frame.tick).pixels
 
-        // Character block at camera target center - (2, 4) size 5x9
-        let frameCameraTarget = CellPosition(
-            x: Int(frame.camera.targetCenter.x.rounded()),
-            y: Int(frame.camera.targetCenter.y.rounded())
-        )
-        let charX = frameCameraTarget.x - FixtureCharacter.width / 2
-        let charY = frameCameraTarget.y - FixtureCharacter.height / 2
-        let camX = Int(camera.position.x.rounded())
-        let camY = Int(camera.position.y.rounded())
-
-        // Check a pixel inside the character block from materials layer (index 1)
-        let screenX = charX + 2 - camX + viewport.columns / 2
-        let screenY = viewport.rows / 2 - 1 - (charY + 4) + camY
-
-        guard (0..<viewport.columns).contains(screenX), (0..<viewport.rows).contains(screenY) else {
-            XCTFail("Character pixel out of viewport"); return
+        for dy in 0..<FixtureCharacter.height {
+            for dx in 0..<FixtureCharacter.width {
+                let column = frame.playerPosition.x + dx - viewport.center.x + viewport.columns / 2
+                let row = viewport.rows / 2 - 1 - (frame.playerPosition.y + dy) + viewport.center.y
+                guard (0..<viewport.columns).contains(column), (0..<viewport.rows).contains(row) else {
+                    XCTFail("Character cell out of viewport"); return
+                }
+                let pixel = row * viewport.columns + column
+                let color = FixturePixels.loadRGBA(outputs[1].pixels, pixel: pixel)
+                XCTAssertEqual(color >> 24, 0xff, "opaque at (\(dx), \(dy))")
+                XCTAssertEqual(color, FixturePixels.loadRGBA(scene, pixel: pixel), "scene at (\(dx), \(dy))")
+            }
         }
-
-        let index = screenY * viewport.columns + screenX
-        let matLayer = outputs[1]
-        // Character block is drawn in MaterialPass with opaque beige color
-        XCTAssertEqual(matLayer.pixels[index * 4 + 3], 0xff, "Character block should be opaque in materials layer")
-        XCTAssertEqual(matLayer.pixels[index * 4], 0xb4, "Character R (little-endian 0xb4)")
-        XCTAssertEqual(matLayer.pixels[index * 4 + 1], 0xe2, "Character G")
-        XCTAssertEqual(matLayer.pixels[index * 4 + 2], 0xe6, "Character B")
+        let witch = RenderGraph.witchLayer(outputs, viewport: viewport, frame: frame, camera: camera,
+                                           snapshot: snapshot, flash: nil)
+        XCTAssertTrue(witch.pixels.contains { $0 != 0 }, "the witch is not drawn")
     }
 
     /// Test blast flash composite: active blastFlash blends fire color over base layers

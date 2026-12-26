@@ -154,7 +154,7 @@ func runAllocationScene(_ scene: any BenchmarkScene, schedule: SimulationSchedul
                                   activeChunks: activeChunks)
         }
         let snapshot = scene.snapshot
-        let (pixels, _) = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport!,
+        let (pixels, _, _) = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport!,
                                                   character: scene.character)
         _ = pixels // keep rasterization work live, as runScene does
     }

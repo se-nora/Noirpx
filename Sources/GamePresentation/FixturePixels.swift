@@ -237,28 +237,86 @@ public enum FixturePixels {
         }
     }
 
-    /// Counts chunks with at least one nonempty cell in the camera.
+    /// Rasterizes the camera without a player, one pixel per cell. Counts
+    /// chunks with at least one nonempty cell in the camera.
     public static func rasterize(snapshot: SimulationSnapshot, viewport: FixtureViewport,
-                                 character: FixtureCharacter? = nil,
                                  creatures: [Creature] = [], pickups: [PickupEntity] = [],
                                  boss: BossEncounter? = nil,
                                  frame: UInt64 = 0, background: BackgroundBiomeSource = .none)
         -> (pixels: [UInt8], renderedChunks: Int) {
+        let raster = rasterize(snapshot: snapshot, viewport: viewport, character: nil, creatures: creatures,
+                               pickups: pickups, boss: boss, frame: frame, background: background)
+        return (raster.pixels, raster.renderedChunks)
+    }
+
+    /// Rasterizes the camera with the player's hazard marks in `pixels` and the
+    /// witch in her own layer, resolved against everything in front of her.
+    /// `witch` nil draws her idle at the character's position; the layer is nil
+    /// only without a character. Counts chunks as the overload above does.
+    public static func rasterize(snapshot: SimulationSnapshot, viewport: FixtureViewport,
+                                 character: FixtureCharacter?, witch: RenderWitch? = nil,
+                                 creatures: [Creature] = [], pickups: [PickupEntity] = [],
+                                 boss: BossEncounter? = nil,
+                                 frame: UInt64 = 0, background: BackgroundBiomeSource = .none)
+        -> (pixels: [UInt8], renderedChunks: Int, witch: WitchLayer?) {
+        let player = character.map { (position: $0.position, witch: witch ?? RenderWitch(WitchBody(at: $0.position))) }
+        let boxes = creatures.filter(\.alive).map { creature in
+            CellScene.CreatureBox(position: creature.position, width: creature.width, height: creature.height,
+                                  kind: creature.kind, isAttacking: creature.state == .attack)
+        }
+        return rasterize(CellScene(
+            snapshot: snapshot, cameraX: viewport.center.x, cameraY: viewport.center.y, tick: frame,
+            background: background, player: player, projectiles: snapshot.projectiles, debris: snapshot.debris,
+            creatures: boxes, boss: boss.flatMap(RenderBoss.init), pickups: RenderPickup.make(pickups),
+            blastFlash: snapshot.blastFlash, flashTick: snapshot.tick), viewport: viewport)
+    }
+
+    /// Everything one cell raster shows, whichever state it comes from.
+    private struct CellScene {
+        /// A creature, drawn as its body box; `position` is the lower-left cell.
+        struct CreatureBox {
+            let position: CellPosition
+            let width: Int
+            let height: Int
+            let kind: Creature.Kind
+            let isAttacking: Bool
+        }
+
+        let snapshot: SimulationSnapshot?
+        let cameraX: Int
+        let cameraY: Int
+        /// Tick of the cell colors.
+        let tick: UInt64
+        let background: BackgroundBiomeSource
+        let player: (position: CellPosition, witch: RenderWitch)?
+        let projectiles: [ProjectileSnapshot]
+        let debris: [DebrisParticleSnapshot]
+        let creatures: [CreatureBox]
+        let boss: RenderBoss?
+        let pickups: [RenderPickup]
+        let blastFlash: BlastFlash
+        let flashTick: UInt64
+    }
+
+    /// Draws `scene` back to front. Every cell written after the marks also
+    /// empties the witch's texels there, so her layer holds only what shows.
+    private static func rasterize(_ scene: CellScene, viewport: FixtureViewport)
+        -> (pixels: [UInt8], renderedChunks: Int, witch: WitchLayer?) {
         let width = viewport.columns
         let height = viewport.rows
-        var pixels = backgroundPixels(width: width, height: height, originX: viewport.center.x - width / 2,
-                                      topY: viewport.center.y + height / 2 - 1, source: background)
-        let player = character?.position
-        var hazardMarks: [PlayerOverlay.Mark] = []
+        let camX = scene.cameraX
+        let camY = scene.cameraY
+        var pixels = backgroundPixels(width: width, height: height, originX: camX - width / 2,
+                                      topY: camY + height / 2 - 1, source: scene.background)
         var renderedChunks = 0
         let visibleChunks = viewport.visibleChunks
-        for chunk in snapshot.fullChunks where visibleChunks.contains(chunk.position) {
+        for chunk in scene.snapshot?.fullChunks ?? [] where visibleChunks.contains(chunk.position) {
             var chunkVisible = false
             for (index, material) in chunk.cells.enumerated() where material != .empty {
                 let worldX = chunk.position.x * Simulation.chunkWidth + index % Simulation.chunkWidth
                 let worldY = chunk.position.y * Simulation.chunkWidth + index / Simulation.chunkWidth
-                let x = worldX - viewport.center.x + width / 2
-                let y = height / 2 - 1 - worldY + viewport.center.y
+                let x = worldX - camX + width / 2
+                let y = height / 2 - 1 - worldY + camY
                 guard (0..<width).contains(x), (0..<height).contains(y) else { continue }
                 chunkVisible = true
                 // Only pitch/oil consult the thermal state for color; skip the read otherwise.
@@ -270,74 +328,84 @@ public enum FixturePixels {
                     isBurning: isBurning,
                     worldX: worldX,
                     worldY: worldY,
-                    tick: frame
+                    tick: scene.tick
                 )
 
                 pixels[y * width + x] = color.littleEndian
-                if let player,
-                   PlayerOverlay.isMarkCell(material: material, isBurning: isBurning,
-                                            worldX: worldX, worldY: worldY, player: player) {
-                    hazardMarks.append(.init(index: y * width + x, parity: (worldX ^ worldY) & 1))
-                }
             }
             if chunkVisible { renderedChunks += 1 }
         }
-        if let player {
-            PlayerOverlay.drawBlock(at: player, into: &pixels, width: width, height: height,
-                                    camX: viewport.center.x, camY: viewport.center.y)
-            PlayerOverlay.drawMarks(hazardMarks, into: &pixels, width: width, height: height)
+
+        var witch: WitchLayer?
+        if let player = scene.player {
+            var layer = WitchLayer()
+            layer.draw(player.witch, cameraX: camX, cameraY: camY, columns: width, rows: height)
+            if let snapshot = scene.snapshot {
+                let marks = PlayerOverlay.hazardMarks(in: snapshot, player: player.position, cameraX: camX,
+                                                      cameraY: camY, columns: width, rows: height)
+                PlayerOverlay.drawMarks(marks, player: player.position, cameraX: camX, cameraY: camY,
+                                        into: &pixels, width: width, height: height)
+                layer.hideHazardMarks(in: snapshot, player: player.position)
+            }
+            witch = layer
+        }
+
+        /// Writes one opaque cell in front of everything so far; off screen it is ignored.
+        func drawInFront(worldX: Int, worldY: Int, color: UInt32) {
+            let x = worldX - camX + width / 2
+            let y = height / 2 - 1 - worldY + camY
+            guard (0..<width).contains(x), (0..<height).contains(y) else { return }
+            pixels[y * width + x] = color.littleEndian
+            witch?.hide(column: x, row: y)
         }
 
         // Draw projectiles on top of everything (single pixel tinted by primary material).
-        for projectile in snapshot.projectiles {
+        for projectile in scene.projectiles {
             let cell = projectile.position.cell()
-            let x = cell.x - viewport.center.x + width / 2
-            let y = height / 2 - 1 - cell.y + viewport.center.y
-            guard (0..<width).contains(x), (0..<height).contains(y) else { continue }
             let material = RecipeRegistry.blueprintById[projectile.blueprintId]?.primaryMaterial ?? .empty
-            let color = materialColor(material)
-            pixels[y * width + x] = color.littleEndian
+            drawInFront(worldX: cell.x, worldY: cell.y, color: materialColor(material))
         }
 
         // Draw debris particles on top of projectiles (single pixel tinted by material).
         // Sort by ID for deterministic order-independence.
-        for particle in snapshot.debris.sorted(by: { $0.id < $1.id }) {
-            let cell = particle.cell
-            let x = cell.x - viewport.center.x + width / 2
-            let y = height / 2 - 1 - cell.y + viewport.center.y
-            guard (0..<width).contains(x), (0..<height).contains(y) else { continue }
-            let color = materialColor(particle.material)
-            pixels[y * width + x] = color.littleEndian
+        for particle in scene.debris.sorted(by: { $0.id < $1.id }) {
+            drawInFront(worldX: particle.cell.x, worldY: particle.cell.y, color: materialColor(particle.material))
         }
 
         // Draw creatures in per-kind palette colors (from speciesCatalog paletteKey).
         // Brighter when attacking.
-        for creature in creatures where creature.alive {
+        for creature in scene.creatures {
             let base = creatureColor(kind: creature.kind)
-            let color: UInt32 = creature.state == .attack ? lighter(color: base) : base
+            let color: UInt32 = creature.isAttacking ? lighter(color: base) : base
             for dy in 0..<creature.height {
                 for dx in 0..<creature.width {
-                    let x = creature.position.x + dx - viewport.center.x + width / 2
-                    let y = height / 2 - 1 - creature.position.y - dy + viewport.center.y
-                    guard (0..<width).contains(x), (0..<height).contains(y) else { continue }
-                    pixels[y * width + x] = color.littleEndian
+                    drawInFront(worldX: creature.position.x + dx, worldY: creature.position.y + dy, color: color)
                 }
             }
         }
 
-        // Draw the boss over creatures.
-        drawBoss(boss.flatMap(RenderBoss.init), into: &pixels, width: width, height: height,
-                 camX: viewport.center.x, camY: viewport.center.y)
+        // Draw the boss over creatures; `CreaturePass` writes the same cells as bytes.
+        scene.boss?.draw(columns: width, rows: height, cameraX: camX, cameraY: camY) { pixel, color in
+            pixels[pixel] = color.littleEndian
+            witch?.hide(column: pixel % width, row: pixel / width)
+        }
 
-        // Draw loot pickup glyphs on top of creatures, ascending id.
-        drawPickups(RenderPickup.make(pickups), into: &pixels, width: width, height: height,
-                    camX: viewport.center.x, camY: viewport.center.y)
+        // Draw loot pickup glyphs on top of creatures, in array order (ascending
+        // id); `CreaturePass` writes the same colors as bytes so the RenderGraph
+        // composite stays identical.
+        for pickup in scene.pickups {
+            for cell in pickup.glyph {
+                drawInFront(worldX: pickup.position.x + cell.dx, worldY: pickup.position.y + cell.dy,
+                            color: cell.color)
+            }
+        }
 
         // Blast flash over everything drawn so far.
         var rgba = pixels.withUnsafeBytes { Array($0) }
-        applyBlastFlash(snapshot.blastFlash, frameTick: snapshot.tick, to: &rgba, columns: width, rows: height,
-                        cameraX: viewport.center.x, cameraY: viewport.center.y)
-        return (rgba, renderedChunks)
+        let flash = applyBlastFlash(scene.blastFlash, frameTick: scene.flashTick, to: &rgba, columns: width,
+                                    rows: height, cameraX: camX, cameraY: camY)
+        witch?.applyFlash(flash)
+        return (rgba, renderedChunks, witch)
     }
 
     /// Rasterizes a single chunk into a 64x64 RGBA pixel buffer.
@@ -391,7 +459,7 @@ public enum FixturePixels {
 
     /// Rasterizes the camera with RGBA rows ordered from top to bottom.
     public static func rgba(snapshot: SimulationSnapshot, viewport: FixtureViewport, frame: UInt64 = 0) -> [UInt8] {
-        rasterize(snapshot: snapshot, viewport: viewport, character: nil, frame: frame).pixels
+        rasterize(snapshot: snapshot, viewport: viewport, frame: frame).pixels
     }
 
     /// Emissive+player light map with full-intensity radii and smooth fades to
@@ -483,30 +551,6 @@ public enum FixturePixels {
         }
     }
 
-    /// Draws pickup glyphs in array order as opaque pixels. Shared by
-    /// `rasterize` and `rasterizeFromRenderFrame`; `CreaturePass` writes the
-    /// same colors as bytes so the RenderGraph composite stays identical.
-    static func drawPickups(_ pickups: [RenderPickup], into pixels: inout [UInt32],
-                            width: Int, height: Int, camX: Int, camY: Int) {
-        for pickup in pickups {
-            for cell in pickup.glyph {
-                let x = pickup.position.x + cell.dx - camX + width / 2
-                let y = height / 2 - 1 - pickup.position.y - cell.dy + camY
-                guard (0..<width).contains(x), (0..<height).contains(y) else { continue }
-                pixels[y * width + x] = cell.color.littleEndian
-            }
-        }
-    }
-
-    /// Draws the boss as opaque pixels. Shared by `rasterize` and
-    /// `rasterizeFromRenderFrame`; `CreaturePass` writes the same cells as bytes.
-    private static func drawBoss(_ boss: RenderBoss?, into pixels: inout [UInt32],
-                                 width: Int, height: Int, camX: Int, camY: Int) {
-        boss?.draw(columns: width, rows: height, cameraX: camX, cameraY: camY) { pixel, color in
-            pixels[pixel] = color.littleEndian
-        }
-    }
-
     /// Returns a brighter variant of the given 0xAABBGGRR color (used when attacking).
     /// Color format: byte 0 = R, byte 1 = G, byte 2 = B, byte 3 = A.
     public static func lighter(color: UInt32) -> UInt32 {
@@ -536,116 +580,29 @@ public enum FixturePixels {
         )
     }
 
-    /// Rasterizes a frame from RenderFrame data (material + character + projectiles + debris + creatures + blastFlash).
-    /// Uses the snapshot for material rendering and RenderFrame for presentation-only elements.
+    /// Rasterizes a frame from RenderFrame data: materials and hazard marks from
+    /// the snapshot (none without one), everything else from the frame, and the
+    /// witch in her own layer, resolved against everything in front of her.
     /// Matches FixturePixels.rasterize exactly for byte-for-byte parity.
     public static func rasterizeFromRenderFrame(
         renderFrame: RenderFrame,
         viewport: FixtureViewport,
         camera: RenderCamera,
         snapshot: SimulationSnapshot? = nil
-    ) -> (pixels: [UInt8], renderedChunks: Int) {
-        let width = viewport.columns
-        let height = viewport.rows
-        var hazardMarks: [PlayerOverlay.Mark] = []
-        var renderedChunks = 0
-        let visibleChunks = viewport.visibleChunks
-        let camX = Int(camera.position.x.rounded())
-        let camY = Int(camera.position.y.rounded())
-        let player = PlayerOverlay.origin(cameraTarget: renderFrame.camera.targetCenter)
-        var pixels = backgroundPixels(width: width, height: height, originX: camX - width / 2,
-                                      topY: camY + height / 2 - 1, source: renderFrame.background)
-
-        // Render material from visible chunks using snapshot data (for Phase 1 parity)
-        if let snapshot = snapshot {
-            for chunk in snapshot.fullChunks where visibleChunks.contains(chunk.position) {
-                var chunkVisible = false
-                for (index, material) in chunk.cells.enumerated() where material != .empty {
-                    let worldX = chunk.position.x * Simulation.chunkWidth + index % Simulation.chunkWidth
-                    let worldY = chunk.position.y * Simulation.chunkWidth + index / Simulation.chunkWidth
-                    let x = worldX - camX + width / 2
-                    let y = height / 2 - 1 - worldY + camY
-                    guard (0..<width).contains(x), (0..<height).contains(y) else { continue }
-                    chunkVisible = true
-                    // Only pitch/oil consult the thermal state for color; skip the read otherwise.
-                    let isPitchOrOil = material == .pitch || material == .oil
-                    let isBurning = isPitchOrOil ? chunk.thermalStates[index].isBurning : false
-
-                    let color = FixturePixels.cellColor(
-                        material: material,
-                        isBurning: isBurning,
-                        worldX: worldX,
-                        worldY: worldY,
-                        tick: renderFrame.tick
-                    )
-
-                    pixels[y * width + x] = color.littleEndian
-                    if PlayerOverlay.isMarkCell(material: material, isBurning: isBurning,
-                                                worldX: worldX, worldY: worldY, player: player) {
-                        hazardMarks.append(.init(index: y * width + x, parity: (worldX ^ worldY) & 1))
-                    }
-                }
-                if chunkVisible { renderedChunks += 1 }
-            }
-        }
-
-        PlayerOverlay.drawBlock(at: player, into: &pixels, width: width, height: height, camX: camX, camY: camY)
-        PlayerOverlay.drawMarks(hazardMarks, into: &pixels, width: width, height: height)
-
-        // Draw projectiles on top of everything (single pixel tinted by primary material).
-        for projectile in renderFrame.projectiles {
-            let cell = projectile.position.cell()
-            let x = cell.x - camX + width / 2
-            let y = height / 2 - 1 - cell.y + camY
-            guard (0..<width).contains(x), (0..<height).contains(y) else { continue }
-            let material = RecipeRegistry.blueprintById[projectile.blueprintId]?.primaryMaterial ?? .empty
-            let color = materialColor(material)
-            pixels[y * width + x] = color.littleEndian
-        }
-
-        // Draw debris particles on top of projectiles (single pixel tinted by material).
-        // Sort by ID for deterministic order-independence.
-        for particle in renderFrame.debris.sorted(by: { $0.id < $1.id }) {
-            let cell = particle.cell
-            let x = cell.x - camX + width / 2
-            let y = height / 2 - 1 - cell.y + camY
-            guard (0..<width).contains(x), (0..<height).contains(y) else { continue }
-            let color = materialColor(particle.material)
-            pixels[y * width + x] = color.littleEndian
-        }
-
-        // Draw creatures from RenderFrame - matches old rasterize inline loop (no hitFlash hazard marks)
-        for creature in renderFrame.creatures {
+    ) -> (pixels: [UInt8], renderedChunks: Int, witch: WitchLayer) {
+        let boxes = renderFrame.creatures.map { creature in
             let species = species(for: creature.kind)
-            let w = species.width
-            let h = species.height
-            // Old rasterize: creature.position is lower-left, loop dy 0..<height, dx 0..<width
-            // Position matches: x = creature.position.x + dx - viewport.center.x + width/2
-            // y = height/2 - 1 - creature.position.y - dy + viewport.center.y
-            let baseColor = FixturePixels.creatureColor(kind: creature.kind)
-            // Old: brighter when attacking (creature.animationState == .attack)
-            let color = creature.animationState == .attack ? FixturePixels.lighter(color: baseColor) : baseColor
-            for dy in 0..<h {
-                for dx in 0..<w {
-                    let x = creature.position.x + dx - camX + width / 2
-                    let y = height / 2 - 1 - creature.position.y - dy + camY
-                    guard (0..<width).contains(x), (0..<height).contains(y) else { continue }
-                    pixels[y * width + x] = color.littleEndian
-                }
-            }
-            // Note: Old rasterize does NOT add hitFlash hazard marks for creatures.
+            return CellScene.CreatureBox(position: creature.position, width: species.width, height: species.height,
+                                         kind: creature.kind, isAttacking: creature.animationState == .attack)
         }
-
-        // Draw the boss over creatures - matches rasterize.
-        drawBoss(renderFrame.boss, into: &pixels, width: width, height: height, camX: camX, camY: camY)
-
-        // Draw loot pickup glyphs on top of creatures - matches rasterize.
-        drawPickups(renderFrame.pickups, into: &pixels, width: width, height: height, camX: camX, camY: camY)
-
-        // Blast flash over everything drawn so far - matches rasterize.
-        var rgba = pixels.withUnsafeBytes { Array($0) }
-        applyBlastFlash(renderFrame.blastFlash, frameTick: renderFrame.tick, to: &rgba, columns: width, rows: height,
-                        cameraX: camX, cameraY: camY)
-        return (rgba, renderedChunks)
+        let raster = rasterize(CellScene(
+            snapshot: snapshot, cameraX: Int(camera.position.x.rounded()), cameraY: Int(camera.position.y.rounded()),
+            tick: renderFrame.tick, background: renderFrame.background,
+            player: (position: renderFrame.playerPosition, witch: renderFrame.drawnWitch(previous: nil, alpha: 1)),
+            projectiles: renderFrame.projectiles, debris: renderFrame.debris, creatures: boxes,
+            boss: renderFrame.boss, pickups: renderFrame.pickups, blastFlash: renderFrame.blastFlash,
+            flashTick: renderFrame.tick), viewport: viewport)
+        guard let witch = raster.witch else { preconditionFailure("A frame always has a player.") }
+        return (raster.pixels, raster.renderedChunks, witch)
     }
 }

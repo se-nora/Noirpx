@@ -41,7 +41,7 @@ final class BackgroundCompositionTests: XCTestCase {
         return viewport
     }
 
-    /// A frame whose player block sits far off screen.
+    /// A frame whose player is far off screen.
     private func makeFrame(background: BackgroundBiomeSource, tick: UInt64 = 0,
                            lights: [RenderLightSource] = []) -> RenderFrame {
         RenderFrame(

@@ -186,6 +186,9 @@ public final class RenderGraph: Sendable {
     ///    either lighting mode. Skipped when camera or the row is nil.
     /// 7. UI layer (index 6): opaque pixels overwrite, never lit (stub: all
     ///    transparent, no-op).
+    ///
+    /// The result has one pixel per cell and does not hold the witch, who is
+    /// drawn in quarter cells; `image` adds her.
     public static func composite(
         _ layers: [LayerOutput],
         viewport: FixtureViewport,
@@ -193,8 +196,79 @@ public final class RenderGraph: Sendable {
         camera: RenderCamera?,
         lighting: CompositeLighting = .unlit
     ) -> [UInt8] {
+        compositeCells(layers, viewport: viewport, frame: frame, camera: camera, lighting: lighting).pixels
+    }
+
+    /// The complete lit picture at `width` x `height` RGBA pixels: the lit
+    /// composite of `layers`, upscaled nearest, with the witch over it.
+    /// Everything drawn after her hides or tints her, opaque UI cells included.
+    /// `layers` is the output of `execute` for the same arguments;
+    /// `previousFrame` and `interpolationAlpha` place her between two ticks.
+    /// Without a snapshot she has no hazard marks.
+    ///
+    /// - Precondition: `layers` holds the lighting layer (index 5).
+    public static func image(
+        _ layers: [LayerOutput],
+        viewport: FixtureViewport,
+        frame: RenderFrame,
+        camera: RenderCamera,
+        snapshot: SimulationSnapshot?,
+        ambient: Float,
+        width: Int,
+        height: Int,
+        previousFrame: RenderFrame? = nil,
+        interpolationAlpha: Float = 1
+    ) -> [UInt8] {
+        let cells = compositeCells(layers, viewport: viewport, frame: frame, camera: camera,
+                                   lighting: .lit(ambient: ambient))
+        let witch = witchLayer(layers, viewport: viewport, frame: frame, camera: camera, snapshot: snapshot,
+                               flash: cells.flash, previousFrame: previousFrame,
+                               interpolationAlpha: interpolationAlpha)
+        var image = upscaleNearest(cells.pixels, fromWidth: viewport.columns, fromHeight: viewport.rows,
+                                   toWidth: width, toHeight: height)
+        witch.composite(onto: &image, width: width, height: height, lightMap: layers[5].pixels, ambient: ambient)
+        return image
+    }
+
+    /// The witch of `frame` with everything in front of her resolved: hazard
+    /// marks, dynamic layers, blast flash, exit band and opaque UI cells.
+    static func witchLayer(
+        _ layers: [LayerOutput],
+        viewport: FixtureViewport,
+        frame: RenderFrame,
+        camera: RenderCamera,
+        snapshot: SimulationSnapshot?,
+        flash: BlastFlashCoverage?,
+        previousFrame: RenderFrame? = nil,
+        interpolationAlpha: Float = 1
+    ) -> WitchLayer {
+        var witch = WitchLayer()
+        witch.draw(frame.drawnWitch(previous: previousFrame, alpha: interpolationAlpha),
+                   cameraX: Int(camera.position.x.rounded()), cameraY: Int(camera.position.y.rounded()),
+                   columns: viewport.columns, rows: viewport.rows)
+        if let snapshot { witch.hideHazardMarks(in: snapshot, player: frame.playerPosition) }
+        witch.applyDynamicLayers(layers)
+        witch.applyFlash(flash)
+        witch.hideExitDashes(boundaryRow: frame.exitBoundaryRow, tick: frame.tick)
+        if layers.count > 6 {
+            for cell in 0..<viewport.columns * viewport.rows where layers[6].pixels[cell * 4 + 3] == 255 {
+                witch.hide(column: cell % viewport.columns, row: cell / viewport.columns)
+            }
+        }
+        return witch
+    }
+
+    /// `composite`, and the cells its blast flash blended, so that the witch
+    /// gets the same flash.
+    private static func compositeCells(
+        _ layers: [LayerOutput],
+        viewport: FixtureViewport,
+        frame: RenderFrame,
+        camera: RenderCamera?,
+        lighting: CompositeLighting
+    ) -> (pixels: [UInt8], flash: BlastFlashCoverage?) {
         let pixelCount = viewport.columns * viewport.rows
-        guard pixelCount > 0, !layers.isEmpty else { return [] }
+        guard pixelCount > 0, !layers.isEmpty else { return ([], nil) }
 
         // Step 1: background (fully opaque clear color).
         var composite = layers[0].pixels
@@ -218,8 +292,9 @@ public final class RenderGraph: Sendable {
         // Step 3: projectiles, particles and creatures (layers 2..<5).
         compositeDynamicLayers(layers, onto: &composite, pixelCount: pixelCount)
         // Step 3: blast flash overlay (age-faded source-over of existing pixels).
+        var flash: BlastFlashCoverage?
         if let cam = camera {
-            FixturePixels.applyBlastFlash(
+            flash = FixturePixels.applyBlastFlash(
                 frame.blastFlash,
                 frameTick: frame.tick,
                 to: &composite,
@@ -269,7 +344,7 @@ public final class RenderGraph: Sendable {
             }
         }
 
-        return composite
+        return (composite, flash)
     }
 
     /// One colour channel of `source` over `destination`, in integers and

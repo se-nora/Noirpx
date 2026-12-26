@@ -50,6 +50,7 @@ Unverified and known limits:
 
 - Attack and death were not captured in the running app. The evidence is before/after strips rendered
   through the creature pass before the rebase, plus headless and host tests.
+- That the new tests fail on the old code was shown before the rebase and not repeated after it.
 - The held attack frame looks like the first one for the species in the strips; others not compared.
 - Only the cave path has a test for entry-tick continuity across publishes; the streamed and sandbox
   paths have none.

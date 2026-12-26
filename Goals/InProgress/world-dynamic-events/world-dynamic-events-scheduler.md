@@ -1,7 +1,7 @@
 ---
 id: world-dynamic-events-scheduler
 title: Event scheduler core + caveIn + floodPulse
-status: todo
+status: inprogress
 priority: 46
 complexity: 7
 track: noita

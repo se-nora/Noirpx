@@ -234,7 +234,8 @@ final class LightingFrameRingTests: XCTestCase {
         // Fewer rows than before, so no buffer has to grow.
         let size = CGSize(width: 640, height: 320)
         view.drawableSize = size
-        let textureCount = LightingFrameResource.allCases.filter(\.isTexture).count
+        // The witch's picture has one size, whatever the drawable's.
+        let textureCount = LightingFrameResource.allCases.filter { $0.isTexture && $0 != .witchTexture }.count
         for slot in 0..<3 {
             let before = ring.resourceCreationCount
             renderer.draw(in: view)
@@ -250,6 +251,7 @@ final class LightingFrameRingTests: XCTestCase {
         let cells = (width: viewport.columns, height: viewport.rows)
         let expected: [(LightingFrameResource, (width: Int, height: Int), MTLPixelFormat, MTLTextureUsage)] = [
             (.materialTexture, cells, .rgba8Unorm, [.shaderRead, .shaderWrite]),
+            (.witchTexture, (WitchRasterizer.width, WitchRasterizer.height), .rgba8Unorm, [.shaderRead]),
             (.lightTexture, cells, .rgba8Unorm, [.shaderRead, .shaderWrite]),
             (.hudTexture, (canvas.width, canvas.height), .rgba8Unorm, [.shaderRead]),
             (.attenuationTexture, cells, LightAttenuationMask.pixelFormat, [.shaderRead]),
@@ -423,7 +425,8 @@ final class LightingFrameRingTests: XCTestCase {
         case .resource(let resource):
             renderer.lightingRing.failingResourceForTesting = resource
             switch resource {
-            case .materialTexture, .lightTexture, .hudTexture: expectedMessage = Self.resourcesMessage
+            case .materialTexture, .witchTexture, .lightTexture, .hudTexture:
+                expectedMessage = Self.resourcesMessage
             case .attenuationTexture, .glintTexture, .lightBuffer, .tileOffsetsBuffer, .tileIndicesBuffer:
                 expectedMessage = nil
             }

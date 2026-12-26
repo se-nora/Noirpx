@@ -1416,8 +1416,9 @@ final class MetalRendererTests: XCTestCase {
     /// by the clamp offset between its rounded centre and the viewport's.
     /// Compared: the centre of every `.empty` cell `isCompared` accepts whose
     /// layer-1 pixel is `frame.background`'s pattern, off the exit marker row,
-    /// with no projectile, particle or creature within two cells and no HUD
-    /// over it. Tolerance 4 per channel.
+    /// with no projectile, particle or creature within two cells, outside the
+    /// witch's picture (which `composite` lacks) and with no HUD over it.
+    /// Tolerance 4 per channel.
     private func compareEmptyCells(of bundle: SnapshotBundle, model: GameModel, renderer: MetalRenderer,
                                    viewport: FixtureViewport, screen: [UInt8], screenWidth: Int,
                                    isCompared: (CellPosition) -> Bool) throws -> BackgroundComparison {
@@ -1468,11 +1469,19 @@ final class MetalRendererTests: XCTestCase {
             return false
         }
 
+        // 16 x 16 cells, and two around them because she may be drawn between ticks.
+        var witch = WitchLayer()
+        witch.draw(frame.drawnWitch(previous: nil, alpha: 1), cameraX: cameraX, cameraY: cameraY,
+                   columns: viewport.columns, rows: viewport.rows)
+        let witchColumns = (witch.column - 2)..<(witch.column + 18)
+        let witchRows = (witch.row - 2)..<(witch.row + 18)
+
         var comparison = BackgroundComparison()
         for row in 0..<viewport.rows where row != markerRow {
             for column in 0..<viewport.columns {
                 let cell = CellPosition(x: originX + column, y: topY - row)
-                guard isCompared(cell), (try? bundle.snapshot.material(at: cell)) == .empty else { continue }
+                guard isCompared(cell), (try? bundle.snapshot.material(at: cell)) == .empty,
+                      !(witchColumns.contains(column) && witchRows.contains(row)) else { continue }
                 let offset = (row * viewport.columns + column) * 4
                 guard layers[1].pixels[offset..<(offset + 4)].elementsEqual(background[offset..<(offset + 4)]),
                       !entityNear(column: column, row: row) else { continue }

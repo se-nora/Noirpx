@@ -104,6 +104,9 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     let frameGate = FrameInFlightGate(limit: MetalRenderer.maxFramesInFlight)
     /// The lit path's textures and buffers, one slot per frame in flight.
     let lightingRing: LightingFrameRing
+    /// The witch's picture, redrawn each lit frame. The only copy, so its
+    /// buffers are reused.
+    private var witchLayer = WitchLayer()
 
     /// The frame steps a test can make fail.
     enum FrameStep: CaseIterable {
@@ -577,6 +580,9 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         let textureHeight = viewport.rows
         guard let materialTexture = lightingRing.texture(.materialTexture, width: textureWidth, height: textureHeight,
                                                          pixelFormat: .rgba8Unorm, usage: [.shaderRead, .shaderWrite]),
+              let witchTexture = lightingRing.texture(.witchTexture, width: WitchRasterizer.width,
+                                                      height: WitchRasterizer.height,
+                                                      pixelFormat: .rgba8Unorm, usage: [.shaderRead]),
               let lightTexture = lightingRing.texture(.lightTexture, width: textureWidth, height: textureHeight,
                                                       pixelFormat: .rgba8Unorm, usage: [.shaderRead, .shaderWrite]),
               let hudTexture = lightingRing.texture(.hudTexture, width: worldHUDCanvas.width,
@@ -742,9 +748,9 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         )
         let lightStart = ProcessInfo.processInfo.systemUptime
 
-        // Composite layer 1 (materials + character + hazard marks) over atlas base.
+        // Composite layer 1 (materials + hazard marks) over atlas base.
         // The atlas base and layer 1 materials are computed identically from the same snapshot,
-        // so this correctly overlays the character and hazard marks without visual artifacts.
+        // so this correctly overlays the hazard marks without visual artifacts.
         if layers.count > 1 {
             let layer1 = layers[1]
             for p in 0..<pixelCount {
@@ -777,10 +783,23 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             }
         }
 
+        // The witch is finer than a cell, so she has her own picture, drawn by the
+        // fragment shader over the cells. Each step below that writes a cell in
+        // front of her is resolved into her picture too.
+        witchLayer.draw(
+            renderFrame.drawnWitch(previous: entityInterpolation.previous, alpha: entityInterpolation.alpha),
+            cameraX: camX,
+            cameraY: camY,
+            columns: viewport.columns,
+            rows: viewport.rows
+        )
+        witchLayer.hideHazardMarks(in: bundle.snapshot, player: renderFrame.playerPosition)
+
         // Projectiles, particles and creatures (layers 2..4), shared with RenderGraph.composite.
         RenderGraph.compositeDynamicLayers(layers, onto: &composite, pixelCount: pixelCount)
+        witchLayer.applyDynamicLayers(layers)
         // Blast flash overlay (matches RenderGraph.composite: uses camera.position for projection).
-        FixturePixels.applyBlastFlash(
+        let flash = FixturePixels.applyBlastFlash(
             renderFrame.blastFlash,
             frameTick: renderFrame.tick,
             to: &composite,
@@ -789,6 +808,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             cameraX: camX,
             cameraY: camY
         )
+        witchLayer.applyFlash(flash)
 
         // Exit band marker, written unlit: the shader skips lighting for its
         // dashes, so they keep a fixed colour in the dark (matches RenderGraph.composite).
@@ -802,6 +822,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             cameraY: camY,
             alpha: ExitBandMarker.unlitAlpha
         )
+        witchLayer.hideExitDashes(boundaryRow: renderFrame.exitBoundaryRow, tick: renderFrame.tick)
 
         // HUD layer (index 6) — rendered via GameUI component tree to GPU HUD texture.
         // Composited in fragment shader via source-over alpha on texture(2).
@@ -828,6 +849,11 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             materialTexture.replace(region: MTLRegionMake2D(0, 0, textureWidth, textureHeight),
                                     mipmapLevel: 0, withBytes: bytes.baseAddress!,
                                     bytesPerRow: textureWidth * 4)
+        }
+        witchLayer.pixels.withUnsafeBytes { bytes in
+            witchTexture.replace(region: MTLRegionMake2D(0, 0, WitchRasterizer.width, WitchRasterizer.height),
+                                 mipmapLevel: 0, withBytes: bytes.baseAddress!,
+                                 bytesPerRow: WitchRasterizer.width * 4)
         }
 
         // Build only the presentation attenuation and glint masks and the light
@@ -952,6 +978,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         encoder.setFragmentTexture(materialTexture, index: 0)
         encoder.setFragmentTexture(lightTexture, index: 1)
         encoder.setFragmentTexture(hudTexture, index: 2)
+        encoder.setFragmentTexture(witchTexture, index: 3)
         if let samplerState {
             encoder.setFragmentSamplerState(samplerState, index: 0)
         }
@@ -960,6 +987,9 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         }
         var ambient = renderFrame.ambientLevel
         encoder.setFragmentBytes(&ambient, length: MemoryLayout<Float>.size, index: 0)
+        var witch = SIMD4<Float>(Float(witchLayer.column), Float(witchLayer.row),
+                                 Float(viewport.columns), Float(viewport.rows))
+        encoder.setFragmentBytes(&witch, length: MemoryLayout<SIMD4<Float>>.size, index: 1)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         encoder.endEncoding()
         target.finish(buffer)
@@ -1167,14 +1197,14 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         return texture
     }
 
-    /// Draws base + HUD into `placement` (drawable pixels) with ambient=1.0 and no light.
-    /// Returns whether the frame was committed for presentation; committing
-    /// spends `permit`.
+    /// Draws base + HUD into `placement` (drawable pixels) with ambient=1.0,
+    /// no light and no witch. Returns whether the frame was committed for
+    /// presentation; committing spends `permit`.
     @discardableResult
     private func drawCanvasQuad(into target: FrameTarget,
                                 base: MTLTexture?, hud: MTLTexture?, placement: DisplayRect,
                                 permit: FramePermit) -> Bool {
-        guard let queue, let pipeline, let base, let hud, let light = blankTexture(),
+        guard let queue, let pipeline, let base, let hud, let blank = blankTexture(),
               failingStepForTesting != .commandBuffer,
               let commandBuffer = queue.makeCommandBuffer() else {
             report("Could not create Metal frame resources.")
@@ -1191,8 +1221,9 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
                                         znear: 0, zfar: 1))
         encoder.setRenderPipelineState(pipeline)
         encoder.setFragmentTexture(base, index: 0)
-        encoder.setFragmentTexture(light, index: 1)
+        encoder.setFragmentTexture(blank, index: 1)
         encoder.setFragmentTexture(hud, index: 2)
+        encoder.setFragmentTexture(blank, index: 3)
         if let samplerState {
             encoder.setFragmentSamplerState(samplerState, index: 0)
         }
@@ -1201,6 +1232,9 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         }
         var ambient: Float = 1.0
         encoder.setFragmentBytes(&ambient, length: MemoryLayout<Float>.size, index: 0)
+        // A picture that starts beyond the 1 x 1 grid: no pixel of the quad reads it.
+        var witch = SIMD4<Float>(2, 2, 1, 1)
+        encoder.setFragmentBytes(&witch, length: MemoryLayout<SIMD4<Float>>.size, index: 1)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         encoder.endEncoding()
         target.finish(commandBuffer)
@@ -1396,12 +1430,27 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
                                   texture2d<float> image [[texture(0)]],
                                   texture2d<float> light [[texture(1)]],
                                   texture2d<float> hud [[texture(2)]],
+                                  texture2d<float> witchImage [[texture(3)]],
                                   constant float &ambient [[buffer(0)]],
+                                  constant float4 &witch [[buffer(1)]],
                                   sampler smp [[sampler(0)]],
                                   sampler lightSmp [[sampler(1)]]) {
         float4 base = image.sample(smp, in.uv);
         float4 lightColor = light.sample(lightSmp, in.uv);
         float4 hudColor = hud.sample(smp, in.uv);
+        // The witch over the cells, as WitchLayer.composite draws her: 4 texels
+        // per cell; `witch` is her picture's top left cell, then the grid size.
+        // Texel alpha is a class mark: 0 is empty, 128 of 255 glows, 255 is lit.
+        float2 texel = floor((in.uv * witch.zw - witch.xy) * 4.0 + \(WitchLayer.texelBias));
+        if (all(texel >= 0.0) && all(texel < 64.0)) {
+            float4 sprite = witchImage.read(uint2(texel));
+            if (sprite.a > 0.0) {
+                base = float4(sprite.rgb, 1.0);
+                if (sprite.a < 0.75) {
+                    lightColor.rgb = max(lightColor.rgb, NOIRPX_SELF_LIGHT_FLOOR);
+                }
+            }
+        }
         // Composite: light brightens the base up to its own colour (noirpxLit),
         // then the HUD is source-over blended unlit on top. The base alpha is a
         // lit flag, not coverage: 1 (255) is lit, 0 is drawn unlit at its own

@@ -159,6 +159,7 @@
 		A100000000000000000F0301 /* ReplayRecorderHostTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000000000000000F0301 /* ReplayRecorderHostTests.swift */; };
 		A1000000000000000000005A /* MetalRendererTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000005A /* MetalRendererTests.swift */; };
 		A100000000000000000F0202 /* LightingFrameRingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000000000000000F0202 /* LightingFrameRingTests.swift */; };
+		A100000000000000000F02F1 /* WitchMetalTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000000000000000F02F1 /* WitchMetalTests.swift */; };
 		A100000000000000000E0008 /* HeadlessCommandTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000000000000000E0008 /* HeadlessCommandTests.swift */; };
 		A100000000000000000A5C01 /* SanctuaryPerkHostTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000000000000000A5C01 /* SanctuaryPerkHostTests.swift */; };
 		A100000000000000000A5C02 /* SanctuaryRerollHostTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000000000000000A5C02 /* SanctuaryRerollHostTests.swift */; };
@@ -331,6 +332,7 @@
 		A200000000000000000F0301 /* ReplayRecorderHostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplayRecorderHostTests.swift; sourceTree = "<group>"; };
 		A2000000000000000000005A /* MetalRendererTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalRendererTests.swift; sourceTree = "<group>"; };
 		A200000000000000000F0202 /* LightingFrameRingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LightingFrameRingTests.swift; sourceTree = "<group>"; };
+		A200000000000000000F02F1 /* WitchMetalTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WitchMetalTests.swift; sourceTree = "<group>"; };
 		A200000000000000000E0008 /* HeadlessCommandTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeadlessCommandTests.swift; sourceTree = "<group>"; };
 		A200000000000000000A5C01 /* SanctuaryPerkHostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SanctuaryPerkHostTests.swift; sourceTree = "<group>"; };
 		A200000000000000000A5C02 /* SanctuaryRerollHostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SanctuaryRerollHostTests.swift; sourceTree = "<group>"; };
@@ -561,6 +563,7 @@
 				A20000000000000000000045 /* SettingsStoreTests.swift */,
 				A2000000000000000000005A /* MetalRendererTests.swift */,
 				A200000000000000000F0202 /* LightingFrameRingTests.swift */,
+				A200000000000000000F02F1 /* WitchMetalTests.swift */,
 				A200000000000000000E0008 /* HeadlessCommandTests.swift */,
 				A200000000000000000A5C01 /* SanctuaryPerkHostTests.swift */,
 				A200000000000000000A5C02 /* SanctuaryRerollHostTests.swift */,
@@ -909,6 +912,7 @@
 				A10000000000000000000045 /* SettingsStoreTests.swift in Sources */,
 				A1000000000000000000005A /* MetalRendererTests.swift in Sources */,
 				A100000000000000000F0202 /* LightingFrameRingTests.swift in Sources */,
+				A100000000000000000F02F1 /* WitchMetalTests.swift in Sources */,
 				A100000000000000000E0008 /* HeadlessCommandTests.swift in Sources */,
 				A100000000000000000A5C01 /* SanctuaryPerkHostTests.swift in Sources */,
 				A100000000000000000A5C02 /* SanctuaryRerollHostTests.swift in Sources */,

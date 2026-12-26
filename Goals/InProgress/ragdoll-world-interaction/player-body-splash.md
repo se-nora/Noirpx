@@ -69,12 +69,14 @@ explosion debris keeps its budget and no spell command is used. Beacon Run has n
 - A failed streamed step queues no throw; one queued by the previous successful step stays queued.
 - Beyond the spec: a liquid throw is suppressed when the previous move already queued one (no double splash).
   For throw strength, entry speed is capped at 12; movement is unchanged.
-- Moved save-byte fixtures, from the new throw-count byte and the larger debris block: Sanctuary 902,670 to
-  902,671 bytes, both creature-relations fixtures one byte longer, the streamed empty debris section 12 to 13
+- Moved save-byte fixtures, from the new throw-count byte and the larger debris block: Sanctuary 902,869 to
+  902,870 bytes, both creature-relations fixtures one byte longer, the streamed empty debris section 12 to 13
   bytes. No replay golden or existing scenario fingerprint moved; the `player-body-splash` fingerprint is new.
 - Checks: `scripts/checks.sh --quick` with the warning gate, macOS and iOS simulator builds: 4869 passed,
   53 skipped, 65 swift-testing passed. The Debug macOS app launched muted and was closed. The full checks run at
   delivery; their first run found the hosted sandbox-list test still without the new scenario, fixed since.
+  These counts predate a later rebase onto main; after it, the save, debris and fingerprint suites passed again
+  (384 passed, 1 skipped).
 - Sand keeps one-cell-deep marks beside the feet. A few one-cell notches remain in the water at the end of the
   video, and whether they close was not checked.
 - Showcase: `/Users/nora/Noirpx-worktrees/player-body-splash/.goal/showcase/player-body-splash.mp4` (sand landing

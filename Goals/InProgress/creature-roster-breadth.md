@@ -55,7 +55,7 @@ Tests that changed meaning:
 - No determinism test was removed or weakened.
 
 Moved pins, all because the rosters are wider (no version change), old -> new:
-- CreatureDefenses deterministic replay (also in CreaturePathfindingTests) 0x3264fbf6f5e5c249 -> 0xa3425633f58d0bb8; StreamedRunReplay final state 0x76d839d49c0664a6 -> 0x18bdabdad76eaee9; CaveRun testPhasedReplayQuick_128x64 0x3580f00c962017ed -> 0x9f9371bf5ee4190d; testPhasedReplayWithHealth 0x227f9ccc0b74b6f6 -> 0x9d1929e0d2c415df; CreatureDefenses phased replay 0xed6450b17f731803 -> 0xf1a33562c10bb1ca.
+- CreatureDefenses deterministic replay (also in CreaturePathfindingTests) 0x3264fbf6f5e5c249 -> 0xa3425633f58d0bb8; StreamedRunReplay final state 0x76d839d49c0664a6 -> 0x18bdabdad76eaee9; CaveRun testPhasedReplayQuick_128x64 0x3580f00c962017ed -> 0x9f9371bf5ee4190d; testPhasedReplayWithHealth 0x227f9ccc0b74b6f6 -> 0x9d1929e0d2c415df; CreatureDefenses phased replay 0xed6450b17f731803 -> 0xf1a33562c10bb1ca; CaveRun testCrossSeed42_256x128PhasedSlow (slow tier) 0x35715544d63efb27 -> 0x43eb0ff5dd25e9fc (the old value passes with main's roster file restored).
 - SnapshotDigestPinTests cave pins: 14684288481672229498, 17746315541862360841, 12940305340762151984, 745229093213456940, 7483832335606781931, 5977634756344547818 -> 18201570598398168273, 15541516971362490912, 17119577978004419214, 2317034220755941146, 4343968386034222995, 7048410294103294930.
 - BiomeRegistryTests level 1 3478975482513364251 -> 18295344010634402497.
 - CreatureRelationsSaveTests (bytes, digest): fixture (902670, 8749356720102489289) -> (902869, 2099754031411015005); seed 42 (899832, 14047577348759103920) -> (900146, 17921189830794979877).

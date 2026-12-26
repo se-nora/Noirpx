@@ -1,7 +1,7 @@
 ---
 id: music-state-low-health
 title: Play the low-health music when the player is nearly dead
-status: todo
+status: inprogress
 priority: 31
 complexity: 4
 track: noita

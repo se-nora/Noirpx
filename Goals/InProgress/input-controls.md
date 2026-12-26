@@ -119,9 +119,15 @@ with no Swift warnings, and a headless Release Cave Run walked and jumped with
 synthetic key events. That input goes through the app's key monitor and the shim, not
 `KeyboardMouseAdapter`.
 
-Not verified: the build, launch and visual check of the macOS app on the
-rebased code, the iOS app (not built or run), a physical keyboard or
-controller, touch play in the Simulator, and feel and performance on an iPhone.
+The full delivery checks on the rebased branch (2026-12-26) passed in two
+rounds, including the macOS Debug and iOS Simulator builds, the unit tests and
+the hosted macOS tests. A third round, after main moved, failed only in the
+watchdog self-test case `post-mortem-relaunched`
+(hosted-test-watchdog-relaunched-post-mortem-under-load).
+
+Not verified: the launch and visual check of the macOS app on the rebased
+code, running the iOS app, a physical keyboard or controller, touch play in the
+Simulator, and feel and performance on an iPhone.
 The parity tests feed both adapters the same points, so they do not check the
 hosts' coordinate conversion. The iOS figures under criterion 7 come from a
 report on app 0.411.0.

@@ -1,7 +1,7 @@
 ---
 id: character-wall-climb
 title: Character wall-cling, climb, and slide
-status: inprogress
+status: todo
 priority: 40
 complexity: 7
 track: noita

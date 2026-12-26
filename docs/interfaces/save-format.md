@@ -153,7 +153,7 @@ refuses, before it writes anything, bytes whose magic is not that of
 Each kind has a size cap. A Cave Run's is `SaveStore.maximumDataFileBytes` =
 16_777_240 bytes (the 24-byte header plus `SaveCodec.maximumPayloadBytes`,
 16 MiB); a streamed run's is `SaveStore.maximumStreamedDataFileBytes` =
-278_727_028 bytes (`StreamedRunCodec.maximumEncodedByteCount`). `SimulationCore`
+278_729_693 bytes (`StreamedRunCodec.maximumEncodedByteCount`). `SimulationCore`
 tests pin both, because `GamePersistence` cannot import the codecs. A file past
 the streamed cap could never decode as either kind, so it is
 `.corrupted(.corruptedSave)` from its size alone: the check is the first one in
@@ -186,8 +186,8 @@ Header, 24 bytes:
 | --- | --- | --- |
 | 0 | 4 | magic, ASCII `NRSV` = `0x4E 0x52 0x53 0x56` |
 | 4 | 2 | format version, `1` |
-| 6 | 2 | flags, defined per format version: format 1 defines none (`0`; nonzero is rejected), run format 9 defines bit 0 (a sanctuary block follows the pickup block), bit 1 (a perk block ends the sanctuary block), bit 2 (the sanctuary shop is one typed offer list), bit 3 (a creature-relations block follows the pickup and sanctuary blocks), bit 4 (the sanctuary shop was rerolled, one reroll byte ends the sanctuary block) and bit 5 (a boss encounter block ends the content); bits 1, 2 and 4 are valid only with the bits below them (bit 4 needs bits 0, 1 and 2), bit 3 with any of them and bit 5 with none of the sanctuary bits, so the accepted values are `0x0000`, `0x0001`, `0x0003`, `0x0007` and `0x0017`, each with or without `0x0008`, plus `0x0020` and `0x0028`, and the encoder writes `0x0000`, `0x0007` or `0x0017`, with or without `0x0008`, or `0x0020` or `0x0028` |
-| 8 | 2 | rules version, `33` |
+| 6 | 2 | flags, defined per format version: format 1 defines none (`0`; nonzero is rejected), run format 10 defines bit 0 (a sanctuary block follows the pickup block), bit 1 (a perk block ends the sanctuary block), bit 2 (the sanctuary shop is one typed offer list), bit 3 (a creature-relations block follows the pickup and sanctuary blocks), bit 4 (the sanctuary shop was rerolled, one reroll byte ends the sanctuary block) and bit 5 (a boss encounter block ends the content); bits 1, 2 and 4 are valid only with the bits below them (bit 4 needs bits 0, 1 and 2), bit 3 with any of them and bit 5 with none of the sanctuary bits, so the accepted values are `0x0000`, `0x0001`, `0x0003`, `0x0007` and `0x0017`, each with or without `0x0008`, plus `0x0020` and `0x0028`, and the encoder writes `0x0000`, `0x0007` or `0x0017`, with or without `0x0008`, or `0x0020` or `0x0028` |
+| 8 | 2 | rules version, `34` |
 | 10 | 2 | digest version, `23` |
 | 12 | 4 | payload byte count u32, excluding the header |
 | 16 | 8 | material digest u64 of the saved world (digest version 23) |
@@ -337,7 +337,7 @@ a declared count inconsistent with the remaining bytes; per-entry damage uses
 the more specific cases. Error payloads are values, not localized strings;
 hosts map them to their own user-facing text. The pickup errors
 (`invalidPickup`, `duplicatePickupIds`) and `payloadChecksumMismatch` (the
-[canonical run format](#version-9-canonical-run-format) only) are damaged content
+[canonical run format](#version-10-canonical-run-format) only) are damaged content
 (`RunLoadFailureKind.damagedContent`), and so is `invalidDebris(id:)`
 ([Debris block](#debris-block)).
 
@@ -350,7 +350,7 @@ Three independent numbers appear in the header:
   rejected. Trailing bytes and unknown flags are rejected rather than skipped,
   so v1 is deliberately not forward-compatible. Flags are defined per format
   version; a bit the version does not define is rejected as `unsupportedFlags`.
-- **Rules version** (33): the deterministic ruleset. It must be bumped whenever
+- **Rules version** (34): the deterministic ruleset. It must be bumped whenever
   the same seed, commands, and active region could produce a different state
   than under the previous rules (movement order, reaction order, thermal
   constants, RNG, material identifier reuse, character/course/warden behavior).
@@ -374,7 +374,7 @@ reinterpretation of bytes. Because queued commands and gameplay state are
 outside the digest, byte equality plus digest equality is not a checksum of the
 whole file; it is a test oracle, not an integrity guarantee. The canonical run
 format carries a
-[whole-file checksum](#version-9-canonical-run-format); Beacon Run v1 does not.
+[whole-file checksum](#version-10-canonical-run-format); Beacon Run v1 does not.
 
 Same-device, same-build resume is guaranteed: for
 the same save bytes, same per-tick inputs, and same `activeChunks` region, the
@@ -395,7 +395,7 @@ log; it records no input history.
 public struct SaveCodec: Sendable {
     public static let headerByteCount = 24
     public static let formatVersion: UInt16 = 1
-    public static let rulesVersion: UInt16 = 33
+    public static let rulesVersion: UInt16 = 34
     public static let digestVersion = UInt16(SimulationSnapshot.digestVersion)  // 23
 
     public static let maximumPayloadBytes = 16 * 1024 * 1024
@@ -461,15 +461,15 @@ command-enqueueing API other than validated restoration.
 - No migration provided; rigid bodies are not persisted
 - On load, in-flight rigid bodies vanish; world geometry already reflects any carved terrain
 
-## Version 9: canonical run format
+## Version 10: canonical run format
 
-The canonical `encodeRun`/`decodeRun` format is v9 (`SaveCodec.runFormatVersion`)
-with `rulesVersion = 33` and `digestVersion = 23`. A file is the 24-byte header,
+The canonical `encodeRun`/`decodeRun` format is v10 (`SaveCodec.runFormatVersion`)
+with `rulesVersion = 34` and `digestVersion = 23`. A file is the 24-byte header,
 the content (the blocks below) and an 8-byte checksum:
 
 | Part | Size | Holds |
 | --- | --- | --- |
-| header | 24 | the [header fields](#wire-format) with format version `9`; the payload byte count covers content and checksum |
+| header | 24 | the [header fields](#wire-format) with format version `10`; the payload byte count covers content and checksum |
 | content | payload byte count - 8 | world, commands, liquid flow, debris and run state blocks, then the blocks the flags select |
 | checksum | 8 | u64, little-endian: FNV-1a 64 over every byte before it, header included |
 
@@ -538,18 +538,18 @@ omitted and therefore have zero motion on restore. The arrays are part of the
 chunk snapshot and the saved-world digest.
 
 The Beacon Run v1 layout appends the same two motion fields after `fireElapsed`
-(20 bytes per nonempty cell) and shares `rulesVersion = 33` with the canonical
+(20 bytes per nonempty cell) and shares `rulesVersion = 34` with the canonical
 run format. The legacy Cave Run v3 encoder does not carry motion.
 
 ### Liquid flow block
 
-Beacon Run v1, Cave Run v3 and run v9 each store the completed tick's liquid
+Beacon Run v1, Cave Run v3 and run v10 each store the completed tick's liquid
 flow field (`SimulationSnapshot.chunkFlows`, see
 [liquid flow velocity](liquid-flow-velocity.md)) as a block placed after the
 command queue: u32 count, then per entry in strictly ascending (chunk y, chunk
 x) order x i32, y i32, dx u16 and dy u16 (the `FlowVelocity` components'
 two's-complement bit patterns, 12 bytes). In Beacon v1 the gameplay block
-follows it; in Cave Run v3 it ends the payload; in run v9 the
+follows it; in Cave Run v3 it ends the payload; in run v10 the
 [debris block](#debris-block) and then the digest and run state block follow it.
 
 The digest in the header ends with the same flow block bytes the snapshot
@@ -568,7 +568,7 @@ component beyond `FlowVelocity.maximumMagnitudeQ8` (2,048) throw
 The change adds no rules, so it leaves `rulesVersion` as it was; the exact
 `digestVersion` check (23) rejects every file of another digest version with
 `SaveError.unsupportedDigestVersion`, and no migration exists. The streamed run
-format (NRSW version 7) stores the same field as its flows section, see
+format (NRSW version 8) stores the same field as its flows section, see
 below.
 
 The player's status block follows the u16 modifiers: seven
@@ -621,8 +621,8 @@ so a restored death cannot drop a flask twice. It holds no
 starts with both empty.
 
 Decode rejects other canonical run formats and rules rather than migrating
-them: a format 8 save fails with `SaveError.unknownFormatVersion(8)`, and a save
-at `rulesVersion` 32 or earlier (Beacon Run v1 included) fails with
+them: a format 9 save fails with `SaveError.unknownFormatVersion(9)`, and a save
+at `rulesVersion` 33 or earlier (Beacon Run v1 included) fails with
 `SaveError.unsupportedRulesVersion`. Version 30 is the creature relations:
 creature factions, packs, provocation and target locks decide whom a creature
 attacks, so the same seed, commands and region no longer reproduce a run
@@ -634,6 +634,8 @@ Version 32 is where lava spends heat boiling water: a quench costs the lava
 and region no longer reproduce a run recorded under 31.
 Version 33 is where debris lives until its material rests in an empty cell, so a
 run with a blast no longer reproduces one recorded under 32.
+Version 34 is where a fall into water or oil or onto sand throws material, so a
+run with such a fall no longer reproduces one recorded under 33.
 Motion is validated, never clamped:
 empty/non-profile cells require zeroes; sand velocity is [-512, 0], water
 [-768, 0], Steam [0, 1024], and remainders [-255, 255]. Invalid entries throw
@@ -643,43 +645,59 @@ preserved verbatim; Steam movement does not consume it.
 ### Debris block
 
 The canonical run format and the [streamed run format](#streamed-run-nrsw) store
-every live [debris particle](debris-particles.md), flying, waiting and held, and
-the next debris id. The block is always present, also with no particle. In run
-v9 it follows the liquid flow block; in NRSW it follows the flows section and
+every live [debris particle](debris-particles.md), flying, waiting and held, the
+next debris id and the [material throws](debris-particles.md#material-throws)
+queued for the next tick. The block is always present, also with no particle and
+no throw. In run v10 it follows the liquid flow block; in NRSW it follows the flows section and
 precedes the gold section. Beacon Run
 v1 and Cave Run v3 do not carry it.
 
 | Field | Type |
 | --- | --- |
 | next debris id | u64 |
-| particle count | u32, at most `maxLiveDebris` = 512 |
-| per particle, by strictly ascending id: | 31 bytes |
+| particle count | u32, at most 576: `maxLiveDebris` = 512 explosion and `maxLiveThrownDebris` = 64 thrown particles |
+| per particle, by strictly ascending id: | 32 bytes |
 | id | u64 |
 | material | u8 |
 | position x, y; velocity x, y | i32 each, raw Q8 |
 | gravity factor | u16 |
 | `lifetimeTicks` (flying ticks left) | u16 |
 | `age` (ticks flown) | u16 |
+| origin | u8: 0 explosion, 1 thrown |
+| throw count | u8, at most `maxQueuedMaterialThrows` = 4 |
+| per queued throw, in queue order: | 26 bytes |
+| cells: least x, least y, greatest x, greatest y (inclusive) | i32 each |
+| impulse x, y | i32 each, raw Q8 |
+| cell limit | u8 |
+| matter | u8: 0 liquid, 1 sand |
 
-The largest block is 12 + 512 x 31 = 15,884 bytes.
+The smallest block is 12 + 1 = 13 bytes, the largest
+12 + 576 x 32 + 1 + 4 x 26 = 18,549 bytes.
 
 Decode checks the count before it reads or allocates a particle: a count the
 remaining bytes cannot hold is `SaveError.truncatedInput`
-(`StreamedRunSaveError.truncated(.debris)` in NRSW), then a count above 512 is
+(`StreamedRunSaveError.truncated(.debris)` in NRSW), then a count above 576 is
 `invalidDebris(id: 0)`. An unknown material byte is `unknownMaterial`. Every
-other fault is `invalidDebris(id:)` with the id of the first bad particle, or 0
-for a next debris id of 0. Both error types have the case. A valid block has:
+other fault is `invalidDebris(id:)` with the id of the first bad particle, an
+unknown origin byte included, or 0 for a next debris id of 0, for too many
+particles of one origin and for every fault of a throw. Both error types have
+the case. A valid block has:
 
+- at most 512 explosion and at most 64 thrown particles
 - ids of 1 or more, strictly ascending, all below the next debris id
 - a known material that is neither empty nor indestructible, and the gravity
-  factor 128
+  factor 128; a thrown particle is water, oil or sand
 - each particle either flying (`lifetimeTicks` 1 to 120, `age` = 120 -
   `lifetimeTicks`, velocity x within ±512 and y within ±15,872) or waiting
   (`lifetimeTicks` 0, `age` at most 120, zero velocity, position at its cell's
   origin)
-- each particle's cell inside `Simulation.coordinateBounds` (run v9) or
+- each particle's cell inside `Simulation.coordinateBounds` (run v10) or
   `StreamedWorld.worldChunks` (NRSW); the chunk need not be resident, because
   held debris waits there
+- at most 4 throws, each with an ordered rectangle inside
+  `Simulation.coordinateBounds` (in NRSW too, where it may reach past the world's
+  chunks), sides of at most 64 cells, impulse x within ±384 and y 0 to 1,024, a
+  cell limit of 1 to 64 and a known matter byte
 
 Encode and `CaveRun.restore` apply the same rules (`DebrisState.firstInvalidId`).
 The material digest does not cover the block; the run digests do
@@ -961,15 +979,16 @@ as "save is from another game version", which includes a version-1 file (it has 
 section), a version-2 file (its vitals have no used sanctuaries and its
 terrain has no sanctuary rooms), a version-3 file (it has no flows
 section), a version-4 file (it has no wand section), a version-5 file (it
-has no debris section) and a version-6 file (it has no gold section); such a
+has no debris section), a version-6 file (it has no gold section) and a
+version-7 file (its debris section has no origins and no queued throws); such a
 slot keeps its files and is not marked damaged. Any other
 decode error, `invalidVitals` among them, reads as "save is damaged".
 
 ### Layout
 
-Little-endian, version 7:
+Little-endian, version 8:
 
-1. **header** (8 B): magic `4E 52 53 57`, `formatVersion` u16 = 7,
+1. **header** (8 B): magic `4E 52 53 57`, `formatVersion` u16 = 8,
    `StreamedWorldGenerator.terrainVersion` u16 = 4.
 2. **run** (37 B): seed u64, completed tick u64, random state u64, start tag
    u8 (0 spawn pad with parameter 0, 1 corridor with its depth, 2 gallery with
@@ -1019,9 +1038,10 @@ Little-endian, version 7:
    field): count u32, then per entry in strictly ascending (y, x) order x i32,
    y i32, dx u16 and dy u16 (the `FlowVelocity` components' two's-complement
    bit patterns, 12 B). Every entry is on a resident chunk.
-11. **debris** (12 to 15,884 B): next debris id u64, count u32, then per
-   particle 31 B in strictly ascending id order, laid out as in the
-   [debris block](#debris-block). Its chunk need not be resident.
+11. **debris** (13 to 18,549 B): next debris id u64, count u32, then per
+   particle 32 B in strictly ascending id order, then the queued throws (count
+   u8, 26 B each), laid out as in the [debris block](#debris-block). A
+   particle's chunk need not be resident.
 12. **gold** (20 to 548 B): the run's gold total u64, next pickup id u64,
    pickup count u32, then per live drop 22 B in strictly ascending id order:
    id u64, amount u32, position x and y i32 and remaining ticks u16. Only gold
@@ -1033,7 +1053,7 @@ index u16, heat u16, burning u8, burn elapsed u16, fire elapsed u16, steam
 drag phase u16) and the non-zero motion states (count u16; index u16,
 velocity i32, remainder i32), each by strictly increasing index. The encoding
 is canonical: residents and flows by (y, x), the store in storage order,
-commands and strokes in queue order, sparse entries by index, debris and gold
+commands, strokes and throws in queue order, sparse entries by index, debris and gold
 drops by id; no set or dictionary order reaches the bytes.
 
 ### Measured size
@@ -1057,9 +1077,9 @@ cache. The decode worker count is a fixed benchmark setting (2), not read from
 the machine; the app's streamed-run load decodes on
 `SimulationWorker.hostPhasedWorkerCount` workers, which is 2 when the device has
 at least 2 active processors and 1 otherwise. These are not iPhone evidence. The encoded size is about 2.3% of
-`maximumEncodedByteCount` (278,727,028 bytes), and each dug chunk costs roughly
+`maximumEncodedByteCount` (278,729,693 bytes), and each dug chunk costs roughly
 4.1 KB. The figures leave out the wand, debris and gold sections, which add at
-most 194, 15,884 and 548 bytes.
+most 194, 18,549 and 548 bytes.
 
 ### Limits and errors
 
@@ -1071,9 +1091,9 @@ its limit and the remaining bytes before anything is allocated).
 | Check | Limit | Error |
 |---|---|---|
 | Workers | `1...SimulationSchedule.maximumWorkerCount` contains `decode(_:workers:)`'s `workers`, checked before any byte | `SimulationError.invalidWorkerCount` |
-| Input length | `maximumEncodedByteCount` = 278,727,028 (every section at its limit) | `oversizedInput` |
+| Input length | `maximumEncodedByteCount` = 278,729,693 (every section at its limit) | `oversizedInput` |
 | Any read past the end | | `truncated(section)` |
-| Magic, version, terrain | NRSW, 7, `terrainVersion` | `badMagic`, `unknownFormatVersion`, `terrainVersionMismatch` |
+| Magic, version, terrain | NRSW, 8, `terrainVersion` | `badMagic`, `unknownFormatVersion`, `terrainVersionMismatch` |
 | Start | known tag, start position computable | `invalidStart` |
 | Focus | inside `StreamedWorld.worldCells`; equal to `StreamedRun.focus(forCameraCenter:)` of the character | `focusOutsideWorld`, `focusMismatch` |
 | Character body | every cell of the 5 × 9 body within `Simulation.coordinateBounds` (±1,000,000) | `characterOutOfBounds` |
@@ -1085,13 +1105,13 @@ its limit and the remaining bytes before anything is allocated).
 | Brush cost | summed `brushCost` = (\|dx\| + 2r − 1)(\|dy\| + 2r − 1) of the strokes ≤ 2,097,152 | `brushCostAboveLimit(cost)` |
 | Blast | flag 0/1; radius 1…128; center within `Simulation.coordinateBounds`; center in a resident chunk | `invalidBrush`, `commandNotResident` |
 | Brush tick | no stroke or blast when the saved tick is `UInt64.max` | `invalidBrush` |
-| Dead run | no queued command, stroke or blast | `invalidVitals(.queuedWrites)` |
+| Dead run | no queued command, stroke, blast or material throw | `invalidVitals(.queuedWrites)` |
 | Resident set | count ≤ 1,024 and within the shipped ceilings (16 generation chunks, 4,194,304 cells); inside `worldChunks`; strictly ascending; the whole simulated window of the focus resident | `residentAboveCeiling`, `chunkOutsideWorld`, `duplicateChunk`, `nonCanonicalChunkOrder`, `simulatedRegionNotResident` |
 | Resident entry | flag 0/1, kind 0/1, a flagged chunk has content | `malformedChunk` |
 | Content | known materials; indices strictly increasing below 4,096; thermal and motion entries only on occupied cells, non-zero, burning 0/1, motion within the material's profile | `unknownMaterial`, `malformedChunk`, `invalidThermalState`, `invalidMotionState` |
 | Store | bound = `shippedBound`; reverted count ≤ `Int64.max`; count ≤ bound; inside `worldChunks`; no position twice in the store or also resident | `storeBoundMismatch`, `invalidRevertedCount`, `storedCountAboveBound`, `chunkOutsideWorld`, `duplicateChunk` |
 | Flows | count entries fit in the remaining bytes; strictly ascending (y, x); each on a resident chunk; dx and dy within ±2,048 (`FlowVelocity.maximumMagnitudeQ8`) | `truncated(.flows)`, `invalidChunkFlow` |
-| Debris | count entries fit in the remaining bytes; count ≤ 512 (`maxLiveDebris`); known material; the rules of the [debris block](#debris-block), each cell inside `worldChunks` | `truncated(.debris)`, `unknownMaterial`, `invalidDebris(id:)` |
+| Debris | count entries fit in the remaining bytes; count ≤ 576 (512 explosion, 64 thrown); known material and origin; the rules of the [debris block](#debris-block), each particle's cell inside `worldChunks`; at most 4 valid throws | `truncated(.debris)`, `unknownMaterial`, `invalidDebris(id:)` |
 | Gold | total ≤ `Int64.max`; next pickup id at least 1 and above every drop's id; count entries fit in the remaining bytes; count ≤ 24 (`CaveRun.maxLivePickups`); ids at least 1 and strictly ascending; amount at least 1; position inside `StreamedWorld.worldCells`; remaining ticks `1...1800` (`PickupEntity.lifetimeTicks`). A dead run may hold a total and drops | `truncated(.gold)`, `invalidGold(field)` (`total`, `nextPickupId`, `pickupCount`, `pickupOrder`, `amount`, `position`, `remainingTicks`) |
 | After the gold | no byte left | `trailingBytes` |
 | Restore | any error of the restore hooks (unreachable after the checks above) | `restoreFailed` |
@@ -1127,7 +1147,7 @@ from the wand), `invalidWand(.stats)`, `(.capacity)`, `(.slotCount)`,
 `invalidGold(field)` for gold the Gold row above rejects, a drop that is not
 gold or an amount above `UInt32.max` (`invalidGold(.amount)`).
 
-Decode holds the input for the whole parse: the worst case is the 278,727,028-byte
+Decode holds the input for the whole parse: the worst case is the 278,729,693-byte
 input plus the 152 MiB store it rebuilds.
 
 ### Saved, derived and dropped
@@ -1144,8 +1164,8 @@ input plus the 152 MiB store it rebuilds.
   current mana; the store's chunks, storage
   order, bound and reverted count; the liquid flow field, published until the
   first step after the restore; every live debris particle and the next debris
-  id, so debris ids continue after a resume; the run's gold total, every live
-  gold drop with its amount, position and remaining ticks, and the next pickup
+  id, so debris ids continue after a resume; the queued material
+  throws; the run's gold total, every live gold drop with its amount, position and remaining ticks, and the next pickup
   id, so a collected drop is not paid again.
 - **Derived on restore:** the generator, the spawn (from the start), a fresh
   pre-generator, the shipped install budget and ceilings; the simulation's

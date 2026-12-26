@@ -925,15 +925,15 @@ final class SaveCodecTests: XCTestCase {
         XCTAssertEqual(bytes[1], 0x52)
         XCTAssertEqual(bytes[2], 0x53)
         XCTAssertEqual(bytes[3], 0x56)
-        // formatVersion = 9
+        // formatVersion = 10
         let formatVersion = UInt16(bytes[4]) | (UInt16(bytes[5]) << 8)
-        XCTAssertEqual(formatVersion, 9)
+        XCTAssertEqual(formatVersion, 10)
         // flags = 0
         let flags = UInt16(bytes[6]) | (UInt16(bytes[7]) << 8)
         XCTAssertEqual(flags, 0)
-        // rulesVersion = 33 (explosion debris lives until it is deposited)
+        // rulesVersion = 34 (material throws)
         let rulesVersion = UInt16(bytes[8]) | (UInt16(bytes[9]) << 8)
-        XCTAssertEqual(rulesVersion, 33)
+        XCTAssertEqual(rulesVersion, 34)
         // digestVersion = 23
         let digestVersion = UInt16(bytes[10]) | (UInt16(bytes[11]) << 8)
         XCTAssertEqual(digestVersion, 23)

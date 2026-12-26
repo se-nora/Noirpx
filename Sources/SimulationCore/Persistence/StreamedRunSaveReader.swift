@@ -153,24 +153,42 @@ struct StreamedRunSaveReader {
     }
 
     /// The debris section: next debris id u64, count u32, then per particle
-    /// its id, material, position, velocity, gravity factor, flying ticks left
-    /// and age (`SaveCodec.debrisEntryByteCount`).
+    /// its id, material, position, velocity, gravity factor, flying ticks left,
+    /// age and origin (`SaveCodec.debrisEntryByteCount`), then the queued
+    /// throws: count u8 and per throw its rectangle, impulse, cell limit and
+    /// matter (`SaveCodec.materialThrowByteCount`).
     mutating func debris() throws -> DebrisState {
         var state = DebrisState(nextId: try u64())
         let count = Int(try u32())
         try require(count: count, byteCount: SaveCodec.debrisEntryByteCount)
-        guard count <= maxLiveDebris else { throw StreamedRunSaveError.invalidDebris(id: 0) }
+        guard count <= maxLiveDebrisOfAllOrigins else { throw StreamedRunSaveError.invalidDebris(id: 0) }
         state.particles.reserveCapacity(count)
         for _ in 0..<count {
-            var particle = DebrisParticle(
-                id: try u64(),
-                material: try material(),
-                position: FixedPoint(x: Int32(try i32()), y: Int32(try i32())),
-                velocity: FixedPoint(x: Int32(try i32()), y: Int32(try i32())),
-                gravityFactor: try u16(),
-                lifetimeTicks: try u16())
-            particle.age = try u16()
+            let id = try u64()
+            let carried = try material()
+            let position = FixedPoint(x: Int32(try i32()), y: Int32(try i32()))
+            let velocity = FixedPoint(x: Int32(try i32()), y: Int32(try i32()))
+            let gravityFactor = try u16()
+            let lifetimeTicks = try u16()
+            let age = try u16()
+            guard let origin = DebrisOrigin(rawValue: try u8()) else {
+                throw StreamedRunSaveError.invalidDebris(id: id)
+            }
+            var particle = DebrisParticle(id: id, material: carried, position: position, velocity: velocity,
+                                          gravityFactor: gravityFactor, lifetimeTicks: lifetimeTicks, origin: origin)
+            particle.age = age
             state.particles.append(particle)
+        }
+        let throwCount = Int(try u8())
+        guard throwCount <= maxQueuedMaterialThrows else { throw StreamedRunSaveError.invalidDebris(id: 0) }
+        for _ in 0..<throwCount {
+            let cells = CellRect(minX: try i32(), minY: try i32(), maxX: try i32(), maxY: try i32())
+            let impulse = FixedPoint(x: Int32(try i32()), y: Int32(try i32()))
+            let cellLimit = Int(try u8())
+            guard let matter = ThrownMatter(rawValue: try u8()) else {
+                throw StreamedRunSaveError.invalidDebris(id: 0)
+            }
+            state.queuedThrows.append(MaterialThrow(cells: cells, impulse: impulse, cellLimit: cellLimit, matter: matter))
         }
         try StreamedRunSaveLimits.validateDebris(state)
         return state

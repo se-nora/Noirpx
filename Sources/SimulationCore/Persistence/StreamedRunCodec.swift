@@ -2,7 +2,7 @@
 /// ("NRSW"), separate from the Cave and Beacon formats ("NRSV"): each rejects
 /// the other's bytes by magic.
 ///
-/// Little-endian layout, version 7:
+/// Little-endian layout, version 8:
 /// 1. header (8 B): magic, format version u16, terrain version u16;
 /// 2. run (37 B): seed, tick and random state u64, start tag u8 and
 ///    parameter i32, focus x and y i32;
@@ -34,10 +34,16 @@
 ///    resident chunk with an entry in strictly ascending (y, x) order x i32,
 ///    y i32, dx u16 and dy u16 (two's-complement bit patterns, each within
 ///    `±FlowVelocity.maximumMagnitudeQ8`);
-/// 11. debris: next debris id u64, count u32 (at most `maxLiveDebris`), then
-///    per particle in strictly ascending id order id u64, material u8,
-///    position x and y and velocity x and y i32 (raw Q8), gravity factor,
-///    flying ticks left and age u16. A particle's chunk need not be resident;
+/// 11. debris: next debris id u64, count u32 (at most `maxLiveDebris` of
+///    origin 0 and `maxLiveThrownDebris` of origin 1), then per particle in
+///    strictly ascending id order id u64, material u8, position x and y and
+///    velocity x and y i32 (raw Q8), gravity factor, flying ticks left and age
+///    u16, origin u8 (0 explosion, 1 thrown). A particle's chunk need not be
+///    resident. Then the material throws queued for the next tick: count u8
+///    (at most `maxQueuedMaterialThrows`), then per throw in queue order the
+///    rectangle's minX, minY, maxX and maxY i32 (within
+///    `Simulation.coordinateBounds`, also past the world), impulse x and y i32
+///    (raw Q8), cell limit u8 and matter u8 (0 water and oil, 1 sand);
 /// 12. gold: total u64 (at most `Int64.max`), next pickup id u64 (above every
 ///     live id), count u32 (at most `CaveRun.maxLivePickups`), then per drop
 ///     in strictly ascending id order id u64, amount u32 (at least 1), cell x
@@ -74,7 +80,7 @@
 /// `.validateVitals`), and a dead run holds no queued writes.
 public struct StreamedRunCodec: Sendable {
     public static let magic: [UInt8] = [0x4E, 0x52, 0x53, 0x57] // NRSW
-    public static let formatVersion: UInt16 = 7
+    public static let formatVersion: UInt16 = 8
     /// Most queued commands a save holds. Painting has no per-tick cap, so the
     /// encoder refuses a run past it.
     public static let maximumCommandCount = 65_536
@@ -114,7 +120,7 @@ public struct StreamedRunCodec: Sendable {
     /// Content with a thermal and a motion entry for every cell (90,116).
     public static let maximumChunkContentBytes = SimulationGrid.cellCount
         * (1 + thermalEntryByteCount + motionEntryByteCount) + 4
-    /// The longest save: every section at its limit (278,727,028).
+    /// The longest save: every section at its limit (278,729,693).
     public static let maximumEncodedByteCount = headerByteCount + runByteCount + characterByteCount
         + vitalsByteCount
         + maximumWandSectionByteCount
@@ -123,7 +129,7 @@ public struct StreamedRunCodec: Sendable {
         + (4 + StreamedWorld.maxResidentSimulationChunks * (residentEntryByteCount + maximumChunkContentBytes))
         + (storeHeaderByteCount + ModifiedChunkStore.shippedBound * (storeEntryByteCount + maximumChunkContentBytes))
         + (4 + StreamedWorld.maxResidentSimulationChunks * flowEntryByteCount)
-        + (SaveCodec.debrisHeaderByteCount + maxLiveDebris * SaveCodec.debrisEntryByteCount)
+        + SaveCodec.maximumDebrisBlockByteCount
         + (goldHeaderByteCount + CaveRun.maxLivePickups * goldEntryByteCount)
 
     public init() {}
@@ -172,7 +178,8 @@ public struct StreamedRunCodec: Sendable {
                                                 resident: resident)
         try StreamedRunSaveLimits.validateQueuedWrites(
             outcome: vitals.outcome,
-            hasQueuedWrites: !commands.isEmpty || !brush.strokes.isEmpty || brush.blast != nil)
+            hasQueuedWrites: !commands.isEmpty || !brush.strokes.isEmpty || brush.blast != nil
+                || !simulation.debrisState.queuedThrows.isEmpty)
         var residentEntries: [(position: ChunkPosition, externallyModified: Bool, content: ChunkSnapshot?)] = []
         residentEntries.reserveCapacity(residentPositions.count)
         for position in residentPositions {
@@ -611,6 +618,8 @@ public struct StreamedRunCodec: Sendable {
 
         reader.section = .debris
         let debris = try reader.debris()
+        try StreamedRunSaveLimits.validateQueuedWrites(outcome: vitals.outcome,
+                                                       hasQueuedWrites: !debris.queuedThrows.isEmpty)
 
         reader.section = .gold
         let gold = try reader.gold()

@@ -180,7 +180,7 @@ final class CreatureRelationsSaveTests: XCTestCase {
 
     func testFlagValuesAndRulesVersion() {
         XCTAssertEqual(SaveCodec.creatureRelationsBlockFlag, 0x0008)
-        XCTAssertEqual(SaveCodec.rulesVersion, 33)
+        XCTAssertEqual(SaveCodec.rulesVersion, 34)
     }
 
     func testBlockLayoutIsCountThenAscendingEntries() throws {
@@ -330,15 +330,17 @@ final class CreatureRelationsSaveTests: XCTestCase {
         // run-state digest moved, and the empty debris block adds 12 bytes.
         // Re-recorded for the wider level 1 roster (cowardmite, healmender):
         // both runs save more creatures, so both byte counts and hashes moved.
+        // Re-recorded for save format 10 (saved material throws): the debris
+        // block's throw count adds one byte, 0.
         let pins: [(run: CaveRun, byteCount: Int, hash: UInt64)] = [
-            (fixture, 902_869, 2_099_754_031_411_015_005),
-            (seed42, 900_146, 17_921_189_830_794_979_877)
+            (fixture, 902_870, 1_022_665_589_484_930_658),
+            (seed42, 900_147, 2_804_883_588_827_420_500)
         ]
         for pin in pins {
             var bytes = formatSevenProjection(try codec.encodeRun(try saveState(of: pin.run)))
             XCTAssertEqual(bytes.count, pin.byteCount)
             XCTAssertEqual(flagsWord(bytes), 0)
-            XCTAssertEqual(rulesWord(bytes), 33)
+            XCTAssertEqual(rulesWord(bytes), 34)
             bytes[8] = 0
             bytes[9] = 0
             XCTAssertEqual(fnv1a64(bytes), pin.hash)
@@ -536,7 +538,7 @@ final class CreatureRelationsSaveTests: XCTestCase {
     // MARK: - Streamed runs
 
     func testStreamedSaveFormatIsUnchangedAndDropsCreatureRelations() throws {
-        XCTAssertEqual(StreamedRunCodec.formatVersion, 7)
+        XCTAssertEqual(StreamedRunCodec.formatVersion, 8)
         XCTAssertEqual(StreamedRunCodec.magic, [0x4E, 0x52, 0x53, 0x57])
         var camera = StreamedRunCamera()
         var run = try StreamedRun(seed: StreamedRunTests.seed) { camera.residency(focus: $0) }

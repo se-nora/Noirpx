@@ -45,6 +45,45 @@ the previous completed tick. The carry (`liquidRemainderXQ8`,
 from the never-saved run by under 1 cell horizontally and under 1 quarter-cell
 vertically. See [liquid-flow-velocity.md](liquid-flow-velocity.md) 4.8.
 
+### Body splash
+
+A fall into water or oil, or a hard landing on sand, throws surface cells up
+beside the body as [material throws](debris-particles.md#material-throws).
+`BodySplash.materialThrows(before:after:previous:materialAt:)` is a pure function
+of one character move: the character before and after it, the cells of the
+snapshot the move read, and `previous`, the throws that were queued when the tick
+began. Each splash is two throws, one on each side, with outward speed 64 (Q8 per
+tick). Columns are relative to the 5 x 9 body box after the move.
+
+| | Liquid (water, oil) | Sand |
+| --- | --- | --- |
+| Trigger | The move immerses the body: fewer than 5 water and oil cells in the box before, at least 5 after | The move lands (`landedThisTick`) with sand in at least one of the 5 cells under the box |
+| Threshold | Speed above `safeLandingSpeed` (4 quarter-cells per tick): the impact velocity when the move lands, otherwise the downward velocity | `lastLandingFallDistance` above `PlayerVitals.safeFallCells` (24) |
+| Excess | `speed - 5`, 0 to 7 | `min(fall distance - 24, 48)`, 1 to 48 |
+| Margin | `2 + excess / 3` | `4 + excess / 12` |
+| Columns | From `margin` cells outside the box to its two outer columns; the middle column is left out | The `margin` columns outside the box |
+| Rows | The rows of the box | 3 rows below the box to its third row |
+| Upward speed (Q8) | `512 + 40 * excess` | `512 + 6 * excess` |
+| Cells per side, at most | `margin + 2` | `margin` |
+
+- A liquid splash throws up to 8, 10 or 12 cells and a sand splash up to 8 to 16.
+- **One splash per entry.** While `previous` holds a liquid throw, a move throws
+  no liquid. The throw of the entry can empty the surface row around the body, and
+  without this rule the next move would count as a second entry.
+- **Fall distance for sand.** A flat jump lands at terminal speed, so speed cannot
+  tell it from a long fall. Its counted distance stays below 24, as it does for
+  fall damage, so walking and jumping on sand throw nothing.
+- **Footing.** The cells the body rests on are never thrown, so the character does
+  not sink into the hole of its own splash.
+- Lava, acid and the other liquids never splash.
+- Both rules can hold for one move, which makes four throws, the size of the
+  queue.
+
+Cave Run and streamed runs queue the throws at the end of the tick, only while the
+character is alive, and the next material tick applies them. Beacon Run has no
+body splash. The throws change the world, not the character: the move that caused
+them, its landing event and its fall damage stay the same.
+
 ### Levitation energy
 
 - `FixtureCharacter.maxLevitationEnergy = 180` (integer ticks, 3 seconds at 60 Hz).

@@ -12,17 +12,17 @@ final class StreamedSaveSlotMetadataTests: XCTestCase {
         XCTAssertEqual(SaveStore.maximumStreamedDataFileBytes, UInt64(StreamedRunCodec.maximumEncodedByteCount))
     }
 
-    /// The version 7 cap is the version 4 cap plus the largest wand section
+    /// The version 8 cap is the version 4 cap plus the largest wand section
     /// (eight slots, each holding the longest shipped blueprint id), the
-    /// largest debris section (512 particles) and the largest gold section
-    /// (24 drops).
+    /// largest debris section (512 explosion particles, 64 thrown ones and 4
+    /// queued throws) and the largest gold section (24 drops).
     func testStreamedCapIsOldCapPlusWandDebrisAndGoldSections() {
         XCTAssertEqual(StreamedRunCodec.maximumBlueprintIdByteCount, 15)
         XCTAssertEqual(StreamedRunCodec.maximumWandSectionByteCount, 194)
-        XCTAssertEqual(SaveCodec.debrisHeaderByteCount + maxLiveDebris * SaveCodec.debrisEntryByteCount, 15_884)
+        XCTAssertEqual(SaveCodec.maximumDebrisBlockByteCount, 18_549)
         XCTAssertEqual(StreamedRunCodec.goldHeaderByteCount
                        + CaveRun.maxLivePickups * StreamedRunCodec.goldEntryByteCount, 548)
-        XCTAssertEqual(StreamedRunCodec.maximumEncodedByteCount, 278_710_402 + 194 + 15_884 + 548)
+        XCTAssertEqual(StreamedRunCodec.maximumEncodedByteCount, 278_710_402 + 194 + 18_549 + 548)
     }
 
     func testStoreStreamedMagicEqualsCodecMagic() {
@@ -78,7 +78,7 @@ final class StreamedSaveSlotMetadataTests: XCTestCase {
         XCTAssertEqual(atSpawn.saveDate, date)
         XCTAssertEqual(atSpawn.fileSize, 1_234)
         XCTAssertEqual(atSpawn.runKind, .streamed)
-        XCTAssertEqual(atSpawn.formatVersion, 7)
+        XCTAssertEqual(atSpawn.formatVersion, 8)
         XCTAssertEqual(atSpawn.formatVersion, StreamedRunCodec.formatVersion)
         XCTAssertEqual(atSpawn.level, 0)
         XCTAssertEqual(atSpawn.runGold, 0)

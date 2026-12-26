@@ -125,8 +125,10 @@ serial merge updates the chunk metadata (occupied and acting counts, dirty
 rectangles, edge wake) and queues the units' explosions in unit order. A
 missing neighbour chunk inside the active region is created only when a cell
 lands in it, and frozen chunks are read-only. Commands, entity commands,
-explosions, projectiles, debris, rigid bodies, flash and chunk sleep run
-serially.
+material throws, explosions, projectiles, debris, rigid bodies, flash and chunk
+sleep run serially. [Material throws](debris-particles.md#material-throws) apply
+after the commands and entity commands and before the material pass; the other
+steps after entity commands follow the pass.
 
 - **Schedule.** `Simulation(seed:worldRect:schedule:)` takes a
   `SimulationSchedule` that sets the worker count, and `schedule` reports it.

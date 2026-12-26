@@ -68,18 +68,19 @@ final class StreamedRunCodecTests: XCTestCase {
         XCTAssertEqual(encoded.offsets[.store]! - encoded.offsets[.resident]!, 4 + residentCount * 10)
         XCTAssertEqual(encoded.offsets[.flows]! - encoded.offsets[.store]!, 16)
         XCTAssertEqual(encoded.offsets[.debris]! - encoded.offsets[.flows]!, 4, "no tick, no flow")
-        XCTAssertEqual(encoded.offsets[.gold]! - encoded.offsets[.debris]!, 12, "the next id and no particle")
+        XCTAssertEqual(encoded.offsets[.gold]! - encoded.offsets[.debris]!, 13,
+                       "the next id, no particle and no throw")
         XCTAssertEqual(encoded.bytes.count - encoded.offsets[.gold]!, 20, "the total, the next id and no drop")
     }
 
     func testMaximumEncodedByteCountValue() {
         XCTAssertEqual(StreamedRunCodec.maximumChunkContentBytes, 90_116)
-        XCTAssertEqual(StreamedRunCodec.maximumEncodedByteCount, 278_727_028)
+        XCTAssertEqual(StreamedRunCodec.maximumEncodedByteCount, 278_729_693)
         let goldBound = 20 + CaveRun.maxLivePickups * 22
         XCTAssertEqual(goldBound, 548)
         let debrisVersionBound = StreamedRunCodec.maximumEncodedByteCount - goldBound
-        let debrisBound = 12 + maxLiveDebris * 31
-        XCTAssertEqual(debrisBound, 15_884)
+        let debrisBound = 12 + (maxLiveDebris + maxLiveThrownDebris) * 32 + 1 + maxQueuedMaterialThrows * 26
+        XCTAssertEqual(debrisBound, 18_549)
         XCTAssertEqual(debrisVersionBound - 278_710_596, debrisBound,
                        "the debris section adds its largest size to the version 5 bound")
         let flowBound = 4 + StreamedWorld.maxResidentSimulationChunks * StreamedRunCodec.flowEntryByteCount
@@ -183,11 +184,11 @@ final class StreamedRunCodecTests: XCTestCase {
     /// Version 1 saves (no vitals section), version 2 saves (no used
     /// sanctuary byte) and version 3 saves (no flows section), none of them
     /// with a wand section, version 5 saves (no debris section, like all
-    /// before them) and version 6 saves (no gold section) are rejected, not
-    /// migrated.
+    /// before them), version 6 saves (no gold section) and version 7 saves (no
+    /// material throws) are rejected, not migrated.
     func testRejectsUnknownFormatVersion() throws {
         let encoded = try baseEncoding()
-        XCTAssertEqual(Array(encoded.bytes[4..<6]), u16(7))
+        XCTAssertEqual(Array(encoded.bytes[4..<6]), u16(8))
         assertDecodeThrows(patched(encoded, .header, at: 4, u16(1)), .unknownFormatVersion(1))
         var versionOne = replacing(encoded, [.vitals: [], .wand: [], .debris: [], .gold: []])
         versionOne.replaceSubrange(4..<6, with: u16(1))
@@ -206,7 +207,8 @@ final class StreamedRunCodecTests: XCTestCase {
         var versionSix = replacing(encoded, .gold, with: [])
         versionSix.replaceSubrange(4..<6, with: u16(6))
         assertDecodeThrows(versionSix, .unknownFormatVersion(6), "a version 6 layout")
-        assertDecodeThrows(patched(encoded, .header, at: 4, u16(8)), .unknownFormatVersion(8))
+        assertDecodeThrows(patched(encoded, .header, at: 4, u16(7)), .unknownFormatVersion(7))
+        assertDecodeThrows(patched(encoded, .header, at: 4, u16(9)), .unknownFormatVersion(9))
     }
 
     func testRejectsOtherTerrainVersion() throws {

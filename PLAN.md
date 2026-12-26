@@ -1314,7 +1314,7 @@ emitter and are the same as without it.
   calling thread; the app host runs the host worker count (2 on machines with
   2+ active cores, otherwise 1); `StreamedWorld` and `StreamedRun` take
   `workers:`. The schedule is not part of snapshots, digests or saves.
-  `SaveCodec.rulesVersion` is 33; saves recorded under 32 or earlier are
+  `SaveCodec.rulesVersion` is 34; saves recorded under 33 or earlier are
   rejected. Contract:
   [core grid](docs/interfaces/core-grid-commands.md#material-pass-schedule).
 - The simulation reproduces the same state for the same initial state, seed,
@@ -1725,13 +1725,13 @@ at the pool's right edge orange-brown.
   mouse precision on touch.
 - Saves are versioned representations of authoritative state, seed, and
   progression, written atomically with explicit failure handling.
-- **A Cave Run save ends in a checksum of its own bytes:** format 9 closes the
+- **A Cave Run save ends in a checksum of its own bytes:** format 10 closes the
   file with FNV-1a 64 over every preceding byte, checked before any content is
   parsed, because the stored digest covers the simulation only and a damaged
   inventory, perk or pickup byte could otherwise load as a different run. It
   detects accidents, not forgery. Files of every other run format are refused,
   not migrated. See
-  [save format](docs/interfaces/save-format.md#version-9-canonical-run-format).
+  [save format](docs/interfaces/save-format.md#version-10-canonical-run-format).
 - **Dying deletes the run's saves.** A run's identity (an optional UUID) lives
   only in the slot's JSON sidecar (`runIdentity`, omitted when nil), outside
   the NRSV/NRSW payload, so same-seed runs still encode byte-identically and
@@ -2413,7 +2413,7 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   never feeds back into material rules (its one consumer is the character's
   liquid current push, see "Character liquid coupling"), so recording it does
   not move `rulesVersion`, but it is hashed (since digest version 21) and saved in
-  Beacon v1, Cave Run v3, run v9 and NRSW v7, so a restored session reports the
+  Beacon v1, Cave Run v3, run v10 and NRSW v8, so a restored session reports the
   same field until its first advance and the digests of a resumed run match an
   uninterrupted one unless the character was saved mid-push (see "Character
   liquid coupling"). The
@@ -2440,8 +2440,8 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   the cells the push moved. Tradeoffs: the sample is one 64 x 64 chunk, so the
   push is blocky in narrow channels, and `StreamedRun` advances the character
   before the world tick, so its push lags the flow by one tick. Compatibility:
-  `SaveCodec.rulesVersion` is 33 and the canonical save formats accept only
-  that exact version, so a save recorded under 32 or earlier is rejected. Way
+  `SaveCodec.rulesVersion` is 34 and the canonical save formats accept only
+  that exact version, so a save recorded under 33 or earlier is rejected. Way
   back: revert the push and bump `rulesVersion` again. See
   [liquid flow velocity](docs/interfaces/liquid-flow-velocity.md#48-character-coupling)
   and [character](docs/interfaces/character.md).
@@ -2449,7 +2449,7 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   with `SaveStore.openPayload(slot:)` on the main thread and hands the open
   `SlotPayload` to the worker (`.loadRunFromSlot(payload:request:)`), which
   reads the bytes with `readBytes()` and decodes them. A streamed slot can be
-  278,727,028 bytes, so reading it on the main thread stalls the frame and
+  278,729,693 bytes, so reading it on the main thread stalls the frame and
   copying it there costs a payload-sized allocation; opening on the main thread
   keeps every synchronous error mapping (invalid slot, empty, corrupted) as it
   was, and the open descriptor pins the inode, so a save replacing the slot
@@ -2514,7 +2514,7 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   needs no `rulesVersion` bump. See
   [boss arena and encounter](docs/interfaces/cave-world-and-cave-run.md#boss-arena-and-encounter).
 - **Debris lives until its material rests in an empty cell:** a debris particle
-  is the cell a blast threw, so it is never dropped at the end of its flight, by
+  is a cell a blast or a material throw lifted, so it is never dropped at the end of its flight, by
   a cap, or because liquid, powder or a frozen chunk is in the way. Matter that
   comes down in a liquid or under powder waits and searches for the nearest
   empty cell beside its connected liquid, powder, gas and fire, and surfaces
@@ -2531,7 +2531,7 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   64-bit masks and remembers sealed regions within the tick only).
   Bounds: a blast with no older debris around has put back every particle that
   can reach an empty cell within 152 ticks, held time not counted; one pass over
-  9 x 9 fully flooded chunks enters at most 32,448 row pieces. Measured in a
+  9 x 9 fully flooded chunks enters at most 32,512 row pieces. Measured in a
   local Release build on a loaded development Mac with 512 waiting particles, in
   ms per tick:
 
@@ -2548,13 +2548,37 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   These figures are no gate and no iPhone evidence. Staying under 4 ms is not
   guaranteed for the maze and the 1024 x 1024 (Cave Run) cases. Tradeoffs: the
   rise through a liquid is not seen, rock comes to rest on a liquid's surface,
-  and while sealed or held particles fill the cap of 512, blasts throw no
-  debris. The rule needs `rulesVersion` 33, digest version 23 and run format 9,
-  and debris is in the NRSW format since version 6; older saves are rejected. Way back: end particles
-  with their flight again, drop the debris block and the digest fold, and bump
-  all four versions. See
+  and while sealed or held explosion particles fill their cap of 512, blasts
+  throw no debris. Way back: end particles with their flight again, drop the
+  debris block and the digest fold, and bump all four versions. See
   [debris particles](docs/interfaces/debris-particles.md) and
   [save format](docs/interfaces/save-format.md#debris-block).
+- **A body splash moves real cells through one material-throw primitive:** a fast
+  entry into water or oil and a hard landing on sand queue up to four
+  `MaterialThrow` values. The next tick lifts loose surface cells of their
+  rectangles as debris particles, so matter is conserved and the flight, rest,
+  saving and drawing of debris serve both sources. Thrown particles have their own cap
+  of 64 beside the 512 of explosions, so splashes never cost a blast its debris
+  and a full cap leaves the cells in the grid. The splash triggers live in
+  `BodySplash`, a pure function of one character move, and the primitive knows
+  nothing of characters, so another source needs only a rectangle, an impulse and
+  a cell limit. Cave Run and streamed runs use it; Beacon Run does not.
+  Rejected: erase and paint commands (they do not conserve matter and spend the
+  148-command budget of the player's spells), applying the throw in the step that
+  causes it (a streamed run knows only after its world tick whether the landing
+  was fatal, and the throw would need a second grid write after the snapshot is
+  published), a second particle type (it would repeat flight, rest, holding and
+  saving), and impact speed as the sand trigger (a flat jump lands at terminal
+  speed too, so every jump would throw sand). Tradeoffs: the splash appears one
+  tick after the contact, and a throw queued on the tick before a level change is
+  dropped with the old world. `rulesVersion` 34, run format 10 and NRSW version 8
+  mark the change; `digestVersion` stays 23, because the snapshot digest covers
+  neither debris nor the queue, so its words and their meaning are the same, and
+  only the run digests hold the origin and the queued throws. Way back: remove
+  the three places that queue a splash (two in `CaveRun`, one in `StreamedRun`)
+  and bump `rulesVersion`, or revert the whole change. See
+  [body splash](docs/interfaces/character.md#body-splash) and
+  [material throws](docs/interfaces/debris-particles.md#material-throws).
 
 ## Open decisions and risks
 

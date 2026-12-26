@@ -53,6 +53,7 @@ public enum SandboxCatalog {
         .liquidImpactSplash,
         .bossFacetRegent,
         .creatureSpeciesGallery,
+        .playerBodySplash,
     ]
 
     /// The scenarios the app's sandbox screen plays, in catalog order: its

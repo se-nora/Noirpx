@@ -20,25 +20,33 @@ struct MusicBundleInput: Equatable, Sendable {
     let biomeName: String
     let inSanctuary: Bool
     let isStreamed: Bool
+    let health: Int
+    let maxHealth: Int
 
-    init(seed: UInt64, level: Int, biomeName: String, inSanctuary: Bool, isStreamed: Bool) {
+    init(seed: UInt64, level: Int, biomeName: String, inSanctuary: Bool, isStreamed: Bool,
+         health: Int = CaveRun.baseMaxHealth, maxHealth: Int = CaveRun.baseMaxHealth) {
         self.seed = seed
         self.level = level
         self.biomeName = biomeName
         self.inSanctuary = inSanctuary
         self.isStreamed = isStreamed
+        self.health = health
+        self.maxHealth = maxHealth
     }
 
     init(_ bundle: SnapshotBundle) {
         var inSanctuary = false
         if case .inSanctuary = bundle.sanctuaryState { inSanctuary = true }
         self.init(seed: bundle.seed, level: bundle.level, biomeName: bundle.biomeName,
-                  inSanctuary: inSanctuary, isStreamed: bundle.residentChunks != nil)
+                  inSanctuary: inSanctuary, isStreamed: bundle.residentChunks != nil,
+                  health: bundle.health, maxHealth: bundle.maxHealth)
     }
 }
 
 /// Chooses the music for what the host shows. Sandbox, loading, title and death
 /// summary screens override the run; pause and settings keep what was playing.
+/// A biome level plays the low-health track instead of the biome's from 30%
+/// health or less until 45% or more.
 struct MusicDirector {
     private enum ScreenGroup {
         case title, run, died, sandbox
@@ -75,6 +83,7 @@ struct MusicDirector {
         single("run_summary/elegy", asset: "music-summary-b"),
     ]
     private static let hearthCue = single("sanctuary/hearth", asset: "music-hearth")
+    private static let lowHealthCue = single("state/low_health", asset: "music-state-low-health")
 
     /// Which title track this launch plays.
     private let titleIndex: Int
@@ -87,6 +96,8 @@ struct MusicDirector {
     private var lastGroup: ScreenGroup?
     private var sandboxEntries = 0
     private var diedEntries = 0
+    /// Held between calls, so health between the two thresholds keeps the cue.
+    private var isLowHealth = false
 
     init(titleIndex: Int) {
         self.titleIndex = titleIndex == 1 ? 1 : 0
@@ -100,9 +111,41 @@ struct MusicDirector {
         guard arguments != lastArguments else { return previousCue }
         lastArguments = arguments
         countEntry(into: screen)
+        updateLowHealth(arguments)
         previousCue = choose(arguments)
         bedSlug = chooseBed(arguments)
         return previousCue
+    }
+
+    /// A new or loaded run replaces the current one: it starts without low-health music.
+    mutating func startNewRun() {
+        isLowHealth = false
+        lastArguments = nil
+    }
+
+    private mutating func updateLowHealth(_ arguments: Arguments) {
+        if arguments.isLoading {
+            isLowHealth = false
+            return
+        }
+        switch arguments.screen {
+        case .title, .died, .sandboxList, .sandbox: isLowHealth = false
+        case .paused, .settings: return
+        case .playing:
+            guard let input = arguments.input else { return }
+            if input.isStreamed || input.inSanctuary || Self.biomeSlugs[input.biomeName] == nil
+                || input.maxHealth <= 0 {
+                isLowHealth = false
+                return
+            }
+            // The dead frame arrives before the death screen: the cue holds.
+            guard input.health > 0 else { return }
+            if isLowHealth {
+                if input.health * 100 >= input.maxHealth * 45 { isLowHealth = false }
+            } else if input.health * 10 <= input.maxHealth * 3 {
+                isLowHealth = true
+            }
+        }
     }
 
     /// Counts the entries that alternate between two tracks.
@@ -128,7 +171,7 @@ struct MusicDirector {
         switch arguments.screen {
         case .title: return Self.titleCues[titleIndex]
         case .died: return Self.summaryCues[(diedEntries - 1) % 2]
-        case .playing: return arguments.input.map(Self.runCue) ?? previousCue
+        case .playing: return arguments.input.map { runCue($0) } ?? previousCue
         case .paused, .settings, .sandboxList, .sandbox: return previousCue
         }
     }
@@ -147,17 +190,18 @@ struct MusicDirector {
         }
     }
 
-    private static func runCue(_ input: MusicBundleInput) -> MusicCue {
+    private func runCue(_ input: MusicBundleInput) -> MusicCue {
         if input.isStreamed { return .silence }
-        if input.inSanctuary { return hearthCue }
-        guard let slug = biomeSlugs[input.biomeName] else {
+        if input.inSanctuary { return Self.hearthCue }
+        guard let slug = Self.biomeSlugs[input.biomeName] else {
             #if DEBUG
             print("[MusicDirector] no music for biome '\(input.biomeName)'")
             #endif
             return .silence
         }
+        if isLowHealth { return Self.lowHealthCue }
         if MusicVariant.usesAlternate(seed: input.seed, level: input.level) {
-            return single("biome/\(slug)/explore_b", asset: "music-\(slug)-base-b")
+            return Self.single("biome/\(slug)/explore_b", asset: "music-\(slug)-base-b")
         }
         return MusicCue(key: "biome/\(slug)/explore_a",
                         baseAsset: "music-\(slug)-base", layerAsset: "music-\(slug)-layer1")

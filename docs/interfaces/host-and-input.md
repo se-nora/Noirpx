@@ -445,12 +445,25 @@ select music.
   | Death summary | `run_summary/aftermath`, `run_summary/elegy` on alternate deaths |
   | Streamed run | silence |
   | Sanctuary | `sanctuary/hearth` |
+  | Level in a biome at low health | `state/low_health` |
   | Level in a biome | `biome/<slug>/explore_a` or `explore_b`; silence for an unknown biome name |
   | Pause, settings, or a run without a frame yet | the previous cue |
 
 - **Variant.** `MusicVariant.usesAlternate(seed:level:)` (a SplitMix64
   finaliser) picks a biome's `explore_b`, so a seed and level play the same
   track on every launch.
+- **Low health.** In a biome level, `state/low_health` replaces the biome track
+  once `health * 10 <= maxHealth * 3` (30%) and stays until
+  `health * 100 >= maxHealth * 45` (45%); between the two the cue holds. The
+  director keeps that state between frames. It is cleared by the loading screen,
+  the title, the death summary, the sandbox, a sanctuary, a streamed run, an
+  unknown biome, a frame with no maximum health, and by a new, restarted or
+  loaded run (`MusicDirector.startNewRun()`), so such a run starts without it
+  until its first frame decides. Pause, settings and a failed load keep it. A
+  frame at 0 health or less changes nothing: it arrives before the death screen.
+  The ambience bed stays the biome's. The rule is a plain ratio, so a hardcore
+  run (1 of 100 HP) plays low-health music from the first frame until a
+  sanctuary heals it, and Hardcore with No Sanctuary plays it the whole run.
 - **Playback.** Files are streamed, never decoded whole: each loop keeps two
   segments of the manifest's loop region queued (`music` in
   `AudioManifest.json`). A change of cue key is a 120-step (2 s) equal-power

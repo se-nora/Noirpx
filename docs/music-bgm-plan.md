@@ -68,9 +68,10 @@ surface, mine, coal, flooded, frozen, fungal, ember or crystallab.
 | `sandbox/workshop_a`, `sandbox/workshop_b` | `music-sandbox-a`, `music-sandbox-b` | Sandbox, alternating per visit |
 | `run_summary/aftermath`, `run_summary/elegy` | `music-summary-a`, `music-summary-b` | Death summary, alternating |
 | `sanctuary/hearth` | `music-hearth` | Sanctuary |
+| `state/low_health` | `music-state-low-health` | Level in a biome at low health, in place of the biome music |
 
-`sanctuary/merchant`, `sanctuary/threshold`, `boss/*`, `state/*` and `sting/*`
-are not bundled and do not play.
+`sanctuary/merchant`, `sanctuary/threshold`, `boss/*`, `state/world_event`,
+`sting/boss_appears` and `sting/boss_defeated` are not bundled and do not play.
 
 ## Generator and known limits
 

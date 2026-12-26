@@ -47,3 +47,18 @@ Non-goals: layering, new assets, a heartbeat effect, world-event music.
 - Audible quality is not claimed.
 
 ## Result
+
+A biome level now plays `state/low_health` instead of the biome track from 30%
+health or less until 45% or more. A new, restarted or loaded run starts without
+it; pause, settings and a failed load keep it. The ambience bed is unchanged.
+
+- Hardcore (1 of 100 HP) plays low-health music from the first frame until a
+  sanctuary heals the player, and Hardcore with No Sanctuary plays it the whole
+  run. This is the deliberate result of the ratio rule.
+- A Cave Run has no healing inside a level (only sanctuary entry and the
+  max-health perk's one-time bonus), so the 45% exit is tested but rarely or
+  never reached in current gameplay.
+- Loading a run saved at 30% or less plays the low-health music directly.
+- No showcase scenario: the change is audio-only and host-side, and the sandbox
+  always plays the workshop cue.
+- Not verified: audible quality, mix level, how the thresholds feel in play.

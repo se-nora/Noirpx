@@ -160,6 +160,11 @@
       "source": "sanctuary/hearth",
       "loopStartFrame": 48000,
       "loopFrames": 8639687
+    },
+    "music-state-low-health": {
+      "source": "state/low_health",
+      "loopStartFrame": 48000,
+      "loopFrames": 2880000
     }
   },
   "sounds": {

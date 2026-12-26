@@ -22,6 +22,7 @@ Tests/GamePresentationTests/BackgroundPatternBenchmarkTests.swift	1	env-gated be
 Tests/GamePresentationTests/CapturePipelineLightingTests.swift	1	viewport too narrow for the far sample (geometry of the fixture)
 Tests/GamePresentationTests/EmitterLightMergeBenchmark.swift	2	env-gated benchmark NOIRPX_BENCHMARK=1 (set by checks.sh --full) and picture output NOIRPX_LIGHT_MERGE_PICTURES=<dir>, run by hand
 Tests/GamePresentationTests/LightingMetalTests.swift	1	env-gated benchmark: NOIRPX_BENCHMARK=1 (set by checks.sh --full)
+Tests/GamePresentationTests/WitchRasterizerEvidenceTests.swift	2	env-gated benchmark NOIRPX_BENCHMARK=1 (set by checks.sh --full) and picture output NOIRPX_WITCH_RASTER_SHEET=<dir>, run by hand
 Tests/HUDRenderTests/HUDOverLavaEvidenceTests.swift	2	env-gated HUD raster timing NOIRPX_BENCHMARK=1 (set by checks.sh --full) and picture output NOIRPX_HUD_OVER_LAVA_PICTURES=<dir>, run by hand
 Tests/SimulationCoreTests/StreamedSaveHeavyDigBenchmark.swift	1	env-gated benchmark: NOIRPX_BENCHMARK=1 (set by checks.sh --full)
 Tests/SimulationCoreTests/TestTier.swift	1	slow tier: NOIRPX_SLOW_TESTS=1 (set by checks.sh --full)

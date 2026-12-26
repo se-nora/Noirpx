@@ -40,6 +40,10 @@ light, in the app and in every captured video.
   published pose (`CaptureComparison/main.swift` `--ref` drivers, `ScenarioRender.renderFrame`); they use the
   idle pose. A `--ref` path already retired needs nothing.
 - Update the PLAN.md entry saying only creatures and projectiles are drawn between ticks.
+- `WitchRasterizer`'s shapes may be tuned here, with its pinned pictures re-recorded, where she does not read at
+  game scale. Known weak points: the very short wand shaft, standing legs that read as one, a falling pose close
+  to the running one, and a lying outline that reaches 2 sub-pixels into the floor (lift her or record the overlap
+  as accepted).
 - Non-goals: detached hat, wand light, body shadow, interpolated capture, linear world light in captures,
   reshaping the hazard marks.
 

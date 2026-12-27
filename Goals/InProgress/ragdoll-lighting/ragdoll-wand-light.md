@@ -1,7 +1,7 @@
 ---
 id: ragdoll-wand-light
 title: The wand tip glows
-status: todo
+status: inprogress
 priority: 9
 complexity: 4
 track: noita

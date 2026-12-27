@@ -185,6 +185,7 @@ final class SaveRulesVersionGuardTests: XCTestCase {
                     "smallWorm", "largeWorm",
                     "broodmaw", "broodmite", "splitwing", "splitling",
                     "hexmage",
+                    "summoner", "minion",
                 ],
                 live: Creature.Kind.allCases.map { $0.rawValue }
             ),

@@ -640,6 +640,44 @@ public let speciesCatalog: [CreatureSpecies] = [
         ),
         preferredMinimumDistance: 16
     ),
+    /// Summoner: carries no attack of its own and runs from the player when hurt.
+    CreatureSpecies(
+        id: "summoner",
+        width: 4, height: 4, maxHealth: 8, moveInterval: 8,
+        detectionRadius: 40, loseInterestRadius: 60,
+        biteHitPoints: 0, bitePauseTicks: 0, materialDamageCooldown: 40,
+        explosionDamage: 0, explosionRadius: 3, explosionPower: 20,
+        projectileDamage: 1, shotHitPoints: 0,
+        bloodCellCount: 4, goldDropCount: 6,
+        movementMode: .ground, attackMode: .cowardFlee,
+        attackCooldown: 0, windUpTicks: 0, dashDistance: 0,
+        projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.5,
+        defenseProfile: "soft", lootTable: .standard, spawnTags: [],
+        paletteKey: "creature.summoner",
+        digPower: 0, segmentCount: 0,
+        splitProfile: nil,
+        corpseCellCount: 5, boneGibCount: 2,
+        faction: .cavern
+    ),
+    /// Minion: a scuttler-sized walker that bites and drops nothing to collect.
+    CreatureSpecies(
+        id: "minion",
+        width: 3, height: 2, maxHealth: 2, moveInterval: 4,
+        detectionRadius: 35, loseInterestRadius: 50,
+        biteHitPoints: 6, bitePauseTicks: 20, materialDamageCooldown: 20,
+        explosionDamage: 0, explosionRadius: 3, explosionPower: 20,
+        projectileDamage: 1, shotHitPoints: 0,
+        bloodCellCount: 1, goldDropCount: 0,
+        movementMode: .ground, attackMode: .melee,
+        attackCooldown: 0, windUpTicks: 0, dashDistance: 0,
+        projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
+        defenseProfile: "soft", lootTable: .none, spawnTags: [],
+        paletteKey: "creature.minion",
+        digPower: 0, segmentCount: 0,
+        splitProfile: nil,
+        corpseCellCount: 2, boneGibCount: 0,
+        faction: .cavern
+    ),
 ]
 
 /// Look up a species by creature kind.
@@ -667,6 +705,8 @@ public func species(for kind: Creature.Kind) -> CreatureSpecies {
     case .splitwing:     return speciesCatalog[19]
     case .splitling:     return speciesCatalog[20]
     case .hexmage:       return speciesCatalog[21]
+    case .summoner:      return speciesCatalog[22]
+    case .minion:        return speciesCatalog[23]
     @unknown default:
         fatalError("Unknown creature kind: \\(kind)")
     }

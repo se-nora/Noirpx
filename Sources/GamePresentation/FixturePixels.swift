@@ -546,6 +546,8 @@ public enum FixturePixels {
         case .splitwing:    return 0xff9933cc  // RGB (204, 51, 153)
         case .splitling:    return 0xffcc6633  // RGB (51, 102, 204)
         case .hexmage:      return 0xffff44ff  // RGB (255, 68, 255)
+        case .summoner:     return 0xffddbb00  // RGB (0, 187, 221)
+        case .minion:       return 0xff66ddee  // RGB (238, 221, 102)
         @unknown default:
             fatalError("Unknown creature kind: \(kind)")
         }

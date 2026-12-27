@@ -39,6 +39,8 @@ carries. `detection` is the radius in cells at which it notices a target.
 | `splitwing` | 4x3 | 0 | 5 | flyer | melee | standard, 0 | brood | 5 | none | 30 | splitter, air | rostered |
 | `splitling` | 2x2 | 0 | 2 | ground | cowardFlee | soft, 0 | brood | 2 | none | 15 | splitter, ground | split child |
 | `hexmage` | 4x6 | 0 | 6 | ground | caster | soft, 0 | cavern | 6 | standard | 40 | none | not spawned: no roster row |
+| `summoner` | 4x4 | 0 | 8 | ground | cowardFlee | soft, 0 | cavern | 6 | standard | 40 | none | not spawned: no roster row |
+| `minion` | 3x2 | 0 | 2 | ground | melee | soft, 0 | cavern | 0 | none | 35 | none | not spawned: no roster row |
 
 - **Movement.** `MovementStepperFactory` gives `ground` the ground walker,
   `hopper` the hopper stepper and `burrower` the burrower stepper. `flyer`,
@@ -92,6 +94,8 @@ Run) and `StreamedCreatureSpawnPlanTests` (streamed).
 | `splitwing` | - | - | R | - | - | - | R | - |
 | `splitling` | - | - | S | - | - | S | S | - |
 | `hexmage` | - | - | - | - | - | - | - | - |
+| `summoner` | - | - | - | - | - | - | - | - |
+| `minion` | - | - | - | - | - | - | - | - |
 
 ## Placement gaps
 
@@ -137,5 +141,5 @@ chunks per band (the sweep test). Three causes recur:
 | Body footprint | 2x2, 3x2, 3x3, 4x3, 4x4, 5x4 | 1x1 segmented, 4x6 |
 | Loot | standard, emberwing, none, one carried flask (healmender) | none |
 
-The catalog holds 22 species: 17 are rostered, 2 appear only as split children
-and 3 are not spawned.
+The catalog holds 24 species: 17 are rostered, 2 appear only as split children
+and 5 are not spawned.

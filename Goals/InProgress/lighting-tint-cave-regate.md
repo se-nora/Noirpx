@@ -1,7 +1,7 @@
 ---
 id: lighting-tint-cave-regate
 title: The tinted lighting kernel's cave cost is gated in one timing cluster
-status: todo
+status: inprogress
 priority: 30
 complexity: 4
 track: perf

@@ -118,6 +118,9 @@ public struct RenderCreature: Equatable, Sendable {
     public let velocity: SIMD2<Int32>
     /// Derived animation state (idle, walk, attack, hurt, death).
     public let animationState: CreatureAnimationState
+    /// Tick at which `animationState` began. The attack and death animations
+    /// play from it.
+    public let animationEntryTick: UInt64
     /// Facing direction: -1 left, +1 right.
     public let facing: Int
     /// Remaining hit-flash ticks (0 = none).
@@ -129,6 +132,7 @@ public struct RenderCreature: Equatable, Sendable {
         kind: Creature.Kind,
         velocity: SIMD2<Int32>,
         animationState: CreatureAnimationState,
+        animationEntryTick: UInt64,
         facing: Int,
         hitFlashTicks: UInt8
     ) {
@@ -137,6 +141,7 @@ public struct RenderCreature: Equatable, Sendable {
         self.kind = kind
         self.velocity = velocity
         self.animationState = animationState
+        self.animationEntryTick = animationEntryTick
         self.facing = facing
         self.hitFlashTicks = hitFlashTicks
     }

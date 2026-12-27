@@ -11,7 +11,7 @@ final class RenderGraphTests: XCTestCase {
         let config = CaveBiomeRoster.config(forLevel: 1, height: 256)
         var run = try CaveRun(seed: seed, width: 512, height: 256, level: 1, biomeConfig: config)
         let character = FixtureCharacter(position: run.world.spawn)
-        var deadTracking: [UInt64: UInt64] = [:]
+        var animationTracking = CreatureAnimationTracking()
         for _ in 0..<tickCount {
             try run.advance(horizontal: 0, jump: false, heldJump: false, activeChunks: nil)
         }
@@ -28,7 +28,7 @@ final class RenderGraphTests: XCTestCase {
             projectileSnapshots: snapshot.projectiles,
             debrisSnapshots: snapshot.debris,
             rigidBodySnapshots: snapshot.rigidBodies,
-            deadCreatureTracking: &deadTracking
+            animationTracking: &animationTracking
         )
         let viewport = FixtureViewport(
             drawableWidth: Double(FixtureViewport.longEdgeCells),
@@ -333,6 +333,7 @@ final class RenderGraphTests: XCTestCase {
             kind: .crawler,
             velocity: .zero,
             animationState: .idle,
+            animationEntryTick: 0,
             facing: 1,
             hitFlashTicks: 0
         )
@@ -448,6 +449,7 @@ final class RenderGraphTests: XCTestCase {
             kind: .crawler,
             velocity: .zero,
             animationState: .idle,
+            animationEntryTick: 0,
             facing: 1,
             hitFlashTicks: 0
         )
@@ -607,7 +609,7 @@ final class RenderGraphTests: XCTestCase {
         // Test at tick where tick % 8 < 4 (no shimmer offset)
         var run1 = try CaveRun(seed: 0xC0FFEE_C0FFEE_C0FF, width: 512, height: 256, level: 1, biomeConfig: CaveBiomeRoster.config(forLevel: 1, height: 256))
         let character1 = FixtureCharacter(position: run1.world.spawn)
-        var deadTracking1: [UInt64: UInt64] = [:]
+        var animationTracking1 = CreatureAnimationTracking()
         for _ in 0..<4 { try run1.advance(horizontal: 0, jump: false, heldJump: false, activeChunks: nil) }
         let snapshot1 = run1.simulation.snapshot
         let frame1 = RenderFrameBuilder.make(
@@ -620,7 +622,7 @@ final class RenderGraphTests: XCTestCase {
             projectileSnapshots: snapshot1.projectiles,
             debrisSnapshots: snapshot1.debris,
             rigidBodySnapshots: snapshot1.rigidBodies,
-            deadCreatureTracking: &deadTracking1
+            animationTracking: &animationTracking1
         )
         let viewport1 = FixtureViewport(
             drawableWidth: Double(FixtureViewport.longEdgeCells),
@@ -634,7 +636,7 @@ final class RenderGraphTests: XCTestCase {
         // Test at tick where tick % 8 >= 4 (shimmer offset = 1)
         var run2 = try CaveRun(seed: 0xC0FFEE_C0FFEE_C0FF, width: 512, height: 256, level: 1, biomeConfig: CaveBiomeRoster.config(forLevel: 1, height: 256))
         let character2 = FixtureCharacter(position: run2.world.spawn)
-        var deadTracking2: [UInt64: UInt64] = [:]
+        var animationTracking2 = CreatureAnimationTracking()
         for _ in 0..<5 { try run2.advance(horizontal: 0, jump: false, heldJump: false, activeChunks: nil) }
         let snapshot2 = run2.simulation.snapshot
         let frame2 = RenderFrameBuilder.make(
@@ -647,7 +649,7 @@ final class RenderGraphTests: XCTestCase {
             projectileSnapshots: snapshot2.projectiles,
             debrisSnapshots: snapshot2.debris,
             rigidBodySnapshots: snapshot2.rigidBodies,
-            deadCreatureTracking: &deadTracking2
+            animationTracking: &animationTracking2
         )
         let viewport2 = FixtureViewport(
             drawableWidth: Double(FixtureViewport.longEdgeCells),
@@ -718,7 +720,7 @@ final class RenderGraphTests: XCTestCase {
 
         var run1 = try CaveRun(seed: seed, width: 512, height: 256, level: 1, biomeConfig: CaveBiomeRoster.config(forLevel: 1, height: 256))
         let character1 = FixtureCharacter(position: run1.world.spawn)
-        var deadTracking1: [UInt64: UInt64] = [:]
+        var animationTracking1 = CreatureAnimationTracking()
         try run1.advance(horizontal: 0, jump: false, heldJump: false, activeChunks: nil)
         let snapshot1 = run1.simulation.snapshot
         let frame1 = RenderFrameBuilder.make(
@@ -731,7 +733,7 @@ final class RenderGraphTests: XCTestCase {
             projectileSnapshots: snapshot1.projectiles,
             debrisSnapshots: snapshot1.debris,
             rigidBodySnapshots: snapshot1.rigidBodies,
-            deadCreatureTracking: &deadTracking1
+            animationTracking: &animationTracking1
         )
         let viewport1 = FixtureViewport(
             drawableWidth: Double(FixtureViewport.longEdgeCells),
@@ -744,7 +746,7 @@ final class RenderGraphTests: XCTestCase {
         // Second run with identical setup
         var run2 = try CaveRun(seed: seed, width: 512, height: 256, level: 1, biomeConfig: CaveBiomeRoster.config(forLevel: 1, height: 256))
         let character2 = FixtureCharacter(position: run2.world.spawn)
-        var deadTracking2: [UInt64: UInt64] = [:]
+        var animationTracking2 = CreatureAnimationTracking()
         try run2.advance(horizontal: 0, jump: false, heldJump: false, activeChunks: nil)
         let snapshot2 = run2.simulation.snapshot
         let frame2 = RenderFrameBuilder.make(
@@ -757,7 +759,7 @@ final class RenderGraphTests: XCTestCase {
             projectileSnapshots: snapshot2.projectiles,
             debrisSnapshots: snapshot2.debris,
             rigidBodySnapshots: snapshot2.rigidBodies,
-            deadCreatureTracking: &deadTracking2
+            animationTracking: &animationTracking2
         )
         let viewport2 = FixtureViewport(
             drawableWidth: Double(FixtureViewport.longEdgeCells),

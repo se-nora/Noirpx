@@ -17,6 +17,7 @@ final class PlayerStatusFlagsProductionTests: XCTestCase {
         XCTAssertTrue(run.applyPlayerStatus(burningEffect))
 
         let wandController = WandController()
+        var animationTracking = CreatureAnimationTracking()
         let bundle = SnapshotBundle.from(
             &run,
             wandController: wandController,
@@ -24,6 +25,7 @@ final class PlayerStatusFlagsProductionTests: XCTestCase {
             simulatedToWallRatio: 1.0,
             worldBounds: nil,
             previousSnapshot: nil,
+            animationTracking: &animationTracking,
             runGeneration: 1
         )
 
@@ -41,6 +43,7 @@ final class PlayerStatusFlagsProductionTests: XCTestCase {
         XCTAssertTrue(run.applyPlayerStatus(poisonedEffect))
 
         let wandController = WandController()
+        var animationTracking = CreatureAnimationTracking()
         let bundle = SnapshotBundle.fromIncremental(
             run,
             wandController: wandController,
@@ -49,7 +52,8 @@ final class PlayerStatusFlagsProductionTests: XCTestCase {
             totalSteps: run.currentTick,
             simulatedToWallRatio: 1.0,
             worldBounds: nil,
-            previousSnapshot: nil
+            previousSnapshot: nil,
+            animationTracking: &animationTracking
         )
 
         // Verify playerStatuses was copied from run
@@ -76,11 +80,13 @@ final class PlayerStatusFlagsProductionTests: XCTestCase {
         let run = try StreamedRun(seed: 42, start: .spawnPad, workers: 1, residency: { camera.residency(focus: $0) })
         let wandController = WandController()
 
+        var animationTracking = CreatureAnimationTracking()
         let bundle = SnapshotBundle.from(
             streamed: run,
             wandController: wandController,
             totalSteps: 0,
             simulatedToWallRatio: 1.0,
+            animationTracking: &animationTracking,
             runGeneration: 1
         )
 
@@ -140,6 +146,7 @@ final class PlayerStatusFlagsProductionTests: XCTestCase {
             return
         }
         
+        var animationTracking = CreatureAnimationTracking()
         let bundle = SnapshotBundle.from(
             &run,
             wandController: wandController,
@@ -147,6 +154,7 @@ final class PlayerStatusFlagsProductionTests: XCTestCase {
             simulatedToWallRatio: 1.0,
             worldBounds: nil,
             previousSnapshot: nil,
+            animationTracking: &animationTracking,
             runGeneration: 1
         )
         
@@ -199,6 +207,7 @@ final class PlayerStatusFlagsProductionTests: XCTestCase {
         }
         
         // Publish a bundle with the expired status removed
+        var animationTracking = CreatureAnimationTracking()
         let bundle = SnapshotBundle.from(
             &run,
             wandController: wandController,
@@ -206,6 +215,7 @@ final class PlayerStatusFlagsProductionTests: XCTestCase {
             simulatedToWallRatio: 1.0,
             worldBounds: nil,
             previousSnapshot: nil,
+            animationTracking: &animationTracking,
             runGeneration: 1
         )
         

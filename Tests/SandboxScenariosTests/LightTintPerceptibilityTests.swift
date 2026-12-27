@@ -186,7 +186,7 @@ final class LightTintPerceptibilityTests: XCTestCase {
         XCTAssertEqual(viewport.rows, height)
         let base = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport,
                                            character: run.character, creatures: run.creatures).pixels
-        var deadTracking: RenderFrameBuilder.DeadCreatureTracking = [:]
+        var animationTracking = CreatureAnimationTracking()
         let frame = RenderFrameBuilder.make(
             snapshot: snapshot,
             previousSnapshot: nil,
@@ -197,7 +197,7 @@ final class LightTintPerceptibilityTests: XCTestCase {
             projectileSnapshots: snapshot.projectiles,
             debrisSnapshots: snapshot.debris,
             rigidBodySnapshots: snapshot.rigidBodies,
-            deadCreatureTracking: &deadTracking
+            animationTracking: &animationTracking
         )
 
         let camera = LightingPass.projectionCamera(for: nil, viewport: viewport)

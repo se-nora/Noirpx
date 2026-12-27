@@ -1035,7 +1035,7 @@ final class SandboxShowcaseTests: XCTestCase {
         XCTAssertEqual(viewport.rows, 72)
         let base = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport,
                                            character: run.character, creatures: run.creatures).pixels
-        var deadTracking: RenderFrameBuilder.DeadCreatureTracking = [:]
+        var animationTracking = CreatureAnimationTracking()
         let frame = RenderFrameBuilder.make(
             snapshot: snapshot,
             previousSnapshot: nil,
@@ -1046,7 +1046,7 @@ final class SandboxShowcaseTests: XCTestCase {
             projectileSnapshots: snapshot.projectiles,
             debrisSnapshots: snapshot.debris,
             rigidBodySnapshots: snapshot.rigidBodies,
-            deadCreatureTracking: &deadTracking
+            animationTracking: &animationTracking
         )
         let ambient = frame.ambientLevel
         let lightMap = FixturePixels.lightMapFromRenderFrame(renderFrame: frame, viewport: viewport, snapshot: snapshot,
@@ -1149,7 +1149,7 @@ final class SandboxShowcaseTests: XCTestCase {
         XCTAssertEqual(width, 128)
         XCTAssertEqual(height, 72)
 
-        var deadTracking: RenderFrameBuilder.DeadCreatureTracking = [:]
+        var animationTracking = CreatureAnimationTracking()
         let frame = RenderFrameBuilder.make(
             snapshot: snapshot,
             previousSnapshot: nil,
@@ -1160,7 +1160,7 @@ final class SandboxShowcaseTests: XCTestCase {
             projectileSnapshots: snapshot.projectiles,
             debrisSnapshots: snapshot.debris,
             rigidBodySnapshots: snapshot.rigidBodies,
-            deadCreatureTracking: &deadTracking
+            animationTracking: &animationTracking
         )
         let lights = frame.lightSources.filter { $0.type != .ambient }
         XCTAssertEqual(lights.map(\.type), [.player], "the player is the only light")
@@ -1289,7 +1289,7 @@ final class SandboxShowcaseTests: XCTestCase {
         XCTAssertEqual(width, 128, file: file, line: line)
         XCTAssertEqual(height, 72, file: file, line: line)
 
-        var deadTracking: RenderFrameBuilder.DeadCreatureTracking = [:]
+        var animationTracking = CreatureAnimationTracking()
         let frame = RenderFrameBuilder.make(
             snapshot: snapshot,
             previousSnapshot: nil,
@@ -1300,7 +1300,7 @@ final class SandboxShowcaseTests: XCTestCase {
             projectileSnapshots: snapshot.projectiles,
             debrisSnapshots: snapshot.debris,
             rigidBodySnapshots: snapshot.rigidBodies,
-            deadCreatureTracking: &deadTracking
+            animationTracking: &animationTracking
         )
         let ambient = frame.ambientLevel
         XCTAssertEqual(ambient, 0.15, accuracy: 1e-6, "game ambient", file: file, line: line)

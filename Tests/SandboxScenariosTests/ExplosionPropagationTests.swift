@@ -62,7 +62,7 @@ final class ExplosionPropagationTests: XCTestCase {
         let behindWall = cells(x: 35...40, y: 4...29)
         let wall = cells(x: 33...34, y: 20...29)
 
-        var deadTracking: RenderFrameBuilder.DeadCreatureTracking = [:]
+        var animationTracking = CreatureAnimationTracking()
         var creationTicks: [Int] = []
         var previousView = try materialView(runner.run.simulation.snapshot)
         var lastChange = 0
@@ -121,7 +121,7 @@ final class ExplosionPropagationTests: XCTestCase {
                 projectileSnapshots: snapshot.projectiles,
                 debrisSnapshots: snapshot.debris,
                 rigidBodySnapshots: snapshot.rigidBodies,
-                deadCreatureTracking: &deadTracking
+                animationTracking: &animationTracking
             )
             if tick == blastTick {
                 // Same arithmetic as `RenderFrameBuilder.computeExplosionCameraEvent`;

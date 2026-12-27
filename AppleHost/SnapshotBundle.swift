@@ -305,12 +305,12 @@ public struct SnapshotBundle: Sendable {
         simulatedToWallRatio: Double,
         worldBounds: FixtureViewport.CellRange?,
         previousSnapshot: SimulationSnapshot?,
+        animationTracking: inout CreatureAnimationTracking,
         runGeneration: UInt64,
         sandbox: SandboxPlaybackState? = nil
     ) -> SnapshotBundle {
         let activeWand = wandController.wand
         let secondaryWand = run.wands[safe: 1]
-        var deadTracking: [UInt64: UInt64] = [:]
 
         // Populate COW cache first, then capture incremental payload before draining.
         let fullSnapshot = run.simulation.snapshot
@@ -330,7 +330,7 @@ public struct SnapshotBundle: Sendable {
             projectileSnapshots: fullSnapshot.projectiles,
             debrisSnapshots: fullSnapshot.debris,
             rigidBodySnapshots: fullSnapshot.rigidBodies,
-            deadCreatureTracking: &deadTracking,
+            animationTracking: &animationTracking,
             pickups: run.pickups,
             boss: run.boss,
             exitBoundaryRow: run.exitBoundaryRow,
@@ -396,11 +396,11 @@ public struct SnapshotBundle: Sendable {
         simulatedToWallRatio: Double,
         worldBounds: FixtureViewport.CellRange?,
         previousSnapshot: SimulationSnapshot?,
+        animationTracking: inout CreatureAnimationTracking,
         castEvents: [CastEvent] = []
     ) -> SnapshotBundle {
         let activeWand = wandController.wand
         let secondaryWand = run.wands[safe: 1]
-        var deadTracking: [UInt64: UInt64] = [:]
 
         let renderFrame = RenderFrameBuilder.make(
             snapshot: snapshot,
@@ -412,7 +412,7 @@ public struct SnapshotBundle: Sendable {
             projectileSnapshots: snapshot.projectiles,
             debrisSnapshots: snapshot.debris,
             rigidBodySnapshots: snapshot.rigidBodies,
-            deadCreatureTracking: &deadTracking,
+            animationTracking: &animationTracking,
             pickups: run.pickups,
             boss: run.boss,
             exitBoundaryRow: run.exitBoundaryRow,
@@ -482,11 +482,11 @@ public struct SnapshotBundle: Sendable {
         activePerks: Set<PerkType> = [],
         totalSteps: UInt64,
         simulatedToWallRatio: Double,
+        animationTracking: inout CreatureAnimationTracking,
         runGeneration: UInt64
     ) -> SnapshotBundle {
         let snapshot = run.snapshot
         let cells = StreamedWorld.worldCells
-        var deadTracking: [UInt64: UInt64] = [:]
 
         let renderFrame = RenderFrameBuilder.make(
             snapshot: snapshot,
@@ -498,7 +498,7 @@ public struct SnapshotBundle: Sendable {
             projectileSnapshots: snapshot.projectiles,
             debrisSnapshots: snapshot.debris,
             rigidBodySnapshots: snapshot.rigidBodies,
-            deadCreatureTracking: &deadTracking,
+            animationTracking: &animationTracking,
             pickups: run.pickups,
             background: .streamed(generator: run.world.generator, residentChunks: run.residentChunks)
         )

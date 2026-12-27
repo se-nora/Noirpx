@@ -13,7 +13,7 @@ final class RenderFrameContractTests: XCTestCase {
         let seed: UInt64 = 0x1234_5678_9ABC_DEF0
         var frames: [RenderFrame] = []
         var previousSnapshot: SimulationSnapshot? = nil
-        var deadTracking: [UInt64: UInt64] = [:]
+        var animationTracking = CreatureAnimationTracking()
 
         let config = CaveBiomeRoster.config(forLevel: 1, height: 512)
         var run = try CaveRun(seed: seed, width: 1024, height: 512, level: 1, biomeConfig: config)
@@ -31,7 +31,7 @@ final class RenderFrameContractTests: XCTestCase {
                 projectileSnapshots: snapshot.projectiles,
                 debrisSnapshots: snapshot.debris,
                 rigidBodySnapshots: snapshot.rigidBodies,
-                deadCreatureTracking: &deadTracking
+                animationTracking: &animationTracking
             )
             frames.append(frame)
             previousSnapshot = snapshot
@@ -40,7 +40,7 @@ final class RenderFrameContractTests: XCTestCase {
         // Re-run with same seed, verify frame-by-frame equality
         var run2 = try CaveRun(seed: seed, width: 1024, height: 512, level: 1, biomeConfig: config)
         previousSnapshot = nil
-        var deadTracking2: [UInt64: UInt64] = [:]
+        var animationTracking2 = CreatureAnimationTracking()
         for tick in 0..<100 {
             try run2.advance(horizontal: 0, jump: false, heldJump: false, activeChunks: nil)
             let snapshot = run2.simulation.snapshot
@@ -54,7 +54,7 @@ final class RenderFrameContractTests: XCTestCase {
                 projectileSnapshots: snapshot.projectiles,
                 debrisSnapshots: snapshot.debris,
                 rigidBodySnapshots: snapshot.rigidBodies,
-                deadCreatureTracking: &deadTracking2
+                animationTracking: &animationTracking2
             )
             XCTAssertEqual(frame, frames[tick], "Frame \(tick) differs for same seed")
             previousSnapshot = snapshot
@@ -65,7 +65,7 @@ final class RenderFrameContractTests: XCTestCase {
     func testMaterialDirtyRectsMatchChanges() throws {
         let config = CaveBiomeRoster.config(forLevel: 1, height: 256)
         var run = try CaveRun(seed: 42, width: 512, height: 256, level: 1, biomeConfig: config)
-        var deadTracking: [UInt64: UInt64] = [:]
+        var animationTracking = CreatureAnimationTracking()
 
         // First frame - all visible chunks should be dirty
         try run.advance(horizontal: 0, jump: false, heldJump: false, activeChunks: nil)
@@ -80,7 +80,7 @@ final class RenderFrameContractTests: XCTestCase {
             projectileSnapshots: snapshot.projectiles,
             debrisSnapshots: snapshot.debris,
             rigidBodySnapshots: snapshot.rigidBodies,
-            deadCreatureTracking: &deadTracking
+            animationTracking: &animationTracking
         )
 
         // First frame should have dirty rects for all visible chunks
@@ -100,7 +100,7 @@ final class RenderFrameContractTests: XCTestCase {
             projectileSnapshots: snapshot.projectiles,
             debrisSnapshots: snapshot.debris,
             rigidBodySnapshots: snapshot.rigidBodies,
-            deadCreatureTracking: &deadTracking
+            animationTracking: &animationTracking
         )
 
         // When nothing changes, dirty rects should be empty (or only camera movement)
@@ -117,7 +117,7 @@ final class RenderFrameContractTests: XCTestCase {
     func testCreaturesMatchSimulation() throws {
         let config = CaveBiomeRoster.config(forLevel: 1, height: 256)
         var run = try CaveRun(seed: 42, width: 512, height: 256, level: 1, biomeConfig: config)
-        var deadTracking: [UInt64: UInt64] = [:]
+        var animationTracking = CreatureAnimationTracking()
 
         try run.advance(horizontal: 0, jump: false, heldJump: false, activeChunks: nil)
         let snapshot = run.simulation.snapshot
@@ -131,7 +131,7 @@ final class RenderFrameContractTests: XCTestCase {
             projectileSnapshots: snapshot.projectiles,
             debrisSnapshots: snapshot.debris,
             rigidBodySnapshots: snapshot.rigidBodies,
-            deadCreatureTracking: &deadTracking
+            animationTracking: &animationTracking
         )
 
         // Verify all creatures the frame must show are in it: the living and
@@ -163,7 +163,7 @@ final class RenderFrameContractTests: XCTestCase {
         let config = CaveBiomeRoster.config(forLevel: 1, height: 256)
         var run = try CaveRun(seed: 42, width: 512, height: 256, level: 1, biomeConfig: config)
         let character = FixtureCharacter(position: run.world.spawn)
-        var deadTracking: [UInt64: UInt64] = [:]
+        var animationTracking = CreatureAnimationTracking()
 
         try run.advance(horizontal: 0, jump: false, heldJump: false, activeChunks: nil)
         let snapshot = run.simulation.snapshot
@@ -177,7 +177,7 @@ final class RenderFrameContractTests: XCTestCase {
             projectileSnapshots: snapshot.projectiles,
             debrisSnapshots: snapshot.debris,
             rigidBodySnapshots: snapshot.rigidBodies,
-            deadCreatureTracking: &deadTracking
+            animationTracking: &animationTracking
         )
 
         // Verify we have lights
@@ -217,7 +217,7 @@ final class RenderFrameContractTests: XCTestCase {
         // First frame
         try run.advance(horizontal: 0, jump: false, heldJump: false, activeChunks: nil)
         var snapshot = run.simulation.snapshot
-        var deadTracking: [UInt64: UInt64] = [:]
+        var animationTracking = CreatureAnimationTracking()
         var frame = RenderFrameBuilder.make(
             snapshot: snapshot,
             previousSnapshot: nil,
@@ -228,7 +228,7 @@ final class RenderFrameContractTests: XCTestCase {
             projectileSnapshots: snapshot.projectiles,
             debrisSnapshots: snapshot.debris,
             rigidBodySnapshots: snapshot.rigidBodies,
-            deadCreatureTracking: &deadTracking
+            animationTracking: &animationTracking
         )
 
         // Camera target center should match character.cameraCenter (rounded to cell)
@@ -252,7 +252,7 @@ final class RenderFrameContractTests: XCTestCase {
             projectileSnapshots: snapshot.projectiles,
             debrisSnapshots: snapshot.debris,
             rigidBodySnapshots: snapshot.rigidBodies,
-            deadCreatureTracking: &deadTracking
+            animationTracking: &animationTracking
         )
 
         let frameCameraTarget2 = CellPosition(
@@ -267,7 +267,7 @@ final class RenderFrameContractTests: XCTestCase {
         let config = CaveBiomeRoster.config(forLevel: 1, height: 256)
         var run = try CaveRun(seed: 42, width: 512, height: 256, level: 1, biomeConfig: config)
         let character = FixtureCharacter(position: run.world.spawn)
-        var deadTracking: [UInt64: UInt64] = [:]
+        var animationTracking = CreatureAnimationTracking()
 
         try run.advance(horizontal: 0, jump: false, heldJump: false, activeChunks: nil)
         let snapshot = run.simulation.snapshot
@@ -281,7 +281,7 @@ final class RenderFrameContractTests: XCTestCase {
             projectileSnapshots: snapshot.projectiles,
             debrisSnapshots: snapshot.debris,
             rigidBodySnapshots: snapshot.rigidBodies,
-            deadCreatureTracking: &deadTracking
+            animationTracking: &animationTracking
         )
 
         // Capture snapshot digest before rendering
@@ -322,7 +322,7 @@ final class RenderFrameContractTests: XCTestCase {
     func testThermalChangesProduceDirtyRects() throws {
         let config = CaveBiomeRoster.config(forLevel: 1, height: 256)
         var run = try CaveRun(seed: 42, width: 512, height: 256, level: 1, biomeConfig: config)
-        var deadTracking: [UInt64: UInt64] = [:]
+        var animationTracking = CreatureAnimationTracking()
 
         // Advance until we find some pitch or oil to ignite
         var snapshot: SimulationSnapshot
@@ -343,7 +343,7 @@ final class RenderFrameContractTests: XCTestCase {
                 projectileSnapshots: snapshot.projectiles,
                 debrisSnapshots: snapshot.debris,
                 rigidBodySnapshots: snapshot.rigidBodies,
-                deadCreatureTracking: &deadTracking
+                animationTracking: &animationTracking
             )
 
             // Check if any dirty rects were generated due to thermal changes
@@ -375,7 +375,7 @@ final class RenderFrameContractTests: XCTestCase {
     func testParticleEmittersComplete() throws {
         let config = CaveBiomeRoster.config(forLevel: 1, height: 256)
         var run = try CaveRun(seed: 42, width: 512, height: 256, level: 1, biomeConfig: config)
-        var deadTracking: [UInt64: UInt64] = [:]
+        var animationTracking = CreatureAnimationTracking()
 
         try run.advance(horizontal: 0, jump: false, heldJump: false, activeChunks: nil)
         let snapshot = run.simulation.snapshot
@@ -391,7 +391,7 @@ final class RenderFrameContractTests: XCTestCase {
             projectileSnapshots: snapshot.projectiles,
             debrisSnapshots: snapshot.debris,
             rigidBodySnapshots: snapshot.rigidBodies,
-            deadCreatureTracking: &deadTracking
+            animationTracking: &animationTracking
         )
 
         // Verify particle emitters array is present (non-optional, may be empty)
@@ -421,7 +421,7 @@ final class RenderFrameContractTests: XCTestCase {
     func testDirtyRectsSortedChunkOrder() throws {
         let config = CaveBiomeRoster.config(forLevel: 1, height: 256)
         var run = try CaveRun(seed: 42, width: 512, height: 256, level: 1, biomeConfig: config)
-        var deadTracking: [UInt64: UInt64] = [:]
+        var animationTracking = CreatureAnimationTracking()
 
         try run.advance(horizontal: 0, jump: false, heldJump: false, activeChunks: nil)
         let snapshot = run.simulation.snapshot
@@ -435,7 +435,7 @@ final class RenderFrameContractTests: XCTestCase {
             projectileSnapshots: snapshot.projectiles,
             debrisSnapshots: snapshot.debris,
             rigidBodySnapshots: snapshot.rigidBodies,
-            deadCreatureTracking: &deadTracking
+            animationTracking: &animationTracking
         )
 
         // Verify dirty rects are sorted by minY then minX (chunk order)

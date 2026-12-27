@@ -1452,7 +1452,14 @@ read-only copy and cannot mutate simulation state:
 - `materialDirtyRects: [CellRect]` — changed material/thermal regions since the
   previous frame, in world cell coordinates.
 - `creatures: [RenderCreature]` (`internal(set) var`) — creatures to render
-  this frame.
+  this frame: the living ones, and a dead one for the 6 ticks from the start of
+  its death. `animationEntryTick` is the tick at which the creature's
+  `animationState` began; the attack and death animations play once from it, one
+  frame per tick, and hold their last frame. It comes from
+  `CreatureAnimationTracking`, which the caller passes `inout` to `make` and
+  keeps between frames. `SimulationWorker` owns the game's tracking and resets
+  it to `.runStart` with each run generation, so creatures already dead when a
+  run starts are never drawn.
 - `particleEmitters: [RenderParticleEmitter]` — active emitters (explosions,
   blood, magic, environmental).
 - `lightSources: [RenderLightSource]` — light sources for the light-map pass.

@@ -75,7 +75,7 @@ final class OverlayColorTests: XCTestCase {
             )
         }
         func renderFrame(for snapshot: SimulationSnapshot) -> RenderFrame {
-            var deadTracking: RenderFrameBuilder.DeadCreatureTracking = [:]
+            var animationTracking = CreatureAnimationTracking()
             return RenderFrameBuilder.make(
                 snapshot: snapshot,
                 previousSnapshot: nil,
@@ -86,7 +86,7 @@ final class OverlayColorTests: XCTestCase {
                 projectileSnapshots: snapshot.projectiles,
                 debrisSnapshots: snapshot.debris,
                 rigidBodySnapshots: [],
-                deadCreatureTracking: &deadTracking
+                animationTracking: &animationTracking
             )
         }
         func fixturePathsRGB(_ snapshot: SimulationSnapshot) -> (rasterize: [UInt8], fromRenderFrame: [UInt8]) {
@@ -170,7 +170,7 @@ final class OverlayColorTests: XCTestCase {
             chunks: [], blastFlash: BlastFlash(cells: [], tick: 0),
             projectiles: [], debris: [debris], rigidBodies: []
         )
-        var deadTracking: RenderFrameBuilder.DeadCreatureTracking = [:]
+        var animationTracking = CreatureAnimationTracking()
         let frame = RenderFrameBuilder.make(
             snapshot: snapshot,
             previousSnapshot: nil,
@@ -181,7 +181,7 @@ final class OverlayColorTests: XCTestCase {
             projectileSnapshots: [],
             debrisSnapshots: snapshot.debris,
             rigidBodySnapshots: [],
-            deadCreatureTracking: &deadTracking,
+            animationTracking: &animationTracking,
             background: background
         )
         let centerOffset = ((viewport.rows / 2 - 1) * viewport.columns + viewport.columns / 2) * 4
@@ -283,7 +283,7 @@ final class OverlayColorTests: XCTestCase {
                 chunks: [], blastFlash: BlastFlash(cells: flashCells, tick: 100),
                 projectiles: [], debris: [], rigidBodies: []
             )
-            var deadTracking: RenderFrameBuilder.DeadCreatureTracking = [:]
+            var animationTracking = CreatureAnimationTracking()
             let frame = RenderFrameBuilder.make(
                 snapshot: snapshot,
                 previousSnapshot: nil,
@@ -294,7 +294,7 @@ final class OverlayColorTests: XCTestCase {
                 projectileSnapshots: [],
                 debrisSnapshots: [],
                 rigidBodySnapshots: [],
-                deadCreatureTracking: &deadTracking
+                animationTracking: &animationTracking
             )
             let monolithic = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport, character: character).pixels
             let (fromFrame, _, _) = FixturePixels.rasterizeFromRenderFrame(
@@ -364,7 +364,7 @@ final class OverlayColorTests: XCTestCase {
                 chunks: [], blastFlash: BlastFlash(cells: flashCells, tick: flashTick),
                 projectiles: [], debris: [], rigidBodies: []
             )
-            var deadTracking: RenderFrameBuilder.DeadCreatureTracking = [:]
+            var animationTracking = CreatureAnimationTracking()
             let frame = RenderFrameBuilder.make(
                 snapshot: snapshot,
                 previousSnapshot: nil,
@@ -375,7 +375,7 @@ final class OverlayColorTests: XCTestCase {
                 projectileSnapshots: [],
                 debrisSnapshots: [],
                 rigidBodySnapshots: [],
-                deadCreatureTracking: &deadTracking,
+                animationTracking: &animationTracking,
                 background: background
             )
             return (snapshot, frame)

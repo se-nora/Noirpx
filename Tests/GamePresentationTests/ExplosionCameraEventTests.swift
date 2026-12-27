@@ -44,7 +44,7 @@ final class ExplosionCameraEventTests: XCTestCase {
         // 3x3 box at (10,10)-(12,12) -> center (11,11), box side = 3 cells, radius = max(1.5, 1.0) = 1.5
         let cells = (10...12).flatMap { x in (10...12).map { CellPosition(x: x, y: $0) } }
         let snapshot = makeSnapshotWithFlash(targetTick: 100, cells: cells)
-        var deadTracking: [UInt64: UInt64] = [:]
+        var animationTracking = CreatureAnimationTracking()
 
         let frame = RenderFrameBuilder.make(
             snapshot: snapshot,
@@ -56,7 +56,7 @@ final class ExplosionCameraEventTests: XCTestCase {
             projectileSnapshots: [],
             debrisSnapshots: [],
             rigidBodySnapshots: [],
-            deadCreatureTracking: &deadTracking
+            animationTracking: &animationTracking
         )
 
         XCTAssertEqual(frame.camera.events.count, 1)
@@ -85,7 +85,7 @@ final class ExplosionCameraEventTests: XCTestCase {
             debris: snapshot.debris,
             rigidBodies: snapshot.rigidBodies
         )
-        var deadTracking: [UInt64: UInt64] = [:]
+        var animationTracking = CreatureAnimationTracking()
 
         let frame = RenderFrameBuilder.make(
             snapshot: snapshotWithOldFlash,
@@ -97,7 +97,7 @@ final class ExplosionCameraEventTests: XCTestCase {
             projectileSnapshots: [],
             debrisSnapshots: [],
             rigidBodySnapshots: [],
-            deadCreatureTracking: &deadTracking
+            animationTracking: &animationTracking
         )
         XCTAssertTrue(frame.camera.events.isEmpty, "Older flash within retention must not produce event")
     }
@@ -115,7 +115,7 @@ final class ExplosionCameraEventTests: XCTestCase {
             debris: baseSnapshot.debris,
             rigidBodies: baseSnapshot.rigidBodies
         )
-        var deadTracking: [UInt64: UInt64] = [:]
+        var animationTracking = CreatureAnimationTracking()
 
         let frame = RenderFrameBuilder.make(
             snapshot: snapshot,
@@ -127,14 +127,14 @@ final class ExplosionCameraEventTests: XCTestCase {
             projectileSnapshots: [],
             debrisSnapshots: [],
             rigidBodySnapshots: [],
-            deadCreatureTracking: &deadTracking
+            animationTracking: &animationTracking
         )
         XCTAssertTrue(frame.camera.events.isEmpty, "nil blastFlash must not produce event")
     }
 
     func testNoEventForEmptyBlastFlash() {
         let snapshot = makeSnapshotWithFlash(targetTick: 100, cells: [])
-        var deadTracking: [UInt64: UInt64] = [:]
+        var animationTracking = CreatureAnimationTracking()
 
         let frame = RenderFrameBuilder.make(
             snapshot: snapshot,
@@ -146,7 +146,7 @@ final class ExplosionCameraEventTests: XCTestCase {
             projectileSnapshots: [],
             debrisSnapshots: [],
             rigidBodySnapshots: [],
-            deadCreatureTracking: &deadTracking
+            animationTracking: &animationTracking
         )
         XCTAssertTrue(frame.camera.events.isEmpty, "Empty flash must not produce event")
     }
@@ -154,7 +154,7 @@ final class ExplosionCameraEventTests: XCTestCase {
     func testSingleCellFlashRadiusClampedAndScaled() {
         let cells = [CellPosition(x: 5, y: 5)]
         let snapshot = makeSnapshotWithFlash(targetTick: 10, cells: cells)
-        var deadTracking: [UInt64: UInt64] = [:]
+        var animationTracking = CreatureAnimationTracking()
 
         let frame = RenderFrameBuilder.make(
             snapshot: snapshot,
@@ -166,7 +166,7 @@ final class ExplosionCameraEventTests: XCTestCase {
             projectileSnapshots: [],
             debrisSnapshots: [],
             rigidBodySnapshots: [],
-            deadCreatureTracking: &deadTracking
+            animationTracking: &animationTracking
         )
         XCTAssertEqual(frame.camera.events.count, 1)
         if case .explosion(let radius, let center) = frame.camera.events[0].kind {
@@ -179,7 +179,7 @@ final class ExplosionCameraEventTests: XCTestCase {
         // L-shape: (0,0), (1,0), (0,1) -> box (0,0)-(1,1) -> side = 2 cells, raw radius = 1.0 -> radius = 1.0
         let cells = [CellPosition(x: 0, y: 0), CellPosition(x: 1, y: 0), CellPosition(x: 0, y: 1)]
         let snapshot = makeSnapshotWithFlash(targetTick: 1, cells: cells)
-        var deadTracking: [UInt64: UInt64] = [:]
+        var animationTracking = CreatureAnimationTracking()
 
         let frame = RenderFrameBuilder.make(
             snapshot: snapshot,
@@ -191,7 +191,7 @@ final class ExplosionCameraEventTests: XCTestCase {
             projectileSnapshots: [],
             debrisSnapshots: [],
             rigidBodySnapshots: [],
-            deadCreatureTracking: &deadTracking
+            animationTracking: &animationTracking
         )
         if case .explosion(let radius, let center) = frame.camera.events[0].kind {
             XCTAssertEqual(center.x, 0.5, accuracy: 0.001)
@@ -204,7 +204,7 @@ final class ExplosionCameraEventTests: XCTestCase {
         // Box at (-5,-5) to (-3,-3) -> center (-4,-4), side = 3, raw radius = 1.5 -> radius = 1.5
         let cells = (-5...(-3)).flatMap { x in (-5...(-3)).map { CellPosition(x: x, y: $0) } }
         let snapshot = makeSnapshotWithFlash(targetTick: 5, cells: cells)
-        var deadTracking: [UInt64: UInt64] = [:]
+        var animationTracking = CreatureAnimationTracking()
 
         let frame = RenderFrameBuilder.make(
             snapshot: snapshot,
@@ -216,7 +216,7 @@ final class ExplosionCameraEventTests: XCTestCase {
             projectileSnapshots: [],
             debrisSnapshots: [],
             rigidBodySnapshots: [],
-            deadCreatureTracking: &deadTracking
+            animationTracking: &animationTracking
         )
         if case .explosion(let radius, let center) = frame.camera.events[0].kind {
             XCTAssertEqual(center.x, -4, accuracy: 0.001)
@@ -230,7 +230,7 @@ final class ExplosionCameraEventTests: XCTestCase {
         var cells: [CellPosition] = []
         for i in 0..<128 { cells.append(CellPosition(x: i, y: 0)) }
         let snapshot = makeSnapshotWithFlash(targetTick: 1, cells: cells)
-        var deadTracking: [UInt64: UInt64] = [:]
+        var animationTracking = CreatureAnimationTracking()
 
         let frame = RenderFrameBuilder.make(
             snapshot: snapshot,
@@ -242,7 +242,7 @@ final class ExplosionCameraEventTests: XCTestCase {
             projectileSnapshots: [],
             debrisSnapshots: [],
             rigidBodySnapshots: [],
-            deadCreatureTracking: &deadTracking
+            animationTracking: &animationTracking
         )
         if case .explosion(let radius, let center) = frame.camera.events[0].kind {
             XCTAssertEqual(center.x, 63.5, accuracy: 0.001)
@@ -271,7 +271,7 @@ final class ExplosionCameraEventTests: XCTestCase {
             debris: snapshot.debris,
             rigidBodies: snapshot.rigidBodies
         )
-        var deadTracking: [UInt64: UInt64] = [:]
+        var animationTracking = CreatureAnimationTracking()
 
         let frame = RenderFrameBuilder.make(
             snapshot: mutableSnapshot,
@@ -283,7 +283,7 @@ final class ExplosionCameraEventTests: XCTestCase {
             projectileSnapshots: [],
             debrisSnapshots: [],
             rigidBodySnapshots: [],
-            deadCreatureTracking: &deadTracking
+            animationTracking: &animationTracking
         )
 
         XCTAssertEqual(frame.camera.events.count, 0, "Flash with future tick produces no event")
@@ -294,7 +294,7 @@ final class ExplosionCameraEventTests: XCTestCase {
         // Flash at two distant locations combined into one bounding box
         let cells = [CellPosition(x: 0, y: 0), CellPosition(x: 50, y: 50)]
         let snapshot = makeSnapshotWithFlash(targetTick: 10, cells: cells)
-        var deadTracking: [UInt64: UInt64] = [:]
+        var animationTracking = CreatureAnimationTracking()
 
         let frame = RenderFrameBuilder.make(
             snapshot: snapshot,
@@ -306,7 +306,7 @@ final class ExplosionCameraEventTests: XCTestCase {
             projectileSnapshots: [],
             debrisSnapshots: [],
             rigidBodySnapshots: [],
-            deadCreatureTracking: &deadTracking
+            animationTracking: &animationTracking
         )
 
         XCTAssertEqual(frame.camera.events.count, 1, "Multiple cells in one flash produce exactly one event")

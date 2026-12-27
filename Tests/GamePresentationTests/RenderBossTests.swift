@@ -53,12 +53,12 @@ final class RenderBossTests: XCTestCase {
     /// rasterizers draw blocks.
     private func frame(_ run: CaveRun, boss: BossEncounter?) -> RenderFrame {
         let snapshot = run.simulation.snapshot
-        var deadTracking: [UInt64: UInt64] = [:]
+        var animationTracking = CreatureAnimationTracking()
         return RenderFrameBuilder.make(
             snapshot: snapshot, previousSnapshot: nil, character: run.character, witch: nil, creatures: [],
             blastFlash: snapshot.blastFlash, projectileSnapshots: snapshot.projectiles,
             debrisSnapshots: snapshot.debris, rigidBodySnapshots: snapshot.rigidBodies,
-            deadCreatureTracking: &deadTracking, boss: boss, exitBoundaryRow: run.exitBoundaryRow
+            animationTracking: &animationTracking, boss: boss, exitBoundaryRow: run.exitBoundaryRow
         )
     }
 

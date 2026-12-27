@@ -92,6 +92,7 @@ final class CreatureRenderingTests: XCTestCase {
             kind: tc.kind,
             velocity: tc.velocity,
             animationState: animationState,
+            animationEntryTick: 0,
             facing: facing,
             hitFlashTicks: tc.hitFlashTicksRemaining
         )
@@ -414,7 +415,7 @@ final class CreatureRenderingTests: XCTestCase {
         )!
         let creature = RenderCreature(
             id: 1, position: CellPosition(x: 0, y: 0), kind: .crawler, velocity: .zero,
-            animationState: animationState, facing: 1, hitFlashTicks: hitFlashTicks
+            animationState: animationState, animationEntryTick: 0, facing: 1, hitFlashTicks: hitFlashTicks
         )
         let frame = RenderFrame(
             materialDirtyRects: [], creatures: [creature], particleEmitters: [], lightSources: [],
@@ -431,7 +432,7 @@ final class CreatureRenderingTests: XCTestCase {
         XCTAssertTrue(output.pixels.contains { $0 != 0 }, "flashed creature should draw pixels")
     }
 
-    /// A killed creature keeps its last flash (it no longer advances) while its death animation plays.
+    /// A killed creature keeps publishing its last flash (it no longer advances); its death animation renders without it.
     func testCreaturePassRendersKilledCreatureWithFlash() {
         let output = renderThroughCreaturePass(
             hitFlashTicks: UInt8(Creature.hitFlashDurationTicks), animationState: .death)
@@ -467,13 +468,13 @@ final class CreatureRenderingTests: XCTestCase {
         }
         XCTAssertEqual(run.creatures[0].hitFlashTicksRemaining, Creature.hitFlashDurationTicks)
 
-        var deadTracking: RenderFrameBuilder.DeadCreatureTracking = [:]
+        var animationTracking = CreatureAnimationTracking()
         let snapshot = run.simulation.snapshot
         let frame = RenderFrameBuilder.make(
             snapshot: snapshot, previousSnapshot: nil, character: run.character, witch: nil, creatures: run.creatures,
             blastFlash: snapshot.blastFlash, projectileSnapshots: snapshot.projectiles,
             debrisSnapshots: snapshot.debris, rigidBodySnapshots: snapshot.rigidBodies,
-            deadCreatureTracking: &deadTracking
+            animationTracking: &animationTracking
         )
         XCTAssertEqual(frame.creatures.map(\.animationState), [.death])
 

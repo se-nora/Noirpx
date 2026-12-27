@@ -54,6 +54,10 @@ final class SimulationWorker {
     // Previous snapshot for dirty rect computation
     private var previousSnapshot: SimulationSnapshot?
 
+    /// When each creature entered its animation state, kept across the bundles
+    /// of one run generation. `beginRunGeneration()` alone resets it.
+    private var creatureAnimationTracking = CreatureAnimationTracking.runStart
+
     // Sandbox mode (scripted scenario playback), exclusive with the cave-run and
     // streamed-run modes: while a scenario is installed `caveRun`, `streamedRun`,
     // and `wandController` are nil.
@@ -428,6 +432,9 @@ final class SimulationWorker {
 
     /// The generation the next published bundle carries. Valid only while the thread is not running.
     internal var runGenerationForTesting: UInt64 { runGeneration }
+
+    /// The creature animation tracking the next published bundle continues. Valid only while the thread is not running.
+    internal var creatureAnimationTrackingForTesting: CreatureAnimationTracking { creatureAnimationTracking }
 
     /// Run generation of the exit-shaft job; nil when none runs. Valid only while the thread is not running.
     internal var exitShaftGenerationForTesting: UInt64? { exitShaftGeneration }
@@ -927,6 +934,7 @@ final class SimulationWorker {
             activePerks: grantedPerks,
             totalSteps: 0,
             simulatedToWallRatio: scheduler.simulatedToWallRatio,
+            animationTracking: &creatureAnimationTracking,
             runGeneration: runGeneration
         )
         doubleBuffer.write(bundle)
@@ -942,10 +950,12 @@ final class SimulationWorker {
     }
 
     /// Starts a new run generation: a run start, level change or sanctuary
-    /// exit. Samples of the previous generation not yet drained are dropped.
+    /// exit. Samples of the previous generation not yet drained are dropped, and
+    /// so is its creature animation tracking.
     private func beginRunGeneration() {
         runGeneration &+= 1
         timingLog.discardAll()
+        creatureAnimationTracking = .runStart
     }
 
     /// Applies a run-control command that produces a new `CaveRun`. Writes a
@@ -1021,6 +1031,7 @@ final class SimulationWorker {
             simulatedToWallRatio: scheduler.simulatedToWallRatio,
             worldBounds: computeWorldBounds(run: newRun),
             previousSnapshot: nil,
+            animationTracking: &creatureAnimationTracking,
             runGeneration: runGeneration
         )
         doubleBuffer.write(bundle)
@@ -1161,6 +1172,7 @@ final class SimulationWorker {
                 simulatedToWallRatio: scheduler.simulatedToWallRatio,
                 worldBounds: worldBounds,
                 previousSnapshot: previousSnapshot,
+                animationTracking: &creatureAnimationTracking,
                 runGeneration: runGeneration
             )
             onPublishBuildForTesting?()
@@ -1192,6 +1204,7 @@ final class SimulationWorker {
             simulatedToWallRatio: scheduler.simulatedToWallRatio,
             worldBounds: worldBounds,
             previousSnapshot: prevSnapshot,
+            animationTracking: &creatureAnimationTracking,
             runGeneration: runGeneration
         )
         onPublishBuildForTesting?()
@@ -1337,6 +1350,7 @@ final class SimulationWorker {
             activePerks: grantedPerks,
             totalSteps: totalSteps,
             simulatedToWallRatio: scheduler.simulatedToWallRatio,
+            animationTracking: &creatureAnimationTracking,
             runGeneration: runGeneration
         )
         onPublishBuildForTesting?()
@@ -1418,6 +1432,7 @@ final class SimulationWorker {
             worldBounds: FixtureViewport.CellRange(x: 0...cave.worldWidth - 1,
                                                    y: 0...cave.worldHeight - 1),
             previousSnapshot: nil,
+            animationTracking: &creatureAnimationTracking,
             runGeneration: runGeneration,
             sandbox: SandboxPlaybackState(
                 scenarioId: scenario.id,

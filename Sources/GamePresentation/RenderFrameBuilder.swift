@@ -5,10 +5,6 @@ import SimulationCore
 /// Pure function — no side effects, deterministic.
 public struct RenderFrameBuilder {
 
-    /// Tracks death animation state: creature ID -> tick when death animation started.
-    /// Maintained by caller across ticks to play death animation for 6 ticks after death.
-    public typealias DeadCreatureTracking = [UInt64: UInt64]
-
     /// Produces a RenderFrame from current snapshot and previous snapshot.
     /// - Parameters:
     ///   - snapshot: Current simulation snapshot.
@@ -20,8 +16,8 @@ public struct RenderFrameBuilder {
     ///   - projectileSnapshots: Projectiles from snapshot.
     ///   - debrisSnapshots: Debris particles from snapshot.
     ///   - rigidBodySnapshots: Rigid bodies from snapshot.
-    ///   - deadCreatureTracking: Tracking of dead creatures (ID -> death tick).
-    ///     Updated in-place: new deaths added, old deaths removed after 6 ticks.
+    ///   - animationTracking: When each creature entered its animation state,
+    ///     kept by the caller across the frames of one run. Updated in place.
     ///   - pickups: Loot pickups lying in the world (CaveRun.pickups or
     ///     StreamedRun.pickups).
     ///   - boss: The boss of a boss level (CaveRun.boss).
@@ -39,7 +35,7 @@ public struct RenderFrameBuilder {
         projectileSnapshots: [ProjectileSnapshot],
         debrisSnapshots: [DebrisParticleSnapshot],
         rigidBodySnapshots: [RigidBodySnapshot],
-        deadCreatureTracking: inout DeadCreatureTracking,
+        animationTracking: inout CreatureAnimationTracking,
         pickups: [PickupEntity] = [],
         boss: BossEncounter? = nil,
         exitBoundaryRow: Int? = nil,
@@ -51,11 +47,11 @@ public struct RenderFrameBuilder {
             previous: previousSnapshot
         )
 
-        // 2. Update dead creature tracking
-        updateDeadCreatureTracking(creatures: creatures, currentTick: snapshot.tick, tracking: &deadCreatureTracking)
+        // 2. Update creature animation tracking
+        animationTracking.update(creatures: creatures, tick: snapshot.tick)
 
         // 3. Creatures: map alive + recently dead creatures to RenderCreature
-        let renderCreatures = computeRenderCreatures(creatures: creatures, currentTick: snapshot.tick, deadTracking: deadCreatureTracking)
+        let renderCreatures = computeRenderCreatures(creatures: creatures, currentTick: snapshot.tick, tracking: animationTracking)
 
         // 4. Particle emitters
         let particleEmitters = computeParticleEmitters(
@@ -178,64 +174,23 @@ public struct RenderFrameBuilder {
         return dirtyRects.sorted { ($0.minY, $0.minX) < ($1.minY, $1.minX) }
     }
 
-    /// Updates dead creature tracking: adds new deaths, removes expired (6 ticks).
-    private static func updateDeadCreatureTracking(
-        creatures: [Creature],
-        currentTick: UInt64,
-        tracking: inout DeadCreatureTracking
-    ) {
-        // Add newly dead creatures (diedThisTick is true for exactly one tick after death)
-        for creature in creatures {
-            if creature.diedThisTick {
-                tracking[creature.id] = currentTick
-            }
-        }
-        // Remove expired deaths (death animation = 6 ticks)
-        let deathAnimationTicks: UInt64 = 6
-        tracking = tracking.filter { _, deathTick in
-            currentTick - deathTick < deathAnimationTicks
-        }
-    }
-
-    /// Maps alive + recently dead simulation creatures to RenderCreature.
+    /// Maps alive + recently dead simulation creatures to RenderCreature,
+    /// sorted by ID for deterministic order.
     private static func computeRenderCreatures(
         creatures: [Creature],
         currentTick: UInt64,
-        deadTracking: DeadCreatureTracking
+        tracking: CreatureAnimationTracking
     ) -> [RenderCreature] {
-        var result: [RenderCreature] = []
-
-        // Alive creatures
-        for creature in creatures where creature.alive {
-            result.append(makeRenderCreature(creature: creature, isDead: false, currentTick: currentTick))
+        creatures.compactMap { creature in
+            tracking.drawnEntryTick(id: creature.id, tick: currentTick).map {
+                makeRenderCreature(creature: creature, animationEntryTick: $0)
+            }
         }
-
-        // Recently dead creatures (within death animation window)
-        for creature in creatures where !creature.alive && deadTracking[creature.id] != nil {
-            result.append(makeRenderCreature(creature: creature, isDead: true, currentTick: currentTick))
-        }
-
-        // Sort by ID for deterministic order
-        result.sort { $0.id < $1.id }
-        return result
+        .sorted { $0.id < $1.id }
     }
 
     /// Creates a RenderCreature from a simulation Creature.
-    private static func makeRenderCreature(creature: Creature, isDead: Bool, currentTick: UInt64) -> RenderCreature {
-        // Derive animation state from simulation state + velocity + hit flash + death
-        let animationState: CreatureAnimationState
-        if isDead {
-            animationState = .death
-        } else if creature.hitFlashTicksRemaining > 0 {
-            animationState = .hurt
-        } else if creature.state == .attack || creature.state == .windingUp {
-            animationState = .attack
-        } else if creature.velocity.x != 0 || creature.velocity.y != 0 {
-            animationState = .walk
-        } else {
-            animationState = .idle
-        }
-
+    private static func makeRenderCreature(creature: Creature, animationEntryTick: UInt64) -> RenderCreature {
         // Facing: derived from velocity.x sign, or direction for attack
         let facing: Int
         if creature.velocity.x != 0 {
@@ -251,7 +206,8 @@ public struct RenderFrameBuilder {
             position: creature.position,
             kind: creature.kind,
             velocity: creature.velocity,
-            animationState: animationState,
+            animationState: CreatureAnimationState(creature),
+            animationEntryTick: animationEntryTick,
             facing: facing,
             hitFlashTicks: UInt8(clamping: creature.hitFlashTicksRemaining)
         )

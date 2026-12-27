@@ -6,9 +6,11 @@ import SimulationCore
 /// Animation state machine (presentation-only):
 ///   - idle when velocity ≈ 0
 ///   - walk when velocity ≠ 0 (frame rate ∝ speed)
-///   - attack triggered by Creature.state == .attack
+///   - attack when Creature.state is .attack or .windingUp (plays once from its
+///     entry tick, then holds the last frame)
 ///   - hurt when hitFlashTicks > 0 (decrements each tick)
-///   - death when !alive (plays once then removes)
+///   - death when !alive (plays once from its entry tick without a hit flash;
+///     the frame builder removes the creature after 6 ticks)
 public struct CreaturePass: RenderPass {
     private let spriteAtlas: CreatureSpriteAtlas
 
@@ -27,7 +29,7 @@ public struct CreaturePass: RenderPass {
         let camY = context.camera.map { Int($0.position.y.rounded()) } ?? context.viewport.center.y
 
         for creature in frame.creatures {
-            renderCreature(creature, into: &pixels, viewport: context.viewport, camX: camX, camY: camY, width: width, height: height, frameIndex: context.frameIndex)
+            renderCreature(creature, into: &pixels, viewport: context.viewport, camX: camX, camY: camY, width: width, height: height, tick: frame.tick)
         }
 
         // The boss over creatures - matches FixturePixels.rasterize.
@@ -55,7 +57,7 @@ public struct CreaturePass: RenderPass {
                                 viewport: FixtureViewport,
                                 camX: Int, camY: Int,
                                 width: Int, height: Int,
-                                frameIndex: UInt64) {
+                                tick: UInt64) {
         let species = species(for: creature.kind)
         let w = species.width
         let h = species.height
@@ -69,7 +71,7 @@ public struct CreaturePass: RenderPass {
         guard !atlasPixels.isEmpty else { return }
 
         // Determine frame index based on animation state
-        let frameIndexInState = animationFrameIndex(for: creature, frameIndex: frameIndex)
+        let frameIndexInState = animationFrameIndex(for: creature, tick: tick)
         guard let frameRect = spriteAtlas.frameRect(state: creature.animationState, frame: frameIndexInState) else { return }
 
         let frameX = frameRect.x
@@ -124,16 +126,18 @@ public struct CreaturePass: RenderPass {
             }
         }
 
-        // Hit flash overlay (additive blend)
-        if hitFlashAlpha > 0 {
+        // Hit flash overlay (additive blend). A corpse keeps the flash of its
+        // killing hit, which would paint over the death frames.
+        if hitFlashAlpha > 0, creature.animationState != .death {
             applyHitFlash(creature, into: &pixels, viewport: viewport, camX: camX, camY: camY, width: width, height: height, alpha: hitFlashAlpha)
         }
     }
 
     /// Additive hit-flash alpha: full white at the start of a flash, fading to 0
     /// as the ticks run out. Scaled by the simulation's flash duration and
-    /// clamped, so a published value above the duration (a dead creature keeps
-    /// its last flash, since it no longer advances) cannot overflow `UInt8`.
+    /// clamped, so a published value above the duration cannot overflow
+    /// `UInt8`. Not applied to a dead creature, whose flash never runs out
+    /// since it no longer advances.
     static func hitFlashAlpha(ticks: UInt8) -> UInt8 {
         let duration = Creature.hitFlashDurationTicks
         let clampedTicks = min(Int(ticks), duration)
@@ -176,34 +180,31 @@ public struct CreaturePass: RenderPass {
         }
     }
 
-    /// Computes the animation frame index for a creature based on its state.
-    private func animationFrameIndex(for creature: RenderCreature, frameIndex: UInt64) -> Int {
+    /// Computes the animation frame index for a creature at `tick` based on its state.
+    func animationFrameIndex(for creature: RenderCreature, tick: UInt64) -> Int {
         let frameCount = spriteAtlas.frameCount(for: creature.animationState)
 
         switch creature.animationState {
         case .idle:
             // Slow loop: 1 frame per 8 ticks
-            return Int((frameIndex / 8) % UInt64(frameCount))
+            return Int((tick / 8) % UInt64(frameCount))
 
         case .walk:
             // Speed-synced: frame rate proportional to speed magnitude
             let speed = max(1, abs(Int(creature.velocity.x)) + abs(Int(creature.velocity.y)))
             let ticksPerFrame = max(1, 4 / speed)
-            return Int((frameIndex / UInt64(ticksPerFrame)) % UInt64(frameCount))
+            return Int((tick / UInt64(ticksPerFrame)) % UInt64(frameCount))
 
-        case .attack:
-            // Attack plays once: frame advances per tick, clamps to last frame
-            return min(Int(frameIndex % UInt64(frameCount)), frameCount - 1)
+        case .attack, .death:
+            // Play once from the entry tick: one frame per tick, holding the last
+            let elapsed = tick >= creature.animationEntryTick ? tick - creature.animationEntryTick : 0
+            return Int(min(elapsed, UInt64(frameCount - 1)))
 
         case .hurt:
             // Hurt: the frames split the flash duration evenly, first frame on the hit tick
             let duration = Creature.hitFlashDurationTicks
             let elapsed = duration - min(Int(creature.hitFlashTicks), duration)
             return min(elapsed * frameCount / duration, frameCount - 1)
-
-        case .death:
-            // Death: advance per tick, clamp to last frame (stays on final frame until removed)
-            return min(Int(frameIndex % UInt64(frameCount)), frameCount - 1)
         }
     }
 }

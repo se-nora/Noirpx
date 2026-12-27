@@ -583,6 +583,9 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
               let witchTexture = lightingRing.texture(.witchTexture, width: WitchRasterizer.width,
                                                       height: WitchRasterizer.height,
                                                       pixelFormat: .rgba8Unorm, usage: [.shaderRead]),
+              let hatTexture = lightingRing.texture(.hatTexture, width: WitchRasterizer.width,
+                                                    height: WitchRasterizer.height,
+                                                    pixelFormat: .rgba8Unorm, usage: [.shaderRead]),
               let lightTexture = lightingRing.texture(.lightTexture, width: textureWidth, height: textureHeight,
                                                       pixelFormat: .rgba8Unorm, usage: [.shaderRead, .shaderWrite]),
               let hudTexture = lightingRing.texture(.hudTexture, width: worldHUDCanvas.width,
@@ -784,8 +787,8 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         }
 
         // The witch is finer than a cell, so she has her own picture, drawn by the
-        // fragment shader over the cells. Each step below that writes a cell in
-        // front of her is resolved into her picture too.
+        // fragment shader over the cells; a hat off her head has a second one. Each
+        // step below that writes a cell in front of them is resolved into them too.
         witchLayer.draw(
             renderFrame.drawnWitch(previous: entityInterpolation.previous, alpha: entityInterpolation.alpha),
             cameraX: camX,
@@ -850,11 +853,8 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
                                     mipmapLevel: 0, withBytes: bytes.baseAddress!,
                                     bytesPerRow: textureWidth * 4)
         }
-        witchLayer.pixels.withUnsafeBytes { bytes in
-            witchTexture.replace(region: MTLRegionMake2D(0, 0, WitchRasterizer.width, WitchRasterizer.height),
-                                 mipmapLevel: 0, withBytes: bytes.baseAddress!,
-                                 bytesPerRow: WitchRasterizer.width * 4)
-        }
+        Self.upload(witchLayer.pixels, to: witchTexture)
+        if witchLayer.isHatDrawn { Self.upload(witchLayer.hatPixels, to: hatTexture) }
 
         // Build only the presentation attenuation and glint masks and the light
         // tile lists on the CPU; light accumulation runs on Metal and writes the
@@ -979,6 +979,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         encoder.setFragmentTexture(lightTexture, index: 1)
         encoder.setFragmentTexture(hudTexture, index: 2)
         encoder.setFragmentTexture(witchTexture, index: 3)
+        encoder.setFragmentTexture(hatTexture, index: 4)
         if let samplerState {
             encoder.setFragmentSamplerState(samplerState, index: 0)
         }
@@ -990,6 +991,12 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         var witch = SIMD4<Float>(Float(witchLayer.column), Float(witchLayer.row),
                                  Float(viewport.columns), Float(viewport.rows))
         encoder.setFragmentBytes(&witch, length: MemoryLayout<SIMD4<Float>>.size, index: 1)
+        // While she wears it the texture keeps an old picture, placed beyond the
+        // grid, where no pixel reads it.
+        var hat = SIMD4<Float>(Float(witchLayer.isHatDrawn ? witchLayer.hatColumn : viewport.columns + 1),
+                               Float(witchLayer.isHatDrawn ? witchLayer.hatRow : viewport.rows + 1),
+                               Float(viewport.columns), Float(viewport.rows))
+        encoder.setFragmentBytes(&hat, length: MemoryLayout<SIMD4<Float>>.size, index: 2)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         encoder.endEncoding()
         target.finish(buffer)
@@ -1197,8 +1204,17 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         return texture
     }
 
+    /// Fills `texture`, which has the size of a `WitchRasterizer` picture, with `picture`.
+    private static func upload(_ picture: [UInt8], to texture: MTLTexture) {
+        picture.withUnsafeBytes { bytes in
+            texture.replace(region: MTLRegionMake2D(0, 0, WitchRasterizer.width, WitchRasterizer.height),
+                            mipmapLevel: 0, withBytes: bytes.baseAddress!,
+                            bytesPerRow: WitchRasterizer.width * 4)
+        }
+    }
+
     /// Draws base + HUD into `placement` (drawable pixels) with ambient=1.0,
-    /// no light and no witch. Returns whether the frame was committed for
+    /// no light and no witch or hat. Returns whether the frame was committed for
     /// presentation; committing spends `permit`.
     @discardableResult
     private func drawCanvasQuad(into target: FrameTarget,
@@ -1224,6 +1240,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         encoder.setFragmentTexture(blank, index: 1)
         encoder.setFragmentTexture(hud, index: 2)
         encoder.setFragmentTexture(blank, index: 3)
+        encoder.setFragmentTexture(blank, index: 4)
         if let samplerState {
             encoder.setFragmentSamplerState(samplerState, index: 0)
         }
@@ -1232,9 +1249,10 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         }
         var ambient: Float = 1.0
         encoder.setFragmentBytes(&ambient, length: MemoryLayout<Float>.size, index: 0)
-        // A picture that starts beyond the 1 x 1 grid: no pixel of the quad reads it.
-        var witch = SIMD4<Float>(2, 2, 1, 1)
-        encoder.setFragmentBytes(&witch, length: MemoryLayout<SIMD4<Float>>.size, index: 1)
+        // Pictures that start beyond the 1 x 1 grid: no pixel of the quad reads them.
+        var offGrid = SIMD4<Float>(2, 2, 1, 1)
+        encoder.setFragmentBytes(&offGrid, length: MemoryLayout<SIMD4<Float>>.size, index: 1)
+        encoder.setFragmentBytes(&offGrid, length: MemoryLayout<SIMD4<Float>>.size, index: 2)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         encoder.endEncoding()
         target.finish(commandBuffer)
@@ -1426,29 +1444,36 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         float2 uvs[] = { float2(0, 1), float2(2, 1), float2(0, -1) };
         return { float4(positions[id], 0, 1), uvs[id] };
     }
+    // The texel at `uv` of a WitchLayer picture, empty outside it, chosen as
+    // WitchLayer.composite does: 4 texels per cell. `placement` is the picture's
+    // top left cell, then the grid size.
+    static float4 pictureTexel(texture2d<float> picture, float4 placement, float2 uv) {
+        float2 texel = floor((uv * placement.zw - placement.xy) * 4.0 + \(WitchLayer.texelBias));
+        if (any(texel < 0.0) || any(texel >= 64.0)) { return float4(0.0); }
+        return picture.read(uint2(texel));
+    }
     fragment float4 fragmentMain(VertexOut in [[stage_in]],
                                   texture2d<float> image [[texture(0)]],
                                   texture2d<float> light [[texture(1)]],
                                   texture2d<float> hud [[texture(2)]],
                                   texture2d<float> witchImage [[texture(3)]],
+                                  texture2d<float> hatImage [[texture(4)]],
                                   constant float &ambient [[buffer(0)]],
                                   constant float4 &witch [[buffer(1)]],
+                                  constant float4 &hat [[buffer(2)]],
                                   sampler smp [[sampler(0)]],
                                   sampler lightSmp [[sampler(1)]]) {
         float4 base = image.sample(smp, in.uv);
         float4 lightColor = light.sample(lightSmp, in.uv);
         float4 hudColor = hud.sample(smp, in.uv);
-        // The witch over the cells, as WitchLayer.composite draws her: 4 texels
-        // per cell; `witch` is her picture's top left cell, then the grid size.
-        // Texel alpha is a class mark: 0 is empty, 128 of 255 glows, 255 is lit.
-        float2 texel = floor((in.uv * witch.zw - witch.xy) * 4.0 + \(WitchLayer.texelBias));
-        if (all(texel >= 0.0) && all(texel < 64.0)) {
-            float4 sprite = witchImage.read(uint2(texel));
-            if (sprite.a > 0.0) {
-                base = float4(sprite.rgb, 1.0);
-                if (sprite.a < 0.75) {
-                    lightColor.rgb = max(lightColor.rgb, NOIRPX_SELF_LIGHT_FLOOR);
-                }
+        // The witch over the cells, and a hat off her head over her. Texel alpha
+        // is a class mark: 0 is empty, 128 of 255 glows, 255 is lit.
+        float4 sprite = pictureTexel(hatImage, hat, in.uv);
+        if (sprite.a == 0.0) { sprite = pictureTexel(witchImage, witch, in.uv); }
+        if (sprite.a > 0.0) {
+            base = float4(sprite.rgb, 1.0);
+            if (sprite.a < 0.75) {
+                lightColor.rgb = max(lightColor.rgb, NOIRPX_SELF_LIGHT_FLOOR);
             }
         }
         // Composite: light brightens the base up to its own colour (noirpxLit),

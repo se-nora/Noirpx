@@ -22,7 +22,10 @@ public struct WitchBody: Equatable, Sendable {
     public private(set) var discontinuityCount: UInt64 = 0
     /// The last error of the ragdoll, kept until the next one.
     public private(set) var lastError: RagdollBodyError?
-    public internal(set) var isHatWorn = true
+    /// Her hat: on her head, or off and on its own. Her hat joints follow her
+    /// pose either way.
+    public private(set) var hat = DetachedPiece(.hat)
+    public var isHatWorn: Bool { !hat.isFree }
     public internal(set) var isWandHeld = true
     /// Test-only: thrown and cleared by the next `advance`.
     var errorForTesting: RagdollBodyError?
@@ -47,7 +50,15 @@ public struct WitchBody: Equatable, Sendable {
     /// Puts the body in the idle pose, facing right and without velocity, for a
     /// character at `position`, and raises `discontinuityCount`. Where the pose
     /// does not fit in `Simulation.coordinateBounds` the joints stay where they are.
+    /// A hat that is off returns.
     public mutating func place(at position: CellPosition) {
+        placeBody(at: position)
+        hat.reattach()
+    }
+
+    /// `place(at:)` without the hat: a body that lost its character for a tick is
+    /// no reason for a hat on the ground to return.
+    private mutating func placeBody(at position: CellPosition) {
         followedPosition = position
         discontinuityCount &+= 1
         motion.reset()
@@ -79,7 +90,7 @@ public struct WitchBody: Equatable, Sendable {
         guard before.position == followedPosition,
               abs(after.position.x - before.position.x) <= Self.maximumCellsAcross,
               abs(after.position.y - before.position.y) <= Self.maximumCellsVertical else {
-            place(at: after.position)
+            placeBody(at: after.position)
             return
         }
         do {
@@ -87,8 +98,40 @@ public struct WitchBody: Equatable, Sendable {
                        to: after.position, isBlocked: isBlocked)
         } catch {
             record(error)
-            place(at: after.position)
+            placeBody(at: after.position)
         }
+    }
+
+    /// Steps the hat after `advance`, for a character at `position`, and lets the
+    /// first of the tick's `blasts` that reaches her body blow it off. A hat that
+    /// returned in this tick can come off again in it.
+    mutating func advanceHat(at position: CellPosition, blasts: [ExplosionDamageEvent],
+                             sample: (CellPosition) -> DetachedPieceCell) {
+        hat.advance(box: position, sample: sample)
+        guard isHatWorn else { return }
+        var index = 0
+        while index < blasts.count {
+            let blast = blasts[index]
+            if CreatureTick.blastReachesBody(center: blast.center, radius: blast.radius,
+                                             characterPosition: position) {
+                hat.detach(from: body.positions, facing: body.facing, box: position, awayFrom: blast.center,
+                           sample: sample)
+                return
+            }
+            index += 1
+        }
+    }
+
+    /// Puts a hat that is off back on her head.
+    mutating func returnHat() {
+        hat.reattach()
+    }
+
+    /// Test-only: the hat comes off as by a blast at `center`, in open space.
+    @discardableResult
+    mutating func forceHatOffForTesting(at position: CellPosition, awayFrom center: CellPosition) -> Bool {
+        hat.detach(from: body.positions, facing: body.facing, box: position, awayFrom: center,
+                   sample: { _ in .open })
     }
 
     /// Continues the count of the body this one replaces, whose last count was

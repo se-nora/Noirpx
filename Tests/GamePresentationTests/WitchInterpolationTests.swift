@@ -102,7 +102,57 @@ final class WitchInterpolationTests: XCTestCase {
         XCTAssertEqual(draw(previous, current, alpha: 0.5), expected, "a turn still blends")
     }
 
+    // MARK: - The hat off her head
+
+    func testAFlyingHatIsBlendedOnItsOwn() throws {
+        // The hat moves while she stands still.
+        let previous = hatless(hat(x: 2560, y: 1024))
+        let current = hatless(hat(x: 3584, y: 1024 - 7))
+        let drawn = try XCTUnwrap(draw(previous, current, alpha: 0.5))
+        XCTAssertEqual(drawn.joints, idle.joints)
+        XCTAssertEqual(drawn.freeHat, hat(x: 3072, y: 1024 - 4), "half a unit rounds away from zero")
+        XCTAssertEqual(draw(previous, current, alpha: 0)?.freeHat, previous.freeHat)
+        XCTAssertEqual(draw(previous, current, alpha: 1), current)
+    }
+
+    func testAHatThatComesOffIsBlendedFromHerHead() throws {
+        // She moves too, so her head's place in the previous tick is the start.
+        let previous = shifted(idle, x: -512, y: 0)
+        let current = hatless(hat(x: 512, y: 256))
+        let drawn = try XCTUnwrap(draw(previous, current, alpha: 0.25)?.freeHat)
+        XCTAssertEqual(drawn, hat(x: -256, y: 64))
+        XCTAssertEqual(draw(previous, current, alpha: 0)?.freeHat?.joints,
+                       WitchRig.hatJoints.map { previous.joints[$0.rawValue] })
+        XCTAssertEqual(draw(previous, current, alpha: 1), current)
+    }
+
+    /// Without a common flight, no hat is drawn between the two places.
+    func testAHatIsNotBlendedAcrossADiscontinuity() {
+        let far = hat(x: 5120, y: 2048)
+        let replacedHat = hatless(hat(x: 512, y: 256, count: 2))
+        let movedWitch = RenderWitch(joints: idle.joints, facing: .right, isHatWorn: false, isWandHeld: true,
+                                     discontinuityCount: idle.discontinuityCount + 1, freeHat: hat(x: 512, y: 256))
+        for alpha in Self.alphas {
+            XCTAssertEqual(draw(hatless(far), idle, alpha: alpha), idle, "put back, alpha \(alpha)")
+            XCTAssertEqual(draw(hatless(far), replacedHat, alpha: alpha), replacedHat, "off anew, alpha \(alpha)")
+            XCTAssertEqual(draw(hatless(far), movedWitch, alpha: alpha), movedWitch, "she was placed, alpha \(alpha)")
+            XCTAssertEqual(draw(hatless(nil), hatless(far), alpha: alpha), hatless(far), "from no hat, alpha \(alpha)")
+        }
+    }
+
     // MARK: - Helpers
+
+    /// Her worn hat moved by (`x`, `y`) Q8, as a hat of its own.
+    private func hat(x: Int32, y: Int32, count: UInt64 = 1) -> RenderFreeHat {
+        RenderFreeHat(joints: WitchRig.hatJoints.map {
+            FixedPoint(x: idle.joints[$0.rawValue].x + x, y: idle.joints[$0.rawValue].y + y)
+        }, facing: .right, discontinuityCount: count)
+    }
+
+    private func hatless(_ hat: RenderFreeHat?) -> RenderWitch {
+        RenderWitch(joints: idle.joints, facing: .right, isHatWorn: false, isWandHeld: true,
+                    discontinuityCount: idle.discontinuityCount, freeHat: hat)
+    }
 
     private func shifted(_ witch: RenderWitch, x: Int32, y: Int32) -> RenderWitch {
         var copy = witch

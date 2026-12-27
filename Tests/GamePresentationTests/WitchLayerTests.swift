@@ -2,6 +2,27 @@ import XCTest
 @testable import GamePresentation
 @testable import SimulationCore
 
+/// One of the layer's two pictures, so that the helpers work on both.
+private protocol PlacedPicture {
+    var pixels: [UInt8] { get }
+    var column: Int { get }
+    var row: Int { get }
+}
+
+extension WitchLayer: PlacedPicture {}
+
+private struct HatPicture: PlacedPicture {
+    let pixels: [UInt8]
+    let column: Int
+    let row: Int
+
+    init(_ layer: WitchLayer) {
+        pixels = layer.hatPixels
+        column = layer.hatColumn
+        row = layer.hatRow
+    }
+}
+
 /// The witch's picture on the cell grid: which joints it shows, where it lies,
 /// what is in front of it and how it reaches the output image.
 final class WitchLayerTests: XCTestCase {
@@ -542,6 +563,156 @@ final class WitchLayerTests: XCTestCase {
         }
     }
 
+    // MARK: - The hat off her head
+
+    func testAFreeHatIsDrawnInItsPlace() {
+        let layer = drawnWithHat(at: hatCell)
+        XCTAssertTrue(layer.isHatDrawn)
+        XCTAssertEqual(layer.hatColumn, 23)
+        XCTAssertEqual(layer.hatRow, 7)
+        let free = witch(hatAt: hatCell)
+        var rasterizer = WitchRasterizer()
+        var hat = [UInt8](repeating: 0, count: WitchRasterizer.byteCount)
+        _ = rasterizer.rasterizeHat(joints: free.freeHat!.joints, facing: .right, into: &hat)
+        XCTAssertTrue(layer.hatPixels == hat)
+        var her = [UInt8](repeating: 0, count: WitchRasterizer.byteCount)
+        _ = rasterizer.rasterize(joints: free.joints, facing: .right, isHatWorn: false, isWandHeld: true, into: &her)
+        XCTAssertTrue(layer.pixels == her)
+
+        // Both pictures and nothing else; full ambient light keeps the colours.
+        let image = composited(layer, light: light(0), ambient: 1)
+        var expected = [UInt8](repeating: 7, count: image.count)
+        paint(layer, onto: &expected)
+        paint(HatPicture(layer), onto: &expected)
+        XCTAssertTrue(image == expected)
+    }
+
+    func testAFreeHatIsDrawnOverHer() {
+        let layer = drawnWithHat(at: CellPosition(x: player.x + 2, y: player.y + 4))
+        let image = composited(layer, light: light(0), ambient: 1)
+        var expected = [UInt8](repeating: 7, count: image.count)
+        paint(HatPicture(layer), onto: &expected)
+        paint(layer, onto: &expected)
+        XCTAssertFalse(image == expected, "they overlap, so the order matters")
+        paint(HatPicture(layer), onto: &expected)
+        XCTAssertTrue(image == expected)
+    }
+
+    func testAFreeHatIsClippedToTheView() {
+        let scale = 4, width = Self.columns * 4, height = Self.rows * 4
+        // Her hat's base, from the camera; she is far outside the view.
+        let positions: [(name: String, x: Int, y: Int, isVisible: Bool)] = [
+            ("center", 0, 0, true), ("left", -20, 0, true), ("right", 19, 0, true), ("bottom", 0, -15, true),
+            ("top", 0, 13, true), ("bottom left", -20, -15, true), ("top right", 19, 13, true),
+            ("off left", -36, 0, false), ("off right", 32, 0, false), ("off bottom", 0, -32, false),
+            ("off top", 0, 28, false), ("far away", 5000, -5000, false),
+        ]
+        func image(columns: Int, rows: Int, hat: CellPosition) -> [UInt8] {
+            let layer = drawnWithHat(at: hat, player: CellPosition(x: 3000, y: 3000), columns: columns, rows: rows)
+            var image = [UInt8](repeating: 7, count: columns * rows * scale * scale * 4)
+            layer.composite(onto: &image, width: columns * scale, height: rows * scale,
+                            lightMap: light(0, columns: columns, rows: rows), ambient: 1)
+            return image
+        }
+        for position in positions {
+            let hat = CellPosition(x: camera.x + position.x, y: camera.y + position.y)
+            let small = image(columns: Self.columns, rows: Self.rows, hat: hat)
+            let large = image(columns: 2 * Self.columns, rows: 2 * Self.rows, hat: hat)
+            var middle: [UInt8] = []
+            for y in 0..<height {
+                let start = 4 * ((y + height / 2) * 2 * width + width / 2)
+                middle += large[start..<(start + 4 * width)]
+            }
+            XCTAssertTrue(small == middle, position.name)
+            XCTAssertEqual(small.contains { $0 != 7 }, position.isVisible, position.name)
+        }
+    }
+
+    func testWhatIsInFrontOfHerIsInFrontOfTheHat() throws {
+        let layer = drawnWithHat(at: hatCell)
+        let hat = HatPicture(layer)
+        // The hat is about three cells wide and high.
+        let hatCells = try bodyCells(of: hat, atLeast: 6)
+        let mixed = try mixedCell(of: hat, atLeast: 6)
+        let front: Set<Cell> = [hatCells[0], mixed, try bodyCells(of: layer)[0], Cell(column: 0, row: 0)]
+
+        var covered = layer
+        covered.hide(column: mixed.column, row: mixed.row)
+        XCTAssertTrue(covered.hatPixels == emptied([mixed], of: hat))
+        XCTAssertFalse(covered.hatPixels == layer.hatPixels)
+        XCTAssertTrue(covered.pixels == layer.pixels, "her picture does not reach this cell")
+
+        for index in 2...4 {
+            covered = layer
+            covered.applyDynamicLayers(layers([index: (front, [200, 100, 50, 255])]))
+            XCTAssertTrue(covered.hatPixels == emptied(front, of: hat), "layer \(index)")
+            XCTAssertTrue(covered.pixels == emptied(front, of: layer), "layer \(index)")
+        }
+
+        covered = layer
+        covered.applyDynamicLayers(layers([3: (front, [200, 100, 50, 128])]))
+        XCTAssertTrue(covered.hatPixels == blended(front, [200, 100, 50], alpha: 128, over: layer.hatPixels, of: hat))
+        XCTAssertFalse(covered.hatPixels == layer.hatPixels)
+
+        var cells = [UInt8](repeating: 0, count: Self.columns * Self.rows * 4)
+        let coverage = try XCTUnwrap(applyFlash(BlastFlash(cells: [worldCell(mixed)], tick: 100), tick: 101, to: &cells))
+        let color = FixturePixels.blastFlashColor
+        let rgb = [UInt8(color & 0xff), UInt8(color >> 8 & 0xff), UInt8(color >> 16 & 0xff)]
+        covered = layer
+        covered.applyFlash(coverage)
+        XCTAssertTrue(covered.hatPixels == blended(drawnCells(cells), rgb, alpha: Int(coverage.alpha),
+                                                   over: layer.hatPixels, of: hat))
+        XCTAssertFalse(covered.hatPixels == layer.hatPixels)
+
+        var marker = [UInt8](repeating: 0, count: Self.columns * Self.rows * 4)
+        ExitBandMarker.draw(into: &marker, columns: Self.columns, rows: Self.rows, boundaryRow: hatCell.y, tick: 8,
+                            cameraX: camera.x, cameraY: camera.y)
+        covered = layer
+        covered.hideExitDashes(boundaryRow: hatCell.y, tick: 8)
+        XCTAssertTrue(covered.hatPixels == emptied(drawnCells(marker), of: hat))
+        XCTAssertFalse(covered.hatPixels == layer.hatPixels)
+    }
+
+    func testHazardMarksHideTheHat() {
+        let layer = drawnWithHat(at: CellPosition(x: player.x + 2, y: player.y + 4))
+        let world = snapshot(around(player).map { ($0, .pitch, true) })
+        let marks = PlayerOverlay.hazardMarks(in: world, player: player, cameraX: camera.x, cameraY: camera.y,
+                                              columns: Self.columns, rows: Self.rows)
+        let front = Set(marks.map { Cell(column: $0.index % Self.columns, row: $0.index / Self.columns) })
+        var covered = layer
+        covered.hideHazardMarks(in: world, player: player)
+        XCTAssertTrue(covered.hatPixels == emptied(front, of: HatPicture(layer)))
+        XCTAssertFalse(covered.hatPixels == layer.hatPixels)
+    }
+
+    func testAReturnedHatIsNotDrawn() {
+        var layer = drawnWithHat(at: hatCell)
+        let width = Self.columns * Self.side, height = Self.rows * Self.side
+        let x = (layer.hatColumn + 8) * Self.side, y = (layer.hatRow + 8) * Self.side
+        XCTAssertNotNil(layer.hatTexel(atX: x, y: y, width: width, height: height))
+        layer.draw(RenderWitch(WitchBody(at: player)), cameraX: camera.x, cameraY: camera.y,
+                   columns: Self.columns, rows: Self.rows)
+        XCTAssertFalse(layer.isHatDrawn)
+        XCTAssertNil(layer.hatTexel(atX: x, y: y, width: width, height: height))
+        XCTAssertTrue(composited(layer, light: light(0), ambient: 1)
+            == composited(drawn(), light: light(0), ambient: 1))
+    }
+
+    func testTheHatsBufferIsReused() {
+        var layer = drawnWithHat(at: hatCell)
+        let world = snapshot(around(player).map { ($0, .pitch, true) })
+        let front = layers([3: ([Cell(column: layer.hatColumn + 8, row: layer.hatRow + 7)], [200, 100, 50, 128])])
+        let address = layer.hatPixels.withUnsafeBufferPointer { $0.baseAddress }
+        for step in 0..<100 {
+            layer.draw(witch(hatAt: CellPosition(x: hatCell.x - step % 7, y: hatCell.y)),
+                       cameraX: camera.x, cameraY: camera.y, columns: Self.columns, rows: Self.rows)
+            layer.hideHazardMarks(in: world, player: player)
+            layer.applyDynamicLayers(front)
+            layer.hideExitDashes(boundaryRow: player.y, tick: UInt64(step))
+            XCTAssertEqual(layer.hatPixels.withUnsafeBufferPointer { $0.baseAddress }, address, "draw \(step)")
+        }
+    }
+
     // MARK: - Upscale
 
     func testUpscaleSamplesPixelCentres() {
@@ -581,7 +752,49 @@ final class WitchLayerTests: XCTestCase {
         return layer
     }
 
-    private func texels(of cell: Cell, in layer: WitchLayer) -> [Int] {
+    /// The base of a free hat whose picture lies beside hers.
+    private var hatCell: CellPosition { CellPosition(x: camera.x + 11, y: camera.y) }
+
+    /// The idle witch of `player`, with her hat's base in the middle of `cell`.
+    private func witch(hatAt cell: CellPosition, player: CellPosition? = nil) -> RenderWitch {
+        let worn = RenderWitch(WitchBody(at: player ?? self.player))
+        let base = worn.joints[WitchRig.Joint.hatBase.rawValue]
+        let center = FixedPoint.fromCells(x: cell.x, y: cell.y)
+        let hat = WitchRig.hatJoints.map {
+            FixedPoint(x: worn.joints[$0.rawValue].x - base.x + center.x + 128,
+                       y: worn.joints[$0.rawValue].y - base.y + center.y + 128)
+        }
+        return RenderWitch(joints: worn.joints, facing: worn.facing, isHatWorn: false, isWandHeld: true,
+                           discontinuityCount: worn.discontinuityCount,
+                           freeHat: RenderFreeHat(joints: hat, facing: worn.facing, discontinuityCount: 1))
+    }
+
+    private func drawnWithHat(at cell: CellPosition, player: CellPosition? = nil,
+                              columns: Int = WitchLayerTests.columns, rows: Int = WitchLayerTests.rows) -> WitchLayer {
+        var layer = WitchLayer()
+        layer.draw(witch(hatAt: cell, player: player), cameraX: camera.x, cameraY: camera.y,
+                   columns: columns, rows: rows)
+        return layer
+    }
+
+    /// Writes every texel that is not empty to its `composited` pixel, unlit.
+    private func paint(_ picture: some PlacedPicture, onto image: inout [UInt8]) {
+        for texel in 0..<(picture.pixels.count / 4) where picture.pixels[4 * texel + 3] != 0 {
+            let x = picture.column * Self.side + texel % WitchRasterizer.width
+            let y = picture.row * Self.side + texel / WitchRasterizer.width
+            let pixel = 4 * (y * Self.columns * Self.side + x)
+            for channel in 0..<3 { image[pixel + channel] = picture.pixels[4 * texel + channel] }
+            image[pixel + 3] = 255
+        }
+    }
+
+    /// The cells of a grid picture that are not empty.
+    private func drawnCells(_ cells: [UInt8]) -> Set<Cell> {
+        Set((0..<(Self.columns * Self.rows)).filter { cells[4 * $0 + 3] != 0 }
+            .map { Cell(column: $0 % Self.columns, row: $0 / Self.columns) })
+    }
+
+    private func texels(of cell: Cell, in layer: some PlacedPicture) -> [Int] {
         let left = (cell.column - layer.column) * Self.side, top = (cell.row - layer.row) * Self.side
         guard (0..<WitchRasterizer.width).contains(left), (0..<WitchRasterizer.height).contains(top) else { return [] }
         return (top..<(top + Self.side)).flatMap { y in
@@ -589,17 +802,17 @@ final class WitchLayerTests: XCTestCase {
         }
     }
 
-    /// The grid cells she draws in, row by row.
-    private func bodyCells(of layer: WitchLayer) throws -> [Cell] {
+    /// The grid cells she, or her hat, draws in, row by row.
+    private func bodyCells(of layer: some PlacedPicture, atLeast count: Int = 20) throws -> [Cell] {
         let cells = (layer.row..<(layer.row + 16)).flatMap { row in
             (layer.column..<(layer.column + 16)).map { Cell(column: $0, row: row) }
         }.filter { cell in texels(of: cell, in: layer).contains { layer.pixels[4 * $0 + 3] != 0 } }
-        return try XCTUnwrap(cells.count >= 20 ? cells : nil)
+        return try XCTUnwrap(cells.count >= count ? cells : nil)
     }
 
     /// A cell in which she covers some texels and leaves others empty.
-    private func mixedCell(of layer: WitchLayer) throws -> Cell {
-        try XCTUnwrap(try bodyCells(of: layer).first { cell in
+    private func mixedCell(of layer: some PlacedPicture, atLeast count: Int = 20) throws -> Cell {
+        try XCTUnwrap(try bodyCells(of: layer, atLeast: count).first { cell in
             (6...12).contains(texels(of: cell, in: layer).filter { layer.pixels[4 * $0 + 3] != 0 }.count)
         })
     }
@@ -608,7 +821,7 @@ final class WitchLayerTests: XCTestCase {
         CellPosition(x: cell.column + camera.x - Self.columns / 2, y: Self.rows / 2 - 1 - cell.row + camera.y)
     }
 
-    private func emptied(_ cells: Set<Cell>, of layer: WitchLayer) -> [UInt8] {
+    private func emptied(_ cells: Set<Cell>, of layer: some PlacedPicture) -> [UInt8] {
         var pixels = layer.pixels
         for cell in cells {
             for texel in texels(of: cell, in: layer) {
@@ -619,7 +832,7 @@ final class WitchLayerTests: XCTestCase {
     }
 
     private func blended(_ cells: Set<Cell>, _ rgb: [UInt8], alpha: Int, over source: [UInt8],
-                         of layer: WitchLayer) -> [UInt8] {
+                         of layer: some PlacedPicture) -> [UInt8] {
         var pixels = source
         for cell in cells {
             for texel in texels(of: cell, in: layer) where source[4 * texel + 3] != 0 {

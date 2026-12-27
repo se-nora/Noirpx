@@ -349,7 +349,137 @@ final class WitchMetalTests: XCTestCase {
         try await stage.assertErrors([])
     }
 
+    // MARK: - The hat off her head
+
+    func testLitAndDarkFreeHatMatchesTheCPUImage() async throws {
+        let hat = CellPosition(x: player.x + 22, y: player.y + 1)
+        let light = RenderLightSource(
+            id: 1, type: .point, position: CellPosition(x: hat.x + 6, y: hat.y + 6),
+            color: SIMD3<Float>(1, 0.8, 0.5), radius: 8, castsOcclusion: true, intensity: 0.9,
+            shadowSoftness: RenderLightSource.defaultShadowSoftness
+        )
+        for (name, lights) in [("lit", [ambient(0.15), light]), ("dark", [])] {
+            for usesCPULightMap in [false, true] {
+                let label = "\(name), \(usesCPULightMap ? "CPU" : "GPU") light map"
+                let stage = try WitchStage()
+                try stage.enterScenario()
+                stage.renderer.failingStepForTesting = usesCPULightMap ? .computeEncoder : nil
+                let bundle = stage.bundle(
+                    snapshot: floorSnapshot(),
+                    frame: frame(tick: stage.tick + 1, lights: lights, witch: witch(hatAt: hat)), camera: camera)
+                let screen = try await stage.draw(bundle)
+                let reference = try stage.reference(for: bundle)
+
+                let pixels = reference.pixels(ofHat: true) { _, resolved in resolved.w > 0 }
+                XCTAssertGreaterThanOrEqual(pixels.count, 200, label)
+                let difference = largestDifference(at: pixels, screen, reference.image)
+                print("hat, \(label): largest channel difference \(difference) over \(pixels.count) pixels")
+                XCTAssertLessThanOrEqual(difference, Self.tolerance, label)
+                XCTAssertEqual(Set(pixels.map { screen.brightness(at: $0) }) == [0], lights.isEmpty, label)
+
+                let body = reference.pixels { _, resolved in resolved.w > 0 }
+                XCTAssertGreaterThanOrEqual(body.count, 200, label)
+                XCTAssertLessThanOrEqual(largestDifference(at: body, screen, reference.image), Self.tolerance, label)
+
+                try await stage.assertErrors(usesCPULightMap ? ["CPU lighting fallback"] : [], label)
+            }
+        }
+    }
+
+    /// Whole, over her body, and cut off by each edge of the view.
+    func testAFreeHatIsDrawnWhereverItLies() async throws {
+        let stage = try WitchStage()
+        try stage.enterScenario()
+        let places: [(name: String, hat: CellPosition)] = [
+            ("beside her", CellPosition(x: camera.x + 10, y: camera.y)),
+            ("over her", playerCenter),
+            ("left edge", CellPosition(x: camera.x - 32, y: camera.y)),
+            ("right edge", CellPosition(x: camera.x + 32, y: camera.y)),
+            ("top edge", CellPosition(x: camera.x, y: camera.y + 19)),
+            ("bottom edge", CellPosition(x: camera.x, y: camera.y - 20)),
+        ]
+        for (offset, place) in places.enumerated() {
+            let frame = frame(tick: stage.tick + UInt64(offset) + 1, lights: [ambient(1)], witch: witch(hatAt: place.hat))
+            let bundle = stage.bundle(snapshot: snapshot([:]), frame: frame, camera: camera)
+            let screen = try await stage.draw(bundle)
+            let reference = try stage.reference(for: bundle)
+            let pixels = reference.pixels(ofHat: true) { _, resolved in resolved.w > 0 }
+            XCTAssertGreaterThanOrEqual(pixels.count, 50, place.name)
+            // Uniform light, so the world around it is comparable too.
+            let around = reference.pixels(ofHat: true) { _, _ in true }
+            XCTAssertLessThanOrEqual(largestDifference(at: around, screen, reference.image), Self.tolerance, place.name)
+        }
+        try await stage.assertErrors([])
+    }
+
+    func testWhatIsInFrontOfAFreeHatHidesIt() async throws {
+        let stage = try WitchStage()
+        try stage.enterScenario()
+        let hat = CellPosition(x: player.x + 22, y: player.y + 4), tick = stage.tick + 1
+        let witch = witch(hatAt: hat)
+        let fronts: [(name: String, frame: RenderFrame)] = [
+            ("creature", frame(tick: tick, lights: [ambient(1)], witch: witch, creatures: [
+                RenderCreature(id: 1, position: hat, kind: .crawler, velocity: .zero, animationState: .idle,
+                               animationEntryTick: 0, facing: 1, hitFlashTicks: 0),
+            ])),
+            ("particle", frame(tick: tick, lights: [ambient(1)], witch: witch, debris: [
+                DebrisParticleSnapshot(from: DebrisParticle(
+                    id: 1, material: .sand, position: FixedPoint.fromCells(x: hat.x, y: hat.y), velocity: .zero,
+                    gravityFactor: 128, lifetimeTicks: 120)),
+            ])),
+        ]
+        for front in fronts {
+            let bundle = stage.bundle(snapshot: snapshot([:]), frame: front.frame, camera: camera)
+            let screen = try await stage.draw(bundle)
+            let reference = try stage.reference(for: bundle)
+            let covered = reference.pixels(ofHat: true) { bare, resolved in bare.w > 0 && resolved != bare }
+            XCTAssertGreaterThanOrEqual(covered.count, 16, front.name)
+            XCTAssertLessThanOrEqual(largestDifference(at: covered, screen, reference.image), Self.tolerance,
+                                     front.name)
+        }
+        try await stage.assertErrors([])
+    }
+
+    /// The hat's texture keeps the old picture, so it must not be drawn again.
+    func testAReturnedHatLeavesNoPicture() async throws {
+        let stage = try WitchStage()
+        try stage.enterScenario()
+        let hat = CellPosition(x: player.x + 22, y: player.y + 4)
+        var old: [Pixel] = []
+        // Every slot of the ring once with the hat off, then once with it back.
+        for offset in 1...6 {
+            let isOff = offset <= 3
+            let frame = frame(tick: stage.tick + UInt64(offset), lights: [ambient(1)],
+                              witch: isOff ? witch(hatAt: hat) : nil)
+            let bundle = stage.bundle(snapshot: snapshot([:]), frame: frame, camera: camera)
+            let screen = try await stage.draw(bundle)
+            let reference = try stage.reference(for: bundle)
+            if isOff {
+                old = reference.pixels(ofHat: true) { _, resolved in resolved.w > 0 }
+                XCTAssertGreaterThanOrEqual(old.count, 200)
+            }
+            XCTAssertEqual(reference.resolved.isHatDrawn, isOff)
+            XCTAssertLessThanOrEqual(largestDifference(at: old, screen, reference.image), Self.tolerance,
+                                     "frame \(offset)")
+        }
+        try await stage.assertErrors([])
+    }
+
     // MARK: - Scenes
+
+    /// Her at her place, with her hat's base in the middle of `cell`.
+    private func witch(hatAt cell: CellPosition) -> RenderWitch {
+        let worn = RenderWitch(WitchBody(at: player))
+        let base = worn.joints[WitchRig.Joint.hatBase.rawValue]
+        let center = FixedPoint.fromCells(x: cell.x, y: cell.y)
+        let hat = WitchRig.hatJoints.map {
+            FixedPoint(x: worn.joints[$0.rawValue].x - base.x + center.x + 128,
+                       y: worn.joints[$0.rawValue].y - base.y + center.y + 128)
+        }
+        return RenderWitch(joints: worn.joints, facing: worn.facing, isHatWorn: false, isWandHeld: true,
+                           discontinuityCount: worn.discontinuityCount,
+                           freeHat: RenderFreeHat(joints: hat, facing: worn.facing, discontinuityCount: 1))
+    }
 
     private func ambient(_ level: Float) -> RenderLightSource {
         RenderLightSource(id: 0, type: .ambient, position: CellPosition(x: 0, y: 0), color: SIMD3<Float>(1, 1, 1),
@@ -472,16 +602,18 @@ private struct WitchReference {
     let bare: WitchLayer
     let resolved: WitchLayer
 
-    /// The output pixels on her picture whose texel `isIncluded` accepts, the
-    /// ones the HUD covers or the ones it leaves uncovered.
-    func pixels(underHUD: Bool = false,
+    /// The output pixels on her picture, or on her free hat's, whose texel
+    /// `isIncluded` accepts, the ones the HUD covers or the ones it leaves uncovered.
+    func pixels(ofHat: Bool = false, underHUD: Bool = false,
                 where isIncluded: (_ bare: SIMD4<UInt8>, _ resolved: SIMD4<UInt8>) -> Bool) -> [Pixel] {
-        let bareTexels = Picture(bare.pixels, width: WitchRasterizer.width)
-        let resolvedTexels = Picture(resolved.pixels, width: WitchRasterizer.width)
+        let bareTexels = Picture(ofHat ? bare.hatPixels : bare.pixels, width: WitchRasterizer.width)
+        let resolvedTexels = Picture(ofHat ? resolved.hatPixels : resolved.pixels, width: WitchRasterizer.width)
         var pixels: [Pixel] = []
         for y in 0..<image.height {
             for x in 0..<image.width {
-                guard let texel = resolved.texel(atX: x, y: y, width: image.width, height: image.height),
+                guard let texel = ofHat
+                        ? resolved.hatTexel(atX: x, y: y, width: image.width, height: image.height)
+                        : resolved.texel(atX: x, y: y, width: image.width, height: image.height),
                       isIncluded(bareTexels.pixel(atX: texel, y: 0), resolvedTexels.pixel(atX: texel, y: 0)),
                       (hud.pixel(atX: x, y: y).w > 0) == underHUD else { continue }
                 pixels.append(Pixel(x: x, y: y))

@@ -122,6 +122,8 @@ public enum WitchRig {
     public static let rig: RagdollRig
     public static let referencePose: [FixedPoint]    // relative to the box origin, facing right
     public static let drivenJoints: [Joint]
+    public static let hatJoints: [Joint]            // hatBase, hatFront, hatBack, hatTip
+    static let hatRig: RagdollRig                   // the hat off her head
     public static func boxOrigin(at position: CellPosition) -> FixedPoint
     public static func writePose(_ pose: [FixedPoint], from drawnFacing: RagdollFacing,
                                  to facing: RagdollFacing, into buffer: inout [FixedPoint])
@@ -163,6 +165,7 @@ Driven joints follow a pose while she lives; the free ones hang from them. Free 
 - **Rods:** 22 rigid rods (stiffness 256) make the body, hat, limbs and wand, and 4 soft rods (stiffness 8, first in rig order) hold `hatTip` from `hatFront` and `hatBack`, `hairTip` from `chest`, and `hemFront` from `hemBack`.
 - **Bend limits:** both knees bend forward (minimum span 256) and both elbows backward (minimum span 128); the `elbowNear` to `wandTip` rod holds the wand, as the wrist has no limit.
 - **Tuning:** gravity 64, 4 sub-steps, 8 iterations, damping 4, friction 32, speed cap 4096. Terminal fall speed is 772 Q8 per tick.
+- **Hat rig:** `hatRig` holds the four `hatJoints` alone, all free, with the reference positions, inverse masses, ground radii and tuning they have on her. A rod joins every two of them: the three between `hatBase`, `hatFront` and `hatBack` are rigid, and the three to `hatTip` have stiffness 64. The tip yields under the hat's weight, so that the hat can come to lie still.
 
 ### Helpers
 
@@ -270,13 +273,14 @@ NOIRPX_WITCH_POSE_EVIDENCE="$PWD/docs/comparisons/witch-pose" \
 
 ## Witch body of a run
 
-`WitchBody` is the witch's ragdoll in a run: a `RagdollBody` of `WitchRig`, posed by a `WitchMotion` and stepped once per character tick. `CaveRun` and `StreamedRun` each publish theirs as `witchBody`, and render frames carry a copy of it ([Published form](#published-form)), which the renderers draw ([Witch layer](#witch-layer)).
+`WitchBody` is the witch's ragdoll in a run: a `RagdollBody` of `WitchRig`, posed by a `WitchMotion` and stepped once per character tick. It also owns her hat, on her head or [off it](#hat-off-her-head). `CaveRun` and `StreamedRun` each publish theirs as `witchBody`, and render frames carry a copy of it ([Published form](#published-form)), which the renderers draw ([Witch layer](#witch-layer)).
 
 ```swift
 public struct WitchBody: Equatable, Sendable {
     public private(set) var discontinuityCount: UInt64
     public private(set) var lastError: RagdollBodyError?
-    public internal(set) var isHatWorn: Bool    // true; no run changes it
+    public private(set) var hat: DetachedPiece  // on her head, or off and on its own
+    public var isHatWorn: Bool { get }          // !hat.isFree
     public internal(set) var isWandHeld: Bool   // true; no run changes it
     public var positions: [FixedPoint] { get }  // world Q8, in WitchRig.Joint order
     public var facing: RagdollFacing { get }
@@ -300,23 +304,91 @@ A tick that does not advance the character (a dead run, a completed level) does 
 
 ### Discontinuity
 
-`place(at:)` puts every joint in the idle pose, facing right and without velocity, and raises `discontinuityCount`. A reader that interpolates between two ticks does so only while the count is the same on both. Only whether two counts differ means anything, not by how much.
+`place(at:)` puts every joint in the idle pose, facing right and without velocity, raises `discontinuityCount`, and puts a hat that is off back on her head. A reader that interpolates between two ticks does so only while the count is the same on both. Only whether two counts differ means anything, not by how much.
 
 - `init` places the body, so a new or restored run starts at 1.
 - `CaveRun` places it on sanctuary entry, on loading a level, and in the boss arena. The run of the next level starts from a count the previous run never had.
-- `advance` places it when the character is not where the body last followed her to, or moved more than 2 cells across or 7 cells along y in the tick.
+- `advance` places it when the character is not where the body last followed her to, or moved more than 2 cells across or 7 cells along y in the tick. A hat that is off stays off then: only her pose was lost.
 
 A turn is not a discontinuity: the body is mirrored about its root and keeps its count.
 
 ### Errors
 
-An error of the ragdoll is kept in `lastError`, and the body is placed anew, so the count rises. Where the pose does not fit in `Simulation.coordinateBounds` the joints stay where they are.
+An error of the ragdoll is kept in `lastError`, and the body is placed anew as `advance` does it: the count rises and a hat that is off stays off. Where the pose does not fit in `Simulation.coordinateBounds` the joints stay where they are.
 
 ### Published form
 
-`RenderWitch` (GamePresentation) is the body as a render frame carries it in `RenderFrame.witch`: `joints` (world Q8, in `WitchRig.Joint` order), `facing`, `isHatWorn`, `isWandHeld` and `discontinuityCount`. Its joints are a copy with their own storage. A frame that shared the body's array would make the next step copy it, because the renderer holds the last frames while the run steps on.
+`RenderWitch` (GamePresentation) is the body as a render frame carries it in `RenderFrame.witch`: `joints` (world Q8, in `WitchRig.Joint` order), `facing`, `isHatWorn`, `isWandHeld`, `discontinuityCount` and `freeHat`. Its joints are a copy with their own storage. A frame that shared the body's array would make the next step copy it, because the renderer holds the last frames while the run steps on.
 
 `EntityInterpolation.blendedWitch` blends two of them. It decides once for the whole body: every joint is blended, rounded half away from zero, or every joint is the current one. She snaps to the current joints without a previous witch, when the count differs, and when the root moved more than 32 cells on an axis. A limb's own distance does not matter. Facing and the two flags are always the current ones. A turn blends like any other tick, so halfway through it the mirrored joints lie close to the root's x.
+
+`freeHat` is a `RenderFreeHat` while the hat is off, and nil while she wears it: `joints` (world Q8, in `WitchRig.hatJoints` order, a copy of their own too), `facing` and the hat's own `discontinuityCount`. `blendedWitch` decides it with her:
+
+- When she snaps, the hat is the current one.
+- Off in both frames with the same count, it moves along its flight.
+- In the frame it comes off, it moves from the hat joints of the previous frame's witch.
+- Off in both frames with another count, it was put back and came off again in between: it is the current one.
+- Back on her head, it is drawn there at once. No frame shows it between the ground and her head.
+
+## Hat off her head
+
+A blast that reaches the witch blows her hat off. The hat flies, collides, comes to lie on the ground, and returns to her head when she touches it, after a time, or when she changes place.
+
+`DetachedPiece` holds the rules for any part of her that can come off. The hat is one `DetachedPieceDefinition`: a rig, and the `WitchRig` joint each of its joints starts from.
+
+```swift
+public struct DetachedPiece: Equatable, Sendable {
+    public private(set) var isFree: Bool
+    public private(set) var ticksFree: Int              // steps since it came off, 0 while worn
+    public private(set) var facing: RagdollFacing       // hers when it came off
+    public private(set) var discontinuityCount: UInt64  // raised when it comes off and when it returns
+    public var positions: [FixedPoint] { get }          // world Q8; meaningful only while isFree
+}
+struct DetachedPieceDefinition: Equatable, Sendable {
+    let rig: RagdollRig
+    let sourceJoints: [WitchRig.Joint]
+    static let hat: DetachedPieceDefinition             // WitchRig.hatRig, WitchRig.hatJoints
+}
+enum DetachedPieceCell { case open, blocked, unavailable }
+```
+
+**Cosmetic.** The hat only reads the world and the character. It is in no snapshot, digest, save or replay. It protects her from nothing, pushes nothing, and neither burns nor floats. Two runs that differ only in the hat have equal digests and saves on every tick. It uses integers only, no random number and no clock; it never throws, and its step allocates nothing.
+
+### Coming off
+
+Both runs call `WitchBody.advanceHat` right after the body's step, with the `explosionDamageEvents` of the tick's `Simulation`. It steps a hat that is off, and then the first blast that reaches her takes off a worn one.
+
+- **Reach:** `CreatureTick.blastReachesBody`: the blast's centre is within its radius of the nearest cell of her box, the box after the tick's move. A blast at the edge of its reach misses when she steps away on that tick.
+- **Which blasts:** every one, her own included, whether or not it hurts her. A `CaveRun` perk against explosions keeps her health, not her hat. No other hit takes it off.
+- **Flight:** 384 Q8 per tick up and 320 across, away from the column of the blast's centre. With the centre in her middle column it flies backwards. It takes over none of her motion.
+- **Start:** it is released from the highest open cell in the middle column of her box. With no such cell, or with a joint out of bounds, it stays on.
+
+While the hat is off, another blast neither pushes it nor restarts its time.
+
+### Off her head
+
+The hat moves as a free `RagdollBody` ([Collision](#collision), [Accuracy and rest](#accuracy-and-rest)). Cells whose `materialForGameplay` has `blocksCharacter` stop it, and it falls on when the ground under it goes. Rest is not guaranteed on rough ground, and nothing waits for it.
+
+### Return
+
+| Condition | Meaning |
+|---|---|
+| Touch | One of its joints is in a cell of her box, from the 30th tick off. Until then it can fly through her. |
+| Time | The 1800th tick off. |
+| Unavailable cell | Its step asks for a cell outside the level in a `CaveRun`, or outside the simulated region or in a chunk that is not resident in a `StreamedRun`. |
+| Sanctuary | A `CaveRun` enters its sanctuary, or her camera centre enters the interior of a sanctuary room in a `StreamedRun`. |
+| Change of place | `place(at:)`: a level is loaded, or she is put into the boss arena. |
+| New body | A new run, a restart, the next level, a save load or a restore starts with the hat on. |
+
+The next blast takes it off again, also in the tick of its return and inside a sanctuary.
+
+### Death
+
+The tick of a lethal blast still steps the body, so the hat comes off in it. After that tick neither the body nor the hat is stepped: the hat stays where it is, in the air too, and does not return, also while the streamed world goes on.
+
+### Publish and draw
+
+`RenderWitch.freeHat` carries the hat into the frame ([Published form](#published-form)), `WitchRasterizer.rasterizeHat` draws its picture ([Witch picture](#witch-picture)), and `WitchLayer` places it, takes away what is in front of it, and draws it over her ([Witch layer](#witch-layer)). The CPU and the Metal renderer show the same picture.
 
 ## Witch picture
 
@@ -331,10 +403,13 @@ public struct WitchRasterizer: Sendable {
     public mutating func rasterize(joints: [FixedPoint], facing: RagdollFacing,
                                    isHatWorn: Bool, isWandHeld: Bool,
                                    into pixels: inout [UInt8]) -> CellPosition
+    public mutating func rasterizeHat(joints: [FixedPoint], facing: RagdollFacing,
+                                      into pixels: inout [UInt8]) -> CellPosition
 }
 ```
 
 - **Input:** one world position per `WitchRig.Joint`, already mirrored for the facing, as `RenderWitch.joints` holds them. The hat joints are ignored without the hat, `wandTip` without the wand. The call stops the program when `joints` or `pixels` has another size.
+- **Hat alone:** `rasterizeHat` draws the hat that is off her head, from its joints in `WitchRig.hatJoints` order, with the shape, colours and outline it has on her. Buffer, origin, alpha, clipping and allocation are as below, with the cell of `hatBase` in place of the root's; joints that lie on each other fall back to upright.
 - **Buffer:** RGBA, row by row, row 0 on top. Every byte is overwritten; an empty pixel is four zeros.
 - **Origin:** the returned cell is the lower left of the 16 by 16 cells the picture covers, 8 cells left of and below the root's cell. Pixel (column, row) covers a quarter cell from x `origin.x + column / 4` and y `origin.y + (63 - row) / 4`. Moving every joint by whole cells changes only the origin.
 - **Alpha is a class mark, not opacity:** 0 is empty, 128 is glow and 255 is lit. A glow pixel is drawn fully opaque with its RGB as stored. Never blend with this alpha.
@@ -347,14 +422,18 @@ public struct WitchRasterizer: Sendable {
 
 The player is drawn as the witch picture of her run's body. `RenderFrame.drawnWitch(previous:alpha:)` is the source of the drawn joints of a frame: the frame's `witch`, blended from the previous frame's by [`EntityInterpolation.blendedWitch`](#published-form), or an idle witch facing right at `RenderFrame.playerPosition` when the frame publishes none. Any other reader of the drawn joints takes them from `drawnWitch` as well, so that it moves with her picture.
 
-`WitchLayer` (GamePresentation) is that picture placed on the cell grid, with everything in front of her resolved into it:
+`WitchLayer` (GamePresentation) is that picture placed on the cell grid, with everything in front of her resolved into it. A [hat off her head](#hat-off-her-head) has a second picture of the same kind:
 
 ```swift
 public struct WitchLayer: Sendable {
     public static let texelBias: Float = 1.0 / 128
-    public private(set) var pixels: [UInt8]     // WitchRasterizer.byteCount, row 0 on top
-    public private(set) var column: Int         // grid cell of the top left corner,
-    public private(set) var row: Int            // may lie outside the grid
+    public var pixels: [UInt8] { get }          // WitchRasterizer.byteCount, row 0 on top
+    public var column: Int { get }              // grid cell of the top left corner,
+    public var row: Int { get }                 // may lie outside the grid
+    public private(set) var isHatDrawn: Bool    // the last draw had a hat off her head
+    public var hatPixels: [UInt8] { get }       // the same three for the hat's picture,
+    public var hatColumn: Int { get }           // meaningless while isHatDrawn is false
+    public var hatRow: Int { get }
     public init()
     public mutating func draw(_ witch: RenderWitch, cameraX: Int, cameraY: Int, columns: Int, rows: Int)
     public mutating func hide(column: Int, row: Int)
@@ -367,10 +446,11 @@ public struct WitchLayer: Sendable {
 ```
 
 - **Draw order:** she is over the materials. Hazard marks, projectiles, debris, particles, creatures, the boss, pickups, the blast flash, the exit marker and the HUD are in front of her. Hazard marks stay whole cells on the cells of her box and beside it, placed from `playerPosition`, which is never interpolated.
-- **Resolving what is in front:** the picture is aligned to whole cells, so each texel belongs to one cell. An opaque cell in front empties its 16 texels and the cell picture shows through. A translucent particle or the flash is blended onto her colour with the integer formula the cells use, and the texel keeps its class alpha.
+- **Hat off her head:** its picture is right in front of hers. Every call treats both alike, so what covers her covers the hat, and a picture partly or fully outside the grid is clipped.
+- **Resolving what is in front:** a picture is aligned to whole cells, so each texel belongs to one cell. An opaque cell in front empties its 16 texels and the cell picture shows through. A translucent particle or the flash is blended onto its colour with the integer formula the cells use, and the texel keeps its class alpha.
 - **Call order:** the draw order of the cells: `draw`, `hideHazardMarks`, `applyDynamicLayers`, `applyFlash`, `hideExitDashes`, then `composite`. An emptied texel stays empty until the next `draw`.
-- **Output:** `composite` draws her over the upscaled scene, lit from the light map read bilinearly; a glow texel gets at least `LightingPass.selfLightFloor`. `texelBias` settles which texel a pixel centre on a texel edge takes, on the CPU and in the shader.
-- **Paths:** the Metal renderer uploads `pixels` and draws them in its fragment shader ([host-and-input.md](host-and-input.md#renderframe-actual-fields)). `FixturePixels.rasterize(snapshot:viewport:character:witch:frame:)` with a character and `rasterizeFromRenderFrame` return the resolved layer beside the cell pixels, `RenderGraph.image` returns the finished picture, and the capture tool composites the layer after its upscale. `RenderGraph.composite` is one pixel per cell and does not hold her.
+- **Output:** `composite` draws her and then the hat over the upscaled scene, lit from the light map read bilinearly; a glow texel gets at least `LightingPass.selfLightFloor`. `texelBias` settles which texel a pixel centre on a texel edge takes, on the CPU and in the shader.
+- **Paths:** the Metal renderer uploads `pixels`, and `hatPixels` while `isHatDrawn`, and draws them in its fragment shader ([host-and-input.md](host-and-input.md#renderframe-actual-fields)). `FixturePixels.rasterize(snapshot:viewport:character:witch:frame:)` with a character and `rasterizeFromRenderFrame` return the resolved layer beside the cell pixels, `RenderGraph.image` returns the finished picture, and the capture tool composites the layer after its upscale. `RenderGraph.composite` is one pixel per cell and does not hold her.
 - **Allocation:** the buffers are reused. Keep one `var`: a copy alive during the next `draw` makes it allocate.
 
 ## Collision

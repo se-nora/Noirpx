@@ -1,7 +1,7 @@
 ---
 id: sanctuary-exit-failure-fail-closed
 title: A failed sanctuary exit shows an error
-status: todo
+status: inprogress
 priority: 30
 complexity: 3
 track: infra

@@ -1,7 +1,7 @@
 ---
 id: wand-part-replay-tests
 title: Deterministic replay tests proving part assembly changes cast behavior
-status: todo
+status: inprogress
 priority: 36
 complexity: 4
 track: noita

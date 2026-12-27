@@ -57,7 +57,9 @@ final class DetachedPieceAllocationTests: XCTestCase {
     }
 
     /// The runs' own cell lookups, not the synthetic floor above: level bounds
-    /// in a `CaveRun`, sanctuaries and residency in a `StreamedRun`.
+    /// in a `CaveRun`, residency in a `StreamedRun`. The spawn pad is above the
+    /// first sanctuary's reach, so the sanctuary lookup returns before it looks
+    /// at any room.
     func testARunsHatStepAllocatesNothing() throws {
         let meter = try AllocationMeter()
         defer { meter.remove() }

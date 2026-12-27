@@ -95,6 +95,7 @@ final class CreatureRosterBreadthTests: XCTestCase {
     }
 
     func testCaveRunSamplePlacesEveryRosteredSpeciesButTheListedGaps() throws {
+        try skipUnlessSlowTier()
         var placedByLevel: [Int: [Creature.Kind: Int]] = [:]
         for level in levels {
             var fewestSpecies = Int.max

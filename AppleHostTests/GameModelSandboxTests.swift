@@ -357,22 +357,11 @@ final class GameModelSandboxTests: XCTestCase {
         XCTAssertEqual(model.displayState?.pauseOpen, false)
     }
 
-    func testDefaultCatalogIsTheCaveRunListInOrder() throws {
-        let model = try makeModel()
-        XCTAssertEqual(model.sandboxCatalog.map(\.id), [
-            "lava-meets-water", "firebolt-oil-pool", "creatures-lava-trench", "lava-through-fire",
-            "explosion-flash", "explosion-blast-shape", "braked-fall", "creature-palette-lineup",
-            "level-transition-showcase", "corpse-burn-loot", "wand-part-salvage", "timer-payload-bomb",
-            "light-through-liquids", "explosion-brush-craters", "turretmoth-bolt-hits-player",
-            "hazard-damage-ticks", "painted-blast-creature-reach", "player-hazard-statuses",
-            "level-exit-band", "water-glint", "perk-glass-cannon-melee-immunity", "emissive-self-light",
-            "bomb-crater", "creature-underpass-chase", "explosion-propagation", "player-status-effects",
-            "jump-buffer-landing", "liquid-current-carry", "draw-many-volley",
-            "wand-part-flags", "nested-payload-chain", "payload-speed-up", "creature-faction-brawl",
-            "hexmage-volley", "liquid-impact-splash", "audio-engine-foundation", "boss-facet-regent",
-            "creature-species-gallery", "player-body-splash", "witch-walk-step-jump", "witch-hat-blown-off",
-        ])
-        XCTAssertFalse(model.sandboxCatalog.map(\.id).contains("guide-corridor-descent"))
+    /// The list itself is pinned in the package tests (`SandboxCatalogOrderTests`).
+    func testDefaultCatalogIsTheAppPlayableCatalog() throws {
+        try useTemporarySaveStore()
+        let model = GameModel(settingsStorage: InMemorySettingsStorage(), startsSimulationThread: false)
+        XCTAssertEqual(model.sandboxCatalog.map(\.id), SandboxCatalog.appPlayable.map(\.id))
     }
 
     func testInvalidCatalogShowsErrorAndNoEntries() throws {

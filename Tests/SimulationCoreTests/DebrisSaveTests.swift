@@ -53,6 +53,7 @@ final class DebrisSaveTests: DebrisSaveTestCase {
     /// One save holds both the boss block of an engaged fight and debris flying
     /// and waiting.
     func testBossLevelResumeMatchesUninterrupted() throws {
+        try skipUnlessSlowTier()
         var run = try CaveRun(seed: 1, level: CaveRun.bossLevel)
         XCTAssertTrue(run.placeCharacterInBossArena())
         run.testSetHealth(100)
@@ -100,6 +101,7 @@ final class DebrisSaveTests: DebrisSaveTestCase {
     /// beside the character, waiting in a sealed pocket above it and held in
     /// the evicted start chunk, then walks back until all of it has landed.
     func testStreamedRunResumeMatchesUninterrupted() throws {
+        try skipUnlessSlowTier()
         var camera = StreamedRunCamera()
         var run = try galleryRun(camera: &camera)
         let homeCell = bodyCenter(of: run.character)

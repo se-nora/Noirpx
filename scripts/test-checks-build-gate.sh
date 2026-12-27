@@ -8,7 +8,9 @@
 # an invalidated build run under the same limit. --full's testable and plain
 # Release builds use separate derived data, and only the testable one is built
 # with ENABLE_TESTABILITY=YES. A run with NOIRPX_SLOT_WRAPPER set takes the slot
-# once, before its first step. Each case runs in its own copy of the throwaway
+# once, before its first step. --quick runs the static checks first and the
+# hosted-test-watchdog and footprint-run self-tests only when scripts/ changed,
+# and --rerun runs exactly its steps. Each case runs in its own copy of the throwaway
 # worktree. The seven that mostly wait (T2, T3, R1, R2, C1, I, M3) run at once
 # and the others one after another beside them, so that at most eight run
 # together; their output is printed in case order once all have ended.
@@ -819,6 +821,56 @@ case_W2() {
     finish
 }
 
+# The names of the steps a run started, and of the ones it said it skipped.
+steps_are() {
+    [ "$(sed -n -e 's/^=== \(.*\) ===$/\1/p' -e 's/^--- skipped: \(.*\) (.*$/skipped \1/p' "$work/out" |
+        grep -v '^total ')" = "$(printf '%s\n' "$@")" ]
+}
+ran() { has "=== $1 ===" "$work/out"; }
+skipped() { has "--- skipped: $1 (scripts/ does not differ from main) ---" "$work/out"; }
+
+# quick_case <ran|skipped> [preparation command...]: what --quick does with the
+# two self-tests after the preparation in the case's worktree.
+quick_case() {
+    expected="$1"; shift
+    [ "$#" = 0 ] || (cd "$wt" && "$@")
+    start --quick
+    if await 60; then
+        want "the run did not pass" [ "$(cat "$work/rc")" = 0 ]
+        for step in 'hosted-test-watchdog self-test' 'footprint-run self-test'; do
+            want "$step not $expected" "$expected" "$step"
+        done
+        want "the static checks and the inventory did not come first" \
+            [ "$(sed -n 's/^=== \(.*\) ===$/\1/p' "$work/out" | head -n 4 | tr '\n' ,)" = \
+              'simcore-layout,edit-convention,legacy-input,test inventory,' ]
+    fi
+    finish
+}
+
+commit_script_change() {
+    echo '# changed' >> scripts/replay-gate.sh
+    git commit -qam 'change a script'
+}
+edit_script() { echo '# changed' >> scripts/replay-gate.sh; }
+add_script() { : > scripts/new-file; }
+drop_main() { git branch -q -D main; }
+
+case_N1() {
+    start --rerun
+    if await 60; then
+        want "the run did not pass" [ "$(cat "$work/rc")" = 0 ]
+        want "not exactly the --rerun steps" steps_are \
+            simcore-layout edit-convention legacy-input 'test inventory' \
+            'build mac-debug' 'warning gate mac-debug' \
+            'build ios-simulator' 'warning gate ios-simulator' \
+            'build package-release' 'warning gate package-release' \
+            'hosted tests macOS Release build' 'headless smoke app build' \
+            'unit tests, default and slow tier'
+        want "the hosted tests ran" lacks 'release-host-tests' "$work/calls"
+    fi
+    finish
+}
+
 # The slot wrapper where checks.sh looks for it when no variable names one.
 install_wrapper() {
     mkdir -p "$work/home/.config/opencode/skills/noirpx-loop-v2/scripts"
@@ -942,6 +994,12 @@ spawn_and_wait 18 "W1 a run takes one heavy slot before its first step" case_W1
 spawn_and_wait 19 "W2 an unknown mode takes no slot" case_W2
 spawn_and_wait 20 "W3 with no variable the installed wrapper under HOME is used" case_W3
 spawn_and_wait 21 "W4 an empty variable turns the slot off" case_W4
+spawn_and_wait 22 "Q1 quick skips two self-tests with scripts unchanged" quick_case skipped
+spawn_and_wait 23 "Q2 quick runs them after a committed script change" quick_case ran commit_script_change
+spawn_and_wait 24 "Q3 quick runs them after an uncommitted script change" quick_case ran edit_script
+spawn_and_wait 25 "Q4 quick runs them with an untracked file in scripts" quick_case ran add_script
+spawn_and_wait 26 "Q5 quick runs them when main cannot be found" quick_case ran drop_main
+spawn_and_wait 27 "N1 --rerun runs its steps and no others" case_N1
 wait
 case_pids=""
 

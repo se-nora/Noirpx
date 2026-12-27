@@ -48,6 +48,7 @@ final class StreamedRunSaveResumeTests: XCTestCase {
     /// chunk(R) is still stored when the run is saved and comes back from
     /// the store a few ticks after resume.
     func testResumeMatchesUninterruptedRun() throws {
+        try skipUnlessSlowTier()
         var driver = CameraDriver()
         var run = try StreamedRun(seed: Self.seed, start: .gallery(band: 0), workers: 1) {
             driver.residency(focus: $0)

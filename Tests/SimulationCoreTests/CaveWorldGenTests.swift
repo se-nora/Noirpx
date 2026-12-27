@@ -1104,6 +1104,57 @@ final class CaveWorldGenTests: XCTestCase {
         }
     }
 
+    /// A 7x6 grid, row 0 at the bottom, with a two-cell static tier piece at
+    /// (3,2) and (4,2) that no rock touches. Sand holds up the cells below it,
+    /// and with `water`, rock walls hold a water cell on its left.
+    private func floatingPieceGrid(water: Bool) -> [[Material]] {
+        var grid = [[Material]](repeating: [Material](repeating: .empty, count: 7), count: 6)
+        grid[0] = [Material](repeating: .solid, count: 7)
+        grid[1][3] = .sand
+        grid[1][4] = .sand
+        grid[2][3] = .sandstone
+        grid[2][4] = .metal
+        if water {
+            grid[1][1] = .solid
+            grid[1][2] = .solid
+            grid[2][1] = .solid
+            grid[2][2] = .water
+        }
+        return grid
+    }
+
+    func testRemoveUnsupportedClearsAFloatingStaticTierPiece() {
+        var grid = floatingPieceGrid(water: false)
+        var expected = grid
+        expected[2][3] = .empty
+        expected[2][4] = .empty
+        CaveWorldGenerator(seed: 1, width: 7, height: 6).removeUnsupported(grid: &grid, width: 7, height: 6)
+        XCTAssertEqual(grid, expected)
+    }
+
+    func testRemoveUnsupportedTurnsAFloatingPieceBesideWaterIntoRock() throws {
+        var grid = floatingPieceGrid(water: true)
+        var expected = grid
+        expected[2][3] = .solid
+        expected[2][4] = .solid
+        CaveWorldGenerator(seed: 1, width: 7, height: 6).removeUnsupported(grid: &grid, width: 7, height: 6)
+        XCTAssertEqual(grid, expected)
+
+        var simulation = Simulation(seed: 1)
+        for (y, row) in grid.enumerated() {
+            for (x, material) in row.enumerated() where material != .empty {
+                simulation.set(material, at: CellPosition(x: x, y: y))
+            }
+        }
+        for _ in 0..<60 { try simulation.advance() }
+        for (y, row) in grid.enumerated() {
+            for (x, material) in row.enumerated() {
+                let position = CellPosition(x: x, y: y)
+                XCTAssertEqual(try simulation.snapshot.material(at: position), material, "\(position)")
+            }
+        }
+    }
+
     func testBiomeDeterministicReplay() throws {
         let sizes: [(Int, Int)] = [(256, 128), (128, 64), (1024, 512)]
         let seeds: [UInt64] = [1, 42, 64]

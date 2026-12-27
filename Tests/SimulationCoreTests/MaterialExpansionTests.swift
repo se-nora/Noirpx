@@ -637,4 +637,37 @@ final class MaterialExpansionTests: XCTestCase {
             }
         }
     }
+
+    // MARK: - Digging
+
+    /// The two burrowers give each hardness class its own outcome: both dig the
+    /// soft tiers, only the large worm digs the mid and hard rock it can reach,
+    /// and neither digs dense rock, glass or metal.
+    func testBurrowersDigTiersByHardness() throws {
+        func digPower(_ id: String) throws -> Int {
+            try XCTUnwrap(speciesCatalog.first { $0.id == id }).digPower
+        }
+        let small = try digPower("smallworm")
+        let large = try digPower("largeworm")
+        /// Whether a burrower moves into `material` or turns away from it.
+        func digs(_ material: Material, power: Int) -> Bool {
+            var direction = 1
+            var phase = 0
+            let next = BurrowerStepper(digPower: power).step(
+                into: p(0), direction: &direction, movementPhase: &phase, bounds: -10...10,
+                materialAt: { $0 == p(1) ? material : .empty },
+                characterPosition: p(0), state: .wander)
+            XCTAssertEqual(direction, next == p(1) ? 1 : -1, "\(material), power \(power)")
+            return next == p(1)
+        }
+        let expected: [(Material, Bool, Bool)] = [
+            (.topsoil, true, true), (.coal, true, true), (.permafrost, true, true), (.wood, true, true),
+            (.sandstone, false, true), (.volcanicRock, false, true),
+            (.denseRock, false, false), (.glass, false, false), (.metal, false, false)
+        ]
+        for (material, bySmall, byLarge) in expected {
+            XCTAssertEqual(digs(material, power: small), bySmall, "small worm, \(material)")
+            XCTAssertEqual(digs(material, power: large), byLarge, "large worm, \(material)")
+        }
+    }
 }

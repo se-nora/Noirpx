@@ -52,3 +52,28 @@ The acceptance criteria for wand-component-assembly require measurable proof tha
 `Tests/SimulationCoreTests/WandPartSaveTests.swift` already covers the save/load
 and carried-parts tests named in Scope. What remains is the proof that different
 parts change cast behaviour.
+
+## Result
+
+Added `Tests/SimulationCoreTests/WandPartAssemblyReplayTests.swift` (tests only,
+no production change). On seeds 0x1234, 0x5678 and 0x9ABC it shows that the
+same parts give the same cast log; a higher core tier gives more shots per
+sequence; a higher grip tier shortens cast and recharge gaps; a higher emitter
+tier changes aim offsets and raises mana regen; and the difference survives a
+save and load.
+
+Not added, because already covered: save/load and carried-parts tests
+(`WandPartSaveTests`), and `WandAssemblyHUDTests.swift` (sanctuary gating is
+covered by `SanctuaryPanelLayoutTests`, `WandAssemblyPanelLayoutTests`,
+`WandAssemblyTests.testRefusalNotInSanctuary` and `WandAssemblyHostTests`).
+
+No showcase scenario: tests-only pass. QA skipped: no visual area or path, and
+the code review and tester results cover every criterion.
+
+Unverified: the apps were not launched; the emitter test does not show a
+tighter or centred group of shots; a mid-sequence save of an assembled wand is
+not tested here.
+
+Found while specifying, from reading the code and not measured: wand spread and
+modifier jitter are off-centre (signed remainder in `WandController`). Filed as
+`wand-spread-signed-remainder`.

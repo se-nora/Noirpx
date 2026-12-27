@@ -87,6 +87,25 @@ final class UICatalogTests: XCTestCase {
         XCTAssertNotEqual(values, bases.map { "\($0)" })
     }
 
+    func testHostErrorEntriesShowTheErrorWithTheDebugPanelClosed() throws {
+        let entries = try UICatalog.entries()
+        func errorTexts(_ name: String) throws -> [String] {
+            let entry = try XCTUnwrap(entries.first { $0.name == name }, name)
+            guard case .hud(let state) = entry.content else { throw NotAHUDEntry(name: name) }
+            XCTAssertFalse(state.debugPanelOpen, name)
+            var ui = GameUI.standard(canvas: try entry.canvas ?? UICatalog.canvas().canvas)
+            return ui.displayList(state: state).items.flatMap { item -> [String] in
+                guard case .text(_, let runs, _) = item else { return [] }
+                return runs.filter { $0.color == HUDPanelStyle.error }.map(\.text)
+            }
+        }
+        XCTAssertEqual(try errorTexts("host-error"), ["Next level failed. Start a new run."])
+        let phone = try errorTexts("host-error-phone")
+        XCTAssertEqual(phone.count, 1)
+        XCTAssertTrue(phone.first?.hasPrefix("Metal frame failed: ") == true, "\(phone)")
+        XCTAssertTrue(phone.first?.hasSuffix("...") == true, "\(phone)")
+    }
+
     private struct NotASanctuaryEntry: Error { let name: String }
     private struct NotAHUDEntry: Error { let name: String }
 

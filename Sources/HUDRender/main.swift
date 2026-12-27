@@ -46,6 +46,7 @@ struct HUDRender {
         var saveSlotStatuses = SaveSlotStatus.allEmpty
         var slotPicker: SlotPickerMode?
         var slotConfirmation: SlotConfirmation?
+        var errorMessage: String?
         var statusError: String?
         /// The sanctuary's offers; an empty shop when nil.
         var shop: SanctuaryShopInventory?
@@ -429,6 +430,7 @@ struct HUDRender {
             streamedWorldMap: streamedWorldMap,
             framesPerSecond: scene.openDebug ? scene.framesPerSecond : nil,
             renderedChunks: scene.openDebug ? scene.renderedChunks : nil,
+            errorMessage: scene.errorMessage,
             statusError: scene.statusError,
             worldMapOpen: scene.includeMap || scene.includeStreamedMap,
             streamedWorldMapView: scene.streamedMapView,

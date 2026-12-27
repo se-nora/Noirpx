@@ -22,8 +22,8 @@ without a window and identical on macOS and iOS.
 - **Tree**: `GameUI.standard` lays out its children at scale 1 on the canvas,
   in draw order: `HudBar`, `WandSlotStrip`, `BossBar`, `HoverLabel`, `InventoryPanel`,
   `MaterialPicker`, `DebugPanel`, `WandEditPanel`, `WorldMap`, `TouchControls`,
-  `SanctuaryPanel`, `SanctuaryPerkPanel`, `WandAssemblyPanel`, `SandboxPlayback`, then the screens
-  `TitleScreen`, `SeedEntry`,
+  `SanctuaryPanel`, `SanctuaryPerkPanel`, `WandAssemblyPanel`, `HostErrorBanner`,
+  `SandboxPlayback`, then the screens `TitleScreen`, `SeedEntry`,
   `SandboxList`, `DeathSummary`, `CraftingPanel`, `PauseOverlay`,
   `SlotPicker`, `SlotConfirmDialog`, `SettingsScreen`. The brush outline
   (`BrushOutline`) is drawn beneath all of them. Later children draw over
@@ -203,7 +203,14 @@ catch clicks through it.
   touch buttons when they are shown. Version, run kind, seed, world size,
   position, tick, level and biome, depth, gold, `FPS: x.x  Chunks: n` (frame
   interval median from `GameModel` telemetry, world chunks the renderer drew
-  in its last frame), and the host error in orange. Display-only.
+  in its last frame). Display-only.
+- **`HostErrorBanner`**: the host error (`errorMessage`) as one orange line at
+  the top centre inside the safe area: in the gap between the touch buttons (or
+  the left safe edge) and the `HudBar` cluster, the same distance from both
+  screen edges, or below the `WandSlotStrip` where that gap is narrower than 224
+  pixels, and below the boss bar while it draws. A message too wide is cut off
+  with `...`. Shown while the in-game HUD is, until the run ends, and not during
+  scenario playback; no debug panel needed. Display-only, no hit regions.
 - **`CraftingPanel`**: the 3×3 spell crafting grid (`CraftingLayout`), shown
   while crafting is open and allowed (`showCraftingGrid && craftingAllowed`;
   `C` on macOS). Its slots and buttons are hit regions.

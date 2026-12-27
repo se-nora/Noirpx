@@ -44,6 +44,13 @@ public struct BossBarComponent: UIComponent, Sendable {
 
     public init() {}
 
+    /// Whether the bar draws on `state`: for a boss bar state, wherever the
+    /// `HudBar` draws.
+    static func isDrawn(state: DisplayListState) -> Bool {
+        guard let boss = state.bossBar else { return false }
+        return boss.maxHealth > 0 && state.sandboxPlayback == nil && HudBar.isInGameHudContext(state: state)
+    }
+
     /// The bar's rect on a list `width` pixels wide.
     static func placement(state: DisplayListState, provider: ScaledFrameProvider, width: Int) -> DisplayRect {
         let padding = provider.scaled(provider.outerPadding)
@@ -71,8 +78,7 @@ public struct BossBarComponent: UIComponent, Sendable {
 
     public mutating func renderScaled(into list: inout DisplayList, state: DisplayListState, provider: ScaledFrameProvider) {
         frame = ComponentFrame()
-        guard let boss = state.bossBar, boss.maxHealth > 0, state.sandboxPlayback == nil,
-              HudBar.isInGameHudContext(state: state) else { return }
+        guard Self.isDrawn(state: state), let boss = state.bossBar else { return }
         let rect = Self.placement(state: state, provider: provider, width: list.width)
         frame = ComponentFrame(origin: ComponentPoint(x: rect.x, y: rect.y),
                                size: ComponentSize(width: rect.width, height: rect.height))

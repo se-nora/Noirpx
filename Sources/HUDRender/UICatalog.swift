@@ -310,6 +310,16 @@ enum UICatalog {
                 $0.minimumTouchTarget = 44
                 $0.safeAreaInsets = HUDInsets(left: 59, bottom: 21, right: 59)
             },
+            // A host error with the debug panel closed, and one too long for
+            // the phone's banner.
+            try run("host-error") { $0.errorMessage = "Next level failed. Start a new run." },
+            try run("host-error-phone", canvas: phoneCanvas) {
+                $0.errorMessage = "Metal frame failed: the command buffer was not completed "
+                    + "because the GPU reported that the device is out of memory"
+                $0.touchControls = true
+                $0.minimumTouchTarget = 44
+                $0.safeAreaInsets = HUDInsets(left: 59, bottom: 21, right: 59)
+            },
             // A streamed run 2,399 cells down with gold collected: the biome,
             // Depth and Gold lines and the death summary, both also on the
             // phone; then its map in the world and local views; then the HUD

@@ -66,3 +66,24 @@ off the witch's head, it tumbles into the cave and lies there until she picks it
 - The hat's per-tick step allocates nothing after setup.
 - Showcase scenario: an explosion blows the hat off, it comes to rest, and the witch walks over it and wears it
   again; a test confirms this within the time box, and the rendered MP4 path is part of the QA evidence.
+
+## Result
+
+A blast that reaches the witch, her own included, now blows her hat off. It flies away from the blast, collides,
+comes to rest, and returns when she touches it (from tick 30), after 1800 ticks, or on a change of place, in Cave
+Run and Streamed Run.
+
+It is cosmetic only: digests, saves, versions, replay goldens and existing fingerprints are unchanged. The rules
+live in `DetachedPiece`, which `ragdoll-wand-detach` can reuse.
+
+Evidence: 5109 XCTest passed in `checks.sh --quick`, 22 hosted tests passed, Metal and CPU pictures match, QA ran.
+Showcase scenario: `witch-hat-blown-off`.
+
+Not verified in the app: the free hat was never seen in flight, at rest or returning, in either run type. One
+headless Cave Run capture appears to show her bareheaded after a blast. A muted windowed launch was denied, and the
+showcase MP4 was checked as stills, not played. Also not verified: iOS build or device, frame cost of the second
+picture and texture upload, and a picture of a hat resting in the dark. An unlit hat renders pure black, so she may
+not find it before the timer returns it.
+
+Known behaviour: the hat tip is softer than the brim so it can lie still; rest is not guaranteed on rough ground; a
+blast at the edge of its reach misses if she steps away that tick.

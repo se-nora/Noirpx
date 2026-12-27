@@ -51,6 +51,12 @@ enum UICatalog {
         guard let phoneCanvas = HUDCanvas(destinationWidth: 852, destinationHeight: 393) else {
             throw CatalogError("no HUD canvas for an 852x393 phone")
         }
+        // An iPhone SE (667x375 points, 1:1) both ways up, where the shop's
+        // header row has no room for Reroll.
+        guard let seLandscapeCanvas = HUDCanvas(destinationWidth: 667, destinationHeight: 375),
+              let sePortraitCanvas = HUDCanvas(destinationWidth: 375, destinationHeight: 667) else {
+            throw CatalogError("no HUD canvas for a 667x375 phone")
+        }
 
         /// A screen without a run (title, seed entry, title settings).
         func menu(_ name: String, _ configure: (inout MenuScene) -> Void) -> Entry {
@@ -270,6 +276,25 @@ enum UICatalog {
                 $0.touchControls = true
                 $0.minimumTouchTarget = 44
                 $0.safeAreaInsets = HUDInsets(left: 59, bottom: 21, right: 59)
+            },
+            // An iPhone SE in landscape with six offers: Reroll in the button rows.
+            try run("sanctuary-shop-se-landscape", canvas: seLandscapeCanvas) {
+                sanctuaryScene(&$0)
+                let firstSix = Array($0.shop?.offers.prefix(6) ?? [])
+                $0.shop?.offers = firstSix
+                $0.gold = 10_000
+                $0.perkChoice = SanctuaryPerkChoice(offers: perkOffers, taken: perkOffers.first)
+                $0.touchControls = true
+                $0.minimumTouchTarget = 44
+            },
+            // The same phone upright with the scene's 11 offers (a shop holds up
+            // to 13), which take two columns.
+            try run("sanctuary-shop-se-portrait", canvas: sePortraitCanvas) {
+                sanctuaryScene(&$0)
+                $0.gold = 10_000
+                $0.perkChoice = SanctuaryPerkChoice(offers: perkOffers, taken: perkOffers.first)
+                $0.touchControls = true
+                $0.minimumTouchTarget = 44
             },
             try run("sanctuary-wand-assembly") { try wandAssemblyScene(&$0) },
             // Quick hands: Recharge reads the reduced value in Now and New.

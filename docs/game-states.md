@@ -94,13 +94,13 @@ soon as its condition holds, so a route whose event never comes fails with
   `key y`. `goto sanctuary-shop-bought` takes it, grants 1000 gold and buys four
   offers (a perk, a flask fill, a wand and a spell), so the shop list is four
   rows shorter than in `sanctuary-perk-taken`.
-  The `Reroll 10 gold` button in the shop's header row replaces the unsold
+  The `Reroll 10 gold` button, at the headless window size in the shop's header
+  row, replaces the unsold
   offers once per visit and has no key. `goto sanctuary-shop-rerolled` takes
   the first perk with `key y`, grants 1000 gold, captures
   `sanctuary-shop-before-reroll`, clicks `rerollSanctuaryShop` and captures
   `sanctuary-shop-rerolled`: new offers of the same kinds, 10 gold less and the
-  button dim. The button shows only where the panel with its taller header row
-  still clears the player; at the headless window size it does.
+  button dim.
   `grant-gold N` (headless only) adds gold to buy with.
   Save & Quit is available in the sanctuary (only hardcore runs lack it), and
   loading a sanctuary save returns to the sanctuary panel.
@@ -113,8 +113,8 @@ soon as its condition holds, so a route whose event never comes fails with
   overlay open the list is empty and keys are the way to act; the sanctuary is
   the exception, where it lists the panel's tags (an unaffordable offer is not
   listed, and neither is `rerollSanctuaryShop` once the reroll is used, with
-  under 10 gold, on the perk page, or where the layout leaves the button out:
-  a dim or absent Reroll has no hit region and no accessibility element).
+  under 10 gold, or on the perk page: a dim Reroll has no hit region and no
+  accessibility element).
 - A failed command prints why. Stop and read it; later commands act on whatever
   screen you are really on.
 

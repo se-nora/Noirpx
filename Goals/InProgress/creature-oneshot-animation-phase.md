@@ -57,8 +57,9 @@ Unverified and known limits:
 - A cave save made in the middle of a death loses the remaining death frames.
 - A cave-slot load that fails also resets the tracking of the run that continues: an attack restarts
   and a corpse in its 6-tick window disappears early.
-- The app build of the rebased branch was launched into a cave and a streamed run without error text;
-  idle and walk cycling were not judged visually.
+- The Release build of the rebased branch was launched into a cave and the streamed creature gallery
+  without error text. No creature could be clearly identified in those captures, so idle and walk
+  cycling were not judged visually.
 - Blood emitters still repeat for cave corpses (`diedThisTick` stays true; follow-up
   `creature-died-flag-one-tick`).
 - No physical-iPhone run.

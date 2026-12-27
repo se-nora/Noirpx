@@ -71,7 +71,7 @@ final class WitchMetalTests: XCTestCase {
         let fronts: [(name: String, frame: RenderFrame)] = [
             ("creature", frame(tick: tick, lights: [ambient(1)], creatures: [
                 RenderCreature(id: 1, position: playerCenter, kind: .crawler, velocity: .zero, animationState: .idle,
-                               facing: 1, hitFlashTicks: 0),
+                               animationEntryTick: 0, facing: 1, hitFlashTicks: 0),
             ])),
             ("boss", frame(tick: tick, lights: [ambient(1)], boss: boss)),
             ("pickup", frame(tick: tick, lights: [ambient(1)], pickups: [

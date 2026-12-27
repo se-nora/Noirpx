@@ -117,6 +117,16 @@ enum UICatalog {
             scene.activePerks = [.spellEfficiency, .quickHands]
             scene.wand = Wand(slots: [try spell("blood_boil"), nil, nil, nil], activeSlotIndex: 0, capacity: 4)
         }
+        /// The assembly panel over a sanctuary, ready to assemble from the
+        /// headless part grant.
+        func wandAssemblyScene(_ scene: inout HUDRender.RunScene) throws {
+            scene.inSanctuary = true
+            // The Now column lists the wand the scene's run starts with.
+            let wand = try CaveRun(seed: scene.seed, width: 256, height: 128).wands[0]
+            scene.wandAssembly = WandAssemblyDisplay(carried: CaveRun.headlessWandPartGrant, selection: [:],
+                                                     currentWand: wand, baseSeed: scene.seed,
+                                                     fasterManaRegen: false)
+        }
 
         return [
             menu("title") { _ in },
@@ -223,6 +233,8 @@ enum UICatalog {
             try run("debug-panel") { $0.openDebug = true; $0.framesPerSecond = 60; $0.renderedChunks = 12 },
             try run("world-map") { $0.includeMap = true },
             try run("wand-edit") { $0.wandEdit = true },
+            // Quick hands: `RC:` shows the reduced recharge.
+            try run("wand-edit-quick-hands") { $0.wandEdit = true; $0.activePerks = [.quickHands] },
             try run("sanctuary-panel") { sanctuaryScene(&$0) },
             // The shop after buying the first offer of each kind.
             try run("sanctuary-panel-bought") { sanctuaryScene(&$0, bought: true) },
@@ -259,12 +271,11 @@ enum UICatalog {
                 $0.minimumTouchTarget = 44
                 $0.safeAreaInsets = HUDInsets(left: 59, bottom: 21, right: 59)
             },
-            try run("sanctuary-wand-assembly") {
-                $0.inSanctuary = true
-                // The Now column lists the wand the scene's run starts with.
-                let wand = try CaveRun(seed: $0.seed, width: 256, height: 128).wands[0]
-                $0.wandAssembly = WandAssemblyDisplay(carried: CaveRun.headlessWandPartGrant, selection: [:],
-                                                      currentWand: wand, baseSeed: $0.seed, fasterManaRegen: false)
+            try run("sanctuary-wand-assembly") { try wandAssemblyScene(&$0) },
+            // Quick hands: Recharge reads the reduced value in Now and New.
+            try run("sanctuary-wand-assembly-quick-hands") {
+                try wandAssemblyScene(&$0)
+                $0.activePerks = [.quickHands]
             },
             try run("exit-readout") { $0.showExitReadout = true },
             try run("boss-bar") { $0.bossBar = bossBar },

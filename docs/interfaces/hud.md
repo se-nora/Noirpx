@@ -208,7 +208,8 @@ catch clicks through it.
   while crafting is open and allowed (`showCraftingGrid && craftingAllowed`;
   `C` on macOS). Its slots and buttons are hit regions.
 - **`WandEditPanel`**: the wand edit grid (`WandEditLayout`) while
-  `wandEditMode` is on. The first slot picked is the source
+  `wandEditMode` is on. `RC:` on its stats line is the effective recharge
+  (`WandPerkValues.rechargeTicks`). The first slot picked is the source
   (`DisplayListState.wandEditSourceSlot`, outlined in gold); picking another
   slot or drop target moves the spell there; picking the source again clears
   the pick. The source pick lives in `GameModel`.
@@ -694,6 +695,8 @@ sanctuary panel's conditions).
   `Grip  none carried`; a `Stat / Now / New` table of Capacity, Cast delay,
   Recharge, Mana max, Mana regen and Spread; one message line; the `Assemble`
   and `Cancel` buttons. `New` reads `-` unless the chosen parts make a wand.
+  Recharge is the effective value in `Now` and `New`
+  (`WandPerkValues.rechargeTicks`); the planned wand keeps its base recharge.
   The message is `Replaces your wand; uses up these 3 parts`,
   `Missing: grip, emitter`, `Too many spells: remove N in Edit Wand` or
   `These parts cannot be assembled`.

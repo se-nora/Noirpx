@@ -19,7 +19,8 @@ struct WandEditLayoutTests {
         return Wand(slots: spellSlots, capacity: capacity)
     }
 
-    private func makeState(wand: Wand, wandEditMode: Bool = true, wandEditBuffer: [Spell?] = []) -> DisplayListState {
+    private func makeState(wand: Wand, wandEditMode: Bool = true, wandEditBuffer: [Spell?] = [],
+                           activePerks: Set<PerkType> = []) -> DisplayListState {
         let buffer = wandEditBuffer.isEmpty ? wand.slots : wandEditBuffer
         let inventory = SanctuaryShopInventory(offers: [], generationSeed: 42)
         return DisplayListState(
@@ -44,6 +45,7 @@ struct WandEditLayoutTests {
             causeOfDeath: nil,
             sessionBestLevel: 1,
             sessionBestDepth: 0,
+            activePerks: activePerks,
             collectedBeacons: 0,
             warden: nil,
             selectedMaterial: .sand,
@@ -220,6 +222,35 @@ struct WandEditLayoutTests {
         #expect(statsText.contains("RC:10"))
         #expect(statsText.contains("MANA:120/3/tick"))
         #expect(statsText.contains("SPREAD:15deg"))
+    }
+
+    private func statsLine(recharge: Int, activePerks: Set<PerkType>) -> String? {
+        let wand = Wand(slots: [nil, nil, nil, nil], capacity: 4,
+                        castDelayTicks: 5, rechargeTimeTicks: recharge,
+                        manaMax: 120, manaRegenPerTick: 3, spreadDegrees: 15)
+        let state = makeState(wand: wand, activePerks: activePerks)
+        let list = WandEditLayout.wandEditPanel(width: 480, height: 270, state: state)
+        return list.items.compactMap { item -> String? in
+            guard case .text(_, let runs, _) = item else { return nil }
+            let text = runs.map(\.text).joined()
+            return text.hasPrefix("CAP:") ? text : nil
+        }.first
+    }
+
+    @Test("WandEditLayout stats line shows the effective recharge with quick hands")
+    func testStatsLineShowsTheEffectiveRechargeWithQuickHands() {
+        #expect(statsLine(recharge: 22, activePerks: [.quickHands])
+                == "CAP:4 CD:5 RC:17 MANA:120/3/tick SPREAD:15deg")
+        #expect(statsLine(recharge: 10, activePerks: [.quickHands])
+                == "CAP:4 CD:5 RC:8 MANA:120/3/tick SPREAD:15deg")
+    }
+
+    @Test("WandEditLayout stats line is unchanged without quick hands")
+    func testStatsLineIsUnchangedWithoutQuickHands() {
+        for perks: Set<PerkType> in [[], [.spellEfficiency]] {
+            #expect(statsLine(recharge: 22, activePerks: perks)
+                    == "CAP:4 CD:5 RC:22 MANA:120/3/tick SPREAD:15deg")
+        }
     }
 
     @Test("WandEditLayout deterministic: same state produces identical items")

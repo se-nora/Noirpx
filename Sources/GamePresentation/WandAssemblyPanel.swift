@@ -108,7 +108,8 @@ public struct WandAssemblyPanelComponent: UIComponent {
         }
         let buttonsWidth = buttons.map(\.width).reduce(0, +) + inner * (buttons.count - 1)
 
-        let table = Self.statRows(current: assembly.currentWand, preview: assembly.preview)
+        let table = Self.statRows(current: assembly.currentWand, preview: assembly.preview,
+                                  perkValues: WandPerkValues(activePerks: state.activePerks))
         let statWidth = table.map { BitmapFont.textWidth($0.name) }.max() ?? 0
         let valueWidth = (table.flatMap { [$0.now, $0.new] } + ["255"]).map(BitmapFont.textWidth).max() ?? 0
         let message = Self.message(for: assembly.preview)
@@ -193,12 +194,13 @@ public struct WandAssemblyPanelComponent: UIComponent {
     }
 
     /// The stat table, its header first; the New column is "-" unless ready.
-    private static func statRows(current: Wand, preview: WandAssemblyPreview)
+    /// Recharge is the effective value (`WandPerkValues.rechargeTicks`).
+    private static func statRows(current: Wand, preview: WandAssemblyPreview, perkValues: WandPerkValues)
         -> [(name: String, now: String, new: String)] {
         let stats: [(name: String, value: (Wand) -> Int)] = [
             ("Capacity", { $0.capacity }),
             ("Cast delay", { $0.castDelayTicks }),
-            ("Recharge", { $0.rechargeTimeTicks }),
+            ("Recharge", { perkValues.rechargeTicks($0.rechargeTimeTicks) }),
             ("Mana max", { Int($0.manaMax) }),
             ("Mana regen", { Int($0.manaRegenPerTick) }),
             ("Spread", { $0.spreadDegrees }),

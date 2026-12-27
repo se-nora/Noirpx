@@ -21,12 +21,22 @@ Add at least eight original solids and powders with distinct hardness, diggabili
 - Digging and explosion tests show distinct outcomes for soft, mid, hard, and metal tiers. - Permafrost melts near heat while dense rock does not; wood and coal burn; acid corrodes tiers at hardness-scaled rates. - Every tier is placed deterministically by at least one existing biome band, and generation stays connected and replayable. - `solid` remains a valid fallback for un-migrated call sites; the migration is documented.
 
 ## Result
-Added 9 terrain materials (topsoil, sandstone, denseRock, volcanicRock, permafrost, coal, wood, metal, glass), IDs 21-29, with distinct hardness, diggability, blast resistance, corrosion and melt/burn behaviour, placed through the existing CaveBiomeBand density schema.
+Added nine terrain materials: topsoil, sandstone, dense rock, volcanic rock, permafrost, coal, wood, metal and glass. They differ in how they respond to digging, explosions, acid and heat. They are not in any run level yet: you can see them only in the sandbox scene "Material Terrain Tiers".
 
-- Coal and wood share SolidFuelBehavior; coal moves like sand, wood stays in place
-- Save format: material IDs 0-29; rulesVersion 36
-- Acid eats topsoil, sandstone, dense rock, volcanic rock, permafrost, coal and wood in any column, more slowly the harder the tier; metal and glass are acid-proof
-- Showcase scenario material-terrain-tiers (136 ticks): fire melts permafrost and burns coal and wood, and acid has eaten half of the topsoil, sandstone, volcanic rock and dense rock troughs by ticks 6, 12, 35 and 128
-- Placement: falling tiers (topsoil, permafrost, coal) lie on the cave floor and stay put when the simulation starts; static tiers touch rock, and a piece that later carving cuts off is removed
-- Only the default bands (`CaveBiomeConfig.defaultForHeight`) list the tiers. The level biomes of `CaveBiomeRoster` list none, so no run level contains them yet; the migration is described in docs/interfaces/materials-reactions.md, "Terrain tiers"
-- Release unit tests, focused suites (generation, replay, save, materials, scenarios, lighting): 1833 XCTest passed, 36 skipped, 34 Swift Testing passed; the full suite has not run on the final sources
+- Digging: the small worm digs topsoil, coal, permafrost and wood. The large worm also digs sandstone and volcanic rock. Neither digs dense rock, glass or metal.
+- Explosions: in the test blast, topsoil lost the most, then sandstone, then dense rock. Metal and glass lost nothing.
+- Heat: permafrost melts to water beside fire, and dense rock does not. Coal and wood catch fire and burn away.
+- Acid: the harder the material, the slower it dissolves. Metal and glass are acid-proof.
+- Placement: the default cave bands place all nine, and the same seed gives the same cave. The eight level biomes list none of them, so their rock is still `solid`. How to add them is described in docs/interfaces/materials-reactions.md, "Terrain tiers".
+- Saves: runs saved before this version no longer load, because the simulation rules changed (rules version 36).
+
+Known limits:
+- Bone was in the scope list but is unchanged. It already existed as creature remains, and no cave band places it.
+- The Digging Bolt spell flies through all nine materials, metal included. Follow-up: digging-bolt-terrain-tiers, to land before the materials enter run levels.
+- The core's hand-dig action removes any of the nine, metal included. No key or button triggers it yet.
+- Topsoil, dense rock and volcanic rock are very hard to tell from the background where there is little light.
+- Follow-up level-biome-terrain-tiers puts the materials, and bone, into the run levels.
+
+Checks: the quick check run passed with 5076 XCTest tests (56 skipped), 67 Swift Testing tests and no warnings. The slow generation and replay suites also passed; only tests were added after that run. The Release macOS app builds, and the sandbox scene was viewed in it.
+
+Not verified: how the materials look in a generated cave, how explosions on them look in the app, and anything on a physical iPhone, including performance. Explosions and cave placement are covered by tests only.

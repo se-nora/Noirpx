@@ -1,7 +1,7 @@
 ---
 id: heavy-slot-quick-check-wait
 title: Analyze whether quick checks can stop waiting behind slow runs
-status: todo
+status: inprogress
 priority: 9
 complexity: 4
 track: infra

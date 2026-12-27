@@ -8,7 +8,7 @@ track: noita
 depends: [wand-part-replay-tests]
 blocked-by: []
 areas: [spell-system, sim-engine]
-runner: claude, opencode
+runner: claude
 ---
 
 ## Why

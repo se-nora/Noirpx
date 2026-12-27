@@ -55,14 +55,18 @@ enum TestWatch {
         guard let host = view.layer else { return }
 
         let created = Screen()
-        created.picture.frame = host.bounds
+        // The content view runs under the title bar; stay below it.
+        let titleBarHeight = max(0, view.bounds.height - window.contentLayoutRect.height)
+        created.picture.frame = CGRect(x: 0, y: view.isFlipped ? titleBarHeight : 0,
+                                       width: host.bounds.width,
+                                       height: host.bounds.height - titleBarHeight)
         created.picture.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
         created.picture.zPosition = 1000
         created.picture.backgroundColor = CGColor(gray: 0, alpha: 1)
         created.picture.contentsGravity = .resizeAspect
         created.picture.magnificationFilter = .nearest
         let captionHeight: CGFloat = 40
-        created.caption.frame = CGRect(x: 0, y: view.isFlipped ? 0 : host.bounds.height - captionHeight,
+        created.caption.frame = CGRect(x: 0, y: view.isFlipped ? 0 : created.picture.bounds.height - captionHeight,
                                        width: host.bounds.width, height: captionHeight)
         created.caption.autoresizingMask = view.isFlipped
             ? [.layerWidthSizable] : [.layerWidthSizable, .layerMinYMargin]

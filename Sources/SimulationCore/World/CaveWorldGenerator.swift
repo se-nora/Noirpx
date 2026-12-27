@@ -748,21 +748,20 @@ public struct CaveWorldGenerator: Sendable {
         )
     }
 
+    /// Terrain tiers placed only in bands that list them; every other material
+    /// defaults to full density in a band that does not.
+    private static let bandListedMaterials: Set<Material> = [
+        .topsoil, .sandstone, .denseRock, .volcanicRock, .permafrost, .coal, .wood, .metal, .glass
+    ]
+
     /// Effective density multiplier for `material` at the given context (interpolated across transitions).
-    /// Returns 0 if the material is not defined in the current band,
-    /// preventing placement in bands where the material is not configured.
-    /// During transitions, if the material is only in one band, uses that band's multiplier.
     private func effectiveMultiplier(for material: Material, context: BandContext) -> Double {
-        guard let base = context.band.densities[material]?.multiplier else { return 0 }
+        let listed = context.band.densities[material]?.multiplier
+        guard let base = listed ?? (Self.bandListedMaterials.contains(material) ? nil : 1.0) else { return 0 }
         guard let adj = context.adjacentBand,
+              let adjMult = adj.densities[material]?.multiplier,
               context.weight < 1.0 else { return base }
-        // Material exists in current band; check if also in adjacent band
-        if let adjMult = adj.densities[material]?.multiplier {
-            return base * (1.0 - context.weight) + adjMult * context.weight
-        } else {
-            // Material not in adjacent band; use current band's multiplier throughout transition
-            return base
-        }
+        return base * (1.0 - context.weight) + adjMult * context.weight
     }
 
     /// Openness bias of a row for the cavern layout: bands with a higher carve

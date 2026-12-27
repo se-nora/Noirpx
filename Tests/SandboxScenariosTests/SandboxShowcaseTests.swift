@@ -2010,80 +2010,63 @@ final class SandboxShowcaseTests: XCTestCase {
     // MARK: - material-terrain-tiers
 
     func testMaterialTerrainTiersInteractionsWithinTimeBox() throws {
-        let scenario = SandboxScenario.materialTerrainTiers
-        var runner = try SandboxRunner(scenario: scenario)
-
-        // Track key interactions
-        var sawPermafrostMelt = false
-        var sawCoalIgnition = false
-        var sawWoodIgnition = false
-        var sawCoalBurnout = false
-        var sawWoodBurnout = false
-
+        var runner = try SandboxRunner(scenario: .materialTerrainTiers)
+        let row = cells(x: 25...135, y: 20...39)
+        let troughs: [(material: Material, x: Int)] = [
+            (.topsoil, 44), (.sandstone, 60), (.volcanicRock, 76), (.denseRock, 92),
+        ]
+        var halfCorroded = [Int?](repeating: nil, count: troughs.count)
+        var firstMelt: Int?
+        var lastMelt = 0
+        var permafrost = 100
+        var coalIgnited: Int?
+        var woodIgnited: Int?
+        var coalBurnedOut: Int?
+        var woodBurnedOut: Int?
         while !runner.isFinished {
             try runner.step()
             let snapshot = runner.run.simulation.snapshot
-
-            // Check for permafrost melt (permafrost -> water/empty near fire)
-            let permafrostRegion = cells(x: 75...84, y: 44...53)
-            let permafrostCount = permafrostRegion.reduce(0) { count, pos in
-                count + ((try? snapshot.material(at: pos)) == .permafrost ? 1 : 0)
+            let counts = materialCounts(snapshot)
+            let burning = Set(try row.filter { try snapshot.thermalState(at: $0).isBurning }
+                .map { try snapshot.material(at: $0) })
+            if counts[.permafrost, default: 0] < permafrost {
+                permafrost = counts[.permafrost, default: 0]
+                firstMelt = firstMelt ?? runner.tick
+                lastMelt = runner.tick
             }
-            if permafrostCount < 100 { // Started with 10x10 = 100 cells
-                sawPermafrostMelt = true
+            if coalIgnited == nil, burning.contains(.coal) { coalIgnited = runner.tick }
+            if woodIgnited == nil, burning.contains(.wood) { woodIgnited = runner.tick }
+            if coalBurnedOut == nil, counts[.coal, default: 0] == 0 { coalBurnedOut = runner.tick }
+            if woodBurnedOut == nil, counts[.wood, default: 0] == 0 { woodBurnedOut = runner.tick }
+            for (index, trough) in troughs.enumerated() where halfCorroded[index] == nil {
+                let left = try cells(x: (trough.x + 1)...(trough.x + 10), y: 41...50)
+                    .filter { try snapshot.material(at: $0) == trough.material }.count
+                if left <= 20 { halfCorroded[index] = runner.tick }
             }
-
-            // Check for coal ignition (coal -> burning)
-            let coalRegion = cells(x: 75...84, y: 56...65)
-            let burningCoalCount = coalRegion.reduce(0) { count, pos in
-                let state = try? snapshot.thermalState(at: pos)
-                return count + (state?.isBurning == true ? 1 : 0)
-            }
-            if burningCoalCount > 0 {
-                sawCoalIgnition = true
-            }
-
-            // Check for wood ignition (wood -> burning)
-            let woodRegion = cells(x: 75...84, y: 68...77)
-            let burningWoodCount = woodRegion.reduce(0) { count, pos in
-                let state = try? snapshot.thermalState(at: pos)
-                return count + (state?.isBurning == true ? 1 : 0)
-            }
-            if burningWoodCount > 0 {
-                sawWoodIgnition = true
-            }
-
-            // Check for coal burnout (coal -> empty)
-            let remainingCoal = coalRegion.reduce(0) { count, pos in
-                count + ((try? snapshot.material(at: pos)) == .coal ? 1 : 0)
-            }
-            if remainingCoal == 0 {
-                sawCoalBurnout = true
-            }
-
-            // Check for wood burnout (wood -> empty)
-            let remainingWood = woodRegion.reduce(0) { count, pos in
-                count + ((try? snapshot.material(at: pos)) == .wood ? 1 : 0)
-            }
-            if remainingWood == 0 {
-                sawWoodBurnout = true
-            }
-
             assertPlayerUnharmed(runner)
         }
-
-        // All key interactions should have occurred within the time box
-        XCTAssertTrue(sawPermafrostMelt, "permafrost should melt near fire within time box")
-        XCTAssertTrue(sawCoalIgnition, "coal should ignite near fire within time box")
-        XCTAssertTrue(sawWoodIgnition, "wood should ignite near fire within time box")
-        XCTAssertTrue(sawCoalBurnout, "coal should burn out within time box")
-        XCTAssertTrue(sawWoodBurnout, "wood should burn out within time box")
-
-        // No idle tail: interactions complete well before durationTicks
-        // Burnout happens around 80-100 ticks after ignition; ignition happens within ~10 ticks.
-        // So all interactions complete by ~1500 ticks. Duration 2000 provides ~500 ticks margin.
-        XCTAssertGreaterThanOrEqual(scenario.durationTicks, 1500, "durationTicks too short for interactions")
-        XCTAssertLessThanOrEqual(1500, scenario.durationTicks - 500, "durationTicks has excessive idle tail; interactions complete by ~1500")
-        XCTAssertEqual(runner.run.outcome, .playing)
+        // Measured: permafrost melts from tick 5 to 37, coal ignites at 2 and is
+        // gone at 83, wood ignites at 3 and is gone at 112.
+        XCTAssertLessThanOrEqual(try XCTUnwrap(firstMelt, "permafrost melted"), 5)
+        XCTAssertLessThanOrEqual(lastMelt, 37)
+        XCTAssertLessThanOrEqual(try XCTUnwrap(coalIgnited, "coal ignited"), 2)
+        XCTAssertLessThanOrEqual(try XCTUnwrap(woodIgnited, "wood ignited"), 3)
+        XCTAssertLessThanOrEqual(try XCTUnwrap(coalBurnedOut, "coal burned out"), 83)
+        XCTAssertLessThanOrEqual(try XCTUnwrap(woodBurnedOut, "wood burned out"), 112)
+        let final = runner.run.simulation.snapshot
+        let standing = try row.map { try final.material(at: $0) }
+        for material in [Material.sandstone, .topsoil, .denseRock, .volcanicRock, .metal, .glass] {
+            XCTAssertEqual(standing.filter { $0 == material }.count, 100, "\(material) in the row is unchanged")
+        }
+        // The softer the tier, the sooner acid has eaten half of its trough.
+        // Measured: topsoil at tick 6, sandstone 12, volcanic rock 35 and dense
+        // rock 128.
+        let halfTicks = try halfCorroded.map { try XCTUnwrap($0, "half of a trough corroded") }
+        for (softer, harder) in zip(halfTicks, halfTicks.dropFirst()) {
+            XCTAssertLessThan(softer, harder)
+        }
+        for (tick, measured) in zip(halfTicks, [6, 12, 35, 128]) {
+            XCTAssertLessThanOrEqual(tick, measured)
+        }
     }
 }

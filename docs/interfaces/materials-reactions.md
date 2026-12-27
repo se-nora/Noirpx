@@ -36,8 +36,16 @@ Fields and their consumers:
 - `motion` (gravity direction, terminal speed, step cap): non-nil exactly for
   materials that carry vertical velocity; read by `MaterialVelocityResolver`
   and `SaveCodec.isValidMotion`.
-- `corrodibility`: acid dissolves a neighbor whose row has a non-zero value
-  (solid, sand, corpse).
+- `corrodibility`: how acid dissolves a neighbor, one of the
+  `MaterialProperties.Corrodibility` values. 0, acid-proof: metal, glass, bone
+  and every row not named under 1 or 2. 1, column-gated: solid, sand and corpse
+  dissolve with certainty when the acid's `x` is a multiple of 4 and never
+  otherwise. 2, hardness-scaled: in any column, with a chance of
+  `max(1, 100 - hardness)` in 256 per acid turn (topsoil 85, coal 80,
+  permafrost 70, wood 65, sandstone 30, volcanic rock 15, dense rock 5). A turn
+  draws one 8-bit roll from eight `rng` calls at its first value-2 neighbor and
+  holds every value-2 neighbor against it; a turn without one draws nothing
+  extra.
 - `viscosity`: slime moves on processed turns where its phase counter is a
   multiple of this value (3); every other row is 1.
 - `blastFireChance`, `blastSteamChance`: percent chances a cell destroyed by an
@@ -106,12 +114,12 @@ added.
   it starts in empty neighbours and the flammables it heats also steam bordering
   water, so an open scene boils more water than the lava's own count.
   Treated as a thermal hazard on body overlap in the host.
-- `acid` (9): liquid like water. Each tick, with small deterministic probability
-  (direction draw plus coordinate hash), dissolves one adjacent solid/sand cell:
-  both the acid cell and the dissolved cell become empty. Does not dissolve pitch
-  or other liquids — including acid itself. Acid does not dissolve acid.
-  Rule change (rulesVersion 12→13): acid no longer dissolves adjacent acid; it
-  dissolves only solid/sand cells.
+- `acid` (9): liquid like water. On its turn it checks the neighbor below, left,
+  right and above, in that order, and dissolves the first one its
+  `corrodibility` rule allows: both the acid cell and that cell become empty.
+  With none it moves like water. It does not dissolve liquids, pitch or other
+  acid. Solid in a gated column goes with certainty, so it dissolves faster than
+  any hardness-scaled tier; this is deliberate, and bone stays immune.
 - `blood` (10): liquid like water (same movement and displacement as water).
   Flammable with ignition threshold 60 and burnout 24. Otherwise standard
   flammable reactions.
@@ -429,9 +437,10 @@ What plays and what does not:
   not seen.
 - Water poured onto open lava usually does not splash: lava fills the empty cells
   around it with fire, and the lava + water reaction plays instead.
-- Sand on acid splashes where the acid lies still. Acid eats only in columns whose
-  `x` is a multiple of 4: there it leaves a gap in its own floor, or eats sand
-  resting on it before the sand's turn, and only the acid reaction plays.
+- Sand on acid splashes where the acid lies still. Acid eats sand, solid and
+  corpse only in columns whose `x` is a multiple of 4: there it leaves a gap in
+  its own floor, or eats sand resting on it before the sand's turn, and only the
+  acid reaction plays.
 
 ### Cap and ranking
 

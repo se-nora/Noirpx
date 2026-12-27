@@ -44,7 +44,7 @@ public enum Material: UInt8, CaseIterable, Sendable, Codable {
         material.properties.tags.contains(.passThrough)
     }
 
-    /// True for powder materials (sand, gunpowder, gold, corpse, bone, ash) that slide diagonally
+    /// True for powder materials (sand, gunpowder, gold, corpse, bone, ash, topsoil, coal) that slide diagonally
     /// and participate in pressure-based horizontal spread.
     public var isPowder: Bool { properties.phase == .powder }
 

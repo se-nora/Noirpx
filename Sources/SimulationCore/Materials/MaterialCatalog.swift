@@ -18,13 +18,13 @@ enum MaterialCatalog {
             return MaterialProperties(
                 stepper: .solid, phase: .static, hardness: 90, density: 100,
                 tags: [.blocksCharacter], assetName: "rock",
-                corrodibility: 1, blastFireChance: 10)
+                corrodibility: MaterialProperties.Corrodibility.columnGated, blastFireChance: 10)
         case .sand:
             return MaterialProperties(
                 stepper: .sand, phase: .powder, hardness: 30, density: 50,
                 tags: [.blocksCharacter], assetName: "sand",
                 motion: .init(gravity: .down, terminalSpeedQ8: 512, maximumStepsPerTick: 2),
-                corrodibility: 1, blastFireChance: 30)
+                corrodibility: MaterialProperties.Corrodibility.columnGated, blastFireChance: 30)
         case .water:
             return MaterialProperties(
                 stepper: .water, phase: .liquid, hardness: 5, density: 30, tags: [],
@@ -105,7 +105,7 @@ enum MaterialCatalog {
                 stepper: .corpse, phase: .powder, hardness: 20, density: 45,
                 tags: [.blocksCharacter, .contactActor, .canBurn], assetName: "corpse",
                 combustion: .init(ignitionThreshold: 60, burnoutAge: 40),
-                corrodibility: 1, blastFireChance: 30)
+                corrodibility: MaterialProperties.Corrodibility.columnGated, blastFireChance: 30)
         case .bone:
             return MaterialProperties(
                 stepper: .bone, phase: .powder, hardness: 50, density: 55,
@@ -118,49 +118,51 @@ enum MaterialCatalog {
             return MaterialProperties(
                 stepper: .topsoil, phase: .powder, hardness: 15, density: 40,
                 tags: [.blocksCharacter], assetName: "topsoil",
-                corrodibility: 1, blastFireChance: 20)
+                corrodibility: MaterialProperties.Corrodibility.hardnessScaled, blastFireChance: 20)
         case .sandstone:
             return MaterialProperties(
                 stepper: .sandstone, phase: .static, hardness: 70, density: 85,
                 tags: [.blocksCharacter], assetName: "sandstone",
-                corrodibility: 1, blastFireChance: 10)
+                corrodibility: MaterialProperties.Corrodibility.hardnessScaled, blastFireChance: 10)
         case .denseRock:
             return MaterialProperties(
                 stepper: .denseRock, phase: .static, hardness: 95, density: 100,
                 tags: [.blocksCharacter], assetName: "denseRock",
-                corrodibility: 1, blastFireChance: 5)
+                corrodibility: MaterialProperties.Corrodibility.hardnessScaled, blastFireChance: 5)
         case .volcanicRock:
             return MaterialProperties(
                 stepper: .volcanicRock, phase: .static, hardness: 85, density: 95,
                 tags: [.blocksCharacter], assetName: "volcanicRock",
-                corrodibility: 1, blastFireChance: 10, blastSteamChance: 20)
+                corrodibility: MaterialProperties.Corrodibility.hardnessScaled,
+                blastFireChance: 10, blastSteamChance: 20)
         case .permafrost:
             return MaterialProperties(
                 stepper: .permafrost, phase: .static, hardness: 30, density: 40,
                 tags: [.blocksCharacter], assetName: "permafrost",
-                corrodibility: 1, blastFireChance: 10, blastSteamChance: 40, meltPoint: 30)
+                corrodibility: MaterialProperties.Corrodibility.hardnessScaled,
+                blastFireChance: 10, blastSteamChance: 40, meltPoint: 30)
         case .coal:
             return MaterialProperties(
                 stepper: .coal, phase: .powder, hardness: 20, density: 55,
                 tags: [.blocksCharacter, .contactActor, .canBurn], assetName: "coal",
                 combustion: .init(ignitionThreshold: 80, burnoutAge: 80),
-                corrodibility: 1, blastFireChance: 20)
+                corrodibility: MaterialProperties.Corrodibility.hardnessScaled, blastFireChance: 20)
         case .wood:
             return MaterialProperties(
                 stepper: .wood, phase: .static, hardness: 35, density: 60,
                 tags: [.blocksCharacter, .contactActor, .canBurn], assetName: "wood",
                 combustion: .init(ignitionThreshold: 120, burnoutAge: 100),
-                corrodibility: 1, blastFireChance: 30)
+                corrodibility: MaterialProperties.Corrodibility.hardnessScaled, blastFireChance: 30)
         case .metal:
             return MaterialProperties(
                 stepper: .metal, phase: .static, hardness: 255, density: 100,
                 tags: [.blocksCharacter], assetName: "metal",
-                corrodibility: 0, blastFireChance: 0)
+                corrodibility: MaterialProperties.Corrodibility.acidProof, blastFireChance: 0)
         case .glass:
             return MaterialProperties(
                 stepper: .glass, phase: .static, hardness: 200, density: 80,
                 tags: [.blocksCharacter], assetName: "glass",
-                corrodibility: 0, blastFireChance: 0)
+                corrodibility: MaterialProperties.Corrodibility.acidProof, blastFireChance: 0)
         }
     }
 

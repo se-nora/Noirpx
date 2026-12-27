@@ -63,7 +63,7 @@ enum MaterialContact {
                 if newMaterial == .steam && materialAt(position) == .water {
                     return .reaction(other: .water, position: position, intensity: 150)
                 }
-            case .pitch, .oil, .corpse:
+            case .pitch, .oil, .corpse, .coal, .wood:
                 if newMaterial == .steam && sourceIsBurning && materialAt(position) == .water {
                     return .reaction(other: .water, position: position, intensity: 150)
                 }

@@ -96,25 +96,25 @@ final class MaterialCatalogTests: XCTestCase {
             corrodibility: 0, blastFire: 0, blastSteam: 0, meltPoint: nil, condensationPoint: nil,
             tags: "B", assetName: "ash", acts: true, usesDirection: true),
         Row(material: .topsoil, rawValue: 21, stepper: .topsoil, phase: .powder, hardness: 15, combustion: nil,
-            corrodibility: 1, blastFire: 20, blastSteam: 0, meltPoint: nil, condensationPoint: nil,
+            corrodibility: 2, blastFire: 20, blastSteam: 0, meltPoint: nil, condensationPoint: nil,
             tags: "B", assetName: "topsoil", acts: true, usesDirection: true),
         Row(material: .sandstone, rawValue: 22, stepper: .sandstone, phase: .static, hardness: 70, combustion: nil,
-            corrodibility: 1, blastFire: 10, blastSteam: 0, meltPoint: nil, condensationPoint: nil,
+            corrodibility: 2, blastFire: 10, blastSteam: 0, meltPoint: nil, condensationPoint: nil,
             tags: "B", assetName: "sandstone", acts: false, usesDirection: false),
         Row(material: .denseRock, rawValue: 23, stepper: .denseRock, phase: .static, hardness: 95, combustion: nil,
-            corrodibility: 1, blastFire: 5, blastSteam: 0, meltPoint: nil, condensationPoint: nil,
+            corrodibility: 2, blastFire: 5, blastSteam: 0, meltPoint: nil, condensationPoint: nil,
             tags: "B", assetName: "denseRock", acts: false, usesDirection: false),
         Row(material: .volcanicRock, rawValue: 24, stepper: .volcanicRock, phase: .static, hardness: 85, combustion: nil,
-            corrodibility: 1, blastFire: 10, blastSteam: 20, meltPoint: nil, condensationPoint: nil,
+            corrodibility: 2, blastFire: 10, blastSteam: 20, meltPoint: nil, condensationPoint: nil,
             tags: "B", assetName: "volcanicRock", acts: false, usesDirection: false),
         Row(material: .permafrost, rawValue: 25, stepper: .permafrost, phase: .static, hardness: 30, combustion: nil,
-            corrodibility: 1, blastFire: 10, blastSteam: 40, meltPoint: 30, condensationPoint: nil,
+            corrodibility: 2, blastFire: 10, blastSteam: 40, meltPoint: 30, condensationPoint: nil,
             tags: "B", assetName: "permafrost", acts: true, usesDirection: true),
         Row(material: .coal, rawValue: 26, stepper: .coal, phase: .powder, hardness: 20, combustion: (80, 80),
-            corrodibility: 1, blastFire: 20, blastSteam: 0, meltPoint: nil, condensationPoint: nil,
+            corrodibility: 2, blastFire: 20, blastSteam: 0, meltPoint: nil, condensationPoint: nil,
             tags: "BAC", assetName: "coal", acts: true, usesDirection: true),
         Row(material: .wood, rawValue: 27, stepper: .wood, phase: .static, hardness: 35, combustion: (120, 100),
-            corrodibility: 1, blastFire: 30, blastSteam: 0, meltPoint: nil, condensationPoint: nil,
+            corrodibility: 2, blastFire: 30, blastSteam: 0, meltPoint: nil, condensationPoint: nil,
             tags: "BAC", assetName: "wood", acts: true, usesDirection: false),
         Row(material: .metal, rawValue: 28, stepper: .metal, phase: .static, hardness: 255, combustion: nil,
             corrodibility: 0, blastFire: 0, blastSteam: 0, meltPoint: nil, condensationPoint: nil,
@@ -217,8 +217,14 @@ final class MaterialCatalogTests: XCTestCase {
     }
 
     func testCorrodibleSetAndHeatThresholds() {
-        let corrodible = Material.allCases.filter { $0.properties.corrodibility > 0 }
-        XCTAssertEqual(corrodible, [.solid, .sand, .corpse, .topsoil, .sandstone, .denseRock, .volcanicRock, .permafrost, .coal, .wood])
+        let columnGated = Material.allCases.filter {
+            $0.properties.corrodibility == MaterialProperties.Corrodibility.columnGated
+        }
+        XCTAssertEqual(columnGated, [.solid, .sand, .corpse])
+        let hardnessScaled = Material.allCases.filter {
+            $0.properties.corrodibility == MaterialProperties.Corrodibility.hardnessScaled
+        }
+        XCTAssertEqual(hardnessScaled, [.topsoil, .sandstone, .denseRock, .volcanicRock, .permafrost, .coal, .wood])
         XCTAssertEqual(IceBehavior.meltThreshold, 50)
         XCTAssertEqual(SteamBehavior.condensationThreshold, 50)
         XCTAssertEqual(Material.slime.properties.viscosity, 3)

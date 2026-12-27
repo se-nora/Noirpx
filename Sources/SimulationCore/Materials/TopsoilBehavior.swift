@@ -1,13 +1,9 @@
-import Foundation
-
-/// Topsoil falls like a powder and can displace water and oil (density 40 < water 60).
+/// Soft soil: settles like sand, displacing water and oil.
 final class TopsoilBehavior: MovingBehavior, @unchecked Sendable {
-    override var acts: Bool { true }
-    override var usesDirection: Bool { true }
-    override func offsets(direction: Int) -> [(Int, Int)] {
-        [(0, -1), (direction, -1), (-direction, -1)]
-    }
     override func canDisplace(_ material: Material, dy: Int) -> Bool {
         material == .water || material == .oil
+    }
+    override func offsets(direction: Int) -> MoveOffsets {
+        MoveOffsets((0, -1), (direction, -1), (-direction, -1))
     }
 }

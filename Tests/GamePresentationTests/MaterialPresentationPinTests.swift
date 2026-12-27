@@ -430,8 +430,8 @@ final class MaterialPresentationPinTests: XCTestCase {
         ),
         .topsoil: Expected(
             overlayColor: 0xff2e3d4a,
-            palette: [0xff4a3d2e, 0xff554433, 0xff3f3327, 0xff483a2a],
-            burningPalette: [0xff4a3d2e, 0xff554433, 0xff3f3327, 0xff483a2a],
+            palette: [0xff2e3d4a, 0xff334455, 0xff27333f, 0xff2a3a48],
+            burningPalette: [0xff2e3d4a, 0xff334455, 0xff27333f, 0xff2a3a48],
             hasPalettePointer: true,
             shimmers: false,
             shimmersWhileBurning: false,
@@ -448,7 +448,7 @@ final class MaterialPresentationPinTests: XCTestCase {
             accessibilityHint: "Selects Topsoil as the brush material"
         ),
         .sandstone: Expected(
-            overlayColor: 0xffcca888,
+            overlayColor: 0xff88aacc,
             palette: [0xff88aacc, 0xff99bbdd, 0xff7a9bb8, 0xff82a4c8],
             burningPalette: [0xff88aacc, 0xff99bbdd, 0xff7a9bb8, 0xff82a4c8],
             hasPalettePointer: true,
@@ -468,8 +468,8 @@ final class MaterialPresentationPinTests: XCTestCase {
         ),
         .denseRock: Expected(
             overlayColor: 0xff554433,
-            palette: [0xff334455, 0xff3d4e5f, 0xff2a3a4a, 0xff314152],
-            burningPalette: [0xff334455, 0xff3d4e5f, 0xff2a3a4a, 0xff314152],
+            palette: [0xff554433, 0xff5f4e3d, 0xff4a3a2a, 0xff524131],
+            burningPalette: [0xff554433, 0xff5f4e3d, 0xff4a3a2a, 0xff524131],
             hasPalettePointer: true,
             shimmers: false,
             shimmersWhileBurning: false,
@@ -487,8 +487,8 @@ final class MaterialPresentationPinTests: XCTestCase {
         ),
         .volcanicRock: Expected(
             overlayColor: 0xff55334a,
-            palette: [0xff4a3355, 0xff553d66, 0xff3d2e4a, 0xff483858],
-            burningPalette: [0xff4a3355, 0xff553d66, 0xff3d2e4a, 0xff483858],
+            palette: [0xff55334a, 0xff663d55, 0xff4a2e3d, 0xff583848],
+            burningPalette: [0xff55334a, 0xff663d55, 0xff4a2e3d, 0xff583848],
             hasPalettePointer: true,
             shimmers: false,
             shimmersWhileBurning: false,
@@ -506,8 +506,8 @@ final class MaterialPresentationPinTests: XCTestCase {
         ),
         .permafrost: Expected(
             overlayColor: 0xffffeecc,
-            palette: [0xffcceeff, 0xffd5f2ff, 0xffc2e6f0, 0xffcceeff],
-            burningPalette: [0xffcceeff, 0xffd5f2ff, 0xffc2e6f0, 0xffcceeff],
+            palette: [0xffffeecc, 0xfffff2d5, 0xfff0e6c2, 0xffffeecc],
+            burningPalette: [0xffffeecc, 0xfffff2d5, 0xfff0e6c2, 0xffffeecc],
             hasPalettePointer: true,
             shimmers: false,
             shimmersWhileBurning: false,
@@ -544,8 +544,8 @@ final class MaterialPresentationPinTests: XCTestCase {
         ),
         .wood: Expected(
             overlayColor: 0xff22334a,
-            palette: [0xff4a3322, 0xff554433, 0xff3d2a1e, 0xff443328],
-            burningPalette: [0xff4a3322, 0xff554433, 0xff3d2a1e, 0xff443328],
+            palette: [0xff22334a, 0xff334455, 0xff1e2a3d, 0xff283344],
+            burningPalette: [0xff22334a, 0xff334455, 0xff1e2a3d, 0xff283344],
             hasPalettePointer: true,
             shimmers: false,
             shimmersWhileBurning: false,
@@ -563,8 +563,8 @@ final class MaterialPresentationPinTests: XCTestCase {
         ),
         .metal: Expected(
             overlayColor: 0xffcca888,
-            palette: [0xff88aacc, 0xff99bbdd, 0xff7a9bb8, 0xff82a4c8],
-            burningPalette: [0xff88aacc, 0xff99bbdd, 0xff7a9bb8, 0xff82a4c8],
+            palette: [0xffcca888, 0xffddbb99, 0xffb89b7a, 0xffc8a482],
+            burningPalette: [0xffcca888, 0xffddbb99, 0xffb89b7a, 0xffc8a482],
             hasPalettePointer: true,
             shimmers: false,
             shimmersWhileBurning: false,
@@ -582,8 +582,8 @@ final class MaterialPresentationPinTests: XCTestCase {
         ),
         .glass: Expected(
             overlayColor: 0xffffffee,
-            palette: [0xffeeffff, 0xfff5ffff, 0xffe6ffff, 0xffeeffff],
-            burningPalette: [0xffeeffff, 0xfff5ffff, 0xffe6ffff, 0xffeeffff],
+            palette: [0xffffffee, 0xfffffff5, 0xffffffe6, 0xffffffee],
+            burningPalette: [0xffffffee, 0xfffffff5, 0xffffffe6, 0xffffffee],
             hasPalettePointer: true,
             shimmers: true,
             shimmersWhileBurning: true,
@@ -601,7 +601,7 @@ final class MaterialPresentationPinTests: XCTestCase {
         ),
     ]
 
-    static let expectedCellColorGridDigest: UInt64 = 17226391383559684708
+    static let expectedCellColorGridDigest: UInt64 = 1015565114390744260
 
     private func expectation(for material: Material) throws -> Expected {
         try XCTUnwrap(Self.expected[material], "no pinned values for \(material)")

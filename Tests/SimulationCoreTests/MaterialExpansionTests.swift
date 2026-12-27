@@ -498,34 +498,6 @@ final class MaterialExpansionTests: XCTestCase {
         XCTAssertEqual(try sim.snapshot.material(at: p(0, 0)), .wood)
     }
 
-    func testMetalAcidResistant() throws {
-        // Metal has corrodibility = 0
-        let source = CellPosition(x: 0, y: 0)
-        let target = CellPosition(x: 1, y: 0)
-        let world: [CellPosition: Material] = [target: .metal]
-        let acid = MaterialBehavior.forMaterial(.acid)
-        let action = acid.resolve(source: source, current: .acid, destinations: [],
-                                  direction: 1, maximumY: 10, canVisit: { _ in true },
-                                  material: { world[$0] ?? .empty }, moved: .empty,
-                                  secondary: [], thermal: { _ in .zero })
-        // Metal should not dissolve (corrodibility = 0)
-        XCTAssertFalse(action.writes.contains { $0.0 == target && $0.1 == .empty })
-    }
-
-    func testGlassAcidResistant() throws {
-        // Glass has corrodibility = 0
-        let source = CellPosition(x: 0, y: 0)
-        let target = CellPosition(x: 1, y: 0)
-        let world: [CellPosition: Material] = [target: .glass]
-        let acid = MaterialBehavior.forMaterial(.acid)
-        let action = acid.resolve(source: source, current: .acid, destinations: [],
-                                  direction: 1, maximumY: 10, canVisit: { _ in true },
-                                  material: { world[$0] ?? .empty }, moved: .empty,
-                                  secondary: [], thermal: { _ in .zero })
-        // Glass should not dissolve (corrodibility = 0)
-        XCTAssertFalse(action.writes.contains { $0.0 == target && $0.1 == .empty })
-    }
-
     /// Dense rock does NOT melt beside the same heat source that melts permafrost.
     /// Permafrost melts at heat > 30; dense rock has no melt behavior.
     func testDenseRockDoesNotMeltNearHeat() throws {
@@ -538,101 +510,131 @@ final class MaterialExpansionTests: XCTestCase {
         XCTAssertEqual(try sim.snapshot.material(at: p(0, 0)), .denseRock)
     }
 
-    /// Acid dissolves topsoil (corrodibility = 1).
-    func testAcidDissolvesTopsoil() throws {
-        let source = CellPosition(x: 0, y: 0)
-        let target = CellPosition(x: 1, y: 0)
-        let world: [CellPosition: Material] = [target: .topsoil]
-        let acid = MaterialBehavior.forMaterial(.acid)
-        let action = acid.resolve(source: source, current: .acid, destinations: [],
-                                  direction: 1, maximumY: 10, canVisit: { _ in true },
-                                  material: { world[$0] ?? .empty }, moved: .empty,
-                                  secondary: [], thermal: { _ in .zero })
-        // Topsoil should dissolve to empty
-        XCTAssertTrue(action.writes.contains { $0.0 == target && $0.1 == .empty })
+    // MARK: - Acid corrosion
+
+    /// One acid turn at `x` among `world`, with a random source that spells
+    /// `roll` most significant bit first. `draws` counts the source's calls.
+    private func acidTurn(x: Int, world: [CellPosition: Material],
+                          roll: Int) -> (action: MaterialAction, draws: Int) {
+        var draws = 0
+        let action = MaterialBehavior.forMaterial(.acid).resolve(
+            source: p(x), current: .acid, destinations: [], direction: 1, maximumY: 10,
+            canVisit: { _ in true }, material: { world[$0] ?? .empty }, moved: .empty,
+            secondary: [], thermal: { _ in .zero },
+            rng: {
+                let bit = draws < 8 && roll >> (7 - draws) & 1 == 1
+                draws += 1
+                return bit
+            })
+        return (action, draws)
     }
 
-    /// Acid dissolves sandstone (corrodibility = 1).
-    func testAcidDissolvesSandstone() throws {
-        let source = CellPosition(x: 0, y: 0)
-        let target = CellPosition(x: 1, y: 0)
-        let world: [CellPosition: Material] = [target: .sandstone]
-        let acid = MaterialBehavior.forMaterial(.acid)
-        let action = acid.resolve(source: source, current: .acid, destinations: [],
-                                  direction: 1, maximumY: 10, canVisit: { _ in true },
-                                  material: { world[$0] ?? .empty }, moved: .empty,
-                                  secondary: [], thermal: { _ in .zero })
-        // Sandstone should dissolve to empty
-        XCTAssertTrue(action.writes.contains { $0.0 == target && $0.1 == .empty })
+    private func dissolves(_ action: MaterialAction, at position: CellPosition) -> Bool {
+        action.writes.contains { $0.0 == position && $0.1 == .empty }
     }
 
-    /// Acid dissolves dense rock (corrodibility = 1).
-    func testAcidDissolvesDenseRock() throws {
-        let source = CellPosition(x: 0, y: 0)
-        let target = CellPosition(x: 1, y: 0)
-        let world: [CellPosition: Material] = [target: .denseRock]
-        let acid = MaterialBehavior.forMaterial(.acid)
-        let action = acid.resolve(source: source, current: .acid, destinations: [],
-                                  direction: 1, maximumY: 10, canVisit: { _ in true },
-                                  material: { world[$0] ?? .empty }, moved: .empty,
-                                  secondary: [], thermal: { _ in .zero })
-        // Dense rock should dissolve to empty
-        XCTAssertTrue(action.writes.contains { $0.0 == target && $0.1 == .empty })
+    func testHardnessScaledTiersDissolveBelowTheirChanceInEveryColumn() {
+        let chances: [(Material, Int)] = [
+            (.topsoil, 85), (.sandstone, 30), (.denseRock, 5), (.volcanicRock, 15),
+            (.permafrost, 70), (.coal, 80), (.wood, 65)
+        ]
+        for (material, chance) in chances {
+            for x in [0, 1] {
+                let world = [p(x + 1): material]
+                XCTAssertTrue(dissolves(acidTurn(x: x, world: world, roll: chance - 1).action, at: p(x + 1)),
+                              "\(material) at x=\(x), roll \(chance - 1)")
+                XCTAssertFalse(dissolves(acidTurn(x: x, world: world, roll: chance).action, at: p(x + 1)),
+                               "\(material) at x=\(x), roll \(chance)")
+            }
+        }
     }
 
-    /// Acid dissolves volcanic rock (corrodibility = 1).
-    func testAcidDissolvesVolcanicRock() throws {
-        let source = CellPosition(x: 0, y: 0)
-        let target = CellPosition(x: 1, y: 0)
-        let world: [CellPosition: Material] = [target: .volcanicRock]
-        let acid = MaterialBehavior.forMaterial(.acid)
-        let action = acid.resolve(source: source, current: .acid, destinations: [],
-                                  direction: 1, maximumY: 10, canVisit: { _ in true },
-                                  material: { world[$0] ?? .empty }, moved: .empty,
-                                  secondary: [], thermal: { _ in .zero })
-        // Volcanic rock should dissolve to empty
-        XCTAssertTrue(action.writes.contains { $0.0 == target && $0.1 == .empty })
+    func testColumnGatedMaterialsDissolveOnlyInEveryFourthColumnWithoutDrawing() {
+        for material in [Material.solid, .sand, .corpse] {
+            for x in 0...3 {
+                let turn = acidTurn(x: x, world: [p(x + 1): material], roll: 0)
+                XCTAssertEqual(dissolves(turn.action, at: p(x + 1)), x == 0, "\(material) at x=\(x)")
+                XCTAssertEqual(turn.draws, 0, "\(material) at x=\(x)")
+            }
+        }
     }
 
-    /// Acid dissolves permafrost (corrodibility = 1).
-    func testAcidDissolvesPermafrost() throws {
-        let source = CellPosition(x: 0, y: 0)
-        let target = CellPosition(x: 1, y: 0)
-        let world: [CellPosition: Material] = [target: .permafrost]
-        let acid = MaterialBehavior.forMaterial(.acid)
-        let action = acid.resolve(source: source, current: .acid, destinations: [],
-                                  direction: 1, maximumY: 10, canVisit: { _ in true },
-                                  material: { world[$0] ?? .empty }, moved: .empty,
-                                  secondary: [], thermal: { _ in .zero })
-        // Permafrost should dissolve to empty
-        XCTAssertTrue(action.writes.contains { $0.0 == target && $0.1 == .empty })
+    func testOneRollPerTurnPicksTheFirstNeighborWhoseRuleAllowsIt() {
+        let below = p(1, -1)
+        let right = p(2)
+        let world: [CellPosition: Material] = [below: .denseRock, right: .topsoil]
+        let high = acidTurn(x: 1, world: world, roll: 50)
+        XCTAssertFalse(dissolves(high.action, at: below))
+        XCTAssertTrue(dissolves(high.action, at: right))
+        XCTAssertEqual(high.draws, 8)
+        let low = acidTurn(x: 1, world: world, roll: 4)
+        XCTAssertTrue(dissolves(low.action, at: below))
+        XCTAssertFalse(dissolves(low.action, at: right))
+        XCTAssertEqual(low.draws, 8)
     }
 
-    /// Acid dissolves coal (corrodibility = 1).
-    func testAcidDissolvesCoal() throws {
-        let source = CellPosition(x: 0, y: 0)
-        let target = CellPosition(x: 1, y: 0)
-        let world: [CellPosition: Material] = [target: .coal]
-        let acid = MaterialBehavior.forMaterial(.acid)
-        let action = acid.resolve(source: source, current: .acid, destinations: [],
-                                  direction: 1, maximumY: 10, canVisit: { _ in true },
-                                  material: { world[$0] ?? .empty }, moved: .empty,
-                                  secondary: [], thermal: { _ in .zero })
-        // Coal should dissolve to empty
-        XCTAssertTrue(action.writes.contains { $0.0 == target && $0.1 == .empty })
+    func testMetalAndGlassSurviveEveryRoll() {
+        for material in [Material.metal, .glass] {
+            for roll in 0...255 {
+                let turn = acidTurn(x: 0, world: [p(1): material], roll: roll)
+                XCTAssertFalse(dissolves(turn.action, at: p(1)), "\(material), roll \(roll)")
+            }
+        }
     }
 
-    /// Acid dissolves wood (corrodibility = 1).
-    func testAcidDissolvesWood() throws {
-        let source = CellPosition(x: 0, y: 0)
-        let target = CellPosition(x: 1, y: 0)
-        let world: [CellPosition: Material] = [target: .wood]
-        let acid = MaterialBehavior.forMaterial(.acid)
-        let action = acid.resolve(source: source, current: .acid, destinations: [],
-                                  direction: 1, maximumY: 10, canVisit: { _ in true },
-                                  material: { world[$0] ?? .empty }, moved: .empty,
-                                  secondary: [], thermal: { _ in .zero })
-        // Wood should dissolve to empty
-        XCTAssertTrue(action.writes.contains { $0.0 == target && $0.1 == .empty })
+    private static let pitColumns = (0..<64).map { -96 + 3 * $0 }
+
+    /// 64 metal pits, each holding one `target` cell under one acid cell, run
+    /// until every target has dissolved or for 1024 ticks. Returns the tick at
+    /// which each pit's target went, and the final simulation.
+    private func runPits(_ target: Material) throws -> (ticks: [Int?], simulation: Simulation) {
+        var simulation = Simulation(seed: 77)
+        for x in Self.pitColumns {
+            for dx in -1...1 {
+                simulation.set(.metal, at: p(x + dx, -1))
+            }
+            for y in 0...1 {
+                simulation.set(.metal, at: p(x - 1, y))
+                simulation.set(.metal, at: p(x + 1, y))
+            }
+            simulation.set(target, at: p(x, 0))
+            simulation.set(.acid, at: p(x, 1))
+        }
+        var ticks = [Int?](repeating: nil, count: Self.pitColumns.count)
+        for tick in 1...1024 where ticks.contains(nil) {
+            try simulation.advance()
+            for (pit, x) in Self.pitColumns.enumerated() where ticks[pit] == nil {
+                if try simulation.snapshot.material(at: p(x, 0)) == .empty { ticks[pit] = tick }
+            }
+        }
+        return (ticks, simulation)
+    }
+
+    func testAcidCorrodesHarderTiersLater() throws {
+        // In order of rising hardness.
+        let tiers: [Material] = [.topsoil, .coal, .permafrost, .wood, .sandstone, .volcanicRock, .denseRock]
+        var previous: [Int]?
+        for material in tiers {
+            let ticks = try runPits(material).ticks.compactMap { $0 }
+            XCTAssertEqual(ticks.count, Self.pitColumns.count, "\(material): every pit dissolves")
+            if let previous {
+                for (pit, tick) in ticks.enumerated() {
+                    XCTAssertGreaterThanOrEqual(tick, previous[pit], "\(material), pit \(pit)")
+                }
+                XCTAssertGreaterThan(ticks.reduce(0, +), previous.reduce(0, +), "\(material)")
+            }
+            previous = ticks
+        }
+    }
+
+    func testAcidLeavesMetalAndGlass() throws {
+        for material in [Material.metal, .glass] {
+            let simulation = try runPits(material).simulation
+            XCTAssertEqual(simulation.snapshot.tick, 1024)
+            for x in Self.pitColumns {
+                XCTAssertEqual(try simulation.snapshot.material(at: p(x, 0)), material, "x=\(x)")
+                XCTAssertEqual(try simulation.snapshot.material(at: p(x, 1)), .acid, "x=\(x)")
+            }
+        }
     }
 }

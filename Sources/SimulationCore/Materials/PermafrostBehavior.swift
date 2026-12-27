@@ -1,22 +1,22 @@
-import Foundation
-
-/// Frozen soil — falls like a powder, melts at neighbor heat > 30, carries heat when moving.
+/// Frozen soil: settles like a powder and melts to water beside fire, lava or a
+/// neighbor hotter than its melt point.
 final class PermafrostBehavior: MovingBehavior, @unchecked Sendable {
+    /// Cells scanned for a heat source.
+    private static let neighborOffsets = [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)]
+
     /// Heat threshold above which permafrost melts to water: the permafrost row's meltPoint.
     static var meltThreshold: UInt16 {
         guard let point = Material.permafrost.properties.meltPoint else {
-            preconditionFailure("permafrost row declares no meltPoint")
+            preconditionFailure("The permafrost row declares no meltPoint")
         }
         return point
     }
 
-    override var acts: Bool { true }
-    override var usesDirection: Bool { true }
-    override func offsets(direction: Int) -> [(Int, Int)] {
-        [(0, -1), (direction, -1), (-direction, -1)]
-    }
     override func canDisplace(_ material: Material, dy: Int) -> Bool {
         material == .water || material == .oil
+    }
+    override func offsets(direction: Int) -> MoveOffsets {
+        MoveOffsets((0, -1), (direction, -1), (-direction, -1))
     }
 
     override func resolve(source: CellPosition, current: Material, destinations: [CellPosition],
@@ -26,33 +26,20 @@ final class PermafrostBehavior: MovingBehavior, @unchecked Sendable {
                           secondary: [CellPosition],
                           thermal: (CellPosition) -> ThermalCellState,
                           rng: () -> Bool = { false }) -> MaterialAction {
-        // Check 8-connected neighbors for heat > meltThreshold
-        let neighbors8 = [(-1,-1),(0,-1),(1,-1),(-1,0),(1,0),(-1,1),(0,1),(1,1)]
-        let hasHeatSource = neighbors8.contains { dx, dy in
-            let t = CellPosition(x: source.x + dx, y: source.y + dy)
-            guard canVisit(t) else { return false }
-            let m = material(t)
-            if m == .fire || m == .lava { return true }
-            return thermal(t).heat > Self.meltThreshold
+        let hasHeatSource = Self.neighborOffsets.contains { dx, dy in
+            let target = CellPosition(x: source.x + dx, y: source.y + dy)
+            guard canVisit(target) else { return false }
+            let neighbor = material(target)
+            if neighbor == .fire || neighbor == .lava { return true }
+            return thermal(target).heat > Self.meltThreshold
         }
         if hasHeatSource {
-            // Melts to water
-            var action = MaterialAction()
-            action.writes.append((source, .water))
-            action.moved.append(source)
-            action.thermalWrites.append((source, .zero))
-            return action
+            return MaterialAction(writes: [(source, .water)], moved: [source],
+                                  thermalWrites: [(source, .zero)])
         }
-        // Otherwise falls like a powder — carry thermal state like IceBehavior
-        var action = super.resolve(source: source, current: current, destinations: destinations,
-                                   direction: direction, maximumY: maximumY, canVisit: canVisit,
-                                   material: material, moved: moved,
-                                   secondary: secondary, thermal: thermal, rng: rng)
-        // Preserve heat when moving (like IceBehavior: write to ALL moved cells)
-        let sourceHeat = thermal(source).heat
-        for pos in action.moved {
-            action.thermalWrites.append((pos, ThermalCellState(heat: sourceHeat, isBurning: false, burnElapsed: 0, fireElapsed: 0, steamDragPhase: 0)))
-        }
-        return action
+        return super.resolve(source: source, current: current, destinations: destinations,
+                             direction: direction, maximumY: maximumY, canVisit: canVisit,
+                             material: material, moved: moved,
+                             secondary: secondary, thermal: thermal, rng: rng)
     }
 }

@@ -159,6 +159,57 @@ final class PhasedScheduleBoundaryTests: XCTestCase {
         XCTAssertLessThanOrEqual(reach, PhasedChunkTable.maximumReach)
     }
 
+    // MARK: - Acid on the hardness-scaled tiers
+
+    /// Acid rolls against every hardness-scaled tier on one and four workers,
+    /// and a world saved mid-corrosion and restored goes on as the unsaved one.
+    func testAcidOnTiersAgreesAcrossWorkerCountsAndAfterASaveMidCorrosion() throws {
+        let tiers: [Material] = [.topsoil, .sandstone, .denseRock, .volcanicRock, .permafrost, .coal, .wood]
+        let fills = [
+            Fill(material: .metal, x: -36..<36, y: -41 ..< -40),
+            Fill(material: .metal, x: -36 ..< -35, y: -40 ..< -20),
+            Fill(material: .metal, x: 35..<36, y: -40 ..< -20),
+            Fill(material: .acid, x: -35..<35, y: -34 ..< -28),
+        ] + tiers.enumerated().map { index, material in
+            Fill(material: material, x: -35 + 10 * index ..< -25 + 10 * index, y: -40 ..< -34)
+        }
+        let seed: UInt64 = 3400
+        let saveTick = 20
+        let endTick = 40
+        let tierCells = tiers.count * 10 * 6
+        func tierCount(_ snapshot: SimulationSnapshot) -> Int {
+            let counts = materialCounts(snapshot)
+            return tiers.reduce(0) { $0 + counts[$1, default: 0] }
+        }
+
+        var survivors = 0
+        _ = try runScene(seed: seed, ticks: endTick, fills: fills, inspect: { tick, snapshot in
+            if tick == saveTick { survivors = tierCount(snapshot) }
+        })
+        XCTAssertLessThan(survivors, tierCells, "acid has dissolved some tier cells by the save")
+        XCTAssertGreaterThan(survivors, 0, "some tier cells are left at the save")
+
+        var simulation = Simulation(seed: seed, schedule: try .phased(workers: 4))
+        try place(fills, into: &simulation)
+        for _ in 0..<saveTick {
+            try simulation.advance(activeChunks: Self.materialRegion)
+        }
+        let run = BeaconRun(seed: seed, course: BeaconCourse(seed: seed), simulation: simulation,
+                            character: FixtureCharacter(), collected: [false, false], outcome: .playing,
+                            facing: 1, pulseCooldown: 0, pulseFlash: [], pulseFlashRemaining: 0,
+                            health: 3, damageCooldown: 0, lastDamageSource: nil, ventCooling: 0,
+                            warden: ChimeWarden(position: CellPosition(x: 0, y: -1)))
+        let codec = SaveCodec()
+        var restored = try codec.decode(try codec.encode(run)).simulation
+        XCTAssertEqual(restored.snapshot.digest, simulation.snapshot.digest, "after restore")
+        for tick in saveTick + 1...endTick {
+            try simulation.advance(activeChunks: Self.materialRegion)
+            try restored.advance(activeChunks: Self.materialRegion)
+            XCTAssertEqual(restored.snapshot.digest, simulation.snapshot.digest, "tick \(tick)")
+        }
+        XCTAssertLessThan(tierCount(simulation.snapshot), survivors, "corrosion goes on after the restore")
+    }
+
     // MARK: - Chunks outside worldRect
 
     /// Sand falls from a chunk inside a small `worldRect` through chunks that

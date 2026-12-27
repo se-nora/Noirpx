@@ -10,7 +10,7 @@ fixture positions. The deprecated public `BeaconRun.beaconPositions`,
 `BeaconRun.goalPosition`, and `BeaconRun.ventX` constants retain their original
 fixed-course values for source compatibility. They match seed 42 but must not be
 used to locate fixtures for arbitrary seeds; use the corresponding fields of
-`run.course`. Gameplay and rendering use that generated course, not the legacy
+`run.course`. Gameplay uses that generated course, not the legacy
 constants. At tick 1 it installs a rock floor x=-40...160 at y=-2
 except a gap starting at 36...40 of width 10...12, a 3-cell-high, 5-cell-wide
 step starting at 14...16, and 6-cell-wide sand starting at 65...69, from y=-1
@@ -30,10 +30,9 @@ courses, not guarantees after painting or a general reachability proof.
 The finite generator does not reject or repair layouts.
 Five pitch cells at x=6...10, y=13 form a small floating experimental fixture
 above the start, clear of the standing route. It does not ignite by itself:
-paint fire beside it and water beside the orange cell to quench it. The host
-applies paint before physics, and ignition requires multiple heat transfers;
-display callbacks may still skip states under
-load.
+paint fire beside it and water beside the orange cell to quench it. Paint
+queued with `paint` applies before that tick's physics, and ignition requires
+multiple heat transfers.
 Materials update before the character. After movement, a lower-left character
 y of -20 or below loses, taking precedence over damage and marker checks. Otherwise,
 the vent and health rules below run before marker checks; lethal damage also
@@ -41,25 +40,28 @@ takes precedence over a simultaneous goal. If alive,
 overlap of the 5 × 9 body with each generated 5 × 12 marker collects it.
 Overlap with the generated gate wins only once both flags are
 set; visiting early does not automatically win later. Markers are not cells and
-cannot be painted away. The renderer draws the vent, uncollected amber outlines,
-gray locked or green unlocked gate, warden, pulse flash and player over the
-materials, in that order. While the living warden overlaps the player, a bar
-on the player's top visible row and a bell icon above it are drawn in the warden's
-current warning/danger/recovery color, so the opaque player cannot hide the
-encounter phase; the rest of the player retains its protection color. The bell's
-upper row includes two phase-colored pixels that remain visible even if the
-lower icon and entire phase bar are covered by hazards, provided that row is
-within the viewport. A win or failure freezes ticks and ignores paint until
-restart. Other than body protection, brushes remain unrestricted, so players
-can bridge or erase obstacles.
+cannot be painted away.
+A win or failure freezes ticks and ignores paint until restart. Other than body
+protection, brushes remain unrestricted, so players can bridge or erase
+obstacles.
+
+The app starts no Beacon Run; tests and the capture tool (`CaptureComparison
+--ref <git-ref> --world-type beacon`) do. A captured frame shows the lit
+material cells, the player over them and, when enabled, the app's HUD on top.
+The player is the
+[witch](ragdoll.md#witch-layer), idle and facing right at the character's
+position because the run has no `WitchBody`, with the hazard marks described
+below in front of her. The markers, gate, vent, Chime Warden, pulse flash and
+damage protection are run state without a picture, and the HUD does not show
+them.
 
 The heat vent is a non-material course fixture occupying the generated vent x
-range and y=0...6, just before the gate. Its striped red area is hot; blue means cooled.
+range and y=0...6, just before the gate. It is either hot or cooled.
 Its contact rectangle uses inclusive cells against the character's half-open
 body rectangle; touching only an edge is not contact. It can be jumped over.
 After material physics and character movement on each playing tick, the vent
 samples post-physics water in the generated vent x range, y=-1...3. The sensor includes the
-space immediately above the floor, so water painted on the visible base at
+space immediately above the floor, so water painted on the vent's base at
 y=0 can fall to y=-1 and still cool it. Any water there resets
 cooling to 120 ticks without consuming the water; otherwise the cooling timer
 decrements toward zero. It is safe on the wet tick and while the remaining timer
@@ -80,24 +82,24 @@ tick do not damage. Out-of-world cells are ignored. Newly ignited material
 can hurt immediately. Overlapping fire and burning oil or pitch, and every
 edge-adjacent burning pitch cell, receive black or white marks at their exact
 cells. Every boundary mark chooses black or white to maximize its minimum
-contrast against visible, unmarked orthogonal neighbors; fully surrounded
+contrast against visible, unmarked orthogonal neighbors, where a cell of the
+body box counts as the middle tone of the witch's robe; fully surrounded
 interior marks use a world-anchored checkerboard. A one-cell-wide region can
 therefore be a solid contrasting band. A single pixel cannot achieve high
 contrast against both black and white neighbors simultaneously; the choice is
 the best of the two colors, not a 4.5:1 guarantee for every boundary.
 This replaces the pitch's orange only at contact.
-Cold or merely hot fuel has no mark. The HUD identifies the last hit while the shield is active;
-Help explains the contact rules. Display callbacks can still skip hazard states.
+Cold or merely hot fuel has no mark.
 
 Fire, hot vent or threatening warden contact deals one damage immediately
 when the global protection timer is zero, setting it to 30 ticks. Simultaneous
 contacts produce only one hit, identified in priority order fire, vent, warden.
 The timer decrements
 on each subsequent playing tick, including outside the vent or while cooled;
-contact can damage again on the tick it reaches zero. A pink character and the
-HUD show the remaining protection; health does not regenerate. Zero health
-ends the run as `exhausted`. Restart restores all health and timers and clears
-the last-hit source.
+contact can damage again on the tick it reaches zero. `lastDamageSource` names
+the last hit until the timer reaches zero. Health does not regenerate. Zero
+health ends the run as `exhausted`. Restart restores all health and timers and
+clears the last-hit source.
 The vent does not itself alter material rules or the material snapshot digest.
 
 The Chime Warden is a single 5 × 6-cell, non-material rectangle; it does not
@@ -106,8 +108,8 @@ checks that every body cell is free of blocking material and every cell directly
 under its width has blocking material support. If not, it is removed permanently for
 that run, including if moving sand buries it or its support is erased. It does
 not fall, climb, teleport, respawn or search for a new floor. Otherwise its
-60-tick phase advances modulo 60. Phases 0...23 are amber warning, 24...35
-red contact danger, and 36...59 purple recovery; phase zero is the initial
+60-tick phase advances modulo 60. Phases 0...23 are warning, 24...35
+contact danger, and 36...59 recovery; phase zero is the initial
 state. Every sixth phase (including zero), it attempts one horizontal cell,
 initially left. It reverses without moving when its next full rectangle lacks
 clearance or support, or would leave the patrol lower-left bounds. Water,
@@ -121,13 +123,11 @@ can still change the area; the next validation applies the removal rule.
 This intentionally bounded terrain response is not general enemy navigation.
 
 The Silt Pulse fires in the last nonzero horizontal movement direction (initially
-right), even if movement is blocked. Holding F on macOS or the iOS bolt button
-repeats; a tap between ticks is buffered. Accessibility activation fires once.
-Controls, held state, and buffered presses clear on restart, lifecycle changes,
-diagnostics transitions, and macOS focus loss. A press during cooldown is not
-queued for later unless held. A pulse costs 18 ticks of cooldown, decremented at
-the start of each subsequent completed gameplay tick; holding fires again when
-it reaches zero. The overlay displays remaining ticks or READY.
+right), even if movement is blocked. A playing tick fires it when `advance`
+receives `pulse` and the cooldown is zero; a `pulse` during cooldown is not
+queued. A pulse costs 18 ticks of cooldown, decremented once on each later
+playing tick, after character movement and before the pulse check. A caller that
+keeps passing `pulse` fires again on the tick the cooldown reaches zero.
 
 After material commands and physics, character movement, timer decrements, and
 fall/damage/goal checks, a playing run may fire. Thus a winning or failing tick cannot
@@ -139,9 +139,9 @@ empty, water, fire and oil are transparent and unchanged. Each pulse inspects at
 most 90 cells and removes at most five. It uses the post-physics snapshot, so
 paint commands applied this tick affect occlusion; removed sand affects physics
 on the next tick. Like painting, this explicit action can modify frozen chunks.
-The completed material snapshot includes removals. A cyan flash of the traced
-cells, including hits, lasts four gameplay ticks (the firing tick included);
-the renderer only reads it. If any traced cell reaches the living warden, the
+The completed material snapshot includes removals. `pulseFlash` holds the
+traced cells, including hits, for four gameplay ticks (the firing tick
+included). If any traced cell reaches the living warden, the
 warden is removed after tracing; rock, pitch and the first sand per lane shield it,
 and sand excavation still occurs normally in every lane. The pulse is not
 stopped by the warden. For an overlapping warden, a separate near-field check
@@ -155,7 +155,7 @@ Restart recreates the warden, initial facing, cooldown and
 empty flash.
 
 Course layout, warden position/direction/phase/alive state, character, health,
-vent, pulse and progression state and queued input are separate from
+vent, pulse and progression state are separate from
 `SimulationSnapshot` and its digest, so the digest does not represent a
 complete gameplay state. There is no respawn except restart. Richer gameplay,
 physical-device lifecycle and performance validation remain open.

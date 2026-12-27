@@ -285,7 +285,9 @@ in-memory invariant that an expired shield clears the recorded source; a
 nonzero source with a zero cooldown is invalid. It recomputes `occupiedCount` per chunk and the
 material digest; the digest must equal the header value. Thermal data is
 preserved verbatim for any nonempty material, including materials that are not
-currently flammable, because the simulation itself stores it.
+currently flammable, because the simulation itself stores it. A saved string
+that is not valid UTF-8 is rejected with `SaveError.invalidGameplayField`
+naming that string's own field.
 
 ```swift
 public enum SaveCountField: Equatable, Sendable {
@@ -297,6 +299,8 @@ public enum SaveField: Equatable, Sendable {
     case wardenPosition, wardenDirection, wardenPhase, outcome, collected
     case health, facing, pulseCooldown, damageCooldown, damageSource
     case ventCooling, pulseFlash, nextPickupId, nextCreatureId
+    case biomeName, biomeHazardKind, wandSlotBlueprintId, wandModifierQueue, creatureKind
+    case creatureStatus, wandPartId, sanctuaryOfferPayload
 }
 
 public enum SavePickupField: Equatable, Sendable {

@@ -29,12 +29,25 @@ public enum SaveField: Equatable, Sendable {
     case wardenPosition, wardenDirection, wardenPhase, outcome, collected
     case health, facing, pulseCooldown, damageCooldown, damageSource
     case ventCooling, pulseFlash
+    // Biome validation fields
+    /// The saved biome name is not valid UTF-8.
+    case biomeName
+    /// A saved biome hazard's kind is not valid UTF-8.
+    case biomeHazardKind
     // Wand loadout validation fields (added for save-decode-hardening)
     case wandCapacity, wandActiveSlotIndex, wandSlotCount, wandCastState, wandNextSlotIndex
+    /// A wand slot's saved blueprint id is not valid UTF-8.
+    case wandSlotBlueprintId
+    /// A saved entry of a wand's modifier queue is not valid UTF-8.
+    case wandModifierQueue
     // Perk validation field
     case perkType
     // Creature status validation fields
-    case creatureStatus, creatureStatusSource
+    /// The saved creature kind is not valid UTF-8.
+    case creatureKind
+    /// The saved creature state is unknown or not valid UTF-8.
+    case creatureStatus
+    case creatureStatusSource
     case creatureBitePause
     // A living wand creature: its wand state is not saved.
     case creatureWand
@@ -59,8 +72,8 @@ public enum SaveField: Equatable, Sendable {
     /// order, or a kind holds more offers than the shop generates.
     case sanctuaryOfferKind
     /// An offer's payload is out of range: a wand or flask-fill ordinal, a
-    /// flask liquid or cell count, a perk the shop never sells, or a legacy
-    /// block's wand flag or index.
+    /// flask liquid or cell count, a perk the shop never sells, a legacy
+    /// block's wand flag or index, or a spell id that is not valid UTF-8.
     case sanctuaryOfferPayload
     /// The run's modifiers never reach a sanctuary (hardcore, no sanctuary).
     case sanctuaryModifiers
@@ -125,7 +138,8 @@ public enum SaveField: Equatable, Sendable {
     /// A carried or installed part sets an unknown flag bit.
     case wandPartFlags
     /// A carried or installed part's id is not 1 to
-    /// `ValidationBounds.maxPartIdBytes` UTF-8 bytes.
+    /// `ValidationBounds.maxPartIdBytes` UTF-8 bytes, or a dropped part's id is
+    /// not valid UTF-8 (its other failures are `invalidPickup`).
     case wandPartId
     /// An installed part's type does not match its core, grip or emitter slot.
     case installedPartSlot

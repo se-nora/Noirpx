@@ -34,6 +34,36 @@ final class SaveDecodeHardeningTests: XCTestCase {
         return try codec.encodeRun(state)
     }
 
+    /// Sets the first byte of the one saved string equal to `needle` to 0xFF,
+    /// reseals, and asserts the decode error names `field`.
+    private func assertNonUTF8Rejected(_ needle: String, in state: RunSaveState, _ field: SaveField,
+                                       file: StaticString = #filePath, line: UInt = #line) throws {
+        let original = try encodeState(state)
+        XCTAssertNoThrow(try codec.decodeRun(original), "unpatched save", file: file, line: line)
+        let utf8 = Array(needle.utf8)
+        let saved = [UInt8(truncatingIfNeeded: utf8.count), UInt8(truncatingIfNeeded: utf8.count >> 8)] + utf8
+        let content = runContent(original)
+        let matches = (SaveCodec.headerByteCount...(content.count - saved.count))
+            .filter { content[$0..<($0 + saved.count)].elementsEqual(saved) }
+        guard matches.count == 1 else {
+            XCTFail("\(matches.count) saved strings equal \(needle), expected 1", file: file, line: line)
+            return
+        }
+        let bytes = editingRunContent(original) { $0[matches[0] + 2] = 0xFF }
+        XCTAssertThrowsError(try codec.decodeRun(bytes), file: file, line: line) { error in
+            XCTAssertEqual(error as? SaveError, .invalidGameplayField(field), file: file, line: line)
+        }
+    }
+
+    /// The first saved creature alone, without the relations and boss that name others.
+    private func makeOneCreatureState() throws -> (state: RunSaveState, creature: CreatureSaveState) {
+        let state = try makeValidRunSaveState()
+        var creature = try XCTUnwrap(state.creatures.first)
+        creature.packId = nil
+        creature.lockedTargetId = nil
+        return (withModifiedState(state, creatures: [creature], clearBoss: true), creature)
+    }
+
     // MARK: - Byte reading helpers
 
     private func readU8(_ bytes: [UInt8], _ offset: inout Int) -> UInt8 {
@@ -592,6 +622,75 @@ final class SaveDecodeHardeningTests: XCTestCase {
         }
     }
     
+    // MARK: - Saved strings that are not UTF-8
+
+    func testBiomeNameThatIsNotUTF8Throws() throws {
+        let state = withModifiedState(try makeValidRunSaveState(), biomeName: "utf8-probe-biome")
+        try assertNonUTF8Rejected("utf8-probe-biome", in: state, .biomeName)
+    }
+
+    func testWandSlotBlueprintIdThatIsNotUTF8Throws() throws {
+        let state = try makeValidRunSaveState()
+        var wands = state.wands
+        let wand = try XCTUnwrap(wands.first)
+        var slots = wand.slots
+        slots[0] = SpellSaveState(blueprintId: "utf8-probe-spell", cooldownRemaining: 0, modifierApplied: false)
+        wands[0] = WandSaveState(
+            capacity: wand.capacity,
+            activeSlotIndex: wand.activeSlotIndex,
+            castDelayTicks: wand.castDelayTicks,
+            rechargeTimeTicks: wand.rechargeTimeTicks,
+            manaMax: wand.manaMax,
+            manaRegenPerTick: wand.manaRegenPerTick,
+            spreadDegrees: wand.spreadDegrees,
+            slots: slots
+        )
+        try assertNonUTF8Rejected("utf8-probe-spell", in: withModifiedState(state, wands: wands),
+                                  .wandSlotBlueprintId)
+    }
+
+    func testWandModifierQueueThatIsNotUTF8Throws() throws {
+        let state = try makeValidRunSaveState()
+        var runtimes = state.wandRuntimes
+        let runtime = try XCTUnwrap(runtimes.first)
+        runtimes[0] = WandController.WandRuntimeState(
+            manaCurrent: runtime.manaCurrent,
+            cooldowns: runtime.cooldowns,
+            castState: runtime.castState,
+            nextSlotIndex: runtime.nextSlotIndex,
+            rngState: runtime.rngState,
+            modifierQueue: ["utf8-probe-modifier"],
+            pendingAimOffsets: runtime.pendingAimOffsets
+        )
+        try assertNonUTF8Rejected("utf8-probe-modifier", in: withModifiedState(state, wandRuntimes: runtimes),
+                                  .wandModifierQueue)
+    }
+
+    func testCreatureKindThatIsNotUTF8Throws() throws {
+        let (state, creature) = try makeOneCreatureState()
+        try assertNonUTF8Rejected(creature.kind.rawValue, in: state, .creatureKind)
+    }
+
+    func testCreatureStateThatIsNotUTF8Throws() throws {
+        let (state, creature) = try makeOneCreatureState()
+        try assertNonUTF8Rejected(creature.state.rawValue, in: state, .creatureStatus)
+    }
+
+    func testBiomeHazardKindThatIsNotUTF8Throws() throws {
+        let hazard = BiomeHazardSaveState(
+            id: 1,
+            kind: .fallingIce,
+            position: CellPosition(x: 0, y: 0),
+            size: CellPosition(x: 1, y: 1),
+            fallSpeed: 1,
+            landed: false,
+            stepAccumulator: 0,
+            damage: 10
+        )
+        let state = withModifiedState(try makeValidRunSaveState(), biomeHazards: [hazard])
+        try assertNonUTF8Rejected("fallingIce", in: state, .biomeHazardKind)
+    }
+
     // MARK: - Case 8: Empty chunk allocation (chunkCount > remainingPayloadBytes / 8)
 
     func testChunkCountExceedsPayloadThrows() throws {

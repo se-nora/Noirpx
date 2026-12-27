@@ -603,6 +603,12 @@ final class PickupSaveTests: XCTestCase {
         assertThrows(expected, "decode") { _ = try codec.decodeRun(bytes) }
     }
 
+    func testRejectsPartIdThatIsNotUTF8() throws {
+        let (original, kind) = try partSave(partId: "p")
+        let bytes = editingRunContent(original) { patch(&$0, at: kind + 14, 0xFF, width: 1) }
+        assertThrows(.invalidGameplayField(.wandPartId), "decode") { _ = try codec.decodeRun(bytes) }
+    }
+
     func testRejectsUnknownPartFlagBits() throws {
         let expected = SaveError.invalidPickup(id: 1, field: .partFlags)
         try assertStateRejected([partPickup(flags: WandPartFlags(rawValue: 0x10))], expected)

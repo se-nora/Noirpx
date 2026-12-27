@@ -369,8 +369,10 @@ final class WandPartSaveTests: XCTestCase {
     }
 
     func testPartIdThatIsNotUTF8IsRejected() throws {
-        try assertDecodeRejects(.invalidGameplayField(.coursePosition),
-                                block(carried: [entry(type: 0, id: [0xFF])]))
+        let expected = SaveError.invalidGameplayField(.wandPartId)
+        try assertDecodeRejects(expected, block(carried: [entry(type: 0, id: [0xFF])]), "carried")
+        try assertDecodeRejects(expected, block(records: [[entry(type: 0, id: [0xFF]), entry(type: 1),
+                                                           entry(type: 2)], nil]), "installed")
     }
 
     func testInstalledPartOfTheWrongTypeIsRejectedOnEveryPath() throws {

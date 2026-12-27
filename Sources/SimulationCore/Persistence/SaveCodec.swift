@@ -2229,13 +2229,13 @@ public struct SaveCodec: Sendable {
             offset += 8
             return value
         }
-        func payloadString() throws -> String {
+        func payloadString(_ field: SaveField) throws -> String {
             let len = Int(try payloadU16())
             guard offset + len <= contentEnd else {
                 throw SaveError.truncatedInput(neededBytes: offset + len, availableBytes: contentEnd)
             }
             guard let str = String(data: Data(bytes[offset..<(offset + len)]), encoding: .utf8) else {
-                throw SaveError.invalidGameplayField(.coursePosition)
+                throw SaveError.invalidGameplayField(field)
             }
             offset += len
             return str
@@ -2270,7 +2270,7 @@ public struct SaveCodec: Sendable {
                 spreadDelta: Int8(bitPattern: try payloadU8()))
             let partFlags = WandPartFlags(rawValue: try payloadU8())
             return WandPart.SaveState(partType: partType, tier: tier, statDeltas: statDeltas,
-                                      flags: partFlags, partId: try payloadString())
+                                      flags: partFlags, partId: try payloadString(.wandPartId))
         }
 
         // ---- Simulation state ----
@@ -2541,7 +2541,7 @@ public struct SaveCodec: Sendable {
         let runKills = Int(try payloadU32())
         let level = Int(try payloadI32())
         try validateLevel(level)
-        let biomeName = try payloadString()
+        let biomeName = try payloadString(.biomeName)
         let outcome = try outcomeFromCodeCaveRun(try payloadU8())
         let causeOfDeath = try damageCauseFromCodeCaveRun(try payloadU8())
         let lastDamageCause = try damageCauseFromCodeCaveRun(try payloadU8())
@@ -2612,7 +2612,7 @@ public struct SaveCodec: Sendable {
             for _ in 0..<capacity {
                 let hasSpell = try payloadU8()
                 if hasSpell == 1 {
-                    let blueprintId = try payloadString()
+                    let blueprintId = try payloadString(.wandSlotBlueprintId)
                     let cooldownRemaining = try payloadU16()
                     // Reserved byte (formerly refundable mana). Older saves
                     // may hold a nonzero value from mid-sequence; that mana
@@ -2692,7 +2692,7 @@ public struct SaveCodec: Sendable {
             let modifierQueueCount = Int(try payloadU32())
             var modifierQueue: [String] = []
             for _ in 0..<modifierQueueCount {
-                modifierQueue.append(try payloadString())
+                modifierQueue.append(try payloadString(.wandModifierQueue))
             }
             let pendingAimOffsetCount = Int(try payloadU32())
             var pendingAimOffsets: [CellPosition] = []
@@ -2744,13 +2744,13 @@ public struct SaveCodec: Sendable {
         var creatures: [CreatureSaveState] = []
         for _ in 0..<creatureCount {
             let id = try payloadU64()
-            let kindRaw = try payloadString()
+            let kindRaw = try payloadString(.creatureKind)
             guard let kind = Creature.Kind(rawValue: kindRaw) else {
                 throw SaveError.creatureKindUnknown(kindRaw)
             }
             let posX = Int(try payloadI32())
             let posY = Int(try payloadI32())
-            let stateRaw = try payloadString()
+            let stateRaw = try payloadString(.creatureStatus)
             guard let creatureState = Creature.State(rawValue: stateRaw) else {
                 throw SaveError.invalidGameplayField(.creatureStatus)
             }
@@ -2853,7 +2853,7 @@ public struct SaveCodec: Sendable {
         var biomeHazards: [BiomeHazardSaveState] = []
         for _ in 0..<hazardCount {
             let id = try payloadU64()
-            let kindRaw = try payloadString()
+            let kindRaw = try payloadString(.biomeHazardKind)
             guard let kind = BiomeHazard.Kind(rawValue: kindRaw) else {
                 throw SaveError.biomeHazardKindUnknown(kindRaw)
             }
@@ -2963,7 +2963,7 @@ public struct SaveCodec: Sendable {
                 let payload: SanctuaryOfferSaveState.Payload
                 switch kind {
                 case .spell:
-                    payload = .spell(blueprintId: try payloadString())
+                    payload = .spell(blueprintId: try payloadString(.sanctuaryOfferPayload))
                 case .wand:
                     let ordinal = Int(try payloadU8())
                     payload = .wand(ordinal: ordinal, wand: WandSaveState(fromWand: try readWandEntry()))
@@ -2991,7 +2991,7 @@ public struct SaveCodec: Sendable {
             }
             var offers: [SanctuaryOfferSaveState] = []
             for _ in 0..<spellCount {
-                let blueprintId = try payloadString()
+                let blueprintId = try payloadString(.sanctuaryOfferPayload)
                 offers.append(SanctuaryOfferSaveState(price: Int(try payloadI32()),
                                                       payload: .spell(blueprintId: blueprintId)))
             }

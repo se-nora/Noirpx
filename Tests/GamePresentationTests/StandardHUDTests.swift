@@ -34,23 +34,35 @@ final class StandardHUDTests: XCTestCase {
                        worldMapOpen: Bool = false,
                        touchControls: Bool = false,
                        minimumTouchTarget: Int = 44,
-                       safeAreaInsets: HUDInsets = .zero) -> DisplayListState {
+                       safeAreaInsets: HUDInsets = .zero,
+                       worldKind: DisplayWorldKind = .cave,
+                       depth: Int? = nil,
+                       biomeName: String? = nil,
+                       errorMessage: String? = nil,
+                       titleScreen: Bool = false,
+                       settingsOpen: Bool = false,
+                       sandboxPlayback: SandboxPlaybackDisplay? = nil,
+                       bossBar: BossBarState? = nil,
+                       flaskContents: [Material: Int] = [.water: 3],
+                       playerStatuses: StatusSlots = StatusSlots()) -> DisplayListState {
         let wand = Wand(slots: [Spell(blueprint: .placeholder), nil, Spell(blueprint: .placeholder), nil],
                         activeSlotIndex: 1)
         return DisplayListState(
             version: "0.0.0",
-            worldKind: .cave,
+            worldKind: worldKind,
             seed: 42,
             worldWidth: 1024,
             worldHeight: 512,
             position: CellPosition(x: 0, y: 0),
             tick: 10,
+            depth: depth,
+            biomeName: biomeName,
             outcome: outcome,
             health: 2,
             maxHealth: 3,
             energy: 90,
             maxEnergy: 180,
-            flaskContents: [.water: 3],
+            flaskContents: flaskContents,
             flaskCapacity: 10,
             selectedMaterial: .sand,
             brushRadius: 3,
@@ -62,6 +74,7 @@ final class StandardHUDTests: XCTestCase {
             worldMap: WorldMap(worldMinX: -512, worldMinY: -256, worldWidth: 1024, worldHeight: 512, blockSize: 4),
             framesPerSecond: 59.84,
             renderedChunks: 12,
+            errorMessage: errorMessage,
             worldMapOpen: worldMapOpen,
             inventoryOpen: inventory,
             materialPickerOpen: picker,
@@ -73,9 +86,14 @@ final class StandardHUDTests: XCTestCase {
             wandEditBuffer: wandEdit ? wand.slots : [],
             wandEditSourceSlot: wandEditSourceSlot,
             pauseOpen: pause,
+            titleScreen: titleScreen,
+            settingsOpen: settingsOpen,
             viewportWidth: width,
             viewportHeight: height,
-            safeAreaInsets: safeAreaInsets
+            safeAreaInsets: safeAreaInsets,
+            sandboxPlayback: sandboxPlayback,
+            playerStatuses: playerStatuses,
+            bossBar: bossBar
         )
     }
 
@@ -119,13 +137,13 @@ final class StandardHUDTests: XCTestCase {
         let ids = ui.children.map { $0.id }
         // Order is intentional: in-game HUD first (HudBar, WandSlotStrip, bossBar, hoverLabel, then
         // panels: inventory, materialPicker, debugPanel, wandEditPanel, worldMap, touchControls,
-        // sanctuaryPanel, sanctuaryPerkPanel, wandAssemblyPanel), then the sandboxPlayback panel, then screen overlays (titleScreen,
+        // sanctuaryPanel, sanctuaryPerkPanel, wandAssemblyPanel, hostErrorBanner), then the sandboxPlayback panel, then screen overlays (titleScreen,
         // seedEntry, sandboxList, deathSummary, craftingPanel), then modals (pauseOverlay, the
         // slotPicker over it with its slotConfirmDialog, settingsScreen).
         XCTAssertEqual(ids, ["hudBar", "wandSlotStrip", "bossBar", "hoverLabel", "inventoryPanel",
                              "materialPicker", "debugPanel", "wandEditPanel", "worldMap",
                              "touchControls", "sanctuaryPanel", "sanctuaryPerkPanel", "wandAssemblyPanel",
-                             "sandboxPlayback", "titleScreen",
+                             "hostErrorBanner", "sandboxPlayback", "titleScreen",
                              "seedEntry", "sandboxList", "deathSummary", "craftingPanel",
                              "pauseOverlay", "slotPicker", "slotConfirmDialog",
                              "settingsScreen"])
@@ -436,7 +454,7 @@ final class StandardHUDTests: XCTestCase {
         }
     }
 
-    func testDebugPanelShowsTheErrorAndFormatsFPS() {
+    func testDebugPanelOmitsTheErrorAndFormatsFPS() {
         let base = state(width: 800, height: 450, debug: true)
         let failing = DisplayListState(
             version: base.version, worldKind: base.worldKind, seed: base.seed,
@@ -444,16 +462,169 @@ final class StandardHUDTests: XCTestCase {
             selectedMaterial: base.selectedMaterial, errorMessage: "Initialization failed",
             debugPanelOpen: true, viewportWidth: 800, viewportHeight: 450)
         let drawn = items(of: "debugPanel", state: failing)
-        XCTAssertTrue(drawn.contains { item in
-            if case .text(_, let runs, _) = item {
-                return runs.contains { $0.text == "Initialization failed" && $0.color == HUDPanelStyle.error }
-            }
-            return false
-        })
+        XCTAssertFalse(texts(drawn).contains("Initialization failed"), "the banner draws the host error")
         XCTAssertTrue(texts(drawn).contains("FPS: --  Chunks: --"), "unmeasured FPS and chunks")
         XCTAssertEqual(DebugPanelComponent.formatFPS(59.84), "59.8")
         XCTAssertEqual(DebugPanelComponent.formatFPS(120.7), "120")
         XCTAssertEqual(DebugPanelComponent.formatFPS(1500), "999+")
+    }
+
+    // MARK: - Host error banner
+
+    private let shortError = "Next level failed. Start a new run."
+    private let longError = "Metal frame failed: " + String(repeating: "x", count: 180)
+
+    /// Landscape, a phone with touch controls and insets, and a portrait
+    /// canvas with and without touch controls.
+    private let bannerCanvases: [(width: Int, height: Int, touch: Bool, insets: HUDInsets)] = [
+        (800, 450, false, .zero),
+        (852, 393, true, HUDInsets(left: 59, bottom: 21, right: 59)),
+        (235, 511, true, .zero),
+        (235, 511, false, .zero),
+    ]
+
+    private func errorRuns(_ items: [DisplayItem]) -> [String] {
+        items.flatMap { item -> [String] in
+            guard case .text(_, let runs, _) = item else { return [] }
+            return runs.filter { $0.color == HUDPanelStyle.error }.map(\.text)
+        }
+    }
+
+    /// The frame `id` alone draws on `state`; nil when it draws nothing.
+    private func frame(of id: String, state: DisplayListState) -> DisplayRect? {
+        let canvas = HUDCanvas(destinationWidth: state.viewportWidth, destinationHeight: state.viewportHeight,
+                               designHeight: state.viewportHeight)!
+        var component = component(id, in: GameUI.standard(canvas: canvas))
+        var list = DisplayList(width: state.viewportWidth, height: state.viewportHeight)
+        component.renderScaled(into: &list, state: state, provider: .standard)
+        let frame = component.frame
+        guard frame.size.width > 0, frame.size.height > 0 else { return nil }
+        return DisplayRect(x: frame.origin.x, y: frame.origin.y, width: frame.size.width, height: frame.size.height)
+    }
+
+    /// The banner for every canvas, message length and readout width: readable,
+    /// inside the safe area and clear of the HUD bar, wand strip, touch buttons
+    /// and, when `bossBar` is set, the boss bar.
+    private func assertBannerClearOfTheHUD(bossBar: BossBarState?,
+                                           flaskContents: [Material: Int] = [.water: 3],
+                                           playerStatuses: StatusSlots = StatusSlots()) {
+        let readouts: [(worldKind: DisplayWorldKind, depth: Int?, biomeName: String?)] = [
+            (.cave, nil, nil),
+            (.streamed, 2399, String(repeating: "B", count: 32)),
+        ]
+        for canvas in bannerCanvases {
+            for message in [shortError, longError] {
+                for readout in readouts {
+                    let s = state(width: canvas.width, height: canvas.height, outcome: .playing,
+                                  touchControls: canvas.touch, safeAreaInsets: canvas.insets,
+                                  worldKind: readout.worldKind, depth: readout.depth,
+                                  biomeName: readout.biomeName, errorMessage: message, bossBar: bossBar,
+                                  flaskContents: flaskContents, playerStatuses: playerStatuses)
+                    let label = "\(canvas.width)x\(canvas.height) touch \(canvas.touch) "
+                        + "\(message.count) chars \(readout.worldKind)"
+                    XCTAssertFalse(s.debugPanelOpen)
+                    let runs = errorRuns(standardHUDList(width: canvas.width, height: canvas.height, state: s).items)
+                    XCTAssertEqual(runs.count, 1, label)
+                    let text = runs.first ?? ""
+                    if text != message {
+                        XCTAssertTrue(text.hasSuffix("..."), "\(label): \(text)")
+                        XCTAssertGreaterThanOrEqual(text.count - 3, 4, "\(label): \(text)")
+                        XCTAssertTrue(message.hasPrefix(String(text.dropLast(3))), "\(label): \(text)")
+                    }
+
+                    guard let banner = frame(of: "hostErrorBanner", state: s) else {
+                        XCTFail("no banner: \(label)")
+                        continue
+                    }
+                    XCTAssertGreaterThanOrEqual(banner.x, canvas.insets.left, label)
+                    XCTAssertGreaterThanOrEqual(banner.y, canvas.insets.top, label)
+                    XCTAssertLessThanOrEqual(banner.x + banner.width, canvas.width - canvas.insets.right, label)
+                    XCTAssertLessThanOrEqual(banner.y + banner.height, canvas.height - canvas.insets.bottom, label)
+
+                    var others: [DisplayRect] = []
+                    for id in ["hudBar", "wandSlotStrip"] + (bossBar == nil ? [] : ["bossBar"]) {
+                        if let rect = frame(of: id, state: s) {
+                            others.append(rect)
+                        } else {
+                            XCTFail("\(id) draws nothing: \(label)")
+                        }
+                    }
+                    let buttons = items(of: "touchControls", state: s)
+                        .compactMap { if case .hitRegion(let r, _) = $0 { return r }; return nil }
+                    XCTAssertEqual(buttons.isEmpty, !canvas.touch, label)
+                    for other in others + buttons {
+                        XCTAssertFalse(overlaps(banner, other), "\(label): \(banner) overlaps \(other)")
+                    }
+                }
+            }
+        }
+    }
+
+    func testHostErrorBannerIsReadableAndClearOfTheHUD() {
+        assertBannerClearOfTheHUD(bossBar: nil)
+    }
+
+    func testHostErrorBannerIsClearOfTheBossBar() {
+        assertBannerClearOfTheHUD(bossBar: BossBarState(name: "Boss", health: 180, maxHealth: 300))
+    }
+
+    /// Every status line and a row of liquid swatches make the HUD bar cluster
+    /// taller and wider, which pushes the wand strip down.
+    func testHostErrorBannerIsClearOfATallHUDCluster() {
+        var statuses = StatusSlots()
+        for status in CreatureStatus.allCases {
+            statuses.apply(StatusEffect(status: status, remainingTicks: 600, source: .contact, potency: 0))
+        }
+        let liquids: [Material: Int] = [.water: 1, .oil: 1, .acid: 1, .lava: 1, .blood: 1, .slime: 1,
+                                        .magicLiquid: 1, .pitch: 1]
+        let plain = state(width: 800, height: 450, outcome: .playing)
+        let tall = state(width: 800, height: 450, outcome: .playing,
+                         flaskContents: liquids, playerStatuses: statuses)
+        XCTAssertGreaterThan(frame(of: "hudBar", state: tall)?.height ?? 0,
+                             frame(of: "hudBar", state: plain)?.height ?? .max)
+        for bossBar in [nil, BossBarState(name: "Boss", health: 180, maxHealth: 300)] {
+            assertBannerClearOfTheHUD(bossBar: bossBar, flaskContents: liquids, playerStatuses: statuses)
+        }
+    }
+
+    func testHostErrorBannerPlacement() {
+        func banner(_ width: Int, _ height: Int, touch: Bool, bossBar: BossBarState? = nil) -> DisplayRect? {
+            frame(of: "hostErrorBanner",
+                  state: state(width: width, height: height, outcome: .playing, touchControls: touch,
+                               errorMessage: shortError, bossBar: bossBar))
+        }
+        let boss = BossBarState(name: "Boss", health: 180, maxHealth: 300)
+        // Top centre in the gap on the landscape canvas, below the wand strip
+        // on the portrait one.
+        XCTAssertEqual(banner(800, 450, touch: false), DisplayRect(x: 289, y: 8, width: 222, height: 24))
+        XCTAssertEqual(banner(235, 511, touch: true), DisplayRect(x: 6, y: 152, width: 222, height: 24))
+        // Below the boss bar, which ends at 24 and 168.
+        XCTAssertEqual(banner(800, 450, touch: false, bossBar: boss)?.y, 32)
+        let portraitBoss = state(width: 235, height: 511, outcome: .playing, touchControls: true, bossBar: boss)
+        XCTAssertEqual(frame(of: "bossBar", state: portraitBoss)?.y, 152)
+        XCTAssertEqual(banner(235, 511, touch: true, bossBar: boss)?.y, 176)
+    }
+
+    func testHostErrorBannerIsAbsentWithoutAnErrorOrAnInGameHUD() {
+        let width = 800, height = 450
+        let absent: [(name: String, state: DisplayListState)] = [
+            ("no message", state(width: width, height: height, outcome: .playing)),
+            ("empty message", state(width: width, height: height, outcome: .playing, errorMessage: "")),
+            ("run ended", state(width: width, height: height, outcome: .died, errorMessage: shortError)),
+            ("title", state(width: width, height: height, errorMessage: shortError, titleScreen: true)),
+            ("settings", state(width: width, height: height, outcome: .playing, pause: true,
+                               errorMessage: shortError, settingsOpen: true)),
+            ("sandbox playback", state(width: width, height: height, errorMessage: shortError,
+                                       sandboxPlayback: SandboxPlaybackDisplay(title: "Scenario"))),
+        ]
+        for (name, s) in absent {
+            XCTAssertEqual(items(of: "hostErrorBanner", state: s), [], name)
+            XCTAssertNil(frame(of: "hostErrorBanner", state: s), name)
+        }
+        let shown = items(of: "hostErrorBanner",
+                          state: state(width: width, height: height, outcome: .playing, errorMessage: shortError))
+        XCTAssertEqual(errorRuns(shown), [shortError])
+        XCTAssertTrue(shown.allSatisfy { $0.actionTag == nil }, "taps pass through the banner")
     }
 
     // MARK: - Touch controls

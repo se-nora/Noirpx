@@ -142,7 +142,8 @@ extension GameUI {
     /// in-game HUD (`HudBar`, wand slot strip, boss bar, hover label, then the panels
     /// that open on their own triggers: inventory, material picker, debug
     /// panel; the wand edit panel, the world map, the touch controls, and the
-    /// sanctuary, sanctuary perk and wand assembly panels), the sandbox playback panel, then the title,
+    /// sanctuary, sanctuary perk and wand assembly panels, and the host error
+    /// banner), the sandbox playback panel, then the title,
     /// seed entry, and sandbox scenario list screens, the death summary, the
     /// crafting panel (open only during play, over the in-game HUD), the pause
     /// overlay, the slot picker (over the title, or over the pause overlay in
@@ -163,6 +164,7 @@ extension GameUI {
         ui.addChild(SanctuaryPanelComponent())
         ui.addChild(SanctuaryPerkPanelComponent())
         ui.addChild(WandAssemblyPanelComponent())
+        ui.addChild(HostErrorBannerComponent())
         ui.addChild(SandboxPlaybackComponent())
         ui.addChild(TitleScreenComponent())
         ui.addChild(SeedEntryComponent())

@@ -153,7 +153,8 @@ public struct DisplayListState: Equatable, Sendable {
     public let framesPerSecond: Double?
     /// World chunks drawn in the last frame, nil when not measured yet.
     public let renderedChunks: Int?
-    /// Host error (e.g. simulation initialization), drawn in the debug panel.
+    /// Host error (e.g. simulation initialization), drawn by
+    /// `HostErrorBannerComponent`.
     public let errorMessage: String?
     /// One-line load/save failure shown on the title screen and the pause menu.
     public let statusError: String?

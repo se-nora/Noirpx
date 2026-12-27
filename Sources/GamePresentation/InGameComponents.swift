@@ -5,8 +5,8 @@ import SimulationCore
 // a pure value producer over `DisplayListState`, draws in display-list pixels
 // (the HUD canvas at scale 1), and depends on no other component: the panels
 // (inventory, material picker, debug panel, world map) each draw under their
-// own open flag, and the hover label, touch controls, and wand edit panel
-// under their own state. Once the run has ended (`state.runEnded`) the in-game
+// own open flag, and the hover label, touch controls, wand edit panel and host
+// error banner under their own state. Once the run has ended (`state.runEnded`) the in-game
 // components are hidden: the death summary dims the screen, and their hit
 // regions must not catch clicks through it. The crafting panel is the
 // exception: crafting is allowed only after the run, so `GameUI.standard` draws
@@ -894,8 +894,8 @@ public struct MaterialPickerComponent: UIComponent {
 
 /// The debug panel, bottom-right inside the safe area (above the bottom
 /// touch buttons when shown): version, run kind, seed, world size, position,
-/// tick, level and biome, depth, gold, FPS and rendered chunks, and the host
-/// error in orange. Opened by `debugPanelOpen`. Display-only: no hit regions.
+/// tick, level and biome, depth, gold, and FPS and rendered chunks. Opened by
+/// `debugPanelOpen`. Display-only: no hit regions.
 public struct DebugPanelComponent: UIComponent {
     public let id: String = "debugPanel"
     public var frame: ComponentFrame = ComponentFrame()
@@ -933,9 +933,6 @@ public struct DebugPanelComponent: UIComponent {
         let fps = state.framesPerSecond.map(formatFPS) ?? "--"
         let chunks = state.renderedChunks.map(String.init) ?? "--"
         lines.append(.plain("FPS: \(fps)  Chunks: \(chunks)"))
-        if let error = state.errorMessage, !error.isEmpty {
-            lines.append(.plain(error, color: HUDPanelStyle.error))
-        }
         return lines
     }
 
@@ -960,6 +957,66 @@ public struct DebugPanelComponent: UIComponent {
         let items = HUDPanelLine.panel(Self.lines(state: state), maxWidth: right - left, maxHeight: bottom - top,
                                        provider: provider) { width, height in
             ComponentPoint(x: right - width, y: bottom - height)
+        }
+        frame = append(items, to: &list)
+    }
+}
+
+// MARK: - Host error
+
+/// The host error (`state.errorMessage`) as one orange line in a panel at the
+/// top centre, inside the safe area: between the touch buttons (or the left
+/// safe edge) and the `HudBar` cluster, the same distance from both screen
+/// edges, or below the `WandSlotStrip` where that gap is too narrow, and below
+/// the boss bar while it draws. A message wider than that is cut off. Drawn
+/// while the in-game HUD is, until the run ends, and not during scenario
+/// playback. Display-only: no hit regions.
+public struct HostErrorBannerComponent: UIComponent {
+    public let id: String = "hostErrorBanner"
+    public var frame: ComponentFrame = ComponentFrame()
+
+    /// Sizes in logical pixels.
+    /// The narrowest top gap the banner still goes into.
+    private static let minimumGapWidth = 224
+    /// Vertical gap below the wand slot strip or the boss bar.
+    private static let rowGap = 8
+
+    public init() {}
+
+    public mutating func renderScaled(into list: inout DisplayList, state: DisplayListState, provider: ScaledFrameProvider) {
+        frame = ComponentFrame()
+        guard let error = state.errorMessage, !error.isEmpty, HudBar.isInGameHudContext(state: state),
+              !state.runEnded, state.sandboxPlayback == nil else { return }
+        let padding = provider.scaled(provider.outerPadding)
+        let safe = state.safeAreaInsets
+        let safeLeft = provider.scaled(safe.left)
+        let safeRight = provider.scaled(safe.right)
+        let rowGap = provider.scaled(Self.rowGap)
+
+        let buttonsRight = state.touchControls
+            ? TouchControlsComponent.topLeftRight(state: state, provider: provider) : safeLeft
+        let side = max(buttonsRight + padding,
+                       safeRight + 2 * padding + HudBar.clusterWidth(state: state, provider: provider))
+        var areaX = side
+        var areaWidth = list.width - 2 * side
+        var y = provider.scaled(safe.top) + padding
+        if areaWidth < provider.scaled(Self.minimumGapWidth) {
+            areaX = safeLeft
+            areaWidth = list.width - safeLeft - safeRight
+            y = WandSlotStrip.bottomEdge(state: state, provider: provider) + rowGap
+        }
+        if BossBarComponent.isDrawn(state: state) {
+            let boss = BossBarComponent.placement(state: state, provider: provider, width: list.width)
+            y = max(y, boss.y + boss.height + rowGap)
+        }
+        let maxHeight = list.height - provider.scaled(safe.bottom) - padding
+            - TouchControlsComponent.bottomReserve(state: state, provider: provider) - y
+
+        let text = HUDLayout.fittedLine(error, maxWidth: areaWidth - 2 * provider.scaled(HUDPanelStyle.innerPadding))
+        guard !text.isEmpty else { return }
+        let items = HUDPanelLine.panel([.plain(text, color: HUDPanelStyle.error)], maxWidth: areaWidth,
+                                       maxHeight: maxHeight, provider: provider) { width, _ in
+            ComponentPoint(x: areaX + (areaWidth - width) / 2, y: y)
         }
         frame = append(items, to: &list)
     }

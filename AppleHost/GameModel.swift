@@ -1018,7 +1018,6 @@ final class GameModel: ObservableObject {
     private func handleNextLevelFailed(runGeneration: UInt64) {
         guard pendingRunRequest == nil, currentBundle?.runGeneration == runGeneration else { return }
         errorMessage = Self.nextLevelFailureMessage
-        debugPanelOpen = true
     }
 
 /// Thread-safe queue of camera events: one entry per published tick that

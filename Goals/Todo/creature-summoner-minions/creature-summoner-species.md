@@ -1,7 +1,7 @@
 ---
 id: creature-summoner-species
 title: Summoner and minion species definitions
-status: inprogress
+status: todo
 priority: 43
 complexity: 2
 track: noita

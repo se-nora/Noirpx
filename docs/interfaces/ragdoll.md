@@ -345,7 +345,7 @@ public struct WitchRasterizer: Sendable {
 
 ## Witch layer
 
-The player is drawn as the witch picture of her run's body. `RenderFrame.drawnWitch(previous:alpha:)` is the source of the drawn joints of a frame: the frame's `witch`, blended from the previous frame's by [`EntityInterpolation.blendedWitch`](#published-form), or an idle witch facing right at `RenderFrame.playerPosition` when the frame publishes none.
+The player is drawn as the witch picture of her run's body. `RenderFrame.drawnWitch(previous:alpha:)` is the source of the drawn joints of a frame: the frame's `witch`, blended from the previous frame's by [`EntityInterpolation.blendedWitch`](#published-form), or an idle witch facing right at `RenderFrame.playerPosition` when the frame publishes none. Any other reader of the drawn joints takes them from `drawnWitch` as well, so that it moves with her picture.
 
 `WitchLayer` (GamePresentation) is that picture placed on the cell grid, with everything in front of her resolved into it:
 

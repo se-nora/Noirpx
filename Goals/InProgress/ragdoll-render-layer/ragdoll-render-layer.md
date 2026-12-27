@@ -1,7 +1,7 @@
 ---
 id: ragdoll-render-layer
 title: Sub-pixel witch raster lit by the light map
-status: todo
+status: inprogress
 priority: 9
 complexity: 2
 track: noita

@@ -1,7 +1,7 @@
 ---
 id: material-terrain-tiers
 title: Distinct rock, soil, wood, metal, and ice tiers
-status: todo
+status: inprogress
 priority: 51
 complexity: 7
 track: noita

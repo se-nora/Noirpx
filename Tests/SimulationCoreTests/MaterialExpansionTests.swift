@@ -404,6 +404,100 @@ final class MaterialExpansionTests: XCTestCase {
         XCTAssertEqual(try sim.snapshot.material(at: p(0, 0)), .empty)
     }
 
+    /// Burning coal falling into water: coal survives, one water cell becomes steam, heat cleared.
+    func testBurningCoalFallsIntoWaterQuenched() throws {
+        var sim = Simulation(seed: 200)
+        // Set up world directly with thermal state - coal at (0,1) with burning state,
+        // water at (0,0) below, blocked on sides so coal falls straight down
+        sim.set(.coal, at: p(0, 1), thermal: ThermalCellState(heat: 80, isBurning: true, burnElapsed: 5))
+        sim.set(.water, at: p(0, 0))
+        sim.set(.solid, at: p(-1, 0))
+        sim.set(.solid, at: p(1, 0))
+        sim.set(.solid, at: p(-1, 1))
+        sim.set(.solid, at: p(1, 1))
+        // First advance: coal tries to fall into water, quenches instead
+        try sim.advance()
+        // Water cell (0,0) should become steam
+        XCTAssertEqual(try sim.snapshot.material(at: p(0, 0)), .steam)
+        // Coal should be at (0,1) extinguished (heat=0, not burning)
+        let coalThermal = try sim.snapshot.thermalState(at: p(0, 1))
+        XCTAssertEqual(coalThermal.heat, 0)
+        XCTAssertFalse(coalThermal.isBurning)
+        XCTAssertEqual(try sim.snapshot.material(at: p(0, 1)), .coal)
+        // Steam should have heat 200
+        let steamThermal = try sim.snapshot.thermalState(at: p(0, 0))
+        XCTAssertEqual(steamThermal.heat, 200)
+    }
+
+    /// Hot but unlit coal falling into water: coal survives, one water cell becomes steam, heat cleared.
+    func testHotCoalFallsIntoWaterQuenched() throws {
+        var sim = Simulation(seed: 201)
+        // Set up world directly with thermal state
+        sim.set(.coal, at: p(0, 1), thermal: ThermalCellState(heat: 50))
+        sim.set(.water, at: p(0, 0))
+        sim.set(.solid, at: p(-1, 0))
+        sim.set(.solid, at: p(1, 0))
+        sim.set(.solid, at: p(-1, 1))
+        sim.set(.solid, at: p(1, 1))
+        try sim.advance()
+        // Water cell (0,0) should become steam
+        XCTAssertEqual(try sim.snapshot.material(at: p(0, 0)), .steam)
+        // Coal should be at (0,1) with heat cleared
+        let coalThermal = try sim.snapshot.thermalState(at: p(0, 1))
+        XCTAssertEqual(coalThermal.heat, 0)
+        XCTAssertFalse(coalThermal.isBurning)
+        XCTAssertEqual(try sim.snapshot.material(at: p(0, 1)), .coal)
+        // Steam should have heat 200
+        let steamThermal = try sim.snapshot.thermalState(at: p(0, 0))
+        XCTAssertEqual(steamThermal.heat, 200)
+    }
+
+    /// Burning wood beside water (resolve path): wood extinguishes, water becomes steam.
+    func testBurningWoodBesideWaterResolve() throws {
+        var sim = Simulation(seed: 202)
+        // Wood at (0, 0), water at (1, 0) - cardinal neighbor
+        try sim.enqueue(.init(tick: 1, position: p(0, 0), material: .wood))
+        try sim.enqueue(.init(tick: 1, position: p(1, 0), material: .water))
+        try sim.advance()
+        // Set wood to burning
+        try sim.setThermalState(ThermalCellState(heat: 120, isBurning: true, burnElapsed: 5), at: p(0, 0))
+        try sim.advance()
+        // Wood should be extinguished, water becomes steam
+        XCTAssertEqual(try sim.snapshot.material(at: p(1, 0)), .steam)
+        let woodThermal = try sim.snapshot.thermalState(at: p(0, 0))
+        XCTAssertEqual(woodThermal.heat, 0)
+        XCTAssertFalse(woodThermal.isBurning)
+        XCTAssertEqual(try sim.snapshot.material(at: p(0, 0)), .wood)
+    }
+
+    /// Burning wood beside water (receiveHeat path): wood extinguishes, water becomes steam.
+    func testBurningWoodBesideWaterReceiveHeat() throws {
+        var sim = Simulation(seed: 203)
+        // Wood at (0, 0), water at (1, 0) - cardinal neighbor
+        try sim.enqueue(.init(tick: 1, position: p(0, 0), material: .wood))
+        try sim.enqueue(.init(tick: 1, position: p(1, 0), material: .water))
+        try sim.advance()
+        // Use receiveHeat to apply heat adjacent to water
+        let woodBehavior = MaterialBehavior.forMaterial(.wood)
+        let action = woodBehavior.receiveHeat(at: p(0, 0), state: ThermalCellState(heat: 120, isBurning: true, burnElapsed: 5), amount: 0,
+                                              canVisit: { _ in true },
+                                              material: { pos in pos == p(1, 0) ? .water : .empty })
+        // Apply the action
+        for write in action.writes {
+            try sim.enqueue(.init(tick: 2, position: write.0, material: write.1))
+        }
+        for thermalWrite in action.thermalWrites {
+            try sim.setThermalState(thermalWrite.1, at: thermalWrite.0)
+        }
+        try sim.advance()
+        // Water should become steam, wood extinguished
+        XCTAssertEqual(try sim.snapshot.material(at: p(1, 0)), .steam)
+        let woodThermal = try sim.snapshot.thermalState(at: p(0, 0))
+        XCTAssertEqual(woodThermal.heat, 0)
+        XCTAssertFalse(woodThermal.isBurning)
+        XCTAssertEqual(try sim.snapshot.material(at: p(0, 0)), .wood)
+    }
+
     func testMetalAcidResistant() throws {
         // Metal has corrodibility = 0
         let source = CellPosition(x: 0, y: 0)
@@ -430,5 +524,115 @@ final class MaterialExpansionTests: XCTestCase {
                                   secondary: [], thermal: { _ in .zero })
         // Glass should not dissolve (corrodibility = 0)
         XCTAssertFalse(action.writes.contains { $0.0 == target && $0.1 == .empty })
+    }
+
+    /// Dense rock does NOT melt beside the same heat source that melts permafrost.
+    /// Permafrost melts at heat > 30; dense rock has no melt behavior.
+    func testDenseRockDoesNotMeltNearHeat() throws {
+        var sim = Simulation(seed: 200)
+        // Dense rock with fire neighbor (heat > 30) — same setup as permafrost melt test
+        try sim.enqueue(.init(tick: 1, position: p(0, 0), material: .denseRock))
+        try sim.enqueue(.init(tick: 1, position: p(1, 1), material: .fire))
+        try sim.advance()
+        // Dense rock should remain unchanged (no melt behavior)
+        XCTAssertEqual(try sim.snapshot.material(at: p(0, 0)), .denseRock)
+    }
+
+    /// Acid dissolves topsoil (corrodibility = 1).
+    func testAcidDissolvesTopsoil() throws {
+        let source = CellPosition(x: 0, y: 0)
+        let target = CellPosition(x: 1, y: 0)
+        let world: [CellPosition: Material] = [target: .topsoil]
+        let acid = MaterialBehavior.forMaterial(.acid)
+        let action = acid.resolve(source: source, current: .acid, destinations: [],
+                                  direction: 1, maximumY: 10, canVisit: { _ in true },
+                                  material: { world[$0] ?? .empty }, moved: .empty,
+                                  secondary: [], thermal: { _ in .zero })
+        // Topsoil should dissolve to empty
+        XCTAssertTrue(action.writes.contains { $0.0 == target && $0.1 == .empty })
+    }
+
+    /// Acid dissolves sandstone (corrodibility = 1).
+    func testAcidDissolvesSandstone() throws {
+        let source = CellPosition(x: 0, y: 0)
+        let target = CellPosition(x: 1, y: 0)
+        let world: [CellPosition: Material] = [target: .sandstone]
+        let acid = MaterialBehavior.forMaterial(.acid)
+        let action = acid.resolve(source: source, current: .acid, destinations: [],
+                                  direction: 1, maximumY: 10, canVisit: { _ in true },
+                                  material: { world[$0] ?? .empty }, moved: .empty,
+                                  secondary: [], thermal: { _ in .zero })
+        // Sandstone should dissolve to empty
+        XCTAssertTrue(action.writes.contains { $0.0 == target && $0.1 == .empty })
+    }
+
+    /// Acid dissolves dense rock (corrodibility = 1).
+    func testAcidDissolvesDenseRock() throws {
+        let source = CellPosition(x: 0, y: 0)
+        let target = CellPosition(x: 1, y: 0)
+        let world: [CellPosition: Material] = [target: .denseRock]
+        let acid = MaterialBehavior.forMaterial(.acid)
+        let action = acid.resolve(source: source, current: .acid, destinations: [],
+                                  direction: 1, maximumY: 10, canVisit: { _ in true },
+                                  material: { world[$0] ?? .empty }, moved: .empty,
+                                  secondary: [], thermal: { _ in .zero })
+        // Dense rock should dissolve to empty
+        XCTAssertTrue(action.writes.contains { $0.0 == target && $0.1 == .empty })
+    }
+
+    /// Acid dissolves volcanic rock (corrodibility = 1).
+    func testAcidDissolvesVolcanicRock() throws {
+        let source = CellPosition(x: 0, y: 0)
+        let target = CellPosition(x: 1, y: 0)
+        let world: [CellPosition: Material] = [target: .volcanicRock]
+        let acid = MaterialBehavior.forMaterial(.acid)
+        let action = acid.resolve(source: source, current: .acid, destinations: [],
+                                  direction: 1, maximumY: 10, canVisit: { _ in true },
+                                  material: { world[$0] ?? .empty }, moved: .empty,
+                                  secondary: [], thermal: { _ in .zero })
+        // Volcanic rock should dissolve to empty
+        XCTAssertTrue(action.writes.contains { $0.0 == target && $0.1 == .empty })
+    }
+
+    /// Acid dissolves permafrost (corrodibility = 1).
+    func testAcidDissolvesPermafrost() throws {
+        let source = CellPosition(x: 0, y: 0)
+        let target = CellPosition(x: 1, y: 0)
+        let world: [CellPosition: Material] = [target: .permafrost]
+        let acid = MaterialBehavior.forMaterial(.acid)
+        let action = acid.resolve(source: source, current: .acid, destinations: [],
+                                  direction: 1, maximumY: 10, canVisit: { _ in true },
+                                  material: { world[$0] ?? .empty }, moved: .empty,
+                                  secondary: [], thermal: { _ in .zero })
+        // Permafrost should dissolve to empty
+        XCTAssertTrue(action.writes.contains { $0.0 == target && $0.1 == .empty })
+    }
+
+    /// Acid dissolves coal (corrodibility = 1).
+    func testAcidDissolvesCoal() throws {
+        let source = CellPosition(x: 0, y: 0)
+        let target = CellPosition(x: 1, y: 0)
+        let world: [CellPosition: Material] = [target: .coal]
+        let acid = MaterialBehavior.forMaterial(.acid)
+        let action = acid.resolve(source: source, current: .acid, destinations: [],
+                                  direction: 1, maximumY: 10, canVisit: { _ in true },
+                                  material: { world[$0] ?? .empty }, moved: .empty,
+                                  secondary: [], thermal: { _ in .zero })
+        // Coal should dissolve to empty
+        XCTAssertTrue(action.writes.contains { $0.0 == target && $0.1 == .empty })
+    }
+
+    /// Acid dissolves wood (corrodibility = 1).
+    func testAcidDissolvesWood() throws {
+        let source = CellPosition(x: 0, y: 0)
+        let target = CellPosition(x: 1, y: 0)
+        let world: [CellPosition: Material] = [target: .wood]
+        let acid = MaterialBehavior.forMaterial(.acid)
+        let action = acid.resolve(source: source, current: .acid, destinations: [],
+                                  direction: 1, maximumY: 10, canVisit: { _ in true },
+                                  material: { world[$0] ?? .empty }, moved: .empty,
+                                  secondary: [], thermal: { _ in .zero })
+        // Wood should dissolve to empty
+        XCTAssertTrue(action.writes.contains { $0.0 == target && $0.1 == .empty })
     }
 }

@@ -753,11 +753,8 @@ final class CaveWorldGenTests: XCTestCase {
         let checksum2 = sortedCellsSHA256(w3)
         // These are the baseline values; if they change, the test will fail
         // Updated for the cavern-first layout.
-        // Updated for material-terrain-tiers. The new material rows do not alter
-        // the generated cells at this size, so these checksums remain stable.
-        // Updated again after fixing material placement density multipliers.
         // Updated after material-terrain-tiers spec finalized: new material rows
-        // alter placement at this size, yielding new checksums d733d5... / 8fc872...
+        // alter placement at this size, yielding new checksums.
         XCTAssertEqual(checksum1, "d733d52f30c04b773953c4aa0edce6f9428f601e1e5e959d7bd1575d106b20de")
         XCTAssertEqual(checksum2, "8fc872b26fe65ae8bb75d07e430539ee7ed0d03583ceabda83feae8ebe826103")
     }
@@ -1004,6 +1001,29 @@ final class CaveWorldGenTests: XCTestCase {
         XCTAssertTrue(acidSeen, "acid should appear in deep band")
         XCTAssertTrue(lavaSeen, "lava should appear in deep band")
         XCTAssertTrue(slimeSeen, "slime should appear in underground band")
+    }
+
+    /// Each of the 9 new terrain tier materials is placed in at least one of its
+    /// configured bands. Uses a fixed seed to verify deterministic placement.
+    func testTerrainTiersPlacedInConfiguredBands() throws {
+        let config = CaveBiomeConfig.defaultForHeight(128)
+        let run = try CaveRun(seed: 0xCAFEBABE, width: 256, height: 128, biomeConfig: config)
+        let counts = run.world.materialCounts
+
+        // Deep band: denseRock, volcanicRock, metal, glass
+        XCTAssertGreaterThan(counts[.denseRock] ?? 0, 0, "denseRock should appear in deep band")
+        XCTAssertGreaterThan(counts[.volcanicRock] ?? 0, 0, "volcanicRock should appear in deep band")
+        XCTAssertGreaterThan(counts[.metal] ?? 0, 0, "metal should appear in deep band")
+        XCTAssertGreaterThan(counts[.glass] ?? 0, 0, "glass should appear in deep band")
+
+        // Underground band: sandstone, coal
+        XCTAssertGreaterThan(counts[.sandstone] ?? 0, 0, "sandstone should appear in underground band")
+        XCTAssertGreaterThan(counts[.coal] ?? 0, 0, "coal should appear in underground band")
+
+        // Surface band: topsoil, permafrost, wood
+        XCTAssertGreaterThan(counts[.topsoil] ?? 0, 0, "topsoil should appear in surface band")
+        XCTAssertGreaterThan(counts[.permafrost] ?? 0, 0, "permafrost should appear in surface band")
+        XCTAssertGreaterThan(counts[.wood] ?? 0, 0, "wood should appear in surface band")
     }
 
     func testBiomeDeterministicReplay() throws {

@@ -207,6 +207,23 @@ final class SaveCodecTests: XCTestCase {
         }
     }
 
+    /// New material (coal) round-trips correctly through save/restore.
+    func testNewMaterialCoalRoundTrip() throws {
+        // Use coordinates well outside the generated world but within coordinate bounds (±1M).
+        // The test at line 186-187 uses (5000, 5000) for oil.
+        // Place solid FIRST at (5000, 5000), advance, then coal at (5000, 5001), advance.
+        var run = try CaveRun(seed: 42, width: 128, height: 64, modifiers: .pacifist)
+        try run.paint(.solid, at: .init(x: 5000, y: 5000))
+        try run.advance(horizontal: 0, jump: false, activeChunks: ChunkRegion(x: 156...156, y: 156...156))
+        
+        try run.paint(.coal, at: .init(x: 5000, y: 5001))
+        try run.advance(horizontal: 0, jump: false, activeChunks: ChunkRegion(x: 156...156, y: 156...156))
+        
+        let decoded = try roundTripV7(run)
+        let snapshot = decoded.simulation.snapshot
+        XCTAssertEqual(try material(snapshot, 5000, 5001), .coal)
+    }
+
     func testQueuedCommandsApplyWithLastWriteWinsAfterDecode() throws {
         var run = try CaveRun(seed: 42, width: 128, height: 64)
         for _ in 0..<3 { try run.advance(horizontal: 0, jump: false) }

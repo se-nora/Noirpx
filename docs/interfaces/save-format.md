@@ -500,10 +500,12 @@ version can fail a header check first, whose error is
 another accepted value reaches the checksum and is marked.
 
 Material identifiers run
-0-20; the remains materials `corpse`, `bone` and `ash` (18-20) are ordinary
-cells and round-trip with the chunks. The damage-cause codes (u8) are 0 none,
-1 contact, 2 explosion, 3 fire, 4 lava, 5 acid, 6 fall damage, 7 fell below the
-limit, 8 falling ice, 9 creature projectile, 10 poison.
+0-29; the remains materials `corpse`, `bone` and `ash` (18-20) and the terrain
+materials `topsoil`, `sandstone`, `denseRock`, `volcanicRock`, `permafrost`,
+`coal`, `wood`, `metal` and `glass` (21-29) are ordinary cells and round-trip
+with the chunks. The damage-cause codes (u8) are 0 none, 1 contact, 2 explosion,
+3 fire, 4 lava, 5 acid, 6 fall damage, 7 fell below the limit, 8 falling ice,
+9 creature projectile, 10 poison.
 
 Player health is `healthThousandths`, a u32 in thousandths of a hit point, the
 first field of the progression block: decode and `CaveRun.restore` reject values

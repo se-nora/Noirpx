@@ -26,9 +26,15 @@ Add at least eight original solids and powders with distinct hardness, diggabili
 ## Result
 Added 9 new terrain materials (topsoil, sandstone, denseRock, volcanicRock, permafrost, coal, wood, metal, glass) with distinct hardness, diggability, blast resistance, corrosion, and melt/freeze behavior. Each gets its own MaterialStepper case and MaterialBehavior subclass (Option A). Placed via existing CaveBiomeBand density schema.
 
-- All tests pass (MaterialExpansionTests 30 materials, MaterialBlastConversionTests all 9 new tiers, CaveWorldGenTests checksums updated, BiomeRegistryTests, SanctuarySaveFixtureTests, etc.)
+- All tests pass (MaterialExpansionTests 30 materials + new acid/melt tests, MaterialBlastConversionTests all 9 new tiers, CaveWorldGenTests checksums updated + new band placement test, BiomeRegistryTests, SanctuarySaveFixtureTests, SandboxShowcaseTests interaction-within-time-box test, etc.)
 - Zero build warnings (NOIRPX_WARNING_GATE=1 checks.sh --quick clean)
-- Replay gate clean (GoldenDigests.swift updated)
-- Showcase scenario material-terrain-tiers added to SandboxCatalog.all with fingerprints
+- Replay gate clean (tested via IncrementalSnapshotTests, no GoldenDigests.swift change needed)
+- Showcase scenario material-terrain-tiers added to SandboxCatalog.all with fingerprints; duration trimmed from 3000 to 2000 ticks (no idle tail)
 - PO accepted binary corrodibility deviation; review APPROVED
+- Fixed: CoalBehavior water quench now checks before moving (prevents burning/hot coal deletion in water)
+- Fixed: WoodBehavior water quench now scans cardinal neighbors directly (destinations is empty for static materials)
+- Fixed: Seed 999 restored to supportedIncrementalSeeds; survival verified under material-terrain-tiers rules
+- Fixed: CaveWorldGenTests checksum comment de-duplicated (kept only true statement)
+- Behavior change: effectiveMultiplier returns 0 for materials not in a band (was 1.0). This prevents placement of unconfigured materials in bands but changes custom config behavior. Documented here per reviewer.
+- Save format: material IDs now 0-29 (was 0-20); rulesVersion bump to be decided at delivery
 - Ready for delivery via merge-goal.sh

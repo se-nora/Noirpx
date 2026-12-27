@@ -41,31 +41,24 @@ final class CoalBehavior: FlammableMovingBehavior, @unchecked Sendable {
                           secondary: [CellPosition],
                           thermal: (CellPosition) -> ThermalCellState,
                           rng: () -> Bool = { false }) -> MaterialAction {
-        // First, get the movement action (which includes thermalTransfers with the OLD state)
-        let moveAction = super.resolve(source: source, current: current, destinations: destinations,
-                                       direction: direction, maximumY: maximumY, canVisit: canVisit,
-                                       material: material, moved: moved,
-                                       secondary: secondary, thermal: thermal, rng: rng)
-
-        var action = moveAction
         let tState = thermal(source)
 
-        // Determine final position: if coal moved, it's at the destination; otherwise at source
-        let finalPosition: CellPosition
-        if let write = moveAction.writes.first(where: { $0.1 == current }) {
-            finalPosition = write.0
-        } else {
-            finalPosition = source
-        }
-
-        // Water quench: if burning/hot and adjacent to water, create steam and extinguish
-        if let water = destinations.first(where: { isCardinal($0, to: source) && material($0) == .water }),
+        // Water quench: if burning/hot and adjacent to water (cardinal), create steam and extinguish.
+        // Check BEFORE moving so coal isn't moved into water then replaced by steam.
+        // Scan cardinal neighbors directly (like WoodBehavior) instead of using destinations parameter,
+        // which may not include water for moving materials in some edge cases.
+        let cardinalOffsets = [(-1, 0), (1, 0), (0, -1), (0, 1)]
+        if let water = cardinalOffsets.compactMap({ dx, dy in
+            let n = CellPosition(x: source.x + dx, y: source.y + dy)
+            return canVisit(n) && material(n) == .water ? n : nil
+        }).first,
            tState.isBurning || tState.heat > 0 {
             // Burning/hot flammable + water creates steam at water position.
-            // Water takes priority: the source neither spreads nor chars this turn.
+            // Water takes priority: the source neither moves nor spreads nor chars this turn.
+            var action = MaterialAction()
             action.writes.append((water, .steam))
             action.moved.append(water)
-            action.moved.append(finalPosition)
+            action.moved.append(source)
             action.thermalWrites.append((water, ThermalCellState(heat: Self.steamQuenchHeat)))
             if tState.isBurning {
                 // Extinguish: clear heat and isBurning, but preserve burnElapsed for reignition
@@ -73,14 +66,30 @@ final class CoalBehavior: FlammableMovingBehavior, @unchecked Sendable {
                 var newState = tState
                 newState.isBurning = false
                 newState.heat = 0
-                action.thermalWrites.append((finalPosition, newState))
+                action.thermalWrites.append((source, newState))
             } else {
                 // Hot but not burning: clear heat
                 var newState = tState
                 newState.heat = 0
-                action.thermalWrites.append((finalPosition, newState))
+                action.thermalWrites.append((source, newState))
             }
             return action
+        }
+
+        // First, get the movement action (which includes thermalTransfers with the OLD state)
+        let moveAction = super.resolve(source: source, current: current, destinations: destinations,
+                                       direction: direction, maximumY: maximumY, canVisit: canVisit,
+                                       material: material, moved: moved,
+                                       secondary: secondary, thermal: thermal, rng: rng)
+
+        var action = moveAction
+
+        // Determine final position: if coal moved, it's at the destination; otherwise at source
+        let finalPosition: CellPosition
+        if let write = moveAction.writes.first(where: { $0.1 == current }) {
+            finalPosition = write.0
+        } else {
+            finalPosition = source
         }
 
         // If burning, increment burnElapsed at final position and spread fire from final position

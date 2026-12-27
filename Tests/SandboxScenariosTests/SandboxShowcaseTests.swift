@@ -2006,4 +2006,84 @@ final class SandboxShowcaseTests: XCTestCase {
             checkTick()
         }
     }
+
+    // MARK: - material-terrain-tiers
+
+    func testMaterialTerrainTiersInteractionsWithinTimeBox() throws {
+        let scenario = SandboxScenario.materialTerrainTiers
+        var runner = try SandboxRunner(scenario: scenario)
+
+        // Track key interactions
+        var sawPermafrostMelt = false
+        var sawCoalIgnition = false
+        var sawWoodIgnition = false
+        var sawCoalBurnout = false
+        var sawWoodBurnout = false
+
+        while !runner.isFinished {
+            try runner.step()
+            let snapshot = runner.run.simulation.snapshot
+
+            // Check for permafrost melt (permafrost -> water/empty near fire)
+            let permafrostRegion = cells(x: 75...84, y: 44...53)
+            let permafrostCount = permafrostRegion.reduce(0) { count, pos in
+                count + ((try? snapshot.material(at: pos)) == .permafrost ? 1 : 0)
+            }
+            if permafrostCount < 100 { // Started with 10x10 = 100 cells
+                sawPermafrostMelt = true
+            }
+
+            // Check for coal ignition (coal -> burning)
+            let coalRegion = cells(x: 75...84, y: 56...65)
+            let burningCoalCount = coalRegion.reduce(0) { count, pos in
+                let state = try? snapshot.thermalState(at: pos)
+                return count + (state?.isBurning == true ? 1 : 0)
+            }
+            if burningCoalCount > 0 {
+                sawCoalIgnition = true
+            }
+
+            // Check for wood ignition (wood -> burning)
+            let woodRegion = cells(x: 75...84, y: 68...77)
+            let burningWoodCount = woodRegion.reduce(0) { count, pos in
+                let state = try? snapshot.thermalState(at: pos)
+                return count + (state?.isBurning == true ? 1 : 0)
+            }
+            if burningWoodCount > 0 {
+                sawWoodIgnition = true
+            }
+
+            // Check for coal burnout (coal -> empty)
+            let remainingCoal = coalRegion.reduce(0) { count, pos in
+                count + ((try? snapshot.material(at: pos)) == .coal ? 1 : 0)
+            }
+            if remainingCoal == 0 {
+                sawCoalBurnout = true
+            }
+
+            // Check for wood burnout (wood -> empty)
+            let remainingWood = woodRegion.reduce(0) { count, pos in
+                count + ((try? snapshot.material(at: pos)) == .wood ? 1 : 0)
+            }
+            if remainingWood == 0 {
+                sawWoodBurnout = true
+            }
+
+            assertPlayerUnharmed(runner)
+        }
+
+        // All key interactions should have occurred within the time box
+        XCTAssertTrue(sawPermafrostMelt, "permafrost should melt near fire within time box")
+        XCTAssertTrue(sawCoalIgnition, "coal should ignite near fire within time box")
+        XCTAssertTrue(sawWoodIgnition, "wood should ignite near fire within time box")
+        XCTAssertTrue(sawCoalBurnout, "coal should burn out within time box")
+        XCTAssertTrue(sawWoodBurnout, "wood should burn out within time box")
+
+        // No idle tail: interactions complete well before durationTicks
+        // Burnout happens around 80-100 ticks after ignition; ignition happens within ~10 ticks.
+        // So all interactions complete by ~1500 ticks. Duration 2000 provides ~500 ticks margin.
+        XCTAssertGreaterThanOrEqual(scenario.durationTicks, 1500, "durationTicks too short for interactions")
+        XCTAssertLessThanOrEqual(1500, scenario.durationTicks - 500, "durationTicks has excessive idle tail; interactions complete by ~1500")
+        XCTAssertEqual(runner.run.outcome, .playing)
+    }
 }

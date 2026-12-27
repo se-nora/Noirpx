@@ -18,8 +18,12 @@ final class WoodBehavior: FlammableStaticBehavior, @unchecked Sendable {
     override func receiveHeat(at target: CellPosition, state: ThermalCellState, amount: UInt16,
                               canVisit: (CellPosition) -> Bool,
                               material: (CellPosition) -> Material) -> MaterialAction {
-        let neighbors = destinations(source: target, direction: 0, canVisit: canVisit, material: material)
-        if let water = neighbors.first(where: { isCardinal($0, to: target) && material($0) == .water }) {
+        // Scan cardinal neighbors directly (destinations is empty for static materials)
+        let cardinalOffsets = [(-1, 0), (1, 0), (0, -1), (0, 1)]
+        if let water = cardinalOffsets.compactMap({ dx, dy in
+            let n = CellPosition(x: target.x + dx, y: target.y + dy)
+            return canVisit(n) && material(n) == .water ? n : nil
+        }).first {
             // Heat + adjacent water creates steam at the water position and extinguishes
             // the heated target (preserving burnElapsed for reignition).
             var targetState = state
@@ -44,8 +48,13 @@ final class WoodBehavior: FlammableStaticBehavior, @unchecked Sendable {
         var action = MaterialAction()
         let tState = thermal(source)
 
-        // Water quench: if burning/hot and adjacent to water, create steam and extinguish
-        if let water = destinations.first(where: { isCardinal($0, to: source) && material($0) == .water }),
+        // Water quench: if burning/hot and adjacent to water (cardinal), create steam and extinguish.
+        // Scan cardinal neighbors directly (destinations is empty for static materials).
+        let cardinalOffsets = [(-1, 0), (1, 0), (0, -1), (0, 1)]
+        if let water = cardinalOffsets.compactMap({ dx, dy in
+            let n = CellPosition(x: source.x + dx, y: source.y + dy)
+            return canVisit(n) && material(n) == .water ? n : nil
+        }).first,
            tState.isBurning || tState.heat > 0 {
             // Burning/hot flammable + water creates steam at water position.
             // Water takes priority: the source neither spreads nor chars this turn.

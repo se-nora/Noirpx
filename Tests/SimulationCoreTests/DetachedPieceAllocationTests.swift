@@ -56,6 +56,51 @@ final class DetachedPieceAllocationTests: XCTestCase {
         XCTAssertEqual(body.hat.discontinuityCount, 3)
     }
 
+    /// The runs' own cell lookups, not the synthetic floor above: level bounds
+    /// in a `CaveRun`, sanctuaries and residency in a `StreamedRun`.
+    func testARunsHatStepAllocatesNothing() throws {
+        let meter = try AllocationMeter()
+        defer { meter.remove() }
+
+        var cells: [CellPosition: Material] = [:]
+        for x in 0..<256 { cells[CellPosition(x: x, y: 9)] = .sanctuaryWall }
+        var cave = try CaveRun.authored(seed: 42, width: 256, height: 128, cells: cells,
+                                        playerPosition: CellPosition(x: 120, y: 10))
+        let caveCharacter = cave.character
+        XCTAssertTrue(cave.witchBody.forceHatOffForTesting(at: caveCharacter.position, awayFrom: Self.position))
+        cave.stepWitchBody(before: caveCharacter, after: caveCharacter, horizontal: 0)
+        let caveStart = cave.witchBody.hat.positions.map { $0 }
+        let caveCount = try meter.count {
+            var tick = 0
+            while tick < 20 {
+                cave.stepWitchBody(before: caveCharacter, after: caveCharacter, horizontal: 0)
+                tick += 1
+            }
+        }
+        XCTAssertEqual(caveCount.callingThread, 0)
+        XCTAssertFalse(cave.witchBody.isHatWorn)
+        XCTAssertNotEqual(cave.witchBody.hat.positions, caveStart)
+
+        var streamed = try StreamedRun(seed: StreamedRunTests.seed, start: .spawnPad) { focus in
+            let window = StreamedWorld.chunkWindow(around: focus, radius: StreamedWorld.simulatedRadius)
+            return (window, Dictionary(uniqueKeysWithValues: window.positions.map { ($0, ChunkPriority.critical) }))
+        }
+        let character = streamed.character
+        XCTAssertTrue(streamed.witchBody.forceHatOffForTesting(at: character.position, awayFrom: Self.position))
+        streamed.stepWitchBody(before: character, after: character, horizontal: 0)
+        let streamedStart = streamed.witchBody.hat.positions.map { $0 }
+        let streamedCount = try meter.count {
+            var tick = 0
+            while tick < 20 {
+                streamed.stepWitchBody(before: character, after: character, horizontal: 0)
+                tick += 1
+            }
+        }
+        XCTAssertEqual(streamedCount.callingThread, 0)
+        XCTAssertFalse(streamed.witchBody.isHatWorn)
+        XCTAssertNotEqual(streamed.witchBody.hat.positions, streamedStart)
+    }
+
     /// The renderer holds the last frames while the run steps on.
     func testHoldingAPublishedFrameDoesNotMakeTheNextStepAllocate() throws {
         let meter = try AllocationMeter()

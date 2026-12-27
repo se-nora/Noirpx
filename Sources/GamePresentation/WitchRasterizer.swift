@@ -76,6 +76,25 @@ public struct WitchRasterizer: Sendable {
         return origin
     }
 
+    /// `rasterize` for the hat alone, off her head and upright. `joints` holds one
+    /// world position per joint in `WitchRig.hatJoints` order; the picture is
+    /// centered on the first, the hat's base.
+    public mutating func rasterizeHat(joints: [FixedPoint], facing: RagdollFacing,
+                                      into pixels: inout [UInt8]) -> CellPosition {
+        precondition(joints.count == 4 && pixels.count == Self.byteCount)
+        clearScratch()
+        let origin = Self.originCell(around: joints[0])
+        // By name, not from `hatJoints`: the first use of that static allocates.
+        points[WitchRig.Joint.hatBase.rawValue] = Self.bufferPoint(joints[0], origin: origin)
+        points[WitchRig.Joint.hatFront.rawValue] = Self.bufferPoint(joints[1], origin: origin)
+        points[WitchRig.Joint.hatBack.rawValue] = Self.bufferPoint(joints[2], origin: origin)
+        points[WitchRig.Joint.hatTip.rawValue] = Self.bufferPoint(joints[3], origin: origin)
+        drawHat(facing: facing, torso: Frame(up: Vector(x: 0, y: -Vector.one), facing: facing))
+        drawOutline()
+        writePixels(into: &pixels)
+        return origin
+    }
+
     // MARK: - Setup and output
 
     private mutating func clearScratch() {
@@ -96,19 +115,24 @@ public struct WitchRasterizer: Sendable {
     /// the origin cell. It hangs on the root alone, so it does not jump as limbs
     /// swing.
     private mutating func readPoints(_ joints: [FixedPoint]) -> CellPosition {
-        let root = joints[WitchRig.Joint.root.rawValue]
-        let halfWidthCells = Self.width / Self.pixelsPerCell / 2
-        let halfHeightCells = Self.height / Self.pixelsPerCell / 2
-        let origin = CellPosition(x: (Int(root.x) >> 8) - halfWidthCells,
-                                  y: (Int(root.y) >> 8) - halfHeightCells)
+        let origin = Self.originCell(around: joints[WitchRig.Joint.root.rawValue])
         var index = 0
         while index < joints.count {
-            let x = Self.clamp(Int(joints[index].x) - origin.x * 256)
-            let y = Self.clamp(Int(joints[index].y) - origin.y * 256)
-            points[index] = Vector(x: x, y: Self.height * Self.unitsPerPixel - y)
+            points[index] = Self.bufferPoint(joints[index], origin: origin)
             index += 1
         }
         return origin
+    }
+
+    /// The lower left cell of a picture centered on the cell of `center`.
+    private static func originCell(around center: FixedPoint) -> CellPosition {
+        CellPosition(x: (Int(center.x) >> 8) - width / pixelsPerCell / 2,
+                     y: (Int(center.y) >> 8) - height / pixelsPerCell / 2)
+    }
+
+    private static func bufferPoint(_ position: FixedPoint, origin: CellPosition) -> Vector {
+        Vector(x: clamp(Int(position.x) - origin.x * 256),
+               y: height * unitsPerPixel - clamp(Int(position.y) - origin.y * 256))
     }
 
     /// 128 cells to each side, which keeps every product within 64 bits.

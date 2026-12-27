@@ -234,8 +234,10 @@ final class LightingFrameRingTests: XCTestCase {
         // Fewer rows than before, so no buffer has to grow.
         let size = CGSize(width: 640, height: 320)
         view.drawableSize = size
-        // The witch's picture has one size, whatever the drawable's.
-        let textureCount = LightingFrameResource.allCases.filter { $0.isTexture && $0 != .witchTexture }.count
+        // The witch's picture and her hat's have one size, whatever the drawable's.
+        let textureCount = LightingFrameResource.allCases.filter {
+            $0.isTexture && $0 != .witchTexture && $0 != .hatTexture
+        }.count
         for slot in 0..<3 {
             let before = ring.resourceCreationCount
             renderer.draw(in: view)
@@ -252,6 +254,7 @@ final class LightingFrameRingTests: XCTestCase {
         let expected: [(LightingFrameResource, (width: Int, height: Int), MTLPixelFormat, MTLTextureUsage)] = [
             (.materialTexture, cells, .rgba8Unorm, [.shaderRead, .shaderWrite]),
             (.witchTexture, (WitchRasterizer.width, WitchRasterizer.height), .rgba8Unorm, [.shaderRead]),
+            (.hatTexture, (WitchRasterizer.width, WitchRasterizer.height), .rgba8Unorm, [.shaderRead]),
             (.lightTexture, cells, .rgba8Unorm, [.shaderRead, .shaderWrite]),
             (.hudTexture, (canvas.width, canvas.height), .rgba8Unorm, [.shaderRead]),
             (.attenuationTexture, cells, LightAttenuationMask.pixelFormat, [.shaderRead]),
@@ -425,7 +428,7 @@ final class LightingFrameRingTests: XCTestCase {
         case .resource(let resource):
             renderer.lightingRing.failingResourceForTesting = resource
             switch resource {
-            case .materialTexture, .witchTexture, .lightTexture, .hudTexture:
+            case .materialTexture, .witchTexture, .hatTexture, .lightTexture, .hudTexture:
                 expectedMessage = Self.resourcesMessage
             case .attenuationTexture, .glintTexture, .lightBuffer, .tileOffsetsBuffer, .tileIndicesBuffer:
                 expectedMessage = nil

@@ -1092,10 +1092,16 @@ public struct CaveRun {
         }
     }
 
-    /// Steps the witch rig after the character's move, against the cells of the completed material tick.
+    /// Steps the witch rig after the character's move, against the cells of the completed material tick,
+    /// and then her hat, which that tick's blasts can blow off.
     mutating func stepWitchBody(before: FixtureCharacter, after: FixtureCharacter, horizontal: Int) {
         witchBody.advance(before: before, after: after, horizontal: horizontal,
                           isBlocked: { simulation.materialForGameplay(at: $0).blocksCharacter })
+        let cells = worldCells   // reads self, so it cannot be read in the closure
+        witchBody.advanceHat(at: after.position, blasts: simulation.explosionDamageEvents, sample: { cell in
+            guard cells.contains(cell) else { return .unavailable }
+            return simulation.materialForGameplay(at: cell).blocksCharacter ? .blocked : .open
+        })
     }
 
     /// Equivalent to advance(input: CharacterInput(horizontal:jump:heldJump:), activeChunks:).

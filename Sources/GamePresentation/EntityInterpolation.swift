@@ -71,7 +71,7 @@ enum EntityInterpolation {
     /// `1 - alpha`. Decided once for the whole body, so she is never torn between
     /// two poses: `current` itself when there is no `previous`, when the body was
     /// placed anew between the two, or when its root moved more than
-    /// `teleportCells` cells on either axis.
+    /// `teleportCells` cells on either axis. A hat off her head is decided with her.
     static func blendedWitch(previous: RenderWitch?, current: RenderWitch, alpha: Float) -> RenderWitch {
         guard let previous,
               previous.discontinuityCount == current.discontinuityCount,
@@ -84,7 +84,27 @@ enum EntityInterpolation {
         for index in blended.joints.indices {
             blended.joints[index] = point(from: previous.joints[index], to: current.joints[index], alpha: alpha)
         }
+        blended.freeHat = blendedHat(previous: previous, current: current, alpha: alpha)
         return blended
+    }
+
+    /// The hat of `current` when it is off her head: moved along its flight, or, in
+    /// the frame it comes off, from its place on her head. When it was put back and
+    /// came off again between the two, it is drawn where `current` has it.
+    private static func blendedHat(previous: RenderWitch, current: RenderWitch, alpha: Float) -> RenderFreeHat? {
+        guard var hat = current.freeHat else { return nil }
+        if let previousHat = previous.freeHat {
+            guard previousHat.discontinuityCount == hat.discontinuityCount,
+                  previousHat.joints.count == hat.joints.count else { return hat }
+            for index in hat.joints.indices {
+                hat.joints[index] = point(from: previousHat.joints[index], to: hat.joints[index], alpha: alpha)
+            }
+        } else if previous.isHatWorn {
+            for (index, joint) in WitchRig.hatJoints.enumerated() {
+                hat.joints[index] = point(from: previous.joints[joint.rawValue], to: hat.joints[index], alpha: alpha)
+            }
+        }
+        return hat
     }
 
     /// `alpha` clamped to 0...1; NaN reads as 1 (draw at the current tick).

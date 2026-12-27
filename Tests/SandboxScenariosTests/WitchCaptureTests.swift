@@ -211,6 +211,10 @@ final class WitchCaptureTests: XCTestCase {
         XCTAssertEqual(layer.column, expected.column, message, line: line)
         XCTAssertEqual(layer.row, expected.row, message, line: line)
         XCTAssertEqual(layer.pixels, expected.pixels, message, line: line)
+        XCTAssertEqual(layer.isHatDrawn, expected.isHatDrawn, message, line: line)
+        XCTAssertEqual(layer.hatColumn, expected.hatColumn, message, line: line)
+        XCTAssertEqual(layer.hatRow, expected.hatRow, message, line: line)
+        XCTAssertEqual(layer.hatPixels, expected.hatPixels, message, line: line)
     }
 
     private func composited(_ witch: WitchLayer, over cells: [UInt8], light: [UInt8], ambient: Float) -> [UInt8] {

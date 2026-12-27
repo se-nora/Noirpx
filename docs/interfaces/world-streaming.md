@@ -659,7 +659,10 @@ outcome (0 playing, 1 died) and `usedSanctuaries`, one FNV-1a word each from
 0, then the creature population and last the live debris
 ([debris words](snapshots-digest.md#debris-words)): what a replay pins.
 `witchBody` is the witch's ragdoll, cosmetic and in neither the digest nor a
-save ([Witch body of a run](ragdoll.md#witch-body-of-a-run)).
+save ([Witch body of a run](ragdoll.md#witch-body-of-a-run)). A blast that
+reaches her takes off her hat; besides touch and time, it returns when it leaves
+the simulated region and when she enters a sanctuary
+([Hat off her head](ragdoll.md#hat-off-her-head)).
 
 **Start modes.** `StreamedRun.Start` is `.spawnPad` (default),
 `.corridor(depth:)` (80...32,000) or `.gallery(band:)` (0..<8); an out-of-range

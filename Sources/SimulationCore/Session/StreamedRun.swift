@@ -398,10 +398,22 @@ public struct StreamedRun {
                     residency: residency)
     }
 
-    /// Steps the witch rig after the world's tick, against the cells it left.
+    /// Steps the witch rig after the world's tick, against the cells it left, and
+    /// then her hat, which that tick's blasts can blow off. A hat that is off
+    /// returns when she enters a sanctuary.
     mutating func stepWitchBody(before: FixtureCharacter, after: FixtureCharacter, horizontal: Int) {
         witchBody.advance(before: before, after: after, horizontal: horizontal,
                           isBlocked: { Self.blocksWitchBody($0, in: world) })
+        if !witchBody.isHatWorn, let entered = world.generator.sanctuaryIndex(containing: after.cameraCenter),
+           entered != world.generator.sanctuaryIndex(containing: before.cameraCenter) {
+            witchBody.returnHat()
+        }
+        let region = world.simulatedRegion
+        witchBody.advanceHat(at: after.position, blasts: world.simulation.explosionDamageEvents, sample: { cell in
+            let chunk = ChunkPosition(cell: cell)
+            guard let region, region.contains(chunk), world.isResident(chunk) else { return .unavailable }
+            return world.simulation.materialForGameplay(at: cell).blocksCharacter ? .blocked : .open
+        })
     }
 
     /// Whether `cell` stops the witch rig: a blocking material, or any cell

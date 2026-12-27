@@ -48,4 +48,29 @@ final class WitchRasterizerAllocationTests: XCTestCase {
         XCTAssertGreaterThan(drawn, 0)
         XCTAssertEqual(drawn, expected)
     }
+
+    func testRasterizeHatDoesNotAllocate() throws {
+        let meter = try AllocationMeter()
+        defer { meter.remove() }
+        let pose = WitchRig.referencePose.map { $0 }
+        var mirrored = pose
+        WitchRig.writePose(pose, from: .right, to: .left, into: &mirrored)
+        let rightJoints = WitchRig.hatJoints.map { pose[$0.rawValue] }
+        let leftJoints = WitchRig.hatJoints.map { mirrored[$0.rawValue] }
+        var rasterizer = WitchRasterizer()
+        var right = [UInt8](repeating: 0, count: WitchRasterizer.byteCount)
+        var left = right
+        func drawBoth() {
+            _ = rasterizer.rasterizeHat(joints: rightJoints, facing: .right, into: &right)
+            _ = rasterizer.rasterizeHat(joints: leftJoints, facing: .left, into: &left)
+        }
+        // One uncounted round first, so one-time type metadata is not counted.
+        drawBoth()
+
+        let counted = try meter.count { drawBoth() }
+
+        XCTAssertEqual(counted.callingThread, 0)
+        XCTAssertTrue(right.contains { $0 != 0 })
+        XCTAssertNotEqual(right, left)
+    }
 }

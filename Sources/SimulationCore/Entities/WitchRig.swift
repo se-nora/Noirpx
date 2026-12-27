@@ -25,6 +25,8 @@ public enum WitchRig {
     private static let freeInverseMass = 4
     private static let rigidStiffness: Int32 = 256
     private static let softStiffness: Int32 = 8
+    /// The tip of a hat that is off her head: it yields, so the hat can lie still.
+    private static let detachedTipStiffness: Int32 = 64
 
     /// In joint order.
     private static let rows: [JointRow] = [
@@ -107,6 +109,34 @@ public enum WitchRig {
     /// Joints that follow a pose while she lives, in joint order. The others are free.
     public static let drivenJoints: [Joint] = rows.filter(\.isDriven).map(\.joint)
 
+    /// The joints of the hat, in the joint order of `hatRig`.
+    public static let hatJoints: [Joint] = [.hatBase, .hatFront, .hatBack, .hatTip]
+
+    /// The hat on its own, off her head: her joints and tuning, with a rod between
+    /// every two joints. The brim is rigid and the tip yields.
+    static let hatRig: RagdollRig = {
+        do {
+            return try RagdollRig(
+                joints: hatJoints.map { joint in
+                    RagdollRig.JointDefinition(
+                        name: name(joint), referencePosition: referencePose[joint.rawValue],
+                        inverseMass: Int(rig.joints[joint.rawValue].inverseMass),
+                        groundRadius: rig.joints[joint.rawValue].groundRadius)
+                },
+                rods: [
+                    detachedTip(.hatBase, .hatTip),
+                    detachedTip(.hatFront, .hatTip),
+                    detachedTip(.hatBack, .hatTip),
+                    rigid(.hatBase, .hatFront),
+                    rigid(.hatBase, .hatBack),
+                    rigid(.hatFront, .hatBack),
+                ],
+                bendLimits: [], tuning: rig.tuning)
+        } catch {
+            preconditionFailure("WitchRig's hat data is invalid: \(error)")
+        }
+    }()
+
     /// The box origin of a character at `position`, the lower left cell of its box.
     public static func boxOrigin(at position: CellPosition) -> FixedPoint {
         FixedPoint(x: Int32(256 * position.x + 128 * FixtureCharacter.width), y: Int32(256 * position.y))
@@ -152,6 +182,10 @@ public enum WitchRig {
 
     private static func soft(_ from: Joint, _ to: Joint) -> RagdollRig.RodDefinition {
         RagdollRig.RodDefinition(from: name(from), to: name(to), stiffness: softStiffness)
+    }
+
+    private static func detachedTip(_ from: Joint, _ to: Joint) -> RagdollRig.RodDefinition {
+        RagdollRig.RodDefinition(from: name(from), to: name(to), stiffness: detachedTipStiffness)
     }
 
     private static func bendLimit(_ upper: Joint, _ middle: Joint, _ lower: Joint,

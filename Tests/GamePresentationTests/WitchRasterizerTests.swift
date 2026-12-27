@@ -223,6 +223,61 @@ final class WitchRasterizerTests: XCTestCase {
         }
     }
 
+    // MARK: - The hat alone
+
+    func testTheHatAloneIsDrawnInTheListedColors() throws {
+        let listed = Set(Fixtures.litColors.map(\.rgba))
+        let buckle = try XCTUnwrap(Fixtures.litColors.first { $0.character == "B" }).rgba
+        for pose in Fixtures.all {
+            for facing in Fixtures.facings {
+                let hat = Self.hatAlone(Fixtures.worldJoints(pose, facing: facing), facing: facing)
+                let drawn = Self.allPixels.filter { !Self.isEmpty($0, in: hat) }
+                    .map { hat.rgba(column: $0.column, row: $0.row) }
+                XCTAssertGreaterThan(drawn.count, 50, "\(pose.name) \(facing)")
+                XCTAssertTrue(drawn.allSatisfy(listed.contains), "\(pose.name) \(facing)")
+                XCTAssertEqual(drawn.filter { $0 == buckle }.count, 1, "\(pose.name) \(facing)")
+            }
+        }
+    }
+
+    func testTheSameHatGivesTheSameBytes() {
+        for facing in Fixtures.facings {
+            let joints = Fixtures.worldJoints(Fixtures.reference, facing: facing, at: CellPosition(x: -40, y: -60))
+            let first = Self.hatAlone(joints, facing: facing)
+
+            // After her and another hat, over a dirty buffer.
+            var rasterizer = WitchRasterizer()
+            var pixels = [UInt8](repeating: 0xAB, count: WitchRasterizer.byteCount)
+            _ = rasterizer.rasterize(joints: joints, facing: facing, isHatWorn: true, isWandHeld: true, into: &pixels)
+            _ = rasterizer.rasterizeHat(joints: Self.hatJoints.map { Fixtures.worldJoints(Fixtures.lying)[$0.rawValue] },
+                                        facing: .right, into: &pixels)
+            pixels = [UInt8](repeating: 0xAB, count: WitchRasterizer.byteCount)
+            let origin = rasterizer.rasterizeHat(joints: Self.hatJoints.map { joints[$0.rawValue] }, facing: facing,
+                                                 into: &pixels)
+            XCTAssertEqual(origin, first.origin, "\(facing)")
+            XCTAssertTrue(pixels == first.pixels, "\(facing)")
+        }
+    }
+
+    func testTheHatsPictureIsCenteredOnItsBase() {
+        for facing in Fixtures.facings {
+            for position in [CellPosition(x: 40, y: 30), CellPosition(x: 0, y: 0), CellPosition(x: -40, y: -60)] {
+                let joints = Fixtures.worldJoints(Fixtures.reference, facing: facing, at: position)
+                let base = joints[WitchRig.Joint.hatBase.rawValue]
+                let hat = Self.hatAlone(joints, facing: facing)
+                XCTAssertEqual(hat.origin, CellPosition(x: Int(base.x >> 8) - 8, y: Int(base.y >> 8) - 8))
+                for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                    let moved = Self.hatAlone(
+                        Fixtures.worldJoints(Fixtures.reference, facing: facing,
+                                             at: CellPosition(x: position.x + dx, y: position.y + dy)),
+                        facing: facing)
+                    XCTAssertEqual(moved.origin, CellPosition(x: hat.origin.x + dx, y: hat.origin.y + dy))
+                    XCTAssertTrue(moved.pixels == hat.pixels, "\(position) \(facing) by \(dx), \(dy)")
+                }
+            }
+        }
+    }
+
     // MARK: - Place in the buffer
 
     func testSolesStandOnTheBoxBottom() {
@@ -390,6 +445,15 @@ final class WitchRasterizerTests: XCTestCase {
 
     private static let allPixels = (0..<WitchRasterizer.height).flatMap { row in
         (0..<WitchRasterizer.width).map { Pixel(column: $0, row: row) }
+    }
+
+    /// The hat of a whole body, drawn without her.
+    private static func hatAlone(_ joints: [FixedPoint], facing: RagdollFacing) -> Fixtures.Picture {
+        var rasterizer = WitchRasterizer()
+        var pixels = [UInt8](repeating: 0, count: WitchRasterizer.byteCount)
+        let origin = rasterizer.rasterizeHat(joints: hatJoints.map { joints[$0.rawValue] }, facing: facing,
+                                             into: &pixels)
+        return Fixtures.Picture(pixels: pixels, origin: origin)
     }
 
     private func checkBothFacings(_ joints: [FixedPoint], origin: CellPosition, line: UInt = #line) {

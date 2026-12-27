@@ -1784,7 +1784,10 @@ radius `r` disk (along an axis, `max(r, 4)` cells).
 the character has moved. It is cosmetic session state like `kickReadyTick`: it
 is in no snapshot, `sessionDigest` or save, and it is placed anew in every new
 or restored `CaveRun`, on sanctuary entry, on loading a level and in the boss
-arena. See [Witch body of a run](ragdoll.md#witch-body-of-a-run).
+arena. A blast that reaches her takes off her hat, which is as cosmetic and
+returns with each of these, when she touches it, or after 1800 ticks. See
+[Witch body of a run](ragdoll.md#witch-body-of-a-run) and
+[Hat off her head](ragdoll.md#hat-off-her-head).
 
 ### Touches hazard
 

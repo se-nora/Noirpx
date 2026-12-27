@@ -510,6 +510,13 @@ final class SanctuarySaveCodecTests: XCTestCase {
         try assertInvalidField(offerListBytes(state, offers: [perkEntryBytes(code: unknown)]), .perkType)
     }
 
+    func testDecodeRejectsShopSpellIdThatIsNotUTF8() throws {
+        let state = try makeBaseState()
+        var entry = spellEntryBytes()
+        entry[entry.count - 1] = 0xFF
+        try assertInvalidField(offerListBytes(state, offers: [entry]), .sanctuaryOfferPayload)
+    }
+
     // MARK: - Legacy block (no offer-list flag)
 
     /// The offers `validLegacyRawBlock` decodes to: its spells, then its wand as ordinal 0.
@@ -547,6 +554,23 @@ final class SanctuarySaveCodecTests: XCTestCase {
             if case .invalidBlueprintId("no_such_spell") = $0 { return true }
             return false
         }
+    }
+
+    func testLegacyDecodeRejectsSpellIdThatIsNotUTF8() throws {
+        let state = try makeBaseState()
+        let base = try codec.encodeRun(state)
+        // Level, entry tick, seed, spell count and id length precede the first id.
+        let firstIdByte = 23
+
+        var block = validLegacyRawBlock(for: state)
+        XCTAssertEqual(block[firstIdByte], UInt8(ascii: "f"))
+        block[firstIdByte] = 0xFF
+        assertInvalidField(legacyFlagged(base, block: block), .sanctuaryOfferPayload)
+
+        var withoutPerkBlock = validLegacyRawBlock(for: state) { $0.perkBlock = [] }
+        withoutPerkBlock[firstIdByte] = 0xFF
+        assertInvalidField(legacyFlagged(base, block: withoutPerkBlock, flags: SaveCodec.sanctuaryBlockFlag),
+                           .sanctuaryOfferPayload)
     }
 
     func testLegacyDecodeRejectsUnknownWandSlotBlueprint() throws {

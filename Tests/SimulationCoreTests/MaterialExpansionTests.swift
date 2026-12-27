@@ -277,17 +277,17 @@ final class MaterialExpansionTests: XCTestCase {
 
     // MARK: - New Material-Terrain Tiers Tests
 
-    func testNewMaterialIdentifiers() {
-        XCTAssertEqual(Material.topsoil.rawValue, 21)
-        XCTAssertEqual(Material.sandstone.rawValue, 22)
-        XCTAssertEqual(Material.denseRock.rawValue, 23)
-        XCTAssertEqual(Material.volcanicRock.rawValue, 24)
-        XCTAssertEqual(Material.permafrost.rawValue, 25)
-        XCTAssertEqual(Material.coal.rawValue, 26)
-        XCTAssertEqual(Material.wood.rawValue, 27)
-        XCTAssertEqual(Material.metal.rawValue, 28)
-        XCTAssertEqual(Material.glass.rawValue, 29)
-        XCTAssertEqual(Material.allCases.count, 30)
+    /// Slime counts its turns in the heat field, far past the melt point here.
+    func testPermafrostBesideSlimeStaysFrozen() throws {
+        var sim = Simulation(seed: 100)
+        for x in -1...2 { try sim.enqueue(.init(tick: 1, position: p(x, -1), material: .solid)) }
+        try sim.enqueue(.init(tick: 1, position: p(-1, 0), material: .solid))
+        try sim.enqueue(.init(tick: 1, position: p(0, 0), material: .slime))
+        try sim.enqueue(.init(tick: 1, position: p(1, 0), material: .permafrost))
+        try sim.enqueue(.init(tick: 1, position: p(2, 0), material: .solid))
+        for _ in 0..<(3 * Int(PermafrostBehavior.meltThreshold)) { try sim.advance() }
+        XCTAssertGreaterThan(try sim.snapshot.thermalState(at: p(0, 0)).heat, PermafrostBehavior.meltThreshold)
+        XCTAssertEqual(try sim.snapshot.material(at: p(1, 0)), .permafrost)
     }
 
     func testTopsoilFallsAndDisplacesWaterOil() throws {

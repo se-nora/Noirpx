@@ -444,7 +444,7 @@ final class FixturePixelsChunkTests: XCTestCase {
         }
     }
 
-    /// Asserts isShimmerMaterial count matches Material.allCases count (27).
+    /// Asserts isShimmerMaterial count matches Material.allCases count.
     func testIsShimmerMaterialExhaustive() {
         XCTAssertEqual(FixturePixels.isShimmerMaterial.count, Material.allCases.count)
         // Verify expected shimmer materials

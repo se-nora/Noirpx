@@ -51,8 +51,9 @@ Fields and their consumers:
 - `blastFireChance`, `blastSteamChance`: percent chances a cell destroyed by an
   explosion becomes fire or, when the fire roll misses, steam; the same roll is
   compared to both. Read by both schedulers.
-- `meltPoint`: `IceBehavior.meltThreshold`. `condensationPoint`:
-  `SteamBehavior.condensationThreshold`. Both trap when their row has none.
+- `meltPoint`: `IceBehavior.meltThreshold` and
+  `PermafrostBehavior.meltThreshold`. `condensationPoint`:
+  `SteamBehavior.condensationThreshold`. Each traps when its row has none.
 - `freezePoint`, `boilPoint`, `solubility`, `conductivity`, `stainEffect`:
   declared, read by no rule.
 
@@ -144,6 +145,76 @@ added.
   non-empty, non-magic-liquid cell along the cycle solid->sand->water->oil->
   pitch->fire->steam->empty. Consumed (becomes empty) after 8 transformations,
   counted in the heat field.
+
+## Terrain tiers (identifiers 21-29)
+
+Nine terrain materials give the ground different strengths. `solid` stays the
+base rock: the tiers fill open cells next to it and never replace it.
+
+| ID | Material | Movement | Hardness | Acid | Heat | Default band |
+| --- | --- | --- | --- | --- | --- | --- |
+| 21 | `topsoil` | powder, sinks in water and oil | 15 | 85 | none | surface |
+| 22 | `sandstone` | static | 70 | 30 | none | underground |
+| 23 | `denseRock` | static | 95 | 5 | none | deep |
+| 24 | `volcanicRock` | static | 85 | 15 | none | deep, beside lava |
+| 25 | `permafrost` | falls and slides like ice, sinks in water and oil | 30 | 70 | melts to water beside fire, lava or a neighbor hotter than 30 | surface |
+| 26 | `coal` | powder, sinks in water and oil | 20 | 80 | ignites at 80, burns 80 ticks | underground |
+| 27 | `wood` | static, burns in place | 35 | 65 | ignites at 120, burns 100 ticks | surface |
+| 28 | `metal` | static | 255 | proof | none | deep |
+| 29 | `glass` | static, semi-transparent | 200 | proof | none | deep |
+
+Acid is the chance in 256 per acid turn (see `corrodibility` above). Hardness
+decides digging and blasts as for any material: a digger of power 60 breaks
+topsoil, coal, permafrost and wood; one of power 90 also breaks sandstone,
+volcanic rock and `solid`. `permafrost` is declared `static` in its row and
+moves through its stepper, as `ice` does. It ignores the heat field of `slime`,
+which holds a turn count.
+
+### Placement
+
+`CaveWorldGenerator` places a tier only in a band whose `densities` list it.
+`CaveBiomeConfig.defaultForHeight` lists all nine, in the bands of the table.
+The level biomes of `CaveBiomeRoster` list none, so their terrain is `solid`
+alone. One row per tier in `CaveWorldGenerator.terrainTiers` holds its cluster
+size, spacing and support:
+
+- Falling tiers (topsoil, permafrost, coal) lie on the cave floor. Rock or the
+  same cluster fills all three cells below each cell, so nothing drops or slides
+  when the simulation starts.
+- Static tiers start at a cell with rock above, below or beside it, and
+  volcanic rock also needs lava within one cell. A piece that later carving cuts
+  off from all rock is removed, or turns into `solid` where it borders a liquid.
+- Clusters keep to the rows of their band and stay out of connectors, shafts and
+  vaults.
+
+### `solid` as the fallback
+
+Code that names no tier keeps working with `solid`, and needs no change:
+
+- A band without tier densities generates `solid`, as every band does for its
+  cave rock, world border, ledges and hazard walls.
+- Structures and vaults fit only into `solid`, and only `solid` crumbles to sand
+  at the edge of a blast.
+- A digging projectile stops at `solid` and at indestructible cells. It passes
+  through the tiers, as it does through every other material it cannot dig.
+
+A check for "is this rock" that must hold for the tiers reads
+`Material.properties` (`phase`, `hardness`, `blocksCharacter`) instead of
+comparing with `.solid`.
+
+### Moving a call site to the tiers
+
+1. For a cave band, add the material to the band's `densities`:
+   `.sandstone: CaveBiomeDensity(multiplier: 2.0, maxPlacements: nil, edgeMargin: 1)`.
+   The multiplier scales how often a cluster starts, `maxPlacements` caps the
+   clusters in the band. The generator needs no change.
+2. For a hand-built shape (scenario, template), write the tier where it wrote
+   `.solid`. Give falling tiers a floor.
+3. Generation changes for the seeds that use the band, so record the pinned
+   checksums, replay digests and fingerprints that cover it again.
+
+A new tier also needs its `MaterialCatalog` row, a `terrainTiers` row and an
+entry in the generator's global caps.
 
 ## Explosions
 

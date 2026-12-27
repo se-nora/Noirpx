@@ -31,6 +31,8 @@ final class PermafrostBehavior: MovingBehavior, @unchecked Sendable {
             guard canVisit(target) else { return false }
             let neighbor = material(target)
             if neighbor == .fire || neighbor == .lava { return true }
+            // Slime counts its turns in the heat field; that is no warmth.
+            if neighbor == .slime { return false }
             return thermal(target).heat > Self.meltThreshold
         }
         if hasHeatSource {

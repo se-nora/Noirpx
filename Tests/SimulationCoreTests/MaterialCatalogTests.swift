@@ -253,7 +253,7 @@ final class MaterialCatalogTests: XCTestCase {
 
     func testDensityOrdersSinkingPairs() {
         func density(_ material: Material) -> UInt8 { material.properties.density }
-        for mover in [Material.sand, .bone, .gold, .gunpowder, .ice, .corpse] {
+        for mover in [Material.sand, .bone, .gold, .gunpowder, .ice, .corpse, .topsoil, .permafrost, .coal] {
             XCTAssertGreaterThan(density(mover), density(.water), "\(mover) over water")
             XCTAssertGreaterThan(density(mover), density(.oil), "\(mover) over oil")
         }

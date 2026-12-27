@@ -27,4 +27,6 @@ Added 9 terrain materials (topsoil, sandstone, denseRock, volcanicRock, permafro
 - Save format: material IDs 0-29; rulesVersion 36
 - Acid eats topsoil, sandstone, dense rock, volcanic rock, permafrost, coal and wood in any column, more slowly the harder the tier; metal and glass are acid-proof
 - Showcase scenario material-terrain-tiers (136 ticks): fire melts permafrost and burns coal and wood, and acid has eaten half of the topsoil, sandstone, volcanic rock and dense rock troughs by ticks 6, 12, 35 and 128
-- Release unit tests, focused suites (presentation, scenarios, materials, replay, save): 2014 XCTest passed, 24 skipped, 34 Swift Testing passed; the full suite has not run on the final sources
+- Placement: falling tiers (topsoil, permafrost, coal) lie on the cave floor and stay put when the simulation starts; static tiers touch rock, and a piece that later carving cuts off is removed
+- Only the default bands (`CaveBiomeConfig.defaultForHeight`) list the tiers. The level biomes of `CaveBiomeRoster` list none, so no run level contains them yet; the migration is described in docs/interfaces/materials-reactions.md, "Terrain tiers"
+- Release unit tests, focused suites (generation, replay, save, materials, scenarios, lighting): 1833 XCTest passed, 36 skipped, 34 Swift Testing passed; the full suite has not run on the final sources

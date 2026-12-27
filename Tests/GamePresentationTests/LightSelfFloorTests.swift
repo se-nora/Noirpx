@@ -64,9 +64,6 @@ final class LightSelfFloorTests: XCTestCase {
         var cells: [(CellPosition, Material)] = []
         var burningCells: [CellPosition] = []
         var emitting: [CellPosition] = []
-        // Track which cells should receive the self-light floor (historically: fire,
-        /// lava, magicLiquid in both states; pitch and oil burning only).
-        var floorCells: Set<CellPosition> = []
         for (index, material) in Material.allCases.filter({ $0 != .empty }).enumerated() {
             for burning in [false, true] {
                 let cell = CellPosition(x: -60 + 3 * index, y: burning ? -3 : 3)
@@ -74,40 +71,30 @@ final class LightSelfFloorTests: XCTestCase {
                 if burning {
                     burningCells.append(cell)
                 }
-                let isEmitting = FixturePixels.emissiveLight(material: material, isBurning: burning) != nil
-                if isEmitting {
+                // Fire, lava and magic liquid glow in both states; pitch, oil,
+                // coal and wood only while burning.
+                let glows: Bool
+                switch material {
+                case .fire, .lava, .magicLiquid: glows = true
+                case .pitch, .oil, .coal, .wood: glows = burning
+                default: glows = false
+                }
+                XCTAssertEqual(FixturePixels.emissiveLight(material: material, isBurning: burning) != nil, glows,
+                               "\(material), burning \(burning)")
+                if glows {
                     emitting.append(cell)
-                }
-                // Floor applies to fire, lava, magicLiquid in both states; pitch, oil, coal, wood burning only.
-                let getsFloor: Bool
-                switch (material, burning) {
-                case (.fire, _), (.lava, _), (.magicLiquid, _):
-                    getsFloor = true
-                case (.pitch, true), (.oil, true), (.coal, true), (.wood, true):
-                    getsFloor = true
-                default:
-                    getsFloor = false
-                }
-                if getsFloor {
-                    floorCells.insert(cell)
                 }
             }
         }
         XCTAssertLessThan(cells.last?.0.x ?? .max, 64, "every cell inside the viewport")
-        // Fire, lava and magic liquid in both states; pitch, oil, coal, and wood burning only.
-        XCTAssertEqual(emitting.count, 10)
-        // Floor applies to fire/lava/magicLiquid (both states) + pitch/oil/coal/wood (burning).
-        XCTAssertEqual(floorCells.count, 10)
         let snapshot = try Self.snapshot(cells, burning: burningCells)
         let viewport = try EmitterLightReductionTests.viewport(center: CellPosition(x: 0, y: 0))
         let emitterTexels = Set(emitting.map { Self.texel(viewport, at: $0) })
-        let floorTexels = Set(floorCells.map { Self.texel(viewport, at: $0) })
         let pixelCount = viewport.columns * viewport.rows
 
         let dark = Self.lightMap(snapshot, viewport: viewport, lights: [])
         for index in 0..<pixelCount {
-            let hasFloor = floorTexels.contains(index)
-            let expected: [UInt8] = hasFloor ? [Self.floorByte, Self.floorByte, Self.floorByte, 255] : [0, 0, 0, 0]
+            let expected: [UInt8] = emitterTexels.contains(index) ? [Self.floorByte, Self.floorByte, Self.floorByte, 255] : [0, 0, 0, 0]
             XCTAssertEqual(Array(dark[index * 4..<index * 4 + 4]), expected, "texel \(index)")
         }
 
@@ -125,14 +112,8 @@ final class LightSelfFloorTests: XCTestCase {
                 XCTAssertEqual(texel, plain, "non-emitter texel \(index)")
                 continue
             }
-            let hasFloor = floorTexels.contains(index)
-            if hasFloor {
-                XCTAssertEqual(texel, plain.prefix(3).map { max($0, Self.floorByte) } + [255], "emitter texel \(index)")
-                aboveFloor += texel.prefix(3).filter { $0 > Self.floorByte }.count
-            } else {
-                // Emitters without floor (coal, wood burning) get no floor
-                XCTAssertEqual(texel, plain, "emitter texel without floor \(index)")
-            }
+            XCTAssertEqual(texel, plain.prefix(3).map { max($0, Self.floorByte) } + [255], "emitter texel \(index)")
+            aboveFloor += texel.prefix(3).filter { $0 > Self.floorByte }.count
         }
         XCTAssertGreaterThan(aboveFloor, 0, "the light must raise some emitter channel above the floor")
     }

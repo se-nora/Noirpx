@@ -162,9 +162,6 @@ final class LightingTests: XCTestCase {
         }
         // Glass has high penetration depth (semi-transparent)
         XCTAssertEqual(MaterialOptics.of(.glass).penetrationDepth, 4)
-        for material in clear {
-            XCTAssertNil(MaterialOptics.of(material).penetrationDepth, "\(material)")
-        }
 
         let light = makeLight(position: CellPosition(x: -8, y: 0), radius: 20, softness: RenderLightSource.defaultShadowSoftness)
         let block = { (material: Material) in

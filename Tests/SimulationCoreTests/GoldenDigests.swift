@@ -38,9 +38,9 @@ internal struct GoldenDigests {
         "CaveRunTests/testPhasedReplayCrossSeed_256x128": 0xb31a2677f282b601,
         "CaveRunTests/testPhasedReplayQuick_128x64": 0x9f9371bf5ee4190d,
         "CaveRunTests/testPhasedReplayWithHealth": 0x9d1929e0d2c415df,
-        "CaveSpawnReplayTests/testPhasedReplayRep_1_128x64": 0xa46d4464c87539c6,
-        "CaveSpawnReplayTests/testPhasedReplayRep_42_128x64": 0xef8c739c9529a215,
-        "CaveSpawnReplayTests/testPhasedReplayRep_64_128x64": 0x2a1eb99ce469c76e,
+        "CaveSpawnReplayTests/testPhasedReplayRep_1_128x64": 0x1fcec3e7a75b0ca5,
+        "CaveSpawnReplayTests/testPhasedReplayRep_42_128x64": 0x40bd3c40f355469f,
+        "CaveSpawnReplayTests/testPhasedReplayRep_64_128x64": 0xe4e79f13ad7296f9,
         "CreatureDefensesTests/testPhasedReplayGoldenDigest": 0xf1a33562c10bb1ca,
         "WorldTests/testPhasedReplayFixture": 0xbeaaf314569477db,
     ]

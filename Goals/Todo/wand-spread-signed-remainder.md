@@ -1,7 +1,7 @@
 ---
 id: wand-spread-signed-remainder
 title: Centre wand spread and modifier jitter on the aim
-status: inprogress
+status: todo
 priority: 36
 complexity: 3
 track: noita

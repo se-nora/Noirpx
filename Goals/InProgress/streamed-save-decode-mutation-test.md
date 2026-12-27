@@ -1,7 +1,7 @@
 ---
 id: streamed-save-decode-mutation-test
 title: Mutation-test the streamed-run save decoder
-status: todo
+status: inprogress
 priority: 30
 complexity: 4
 track: noita

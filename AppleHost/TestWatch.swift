@@ -4,17 +4,18 @@ import GamePresentation
 import os
 import SimulationCore
 
-/// Experiment: shows what the hosted tests are doing in the test host's window.
+/// Shows what the hosted tests are doing in the test host's window.
 ///
 /// Tests keep the main thread busy, so a background thread draws the latest
 /// published bundle of the newest `GameModel` onto a layer above the window's
 /// content. It only reads published (immutable) bundles and never makes a test
 /// wait: frames the test outruns are skipped. Cells, creatures and a marker
-/// for the character; no lighting or HUD. Run with `scripts/watch-tests.sh`.
+/// for the character; no lighting or HUD. On for every hosted test run.
 enum TestWatch {
-    /// `NOIRPX_TEST_WATCH=1` in an XCTest host; otherwise nothing here runs.
+    /// On in an XCTest host unless `NOIRPX_TEST_WATCH=0` (from `xcodebuild`:
+    /// `TEST_RUNNER_NOIRPX_TEST_WATCH=0`); never on outside one.
     static let isEnabled = HostView.isXCTestHost
-        && ProcessInfo.processInfo.environment["NOIRPX_TEST_WATCH"] == "1"
+        && ProcessInfo.processInfo.environment["NOIRPX_TEST_WATCH"] != "0"
 
     /// The newest model's publications. Weak, so watching never keeps a test's
     /// model or worker alive.

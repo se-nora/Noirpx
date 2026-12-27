@@ -3,7 +3,7 @@ import XCTest
 
 /// The test bundle's principal class (`INFOPLIST_KEY_NSPrincipalClass`), so
 /// XCTest creates it before the first test. It tells `TestWatch` which test is
-/// running; without the watch switch it observes nothing.
+/// running; with watching switched off it observes nothing.
 @objc(TestWatchObserver)
 final class TestWatchObserver: NSObject, XCTestObservation {
     override init() {

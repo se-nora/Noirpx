@@ -1,7 +1,7 @@
 ---
 id: ragdoll-death-collapse
 title: A dead run releases the ragdoll and lets it settle
-status: todo
+status: inprogress
 priority: 9
 complexity: 6
 track: noita

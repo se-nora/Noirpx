@@ -546,11 +546,12 @@ final class GameModelSandboxTests: XCTestCase {
         XCTAssertEqual(model.appScreen, .title)
     }
 
-    func testFailedLoadAfterSandboxLeavesNoSandboxBundle() throws {
+    func testFailedLoadAfterSandboxIsNeverTakenForARun() throws {
         let directory = try useTemporarySaveStore()
         try writeSlotOne(directory)
 
-        // (a) A load enqueued while a scenario is installed ends sandbox mode first.
+        // (a) A refused load leaves the scenario installed, and the run frame
+        // path never takes its bundle for a run.
         do {
             let model = try makeModel()
             let discovered = model.materialDiscovery.discovered
@@ -568,8 +569,9 @@ final class GameModelSandboxTests: XCTestCase {
             model.appScreen = .playing
             model.update(at: 0)
 
-            XCTAssertNil(model.simulationWorker.readFront().sandbox, "direct load")
-            XCTAssertNil(model.simulationWorker.sandboxStateForTesting, "direct load")
+            XCTAssertNotNil(model.simulationWorker.readFront().sandbox, "direct load")
+            XCTAssertNotNil(model.simulationWorker.sandboxStateForTesting, "direct load")
+            XCTAssertNil(model.snapshot, "direct load")
             XCTAssertEqual(model.materialDiscovery.discovered, discovered, "direct load")
             XCTAssertEqual(model.sessionBestLevel, bestLevel, "direct load")
             XCTAssertEqual(model.sessionBestDepth, bestDepth, "direct load")

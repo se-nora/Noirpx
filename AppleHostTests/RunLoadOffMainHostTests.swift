@@ -143,6 +143,19 @@ final class RunLoadOffMainHostTests: XCTestCase {
         return worker
     }
 
+    /// Small valid scenario on a 32x32 world, 10 ticks long.
+    private func fixtureScenario() -> SandboxScenario {
+        SandboxScenario(
+            id: "fixture", title: "Fixture", summary: "A small valid scenario.",
+            durationTicks: 10, durationRationale: "Covers the scripted inputs.",
+            worldWidth: 32, worldHeight: 32, seed: 1,
+            layout: SandboxLayout(shapes: [SandboxShape(.solid, SandboxRect(x: 1, y: 1, width: 30, height: 5))],
+                                  player: CellPosition(x: 10, y: 6), creatures: [], spells: []),
+            inputs: [],
+            camera: SandboxCamera(center: CellPosition(x: 16, y: 16), longEdgeCells: 32)
+        )
+    }
+
     // MARK: - Loads like `.loadRun`
 
     func testLoadRunFromSlotLoadsLikeLoadRun() throws {
@@ -202,16 +215,7 @@ final class RunLoadOffMainHostTests: XCTestCase {
         let store = installTemporaryStore()
         try writeCaveSave(seed: Self.caveSeed, slot: 1, identity: UUID())
         let worker = SimulationWorker()
-        let scenario = SandboxScenario(
-            id: "fixture", title: "Fixture", summary: "A small valid scenario.",
-            durationTicks: 10, durationRationale: "Covers the scripted inputs.",
-            worldWidth: 32, worldHeight: 32, seed: 1,
-            layout: SandboxLayout(shapes: [SandboxShape(.solid, SandboxRect(x: 1, y: 1, width: 30, height: 5))],
-                                  player: CellPosition(x: 10, y: 6), creatures: [], spells: []),
-            inputs: [],
-            camera: SandboxCamera(center: CellPosition(x: 16, y: 16), longEdgeCells: 32)
-        )
-        worker.enqueueRunStart(.startSandbox(scenario))
+        worker.enqueueRunStart(.startSandbox(fixtureScenario()))
         worker.pump(steps: 3)
         let sandboxBefore = try XCTUnwrap(worker.sandboxStateForTesting, "sandbox never started")
         let generationBefore = worker.runGenerationForTesting
@@ -248,6 +252,85 @@ final class RunLoadOffMainHostTests: XCTestCase {
         XCTAssertEqual(worker.readFront().runGeneration, frontBefore.runGeneration)
         XCTAssertEqual(worker.readFront().snapshot.digest, frontBefore.snapshot.digest)
         XCTAssertFalse(payload.isOpen)
+    }
+
+    // MARK: - A refused save
+
+    func testRefusedCaveLoadKeepsSandboxAndGeneration() throws {
+        let store = installTemporaryStore()
+        try writeDamagedCaveSave()
+        let error = try assertRefusedLoadKeepsSandbox(store: store)
+        XCTAssertEqual(RunLoadFailureKind(error), .damagedContent, "\(error)")
+    }
+
+    func testSaveRefusedAtRestoreKeepsSandboxAndGeneration() throws {
+        let store = installTemporaryStore()
+        try writeRestoreRejectedCaveSave()
+        let error = try assertRefusedLoadKeepsSandbox(store: store)
+        XCTAssertEqual(error as? SaveError, .worldMetadataMismatch, "\(error)")
+    }
+
+    func testAcceptedCaveLoadEndsSandboxWithOneNewGeneration() throws {
+        let store = installTemporaryStore()
+        try writeCaveSave(seed: Self.caveSeed, slot: 1, identity: UUID())
+        let worker = SimulationWorker()
+        worker.enqueueRunStart(.startSandbox(fixtureScenario()))
+        worker.pump(steps: 3)
+        XCTAssertNotNil(worker.sandboxStateForTesting, "sandbox never started")
+        let generationBefore = worker.runGenerationForTesting
+
+        var completed = 0
+        worker.onLoadCompleted = { _, _, _ in completed += 1 }
+        worker.onLoadFailed = { _, _, error in XCTFail("Load failed: \(error)") }
+        worker.enqueueRunStart(.loadRunFromSlot(payload: try openedPayload(store, slot: 1), request: 9))
+        worker.pump(steps: 0)
+
+        XCTAssertEqual(completed, 1)
+        XCTAssertNil(worker.sandboxStateForTesting, "an accepted load ends the sandbox")
+        XCTAssertEqual(worker.caveRunForTesting?.seed, Self.caveSeed)
+        XCTAssertEqual(worker.runGenerationForTesting, generationBefore + 1)
+        let front = worker.readFront()
+        XCTAssertNil(front.sandbox)
+        XCTAssertEqual(front.seed, Self.caveSeed)
+        XCTAssertEqual(front.runGeneration, generationBefore + 1)
+    }
+
+    /// Loads slot 1 of `store` on a worker playing a scenario, expects one
+    /// refusal that changes nothing, and returns its error.
+    private func assertRefusedLoadKeepsSandbox(store: SaveStore) throws -> Error {
+        let worker = SimulationWorker()
+        worker.enqueueRunStart(.startSandbox(fixtureScenario()))
+        worker.pump(steps: 3)
+        let sandboxBefore = try XCTUnwrap(worker.sandboxStateForTesting, "sandbox never started")
+        let generationBefore = worker.runGenerationForTesting
+        let frontBefore = worker.readFront()
+        let appliedBefore = worker.runStartsApplied()
+
+        let payload = try openedPayload(store, slot: 1)
+        var completed = 0
+        var failures: [(UInt64, Int, Error)] = []
+        worker.onLoadCompleted = { _, _, _ in completed += 1 }
+        worker.onLoadFailed = { request, slot, error in failures.append((request, slot, error)) }
+        worker.enqueueRunStart(.loadRunFromSlot(payload: payload, request: 9))
+        worker.pump(steps: 0)
+
+        XCTAssertEqual(completed, 0)
+        XCTAssertEqual(failures.count, 1)
+        let failure = try XCTUnwrap(failures.first)
+        XCTAssertEqual(failure.0, 9)
+        XCTAssertEqual(failure.1, 1)
+        XCTAssertEqual(worker.runStartsApplied(), appliedBefore + 1, "the run start is marked applied")
+        XCTAssertEqual(worker.runGenerationForTesting, generationBefore)
+        let sandboxAfter = try XCTUnwrap(worker.sandboxStateForTesting, "the sandbox ended")
+        XCTAssertEqual(sandboxAfter.completedTicks, sandboxBefore.completedTicks)
+        XCTAssertEqual(sandboxAfter.sessionDigest, sandboxBefore.sessionDigest)
+        XCTAssertNil(worker.caveRunForTesting)
+        let frontAfter = worker.readFront()
+        XCTAssertEqual(frontAfter.runGeneration, frontBefore.runGeneration)
+        XCTAssertEqual(frontAfter.snapshot.digest, frontBefore.snapshot.digest)
+        XCTAssertEqual(frontAfter.sandbox?.completedTicks, frontBefore.sandbox?.completedTicks)
+        XCTAssertFalse(payload.isOpen)
+        return failure.2
     }
 
     // MARK: - Payload lifetime
@@ -342,6 +425,48 @@ final class RunLoadOffMainHostTests: XCTestCase {
             XCTAssertEqual(RunLoadFailureKind(error), .damagedContent, "\(error)")
         }
         XCTAssertEqual(SaveStore.effectiveShared.slotStatuses()[0].metadata?.seed, Self.caveSeed)
+    }
+
+    /// A Cave Run save in slot 1 that decodes but that `CaveRun.restore`
+    /// refuses: its saved world spawn is not the generated world's.
+    private func writeRestoreRejectedCaveSave() throws {
+        try writeCaveSave(seed: Self.caveSeed, slot: 1, identity: UUID())
+        let state = try SaveCodec().decodeRun([UInt8](try Data(contentsOf: dataURL(1))))
+        let altered = RunSaveState(
+            seed: state.seed, tick: state.tick, randomState: state.randomState,
+            storedDigest: state.storedDigest, chunks: state.chunks, commands: state.commands,
+            chunkFlows: state.chunkFlows,
+            characterPosition: state.characterPosition, characterGrounded: state.characterGrounded,
+            characterVerticalVelocity: state.characterVerticalVelocity,
+            characterVerticalRemainder: state.characterVerticalRemainder,
+            characterLastLandingImpactVelocity: state.characterLastLandingImpactVelocity,
+            characterFallStartY: state.characterFallStartY,
+            healthThousandths: state.healthThousandths, runGold: state.runGold, runKills: state.runKills,
+            level: state.level, biomeName: state.biomeName, outcome: state.outcome,
+            causeOfDeath: state.causeOfDeath, lastDamageCause: state.lastDamageCause,
+            playerStatuses: state.playerStatuses,
+            runStartTick: state.runStartTick,
+            fallLimit: state.fallLimit, nextCreatureId: state.nextCreatureId,
+            maxGlobalExcavations: state.maxGlobalExcavations, globalExcavatedCells: state.globalExcavatedCells,
+            wormExcavations: state.wormExcavations, activePerks: state.activePerks,
+            flaskCapacity: state.flaskCapacity, flaskContents: state.flaskContents,
+            wands: state.wands, wandRuntimes: state.wandRuntimes,
+            worldWidth: state.worldWidth, worldHeight: state.worldHeight,
+            worldSpawn: CellPosition(x: state.worldSpawn.x + 1, y: state.worldSpawn.y),
+            worldExtentsMinX: state.worldExtentsMinX, worldExtentsMinY: state.worldExtentsMinY,
+            worldExtentsMaxX: state.worldExtentsMaxX, worldExtentsMaxY: state.worldExtentsMaxY,
+            creatures: state.creatures, biomeHazards: state.biomeHazards,
+            nextHazardId: state.nextHazardId, modifiers: state.modifiers,
+            pickups: state.pickups, nextPickupId: state.nextPickupId,
+            sanctuary: state.sanctuary, debris: state.debris, boss: state.boss,
+            carriedParts: state.carriedParts
+        )
+        let bytes = try SaveCodec().encodeRun(altered)
+        try Data(bytes).write(to: dataURL(1))
+        let decoded = try SaveCodec().decodeRun(bytes)
+        XCTAssertThrowsError(try CaveRun.restore(from: decoded)) { error in
+            XCTAssertEqual(error as? SaveError, .worldMetadataMismatch, "\(error)")
+        }
     }
 
     /// Title screen after the worker rejected the damaged slot 1, now marked.

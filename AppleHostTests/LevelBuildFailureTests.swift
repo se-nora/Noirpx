@@ -18,6 +18,8 @@ final class LevelBuildFailureTests: XCTestCase {
     /// The core drops commands past this many in one tick.
     private static let paintsPerTick = Simulation.maxSpellCommandsPerTick
     private static let failureMessage = "Next level failed. Start a new run."
+    /// The seed of the Cave Run save the load tests write; not `seed`.
+    private static let savedSeed: UInt64 = 4_242
 
     override func setUp() async throws {
         let directory = FileManager.default.temporaryDirectory
@@ -48,6 +50,55 @@ final class LevelBuildFailureTests: XCTestCase {
     /// Lets worker callbacks hop to the main actor.
     private func settle() {
         RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+    }
+
+    /// Settles until `condition` holds or the hang limit passes.
+    private func settle(until condition: () -> Bool) {
+        let deadline = Date().addingTimeInterval(hostTestHangLimit)
+        while !condition(), Date() < deadline {
+            settle()
+        }
+    }
+
+    private func dataURL(_ slot: Int) -> URL {
+        SaveStore.effectiveShared.savesDirectory.appendingPathComponent("slot_\(slot).nrsv")
+    }
+
+    /// Writes a Cave Run of `savedSeed` advanced by 10 ticks into `slot` of the
+    /// shared store, as the worker does.
+    private func writeCaveSave(slot: Int) throws {
+        var run = try CaveRun(seed: Self.savedSeed, width: 256, height: 128, level: 1)
+        for _ in 0..<10 {
+            try run.advance(horizontal: 0, jump: false)
+        }
+        let wand = run.wands[0]
+        let controller = WandController(
+            wand: wand,
+            manaPool: ManaPool(maximum: wand.manaMax, regenerationPerTick: wand.manaRegenPerTick,
+                               startingMana: wand.manaMax),
+            seed: run.seed,
+            wandIndex: 0
+        )
+        let bytes = try SaveCodec().encodeRun(
+            try RunSavePreparation.saveState(run: run, wandController: controller)
+        )
+        var metadata = SaveSlotMetadataExtraction().metadata(from: run, slot: slot, date: Date(),
+                                                             fileSize: bytes.count)
+        metadata.runIdentity = UUID()
+        try SaveStore.effectiveShared.save(slot: slot, runBytes: bytes, metadata: metadata)
+    }
+
+    /// Writes a Cave Run save into `slot` whose header and sidecar are valid but
+    /// whose bytes from index 24 on are 0xFF, so the worker's decode rejects it
+    /// as damaged content.
+    private func writeDamagedCaveSave(slot: Int) throws {
+        try writeCaveSave(slot: slot)
+        var data = try Data(contentsOf: dataURL(slot))
+        for index in 24..<data.count { data[index] = 0xFF }
+        try data.write(to: dataURL(slot))
+        XCTAssertThrowsError(try SaveCodec().decodeRun([UInt8](data))) { error in
+            XCTAssertEqual(RunLoadFailureKind(error), .damagedContent, "\(error)")
+        }
     }
 
     /// Empties a shaft from under the character to a few rows below the exit
@@ -190,6 +241,39 @@ final class LevelBuildFailureTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(model.currentBundle).level, sanctuary.level + 1)
     }
 
+    /// A failed exit leaves the sanctuary usable: its perk can be taken, and a
+    /// further exit that fails shows the message again.
+    func testSanctuaryStillWorksAfterFailedExit() throws {
+        let model = makeModel()
+        let sanctuary = try failSanctuaryExit(model)
+        settle()
+        step(model, 0)
+        XCTAssertEqual(model.errorMessage, Self.failureMessage)
+        guard case .inSanctuary(let visit) = model.sanctuaryState else {
+            return XCTFail("expected the sanctuary, got \(model.sanctuaryState)")
+        }
+
+        let perk = try XCTUnwrap(visit.perkChoice.offers.first)
+        model.takeSanctuaryPerk(perk)
+        step(model, 0)
+        guard case .inSanctuary(let perkVisit) = model.sanctuaryState else {
+            return XCTFail("expected the sanctuary, got \(model.sanctuaryState)")
+        }
+        XCTAssertEqual(perkVisit.perkChoice.taken, perk)
+        XCTAssertEqual(try XCTUnwrap(model.currentBundle).runGeneration, sanctuary.runGeneration)
+
+        model.exitSanctuary()
+        XCTAssertNil(model.errorMessage)
+        model.simulationWorker.pump(steps: 0)
+        settle()
+        step(model, 0)
+        XCTAssertEqual(model.errorMessage, Self.failureMessage)
+        XCTAssertEqual(try XCTUnwrap(model.currentBundle).runGeneration, sanctuary.runGeneration)
+        guard case .inSanctuary = model.sanctuaryState else {
+            return XCTFail("expected the sanctuary, got \(model.sanctuaryState)")
+        }
+    }
+
     func testNewRunAfterFailedSanctuaryExitClearsMessage() throws {
         let model = makeModel()
         let sanctuary = try failSanctuaryExit(model)
@@ -248,6 +332,57 @@ final class LevelBuildFailureTests: XCTestCase {
 
         model.returnToTitle()
         XCTAssertEqual(model.appScreen, .title)
+    }
+
+    /// A refused load keeps the latched run and its generation, so the model
+    /// still knows it asked for this run's next level.
+    func testRefusedLoadAfterFailedBuildDoesNotAskAgain() throws {
+        let model = makeModel()
+        let (latched, sent) = try failAtExit(model)
+        XCTAssertEqual(sent, 1)
+        let generation = model.simulationWorker.runGenerationForTesting
+
+        model.pause()
+        try writeDamagedCaveSave(slot: 1)
+        try model.loadRun(slot: 1)
+        model.simulationWorker.pump(steps: 0)
+        settle { model.saveError != nil }
+        XCTAssertEqual(model.saveError, "Slot 1: save is damaged")
+        XCTAssertEqual(model.appScreen, .paused)
+        XCTAssertEqual(model.simulationWorker.runGenerationForTesting, generation)
+
+        model.resume()
+        var resent = 0
+        for _ in 0..<5 {
+            resent += frame(model)
+            settle()
+        }
+        XCTAssertEqual(resent, 0, "a refused load must not make the model ask for the failed level again")
+        let bundle = try XCTUnwrap(model.currentBundle)
+        XCTAssertEqual(bundle.runGeneration, latched.runGeneration)
+        XCTAssertTrue(bundle.isLevelComplete)
+        XCTAssertEqual(bundle.level, 1)
+        XCTAssertEqual(model.errorMessage, Self.failureMessage)
+    }
+
+    func testAcceptedLoadAfterFailedBuildStartsOneNewGeneration() throws {
+        let model = makeModel()
+        _ = try failAtExit(model)
+        XCTAssertEqual(model.errorMessage, Self.failureMessage)
+        let generation = model.simulationWorker.runGenerationForTesting
+
+        try writeCaveSave(slot: 1)
+        try model.loadRun(slot: 1)
+        model.simulationWorker.pump(steps: 0)
+        settle { !model.isRunLoadPending }
+        XCTAssertFalse(model.isRunLoadPending)
+        XCTAssertEqual(model.simulationWorker.runGenerationForTesting, generation + 1)
+        XCTAssertNil(model.errorMessage)
+        XCTAssertNil(model.saveError)
+        XCTAssertEqual(model.appScreen, .playing)
+        let front = model.simulationWorker.readFront()
+        XCTAssertEqual(front.runGeneration, generation + 1)
+        XCTAssertEqual(front.seed, Self.savedSeed)
     }
 
     func testNewRunAfterFailureClearsMessage() throws {

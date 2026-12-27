@@ -139,8 +139,8 @@ public struct SnapshotBundle: Sendable {
     /// a visible chunk outside the mask is not loaded. `nil` for a Cave Run.
     public let residentChunks: Set<ChunkPosition>?
 
-    /// Worker run counter, bumped on every run start (restart, new run, load,
-    /// next level, sanctuary exit, streamed run, scenario start). Lets the
+    /// Worker run counter, bumped on every run start (restart, new run, accepted
+    /// load, next level, sanctuary exit, streamed run, scenario start). Lets the
     /// renderer tell two runs with the same seed and level apart.
     public let runGeneration: UInt64
 

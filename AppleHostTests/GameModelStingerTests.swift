@@ -207,16 +207,17 @@ final class GameModelStingerTests: XCTestCase {
         startCaveRun(model)
         pumpRounds(model, 3)
         XCTAssertEqual(playedKeys(engine: engine, lines: lines), [Self.runStart])
-        let generation = model.simulationWorker.readFront().runGeneration
+        let before = model.simulationWorker.readFront()
 
         try writeDamagedCaveSave(seed: Self.runSeed, slot: 1)
         try model.loadRun(slot: 1)
         XCTAssertEqual(pumpUntilSettled(model), .loadFailed)
         pumpRounds(model, 5)
 
-        XCTAssertNotEqual(model.simulationWorker.readFront().runGeneration, generation,
-                          "the failed load bumped the run generation")
-        XCTAssertEqual(model.simulationWorker.readFront().level, 1)
+        let after = model.simulationWorker.readFront()
+        XCTAssertGreaterThan(after.totalSteps, before.totalSteps, "the run plays on after the failed load")
+        XCTAssertEqual(after.runGeneration, before.runGeneration, "the failed load kept the run generation")
+        XCTAssertEqual(after.level, 1)
         XCTAssertEqual(playedKeys(engine: engine, lines: lines), [Self.runStart])
     }
 

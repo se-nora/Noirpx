@@ -1916,8 +1916,9 @@ scenarios instead.
 - **Worker sandbox mode.** `SimulationWorker` takes `.startSandbox(scenario)`
   and `.endSandbox` commands. While a scenario is installed the worker is in
   sandbox mode, exclusive with cave-run and streamed-run modes (`caveRun`,
-  `streamedRun`, and the wand controller are nil, and any run start, load, or `.endSandbox` drops the
-  runner). Only `SandboxRunner.step()` advances it, at most one step per
+  `streamedRun`, and the wand controller are nil, and any run start, accepted
+  load, or `.endSandbox` drops the runner; a refused load leaves it
+  installed). Only `SandboxRunner.step()` advances it, at most one step per
   elapsed tick and never past `durationTicks`, and publishes a bundle after
   each. Input commands, the viewport, and active chunks never reach it, so the
   run's digest after N ticks equals the headless runner's after N ticks; a

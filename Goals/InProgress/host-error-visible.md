@@ -83,4 +83,42 @@ file a follow-up goal for that).
 
 ## Result
 
-Written at delivery.
+Host errors now show during play as one orange line at the top centre
+(`HostErrorBannerComponent`), without the debug panel. The banner has no hit
+regions, so taps pass through. It is hidden once the run has ended, on the title
+and settings screens, and during sandbox playback. The debug panel no longer
+lists the error, and a failed next level no longer opens that panel.
+`HUDRender --catalog` has two new pictures, `host-error` and `host-error-phone`.
+
+Geometry differs from `## Scope`, approved in architecture review: reserving
+`HudBar.rowWidth` alone was too narrow. Each side reserves the larger of the
+left side (touch buttons or safe inset, plus padding) and the right side (safe
+inset, two paddings and `HudBar.clusterWidth`). If the centre gap is at least
+224 logical pixels the banner sits on the top row; otherwise it uses the full
+safe width below the wand slot strip. It is always below a visible boss bar.
+
+Evidence: the new banner test fails without the change (RED ON MAIN,
+`StandardHUDTests.swift:527`). `scripts/checks.sh --quick` passed (5060 XCTests,
+56 skipped; 67 Swift Testing tests), `LevelBuildFailureTests` passed 10 of 10,
+and the macOS Release app built and launched headless. The `debug-panel` picture
+is unchanged.
+
+Known limits:
+- The banner draws over open panels. It can cover the first rows of the
+  inventory and, on a portrait canvas, the header of the sanctuary perk panel.
+  Filed as `host-error-banner-panel-overlap`.
+- The renderer's non-fatal CPU lighting fallback warning also shows as this
+  banner until `renderer-lighting-fallback-not-host-error` lands.
+
+Unverified:
+- The banner in the running app: no headless command can set `errorMessage`, so
+  the pictures are HUDRender renders. The headless cave run shows play without
+  an error.
+- The banner with a non-zero top safe-area inset, and its look over the
+  sanctuary, perk and wand assembly panels.
+- A windowed launch (denied by the session's permission mode), the iOS build,
+  and a physical iPhone.
+- The `--full` checks and the app-build warning gate were not run in this pass;
+  `merge-goal.sh` runs the delivery checks.
+
+Showcase: none. The sandbox never sets `errorMessage`, so no scenario fits.

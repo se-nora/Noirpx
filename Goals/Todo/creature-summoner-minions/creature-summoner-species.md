@@ -8,6 +8,7 @@ track: noita
 depends: [creature-roster-breadth]
 blocked-by: []
 areas: [entities]
+runner: claude
 group: creature-summoner-minions
 ---
 

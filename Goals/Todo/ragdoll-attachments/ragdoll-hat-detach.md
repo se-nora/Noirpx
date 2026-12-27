@@ -1,7 +1,7 @@
 ---
 id: ragdoll-hat-detach
 title: Explosions blow the witch's hat off
-status: inprogress
+status: todo
 priority: 9
 complexity: 6
 track: noita

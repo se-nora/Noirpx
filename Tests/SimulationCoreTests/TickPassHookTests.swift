@@ -82,6 +82,60 @@ final class TickPassHookTests: XCTestCase {
             + [.runLogic, .snapshotAssembly, .runLogic])
     }
 
+    func testFrozenCaveRunReportsNoPass() throws {
+        var over = try CaveRun(seed: 1, width: 128, height: 64)
+        over.damagePlayer(thousandths: 1_000_000, cause: .lava)
+        XCTAssertNotEqual(over.outcome, .playing)
+        var levelComplete = try CaveRun(seed: 1, width: 128, height: 64)
+        XCTAssertTrue(levelComplete.requestLevelComplete())
+
+        for var run in [over, levelComplete] {
+            let recorder = TickPassRecorder(clock: { 0 })
+            var calls = 0
+            run.setTickPassHook {
+                calls += 1
+                recorder.record($0)
+            }
+            recorder.beginTick()
+            try run.advance(horizontal: 0, jump: false)
+
+            XCTAssertEqual(calls, 0)
+            XCTAssertThrowsError(try recorder.endTick()) { error in
+                XCTAssertEqual(error as? TickPassError, .noBoundary)
+            }
+        }
+    }
+
+    func testSanctuaryReturnStillReportsRunLogicLast() throws {
+        var run = try CaveRun(seed: 1, width: 128, height: 64)
+        XCTAssertTrue(run.requestLevelComplete())
+        var sanctuary = try XCTUnwrap(run.nextLevel(unlockedSpellIds: []))
+        guard case .inSanctuary = sanctuary.sanctuaryState else {
+            XCTFail("Should be in sanctuary state")
+            return
+        }
+        var passes: [TickPass] = []
+        sanctuary.setTickPassHook { passes.append($0) }
+        try sanctuary.advance(horizontal: 0, jump: false)
+
+        XCTAssertEqual(passes.suffix(3), [.runLogic, .snapshotAssembly, .runLogic])
+    }
+
+    func testHazardDeathReturnStillReportsRunLogicLast() throws {
+        var run = try CaveRun(seed: 1, width: 128, height: 64)
+        let body = run.character.position
+        run.biomeHazards = [BiomeHazard(id: 100, kind: .fallingIce,
+                                        position: CellPosition(x: body.x + 2, y: body.y + FixtureCharacter.height),
+                                        size: CellPosition(x: 1, y: 1), fallSpeed: 1, damage: 1_000)]
+        var passes: [TickPass] = []
+        run.setTickPassHook { passes.append($0) }
+        try run.advance(horizontal: 0, jump: false)
+
+        XCTAssertNotEqual(run.outcome, .playing)
+        XCTAssertEqual(passes.suffix(2), [.chunkSleep, .runLogic])
+        XCTAssertFalse(passes.contains(.snapshotAssembly), "the tick ended before the character's move")
+    }
+
     func testHookRunsOnTickThread() throws {
         var simulation = try denseSimulation()
         var threads: [mach_port_t] = []

@@ -853,7 +853,7 @@ SCENE=<name> MODE=tick-passes WORK_TICKS FLASH=<n> PROJECTILES=<n> DEBRIS=<n> RI
 | `PASS` | Time it covers |
 | --- | --- |
 | `prelude` | From the start of the simulation tick to the material pass |
-| `materialSetup` | Chunk table, unit lists and neighbourhoods of the four phases |
+| `materialSetup` | Source chunks and their sorting, chunk table, unit lists and neighbourhoods |
 | `materialWorkers` | The worker run of the phases, waiting for the last worker included; the only parallel row |
 | `materialMerge` | Merging the workers' results after each phase |
 | `tableCommit` | Writing the changed chunks back to the world |
@@ -877,11 +877,12 @@ Measured with a counting audio sink attached. The tick compares with
 events, so the cost of the real audio player is not included.
 
 `WORK_TICKS` counts the measured ticks that published a new flash, or any
-projectile, debris or rigid body; zero means no published work seen, so that
-row's time is the cost of an idle pass. `FLASH_SOURCE=none` means no flash
-published. `undistinguished` means a flash was seen while projectiles or rigid
-bodies were also published during the run, so its source is not distinguished.
-`explosions` means neither was published; it is not proof of the source.
+projectile, debris or rigid body; zero means no published work seen (work
+spawned and spent within one tick is not published). `FLASH_SOURCE=none` means
+no flash published. `undistinguished` means a flash was seen while projectiles
+or rigid bodies were also published during the run, so its source is not
+distinguished. `explosions` means neither was published; it is not proof of the
+source.
 
 The two runs of a scene must end on the same digest; a `DIGEST_MATCH=no` exits
 1 after every line has printed. The times are local Mac figures, not iPhone

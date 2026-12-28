@@ -159,7 +159,7 @@ func printUsage() {
 Usage: SimBenchmark [--digest] [--motion-10k] [--audio-sink] | --incremental | --phased [--audio-sink]
                     | --streaming [--screenshots <dir>] | --streaming-priority | --allocations [--audio-sink]
                     | --snapshot-churn | --snapshot-attribution | --tick-passes
-  --digest Also print each scene's final snapshot digest (16 hex chars)
+  --digest  Also print each scene's final snapshot digest (16 hex chars)
   --motion-10k   Run only the warmed 10,000-cell material-motion workload
   --audio-sink   Count each scene's audio events and append AUDIO_EVENTS=<n> to its SCENE line (scene, --phased and --allocations modes)
   --incremental   Print incremental-snapshot JSON lines for sand_avalanche and cave_run (exclusive)

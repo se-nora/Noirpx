@@ -188,7 +188,7 @@ final class StreamedRunHostTests: XCTestCase {
         )
     }
 
-    /// The bundle's frame carries the witch of the run at its tick; a dead run's keeps its joints.
+    /// The bundle's frame carries the witch of the run at its tick, also while a dead run's collapses.
     func testStreamedBundleCarriesTheWitch() throws {
         var camera = StreamedRunCamera()
         var run = try StreamedRun(seed: Self.seed) { camera.residency(focus: $0) }
@@ -203,7 +203,9 @@ final class StreamedRunHostTests: XCTestCase {
         run.testDamage(1_000, cause: .explosion)
         XCTAssertEqual(run.vitals.outcome, .died)
         try run.advance(horizontal: 1, jump: false) { camera.residency(focus: $0) }
-        XCTAssertEqual(bundle(of: run).renderFrame?.witch, walked)
+        let collapsing = RenderWitch(run.witchBody)
+        XCTAssertNotEqual(collapsing, walked, "she has started to collapse")
+        XCTAssertEqual(bundle(of: run).renderFrame?.witch, collapsing)
     }
 
     /// `run` rebuilt with a gold total and uncollected pickups.
@@ -336,7 +338,9 @@ final class StreamedRunHostTests: XCTestCase {
         run.damagePlayer(thousandths: 1_000_000, cause: .explosion)
         XCTAssertEqual(run.outcome, .died)
         try run.advance(horizontal: 1, jump: false)
-        try assertCaveBundles(of: run, carry: walked)
+        let collapsing = RenderWitch(run.witchBody)
+        XCTAssertNotEqual(collapsing, walked, "she has started to collapse")
+        try assertCaveBundles(of: run, carry: collapsing)
     }
 
     private func assertCaveBundles(of run: CaveRun, carry witch: RenderWitch) throws {

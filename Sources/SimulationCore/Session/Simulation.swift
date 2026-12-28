@@ -339,6 +339,17 @@ public struct Simulation {
     /// Optional audio playback delegate. Nil by default; set by the host to receive
     /// presentation-only audio events during the tick. Must be non-blocking.
     public var audioPlayback: AudioPlayback? = nil
+    /// Optional observer of pass boundaries, for a host that measures a tick.
+    /// Nil by default. A call says that the pass has just ended: all time since
+    /// the previous call, or since `advance` began, belongs to it. A pass may
+    /// be reported several times per tick; its parts add up.
+    ///
+    /// Called synchronously on the thread that runs `advance`, never on a
+    /// material worker. It must not touch the simulation and cannot throw. Not
+    /// saved, digested or published. A value copy shares the closure; a
+    /// restored simulation has none, and neither does the simulation a cave run
+    /// starts on sanctuary entry (as with `audioPlayback`).
+    public var tickPassHook: ((TickPass) -> Void)? = nil
     /// Material-contact candidates of the running material pass (the phases
     /// folded so far), in rank order; empty between ticks. Reserved to
     /// `MaterialContact.eventCap` on the first reset. Not saved, digested or
@@ -1132,6 +1143,7 @@ public struct Simulation {
         let collectsContacts = audioPlayback != nil
         if collectsContacts { resetContactCandidates() }
         let characterBucket = characterPosition.map(ContactBucket.init(containing:))
+        tickPassHook?(.prelude)
         isRunningMaterialPass = true
         advancePhasedMaterialPass(workerCount: schedule.phasedWorkerCount, activeChunks: activeChunks, nextTick: nextTick,
                                   collectsContacts: collectsContacts, characterBucket: characterBucket)
@@ -1141,6 +1153,7 @@ public struct Simulation {
             offerSupportedSplashes(activeChunks: activeChunks)
             drainContactCandidates(nextTick: nextTick)
         }
+        tickPassHook?(.flowAndContacts)
 
         // Process pending explosions FIFO after material pass, before tick publish.
         // Bounded by maxChainDepth: requests beyond the depth cap are dropped,
@@ -1162,18 +1175,22 @@ public struct Simulation {
 
         // Mark the destroyed and crumbled (claimed) cells as moved this tick.
         moved.formUnion(Array(explodedCells))
+        tickPassHook?(.explosions)
 
         // PROJECTILE PASS: advance projectiles after explosions, before tick publish.
         // Returns projectile-triggered flash cells for accumulation into allFlashCells.
         let projectileFlashCells = advanceProjectiles(tick: nextTick, moved: &moved, activeChunks: activeChunks)
         allFlashCells.append(contentsOf: projectileFlashCells)
+        tickPassHook?(.projectiles)
 
         // DEBRIS PASS: advance debris particles after projectiles, before tick publish
         advanceDebris(tick: nextTick, moved: &moved, activeChunks: activeChunks)
+        tickPassHook?(.debris)
 
         // RIGID BODY PASS: advance rigid bodies after debris, before tick publish
         let rigidBodyFlash = advanceRigidBodies(tick: nextTick, moved: &moved, activeChunks: activeChunks)
         allFlashCells.append(contentsOf: rigidBodyFlash)
+        tickPassHook?(.rigidBodies)
 
         tick = nextTick
 
@@ -1189,6 +1206,7 @@ public struct Simulation {
 
         // Disable stamping; from here on, set() writes (e.g., excavateSand) must NOT stamp.
         isAdvancing = false
+        tickPassHook?(.flashRetention)
 
         // End of tick: chunks not touched this tick go to sleep,
         // unless they contain acting cells (which consume RNG draws even when resting).
@@ -1231,6 +1249,7 @@ public struct Simulation {
                 }
             }
         }
+        tickPassHook?(.chunkSleep)
     }
 
     func isInBounds(_ position: CellPosition) -> Bool {
@@ -2782,14 +2801,19 @@ extension Simulation {
             diagnostics.unitsPerPhase[phase] = table.units.count
             guard !table.units.isEmpty else { continue }
             table.resolveNeighbourhoods()
+            tickPassHook?(.materialSetup)
             runPhasedWorkers(scratch, phase: phase, tick: nextTick, randomState: tickRandomState,
                              activeChunks: activeChunks, collectsContacts: collectsContacts,
                              characterBucket: characterBucket)
+            tickPassHook?(.materialWorkers)
             for worker in scratch.workers where worker.processedUnitCount > 0 {
                 threads.insert(worker.threadID)
             }
             mergePhasedWorkers(scratch, nextTick: nextTick)
+            tickPassHook?(.materialMerge)
         }
+        // Setup of phases without units, reported even when no phase had any.
+        tickPassHook?(.materialSetup)
         // Before the commit, so the scratch never keeps a chunk alive.
         sources.removeAll(keepingCapacity: true)
         scratch.sources = sources
@@ -2805,6 +2829,7 @@ extension Simulation {
             diagnostics.maxObservedReach = max(diagnostics.maxObservedReach, worker.maxObservedReach)
         }
         scratch.diagnostics = diagnostics
+        tickPassHook?(.tableCommit)
     }
 
     /// The scratch box for a phased advance: reused while this simulation owns

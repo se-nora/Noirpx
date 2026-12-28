@@ -157,6 +157,12 @@ extension SandAvalancheScene: IncrementalPublishingScene {
     }
 }
 
+extension SandAvalancheScene: TickPassTimedScene {
+    func setTickPassHook(_ hook: ((TickPass) -> Void)?) {
+        simulation.tickPassHook = hook
+    }
+}
+
 // MARK: - Scene 2: water/oil pool
 
 /// Oil (y = -128..-65) below water (y = -64..-1) spanning the full active
@@ -213,6 +219,12 @@ final class WaterOilPoolScene: BenchmarkScene {
     func validate() throws {}
     func setAudioPlayback(_ playback: AudioPlayback?) {
         simulation.audioPlayback = playback
+    }
+}
+
+extension WaterOilPoolScene: TickPassTimedScene {
+    func setTickPassHook(_ hook: ((TickPass) -> Void)?) {
+        simulation.tickPassHook = hook
     }
 }
 
@@ -273,6 +285,12 @@ final class FireOilBurnScene: BenchmarkScene {
     }
 }
 
+extension FireOilBurnScene: TickPassTimedScene {
+    func setTickPassHook(_ hook: ((TickPass) -> Void)?) {
+        simulation.tickPassHook = hook
+    }
+}
+
 // MARK: - Scene 4: idle cave
 
 /// CaveRun(seed: 1, 256 x 128) with no input (horizontal = 0, jump = false).
@@ -313,6 +331,12 @@ final class IdleCaveScene: BenchmarkScene {
     func validate() throws {}
     func setAudioPlayback(_ playback: AudioPlayback?) {
         run.setAudioPlayback(playback)
+    }
+}
+
+extension IdleCaveScene: TickPassTimedScene {
+    func setTickPassHook(_ hook: ((TickPass) -> Void)?) {
+        run.setTickPassHook(hook)
     }
 }
 
@@ -495,6 +519,12 @@ final class CaveRun512x256Scene: BenchmarkScene {
     func validate() throws {}
     func setAudioPlayback(_ playback: AudioPlayback?) {
         run.setAudioPlayback(playback)
+    }
+}
+
+extension CaveRun512x256Scene: TickPassTimedScene {
+    func setTickPassHook(_ hook: ((TickPass) -> Void)?) {
+        run.setTickPassHook(hook)
     }
 }
 

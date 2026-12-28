@@ -948,7 +948,10 @@ public struct CaveRun {
         let movementBlocked = playerMovementBlocked
 
         // Player sounds play once, after every step and on every early return.
-        defer { flushPlayerAudio() }
+        defer {
+            flushPlayerAudio()
+            simulation.tickPassHook?(.runLogic)
+        }
 
         // 1. Collect gold touched by the character's body on the current snapshot,
         //     before material physics can move gold cells (e.g. falling).
@@ -959,6 +962,7 @@ public struct CaveRun {
         //     applies the throws of the last move.
         let previousSplash = simulation.debrisState.queuedThrows
         simulation.ownerBodyCells = Set(character.bodyCells)
+        simulation.tickPassHook?(.runLogic)
         try simulation.advance(activeChunks: activeChunks, characterPosition: character.position)
 
         // 2b. Advance biome hazards (falling ice) on the post-material snapshot — only outside sanctuary.
@@ -984,7 +988,9 @@ public struct CaveRun {
         //    gravity and landing still run.
         if movementBlocked { character.clearJumpBuffer() }
         let characterBefore = character
+        simulation.tickPassHook?(.runLogic)
         let moveSnapshot = simulation.snapshot
+        simulation.tickPassHook?(.snapshotAssembly)
         try character.advance(snapshot: moveSnapshot,
                               horizontal: movementBlocked ? 0 : input.horizontal,
                               jump: movementBlocked ? false : input.jump,
@@ -1970,6 +1976,14 @@ public struct CaveRun {
         if biomeName != CaveRun.sanctuaryBiomeName, playback != nil {
             simulation.emitAmbientBedAudio(biome: biomeName)
         }
+    }
+
+    /// Sets `Simulation.tickPassHook` on the inner simulation. With a hook,
+    /// `advance` also reports `runLogic` and `snapshotAssembly`, so its calls
+    /// cover the whole run tick. A call that does no work (the run is over or
+    /// the level is complete) reports nothing.
+    public mutating func setTickPassHook(_ hook: ((TickPass) -> Void)?) {
+        simulation.tickPassHook = hook
     }
 
     /// Casts a spell projectile from origin toward target.

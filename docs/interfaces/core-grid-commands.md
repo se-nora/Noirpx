@@ -164,6 +164,18 @@ steps after entity commands follow the pass.
   it. `loadCaveRun(from:)` and `loadRunSaveState(_:)` keep the schedule of the
   simulation they load into; `CaveRun.restore(from:schedule:)` takes one
   (default `.singleWorker`).
+- **Pass boundaries.** `Simulation.tickPassHook: ((TickPass) -> Void)?` (nil by
+  default; `CaveRun.setTickPassHook(_:)` sets it on a run) lets a host measure a
+  tick without a clock in the core. A call means the named pass has just ended:
+  all time since the previous call, or since `advance` began, belongs to it. The
+  material passes repeat per phase that has units, and their parts add up; a
+  phase without units reports nothing. The hook runs on the thread that calls
+  `advance`, never on a worker, must not touch the simulation and cannot throw.
+  It is not saved, digested or published. A value copy shares the closure; a
+  restored simulation has none, and entering a sanctuary drops it, as it does
+  `audioPlayback`. A new pass adds a `TickPass` case and reports its end.
+  `TickPassHookTests` pins the order; `SimBenchmark --tick-passes` prints the
+  times.
 
 Why: there is one rule set, so a rule change is made once and every digest,
 replay and save checks it. Phases let a dense material pass use several cores

@@ -80,7 +80,16 @@ loaded**; wait, or do part 2 first, which is mostly reading. State the load besi
 ### 2. Evaluate the usefulness of the tests
 
 Go through every test class in `Tests/` and `AppleHostTests/` and every script self-test. Look at each test
-individually in every class that costs 5 s or more. Give each entry one verdict:
+individually in every class that costs 5 s or more.
+
+**A Fable subagent decides, not the project owner.** The pass gathers the evidence (what the test asserts, its cost,
+its history, candidate covering tests) and starts subagents with `model: fable`, one per batch of related classes, to
+read the tests and the code they exercise and give the verdicts. The owner asked for Fable by name here, for the
+verdicts only; other work follows the usual model tiers. The evidence goes in without the pass's own opinion. If the
+pass finds a verdict factually wrong, it sends the facts back to Fable for a new one. If Fable is unavailable, wait or
+hand the pass over; do not decide with another model and do not ask the owner.
+
+Each entry gets one verdict:
 
 - **keep**
 - **cheaper**: same guarantee for less work (fewer seeds or ticks, smaller world, shared fixture, split so it runs in
@@ -120,10 +129,13 @@ follow-up goal with its measured saving.
 - The first merge gate runs every automated test that is in the suite. Do not make it faster by selecting a subset or by
   moving tests to a tier the gate skips. Shrink the suite or make it cheaper instead. If a proposal needs an exception to
   this, such as skipping a self-test whose scripts did not change, or moving a sweep to the periodic check of `main`,
-  do not build it: put it to the owner with its saving.
-- Delete without asking: `duplicate`, `covered` and `outdated` tests that meet the proof above.
-- Ask first: `low value` deletions, and any `cheaper` version that checks less than before (for example fewer seeds).
-  List them in one table with the saving and what would no longer be caught.
+  do not build it: put it to the owner with its saving. This is about how the gate works, never about whether a test
+  is worth keeping.
+- Fable's verdicts are final and are carried out in this goal without asking the owner. This includes deleting
+  `low value` tests and `cheaper` versions that check less than before (for example fewer seeds). `duplicate` and
+  `covered` deletions still need the proof above; if it fails, Fable decides again with that result.
+- The audit records, for each `low value` deletion and each version that checks less, Fable's reason, the saving and
+  what would no longer be caught.
 - Determinism, replay, save and resume, and thread-safety guarantees each keep at least one test that fails when they
   break.
 
@@ -134,7 +146,8 @@ Out of scope: game behaviour, save format, and weakening an assertion or a time 
 - [ ] `docs/test-suite-audit.md` holds the before and after step tables, the ranked slow tests with their cause, the
       verdict per class (and per test where required), and the comparison of solutions. The full per-test tables are
       committed beside it as TSV.
-- [ ] Every deleted test is listed with its verdict and, for `duplicate` and `covered`, the covering test and the
+- [ ] Every verdict was given by a Fable subagent, and no question about the value of a test is put to the owner.
+- [ ] Every deleted test is listed with its verdict, Fable's reason and, for `duplicate` and `covered`, the covering test and the
       deliberate break that proved it.
 - [ ] `checks.sh --full` is timed before and after on the same quiet machine, at least 3 runs each. Target: at most half
       the starting time. If it is missed, `## Result` says what the remaining time is and which follow-up goal or owner
@@ -143,7 +156,7 @@ Out of scope: game behaviour, save format, and weakening an assertion or a time 
       the count after. `Tests/skip-list.tsv` and the test inventory are current.
 - [ ] Follow-up goals are filed for work not done here, and `swiftpm-run-file-cache` is updated.
 - [ ] All checks pass with no new warning; scenario fingerprints and save bytes are unchanged.
-- [ ] `## Result` ends with the table of decisions for the owner, if there are any, and one question.
+- [ ] If a change to how the gate works needs the owner, `## Result` ends with that one question; otherwise with none.
 
 No showcase scenario: nothing visible or behavioural changes.
 

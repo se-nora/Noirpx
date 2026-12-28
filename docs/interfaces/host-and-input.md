@@ -414,7 +414,7 @@ midnight still belongs to the day whose seed it plays.
   - `maxDistance: Float = 60.0` — Euclidean distance in cells at which gain reaches 0 (silent). Gain is linear falloff: `gain = clamp(1 - distance / maxDistance, 0, 1)`, where `distance = hypotf(eventX - listenerX, eventY - listenerY)`.
 - **Occlusion** (`SpatialAudio.occlusionGain`): applies only while `AudioEngine.worldProvider` is set, and the factor is 1.0 while it is nil.
   - During each Cave Run pump the simulation worker installs a `SnapshotWorldProvider` over the last published snapshot, which is the previous tick's completed state, through `AudioOcclusionWorldSink.setTickOcclusionWorld`; cells changed earlier in the same tick are not seen, so an explosion's sound plays before its cells are destroyed. The worker clears the provider when the pump ends. The provider returns nil for cells outside `Simulation.coordinateBounds` and `.empty` for chunks the snapshot lacks; both are open. In `.deterministic` and `.disabled` the per-tick install is a no-op and only a directly assigned provider applies. Streamed runs and the sandbox get no live occlusion.
-  - The occluding materials (`SpatialAudio.occludesAudio`) are solid, sanctuaryWall, crystal and gold; sand, pitch, ice and gunpowder, among others, do not occlude. This rule is separate from collision and hardness.
+  - The occluding materials (`SpatialAudio.occludesAudio`) are the rigid walls (solid, sanctuaryWall, crystal, sandstone, denseRock, volcanicRock, wood, metal, glass) and gold. Granular and friable materials, among them sand, pitch, ice, gunpowder, topsoil, permafrost and coal, do not occlude. This rule is separate from collision and hardness.
   - Each occluding cell multiplies gain by 0.5. The walk counts the cells the centre-to-centre segment crosses, both end cells excluded. At an exact corner crossing it steps diagonally and counts neither side cell, so a wall whose cells touch only at corners does not block a ray passing exactly through those corners.
   - Gain becomes 0 once below 1/1024. Cells for which the provider returns nil are open. The result is the same in both directions.
   - `worldProvider` (a `WorldProvider`, held strongly, nil by default) is read once per `play()` in non-deterministic modes, and once per `drainPending()` batch in `.deterministic` mode for occlusion. The walk runs only with a listener set and a spatial gain above 0, and the provider is never called under an engine lock. In `.deterministic` mode, `play()` computes and stores spatial gain (pan + distance attenuation) at play time using the play-time listener; `drainPending()` reads provider and listener once per batch and applies only occlusion at drain time using the drain-time listener. The 60-cell bound (`SpatialAudio.maxDistance`) is enforced at drain time: if drain-time distance >= 60, the item is silenced (spatial gain 0) and occlusion is skipped entirely. Listener at drain time affects occlusion only, not spatial gain or pan.
@@ -689,9 +689,8 @@ of unknown origin.
   removes by trimming 2112 priming frames, so the bundle script writes
   `max(0, start_frame - 2112)` and moves the region end by the same 2112.
 - `retriggerTicks` defaults to 4; `impact-fire`, the reaction pair keys
-  `impact-acid-rock`, `impact-acid-sand`, `impact-acid-corpse` and
-  `impact-lava-water`, and `impact-rock`, `impact-sand` and `impact-lava`
-  use 45; `goldPickup`, `flaskCollect` and `flaskPour` use 6.
+  `impact-acid-*` and `impact-lava-water`, and `impact-rock`, `impact-sand`
+  and `impact-lava` use 45; `goldPickup`, `flaskCollect` and `flaskPour` use 6.
 - `loops` (optional; written by `scripts/bundle-sfx-assets.sh`) names the take
   that loops while contacts of that key continue. Its region, like a bed's, is
   the source manifest's `loop_start_frame` and `loop_frames` without priming
@@ -741,9 +740,10 @@ init:
 5. `materialContact`
 
 The bundled contact keys are `impact-water` (splash), `impact-fire` (ignite),
-`impact-acid-rock`, `impact-acid-sand` and `impact-acid-corpse` (acid sizzle,
-one shared gain), `impact-lava-water` (steam hiss), `impact-rock` (rock
-crumble), `impact-sand` (sand pour), `impact-lava` (lava bubble), and
+`impact-acid-<b>` for every material acid dissolves (`rock`, `sand`, `corpse`,
+`topsoil`, `sandstone`, `denseRock`, `volcanicRock`, `permafrost`, `coal`,
+`wood`; acid sizzle, one shared gain), `impact-lava-water` (steam hiss),
+`impact-rock` (rock crumble), `impact-sand` (sand pour), `impact-lava` (lava bubble), and
 `materialContact` for every other pair. Pair keys come first, so lava meeting
 water hisses while fire or oil meeting water splashes.
 

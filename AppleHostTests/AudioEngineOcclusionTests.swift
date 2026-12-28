@@ -85,10 +85,11 @@ final class AudioEngineOcclusionTests: XCTestCase {
 
     // MARK: - Occluding set
 
-    func testOccludingSetIsExactlyFourMaterials() {
+    func testOccludingSetIsRigidWallsAndGold() {
         XCTAssertEqual(Set(Material.allCases.filter(SpatialAudio.occludesAudio)),
-                       [.solid, .sanctuaryWall, .crystal, .gold])
-        for material in [Material.sand, .pitch, .ice, .gunpowder] {
+                       [.solid, .sanctuaryWall, .crystal, .gold,
+                        .sandstone, .denseRock, .volcanicRock, .wood, .metal, .glass])
+        for material in [Material.sand, .pitch, .ice, .gunpowder, .topsoil, .permafrost, .coal] {
             XCTAssertFalse(SpatialAudio.occludesAudio(material), "\(material)")
         }
     }

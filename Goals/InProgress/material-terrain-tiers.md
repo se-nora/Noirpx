@@ -27,6 +27,7 @@ Added nine terrain materials: topsoil, sandstone, dense rock, volcanic rock, per
 - Explosions: in the test blast, topsoil lost the most, then sandstone, then dense rock. Metal and glass lost nothing.
 - Heat: permafrost melts to water beside fire, and dense rock does not. Coal and wood catch fire and burn away.
 - Acid: the harder the material, the slower it dissolves. Metal and glass are acid-proof.
+- Sound: sandstone, dense rock, volcanic rock, wood, metal and glass muffle sound like other rigid walls, while topsoil, coal and permafrost do not, like other loose material. Acid sizzles on the seven materials it can dissolve.
 - Placement: the default cave bands place all nine, and the same seed gives the same cave. The eight level biomes list none of them, so their rock is still `solid`. How to add them is described in docs/interfaces/materials-reactions.md, "Terrain tiers".
 - Saves: runs saved before this version no longer load, because the simulation rules changed (rules version 36).
 
@@ -39,4 +40,4 @@ Known limits:
 
 Checks: after the last update from main, the quick check run passed with 5162 XCTest tests (56 skipped), 67 Swift Testing tests and no warnings. The slow generation and replay suites passed before that update, and were not run again by hand. The Release macOS app built and the sandbox scene was viewed in it, also before the update.
 
-Not verified: how the materials look in a generated cave, how explosions on them look in the app, and anything on a physical iPhone, including performance. Explosions and cave placement are covered by tests only.
+Not verified: how the materials look in a generated cave, how explosions on them look in the app, how any of the sounds are heard, and anything on a physical iPhone, including performance. Explosions and cave placement are covered by tests only.

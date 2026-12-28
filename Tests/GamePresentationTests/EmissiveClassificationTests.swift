@@ -95,8 +95,11 @@ final class EmissiveClassificationTests: XCTestCase {
         let viewport = try XCTUnwrap(FixtureViewport(drawableWidth: 1200, drawableHeight: 720,
                                                      center: .init(x: 0, y: 0), longEdgeCells: 500))
         let snapshot = Simulation(seed: 0).snapshot
+        // No wand in her hand: the test measures the player light alone.
+        var witch = WitchBody(at: character.position)
+        witch.isWandHeld = false
         let lightMap = FixturePixels.lightMap(snapshot: snapshot, viewport: viewport,
-                                              character: character)
+                                              character: character, witch: RenderWitch(witch))
 
         let centerX = viewport.columns / 2           // screen x of world (0,0)
         let centerY = viewport.rows / 2 - 1          // screen y of world (0,0)

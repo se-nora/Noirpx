@@ -71,9 +71,11 @@ public struct RenderFrameBuilder {
             worldBounds: nil
         )!
         let renderBoss = boss.flatMap(RenderBoss.init)
+        let renderWitch = witch.map(RenderWitch.init)
         let lightSources = computeLightSources(
             snapshot: snapshot,
             character: character,
+            witch: renderWitch ?? .idle(at: character.position),
             viewport: viewport,
             particleEmitters: particleEmitters,
             creatures: creatures,
@@ -103,7 +105,7 @@ public struct RenderFrameBuilder {
             boss: renderBoss,
             exitBoundaryRow: exitBoundaryRow,
             background: background,
-            witch: witch.map(RenderWitch.init),
+            witch: renderWitch,
             playerPosition: character.position
         )
         return frame
@@ -373,10 +375,12 @@ public struct RenderFrameBuilder {
     }
 
     /// Computes light sources from emissive materials, published spell impacts,
-    /// emissive creatures, the boss, player light, and ambient.
+    /// emissive creatures, the boss, player light, the light at the wand tip of
+    /// `witch`, and ambient.
     private static func computeLightSources(
         snapshot: SimulationSnapshot,
         character: FixtureCharacter,
+        witch: RenderWitch,
         viewport: FixtureViewport,
         particleEmitters: [RenderParticleEmitter],
         creatures: [Creature],
@@ -462,6 +466,10 @@ public struct RenderFrameBuilder {
             intensity: 0.6,
             shadowSoftness: RenderLightSource.defaultShadowSoftness
         ))
+
+        if let wandLight = RenderLightSource.wandLight(of: witch) {
+            lights.append(wandLight)
+        }
 
         // Ambient light
         lights.append(RenderLightSource(

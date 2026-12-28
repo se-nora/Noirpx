@@ -1465,7 +1465,12 @@ read-only copy and cannot mutate simulation state:
   run starts are never drawn.
 - `particleEmitters: [RenderParticleEmitter]` — active emitters (explosions,
   blood, magic, environmental).
-- `lightSources: [RenderLightSource]` — light sources for the light-map pass.
+- `lightSources: [RenderLightSource]` (`internal(set) var`) — light sources for
+  the light-map pass at this tick, among them the
+  [wand light](ragdoll.md#wand-light) while the witch holds her wand. A host that
+  draws between ticks lights the scene with
+  `drawnLightSources(previous:alpha:)` instead, so the wand light stays at the
+  drawn wand tip.
 - `camera: CameraData` — `targetCenter: SIMD2<Float>` (sub-cell precision),
   `zoom: Float`, `events: [CameraEvent]` (trauma/shake events). The target
   center lives in `CameraData.targetCenter`; there is no `cameraTarget`

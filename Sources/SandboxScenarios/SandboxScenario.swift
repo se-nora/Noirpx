@@ -32,6 +32,14 @@ public enum SandboxWorld: Equatable, Sendable {
     case streamed(SandboxStreamedWorld)
 }
 
+/// The ambient light a scenario's rendered video is composited with.
+public enum SandboxVideoAmbient: Equatable, Sendable {
+    /// Brighter than the game's, so unlit terrain stays readable.
+    case bright
+    /// The game's own, for a scenario that shows a light in the dark.
+    case game
+}
+
 /// A time-boxed, deterministic showcase: a world, a scripted player, and a
 /// camera framing, run for exactly `durationTicks` fixed ticks.
 ///
@@ -60,6 +68,7 @@ public struct SandboxScenario: Equatable, Sendable {
     /// Whether rendered videos add the player's current whole-number health to
     /// the caption.
     public let showsPlayerHealth: Bool
+    public let videoAmbient: SandboxVideoAmbient
     /// `#fileID` of the declaring file (`SandboxScenarios/<Name>.swift`), used
     /// to find the scenarios a change added or modified.
     public let sourceFile: String
@@ -70,7 +79,8 @@ public struct SandboxScenario: Equatable, Sendable {
                 worldWidth: Int, worldHeight: Int, seed: UInt64,
                 layout: SandboxLayout, inputs: [SandboxInput], camera: SandboxCamera,
                 biomeName: String = CaveBiomeRoster.biomeName(forLevel: 1),
-                showsPlayerHealth: Bool = false, sourceFile: String = #fileID) {
+                showsPlayerHealth: Bool = false, videoAmbient: SandboxVideoAmbient = .bright,
+                sourceFile: String = #fileID) {
         self.id = id
         self.title = title
         self.summary = summary
@@ -82,6 +92,7 @@ public struct SandboxScenario: Equatable, Sendable {
                                        biomeName: biomeName))
         self.inputs = inputs
         self.showsPlayerHealth = showsPlayerHealth
+        self.videoAmbient = videoAmbient
         self.sourceFile = sourceFile
     }
 
@@ -93,7 +104,7 @@ public struct SandboxScenario: Equatable, Sendable {
                 durationTicks: Int, durationRationale: String,
                 seed: UInt64, start: StreamedRun.Start, cameraLongEdgeCells: Int,
                 inputs: [SandboxInput], showsPlayerHealth: Bool = false,
-                sourceFile: String = #fileID) {
+                videoAmbient: SandboxVideoAmbient = .bright, sourceFile: String = #fileID) {
         self.id = id
         self.title = title
         self.summary = summary
@@ -103,6 +114,7 @@ public struct SandboxScenario: Equatable, Sendable {
         world = .streamed(SandboxStreamedWorld(start: start, cameraLongEdgeCells: cameraLongEdgeCells))
         self.inputs = inputs
         self.showsPlayerHealth = showsPlayerHealth
+        self.videoAmbient = videoAmbient
         self.sourceFile = sourceFile
     }
 

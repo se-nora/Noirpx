@@ -60,6 +60,7 @@ public enum SandboxCatalog {
         .witchHatBlownOff,
         .materialTerrainTiers,
         .witchDeathCollapse,
+        .wandLightDarkCave,
     ]
 
     /// The scenarios the app's sandbox screen plays, in catalog order: its

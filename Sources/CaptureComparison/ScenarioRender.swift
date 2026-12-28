@@ -6,9 +6,9 @@ import SimulationCore
 /// Headless render of one sandbox scenario: one frame every 2 ticks (30 fps
 /// at the fixed 60 Hz tick), lit by the game's frame light sources
 /// (`renderFrame`: emissive cells in the chunks around the character inside the
-/// builder's 509-cell box, the blast flash fading with age, live emberwings and
-/// the player light) over a brighter ambient than the game's (`ambientLevel`),
-/// a Cave Run's exit boundary marker drawn after lighting,
+/// builder's 509-cell box, the blast flash fading with age, live emberwings,
+/// the player light and the wand light) over the scenario's ambient
+/// (`ambientLevel(of:)`), a Cave Run's exit boundary marker drawn after lighting,
 /// the witch drawn in her run's pose after the upscale (`LitScene`),
 /// the scenario title burned in as a caption; a streamed run, which has no
 /// exit, shows the app's place and `Depth <n>` readout (`HudBar`) under the
@@ -18,13 +18,22 @@ import SimulationCore
 enum ScenarioRender {
     static let ticksPerFrame = 2
     static let framesPerSecond = 30
-    /// Ambient light of every scenario video. Brighter than the game's
+    /// Default ambient light of a scenario video, not of every one: a scenario
+    /// can ask for the game's (`ambientLevel(of:)`). Brighter than the game's
     /// `RenderLightSource.defaultAmbientLevel` (0.15), at which unlit rock is
     /// nearly black and a crater cannot be told from the rock around it; at
     /// 0.5 rock, sand and empty cells stay distinct while fire and other light
     /// sources still visibly brighten their surroundings. The game keeps its own
     /// ambient.
     static let ambientLevel: Float = 0.5
+
+    /// The ambient light the video of `scenario` is composited with.
+    static func ambientLevel(of scenario: SandboxScenario) -> Float {
+        switch scenario.videoAmbient {
+        case .bright: return ambientLevel
+        case .game: return RenderLightSource.defaultAmbientLevel
+        }
+    }
 
     /// Frames `render` produces for a time box of `durationTicks`.
     static func frameCount(durationTicks: Int) -> Int {
@@ -71,7 +80,7 @@ enum ScenarioRender {
             try runner.step()
             guard runner.tick % ticksPerFrame == 0 || runner.isFinished else { continue }
             let run = runner.run
-            var pixels = frameCells(run, viewport: viewport, frame: UInt64(frameCount))
+            var pixels = frameCells(run, viewport: viewport, frame: UInt64(frameCount), ambient: ambientLevel(of: scenario))
                 .image(width: width, height: height)
             let caption = captionList(title: captionTitle(scenario, health: run.health), width: width, height: height)
             DisplayListRaster.composite(onto: &pixels, caption)
@@ -112,7 +121,8 @@ enum ScenarioRender {
                                                   width: width, height: height) else {
                 throw viewportFailure(scenario)
             }
-            var scene = streamedLitCells(run: run, viewport: viewport, frame: UInt64(frameCount))
+            var scene = streamedLitCells(run: run, viewport: viewport, frame: UInt64(frameCount),
+                                         ambient: ambientLevel(of: scenario))
             if !fillUnloadedChunks(&scene.cells, viewport: viewport, residentChunks: run.residentChunks).isEmpty {
                 framesWithUnloadedChunks += 1
             }
@@ -173,8 +183,8 @@ enum ScenarioRender {
     /// viewport's camera and stepped by the simulation tick (`frame` is only the
     /// video frame index and never moves the pattern). The dashes are in front
     /// of the witch.
-    static func frameCells(_ run: CaveRun, viewport: FixtureViewport, frame: UInt64) -> LitScene {
-        var scene = litCells(run, viewport: viewport, frame: frame)
+    static func frameCells(_ run: CaveRun, viewport: FixtureViewport, frame: UInt64, ambient: Float) -> LitScene {
+        var scene = litCells(run, viewport: viewport, frame: frame, ambient: ambient)
         let boundaryRow = run.exitBoundaryRow
         let tick = run.simulation.snapshot.tick
         ExitBandMarker.draw(into: &scene.cells, columns: viewport.columns, rows: viewport.rows,
@@ -185,23 +195,24 @@ enum ScenarioRender {
     }
 
     /// The camera's cells and the witch under the lights of `renderFrame` over
-    /// `ambientLevel`, one RGBA pixel per cell, before upscale and caption.
+    /// `ambient`, one RGBA pixel per cell, before upscale and caption.
     /// Empty cells show the level's biome background.
-    static func litCells(_ run: CaveRun, viewport: FixtureViewport, frame: UInt64) -> LitScene {
+    static func litCells(_ run: CaveRun, viewport: FixtureViewport, frame: UInt64, ambient: Float) -> LitScene {
         lit(snapshot: run.simulation.snapshot, viewport: viewport, character: run.character,
             witch: run.witchBody, creatures: run.creatures, pickups: run.pickups, boss: run.boss, residentChunks: nil,
-            background: .cave(run.biomeName), frame: frame)
+            background: .cave(run.biomeName), frame: frame, ambient: ambient)
     }
 
     /// The same for a streamed run, which has no boss; empty cells show the
     /// depth bands' backgrounds over the resident chunks. Visible
     /// chunks that are not resident still need `fillUnloadedChunks`.
-    static func streamedLitCells(run: StreamedRun, viewport: FixtureViewport, frame: UInt64) -> LitScene {
+    static func streamedLitCells(run: StreamedRun, viewport: FixtureViewport, frame: UInt64,
+                                 ambient: Float) -> LitScene {
         lit(snapshot: run.snapshot, viewport: viewport, character: run.character,
             witch: run.witchBody, creatures: run.creatures, pickups: run.pickups, boss: nil,
             residentChunks: run.residentChunks,
             background: .streamed(generator: run.world.generator, residentChunks: run.residentChunks),
-            frame: frame)
+            frame: frame, ambient: ambient)
     }
 
     /// The HUD state of a streamed frame's readout: the place (`run`'s biome
@@ -301,14 +312,14 @@ enum ScenarioRender {
     private static func lit(snapshot: SimulationSnapshot, viewport: FixtureViewport, character: FixtureCharacter,
                             witch: WitchBody, creatures: [Creature], pickups: [PickupEntity], boss: BossEncounter?,
                             residentChunks: Set<ChunkPosition>?,
-                            background: BackgroundBiomeSource, frame: UInt64) -> LitScene {
+                            background: BackgroundBiomeSource, frame: UInt64, ambient: Float) -> LitScene {
         let raster = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport,
                                              character: character, witch: RenderWitch(witch), creatures: creatures,
                                              pickups: pickups, boss: boss, frame: frame, background: background)
         let light = frameLightMap(snapshot: snapshot, viewport: viewport, character: character,
                                   witch: witch, creatures: creatures, boss: boss, residentChunks: residentChunks,
                                   background: background)
-        return LitScene(raster: raster, lightMap: light, viewport: viewport, ambient: ambientLevel)
+        return LitScene(raster: raster, lightMap: light, viewport: viewport, ambient: ambient)
     }
 
     /// The caption text of one frame: the scenario title, followed by the

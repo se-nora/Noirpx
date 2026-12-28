@@ -16,7 +16,7 @@ public struct RenderFrame: Equatable, Sendable {
     public let particleEmitters: [RenderParticleEmitter]
 
     /// Light sources for the light map pass.
-    public let lightSources: [RenderLightSource]
+    public internal(set) var lightSources: [RenderLightSource]
 
     /// Camera data published by the simulation for renderer interpolation.
     /// Contains target center (sub-cell precision), zoom, and trauma events for shake.

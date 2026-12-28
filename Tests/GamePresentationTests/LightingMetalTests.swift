@@ -48,7 +48,7 @@ final class LightingMetalTests: XCTestCase {
 
     func testKernelMatchesCPULavaFrame() throws {
         let lava = try SharedLightingCave.lava.get()
-        XCTAssertEqual(lava.scene.packedLights.count, 2_897)
+        XCTAssertEqual(lava.scene.packedLights.count, 2_898)
         try assertKernelMatchesCPU(
             name: "lava",
             lights: lava.scene.packedLights,
@@ -125,6 +125,53 @@ final class LightingMetalTests: XCTestCase {
                     XCTAssertEqual(bytes, [0, 0, 0, 0], "GPU texel \(texel) without light")
                 }
             }
+        }
+    }
+
+    /// The wand's small light where its tip is inside a wall, outside the view,
+    /// and at negative world coordinates.
+    func testKernelMatchesCPUForTheWandLight() throws {
+        let origin = CellPosition(x: 0, y: 0)
+        let negative = CellPosition(x: -203, y: -151)
+        let cases: [(name: String, character: CellPosition, center: CellPosition, isWalled: Bool)] = [
+            ("wand-in-wall", origin, origin, true),
+            ("wand-off-screen", origin, CellPosition(x: -66, y: 0), false),
+            ("wand-negative", negative, negative, false)
+        ]
+        for (name, position, center, isWalled) in cases {
+            let tip = try XCTUnwrap(RenderWitch.idle(at: position).wandTipCell, name)
+            let wall: [(CellPosition, Material)] = [
+                (CellPosition(x: tip.x + (isWalled ? 0 : -4), y: tip.y), .solid),
+                (CellPosition(x: tip.x + (isWalled ? 1 : -4), y: tip.y + 1), .solid)
+            ]
+            let snapshot = try LightSelfFloorTests.snapshot(wall)
+            let viewport = try EmitterLightReductionTests.viewport(center: center)
+            let width = viewport.columns
+            let height = viewport.rows
+            let masks = LightingPass.lightMasks(snapshot: snapshot, viewport: viewport, residentChunks: nil)
+            let sources = LightingPass.fixtureLightSources(
+                snapshot: snapshot, viewport: viewport, character: FixtureCharacter(position: position)
+            )
+            XCTAssertEqual(sources.map(\.id), [0, RenderLightSource.wandLightId], name)
+            let packed = LightingPass.packedLights(
+                from: sources,
+                camera: LightingPass.projectionCamera(for: nil, viewport: viewport),
+                width: width,
+                height: height
+            )
+            let column = Int(try XCTUnwrap(packed.last).positionRadius.x)
+            XCTAssertEqual((0..<width).contains(column), name != "wand-off-screen", "\(name): column \(column)")
+            if isWalled {
+                XCTAssertNotEqual(masks.attenuation[LightSelfFloorTests.texel(viewport, at: tip)], .zero, name)
+            }
+            func lightMap(_ lights: [GPULight]) -> [UInt8] {
+                LightingPass.lightMap(packedLights: lights, attenuationMask: masks.attenuation,
+                                      glintMask: masks.glint, width: width, height: height)
+            }
+            let cpu = lightMap(packed)
+            XCTAssertNotEqual(cpu, lightMap(Array(packed.prefix(1))), "\(name): the wand lights the view")
+            try assertKernelMatchesCPU(name: name, lights: packed, mask: masks.attenuation, glint: masks.glint,
+                                       width: width, height: height, cpu: cpu)
         }
     }
 
@@ -573,12 +620,13 @@ final class LightingMetalTests: XCTestCase {
         // lava, the cave's (27 slime) plus 2880 lava. Fixture and seeded also
         // carry the water glint on the pool's rim; cave and lava hold no water.
         // Emitting texels carry the self-light floor: the cave's magic liquid,
-        // and in lava also the 2880 lava texels.
+        // and in lava also the 2880 lava texels. Cave and lava also carry the
+        // idle witch's wand light beside the player light.
         // Update these when the light model or a scene changes.
         let expectedDigests: [(name: String, bytes: [UInt8], digest: String)] = [
             ("fixture", fixtureCPU, "9c616d4722ebd604b6883cf81106980a54571d06209107946a3ab0c18cc21925"),
-            ("cave", caveCPU, "8977212b51f79e032977ee5954874c3cecdbe76d42ef484cc45f3e9b8396c2bd"),
-            ("lava", lavaCPU, "056c8dc43acf9965932f3e00625c933e3d7a6f303f8ff9990d2d880a958a65ee"),
+            ("cave", caveCPU, "26a74fe659d9466e863de720ce59e7e9b8b4d8714b9bb2b9feb5e2aa86d6f0b8"),
+            ("lava", lavaCPU, "4d5eee214ca48cee865621b92c25cf32d47f984d4e5a93e7358728a9092dd368"),
             ("seeded", seededCPU, "fc471e969da699c6a7f050c1e7389ad9b91305669d5d6d3dfef2fa148dada493")
         ]
 

@@ -624,8 +624,8 @@ final class SandboxShowcaseTests: XCTestCase {
             let tick = runner.tick
             XCTAssertEqual(snapshot.tick, UInt64(tick) + 1)
             XCTAssertEqual(run.exitBoundaryRow, boundaryRow, "tick \(tick)")
-            let frame = ScenarioRender.frameCells(run, viewport: viewport, frame: 0).cells
-            let lit = ScenarioRender.litCells(run, viewport: viewport, frame: 0).cells
+            let frame = ScenarioRender.frameCells(run, viewport: viewport, frame: 0, ambient: ScenarioRender.ambientLevel).cells
+            let lit = ScenarioRender.litCells(run, viewport: viewport, frame: 0, ambient: ScenarioRender.ambientLevel).cells
             var dashes = 0
             var pocketGaps = 0
             var rockGaps = 0
@@ -1053,7 +1053,7 @@ final class SandboxShowcaseTests: XCTestCase {
                                                              residentChunks: nil)
         var lit = base
         FixturePixels.applyLightMap(to: &lit, lightMap: lightMap, width: 128, height: 72, ambient: ambient)
-        let playerMap = LightingPass.lightMap(lightSources: frame.lightSources.filter { $0.type == .player },
+        let playerMap = LightingPass.lightMap(lightSources: frame.lightSources.filter { $0.id == 0 },
                                               snapshot: snapshot, viewport: viewport)
 
         let baseDry = channelSums(base, x: dry, y: sandRow)
@@ -1154,7 +1154,7 @@ final class SandboxShowcaseTests: XCTestCase {
             snapshot: snapshot,
             previousSnapshot: nil,
             character: run.character,
-            witch: nil,
+            witch: run.witchBody,
             creatures: run.creatures,
             blastFlash: snapshot.blastFlash,
             projectileSnapshots: snapshot.projectiles,
@@ -1162,8 +1162,11 @@ final class SandboxShowcaseTests: XCTestCase {
             rigidBodySnapshots: snapshot.rigidBodies,
             animationTracking: &animationTracking
         )
-        let lights = frame.lightSources.filter { $0.type != .ambient }
-        XCTAssertEqual(lights.map(\.type), [.player], "the player is the only light")
+        let sceneLights = frame.lightSources.filter { $0.type != .ambient }
+        XCTAssertEqual(sceneLights.map(\.id), [0, RenderLightSource.wandLightId],
+                       "the player and the wand are the only lights")
+        // The glint is measured under the player's light alone.
+        let lights = sceneLights.filter { $0.id == 0 }
         let light = try XCTUnwrap(lights.first).position
 
         let masks = LightingPass.lightMasks(snapshot: snapshot, viewport: viewport, residentChunks: nil)
@@ -1192,7 +1195,22 @@ final class SandboxShowcaseTests: XCTestCase {
         FixturePixels.applyLightMap(to: &on, lightMap: glinting, width: width, height: height, ambient: ambient)
         var off = base
         FixturePixels.applyLightMap(to: &off, lightMap: plain, width: width, height: height, ambient: ambient)
-        XCTAssertEqual(on, ScenarioRender.litCells(run, viewport: viewport, frame: 0).cells,
+
+        let scenePacked = LightingPass.packedLights(
+            from: sceneLights,
+            camera: LightingPass.projectionCamera(for: nil, viewport: viewport),
+            width: width,
+            height: height
+        )
+        let sceneMap = LightingPass.lightMap(
+            packedLights: scenePacked, tileLists: LightTileLists(lights: scenePacked, width: width, height: height),
+            attenuationMask: masks.attenuation, glintMask: masks.glint,
+            width: width, height: height, glintStrength: LightingPass.glintStrength
+        )
+        var sceneCells = base
+        FixturePixels.applyLightMap(to: &sceneCells, lightMap: sceneMap, width: width, height: height, ambient: ambient)
+        XCTAssertEqual(sceneCells, ScenarioRender.litCells(run, viewport: viewport, frame: 0,
+                                                           ambient: ScenarioRender.ambientLevel).cells,
                        "the rendered scenario shows the glinting composite")
 
         // The surface is the top row of the pool and nothing else; the camera
@@ -1304,7 +1322,7 @@ final class SandboxShowcaseTests: XCTestCase {
         )
         let ambient = frame.ambientLevel
         XCTAssertEqual(ambient, 0.15, accuracy: 1e-6, "game ambient", file: file, line: line)
-        let playerLights = frame.lightSources.filter { $0.type == .player }
+        let playerLights = frame.lightSources.filter { $0.id == 0 }
         XCTAssertEqual(playerLights.map(\.radius), [110], "the player's light", file: file, line: line)
 
         // Player light alone, without the floor.

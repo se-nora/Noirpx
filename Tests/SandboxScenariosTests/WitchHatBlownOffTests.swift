@@ -119,7 +119,7 @@ final class WitchHatBlownOffTests: XCTestCase {
         var runner = try SandboxRunner(scenario: scenario)
         while runner.tick < walk - 1 { try runner.step() }
 
-        let scene = ScenarioRender.frameCells(runner.run, viewport: viewport, frame: 0)
+        let scene = ScenarioRender.frameCells(runner.run, viewport: viewport, frame: 0, ambient: ScenarioRender.ambientLevel)
         XCTAssertTrue(scene.witch.isHatDrawn)
         let image = scene.image(width: width, height: height)
         let cells = upscaleNearest(scene.cells, fromWidth: viewport.columns, fromHeight: viewport.rows,

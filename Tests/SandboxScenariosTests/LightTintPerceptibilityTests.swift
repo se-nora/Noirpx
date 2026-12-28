@@ -234,9 +234,9 @@ final class LightTintPerceptibilityTests: XCTestCase {
         }
         XCTAssertEqual(composited, expected)
 
-        let playerSources = frame.lightSources.filter { $0.type == .player }
+        let playerSources = frame.lightSources.filter { $0.id == 0 }
         let playerMap = LightingPass.lightMap(lightSources: playerSources, snapshot: snapshot, viewport: viewport)
-        let othersMap = LightingPass.lightMap(lightSources: frame.lightSources.filter { $0.type != .player },
+        let othersMap = LightingPass.lightMap(lightSources: frame.lightSources.filter { $0.id != 0 },
                                               snapshot: snapshot, viewport: viewport)
         let playerLights = LightingPass.packedLights(from: playerSources, camera: camera,
                                                      width: width, height: height)

@@ -1502,7 +1502,8 @@ emitter and are the same as without it.
   round half away from zero; projectiles blend in Q8 before `.cell()`, so a
   sprite and its hit flash land on whole cells. A frame older than the
   camera's current one and scenario playback draw at their own tick
-  positions. Everything else in the frame (facing, animation, hit flash,
+  positions. The light at the tip of the witch's wand follows the drawn witch.
+  Everything else in the frame (facing, animation, hit flash, the other
   lights, debris, blast flash) comes from the current tick. The witch is
   decided once for her whole body, never per joint, so no joint can blend while
   another snaps: a changed discontinuity counter or a root jump past
@@ -1516,7 +1517,10 @@ emitter and are the same as without it.
   frame without one composites with ambient 0), so a full white light shows a
   material at its own base colour, coloured light tints by multiplication, and
   nothing is pushed past
-  its base colour; the HUD is drawn unlit on top. The exit boundary marker
+  its base colour; the HUD is drawn unlit on top. The wand in the witch's hand
+  casts a small, dim blue light from its tip (`RenderLightSource.wandLight(of:)`)
+  beside the white light around her, so it reads as a tint near the tip. The
+  exit boundary marker
   (`ExitBandMarker`) is drawn after lighting and under the HUD with a fixed
   colour, so it stays bright in the dark without adding a light source. On
   the Metal path the composite's alpha says how a pixel is lit: 255 lit, 0
@@ -1927,9 +1931,11 @@ scenarios instead.
   or `Sanctuary` above `Depth <n>`, under the caption through `HeadlessHUD`),
   frames streamed to ffmpeg one at a time and the output
   replaced only after a clean encode; `--frames <list>` also writes the chosen
-  video frames as PNG files beside the MP4. `scripts/showcase-videos.sh` renders the
-  scenarios a commit range touched or whose fingerprint it moved, at most
-  three.
+  video frames as PNG files beside the MP4. A video is lit over ambient 0.5
+  unless the scenario sets `videoAmbient: .game`, the game's own level
+  (`RenderLightSource.defaultAmbientLevel`, 0.15). `scripts/showcase-videos.sh`
+  renders the scenarios a commit range touched or whose fingerprint it moved, at
+  most three.
   `NOIRPX_FFMPEG` is the render's test seam for ffmpeg; the script's tests stub
   `swift` and `ffmpeg` on `PATH`, and the script has no binary override.
 - **End-state fingerprints.** `SandboxRunner.fingerprint` is 16 hex digits
@@ -2674,7 +2680,8 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
 
 - Physical device access, signing, and display settings for the selected
   M4 MacBook Air and iPhone 16 Pro remain to be confirmed.
-- Only creatures, projectiles and the witch are drawn between ticks. Terrain,
+- Only creatures, projectiles and the witch with her wand light are drawn
+  between ticks. Terrain,
   debris, particles, the hazard marks on the player's box, the projectile spawn
   point, and emitter lights (emberwings, magic, explosions) stay at the current
   tick, so what is drawn between ticks moves relative to them by up to one tick

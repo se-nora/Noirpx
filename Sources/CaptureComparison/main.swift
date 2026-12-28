@@ -240,10 +240,12 @@ struct CaveCapture {
         let frame = frameCount
         frameCount += 1
 
+        let witch = RenderWitch(caveRun.witchBody)
         let raster = FixturePixels.rasterize(snapshot: caveRun.simulation.snapshot, viewport: viewport, character: caveRun.character,
-                                             witch: RenderWitch(caveRun.witchBody), pickups: caveRun.pickups, boss: caveRun.boss,
+                                             witch: witch, pickups: caveRun.pickups, boss: caveRun.boss,
                                              frame: frame, background: .cave(caveRun.biomeName))
-        let light = FixturePixels.lightMap(snapshot: caveRun.simulation.snapshot, viewport: viewport, character: caveRun.character)
+        let light = FixturePixels.lightMap(snapshot: caveRun.simulation.snapshot, viewport: viewport, character: caveRun.character,
+                                           witch: witch)
         let scene = LitScene(raster: raster, lightMap: light, viewport: viewport, ambient: RenderLightSource.defaultAmbientLevel)
         // Bring the game view to output resolution, then draw the app's HUD tree over it
         // through the HUD canvas (`HeadlessHUD`), so frames show the HUD the launched game shows.

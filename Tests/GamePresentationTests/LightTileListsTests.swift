@@ -288,7 +288,7 @@ final class LightTileListsTests: XCTestCase {
 
     func testCulledLightMapMatchesUnculledCave() throws {
         let cave = try SharedLightingCave.plain.get()
-        XCTAssertEqual(cave.scene.packedLights.count, 17)
+        XCTAssertEqual(cave.scene.packedLights.count, 18)
         try assertCulledLightMapMatchesUnculled(
             name: "cave",
             lights: cave.scene.packedLights,
@@ -302,7 +302,7 @@ final class LightTileListsTests: XCTestCase {
 
     func testCulledLightMapMatchesUnculledLava() throws {
         let lava = try SharedLightingCave.lava.get()
-        XCTAssertEqual(lava.scene.packedLights.count, 2_897)
+        XCTAssertEqual(lava.scene.packedLights.count, 2_898)
         try assertCulledLightMapMatchesUnculled(
             name: "lava",
             lights: lava.scene.packedLights,

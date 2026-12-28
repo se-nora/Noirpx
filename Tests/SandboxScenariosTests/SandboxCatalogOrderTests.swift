@@ -18,6 +18,7 @@ final class SandboxCatalogOrderTests: XCTestCase {
             "hexmage-volley", "liquid-impact-splash", "audio-engine-foundation", "boss-facet-regent",
             "creature-species-gallery", "summoner-calls-minions", "player-body-splash",
             "witch-walk-step-jump", "witch-hat-blown-off", "material-terrain-tiers", "witch-death-collapse",
+            "wand-light-dark-cave",
         ])
     }
 }

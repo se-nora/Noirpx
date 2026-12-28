@@ -123,7 +123,8 @@ final class GuideCorridorDescentTests: XCTestCase {
             let viewport = try XCTUnwrap(ScenarioRender.streamedViewport(
                 center: run.character.cameraCenter, longEdgeCells: streamed.cameraLongEdgeCells,
                 width: width, height: height))
-            var scene = ScenarioRender.streamedLitCells(run: run, viewport: viewport, frame: UInt64(frames))
+            var scene = ScenarioRender.streamedLitCells(run: run, viewport: viewport, frame: UInt64(frames),
+                                                        ambient: ScenarioRender.ambientLevel)
             _ = ScenarioRender.fillUnloadedChunks(&scene.cells, viewport: viewport, residentChunks: run.residentChunks)
             var expected = upscaleNearest(scene.cells, fromWidth: viewport.columns, fromHeight: viewport.rows,
                                           toWidth: width, toHeight: height)

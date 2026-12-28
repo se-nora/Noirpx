@@ -104,7 +104,7 @@ final class CreaturePathfindingTests: XCTestCase {
 
         let followers: Set<Creature.Kind> = [
             .crawler, .basher, .scuttler, .chargeshade, .cowardmite, .suicidegrub, .broodmaw, .broodmite,
-            .splitling,
+            .splitling, .summoner, .minion,
         ]
         for kind in Creature.Kind.allCases {
             XCTAssertEqual(Creature.followsPaths(kind), followers.contains(kind), "\(kind)")

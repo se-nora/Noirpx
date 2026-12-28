@@ -86,6 +86,10 @@ creatureHurt-splitling|creature/splitling_hurt|2.16
 creatureDeath-splitling|creature/splitling_death|2.16
 creatureHurt-hexmage|creature/generic_hurt|0.99
 creatureDeath-hexmage|creature/generic_death|0.99
+creatureHurt-summoner|creature/generic_hurt|0.99
+creatureDeath-summoner|creature/generic_death|0.99
+creatureHurt-minion|creature/generic_hurt|0.99
+creatureDeath-minion|creature/generic_death|0.99
 creatureHurt|creature/generic_hurt|0.99
 creatureDeath|creature/generic_death|0.99
 impact-water|material/splash|1.05

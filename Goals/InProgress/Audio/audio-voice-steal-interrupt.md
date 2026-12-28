@@ -1,7 +1,7 @@
 ---
 id: audio-voice-steal-interrupt
 title: A stolen voice plays its new sound at once
-status: todo
+status: inprogress
 priority: 40
 complexity: 4
 track: noita

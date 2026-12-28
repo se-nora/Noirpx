@@ -1315,7 +1315,7 @@ emitter and are the same as without it.
   calling thread; the app host runs the host worker count (2 on machines with
   2+ active cores, otherwise 1); `StreamedWorld` and `StreamedRun` take
   `workers:`. The schedule is not part of snapshots, digests or saves.
-  `SaveCodec.rulesVersion` is 35; saves recorded under 34 or earlier are
+  `SaveCodec.rulesVersion` is 36; saves recorded under 35 or earlier are
   rejected. Contract:
   [core grid](docs/interfaces/core-grid-commands.md#material-pass-schedule).
 - The simulation reproduces the same state for the same initial state, seed,
@@ -2474,8 +2474,8 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   the cells the push moved. Tradeoffs: the sample is one 64 x 64 chunk, so the
   push is blocky in narrow channels, and `StreamedRun` advances the character
   before the world tick, so its push lags the flow by one tick. Compatibility:
-  `SaveCodec.rulesVersion` is 35 and the canonical save formats accept only
-  that exact version, so a save recorded under 34 or earlier is rejected. Way
+  `SaveCodec.rulesVersion` is 36 and the canonical save formats accept only
+  that exact version, so a save recorded under 35 or earlier is rejected. Way
   back: revert the push and bump `rulesVersion` again. See
   [liquid flow velocity](docs/interfaces/liquid-flow-velocity.md#48-character-coupling)
   and [character](docs/interfaces/character.md).

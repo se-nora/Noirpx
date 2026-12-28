@@ -31,3 +31,39 @@ Non-goals: parallelizing anything, changing pass order, iPhone measurement (loca
 - [ ] No showcase scenario: measurement tooling.
 
 ## Result
+
+`SimBenchmark --tick-passes` prints the time of every pass of a phased tick on
+the five scenes with four workers. The command, the table (median of three runs)
+and the verdict are in PLAN.md, "Serial share of a phased tick".
+
+Two serial rows reach 15% of the P50 tick, both only on the cave scenes:
+
+| Row | Share of the P50 tick | Follow-up in `Goals/Planning/` |
+| --- | --- | --- |
+| `runLogic` (cave run logic around the simulation tick) | 40.0% on `idle_cave`, 20.5% on `cave_run_512x256` | `cave-run-logic-cost` |
+| `materialSetup` (serial setup of the four phases) | 18.7% on `cave_run_512x256` | `phased-material-setup-cost` |
+
+- Borderline: `tableCommit`, 12.9% on `idle_cave` and 11.9% on
+  `cave_run_512x256`. No follow-up. `materialSetup` fell to 17.9% in one run,
+  inside the 12 to 18% band.
+- Dense scenes: no serial row exceeds 1.8%. Load understates these shares, but
+  against quieter runs the largest is still only 4.1 to 5.9%.
+- The passes after the material pass, `explosions` to `chunkSleep`, take at most
+  0.1% each, so these scenes give no reason to parallelise them.
+- Not exercised: explosions, projectiles, debris and rigid bodies. No published
+  work seen in any scene and no flash published, so their cost when busy is
+  unknown.
+
+Measured with a counting audio sink attached. The tick compares with
+`--phased --audio-sink`, not with the default `--phased`. The sink only counts
+events, so the cost of the real audio player is not included.
+
+Not verified:
+
+- Timings on a quiet machine. Recorded load averages were about 60 to 240, and
+  the hooked tick was 0.72 to 1.29 times the unhooked one.
+- iPhone cost. These are local Mac figures.
+- Streamed-world cost. All five scenes are small worlds.
+- What costs the time inside the two named rows. Neither is split further.
+
+No showcase: measurement tooling.

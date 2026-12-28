@@ -40,4 +40,67 @@ does not cover this: a file with a valid checksum can still be inconsistent.
 
 ## Result
 
-Written at delivery.
+`StreamedRunDecodeMutationTests` (19 tests, helpers in
+`StreamedRunMutationSupport.swift`) runs in the quick suite: seed
+`0x4E5253574D555401`, 1,089 mutations of streamed saves (format version 8, not
+1 as above), each decoded and, when accepted, advanced 8 ticks. No defect was
+found for this seed and these cases, so no production code changed. That is not
+a proof that the decoder is safe.
+
+Rejected / accepted (872 / 217 in total; a second, decode-only pass matched):
+
+| Section | Rejected | Accepted |
+|---|---|---|
+| header | 60 | 0 |
+| run | 56 | 45 |
+| character | 69 | 27 |
+| vitals | 52 | 8 |
+| wand | 67 | 19 |
+| commands | 72 | 5 |
+| brush | 91 | 10 |
+| resident | 75 | 22 |
+| store | 87 | 25 |
+| flows | 77 | 3 |
+| debris | 98 | 21 |
+| gold | 68 | 32 |
+
+Every rejection was a `StreamedRunSaveError`. Count and length fields with
+boundary cases: `wand.capacity`, `wand.slotCount`, `wand.slot.idLength`,
+`commands.count`, `brush.count`, `resident.count`,
+`resident.content.thermalCount`, `resident.content.motionCount`, `store.bound`,
+`store.count`, `flows.count`, `debris.count`, `debris.throwCount`, `gold.count`,
+`store.content.thermalCount`, `store.content.motionCount`. Separate tests drive
+the tick, reverted count, next debris id, next pickup id and gold total from
+their largest accepted value to the add site.
+
+Behaviour to know:
+
+- Cases 246 and 292 load at the last tick and stop with
+  `SimulationError.tickOverflow` on the first step.
+- A save holding only the window throws `activeRegionNotResident` on its second
+  step and runs on only after a recenter.
+- A re-saved accepted mutant may differ from its input in one way: an unflagged
+  resident chunk equal to generated terrain is written without content.
+- After a debris or pickup id wraps, the run cannot be saved while that state
+  holds (encode throws). Only a damaged or crafted save gets there.
+
+Replay a case with `NOIRPX_STREAMED_MUTATION_CASE=<index>` set for the suite;
+a replay run reports failure by design. After a trap, the journal whose path the
+sweep prints names the running and previous case of each of 4 lanes: replay the
+running ones.
+
+Cost: 21.5 s in Release on this Mac (tests one at a time, sweep on 4 threads).
+No showcase scenario or launch check: tests only.
+
+Not verified: allocation bounds were checked by reading only; there is no
+per-case hang timeout; the sweep does not check which `StreamedRunSaveError` is
+thrown (not confirmed that other tests pin the debris and gold count errors);
+blast radius and throw cell limit are only damaged at random; the trap replay
+demonstration and the cross-process count comparison used an earlier 1,088-case
+plan; no separate TSan run of the new suite; no iPhone run.
+
+Follow-ups: `Goals/Planning/cave-run-last-tick-overflow.md` (found by reading,
+not reproduced). `streamed-save-checksum` must reseal this test's mutated files,
+or nearly every case stops at the checksum; its version numbers are out of
+date. `streamed-creature-pathing` would make the Cave Run path timers reachable
+from streamed saves.

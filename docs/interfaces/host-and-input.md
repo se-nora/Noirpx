@@ -216,7 +216,8 @@ the running app cover is in that section's "Verification status" paragraph.
   through the same install step as a new streamed run (a new `runGeneration`,
   one published bundle); a new streamed run (New Run, Restart) installs the
   seed's starting wand (`WandController.streamedRunStart(seed:)`) instead. A
-  decode error leaves the current run as it was.
+  decode error, for a Cave Run or a streamed save, leaves the current run, the
+  sandbox and `runGeneration` unchanged.
   `.nextLevel`, `.exitSanctuary`, `.purchaseSanctuaryOffer`, `.takeSanctuaryPerk`, `.rerollSanctuaryShop`, `.assembleWand`,
   `.grantGold`, `.grantWandParts` and `.clearExitShaft` do nothing.
   The streamed run is mutated in place (never copied: its chunk table has
@@ -503,11 +504,11 @@ select music.
   Streamed and sandbox frames play none but still count as the previous frame.
   Every run start and the title forget the previous frame. The first frame
   after a completed load is a silent baseline. A failed load keeps the previous
-  frame, so the old run plays on silently even though the worker bumped its
-  generation. Paused, settings and death screens accept no frames. The rule
-  is pure and lives in `AppleHost/MusicMomentDetector.swift`. Known limit:
-  `sting/new_best` does not play until the session-best death latch is fixed
-  (goal `session-best-death-latch`).
+  frame and the run generation, so the old run plays on silently. Paused,
+  settings and death screens accept no frames. The rule is pure and lives in
+  `AppleHost/MusicMomentDetector.swift`. Known limit: `sting/new_best` does not
+  play until the session-best death latch is fixed (goal
+  `session-best-death-latch`).
 - **Volume.** The master and music volume settings and mute apply to the live
   tracks at once, from launch on. `--muted`, `--sound` or `NOIRPX_MUTED`
   (`AudioRouter.startMutedOverride`) sets the starting mute state for one
@@ -534,9 +535,10 @@ decides whether the worker is unpaused.
   tick-0 bundle. `.endSandbox` is not a run start: it drops the runner and
   any recorded failure and, if a scenario had been installed (even one whose
   runner failed to build), publishes `.empty`; with nothing installed it does
-  nothing. `.restart`, `.newRun`, `.startBossArena`, `.newStreamedRun`,
-  `.loadRunFromSlot` and the test-only `.loadRun` call the same end step first,
-  so any run replaces a scenario.
+  nothing. `.restart`, `.newRun`, `.startBossArena` and `.newStreamedRun` call
+  the same end step first; `.loadRunFromSlot` and the test-only `.loadRun` call
+  it only once the save is accepted. So any run replaces a scenario, and a
+  refused load leaves it installed.
 - **Stepping.** While a runner is installed, `pump(steps:)` drains commands and
   then, unless paused, calls only `SandboxRunner.step()`, up to `steps` times
   and never past `durationTicks`. A step that throws holds the run at that
@@ -551,7 +553,8 @@ decides whether the worker is unpaused.
   `UInt64` run counter at every run start (restart, new run, load, next level,
   sanctuary exit, scenario start) and every bundle carries it as
   `SnapshotBundle.runGeneration`, so the renderer can tell two runs with equal
-  seed and level apart. Next level and sanctuary exit bump it only once the
+  seed and level apart. A load bumps it only once the save is accepted. Next
+  level and sanctuary exit bump it only once the
   level is built; a failed build keeps the generation, leaves the run latched
   at the exit or in its sanctuary, and calls
   `onNextLevelFailed(runGeneration)`, so `GameModel` shows one error; it never

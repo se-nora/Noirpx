@@ -338,7 +338,8 @@ final class SimulationWorker {
 
     /// Enqueues a run-start command (restart/newRun/loadRun) at targetTick 0
     /// and returns its request number. Once `runStartsApplied()` reaches that
-    /// number, the front buffer holds that run's bundle (or `.empty` on error).
+    /// number, the front buffer holds that run's bundle, or `.empty` if the run
+    /// could not be built; a refused load keeps the previous bundle.
     @discardableResult
     func enqueueRunStart(_ command: SimulationCommand) -> UInt64 {
         runStartLock.lock()
@@ -692,11 +693,11 @@ final class SimulationWorker {
     /// Loads the run of save `bytes` from `slot` (a streamed run if they start
     /// with `StreamedRunCodec.magic`, else a Cave Run keeping `runIdentity`),
     /// reports to `onLoadCompleted` or `onLoadFailed`, and marks the run start
-    /// applied.
+    /// applied. A refused save changes nothing.
     private func applyLoad(slot: Int, bytes: [UInt8], runIdentity: UUID?, request: UInt64) {
+        // Decoded in full before anything changes: a refused save leaves the
+        // current run, sandbox and generation as they were.
         if bytes.starts(with: StreamedRunCodec.magic) {
-            // Decoded in full before anything changes: a refused save
-            // leaves the current run, sandbox and generation as they were.
             // A streamed run carries the identity from its sidecar; a legacy
             // streamed save passes nil, and nil never matches nil.
             do {
@@ -718,8 +719,6 @@ final class SimulationWorker {
             markRunStartApplied()
             return
         }
-        endSandbox()
-        beginRunGeneration()
         do {
             let state = try SaveCodec().decodeRun([UInt8](bytes))
             var newRun = try CaveRun.restore(from: state, schedule: caveRunSession.schedule())
@@ -740,6 +739,8 @@ final class SimulationWorker {
             if state.wandRuntimes.indices.contains(0) {
                 wc.restoreRuntimeState(state.wandRuntimes[0])
             }
+            endSandbox()
+            beginRunGeneration()
             // Sync session seed from restored run so restart/level flows match.
             caveRunSession = CaveRunSession(seed: newRun.seed, modifiers: newRun.modifiers, phasedWorkerCount: caveRunSession.phasedWorkerCount)
             applyNewRun(&newRun, wandController: wc)

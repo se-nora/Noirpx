@@ -354,9 +354,10 @@ final class SandboxWorkerTests: XCTestCase {
         XCTAssertNil(worker.readFront().sandbox)
     }
 
-    func testFailedLoadEndsSandboxModeWithEmptyBundle() throws {
+    func testRefusedLoadKeepsSandboxMode() throws {
         let worker = startedWorker(fixture())
         worker.pump(steps: 2)
+        let generation = worker.runGenerationForTesting
         var loadFailures = 0
         worker.onLoadFailed = { _, _, _ in loadFailures += 1 }
 
@@ -365,11 +366,10 @@ final class SandboxWorkerTests: XCTestCase {
 
         XCTAssertEqual(loadFailures, 1)
         XCTAssertEqual(worker.runStartsApplied(), 2)
-        XCTAssertNil(worker.sandboxStateForTesting)
+        XCTAssertEqual(worker.runGenerationForTesting, generation)
+        XCTAssertEqual(worker.sandboxStateForTesting?.completedTicks, 6)
         let front = worker.readFront()
-        XCTAssertNil(front.sandbox)
-        XCTAssertEqual(front.seed, 0)
-        XCTAssertEqual(front.snapshot.chunks.allCount, 0)
+        XCTAssertEqual(front.sandbox?.completedTicks, 6)
     }
 
     func testEndSandboxPublishesEmptyAndIsNoOpWithoutRunner() throws {

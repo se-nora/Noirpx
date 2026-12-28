@@ -1,7 +1,7 @@
 ---
 id: starting-run-cache
 title: Reuse freshly generated starting runs in the hosted tests, and generate caves faster
-status: todo
+status: inprogress
 priority: 5
 track: tooling
 depends: []

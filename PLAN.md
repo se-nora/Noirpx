@@ -2613,6 +2613,9 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   and bump `rulesVersion`, or revert the whole change. See
   [body splash](docs/interfaces/character.md#body-splash) and
   [material throws](docs/interfaces/debris-particles.md#material-throws).
+- **Summon cadence is derived from `Creature.phase`:** a summoner calls when
+  `phase` is a multiple of its interval, and `phase` also drives movement
+  cadence, so changing how `phase` advances changes both.
 
 ## Open decisions and risks
 

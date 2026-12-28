@@ -113,7 +113,7 @@ public struct Creature: Sendable {
     public var state: State = .idle
     public var direction: Int = 1   // -1 left, +1 right
     public var health: Int
-    public var phase: Int = 0       // movement cadence counter
+    public var phase: Int = 0       // movement and summon cadence counter
     public var stateTicks: Int = 0  // ticks in current state
     public var damageCooldown: Int = 0
     /// Armor points remaining; absorbs physical damage until depleted.
@@ -336,6 +336,8 @@ extension Creature {
         public var chargeDash: ChargeDash? = nil
         /// Whether this healer should heal nearby allies this tick.
         public var healRequested: Bool = false
+        /// Whether this summoner attempts to call a minion this tick.
+        public var summonRequested: Bool = false
         /// Cells the worm head excavated this tick (only for burrowers). Nil for non-burrowers.
         public var excavations: [CellPosition]? = nil
     }
@@ -475,6 +477,9 @@ extension Creature {
         // 6. Movement on cadence — skipped if movementBlocked (frozen/stunned).
         // A caster in body contact (.attack) still moves, to back away.
         phase += 1
+        if let summon = spec.summonProfile, phase % summon.intervalTicks == 0, !statusResult.attackBlocked {
+            result.summonRequested = true
+        }
         let casterEngaged = spec.attackMode == .caster && (state == .chase || state == .attack)
         if !statusResult.movementBlocked && (casterEngaged || state == .wander || state == .chase || state == .fleeing),
            phase % moveInterval == 0 {
@@ -731,8 +736,8 @@ extension Creature {
 
     /// Whether the creature can stand at `corner` without touching a damaging
     /// cell with its body or its floor row.
-    private func isSafeFooting(at corner: CellPosition, bounds: ClosedRange<Int>,
-                               materialAt: (CellPosition) -> Material) -> Bool {
+    func isSafeFooting(at corner: CellPosition, bounds: ClosedRange<Int>,
+                       materialAt: (CellPosition) -> Material) -> Bool {
         guard movementStepper.canStand(at: corner, bounds: bounds, materialAt: materialAt) else {
             return false
         }

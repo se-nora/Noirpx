@@ -53,6 +53,25 @@ public struct CreatureSpecies: Equatable, Sendable {
         }
     }
 
+    /// Summon profile: a living creature of this species calls one creature of
+    /// `minionKind` every `intervalTicks` ticks. Optional; nil means the
+    /// species summons nothing.
+    public struct SummonProfile: Equatable, Sendable {
+        /// The kind of creature called.
+        public let minionKind: Creature.Kind
+        /// Ticks between two attempts, and before the first one.
+        public let intervalTicks: Int
+        /// Offsets from the summoner's lower-left cell, tried in order.
+        public let offsets: [CellPosition]
+
+        public init(minionKind: Creature.Kind, intervalTicks: Int, offsets: [CellPosition]) {
+            precondition(intervalTicks >= 1, "a summon interval is at least one tick")
+            self.minionKind = minionKind
+            self.intervalTicks = intervalTicks
+            self.offsets = offsets
+        }
+    }
+
     /// Movement mode for the species.
     public enum MovementMode: String, Equatable, Sendable, CaseIterable {
         case ground
@@ -191,6 +210,8 @@ public struct CreatureSpecies: Equatable, Sendable {
     public var wandConfig: WandConfig? = nil
     /// Chebyshev center distance below which a caster backs away.
     public var preferredMinimumDistance: Int = 0
+    /// Optional summon profile. Nil means this species summons nothing.
+    public var summonProfile: SummonProfile? = nil
 }
 
 /// The full species roster. Order is stable; ids are unique.
@@ -657,7 +678,20 @@ public let speciesCatalog: [CreatureSpecies] = [
         digPower: 0, segmentCount: 0,
         splitProfile: nil,
         corpseCellCount: 5, boneGibCount: 2,
-        faction: .cavern
+        faction: .cavern,
+        // A 3x2 minion beside the 4x4 body, right side first, then left.
+        summonProfile: CreatureSpecies.SummonProfile(
+            minionKind: .minion,
+            intervalTicks: 180,
+            offsets: [
+                CellPosition(x: 4, y: 0),
+                CellPosition(x: 4, y: -1),
+                CellPosition(x: -3, y: -1),
+                CellPosition(x: -3, y: 0),
+                CellPosition(x: -3, y: 1),
+                CellPosition(x: 4, y: 1),
+            ]
+        )
     ),
     /// Minion: a scuttler-sized walker that bites and drops nothing to collect.
     CreatureSpecies(

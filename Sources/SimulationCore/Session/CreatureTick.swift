@@ -188,6 +188,8 @@ enum CreatureTick {
         // Bites on creatures, applied once every creature has moved.
         var pendingBites: [CreatureBite] = []
         pendingBites.reserveCapacity(creatures.count)
+        // Summoners that attempt a call this tick, by index, ascending.
+        var summonerIndices: [Int] = []
         // Body of a creature target, passed in place of the character's.
         var targetBody: Set<CellPosition> = []
         targetBody.reserveCapacity(creatures.count)
@@ -284,6 +286,9 @@ enum CreatureTick {
                 // Collect burrower excavations.
                 if let excavations = result.excavations, !excavations.isEmpty {
                     allExcavations.append((creature.id, excavations))
+                }
+                if result.summonRequested {
+                    summonerIndices.append(index)
                 }
 
                 if creature.alive, let hitsByType = projectileHitsByType[creature.id] {
@@ -447,6 +452,13 @@ enum CreatureTick {
                 biteDeathIds.insert(victim.id)
             }
             creatures[bite.victimIndex] = victim
+        }
+
+        // Summons come after the bites, so a summoner killed by one calls
+        // nothing, and a called minion neither acts nor is bitten this tick.
+        for index in summonerIndices {
+            callMinion(summonerIndex: index, creatures: &creatures, state: &state, rules: rules,
+                       character: character, bounds: bounds, extents: extents, materialAt: materialAt)
         }
 
         // Enforce excavation caps (per-tick per worm, per-worm total, global run cap)
@@ -630,6 +642,28 @@ enum CreatureTick {
         }
         // Mark as processed so we don't double-split if the tick runs again.
         creature.diedThisTick = true
+    }
+
+    /// Calls the minion of the living summoner at `summonerIndex` at the first
+    /// offset of its summon profile where it can stand and spawn. With no such
+    /// offset, or at the creature cap, the attempt is lost and no id is used.
+    private static func callMinion(summonerIndex: Int, creatures: inout [Creature], state: inout State,
+                                   rules: Rules, character: FixtureCharacter, bounds: ClosedRange<Int>,
+                                   extents: CellRect, materialAt: (CellPosition) -> Material) {
+        let summoner = creatures[summonerIndex]
+        guard summoner.alive, let profile = species(for: summoner.kind).summonProfile else { return }
+        // Never listed and takes no id: it only answers whether a minion can stand.
+        let probe = Creature(id: state.nextCreatureId, kind: profile.minionKind, position: summoner.position,
+                             direction: 1)
+        for offset in profile.offsets {
+            let corner = CellPosition(x: summoner.position.x + offset.x, y: summoner.position.y + offset.y)
+            guard probe.isSafeFooting(at: corner, bounds: bounds, materialAt: materialAt) else { continue }
+            if requestSpawn(kind: profile.minionKind, at: corner, creatures: &creatures,
+                            nextCreatureId: &state.nextCreatureId, character: character,
+                            bounds: extents, maxAlive: rules.maxAlive) != nil {
+                return
+            }
+        }
     }
 
     /// Whether `creature` aims at the player when no creature target wins:

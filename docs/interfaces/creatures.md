@@ -55,6 +55,19 @@ carries. `detection` is the radius in cells at which it notices a target.
 - **Neutrality.** The `skitter` is neutral to the player until hurt.
 - **Splits.** `broodmaw` splits into two `broodmite`; a `broodmite` and a
   `splitwing` each split into two `splitling`.
+- **Summons.** A living `summoner` attempts to call one `minion` every 180 ticks
+  (`CreatureSpecies.summonProfile`), the first time 180 ticks after it starts
+  living. It needs no sight of the player and keeps calling while it wanders or
+  flees; the schedule uses no RNG. The minion takes the first of the offsets
+  (4,0), (4,-1), (-3,-1), (-3,0), (-3,1) and (4,1) from the summoner's
+  lower-left cell (y up) where its whole body is inside the world, stands as a
+  ground walker does, touches no blocking or damaging cell and overlaps neither
+  the player nor a living creature. An attempt is lost, with nothing banked,
+  when the summoner is attack-blocked (frozen) or dead, the living creature cap
+  is full, or no offset is valid; the next one comes a full interval later. The
+  minion neither acts nor is hurt on the tick it appears. The interval is read
+  from `Creature.phase`, so the timer survives Save and Continue. A `minion`
+  appears only through a `summoner`, and neither is in any roster.
 
 ## Biome matrix
 

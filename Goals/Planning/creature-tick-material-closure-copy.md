@@ -1,5 +1,6 @@
 ---
 id: creature-tick-material-closure-copy
+runner: claude
 title: Check whether the creature tick copies the Simulation to read materials
 status: planning
 priority: 40

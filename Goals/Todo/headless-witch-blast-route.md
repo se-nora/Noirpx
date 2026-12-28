@@ -1,5 +1,6 @@
 ---
 id: headless-witch-blast-route
+runner: claude
 title: Headless route that blows the witch's hat off
 status: todo
 priority: 40

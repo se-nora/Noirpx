@@ -1,5 +1,6 @@
 ---
 id: creature-minion-ttl
+runner: claude
 title: Minion TTL expiration
 status: todo
 priority: 45

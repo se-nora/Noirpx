@@ -1,5 +1,6 @@
 ---
 id: recoil-application
+runner: claude
 title: Recoil application
 status: todo
 priority: 30

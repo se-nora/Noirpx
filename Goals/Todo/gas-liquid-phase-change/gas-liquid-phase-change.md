@@ -1,5 +1,6 @@
 ---
 id: gas-liquid-phase-change
+runner: claude
 title: Gas expansion on boil and contraction on condense
 status: todo
 priority: 50

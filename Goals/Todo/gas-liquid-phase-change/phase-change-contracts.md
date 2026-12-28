@@ -1,5 +1,6 @@
 ---
 id: phase-change-contracts
+runner: claude
 title: Contract docs updates and digest/rules version bump for phase change expansion
 status: todo
 priority: 49

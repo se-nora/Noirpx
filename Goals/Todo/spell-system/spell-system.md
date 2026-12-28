@@ -1,5 +1,6 @@
 ---
 id: spell-system
+runner: claude
 title: Spell system
 status: todo
 priority: 46

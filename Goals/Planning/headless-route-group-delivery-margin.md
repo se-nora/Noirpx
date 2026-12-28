@@ -1,5 +1,6 @@
 ---
 id: headless-route-group-delivery-margin
+runner: claude
 title: Route group times are read from real delivery gates
 status: planning
 priority: 30

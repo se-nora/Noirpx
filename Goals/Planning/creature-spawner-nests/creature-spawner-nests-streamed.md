@@ -1,5 +1,6 @@
 ---
 id: creature-spawner-nests-streamed
+runner: claude
 title: Spawner nests in the streamed world
 status: planning
 priority: 43

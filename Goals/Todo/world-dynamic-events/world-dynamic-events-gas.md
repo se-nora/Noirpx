@@ -1,5 +1,6 @@
 ---
 id: world-dynamic-events-gas
+runner: claude
 title: Gas ignition sweep event
 status: todo
 priority: 50

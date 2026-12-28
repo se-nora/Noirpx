@@ -1,5 +1,6 @@
 ---
 id: hosted-audio-restart-crash
+runner: claude
 title: Starting music does not crash the host when the audio device runs no IO cycle
 status: planning
 priority: 25

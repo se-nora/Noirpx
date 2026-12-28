@@ -1,5 +1,6 @@
 ---
 id: creature-spawner-nests
+runner: claude
 title: Creature spawner nests
 status: todo
 priority: 43

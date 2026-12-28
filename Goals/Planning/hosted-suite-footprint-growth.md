@@ -1,5 +1,6 @@
 ---
 id: hosted-suite-footprint-growth
+runner: claude
 title: Find what the hosted test host still holds late in the suite
 status: planning
 priority: 40

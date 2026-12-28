@@ -1,5 +1,6 @@
 ---
 id: world-biome-variety
+runner: claude
 title: World biome variety and structure
 status: todo
 priority: 40

@@ -1,5 +1,6 @@
 ---
 id: hosted-host-kill-real-run-check
+runner: claude
 title: The kill post-mortem is checked against a real hosted run
 status: planning
 priority: 60

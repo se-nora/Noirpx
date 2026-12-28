@@ -1,5 +1,6 @@
 ---
 id: character-controller
+runner: claude
 title: Character controller
 status: todo
 priority: 50

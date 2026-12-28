@@ -1,5 +1,6 @@
 ---
 id: creature-summoner-tests
+runner: claude
 title: Summoner minion tests
 status: todo
 priority: 46

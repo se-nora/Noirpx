@@ -1,5 +1,6 @@
 ---
 id: creature-summoner-minions
+runner: claude
 title: Creature summoner minions
 status: todo
 priority: 42

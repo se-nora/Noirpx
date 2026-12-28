@@ -1,5 +1,6 @@
 ---
 id: muted-launch-audio-no-io-cycle-abort
+runner: claude
 title: The macOS app aborts at music start when audio has no IO cycle
 status: planning
 priority: 30

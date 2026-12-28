@@ -1,5 +1,6 @@
 ---
 id: biome-material-behaviors
+runner: claude
 title: Biome-specific material behaviors
 status: todo
 priority: 42

@@ -12,6 +12,7 @@ final class GeneratedRangedCreatureTests: XCTestCase {
     /// per seed; every ranged kind rostered at a level spawns for at least one
     /// seed at that level, and no kind spawns at a level that does not roster it.
     func testGeneratedCaveRunsPlaceRangedKindsFromLevelThree() throws {
+        try skipUnlessSlowTier()
         var seedsByLevelAndKind: [Int: [Creature.Kind: [UInt64]]] = [:]
         var report: [String] = []
         for seed in Self.seeds {

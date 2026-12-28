@@ -288,10 +288,14 @@ final class CreatureRelationsSaveTests: XCTestCase {
         XCTAssertEqual(restored.creatures.map(\.id), original.creatures.map(\.id))
     }
 
+    /// The slow tier saves and restores after every tick; the default tier after
+    /// every twentieth.
     func testEveryTickOfAFightStaysSavable() throws {
         var (run, _) = try makeFightRun()
+        let stride = isSlowTestTierEnabled() ? 1 : 20
         for tick in 0..<200 {
             try run.advance(horizontal: (tick / 25) % 2 == 0 ? 1 : -1, jump: tick % 30 == 0)
+            guard tick % stride == stride - 1 else { continue }
             let bytes = try codec.encodeRun(try saveState(of: run))
             let restored = try CaveRun.restore(from: try codec.decodeRun(bytes))
             XCTAssertEqual(restored.sessionDigest, run.sessionDigest, "restore differs at tick \(tick)")

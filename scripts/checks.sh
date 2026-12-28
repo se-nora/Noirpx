@@ -1,22 +1,23 @@
 #!/bin/sh
 # Run verification checks for a Noirpx goal worktree.
 #
-# usage: scripts/checks.sh <worktree-path> [--quick|--full|--ios]
+# usage: scripts/checks.sh <worktree-path> [--quick|--full|--rerun|--ios]
 #
 # Builds reuse this worktree's own directories: .build (SwiftPM's default
 # scratch path), DerivedData/mac and DerivedData/ios-simulator (the Debug app
 # builds README.md uses day to day), DerivedData/mac-release-testable (--full's
 # testable Release build, for the hosted tests) and DerivedData/mac-release
-# (--full's plain Release build of the app, for the headless smoke test), so a
-# second run with no source change is incremental. .build/ and DerivedData/ are
-# git-ignored and unique per worktree, so separate worktrees can run checks
-# concurrently; never run two checks at once in one worktree (they would contend
-# on the shared .build lock). Checks build the macOS app with build-for-testing
-# (adding AppleHostTests) where README.md's day-to-day command uses build, into
-# the same directory: never run a day-to-day build in a worktree while its
-# checks run (the two contend for the build database and one fails), and
-# relaunch an app running from DerivedData/mac after checks, whose build
-# replaces its bundle. Likewise, never build the Release app into
+# (--full's plain Release build of the app, for the headless smoke test; --rerun
+# builds both Release directories too), so a second run with no source change is
+# incremental. .build/ and DerivedData/ are git-ignored and unique per
+# worktree, so separate worktrees can run checks concurrently; never run two
+# checks at once in one worktree (they would contend on the shared .build
+# lock). Checks build the macOS app with build-for-testing (adding
+# AppleHostTests) where README.md's day-to-day command uses build, into the
+# same directory: never run a day-to-day build in a worktree while its checks
+# run (the two contend for the build database and one fails), and relaunch an
+# app running from DerivedData/mac after checks, whose build replaces its
+# bundle. Likewise, never build the Release app into
 # DerivedData/mac-release while --full runs in that worktree.
 #
 # The unit tests run through scripts/run-unit-tests.py, which runs the XCTest
@@ -37,11 +38,11 @@
 # .build/checks-logs/<build>.log, and scripts/warning-gate.py checks that log
 # right after the build, failing on a linker or build-tool warning that
 # Tests/WarningBaseline.txt lacks. The builds: package-release (--quick,
-# --full) or package-debug (--ios) is `swift test list` as the unit-test step
-# runs it, which then has nothing left to build; its log holds SwiftPM's stderr
-# (progress and diagnostics) and the test ids go to <build>.tests beside it, off
-# the screen; mac-debug (build-for-testing)
-# and ios-simulator run in --full and --ios, and in --quick only with
+# --full, --rerun) or package-debug (--ios) is `swift test list` as the
+# unit-test step runs it, which then has nothing left to build; its log holds
+# SwiftPM's stderr (progress and diagnostics) and the test ids go to
+# <build>.tests beside it, off the screen; mac-debug (build-for-testing) and
+# ios-simulator run in --full, --rerun and --ios, and in --quick only with
 # NOIRPX_WARNING_GATE=1, which merge-goal.sh sets when it delivers a branch
 # that changes code.
 #
@@ -61,15 +62,16 @@
 # limit of 3600 s (NOIRPX_CHECKS_BUILD_LIMIT overrides it); time queued for a
 # loop build slot does not count. The same limit covers the xcodebuild clean
 # of an invalidated app build (named "invalidate mac-debug" or "invalidate
-# ios-simulator"), --full's two Release app builds (named after their steps,
-# "hosted tests macOS Release build" and "headless smoke app build") and the
-# two replay steps (replay-gate, phased-replay-gate). On the limit the command's
-# whole process tree is killed and the step, and with it checks.sh, exits 124
-# with a "timeout" error naming it. A timed-out build leaves no new marker; a
-# timed-out clean keeps the build's existing one, so the next run cleans again.
-# Package invalidation is an rm -rf of the configuration directory and runs
-# without a limit. The tree is also killed when build-limit.py gets SIGINT,
-# SIGTERM or SIGHUP or this shell (its pid) is gone, but not when build-limit.py
+# ios-simulator"), the two Release app builds of --full and --rerun (named after
+# their steps, "hosted tests macOS Release build" and "headless smoke app
+# build") and the two replay steps (replay-gate, phased-replay-gate). On the
+# limit the command's whole process tree is killed and the step, and with it
+# checks.sh, exits 124 with a "timeout" error naming it. A timed-out build
+# leaves no new marker; a timed-out clean keeps the build's existing one, so
+# the next run cleans again. Package invalidation is an rm -rf of the
+# configuration directory and runs without a limit. The tree is also killed
+# when build-limit.py gets SIGINT, SIGTERM or SIGHUP or this shell (its pid)
+# is gone, but not when build-limit.py
 # itself gets SIGKILL, sent to it alone or to checks.sh's whole process group:
 # the command runs in a session of its own and keeps running.
 #
@@ -77,16 +79,24 @@
 # `<slot wrapper> heavy 2 <this script> <args>`, whoever started it. The wrapper
 # is $NOIRPX_SLOT_WRAPPER, else the loop's installed with-slot.sh under $HOME;
 # with neither, or with NOIRPX_SLOT_WRAPPER set to nothing, the run does not
-# queue. It holds one of the machine's heavy slots from before its first step to its
-# end, so the wait for that slot is in no step's elapsed time, in the total or
-# under any limit. The wrapper must exec its command (the pid marks the
-# re-executed run).
+# queue. It holds one of the machine's heavy slots from before its first step
+# to its end, so the wait for that slot is in no step's elapsed time, in the
+# total or under any limit. The wrapper must exec its command (the pid marks
+# the re-executed run).
 #
 # --full runs every automated test and is the merge gate. --quick is the
-# faster check for work in progress: no slow tier, no app host tests.
+# faster check for work in progress: no slow tier, no app host tests. It runs
+# the static checks and the test inventory first, and the
+# hosted-test-watchdog and footprint-run self-tests only when scripts/ differs
+# from where the branch left main (committed, uncommitted or untracked), or
+# when git cannot tell.
+# --rerun is the short gate for a branch that passed --full before main moved:
+# the static checks, the test inventory, every build --full does (the hosted
+# test bundle included, not run) with the warning gate, and all unit tests with
+# the slow tier. No hosted tests, ThreadSanitizer replay or script self-tests.
 set -eu
 
-wt="${1:?usage: $0 <worktree-path> [--quick|--full|--ios]}"
+wt="${1:?usage: $0 <worktree-path> [--quick|--full|--rerun|--ios]}"
 mode="${2:---quick}"
 [ -d "$wt" ] || { echo "error: worktree not found: $wt" >&2; exit 1; }
 
@@ -97,7 +107,7 @@ installed="${HOME:-}/.config/opencode/skills/noirpx-loop-v2/scripts/with-slot.sh
 wrapper="${NOIRPX_SLOT_WRAPPER-$installed}"
 if [ -n "$wrapper" ] && [ "${NOIRPX_SLOT_SELF:-}" != "$$" ]; then
     case "$mode" in
-      --quick|--full|--ios)
+      --quick|--full|--rerun|--ios)
         export NOIRPX_SLOT_SELF="$$"
         exec "$wrapper" heavy 2 /bin/sh "$0" "$@"
         ;;
@@ -240,10 +250,48 @@ build_and_gate() {
     return "$bg_gate_rc"
 }
 
+# The two Release app builds of --full and --rerun. The testable one holds the
+# hosted test bundle. The plain one is kept apart from it because a build of one
+# kind leaves modules the other cannot reuse ("module built without
+# '-enable-testing'"); the test host cannot launch on its own anyway (no rpath
+# to the embedded frameworks).
+build_hosted_release() {
+    build_tool "hosted tests macOS Release build" \
+        xcodebuild -project Noirpx.xcodeproj -scheme Noirpx \
+        -configuration Release -destination 'platform=macOS,arch=arm64' \
+        -derivedDataPath DerivedData/mac-release-testable CODE_SIGNING_ALLOWED=NO \
+        ENABLE_TESTABILITY=YES build-for-testing
+}
+
+build_smoke_app() {
+    build_tool "headless smoke app build" \
+        xcodebuild -project Noirpx.xcodeproj -scheme Noirpx \
+        -configuration Release -destination 'platform=macOS,arch=arm64' \
+        -derivedDataPath DerivedData/mac-release CODE_SIGNING_ALLOWED=NO build
+}
+
+# scripts_unchanged: true only when git can show that scripts/ holds no
+# committed, uncommitted or untracked change since the branch left main.
+scripts_unchanged() {
+    su_base="$(git merge-base main HEAD 2>/dev/null)" || return 1
+    git diff --quiet "$su_base" -- scripts 2>/dev/null || return 1
+    su_new="$(git ls-files --others --exclude-standard -- scripts 2>/dev/null)" || return 1
+    [ -z "$su_new" ]
+}
+
+# skip_note <step name>: say that --quick left a step out.
+skip_note() {
+    printf -- '--- skipped: %s (scripts/ does not differ from main) ---\n' "$1"
+}
+
 overall_start="$(now)"
 
 case "$mode" in
   --quick)
+    run_step "simcore-layout" sh scripts/simcore-layout.sh
+    run_step "edit-convention" sh scripts/edit-convention-check.sh
+    run_step "legacy-input" sh scripts/legacy-input-check.sh
+    run_step "test inventory" python3 scripts/check-test-inventory.py
     run_step "warning gate self-test" sh scripts/test-warning-gate.sh
     run_step "checks build gate self-test" sh scripts/test-checks-build-gate.sh
     if [ "${NOIRPX_WARNING_GATE:-0}" = 1 ]; then
@@ -253,16 +301,20 @@ case "$mode" in
     build_and_gate package-release swift_test_list release
     run_step "unit tests" python3 scripts/run-unit-tests.py -c release --scratch-path "$SCRATCH"
     run_step "showcase-videos self-test" sh scripts/test-showcase-videos.sh "$SCRATCH/release/CaptureComparison"
-    run_step "hosted-test-watchdog self-test" sh scripts/test-hosted-test-watchdog.sh
+    if scripts_unchanged; then
+        skip_note "hosted-test-watchdog self-test"
+    else
+        run_step "hosted-test-watchdog self-test" sh scripts/test-hosted-test-watchdog.sh
+    fi
     run_step "memory-headroom-gate self-test" sh scripts/test-memory-headroom-gate.sh
-    run_step "footprint-run self-test" sh scripts/test-footprint-run.sh
+    if scripts_unchanged; then
+        skip_note "footprint-run self-test"
+    else
+        run_step "footprint-run self-test" sh scripts/test-footprint-run.sh
+    fi
     run_step "measure-audio-sink-cost self-test" sh scripts/test-measure-audio-sink-cost.sh
     run_step "legacy-input self-test" sh scripts/test-legacy-input-check.sh
-    run_step "test inventory" python3 scripts/check-test-inventory.py
     run_step "replay-gate" build_tool replay-gate sh scripts/replay-gate.sh "$wt" --cross-check-only
-    run_step "simcore-layout" sh scripts/simcore-layout.sh
-    run_step "edit-convention" sh scripts/edit-convention-check.sh
-    run_step "legacy-input" sh scripts/legacy-input-check.sh
     ;;
   --full)
     # The merge gate: every automated test in the repository except
@@ -297,12 +349,7 @@ case "$mode" in
     # The app's Metal shaders compile only at run time, and a Release-only
     # break is the one a Debug build misses, so the hosted tests run against
     # a Release build (ENABLE_TESTABILITY for @testable import).
-    run_step "hosted tests macOS Release build" \
-        build_tool "hosted tests macOS Release build" \
-        xcodebuild -project Noirpx.xcodeproj -scheme Noirpx \
-        -configuration Release -destination 'platform=macOS,arch=arm64' \
-        -derivedDataPath DerivedData/mac-release-testable CODE_SIGNING_ALLOWED=NO \
-        ENABLE_TESTABILITY=YES build-for-testing
+    run_step "hosted tests macOS Release build" build_hosted_release
     # Waits up to 600 s for free memory, holding the heavy slot meanwhile. It
     # lowers the odds of a low-memory kill of the test host and guarantees nothing.
     run_step "memory headroom gate" python3 scripts/memory-headroom-gate.py
@@ -323,16 +370,8 @@ case "$mode" in
     run_step "phased replay gate, ThreadSanitizer" \
         build_tool phased-replay-gate sh scripts/phased-replay-gate.sh "$wt" --tsan
     # The smoke test drives a plain Release build in DerivedData/mac-release
-    # through the app's headless mode. That folder is kept apart from the
-    # testable build in DerivedData/mac-release-testable because a build of one
-    # kind leaves modules the other cannot reuse ("module built without
-    # '-enable-testing'"); the test host cannot launch on its own anyway (no
-    # rpath to the embedded frameworks).
-    run_step "headless smoke app build" \
-        build_tool "headless smoke app build" \
-        xcodebuild -project Noirpx.xcodeproj -scheme Noirpx \
-        -configuration Release -destination 'platform=macOS,arch=arm64' \
-        -derivedDataPath DerivedData/mac-release CODE_SIGNING_ALLOWED=NO build
+    # through the app's headless mode.
+    run_step "headless smoke app build" build_smoke_app
     run_step "bundle audio origin" python3 scripts/check-bundle-audio-origin.py \
         DerivedData/mac-release/Build/Products/Release/Noirpx.app --repo "$PWD"
     run_step "headless smoke" sh scripts/headless-smoke.sh
@@ -340,6 +379,20 @@ case "$mode" in
     run_step "edit-convention" sh scripts/edit-convention-check.sh
     run_step "legacy-input" sh scripts/legacy-input-check.sh
     run_step "test counts" python3 scripts/summarize-test-logs.py "$LOGS"
+    ;;
+  --rerun)
+    run_step "simcore-layout" sh scripts/simcore-layout.sh
+    run_step "edit-convention" sh scripts/edit-convention-check.sh
+    run_step "legacy-input" sh scripts/legacy-input-check.sh
+    run_step "test inventory" python3 scripts/check-test-inventory.py
+    build_and_gate mac-debug xcodebuild_mac build-for-testing
+    build_and_gate ios-simulator xcodebuild_ios build
+    build_and_gate package-release swift_test_list release
+    run_step "hosted tests macOS Release build" build_hosted_release
+    run_step "headless smoke app build" build_smoke_app
+    run_step "unit tests, default and slow tier" \
+        env NOIRPX_SLOW_TESTS=1 NOIRPX_BENCHMARK=1 \
+        python3 scripts/run-unit-tests.py -c release --scratch-path "$SCRATCH"
     ;;
   --ios)
     run_step "warning gate self-test" sh scripts/test-warning-gate.sh
@@ -354,7 +407,7 @@ case "$mode" in
     run_step "legacy-input" sh scripts/legacy-input-check.sh
     ;;
   *)
-    echo "error: unknown mode $mode (use --quick, --full, or --ios)" >&2
+    echo "error: unknown mode $mode (use --quick, --full, --rerun, or --ios)" >&2
     exit 2
     ;;
 esac

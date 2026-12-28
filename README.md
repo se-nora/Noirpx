@@ -196,10 +196,10 @@ wall time for either tier:
 ./scripts/test-timings.sh --slow    # slow tier
 ```
 
-`scripts/checks.sh <worktree> --quick|--full|--ios` runs the same checks for a
+`scripts/checks.sh <worktree> --quick|--full|--rerun|--ios` runs the same checks for a
 goal worktree, reusing that worktree's `.build` directory (SwiftPM's default
 scratch path), `DerivedData/mac` and `DerivedData/ios-simulator` (the Debug app
-builds above) and, for `--full`, `DerivedData/mac-release-testable` (the
+builds above) and, for `--full` and `--rerun`, `DerivedData/mac-release-testable` (the
 testable Release build the host tests run against) and `DerivedData/mac-release`
 (the plain Release app the headless smoke test drives), so a second run with no
 source change is incremental. Each step prints its start time and elapsed
@@ -332,7 +332,18 @@ separate folders because a build of one kind leaves modules the other cannot
 reuse. `iOSDeviceTests` (physical iPhone) is the only suite outside the gate.
 `--quick` is the faster check for work in progress; `merge-goal.sh` runs
 `--full` for `--checks quick` and `--checks full` alike (`--checks none` is for
-docs-only deliveries).
+docs-only deliveries). `--quick` runs the static checks (`simcore-layout`,
+`edit-convention`, `legacy-input`) and the test inventory first, and runs the
+`hosted-test-watchdog` and `footprint-run` self-tests only when `scripts/`
+differs from where the branch left `main` (committed, uncommitted or untracked)
+or git cannot tell; otherwise it prints a `skipped` line for each.
+
+`--rerun` is the short gate for a branch that passed `--full` before `main`
+moved. It runs the static checks, the test inventory, every build `--full` does
+(the hosted test bundle included, not run) with the warning gate, and all unit
+tests with the slow tier and the env-gated tests. It runs no hosted tests,
+ThreadSanitizer replay, script self-tests or other `--full` step, so it is not
+the merge gate on its own.
 
 The gate fails closed (`scripts/check-test-inventory.py`, self-test
 `scripts/test-check-test-inventory.sh`): a test file that belongs to no target
@@ -434,7 +445,8 @@ after the run ends is missed, and the directory may be unreadable; a relaunched
 host still alive at exit suppresses the block; and a `failed` line for the killed
 test would hide it (unverified).
 
-`scripts/test-hosted-test-watchdog.sh` (a step of `--quick` and `--full`)
+`scripts/test-hosted-test-watchdog.sh` (a step of `--full`, and of `--quick`
+when `scripts/` differs from `main`)
 drives the watchdog with a fake `xcodebuild` (passing, late, failing and
 never-connecting runs, a SIGTERM, a closed stdout, a host over and one under
 the memory ceiling, one that cannot be measured), calls `kill_trees` directly

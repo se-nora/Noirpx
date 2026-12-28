@@ -1,0 +1,152 @@
+---
+id: test-suite-profile-and-prune
+title: Profile every test and merge check, prune the suite, and make the merge gate fast
+status: todo
+priority: 1
+track: tooling
+depends: []
+blocked-by: []
+areas: [tests-infra, tooling]
+runner: claude
+complexity: 9
+---
+
+## Why
+
+The project owner finds progress very slow because the merge checks take far too long. The owner asked for two things:
+profile the tests entirely and find a way to make them faster, and evaluate how useful the tests are, deciding which
+to drop, which are outdated, which are duplicates and which are covered by other tests anyway.
+
+The figures below were read from logs of earlier runs; nothing was run for this goal. Machine load during those runs
+is unknown, so use them to rank, not as a clean baseline.
+
+`checks.sh --full`, seconds per step (steps run one after another):
+
+| Step | Dec 28, `main-check` | Dec 26, `ragdoll-witch-cutover` | Dec 22-23, `callsite-migrate-to-core-input` (3 runs) |
+|---|---|---|---|
+| Hosted tests (`AppleHostTests`) | 1443 | 1272 | 1223-1277 |
+| Unit tests, default and slow tier | 1199 | 991 | 395-554 |
+| Phased replay gate, ThreadSanitizer | 600 | 713 | 781-897 |
+| Build package-release | 547 | 89 | 175-223 |
+| Hosted Release build | 203 | 181 | 169-196 |
+| `hosted-test-watchdog` self-test | 218 | 219 | 132-140 |
+| `run-unit-tests` self-test | 209 | 226 | 230-291 |
+| Whole run | **4987** | **3999** | **3520-3768** |
+
+Time spent queued for a heavy slot is not in these totals. A merge that restarts pays again.
+
+Unit tests in the Dec 28 run (5187 XCTest cases, 8 jobs):
+- The per-test wall times add up to about 8710 s, and 8 jobs for 1196 s is about 9570 s. The workers were therefore
+  about 91% busy: better scheduling alone cannot save much of that run, the work itself has to shrink.
+- The cost is concentrated: 10 tests are 45% of it, 50 tests 68%, 200 tests 88%. About 4700 tests take under 1 s each.
+- `BossArenaGenerationTests` is 1602 s over 18 tests. `testPlacementSucceedsOnThreeHundredSeeds` alone is 1045 s: it
+  generates 300 worlds one after another in one test.
+- Next: `NestPlacementTests/testFullMatrixOneToFiveValidNests` 570 s,
+  `GeneratedRangedCreatureTests/testGeneratedCaveRunsPlaceRangedKindsFromLevelThree` 463 s,
+  `CreatureRosterBreadthTests/testCaveRunSamplePlacesEveryRosteredSpeciesButTheListedGaps` 459 s,
+  `BossArenaGenerationTests/testArenaKeepsTheSpawnShaftOnEnclosedSeeds` 333 s.
+
+Hosted tests in the same run (1137 tests, 1422 s, one at a time): the 25 slowest are 42%.
+`LevelCompleteTransitionTests` is 360 s, of which `testDigToExitFromEveryHeightAboveTheBand` is 198 s;
+`HeadlessStateRouteTests` is 157 s.
+
+Sources: `state/autoloop/main-check/run-1.log` of the noirpx-loop-v2 skill, and `.build/checks-logs/` and
+`.build/noirpx-test-timings.tsv` in the `main-check` worktree. Copy what you need early; these files get overwritten.
+
+### Related goals
+
+- `starting-run-cache` (in progress when this was written) caches worlds in the hosted tests and speeds up cave
+  generation. Measure on a `main` that has it if it has landed; do not redo it.
+- `swiftpm-run-file-cache` (Todo) covers runner estimates, shared fixtures and grouping by world. Do not build those
+  here. Update its text with what this goal finds, and drop it through `goalq.py` if the findings make it pointless.
+- `remove-deprecated-save-and-course-api` already removes or ports the tests of the deprecated save API.
+
+## Scope
+
+### 1. Profile everything
+
+Measure on a quiet machine: no other builds, checks or loop passes. **Do not start measuring while the machine is
+loaded**; wait, or do part 2 first, which is mostly reading. State the load beside every figure.
+
+- Every step of `checks.sh --full` and `--rerun`: wall time, CPU time, and how many cores it kept busy. Include builds,
+  script self-tests, the ThreadSanitizer replay and waits for a heavy slot.
+- Every unit test and every hosted test: wall time, and CPU time where it can be had. The ranked tables go into the
+  delivery.
+- For the tests and steps that make up 80% of the time, find what they spend it on (world generation, ticking,
+  rendering, fixed sleeps and timeouts, process start, compiling) with a sampling profiler, not by guessing.
+- From the loop's logs: how long merges take from first check to landing, and the shares of checks, restarts and
+  queueing.
+
+### 2. Evaluate the usefulness of the tests
+
+Go through every test class in `Tests/` and `AppleHostTests/` and every script self-test. Look at each test
+individually in every class that costs 5 s or more. Give each entry one verdict:
+
+- **keep**
+- **cheaper**: same guarantee for less work (fewer seeds or ticks, smaller world, shared fixture, split so it runs in
+  parallel, a unit test in place of a hosted one)
+- **duplicate**: another named test asserts the same thing
+- **covered**: a broader named test fails whenever this one would
+- **outdated**: tests behaviour, API or a decision that no longer exists
+- **low value**: cannot realistically fail, restates the implementation, or is a one-off measurement or evidence
+  picture that asserts nothing useful
+
+A `duplicate` or `covered` verdict names the covering test and is proved for each deleted test: break the behaviour
+on purpose in a scratch change and show that the covering test fails. Line coverage alone is not proof. Before calling
+something outdated, search the open goals (Planning, Todo, InProgress, Blocked) for planned use.
+
+Look hard at: large seed sweeps, "two fresh runs end equal" tests repeated per scenario, resume-equals-uninterrupted
+tests repeated per feature, benchmarks and picture outputs that run in the gate, and the self-tests of the check
+scripts, which take about 8 minutes in every full run although those scripts rarely change.
+
+### 3. Choose a solution and build it
+
+Compare at least these, each with its measured or calculated saving and what it risks, then build the winners in order
+of saving per effort:
+
+- the prunings and cheaper versions from part 2;
+- splitting the few very long tests so that they spread over all workers;
+- running steps at the same time that do not compete for the same cores or build directory;
+- running hosted tests in several host processes, or moving those that need no app host to the package tests;
+- making the ThreadSanitizer replay smaller, or building it incrementally;
+- running a script self-test only when the scripts it covers changed;
+- avoiding repeated Release builds of the same sources.
+
+One commit per independent change, so each can be reverted alone. Work that is too large for this goal becomes a
+follow-up goal with its measured saving.
+
+### Decisions already made
+
+- The first merge gate runs every automated test that is in the suite. Do not make it faster by selecting a subset or by
+  moving tests to a tier the gate skips. Shrink the suite or make it cheaper instead. If a proposal needs an exception to
+  this, such as skipping a self-test whose scripts did not change, or moving a sweep to the periodic check of `main`,
+  do not build it: put it to the owner with its saving.
+- Delete without asking: `duplicate`, `covered` and `outdated` tests that meet the proof above.
+- Ask first: `low value` deletions, and any `cheaper` version that checks less than before (for example fewer seeds).
+  List them in one table with the saving and what would no longer be caught.
+- Determinism, replay, save and resume, and thread-safety guarantees each keep at least one test that fails when they
+  break.
+
+Out of scope: game behaviour, save format, and weakening an assertion or a time limit to make a test pass.
+
+## Acceptance
+
+- [ ] `docs/test-suite-audit.md` holds the before and after step tables, the ranked slow tests with their cause, the
+      verdict per class (and per test where required), and the comparison of solutions. The full per-test tables are
+      committed beside it as TSV.
+- [ ] Every deleted test is listed with its verdict and, for `duplicate` and `covered`, the covering test and the
+      deliberate break that proved it.
+- [ ] `checks.sh --full` is timed before and after on the same quiet machine, at least 3 runs each. Target: at most half
+      the starting time. If it is missed, `## Result` says what the remaining time is and which follow-up goal or owner
+      decision would remove it.
+- [ ] No test is lost by accident: the test count before, minus the listed deletions, plus the listed additions, equals
+      the count after. `Tests/skip-list.tsv` and the test inventory are current.
+- [ ] Follow-up goals are filed for work not done here, and `swiftpm-run-file-cache` is updated.
+- [ ] All checks pass with no new warning; scenario fingerprints and save bytes are unchanged.
+- [ ] `## Result` ends with the table of decisions for the owner, if there are any, and one question.
+
+No showcase scenario: nothing visible or behavioural changes.
+
+## Result
+
+Written at delivery.

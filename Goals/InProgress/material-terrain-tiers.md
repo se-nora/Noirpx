@@ -37,6 +37,6 @@ Known limits:
 - Topsoil, dense rock and volcanic rock are very hard to tell from the background where there is little light.
 - Follow-up level-biome-terrain-tiers puts the materials, and bone, into the run levels.
 
-Checks: the quick check run passed with 5076 XCTest tests (56 skipped), 67 Swift Testing tests and no warnings. The slow generation and replay suites also passed; only tests were added after that run. The Release macOS app builds, and the sandbox scene was viewed in it.
+Checks: after the last update from main, the quick check run passed with 5162 XCTest tests (56 skipped), 67 Swift Testing tests and no warnings. The slow generation and replay suites passed before that update, and were not run again by hand. The Release macOS app built and the sandbox scene was viewed in it, also before the update.
 
 Not verified: how the materials look in a generated cave, how explosions on them look in the app, and anything on a physical iPhone, including performance. Explosions and cave placement are covered by tests only.

@@ -8,8 +8,8 @@ import SimulationCore
 ///
 /// Tests keep the main thread busy, so a background thread draws the latest
 /// published bundle of the newest `GameModel` onto a layer above the window's
-/// content. It only reads published (immutable) bundles and never makes a test
-/// wait: frames the test outruns are skipped. Cells, creatures and a marker
+/// content. It only reads published (immutable) bundles and no test waits for
+/// drawing: frames the test outruns are skipped. Cells, creatures and a marker
 /// for the character; no lighting or HUD. On for every hosted test run.
 enum TestWatch {
     /// On in an XCTest host unless `NOIRPX_TEST_WATCH=0` (from `xcodebuild`:
@@ -50,7 +50,7 @@ enum TestWatch {
     static func watch(_ buffer: DoubleBuffer<SnapshotBundle>) {
         source.withLockUnchecked { $0.buffer = buffer }
         guard screen == nil,
-              let window = NSApp?.windows.first(where: { $0.contentView != nil }),
+              let window = NSApp?.windows.first(where: { $0.isVisible && $0.contentView != nil }),
               let view = window.contentView else { return }
         view.wantsLayer = true
         guard let host = view.layer else { return }
@@ -77,11 +77,13 @@ enum TestWatch {
         created.caption.contentsScale = window.backingScaleFactor
         created.picture.addSublayer(created.caption)
         host.addSublayer(created.picture)
-        window.orderFrontRegardless()
         CATransaction.flush()
         screen = created
 
-        Thread.detachNewThread { drawForever(on: created) }
+        // Below the tests' priority: some have wall-clock limits.
+        let drawing = Thread { drawForever(on: created) }
+        drawing.qualityOfService = .utility
+        drawing.start()
     }
 
     private static func drawForever(on screen: Screen) {

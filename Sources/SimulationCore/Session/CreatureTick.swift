@@ -1,7 +1,8 @@
 /// One creature tick, shared by every run that holds creatures. The caller
 /// owns the creature list, the counters in `State`, loot and the player's
-/// damage; the tick moves and hurts creatures, kills and splits them, and
-/// queues their excavation, shots, blasts and remains on the simulation.
+/// damage; the tick moves and hurts creatures, kills and splits them, calls
+/// summoned minions, and queues their excavation, shots, blasts and remains on
+/// the simulation.
 /// It uses no RNG.
 enum CreatureTick {
     /// Counters a run carries from one creature tick to the next.
@@ -23,7 +24,8 @@ enum CreatureTick {
     struct Rules {
         /// The player's own projectile hits count a second time.
         var glassCannon: Bool
-        /// Most living creatures; a split child past it is not spawned.
+        /// Most living creatures; a split child or called minion past it is not
+        /// spawned.
         var maxAlive: Int
         /// Most cells all worms may excavate.
         var maxGlobalExcavations: Int
@@ -97,7 +99,7 @@ enum CreatureTick {
     /// Advances every creature one tick: target selection, movement and
     /// material hazards, projectile and blast damage, charge dashes, ally
     /// healing, bites, deaths and split children, then bites on creatures,
-    /// excavation, creature shots and blasts, remains of the dead,
+    /// summoned minions, excavation, creature shots and blasts, remains of the dead,
     /// provocation and stale target locks. Reads `simulation`'s projectile
     /// paths and blast events of the completed tick and leaves them for the
     /// caller's player damage. Every write goes through `cells.acceptsWrite`
@@ -109,7 +111,8 @@ enum CreatureTick {
     ///
     /// - Parameters:
     ///   - bounds: Valid x coordinates for a creature's body and a charge dash.
-    ///   - extents: Cells a split child's body and a death's remains must lie in.
+    ///   - extents: Cells the body of a split child or called minion and a death's
+    ///     remains must lie in.
     ///   - tick: The simulation's completed tick; writes are queued for `tick + 1`.
     ///   - territories: The territory each member creature defends, by id.
     static func advance<Cells: CreatureCells>(creatures: inout [Creature], state: inout State,
@@ -196,7 +199,7 @@ enum CreatureTick {
         // Creatures the player hurt this tick, by index.
         var playerHurtIndices: [Int] = []
         // Who hurt each creature of the list at the start of the tick; split
-        // children spawned this tick take no damage in it.
+        // children and called minions spawned this tick take no damage in it.
         var alertSources = [AlertSource](repeating: AlertSource(), count: creatures.count)
 
         // Targets are chosen from positions at the end of the previous tick,

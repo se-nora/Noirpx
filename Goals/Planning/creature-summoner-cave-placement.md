@@ -29,6 +29,11 @@ Decide before a roster gets a summoner: called minions add to `runKills`, while
 `CreatureDocumentationTests.status(of:)` follows split profiles only; extend it
 to summon profiles when a summoner is rostered.
 
+Resolve before a roster gets a summoner: dead called minions stay in the
+`CaveRun` `creatures` list until the level changes, and `SaveCodec` refuses more
+than 2048 creatures. One summoner whose minions keep dying reaches that after
+about 100 minutes at 60 ticks/s.
+
 ## Acceptance
 
 - A fixed-seed test pins the first level that places a summoner, in Cave Run and

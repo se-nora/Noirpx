@@ -49,3 +49,31 @@ witch's arm.
 - Showcase scenario: the witch walks through a dark cave, turns, and the glow slides along the walls; a
   test confirms the advertised effect within the time box, and the rendered MP4 path is part of the QA evidence.
   The QA report describes the glow from the opened frames; if the numbers pass but it cannot be seen, it says so.
+
+## Result
+
+The held wand now has a blue light at its drawn tip (colour 0.2/0.55/1.0, intensity 0.4, radius 8). It is render-only
+(`Sources/GamePresentation/WandLight.swift`); the simulation is unchanged. New showcase scenario
+`wand-light-dark-cave` (110 ticks, at the game's ambient), MP4 at
+`/Users/nora/Noirpx-worktrees/ragdoll-wand-light/.goal/showcase/wand-light-dark-cave.mp4`.
+
+The wand glow is subtle. In the dark-cave showcase it is a soft blue band on the floor and ceiling that follows the
+witch and changes side when she turns. In the running game it is a faint teal-green halo around her, clearest in open
+cave air and barely visible in the streamed run; on green cave backgrounds it does not look blue. The contrast figure
+passes (0.17 against 0.12), but at normal zoom a player may not notice the light. No capture from before the change
+was made for comparison. `wand-glow-readability-spike` offers the choice of a stronger glow.
+
+Expected values that moved, because frames built without a given witch now carry the idle witch's wand light:
+
+- lava light count 2_897 to 2_898 (`LightingMetalTests`, `LightTileListsTests`); cave light count 17 to 18
+- golden light-map digests: cave `8977212b…96c2bd` to `26a74fe6…d6f0b8`, lava `056c8dc4…8a65ee` to `4d5eee21…2dd368`
+
+Measurements that changed: the water-glint showcase test now measures under the player light alone (nothing asserts
+the glint under the wand light); the player-light tests in `CapturePipelineLightingTests` and
+`EmissiveClassificationTests` pass a witch with the wand put away; the water tint perceptibility measurements now
+include the wand light. The emitter-merging criterion does not apply (only the spike has merged). A drawn witch that
+holds no wand gets no wand light.
+
+Unverified: no run test covers the Metal host's call that picks the drawn lights; light motion in the live app,
+including new run and level change; the glow on a side wall; water glint compared with the earlier build; iPhone look
+and performance. The game captures were taken from a Release build before the final rebase onto main.

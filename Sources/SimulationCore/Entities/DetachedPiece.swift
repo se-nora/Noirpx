@@ -1,5 +1,5 @@
 /// A part of the witch that can come off: a ragdoll of its own, which flies,
-/// lands and lies there until she meets it again.
+/// lands and lies there until she meets it again, or for good once she is dead.
 ///
 /// Cosmetic, like `WitchBody`: it only reads the world. It never throws; where
 /// it cannot come off it stays worn, and where it cannot go on it returns.
@@ -42,7 +42,7 @@ public struct DetachedPiece: Equatable, Sendable {
     mutating func detach(from ownerPositions: [FixedPoint], facing ownerFacing: RagdollFacing, box: CellPosition,
                          awayFrom center: CellPosition, sample: (CellPosition) -> DetachedPieceCell) -> Bool {
         guard !isFree, areInBounds(ownerPositions),
-              let anchor = Self.anchor(in: box, sample: sample) else { return false }
+              let anchor = Self.anchor(in: box, isBlocked: { sample($0) != .open }) else { return false }
         let side = (anchor.x - center.x).signum()
         let direction = side == 0 ? -Int32(ownerFacing.sign) : Int32(side)
         do {
@@ -93,6 +93,14 @@ public struct DetachedPiece: Equatable, Sendable {
         }
     }
 
+    /// Steps a free piece by one tick for an owner who no longer picks it up:
+    /// nothing returns it.
+    mutating func stepWithoutReturning(isBlocked: (CellPosition) -> Bool) {
+        guard isFree else { return }
+        ticksFree += 1
+        body.step(isBlocked: isBlocked)
+    }
+
     /// Puts the piece back on its owner. A worn piece stays as it is.
     mutating func reattach() {
         guard isFree else { return }
@@ -125,12 +133,11 @@ public struct DetachedPiece: Equatable, Sendable {
     }
 
     /// The highest open cell in the middle column of the character box at `box`.
-    private static func anchor(in box: CellPosition, sample: (CellPosition) -> DetachedPieceCell) -> CellPosition? {
+    static func anchor(in box: CellPosition, isBlocked: (CellPosition) -> Bool) -> CellPosition? {
         let x = box.x + FixtureCharacter.width / 2
         var y = box.y + FixtureCharacter.height - 1
         while y >= box.y {
-            let cell = CellPosition(x: x, y: y)
-            if RagdollCollision.isInBounds(x: x, y: y), sample(cell) == .open { return cell }
+            if !RagdollCollision.blocked(x: x, y: y, isBlocked: isBlocked) { return CellPosition(x: x, y: y) }
             y -= 1
         }
         return nil

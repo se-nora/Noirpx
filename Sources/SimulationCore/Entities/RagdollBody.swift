@@ -133,9 +133,13 @@ public struct RagdollBody: Equatable, Sendable {
     /// targets plus `impulse` (Q8 per tick), up to the speed cap, and is swept
     /// from the centre of `anchorCell` to its place, stopping at walls.
     ///
+    /// `tipPerCell` topples the body about its lowest driven joint: a joint gets
+    /// that much more motion along x (Q8 per tick) for each cell its last target
+    /// is above the lowest one.
+    ///
     /// Throws `noDrivenJoint`, `anchorOutOfBounds` or `anchorBlocked`, in that
     /// order.
-    public mutating func release(from anchorCell: CellPosition, impulse: FixedPoint,
+    public mutating func release(from anchorCell: CellPosition, impulse: FixedPoint, tipPerCell: Int32 = 0,
                                  isBlocked: (CellPosition) -> Bool) throws {
         guard hasDrivenJoint else { throw RagdollBodyError.noDrivenJoint }
         guard RagdollCollision.isInBounds(x: anchorCell.x, y: anchorCell.y) else {
@@ -165,10 +169,13 @@ public struct RagdollBody: Equatable, Sendable {
             }
             pass += 1
         }
+        let lowest = lowestDrivenTarget
         index = 0
         while index < joints.count {
             if joints[index].isDriven {
-                setReleasedVelocity(index, impulse: impulse)
+                let height = Int64(joints[index].drivenTo.y) - Int64(lowest)
+                setReleasedVelocity(index, impulse: RagdollVector(
+                    x: Int64(impulse.x) + Int64(tipPerCell) * height / 256, y: Int64(impulse.y)))
                 joints[index].isDriven = false
                 joints[index].isDrivePending = false
             }
@@ -217,15 +224,26 @@ public struct RagdollBody: Equatable, Sendable {
         }
     }
 
-    private var hasDrivenJoint: Bool { joints.contains { $0.isDriven } }
+    var hasDrivenJoint: Bool { joints.contains { $0.isDriven } }
 
-    private mutating func setReleasedVelocity(_ index: Int, impulse: FixedPoint) {
+    /// The y of the lowest target among the driven joints.
+    private var lowestDrivenTarget: Int32 {
+        var lowest = Int32.max
+        var index = 0
+        while index < joints.count {
+            if joints[index].isDriven { lowest = min(lowest, joints[index].drivenTo.y) }
+            index += 1
+        }
+        return lowest
+    }
+
+    private mutating func setReleasedVelocity(_ index: Int, impulse: RagdollVector) {
         let driven = RagdollVector(from: joints[index].drivenFrom, to: joints[index].drivenTo)
         // Keeps the squares of `clampedLength` within Int64 for any impulse.
         let limit: Int64 = 1 << 30
         let velocity = RagdollVector(
-            x: min(max(driven.x + Int64(impulse.x), -limit), limit),
-            y: min(max(driven.y + Int64(impulse.y), -limit), limit)
+            x: min(max(driven.x + impulse.x, -limit), limit),
+            y: min(max(driven.y + impulse.y, -limit), limit)
         ).clampedLength(to: Int64(rig.tuning.speedCap))
         let perSubstep = velocity.scaled(by: 1, over: Int64(rig.tuning.substeps))
         joints[index].previous = FixedPoint(

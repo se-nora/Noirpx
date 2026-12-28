@@ -301,7 +301,7 @@ final class StreamedWitchHatTests: XCTestCase {
     }
 
     /// A creature's blast: a painted one does not hurt her in a streamed run.
-    func testALethalBlastLeavesTheHatOffAndItsJointsFixedWhileTheWorldGoesOn() throws {
+    func testALethalBlastLeavesTheHatOffUntilTheCollapseIsOverWhileTheWorldGoesOn() throws {
         var run = try makeFlatRun(hasCreatures: true)
         let position = run.character.position
         XCTAssertNotEqual(run.testAddCreature(
@@ -319,12 +319,18 @@ final class StreamedWitchHatTests: XCTestCase {
         XCTAssertEqual(run.vitals.outcome, .died)
         XCTAssertEqual(run.vitals.causeOfDeath, .explosion)
         XCTAssertFalse(run.witchBody.isHatWorn)
-        let body = run.witchBody
+        let atDeath = run.witchBody.hat.positions
         let tick = run.currentTick
+
+        for _ in 0..<WitchBody.maximumCollapseSteps { try idle(&run) }
+        XCTAssertTrue(run.isCollapseFinished)
+        XCTAssertFalse(run.witchBody.isHatWorn)
+        XCTAssertNotEqual(run.witchBody.hat.positions, atDeath)
+        let body = run.witchBody
 
         for _ in 0..<60 { try idle(&run) }
 
-        XCTAssertEqual(run.currentTick, tick + 60)
+        XCTAssertEqual(run.currentTick, tick + UInt64(WitchBody.maximumCollapseSteps) + 60)
         XCTAssertEqual(run.witchBody, body)
     }
 

@@ -1,5 +1,5 @@
 /// The witch's body in a run: her ragdoll, posed by `WitchMotion` and stepped
-/// once per character tick.
+/// once per character tick, and released from the pose to collapse when she dies.
 ///
 /// Cosmetic: it only reads the character, and nothing here changes a tick
 /// result, a digest or a save. It never throws; an error places the body anew
@@ -9,6 +9,11 @@ public struct WitchBody: Equatable, Sendable {
     /// a step up, a jump and a liquid push along y.
     private static let maximumCellsAcross = 1 + 1
     private static let maximumCellsVertical = FixtureCharacter.maximumStepHeight + 3 + 1
+    /// The most steps a collapse takes.
+    public static let maximumCollapseSteps = 120
+    /// Q8 per tick and cell of height, backwards: topples a body that dies
+    /// standing still.
+    static let collapseTipPerCell: Int32 = 24
 
     private var body: RagdollBody
     private var motion = WitchMotion()
@@ -27,12 +32,20 @@ public struct WitchBody: Equatable, Sendable {
     public private(set) var hat = DetachedPiece(.hat)
     public var isHatWorn: Bool { !hat.isFree }
     public internal(set) var isWandHeld = true
+    /// Steps of the collapse so far, 0 until the first one.
+    public private(set) var collapseSteps = 0
+    /// Whether the collapse is over: nothing moves until the body is placed anew.
+    public private(set) var isCollapseFinished = false
     /// Test-only: thrown and cleared by the next `advance`.
     var errorForTesting: RagdollBodyError?
 
     /// World positions in Q8, in `WitchRig.Joint` order.
     public var positions: [FixedPoint] { body.positions }
     public var facing: RagdollFacing { body.facing }
+    /// Whether the body holds a pose the collapse can release. A body that was
+    /// only placed holds none.
+    var hasPoseToRelease: Bool { body.hasDrivenJoint }
+    var isBuried: Bool { body.isBuried }
 
     /// A body in the idle pose, facing right, for a character at `position`.
     public init(at position: CellPosition) {
@@ -61,6 +74,8 @@ public struct WitchBody: Equatable, Sendable {
     private mutating func placeBody(at position: CellPosition) {
         followedPosition = position
         discontinuityCount &+= 1
+        collapseSteps = 0
+        isCollapseFinished = false
         motion.reset()
         var index = 0
         while index < pose.count {
@@ -119,6 +134,46 @@ public struct WitchBody: Equatable, Sendable {
                 return
             }
             index += 1
+        }
+    }
+
+    /// One tick of the collapse of a dead witch. The first step releases the body
+    /// from the pose of her last tick, with the motion it had and a small tip
+    /// backwards; a hat that is off is stepped along and no longer returns.
+    ///
+    /// The collapse finishes when the body rests, is buried, has no pose to
+    /// release, falls below the row `floorY` or has taken `maximumCollapseSteps`.
+    /// `isBlocked` is `RagdollBody.step`'s.
+    mutating func collapse(floorY: Int, isBlocked: (CellPosition) -> Bool) {
+        guard !isCollapseFinished else { return }
+        collapseSteps += 1
+        if collapseSteps == 1, !release(isBlocked: isBlocked) {
+            isCollapseFinished = true
+            return
+        }
+        body.step(isBlocked: isBlocked)
+        hat.stepWithoutReturning(isBlocked: isBlocked)
+        isCollapseFinished = body.isResting || body.isBuried
+            || RagdollCollision.cell(body.positions[WitchRig.Joint.root.rawValue].y) < floorY
+            || collapseSteps >= Self.maximumCollapseSteps
+    }
+
+    /// Frees the driven joints for the collapse. Returns false where there is no
+    /// pose to release or no open cell to release it from.
+    private mutating func release(isBlocked: (CellPosition) -> Bool) -> Bool {
+        guard hasPoseToRelease else { return false }
+        let root = body.positions[WitchRig.Joint.root.rawValue]
+        let rootCell = CellPosition(x: RagdollCollision.cell(root.x), y: RagdollCollision.cell(root.y))
+        let isRootOpen = !RagdollCollision.blocked(at: root, isBlocked: isBlocked)
+        guard let anchor = isRootOpen ? rootCell : DetachedPiece.anchor(in: followedPosition, isBlocked: isBlocked)
+        else { return false }
+        do {
+            try body.release(from: anchor, impulse: .zero,
+                             tipPerCell: -Int32(facing.sign) * Self.collapseTipPerCell, isBlocked: isBlocked)
+            return true
+        } catch {
+            record(error)
+            return false
         }
     }
 

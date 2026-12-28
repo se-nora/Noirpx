@@ -227,10 +227,17 @@ final class StreamedWitchBodyTests: XCTestCase {
         XCTAssertEqual(restored.witchBody.discontinuityCount, 1)
     }
 
-    func testJointsStayFixedAfterDeath() throws {
+    func testJointsStayFixedOnceTheCollapseIsOver() throws {
         var run = try makeJumpedRun()
         run.testDamage(1_000, cause: .explosion)
         XCTAssertEqual(run.vitals.outcome, .died)
+        let atDeath = run.witchBody.positions
+
+        for _ in 0..<WitchBody.maximumCollapseSteps {
+            try advance(&run, CharacterInput(horizontal: 1, jump: true, heldJump: true))
+        }
+        XCTAssertTrue(run.isCollapseFinished)
+        XCTAssertNotEqual(run.witchBody.positions, atDeath)
         let body = run.witchBody
 
         for _ in 0..<30 { try advance(&run, CharacterInput(horizontal: 1, jump: true, heldJump: true)) }

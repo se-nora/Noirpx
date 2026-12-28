@@ -53,3 +53,26 @@ was hit, using the rig `ragdoll-publish` owns and `ragdoll-render-layer` draws.
 - The collapse step allocates nothing after setup.
 - The showcase scenario shows a hazard death coming to rest; a test confirms it within the time box, and the
   rendered MP4 path is part of the QA evidence.
+
+## Result
+
+A dead witch now falls under ragdoll physics and comes to rest. Cave Run and streamed runs release her once on the
+first dead step and step only her body and a free hat (`advanceCollapse()`, `isCollapseFinished`, at most 120
+steps). World state, digests and save bytes are unchanged. New showcase scenario `witch-death-collapse` (lava death
+at tick 122, at rest at tick 208).
+
+Limits:
+
+- You will not see this in normal play yet: the death summary covers her at once. A dead streamed run is not
+  advanced by the app worker. A Cave Run may take a few collapse steps before the pause, so the pose behind the
+  summary can depend on timing (from reading the code, not observed). `ragdoll-death-summary-delay` is the goal that
+  shows the collapse, and it should also remove that timing dependence.
+- The collapse was seen in scenario renders only, not in the app (visual check: UNVERIFIED). The app captures show
+  that both death routes still reach their summary. The sandbox screen should play the scenario; nobody tried it.
+- The white hazard mark on her unmoved player box covers much of the lying body. Whether to hide it after death is
+  still open.
+- On slopes the collapse almost always ends at the 120-step cap, possibly while she is still moving. One trapped
+  joint (a covered hat or hair tip) ends it on the first step and can leave her nearly upright.
+- The first-step speed test allows the full 1 cell of solver slack and runs on Cave Run only. The lying-down test
+  covers one idle phase per facing.
+- No iOS device check: appearance and performance on an iPhone are not verified.

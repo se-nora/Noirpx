@@ -181,10 +181,15 @@ final class WitchBodyRunTests: XCTestCase {
         XCTAssertEqual(try saveState(run), try saveState(control))
     }
 
-    func testJointsStayFixedAfterDeath() throws {
+    func testJointsStayFixedOnceTheCollapseIsOver() throws {
         var run = try makeWalkedRun()
         run.damagePlayer(thousandths: 1_000_000, cause: .explosion)
         XCTAssertEqual(run.outcome, .died)
+        let atDeath = run.witchBody.positions
+
+        for _ in 0..<WitchBody.maximumCollapseSteps { try run.advance(horizontal: 1, jump: true) }
+        XCTAssertTrue(run.isCollapseFinished)
+        XCTAssertNotEqual(run.witchBody.positions, atDeath)
         let body = run.witchBody
 
         for _ in 0..<30 { try run.advance(horizontal: 1, jump: true) }

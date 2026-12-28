@@ -207,8 +207,9 @@ attributable to music: the builds are about 200 minor versions apart.
 - The mine biome is identified by the log only; no biome name is on screen.
 - The exit of PID 13154 rests on the pass's own `ps` output; QA could not check
   it independently.
-- The `AppleHostTests` music suites did not run (`--quick` leaves them out);
-  their assertions were only read in source.
+- The `AppleHostTests` music suites did not run in the test stage (`--quick`
+  leaves them out); their assertions were only read in source there. Delivery
+  runs `--checks full`, which includes them.
 
 Seen along the way: this muted Debug launch played its cues without the abort
 described in `muted-launch-audio-no-io-cycle-abort`, which does not show that

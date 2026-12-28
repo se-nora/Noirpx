@@ -149,6 +149,112 @@ final class CreatureSummonTests: XCTestCase {
         XCTAssertEqual(minions(run).map(\.id), [nextId])
     }
 
+    /// The floor under the body stays stone, so only the damaging cell in the
+    /// body can reject the first offset.
+    func testDamagingCellInTheBodyAboveSolidFloorRejectsTheOffset() throws {
+        for hazard in [Material.lava, .acid, .fire] {
+            var run = try makeRun()
+            _ = try addSummoner(to: &run)
+            try advance(&run, ticks: 179)
+            let position = try summoner(run).position
+            try run.testEnqueueMaterial(hazard, at: cell(position, 5, 0))
+            try advance(&run, ticks: 1)
+
+            var footprint: [Material] = []
+            for dx in 4...6 {
+                XCTAssertTrue(run.simulation.material(at: cell(position, dx, -1)).blocksCharacter, "\(hazard)")
+                for dy in 0...1 {
+                    footprint.append(run.simulation.material(at: cell(position, dx, dy)))
+                }
+            }
+            XCTAssertTrue(footprint.contains(hazard), "\(hazard)")
+            XCTAssertFalse(footprint.contains { $0.blocksCharacter }, "\(hazard)")
+            XCTAssertEqual(minions(run).map(\.position), [cell(position, -3, 0)], "\(hazard)")
+        }
+    }
+
+    func testStepDownOffsetIsUsedWhenTheFloorDrops() throws {
+        var run = try makeRun()
+        _ = try addSummoner(to: &run)
+        try advance(&run, ticks: 179)
+        let position = try summoner(run).position
+        for dx in 4...6 {
+            try run.testEnqueueMaterial(.empty, at: cell(position, dx, -1))
+        }
+        try advance(&run, ticks: 1)
+
+        XCTAssertEqual(minions(run).map(\.position), [cell(position, 4, -1)])
+    }
+
+    func testStepUpOffsetOnTheLeftIsUsedWhenEarlierOnesAreBlocked() throws {
+        var run = try makeRun()
+        _ = try addSummoner(to: &run)
+        try advance(&run, ticks: 179)
+        let position = try summoner(run).position
+        for dy in 0...3 {
+            try run.testEnqueueMaterial(.solid, at: cell(position, 4, dy))
+        }
+        for dx in -3...(-1) {
+            try run.testEnqueueMaterial(.solid, at: cell(position, dx, 0))
+        }
+        try advance(&run, ticks: 1)
+
+        XCTAssertEqual(try summoner(run).position, position)
+        XCTAssertEqual(minions(run).map(\.position), [cell(position, -3, 1)])
+    }
+
+    func testOffsetOutsideTheWorldIsSkipped() throws {
+        var run = try makeRun()
+        _ = try addSummoner(to: &run)
+        try advance(&run, ticks: 179)
+        // Against the right edge of the 192 cell world, away from the player.
+        let edge = CellPosition(x: 188, y: Self.groundY)
+        run.testMutateCreature(at: 0) { $0.position = edge }
+        run.character = FixtureCharacter(position: CellPosition(x: 20, y: Self.groundY))
+        try advance(&run, ticks: 1)
+
+        XCTAssertEqual(try summoner(run).position, edge)
+        XCTAssertEqual(minions(run).map(\.position), [cell(edge, -3, 0)])
+    }
+
+    // MARK: - Two summoners
+
+    /// Both summoners call on tick 180 from positions set just before it.
+    private func playSharedCall(secondAt second: Int, walls: [CellPosition: Material] = [:]) throws
+        -> (run: CaveRun, nextId: UInt64) {
+        var run = try makeRun(extra: walls)
+        _ = try addSummoner(to: &run)
+        XCTAssertNotNil(run.addCreature(kind: .summoner, at: CellPosition(x: second, y: Self.groundY)))
+        try advance(&run, ticks: 179)
+        run.testMutateCreature(at: 0) { $0.position = CellPosition(x: Self.summonerX, y: Self.groundY) }
+        run.testMutateCreature(at: 1) { $0.position = CellPosition(x: second, y: Self.groundY) }
+        let nextId = run.nextCreatureId
+        try advance(&run, ticks: 1)
+        return (run, nextId)
+    }
+
+    func testTwoSummonersCallInListOrder() throws {
+        let both = try playSharedCall(secondAt: 60)
+
+        XCTAssertEqual(minions(both.run).map(\.id), [both.nextId, both.nextId + 1])
+        XCTAssertEqual(minions(both.run).map(\.position),
+                       [CellPosition(x: 44, y: Self.groundY), CellPosition(x: 64, y: Self.groundY)])
+    }
+
+    /// The second summoner's only open ground is the spot the first one fills.
+    func testSecondSummonerDoesNotOverlapTheFirstsMinion() throws {
+        var wall: [CellPosition: Material] = [:]
+        for y in Self.groundY...(Self.groundY + 3) {
+            wall[CellPosition(x: 51, y: y)] = .solid
+        }
+        let shared = try playSharedCall(secondAt: 47, walls: wall)
+
+        XCTAssertEqual(shared.run.creatures.filter { $0.kind == .summoner && $0.alive }.count, 2)
+        XCTAssertEqual(minions(shared.run).map(\.id), [shared.nextId])
+        XCTAssertEqual(minions(shared.run).map(\.position), [CellPosition(x: 44, y: Self.groundY)])
+        XCTAssertEqual(shared.run.nextCreatureId, shared.nextId + 1)
+    }
+
     // MARK: - Forfeits
 
     func testFullCapForfeitsUntilTheNextBoundary() throws {

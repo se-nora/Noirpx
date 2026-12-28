@@ -1,7 +1,7 @@
 ---
 id: sim-parallel-post-passes
 title: Measure the serial share of a phased tick, pass by pass
-status: todo
+status: inprogress
 priority: 40
 complexity: 4
 track: perf

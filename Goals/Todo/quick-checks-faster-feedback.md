@@ -47,3 +47,15 @@ that describe the modes. No game behavior change.
 - Removing or reordering a playable scenario fails a `--quick` test.
 - `--quick` on a branch that leaves `scripts/` alone skips the two self-tests
   and says so; on a branch that changes `scripts/` it runs them.
+
+## Result
+
+`--quick` runs the static checks and test inventory first and skips two
+script self-tests when `scripts/` is unchanged; `checks.sh --rerun` is the new
+short gate; three slow tests moved to the slow tier and the savable-every-tick
+test samples ticks by default; the ordered Cave Run list is pinned in a package
+test. Real `--quick` (5126 passed) and `--rerun` (5180 passed) runs passed.
+No showcase scenario: tooling and tests only, no game behavior change.
+
+Not verified: the time saved over many passes. `--ios` now skips the moved
+tests. `docs/agent-editing-conventions.md` does not yet name `--rerun`.

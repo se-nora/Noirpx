@@ -1,7 +1,7 @@
 ---
 id: creature-summoner-spawn-logic
 title: Summoner periodic spawn logic
-status: todo
+status: inprogress
 priority: 44
 complexity: 4
 track: noita

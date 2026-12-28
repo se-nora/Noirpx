@@ -56,6 +56,17 @@ is a manual check for Nora and is not claimed by a pass; any change to app code.
 
 ## Result
 
+**Summary.** The launched macOS app (Debug 0.464.0, muted) opens the expected
+music on the title, loading, sanctuary, two biome and death summary screens;
+`state/low_health` also played while the player burned. No app code changed.
+The app's memory use with music was not measured, because the runner refused
+`footprint`; follow-up: `music-launch-footprint`, waiting on the owner's
+decision. No showcase scenario: evidence only, nothing visible or behavioral
+changed. Code review APPROVE, `scripts/checks.sh --quick` passed (5130 tests,
+56 skipped, plus 67 swift-testing), QA ACCEPT WITH LIMITS, product owner ACCEPT.
+The headless visual check is recorded UNVERIFIED: it showed title, sanctuary,
+a biome 1 run and the death summary, but could not identify biome 2.
+
 Observed on 2026-12-28, macOS on Darwin 27.3.0 (`sw_vers` was refused; the
 kernel version is the runner environment's), commit
 `522bf9a1e1962783b083b608336e8c1d82d72a40`, app 0.464.0, muted.
@@ -145,7 +156,14 @@ No `No music file`, `Cannot open music` or `no music for biome` line.
 Finding: neither Continue from a save nor the sanctuary's Continue logs
 `loading/descent_hum`. `loadingProgress`, which drives that cue, is set by
 `beginRunLoading` and its progress callback (`AppleHost/GameModel.swift`), not
-by `loadRun` or the descent, so this agrees with `MusicDirector`'s rules.
+by `loadRun` or the descent, so this agrees with `MusicDirector`'s rules. This
+is by design: neither path shows a loading screen, and the cue belongs to that
+screen (`docs/interfaces/host-and-input.md`, Music).
+
+Captures, in `.goal/evidence/` (pruned with the worktree): `d-title.png`,
+`d-title-after-quit.png`, `d-loading.png`, `d-load-sanctuary.png`,
+`d-after-return.png` (biome 2), `d-biome1.png`, `d-pour1.png` (death summary).
+`d-load-biome2.png` shows the sanctuary, not biome 2.
 
 ### Footprints
 
@@ -162,8 +180,8 @@ No substitute measure was taken.
 | Biome 1 | unverified: refused | unverified: skipped | none | none | none |
 | Death | unverified: refused | unverified: skipped | none | none | none |
 
-The current-minus-baseline difference is not attributable to music: the builds
-are about 200 minor versions apart.
+No comparison was made. A current-minus-baseline difference would not be
+attributable to music: the builds are about 200 minor versions apart.
 
 ### Exits
 
@@ -181,6 +199,21 @@ are about 200 minor versions apart.
 - A capture at the moment of `state/low_health`: log line only.
 - Audible quality: the owner's manual check. No iOS or physical-device claim.
 - The preferences the launched app wrote: not read back.
+- Memory of the launched app on every screen, current and pre-music. The only
+  figure is still the Debug test-host one from `music-bgm-integrate`.
+- Music in a launched Release build: the log line exists only in Debug.
+- The other biomes, the `explore_a` and combat tracks, and the sandbox and
+  world-event music: not observed.
+- The mine biome is identified by the log only; no biome name is on screen.
+- The exit of PID 13154 rests on the pass's own `ps` output; QA could not check
+  it independently.
+- The `AppleHostTests` music suites did not run (`--quick` leaves them out);
+  their assertions were only read in source.
+
+Seen along the way: this muted Debug launch played its cues without the abort
+described in `muted-launch-audio-no-io-cycle-abort`, which does not show that
+abort is fixed. `screenctl`'s default input delivery crashing is a
+screen-control skill defect outside this repository.
 
 Side effect: each current-build launch flips `music.titleTrackIndex` in the
 app's real preferences. `--deliver hid` sends real input, so the pointer and

@@ -66,8 +66,10 @@ carries. `detection` is the radius in cells at which it notices a target.
   when the summoner is attack-blocked (frozen) or dead, the living creature cap
   is full, or no offset is valid; the next one comes a full interval later. The
   minion neither acts nor is hurt on the tick it appears. The interval is read
-  from `Creature.phase`, so the timer survives Save and Continue. A `minion`
-  appears only through a `summoner`, and neither is in any roster.
+  from `Creature.phase`, so the timer survives Save and Continue in Cave Run; a
+  streamed save holds no creatures ([streamed run](world-streaming.md)), so
+  there it restarts after a load. A `minion` appears only through a `summoner`,
+  and neither is in any roster.
 
 ## Biome matrix
 

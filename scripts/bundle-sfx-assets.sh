@@ -97,6 +97,13 @@ impact-fire|material/ignite|0.39|45
 impact-acid-rock|material/acid_sizzle|0.86|45
 impact-acid-sand|material/acid_sizzle|0.86|45
 impact-acid-corpse|material/acid_sizzle|0.86|45
+impact-acid-topsoil|material/acid_sizzle|0.86|45
+impact-acid-sandstone|material/acid_sizzle|0.86|45
+impact-acid-denseRock|material/acid_sizzle|0.86|45
+impact-acid-volcanicRock|material/acid_sizzle|0.86|45
+impact-acid-permafrost|material/acid_sizzle|0.86|45
+impact-acid-coal|material/acid_sizzle|0.86|45
+impact-acid-wood|material/acid_sizzle|0.86|45
 impact-lava-water|material/steam_hiss|0.76|45
 impact-rock|material/rock_crumble|0.81|45
 impact-sand|material/sand_pour|0.84|45

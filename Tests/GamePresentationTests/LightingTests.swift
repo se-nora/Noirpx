@@ -141,20 +141,27 @@ final class LightingTests: XCTestCase {
     // MARK: - Material table (criterion 6)
 
     func testLiquidsAttenuateLessThanSolidsGasesDoNotDim() throws {
+        // Glass is semi-transparent (penetrationDepth 4) and breaks the "solids are opaque" assumption.
+        // It is excluded from the solids list for this assertion.
         let solids: [Material] = [.solid, .sand, .pitch, .ice, .gunpowder, .gold, .sanctuaryWall, .crystal,
-                                  .corpse, .bone, .ash]
+                                  .corpse, .bone, .ash, .sandstone, .denseRock, .volcanicRock, .permafrost,
+                                  .coal, .topsoil, .wood, .metal]
         let liquids: [Material] = [.water, .oil, .lava, .acid, .blood, .slime, .magicLiquid]
         let clear: [Material] = [.empty, .fire, .steam]
-        XCTAssertEqual(Set(solids + liquids + clear), Set(Material.allCases))
-        XCTAssertEqual(solids.count + liquids.count + clear.count, Material.allCases.count)
+        let semiTransparent: [Material] = [.glass]
+        let allCases = solids + liquids + clear + semiTransparent
+        XCTAssertEqual(Set(allCases), Set(Material.allCases))
+        XCTAssertEqual(allCases.count, Material.allCases.count)
 
         let solidDepths = try solids.map { try XCTUnwrap(MaterialOptics.of($0).penetrationDepth, "\($0)") }
         let liquidDepths = try liquids.map { try XCTUnwrap(MaterialOptics.of($0).penetrationDepth, "\($0)") }
         XCTAssertLessThan(try XCTUnwrap(solidDepths.max()), try XCTUnwrap(liquidDepths.min()),
-                          "Every liquid lets light deeper than every solid")
+                          "Every liquid lets light deeper than every solid (excluding semi-transparent glass)")
         for material in clear {
             XCTAssertNil(MaterialOptics.of(material).penetrationDepth, "\(material)")
         }
+        // Glass has high penetration depth (semi-transparent)
+        XCTAssertEqual(MaterialOptics.of(.glass).penetrationDepth, 4)
 
         let light = makeLight(position: CellPosition(x: -8, y: 0), radius: 20, softness: RenderLightSource.defaultShadowSoftness)
         let block = { (material: Material) in

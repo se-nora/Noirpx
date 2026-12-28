@@ -207,6 +207,21 @@ final class SaveCodecTests: XCTestCase {
         }
     }
 
+    /// New material (coal) round-trips correctly through save/restore.
+    func testNewMaterialCoalRoundTrip() throws {
+        // Coal is a powder: the solid below it, placed first, keeps it in place.
+        var run = try CaveRun(seed: 42, width: 128, height: 64, modifiers: .pacifist)
+        try run.paint(.solid, at: .init(x: 5000, y: 5000))
+        try run.advance(horizontal: 0, jump: false, activeChunks: ChunkRegion(x: 156...156, y: 156...156))
+
+        try run.paint(.coal, at: .init(x: 5000, y: 5001))
+        try run.advance(horizontal: 0, jump: false, activeChunks: ChunkRegion(x: 156...156, y: 156...156))
+
+        let decoded = try roundTripRun(run)
+        let snapshot = decoded.simulation.snapshot
+        XCTAssertEqual(try material(snapshot, 5000, 5001), .coal)
+    }
+
     func testQueuedCommandsApplyWithLastWriteWinsAfterDecode() throws {
         var run = try CaveRun(seed: 42, width: 128, height: 64)
         for _ in 0..<3 { try run.advance(horizontal: 0, jump: false) }
@@ -931,9 +946,9 @@ final class SaveCodecTests: XCTestCase {
         // flags = 0
         let flags = UInt16(bytes[6]) | (UInt16(bytes[7]) << 8)
         XCTAssertEqual(flags, 0)
-        // rulesVersion = 35 (run saves keep wand parts)
+        // rulesVersion = 36 (terrain tier materials)
         let rulesVersion = UInt16(bytes[8]) | (UInt16(bytes[9]) << 8)
-        XCTAssertEqual(rulesVersion, 35)
+        XCTAssertEqual(rulesVersion, 36)
         // digestVersion = 23
         let digestVersion = UInt16(bytes[10]) | (UInt16(bytes[11]) << 8)
         XCTAssertEqual(digestVersion, 23)

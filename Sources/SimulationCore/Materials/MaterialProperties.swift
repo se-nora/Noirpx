@@ -73,8 +73,8 @@ struct MaterialProperties: Sendable {
     var combustion: Combustion? = nil
     /// Non-nil exactly for materials that carry vertical motion state.
     var motion: MotionProfile? = nil
-    /// Non-zero for materials acid dissolves.
-    var corrodibility: UInt8 = 0
+    /// One of the `Corrodibility` values.
+    var corrodibility: UInt8 = Corrodibility.acidProof
     /// Processed turns per movement (slime moves every third turn).
     var viscosity: UInt8 = 1
     /// Percent chance a destroyed cell becomes fire in an explosion.
@@ -97,4 +97,19 @@ struct MaterialProperties: Sendable {
     var stainEffect: UInt8 = 0
 
     var isFlammable: Bool { combustion != nil }
+
+    /// Chances in 256 that one acid turn dissolves a hardness-scaled cell.
+    var acidDissolveChance: Int { max(1, 100 - Int(hardness)) }
+}
+
+extension MaterialProperties {
+    /// Values of `corrodibility`: how acid dissolves a neighboring cell.
+    enum Corrodibility {
+        static let acidProof: UInt8 = 0
+        /// Dissolves only for acid in a column whose x is a multiple of 4.
+        static let columnGated: UInt8 = 1
+        /// Dissolves in any column when the turn's 8-bit roll is below
+        /// `acidDissolveChance`.
+        static let hardnessScaled: UInt8 = 2
+    }
 }

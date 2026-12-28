@@ -193,8 +193,8 @@ final class EmitterLightReductionTests: XCTestCase {
                 }
             }
         }
-        // Fire, lava and magic liquid in both states; pitch and oil burning only.
-        XCTAssertEqual(emitting, 8)
+        // Fire, lava and magic liquid in both states; pitch, oil, coal, and wood burning only.
+        XCTAssertEqual(emitting, 10)
     }
 
     // MARK: - Rim

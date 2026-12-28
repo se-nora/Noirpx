@@ -34,14 +34,16 @@ final class MaterialPresentationTests: XCTestCase {
     }
 
     func testOnlyPitchAndOilHaveABurningLook() {
-        let burningMaterials: Set<Material> = [.pitch, .oil]
+        let burningPaletteMaterials: Set<Material> = [.pitch, .oil]
+        let burningEmissiveMaterials: Set<Material> = [.pitch, .oil, .coal, .wood]
         for material in Material.allCases {
             let row = MaterialPresentation.of(material)
-            let expectsBurningLook = burningMaterials.contains(material)
-            XCTAssertEqual(row.burningPalette != nil, expectsBurningLook, "burning palette of \(material)")
+            let expectsBurningPalette = burningPaletteMaterials.contains(material)
+            let expectsBurningEmissive = burningEmissiveMaterials.contains(material)
+            XCTAssertEqual(row.burningPalette != nil, expectsBurningPalette, "burning palette of \(material)")
             XCTAssertEqual(
                 row.burningEmissiveLight != nil,
-                expectsBurningLook,
+                expectsBurningEmissive,
                 "burning emissive light of \(material)"
             )
         }

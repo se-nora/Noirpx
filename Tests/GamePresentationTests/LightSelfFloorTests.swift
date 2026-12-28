@@ -71,14 +71,22 @@ final class LightSelfFloorTests: XCTestCase {
                 if burning {
                     burningCells.append(cell)
                 }
-                if FixturePixels.emissiveLight(material: material, isBurning: burning) != nil {
+                // Fire, lava and magic liquid glow in both states; pitch, oil,
+                // coal and wood only while burning.
+                let glows: Bool
+                switch material {
+                case .fire, .lava, .magicLiquid: glows = true
+                case .pitch, .oil, .coal, .wood: glows = burning
+                default: glows = false
+                }
+                XCTAssertEqual(FixturePixels.emissiveLight(material: material, isBurning: burning) != nil, glows,
+                               "\(material), burning \(burning)")
+                if glows {
                     emitting.append(cell)
                 }
             }
         }
         XCTAssertLessThan(cells.last?.0.x ?? .max, 64, "every cell inside the viewport")
-        // Fire, lava and magic liquid in both states; pitch and oil burning only.
-        XCTAssertEqual(emitting.count, 8)
         let snapshot = try Self.snapshot(cells, burning: burningCells)
         let viewport = try EmitterLightReductionTests.viewport(center: CellPosition(x: 0, y: 0))
         let emitterTexels = Set(emitting.map { Self.texel(viewport, at: $0) })
@@ -86,7 +94,7 @@ final class LightSelfFloorTests: XCTestCase {
 
         let dark = Self.lightMap(snapshot, viewport: viewport, lights: [])
         for index in 0..<pixelCount {
-            let expected: [UInt8] = emitterTexels.contains(index) ? [128, 128, 128, 255] : [0, 0, 0, 0]
+            let expected: [UInt8] = emitterTexels.contains(index) ? [Self.floorByte, Self.floorByte, Self.floorByte, 255] : [0, 0, 0, 0]
             XCTAssertEqual(Array(dark[index * 4..<index * 4 + 4]), expected, "texel \(index)")
         }
 

@@ -150,6 +150,15 @@ func asciiDump(
         case .corpse: c = "%"
         case .bone: c = "b"
         case .ash: c = ","
+        case .topsoil: c = "t"
+        case .sandstone: c = "S"
+        case .denseRock: c = "D"
+        case .volcanicRock: c = "V"
+        case .permafrost: c = "F"
+        case .coal: c = "c"
+        case .wood: c = "W"
+        case .metal: c = "E"
+        case .glass: c = "g"
         }
         return prefix.isEmpty ? c : "*"
     }

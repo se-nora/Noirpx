@@ -465,7 +465,8 @@ the noise-corridor, rectangular-chamber, walled-shaft, and side-branch passes.
   fill, and 6 rows above them stay clear of material passes, so players and wide creatures
   have flat ground. A ledge is added only with 16 rows of headroom; this is the one step after the opening that adds rock.
 - **Supports**: sand, ice, slime, gold, lava, and pockets sit on rock below them (`gy - 1`;
-  rows ascend). A last pass removes loose material left over open space.
+  rows ascend). A last pass removes loose material left over open space and terrain
+  tiers cut off from all rock (see [Terrain tiers](materials-reactions.md#terrain-tiers-identifiers-21-29)).
 - **Material passes** may narrow local clearance. `repairConnectivity` carves 7×11.
 
 ### Sealed vaults

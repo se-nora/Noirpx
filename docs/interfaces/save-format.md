@@ -187,7 +187,7 @@ Header, 24 bytes:
 | 0 | 4 | magic, ASCII `NRSV` = `0x4E 0x52 0x53 0x56` |
 | 4 | 2 | format version, `1` |
 | 6 | 2 | flags, defined per format version: format 1 defines none (`0`; nonzero is rejected), run format 10 defines bit 0 (a sanctuary block follows the pickup block), bit 1 (a perk block ends the sanctuary block), bit 2 (the sanctuary shop is one typed offer list), bit 3 (a creature-relations block follows the pickup and sanctuary blocks), bit 4 (the sanctuary shop was rerolled, one reroll byte ends the sanctuary block), bit 5 (a boss encounter block follows the creature-relations block) and bit 6 (a wand parts block ends the content); bits 1, 2 and 4 are valid only with the bits below them (bit 4 needs bits 0, 1 and 2), bits 3 and 6 with any of them and bit 5 with none of the sanctuary bits, so the accepted values are `0x0000`, `0x0001`, `0x0003`, `0x0007` and `0x0017`, each with or without `0x0008` and `0x0040`, plus `0x0020`, `0x0028`, `0x0060` and `0x0068`, and the encoder writes `0x0000`, `0x0007` or `0x0017`, with or without `0x0008` and `0x0040`, or `0x0020`, `0x0028`, `0x0060` or `0x0068` |
-| 8 | 2 | rules version, `35` |
+| 8 | 2 | rules version, `36` |
 | 10 | 2 | digest version, `23` |
 | 12 | 4 | payload byte count u32, excluding the header |
 | 16 | 8 | material digest u64 of the saved world (digest version 23) |
@@ -354,7 +354,7 @@ Three independent numbers appear in the header:
   rejected. Trailing bytes and unknown flags are rejected rather than skipped,
   so v1 is deliberately not forward-compatible. Flags are defined per format
   version; a bit the version does not define is rejected as `unsupportedFlags`.
-- **Rules version** (35): the deterministic ruleset. It must be bumped whenever
+- **Rules version** (36): the deterministic ruleset. It must be bumped whenever
   the same seed, commands, and active region could produce a different state
   than under the previous rules (movement order, reaction order, thermal
   constants, RNG, material identifier reuse, character/course/warden behavior).
@@ -399,7 +399,7 @@ log; it records no input history.
 public struct SaveCodec: Sendable {
     public static let headerByteCount = 24
     public static let formatVersion: UInt16 = 1
-    public static let rulesVersion: UInt16 = 35
+    public static let rulesVersion: UInt16 = 36
     public static let digestVersion = UInt16(SimulationSnapshot.digestVersion)  // 23
 
     public static let maximumPayloadBytes = 16 * 1024 * 1024
@@ -468,7 +468,7 @@ command-enqueueing API other than validated restoration.
 ## Version 10: canonical run format
 
 The canonical `encodeRun`/`decodeRun` format is v10 (`SaveCodec.runFormatVersion`)
-with `rulesVersion = 35` and `digestVersion = 23`. A file is the 24-byte header,
+with `rulesVersion = 36` and `digestVersion = 23`. A file is the 24-byte header,
 the content (the blocks below) and an 8-byte checksum:
 
 | Part | Size | Holds |
@@ -500,10 +500,12 @@ version can fail a header check first, whose error is
 another accepted value reaches the checksum and is marked.
 
 Material identifiers run
-0-20; the remains materials `corpse`, `bone` and `ash` (18-20) are ordinary
-cells and round-trip with the chunks. The damage-cause codes (u8) are 0 none,
-1 contact, 2 explosion, 3 fire, 4 lava, 5 acid, 6 fall damage, 7 fell below the
-limit, 8 falling ice, 9 creature projectile, 10 poison.
+0-29; the remains materials `corpse`, `bone` and `ash` (18-20) and the terrain
+materials `topsoil`, `sandstone`, `denseRock`, `volcanicRock`, `permafrost`,
+`coal`, `wood`, `metal` and `glass` (21-29) are ordinary cells and round-trip
+with the chunks. The damage-cause codes (u8) are 0 none, 1 contact, 2 explosion,
+3 fire, 4 lava, 5 acid, 6 fall damage, 7 fell below the limit, 8 falling ice,
+9 creature projectile, 10 poison.
 
 Player health is `healthThousandths`, a u32 in thousandths of a hit point, the
 first field of the progression block: decode and `CaveRun.restore` reject values
@@ -542,7 +544,7 @@ omitted and therefore have zero motion on restore. The arrays are part of the
 chunk snapshot and the saved-world digest.
 
 The Beacon Run v1 layout appends the same two motion fields after `fireElapsed`
-(20 bytes per nonempty cell) and shares `rulesVersion = 35` with the canonical
+(20 bytes per nonempty cell) and shares `rulesVersion = 36` with the canonical
 run format. The legacy Cave Run v3 encoder does not carry motion.
 
 ### Liquid flow block
@@ -628,7 +630,7 @@ restored run starts with an empty palette.
 
 Decode rejects other canonical run formats and rules rather than migrating
 them: a format 9 save fails with `SaveError.unknownFormatVersion(9)`, and a save
-at `rulesVersion` 34 or earlier (Beacon Run v1 included) fails with
+at `rulesVersion` 35 or earlier (Beacon Run v1 included) fails with
 `SaveError.unsupportedRulesVersion`. Version 30 is the creature relations:
 creature factions, packs, provocation and target locks decide whom a creature
 attacks, so the same seed, commands and region no longer reproduce a run
@@ -645,6 +647,9 @@ run with such a fall no longer reproduces one recorded under 33.
 Version 35 is where run saves keep wand parts: a run saved at 34 holds neither
 the carried parts nor the installed-part records, so it cannot resume as the
 run that was saved.
+Version 36 is where the nine terrain tier materials (IDs 21 to 29) and their
+rules exist: the default biome bands generate them, so the same seed, commands
+and region no longer reproduce a run recorded under 35.
 Motion is validated, never clamped:
 empty/non-profile cells require zeroes; sand velocity is [-512, 0], water
 [-768, 0], Steam [0, 1024], and remainders [-255, 255]. Invalid entries throw

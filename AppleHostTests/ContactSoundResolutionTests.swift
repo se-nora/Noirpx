@@ -6,6 +6,21 @@ final class ContactSoundResolutionTests: XCTestCase {
 
     private let sounds = SoundCatalog.load(from: .main).sounds
 
+    /// The pairs that have their own catalog key.
+    private let reactions: [(Material, Material, String)] = [
+        (.acid, .solid, "impact-acid-rock"),
+        (.acid, .sand, "impact-acid-sand"),
+        (.acid, .corpse, "impact-acid-corpse"),
+        (.acid, .topsoil, "impact-acid-topsoil"),
+        (.acid, .sandstone, "impact-acid-sandstone"),
+        (.acid, .denseRock, "impact-acid-denseRock"),
+        (.acid, .volcanicRock, "impact-acid-volcanicRock"),
+        (.acid, .permafrost, "impact-acid-permafrost"),
+        (.acid, .coal, "impact-acid-coal"),
+        (.acid, .wood, "impact-acid-wood"),
+        (.lava, .water, "impact-lava-water"),
+    ]
+
     private func makeEngine() -> AudioEngine {
         AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()), engineStartMode: .skipped)
     }
@@ -60,20 +75,17 @@ final class ContactSoundResolutionTests: XCTestCase {
     }
 
     func testReactionPairsResolveToTheirOwnSounds() {
-        let reactions: [(Material, Material, String)] = [
-            (.acid, .solid, "impact-acid-rock"),
-            (.acid, .sand, "impact-acid-sand"),
-            (.acid, .corpse, "impact-acid-corpse"),
-            (.lava, .water, "impact-lava-water"),
-        ]
         for (a, b, key) in reactions {
             XCTAssertEqual(resolve(a, b), key)
             XCTAssertEqual(resolve(b, a), key)
         }
+        for acidProof in [Material.metal, .glass] {
+            XCTAssertEqual(resolve(.acid, acidProof), "materialContact", "\(acidProof)")
+        }
     }
 
-    func testOnlyTheFourReactionPairsChanged() {
-        let reactionKeys: Set = ["impact-acid-rock", "impact-acid-sand", "impact-acid-corpse", "impact-lava-water"]
+    func testReactionKeysChangeOnlyTheirOwnPairs() {
+        let reactionKeys = Set(reactions.map(\.2))
         let baseline = sounds.filter { !reactionKeys.contains($0.key) }
 
         var changed: Set<Set<Material>> = []
@@ -82,7 +94,7 @@ final class ContactSoundResolutionTests: XCTestCase {
                 changed.insert([a, b])
             }
         }
-        XCTAssertEqual(changed, [[.acid, .solid], [.acid, .sand], [.acid, .corpse], [.lava, .water]])
+        XCTAssertEqual(changed, Set(reactions.map { [$0.0, $0.1] }))
 
         XCTAssertEqual(resolve(.acid, .solid, in: baseline), "materialContact")
         XCTAssertEqual(resolve(.solid, .acid, in: baseline), "impact-rock")
@@ -108,7 +120,10 @@ final class ContactSoundResolutionTests: XCTestCase {
                 }
             }
         }
-        XCTAssertEqual(changed, 58, "rock 19, sand 19, lava 20")
+        // Each primary pairs with no secondary and with all 30 materials, less
+        // those a pair, water or fire key already names: water and fire, and
+        // acid for rock and sand.
+        XCTAssertEqual(changed, 85, "rock 28, sand 28, lava 29")
 
         for a in Material.allCases {
             for b in Material.allCases {
@@ -121,12 +136,6 @@ final class ContactSoundResolutionTests: XCTestCase {
             }
         }
 
-        let reactions: [(Material, Material, String)] = [
-            (.acid, .solid, "impact-acid-rock"),
-            (.acid, .sand, "impact-acid-sand"),
-            (.acid, .corpse, "impact-acid-corpse"),
-            (.lava, .water, "impact-lava-water"),
-        ]
         for (a, b, key) in reactions {
             XCTAssertEqual(resolve(a, b), key)
             XCTAssertEqual(resolve(b, a), key)

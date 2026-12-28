@@ -119,14 +119,17 @@ public enum SpatialAudio {
     /// An occluded gain below this is treated as silent.
     public static let occlusionSilenceFloor: Float = 1.0 / 1024.0
 
-    /// Whether a material muffles sound. This is a separate rule from
-    /// collision and hardness.
+    /// Whether a material muffles sound: rigid walls do, granular and friable
+    /// materials do not (gold is the one powder that does). This is a separate
+    /// rule from collision and hardness.
     public static func occludesAudio(_ material: Material) -> Bool {
         switch material {
-        case .solid, .sanctuaryWall, .crystal, .gold:
+        case .solid, .sanctuaryWall, .crystal, .gold,
+             .sandstone, .denseRock, .volcanicRock, .wood, .metal, .glass:
             return true
         case .empty, .sand, .water, .fire, .pitch, .oil, .steam, .lava, .acid, .blood,
-             .slime, .ice, .gunpowder, .magicLiquid, .corpse, .bone, .ash:
+             .slime, .ice, .gunpowder, .magicLiquid, .corpse, .bone, .ash,
+             .topsoil, .permafrost, .coal:
             return false
         }
     }

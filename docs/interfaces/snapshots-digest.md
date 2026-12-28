@@ -322,11 +322,11 @@ structure rooms differs between versions too.
 whose header carries another digest version is rejected with
 `unsupportedDigestVersion`; there is no migration.
 
-**Rules version:** `SaveCodec.rulesVersion` is 35. Debris and the body splash are
+**Rules version:** `SaveCodec.rulesVersion` is 36. Debris and the body splash are
 simulation rules, so the rules version marks them. The body splash changes no
 word of the snapshot digest and no word's meaning, so the digest version does not
-mark it. Version 35 marks the run save's wand parts block and changes no word of
-the snapshot digest.
+mark it. Version 35 marks the run save's wand parts block and version 36 the terrain tier
+materials; neither changes a word of the snapshot digest.
 
 ## Streamed-world snapshots
 

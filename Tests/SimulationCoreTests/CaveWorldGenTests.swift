@@ -753,8 +753,10 @@ final class CaveWorldGenTests: XCTestCase {
         let checksum2 = sortedCellsSHA256(w3)
         // These are the baseline values; if they change, the test will fail
         // Updated for the cavern-first layout.
-        XCTAssertEqual(checksum1, "427253705dccd08e346951b3ccc8fce5445ef25a20fdf325fb36d6c1e6def25e")
-        XCTAssertEqual(checksum2, "200552976f787a50acf8e3b870300646cbc5babd5778e4d2ae9229dc65220c10")
+        // The default bands place terrain tiers at this size: falling ones on
+        // the cave floor, static ones against rock.
+        XCTAssertEqual(checksum1, "2b34b36bdd7a3f801a3d2afcc55bb2ca20a09125dfe78e0b98a0fe20c7948aee")
+        XCTAssertEqual(checksum2, "edad738a55fddd046936746aa90ef5f8f6af94ad4431a5d4211df31fb34ff52c")
     }
 
     func testMatrixActuallyStamps() throws {
@@ -989,7 +991,8 @@ final class CaveWorldGenTests: XCTestCase {
         var lavaSeen = false
         var slimeSeen = false
         for seed: UInt64 in [1, 2, 3, 42, 64] {
-            let run = try CaveRun(seed: seed, width: 256, height: 128)
+            let config = CaveBiomeConfig.defaultForHeight(128)
+            let run = try CaveRun(seed: seed, width: 256, height: 128, biomeConfig: config)
             let counts = run.world.materialCounts
             if counts[.acid] ?? 0 > 0 { acidSeen = true }
             if counts[.lava] ?? 0 > 0 { lavaSeen = true }
@@ -998,6 +1001,158 @@ final class CaveWorldGenTests: XCTestCase {
         XCTAssertTrue(acidSeen, "acid should appear in deep band")
         XCTAssertTrue(lavaSeen, "lava should appear in deep band")
         XCTAssertTrue(slimeSeen, "slime should appear in underground band")
+    }
+
+    // MARK: - Terrain tiers
+
+    private static let fallingTiers: Set<Material> = [.topsoil, .permafrost, .coal]
+    private static let staticTiers: Set<Material> = [.sandstone, .denseRock, .volcanicRock, .wood, .metal, .glass]
+
+    /// Worlds of the default bands, which list all nine tiers: small ones over
+    /// several seeds, and one whose cave a boss arena was carved into.
+    private static let tierWorlds: [(name: String, world: CaveWorld)] =
+        ([1, 2, 3, 7, 42, 64, 99, 0xCAFE_BABE] as [UInt64]).map {
+            ("seed \($0)", CaveWorldGenerator(seed: $0, width: 256, height: 128).generate())
+        } + [("arena", CaveWorldGenerator(seed: 1, width: 1024, height: 512, includesBossArena: true).generate())]
+
+    /// Every tier cell lies in the rows of a band that lists the tier, and the
+    /// seeds together place every tier.
+    func testTerrainTiersStayInTheBandsThatListThem() {
+        var placed: Set<Material> = []
+        for (name, world) in Self.tierWorlds {
+            let height = world.extents.maxY - world.extents.minY + 1
+            let bands = CaveBiomeConfig.defaultForHeight(height).bands
+            for (position, material) in world.cells
+            where Self.fallingTiers.contains(material) || Self.staticTiers.contains(material) {
+                placed.insert(material)
+                let row = position.y - world.extents.minY
+                XCTAssertTrue(bands.contains { $0.rowRange.contains(row) && $0.densities[material] != nil },
+                              "\(material) at \(position) outside its bands, \(name)")
+            }
+        }
+        XCTAssertEqual(placed, Self.fallingTiers.union(Self.staticTiers))
+    }
+
+    /// A band that lists no tier places none: its terrain stays `solid`.
+    func testBandsWithoutTierDensitiesPlaceNoTier() {
+        for level in 1...3 {
+            let config = CaveBiomeRoster.config(forLevel: level, height: 128)
+            let counts = CaveWorldGenerator(seed: 42, width: 256, height: 128, biomeConfig: config)
+                .generate().materialCounts
+            XCTAssertGreaterThan(counts[.solid] ?? 0, 0, "level \(level)")
+            for tier in Self.fallingTiers.union(Self.staticTiers) {
+                XCTAssertNil(counts[tier], "\(tier) in level \(level)")
+            }
+        }
+    }
+
+    /// Falling tiers drop and slide, so all three cells below carry them.
+    func testFallingTiersStartOnTheGround() {
+        for (name, world) in Self.tierWorlds {
+            for (position, material) in world.cells where Self.fallingTiers.contains(material) {
+                for column in (position.x - 1)...(position.x + 1) {
+                    let below = world.material(at: CellPosition(x: column, y: position.y - 1))
+                    XCTAssertTrue([.static, .powder].contains(below.properties.phase),
+                                  "\(material) at \(position) rests on \(below), \(name)")
+                }
+            }
+        }
+    }
+
+    /// Nothing drops, slides or melts when the simulation starts.
+    func testFallingTiersStayPutInTheFirstTicks() throws {
+        for (name, world) in Self.tierWorlds.dropLast() {
+            var simulation = Simulation(seed: 1)
+            _ = try enqueueCells(world: world, into: &simulation, tick: 1)
+            for _ in 0..<30 { try simulation.advance() }
+            let snapshot = simulation.snapshot
+            for y in world.extents.minY...world.extents.maxY {
+                for x in world.extents.minX...world.extents.maxX {
+                    let position = CellPosition(x: x, y: y)
+                    let before = world.material(at: position)
+                    let after = try snapshot.material(at: position)
+                    guard before != after, !Self.fallingTiers.isDisjoint(with: [before, after]) else { continue }
+                    let around = (y - 1...y + 1).map { row in
+                        (x - 1...x + 1).map { "\(world.material(at: CellPosition(x: $0, y: row)))" }
+                    }
+                    XCTFail("\(before) at \(position) became \(after), \(name), starting between \(around)")
+                }
+            }
+        }
+    }
+
+    /// No piece of a static tier floats: some cell of it has rock beside it.
+    func testStaticTiersTouchRock() {
+        func neighbors(_ position: CellPosition) -> [CellPosition] {
+            [(1, 0), (-1, 0), (0, 1), (0, -1)].map { CellPosition(x: position.x + $0.0, y: position.y + $0.1) }
+        }
+        for (name, world) in Self.tierWorlds {
+            var unvisited = Set(world.cells.filter { Self.staticTiers.contains($0.value) }.keys)
+            while let first = unvisited.popFirst() {
+                var piece = [first]
+                var next = 0
+                while next < piece.count {
+                    for neighbor in neighbors(piece[next]) where unvisited.remove(neighbor) != nil {
+                        piece.append(neighbor)
+                    }
+                    next += 1
+                }
+                XCTAssertTrue(piece.contains { cell in
+                    neighbors(cell).contains { [.solid, .sanctuaryWall].contains(world.material(at: $0)) }
+                }, "\(world.material(at: first)) at \(first) floats, \(name)")
+            }
+        }
+    }
+
+    /// A 7x6 grid, row 0 at the bottom, with a two-cell static tier piece at
+    /// (3,2) and (4,2) that no rock touches. Sand holds up the cells below it,
+    /// and with `water`, rock walls hold a water cell on its left.
+    private func floatingPieceGrid(water: Bool) -> [[Material]] {
+        var grid = [[Material]](repeating: [Material](repeating: .empty, count: 7), count: 6)
+        grid[0] = [Material](repeating: .solid, count: 7)
+        grid[1][3] = .sand
+        grid[1][4] = .sand
+        grid[2][3] = .sandstone
+        grid[2][4] = .metal
+        if water {
+            grid[1][1] = .solid
+            grid[1][2] = .solid
+            grid[2][1] = .solid
+            grid[2][2] = .water
+        }
+        return grid
+    }
+
+    func testRemoveUnsupportedClearsAFloatingStaticTierPiece() {
+        var grid = floatingPieceGrid(water: false)
+        var expected = grid
+        expected[2][3] = .empty
+        expected[2][4] = .empty
+        CaveWorldGenerator(seed: 1, width: 7, height: 6).removeUnsupported(grid: &grid, width: 7, height: 6)
+        XCTAssertEqual(grid, expected)
+    }
+
+    func testRemoveUnsupportedTurnsAFloatingPieceBesideWaterIntoRock() throws {
+        var grid = floatingPieceGrid(water: true)
+        var expected = grid
+        expected[2][3] = .solid
+        expected[2][4] = .solid
+        CaveWorldGenerator(seed: 1, width: 7, height: 6).removeUnsupported(grid: &grid, width: 7, height: 6)
+        XCTAssertEqual(grid, expected)
+
+        var simulation = Simulation(seed: 1)
+        for (y, row) in grid.enumerated() {
+            for (x, material) in row.enumerated() where material != .empty {
+                simulation.set(material, at: CellPosition(x: x, y: y))
+            }
+        }
+        for _ in 0..<60 { try simulation.advance() }
+        for (y, row) in grid.enumerated() {
+            for (x, material) in row.enumerated() {
+                let position = CellPosition(x: x, y: y)
+                XCTAssertEqual(try simulation.snapshot.material(at: position), material, "\(position)")
+            }
+        }
     }
 
     func testBiomeDeterministicReplay() throws {

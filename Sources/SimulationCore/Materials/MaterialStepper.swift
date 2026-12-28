@@ -22,4 +22,13 @@ enum MaterialStepper: UInt8, CaseIterable, Sendable {
     case corpse
     case bone
     case ash
+    case topsoil
+    case sandstone
+    case denseRock
+    case volcanicRock
+    case permafrost
+    case coal
+    case wood
+    case metal
+    case glass
 }

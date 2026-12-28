@@ -390,8 +390,8 @@ public struct RenderFrameBuilder {
         // Emissive cells in active (visible) chunks only
         for chunk in snapshot.fullChunks where visibleChunks.contains(chunk.position) {
             for (index, material) in chunk.cells.enumerated() where material != .empty {
-                let isPitchOrOil = material == .pitch || material == .oil
-                let isBurning = isPitchOrOil ? chunk.thermalStates[index].isBurning : false
+                let isFlammable = material == .pitch || material == .oil || material == .coal || material == .wood
+                let isBurning = isFlammable ? chunk.thermalStates[index].isBurning : false
                 if let emission = FixturePixels.emissiveLight(material: material, isBurning: isBurning) {
                     let type = RenderLightSource.LightType.emissiveMaterialType(material) ?? .point
                     let worldX = chunk.position.x * Simulation.chunkWidth + index % Simulation.chunkWidth

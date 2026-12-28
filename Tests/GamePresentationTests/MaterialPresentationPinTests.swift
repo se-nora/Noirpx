@@ -428,9 +428,180 @@ final class MaterialPresentationPinTests: XCTestCase {
             accessibilityLabel: "Ash material",
             accessibilityHint: "Selects Ash as the brush material"
         ),
+        .topsoil: Expected(
+            overlayColor: 0xff2e3d4a,
+            palette: [0xff2e3d4a, 0xff334455, 0xff27333f, 0xff2a3a48],
+            burningPalette: [0xff2e3d4a, 0xff334455, 0xff27333f, 0xff2a3a48],
+            hasPalettePointer: true,
+            shimmers: false,
+            shimmersWhileBurning: false,
+            light: nil,
+            burningLight: nil,
+            penetrationDepth: 1.5,
+            transmission: SIMD3<Float>(1.0, 1.0, 1.0),
+            refractiveIndex: 1.0,
+            reflectionTint: SIMD3<Float>(0.0, 0.0, 0.0),
+            lightType: nil,
+            wandName: "Topsoil",
+            materialName: "Topsoil",
+            accessibilityLabel: "Topsoil material",
+            accessibilityHint: "Selects Topsoil as the brush material"
+        ),
+        .sandstone: Expected(
+            overlayColor: 0xff88aacc,
+            palette: [0xff88aacc, 0xff99bbdd, 0xff7a9bb8, 0xff82a4c8],
+            burningPalette: [0xff88aacc, 0xff99bbdd, 0xff7a9bb8, 0xff82a4c8],
+            hasPalettePointer: true,
+            shimmers: false,
+            shimmersWhileBurning: false,
+            light: nil,
+            burningLight: nil,
+            penetrationDepth: 1.0,
+            transmission: SIMD3<Float>(1.0, 1.0, 1.0),
+            refractiveIndex: 1.0,
+            reflectionTint: SIMD3<Float>(0.0, 0.0, 0.0),
+            lightType: nil,
+            wandName: "Sandstone",
+            materialName: "Sandstone",
+            accessibilityLabel: "Sandstone material",
+            accessibilityHint: "Selects Sandstone as the brush material"
+        ),
+        .denseRock: Expected(
+            overlayColor: 0xff554433,
+            palette: [0xff554433, 0xff5f4e3d, 0xff4a3a2a, 0xff524131],
+            burningPalette: [0xff554433, 0xff5f4e3d, 0xff4a3a2a, 0xff524131],
+            hasPalettePointer: true,
+            shimmers: false,
+            shimmersWhileBurning: false,
+            light: nil,
+            burningLight: nil,
+            penetrationDepth: 1.0,
+            transmission: SIMD3<Float>(1.0, 1.0, 1.0),
+            refractiveIndex: 1.0,
+            reflectionTint: SIMD3<Float>(0.0, 0.0, 0.0),
+            lightType: nil,
+            wandName: "Dense rock",
+            materialName: "Dense rock",
+            accessibilityLabel: "Dense Rock material",
+            accessibilityHint: "Selects Dense Rock as the brush material"
+        ),
+        .volcanicRock: Expected(
+            overlayColor: 0xff55334a,
+            palette: [0xff55334a, 0xff663d55, 0xff4a2e3d, 0xff583848],
+            burningPalette: [0xff55334a, 0xff663d55, 0xff4a2e3d, 0xff583848],
+            hasPalettePointer: true,
+            shimmers: false,
+            shimmersWhileBurning: false,
+            light: nil,
+            burningLight: nil,
+            penetrationDepth: 1.0,
+            transmission: SIMD3<Float>(1.0, 1.0, 1.0),
+            refractiveIndex: 1.0,
+            reflectionTint: SIMD3<Float>(0.0, 0.0, 0.0),
+            lightType: nil,
+            wandName: "Volcanic rock",
+            materialName: "Volcanic rock",
+            accessibilityLabel: "Volcanic Rock material",
+            accessibilityHint: "Selects Volcanic Rock as the brush material"
+        ),
+        .permafrost: Expected(
+            overlayColor: 0xffffeecc,
+            palette: [0xffffeecc, 0xfffff2d5, 0xfff0e6c2, 0xffffeecc],
+            burningPalette: [0xffffeecc, 0xfffff2d5, 0xfff0e6c2, 0xffffeecc],
+            hasPalettePointer: true,
+            shimmers: false,
+            shimmersWhileBurning: false,
+            light: nil,
+            burningLight: nil,
+            penetrationDepth: 3.0,
+            transmission: SIMD3<Float>(0.990, 0.996, 1.000),
+            refractiveIndex: 1.0,
+            reflectionTint: SIMD3<Float>(0.0, 0.0, 0.0),
+            lightType: nil,
+            wandName: "Permafrost",
+            materialName: "Permafrost",
+            accessibilityLabel: "Permafrost material",
+            accessibilityHint: "Selects Permafrost as the brush material"
+        ),
+        .coal: Expected(
+            overlayColor: 0xff1a1a1a,
+            palette: [0xff1a1a1a, 0xff222222, 0xff141414, 0xff1c1c1c],
+            burningPalette: [0xff1a1a1a, 0xff222222, 0xff141414, 0xff1c1c1c],
+            hasPalettePointer: true,
+            shimmers: false,
+            shimmersWhileBurning: false,
+            light: nil,
+            burningLight: [1.0, 0.45, 0.1, 0.08, 8.0],
+            penetrationDepth: 1.5,
+            transmission: SIMD3<Float>(1.0, 1.0, 1.0),
+            refractiveIndex: 1.0,
+            reflectionTint: SIMD3<Float>(0.0, 0.0, 0.0),
+            lightType: .fire,
+            wandName: "Coal",
+            materialName: "Coal",
+            accessibilityLabel: "Coal material",
+            accessibilityHint: "Selects Coal as the brush material"
+        ),
+        .wood: Expected(
+            overlayColor: 0xff22334a,
+            palette: [0xff22334a, 0xff334455, 0xff1e2a3d, 0xff283344],
+            burningPalette: [0xff22334a, 0xff334455, 0xff1e2a3d, 0xff283344],
+            hasPalettePointer: true,
+            shimmers: false,
+            shimmersWhileBurning: false,
+            light: nil,
+            burningLight: [1.0, 0.45, 0.1, 0.08, 8.0],
+            penetrationDepth: 1.5,
+            transmission: SIMD3<Float>(1.0, 1.0, 1.0),
+            refractiveIndex: 1.0,
+            reflectionTint: SIMD3<Float>(0.0, 0.0, 0.0),
+            lightType: .fire,
+            wandName: "Wood",
+            materialName: "Wood",
+            accessibilityLabel: "Wood material",
+            accessibilityHint: "Selects Wood as the brush material"
+        ),
+        .metal: Expected(
+            overlayColor: 0xffcca888,
+            palette: [0xffcca888, 0xffddbb99, 0xffb89b7a, 0xffc8a482],
+            burningPalette: [0xffcca888, 0xffddbb99, 0xffb89b7a, 0xffc8a482],
+            hasPalettePointer: true,
+            shimmers: false,
+            shimmersWhileBurning: false,
+            light: nil,
+            burningLight: nil,
+            penetrationDepth: 1.0,
+            transmission: SIMD3<Float>(1.0, 1.0, 1.0),
+            refractiveIndex: 1.0,
+            reflectionTint: SIMD3<Float>(0.0, 0.0, 0.0),
+            lightType: nil,
+            wandName: "Metal",
+            materialName: "Metal",
+            accessibilityLabel: "Metal material",
+            accessibilityHint: "Selects Metal as the brush material"
+        ),
+        .glass: Expected(
+            overlayColor: 0xffffffee,
+            palette: [0xffffffee, 0xfffffff5, 0xffffffe6, 0xffffffee],
+            burningPalette: [0xffffffee, 0xfffffff5, 0xffffffe6, 0xffffffee],
+            hasPalettePointer: true,
+            shimmers: true,
+            shimmersWhileBurning: true,
+            light: nil,
+            burningLight: nil,
+            penetrationDepth: 4.0,
+            transmission: SIMD3<Float>(0.980, 0.990, 1.000),
+            refractiveIndex: 1.0,
+            reflectionTint: SIMD3<Float>(0.0, 0.0, 0.0),
+            lightType: nil,
+            wandName: "Glass",
+            materialName: "Glass",
+            accessibilityLabel: "Glass material",
+            accessibilityHint: "Selects Glass as the brush material"
+        ),
     ]
 
-    static let expectedCellColorGridDigest: UInt64 = 0x72f4b1e0aab2aea4
+    static let expectedCellColorGridDigest: UInt64 = 1015565114390744260
 
     private func expectation(for material: Material) throws -> Expected {
         try XCTUnwrap(Self.expected[material], "no pinned values for \(material)")
@@ -442,7 +613,7 @@ final class MaterialPresentationPinTests: XCTestCase {
     }
 
     func testEveryMaterialHasPinnedValues() {
-        XCTAssertEqual(Self.expected.count, 21)
+        XCTAssertEqual(Self.expected.count, 30)
         XCTAssertEqual(Self.expected.count, Material.allCases.count)
         for material in Material.allCases {
             XCTAssertNotNil(Self.expected[material], "no pinned values for \(material)")
@@ -458,7 +629,7 @@ final class MaterialPresentationPinTests: XCTestCase {
     }
 
     func testCellPaletteEntriesArePinned() throws {
-        XCTAssertEqual(FixturePixels.palettePointers.count, 21)
+        XCTAssertEqual(FixturePixels.palettePointers.count, 30)
         for material in Material.allCases {
             let pinned = try expectation(for: material)
             XCTAssertEqual(pinned.palette.count, 4, "\(material) palette")
@@ -492,7 +663,7 @@ final class MaterialPresentationPinTests: XCTestCase {
     }
 
     func testShimmerFlagsArePinned() throws {
-        XCTAssertEqual(FixturePixels.isShimmerMaterial.count, 21)
+        XCTAssertEqual(FixturePixels.isShimmerMaterial.count, 30)
         for material in Material.allCases {
             let pinned = try expectation(for: material)
             XCTAssertEqual(FixturePixels.isShimmerMaterial[Int(material.rawValue)], pinned.shimmers,

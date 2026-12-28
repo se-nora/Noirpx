@@ -148,6 +148,16 @@ public struct CaveWorldGenerator: Sendable {
             .acid: max(1, (w * h) / 1800),
             .lava: max(1, (w * h) / 2500),
             .blood: max(2, (w * h) / 800),
+            // Terrain tiers: tight caps keep the caverns open.
+            .topsoil: max(2, (w * h) / 2000),
+            .sandstone: max(2, (w * h) / 2500),
+            .denseRock: max(2, (w * h) / 2500),
+            .volcanicRock: max(2, (w * h) / 2500),
+            .permafrost: max(1, (w * h) / 4000),
+            .coal: max(1, (w * h) / 4000),
+            .wood: max(1, (w * h) / 4000),
+            .metal: max(1, (w * h) / 8000),
+            .glass: max(1, (w * h) / 8000),
         ]
         budget.initializeGlobalQuotas(bands: biomeConfig.bands, width: w, height: h, globalCaps: globalCaps)
 
@@ -369,6 +379,13 @@ public struct CaveWorldGenerator: Sendable {
                    tunnelCells: tunnelCells, spawn: spawnCell, goal: goalCell, budget: &budget,
                    shaftCells: shaftCells,
                    vaultCells: vaultCells)
+
+        for tier in Self.terrainTiers {
+            placeTier(tier, grid: &grid, width: w, height: h, originX: originX, originY: originY,
+                      tunnelCells: tunnelCells, spawn: spawnCell, goal: goalCell, budget: &budget,
+                      shaftCells: shaftCells,
+                      vaultCells: vaultCells)
+        }
 
         // Connectivity repair runs after the material pass so a pocket that blocks
         // a passage cannot strand the player. It never opens a vault.
@@ -691,9 +708,14 @@ public struct CaveWorldGenerator: Sendable {
         )
     }
 
+    /// Terrain tiers placed only in bands that list them; every other material
+    /// defaults to full density in a band that does not.
+    private static let bandListedMaterials = Set(terrainTiers.map(\.material))
+
     /// Effective density multiplier for `material` at the given context (interpolated across transitions).
     private func effectiveMultiplier(for material: Material, context: BandContext) -> Double {
-        let base = context.band.densities[material]?.multiplier ?? 1.0
+        let listed = context.band.densities[material]?.multiplier
+        guard let base = listed ?? (Self.bandListedMaterials.contains(material) ? nil : 1.0) else { return 0 }
         guard let adj = context.adjacentBand,
               let adjMult = adj.densities[material]?.multiplier,
               context.weight < 1.0 else { return base }
@@ -853,13 +875,18 @@ public struct CaveWorldGenerator: Sendable {
         return false
     }
 
-    /// Removes loose material that a later carve left hanging over open space,
-    /// so nothing rains down on the first ticks. Rows ascend from the bottom, so
+    /// Removes the static terrain tiers that a later carve cut off from all rock,
+    /// then the loose material left hanging over open space, so nothing floats
+    /// and nothing rains down on the first ticks. Rows ascend from the bottom, so
     /// one pass also clears whatever rested on a removed cell.
     func removeUnsupported(grid: inout [[Material]], width: Int, height: Int) {
+        removeFloatingTiers(grid: &grid, width: width, height: height)
         for gy in 1..<height {
-            for gx in 0..<width where Self.protected.contains(grid[gy][gx]) && grid[gy - 1][gx] == .empty {
-                grid[gy][gx] = .empty
+            for gx in 0..<width where grid[gy][gx] != .empty {
+                if Self.protected.contains(grid[gy][gx]) && grid[gy - 1][gx] == .empty
+                    || isLooseTier(grid, gx, gy) {
+                    grid[gy][gx] = .empty
+                }
             }
         }
     }
@@ -1484,6 +1511,174 @@ public struct CaveWorldGenerator: Sendable {
                 budget.record(material: .blood, band: info.index)
                 poolCount += 1
             }
+        }
+    }
+
+    // MARK: - Terrain tiers
+
+    /// What a terrain tier cluster needs around it.
+    private enum TierSupport {
+        /// The material falls: every cluster cell rests on rock or on its own
+        /// cluster on all three cells below, like a sand drift.
+        case floor
+        /// The material stays in place: the first cell has rock on a side.
+        case rock
+        /// `rock`, and lava within one cell of the first cell.
+        case rockBesideLava
+    }
+
+    /// Placement of one terrain tier. The bands that receive it, and how densely,
+    /// come from their `CaveBiomeBand` densities.
+    private struct TierPlacement {
+        let material: Material
+        let support: TierSupport
+        let scan: ScanDirection
+        /// Hash divisor at density multiplier 1.
+        let divisor: Int
+        /// Cells per cluster; a spot with room for fewer than the minimum stays empty.
+        let clusterSize: ClosedRange<Int>
+        /// The world holds one cluster per this many cells, but never fewer
+        /// than `minimumClusters`.
+        let cellsPerCluster: Int
+        let minimumClusters: Int
+    }
+
+    /// Terrain tiers in placement order.
+    private static let terrainTiers: [TierPlacement] = [
+        TierPlacement(material: .topsoil, support: .floor, scan: .bottomUp, divisor: 9,
+                      clusterSize: 2...5, cellsPerCluster: 500, minimumClusters: 3),
+        TierPlacement(material: .sandstone, support: .rock, scan: .bottomUp, divisor: 15,
+                      clusterSize: 3...7, cellsPerCluster: 1200, minimumClusters: 2),
+        TierPlacement(material: .denseRock, support: .rock, scan: .bottomUp, divisor: 20,
+                      clusterSize: 4...8, cellsPerCluster: 2000, minimumClusters: 1),
+        TierPlacement(material: .volcanicRock, support: .rockBesideLava, scan: .bottomUp, divisor: 12,
+                      clusterSize: 3...6, cellsPerCluster: 1500, minimumClusters: 2),
+        TierPlacement(material: .permafrost, support: .floor, scan: .topDown, divisor: 14,
+                      clusterSize: 2...5, cellsPerCluster: 1000, minimumClusters: 2),
+        TierPlacement(material: .coal, support: .floor, scan: .bottomUp, divisor: 16,
+                      clusterSize: 2...4, cellsPerCluster: 1200, minimumClusters: 2),
+        TierPlacement(material: .wood, support: .rock, scan: .topDown, divisor: 18,
+                      clusterSize: 2...4, cellsPerCluster: 1500, minimumClusters: 2),
+        TierPlacement(material: .metal, support: .rock, scan: .bottomUp, divisor: 25,
+                      clusterSize: 2...3, cellsPerCluster: 3000, minimumClusters: 1),
+        TierPlacement(material: .glass, support: .rock, scan: .bottomUp, divisor: 22,
+                      clusterSize: 2...3, cellsPerCluster: 2500, minimumClusters: 1),
+    ]
+    /// Tiers that fall when nothing holds them up.
+    private static let fallingTiers = Set(terrainTiers.filter { $0.support == .floor }.map(\.material))
+    /// Tiers that stay in place, even with nothing around them.
+    private static let staticTiers = Set(terrainTiers.map(\.material)).subtracting(fallingTiers)
+
+    /// Places clusters of one terrain tier in the open cells of the bands that
+    /// list it. A cluster keeps to the rows of the band it starts in, and out of
+    /// connectors, shafts and vaults.
+    private func placeTier(_ tier: TierPlacement, grid: inout [[Material]], width: Int, height: Int,
+                           originX: Int, originY: Int, tunnelCells: Set<Int>,
+                           spawn: (Int, Int), goal: (Int, Int),
+                           budget: inout PlacementBudget,
+                           shaftCells: Set<Int>,
+                           vaultCells: Set<Int>) {
+        let material = tier.material
+        let maxClusters = max(tier.minimumClusters, (width * height) / tier.cellsPerCluster)
+        var clusterCount = 0
+        for gy in scanOrder(height: height, config: biomeConfig, baseOrder: tier.scan) {
+            guard gy > 0, gy < height - 1 else { continue }
+            let info = bandInfo(for: gy, height: height)
+            let multiplier = effectiveMultiplier(for: material, context: info.context)
+            guard multiplier > 0 else { continue }
+            let divisor = effectiveDivisor(tier.divisor, multiplier: multiplier)
+            let rows = info.context.band.rowRange.clamped(to: 1...(height - 2))
+            for gx in 1..<(width - 1) {
+                let hash = hash2(originX + gx * 109, originY + gy * 83)
+                guard hash % UInt64(divisor) == 0 else { continue }
+                guard clusterCount < maxClusters,
+                      budget.hasQuota(material: material, band: info.index),
+                      canPlace(material: material, index: info.index, context: info.context, budget: budget)
+                else { break }
+                guard Self.cellDistance((gx, gy), spawn) > Self.safetyRadius,
+                      Self.cellDistance((gx, gy), goal) > Self.safetyRadius else { continue }
+
+                var inCluster = Set<Int>()
+                func accepts(_ column: Int, _ row: Int) -> Bool {
+                    let key = row * width + column
+                    guard grid[row][column] == .empty, !inCluster.contains(key), !tunnelCells.contains(key),
+                          !shaftCells.contains(key), !vaultCells.contains(key) else { return false }
+                    guard tier.support == .floor else { return true }
+                    return (column - 1...column + 1).allSatisfy {
+                        grid[row - 1][$0] == .solid || inCluster.contains((row - 1) * width + $0)
+                    }
+                }
+                guard accepts(gx, gy) else { continue }
+                if tier.support != .floor {
+                    guard touchesRock(grid, gx, gy, width: width, height: height) else { continue }
+                }
+                if tier.support == .rockBesideLava {
+                    guard (gy - 1...gy + 1).contains(where: { row in
+                        grid[row][(gx - 1)...(gx + 1)].contains(.lava)
+                    }) else { continue }
+                }
+
+                let targetSize = tier.clusterSize.lowerBound + Int(hash % UInt64(tier.clusterSize.count))
+                var cluster = [(gx, gy)]
+                inCluster.insert(gy * width + gx)
+                var next = 0
+                while cluster.count < targetSize, next < cluster.count {
+                    let (cx, cy) = cluster[next]
+                    next += 1
+                    for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] where cluster.count < targetSize {
+                        let nx = cx + dx
+                        let ny = cy + dy
+                        guard nx >= 1, nx < width - 1, rows.contains(ny), accepts(nx, ny) else { continue }
+                        inCluster.insert(ny * width + nx)
+                        cluster.append((nx, ny))
+                    }
+                }
+                guard cluster.count >= tier.clusterSize.lowerBound else { continue }
+                for (cx, cy) in cluster { grid[cy][cx] = material }
+                budget.consumeQuota(material: material, band: info.index)
+                budget.record(material: material, band: info.index)
+                clusterCount += 1
+            }
+        }
+    }
+
+    /// True when a cell above, below or beside this one is rock: the cave's own
+    /// or the wall of the boss arena.
+    private func touchesRock(_ grid: [[Material]], _ gx: Int, _ gy: Int, width: Int, height: Int) -> Bool {
+        [(1, 0), (-1, 0), (0, 1), (0, -1)].contains { dx, dy in
+            let column = gx + dx
+            let row = gy + dy
+            guard column >= 0, row >= 0, column < width, row < height else { return false }
+            return grid[row][column] == .solid || grid[row][column] == .sanctuaryWall
+        }
+    }
+
+    /// Clears every piece of a static tier that a later carve cut off from all
+    /// rock, so none floats in a cavern. A piece that borders a liquid turns into
+    /// rock instead, so that no pool drains.
+    private func removeFloatingTiers(grid: inout [[Material]], width: Int, height: Int) {
+        let pieces = groupCells(of: grid, width: width, height: height) { [grid] gx, gy in
+            Self.staticTiers.contains(grid[gy][gx])
+        }
+        for piece in pieces {
+            guard !piece.contains(where: { touchesRock(grid, $0.0, $0.1, width: width, height: height) })
+            else { continue }
+            let holdsLiquid = piece.contains { gx, gy in
+                [(1, 0), (-1, 0), (0, 1), (0, -1)].contains { dx, dy in
+                    grid[gy + dy][gx + dx].properties.phase == .liquid
+                }
+            }
+            for (gx, gy) in piece { grid[gy][gx] = holdsLiquid ? .solid : .empty }
+        }
+    }
+
+    /// True when a falling tier cell could drop or slide: it rests on a
+    /// material that carries it on fewer than all three cells below.
+    private func isLooseTier(_ grid: [[Material]], _ gx: Int, _ gy: Int) -> Bool {
+        guard Self.fallingTiers.contains(grid[gy][gx]) else { return false }
+        return grid[gy - 1][(gx - 1)...(gx + 1)].contains {
+            let phase = $0.properties.phase
+            return phase != .static && phase != .powder
         }
     }
 

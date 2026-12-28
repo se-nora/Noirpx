@@ -1624,6 +1624,188 @@
         }
       ]
     },
+    "impact-acid-topsoil": {
+      "gain": 0.86,
+      "retriggerTicks": 45,
+      "takes": [
+        {
+          "resource": "sfx/material/acid_sizzle_1.m4a",
+          "startFrame": 0,
+          "frames": 77207
+        },
+        {
+          "resource": "sfx/material/acid_sizzle_2.m4a",
+          "startFrame": 0,
+          "frames": 83719
+        },
+        {
+          "resource": "sfx/material/acid_sizzle_3.m4a",
+          "startFrame": 0,
+          "frames": 61516
+        },
+        {
+          "resource": "sfx/material/acid_sizzle_4.m4a",
+          "startFrame": 0,
+          "frames": 61255
+        }
+      ]
+    },
+    "impact-acid-sandstone": {
+      "gain": 0.86,
+      "retriggerTicks": 45,
+      "takes": [
+        {
+          "resource": "sfx/material/acid_sizzle_1.m4a",
+          "startFrame": 0,
+          "frames": 77207
+        },
+        {
+          "resource": "sfx/material/acid_sizzle_2.m4a",
+          "startFrame": 0,
+          "frames": 83719
+        },
+        {
+          "resource": "sfx/material/acid_sizzle_3.m4a",
+          "startFrame": 0,
+          "frames": 61516
+        },
+        {
+          "resource": "sfx/material/acid_sizzle_4.m4a",
+          "startFrame": 0,
+          "frames": 61255
+        }
+      ]
+    },
+    "impact-acid-denseRock": {
+      "gain": 0.86,
+      "retriggerTicks": 45,
+      "takes": [
+        {
+          "resource": "sfx/material/acid_sizzle_1.m4a",
+          "startFrame": 0,
+          "frames": 77207
+        },
+        {
+          "resource": "sfx/material/acid_sizzle_2.m4a",
+          "startFrame": 0,
+          "frames": 83719
+        },
+        {
+          "resource": "sfx/material/acid_sizzle_3.m4a",
+          "startFrame": 0,
+          "frames": 61516
+        },
+        {
+          "resource": "sfx/material/acid_sizzle_4.m4a",
+          "startFrame": 0,
+          "frames": 61255
+        }
+      ]
+    },
+    "impact-acid-volcanicRock": {
+      "gain": 0.86,
+      "retriggerTicks": 45,
+      "takes": [
+        {
+          "resource": "sfx/material/acid_sizzle_1.m4a",
+          "startFrame": 0,
+          "frames": 77207
+        },
+        {
+          "resource": "sfx/material/acid_sizzle_2.m4a",
+          "startFrame": 0,
+          "frames": 83719
+        },
+        {
+          "resource": "sfx/material/acid_sizzle_3.m4a",
+          "startFrame": 0,
+          "frames": 61516
+        },
+        {
+          "resource": "sfx/material/acid_sizzle_4.m4a",
+          "startFrame": 0,
+          "frames": 61255
+        }
+      ]
+    },
+    "impact-acid-permafrost": {
+      "gain": 0.86,
+      "retriggerTicks": 45,
+      "takes": [
+        {
+          "resource": "sfx/material/acid_sizzle_1.m4a",
+          "startFrame": 0,
+          "frames": 77207
+        },
+        {
+          "resource": "sfx/material/acid_sizzle_2.m4a",
+          "startFrame": 0,
+          "frames": 83719
+        },
+        {
+          "resource": "sfx/material/acid_sizzle_3.m4a",
+          "startFrame": 0,
+          "frames": 61516
+        },
+        {
+          "resource": "sfx/material/acid_sizzle_4.m4a",
+          "startFrame": 0,
+          "frames": 61255
+        }
+      ]
+    },
+    "impact-acid-coal": {
+      "gain": 0.86,
+      "retriggerTicks": 45,
+      "takes": [
+        {
+          "resource": "sfx/material/acid_sizzle_1.m4a",
+          "startFrame": 0,
+          "frames": 77207
+        },
+        {
+          "resource": "sfx/material/acid_sizzle_2.m4a",
+          "startFrame": 0,
+          "frames": 83719
+        },
+        {
+          "resource": "sfx/material/acid_sizzle_3.m4a",
+          "startFrame": 0,
+          "frames": 61516
+        },
+        {
+          "resource": "sfx/material/acid_sizzle_4.m4a",
+          "startFrame": 0,
+          "frames": 61255
+        }
+      ]
+    },
+    "impact-acid-wood": {
+      "gain": 0.86,
+      "retriggerTicks": 45,
+      "takes": [
+        {
+          "resource": "sfx/material/acid_sizzle_1.m4a",
+          "startFrame": 0,
+          "frames": 77207
+        },
+        {
+          "resource": "sfx/material/acid_sizzle_2.m4a",
+          "startFrame": 0,
+          "frames": 83719
+        },
+        {
+          "resource": "sfx/material/acid_sizzle_3.m4a",
+          "startFrame": 0,
+          "frames": 61516
+        },
+        {
+          "resource": "sfx/material/acid_sizzle_4.m4a",
+          "startFrame": 0,
+          "frames": 61255
+        }
+      ]
+    },
     "impact-lava-water": {
       "gain": 0.76,
       "retriggerTicks": 45,

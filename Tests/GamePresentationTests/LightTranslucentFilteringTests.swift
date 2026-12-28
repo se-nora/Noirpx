@@ -150,11 +150,21 @@ final class LightTranslucentFilteringTests: XCTestCase {
             .crystal: (3, SIMD3(1.000, 0.980, 0.995)),
             .corpse: (1.5, SIMD3(1, 1, 1)),
             .bone: (1.5, SIMD3(1, 1, 1)),
-            .ash: (2, SIMD3(1, 1, 1))
+            .ash: (2, SIMD3(1, 1, 1)),
+            .topsoil: (1.5, SIMD3(1, 1, 1)),
+            .sandstone: (1, SIMD3(1, 1, 1)),
+            .denseRock: (1, SIMD3(1, 1, 1)),
+            .volcanicRock: (1, SIMD3(1, 1, 1)),
+            .permafrost: (3, SIMD3(0.990, 0.996, 1.000)),
+            .coal: (1.5, SIMD3(1, 1, 1)),
+            .wood: (1.5, SIMD3(1, 1, 1)),
+            .metal: (1, SIMD3(1, 1, 1)),
+            .glass: (4, SIMD3(0.980, 0.990, 1.000))
         ]
         XCTAssertEqual(Set(expected.keys), Set(Material.allCases))
         let untinted: Set<Material> = [.empty, .fire, .solid, .sand, .pitch, .gunpowder, .gold, .sanctuaryWall,
-                                       .corpse, .bone, .ash]
+                                       .corpse, .bone, .ash, .topsoil, .sandstone, .denseRock, .volcanicRock,
+                                       .coal, .wood, .metal]
         let strongTints: Set<Material> = [.blood, .lava]
 
         for material in Material.allCases {

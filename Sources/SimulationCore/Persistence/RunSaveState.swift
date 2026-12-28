@@ -251,9 +251,17 @@ public struct RunSaveState: Equatable, Sendable {
         }
     }
 
+    /// Ids a restored level may still hand out before its allocator would
+    /// wrap: `validateCreatureIds` rejects a saved `nextCreatureId` above
+    /// `UInt64.max - creatureIdHeadroom`. A live run starts at 1 and resets
+    /// on every level change, so no saved run comes near it.
+    static let creatureIdHeadroom: UInt64 = 1 << 32
+
     /// Fails closed on creature ids no live run can hold: every id is unique
-    /// and below `nextCreatureId`, so no later spawn or split reuses one.
-    /// Shared by `SaveCodec.decodeRun` and `CaveRun.restore`.
+    /// and below `nextCreatureId`, and `nextCreatureId` leaves
+    /// `creatureIdHeadroom` ids before `UInt64.max`, so no later spawn or split
+    /// reuses one or wraps. Checks run in that order, the last one even with
+    /// no creatures. Shared by `SaveCodec.decodeRun` and `CaveRun.restore`.
     static func validateCreatureIds(_ ids: [UInt64], nextCreatureId: UInt64) throws {
         var seen: Set<UInt64> = []
         var duplicates: Set<UInt64> = []
@@ -264,6 +272,9 @@ public struct RunSaveState: Equatable, Sendable {
             throw SaveError.duplicateCreatureIds(ids: duplicates.sorted())
         }
         guard ids.allSatisfy({ $0 < nextCreatureId }) else {
+            throw SaveError.invalidGameplayField(.nextCreatureId)
+        }
+        guard nextCreatureId <= UInt64.max - creatureIdHeadroom else {
             throw SaveError.invalidGameplayField(.nextCreatureId)
         }
     }

@@ -1,0 +1,244 @@
+---
+id: starting-run-cache
+title: Reuse freshly generated starting runs in the hosted tests, and generate caves faster
+status: todo
+priority: 5
+track: tooling
+depends: []
+blocked-by: []
+areas: [worldgen, sim-engine, simulation-worker, app-host, tests-infra]
+runner: claude
+complexity: 8
+---
+
+## Why
+
+The hosted tests generate the same starting worlds over and over: 586 worlds
+in one suite run, from only 58 distinct inputs. The project owner asked for
+world generation that returns a fresh world, takes a seed and a skip-cache
+flag, and keeps at most 10 worlds, dropping the least recently used one beyond
+that.
+
+An exploration and an independent review measured a prototype. Release build,
+whole hosted suite, one run each, on a loaded machine:
+
+| Hosted suite | Cache off | Cache on (10 worlds) |
+|---|---|---|
+| Test time | 1343 s | 667 s |
+| Worlds generated | 586 | 82 (505 hits) |
+| Tests / failures | 1131 / 0 | 1131 / 0 |
+
+Caveats:
+- One run each, so there is no spread. The cache-on run also served tests that
+  must not use the cache (Scope 4), so the delivered saving will be smaller.
+- A saving for the SwiftPM tests is unproven: no cache-off run was made, and
+  `run-unit-tests.py` splits the tests into short processes that share nothing.
+- Hits by cache size, replaying the recorded requests: 5 worlds 483, 10 worlds
+  505, 20 worlds 513, unlimited 529. Ten is enough.
+
+Separately, the cave generator recomputes per-row values for every cell.
+Computing them once per row took 38% less CPU per 1024x512 world in the
+prototype, and the review found 414 of 414 worlds identical.
+
+## Scope
+
+Two parts, landed as **two separate commits** in this order, so either can be
+reverted alone.
+
+### 1. Generator hoist (first commit)
+
+File: `Sources/SimulationCore/World/CaveWorldGenerator.swift`. In nine passes
+move `let info = bandInfo(for: gy, height: height)` from the inner `gx` loop to
+the start of the `gy` row body, after any existing row guard:
+
+- water pools (`outerPool`), pitch/oil pockets (`outerPocket`), `placeGold`,
+  `placeGunpowder`, `placeIce`, `placeSlime`, `placeAcid`, the lava pass
+  (`outerLava`), `placeBlood`;
+- in gunpowder, ice, slime, acid, lava and blood also move
+  `let mult = effectiveMultiplier(...)`;
+- remove the lava pass's dead `debugLavaReject` / `debugReject`.
+
+`placeMagicLiquid` already does this per row. The values are pure functions of
+the row and the config, so output must not change by one cell. Check that this
+still holds on the `main` you start from: `material-terrain-tiers` edits the
+same file (tier caps, tier placement, `effectiveMultiplier`). If it has made a
+value depend on the column, leave that value in the inner loop and say so.
+
+Do not add the flat-array creature-spawning change from the exploration: it
+showed no clear gain.
+
+### 2. The cache
+
+Add `StartingRunCache` to `Sources/SimulationCore/Session/`, state inside a
+`Mutex`:
+
+```swift
+public final class StartingRunCache: Sendable {
+    public init(capacity: Int = 10)
+    public func run(seed: UInt64, width: Int = 1024, height: Int = 512, level: Int = 1,
+                    biomeConfig: CaveBiomeConfig? = nil, modifiers: RunModifiers = .none,
+                    schedule: SimulationSchedule = .singleWorker, skipCache: Bool = false,
+                    progressCallback: (@Sendable (SimulationProgress) -> Void)? = nil) throws -> CaveRun
+}
+```
+
+- **What is stored:** the finished fresh `CaveRun`. It is at tick 1, not
+  tick 0. Storing the run rather than the generated `CaveWorld` is decided: it
+  saves more, since generation is only about 55% of the cost of a fresh run.
+- **A method, not an init:** `CaveRun` has `public let maxHealth: Int =
+  CaveRun.baseMaxHealth`, so an init cannot assign `self = cached`. Do not
+  change `maxHealth` for this.
+- **Key:** every input that affects the result: seed, width, height, level,
+  resolved biome config, modifiers, schedule (worker count). Resolve the config
+  first: `biomeConfig ?? CaveBiomeRoster.config(forLevel: level, height:
+  height)`. An `Equatable` struct and a linear scan over at most 10 entries is
+  enough; nothing needs to become `Hashable`.
+- **Detached copy, required for thread safety:** plain struct copies of a run
+  share `ChunkTable` and `SnapshotCache`, whose non-mutating `snapshot` getter
+  writes the cache, and `Simulation` is documented as not `Sendable` ("A value
+  and its unmutated copies must stay on one thread"). Take the copy **under the
+  lock**, both when storing and when serving. The caller of a miss must not
+  share storage with the stored entry either. The prototype's detach, modelled
+  on `Simulation.makeChunkStorageUnique()`, does not count in
+  `storageCopyCount`:
+
+  ```swift
+  chunkTable = ChunkTable(slots: chunkTable.slots.map { $0?.independentCopy() },
+                          overflow: chunkTable.overflow.mapValues { $0.independentCopy() })
+  snapshotAssemblyCache = SnapshotCache()
+  phasedScratch = nil
+  ```
+
+- **Locking:** look up and copy under the lock, generate outside it. Two
+  simultaneous misses both build; the first stored wins. Thrown errors are
+  never cached.
+- **`skipCache`** neither reads nor stores.
+- **Progress:** a hit replays the events a fresh build sends, in order:
+  worldGen 0 to 4 of 4, then creaturePlacement 0 to 2 of 2, with the same texts.
+- **Arena-failure injection** (`forcesArenaPlacementFailure`) bypasses the
+  cache entirely.
+- `nextLevel`, `exitSanctuary` and `restore` stay uncached.
+
+### 3. Opt-in from tests only
+
+`GameModel`, `SimulationWorker` and its private `CaveRunSession` (also where
+the worker rebuilds the session) take an optional cache, default nil. **The
+game passes none.** Perks and boss-arena placement act on the returned copy.
+Hosted tests share one cache per test process and opt in per test.
+
+### 4. Which tests may use the cache
+
+Rule: **a test that builds the same inputs twice in order to compare the two
+must skip the cache.** Otherwise it compares a world with a copy of itself. Two
+fresh builds also differ in Dictionary iteration order while copies share it,
+so a cached pair can hide order-dependent bugs. Decide per test, not per class.
+
+The review named tests the exploration had missed. **Read each one before
+deciding**, and record the verdict. Line numbers are from `e4b8bd6a0`.
+
+Hosted, review omission 2:
+- `AudioOcclusionLiveWiringTests.testOcclusionSinkDoesNotChangeTheRunState` (:395)
+- `SimulationWorkerInputTests`: `testOutOfRangeHorizontalMovesAsUnitStepInACaveRun`
+  (:88), its `...InAStreamedRun` counterpart (:94),
+  `testQueueAndSnapshotNeverApplyOneActionTwice` (:345)
+- `PaintStrokeWorkerTests.testOutOfRangeBrushRadiusActsAsTheNearestLegalRadius` (:181)
+- `LevelCompleteTransitionTests`: users of `assertSameRun` (helper :896, calls
+  :926, :945, :959)
+- `RestartKeepsRunModifiersTests.testReplayHeaderModifiersMatchRunModifiers_RestartSameSeed` (:173)
+- `RunLoadOffMainHostTests` near :176 (compares worker and slot-worker digests)
+
+Hosted, also to check: `HostPhasedScheduleTests`, `ReplayRecorderHostTests`,
+`LevelBuildFailureTests`, `StreamedRunHostTests` (counts storage copies).
+
+SwiftPM, review omission 3 (they stay uncached unless Scope 5 is met, but the
+verdicts are recorded now so nobody opts them in later by mistake):
+- `CaveRunLevelTransitionTests` :69, :156
+- `CaveRunTests` :233, :337, :362, :713, :973, :1205, :1338
+- `CrawlerTests.testSpawnGenerationDeterministicAndValid` :154, and :300
+- `BiomeRegistryTests` digest stability :299, :321, :341, :363
+- `WorkerInputDeterminismTests` :118, :179
+- `ReplayPlayerTests`
+- `PlayerStatusReplayTests` :57, :85, :107, :148
+- `WitchHatRunTests` :277
+- `UICatalogTests.testRenderingTwiceGivesIdenticalBytes` :28
+- `CreatureRosterBreadthTests.testSameSeedRunsMatchAtEveryLevel`,
+  `BossRunTests.testFightIsTheSameForEveryWorkerCount`,
+  `SimulationStorageCopyCostTests`
+
+### 5. Out of scope
+
+- Disk persistence: loading cost 63% of the CPU of generating, only 24 of 82
+  misses followed an eviction, and a stale file could hide a generator change.
+- Use by the game, and by `HUDRender` (its repeats cost about 1 s in total).
+- SwiftPM adoption, unless a cache-off and a cache-on run of the same build
+  show a saving. Then report the figures and propose a follow-up goal.
+
+### Exploration material
+
+Everything needed is in this file. The originals are gitignored and vanish if
+that worktree is pruned; use them if still there. Under
+`/Users/nora/Noirpx-worktrees/world-cache-explore/.goal/`:
+`world-cache-findings.md`, `world-cache-review.md`, `world-cache-estimate.md`,
+`generator-hoist.patch`, `review-gen.swift` (identity check), and `prototype/`
+(`WorldCachePrototype.swift`, its tests, `tracked.patch`). The prototype is
+reference, not code to land as is: write the final names and tests afresh.
+
+Where the exploration and the review disagree, follow this file.
+
+## Acceptance
+
+Generator hoist:
+- [ ] Its own commit, containing nothing else.
+- [ ] Identity check, old against new generator: 128x64 with 15 seeds, 256x128
+      with 5, 512x256 with 2, 1024x512 with 1, each at levels 1 to 16 with the
+      roster config, plus the default and collapsed-mine configs at level 1.
+      Compare cells, spawn, goal, extents, vaults, structures, arena and
+      pre-pass grid (sort Set and Dictionary contents first). 0 of 414 differ.
+- [ ] The files in `Tests/ScenarioFingerprints/` are unchanged by this goal.
+- [ ] CPU time per 1024x512 world before and after is in `## Result`.
+
+Cache, each with a test:
+- [ ] Holds at most 10 runs; the 11th input drops the least recently used one,
+      and a hit counts as a use.
+- [ ] `skipCache` neither reads nor stores.
+- [ ] Changing any single key field misses; a nil config and the same config
+      passed explicitly share an entry.
+- [ ] A copy equals a fresh build for 300 ticks on six varied configurations
+      (size, level, modifiers, worker count). Compare digest and save state:
+      `sessionDigest` leaves out pickups, gold, carried parts, hazards and most
+      wand state. Hardcore runs cannot be saved; compare their digest only.
+- [ ] Changing one returned run affects neither the stored entry nor another copy.
+- [ ] A hit sends the same progress events as a fresh build.
+- [ ] Arena-failure injection bypasses the cache; a thrown error is not cached.
+- [ ] A test shows the game's default construction has no cache.
+- [ ] A concurrency test (8 threads taking and ticking copies, single and
+      phased schedules) is kept in the suite and reports 0 warnings under
+      Thread Sanitizer.
+
+Tests that use it:
+- [ ] `## Result` has a table with every test named in Scope 4: uses, skips or
+      stays uncached, with a one-line reason from reading it. Any other hosted
+      test that builds the same inputs twice to compare them skips too.
+- [ ] No test's assertions are weakened to accommodate the cache.
+
+Measured and checked:
+- [ ] Hosted suite before and after on the same Release build: wall time, worlds
+      generated, hits, failures, and machine load. State how many runs each.
+- [ ] Hosted peak memory re-measured with the cache on, from
+      `.build/checks-logs/hosted-memory.tsv`. `NEEDED_MB` in
+      `scripts/memory-headroom-gate.py` (3072 = 1934 measured + 1138 margin) is
+      set from the new peak with the same margin, with its README line and
+      `scripts/test-memory-headroom-gate.sh` updated to match; or `## Result`
+      shows why it stays. Expect up to about 241 MiB for ten 1024x512 worlds.
+- [ ] All unit and hosted tests pass in Release; the macOS and iOS builds
+      succeed with no new warning. (Seven tests already failed in Debug on
+      `e4b8bd6a0`: 4 allocation counts, 1 watchdog CPU limit, 2 biome registry
+      traps. The checks use Release.)
+- [ ] The macOS app launches muted and starts a run as before.
+- [ ] README or test docs say how a test opts in and when it must skip.
+
+No showcase scenario: nothing visible or behavioural changes.
+
+## Result
+
+Written at delivery.

@@ -1,7 +1,7 @@
 ---
 id: settings-scrim-explicit-role
 title: Mark the Settings scrim by role instead of guessing it from geometry
-status: todo
+status: inprogress
 priority: 70
 track: noita
 depends: [settings-dismiss]

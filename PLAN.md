@@ -1337,10 +1337,12 @@ cave runs was 8.06, 10.86, and 12.67 (base) and 10.11, 13.56, and 16.38
 14.48, and 15.31 (floor). The cave samples sit in one mode (consecutive p50
 5.18 to 5.37 ms on both sides).
 
-The golden CPU light map digests (`testGoldenDigestCPU`) of the cave and lava
-scenes carry the floor: cave `8977212b...` (`ce910c53...` without it) and lava
-`056c8dc4...` (`a190ad2a...` without it). The fixture and seeded digests hold no
-emitter and are the same as without it.
+The golden CPU light map digests of the cave and lava scenes carry the floor.
+Without the wand light they are cave `8977212b...` (`ce910c53...` without the
+floor) and lava `056c8dc4...` (`a190ad2a...` without the floor). With the wand
+light, `testGoldenDigestCPU` pins cave `26a74fe6...` and lava `4d5eee21...`. The
+fixture and seeded scenes hold no emitter and no wand light, so their digests
+are the same without the floor.
 
 ## Architecture and invariants
 

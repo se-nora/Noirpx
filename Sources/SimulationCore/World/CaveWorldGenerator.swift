@@ -164,8 +164,8 @@ public struct CaveWorldGenerator: Sendable {
         // Bounded water pools: small sealed cavities. The pool budget is
         // band-local: each band spends its own `maxPools` allowance.
         outerPool: for gy in 1..<(h - 1) {
+            let info = bandInfo(for: gy, height: h)
             for gx in 1..<(w - 1) {
-                let info = bandInfo(for: gy, height: h)
                 let limit = bandPoolLimit(band: info.context.band, width: w)
                 guard budget.poolCount(band: info.index) < limit else { continue }
                 guard grid[gy][gx] == .empty, grid[gy + 1][gx] == .solid else { continue }
@@ -209,8 +209,8 @@ public struct CaveWorldGenerator: Sendable {
         // Pitch and oil pockets: small 3-8 cell clusters. The pocket budget is
         // band-local; the anchor cell's band supplies the pitch density gate.
         outerPocket: for gy in 1..<(h - 1) {
+            let info = bandInfo(for: gy, height: h)
             for gx in 1..<(w - 1) {
-                let info = bandInfo(for: gy, height: h)
                 let limit = bandPocketLimit(band: info.context.band, width: w)
                 guard budget.pocketCount(band: info.index) < limit else { continue }
                 guard grid[gy][gx] == .empty else { continue }
@@ -1071,13 +1071,13 @@ public struct CaveWorldGenerator: Sendable {
         let nuggetOrder = scanOrder(height: height, config: biomeConfig, baseOrder: .topDown)
         for gy in nuggetOrder {
             guard gy > 0, gy < height - 1 else { continue }
+            let info = bandInfo(for: gy, height: height)
             for gx in 1..<(width - 1) {
                 guard grid[gy][gx] == .empty else { continue }
                 guard !tunnelCells.contains(gy * width + gx) else { continue }
                 guard grid[gy - 1][gx] == .solid else { continue }
                 guard Self.cellDistance((gx, gy), spawn) > Self.safetyRadius,
                       Self.cellDistance((gx, gy), goal) > Self.safetyRadius else { continue }
-                let info = bandInfo(for: gy, height: height)
                 let goldMult = effectiveMultiplier(for: .gold, context: info.context)
                 guard goldMult > 0 else { continue }
                 let div = effectiveDivisor(17, multiplier: goldMult)
@@ -1108,6 +1108,8 @@ public struct CaveWorldGenerator: Sendable {
         var placedCount = 0
         for gy in order {
             guard gy > 0 && gy < height - 1 else { continue }
+            let info = bandInfo(for: gy, height: height)
+            let mult = effectiveMultiplier(for: .gunpowder, context: info.context)
             for gx in 1..<(width - 1) {
                 guard placedCount < limit else { break }
                 guard grid[gy][gx] == .solid else { continue }
@@ -1129,8 +1131,6 @@ public struct CaveWorldGenerator: Sendable {
                 // Thin seams only: no orthogonal gunpowder neighbour.
                 if grid[gy - 1][gx] == .gunpowder || grid[gy + 1][gx] == .gunpowder
                     || grid[gy][gx - 1] == .gunpowder || grid[gy][gx + 1] == .gunpowder { continue }
-                let info = bandInfo(for: gy, height: height)
-                let mult = effectiveMultiplier(for: .gunpowder, context: info.context)
                 guard mult > 0 else { continue }
                 // Global quota.
                 guard budget.hasQuota(material: .gunpowder, band: info.index) else { continue }
@@ -1168,6 +1168,8 @@ public struct CaveWorldGenerator: Sendable {
         let order = scanOrder(height: height, config: biomeConfig, baseOrder: .topDown)
         outerIce: for gy in order {
             guard gy > 0, gy < height - 1 else { continue }
+            let info = bandInfo(for: gy, height: height)
+            let mult = effectiveMultiplier(for: .ice, context: info.context)
             for gx in 1..<(width - 1) {
                 if patchCount >= maxPatches { break outerIce }
                 guard grid[gy][gx] == .empty else { continue }
@@ -1176,8 +1178,6 @@ public struct CaveWorldGenerator: Sendable {
                 guard Self.cellDistance((gx, gy), spawn) > Self.safetyRadius,
                       Self.cellDistance((gx, gy), goal) > Self.safetyRadius else { continue }
                 guard !hasWater(grid, gx, gy, width: width, height: height, radius: 1) else { continue }
-                let info = bandInfo(for: gy, height: height)
-                let mult = effectiveMultiplier(for: .ice, context: info.context)
                 guard mult > 0 else { continue }
                 // Global quota.
                 guard budget.hasQuota(material: .ice, band: info.index) else { continue }
@@ -1240,14 +1240,14 @@ public struct CaveWorldGenerator: Sendable {
         // first rows and draw a slime line across the open caverns.
         let rows = (1..<height).map { (hash2(0x51E0, $0), $0) }.sorted { $0 < $1 }.map { $0.1 }
         outerSlime: for gy in rows {
+            let info = bandInfo(for: gy, height: height)
+            let mult = effectiveMultiplier(for: .slime, context: info.context)
             for gx in 1..<(width - 1) {
                 if pocketCount >= maxPockets { break outerSlime }
                 guard grid[gy][gx] == .empty, grid[gy - 1][gx] == .solid else { continue }
                 guard !tunnelCells.contains(gy * width + gx) else { continue }
                 guard Self.cellDistance((gx, gy), spawn) > Self.safetyRadius,
                       Self.cellDistance((gx, gy), goal) > Self.safetyRadius else { continue }
-                let info = bandInfo(for: gy, height: height)
-                let mult = effectiveMultiplier(for: .slime, context: info.context)
                 guard mult > 0 else { continue }
                 // Global quota.
                 guard budget.hasQuota(material: .slime, band: info.index) else { continue }
@@ -1304,10 +1304,10 @@ public struct CaveWorldGenerator: Sendable {
         var poolCount = 0
         let order = scanOrder(height: height, config: biomeConfig, baseOrder: .bottomUp)
         outerAcid: for gy in order {
+            let info = bandInfo(for: gy, height: height)
+            let mult = effectiveMultiplier(for: .acid, context: info.context)
             for gx in 1..<(width - 1) {
                 if poolCount >= maxPools { break outerAcid }
-                let info = bandInfo(for: gy, height: height)
-                let mult = effectiveMultiplier(for: .acid, context: info.context)
                 guard mult > 0 else { continue }
                 // Global quota.
                 guard budget.hasQuota(material: .acid, band: info.index) else { continue }
@@ -1372,31 +1372,29 @@ public struct CaveWorldGenerator: Sendable {
         var poolCount = 0
         var lava: [(Int, Int)] = []
         let order = scanOrder(height: height, config: biomeConfig, baseOrder: .bottomUp)
-        var debugLavaReject = [String: Int]()
-        func debugReject(_ reason: String) { debugLavaReject[reason, default: 0] += 1 }
         outerLava: for gy in order {
             guard gy > 0, gy < height - 1 else { continue }
+            let info = bandInfo(for: gy, height: height)
+            let mult = effectiveMultiplier(for: .lava, context: info.context)
             for gx in 1..<(width - 1) {
                 if poolCount >= maxPools { break outerLava }
-                let info = bandInfo(for: gy, height: height)
-                let mult = effectiveMultiplier(for: .lava, context: info.context)
                 guard mult > 0 else { continue }
                 // Global quota.
                 guard budget.hasQuota(material: .lava, band: info.index) else { continue }
                 let div = effectiveDivisor(5, multiplier: mult)
                 let hsh = hash2(originX + gx * 101, originY + gy * 79)
-                guard hsh % UInt64(div) == 0 else { debugReject("hash"); continue }
+                guard hsh % UInt64(div) == 0 else { continue }
                 // Per-band cap.
-                guard canPlace(material: .lava, index: info.index, context: info.context, budget: budget) else { debugReject("canPlace"); continue }
-                guard grid[gy][gx] == .empty else { debugReject("notEmpty"); continue }
-                guard !tunnelCells.contains(gy * width + gx) else { debugReject("tunnel"); continue }
-                guard grid[gy - 1][gx] == .solid else { debugReject("floor"); continue } // cave floor
+                guard canPlace(material: .lava, index: info.index, context: info.context, budget: budget) else { continue }
+                guard grid[gy][gx] == .empty else { continue }
+                guard !tunnelCells.contains(gy * width + gx) else { continue }
+                guard grid[gy - 1][gx] == .solid else { continue } // cave floor
                 guard Self.cellDistance((gx, gy), spawn) >= Self.lavaRadius,
-                      Self.cellDistance((gx, gy), goal) >= Self.lavaRadius else { debugReject("distance"); continue }
-                guard !hasWater(grid, gx, gy, width: width, height: height, radius: 1) else { debugReject("water"); continue }
+                      Self.cellDistance((gx, gy), goal) >= Self.lavaRadius else { continue }
+                guard !hasWater(grid, gx, gy, width: width, height: height, radius: 1) else { continue }
                 // The pool keeps clear of flammable pockets: the lava would set
                 // fire in the open cave and ignite them.
-                guard !hasFlammable(grid, gx, gy, width: width, height: height, radius: 3) else { debugReject("flammable"); continue }
+                guard !hasFlammable(grid, gx, gy, width: width, height: height, radius: 3) else { continue }
                 let targetSize = 3 + Int(hsh % 4) // 3...6 cells
                 var cluster: [(Int, Int)] = [(gx, gy)]
                 var frontier: [(Int, Int)] = [(gx, gy)]
@@ -1457,10 +1455,10 @@ public struct CaveWorldGenerator: Sendable {
         let order = scanOrder(height: height, config: biomeConfig, baseOrder: .bottomUp)
         outerBlood: for gy in order {
             guard gy < height - 1 else { continue }
+            let info = bandInfo(for: gy, height: height)
+            let mult = effectiveMultiplier(for: .blood, context: info.context)
             for gx in 1..<(width - 1) {
                 if poolCount >= maxPools { break outerBlood }
-                let info = bandInfo(for: gy, height: height)
-                let mult = effectiveMultiplier(for: .blood, context: info.context)
                 guard mult > 0 else { continue }
                 // Global quota.
                 guard budget.hasQuota(material: .blood, band: info.index) else { continue }

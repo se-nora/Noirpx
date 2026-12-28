@@ -6,9 +6,9 @@ status: todo
 priority: 30
 complexity: 3
 track: noita
-depends: [wand-casting-core, character-controller]
+depends: [wand-casting-core, character-controller, player-knockback]
 blocked-by: []
-areas: [sim-rules, spells]
+areas: [character, sim-rules, spells]
 group: spell-system
 ---
 
@@ -20,7 +20,7 @@ group: spell-system
 
 On each cast event from wand-casting-core, apply `ProjectileBlueprint.recoil` as an impulse to the character:
 - Read the cast's blueprint recoil value.
-- Apply an impulse to character velocity/direction through the character-controller interface (opposite the aim direction).
+- Apply an impulse to character velocity/direction through the character-controller interface (opposite the aim direction), reusing the impulse entry point and saved horizontal velocity of `player-knockback`.
 - Keep it deterministic and fixed-tick; no wall-clock or frame dependence.
 - No presentation-layer mutation of simulation state.
 

@@ -7,8 +7,9 @@
 # test (looping XCTest, class setUp or Swift Testing test: CPU limit; blocked
 # test: wall limit) must be stopped and named, the running test and not one its
 # batch finished, with exit 124, and neither that nor a SIGTERM of the runner may
-# leave a process behind, a test's own child process included. --filter runs only
-# the matching tests.
+# leave a process behind, a test's own child process included. A SIGTERM must also
+# end a runner whose output nobody reads any more. --filter runs only the matching
+# tests.
 # With NOIRPX_SLOT_WRAPPER set the runner takes one heavy slot, arguments and
 # exit status unchanged.
 # The process-table cases (they run first) check that the runner's kill_trees and
@@ -498,6 +499,34 @@ rc=0; wait "$pid" || rc=$?
 [ "$rc" = 143 ] || { echo "FAIL signal: exit $rc, expected 143"; cat "$work/out-signal.txt"; exit 1; }
 no_survivors signal
 echo "ok   signal"
+
+# The same with the reader of the runner's output gone, so that its report fails
+# with EPIPE: the runner once kept its lock then and never exited.
+mkfifo "$work/output-pipe"
+cat "$work/output-pipe" > "$work/out-signal-no-reader.txt" &
+reader=$!
+(run signal) > "$work/output-pipe" 2>&1 &
+pid=$!
+waited=0
+until pgrep -f "$child" > /dev/null; do
+    [ "$waited" -lt 600 ] || { echo "FAIL signal-no-reader: the hang never started"; exit 1; }
+    sleep 1; waited=$((waited + 1))
+done
+kill -KILL "$reader"
+wait "$reader" 2>/dev/null || true
+kill -TERM "$pid"
+waited=0
+while kill -0 "$pid" 2>/dev/null; do
+    if [ "$waited" -ge 60 ]; then
+        echo "FAIL signal-no-reader: still running 60 s after SIGTERM"
+        kill -KILL "$pid"; pkill -9 -f "$work" || true; exit 1
+    fi
+    sleep 1; waited=$((waited + 1))
+done
+rc=0; wait "$pid" || rc=$?
+[ "$rc" = 143 ] || { echo "FAIL signal-no-reader: exit $rc, expected 143"; exit 1; }
+no_survivors signal-no-reader
+echo "ok   signal-no-reader"
 
 args="--filter AlphaTests"
 expect filter 0 "3 passed, 1 skipped in" "swift-testing: 0 tests passed"

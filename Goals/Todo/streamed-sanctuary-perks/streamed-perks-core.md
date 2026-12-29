@@ -86,6 +86,10 @@ three perks per sanctuary, makes each one work and keeps it through saving;
   or never-offerable perk, or a record that disagrees with the heal bits, is
   refused; terrain version is unchanged.
 - Cave Run perk tests pass unmodified.
+- Once streamed runs take run modifiers (`streamed-run-seed-and-modifiers`;
+  whichever goal lands second adds this): in a `noSanctuary` run no perk record
+  is ever created and a take returns a typed refusal. A record then no longer
+  follows from crossing a room, matching the heal bit that stays clear.
 - A `streamed-sanctuary-perks` showcase scenario takes a perk at the altar and
   shows its effect within its time box, a test asserts both, and its fingerprint
   is recorded.

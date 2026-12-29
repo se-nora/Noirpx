@@ -49,6 +49,9 @@ world keeps running.
   size where no touch-size layout can clear them is pinned by a test and named in
   `## Result`. `HUDRender --catalog` pictures show the panel.
 - Save & Quit then Continue keeps sold offers sold.
+- Once streamed runs take run modifiers (`streamed-run-seed-and-modifiers`;
+  whichever goal lands second adds this): in a `noSanctuary` run no counter is
+  drawn and no shop panel opens.
 - The `streamed-sanctuary-shop` showcase scenario is re-rendered with the counter
   visible, its MP4 path in the QA evidence, or `## Result` says why the scenario
   renderer cannot draw it.

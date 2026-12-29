@@ -69,6 +69,9 @@ the record; a force-quit can rewind to the last suspend, never past a death.
   write nothing.
 - Writing, replacing and deleting the record leaves all three manual slots
   byte-identical.
+- Once streamed runs take run modifiers (`streamed-run-seed-and-modifiers`;
+  whichever goal lands second adds this): backgrounding a `hardcore` run writes
+  no record and leaves an existing record of another run unchanged.
 - A test that stops a write between data file and sidecar loads the previous
   record. Brush work still over the limit after 4 idle ticks keeps the previous
   record; work that clears within 4 ticks is saved.

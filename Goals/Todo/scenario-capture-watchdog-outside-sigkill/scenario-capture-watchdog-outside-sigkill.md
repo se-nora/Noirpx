@@ -10,6 +10,7 @@ blocked-by: []
 areas: [tests-infra]
 runner: claude
 group: scenario-capture-watchdog-outside-sigkill
+refinement-costs: 7.67
 ---
 
 ## Why

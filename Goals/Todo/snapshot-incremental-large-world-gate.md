@@ -9,6 +9,7 @@ blocked-by: []
 areas: [tests-infra]
 complexity: 5
 runner: claude
+refinement-costs: 0.64
 ---
 
 ## Why

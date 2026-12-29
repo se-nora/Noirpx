@@ -10,6 +10,7 @@ blocked-by: []
 areas: [app-host, ui, hud, sim-rules, worldgen]
 group: sanctuary-gameplay-space
 runner: claude
+refinement-costs: 0.64
 ---
 
 ## Why

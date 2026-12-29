@@ -10,6 +10,7 @@ blocked-by: []
 areas: [sim-rules, sim-engine, audio]
 group: audio-contact-emitters
 runner: claude
+refinement-costs: 0.39
 ---
 
 ## Why

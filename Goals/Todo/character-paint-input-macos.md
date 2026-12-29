@@ -9,6 +9,7 @@ depends: [flask-only-liquid-inventory]
 blocked-by: []
 areas: [app-host, simulation-worker]
 runner: claude
+refinement-costs: 0.39
 ---
 
 ## Why

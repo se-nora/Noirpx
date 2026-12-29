@@ -10,6 +10,7 @@ blocked-by: []
 areas: [renderer, rendering, app-host, tests-infra]
 group: renderer-atlas-effective-incremental
 runner: claude
+refinement-costs: 5.93
 ---
 
 ## Why

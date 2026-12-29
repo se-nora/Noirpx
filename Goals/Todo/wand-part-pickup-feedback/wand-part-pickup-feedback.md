@@ -10,6 +10,7 @@ blocked-by: []
 areas: [audio, hud, sim-engine]
 group: wand-part-pickup-feedback
 runner: claude
+refinement-costs: 0.39
 ---
 
 ## Why

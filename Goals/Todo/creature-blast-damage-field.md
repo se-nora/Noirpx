@@ -9,6 +9,7 @@ depends: []
 blocked-by: []
 areas: [entities, sim-rules]
 runner: claude
+refinement-costs: 0.39
 ---
 
 ## Why

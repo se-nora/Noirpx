@@ -9,6 +9,7 @@ depends: [scenario-capture-lighting]
 blocked-by: []
 areas: [sim-rules, rendering]
 runner: claude
+refinement-costs: 2.49
 ---
 
 ## Why

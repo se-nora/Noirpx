@@ -9,6 +9,7 @@ depends: []
 blocked-by: []
 areas: [worldgen]
 runner: claude
+refinement-costs: 0.39
 ---
 
 ## Why

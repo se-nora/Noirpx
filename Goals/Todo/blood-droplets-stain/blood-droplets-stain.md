@@ -10,6 +10,7 @@ blocked-by: []
 areas: [sim-rules]
 runner: claude
 group: blood-droplets-stain
+refinement-costs: 2.49
 ---
 
 ## Why

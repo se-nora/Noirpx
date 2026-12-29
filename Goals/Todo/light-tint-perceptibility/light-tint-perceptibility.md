@@ -10,6 +10,7 @@ blocked-by: []
 areas: [rendering, renderer]
 group: light-tint-perceptibility
 runner: claude
+refinement-costs: 0.39
 ---
 
 ## Why

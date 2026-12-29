@@ -9,6 +9,7 @@ track: noita
 depends: [material-property-catalog]
 blocked-by: []
 areas: [sim-rules, entities]
+refinement-costs: 0.39
 ---
 
 ## Why

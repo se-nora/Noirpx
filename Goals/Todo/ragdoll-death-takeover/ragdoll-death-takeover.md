@@ -10,6 +10,7 @@ blocked-by: []
 areas: [character]
 runner: claude
 group: ragdoll-death-takeover
+refinement-costs: 6.18
 ---
 
 ## Why

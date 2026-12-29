@@ -9,6 +9,7 @@ depends: [sim-retire-scan-schedule]
 blocked-by: []
 areas: [sim-engine, sim-rules]
 runner: claude
+refinement-costs: 7.52
 ---
 
 ## Why

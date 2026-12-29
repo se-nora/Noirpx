@@ -10,6 +10,7 @@ blocked-by: []
 areas: [rendering]
 group: emissive-light-merging
 runner: claude
+refinement-costs: 1.53
 ---
 
 ## Why

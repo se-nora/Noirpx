@@ -10,6 +10,7 @@ areas: [tests-infra]
 group: checks-build-gate-selftest-saturated-pass
 runner: claude
 complexity: 5
+refinement-costs: 6.09
 ---
 ## Why
 

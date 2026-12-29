@@ -10,6 +10,7 @@ blocked-by: []
 areas: [rendering, renderer, app-host]
 group: world-sky-parallax-stack
 runner: claude
+refinement-costs: 8.05
 ---
 
 ## Why

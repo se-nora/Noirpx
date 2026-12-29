@@ -10,6 +10,7 @@ blocked-by: []
 areas: [character]
 runner: claude
 group: ragdoll-world-interaction
+refinement-costs: 7.34
 ---
 
 ## Why

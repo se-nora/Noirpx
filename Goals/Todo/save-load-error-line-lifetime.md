@@ -9,6 +9,7 @@ blocked-by: []
 areas: [app-host, ui]
 complexity: 2
 runner: claude
+refinement-costs: 0.64
 ---
 
 ## Why

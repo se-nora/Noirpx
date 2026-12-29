@@ -9,6 +9,7 @@ depends: [particle-purpose-cleanup]
 blocked-by: []
 areas: [sim-rules, persistence-core, rendering]
 runner: claude
+refinement-costs: 2.49
 ---
 
 ## Why

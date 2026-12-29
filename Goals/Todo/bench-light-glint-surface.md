@@ -9,6 +9,7 @@ depends: [light-water-glint]
 blocked-by: []
 areas: [rendering, benchmarks]
 runner: claude
+refinement-costs: 1.60
 ---
 
 ## Why

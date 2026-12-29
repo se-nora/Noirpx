@@ -9,6 +9,7 @@ depends: []
 blocked-by: []
 areas: [tooling, app-host, sim-engine]
 runner: claude
+refinement-costs: 0.39
 ---
 
 ## Why

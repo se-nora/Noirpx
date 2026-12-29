@@ -10,6 +10,7 @@ blocked-by: []
 areas: [rendering]
 runner: claude
 group: ragdoll-lighting
+refinement-costs: 6.67
 ---
 
 ## Why

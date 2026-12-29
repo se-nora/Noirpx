@@ -9,6 +9,7 @@ depends: []
 blocked-by: []
 areas: [entities, sim-rules, persistence-core, worldgen]
 runner: claude
+refinement-costs: 0.39
 ---
 
 ## Why

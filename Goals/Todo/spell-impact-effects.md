@@ -9,6 +9,7 @@ depends: [projectile-impact-light-publication, material-thermal-model]
 blocked-by: []
 areas: [sim-rules, spells]
 runner: claude
+refinement-costs: 2.49
 ---
 
 ## Why

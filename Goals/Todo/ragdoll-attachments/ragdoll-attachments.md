@@ -10,6 +10,7 @@ blocked-by: []
 areas: [character]
 runner: claude
 group: ragdoll-attachments
+refinement-costs: 6.37
 ---
 
 ## Why

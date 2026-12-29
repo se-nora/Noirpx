@@ -9,6 +9,7 @@ depends: [streamed-run-vitals-core]
 blocked-by: []
 areas: [worldgen, streaming]
 runner: claude
+refinement-costs: 9.13
 ---
 ## Why
 PLAN.md pillar "Descent and run structure". The streamed run uses Cave Run's

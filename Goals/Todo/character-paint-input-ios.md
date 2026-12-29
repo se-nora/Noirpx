@@ -9,6 +9,7 @@ depends: [flask-only-liquid-inventory, character-paint-input-macos, touch-cast-b
 blocked-by: []
 areas: [input-adapters-ios, app-host, ui]
 runner: claude
+refinement-costs: 0.39
 ---
 
 ## Why

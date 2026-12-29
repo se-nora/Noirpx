@@ -9,6 +9,7 @@ depends: [ranged-creatures-in-generated-caves]
 blocked-by: []
 areas: [sim-rules, entities]
 runner: claude
+refinement-costs: 0.39
 ---
 
 ## Why

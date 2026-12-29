@@ -10,6 +10,7 @@ blocked-by: []
 areas: [audio, host]
 group: music-state-overlays
 runner: claude
+refinement-costs: 0.39
 ---
 
 ## Why

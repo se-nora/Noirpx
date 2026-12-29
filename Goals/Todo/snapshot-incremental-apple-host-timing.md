@@ -9,6 +9,7 @@ depends: [snapshot-incremental-6-perf-tests, renderer-atlas-effective-incrementa
 blocked-by: []
 areas: [renderer, app-host, tests-infra]
 runner: claude
+refinement-costs: 0.64
 ---
 
 ## Why

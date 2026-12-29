@@ -9,6 +9,7 @@ track: perf
 depends: [sim-allocation-meter]
 blocked-by: []
 areas: [sim-engine, sim-rules]
+refinement-costs: 0.64
 ---
 
 ## Why

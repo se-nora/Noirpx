@@ -10,6 +10,7 @@ blocked-by: [nora-decision-witch-look]
 areas: [rendering, renderer]
 group: witch-silhouette-readability
 runner: claude
+refinement-costs: 6.53
 ---
 
 ## Why

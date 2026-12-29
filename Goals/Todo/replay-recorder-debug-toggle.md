@@ -9,6 +9,7 @@ blocked-by: []
 areas: [app-host, hud, simulation-worker, replay]
 runner: claude
 complexity: 5
+refinement-costs: 1.47
 ---
 
 ## Why

@@ -118,6 +118,19 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
 | Presentation | Flat colors, unclamped camera; in a Cave Run: generated sound effects, music, spatial mix, ambience beds and volume settings. The Streamed Run is silent during play (no sound effects, music or beds) and the sandbox plays music only | Per-cell texture and camera bounds (`pixel-look`), glow and darkness (`lighting-glow`), sound effects in the Streamed Run (`streamed-run-sound-effects`), a decision on Streamed Run music and beds (`streamed-run-music-and-beds`) |
 | Scale and performance | 1024 × 512 fully resident world in the app; 16,384 × 32,768 streamed world (`StreamedWorld`), started from the title screen's Streamed Run button or the launch argument `-noirpx.settings.debug.streamedRun`, with a depth readout, an explored-world map, Cave Run's contact and fall damage with the health bar and death screen, camera-priority residency and chunk pre-generation on background workers | Benchmark (`sim-benchmark-harness`), allocation-free tick (`sim-hot-loop-allocations`), dirty rects (`sim-dirty-rects`), incremental snapshots (`snapshot-incremental`), multithreading (`sim-parallel-chunks`), larger resident baseline (`world-scale-baseline`), explored-world map (`world-map-discovery`), streamed-save cost on a heavily dug world (`streamed-save-heavy-dig-cost`) |
 
+### The overworld
+
+The Streamed Run has an open-air overworld above its caves, as in Noita. The
+end state is an overworld with several biomes, each a playing field of its own
+in terrain, materials, hazards and creatures, so that going sideways on the
+surface is as much a choice as going down. Why: it gives the run a place to
+start from and a second direction to explore.
+
+The first slice is one seeded surface with the run starting on it
+(`world-surface-opening`). It takes rows from the top of band 0, so the world's
+size and the band boundaries do not move. Biomes follow
+(`world-overworld-biomes`).
+
 ### World scale: Noita versus Noirpx
 
 Noita's base map is 35,840 × 24,576 world pixels (about 880 million cells);

@@ -1,7 +1,7 @@
 ---
 id: noita-view-width
 title: Show 427 cells across the screen instead of 509
-status: todo
+status: inprogress
 priority: 8
 complexity: 5
 track: noita

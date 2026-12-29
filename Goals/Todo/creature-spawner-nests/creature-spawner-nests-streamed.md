@@ -10,6 +10,9 @@ blocked-by: []
 areas: [entities, streaming, worldgen, persistence-core]
 runner: claude
 group: creature-spawner-nests
+refinement-costs: 1.83
+refinement-costs-general-purpose: 1.35
+refinement-costs-manager: 0.48
 ---
 
 ## Why

@@ -9,6 +9,9 @@ depends: [creature-summoner-minions, creature-summoner-tests, cave-run-creature-
 blocked-by: []
 areas: [entities, worldgen, streaming]
 runner: claude
+refinement-costs: 1.83
+refinement-costs-general-purpose: 1.35
+refinement-costs-manager: 0.48
 ---
 
 ## Why

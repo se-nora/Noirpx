@@ -9,6 +9,9 @@ depends: [creature-oneshot-animation-phase]
 blocked-by: []
 areas: [sim-engine, sim-rules]
 runner: claude
+refinement-costs: 1.83
+refinement-costs-general-purpose: 1.35
+refinement-costs-manager: 0.48
 ---
 
 ## Why

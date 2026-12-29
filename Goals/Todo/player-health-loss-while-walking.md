@@ -36,7 +36,8 @@ What reading the code shows:
 
 Work:
 
-- Reproduce in a test: build the seed 42 Cave Run the app builds, hold the M3
+- Reproduce while developing, in a test that is not committed (committed tests
+  use the daily seeds only): build the seed 42 Cave Run the app builds, hold the M3
   moves (right, left, right, left) for fixed tick counts, and record for each
   health drop the tick, `lastDamageCause`, the amount and, for a bite, the
   species. Choose tick counts that cover the distances in the report's M3

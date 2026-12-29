@@ -431,6 +431,8 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     private var voiceBusMap: [Int: AudioRouter.Bus] = [:]
     // Pure voice allocator with priority stealing (Foundation-only).
     private var voiceAllocator = VoiceAllocator()
+    // Completions whose voice a newer sound already held; accessed only on audioQueue.
+    private var ignoredVoiceReleaseCount = 0
     // Buffers asked of playbackBuffer(_:rate:) and how many of those it
     // resampled; accessed only on audioQueue.
     private var playbackBufferRequestCount = 0
@@ -494,6 +496,18 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     /// True once the audio output engine has been started.
     internal var isEngineRunningForTesting: Bool {
         audioQueue.sync { engine.isRunning }
+    }
+
+    /// Occupied pooled voices, and completions ignored because a newer sound held the voice.
+    internal var voicePoolCountsForTesting: (occupied: Int, ignoredReleases: Int) {
+        audioQueue.sync { (voiceAllocator.occupiedCount, ignoredVoiceReleaseCount) }
+    }
+
+    /// Whether the allocator holds the voice and whether its node is playing.
+    internal func voiceStateForTesting(_ voiceIndex: Int) -> (isAllocated: Bool, isPlaying: Bool) {
+        audioQueue.sync {
+            (voiceAllocator.slotStates()[voiceIndex].bus != nil, voicePool[voiceIndex].isPlaying)
+        }
     }
 
     /// Buffers chosen for playback and how many of those were resampled.
@@ -1546,6 +1560,13 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         guard let allocation = voiceAllocator.allocate(request) else { return false }
         let voiceIndex = allocation.voiceIndex
         let player = voicePool[voiceIndex]
+        // Cut the old sound before the node is reconnected or changes volume or
+        // pan. The completion this fires is stale. Stopping on audioQueue is
+        // safe because the completion handler only dispatches async.
+        switch allocation.schedulingMode {
+        case .interrupt: player.stop()
+        case .queue: break
+        }
 
         // Ensure the node is connected to the right bus mixer.
         let targetMixer: AVAudioMixerNode?
@@ -1569,14 +1590,17 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         player.volume = volume
         player.pan = pan
         let options: AVAudioPlayerNodeBufferOptions = []
+        let generation = allocation.generation
         player.scheduleBuffer(playable, at: nil, options: options) { [weak self] in
             guard let self else { return }
             // Release the voice back to the allocator on the audio queue
-            // when the buffer finishes playing. This keeps the pool from
-            // monotonically filling and enables reuse.
+            // when the buffer finishes playing, unless a newer sound holds it.
+            // This keeps the pool from monotonically filling and enables reuse.
             self.audioQueue.async { [weak self] in
                 guard let self else { return }
-                self.voiceAllocator.release(voiceIndex)
+                if !self.voiceAllocator.release(voiceIndex, generation: generation) {
+                    self.ignoredVoiceReleaseCount += 1
+                }
             }
         }
         if !player.isPlaying {

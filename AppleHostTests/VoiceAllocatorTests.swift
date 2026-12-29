@@ -296,4 +296,92 @@ final class VoiceAllocatorTests: XCTestCase {
         // Slot 1 should be empty.
         XCTAssertNil(states[1].bus)
     }
+
+    // MARK: - Generations and scheduling mode
+
+    /// Fills the sfx bus, then steals voice 63. Returns both allocations of that voice.
+    private func stealLastSFXVoice(_ alloc: inout VoiceAllocator)
+        throws -> (old: VoiceAllocator.VoiceAllocation, new: VoiceAllocator.VoiceAllocation) {
+        var last: VoiceAllocator.VoiceAllocation?
+        for i in 0..<64 {
+            last = alloc.allocate(.init(soundID: .explosionHigh, bus: .sfx, priority: 100, tick: UInt64(i)))
+        }
+        let old = try XCTUnwrap(last)
+        let new = try XCTUnwrap(alloc.allocate(.init(soundID: .explosionHigh, bus: .sfx, priority: 200, tick: 100)))
+        XCTAssertTrue(new.stolen)
+        XCTAssertEqual(old.voiceIndex, 63)
+        XCTAssertEqual(new.voiceIndex, 63)
+        return (old, new)
+    }
+
+    func testStaleReleaseAfterStealLeavesVoiceAllocated() throws {
+        var alloc = makeAllocator()
+        let (old, new) = try stealLastSFXVoice(&alloc)
+
+        XCTAssertFalse(alloc.release(63, generation: old.generation))
+        XCTAssertEqual(alloc.slotStates()[63].bus, .sfx)
+        XCTAssertEqual(alloc.slotStates()[63].priority, 200)
+        XCTAssertEqual(alloc.slotStates()[63].tick, 100)
+        XCTAssertEqual(alloc.occupiedCount, 64)
+
+        XCTAssertTrue(alloc.release(63, generation: new.generation))
+        XCTAssertNil(alloc.slotStates()[63].bus)
+        XCTAssertEqual(alloc.occupiedCount, 63)
+    }
+
+    func testStaleReleaseAfterReallocationLeavesVoiceAllocated() throws {
+        var alloc = makeAllocator()
+        let old = try XCTUnwrap(alloc.allocate(.init(soundID: .explosionHigh, tick: 1)))
+        alloc.release(old.voiceIndex)
+        let new = try XCTUnwrap(alloc.allocate(.init(soundID: .explosionHigh, tick: 2)))
+        XCTAssertEqual(new.voiceIndex, old.voiceIndex)
+        XCTAssertFalse(new.stolen)
+
+        XCTAssertFalse(alloc.release(old.voiceIndex, generation: old.generation))
+        XCTAssertEqual(alloc.occupiedCount, 1)
+        XCTAssertTrue(alloc.release(new.voiceIndex, generation: new.generation))
+        XCTAssertEqual(alloc.occupiedCount, 0)
+    }
+
+    func testGenerationSurvivesReset() throws {
+        var alloc = makeAllocator()
+        let old = try XCTUnwrap(alloc.allocate(.init(soundID: .explosionHigh, tick: 1)))
+        alloc.reset()
+        let new = try XCTUnwrap(alloc.allocate(.init(soundID: .explosionHigh, tick: 2)))
+        XCTAssertEqual(new.voiceIndex, old.voiceIndex)
+
+        XCTAssertFalse(alloc.release(old.voiceIndex, generation: old.generation))
+        XCTAssertEqual(alloc.occupiedCount, 1)
+        XCTAssertTrue(alloc.release(new.voiceIndex, generation: new.generation))
+    }
+
+    func testReleaseWithGenerationIgnoresFreeAndOutOfRangeVoices() throws {
+        var alloc = makeAllocator()
+        let allocation = try XCTUnwrap(alloc.allocate(.init(soundID: .explosionHigh, tick: 1)))
+
+        XCTAssertFalse(alloc.release(1, generation: 0))
+        XCTAssertFalse(alloc.release(-1, generation: allocation.generation))
+        XCTAssertFalse(alloc.release(VoiceAllocator.voiceCount, generation: allocation.generation))
+        XCTAssertEqual(alloc.occupiedCount, 1)
+
+        XCTAssertTrue(alloc.release(0, generation: allocation.generation))
+        XCTAssertFalse(alloc.release(0, generation: allocation.generation))
+    }
+
+    func testSchedulingModeInterruptsExactlyWhenStolen() throws {
+        var alloc = makeAllocator()
+        let free = try XCTUnwrap(alloc.allocate(.init(soundID: .explosionHigh, tick: 1)))
+        XCTAssertFalse(free.stolen)
+        XCTAssertEqual(free.schedulingMode, .queue)
+
+        alloc.reset()
+        let (_, busCapSteal) = try stealLastSFXVoice(&alloc)
+        XCTAssertEqual(busCapSteal.schedulingMode, .interrupt)
+
+        // The pool-exhausted steal is constructed: the bus caps sum to 92, so
+        // `allocate` cannot fill all 128 voices.
+        let poolExhaustedSteal = VoiceAllocator.VoiceAllocation(voiceIndex: 127, stolen: true, stolenIndex: 127,
+                                                                fadeTicks: 1, generation: 1)
+        XCTAssertEqual(poolExhaustedSteal.schedulingMode, .interrupt)
+    }
 }

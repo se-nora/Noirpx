@@ -10,6 +10,10 @@ depends: [streamed-perks-core, streamed-perks-panel]
 blocked-by: []
 areas: [sim-rules, persistence-core, app-host, hud]
 group: streamed-sanctuary-perks
+refinement-costs: 6.90
+refinement-costs-architect: 2.48
+refinement-costs-manager: 3.73
+refinement-costs-po: 0.69
 ---
 
 ## Why

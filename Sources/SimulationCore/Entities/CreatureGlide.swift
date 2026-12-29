@@ -1,7 +1,7 @@
 /// Spreads the whole-cell steps of a creature over the ticks between them.
 ///
-/// A creature jumps to its next cell once per `moveInterval` ticks and keeps the
-/// jump in `velocity`. Drawing it back by the part of that step it has not had
+/// A creature jumps ahead once per `moveInterval` ticks, by a cell or, over a
+/// ledge, by up to its width, and keeps the jump in `velocity`. Drawing it back by the part of that step it has not had
 /// time to cover makes the figure arrive just when the next step is due.
 enum CreatureGlide {
     /// Q8 offset, in world directions, from where the creature stands to where

@@ -285,7 +285,8 @@ public enum CreatureMotion {
 It writes world Q8 positions in the order of `CreatureAnatomy.joints` into a
 buffer with one element per joint, in integers only, and does not allocate. A
 buffer of another size stops the program. Every segment keeps its reference
-length within 3 Q8, and no joint is more than two cells outside the collision box.
+length within 3 Q8. No joint is more than two cells outside the collision box,
+once that box is moved back by the glide.
 
 ### States
 
@@ -294,15 +295,17 @@ with an open mouth, fleeing is low and stretched, winding up draws back further
 with every tick until the attack, and attacking is thrown forward. `idle` and
 `wander` share the upright posture and differ by the gait. A hit adds a recoil
 that fades with `hitFlashTicksRemaining`. A dead creature gets its reference
-pose. An attack starts and ends at once, by about 1.3 cells, because it should
-read as a strike. Attacking does not glide, so a strike out of an unfinished step
-also covers the rest of that step at once, up to 2.5 cells in all.
+pose. An attack starts and ends at once, because it should read as a strike: the
+body moves by up to 0.75 cells, the tip of a limb by up to 3.25. Only casters glide
+while attacking, so for any other kind a strike out of an unfinished step also
+covers the rest of that step at once.
 
 ### Glide
 
-A creature jumps a whole cell every `moveInterval` ticks. The figure is drawn
-back by the part of the last step not yet covered, so it arrives when the next
-step is due. `velocity` outlives its step, so the glide applies only while a
+A creature moves in whole cells, once every `moveInterval` ticks: usually by one
+cell, but by up to its own width, and one row up or down, where a path follower or
+a caster crosses a ledge. The figure is drawn back by the part of the last step not
+yet covered, so it arrives when the next step is due. `velocity` outlives its step, so the glide applies only while a
 step can still be underway: not when a status blocks movement, not after a rest,
 and never by more than the last step. A resting or winding-up creature only
 finishes the step it was on. `Creature` does not record when it last moved, so

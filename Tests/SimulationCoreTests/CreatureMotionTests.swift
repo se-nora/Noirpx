@@ -21,11 +21,16 @@ final class CreatureMotionTests: XCTestCase {
         // Counting up to a hop, then through the air.
         let hops = CreatureAnatomy.anatomy(for: kind).plan == .hopper ? Array(-5...4) : [0]
         var situations: [Creature] = []
-        for velocity in [SIMD2<Int32>(0, 0), SIMD2(Int32(direction), 0), SIMD2(0, 1)] {
+        // Resting, walking, climbing, and the longest hop over a ledge, up and down.
+        let ledgeHop = Int32(direction * entry.width)
+        let velocities: [(cells: SIMD2<Int32>, phaseStep: Int)] = [
+            (SIMD2(0, 0), 3), (SIMD2(Int32(direction), 0), 3), (SIMD2(0, 1), 3),
+            (SIMD2(ledgeHop, 1), 7), (SIMD2(ledgeHop, -1), 7)]
+        for (velocity, phaseStep) in velocities {
             for windUp in windUps {
                 for hop in hops {
                     for hitFlash in [0, 1, Creature.hitFlashDurationTicks] {
-                        for phase in stride(from: 0, to: 256, by: 3) {
+                        for phase in stride(from: 0, to: 256, by: phaseStep) {
                             (base.velocity, base.windUpRemaining, base.movementPhase) = (velocity, windUp, hop)
                             (base.hitFlashTicksRemaining, base.phase, base.stateTicks) = (hitFlash, phase, phase / 5)
                             situations.append(base)
@@ -49,7 +54,9 @@ final class CreatureMotionTests: XCTestCase {
                 for direction in [1, -1] {
                     for creature in situations(kind, state, direction: direction) {
                         let pose = Support.pose(creature)
-                        let origin = anatomy.boxOrigin(at: creature.position)
+                        // The limit moves along with the glide, which has its own.
+                        let origin = anatomy.plan == .worm
+                            ? anatomy.boxOrigin(at: creature.position) : Support.figureOrigin(creature)
                         let label = "\(kind) \(state) \(direction) phase \(creature.phase) hop \(creature.movementPhase)"
                         let reach = Int32(anatomy.plan == .worm ? 256 * length : 128 * length + 512)
                         let strays = pose.indices.filter {
@@ -185,6 +192,111 @@ final class CreatureMotionTests: XCTestCase {
                 }
                 if distance == 400, entry.moveInterval > 1, kind != .healmender {
                     XCTAssertGreaterThan(cellsMoved, 10, "\(kind) hardly moved, so this proves nothing")
+                }
+            }
+        }
+    }
+
+    /// The figure trails its box by a part of the last step, never by more and
+    /// never ahead of it.
+    func testTheGlideStaysWithinTheLastStep() {
+        for kind in Self.jointedKinds {
+            for state in Creature.State.allCases {
+                for creature in situations(kind, state, direction: 1) + situations(kind, state, direction: -1) {
+                    let shift = Support.figureOrigin(creature) - CreatureAnatomy.boxOrigin(of: kind, at: creature.position)
+                    for (offset, step) in [(shift.x, -256 * creature.velocity.x), (shift.y, -256 * creature.velocity.y)] {
+                        guard (min(0, step)...max(0, step)).contains(offset) else {
+                            XCTFail("\(kind) \(state) phase \(creature.phase): \(offset) for a step of \(step)")
+                            return
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Flat ground that is one cell higher from x = 64 on.
+    private static func ledge(_ cell: CellPosition) -> Material {
+        cell.y < (cell.x >= 64 ? 1 : 0) ? .solid : .empty
+    }
+
+    /// Advances `creature` over the ledge and on until the hop is glided out,
+    /// with the target always `lead` cells from it. Returns the hop's width.
+    private func crossTheLedge(_ creature: Creature, lead: Int) -> Int {
+        var creature = creature
+        let kind = creature.kind
+        var hopWidth = 0
+        var ticksLeft = 1200
+        while ticksLeft > 0 {
+            ticksLeft -= 1
+            let before = creature
+            creature.advance(bounds: -500...500, materialAt: Self.ledge,
+                             characterPosition: CellPosition(x: creature.position.x + lead, y: creature.position.y),
+                             characterBody: [])
+            if creature.position.y != before.position.y {
+                hopWidth = abs(creature.position.x - before.position.x)
+                ticksLeft = 2 * creature.moveInterval
+            }
+            let origins = (Support.figureOrigin(before), Support.figureOrigin(creature))
+            let glide = max(abs(origins.1.x - origins.0.x), abs(origins.1.y - origins.0.y))
+            let step = 256 * max(1, Int(abs(creature.velocity.x)), Int(abs(before.velocity.x)))
+            // A change of state may show or drop the rest of the last step at once.
+            let limit = before.state == creature.state ? step / creature.moveInterval + 2 : step
+            XCTAssertLessThanOrEqual(Int(glide), limit, "\(kind) \(before.state) to \(creature.state)")
+        }
+        return hopWidth
+    }
+
+    /// Chasing along a path, a walker crosses a ledge in one hop as wide as itself.
+    func testTheFigureGlidesOverALedgeOnAPath() {
+        for kind in Creature.Kind.allCases where Creature.followsPaths(kind) {
+            for isClimbing in [true, false] {
+                let (start, goal) = isClimbing ? (CellPosition(x: 50, y: 0), CellPosition(x: 90, y: 1))
+                    : (CellPosition(x: 76, y: 1), CellPosition(x: 30, y: 0))
+                var creature = Creature(id: 1, kind: kind, position: start)
+                creature.state = .chase
+                _ = creature.requestPath(to: goal, worldTick: 1)
+                creature.receivePath(PathResult(requesterId: 1, status: .found,
+                                                path: [CellPosition(x: start.x, y: 4), CellPosition(x: goal.x, y: 4)],
+                                                totalCost: 0, expandedNodes: 0))
+                XCTAssertEqual(crossTheLedge(creature, lead: isClimbing ? 12 : -12), species(for: kind).width,
+                               "\(kind) \(isClimbing ? "up" : "down")")
+            }
+        }
+    }
+
+    /// A caster backs away from its target over a ledge in the same way.
+    func testACasterGlidesOverALedgeWhileBackingAway() {
+        for kind in Creature.Kind.allCases where species(for: kind).attackMode == .caster {
+            for isClimbing in [true, false] {
+                var creature = Creature(id: 1, kind: kind, position: CellPosition(x: isClimbing ? 50 : 76, y: isClimbing ? 0 : 1))
+                creature.state = .chase
+                XCTAssertEqual(crossTheLedge(creature, lead: isClimbing ? -6 : 6), species(for: kind).width,
+                               "\(kind) \(isClimbing ? "up" : "down")")
+            }
+        }
+    }
+
+    /// Attacking does not glide, except for casters: a strike out of a step just
+    /// begun covers the rest of that step at once, on top of the lunge.
+    func testAStrikeOutOfAStepJumpsByThatStepAndTheLunge() {
+        for kind in Self.jointedKinds {
+            let entry = species(for: kind)
+            for velocity in [SIMD2<Int32>(1, 0), SIMD2(Int32(entry.width), 1)] {
+                for step in 0..<256 {
+                    var chasing = Support.creature(kind, .chase, at: CellPosition(x: step, y: 10))
+                    (chasing.velocity, chasing.phase) = (velocity, step * entry.moveInterval)
+                    var striking = chasing
+                    (striking.state, striking.stateTicks, striking.phase) = (.attack, 0, chasing.phase + 1)
+                    let origin = Support.figureOrigin(striking)
+                    if entry.attackMode != .caster {
+                        XCTAssertEqual(origin, CreatureAnatomy.boxOrigin(of: kind, at: striking.position), "\(kind)")
+                    }
+                    let glide = origin - Support.figureOrigin(chasing)
+                    let moves = zip(Support.pose(chasing), Support.pose(striking)).map { $1 - $0 - glide }
+                        .map { max(abs($0.x), abs($0.y)) }
+                    XCTAssertLessThanOrEqual(moves[0], 192, "\(kind) body, step \(step) of \(velocity)")
+                    XCTAssertLessThanOrEqual(moves.max() ?? 0, 832, "\(kind) limbs, step \(step) of \(velocity)")
                 }
             }
         }

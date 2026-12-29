@@ -34,7 +34,8 @@ complexity: 5
 - `id` matches the file name and the branch `agent/<id>`; lowercase kebab-case.
 - `priority` is a fleet-wide rank; lower numbers dispatch first.
 - `depends` are goal ids that must be done first.
-- `areas` are coarse ownership tags; two goals sharing one never run together.
+- `areas` are coarse ownership tags; a goal does not start while a running goal
+  shares one, unless a running pass takes it along as a related goal.
 - `blocked-by` is free text: the external fact or decision that blocks it.
 - `complexity` is the refinement pass's effort estimate, an integer from 1
   (trivial) to 10 (hardest): 1-3 low, 4-7 mid, 8-10 high. Every Todo goal

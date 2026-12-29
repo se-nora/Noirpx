@@ -7,7 +7,7 @@ complexity: 7
 track: noita
 depends: []
 blocked-by: []
-areas: [entities, ragdoll]
+areas: [entities]
 runner: claude
 group: creature-bodies
 ---
@@ -25,6 +25,10 @@ Rules, numbers and the project owner's decisions are in the parent goal `creatur
   `WitchRig`. Joints form a tree, so everything beyond a cut is known from the data and a new joint needs no extra code.
 - New `CreatureMotion`: a pure function from existing `Creature` fields (state, phase, velocity, wind-up, facing) to joint
   positions. A creature on its feet needs no stored body and no extra tick work.
+
+## Non-goals
+
+Changes to `RagdollRig`, `RagdollBody`, `WitchRig` or any other existing ragdoll code: this goal only builds on them.
 
 ## Acceptance
 

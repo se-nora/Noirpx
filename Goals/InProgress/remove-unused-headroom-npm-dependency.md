@@ -1,7 +1,7 @@
 ---
 id: remove-unused-headroom-npm-dependency
 title: Remove the unused headroom-ai npm dependency
-status: todo
+status: inprogress
 priority: 90
 track: infra
 depends: []

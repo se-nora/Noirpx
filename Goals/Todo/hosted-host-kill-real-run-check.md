@@ -9,6 +9,9 @@ track: tooling
 depends: [hosted-host-kill-post-mortem, hosted-test-watchdog-unwatched-under-load]
 blocked-by: []
 areas: [tests-infra]
+refinement-costs: 1.92
+refinement-costs-architect: 0.55
+refinement-costs-manager: 1.37
 ---
 
 ## Why

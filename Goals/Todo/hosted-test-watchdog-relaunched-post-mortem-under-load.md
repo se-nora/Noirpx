@@ -9,6 +9,9 @@ blocked-by: []
 areas: [tests-infra, tooling]
 runner: claude
 complexity: 2
+refinement-costs: 1.92
+refinement-costs-architect: 0.55
+refinement-costs-manager: 1.37
 ---
 
 ## Why

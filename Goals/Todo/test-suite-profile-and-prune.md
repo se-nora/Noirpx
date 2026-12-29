@@ -1,11 +1,11 @@
 ---
 id: test-suite-profile-and-prune
 title: Profile every test and merge check, prune the suite, and make the merge gate fast
-status: inprogress
+status: todo
 priority: 1
 track: tooling
 depends: []
-blocked-by: []
+blocked-by: [swiftpm-run-file-cache]
 areas: [tests-infra, tooling]
 runner: claude
 complexity: 9

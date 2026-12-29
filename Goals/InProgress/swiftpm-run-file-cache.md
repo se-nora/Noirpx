@@ -1,7 +1,7 @@
 ---
 id: swiftpm-run-file-cache
 title: Make SwiftPM tests faster by better scheduling and by sharing generated worlds
-status: todo
+status: inprogress
 priority: 5
 track: tooling
 depends: [starting-run-cache]

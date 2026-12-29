@@ -10,9 +10,7 @@
 # leave a process behind, a test's own child process included. A SIGTERM must also
 # end a runner whose output nobody reads any more. --filter runs only the matching
 # tests. A test whose last outcome was skipped keeps its mark in the timings file
-# until it runs, and then runs alone, before every other batch. The tests of a
-# fixture group share one process, in which the limits still hold per test and a
-# crash loses no other test, and a stale name in FIXTURE_GROUPS fails the run.
+# until it runs, and then runs alone, before every other batch.
 # With NOIRPX_SLOT_WRAPPER set the runner takes one heavy slot, arguments and
 # exit status unchanged.
 # The process-table cases (they run first) check that the runner's kill_trees and
@@ -356,7 +354,7 @@ if [ "$only_process_table" = 1 ]; then
 fi
 
 pkg="$work/Fixture"
-mkdir -p "$pkg/Sources/Fixture" "$pkg/Tests/FixtureTests" "$pkg/Tests/SimulationCoreTests"
+mkdir -p "$pkg/Sources/Fixture" "$pkg/Tests/FixtureTests"
 
 cat > "$pkg/Package.swift" <<'EOF'
 // swift-tools-version: 6.0
@@ -367,37 +365,28 @@ let package = Package(
     targets: [
         .target(name: "Fixture"),
         .testTarget(name: "FixtureTests", dependencies: ["Fixture"]),
-        .testTarget(name: "SimulationCoreTests", dependencies: ["Fixture"]),
     ]
 )
 EOF
+echo 'public func answer() -> Int { 42 }' > "$pkg/Sources/Fixture/Fixture.swift"
 
 # Each mode switches on FIXTURE_MODE at run time, so one build serves all cases.
-cat > "$pkg/Sources/Fixture/Fixture.swift" <<'EOF'
+cat > "$pkg/Tests/FixtureTests/FixtureTests.swift" <<'EOF'
+import Fixture
 import Foundation
+import Testing
+import XCTest
 
-public let mode = ProcessInfo.processInfo.environment["FIXTURE_MODE"] ?? "pass"
-
-public func answer() -> Int { 42 }
-
-// Calls itself: Release compiles this to a jump-to-self that burns a core.
-public func spin() { spin() }
+private let mode = ProcessInfo.processInfo.environment["FIXTURE_MODE"] ?? "pass"
 
 // Appends `<pid> <test>` to the file FIXTURE_LOG names, when it is set.
-public func logRun(_ test: String) {
+private func logRun(_ test: String) {
     guard let path = ProcessInfo.processInfo.environment["FIXTURE_LOG"] else { return }
     let line = Array("\(getpid()) \(test)\n".utf8)
     let log = open(path, O_WRONLY | O_APPEND | O_CREAT, 0o644)
     precondition(log >= 0 && write(log, line, line.count) == line.count)
     close(log)
 }
-EOF
-
-cat > "$pkg/Tests/FixtureTests/FixtureTests.swift" <<'EOF'
-import Fixture
-import Foundation
-import Testing
-import XCTest
 
 final class AlphaTests: XCTestCase {
     func testOne() { XCTAssertEqual(answer(), 42) }
@@ -410,6 +399,9 @@ final class BetaTests: XCTestCase {
     func testCrashes() { if mode == "crash" { fatalError("deliberate crash") } }
     func testZAfterCrash() { XCTAssertEqual(answer(), 42) }
 }
+
+// Calls itself: Release compiles this to a jump-to-self that burns a core.
+private func spin() { spin() }
 
 final class DeltaTests: XCTestCase {
     func testBlocks() {
@@ -451,45 +443,6 @@ final class TierTests: XCTestCase {
 }
 EOF
 
-# The names in the runner's FIXTURE_GROUPS, and two tests of the same class that
-# do not read the fixture.
-cat > "$pkg/Tests/SimulationCoreTests/BossArenaGenerationTests.swift" <<'EOF'
-import Fixture
-import Foundation
-import XCTest
-
-final class BossArenaGenerationTests: XCTestCase {
-    private static let worlds: Int = {
-        logRun("fixture")
-        return 12
-    }()
-
-    private func readWorlds(_ test: String = #function) {
-        XCTAssertEqual(Self.worlds, 12)
-        logRun(String(test.dropLast(2)))
-        if mode == "group-sum" { sleep(8) }
-    }
-
-    func testArenaKeepsSpawnGoalVaultsAndStructures() { readWorlds() }
-    func testArenaKeepsTheSpawnShaft() {
-        readWorlds()
-        if mode == "group-hang" { spin() }
-    }
-    func testArenaMatchesTheTemplateAndOverlapsNothing() { readWorlds() }
-    func testClosedDoorSealsTheArena() {
-        readWorlds()
-        if mode == "group-crash" { fatalError("deliberate crash") }
-    }
-    func testDoorIsReachableFromTheBottomRow() { readWorlds() }
-    func testEverySeedHasOneArenaAndRepeats() { readWorlds() }
-    func testNoLooseMaterialBesideTheDoor() { readWorlds() }
-    func testOpenRouteFromSpawnToDoorAndGoal() { readWorlds() }
-
-    func testPlacementSucceedsOnThreeHundredSeeds() { logRun("testPlacementSucceedsOnThreeHundredSeeds") }
-    func testTemplateGeometryInBothOrientations() { logRun("testTemplateGeometryInBothOrientations") }
-}
-EOF
-
 run() {  # run <mode> [runner args]...; the runner replaces the subshell
     name="$1"; shift
     cd "$pkg" && FIXTURE_MODE="$name" FIXTURE_CHILD="$child" exec python3 "$runner" --jobs 2 \
@@ -522,8 +475,8 @@ expect() {  # expect <name> <exit code> <grep pattern>...
     echo "ok   $name"
 }
 
-expect pass 0 "19 passed, 3 skipped" "swift-testing: 1 tests passed"
-expect chatty 0 "19 passed, 3 skipped"
+expect pass 0 "9 passed, 3 skipped" "swift-testing: 1 tests passed"
+expect chatty 0 "9 passed, 3 skipped"
 expect fail 1 "failed	FixtureTests.AlphaTests/testFails" "failed: FixtureTests.AlphaTests/testFails"
 
 # A quick run skips the tier tests, a slow run then runs them. testSlowTwo has a
@@ -561,135 +514,6 @@ args=""
     || tier_fail "a test that ran is still marked"
 echo "ok   tier-order ($(tr '\n' ' ' < "$work/tier-log.txt"))"
 
-# A fixture group: its tests are heavy enough to run alone each, but share one
-# process; the class's other tests share another one.
-arena=SimulationCoreTests.BossArenaGenerationTests
-arena_tests="testArenaKeepsSpawnGoalVaultsAndStructures testArenaKeepsTheSpawnShaft
-testArenaMatchesTheTemplateAndOverlapsNothing"
-group_tests="$arena_tests testClosedDoorSealsTheArena testDoorIsReachableFromTheBottomRow
-testEverySeedHasOneArenaAndRepeats testNoLooseMaterialBesideTheDoor testOpenRouteFromSpawnToDoorAndGoal"
-other_tests="testPlacementSucceedsOnThreeHundredSeeds testTemplateGeometryInBothOrientations"
-group_log="$work/group-log.txt"
-export FIXTURE_LOG="$group_log"
-# shellcheck disable=SC2086
-group_seed() {  # group_seed <case>: records run times and empties the log
-    printf "5.000\t$arena/%s\n" $group_tests > "$work/timings-$1.tsv"
-    printf "1.000\t$arena/%s\n" $other_tests >> "$work/timings-$1.tsv"
-    : > "$group_log"
-}
-group_fail() {  # group_fail <case> <reason>
-    echo "FAIL $1: $2"; cat "$group_log" "$work/out-$1.txt"; exit 1
-}
-group_ran_once() {  # group_ran_once <test>...: exactly these tests ran, once each
-    [ "$(cut -d ' ' -f 2 "$group_log" | grep -vx fixture | sort)" = "$(printf '%s\n' "$@" | sort)" ]
-}
-group_pids() {  # group_pids <test>...: the processes that ran them, one pid per line
-    for test in "$@"; do grep " $test\$" "$group_log" | cut -d ' ' -f 1; done | sort -u
-}
-group_count() { grep -c . || true; }
-
-group_seed group
-args="--filter BossArenaGenerationTests"
-expect group 0 "xctest: 10 passed in 2 processes"
-# shellcheck disable=SC2086
-{
-    group_ran_once $group_tests $other_tests || group_fail group "a test did not run exactly once"
-    [ "$(group_pids $group_tests | group_count)" = 1 ] || group_fail group "the group ran in several processes"
-    [ "$(group_pids fixture)" = "$(group_pids $group_tests)" ] && [ "$(grep -c ' fixture$' "$group_log")" = 1 ] \
-        || group_fail group "the fixture was not built once, by the group"
-    [ "$(group_pids $other_tests | group_count)" = 1 ] || group_fail group "the other tests were not packed together"
-    [ "$(group_pids $other_tests)" != "$(group_pids $group_tests)" ] \
-        || group_fail group "the group's process ran other tests"
-}
-echo "ok   group-log ($(tr '\n' ' ' < "$group_log"))"
-
-# The plan itself, with the real suite's two long sweeps of the same class. One
-# sweep's name starts with the name of a group member.
-rc=0
-# shellcheck disable=SC2086
-python3 - "$runner" $group_tests > "$work/out-group-plan.txt" 2>&1 <<'PY' || rc=$?
-import importlib.util, sys
-sys.dont_write_bytecode = True
-spec = importlib.util.spec_from_file_location("rut", sys.argv[1])
-rut = importlib.util.module_from_spec(spec); spec.loader.exec_module(rut)
-arena = "SimulationCoreTests.BossArenaGenerationTests/"
-group = [arena + name for name in sys.argv[2:]]
-long_sweep = arena + "testPlacementSucceedsOnThreeHundredSeeds"
-short_sweep = arena + "testArenaKeepsTheSpawnShaftOnEnclosedSeeds"
-light = [arena + "testTemplateGeometryInBothOrientations", arena + "testTooSmallWorldHasNoArena"]
-tests = sorted(group + [long_sweep, short_sweep] + light)
-
-
-def check(name, expected, skipped=(), group_seconds=18.0):
-    seconds = {long_sweep: 339.0, short_sweep: 87.0, **{t: 1.0 for t in light}, **{t: group_seconds for t in group}}
-    plan = [members for _, _, members in rut.make_batches(tests, seconds.get, frozenset(skipped))]
-    if plan != expected:
-        raise SystemExit("%s: planned %s, expected %s" % (name, plan, expected))
-
-
-check("no skips", [[long_sweep], group, [short_sweep], light])
-check("light group", [[long_sweep], [short_sweep], light, group], group_seconds=0.1)
-check("sweeps skipped", [[long_sweep], [short_sweep], group, light], [short_sweep, long_sweep])
-check("one member skipped", [[group[3]], [long_sweep], group[:3] + group[4:], [short_sweep], light], [group[3]])
-PY
-[ "$rc" = 0 ] || { echo "FAIL group-plan: exit $rc"; cat "$work/out-group-plan.txt"; exit 1; }
-echo "ok   group-plan"
-
-# One crash: the members that had not started run together in one new process.
-group_seed group-crash
-expect group-crash 1 "1 crashed, 9 passed in 3 processes" "rerunning [0-9]+ unstarted" \
-    "^failed: $arena/testClosedDoorSealsTheArena$"
-# shellcheck disable=SC2086
-{
-    group_ran_once $group_tests $other_tests || group_fail group-crash "a test did not run exactly once"
-    crash_pid="$(group_pids testClosedDoorSealsTheArena)"
-    before="$(for test in $group_tests; do grep "^$crash_pid $test\$" "$group_log"; done | group_count)"
-    [ "$before" -ge 2 ] || group_fail group-crash "no member ran before the crash"
-    [ "$before" -le 6 ] || group_fail group-crash "fewer than two members were left to rerun"
-    [ "$(group_pids $group_tests | group_count)" = 2 ] \
-        || group_fail group-crash "the rest of the group did not share one new process"
-}
-echo "ok   group-crash-log ($before members up to the crash, $((8 - before)) in one new process)"
-
-# The limits count per test, not per group. This filter matches three members and
-# nothing else, for the reason given at the blocked case below.
-group_seed group-sum
-args="--filter BossArenaGenerationTests/testArena --test-wall-limit 20"
-expect group-sum 0 "built and listed 3 XCTest and 0 Swift Testing tests" "xctest: 3 passed in 1 processes"
-# shellcheck disable=SC2086
-{
-    group_ran_once $arena_tests || group_fail group-sum "a test did not run exactly once"
-    [ "$(group_pids $arena_tests | group_count)" = 1 ] || group_fail group-sum "the group ran in several processes"
-}
-echo "ok   group-sum-log (24 s of tests in one process under a 20 s limit)"
-group_seed group-hang
-args="--filter BossArenaGenerationTests/testArena --test-cpu-limit 5"
-expect group-hang 124 "TIMEOUT \(CPU limit of 5s\): test $arena/testArenaKeepsTheSpawnShaft$" \
-    "built and listed 3 XCTest and 0 Swift Testing tests"
-no_survivors group-hang
-unset FIXTURE_LOG
-
-# A renamed or removed test must not leave its group silently, whatever runs.
-for stale_filter in "" "--filter AlphaTests"; do
-    rc=0
-    # shellcheck disable=SC2086
-    (cd "$pkg" && exec python3 - "$runner" --timings "$work/timings-group-stale.tsv" $stale_filter) \
-        > "$work/out-group-stale.txt" 2>&1 <<'PY' || rc=$?
-import importlib.util, sys
-sys.dont_write_bytecode = True
-spec = importlib.util.spec_from_file_location("rut", sys.argv.pop(1))
-rut = importlib.util.module_from_spec(spec); spec.loader.exec_module(rut)
-arena = "SimulationCoreTests.BossArenaGenerationTests/"
-rut.FIXTURE_GROUPS = ((arena + "testClosedDoorSealsTheArena", arena + "testRenamedAway"),)
-sys.exit(rut.main())
-PY
-    [ "$rc" = 1 ] && grep -qx "error: FIXTURE_GROUPS names $arena/testRenamedAway, which is not a listed test" \
-        "$work/out-group-stale.txt" \
-        || { echo "FAIL group-stale: exit $rc"; cat "$work/out-group-stale.txt"; exit 1; }
-    echo "ok   group-stale${stale_filter:+ ($stale_filter)}"
-done
-args=""
-
 # Pin a crash test and its neighbour into one batch so the rerun path runs.
 printf '1.500\tFixtureTests.BetaTests/testCrashes\n1.500\tFixtureTests.BetaTests/testZAfterCrash\n' \
     > "$work/timings-crash.tsv"
@@ -718,7 +542,7 @@ expect blocked 124 'TIMEOUT \(wall-clock limit of 20s\): test FixtureTests\.Delt
 no_survivors blocked
 # Waiting longer than the CPU limit is not a hang while no CPU is used.
 args="--test-cpu-limit 2"
-expect slow-wait 0 "19 passed, 3 skipped"
+expect slow-wait 0 "9 passed, 3 skipped"
 args=""
 
 (run signal) > "$work/out-signal.txt" 2>&1 &

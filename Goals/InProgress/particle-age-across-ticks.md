@@ -1,7 +1,7 @@
 ---
 id: particle-age-across-ticks
 title: Particles age and fade across ticks
-status: todo
+status: inprogress
 priority: 36
 complexity: 5
 track: noita

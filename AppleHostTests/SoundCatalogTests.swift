@@ -453,6 +453,106 @@ final class SoundCatalogTests: XCTestCase {
         }
     }
 
+    // MARK: - Level balance
+
+    /// The peer groups of `scripts/measure-sfx-levels.py`.
+    private let levelGroups: [(name: String, keys: Set<String>, prefix: String?)] = [
+        ("wand", ["spellCast", "spellHit"], "spellCast-"),
+        ("creature-hurt", ["creatureHurt"], "creatureHurt-"),
+        ("creature-death", ["creatureDeath"], "creatureDeath-"),
+        ("player", ["playerHurt", "playerDeath"], nil),
+        ("pickup", ["goldPickup", "flaskCollect", "flaskPour", "flaskThrow"], nil),
+        ("material", ["materialContact"], "impact-"),
+        ("explosion-low", ["explosionLow"], nil),
+        ("explosion-medium", ["explosionMedium"], nil),
+        ("explosion-high", ["explosionHigh"], nil),
+    ]
+
+    /// Keys that cannot reach their group's level without clipping, with the
+    /// reason. They are left out of the group's spread.
+    private let levelExceptions: [String: String] = [
+        "creatureHurt-crystalstalker": "crystalstalker_hurt_3 reaches full scale below the group's level",
+        "creatureHurt-smallworm": "smallworm_hurt_2 reaches full scale below the group's level",
+    ]
+
+    func testOneShotLevelsAreBalancedWithinTheirGroups() throws {
+        let loader = AudioAssetLoader()
+        var groups: [String: [(key: String, level: Double)]] = [:]
+        var excepted: [String: [(key: String, level: Double)]] = [:]
+        var levels: [String: Double] = [:]
+        var peaks: [String: Double] = [:]
+        for (key, sound) in catalog.sounds.sorted(by: { $0.key < $1.key }) {
+            let matches = levelGroups.filter { $0.keys.contains(key) || $0.prefix.map(key.hasPrefix) == true }
+            XCTAssertEqual(matches.count, 1, "\(key) must be in exactly one level group, not \(matches.map(\.name))")
+            var takeLevels: [Double] = []
+            for take in sound.takes {
+                let buffer = try XCTUnwrap(loader.loadTake(take, gain: sound.gain), take.resource)
+                let samples = UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength))
+                let peak = Double(samples.map(abs).max() ?? 0)
+                XCTAssertLessThanOrEqual(peak, 0.99, "\(key) \(take.resource): gain \(sound.gain) x raw peak "
+                                         + "\(peak / Double(sound.gain))")
+                peaks[key] = max(peak, peaks[key] ?? 0)
+                takeLevels.append(20 * log10(louderHalfRMS(samples)))
+            }
+            let level = takeLevels.reduce(0, +) / Double(takeLevels.count)
+            levels[key] = level
+            for group in matches {
+                if levelExceptions[key] == nil {
+                    groups[group.name, default: []].append((key, level))
+                } else {
+                    excepted[group.name, default: []].append((key, level))
+                }
+            }
+        }
+
+        for group in levelGroups {
+            let members = groups[group.name] ?? []
+            let quietest = try XCTUnwrap(members.min { $0.level < $1.level }, "\(group.name) has no keys")
+            let loudest = try XCTUnwrap(members.max { $0.level < $1.level }, "\(group.name) has no keys")
+            XCTAssertLessThanOrEqual(loudest.level - quietest.level, 2, "\(group.name): quietest \(quietest.key) "
+                                     + "\(quietest.level) dB, loudest \(loudest.key) \(loudest.level) dB")
+            for exception in excepted[group.name] ?? [] {
+                XCTAssertGreaterThan(loudest.level - exception.level, 2, "\(exception.key) is excepted but lies "
+                                     + "within 2 dB of \(loudest.key): \(exception.level) dB, "
+                                     + "\(loudest.level) dB")
+            }
+        }
+        for (key, reason) in levelExceptions {
+            let peak = try XCTUnwrap(peaks[key], "exception \(key) is not in the catalog")
+            XCTAssertTrue((0.97...0.99).contains(peak), "\(key) is excepted (\(reason)) but peaks at \(peak)")
+        }
+        let low = try XCTUnwrap(levels["explosionLow"])
+        let medium = try XCTUnwrap(levels["explosionMedium"])
+        let high = try XCTUnwrap(levels["explosionHigh"])
+        XCTAssertLessThan(low, medium, "explosionLow must stay quieter than explosionMedium")
+        XCTAssertLessThan(medium, high, "explosionMedium must stay quieter than explosionHigh")
+    }
+
+    func testKeysWithTheSameTakesHaveTheSameGain() {
+        var owners: [[String]: (key: String, gain: Float)] = [:]
+        for (key, sound) in catalog.sounds.sorted(by: { $0.key < $1.key }) {
+            let takes = sound.takes.map { "\($0.resource) \($0.startFrame ?? -1) \($0.frames ?? 0)" }.sorted()
+            if let owner = owners[takes] {
+                XCTAssertEqual(sound.gain, owner.gain, "\(key) and \(owner.key) play the same takes")
+            } else {
+                owners[takes] = (key, sound.gain)
+            }
+        }
+    }
+
+    /// The RMS of the louder half of the blocks of about 50 ms, as `to_level`
+    /// in `scripts/audio-gen/generate_sfx.py`.
+    private func louderHalfRMS(_ samples: UnsafeBufferPointer<Float>) -> Double {
+        let block = max(1, samples.count / max(1, samples.count / 2205))
+        let count = samples.count / block
+        func energy(_ range: Range<Int>) -> Double {
+            samples[range].reduce(0) { $0 + Double($1) * Double($1) } / Double(range.count)
+        }
+        guard count >= 2 else { return energy(0..<samples.count).squareRoot() }
+        let loud = (0..<count).map { energy($0 * block..<($0 + 1) * block) }.sorted()[(count / 2)...]
+        return (loud.reduce(0, +) / Double(loud.count)).squareRoot()
+    }
+
     // MARK: - Memory
 
     func testDecodedSoundsFitTheMemoryBudget() {

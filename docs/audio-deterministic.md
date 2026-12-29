@@ -105,7 +105,7 @@ macOS Debug build-for-testing), so the golden hash is checked by `--full`
 ## Platform
 
 The hash is recorded on Apple Silicon (`arch=arm64`), in Release, on macOS
-with Darwin kernel 27.2.0. The Debug configuration gave the same hash and
+with Darwin kernel 27.3.0. The Debug configuration gave the same hash and
 frame count on that machine. The hash depends on the OS AAC decoder and on
 float arithmetic order, so it is not claimed for Intel Macs, iOS, or another
 macOS release.

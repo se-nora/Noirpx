@@ -48,8 +48,10 @@ Summoner species call temporary minions that expire after a fixed duration. Crea
 ## Result
 
 The summoner and its minions are complete as a simulation feature. A living
-summoner calls one minion every 180 ticks, a minion dies of age after 600, and
-calls respect `maxAliveCreatures`. The sub-goals delivered it
+summoner tries to call one minion every 180 ticks (an attempt is lost, not
+saved up, while it is frozen, at the creature cap or with no free spot), a
+minion dies of age 600 ticks after its call, and calls respect
+`maxAliveCreatures`. The sub-goals delivered it
 (`creature-summoner-species` 0.463.0, `creature-summoner-spawn-logic` 0.470.0,
 `creature-minion-ttl` 0.476.0), and `creature-summoner-tests` is delivered with
 this goal. This delivery changes no code, tests or scenario; it verified all
@@ -72,5 +74,7 @@ Verified on this branch: a focused release run (`CreatureSummonTests`,
 `summoner-calls-minions` covers the feature.
 
 Unverified: neither kind has been observed or heard in real play; balance and
-feel are unjudged; the showcase has not been watched in motion; this pass ran no
-windowed launch or iOS run, and no physical device or performance measurement.
+feel are unjudged; the showcase has not been watched in motion. Apart from the
+merge gate, which runs after this text is written, this pass built no macOS or
+iOS app and ran no app launch, showcase render, physical-device test or
+performance measurement.

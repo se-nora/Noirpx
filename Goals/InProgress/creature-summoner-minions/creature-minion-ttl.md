@@ -35,3 +35,30 @@ Minions must expire after a fixed TTL (time-to-live) in ticks so they are tempor
 - [ ] Minion death processed by existing `CaveRun.advanceCreatures()` death handling
 - [ ] Same run seed produces identical minion lifespan sequence
 - [ ] Build succeeds; `Creature.advance` logic unchanged for non-minion kinds
+
+## Result
+
+Summoned minions now die of age after 600 ticks (10 s), so a summoner can no
+longer pile them up. `CreatureSpecies.lifetimeTicks` holds the lifetime and
+`Creature.advance` checks it before the death rule. No shipped world places a
+summoner yet, so this shows only in the `summoner-calls-minions` showcase,
+now long enough to include the first expiry. Its fingerprint was re-recorded;
+no other fingerprint, `rulesVersion` or `runFormatVersion` changed.
+
+Two departures from the text above:
+
+- No TTL field and no countdown: age is the existing `phase` counter, so saves
+  and equality already cover it.
+- Expiry is not the full death path: an expired minion gives no kill credit and
+  no loot. A minion killed by damage still counts.
+
+QA skipped: the only area is `entities`, no host, presentation or Metal path
+changed, and the code review and tester results cover all acceptance criteria.
+
+Not verified: the showcase video played in motion, the running app,
+performance, physical devices.
+
+Follow-ups: dead minion records build up toward the 2048-creature save limit,
+and player-killed minions can be farmed for kill credit; both are recorded in
+`creature-summoner-cave-placement`. New: `creature-minion-expiry-cue`.
+`creature-summoner-tests` now overlaps `CreatureSummonTests` almost completely.

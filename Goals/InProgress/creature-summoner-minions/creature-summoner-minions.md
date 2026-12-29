@@ -44,3 +44,33 @@ Summoner species call temporary minions that expire after a fixed duration. Crea
 - `creature-summoner-spawn-logic` — implement summoner spawn timer + minion spawn in `Creature.advance`
 - `creature-minion-ttl` — implement minion TTL expiration
 - `creature-summoner-tests` — add XCTest coverage for spawn, cap, TTL, determinism
+
+## Result
+
+The summoner and its minions are complete as a simulation feature. A living
+summoner calls one minion every 180 ticks, a minion dies of age after 600, and
+calls respect `maxAliveCreatures`. The sub-goals delivered it
+(`creature-summoner-species` 0.463.0, `creature-summoner-spawn-logic` 0.470.0,
+`creature-minion-ttl` 0.476.0), and `creature-summoner-tests` is delivered with
+this goal. This delivery changes no code, tests or scenario; it verified all
+seven criteria.
+
+Players cannot meet a summoner yet, because no roster places one. The note
+above that `creature-roster-breadth` handles placement is not what happened:
+`creature-summoner-cave-placement` holds that work, including the dead minion
+records that build up toward the 2048-creature save limit and the farming of
+minions for kill credit.
+
+Timing and lifetime both come from `Creature.phase`: there is no stored timer or
+TTL field, and the cadence is the same for every seed. An expired minion gives
+no kill credit or loot.
+
+Verified on this branch: a focused release run (`CreatureSummonTests`,
+`CreatureSpeciesTests`, `SummonerCallsMinionsTests`,
+`ScenarioFingerprintTests`: 42 tests, 0 failures) and `scripts/checks.sh
+--quick`. No new showcase, since nothing visible or behavioural changes;
+`summoner-calls-minions` covers the feature.
+
+Unverified: neither kind has been observed or heard in real play; balance and
+feel are unjudged; the showcase has not been watched in motion; this pass ran no
+windowed launch or iOS run, and no physical device or performance measurement.

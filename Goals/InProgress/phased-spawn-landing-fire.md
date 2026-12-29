@@ -1,7 +1,7 @@
 ---
 id: phased-spawn-landing-fire
 title: Keep generated lava pools contained so no fire reaches the spawn-shaft landing of seed 34 at 128x64
-status: todo
+status: inprogress
 priority: 10
 complexity: 4
 track: sim-engine

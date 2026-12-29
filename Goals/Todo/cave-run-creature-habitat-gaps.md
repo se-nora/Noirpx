@@ -9,6 +9,10 @@ depends: [creature-roster-breadth]
 blocked-by: []
 areas: [entities, worldgen, streaming]
 runner: claude
+refinement-costs: 1.69
+refinement-costs-architect: 0.57
+refinement-costs-manager: 0.97
+refinement-costs-po: 0.15
 ---
 
 ## Why

@@ -10,6 +10,10 @@ depends: [streamed-run-gold, streamed-shop-core, streamed-shop-panel, streamed-s
 blocked-by: []
 areas: [sim-rules, hud, app-host, persistence-core]
 group: streamed-sanctuary-shop
+refinement-costs: 7.04
+refinement-costs-architect: 1.93
+refinement-costs-manager: 4.24
+refinement-costs-po: 0.87
 ---
 
 ## Why

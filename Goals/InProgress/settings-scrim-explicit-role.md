@@ -33,3 +33,25 @@ and a later layout change can break it without any compile error.
 - A test asserts that a hit on the scrim still closes Settings.
 - Showcase: scenarios render the world, not app menus; state that in
   `## Result`.
+
+## Result
+
+The Settings scrim has its own action tag, `.settingsScrim`, so
+`.settingsClose` belongs to the Close button alone. VoiceOver leaves the scrim
+out by that tag, the geometric containment test is gone, and a scrim press
+still closes Settings to the title or the pause screen. Appearance and layout
+are unchanged.
+
+Showcase: scenarios render the world, not app menus, so none is added.
+
+Checked: focused and quick-mode suites, hosted Settings dispatch and headless
+host tests, and a headless Release app (scrim press from title and pause, Close
+button, press inside the panel).
+
+Not verified: VoiceOver on a device or simulator (the unit test is the proof),
+an iOS Simulator build in this pass, `scripts/headless-smoke.sh`, and a pixel
+comparison against `main` (the only layout change is a hit-region tag, which is
+not drawn).
+
+Follow-up: `pause-scrim-explicit-role` (the pause overlay has the same fault,
+and presses on its panel fall through to resume the run).

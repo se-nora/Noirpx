@@ -28,7 +28,10 @@ from and survives saving; `streamed-shop-panel` puts it on screen.
   must not change which spells and wands appear.
 - A counter zone on the hall floor, on the side away from the exit hole, derived
   from `World/StreamedSanctuary.swift` geometry. `sanctuaryIndex` covers the
-  whole room interior, undercroft included, so it is not the zone.
+  whole room interior, undercroft included, so it is not the zone. It keeps to
+  24 or more columns from `centerX`, leaving `centerX +/- 12` to the perk altar
+  (`streamed-perks-core`); if that goal has landed, a test over all rooms and
+  both sides shows the two zones disjoint, inside the hall and clear of the hole.
 - One atomic purchase and reroll call: every check (playing, in the zone, offer
   unsold, affordable, room and reroll index match the request) passes before
   anything changes. A bought spell goes into the streamed wand (a full wand

@@ -33,6 +33,9 @@ status on the same player therefore does nothing in a streamed run.
 - Publish the statuses through `DisplayListState.playerStatuses` so the existing
   `HudBar` rows draw them; update `docs/interfaces/hud.md` and the PLAN.md
   "Survival kit" row, which both say the streamed run has no statuses.
+- If `streamed-perks-core` has landed, Fire Immunity also blocks the burning
+  status as in the Cave Run, and PLAN.md's note about its narrower streamed
+  coverage is updated.
 - Out of scope: new status sources for the streamed run (hazard mapping is
   `player-status-hazard-mapping`'s), falling ice and the flask in the streamed
   run, and any new status.

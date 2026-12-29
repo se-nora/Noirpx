@@ -6,6 +6,10 @@
 /// equal that home row's, because steppers read those through
 /// `self.properties`. Steppers never read tags, density, assetName or blast
 /// chances from `self.properties`.
+///
+/// Rows are rebuilt on every read, several times per cell and tick, so they must
+/// not allocate. Combine tags with `union`: a debug build, which optimizes each
+/// file on its own, makes a heap array for every non-empty `[...]` literal of tags.
 enum MaterialCatalog {
     @inline(__always)
     static func properties(of material: Material) -> MaterialProperties {
@@ -17,12 +21,12 @@ enum MaterialCatalog {
         case .solid:
             return MaterialProperties(
                 stepper: .solid, phase: .static, hardness: 90, density: 100,
-                tags: [.blocksCharacter], assetName: "rock",
+                tags: .blocksCharacter, assetName: "rock",
                 corrodibility: MaterialProperties.Corrodibility.columnGated, blastFireChance: 10)
         case .sand:
             return MaterialProperties(
                 stepper: .sand, phase: .powder, hardness: 30, density: 50,
-                tags: [.blocksCharacter], assetName: "sand",
+                tags: .blocksCharacter, assetName: "sand",
                 motion: .init(gravity: .down, terminalSpeedQ8: 512, maximumStepsPerTick: 2),
                 corrodibility: MaterialProperties.Corrodibility.columnGated, blastFireChance: 30)
         case .water:
@@ -34,38 +38,38 @@ enum MaterialCatalog {
         case .fire:
             return MaterialProperties(
                 stepper: .fire, phase: .energy, hardness: 0, density: 0,
-                tags: [.passThrough, .contactActor], assetName: "fire")
+                tags: .passThrough.union(.contactActor), assetName: "fire")
         case .pitch:
             return MaterialProperties(
                 stepper: .pitch, phase: .static, hardness: 10, density: 80,
-                tags: [.blocksCharacter, .contactActor, .canBurn], assetName: "pitch",
+                tags: .blocksCharacter.union(.contactActor).union(.canBurn), assetName: "pitch",
                 combustion: .init(ignitionThreshold: 100, burnoutAge: 64),
                 blastFireChance: 30)
         case .oil:
             return MaterialProperties(
                 stepper: .oil, phase: .liquid, hardness: 5, density: 20,
-                tags: [.contactActor, .canBurn], assetName: "oil",
+                tags: .contactActor.union(.canBurn), assetName: "oil",
                 combustion: .init(ignitionThreshold: 80, burnoutAge: 48),
                 blastFireChance: 30)
         case .steam:
             return MaterialProperties(
                 stepper: .steam, phase: .gas, hardness: 0, density: 1,
-                tags: [.passThrough], assetName: "steam",
+                tags: .passThrough, assetName: "steam",
                 motion: .init(gravity: .up, terminalSpeedQ8: 1024, maximumStepsPerTick: 4),
                 condensationPoint: 50)
         case .lava:
             return MaterialProperties(
                 stepper: .lava, phase: .liquid, hardness: 20, density: 60,
-                tags: [.contactActor], assetName: "lava",
+                tags: .contactActor, assetName: "lava",
                 blastFireChance: 20, blastSteamChance: 40)
         case .acid:
             return MaterialProperties(
                 stepper: .acid, phase: .liquid, hardness: 15, density: 32,
-                tags: [.contactActor], assetName: "acid", blastSteamChance: 40)
+                tags: .contactActor, assetName: "acid", blastSteamChance: 40)
         case .blood:
             return MaterialProperties(
                 stepper: .blood, phase: .liquid, hardness: 5, density: 20,
-                tags: [.contactActor, .canBurn], assetName: "blood",
+                tags: .contactActor.union(.canBurn), assetName: "blood",
                 combustion: .init(ignitionThreshold: 60, burnoutAge: 24),
                 blastFireChance: 30)
         case .slime:
@@ -74,8 +78,6 @@ enum MaterialCatalog {
                 assetName: "slime", viscosity: 3, blastFireChance: 30)
         case .ice:
             // Ice falls, but without powder pressure spread, so it is static.
-            // Resting ice reads this row many times a tick; a bare tag, unlike
-            // an array literal, allocates nothing in a debug build either.
             return MaterialProperties(
                 stepper: .ice, phase: .static, hardness: 40, density: 35,
                 tags: .blocksCharacter, assetName: "ice",
@@ -83,85 +85,85 @@ enum MaterialCatalog {
         case .gunpowder:
             return MaterialProperties(
                 stepper: .gunpowder, phase: .powder, hardness: 5, density: 40,
-                tags: [.blocksCharacter], assetName: "gunpowder", blastFireChance: 30)
+                tags: .blocksCharacter, assetName: "gunpowder", blastFireChance: 30)
         case .gold:
             return MaterialProperties(
                 stepper: .gold, phase: .powder, hardness: 60, density: 90,
-                tags: [.blocksCharacter], assetName: "gold", blastFireChance: 10)
+                tags: .blocksCharacter, assetName: "gold", blastFireChance: 10)
         case .magicLiquid:
             return MaterialProperties(
                 stepper: .magicLiquid, phase: .liquid, hardness: 10, density: 30,
-                tags: [.contactActor], assetName: "magicLiquid", blastFireChance: 30)
+                tags: .contactActor, assetName: "magicLiquid", blastFireChance: 30)
         case .sanctuaryWall:
             return MaterialProperties(
                 stepper: .sanctuaryWall, phase: .static, hardness: 255, density: 255,
-                tags: [.blocksCharacter, .indestructible], assetName: "sanctuaryWall")
+                tags: .blocksCharacter.union(.indestructible), assetName: "sanctuaryWall")
         case .crystal:
             return MaterialProperties(
                 stepper: .sanctuaryWall, phase: .static, hardness: 255, density: 100,
-                tags: [.blocksCharacter], assetName: "crystal")
+                tags: .blocksCharacter, assetName: "crystal")
         case .corpse:
             return MaterialProperties(
                 stepper: .corpse, phase: .powder, hardness: 20, density: 45,
-                tags: [.blocksCharacter, .contactActor, .canBurn], assetName: "corpse",
+                tags: .blocksCharacter.union(.contactActor).union(.canBurn), assetName: "corpse",
                 combustion: .init(ignitionThreshold: 60, burnoutAge: 40),
                 corrodibility: MaterialProperties.Corrodibility.columnGated, blastFireChance: 30)
         case .bone:
             return MaterialProperties(
                 stepper: .bone, phase: .powder, hardness: 50, density: 55,
-                tags: [.blocksCharacter], assetName: "bone")
+                tags: .blocksCharacter, assetName: "bone")
         case .ash:
             return MaterialProperties(
                 stepper: .ash, phase: .powder, hardness: 5, density: 15,
-                tags: [.blocksCharacter], assetName: "ash")
+                tags: .blocksCharacter, assetName: "ash")
         case .topsoil:
             return MaterialProperties(
                 stepper: .topsoil, phase: .powder, hardness: 15, density: 40,
-                tags: [.blocksCharacter], assetName: "topsoil",
+                tags: .blocksCharacter, assetName: "topsoil",
                 corrodibility: MaterialProperties.Corrodibility.hardnessScaled, blastFireChance: 20)
         case .sandstone:
             return MaterialProperties(
                 stepper: .sandstone, phase: .static, hardness: 70, density: 85,
-                tags: [.blocksCharacter], assetName: "sandstone",
+                tags: .blocksCharacter, assetName: "sandstone",
                 corrodibility: MaterialProperties.Corrodibility.hardnessScaled, blastFireChance: 10)
         case .denseRock:
             return MaterialProperties(
                 stepper: .denseRock, phase: .static, hardness: 95, density: 100,
-                tags: [.blocksCharacter], assetName: "denseRock",
+                tags: .blocksCharacter, assetName: "denseRock",
                 corrodibility: MaterialProperties.Corrodibility.hardnessScaled, blastFireChance: 5)
         case .volcanicRock:
             return MaterialProperties(
                 stepper: .volcanicRock, phase: .static, hardness: 85, density: 95,
-                tags: [.blocksCharacter], assetName: "volcanicRock",
+                tags: .blocksCharacter, assetName: "volcanicRock",
                 corrodibility: MaterialProperties.Corrodibility.hardnessScaled,
                 blastFireChance: 10, blastSteamChance: 20)
         case .permafrost:
             return MaterialProperties(
                 stepper: .permafrost, phase: .static, hardness: 30, density: 40,
-                tags: [.blocksCharacter], assetName: "permafrost",
+                tags: .blocksCharacter, assetName: "permafrost",
                 corrodibility: MaterialProperties.Corrodibility.hardnessScaled,
                 blastFireChance: 10, blastSteamChance: 40, meltPoint: 30)
         case .coal:
             return MaterialProperties(
                 stepper: .coal, phase: .powder, hardness: 20, density: 55,
-                tags: [.blocksCharacter, .contactActor, .canBurn], assetName: "coal",
+                tags: .blocksCharacter.union(.contactActor).union(.canBurn), assetName: "coal",
                 combustion: .init(ignitionThreshold: 80, burnoutAge: 80),
                 corrodibility: MaterialProperties.Corrodibility.hardnessScaled, blastFireChance: 20)
         case .wood:
             return MaterialProperties(
                 stepper: .wood, phase: .static, hardness: 35, density: 60,
-                tags: [.blocksCharacter, .contactActor, .canBurn], assetName: "wood",
+                tags: .blocksCharacter.union(.contactActor).union(.canBurn), assetName: "wood",
                 combustion: .init(ignitionThreshold: 120, burnoutAge: 100),
                 corrodibility: MaterialProperties.Corrodibility.hardnessScaled, blastFireChance: 30)
         case .metal:
             return MaterialProperties(
                 stepper: .metal, phase: .static, hardness: 255, density: 100,
-                tags: [.blocksCharacter], assetName: "metal",
+                tags: .blocksCharacter, assetName: "metal",
                 corrodibility: MaterialProperties.Corrodibility.acidProof, blastFireChance: 0)
         case .glass:
             return MaterialProperties(
                 stepper: .glass, phase: .static, hardness: 200, density: 80,
-                tags: [.blocksCharacter], assetName: "glass",
+                tags: .blocksCharacter, assetName: "glass",
                 corrodibility: MaterialProperties.Corrodibility.acidProof, blastFireChance: 0)
         }
     }

@@ -9,6 +9,9 @@ depends: [boss-arena-daily-seeds]
 blocked-by: []
 areas: [sim-rules, worldgen]
 runner: claude
+refinement-costs: 1.83
+refinement-costs-general-purpose: 1.35
+refinement-costs-manager: 0.48
 ---
 
 ## Why

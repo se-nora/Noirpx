@@ -1,7 +1,7 @@
 ---
 id: witch-noita-size
 title: Make the witch as large on screen as Noita's character
-status: todo
+status: inprogress
 priority: 8
 complexity: 3
 track: noita

@@ -36,3 +36,22 @@ external dependencies.
   branch afterwards.
 
 No showcase scenario: tooling only.
+
+## Result
+
+Removed `package.json`, `package-lock.json`, the npm step in `scripts/new-goal-worktree.sh`, the `node_modules/` line
+in `.gitignore` and the `package-lock.json` exception in AGENTS.md. Nothing tracked used `headroom-ai`. A worktree
+created with the edited script ran no npm and got no `node_modules`.
+
+Not done, owner follow-up: the acceptance step "remove the worktree and branch afterwards" is not met. The loop's role
+guard denies `git worktree remove` in every pass, and the prune script will not collect this worktree. The throwaway
+worktree `/Users/nora/Noirpx-worktrees/headroom-removal-throwaway` (294 MB, clean) and its branch
+`agent/headroom-removal-throwaway` (no commits of its own) still exist. To remove them:
+`git -C /Users/nora/Noirpx-worktrees/integration-main worktree remove /Users/nora/Noirpx-worktrees/headroom-removal-throwaway`
+then `git -C /Users/nora/Noirpx-worktrees/integration-main branch -d agent/headroom-removal-throwaway`.
+
+Also for the owner: the untracked directory `/Users/nora/Noirpx-worktrees/integration-main/node_modules` is left over
+from the removed package and can be deleted.
+
+Unverified: no app build or launch (no Swift, package or Xcode file changed). `merge-goal.sh` in the loop skill still
+allows a top-level `package-lock.json`, which AGENTS.md no longer lists.

@@ -406,7 +406,9 @@ public struct CaveWorldGenerator: Sendable {
                              tunnelHeight: CavernGenerator.clearanceHeight)
         }
 
-        // Template pass: stamp the spawn pad and shaft as the LAST material pass.
+        // Template pass: stamp the spawn pad and shaft over the material passes and
+        // connectivity repair. The safety margin, sealHazards, structures, support
+        // removal and the boss arena follow; containLava runs last.
         var finalSpawnCell2 = spawnCell
         var finalGoalCell2 = goalCell
         var landingCells = Set<Int>()
@@ -538,9 +540,10 @@ public struct CaveWorldGenerator: Sendable {
                              spawn: finalSpawnCell2, goal: finalGoalCell2)
         }
 
-        // Restore the containment of the placed hazards after all tunnel carving
-        // (carveDirectRoute runs after repairConnectivity, so sealHazards must run
-        // last to cover both carving passes).
+        // Restore the containment of the placed hazards after the tunnel carving
+        // above (carveDirectRoute runs after repairConnectivity, so sealHazards must
+        // follow both). Later passes can still open a pool; containLava, the last
+        // material pass, closes lava again.
         sealHazards(grid: &grid, width: w, height: h,
                     lavaCells: lavaCells, gunpowderCells: gunpowderCells,
                     shaftCells: protectedCells)
@@ -577,6 +580,22 @@ public struct CaveWorldGenerator: Sendable {
                 goal: finalGoalCell2,
                 excluded: [vaultCells, connectorKeepOut, landingCells] + structureCells
             )
+        }
+
+        // Containment is the last material pass: carving, support removal and
+        // the arena can all open the side or floor of a pool.
+        var keepEmpty = protectedCells.union(layout?.maximalFootprint ?? [])
+        keepEmpty.insert(finalSpawnCell2.1 * w + finalSpawnCell2.0)
+        keepEmpty.insert(finalGoalCell2.1 * w + finalGoalCell2.0)
+        if let rect = arena?.outerRect {
+            for y in rect.minY...rect.maxY {
+                for x in rect.minX...rect.maxX { keepEmpty.insert((y - originY) * w + x - originX) }
+            }
+        }
+        let placer = BossArenaPlacer(generator: self)
+        containLava(grid: &grid, width: w, height: h, keepEmpty: keepEmpty) { before, after in
+            placer.keepsRoutes(before: before, after: after, spawn: finalSpawnCell2, goal: finalGoalCell2,
+                               arena: arena)
         }
 
         // Capture pre-pass grid if requested.
@@ -627,7 +646,7 @@ public struct CaveWorldGenerator: Sendable {
 
     /// Internal inspection entry point used by tests.
     /// - Parameters:
-    ///   - stampSpawnTemplate: When true, stamps the spawn pad and shaft as the last material pass (default).
+    ///   - stampSpawnTemplate: When true, stamps the spawn pad and shaft (default); lava containment still runs last.
     ///   - capturePrePass: When true, captures the grid state after revalidation, just before the template pass.
     /// - Returns: The generated world and optionally the pre-pass grid.
     func generateInspected(stampSpawnTemplate: Bool, capturePrePass: Bool) -> (world: CaveWorld, prePass: [[Material]]?) {
@@ -1979,6 +1998,62 @@ public struct CaveWorldGenerator: Sendable {
                 }
             }
         }
+    }
+
+    /// Leaves no lava with an open or loose cell beside or below it, or with
+    /// gunpowder anywhere around it: that neighbour becomes rock, or the lava
+    /// itself when a `keepEmpty` cell must stay. When the new walls would close
+    /// a way that `keepsRoutes` reports, every leaking lava cell becomes rock
+    /// instead and no wall is added.
+    /// - Returns: True when that fallback was used.
+    @discardableResult
+    func containLava(grid: inout [[Material]], width: Int, height: Int, keepEmpty: Set<Int>,
+                     keepsRoutes: (_ before: [[Material]], _ after: [[Material]]) -> Bool = { _, _ in true }) -> Bool {
+        let before = grid
+        var filledOpenCell = false
+        for gy in 0..<height {
+            for gx in 0..<width where grid[gy][gx] == .lava {
+                let leaks = lavaLeaks(grid, gx, gy, width: width, height: height)
+                if leaks.contains(where: { keepEmpty.contains($0.1 * width + $0.0) }) {
+                    grid[gy][gx] = .solid
+                    continue
+                }
+                for (x, y) in leaks {
+                    if grid[y][x] == .empty { filledOpenCell = true }
+                    grid[y][x] = .solid
+                }
+            }
+        }
+        guard filledOpenCell, !keepsRoutes(before, grid) else { return false }
+        grid = before
+        for gy in 0..<height {
+            for gx in 0..<width where grid[gy][gx] == .lava
+                && !lavaLeaks(grid, gx, gy, width: width, height: height).isEmpty {
+                grid[gy][gx] = .solid
+            }
+        }
+        return true
+    }
+
+    /// The neighbours of a lava cell that let it out or that it sets off.
+    private func lavaLeaks(_ grid: [[Material]], _ gx: Int, _ gy: Int, width: Int, height: Int) -> [(Int, Int)] {
+        var leaks: [(Int, Int)] = []
+        for y in max(0, gy - 1)...min(height - 1, gy + 1) {
+            for x in max(0, gx - 1)...min(width - 1, gx + 1) where x != gx || y != gy {
+                let neighbour = grid[y][x]
+                let besideOrBelow = y == gy || (x == gx && y == gy - 1)
+                if neighbour == .gunpowder || (besideOrBelow && neighbour != .lava && !holdsLava(neighbour)) {
+                    leaks.append((x, y))
+                }
+            }
+        }
+        return leaks
+    }
+
+    /// Static rock or built material that neither burns nor melts.
+    private func holdsLava(_ material: Material) -> Bool {
+        let properties = material.properties
+        return properties.phase == .static && !properties.isFlammable && properties.meltPoint == nil
     }
 
     /// Clears dangerous material from the spawn and goal safety margin.

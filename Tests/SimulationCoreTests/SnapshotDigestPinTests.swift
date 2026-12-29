@@ -6,15 +6,17 @@ import XCTest
 /// chunk array buffer was recycled. A difference means published or simulated
 /// bytes changed. A pin is re-recorded only when a rules, digest or spawn
 /// content change moves the world, never to make a buffer or scheduling change
-/// pass; the old values stay in git history. Six re-records so far: the digest
+/// pass; the old values stay in git history. Seven re-records so far: the digest
 /// layout change of version 21, which appended the liquid flow field to every
 /// digest; rulesVersion 32, where lava spends heat boiling water (only the cave
 /// pins moved); digest version 22, which moved the version word of every digest
 /// and put biome structure rooms into the roster-generated cave worlds; digest
 /// version 23 (saved debris), which moved only the version word;
 /// terrainVersion 4, the streamed world's denser pockets (only the streamed
-/// pins moved); and the wider biome creature rosters, which changed who spawns
-/// in the cave level (only the cave pins moved).
+/// pins moved); the wider biome creature rosters, which changed who spawns
+/// in the cave level (only the cave pins moved); and lava containment, which
+/// turns the leaking edges of generated pools to rock (only the cave pins
+/// moved).
 ///
 /// Every scenario holds the last two published snapshots, as the app does, so a
 /// buffer reused while still referenced shows up in a digest.
@@ -24,8 +26,8 @@ final class SnapshotDigestPinTests: XCTestCase {
     private static let pinInterval: UInt64 = 50
 
     private static let cavePhasedPins: [UInt64] = [
-        18201570598398168273, 15541516971362490912, 17119577978004419214,
-        2317034220755941146, 4343968386034222995, 7048410294103294930,
+        13440689788524488496, 14694152770403348536, 10843358888375801724,
+        12345835736290055364, 2497129516276498413, 15259502261420162788,
     ]
     private static let streamedPins: [UInt64] = [
         18203067838275232412, 15198822485038901517, 18080086936043470644,

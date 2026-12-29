@@ -40,9 +40,10 @@
 // Re-recorded for rulesVersion 36 (terrain tier materials) on main at commit
 // a4f70cf35 plus that change. Byte count and session digest unchanged, byte hash
 // moved (13_298_502_222_921_032_473 -> 17_167_981_638_005_386_086).
-// Re-record protocol: only a commit that bumps rulesVersion or digestVersion, or
-// changes what the fixture level spawns, may re-record, taking values from the
-// failure message; no other change may touch them.
+// Re-record protocol: only a commit that bumps rulesVersion or digestVersion,
+// changes what the fixture level spawns, or changes the fixture's generated
+// world may re-record, taking values from the failure message; no other change
+// may touch them.
 
 /// Pins the run save of a non-sanctuary cave run: the byte count and hash of its
 /// format 7 projection (the save without its checksum, so the pins move only
@@ -58,9 +59,11 @@ final class SanctuarySaveFixtureTests: XCTestCase {
     private let fixtureTicks = 120
 
     private let expectedByteCount = 902_870
-    private let expectedByteHash: UInt64 = 17_167_981_638_005_386_086
-    private let expectedSessionDigest: UInt64 = 17_608_294_974_961_150_890
-    private let expectedRestoredSessionDigest: UInt64 = 17_608_294_974_961_150_890
+    // Updated after lava containment changed the generated world (byte hash was
+    // 17_167_981_638_005_386_086, session digests 17_608_294_974_961_150_890).
+    private let expectedByteHash: UInt64 = 8_295_145_835_038_460_567
+    private let expectedSessionDigest: UInt64 = 13_825_562_902_006_418_118
+    private let expectedRestoredSessionDigest: UInt64 = 13_825_562_902_006_418_118
 
     /// FNV-1a 64-bit over the bytes.
     private func fnv1a64(_ bytes: [UInt8]) -> UInt64 {

@@ -2558,6 +2558,15 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   about 0.7 ms and decoded in about 30 ms on an Apple silicon development
   machine; this is not iPhone evidence. See
   [save format](docs/interfaces/save-format.md#measured-size).
+- **Lava containment is the last generation pass:** carving, support removal
+  and the boss arena can each open the side or floor of a placed pool, and a
+  pool can sit beside loose material that runs away, so walling at placement or
+  in `sealHazards` cannot keep it in. One pass over the finished grid, after the
+  arena, turns every leaking neighbour of lava into rock (or the lava itself
+  beside a cell that must stay open), with a whole-world fallback that turns the
+  leaking lava to rock when the walls would close a route. It bumps no rules or
+  digest version: only generated cells change. Tradeoff: a contained pool still
+  burns its surface, so fire can reach burnables above or diagonal to it.
 - **Biome structure rooms are a late stamping pass:** each roster biome stamps
   one sealed room (a patterned interior inside a one-cell solid ring, in
   `solid` rock only) through `StructureGenerator`, after `sealHazards` and

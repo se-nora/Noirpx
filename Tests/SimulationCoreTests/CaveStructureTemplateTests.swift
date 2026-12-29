@@ -317,14 +317,14 @@ final class CaveStructureTemplateTests: XCTestCase {
 
     func testPinnedStructureWorldFingerprints() {
         let pinned: [Int: UInt64] = [
-            1: 0xef74de930694d615,
-            2: 0x5426ad64f4ff2c5a,
-            3: 0x8c1220ce902ef9ac,
-            4: 0xd0fce82f86bcff5b,
-            5: 0xe05c05710cf41963,
-            6: 0x34e7a3f85a527659,
-            7: 0x8f3431fbc4f6cc21,
-            8: 0xe734fbe5f333f070,
+            1: 0xa7b3411bc41d23ba,
+            2: 0x62e2aebc2a15e65d,
+            3: 0xeb062018ca2466a6,
+            4: 0xc51152360d64bf59,
+            5: 0x41e9429840deac96,
+            6: 0xee0e32262e4e5352,
+            7: 0x4636e8909f0f716d,
+            8: 0xb108ba17b1071c87,
         ]
         for level in Self.levels {
             let fingerprint = worldFingerprint(structureWorldCache.entry(level: level, seed: 42).world)
@@ -334,16 +334,16 @@ final class CaveStructureTemplateTests: XCTestCase {
     }
 
     func testPassOnlyChangesStructureCells() {
-        // Main's worlds before the structure pass existed, recorded with the
-        // same fingerprint encoding.
+        // Worlds without the structure pass, after lava containment, recorded
+        // with the same fingerprint encoding.
         let prechange: [UInt64: [Int: UInt64]] = [
             42: [
-                1: 0xde9dc5c44017bdc5, 2: 0x9c1991e6d073de5e, 3: 0x73ae2a499fc622a8, 4: 0x6c2a7cd7f55a50c6,
-                5: 0xa5dff810b833a923, 6: 0x0eb742fb6d5d0ea9, 7: 0x50f20f520994f871, 8: 0x8f62e8e512904140,
+                1: 0xbf2093dad66cf7ea, 2: 0x75831dd93e89d959, 3: 0x42dcc7e366c9e7a2, 4: 0x58f914628c78fc44,
+                5: 0x41b53661c7509df6, 6: 0x0feb6cd542fb8f42, 7: 0xaa20c6723e18365d, 8: 0xc4205b4eec86aa97,
             ],
             7: [
-                1: 0x291a9ca3a092ffdd, 2: 0x18f5ddf6bf1c805d, 3: 0x68df01c9f7cf6d7d, 4: 0x5b9736c1c944c22d,
-                5: 0x2db3a1a4287bbd24, 6: 0xc04e2f90df178918, 7: 0x4f1ca5a11c4fce30, 8: 0xd996f0df952b6105,
+                1: 0x291a9ca3a092ffdd, 2: 0xcf6b66c75d94f384, 3: 0x68df01c9f7cf6d7d, 4: 0xff0aef32bb298102,
+                5: 0x9d460f7106254e7b, 6: 0xc04e2f90df178918, 7: 0x4f1ca5a11c4fce30, 8: 0x45efa2e036462acf,
             ],
         ]
         for seed: UInt64 in [42, 7] {

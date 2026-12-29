@@ -102,7 +102,9 @@ Five new cave-generation goals, all `track: noita`, depending on `cave-navigatio
 - Larger empty areas reduce solid rock available for material placement; placement budgets
   (pools, pockets, veins) may need rebalancing per band.
 - Tunnel widening interacts with `repairConnectivity` and `sealHazards`; hazards must stay sealed
-  after carving.
+  after carving. Lava containment runs last, over the finished grid (see
+  [Safety guarantees](cave-world-and-cave-run.md#safety-guarantees)); it does not bump
+  `digestVersion`, since the digest format is unchanged.
 - Sub-goals share the `worldgen` area and cannot run concurrently per the scheduler area rule.
 
 No host features are claimed.

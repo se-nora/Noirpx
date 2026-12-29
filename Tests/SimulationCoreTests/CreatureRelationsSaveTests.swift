@@ -335,9 +335,11 @@ final class CreatureRelationsSaveTests: XCTestCase {
         // Re-recorded for the wider level 1 roster (cowardmite, healmender):
         // both runs save more creatures, so both byte counts and hashes moved.
         // Re-recorded for save format 10 (saved material throws): the debris
-        // block's throw count adds one byte, 0.
+        // block's throw count adds one byte, 0. Re-recorded after lava
+        // containment changed the fixture's world: its hash was
+        // 1_022_665_589_484_930_658; seed 42 did not move.
         let pins: [(run: CaveRun, byteCount: Int, hash: UInt64)] = [
-            (fixture, 902_870, 1_022_665_589_484_930_658),
+            (fixture, 902_870, 4_716_357_896_516_992_619),
             (seed42, 900_147, 2_804_883_588_827_420_500)
         ]
         for pin in pins {

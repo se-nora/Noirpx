@@ -15,7 +15,9 @@ fills depressions, sealed water pools are walled in solid, and small
 Connectivity repair is described as natural-pipeline behavior only.
 
 **Pad and shaft contract.** When the template fits (`width >= 30 && height >= 56`),
-a fixed pad and shaft are stamped as the last material pass. Geometry (grid
+a fixed pad and shaft are stamped after the material passes and connectivity
+repair. The safety margin, `sealHazards`, structures, support removal and the
+boss arena follow, and lava containment (`containLava`) runs last. Geometry (grid
 coordinates, row increasing upward):
 
 - `padFloorRow = h - 23`.
@@ -438,11 +440,22 @@ CaveRun.init(seed: UInt64, width: Int = 1024, height: Int = 512, biomeConfig: Ca
 - Hazard materials never placed within Chebyshev distance 6 of spawn/goal
 - A spawn shaft that opens into a cavern has a rock landing floor a body height
   below the opening, as wide as the template footprint (none when the world floor
-  is closer). Fall damage kills from a 74-cell drop, so landing on it costs
-  health but not the run, and the character can walk away. Every material
-  between the opening and the floor turns to rock; vaults keep their cells
-- Hazard containment walls are built only beside lava that survives the template
-  pass, so a removed pool leaves nothing inside the spawn room
+  is closer, so a short world such as 128×64 may have no landing floor). Fall
+  damage kills from a 74-cell drop, so landing on it costs health but not the
+  run, and the character can walk away. Every material between the opening and
+  the floor turns to rock; vaults keep their cells
+- Lava stays in its pool: the last generation pass, after the boss arena, leaves
+  no lava with an open or loose cell beside or below it, or with gunpowder in any
+  of its 8 neighbours. Only static material that neither burns nor melts holds
+  lava; powders, other liquids, pitch, wood and ice do not. A leaking neighbour
+  becomes rock. Beside a cell that must stay open (the spawn and its shaft,
+  vaults, the arena, the goal) the lava becomes rock instead. Where the new
+  walls would close the way from the spawn to the goal (open cells, or a
+  character body) or to the arena door, every leaking lava cell of the world
+  becomes rock and no wall is added. Fire that lava starts on its surface can
+  still reach burnables above or diagonal to the pool, and gunpowder further
+  away; acid and magic liquid can open a wall from outside
+- A pool that the spawn template removed leaves nothing inside the spawn room
 - Band config validated at init: contiguous, full coverage, multiplier > 0
 
 ### Cavern layout
@@ -467,7 +480,7 @@ the noise-corridor, rectangular-chamber, walled-shaft, and side-branch passes.
   fill, and 6 rows above them stay clear of material passes, so players and wide creatures
   have flat ground. A ledge is added only with 16 rows of headroom; this is the one step after the opening that adds rock.
 - **Supports**: sand, ice, slime, gold, lava, and pockets sit on rock below them (`gy - 1`;
-  rows ascend). A last pass removes loose material left over open space and terrain
+  rows ascend). A later pass removes loose material left over open space and terrain
   tiers cut off from all rock (see [Terrain tiers](materials-reactions.md#terrain-tiers-identifiers-21-29)).
 - **Material passes** may narrow local clearance. `repairConnectivity` carves 7×11.
 
@@ -505,10 +518,11 @@ order. A `CaveStructure` holds its `kind`, its `center` (world coordinates),
 outside the cave generator has no structures.
 
 **Pipeline position.** The pass runs after `sealHazards` and before
-`enforceBorders`; the later passes touch only the border, the spawn and goal cells
-and cells over open space, so a stamped footprint survives them. Because it is the
-last content pass, a world with the pass equals the same world without it except
-at the non-solid interior cells the pass writes.
+`enforceBorders`; the later passes touch only the border, the spawn and goal
+cells, cells over open space, the boss arena (which keeps clear of structures)
+and the neighbours of lava (which a room keeps at a distance), so a stamped
+footprint survives them. A world with the pass equals the same world without it
+except at the non-solid interior cells the pass writes.
 
 **Placement.** A footprint is the interior plus its one-cell ring. Bands are
 visited round-robin from a hashed start (salt `0x57C700`). Per band the search

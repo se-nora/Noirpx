@@ -10,6 +10,10 @@ blocked-by: []
 areas: [app-host, persistence-io]
 group: streamed-run-suspend-save
 runner: claude
+refinement-costs: 6.63
+refinement-costs-architect: 1.65
+refinement-costs-manager: 4.02
+refinement-costs-po: 0.96
 ---
 
 ## Why

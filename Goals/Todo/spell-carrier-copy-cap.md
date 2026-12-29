@@ -9,6 +9,9 @@ depends: [spell-payload-copy-modifiers]
 blocked-by: []
 areas: [spell-system]
 runner: claude
+refinement-costs: 1.81
+refinement-costs-general-purpose: 1.35
+refinement-costs-manager: 0.46
 ---
 
 ## Why

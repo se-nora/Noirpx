@@ -6,7 +6,7 @@ priority: 38
 complexity: 7
 track: noita
 depends: [material-thermal-model, streamed-run-player-statuses]
-blocked-by: [owner decides freeze at extreme cold and damage from nearby heat]
+blocked-by: [owner decides damage from nearby heat]
 areas: [sim-rules, player, streaming, persistence-core, hud]
 runner: claude
 ---
@@ -41,9 +41,12 @@ values kept as named constants in one place:
 | 33 to 40 °C | none |
 | below 33 °C | cold: walks 25 % slower |
 | below 30 °C | freezing: walks 50 % slower |
-| 28 °C and below | the existing `frozen` status for 120 ticks; when it ends the body is at 30 °C |
+| 28 °C and below | frozen solid (the existing `frozen` status) until the witch has warmed herself back to 30 °C |
 
-The last rule gives the player time to leave, so cold never holds them for good.
+Owner (2026-12-29): at extreme cold the player freezes solid; the player is a witch and slowly regains
+body heat; a very cold witch also walks slower. So while frozen the body ignores the surroundings and
+warms by 1 °C per second (first value): frozen for 2 seconds, then free at 30 °C, still at half speed
+until it warms further. Cold never holds the player for good.
 
 What this means in play:
 
@@ -83,6 +86,8 @@ it to 37 °C, as statuses do not follow the player either.
 - Stepping wet onto ice does not freeze the player on that tick or within the next 5 seconds.
 - One test per row of the "in play" table gives the stated result; times within 10 %.
 - Drying off or leaving the cold brings the body back above 33 °C within 10 seconds in a temperate cave.
+- A frozen player's body temperature rises each tick even in the coldest surroundings, and they are
+  free within 2 seconds at half walking speed.
 - A player held in the cold is frozen, breaks free, and can walk for at least 3 seconds before freezing
   again.
 - Overheating beside lava without touching it costs 1 HP per second; with fire immunity it costs none.

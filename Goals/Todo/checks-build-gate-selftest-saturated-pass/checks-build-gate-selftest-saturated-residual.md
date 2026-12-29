@@ -11,6 +11,9 @@ group: checks-build-gate-selftest-saturated-pass
 runner: claude
 complexity: 5
 refinement-costs: 6.09
+refinement-costs-architect: 1.66
+refinement-costs-manager: 4.05
+refinement-costs-po: 0.38
 ---
 ## Why
 

@@ -10,6 +10,9 @@ blocked-by: []
 areas: [sim-engine, sim-rules]
 runner: claude
 refinement-costs: 7.52
+refinement-costs-architect: 2.11
+refinement-costs-manager: 4.79
+refinement-costs-po: 0.62
 ---
 
 ## Why

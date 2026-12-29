@@ -10,6 +10,8 @@ areas: [app-host, hud, simulation-worker, replay]
 runner: claude
 complexity: 5
 refinement-costs: 1.47
+refinement-costs-architect: 0.71
+refinement-costs-manager: 0.76
 ---
 
 ## Why

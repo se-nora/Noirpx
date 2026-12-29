@@ -11,6 +11,8 @@ areas: [audio, hud, sim-engine]
 group: wand-part-pickup-feedback
 runner: claude
 refinement-costs: 0.39
+refinement-costs-general-purpose: 0.36
+refinement-costs-manager: 0.03
 ---
 
 ## Why

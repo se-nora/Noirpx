@@ -11,6 +11,9 @@ areas: [rendering, renderer, app-host]
 group: world-sky-parallax-stack
 runner: claude
 refinement-costs: 8.05
+refinement-costs-architect: 2.72
+refinement-costs-manager: 4.77
+refinement-costs-po: 0.56
 ---
 
 ## Why

@@ -11,6 +11,9 @@ areas: [rendering, renderer]
 group: witch-silhouette-readability
 runner: claude
 refinement-costs: 6.53
+refinement-costs-architect: 2.22
+refinement-costs-manager: 3.76
+refinement-costs-po: 0.55
 ---
 
 ## Why

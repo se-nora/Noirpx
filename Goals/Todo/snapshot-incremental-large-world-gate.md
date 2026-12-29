@@ -10,6 +10,8 @@ areas: [tests-infra]
 complexity: 5
 runner: claude
 refinement-costs: 0.64
+refinement-costs-general-purpose: 0.63
+refinement-costs-manager: 0.01
 ---
 
 ## Why

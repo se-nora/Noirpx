@@ -11,6 +11,8 @@ areas: [app-host, ui, hud, sim-rules, worldgen]
 group: sanctuary-gameplay-space
 runner: claude
 refinement-costs: 0.64
+refinement-costs-general-purpose: 0.63
+refinement-costs-manager: 0.01
 ---
 
 ## Why

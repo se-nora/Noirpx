@@ -11,6 +11,8 @@ areas: [character]
 runner: claude
 group: ragdoll-death-takeover
 refinement-costs: 6.18
+refinement-costs-architect: 2.02
+refinement-costs-manager: 4.16
 ---
 
 ## Why

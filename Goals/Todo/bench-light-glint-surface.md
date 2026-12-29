@@ -10,6 +10,8 @@ blocked-by: []
 areas: [rendering, benchmarks]
 runner: claude
 refinement-costs: 1.60
+refinement-costs-architect: 0.82
+refinement-costs-manager: 0.78
 ---
 
 ## Why

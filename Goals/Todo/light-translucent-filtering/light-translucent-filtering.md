@@ -11,6 +11,9 @@ areas: [rendering, renderer]
 group: light-translucent-filtering
 runner: claude
 refinement-costs: 1.85
+refinement-costs-architect: 0.79
+refinement-costs-manager: 0.93
+refinement-costs-po: 0.13
 ---
 
 ## Why

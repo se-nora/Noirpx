@@ -11,6 +11,9 @@ areas: [character]
 runner: claude
 group: ragdoll-world-interaction
 refinement-costs: 7.34
+refinement-costs-architect: 2.06
+refinement-costs-manager: 4.47
+refinement-costs-po: 0.81
 ---
 
 ## Why

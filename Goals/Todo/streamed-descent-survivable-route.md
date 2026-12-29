@@ -10,6 +10,9 @@ blocked-by: []
 areas: [worldgen, streaming]
 runner: claude
 refinement-costs: 9.13
+refinement-costs-architect: 5.11
+refinement-costs-manager: 3.47
+refinement-costs-po: 0.55
 ---
 ## Why
 PLAN.md pillar "Descent and run structure". The streamed run uses Cave Run's

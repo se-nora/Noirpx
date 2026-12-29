@@ -11,6 +11,9 @@ areas: [rendering]
 runner: claude
 group: ragdoll-lighting
 refinement-costs: 6.67
+refinement-costs-architect: 1.87
+refinement-costs-manager: 3.88
+refinement-costs-po: 0.92
 ---
 
 ## Why

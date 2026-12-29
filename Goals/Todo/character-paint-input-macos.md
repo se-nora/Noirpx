@@ -10,6 +10,8 @@ blocked-by: []
 areas: [app-host, simulation-worker]
 runner: claude
 refinement-costs: 0.39
+refinement-costs-general-purpose: 0.36
+refinement-costs-manager: 0.03
 ---
 
 ## Why

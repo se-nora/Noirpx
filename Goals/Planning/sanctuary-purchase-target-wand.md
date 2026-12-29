@@ -10,6 +10,8 @@ blocked-by: [nora-decision-active-wand-switch]
 areas: [sim-rules, persistence-core, app-host, hud]
 runner: claude
 refinement-costs: 0.39
+refinement-costs-general-purpose: 0.36
+refinement-costs-manager: 0.03
 ---
 
 ## Why

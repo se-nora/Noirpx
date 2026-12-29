@@ -11,6 +11,8 @@ areas: [rendering]
 group: emissive-light-merging
 runner: claude
 refinement-costs: 1.53
+refinement-costs-general-purpose: 0.99
+refinement-costs-manager: 0.54
 ---
 
 ## Why

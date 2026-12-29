@@ -10,6 +10,8 @@ blocked-by: [nora-decision-caster-wand-drop]
 areas: [entities, spells, persistence-core, rendering]
 runner: claude
 refinement-costs: 0.39
+refinement-costs-general-purpose: 0.36
+refinement-costs-manager: 0.03
 ---
 
 ## Why

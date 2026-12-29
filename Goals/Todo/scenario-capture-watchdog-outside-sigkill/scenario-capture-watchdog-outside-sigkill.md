@@ -11,6 +11,9 @@ areas: [tests-infra]
 runner: claude
 group: scenario-capture-watchdog-outside-sigkill
 refinement-costs: 7.67
+refinement-costs-architect: 2.19
+refinement-costs-manager: 4.82
+refinement-costs-po: 0.66
 ---
 
 ## Why

@@ -11,6 +11,10 @@ areas: [renderer, rendering, app-host, tests-infra]
 group: renderer-atlas-effective-incremental
 runner: claude
 refinement-costs: 5.93
+refinement-costs-architect: 3.86
+refinement-costs-general-purpose: 0.63
+refinement-costs-manager: 1.06
+refinement-costs-po: 0.38
 ---
 
 ## Why

@@ -11,6 +11,9 @@ areas: [character]
 runner: claude
 group: ragdoll-attachments
 refinement-costs: 6.37
+refinement-costs-architect: 1.65
+refinement-costs-manager: 4.16
+refinement-costs-po: 0.56
 ---
 
 ## Why

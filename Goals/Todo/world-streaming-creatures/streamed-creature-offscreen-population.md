@@ -10,6 +10,10 @@ blocked-by: []
 areas: [creature-ai, entities, streaming]
 group: world-streaming-creatures
 runner: claude
+refinement-costs: 1.74
+refinement-costs-architect: 0.57
+refinement-costs-manager: 0.97
+refinement-costs-po: 0.20
 ---
 
 ## Why

@@ -1,12 +1,12 @@
 ---
 id: player-body-temperature
 title: The player's body warms and cools with the surroundings
-status: planning
+status: todo
 priority: 38
 complexity: 7
 track: noita
 depends: [material-thermal-model, streamed-run-player-statuses]
-blocked-by: [owner decides damage from nearby heat]
+blocked-by: []
 areas: [sim-rules, player, streaming, persistence-core, hud]
 runner: claude
 ---
@@ -38,7 +38,8 @@ values kept as named constants in one place:
 | Body | Effect |
 |---|---|
 | 40 °C and above | overheated: loses 1 HP per second, cause fire; blocked by the fire immunity perk |
-| 33 to 40 °C | none |
+| 38 to 40 °C | sweating: warming is half as fast, with drops running off the player |
+| 33 to 38 °C | none |
 | below 33 °C | cold: walks 25 % slower |
 | below 30 °C | freezing: walks 50 % slower |
 | 28 °C and below | frozen solid (the existing `frozen` status) until the witch has warmed herself back to 30 °C |
@@ -56,10 +57,15 @@ What this means in play:
 | dry, Frozen Vault (-5 °C) | 33.9 °C | nothing |
 | staying wet on 0 °C ice in a temperate cave | 32 °C | 25 % slower after about 16 seconds, never frozen |
 | staying wet in the Frozen Vault | 24.5 °C | frozen after about 13 seconds |
-| standing beside a lava pool | up to 44.5 °C | overheated after about 5 seconds |
+| standing beside a lava pool | up to 44.5 °C | sweating after about 1.5 seconds, overheated after about 9 |
+
+**Sweating** (owner, 2026-12-29: strong nearby heat is welcome; it makes the player sweat and, past a
+threshold, slowly costs health). At 38 °C and above, the step towards a warmer target uses twice the
+time constant. That cooling is the purpose of the drops: they show only while it applies, are drawn
+from published state, and never change the world.
 
 **Visible to the player.** One line in the HUD status block (`HudBar.statusLines`) while an effect is
-active: Cold, Freezing or Overheated with the body temperature in whole degrees. Frozen keeps its row.
+active: Cold, Freezing, Sweating or Overheated with the body temperature in whole degrees. Frozen keeps its row.
 Add the states to `Sources/HUDRender/UICatalog.swift`.
 
 **Saved state.** The value is in both save codecs and in the session digests. Bump the format and rules
@@ -90,6 +96,8 @@ it to 37 °C, as statuses do not follow the player either.
   free within 2 seconds at half walking speed.
 - A player held in the cold is frozen, breaks free, and can walk for at least 3 seconds before freezing
   again.
+- Sweating starts at 38 °C and stops below it; drops are drawn only then, and between 38 and 40 °C
+  warming takes twice as long.
 - Overheating beside lava without touching it costs 1 HP per second; with fire immunity it costs none.
 - The Cave Run and the streamed run give the same temperatures for the same cells and inputs.
 - Same-seed replay is identical. Saving while freezing and restoring continues with the same digests.

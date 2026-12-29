@@ -31,7 +31,7 @@ Nests must be destructible by player actions (spells, explosions, wands) and env
 - Nest footprint for collision: all cells in `position.x..<position.x+size.x`, `position.y..<position.y+size.y`
 - No new damage types — reuse `DamageType` and `DamageSource` enums
 - Nest resistance profile: define per `NestKind` (e.g., organic weak to fire, crystal resistant to physical)
-- Death effects: when destroyed, emit particles/blood equivalent (reuse `ExplosionSpawn` or new `NestDestructionEvent` for audio/visual)
+- Death effects: a destroyed nest leaves real material cells or debris (reuse `CreatureRemains` or `ExplosionSpawn`) and publishes a `NestDestructionEvent` for audio; no draw-only particles
 - Cleanup: destroyed nests removed from `CaveRun.nests` array (or marked `destroyed=true` and filtered)
 
 ## Acceptance

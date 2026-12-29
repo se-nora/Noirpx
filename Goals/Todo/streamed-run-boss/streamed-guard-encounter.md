@@ -54,6 +54,10 @@ should too. PLAN.md pillar 4.
 - Until no guard is alive, the witch cannot leave the arena or enter the goal
   room, also after digging and blasts.
 - A partly entered body does not start the fight.
+- Once streamed runs take run modifiers (`streamed-run-seed-and-modifiers`;
+  whichever goal lands second adds this): in a `pacifist` run no guard spawns,
+  the arena never seals, its generated floor seal is open, there is no guard
+  reward, and saving and loading such a run works.
 - A run saved during the fight and loaded keeps the witch as saved and has the
   guard at full health; the ways seal again once the witch is fully inside.
 - A run saved after the defeat loads with the arena open, no guard and no second

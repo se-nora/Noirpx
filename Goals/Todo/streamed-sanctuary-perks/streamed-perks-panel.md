@@ -48,6 +48,9 @@ Holy Mountain, and walking away closes them while the world keeps running.
 - Wand cost, recharge, mana regen and the HUD's maximum health change at once on
   a take and are the same after Save & Quit then Continue.
 - A take plays the perk stinger once; loading a run with perks plays none.
+- Once streamed runs take run modifiers (`streamed-run-seed-and-modifiers`;
+  whichever goal lands second adds this): in a `noSanctuary` run no altar is
+  drawn and no perk panel opens.
 - A layout test shows the panel does not cover the character from anywhere in
   the altar zone, at the macOS default and at 852x393 and 667x375 landscape
   phone sizes. A size where no touch-size layout can clear them is pinned by a

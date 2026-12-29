@@ -62,6 +62,9 @@ from and survives saving; `streamed-shop-panel` puts it on screen.
 - A save of the previous version is refused,
   `docs/interfaces/save-format.md` says so, and terrain version and existing
   goldens are unchanged.
+- Once streamed runs take run modifiers (`streamed-run-seed-and-modifiers`;
+  whichever goal lands second adds this): in a `noSanctuary` run a room has no
+  shop, and a purchase or reroll returns a typed refusal.
 - A `streamed-sanctuary-shop` showcase scenario walks to the counter, buys a
   spell and casts it within its time box, a test asserts both, and its
   fingerprint is recorded.

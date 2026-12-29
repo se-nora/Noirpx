@@ -264,6 +264,15 @@ final class TickPassHookTests: XCTestCase {
 
     // MARK: - Report
 
+    func testTickPassesCoversTheFivePhasedScenesOnFourWorkers() throws {
+        let schedule = try SimulationSchedule.phased(workers: tickPassWorkerCount)
+        let names = try tickPassBenchmarkScenes.map { try $0(schedule).name }
+
+        XCTAssertEqual(tickPassWorkerCount, 4)
+        XCTAssertEqual(names, ["sand_avalanche", "water_oil_pool", "fire_oil_burn",
+                               "idle_cave", "cave_run_512x256"])
+    }
+
     func testFlashSourceClassification() {
         let cases: [(flash: Int, projectiles: Int, rigidBodies: Int, expected: TickPassWorkTicks.FlashSource)] = [
             (0, 0, 0, .none),

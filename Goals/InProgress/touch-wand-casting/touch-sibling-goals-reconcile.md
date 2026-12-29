@@ -1,7 +1,7 @@
 ---
 id: touch-sibling-goals-reconcile
 title: Make TouchAdapter follow the fire-button control scheme
-status: todo
+status: inprogress
 priority: 43
 complexity: 5
 track: platform

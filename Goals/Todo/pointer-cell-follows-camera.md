@@ -9,6 +9,10 @@ depends: [brush-radius-preview]
 blocked-by: []
 areas: [app-host, hud]
 runner: claude
+refinement-costs: 2.19
+refinement-costs-architect: 0.84
+refinement-costs-manager: 1.22
+refinement-costs-po: 0.13
 ---
 
 ## Why

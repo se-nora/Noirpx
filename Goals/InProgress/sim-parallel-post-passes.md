@@ -87,5 +87,9 @@ Not verified:
 - iPhone cost. These are local Mac figures.
 - Streamed-world cost. All five scenes are small worlds.
 - What costs the time inside the two named rows. Neither is split further.
+- A launch of the macOS app. The permission system refused both launch routes
+  (the Debug binary with `--muted`, and `noirpx-headless` with `--app`), and
+  the separate Debug `xcodebuild` for it was stopped while still queued. The
+  `checks.sh --quick` run above did build the macOS Debug app.
 
 No showcase: measurement tooling.

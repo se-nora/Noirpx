@@ -10,6 +10,10 @@ blocked-by: []
 areas: [persistence-core, streaming, entities]
 group: world-streaming-creatures
 runner: claude
+refinement-costs: 4.68
+refinement-costs-architect: 1.87
+refinement-costs-manager: 2.31
+refinement-costs-po: 0.50
 ---
 
 ## Why

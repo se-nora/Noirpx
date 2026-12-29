@@ -196,7 +196,7 @@ wall time for either tier:
 ./scripts/test-timings.sh --slow    # slow tier
 ```
 
-`scripts/checks.sh <worktree> --quick|--full|--rerun|--ios` runs the same checks for a
+`scripts/checks.sh <worktree> --quick|--full|--rerun|--scripts|--ios` runs the same checks for a
 goal worktree, reusing that worktree's `.build` directory (SwiftPM's default
 scratch path), `DerivedData/mac` and `DerivedData/ios-simulator` (the Debug app
 builds above) and, for `--full` and `--rerun`, `DerivedData/mac-release-testable` (the
@@ -332,8 +332,9 @@ separate folders because a build of one kind leaves modules the other cannot
 reuse. `iOSDeviceTests` (physical iPhone) is the only suite outside the gate.
 `--quick` is the faster check for work in progress; `merge-goal.sh` runs
 `--full` for `--checks quick` and `--checks full` alike (`--checks none` is for
-docs-only deliveries). `--quick` runs the static checks (`simcore-layout`,
-`edit-convention`, `legacy-input`) and the test inventory first, and runs the
+docs-only deliveries), and `--scripts` for a branch that changes only scripts.
+`--quick` runs the static checks (`simcore-layout`, `edit-convention`,
+`legacy-input`) and the test inventory first, and runs the
 `hosted-test-watchdog` and `footprint-run` self-tests only when `scripts/`
 differs from where the branch left `main` (committed, uncommitted or untracked)
 or git cannot tell; otherwise it prints a `skipped` line for each.
@@ -344,6 +345,16 @@ moved. It runs the static checks, the test inventory, every build `--full` does
 tests with the slow tier and the env-gated tests. It runs no hosted tests,
 ThreadSanitizer replay, script self-tests or other `--full` step, so it is not
 the merge gate on its own.
+
+`--scripts` is the merge gate for a branch that changes only files directly in
+`scripts/` (and docs or goal files): no build and no Swift test reads those. A
+change in a subfolder gets `--full`, because the hosted tests drive
+`scripts/headless-states/`. It runs the static checks, the test inventory and
+every script self-test, and does not queue for a heavy slot. It builds this
+package only when `showcase-videos.sh` or its self-test changed, which needs
+`CaptureComparison`. A script without a self-test, for example `replay-gate.sh`,
+`phased-replay-gate.sh` or `headless-smoke.sh`, first runs in the later `--full`
+check of `main`.
 
 The gate fails closed (`scripts/check-test-inventory.py`, self-test
 `scripts/test-check-test-inventory.sh`): a test file that belongs to no target

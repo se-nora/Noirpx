@@ -208,8 +208,8 @@ gate 2 --interval x
 echo "ok: $case_name"
 
 # check_wiring <checks.sh>: the gate runs in --full alone, with no options,
-# between the hosted build and the hosted tests; its self-test is in --quick and
-# --full.
+# between the hosted build and the hosted tests; its self-test is in --quick,
+# --full and --scripts. A call of script_self_tests stands for its steps.
 check_wiring() {
     python3 - "$1" <<'EOF'
 import re
@@ -219,15 +219,21 @@ with open(sys.argv[1], encoding="utf-8") as handle:
     text = handle.read()
 
 
+shared = re.search(r"^script_self_tests\(\) \{\n(.*?)^\}$", text, re.M | re.S)
+if shared is None:
+    sys.exit("no script_self_tests function")
+
+
 def commands(mode):
     case = re.search(r"^  %s\)\n(.*?)^    ;;$" % mode, text, re.M | re.S)
     if case is None:
         sys.exit("no %s case" % mode)
-    code = "".join(line for line in case[1].splitlines(True) if not line.lstrip().startswith("#"))
+    steps = re.sub(r"^ *script_self_tests\n", lambda _: shared[1], case[1], flags=re.M)
+    code = "".join(line for line in steps.splitlines(True) if not line.lstrip().startswith("#"))
     return [" ".join(line.split()) for line in code.replace("\\\n", " ").splitlines() if line.strip()]
 
 
-quick, full, ios = commands("--quick"), commands("--full"), commands("--ios")
+quick, full, scripts, ios = map(commands, ("--quick", "--full", "--scripts", "--ios"))
 gate = 'run_step "memory headroom gate" python3 scripts/memory-headroom-gate.py'
 self_test = 'run_step "memory-headroom-gate self-test" sh scripts/test-memory-headroom-gate.sh'
 mentions = [index for index, line in enumerate(full) if "memory-headroom-gate.py" in line]
@@ -238,10 +244,10 @@ if "hosted tests macOS Release build" not in full[index - 1]:
     sys.exit("the gate does not directly follow the hosted build step")
 if "test-without-building" not in full[index + 1]:
     sys.exit("the gate does not directly precede the hosted tests")
-if any("memory-headroom-gate.py" in line for line in quick + ios):
-    sys.exit("--quick or --ios runs the gate")
-if self_test not in quick or self_test not in full:
-    sys.exit("--quick or --full lacks the self-test step")
+if any("memory-headroom-gate.py" in line for line in quick + scripts + ios):
+    sys.exit("--quick, --scripts or --ios runs the gate")
+if any(self_test not in steps for steps in (quick, full, scripts)):
+    sys.exit("--quick, --full or --scripts lacks the self-test step")
 EOF
 }
 

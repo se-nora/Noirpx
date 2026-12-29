@@ -20,10 +20,11 @@ first half of its flight. It corresponds to nothing in the world. Serves PLAN.md
 
 ## Scope
 
-- Record the rule in PLAN.md (pillar 6 and "Consequential decisions"): a particle on screen shows
-  simulation state that can affect the world (a spark can ignite, a blood droplet stains what it
-  hits); presentation never invents one. Light, flash and fade on top of real state are allowed.
-  Rendering never mutates the world, so a particle with an effect lives in `SimulationCore`.
+- Record the rule in PLAN.md (pillar 6 and "Consequential decisions"): every effect and particle
+  on screen has a purpose: it gives light, gives or takes heat, ignites, stains or otherwise affects
+  the world, as fits its type. An effect without one is given one, not removed, unless it shows
+  nothing real (the invented debris specks). Rendering never mutates the world, so anything that
+  changes the world lives in `SimulationCore`.
 - Remove the `.debris` emitter from `RenderFrameBuilder.computeParticleEmitters` and its case in
   `ParticlePass`. The debris cell itself stays drawn from `frame.debris`.
 - Replace the `.debris` emitter assertion in `OverlayColorTests`; the debris pixel assertions stay.

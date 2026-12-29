@@ -1,7 +1,7 @@
 #!/bin/sh
 # Run verification checks for a Noirpx goal worktree.
 #
-# usage: scripts/checks.sh <worktree-path> [--quick|--full|--rerun|--ios]
+# usage: scripts/checks.sh <worktree-path> [--quick|--full|--rerun|--scripts|--ios]
 #
 # Builds reuse this worktree's own directories: .build (SwiftPM's default
 # scratch path), DerivedData/mac and DerivedData/ios-simulator (the Debug app
@@ -75,14 +75,14 @@
 # itself gets SIGKILL, sent to it alone or to checks.sh's whole process group:
 # the command runs in a session of its own and keeps running.
 #
-# The run re-executes itself once, after its arguments are checked, as
-# `<slot wrapper> heavy 2 <this script> <args>`, whoever started it. The wrapper
-# is $NOIRPX_SLOT_WRAPPER, else the loop's installed with-slot.sh under $HOME;
-# with neither, or with NOIRPX_SLOT_WRAPPER set to nothing, the run does not
-# queue. It holds one of the machine's heavy slots from before its first step
-# to its end, so the wait for that slot is in no step's elapsed time, in the
-# total or under any limit. The wrapper must exec its command (the pid marks
-# the re-executed run).
+# Except with --scripts, the run re-executes itself once, after its arguments
+# are checked, as `<slot wrapper> heavy 2 <this script> <args>`, whoever started
+# it. The wrapper is $NOIRPX_SLOT_WRAPPER, else the loop's installed
+# with-slot.sh under $HOME; with neither, or with NOIRPX_SLOT_WRAPPER set to
+# nothing, the run does not queue. It holds one of the machine's heavy slots
+# from before its first step to its end, so the wait for that slot is in no
+# step's elapsed time, in the total or under any limit. The wrapper must exec
+# its command (the pid marks the re-executed run).
 #
 # --full runs every automated test and is the merge gate. --quick is the
 # faster check for work in progress: no slow tier, no app host tests. It runs
@@ -94,9 +94,15 @@
 # the static checks, the test inventory, every build --full does (the hosted
 # test bundle included, not run) with the warning gate, and all unit tests with
 # the slow tier. No hosted tests, ThreadSanitizer replay or script self-tests.
+# --scripts is the gate for a branch that changes only files directly in
+# scripts/, which no build and no Swift test reads (a subfolder may hold test
+# input: hosted tests drive scripts/headless-states/). It runs the static checks,
+# the test inventory and every script self-test. It builds nothing and does not queue for a heavy slot, with
+# one exception: when showcase-videos.sh or its self-test changed (or git cannot
+# tell), it builds the CaptureComparison that self-test needs, in a slot.
 set -eu
 
-wt="${1:?usage: $0 <worktree-path> [--quick|--full|--rerun|--ios]}"
+wt="${1:?usage: $0 <worktree-path> [--quick|--full|--rerun|--scripts|--ios]}"
 mode="${2:---quick}"
 [ -d "$wt" ] || { echo "error: worktree not found: $wt" >&2; exit 1; }
 
@@ -270,18 +276,43 @@ build_smoke_app() {
         -derivedDataPath DerivedData/mac-release CODE_SIGNING_ALLOWED=NO build
 }
 
-# scripts_unchanged: true only when git can show that scripts/ holds no
+# unchanged <path...>: true only when git can show that the paths hold no
 # committed, uncommitted or untracked change since the branch left main.
-scripts_unchanged() {
-    su_base="$(git merge-base main HEAD 2>/dev/null)" || return 1
-    git diff --quiet "$su_base" -- scripts 2>/dev/null || return 1
-    su_new="$(git ls-files --others --exclude-standard -- scripts 2>/dev/null)" || return 1
-    [ -z "$su_new" ]
+unchanged() {
+    un_base="$(git merge-base main HEAD 2>/dev/null)" || return 1
+    git diff --quiet "$un_base" -- "$@" 2>/dev/null || return 1
+    un_new="$(git ls-files --others --exclude-standard -- "$@" 2>/dev/null)" || return 1
+    [ -z "$un_new" ]
 }
 
-# skip_note <step name>: say that --quick left a step out.
+# skip_note <step name> <what>: say that a step was left out because <what> does
+# not differ from main.
 skip_note() {
-    printf -- '--- skipped: %s (scripts/ does not differ from main) ---\n' "$1"
+    printf -- '--- skipped: %s (%s does not differ from main) ---\n' "$1" "$2"
+}
+
+# script_self_tests: the self-tests that need no build and that only --full and
+# --scripts run whole. A new self-test belongs here.
+script_self_tests() {
+    run_step "run-unit-tests self-test" sh scripts/test-run-unit-tests.sh
+    run_step "diagnose-goal-queue self-test" sh scripts/test-diagnose-goal-queue.sh
+    run_step "hosted-test-watchdog self-test" sh scripts/test-hosted-test-watchdog.sh
+    run_step "memory-headroom-gate self-test" sh scripts/test-memory-headroom-gate.sh
+    run_step "footprint-run self-test" sh scripts/test-footprint-run.sh
+    run_step "measure-audio-sink-cost self-test" sh scripts/test-measure-audio-sink-cost.sh
+    run_step "bundle-music-assets self-test" sh scripts/test-bundle-music-assets.sh
+    run_step "bundle-sfx-assets self-test" sh scripts/test-bundle-sfx-assets.sh
+    run_step "bundle audio origin self-test" sh scripts/test-check-bundle-audio-origin.sh
+    run_step "legacy-input self-test" sh scripts/test-legacy-input-check.sh
+}
+
+# build_capture_comparison: the one build of --scripts, in a heavy slot of its
+# own (the wrapper runs its command as is when a slot is already held).
+build_capture_comparison() {
+    set -- python3 scripts/build-limit.py "CaptureComparison build" "$$" \
+        swift build -c release --product CaptureComparison --scratch-path "$SCRATCH"
+    [ -z "$wrapper" ] || set -- "$wrapper" heavy 2 "$@"
+    "$@"
 }
 
 overall_start="$(now)"
@@ -301,14 +332,14 @@ case "$mode" in
     build_and_gate package-release swift_test_list release
     run_step "unit tests" python3 scripts/run-unit-tests.py -c release --scratch-path "$SCRATCH"
     run_step "showcase-videos self-test" sh scripts/test-showcase-videos.sh "$SCRATCH/release/CaptureComparison"
-    if scripts_unchanged; then
-        skip_note "hosted-test-watchdog self-test"
+    if unchanged scripts; then
+        skip_note "hosted-test-watchdog self-test" scripts/
     else
         run_step "hosted-test-watchdog self-test" sh scripts/test-hosted-test-watchdog.sh
     fi
     run_step "memory-headroom-gate self-test" sh scripts/test-memory-headroom-gate.sh
-    if scripts_unchanged; then
-        skip_note "footprint-run self-test"
+    if unchanged scripts; then
+        skip_note "footprint-run self-test" scripts/
     else
         run_step "footprint-run self-test" sh scripts/test-footprint-run.sh
     fi
@@ -335,17 +366,8 @@ case "$mode" in
     # the total bytes a tick allocates on the publish path (app retention). The
     # budgets sit in Sources/SimBenchmark/SnapshotChurnBenchmark.swift.
     run_step "snapshot churn guard" "$SCRATCH/release/SimBenchmark" --snapshot-churn
-    run_step "run-unit-tests self-test" sh scripts/test-run-unit-tests.sh
-    run_step "diagnose-goal-queue self-test" sh scripts/test-diagnose-goal-queue.sh
     run_step "showcase-videos self-test" sh scripts/test-showcase-videos.sh "$SCRATCH/release/CaptureComparison"
-    run_step "hosted-test-watchdog self-test" sh scripts/test-hosted-test-watchdog.sh
-    run_step "memory-headroom-gate self-test" sh scripts/test-memory-headroom-gate.sh
-    run_step "footprint-run self-test" sh scripts/test-footprint-run.sh
-    run_step "measure-audio-sink-cost self-test" sh scripts/test-measure-audio-sink-cost.sh
-    run_step "bundle-music-assets self-test" sh scripts/test-bundle-music-assets.sh
-    run_step "bundle-sfx-assets self-test" sh scripts/test-bundle-sfx-assets.sh
-    run_step "bundle audio origin self-test" sh scripts/test-check-bundle-audio-origin.sh
-    run_step "legacy-input self-test" sh scripts/test-legacy-input-check.sh
+    script_self_tests
     # The app's Metal shaders compile only at run time, and a Release-only
     # break is the one a Debug build misses, so the hosted tests run against
     # a Release build (ENABLE_TESTABILITY for @testable import).
@@ -394,6 +416,22 @@ case "$mode" in
         env NOIRPX_SLOW_TESTS=1 NOIRPX_BENCHMARK=1 \
         python3 scripts/run-unit-tests.py -c release --scratch-path "$SCRATCH"
     ;;
+  --scripts)
+    run_step "simcore-layout" sh scripts/simcore-layout.sh
+    run_step "edit-convention" sh scripts/edit-convention-check.sh
+    run_step "legacy-input" sh scripts/legacy-input-check.sh
+    run_step "test inventory" python3 scripts/check-test-inventory.py
+    run_step "warning gate self-test" sh scripts/test-warning-gate.sh
+    run_step "checks build gate self-test" sh scripts/test-checks-build-gate.sh
+    run_step "test inventory self-test" sh scripts/test-check-test-inventory.sh
+    script_self_tests
+    if unchanged scripts/showcase-videos.sh scripts/test-showcase-videos.sh; then
+        skip_note "showcase-videos self-test" scripts/showcase-videos.sh
+    else
+        run_step "CaptureComparison build" build_capture_comparison
+        run_step "showcase-videos self-test" sh scripts/test-showcase-videos.sh "$SCRATCH/release/CaptureComparison"
+    fi
+    ;;
   --ios)
     run_step "warning gate self-test" sh scripts/test-warning-gate.sh
     run_step "checks build gate self-test" sh scripts/test-checks-build-gate.sh
@@ -407,7 +445,7 @@ case "$mode" in
     run_step "legacy-input" sh scripts/legacy-input-check.sh
     ;;
   *)
-    echo "error: unknown mode $mode (use --quick, --full, --rerun, or --ios)" >&2
+    echo "error: unknown mode $mode (use --quick, --full, --rerun, --scripts, or --ios)" >&2
     exit 2
     ;;
 esac

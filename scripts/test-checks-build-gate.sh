@@ -10,8 +10,9 @@
 # with ENABLE_TESTABILITY=YES. A run with NOIRPX_SLOT_WRAPPER set takes the slot
 # once, before its first step. --quick runs the static checks first and the
 # hosted-test-watchdog and footprint-run self-tests only when scripts/ changed,
-# and --rerun runs exactly its steps. Each case runs in its own copy of the throwaway
-# worktree. The seven that mostly wait (T2, T3, R1, R2, C1, I, M3) run at once
+# and --rerun and --scripts run exactly their steps, --scripts without a slot
+# except for the build that a changed showcase-videos.sh needs. Each case runs
+# in its own copy of the throwaway worktree. The seven that mostly wait (T2, T3, R1, R2, C1, I, M3) run at once
 # and the others one after another beside them, so that at most eight run
 # together; their output is printed in case order once all have ended.
 # A wait of the harness that reaches its bound measures how slow the host is
@@ -206,6 +207,8 @@ case "$tool" in
   swift)
     if [ "$1 $2" = "test list" ]; then
         what="list-$4"; mode="${FAKE_SWIFT:-list}"
+    elif [ "$1 $2 $3 $4" = "build -c release --product" ]; then
+        what="build-$5"; mode=quiet
     else
         what=other; mode=other
     fi
@@ -871,6 +874,40 @@ case_N1() {
     finish
 }
 
+# scripts_case <slot requests> [last steps...]: --scripts after a committed
+# change of the script named by $changed.
+scripts_case() {
+    requests="$1"; shift
+    (cd "$wt" && echo '# changed' >> "scripts/$changed" && git commit -qam 'change a script')
+    start --scripts "NOIRPX_SLOT_WRAPPER=$work/slot wrapper/with-slot"
+    if await 60; then
+        want "the run did not pass" [ "$(cat "$work/rc")" = 0 ]
+        want "not exactly the --scripts steps" steps_are \
+            simcore-layout edit-convention legacy-input 'test inventory' \
+            'warning gate self-test' 'checks build gate self-test' 'test inventory self-test' \
+            'run-unit-tests self-test' 'diagnose-goal-queue self-test' \
+            'hosted-test-watchdog self-test' 'memory-headroom-gate self-test' \
+            'footprint-run self-test' 'measure-audio-sink-cost self-test' \
+            'bundle-music-assets self-test' 'bundle-sfx-assets self-test' \
+            'bundle audio origin self-test' 'legacy-input self-test' "$@"
+        want "not the expected slot requests" [ "$(cat "$work/slot-calls" 2>/dev/null)" = "$requests" ]
+    fi
+}
+
+case_N2() {
+    changed=replay-gate.sh
+    scripts_case "" 'skipped showcase-videos self-test'
+    want "something was built" [ ! -s "$work/calls" ]
+    finish
+}
+
+case_N3() {
+    changed=showcase-videos.sh
+    scripts_case "heavy 2" 'CaptureComparison build' 'showcase-videos self-test'
+    want "not exactly the one build" [ "$(cut -d' ' -f1,2 "$work/calls")" = "swift build-CaptureComparison" ]
+    finish
+}
+
 # The slot wrapper where checks.sh looks for it when no variable names one.
 install_wrapper() {
     mkdir -p "$work/home/.config/opencode/skills/noirpx-loop-v2/scripts"
@@ -1000,6 +1037,8 @@ spawn_and_wait 24 "Q3 quick runs them after an uncommitted script change" quick_
 spawn_and_wait 25 "Q4 quick runs them with an untracked file in scripts" quick_case ran add_script
 spawn_and_wait 26 "Q5 quick runs them when main cannot be found" quick_case ran drop_main
 spawn_and_wait 27 "N1 --rerun runs its steps and no others" case_N1
+spawn_and_wait 28 "N2 --scripts runs the self-tests with no build and no slot" case_N2
+spawn_and_wait 29 "N3 --scripts builds for a changed showcase script, in a slot" case_N3
 wait
 case_pids=""
 

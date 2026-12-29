@@ -9,6 +9,10 @@ depends: [character-liquid-coupling]
 blocked-by: []
 areas: [sim-rules, sim-engine]
 runner: claude
+refinement-costs: 8.87
+refinement-costs-architect: 3.14
+refinement-costs-manager: 5.31
+refinement-costs-po: 0.42
 ---
 ## Why
 

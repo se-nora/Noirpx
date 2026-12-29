@@ -1,4 +1,5 @@
 import XCTest
+@testable import SimBenchmark
 @testable import SimulationCore
 
 /// Pins every catalog row to literal values taken from the per-material
@@ -204,6 +205,20 @@ final class MaterialCatalogTests: XCTestCase {
             XCTAssertEqual(MaterialBehavior.usesDirection(for: material), expected.usesDirection, name)
             XCTAssertEqual(MaterialBehavior.forMaterial(material).acts, expected.acts, name)
             XCTAssertEqual(MaterialBehavior.forMaterial(material).usesDirection, expected.usesDirection, name)
+        }
+    }
+
+    /// Collision asks for a row at every cell it looks at, so reading one must not
+    /// allocate, in Debug either.
+    func testReadingARowAllocatesNothing() throws {
+        let meter = try AllocationMeter()
+        defer { meter.remove() }
+        for expected in Self.rows {
+            let material = expected.material
+            var blocks = material.blocksCharacter
+            let count = try meter.count { blocks = material.blocksCharacter }
+            XCTAssertEqual(count.callingThread, 0, "\(material)")
+            XCTAssertEqual(blocks, expected.tags.contains("B"), "\(material)")
         }
     }
 

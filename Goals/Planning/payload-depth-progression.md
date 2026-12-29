@@ -15,20 +15,37 @@ runner: claude
 
 `ProjectileBlueprint.maxPayloadDepth` is a named constant (2): a chain stops
 after two hops, for every wand. Raising it per wand, per perk or per sanctuary
-upgrade is a progression decision for the project owner. The constant makes it
-cheap later, but nothing should be built before the owner chooses.
+upgrade is a progression decision for the project owner.
+
+## Owner decision needed
+
+Close this goal and keep two hops (recommended), or unlock a third hop through a
+wand part or a perk, which also needs bigger wands?
+
+A chain of depth d takes at least 2d + 1 wand slots: trigger modifier and
+carrier, one payload per hop, and a payload modifier between payloads. Depth 2
+takes 5 slots, depth 3 takes 7. No wand the game hands out has more than 6 (the
+starting wand has 3 to 6, the second Cave Run wand 5, shop wands 3 to 5,
+assembled wands 3 to 5), and nothing raises a wand's capacity after it is built.
+The hard limit is 8. An unlock alone would therefore do nothing in play today.
 
 ## Scope
 
-Written without a default: the options are listed here and the file is refined
-for the chosen one:
-- Keep the cap at 2 for everything (no work).
-- A wand stat (a wand part or a modifier raises the cap).
-- A perk or sanctuary upgrade raises the cap.
+Per option:
+- Keep 2: close the goal, no work.
+- Wand part flag: the best fit if wands with 7 or more slots ever exist. It
+  touches the part flags, the hop loop in `WandController.resolvePayloadChain`
+  and the start depth passed to `Simulation.spawnProjectile`.
+  `Wand.flags` is not saved, so it needs `wand-part-flag-drops` first.
+- Wand stat: as above, plus `WandStatDeltas`, the composer, the save format and
+  the assembly panel.
+- Perk or sanctuary upgrade: a new perk, its effect and text, Cave Run only, and
+  a `SaveCodec.rulesVersion` bump. A dead pick without a 7-slot wand. It also
+  overlaps `streamed-sanctuary-perks`.
 
-Whichever is chosen, `Simulation` keeps the guard `payloadDepth > 0`, the chain
-stays session-only, and the carrier's mana and cooldown still pay for the whole
-chain at its fire.
+No part of this is worth building before the choice. Whichever option is built,
+`Simulation` keeps the guard `payloadDepth > 0`, the chain stays session-only,
+and the carrier's mana and cooldown still pay for the whole chain at its fire.
 
 ## Acceptance
 

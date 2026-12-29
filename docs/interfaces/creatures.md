@@ -305,9 +305,9 @@ covers the rest of that step at once.
 A creature moves in whole cells, once every `moveInterval` ticks: usually by one
 cell, but by up to its own width, and one row up or down, where a path follower or
 a caster crosses a ledge. The figure is drawn back by the part of the last step not
-yet covered, so it arrives when the next step is due. `velocity` outlives its step, so the glide applies only while a
-step can still be underway: not when a status blocks movement, not after a rest,
-and never by more than the last step. A resting or winding-up creature only
+yet covered, so it arrives when the next step is due. `velocity` outlives its step,
+so the glide applies only while a step can still be underway: not when a status
+blocks movement, not after a rest, and never by more than the last step. A resting or winding-up creature only
 finishes the step it was on. `Creature` does not record when it last moved, so
 where its fields leave this open, a change of state can shift the figure once by
 at most one step.
@@ -328,4 +328,5 @@ at most one step.
 ### Worms
 
 A worm's joints are the centres of its segment cells, whatever its state. One
-that lost segments keeps the spare joints on its last segment.
+that lost segments keeps the spare joints on its last segment. A worm without
+any segment, or with more than its species has, stops the program.

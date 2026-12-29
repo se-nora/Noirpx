@@ -215,6 +215,31 @@ final class CreatureMotionTests: XCTestCase {
         }
     }
 
+    /// `velocity` outlives its step, so starting to chase from rest, thawing and
+    /// breaking off a cast can show an old step again, but never more than it.
+    func testAChangeOfStateShiftsTheFigureByAtMostTheLastStep() {
+        for kind in Self.jointedKinds {
+            let entry = species(for: kind)
+            for velocity in [SIMD2<Int32>(1, 0), SIMD2(-1, 0), SIMD2(Int32(entry.width), 1), SIMD2(Int32(-entry.width), -1)] {
+                for phase in 0..<2 * entry.moveInterval {
+                    var before = Support.creature(kind, .idle)
+                    (before.velocity, before.phase, before.stateTicks) = (velocity, phase, 100)
+                    var after = before
+                    (after.state, after.stateTicks, after.phase) = (.chase, 0, phase + 1)
+                    var frozen = after
+                    frozen.statuses.apply(StatusEffect(status: .frozen, remainingTicks: 1, source: .materialIce, potency: 0))
+                    var windingUp = before
+                    (windingUp.state, windingUp.windUpRemaining) = (.windingUp, 1)
+                    for (label, earlier) in [("rested", before), ("thawed", frozen), ("broke off a cast", windingUp)] {
+                        let shift = Support.figureOrigin(after) - Support.figureOrigin(earlier)
+                        XCTAssertLessThanOrEqual(abs(shift.x), 256 * abs(velocity.x), "\(kind) \(label) phase \(phase)")
+                        XCTAssertLessThanOrEqual(abs(shift.y), 256 * abs(velocity.y), "\(kind) \(label) phase \(phase)")
+                    }
+                }
+            }
+        }
+    }
+
     /// Flat ground that is one cell higher from x = 64 on.
     private static func ledge(_ cell: CellPosition) -> Material {
         cell.y < (cell.x >= 64 ? 1 : 0) ? .solid : .empty

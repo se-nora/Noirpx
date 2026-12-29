@@ -1,38 +1,3 @@
-/// One leg as `CreatureMotion` moves it.
-struct CreatureLeg: Equatable, Sendable {
-    let limb: CreatureLimb
-    /// Q8, relative to the box origin, where the foot stands.
-    let foot: FixedPoint
-    /// Whether this leg is half a gait cycle ahead of the others.
-    let isHalfCycleAhead: Bool
-    /// Q8 distance from `foot` to the middle of its steps.
-    var stepCenter = 0
-    /// Whether the foot is lifted when the creature rears.
-    let isFront: Bool
-}
-
-/// How a joint finds its place once its parent has one.
-enum CreaturePoseRule: Equatable, Sendable {
-    case root
-    /// Turns with the trunk; `order` counts from 1 at the root.
-    case spine(order: Int)
-    case head, jaw, spitter
-    /// Fixed to the head or to the trunk part of that order.
-    case onHead
-    case onBody(order: Int)
-    case feeler(order: Int)
-    case tail(order: Int)
-    case fin(index: Int)
-    /// `outward` is the side it points to: 1 forward, -1 backward.
-    case wing(outward: Int, order: Int)
-    case arm(outward: Int, isFar: Bool, order: Int)
-    case staff(outward: Int)
-    /// Solves the knee and the foot, which is the next joint.
-    case knee(CreatureLeg)
-    case foot
-    case segment
-}
-
 /// What a creature does with its whole body on one tick, facing right. Angles
 /// are 1/256 turns, distances Q8.
 struct CreaturePosture {

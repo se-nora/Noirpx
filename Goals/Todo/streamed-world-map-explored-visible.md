@@ -9,6 +9,9 @@ depends: [streamed-map-local-view]
 blocked-by: []
 areas: [hud]
 runner: claude
+refinement-costs: 4.65
+refinement-costs-architect: 1.38
+refinement-costs-manager: 3.27
 ---
 
 ## Why

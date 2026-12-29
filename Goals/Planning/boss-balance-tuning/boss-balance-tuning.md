@@ -10,6 +10,10 @@ blocked-by: []
 areas: [entities, sim-rules]
 runner: claude
 group: boss-balance-tuning
+refinement-costs: 6.78
+refinement-costs-architect: 2.30
+refinement-costs-manager: 3.97
+refinement-costs-po: 0.51
 ---
 
 ## Why

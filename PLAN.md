@@ -1403,6 +1403,16 @@ are the same without the floor.
   player's wand and `CaveRun` holds no second copy to tick. The controller is
   digested but not saved: saving or restoring a living caster is refused, and
   natural spawning of casters waits until creature wand state is persisted.
+- **Every creature kind has one joint tree.** `CreatureAnatomy` holds the joints,
+  the ragdoll rig, the hit regions and the cost of a cut for all of them, so
+  that posing, wounding and falling apart agree on the parts. Its rods are the
+  parent and child pairs alone, which makes a cut take off exactly one branch;
+  bracing rods were rejected because they would hold a cut part to the body.
+  `CreatureMotion` derives the pose from the `Creature` on every call instead of
+  keeping an animation state as the witch does, so creatures add nothing to
+  saves or digests. The price is that a pose cannot blend from the one before.
+  Contract: [Anatomy](docs/interfaces/creatures.md#anatomy),
+  [Pose](docs/interfaces/creatures.md#pose).
 - **Wand parts roll from their own table and stream.** `WandPartDropTable` is an
   exhaustive switch over creature kinds, so a new kind has to decide what it
   drops, and `WandPartLoot` rolls from the death's loot seed under its own salt.

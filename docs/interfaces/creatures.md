@@ -3,8 +3,9 @@
 The species catalog (`speciesCatalog` in
 `Sources/SimulationCore/Session/CreatureSpecies.swift`) is the source of truth
 for what a creature is, and `CaveBiomeRoster` for where one appears. This page
-reads both at a glance; `CreatureDocumentationTests` holds the two tables below
-to the catalog, the rosters and the pinned placement gaps. The rules that run
+reads both at a glance; `CreatureDocumentationTests` holds the species, biome
+and anatomy tables below to the catalog, the rosters, the pinned placement gaps
+and `CreatureAnatomy`. The rules that run
 a creature are in [Cave World and Cave Run](cave-world-and-cave-run.md), the
 streamed spawn plan in [World Streaming](world-streaming.md).
 
@@ -162,3 +163,170 @@ chunks per band (the sweep test). Three causes recur:
 
 The catalog holds 24 species: 17 are rostered, 2 appear only as split children
 and 5 are not spawned.
+
+## Anatomy
+
+`CreatureAnatomy` is the skeleton of one kind: a tree of joints, the ragdoll rig
+made from it, and what a cut at each joint takes off and costs. It gives
+everything that poses, draws, wounds or drops a creature the same joints under
+the same names. Each kind is one compact row in `CreatureFigure`, from which
+`CreatureAnatomyBuilder` derives the rest, so a new kind adds a row and no code.
+No system of a run reads it.
+
+```swift
+public struct CreatureAnatomy: Sendable {
+    public struct Region: Equatable, Sendable { public let minX, minY, maxX, maxY: Int32 }
+    public struct Joint: Equatable, Sendable {
+        public let name: String
+        public let parent: Int?                 // lower than its own index; nil for the root alone
+        public let role: CreaturePartRole
+        public let referencePosition: FixedPoint
+        public let radius: Int32                // of the flesh around the joint
+        public let segmentRadius: Int32         // half thickness of the segment to its parent
+        public let isThick: Bool                // the segment is at least half a cell thick
+        public let isWorkingEnd: Bool           // an attack ends once every such joint is gone
+        public let region: Region
+        public let bodyCells: Int
+    }
+    public let plan: CreatureBodyPlan
+    public let strength: CreatureStrength
+    public let joints: [Joint]
+    public let rig: RagdollRig
+    public let referencePose: [FixedPoint]
+    public static func anatomy(for kind: Creature.Kind) -> CreatureAnatomy
+    public static func boxOrigin(of kind: Creature.Kind, at position: CellPosition) -> FixedPoint
+    public func jointsBeyondCut(at joint: Int) -> [Int]
+    public func canBeCutAlive(_ joint: Int) -> Bool
+    public func basicShotsToPart(_ joint: Int) -> Int
+}
+```
+
+### Coordinates
+
+Positions are Q8 with y up, relative to the box origin, which is the bottom
+centre of the collision box, and face right. Facing left mirrors x about that
+origin. Near and far mean the viewer's side, so a joint keeps its name when the
+creature turns. A worm's box is its head cell, with the other segments behind it.
+
+### Joints and cuts
+
+- Joint 0 is the root: the trunk, or the head of a worm. Every other joint
+  stands for the segment to its parent, and a cut is named by the joint at the
+  far end of the segment it goes through.
+- **A cut takes the joint and everything beyond it** (`jointsBeyondCut`). For
+  that to be exact, the rods of the rig are the pairs of parent and child and
+  nothing else: a bracing rod would hold a cut part to the body.
+- The root, the neck and the spine part only on death, so a living creature
+  keeps them (`canBeCutAlive`). A worm can lose any segment behind its head.
+- Legs and arms have two segments, so a cut can fall above or below the knee.
+- `region` is where a hit on a standing creature strikes the segment: its
+  bounding box in the reference pose, grown by its radius and clipped to the
+  collision box. Regions overlap.
+- `bodyCells` shares the species' corpse and bone cells among the segments by
+  their size. The shares add up to the species' total; worms leave none.
+
+### Plans and strength
+
+The strength and the thickness of a segment give the basic shots that part it.
+
+- frail: 1 thin, 1 thick
+- ordinary: 1 thin, 2 thick
+- sturdy: 2 thin, 3 thick
+- massive: 6 thin, 10 thick
+
+| id | plan | strength | joints | working ends |
+|----|------|----------|--------|--------------|
+| `crawler` | crawler | ordinary | 16 | `jaw` |
+| `basher` | crawler | sturdy | 13 | `jaw` |
+| `scuttler` | crawler | frail | 20 | `jaw` |
+| `bounder` | hopper | ordinary | 11 | `jaw` |
+| `skitter` | hopper | frail | 11 | `jaw` |
+| `emberwing` | winged | ordinary | 9 | `jaw` |
+| `slimeskimmer` | finned | frail | 7 | `jaw` |
+| `crystalstalker` | crawler | sturdy | 18 | `jaw` |
+| `spitling` | winged | ordinary | 9 | `spitter` |
+| `chargeshade` | upright | ordinary | 13 | `handNear`, `handFar` |
+| `burstback` | winged | sturdy | 10 | `jaw` |
+| `turretmoth` | winged | sturdy | 10 | `spitter` |
+| `healmender` | winged | ordinary | 13 | `jaw`, `feeler1Segment2`, `feeler2Segment2` |
+| `cowardmite` | crawler | frail | 13 | `jaw` |
+| `suicidegrub` | grub | ordinary | 18 | none |
+| `smallworm` | worm | ordinary | 8 | none |
+| `largeworm` | worm | massive | 20 | none |
+| `broodmaw` | crawler | sturdy | 16 | `jaw` |
+| `broodmite` | crawler | ordinary | 15 | `jaw` |
+| `splitwing` | winged | ordinary | 8 | `jaw` |
+| `splitling` | crawler | frail | 12 | `jaw` |
+| `hexmage` | upright | ordinary | 14 | `handNear`, `handFar` |
+| `summoner` | upright | sturdy | 13 | `handNear`, `handFar` |
+| `minion` | crawler | frail | 14 | `jaw` |
+
+### Tuning
+
+The rig falls as the witch's does: gravity 64, 4 sub-steps, 8 iterations,
+damping 4, friction 32, speed cap 4096. Trunk, neck, spine and worm segments
+have inverse mass 1, limbs 2 and their ends 4, so the body leads and the limbs
+trail. Knees and elbows alone have bend limits, with half their reference span
+as the minimum. On the ground the solver leaves a rod up to 64 Q8 off its
+length.
+
+## Pose
+
+`CreatureMotion` computes the pose of a living creature from its `Creature`
+alone. Nothing is remembered between ticks, so there is no state to save, to
+digest or to restore, and the same creature always gives the same pose.
+
+```swift
+public enum CreatureMotion {
+    public static func writeWorldPose(of creature: Creature, into buffer: inout [FixedPoint])
+}
+```
+
+It writes world Q8 positions in the order of `CreatureAnatomy.joints` into a
+buffer with one element per joint, in integers only, and does not allocate. A
+buffer of another size stops the program. Every segment keeps its reference
+length within 3 Q8. No joint is more than two cells outside the collision box,
+once that box is moved back by the glide.
+
+### States
+
+Each body plan has its own posture for each state: chasing leans after the prey
+with an open mouth, fleeing is low and stretched, winding up draws back further
+with every tick until the attack, and attacking is thrown forward. `idle` and
+`wander` share the upright posture and differ by the gait. A hit adds a recoil
+that fades with `hitFlashTicksRemaining`. A dead creature gets its reference
+pose. An attack starts and ends at once, because it should read as a strike: the
+body moves by up to 0.75 cells, the tip of a limb by up to 3.25. Only casters glide
+while attacking, so for any other kind a strike out of an unfinished step also
+covers the rest of that step at once.
+
+### Glide
+
+A creature moves in whole cells, once every `moveInterval` ticks: usually by one
+cell, but by up to its own width, and one row up or down, where a path follower or
+a caster crosses a ledge. The figure is drawn back by the part of the last step not
+yet covered, so it arrives when the next step is due. `velocity` outlives its step,
+so the glide applies only while a step can still be underway: not when a status
+blocks movement, not after a rest, and never by more than the last step. A resting or winding-up creature only
+finishes the step it was on. `Creature` does not record when it last moved, so
+where its fields leave this open, a change of state can shift the figure once by
+at most one step.
+
+### Gait
+
+- The distance travelled drives the feet, not the time, so a foot on the ground
+  keeps its world x while the body passes over it, then lifts and swings. For a
+  climber the distance up the wall counts as well.
+- The stride of a kind is the longest one, up to the one its row asks for, that
+  every leg can take in every posture it walks in without the foot slipping.
+- For the first 8 ticks of `wander` the walk fades in from the standing pose and
+  the feet slide. It fades out the same way at rest.
+- Hoppers do not walk. They crouch while the next hop builds up, point along
+  the arc in the air and fold up on landing.
+- Flyers, swimmers and feelers beat with `phase`.
+
+### Worms
+
+A worm's joints are the centres of its segment cells, whatever its state. One
+that lost segments keeps the spare joints on its last segment. A worm without
+any segment, or with more than its species has, stops the program.

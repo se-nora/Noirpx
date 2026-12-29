@@ -10,6 +10,10 @@ blocked-by: []
 areas: [input-adapters, input-adapters-ios]
 group: touch-wand-casting
 runner: claude
+refinement-costs: 1.60
+refinement-costs-architect: 0.45
+refinement-costs-manager: 1.08
+refinement-costs-po: 0.07
 ---
 
 ## Owner decision (2026-12-23)

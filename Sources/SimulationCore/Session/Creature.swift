@@ -279,6 +279,13 @@ public struct Creature: Sendable {
         state = .dead
     }
 
+    /// Whether this creature reached its species' lifetime. Only expiry gets
+    /// `phase` there, so a dead creature that did so died of age.
+    var reachedLifetime: Bool {
+        guard let lifetime = species(for: kind).lifetimeTicks else { return false }
+        return phase >= lifetime
+    }
+
 }
 
 /// Equatable ignoring the per-mode stepper (determined by kind).
@@ -430,6 +437,16 @@ extension Creature {
         if hitFlashTicksRemaining > 0 { hitFlashTicksRemaining -= 1 }
         if attackCooldownRemaining > 0 { attackCooldownRemaining -= 1 }
 
+        let spec = species(for: kind)
+        // 0. Old age, before anything can hurt it: an expired creature neither
+        // moves nor attacks on its last tick.
+        if let lifetime = spec.lifetimeTicks, phase >= lifetime - 1 {
+            phase = lifetime
+            remove()
+            result.died = true
+            return result
+        }
+
         // 1. Per-mode death rule (ground walker: unsupported; hopper: trapped in solid).
         guard !movementStepper.deathRule(at: position, bounds: bounds, materialAt: materialAt) else {
             remove()
@@ -465,7 +482,6 @@ extension Creature {
 
         // 5. Attack state machine (wind-up, cooldown, telegraph, projectile/explosion/heal).
         // A caster runs every tick so its wand's mana and cooldowns keep running.
-        let spec = species(for: kind)
         if spec.attackMode == .caster {
             updateCaster(spec: spec, canAct: !statusResult.attackBlocked && targetMode != .none,
                          characterPosition: characterPosition, materialAt: materialAt, result: &result)

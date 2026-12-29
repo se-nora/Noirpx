@@ -3,26 +3,31 @@ import SimulationCore
 import XCTest
 
 final class SummonerCallsMinionsTests: XCTestCase {
-    func testTwoMinionsAppearInTheTimeBox() throws {
+    func testFirstMinionExpiresInTheTimeBox() throws {
         let scenario = SandboxScenario.summonerCallsMinions
         var runner = try SandboxRunner(scenario: scenario)
-        var known: Set<UInt64> = []
-        var calls: [(tick: Int, gap: Int)] = []
+        var first: (tick: Int, id: UInt64, gap: Int)? = nil
+        var expiredTick: Int? = nil
 
         while !runner.isFinished {
             try runner.step()
-            for minion in runner.run.creatures where minion.kind == .minion && known.insert(minion.id).inserted {
-                let summoner = try XCTUnwrap(runner.run.creatures.first { $0.kind == .summoner })
-                calls.append((runner.tick, abs(minion.center.x - summoner.center.x)))
+            let summoner = try XCTUnwrap(runner.run.creatures.first { $0.kind == .summoner })
+            for minion in runner.run.creatures where minion.kind == .minion {
+                if first == nil {
+                    first = (runner.tick, minion.id, abs(minion.center.x - summoner.center.x))
+                }
+                if minion.id == first?.id, !minion.alive, expiredTick == nil {
+                    expiredTick = runner.tick
+                    XCTAssertTrue(summoner.alive, "the minion dies while its summoner lives")
+                }
             }
         }
 
-        XCTAssertEqual(calls.map(\.tick), [180, 360])
-        XCTAssertTrue(calls.allSatisfy { $0.gap <= 5 }, "each minion appears beside the summoner: \(calls)")
-        XCTAssertEqual(runner.run.creatures.filter { $0.kind == .minion && $0.alive }.count, 2)
-        let last = try XCTUnwrap(calls.last)
-        XCTAssertLessThanOrEqual(last.tick, scenario.durationTicks - 15, "time box shows the second minion")
-        XCTAssertLessThanOrEqual(scenario.durationTicks - last.tick, 30, "no idle tail")
+        let call = try XCTUnwrap(first)
+        XCTAssertEqual(call.tick, 180)
+        XCTAssertLessThanOrEqual(call.gap, 5, "the minion appears beside the summoner")
+        XCTAssertEqual(expiredTick, 780, "alive after tick 779, dead after tick 780")
+        XCTAssertTrue((15...45).contains(scenario.durationTicks - 780), "shows the death, with no idle tail")
         XCTAssertEqual(runner.run.health, 100, "the player stays outside the fight")
         XCTAssertEqual(runner.run.outcome, .playing)
     }

@@ -1024,7 +1024,8 @@ snapshot tick.
 Every creature that dies in the creature pass is processed exactly once, in
 ascending creature id: `CreatureTick.advance` lays its remains, then
 `CaveRun.spawnDeathLoot` its loot. Each death leaves remains cells
-and spawns loot pickups.
+and spawns loot pickups, except that boss adds and creatures dead of age
+([summons](creatures.md)) give no `runKills` credit and no loot.
 
 **Remains.** `CreatureRemains.layout(species:origin:isPlaceable:)` lists the
 species' `deathFluid` × `bloodCellCount`, then `.corpse` × `corpseCellCount`,
@@ -1122,7 +1123,8 @@ player or at one creature hostile to it:
    live count minus one per tick.
 2. Movement, hazards, projectile and blast damage, charge dashes and ally
    healing, in ascending id order; a bite on a creature is collected, not
-   applied.
+   applied. A creature that reaches its lifetime
+   ([summons](creatures.md)) dies before it moves or attacks.
 3. Bites on creatures, once every creature has moved, ordered by victim id,
    then attacker id, through `Creature.applyDamage` (the player's damage
    path); a victim that dies is processed as any death.

@@ -2,13 +2,14 @@ import SimulationCore
 
 extension SandboxScenario {
     /// A summoner wandering a walled pen calls a minion every 180 ticks while
-    /// the idle player stands far outside it.
+    /// the idle player stands far outside it; each minion dies of age 600 ticks
+    /// after its call.
     static let summonerCallsMinions = SandboxScenario(
         id: "summoner-calls-minions",
         title: "Summoner calls minions",
-        summary: "A summoner pacing a walled pen calls a minion on a fixed tick cadence, far from the idle player.",
-        durationTicks: 380,
-        durationRationale: "The minions appear at ticks 180 and 360; 20 ticks show the second one standing beside the summoner.",
+        summary: "A summoner pacing a walled pen calls minions that die of age, far from the idle player.",
+        durationTicks: 810,
+        durationRationale: "The first minion appears at tick 180 and dies of age at tick 780; 30 ticks show what it leaves behind while the summoner and later minions live on.",
         worldWidth: 128,
         worldHeight: 72,
         seed: 1,

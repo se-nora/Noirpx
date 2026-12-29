@@ -9,6 +9,9 @@ depends: [character-dig]
 blocked-by: []
 areas: [character]
 runner: claude
+refinement-costs: 1.79
+refinement-costs-architect: 0.59
+refinement-costs-manager: 1.20
 ---
 
 ## Why

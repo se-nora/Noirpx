@@ -9,8 +9,8 @@ depends: [world-background-rendering]
 blocked-by: []
 areas: [worldgen, streaming]
 runner: claude
-refinement-costs: 2.02
-refinement-costs-manager: 2.02
+refinement-costs: 3.75
+refinement-costs-manager: 3.75
 ---
 
 ## Why

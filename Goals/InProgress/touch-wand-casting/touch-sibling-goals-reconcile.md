@@ -126,4 +126,8 @@ bridge at run time (it is compiled only). Held-to-fire and the paint switch rest
 on the assumptions under "Owner decision".
 
 For touch-adapter-host-wiring: the adapter no longer has `viewSize`, so that
-goal's instruction to set it is obsolete.
+goal's instruction to set it is obsolete; the host sets `cellResolver` and
+`fallbackAim`. The adapter emits no `paintClicks`, and of two paint taps between
+ticks only the second press is kept, so the host's stroke queue has to place
+material for every tap. `castAim` is filled on every tick, so a non-nil aim is
+not a sign of casting.

@@ -9,6 +9,10 @@ track: noita
 depends: []
 blocked-by: []
 areas: [sim-engine, streaming]
+refinement-costs: 6.74
+refinement-costs-architect: 2.30
+refinement-costs-manager: 3.89
+refinement-costs-po: 0.55
 ---
 ## Why
 Terrain the player changed must persist in the continuous world (PLAN.md

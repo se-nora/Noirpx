@@ -9,6 +9,9 @@ track: platform
 depends: []
 blocked-by: []
 areas: [audio, host]
+refinement-costs: 2.09
+refinement-costs-architect: 0.88
+refinement-costs-manager: 1.21
 ---
 
 ## Why

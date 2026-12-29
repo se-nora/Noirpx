@@ -9,6 +9,9 @@ track: platform
 depends: [hosted-audio-restart-crash]
 blocked-by: []
 areas: [audio]
+refinement-costs: 2.09
+refinement-costs-architect: 0.88
+refinement-costs-manager: 1.21
 ---
 
 ## Why

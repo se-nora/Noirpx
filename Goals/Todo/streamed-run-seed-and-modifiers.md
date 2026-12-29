@@ -9,6 +9,9 @@ depends: [world-continuous-descent]
 blocked-by: []
 areas: [sim-rules, streaming, persistence-core, simulation-worker, app-host, hud]
 runner: claude
+refinement-costs: 6.18
+refinement-costs-architect: 2.82
+refinement-costs-manager: 3.36
 ---
 
 ## Why

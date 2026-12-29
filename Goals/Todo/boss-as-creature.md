@@ -25,7 +25,9 @@ Rules, numbers and the project owner's decisions are in the parent goal `creatur
   sturdy kind can use them later. It follows the shared rules for status effects, blasts, factions and terrain.
 - Delete `BossEncounter`, `RenderBoss`, `BossSaveState` and the boss branches in `CaveRun.swift`. What stays is a small guarded
   arena: the room, its door, the ids of its guards and the reward. The exit opens when no guard is left alive.
-- Update `boss-audio-cues`, `boss-encounter-stingers`, `boss-balance-tuning` and `streamed-run-boss` to the new shape.
+- Each attack keeps one wind-up start, one landing point and an attack id, and the current wind-up's full length is readable
+  from published state. `boss-audio-cues` and `creature-windup-cue` build on this.
+- Update `boss-encounter-stingers`, `boss-balance-tuning` and `streamed-run-boss` to the new shape.
 
 ## Acceptance
 

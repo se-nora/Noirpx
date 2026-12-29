@@ -1,7 +1,7 @@
 ---
 id: creature-anatomy
 title: Give every creature kind a skeleton and poses
-status: todo
+status: inprogress
 priority: 10
 complexity: 7
 track: noita

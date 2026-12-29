@@ -33,6 +33,10 @@ enum CommandLineMode: Equatable {
     /// churn scenes' publish path, for information. Exclusive of every other
     /// flag.
     case snapshotAttribution
+    /// `--tick-passes`: the `--phased` scenes on four workers, timed pass by
+    /// pass with a counting audio sink always attached. Exclusive of every
+    /// other flag, `--audio-sink` included.
+    case tickPasses
 
     /// Parses the arguments after the program name. Mode flags may repeat;
     /// `--screenshots` takes the next argument as its directory and may appear
@@ -49,6 +53,7 @@ enum CommandLineMode: Equatable {
         var allocations = false
         var snapshotChurn = false
         var snapshotAttribution = false
+        var tickPasses = false
         var index = 0
         while index < arguments.count {
             let argument = arguments[index]
@@ -82,10 +87,20 @@ enum CommandLineMode: Equatable {
                 snapshotChurn = true
             case "--snapshot-attribution":
                 snapshotAttribution = true
+            case "--tick-passes":
+                tickPasses = true
             default:
                 return .failure(.unknownArgument(argument))
             }
             index += 1
+        }
+        if tickPasses {
+            guard !printsDigests, !motionOnly, !incremental, !phased, !streaming, !streamingPriority,
+                  !audioSink, !allocations, !snapshotChurn, !snapshotAttribution,
+                  screenshotsDirectory == nil else {
+                return .failure(.tickPassesNotExclusive)
+            }
+            return .success(.tickPasses)
         }
         if snapshotAttribution {
             guard !printsDigests, !motionOnly, !incremental, !phased, !streaming, !streamingPriority,
@@ -168,4 +183,6 @@ enum CommandLineUsageError: Error, Equatable {
     case snapshotChurnNotExclusive
     /// `--snapshot-attribution` combined with any other flag.
     case snapshotAttributionNotExclusive
+    /// `--tick-passes` combined with any other flag.
+    case tickPassesNotExclusive
 }

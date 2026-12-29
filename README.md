@@ -830,6 +830,64 @@ denominator and biases the rule toward not optimising. The figures are for an
 arm64 Mac and say nothing about wall-clock time or an iPhone. The load-gated
 `pair` and `timing-summary` commands stay the wall-clock measurement.
 
+`--tick-passes` is exclusive of every other flag. It runs the five `--phased`
+scenes on four workers for 600 measured ticks and splits each tick into its
+passes:
+
+```sh
+.build/release/SimBenchmark --tick-passes
+```
+
+Each scene runs twice from a fresh instance, first without the core's pass hook
+and then with it. The hooked run's rows are printed: the 14 passes, always all
+of them in the order of the table below, publication, the totals and the work
+ticks:
+
+```text
+SCENE=<name> MODE=tick-passes WORKERS=4 PASS=<pass> KIND=serial|parallel P50_US=<us> P95_US=<us> SHARE_P50=<percent>%
+SCENE=<name> MODE=tick-passes WORKERS=4 PASS=publication KIND=outside P50_US=<us> P95_US=<us> SHARE_P50=<percent>%
+SCENE=<name> MODE=tick-passes WORKERS=4 TICKS=<n> P50_TICK_US=<us> P95_TICK_US=<us> P50_SERIAL_US=<us> P95_SERIAL_US=<us> SERIAL_SHARE_P50=<percent>% UNHOOKED_P50_TICK_US=<us> HOOK_OVERHEAD=<ratio> AUDIO_EVENTS=<n> DIGEST=<16 hex> DIGEST_MATCH=yes|no
+SCENE=<name> MODE=tick-passes WORK_TICKS FLASH=<n> PROJECTILES=<n> DEBRIS=<n> RIGID_BODIES=<n> FLASH_SOURCE=none|explosions|undistinguished
+```
+
+| `PASS` | Time it covers |
+| --- | --- |
+| `prelude` | From the start of the simulation tick to the material pass |
+| `materialSetup` | Source chunks and their sorting, chunk table, unit lists and neighbourhoods |
+| `materialWorkers` | The worker run of the phases, waiting for the last worker included; the only parallel row |
+| `materialMerge` | Merging the workers' results after each phase |
+| `tableCommit` | Writing the changed chunks back to the world |
+| `flowAndContacts` | Flow bookkeeping, supported splashes and contact sounds |
+| `explosions`, `projectiles`, `debris`, `rigidBodies` | The pass of that name |
+| `flashRetention` | Keeping or replacing the published blast flash |
+| `chunkSleep` | Putting untouched chunks to sleep |
+| `snapshotAssembly` | The snapshot a cave run builds inside its tick; zero in the dense scenes |
+| `runLogic` | The rest of a cave run's tick; zero in the dense scenes |
+| `publication` | Reading the snapshot after the tick, outside the tick time |
+
+Within one tick the pass times add up exactly to the tick time; the printed
+percentiles are taken per row and do not add up. `SERIAL` is the tick without
+`materialWorkers`, and every share divides a P50 by the hooked P50 tick time.
+`HOOK_OVERHEAD` is the hooked P50 tick time over the unhooked one. Includes
+run-order and warm-up bias, because the unhooked run always goes first. It can
+be below 1 and is not a pure hook cost.
+
+Measured with a counting audio sink attached. The tick compares with
+`--phased --audio-sink`, not with the default `--phased`. The sink only counts
+events, so the cost of the real audio player is not included.
+
+`WORK_TICKS` counts the measured ticks that published a new flash, or any
+projectile, debris or rigid body; zero means no published work seen (work
+spawned and spent within one tick is not published). `FLASH_SOURCE=none` means
+no flash published. `undistinguished` means a flash was seen while projectiles
+or rigid bodies were also published during the run, so its source is not
+distinguished. `explosions` means neither was published; it is not proof of the
+source.
+
+The two runs of a scene must end on the same digest; a `DIGEST_MATCH=no` exits
+1 after every line has printed. The times are local Mac figures, not iPhone
+evidence.
+
 Every regular scene line ends with `ACTING_CELLS=<n>`: the cells in the
 scene's active region whose material acts every tick, the input of the
 streamed world's acting-cell budget.

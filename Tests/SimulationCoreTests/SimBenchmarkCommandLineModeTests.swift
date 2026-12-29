@@ -197,4 +197,21 @@ final class SimBenchmarkCommandLineModeTests: XCTestCase {
             }
         }
     }
+
+    func testTickPassesAloneParses() {
+        XCTAssertEqual(CommandLineMode.parse(arguments: ["--tick-passes"]), .success(.tickPasses))
+        XCTAssertEqual(CommandLineMode.parse(arguments: ["--tick-passes", "--tick-passes"]), .success(.tickPasses))
+    }
+
+    func testTickPassesCombinedWithAnyOtherFlagIsRejected() {
+        let others = [["--digest"], ["--motion-10k"], ["--incremental"], ["--phased"], ["--streaming"],
+                      ["--streaming-priority"], ["--allocations"], ["--audio-sink"], ["--snapshot-churn"],
+                      ["--snapshot-attribution"], ["--screenshots", "d"]]
+        for other in others {
+            for arguments in [["--tick-passes"] + other, other + ["--tick-passes"]] {
+                XCTAssertEqual(CommandLineMode.parse(arguments: arguments),
+                               .failure(.tickPassesNotExclusive), "arguments \(arguments)")
+            }
+        }
+    }
 }

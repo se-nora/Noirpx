@@ -740,6 +740,59 @@ The sink leaves every digest unchanged, and the event counts match between phase
 
 The one-worker allocations of the sink come from the burning cadence (`fireCadence`, the last played tick per 16x16 bucket). A `filter` that rebuilt the dictionary on every tenth tick allocated storage sized for the entries it kept, and the inserts of the following ticks then grew that storage again. The cadence and its prune scratch (`expiredFireBuckets`) are therefore reserved once, on the first material pass with a sink, to `MaterialContact.fireCadenceCapacity` = 320 entries: the prune at tick P keeps only the ticks P-9 to P, so at most 20 ticks of at most 16 burning events each are live just before it. The prune collects the expired buckets into the scratch and removes them in place, so neither storage is reallocated. Without a sink neither is reserved. With the reservation and the in-place prune, `SimBenchmark --allocations --audio-sink` minus `SimBenchmark --allocations` is 0.00 allocations per tick on all nine scenes at one worker (it was +0.01 to +0.06 on `fire_oil_burn`, `cave_run`, `cave_run_512x256`, `idle_cave_1024x512` and `cave_run_1024x512` before), and at four workers the deltas lie between -0.19 and +1.06 (all within 2). Local Mac allocation counts are not iPhone evidence.
 
+### Serial share of a phased tick (local Mac, Apple M3, Darwin 27.3.0, measured 2026-12-28)
+
+`SimBenchmark --tick-passes` times every pass of a phased tick on four workers, 600 measured ticks per scene. Commit 34cbcf0c5, Release, three whole runs one after the other, local Mac, not iPhone evidence. To reproduce, build the product first: a release test build leaves a testable binary at the same path, and that one executes 1 to 4 percent more instructions.
+
+```sh
+swift build -c release --product SimBenchmark
+.build/release/SimBenchmark --tick-passes
+```
+
+The machine was very busy. The load averages (1, 5 and 15 minutes) were 151.09 / 105.82 / 60.73 before run 1, 241.17 / 232.71 / 165.66 after it and 176.91 / 188.31 / 182.71 before run 3; none were recorded right before run 2 or after run 3. The runs had default priority; the scheduler's priority value was not recorded. The microsecond figures are therefore inflated, and the shares below carry the verdict.
+
+Measured with a counting audio sink attached. The tick compares with `--phased --audio-sink`, not with the default `--phased`. The sink only counts events, so the cost of the real audio player is not included.
+
+Cells are P50 / P95 in µs, with the share of the tick in brackets; `-` means the scene has no cave run. A share is the row's P50 over the tick's P50 of the same run. Every figure is the median of the three runs, taken separately, so a share can differ slightly from the quotient of the printed times. Percentiles are per row and do not add up. README.md says what each pass covers.
+
+| Pass | Kind | sand_avalanche | water_oil_pool | fire_oil_burn | idle_cave | cave_run_512x256 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `prelude` | serial | 3.79 / 8.08 (0.0%) | 4.58 / 9.67 (0.0%) | 4.21 / 10.04 (0.0%) | 2.04 / 5.83 (0.3%) | 2.71 / 6.67 (0.2%) |
+| `materialSetup` | serial | 228.58 / 2495.25 (1.8%) | 862.71 / 16788.04 (0.3%) | 629.75 / 7109.46 (0.3%) | 73.75 / 184.88 (9.5%) | 296.75 / 1339.00 (18.7%) |
+| `materialWorkers` | parallel | 12465.04 / 97083.29 (91.0%) | 273747.67 / 398345.50 (97.4%) | 265428.67 / 420114.00 (98.8%) | 213.37 / 1224.29 (27.1%) | 575.54 / 16259.29 (35.3%) |
+| `materialMerge` | serial | 215.79 / 3705.75 (1.6%) | 792.54 / 17815.25 (0.3%) | 442.46 / 8739.37 (0.2%) | 12.58 / 33.50 (1.6%) | 29.71 / 72.62 (1.8%) |
+| `tableCommit` | serial | 27.33 / 76.00 (0.2%) | 41.42 / 602.88 (0.0%) | 8.54 / 120.00 (0.0%) | 101.17 / 261.04 (12.9%) | 181.79 / 471.58 (11.9%) |
+| `flowAndContacts` | serial | 5.25 / 7.58 (0.0%) | 48.46 / 1383.50 (0.0%) | 13.21 / 31.00 (0.0%) | 2.62 / 7.62 (0.3%) | 5.62 / 11.88 (0.4%) |
+| `explosions` | serial | 2.12 / 3.00 (0.0%) | 2.12 / 3.62 (0.0%) | 1.79 / 2.75 (0.0%) | 0.62 / 1.83 (0.1%) | 1.04 / 2.38 (0.1%) |
+| `projectiles` | serial | 0.25 / 0.54 (0.0%) | 0.29 / 0.62 (0.0%) | 0.25 / 0.54 (0.0%) | 0.12 / 0.42 (0.0%) | 0.21 / 0.50 (0.0%) |
+| `debris` | serial | 0.17 / 0.38 (0.0%) | 0.08 / 0.29 (0.0%) | 0.04 / 0.25 (0.0%) | 0.04 / 0.21 (0.0%) | 0.04 / 0.25 (0.0%) |
+| `rigidBodies` | serial | 0.08 / 0.33 (0.0%) | 0.08 / 0.38 (0.0%) | 0.08 / 0.38 (0.0%) | 0.08 / 0.29 (0.0%) | 0.08 / 0.38 (0.0%) |
+| `flashRetention` | serial | 0.04 / 0.67 (0.0%) | 0.04 / 0.62 (0.0%) | 0.04 / 0.62 (0.0%) | 0.04 / 0.54 (0.0%) | 0.04 / 0.58 (0.0%) |
+| `chunkSleep` | serial | 3.08 / 5.08 (0.0%) | 4.62 / 8.42 (0.0%) | 4.42 / 7.50 (0.0%) | 0.38 / 1.00 (0.0%) | 0.92 / 2.21 (0.1%) |
+| `snapshotAssembly` | serial | - | - | - | 4.79 / 11.58 (0.6%) | 20.21 / 42.75 (1.2%) |
+| `runLogic` | serial | - | - | - | 315.21 / 839.67 (40.0%) | 325.62 / 1136.83 (20.5%) |
+| `publication` | outside tick | 18.62 / 42.83 (0.1%) | 61.08 / 283.75 (0.0%) | 51.00 / 199.42 (0.0%) | 2.75 / 5.83 (0.3%) | 9.67 / 20.29 (0.6%) |
+| serial total | serial | 539.75 / 8555.33 (4.0%) | 2427.92 / 34424.04 (0.9%) | 1305.33 / 19084.33 (0.5%) | 528.21 / 1413.17 (67.4%) | 918.29 / 8180.71 (57.5%) |
+| tick total | all | 13692.75 / 109478.83 (100%) | 282018.42 / 406845.58 (100%) | 268525.96 / 429297.75 (100%) | 788.75 / 2768.75 (100%) | 1531.25 / 27117.25 (100%) |
+| hook overhead (three runs) | ratio | 1.10 (1.03, 1.29, 1.10) | 0.99 (0.99, 0.92, 0.99) | 1.03 (1.03, 1.14, 0.72) | 1.06 (0.99, 1.09, 1.06) | 1.00 (0.83, 1.11, 1.00) |
+
+Hook overhead is the hooked P50 tick over the unhooked one. Includes run-order and warm-up bias, because the unhooked run always goes first. It can be below 1 and is not a pure hook cost. All 15 scene runs end on the same digest with and without the hook.
+
+**Verdict: two serial rows reach 15% of the P50 tick, both only on the cave scenes.** Their medians are 0.30 to 0.33 ms, so they are large shares of short ticks. On the dense scenes the workers take 91.0 to 98.8% of the tick and no serial row exceeds 1.8%.
+
+- **`runLogic`: 40.0% on `idle_cave` (38.9 to 42.8% over the runs) and 20.5% on `cave_run_512x256` (19.4 to 22.1%).** This is everything `CaveRun.advance` does around the simulation tick: biome hazards, character movement, the witch rig, creatures, pickups and player vitals. The row is not split, so which of them costs the time is unknown. The creature pass is the part with a natural parallel form. Its input would be frozen after the material tick; fixed-size blocks of creatures, cut by index and never by worker count, would each compute movement and attacks from that frozen state into their own result slots, and the owner would apply damage, writes, spawns and deaths in creature order. The outcome then depends only on the block order, not on how many workers ran. It is a rule change where a creature today sees another one that already moved in the same tick, so replays would change. The owner ranks world size above exact replay (see the streamed save decision above); whether that covers this change is open. Follow-up: `cave-run-logic-cost`.
+- **`materialSetup`: 18.7% on `cave_run_512x256` (17.9 to 19.6%; run 2 lies in the borderline band).** On `idle_cave` it is 9.5%. Before each of the four phases the owner lists the tiles with work, sorts them, adds every chunk they can reach and resolves the neighbourhoods; the first setup also gathers the source chunks. Adding a writable chunk makes its arrays unique, which copies any array a snapshot still shares. Tile lists could be built per fixed block of source chunks and joined in block order. The owner would then assign entry indices in that order, and the workers would make the arrays of separate entries unique, since no two entries share a chunk. Indices and unit order come from positions alone, so results stay equal at any worker count and to today's. Each phase needs the acting rows merged by the phase before, so the four setups cannot become one, and each would pay its own dispatch out of a setup of roughly 75 µs. Whether that gains anything is unmeasured. Follow-up: `phased-material-setup-cost`.
+
+**Borderline (12 to 18%):** `tableCommit`, 12.9% on `idle_cave` (12.7 to 13.7%) and just below the band on `cave_run_512x256` with 11.9% (10.7 to 12.0%). It stays under 15% in every run and gets no follow-up. Divided by the quieter `idle_cave` tick used in the cross-check below (665 µs) it would be 15.2%, but that sets a loaded row against an unloaded tick and overstates it; measure it again on a quiet machine.
+
+**Cross-check of the dense scenes.** The dense ticks here take about 2.4 times as long as in quieter runs (the cave ticks 1.1 to 1.2 times), and load most likely inflates the parallel row most, which understates the serial shares. Against the four-worker P50 tick of three quieter `--phased` runs of the merge base 9bb35e956 (load 7 to 32, no audio sink: 5586, 119289 and 109657 µs), the largest dense serial row is `materialSetup` on `sand_avalanche` with 4.1%, or 5.9% against the fastest of those runs. The whole serial total reaches 9.7% there, or 13.8%, and publication at most 0.5%. No dense serial pass would reach 15% on that basis.
+
+**Not exercised:** `explosions`, `projectiles`, `debris` and `rigidBodies`. No published work seen in any scene and no flash published, so their rows show the cost of an idle pass and say nothing about a busy one. Work spawned and spent within one tick would not show up here.
+
+**Bursts:** no row has a P50 near zero with a large P95. The longest serial tails are on the dense scenes, with a P95 of 11 to 22 times the P50 for `materialSetup` and `materialMerge`, 14 to 15 times for `tableCommit` on `water_oil_pool` and `fire_oil_burn`, and 29 times for `flowAndContacts` on `water_oil_pool`. At this load they cannot be told apart from preemption.
+
+The passes after the material pass (`explosions` to `chunkSleep`) each take at most 0.1% of the P50 tick, so these scenes give no reason to parallelise them. All five scenes are small worlds; the cost in a streamed world is unmeasured.
+
 ### Test tiers baseline (after `test-suite-speed`, measured 2026-11-18 on agent/test-suite-speed)
 
 Default tier (`swift test --parallel`, NOIRPX_SLOW_TESTS unset):

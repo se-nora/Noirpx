@@ -24,8 +24,14 @@ units, adding every chunk they can reach and resolving the neighbourhoods.
 Adding a writable chunk copies any of its arrays that a snapshot still shares.
 How the time divides between these steps is unmeasured.
 
+Three earlier runs with a release test build gave 20.2, 20.0 and 13.6% on
+`cave_run_512x256`. The 13.6% run had the lowest load (1-minute load average
+about 16 to 17, against 37 to 44 for the other two), so the share may be under
+the 15% threshold on a quiet machine.
+
 ## Scope
 
+- Confirm the share on a quiet machine before optimising.
 - Measure first: split the row into source gathering, unit building, entry
   creation (array copies apart) and neighbourhoods, on `cave_run_512x256`.
 - Make the largest step cheaper on one thread if that is possible.

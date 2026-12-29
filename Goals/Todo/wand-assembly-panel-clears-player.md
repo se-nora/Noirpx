@@ -9,6 +9,9 @@ depends: [sanctuary-panel-clears-player]
 blocked-by: []
 areas: [ui, hud]
 runner: claude
+refinement-costs: 2.14
+refinement-costs-architect: 1.05
+refinement-costs-manager: 1.09
 ---
 
 ## Why

@@ -35,3 +35,38 @@ Changes to `RagdollRig`, `RagdollBody`, `WitchRig` or any other existing ragdoll
 - Anatomy: tests loop over every kind: valid rig, every joint in the tree, at least one that can be cut alive, no two kinds with the same idle figure, finite poses in every state and both facings.
 - Simulation digests, saves, fingerprints and every picture are unchanged. No showcase scenario: nothing visible changes.
 - PLAN.md and the affected files in `docs/interfaces/` describe the new state.
+
+
+## Result
+
+Every one of the 24 creature kinds has a jointed skeleton (`CreatureAnatomy`) and a
+pose that follows from its state alone (`CreatureMotion`). Nothing in the running
+game reads them yet, so nothing visible changes. `docs/interfaces/creatures.md`
+describes both.
+
+No showcase scenario: there is nothing to see until `creature-figures` draws them.
+
+Deviations from the scope and limits to know about:
+
+- Facet Regent has no row. It becomes a creature kind in `boss-as-creature`, which adds it.
+- `CreatureLimb` solves two-segment legs the way `WitchLimb` does. Witch files were out of scope, so the solver exists twice.
+- Strides are shortened to what a kind's legs reach, so planted feet do not slip.
+- The rest test allows rods an error of 64/256 cell, because the existing solver leaves up to 48.
+- `Creature` does not count `stateTicks` while attacking, so entering an attack moves the figure at once. `creature-figures` has to blend this when drawing.
+- Over a ledge a creature hops up to its own width in one step; the figure glides over the whole hop.
+- A charge dash sets no velocity, so the figure jumps with it.
+
+For `creature-figures`, figures that read weakly in the test drawings: summoner (legs
+merge with the body), chargeshade (arms cover the legs), crystalstalker and broodmaw
+(front legs bunch up), skitter, cowardmite and splitling (very small), worms (plain bars).
+
+Left for `creature-figures`, before the running game calls the poses (from the code review, none blocking):
+
+- A worm without segments stops the program. Make sure a restored save cannot hold one.
+- Saved `velocity` is not range-checked on restore; an absurd value would stop the program when posing.
+- `docs/interfaces/creatures.md` states the segment length and the two-cell limit for every plan; worms follow their segments instead, so limit both sentences to the other plans.
+
+Checked on the reviewed code: `NOIRPX_WARNING_GATE=1 scripts/checks.sh <worktree> --quick` passed
+(5,306 tests passed, 61 skipped, no new warnings, replay digests unchanged). The Debug Mac app started
+muted behind the other windows and closed cleanly; headless captures of `streamed-creature` and
+`boss-arena` show creatures and the Regent drawn as before.

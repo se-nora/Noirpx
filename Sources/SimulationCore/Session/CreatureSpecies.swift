@@ -212,6 +212,11 @@ public struct CreatureSpecies: Equatable, Sendable {
     public var preferredMinimumDistance: Int = 0
     /// Optional summon profile. Nil means this species summons nothing.
     public var summonProfile: SummonProfile? = nil
+    /// Creature ticks a creature of this species lives before it dies of age;
+    /// nil = no limit. Cave Run gives such a death no kill credit and no loot.
+    /// Streamed run gold drops do not filter expired creatures, which has no
+    /// effect today: the only species with a lifetime has `goldDropCount` 0.
+    public var lifetimeTicks: Int? = nil
 }
 
 /// The full species roster. Order is stable; ids are unique.
@@ -710,7 +715,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         digPower: 0, segmentCount: 0,
         splitProfile: nil,
         corpseCellCount: 2, boneGibCount: 0,
-        faction: .cavern
+        faction: .cavern,
+        lifetimeTicks: 600
     ),
 ]
 

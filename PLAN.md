@@ -2674,9 +2674,18 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   and bump `rulesVersion`, or revert the whole change. See
   [body splash](docs/interfaces/character.md#body-splash) and
   [material throws](docs/interfaces/debris-particles.md#material-throws).
-- **Summon cadence is derived from `Creature.phase`:** a summoner calls when
-  `phase` is a multiple of its interval, and `phase` also drives movement
-  cadence, so changing how `phase` advances changes both.
+- **Summon cadence and minion lifetime are derived from `Creature.phase`:** a
+  summoner calls when `phase` is a multiple of its interval, a creature dies of
+  age when `phase` reaches `CreatureSpecies.lifetimeTicks`, and `phase` also
+  drives movement cadence, so changing how `phase` advances changes all three.
+  Nothing new is saved for the lifetime. `SaveCodec.rulesVersion` and the run
+  format version stay as they are because no roster places a summoner, so no
+  shipped run holds a minion.
+- **Dead minion records accumulate:** a Cave Run keeps dead creatures listed
+  until the level changes (boss adds aside), so an undisturbed summoner adds
+  about 4 records per 720 ticks, each counting toward
+  `SaveCodec.maximumCreatureCount` (2048). Pruning them is required before
+  summoners are placed in rosters.
 
 ## Open decisions and risks
 

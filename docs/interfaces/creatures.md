@@ -69,7 +69,11 @@ carries. `detection` is the radius in cells at which it notices a target.
   from `Creature.phase`, so the timer survives Save and Continue in Cave Run; a
   streamed save holds no creatures ([streamed run](world-streaming.md)), so
   there it restarts after a load. A `minion` appears only through a `summoner`,
-  and neither is in any roster.
+  and neither is in any roster. A `minion` lives 600 creature ticks
+  (`CreatureSpecies.lifetimeTicks`), frozen and stunned ones included: called on
+  tick S, it dies on tick S+600 without moving or attacking. The death leaves its
+  normal remains and frees its place under the living creature cap, but gives no
+  kill credit and no loot, even if it is hit on that tick.
 
 ## Biome matrix
 

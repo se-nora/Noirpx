@@ -646,9 +646,10 @@ public struct CaveRun {
         wormExcavationTotals = state.wormExcavationTotals
         globalExcavatedCells = state.globalExcavatedCells
         creaturePathing = state.pathing
-        // The boss can summon without end, so its adds give no credit and no loot.
+        // No credit and no loot for the boss's adds, which it summons without
+        // end, or for a death of age, which nobody caused.
         let summonedIds = boss?.addIds ?? []
-        let creditedDeaths = creatureOutcome.deaths.filter { !summonedIds.contains($0.id) }
+        let creditedDeaths = creatureOutcome.deaths.filter { !summonedIds.contains($0.id) && !$0.reachedLifetime }
         runKills += creatureOutcome.kills - (creatureOutcome.deaths.count - creditedDeaths.count)
         spawnDeathLoot(creditedDeaths, deathTick: tick)
 

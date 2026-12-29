@@ -223,19 +223,25 @@ def kill_trees(roots):
 
 
 def abort(code, message):
-    """Kill every child and its descendants, report why, and exit the runner."""
-    children_lock.acquire()
-    kill_trees({child.pid for child in children})
-    for child in children:
-        child.wait()
-    for mark in list(wait_marks):
-        try:
-            os.unlink(mark)
-        except OSError:
-            pass
-    print_lock.acquire()
-    os.write(sys.stdout.fileno(), (message + "\n").encode(errors="replace"))
-    os._exit(code)
+    """Kill every child and its descendants, report why, and exit the runner.
+
+    Exits whatever fails on the way: it still holds children_lock, so if it
+    raised instead (the report goes to a pipe nobody reads any more), the main
+    thread would wait for workers that wait for that lock, forever."""
+    try:
+        children_lock.acquire()
+        kill_trees({child.pid for child in children})
+        for child in children:
+            child.wait()
+        for mark in list(wait_marks):
+            try:
+                os.unlink(mark)
+            except OSError:
+                pass
+        print_lock.acquire()
+        os.write(sys.stdout.fileno(), (message + "\n").encode(errors="replace"))
+    finally:
+        os._exit(code)
 
 
 def on_signal(number, _frame):

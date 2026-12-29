@@ -1,7 +1,7 @@
 ---
 id: cave-room-for-larger-witch
 title: Make generated caves roomy enough for a 7 x 16 body
-status: todo
+status: inprogress
 priority: 8
 complexity: 6
 track: noita

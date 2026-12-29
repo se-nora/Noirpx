@@ -2,7 +2,7 @@ import XCTest
 @testable import SimulationCore
 
 /// `docs/interfaces/creatures.md` agrees with the species catalog, the biome
-/// rosters and the placement gaps the roster tests pin.
+/// rosters, the placement gaps the roster tests pin and the anatomies.
 final class CreatureDocumentationTests: XCTestCase {
     private let levels = 1...CaveBiomeRoster.allSpecsCount
 
@@ -122,6 +122,20 @@ final class CreatureDocumentationTests: XCTestCase {
             let id = species(for: kind).id
             let row = try XCTUnwrap(rows[id], "no row for \(id)")
             XCTAssertEqual(Array(row.dropFirst()), levels.map { mark(kind, level: $0) }, id)
+        }
+    }
+
+    func testAnatomyTableMatchesTheAnatomies() throws {
+        let anatomies = try table("Anatomy")
+        let rows = try rowsByID(anatomies)
+        XCTAssertEqual(anatomies.first, ["id", "plan", "strength", "joints", "working ends"])
+        for kind in Creature.Kind.allCases {
+            let id = species(for: kind).id
+            let anatomy = CreatureAnatomy.anatomy(for: kind)
+            let ends = anatomy.joints.filter(\.isWorkingEnd).map { "`\($0.name)`" }
+            let row = try XCTUnwrap(rows[id], "no row for \(id)")
+            XCTAssertEqual(row, ["`\(id)`", "\(anatomy.plan)", "\(anatomy.strength)", "\(anatomy.joints.count)",
+                                 ends.isEmpty ? "none" : ends.joined(separator: ", ")], id)
         }
     }
 }

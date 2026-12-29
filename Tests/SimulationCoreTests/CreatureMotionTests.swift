@@ -1,0 +1,269 @@
+import XCTest
+@testable import SimulationCore
+
+/// The pose of a creature follows from its state alone, keeps its bones, moves
+/// smoothly between the steps and shows what the creature is doing.
+final class CreatureMotionTests: XCTestCase {
+    private typealias Support = CreaturePoseSupport
+
+    private static let jointedKinds = Creature.Kind.allCases.filter { CreatureAnatomy.anatomy(for: $0).plan != .worm }
+    private static let wormKinds = Creature.Kind.allCases.filter { CreatureAnatomy.anatomy(for: $0).plan == .worm }
+    private static let walkingKinds = jointedKinds.filter {
+        let plan = CreatureAnatomy.anatomy(for: $0).plan
+        return plan != .hopper && CreatureAnatomy.anatomy(for: $0).joints.contains { $0.role == .leg }
+    }
+
+    /// `kind` in `state`, facing `direction`, over the values its pose depends on.
+    private func situations(_ kind: Creature.Kind, _ state: Creature.State, direction: Int) -> [Creature] {
+        let entry = species(for: kind)
+        var base = Support.creature(kind, state, direction: direction)
+        let windUps = state == .windingUp ? [entry.windUpTicks, entry.windUpTicks / 2, 1] : [0]
+        // Counting up to a hop, then through the air.
+        let hops = CreatureAnatomy.anatomy(for: kind).plan == .hopper ? Array(-5...4) : [0]
+        var situations: [Creature] = []
+        for velocity in [SIMD2<Int32>(0, 0), SIMD2(Int32(direction), 0), SIMD2(0, 1)] {
+            for windUp in windUps {
+                for hop in hops {
+                    for hitFlash in [0, 1, Creature.hitFlashDurationTicks] {
+                        for phase in stride(from: 0, to: 256, by: 3) {
+                            (base.velocity, base.windUpRemaining, base.movementPhase) = (velocity, windUp, hop)
+                            (base.hitFlashTicksRemaining, base.phase, base.stateTicks) = (hitFlash, phase, phase / 5)
+                            situations.append(base)
+                        }
+                    }
+                }
+            }
+        }
+        return situations
+    }
+
+    // MARK: - Every pose
+
+    func testEveryPoseKeepsItsBonesNearTheBox() {
+        for kind in Creature.Kind.allCases {
+            let anatomy = CreatureAnatomy.anatomy(for: kind)
+            let entry = species(for: kind)
+            // A worm's box is its head cell; the others trail behind it.
+            let length = anatomy.plan == .worm ? entry.segmentCount : entry.width
+            states: for state in Creature.State.allCases {
+                for direction in [1, -1] {
+                    for creature in situations(kind, state, direction: direction) {
+                        let pose = Support.pose(creature)
+                        let origin = anatomy.boxOrigin(at: creature.position)
+                        let label = "\(kind) \(state) \(direction) phase \(creature.phase) hop \(creature.movementPhase)"
+                        let reach = Int32(anatomy.plan == .worm ? 256 * length : 128 * length + 512)
+                        let strays = pose.indices.filter {
+                            let offset = pose[$0] - origin
+                            return abs(offset.x) > reach || !(-512...Int32(256 * entry.height + 512)).contains(offset.y)
+                        }.map { "\(anatomy.joints[$0].name) at \(pose[$0] - origin)" }
+                        let stretched = Support.stretchedSegments(pose, anatomy)
+                        guard strays.isEmpty, stretched.isEmpty else {
+                            XCTFail("\(label): \(strays) \(stretched)")
+                            continue states
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    func testFacingLeftMirrorsFacingRight() {
+        for kind in Self.jointedKinds {
+            for state in Creature.State.allCases {
+                for right in situations(kind, state, direction: 1) {
+                    var left = right
+                    left.direction = -1
+                    left.velocity.x = -right.velocity.x
+                    left.position = CellPosition(x: -right.position.x - species(for: kind).width, y: right.position.y)
+                    let mirrored = Support.pose(right).map { FixedPoint(x: -$0.x, y: $0.y) }
+                    guard Support.pose(left) == mirrored else {
+                        XCTFail("\(kind) \(state) phase \(right.phase)")
+                        return
+                    }
+                }
+            }
+        }
+    }
+
+    func testSameCreatureGivesTheSamePoseWhateverTheBufferHeld() {
+        for kind in Creature.Kind.allCases {
+            for state in Creature.State.allCases {
+                let creature = Support.creature(kind, state)
+                var dirty = [FixedPoint](repeating: FixedPoint(x: 12_345, y: -999),
+                                         count: CreatureAnatomy.anatomy(for: kind).joints.count)
+                CreatureMotion.writeWorldPose(of: creature, into: &dirty)
+                XCTAssertEqual(dirty, Support.pose(creature), "\(kind) \(state)")
+            }
+        }
+    }
+
+    func testDeadCreatureStandsInItsReferencePose() {
+        for kind in Self.jointedKinds {
+            var creature = Support.creature(kind, .dead)
+            (creature.phase, creature.velocity) = (37, SIMD2(1, 0))
+            creature.hitFlashTicksRemaining = Creature.hitFlashDurationTicks
+            XCTAssertEqual(Support.localPose(creature), CreatureAnatomy.anatomy(for: kind).referencePose, "\(kind)")
+        }
+    }
+
+    // MARK: - Gait
+
+    /// `kind` after `tick` ticks of walking to the right, one cell per move interval.
+    private func walking(_ kind: Creature.Kind, _ state: Creature.State, tick: Int) -> Creature {
+        let interval = species(for: kind).moveInterval
+        var creature = Support.creature(kind, state, at: CellPosition(x: 40 + tick / interval, y: 10))
+        creature.velocity = SIMD2(1, 0)
+        creature.phase = 100 * interval + tick
+        return creature
+    }
+
+    func testPlantedFeetStayWhereTheyWerePut() {
+        for kind in Self.walkingKinds {
+            let anatomy = CreatureAnatomy.anatomy(for: kind)
+            let ticksPerCycle = anatomy.manner.stride * species(for: kind).moveInterval / 256
+            let feet = anatomy.joints.indices.filter { anatomy.joints[$0].name.hasPrefix("foot") }
+            for state in [Creature.State.wander, .chase, .fleeing] {
+                for foot in feet {
+                    let track = (0..<(3 * ticksPerCycle)).map { tick in
+                        Support.pose(walking(kind, state, tick: tick))[foot]
+                    }
+                    let ground = 10 * 256 + anatomy.referencePose[foot].y
+                    var planted = 0
+                    var farthestSlide: Int32 = 0
+                    for (before, after) in zip(track, track.dropFirst()) where before.y <= ground && after.y <= ground {
+                        planted += 1
+                        farthestSlide = max(farthestSlide, abs(after.x - before.x))
+                    }
+                    let label = "\(kind) \(state) \(anatomy.joints[foot].name)"
+                    XCTAssertLessThanOrEqual(farthestSlide, 4, label)
+                    XCTAssertGreaterThan(5 * planted, track.count, "\(label) hardly stands")
+                    XCTAssertTrue(track.contains { $0.y > ground + 8 }, "\(label) never lifts")
+                }
+            }
+        }
+    }
+
+    // MARK: - Glide
+
+    /// One creature on `ground` for `ticks` ticks, with the states before and
+    /// after each of them.
+    private func run(_ kind: Creature.Kind, ticks: Int, target: CellPosition,
+                     ground: (CellPosition) -> Material = Support.flatGround,
+                     visit: (_ before: Creature, _ after: Creature) -> Void) {
+        var creature = Creature(id: 1, kind: kind, position: CellPosition(x: 0, y: 0))
+        var body: Set<CellPosition> = []
+        for x in 0..<5 { for y in 0..<9 { body.insert(CellPosition(x: target.x + x, y: target.y + y)) } }
+        for _ in 0..<ticks {
+            let before = creature
+            creature.advance(bounds: -500...500, materialAt: ground, characterPosition: target,
+                             characterBody: body)
+            guard creature.state != .dead else { return }
+            visit(before, creature)
+        }
+    }
+
+    func testTheFigureGlidesBetweenSteps() {
+        for kind in Self.jointedKinds {
+            let entry = species(for: kind)
+            // Room for the glide of one tick and the movement of the body itself.
+            let step = 256 / entry.moveInterval
+            for distance in [400, min(entry.detectionRadius - 6, 24)] {
+                var cellsMoved = 0
+                run(kind, ticks: 1200, target: CellPosition(x: distance, y: 0)) { before, after in
+                    if before.position != after.position { cellsMoved += 1 }
+                    // An attack throws the figure onto its prey at once, and a turn mirrors it.
+                    let isAttack = before.state != after.state
+                        && [before.state, after.state].contains { $0 == .attack || $0 == .windingUp }
+                    guard !isAttack else { return }
+                    let origins = (Support.figureOrigin(before), Support.figureOrigin(after))
+                    let glide = max(abs(origins.1.x - origins.0.x), abs(origins.1.y - origins.0.y))
+                    XCTAssertLessThanOrEqual(Int(glide), step + 2, "\(kind) \(before.state) to \(after.state)")
+                    guard before.direction == after.direction else { return }
+                    let roots = (Support.pose(before)[0], Support.pose(after)[0])
+                    let movement = max(abs(roots.1.x - roots.0.x), abs(roots.1.y - roots.0.y))
+                    XCTAssertLessThanOrEqual(Int(movement), 160, "\(kind) \(before.state) to \(after.state)")
+                }
+                if distance == 400, entry.moveInterval > 1, kind != .healmender {
+                    XCTAssertGreaterThan(cellsMoved, 10, "\(kind) hardly moved, so this proves nothing")
+                }
+            }
+        }
+    }
+
+    /// `velocity` outlives the step it describes; the figure must not take it twice.
+    func testAnOldStepIsNotShownAgain() {
+        for kind in Self.jointedKinds {
+            var creature = Support.creature(kind, .idle)
+            (creature.velocity, creature.phase) = (SIMD2(1, 0), 1)
+            XCTAssertEqual(Support.figureOrigin(creature), CreatureAnatomy.boxOrigin(of: kind, at: creature.position),
+                           "\(kind) resting")
+            creature.state = .chase
+            creature.statuses.apply(StatusEffect(status: .frozen, remainingTicks: 50, source: .materialIce, potency: 0))
+            XCTAssertEqual(Support.figureOrigin(creature), CreatureAnatomy.boxOrigin(of: kind, at: creature.position),
+                           "\(kind) frozen")
+        }
+    }
+
+    // MARK: - States
+
+    func testStatesLookDifferent() {
+        for kind in Self.jointedKinds {
+            let anatomy = CreatureAnatomy.anatomy(for: kind)
+            var windingUp = Support.creature(kind, .windingUp)
+            windingUp.windUpRemaining = 1
+            var flinching = Support.creature(kind)
+            flinching.hitFlashTicksRemaining = Creature.hitFlashDurationTicks
+            let figures = [("idle", Support.creature(kind)), ("winding up", windingUp),
+                           ("attacking", Support.creature(kind, .attack)), ("flinching", flinching),
+                           ("fleeing", Support.creature(kind, .fleeing))]
+                .map { ($0.0, CreatureSilhouette(Support.localPose($0.1), anatomy)) }
+            for first in figures.indices {
+                for second in figures.indices where second > first {
+                    let overlap = figures[first].1.overlap(with: figures[second].1)
+                    XCTAssertLessThan(overlap, 0.85, "\(kind): \(figures[first].0) and \(figures[second].0)")
+                }
+            }
+        }
+    }
+
+    func testWindUpBuildsUntilTheAttack() {
+        for kind in Self.jointedKinds where species(for: kind).windUpTicks > 2 {
+            let ticks = species(for: kind).windUpTicks
+            var creature = Support.creature(kind, .windingUp)
+            func distanceFromRest(_ remaining: Int) -> Double {
+                creature.windUpRemaining = remaining
+                return zip(Support.localPose(creature), Support.localPose(Support.creature(kind)))
+                    .map { RagdollGeometry.distance($0, $1) }.reduce(0, +)
+            }
+            let (early, middle, late) = (distanceFromRest(ticks), distanceFromRest((ticks + 1) / 2), distanceFromRest(1))
+            XCTAssertLessThan(early, middle, "\(kind)")
+            XCTAssertLessThan(middle, late, "\(kind)")
+        }
+    }
+
+    // MARK: - Worms
+
+    func testAWormFollowsItsSegments() {
+        for kind in Self.wormKinds {
+            var moved = false
+            run(kind, ticks: 600, target: CellPosition(x: 20, y: 0), ground: { _ in .sand }) { before, after in
+                moved = moved || before.position != after.position
+                guard let segments = after.segmentedBody?.segments else { return XCTFail("\(kind) has no segments") }
+                let centers = segments.map { FixedPoint(x: Int32(256 * $0.position.x + 128), y: Int32(256 * $0.position.y + 128)) }
+                XCTAssertEqual(Support.pose(after), centers, "\(kind)")
+            }
+            XCTAssertTrue(moved, "\(kind) never moved")
+        }
+    }
+
+    func testAShortenedWormKeepsItsSpareJointsOnItsLastSegment() throws {
+        for kind in Self.wormKinds {
+            var creature = Support.creature(kind)
+            let segments = try XCTUnwrap(creature.segmentedBody).segments
+            creature.segmentedBody = Creature.SegmentedBody(segments: Array(segments.prefix(2)))
+            let pose = Support.pose(creature)
+            XCTAssertNotEqual(pose[0], pose[1], "\(kind)")
+            XCTAssertTrue(pose.dropFirst().allSatisfy { $0 == pose[1] }, "\(kind)")
+        }
+    }
+}

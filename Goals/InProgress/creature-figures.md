@@ -1,7 +1,7 @@
 ---
 id: creature-figures
 title: Draw every creature as an animated jointed figure
-status: todo
+status: inprogress
 priority: 10
 complexity: 8
 track: noita

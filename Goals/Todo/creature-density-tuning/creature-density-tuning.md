@@ -10,6 +10,10 @@ blocked-by: [nora-decision-creature-limits]
 areas: [entities, worldgen, streaming]
 group: creature-density-tuning
 runner: claude
+refinement-costs: 1.69
+refinement-costs-architect: 0.57
+refinement-costs-manager: 0.97
+refinement-costs-po: 0.15
 ---
 
 ## Why

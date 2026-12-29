@@ -10,6 +10,10 @@ blocked-by: []
 areas: [entities, ai, persistence-core]
 group: creature-pathing-generated-caves
 runner: claude
+refinement-costs: 7.61
+refinement-costs-architect: 2.52
+refinement-costs-manager: 4.69
+refinement-costs-po: 0.40
 ---
 
 ## Why

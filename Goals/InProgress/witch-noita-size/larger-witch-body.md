@@ -1,7 +1,7 @@
 ---
 id: larger-witch-body
 title: Grow the witch to 16 cells tall, hit box included
-status: todo
+status: inprogress
 priority: 8
 complexity: 8
 track: noita

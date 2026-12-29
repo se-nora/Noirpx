@@ -33,6 +33,12 @@ vitals. Which of them costs the time is unmeasured.
   order. This changes what a creature sees of one that already moved in the same
   tick, so replays change. The owner ranks world size above exact replay; ask
   whether that covers this change before building it.
+- When adding this goal's figures to PLAN.md, "Serial share of a phased tick",
+  correct that section: the test build executes 0.4 to 4 percent more
+  instructions (not "1 to 4"); the load averages before run 3 are in no
+  retained file, so say they came from command output or drop them; and say
+  that 665, 5586, 119289 and 109657 µs are per-scene medians of three
+  `--phased` runs of the merge base `9bb35e956`.
 
 Related and not a replacement: `creature-tick-material-closure-copy` checks one
 suspected copy inside the creature tick, and `run-wrapper-per-tick-allocations`

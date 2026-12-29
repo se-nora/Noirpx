@@ -58,6 +58,28 @@ Measured with a counting audio sink attached. The tick compares with
 `--phased --audio-sink`, not with the default `--phased`. The sink only counts
 events, so the cost of the real audio player is not included.
 
+Checks, against the merge base `9bb35e956`:
+
+- `SimBenchmark --digest`: all nine scene digests equal the merge base's (its
+  captured output, not alternating binaries). Hooked and unhooked digests are
+  equal.
+- `scripts/phased-replay-gate.sh`: eight replay tests passed; under
+  ThreadSanitizer the same, plus the `PhasedSchedule` and
+  `StreamedPregeneration` suites, with 0 warnings.
+- Instructions retired, `--phased` at one worker, median of three: 1.0006 to
+  1.0051 of the merge base on the five scenes.
+- `scripts/checks.sh --quick` with the warning gate: 5145 XCTest passed (61
+  skipped) and 67 Swift Testing tests passed.
+
+Open minor review findings on the PLAN.md section, recorded in
+`cave-run-logic-cost` to be fixed there:
+
+- The test build executes 0.4 to 4 percent more instructions, not "1 to 4".
+- The load averages before run 3 are in no retained file; they come from the
+  measurement run's command output.
+- The "quieter" tick figures (665, 5586, 119289, 109657 µs) are per-scene
+  medians of three `--phased` runs of the merge base, which the text should say.
+
 Not verified:
 
 - Timings on a quiet machine. Recorded load averages were about 60 to 240, and

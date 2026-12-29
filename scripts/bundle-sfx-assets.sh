@@ -22,78 +22,83 @@ while [ $# -gt 0 ]; do
 done
 
 # One row per one-shot key: key | sound in the source manifest | gain
-# [| retrigger ticks, default 4]. The gain restores the level of the sound the
-# key replaced, limited so that no take clips. "@name" is a procedural file
-# already in the destination.
+# [| retrigger ticks, default 4]. The gain balances the key within its group
+# (wand, creature hurt, creature death, player, pickup, material): key levels in
+# a group lie within 2 dB, and gain x peak stays at or below 0.99. Exceptions:
+# `creatureHurt-crystalstalker` and `creatureHurt-smallworm` play at their peak
+# ceiling, below their group.
+# `scripts/measure-sfx-levels.py --propose --before <manifest>` prints the gains
+# that rebalance that manifest; `SoundCatalogTests` checks them. "@name" is a
+# procedural file already in the destination.
 sfx_table='
 explosionLow|material/explosion_small|1.08
 explosionMedium|material/explosion_medium|1.67
 explosionHigh|material/explosion_large|2.03
-spellCast|wand/cast_magic_missile|1.06
-spellCast-magic_missile|wand/cast_magic_missile|1.06
-spellCast-firebolt|wand/cast_firebolt|1.08
-spellCast-acid_spray|wand/cast_acid_spray|1.08
-spellCast-blood_boil|wand/cast_blood_boil|1.06
-spellCast-bomb|wand/cast_bomb|1.07
-spellCast-dig_bolt|wand/cast_dig_bolt|1.06
-spellCast-golden_touch|wand/cast_golden_touch|1.06
-spellCast-gunpowder_blast|wand/cast_gunpowder_blast|1.06
-spellCast-ice_shard|wand/cast_ice_shard|1.08
-spellCast-lava_lob|wand/cast_lava_lob|1.08
-spellCast-steam_cloud|wand/cast_steam_cloud|1.08
-spellCast-waterjet|wand/cast_waterjet|1.07
+spellCast|wand/cast_magic_missile|0.82
+spellCast-magic_missile|wand/cast_magic_missile|0.82
+spellCast-firebolt|wand/cast_firebolt|0.82
+spellCast-acid_spray|wand/cast_acid_spray|0.83
+spellCast-blood_boil|wand/cast_blood_boil|0.82
+spellCast-bomb|wand/cast_bomb|0.82
+spellCast-dig_bolt|wand/cast_dig_bolt|0.82
+spellCast-golden_touch|wand/cast_golden_touch|0.83
+spellCast-gunpowder_blast|wand/cast_gunpowder_blast|0.82
+spellCast-ice_shard|wand/cast_ice_shard|0.82
+spellCast-lava_lob|wand/cast_lava_lob|0.83
+spellCast-steam_cloud|wand/cast_steam_cloud|0.82
+spellCast-waterjet|wand/cast_waterjet|0.83
 creatureHurt-crawler|creature/crawler_hurt|1.24
-creatureDeath-crawler|creature/crawler_death|1.24
-creatureHurt-basher|creature/basher_hurt|1.84
-creatureDeath-basher|creature/basher_death|1.84
-creatureHurt-scuttler|creature/scuttler_hurt|1.08
-creatureDeath-scuttler|creature/scuttler_death|1.08
-creatureHurt-bounder|creature/bounder_hurt|1.22
-creatureDeath-bounder|creature/bounder_death|1.22
-creatureHurt-skitter|creature/skitter_hurt|1.71
-creatureDeath-skitter|creature/skitter_death|1.71
-creatureHurt-emberwing|creature/emberwing_hurt|1.58
-creatureDeath-emberwing|creature/emberwing_death|1.58
-creatureHurt-slimeskimmer|creature/slimeskimmer_hurt|1.91
-creatureDeath-slimeskimmer|creature/slimeskimmer_death|1.91
-creatureHurt-crystalstalker|creature/crystalstalker_hurt|1.08
-creatureDeath-crystalstalker|creature/crystalstalker_death|1.08
-creatureHurt-spitling|creature/spitling_hurt|1.15
+creatureDeath-crawler|creature/crawler_death|1.16
+creatureHurt-basher|creature/basher_hurt|1.30
+creatureDeath-basher|creature/basher_death|1.16
+creatureHurt-scuttler|creature/scuttler_hurt|1.10
+creatureDeath-scuttler|creature/scuttler_death|1.16
+creatureHurt-bounder|creature/bounder_hurt|1.25
+creatureDeath-bounder|creature/bounder_death|1.16
+creatureHurt-skitter|creature/skitter_hurt|1.30
+creatureDeath-skitter|creature/skitter_death|1.15
+creatureHurt-emberwing|creature/emberwing_hurt|1.31
+creatureDeath-emberwing|creature/emberwing_death|1.17
+creatureHurt-slimeskimmer|creature/slimeskimmer_hurt|1.30
+creatureDeath-slimeskimmer|creature/slimeskimmer_death|1.15
+creatureHurt-crystalstalker|creature/crystalstalker_hurt|1.11
+creatureDeath-crystalstalker|creature/crystalstalker_death|1.12
+creatureHurt-spitling|creature/spitling_hurt|1.17
 creatureDeath-spitling|creature/spitling_death|1.15
-creatureHurt-chargeshade|creature/chargeshade_hurt|1.47
-creatureDeath-chargeshade|creature/chargeshade_death|1.47
-creatureHurt-burstback|creature/burstback_hurt|1.15
+creatureHurt-chargeshade|creature/chargeshade_hurt|1.30
+creatureDeath-chargeshade|creature/chargeshade_death|1.15
+creatureHurt-burstback|creature/burstback_hurt|1.18
 creatureDeath-burstback|creature/burstback_death|1.15
-creatureHurt-turretmoth|creature/turretmoth_hurt|1.80
-creatureDeath-turretmoth|creature/turretmoth_death|1.80
-creatureHurt-healmender|creature/healmender_hurt|1.92
-creatureDeath-healmender|creature/healmender_death|1.92
-creatureHurt-cowardmite|creature/cowardmite_hurt|2.15
-creatureDeath-cowardmite|creature/cowardmite_death|2.15
-creatureHurt-suicidegrub|creature/suicidegrub_hurt|1.47
-creatureDeath-suicidegrub|creature/suicidegrub_death|1.47
-creatureHurt-smallworm|creature/smallworm_hurt|1.08
-creatureDeath-smallworm|creature/smallworm_death|1.08
-creatureHurt-largeworm|creature/largeworm_hurt|1.98
-creatureDeath-largeworm|creature/largeworm_death|1.98
-creatureHurt-broodmaw|creature/broodmaw_hurt|1.69
-creatureDeath-broodmaw|creature/broodmaw_death|1.69
-creatureHurt-broodmite|creature/broodmite_hurt|1.18
-creatureDeath-broodmite|creature/broodmite_death|1.18
-creatureHurt-splitwing|creature/splitwing_hurt|1.79
-creatureDeath-splitwing|creature/splitwing_death|1.79
-creatureHurt-splitling|creature/splitling_hurt|2.16
-creatureDeath-splitling|creature/splitling_death|2.16
-creatureHurt-hexmage|creature/generic_hurt|0.99
-creatureDeath-hexmage|creature/generic_death|0.99
-creatureHurt-summoner|creature/generic_hurt|0.99
-creatureDeath-summoner|creature/generic_death|0.99
-creatureHurt-minion|creature/generic_hurt|0.99
-creatureDeath-minion|creature/generic_death|0.99
-creatureHurt|creature/generic_hurt|0.99
-creatureDeath|creature/generic_death|0.99
+creatureHurt-turretmoth|creature/turretmoth_hurt|1.30
+creatureDeath-turretmoth|creature/turretmoth_death|1.15
+creatureHurt-healmender|creature/healmender_hurt|1.30
+creatureDeath-healmender|creature/healmender_death|1.15
+creatureHurt-cowardmite|creature/cowardmite_hurt|1.34
+creatureDeath-cowardmite|creature/cowardmite_death|1.16
+creatureHurt-suicidegrub|creature/suicidegrub_hurt|1.29
+creatureDeath-suicidegrub|creature/suicidegrub_death|1.14
+creatureHurt-smallworm|creature/smallworm_hurt|1.10
+creatureDeath-smallworm|creature/smallworm_death|1.11
+creatureHurt-largeworm|creature/largeworm_hurt|1.29
+creatureDeath-largeworm|creature/largeworm_death|1.15
+creatureHurt-broodmaw|creature/broodmaw_hurt|1.30
+creatureDeath-broodmaw|creature/broodmaw_death|1.15
+creatureHurt-broodmite|creature/broodmite_hurt|1.20
+creatureDeath-broodmite|creature/broodmite_death|1.15
+creatureHurt-splitwing|creature/splitwing_hurt|1.30
+creatureDeath-splitwing|creature/splitwing_death|1.15
+creatureHurt-splitling|creature/splitling_hurt|1.30
+creatureDeath-splitling|creature/splitling_death|1.15
+creatureHurt-hexmage|creature/generic_hurt|1.30
+creatureDeath-hexmage|creature/generic_death|1.15
+creatureHurt-summoner|creature/generic_hurt|1.30
+creatureDeath-summoner|creature/generic_death|1.15
+creatureHurt-minion|creature/generic_hurt|1.30
+creatureDeath-minion|creature/generic_death|1.15
+creatureHurt|creature/generic_hurt|1.30
+creatureDeath|creature/generic_death|1.15
 impact-water|material/splash|1.05
-impact-fire|material/ignite|0.39|45
+impact-fire|material/ignite|0.74|45
 impact-acid-rock|material/acid_sizzle|0.86|45
 impact-acid-sand|material/acid_sizzle|0.86|45
 impact-acid-corpse|material/acid_sizzle|0.86|45

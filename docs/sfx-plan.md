@@ -35,7 +35,13 @@ Goal: `Goals/Todo/sfx-generate.md`.
 - **Level.** Every take is levelled to -20 dBFS RMS (measured over its louder
   half, so silence does not count) with peaks at most -1 dBFS. Peak
   normalisation alone made noisy sounds (fire, steam) far louder than tonal
-  ones. The game sets each key's level with its gain in `AudioManifest.json`.
+  ones. The game sets each key's level with its gain in `AudioManifest.json`,
+  so that keys of one group (wand, creature hurt, creature death, player,
+  pickup, material) play within 2 dB of each other and no take passes 0.99 of
+  full scale. Two keys cannot reach their group without clipping and play at
+  their peak ceiling instead: `creatureHurt-crystalstalker` and
+  `creatureHurt-smallworm`. `scripts/measure-sfx-levels.py` prints the levels,
+  and `SoundCatalogTests` fails when a gain breaks the rule.
 - **Checked.** `scripts/audio-gen/sfx_qa.py` scores every take against its
   prompt (LAION CLAP) and for noise (spectral flatness), and every loop for
   its seam (spectral change across the wrap, no bigger than the loop's own

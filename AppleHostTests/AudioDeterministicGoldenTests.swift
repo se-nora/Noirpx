@@ -34,7 +34,7 @@ private final class GoldenCollector: @unchecked Sendable {
 final class AudioDeterministicGoldenTests: XCTestCase {
 
     /// SHA256 of the channel-0 float32 bytes of the golden render.
-    static let goldenSHA256 = "2c5905a7c80292565f5838ec10f4baa8fff5870e5ff14191972b78ad274e30ae"
+    static let goldenSHA256 = "410215fda2c9d90e1d61e7fb3546505cdd9f0e8b980dceb0464dae0d84827c04"
 
     // MARK: - Golden sequence
 

@@ -232,7 +232,7 @@
       ]
     },
     "spellCast": {
-      "gain": 1.06,
+      "gain": 0.82,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -258,7 +258,7 @@
       ]
     },
     "spellCast-magic_missile": {
-      "gain": 1.06,
+      "gain": 0.82,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -284,7 +284,7 @@
       ]
     },
     "spellCast-firebolt": {
-      "gain": 1.08,
+      "gain": 0.82,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -310,7 +310,7 @@
       ]
     },
     "spellCast-acid_spray": {
-      "gain": 1.08,
+      "gain": 0.83,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -336,7 +336,7 @@
       ]
     },
     "spellCast-blood_boil": {
-      "gain": 1.06,
+      "gain": 0.82,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -362,7 +362,7 @@
       ]
     },
     "spellCast-bomb": {
-      "gain": 1.07,
+      "gain": 0.82,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -388,7 +388,7 @@
       ]
     },
     "spellCast-dig_bolt": {
-      "gain": 1.06,
+      "gain": 0.82,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -414,7 +414,7 @@
       ]
     },
     "spellCast-golden_touch": {
-      "gain": 1.06,
+      "gain": 0.83,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -440,7 +440,7 @@
       ]
     },
     "spellCast-gunpowder_blast": {
-      "gain": 1.06,
+      "gain": 0.82,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -466,7 +466,7 @@
       ]
     },
     "spellCast-ice_shard": {
-      "gain": 1.08,
+      "gain": 0.82,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -492,7 +492,7 @@
       ]
     },
     "spellCast-lava_lob": {
-      "gain": 1.08,
+      "gain": 0.83,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -518,7 +518,7 @@
       ]
     },
     "spellCast-steam_cloud": {
-      "gain": 1.08,
+      "gain": 0.82,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -544,7 +544,7 @@
       ]
     },
     "spellCast-waterjet": {
-      "gain": 1.07,
+      "gain": 0.83,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -591,7 +591,7 @@
       ]
     },
     "creatureDeath-crawler": {
-      "gain": 1.24,
+      "gain": 1.16,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -607,7 +607,7 @@
       ]
     },
     "creatureHurt-basher": {
-      "gain": 1.84,
+      "gain": 1.3,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -628,7 +628,7 @@
       ]
     },
     "creatureDeath-basher": {
-      "gain": 1.84,
+      "gain": 1.16,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -644,7 +644,7 @@
       ]
     },
     "creatureHurt-scuttler": {
-      "gain": 1.08,
+      "gain": 1.1,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -665,7 +665,7 @@
       ]
     },
     "creatureDeath-scuttler": {
-      "gain": 1.08,
+      "gain": 1.16,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -681,7 +681,7 @@
       ]
     },
     "creatureHurt-bounder": {
-      "gain": 1.22,
+      "gain": 1.25,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -702,7 +702,7 @@
       ]
     },
     "creatureDeath-bounder": {
-      "gain": 1.22,
+      "gain": 1.16,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -718,7 +718,7 @@
       ]
     },
     "creatureHurt-skitter": {
-      "gain": 1.71,
+      "gain": 1.3,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -739,7 +739,7 @@
       ]
     },
     "creatureDeath-skitter": {
-      "gain": 1.71,
+      "gain": 1.15,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -755,7 +755,7 @@
       ]
     },
     "creatureHurt-emberwing": {
-      "gain": 1.58,
+      "gain": 1.31,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -776,7 +776,7 @@
       ]
     },
     "creatureDeath-emberwing": {
-      "gain": 1.58,
+      "gain": 1.17,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -792,7 +792,7 @@
       ]
     },
     "creatureHurt-slimeskimmer": {
-      "gain": 1.91,
+      "gain": 1.3,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -813,7 +813,7 @@
       ]
     },
     "creatureDeath-slimeskimmer": {
-      "gain": 1.91,
+      "gain": 1.15,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -829,7 +829,7 @@
       ]
     },
     "creatureHurt-crystalstalker": {
-      "gain": 1.08,
+      "gain": 1.11,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -850,7 +850,7 @@
       ]
     },
     "creatureDeath-crystalstalker": {
-      "gain": 1.08,
+      "gain": 1.12,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -866,7 +866,7 @@
       ]
     },
     "creatureHurt-spitling": {
-      "gain": 1.15,
+      "gain": 1.17,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -903,7 +903,7 @@
       ]
     },
     "creatureHurt-chargeshade": {
-      "gain": 1.47,
+      "gain": 1.3,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -924,7 +924,7 @@
       ]
     },
     "creatureDeath-chargeshade": {
-      "gain": 1.47,
+      "gain": 1.15,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -940,7 +940,7 @@
       ]
     },
     "creatureHurt-burstback": {
-      "gain": 1.15,
+      "gain": 1.18,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -977,7 +977,7 @@
       ]
     },
     "creatureHurt-turretmoth": {
-      "gain": 1.8,
+      "gain": 1.3,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -998,7 +998,7 @@
       ]
     },
     "creatureDeath-turretmoth": {
-      "gain": 1.8,
+      "gain": 1.15,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -1014,7 +1014,7 @@
       ]
     },
     "creatureHurt-healmender": {
-      "gain": 1.92,
+      "gain": 1.3,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -1030,7 +1030,7 @@
       ]
     },
     "creatureDeath-healmender": {
-      "gain": 1.92,
+      "gain": 1.15,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -1046,7 +1046,7 @@
       ]
     },
     "creatureHurt-cowardmite": {
-      "gain": 2.15,
+      "gain": 1.34,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -1067,7 +1067,7 @@
       ]
     },
     "creatureDeath-cowardmite": {
-      "gain": 2.15,
+      "gain": 1.16,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -1083,7 +1083,7 @@
       ]
     },
     "creatureHurt-suicidegrub": {
-      "gain": 1.47,
+      "gain": 1.29,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -1104,7 +1104,7 @@
       ]
     },
     "creatureDeath-suicidegrub": {
-      "gain": 1.47,
+      "gain": 1.14,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -1120,7 +1120,7 @@
       ]
     },
     "creatureHurt-smallworm": {
-      "gain": 1.08,
+      "gain": 1.1,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -1141,7 +1141,7 @@
       ]
     },
     "creatureDeath-smallworm": {
-      "gain": 1.08,
+      "gain": 1.11,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -1157,7 +1157,7 @@
       ]
     },
     "creatureHurt-largeworm": {
-      "gain": 1.98,
+      "gain": 1.29,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -1178,7 +1178,7 @@
       ]
     },
     "creatureDeath-largeworm": {
-      "gain": 1.98,
+      "gain": 1.15,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -1194,7 +1194,7 @@
       ]
     },
     "creatureHurt-broodmaw": {
-      "gain": 1.69,
+      "gain": 1.3,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -1215,7 +1215,7 @@
       ]
     },
     "creatureDeath-broodmaw": {
-      "gain": 1.69,
+      "gain": 1.15,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -1231,7 +1231,7 @@
       ]
     },
     "creatureHurt-broodmite": {
-      "gain": 1.18,
+      "gain": 1.2,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -1252,7 +1252,7 @@
       ]
     },
     "creatureDeath-broodmite": {
-      "gain": 1.18,
+      "gain": 1.15,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -1268,7 +1268,7 @@
       ]
     },
     "creatureHurt-splitwing": {
-      "gain": 1.79,
+      "gain": 1.3,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -1289,7 +1289,7 @@
       ]
     },
     "creatureDeath-splitwing": {
-      "gain": 1.79,
+      "gain": 1.15,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -1305,7 +1305,7 @@
       ]
     },
     "creatureHurt-splitling": {
-      "gain": 2.16,
+      "gain": 1.3,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -1326,7 +1326,7 @@
       ]
     },
     "creatureDeath-splitling": {
-      "gain": 2.16,
+      "gain": 1.15,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -1342,7 +1342,7 @@
       ]
     },
     "creatureHurt-hexmage": {
-      "gain": 0.99,
+      "gain": 1.3,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -1363,7 +1363,7 @@
       ]
     },
     "creatureDeath-hexmage": {
-      "gain": 0.99,
+      "gain": 1.15,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -1379,7 +1379,7 @@
       ]
     },
     "creatureHurt-summoner": {
-      "gain": 0.99,
+      "gain": 1.3,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -1400,7 +1400,7 @@
       ]
     },
     "creatureDeath-summoner": {
-      "gain": 0.99,
+      "gain": 1.15,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -1416,7 +1416,7 @@
       ]
     },
     "creatureHurt-minion": {
-      "gain": 0.99,
+      "gain": 1.3,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -1437,7 +1437,7 @@
       ]
     },
     "creatureDeath-minion": {
-      "gain": 0.99,
+      "gain": 1.15,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -1453,7 +1453,7 @@
       ]
     },
     "creatureHurt": {
-      "gain": 0.99,
+      "gain": 1.3,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -1474,7 +1474,7 @@
       ]
     },
     "creatureDeath": {
-      "gain": 0.99,
+      "gain": 1.15,
       "retriggerTicks": 4,
       "takes": [
         {
@@ -1521,7 +1521,7 @@
       ]
     },
     "impact-fire": {
-      "gain": 0.39,
+      "gain": 0.74,
       "retriggerTicks": 45,
       "takes": [
         {

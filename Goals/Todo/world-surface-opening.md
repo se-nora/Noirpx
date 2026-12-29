@@ -33,20 +33,27 @@ it. `surface-daylight` and `world-sky-parallax-stack` build on it.
   depth of the column's terrain before the corridor, caverns, pockets and
   galleries are carved, ignoring digging, so a shaft does not count as sky.
   Plus one constant horizon depth, about 256 (the clamped camera's shallowest
-  focus is 254), around which the terrain varies.
+  focus is depth 253), around which the terrain varies.
 - No rock or unloaded-chunk fill is visible above the surface, including the
   top `borderWidth` rows. The side walls stay, and the character cannot leave
   the world.
 - The guide corridor opens on the surface. The run starts standing on the
   surface beside that mouth; the underground spawn room and its pad are
-  removed. `.corridor(depth:)` starts that existing tests, headless states and
-  scenarios use keep working.
+  removed, with its part of `StartExclusion` moved to the new start, so
+  creatures keep their safe distance from it.
+- `.corridor(depth:)` still accepts depths from 80; a start shallower than the
+  surface is in open air and falls. Tests, headless states and scenarios that
+  use such a start are updated.
+- `streamed-descent-survivable-route` plans from the spawn pad and names a
+  `terrainVersion` step: whichever of the two lands second adapts to the new
+  start and bumps the then current version by one.
 - No pockets close enough to the surface to act on the start (keep
   `pocketClearance` rock below it), and no planned creature above the surface.
-- The HUD depth readout counts from the horizon and shows 0 on or above it.
+- Depth stays measured from the world's top (PLAN.md), in the HUD and in save
+  slots, so the surface reads about the horizon depth.
 - `terrainVersion` is bumped and the generator fingerprints re-pinned. Streamed
-  run saves from before the change are rejected, which the owner accepted.
-  Cave Run is unchanged.
+  run saves from before the change are rejected. The question the owner
+  answered yes to named this cost. Cave Run is unchanged.
 - A showcase scenario and the headless streamed states are updated per
   `AGENTS.md`.
 - Out of scope: overworld biomes and structures (`world-overworld-biomes`),
@@ -64,5 +71,11 @@ it. `surface-daylight` and `world-sky-parallax-stack` build on it.
   the corridor, and can walk to the corridor mouth and drop in.
 - The headless streamed-run start picture shows the character on the ground
   with at least 40% of the view open air.
+- `material(at:)` equals `materials(in:)` across the surface and chunk edges.
+- No pocket lies within `pocketClearance` below the surface, no planned
+  creature lies above it, and none within the safe distance of the start.
+- The character cannot leave the world through its open top, and no
+  unloaded-chunk fill shows above the surface.
+- The HUD and the save slot show the same depth for a character on the surface.
 - A streamed save written with the previous `terrainVersion` is rejected with
   the existing error, not loaded.

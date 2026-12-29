@@ -120,15 +120,15 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
 
 ### The overworld
 
-The Streamed Run has an open-air overworld above its caves, as in Noita. The
-end state is an overworld with several biomes, each a playing field of its own
+The Streamed Run is to have an open-air overworld above its caves, as in Noita.
+None of it is built: today the run starts underground. The end state is an overworld with several biomes, each a playing field of its own
 in terrain, materials, hazards and creatures, so that going sideways on the
 surface is as much a choice as going down. Why: it gives the run a place to
 start from and a second direction to explore.
 
 The first slice is one seeded surface with the run starting on it
-(`world-surface-opening`). It takes rows from the top of band 0, so the world's
-size and the band boundaries do not move. Biomes follow
+(`world-surface-opening`). It is to take rows from the top of band 0, so the world's
+size and the band boundaries do not move. Biomes would follow
 (`world-overworld-biomes`).
 
 ### World scale: Noita versus Noirpx

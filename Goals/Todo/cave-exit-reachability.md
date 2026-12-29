@@ -5,7 +5,7 @@ status: todo
 priority: 40
 complexity: 6
 track: noita
-depends: []
+depends: [boss-arena-daily-seeds]
 blocked-by: []
 areas: [worldgen]
 runner: claude
@@ -39,8 +39,10 @@ which is not the band.
 - `Tests/SimulationCoreTests/CaveRunLevelTransitionTests.swift`: replace the
   flood-fill probe with a probe that uses the real movement rules (jump height,
   fall, liquids as `FixtureCharacter` treats them) and the seed `CaveRun`
-  derives for each level. Sweep levels 1-8, at least 8 seeds per level, at
-  1024x512 and 256x128.
+  derives for each level. The committed test builds five worlds per size, not
+  seeds times levels: each daily seed (`DailyWorld.seeds`) gets one level, chosen
+  from the day's seed so that all eight levels come up over the days. Sizes:
+  256x128 in the default tier, 1024x512 in the slow tier.
 - `Sources/SimulationCore/World/CaveWorldGenerator.swift`: if the probe finds a
   missing route, carve (or choose) a body-sized route from the spawn to the exit
   band for every seed, reusing `carveDirectRoute`/`emptyPathExists` rather than
@@ -55,14 +57,17 @@ which is not the band.
 
 The acceptance holds whether the real-rules probe finds many gaps, few, or none.
 
-- A test reports, per biome level and seed, whether a route under the real
-  movement rules exists; every measured (level, seed) has one after the change.
-  A fast sample runs in the default tier; the full sweep runs in the slow tier.
+- A test reports, for each of its five worlds, the level, the seed and whether a
+  route under the real movement rules exists; every one has a route after the
+  change. It fails if it checked no world.
 - Generation is deterministic: the same seed and level give byte-identical cells
   twice.
-- If no seed lacked a route, the Result says so with the sweep table and the
+- If no seed tried during development lacked a route, the Result says so with
+  the levels and seeds tried, and the
   worldgen source is unchanged; otherwise PLAN.md lists the changed digests and
   the Result names each seed that gained a route.
+- The route holds by construction for every seed, since the seeds change every day.
+  A seed that fails later shows a defect to fix, never a seed to pin.
 - `scripts/checks.sh <worktree> --quick` passes.
 
 ## Result

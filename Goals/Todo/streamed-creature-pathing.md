@@ -7,7 +7,7 @@ complexity: 7
 track: noita
 depends: [creature-pathing-generated-caves, streamed-creature-cap-benchmark]
 blocked-by: []
-areas: [creature-ai, entities, streaming, ai]
+areas: [creature-ai, entities, streaming]
 runner: claude
 refinement-costs: 1.74
 refinement-costs-architect: 0.57

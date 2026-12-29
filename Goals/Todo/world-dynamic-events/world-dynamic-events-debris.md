@@ -5,7 +5,7 @@ status: todo
 priority: 51
 complexity: 6
 track: noita
-depends: [world-dynamic-events-scheduler]
+depends: [world-dynamic-events-scheduler, boss-arena-daily-seeds]
 blocked-by: []
 areas: [sim-rules, sim-engine]
 runner: claude
@@ -139,7 +139,7 @@ All criteria run in the default fast tier (`swift test --parallel -c release`,
 2. **Deterministic params**: same seed (42) → identical `triggerTick`,
    `center`, `radius`, `intensity` for debris entries across two independent
    `CaveRun` instances.
-3. **Clearance + bounds**: across 8 seeds (1, 2, 3, 4, 42, 64, 100, 200) at
+3. **Clearance + bounds**: on the five daily seeds (`DailyWorld.seeds`) at
    256×128 and 512×256, every debris entry `center` is in-bounds and outside
    Chebyshev distance 6 of the spawn pad and goal.
 4. **Spawn execution**: at a known `triggerTick`, `RigidBodyCommand.spawn`

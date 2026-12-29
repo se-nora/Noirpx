@@ -5,7 +5,7 @@ status: todo
 priority: 22
 complexity: 8
 track: noita
-depends: [sanctuary-perk-choice, sanctuary-shop-mix, sanctuary-shop-reroll, sanctuary-run-save, wand-sanctuary-assemble-ui, player-status-effect-slots]
+depends: [sanctuary-perk-choice, sanctuary-shop-mix, sanctuary-shop-reroll, sanctuary-run-save, wand-sanctuary-assemble-ui, player-status-effect-slots, boss-arena-daily-seeds]
 blocked-by: []
 areas: [app-host, ui, hud, sim-rules, worldgen]
 group: sanctuary-gameplay-space
@@ -95,7 +95,8 @@ Assumptions:
   to a station.
 - SimulationCore test: the generated room contains the four stations and the
   exit at distinct positions reachable on foot from the spawn (path over the
-  floor with no blocking cell), for 50 seeds times 5 levels.
+  floor with no blocking cell), for the five daily seeds
+  (`DailyWorld.seeds`), each on another level.
 - SimulationCore test: scripted input walks the player from spawn to the heal
   pedestal; health reaches maximum exactly 180 ticks after entering the radius
   and statuses are empty; health does not change before the player reaches it.

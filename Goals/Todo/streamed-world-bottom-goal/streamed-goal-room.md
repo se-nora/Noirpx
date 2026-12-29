@@ -6,7 +6,7 @@ priority: 23
 complexity: 5
 runner: claude
 track: noita
-depends: [streamed-descent-survivable-route, larger-witch-body]
+depends: [streamed-descent-survivable-route, larger-witch-body, boss-arena-daily-seeds]
 blocked-by: []
 areas: [worldgen, streaming]
 group: streamed-world-bottom-goal
@@ -47,8 +47,7 @@ Decided in refinement from reading the code, not from running it.
   moving the corridor, new materials, Cave Run.
 
 ## Acceptance
-- A test over at least 16 seeds, including 351, 7 and `0x5717_EA3D_0000_0011`,
-  finds the room in band 7, above the border and clear of the gallery, with a
+- A test over the five daily seeds (`DailyWorld.seeds`) finds the room in band 7, above the border and clear of the gallery, with a
   path the character's full-size body fits from the corridor to the room floor.
 - The walk-only route test ends with the character standing on the goal room
   floor with 0 fall damage over the whole way down.

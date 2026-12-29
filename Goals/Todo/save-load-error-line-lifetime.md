@@ -4,7 +4,7 @@ title: Clear the load error line once its slot is deleted or saved to
 status: todo
 priority: 31
 track: noita
-depends: [save-corrupted-content-mark, save-error-player-messages]
+depends: [save-corrupted-content-mark]
 blocked-by: []
 areas: [app-host, ui]
 complexity: 2
@@ -34,7 +34,7 @@ not know which slot its line is about.
   the delete error, as it does today.
 - Saving already clears the line (`beginSave`, `completeSave`); a test pins
   that for a line naming the saved slot.
-- Built on the message mapping of `save-error-player-messages`, which owns the
+- Built on the message mapping that `run-save-resume` delivered, which owns the
   text; this goal changes only when the line goes away.
 
 Non-goals: message wording and font glyphs, the corrupted mark, a timeout or a

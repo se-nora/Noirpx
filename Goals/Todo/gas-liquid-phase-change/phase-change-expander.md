@@ -41,7 +41,7 @@ Add `PhaseChangeExpander.swift` and `PhaseChangeDetector.swift` in `Sources/Simu
 - `testExpansionRespectsSolids` — expansion blocked by solid/sanctuaryWall/crystal
 - `testExpansionCapPerTick` — 100 simultaneous boils; only 64 expansions (global cap)
 - `testContractionDeferredWhenNeighborsMissing` — 1 steam condenses → stays steam (needs 2 neighbors for K=3)
-- `testDeterministicDigestAcrossSeeds` — 10 seeds, same world → identical digest at tick 100
+- `testDeterministicDigestAcrossSeeds` — two runs on each of 5 seeds, in a small hand-built world → identical digest at tick 100
 - `testExpansionOrderRotation` — water at (0,0) vs (1,0) expand into different neighbor sets
 
 ## Acceptance
@@ -56,4 +56,4 @@ Add `PhaseChangeExpander.swift` and `PhaseChangeDetector.swift` in `Sources/Simu
 
 - PhaseChangeTests.swift with 7 tests green
 - swift test --filter Thermal/Reactions green
-- Digest equality across 10 seeds at tick 100
+- Digest equality of two runs on each of the 5 seeds at tick 100

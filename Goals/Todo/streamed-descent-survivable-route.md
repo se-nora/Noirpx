@@ -5,7 +5,7 @@ status: todo
 priority: 17
 complexity: 8
 track: noita
-depends: [streamed-run-vitals-core]
+depends: [streamed-run-vitals-core, boss-arena-daily-seeds]
 blocked-by: []
 areas: [worldgen, streaming]
 runner: claude
@@ -78,16 +78,15 @@ Reversing direction in mid-air can miss one ledge (about 56 cells, a few HP).
 Also out: liquid pools as fall breakers, indestructible ledges, Cave Run.
 
 ## Acceptance
-- A test over a fixed set of at least 16 seeds, including 351, 7 and
-  `0x5717_EA3D_0000_0011`, moves the character with the real character movement
-  and only left and right (no jump, levitation or digging), walking toward the
+- A test over the five daily seeds (`DailyWorld.seeds`) moves the
+  character with the real character movement and only left and right (no jump, levitation or digging), walking toward the
   next opening after each landing. With the direction held, and with it released
   once airborne, it gets from the spawn pad to the bottom border through every
   sanctuary, never stuck or sealed in, and takes 0 fall damage.
 - The test reports the longest drop per band that lands outside a sanctuary room
   and fails if any exceeds 28 cells. It fails on the terrain before this goal.
-- On seed 351 a walk-only streamed run keeps full health over its descent from
-  the spawn pad through the first sanctuary.
+- On the day's seed (`DailyWorld.seed`) a walk-only streamed run keeps full
+  health over its descent from the spawn pad through the first sanctuary.
 - No added cell lies inside a sanctuary room or shell, and `corridorCenterX` is
   unchanged at sampled rows.
 - `material(at:)` equals `materials(in:)` over corridor rectangles that cross

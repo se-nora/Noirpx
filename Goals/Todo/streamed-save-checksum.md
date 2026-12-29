@@ -38,7 +38,7 @@ blueprint id can read as "save is from another game version".
   (`streamed-save-decode-mutation-test`): provide a test helper for that and
   say so in `save-format.md`. If that test has landed, its mutations also run
   resealed.
-- Non-goals: the Cave Run and Beacon formats, the simulation digest, replay
+- Non-goals: the Cave Run format, the simulation digest, replay
   goldens, scenario fingerprints, UI text, slot file layout, tamper protection.
 
 ## Acceptance
@@ -58,7 +58,7 @@ blueprint id can read as "save is from another game version".
   and after (Mac only; not iPhone evidence).
 - The digest version, replay goldens and `Tests/ScenarioFingerprints/` are
   unchanged in the diff.
-- `scripts/merge-goal.sh --checks full` passes.
+- `scripts/checks.sh <worktree> --full` passes.
 
 ## Result
 

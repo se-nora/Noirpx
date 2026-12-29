@@ -9,6 +9,10 @@ track: noita
 depends: [streamed-run-gold, streamed-run-flask, streamed-band-progression, streamed-sanctuary-shop, streamed-sanctuary-perks, streamed-save-wand-state, streamed-descent-survivable-route, streamed-world-bottom-goal, streamed-run-player-statuses, streamed-run-sound-effects, streamed-run-kill-count, streamed-run-suspend-save, streamed-run-music-and-beds, streamed-run-seed-and-modifiers]
 blocked-by: []
 areas: [app-host, sim-rules, persistence-core, ui]
+refinement-costs: 1.93
+refinement-costs-architect: 0.69
+refinement-costs-manager: 0.98
+refinement-costs-po: 0.26
 ---
 
 ## Why

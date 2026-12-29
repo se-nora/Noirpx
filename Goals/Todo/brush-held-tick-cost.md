@@ -9,6 +9,9 @@ depends: [remove-inputpayload-shim]
 blocked-by: []
 areas: [perf]
 runner: claude
+refinement-costs: 1.83
+refinement-costs-general-purpose: 1.35
+refinement-costs-manager: 0.48
 ---
 
 ## Why

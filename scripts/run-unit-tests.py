@@ -22,6 +22,10 @@ the batches on N worker slots, one `xctest` process per batch:
   a skip took says nothing about the test's run time once its tier is switched
   on, so it is no estimate: each marked test runs alone, and these batches start
   before all others.
+- The tests of a FIXTURE_GROUPS entry read one expensive static fixture, which
+  every process that touches it builds again. The selected, unmarked ones run in
+  one process of their own, whatever their estimates. A listed name that is no
+  longer a test fails the run.
 - Swift Testing tests (listed with a trailing `()`) run in one in-process
   `swift test --disable-xctest` pass, which parallelizes them itself.
 
@@ -92,6 +96,22 @@ import time
 BATCH_TARGET = 3.0        # seconds of estimated test time per batch
 UNKNOWN_ESTIMATE = 0.5    # estimate for a test with no recorded duration
 MAX_BATCH_TESTS = 200     # keeps the -XCTest argument a reasonable length
+# Tests that read one expensive lazily built static fixture; each group runs in
+# one process. List only tests that read the fixture, all of one module. A
+# reader missing here still runs correctly, but builds the fixture again.
+FIXTURE_GROUPS = (
+    # BossArenaGenerationTests.worlds: twelve generated level-8 worlds.
+    tuple("SimulationCoreTests.BossArenaGenerationTests/" + name for name in (
+        "testArenaKeepsSpawnGoalVaultsAndStructures",
+        "testArenaKeepsTheSpawnShaft",
+        "testArenaMatchesTheTemplateAndOverlapsNothing",
+        "testClosedDoorSealsTheArena",
+        "testDoorIsReachableFromTheBottomRow",
+        "testEverySeedHasOneArenaAndRepeats",
+        "testNoLooseMaterialBesideTheDoor",
+        "testOpenRouteFromSpawnToDoorAndGoal",
+    )),
+)
 # Limits in seconds; see "A hung test stops the run" above.
 TEST_CPU_LIMIT = 900
 TEST_WALL_LIMIT = 3600
@@ -415,13 +435,20 @@ def write_tsv(path, rows):
 
 def make_batches(tests, estimate, skipped=frozenset()):
     """Pack tests into per-module batches, heaviest first, after one batch for
-    each test in skipped; the estimate of those only orders them."""
+    each test in skipped; the estimate of those only orders them. The other
+    tests of each fixture group form one batch of their own, of any size."""
     alone = sorted((t for t in tests if t in skipped), key=lambda t: (-estimate(t), t))
-    by_module = {}
-    for test in tests:
-        if test not in skipped:
-            by_module.setdefault(test.split(".", 1)[0], []).append(test)
+    remaining = [t for t in tests if t not in skipped]
     batches = []
+    for group in FIXTURE_GROUPS:
+        members = [t for t in remaining if t in group]
+        if members:
+            batches.append((sum(estimate(t) for t in members),
+                            members[0].split(".", 1)[0], members))
+            remaining = [t for t in remaining if t not in group]
+    by_module = {}
+    for test in remaining:
+        by_module.setdefault(test.split(".", 1)[0], []).append(test)
     for module, module_tests in by_module.items():
         module_tests.sort(key=lambda t: (-estimate(t), t))
         open_batches = []
@@ -555,6 +582,9 @@ def main():
     xctests, swift_testing = list_tests(root, options.configuration, scratch,
                                         options.build_limit)
     listed = set(xctests)
+    for test in (t for group in FIXTURE_GROUPS for t in group):
+        if test not in listed:
+            sys.exit("error: FIXTURE_GROUPS names %s, which is not a listed test" % test)
     if options.filter:
         try:
             pattern = re.compile(options.filter)

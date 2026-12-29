@@ -277,7 +277,9 @@ into batches of about 3 s of recorded run time (a test that takes longer runs
 alone), and runs the batches longest first on one `xctest` process per CPU
 core. A test whose last outcome was skipped is marked `skipped` in the timings
 file and runs alone, before all other batches, because the time a skip took says
-nothing about the test's own run time.
+nothing about the test's own run time. Tests that read one expensive static
+fixture are listed in the runner's `FIXTURE_GROUPS` and run in one process, so
+the fixture is built once; a listed name that is no longer a test fails the run.
 Swift Testing tests run in one in-process `swift test --disable-xctest`
 pass. Batching matters because `swift test --parallel` starts a process for
 every test, and loading the test bundle costs about 0.1 s of CPU each time:

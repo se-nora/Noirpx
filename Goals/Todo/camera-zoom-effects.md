@@ -9,6 +9,10 @@ depends: [rendering-pipeline-foundation, noita-view-width]
 blocked-by: []
 areas: [rendering, renderer, app-host]
 runner: claude
+refinement-costs: 6.14
+refinement-costs-architect: 1.69
+refinement-costs-manager: 3.87
+refinement-costs-po: 0.58
 ---
 
 ## Why

@@ -125,7 +125,8 @@ public struct CaveRun {
     var kickReadyTick: UInt64 = 0
     /// The cosmetic witch rig that follows the character. Session state: no tick result reads it,
     /// and it is not in the snapshot, its digest, `sessionDigest` or saves. Placed again whenever
-    /// the character is replaced; only its discontinuity count is carried across levels.
+    /// the character is replaced; only its discontinuity count is carried across levels. Collapses
+    /// once the character is dead (`advanceCollapse()`).
     public internal(set) var witchBody: WitchBody
     public func paletteCount(for material: Material) -> Int { materialPalette[material] ?? 0 }
     /// Palette keys by ascending `rawValue` (deterministic order for hosts).
@@ -929,11 +930,15 @@ public struct CaveRun {
     /// pickups → material damage → player statuses → fall damage → fall-limit
     /// check → body splash (queued for the next material tick, also in a
     /// sanctuary) → level completion (band rule). Death ends the tick at once.
-    /// Terminal outcomes freeze further input and paint.
+    /// Terminal outcomes freeze further input and paint; a call after death only
+    /// steps the collapse of the witch rig (`advanceCollapse()`).
     /// When in sanctuary (sanctuaryState == .inSanctuary), biome hazards do not advance,
     /// the boss, the creature pass and pickups are skipped, and the exit-band completion check is not evaluated.
     public mutating func advance(input: CharacterInput, activeChunks: ChunkRegion? = nil) throws {
-        guard outcome == .playing else { return }
+        guard outcome == .playing else {
+            advanceCollapse()
+            return
+        }
 
         // Latch: once levelComplete is true, do no further work — no gold, no simulation,
         // no damage, no death — until nextLevel() or exitSanctuary() is called.
@@ -1103,6 +1108,19 @@ public struct CaveRun {
             return simulation.materialForGameplay(at: cell).blocksCharacter ? .blocked : .open
         })
     }
+
+    /// Steps the collapse of a dead character's witch rig by one tick, against cells that no longer
+    /// change; does nothing before death or once it is finished. `advance` does the same after
+    /// death, so a host calls one of the two per tick, not both.
+    public mutating func advanceCollapse() {
+        guard outcome == .died else { return }
+        let floorY = world.extents.minY
+        witchBody.collapse(floorY: floorY,
+                           isBlocked: { simulation.materialForGameplay(at: $0).blocksCharacter })
+    }
+
+    /// Whether the witch rig of a dead character has stopped moving.
+    public var isCollapseFinished: Bool { witchBody.isCollapseFinished }
 
     /// Equivalent to advance(input: CharacterInput(horizontal:jump:heldJump:), activeChunks:).
     public mutating func advance(horizontal: Int, jump: Bool, heldJump: Bool = false, activeChunks: ChunkRegion? = nil) throws {

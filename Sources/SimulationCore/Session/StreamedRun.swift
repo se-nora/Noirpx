@@ -6,14 +6,14 @@
 ///
 /// Each tick the character moves against the previous step's snapshot, then
 /// the world ticks and streams by the camera's chunk priorities around the
-/// new focus, then, after that commit, `witchBody` steps if the run was
-/// playing at the start of the tick, then the creature population is evicted,
-/// populated and stepped, then a living character takes the creatures' bites,
-/// blasts and shots, then Cave Run's contact and fall damage rules apply to
-/// the character on the new state. A living character is paid one gold for
-/// each gold cell within reach of its body, which leaves the world that tick,
-/// and the amount of each gold pickup it reaches; kills drop the pickups.
-/// Only resident cells hurt. Inside a sanctuary
+/// new focus, then, after that commit, `witchBody` follows the character if the
+/// run was playing at the start of the tick and collapses if it was not, then
+/// the creature population is evicted, populated and stepped, then a living
+/// character takes the creatures' bites, blasts and shots, then Cave Run's
+/// contact and fall damage rules apply to the character on the new state. A
+/// living character is paid one gold for each gold cell within reach of its
+/// body, which leaves the world that tick, and the amount of each gold pickup
+/// it reaches; kills drop the pickups. Only resident cells hurt. Inside a sanctuary
 /// room's interior a landing does no fall damage, and the first tick a living
 /// character's center spends in a room marks the room used and restores full
 /// health, once per room and run. A character that died this tick leaves no
@@ -94,9 +94,10 @@ public struct StreamedRun {
     public private(set) var vitals = PlayerVitals()
     /// Bit i is set once sanctuary room i has restored health this run.
     public internal(set) var usedSanctuaries: UInt8 = 0
-    /// The cosmetic witch rig that follows the character. No tick result reads
-    /// it, and it is not in `stateDigest` or a save: a restored run starts with
-    /// a new one at the character.
+    /// The cosmetic witch rig that follows the character and collapses once it
+    /// is dead (`advanceCollapse()`). No tick result reads it, and it is not in
+    /// `stateDigest` or a save: a restored run starts with a new one at the
+    /// character.
     public internal(set) var witchBody: WitchBody
     /// The creatures of the simulated chunks. A save drops them; a restored
     /// run repopulates them from the spawn plan on its first step.
@@ -283,8 +284,8 @@ public struct StreamedRun {
     /// dead), its body becomes the world's `ownerBodyCells`, the gold cells
     /// within reach of the body before the move are queued as removals, the
     /// world ticks and streams by `residency` of the focus of the new camera
-    /// center, those cells are paid, the cosmetic witch rig steps (frozen once
-    /// dead), then the creature population steps (frozen once dead) and its
+    /// center, those cells are paid, the cosmetic witch rig steps (its collapse
+    /// once dead), then the creature population steps (frozen once dead) and its
     /// kills drop gold pickups, then a living character takes bite, blast and
     /// creature shot damage, moves and collects the pickups, takes material
     /// contact damage, then fall damage for a landing this tick outside a
@@ -347,6 +348,8 @@ public struct StreamedRun {
         gold.credit(queuedGold)
         if wasPlaying {
             stepWitchBody(before: characterBefore, after: character, horizontal: input.horizontal)
+        } else {
+            advanceCollapse()
         }
         let damage = creaturePopulation.advance(world: &world, character: character,
                                                 stepCreatures: vitals.outcome == .playing)
@@ -415,6 +418,19 @@ public struct StreamedRun {
             return world.simulation.materialForGameplay(at: cell).blocksCharacter ? .blocked : .open
         })
     }
+
+    /// Steps the collapse of a dead character's witch rig by one tick, against
+    /// the cells of the last world tick, and nothing else of the run; does
+    /// nothing before death or once it is finished. `advance` does the same after
+    /// death, so a host calls one of the two per tick, not both.
+    public mutating func advanceCollapse() {
+        guard vitals.outcome == .died else { return }
+        witchBody.collapse(floorY: StreamedWorld.worldCells.minY,
+                           isBlocked: { Self.blocksWitchBody($0, in: world) })
+    }
+
+    /// Whether the witch rig of a dead character has stopped moving.
+    public var isCollapseFinished: Bool { witchBody.isCollapseFinished }
 
     /// Whether `cell` stops the witch rig: a blocking material, or any cell
     /// whose chunk is not resident, so no joint falls through unloaded ground.

@@ -75,7 +75,7 @@ public struct RagdollBody: Equatable, Sendable {
     public var isBuried: Bool { get }                 // any joint is buried
     public mutating func place(_ pose: [FixedPoint], facing: RagdollFacing) throws
     public mutating func drive(joint: Int, to target: FixedPoint) throws
-    public mutating func release(from anchorCell: CellPosition, impulse: FixedPoint,
+    public mutating func release(from anchorCell: CellPosition, impulse: FixedPoint, tipPerCell: Int32 = 0,
                                  isBlocked: (CellPosition) -> Bool) throws
     public mutating func step(isBlocked: (CellPosition) -> Bool)
 }
@@ -89,6 +89,7 @@ A joint is either driven or free. A driven joint follows its targets and ignores
 - **`drive`** moves the joint to the target at once and keeps it there, through any number of steps, until the next `drive` or `release`. During a step the joint travels from its previous target to the current one, so its rods are pulled smoothly. A second `drive` before the next step replaces the target. The first `drive` of a body without driven joints clears the velocity, rest and buried state of all its joints.
 - **`release`** frees every driven joint.
   - Each keeps the motion between its last two targets, plus `impulse` in Q8 per tick, up to the speed cap. A joint that the last step held in place has no motion to keep.
+  - `tipPerCell` topples the body about its lowest driven joint. Each driven joint gets `tipPerCell * height / 256` more motion along x, where `height` is how far (Q8) its last target lies above the lowest one. A positive value tips towards positive x. The speed cap holds for the sum.
   - Each is swept from the centre of `anchorCell` straight to its place and stops at the first wall. It also stays back when its rod would lie across a blocked cell; the rods pull it into place in later steps. In open space every joint stays exactly where it was.
   - Joints that were already free are neither moved nor given the impulse. If `place` left one in a wall, the next step pushes it out, possibly through a thin wall.
 - **`step`** advances one tick. It cannot fail.
@@ -273,7 +274,7 @@ NOIRPX_WITCH_POSE_EVIDENCE="$PWD/docs/comparisons/witch-pose" \
 
 ## Witch body of a run
 
-`WitchBody` is the witch's ragdoll in a run: a `RagdollBody` of `WitchRig`, posed by a `WitchMotion` and stepped once per character tick. It also owns her hat, on her head or [off it](#hat-off-her-head). `CaveRun` and `StreamedRun` each publish theirs as `witchBody`, and render frames carry a copy of it ([Published form](#published-form)), which the renderers draw ([Witch layer](#witch-layer)).
+`WitchBody` is the witch's ragdoll in a run: a `RagdollBody` of `WitchRig`, posed by a `WitchMotion` and stepped once per character tick, and released from the pose to [collapse](#death) when she dies. It also owns her hat, on her head or [off it](#hat-off-her-head). `CaveRun` and `StreamedRun` each publish theirs as `witchBody`, and render frames carry a copy of it ([Published form](#published-form)), which the renderers draw ([Witch layer](#witch-layer)).
 
 ```swift
 public struct WitchBody: Equatable, Sendable {
@@ -282,6 +283,9 @@ public struct WitchBody: Equatable, Sendable {
     public private(set) var hat: DetachedPiece  // on her head, or off and on its own
     public var isHatWorn: Bool { get }          // !hat.isFree
     public internal(set) var isWandHeld: Bool   // true; no run changes it
+    public static let maximumCollapseSteps = 120
+    public private(set) var collapseSteps: Int       // 0 until she collapses
+    public private(set) var isCollapseFinished: Bool // nothing moves until the body is placed anew
     public var positions: [FixedPoint] { get }  // world Q8, in WitchRig.Joint order
     public var facing: RagdollFacing { get }
     public init(at position: CellPosition)
@@ -300,11 +304,11 @@ Each run advances its body in one place, right after the character has moved, wi
 - `CaveRun`: directly after `FixtureCharacter.advance`. A status that blocks movement passes 0. A cell blocks a joint when its `materialForGameplay` has `blocksCharacter`.
 - `StreamedRun`: after the step is committed, so a tick that throws leaves the body as it was. A cell in a chunk that is not resident blocks as well.
 
-A tick that does not advance the character (a dead run, a completed level) does not step the body.
+A tick of a completed level does not advance the character and does not step the body. A tick of a dead run steps the [collapse](#death) instead: `CaveRun` does nothing else in it, `StreamedRun` does it at the same place in the tick.
 
 ### Discontinuity
 
-`place(at:)` puts every joint in the idle pose, facing right and without velocity, raises `discontinuityCount`, and puts a hat that is off back on her head. A reader that interpolates between two ticks does so only while the count is the same on both. Only whether two counts differ means anything, not by how much.
+`place(at:)` puts every joint in the idle pose, facing right and without velocity, raises `discontinuityCount`, clears a collapse, and puts a hat that is off back on her head. A reader that interpolates between two ticks does so only while the count is the same on both. Only whether two counts differ means anything, not by how much.
 
 - `init` places the body, so a new or restored run starts at 1.
 - `CaveRun` places it on sanctuary entry, on loading a level, and in the boss arena. The run of the next level starts from a count the previous run never had.
@@ -384,7 +388,30 @@ The next blast takes it off again, also in the tick of its return and inside a s
 
 ### Death
 
-The tick of a lethal blast still steps the body, so the hat comes off in it. After that tick neither the body nor the hat is stepped: the hat stays where it is, in the air too, and does not return, also while the streamed world goes on.
+A dead witch collapses: her ragdoll is released from the pose she died in, falls and comes to lie. The tick that kills her still poses the body, and a lethal blast takes her hat off in it. The next tick is the first step of the collapse.
+
+```swift
+// CaveRun and StreamedRun
+public mutating func advanceCollapse()       // nothing before death, or once finished
+public var isCollapseFinished: Bool { get }  // witchBody.isCollapseFinished
+```
+
+`advance` of a dead run steps the collapse, and `advanceCollapse()` is that step alone, for a host that does not advance a dead run. Call one of the two per tick, not both. `advanceCollapse()` changes nothing of a run but `witchBody`.
+
+- **Release:** the first step frees the driven joints, once. They keep the motion of her last tick, whatever killed her, plus a tip backwards of `WitchBody.collapseTipPerCell` = 24 Q8 per tick for each cell of height ([`release`](#calls)), so that she falls over when she dies standing still. The anchor is the root's cell, or the highest open cell in the middle column of her box when the root is in a blocked one.
+- **Collision:** as for the living body, against the cells as they are on that step. A cell in a chunk that is not resident blocks. In a dead `CaveRun` the cells no longer change; the streamed world goes on, and she reacts to it until the collapse is finished.
+- **Hat and wand:** a worn hat and the wand stay with her. A hat that is off is stepped along with her, and nothing returns it: not her touch, not time, not a cell outside the simulated region. While she lives, a hat in a `StreamedRun` returns to her head on such a cell; after death it collides with every resident chunk, and a chunk that is not resident blocks it. Blasts are not read: they push neither her nor the hat, and take no hat off.
+- **Finish:** the first step after which one of these holds is the last one. Body and hat then stay as they are, a hat in the air too, until the body is placed anew.
+
+| Condition | Meaning |
+|---|---|
+| Rest | The body `isResting`. |
+| Buried | The body `isBuried`: any one joint is trapped. A covered tip of her hair or hat is enough, and ends the collapse on its first step with her nearly upright. |
+| No pose | The body was only placed and never posed, or no cell is open to release it from. It does not move. |
+| Out of the world | The root's cell is below the lowest row of the level, or of the streamed world. |
+| Limit | `maximumCollapseSteps` = 120 steps. |
+
+The collapse is as cosmetic as the living body: it changes no rule, tick result, digest or save. It uses integers only, no random number and no clock, and two runs with equal ticks collapse alike. A step allocates nothing while the body is uniquely held.
 
 ### Publish and draw
 

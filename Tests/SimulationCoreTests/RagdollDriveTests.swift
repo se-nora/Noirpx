@@ -80,6 +80,27 @@ final class RagdollDriveTests: XCTestCase {
         }
     }
 
+    func testTipIsProportionalToHeightAndMirrors() throws {
+        // Without rods, so that each joint keeps exactly its own part.
+        let heights: [Int32] = [0, 256, 768, 1024]
+        let rig = try RagdollRig(
+            joints: heights.enumerated().map {
+                .init(name: "joint\($0.offset)", referencePosition: FixedPoint(x: 128, y: 128 + $0.element),
+                      inverseMass: 1, groundRadius: 0)
+            }, rods: [], bendLimits: [], tuning: RagdollFixture.driftTuning)
+        let pose = heights.map { FixedPoint(x: 128, y: 128 + $0) }
+        for tip in [Int32(16), -16, 0] {
+            var body = try RagdollBody(rig: rig, pose: pose, facing: .right)
+            for joint in pose.indices { try body.drive(joint: joint, to: pose[joint]) }
+            body.step(isBlocked: openSpace)
+            try body.release(from: CellPosition(x: 0, y: 0), impulse: FixedPoint(x: 8, y: 0), tipPerCell: tip,
+                             isBlocked: openSpace)
+            XCTAssertEqual(body.positions, pose, "the release itself moves nothing")
+            body.step(isBlocked: openSpace)
+            XCTAssertEqual(body.positions, zip(pose, heights).map { $0 + FixedPoint(x: 8 + tip * $1 / 256, y: 0) })
+        }
+    }
+
     func testReleaseSpeedIsHeldToTheCap() throws {
         let fixture = try RagdollFixture.single()
         for impulse in [FixedPoint(x: .max, y: .max), FixedPoint(x: .min, y: .min), FixedPoint(x: 9000, y: -100)] {

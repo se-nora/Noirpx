@@ -261,12 +261,18 @@ final class WitchHatRunTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(restingTicks, 60, "the second time it lies still")
     }
 
-    func testALethalBlastLeavesTheHatOffAndItsJointsFixed() throws {
+    func testALethalBlastLeavesTheHatOffAndItFallsUntilTheCollapseIsOver() throws {
         var run = try makeRun()
         run.testSetHealth(1)
         try blast(&run, radius: 3, gap: 3, onTheRight: false)
         XCTAssertEqual(run.outcome, .died)
         XCTAssertFalse(run.witchBody.isHatWorn)
+        let atDeath = run.witchBody.hat.positions
+
+        for _ in 0..<WitchBody.maximumCollapseSteps { try run.advance(horizontal: 1, jump: true) }
+        XCTAssertTrue(run.isCollapseFinished)
+        XCTAssertFalse(run.witchBody.isHatWorn)
+        XCTAssertNotEqual(run.witchBody.hat.positions, atDeath)
         let body = run.witchBody
 
         for _ in 0..<60 { try run.advance(horizontal: 1, jump: true) }

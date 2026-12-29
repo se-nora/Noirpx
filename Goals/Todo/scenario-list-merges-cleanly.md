@@ -9,6 +9,9 @@ blocked-by: []
 areas: [tests-infra, sandbox-scenarios]
 complexity: 3
 runner: claude
+refinement-costs: 4.63
+refinement-costs-architect: 1.47
+refinement-costs-manager: 3.16
 ---
 
 ## Why

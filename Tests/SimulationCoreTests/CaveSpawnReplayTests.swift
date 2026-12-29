@@ -171,45 +171,25 @@ final class CaveSpawnReplayTests: XCTestCase {
         XCTAssertEqual(comboCount, 128, "Expected 128 seed×size combos")
     }
 
-    /// The one combination known to fail under the phased material pass: fire
-    /// burns on the landing floor below the spawn shaft when the character
-    /// lands. Pinned strictly, so the pin turns red once the case passes.
-    /// Follow-up goal `phased-spawn-landing-fire`.
-    private static let knownPhasedFailure = (
-        seed: 34, width: 128, height: 64,
-        failure: "Harmful body at tick 85 phase postCharacter cell CellPosition(x: -54, y: -29) for seed 34 128×64")
-
     /// Asserts one replay outcome: descent at least the termination descent
     /// (and at least 32 at 256×128), otherwise a failure naming the outcome.
-    /// The `knownPhasedFailure` combination must fail with exactly its message.
     private func assertOutcome(_ outcome: ReplayOutcome, termination: CaveSpawnTemplate.Termination,
                                seed: Int, width: Int, height: Int) {
-        let assertDescended = {
-            switch outcome {
-            case .descended(let d):
-                XCTAssertGreaterThanOrEqual(d, termination.descent, "Descent \(d) < termination descent \(termination.descent) for seed \(seed) \(width)×\(height)")
-                if width == 256 && height == 128 {
-                    XCTAssertGreaterThanOrEqual(d, 32, "256×128 descent \(d) < 32 for seed \(seed)")
-                }
-            case .insufficientDescent(let d):
-                XCTFail("Insufficient descent \(d) (need \(termination.descent)) for seed \(seed) \(width)×\(height)")
-            case .bodyOverlap(let tick, let phase, let cell):
-                XCTFail("Body overlap at tick \(tick) phase \(phase) cell \(cell) for seed \(seed) \(width)×\(height)")
-            case .harmfulBody(let tick, let phase, let cell):
-                XCTFail("Harmful body at tick \(tick) phase \(phase) cell \(cell) for seed \(seed) \(width)×\(height)")
-            case .idleFailed(let tick):
-                XCTFail("Idle failed at tick \(tick) for seed \(seed) \(width)×\(height)")
+        switch outcome {
+        case .descended(let d):
+            XCTAssertGreaterThanOrEqual(d, termination.descent, "Descent \(d) < termination descent \(termination.descent) for seed \(seed) \(width)×\(height)")
+            if width == 256 && height == 128 {
+                XCTAssertGreaterThanOrEqual(d, 32, "256×128 descent \(d) < 32 for seed \(seed)")
             }
+        case .insufficientDescent(let d):
+            XCTFail("Insufficient descent \(d) (need \(termination.descent)) for seed \(seed) \(width)×\(height)")
+        case .bodyOverlap(let tick, let phase, let cell):
+            XCTFail("Body overlap at tick \(tick) phase \(phase) cell \(cell) for seed \(seed) \(width)×\(height)")
+        case .harmfulBody(let tick, let phase, let cell):
+            XCTFail("Harmful body at tick \(tick) phase \(phase) cell \(cell) for seed \(seed) \(width)×\(height)")
+        case .idleFailed(let tick):
+            XCTFail("Idle failed at tick \(tick) for seed \(seed) \(width)×\(height)")
         }
-        let known = Self.knownPhasedFailure
-        guard (seed, width, height) == (known.seed, known.width, known.height) else {
-            assertDescended()
-            return
-        }
-        let options = XCTExpectedFailure.Options()
-        options.issueMatcher = { $0.compactDescription.hasSuffix(known.failure) }
-        XCTExpectFailure("fire on the landing floor under the phased pass (phased-spawn-landing-fire)",
-                         options: options, failingBlock: assertDescended)
     }
 
     // MARK: - Default-tier representative replays
@@ -276,7 +256,8 @@ final class CaveSpawnReplayTests: XCTestCase {
         assertRepresentativeReplay(seed: 9, width: 128, height: 64)
     }
 
-    /// Default-tier copy of the one combination `knownPhasedFailure` pins.
+    /// Default-tier copy of the seed 34 combination: the landing lies below a
+    /// lava pool that must stay contained.
     func testLiveReplayRep_34_128x64() {
         assertRepresentativeReplay(seed: 34, width: 128, height: 64)
     }

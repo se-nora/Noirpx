@@ -68,6 +68,43 @@ struct BossArenaPlacer {
         return nil
     }
 
+    /// False when a way open in `before` is closed in `after`: open cells from
+    /// the spawn to the goal, or a character body from the spawn to the goal or
+    /// into the arena door.
+    func keepsRoutes(before: [[Material]], after: [[Material]], spawn: (Int, Int), goal: (Int, Int),
+                     arena: BossArena?) -> Bool {
+        let had = routes(before, spawn: spawn, goal: goal, arena: arena)
+        let has = routes(after, spawn: spawn, goal: goal, arena: arena)
+        return zip(had, has).allSatisfy { !$0 || $1 }
+    }
+
+    /// Which of the `keepsRoutes` ways the grid has: cell, body, door.
+    private func routes(_ grid: [[Material]], spawn: (Int, Int), goal: (Int, Int),
+                        arena: BossArena?) -> [Bool] {
+        let open = openCells(grid)
+        let spawnKey = spawn.1 * width + spawn.0
+        let cellRoute = reach(from: spawnKey, through: open).visited[goal.1 * width + goal.0]
+
+        let bodyWidth = FixtureCharacter.width
+        let bodyHeight = FixtureCharacter.height
+        // No body fits between the borders of a smaller grid.
+        guard width >= bodyWidth + 2, height >= bodyHeight + 2 else { return [cellRoute, false, false] }
+        let bodies = reach(from: spawnKey, through: boxes(in: open, width: bodyWidth, height: bodyHeight))
+        // The body covers the goal or a cell orthogonally beside it.
+        let bodyRoute = bodies.order.contains { corner in
+            let dx = goal.0 - corner % width
+            let dy = goal.1 - corner / width
+            let inColumns = (0..<bodyWidth).contains(dx)
+            let inRows = (0..<bodyHeight).contains(dy)
+            return (inColumns && (-1...bodyHeight).contains(dy)) || (inRows && (-1...bodyWidth).contains(dx))
+        }
+        let doorRoute = arena.map {
+            bodies.visited[key($0.bodyOrigin(column: BossArena.wallThickness, row: BossArena.mainFloorRow,
+                                             bodyWidth: bodyWidth))]
+        } ?? false
+        return [cellRoute, bodyRoute, doorRoute]
+    }
+
     /// Hashed columns, then a raster scan with both mirrors; only columns where
     /// the outer rect holds no kept-out cell.
     private func candidates(keptOut: [Bool]) -> [Candidate] {

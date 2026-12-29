@@ -10,6 +10,10 @@ blocked-by: []
 areas: [sim-rules, persistence-core, streaming, app-host]
 group: world-streaming-creatures
 runner: claude
+refinement-costs: 1.93
+refinement-costs-architect: 0.69
+refinement-costs-manager: 0.98
+refinement-costs-po: 0.26
 ---
 
 ## Why

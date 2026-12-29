@@ -9,6 +9,9 @@ depends: [streamed-band-pocket-density]
 blocked-by: []
 areas: [tests-infra]
 runner: claude
+refinement-costs: 1.83
+refinement-costs-general-purpose: 1.35
+refinement-costs-manager: 0.48
 ---
 
 ## Why

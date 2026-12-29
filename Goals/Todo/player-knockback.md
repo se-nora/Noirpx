@@ -1,7 +1,7 @@
 ---
 id: player-knockback
 title: Explosions and creature bites push the player
-status: inprogress
+status: todo
 priority: 60
 complexity: 6
 track: noita

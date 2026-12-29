@@ -72,8 +72,9 @@ Measurements that changed: the water-glint showcase test now measures under the 
 the glint under the wand light); the player-light tests in `CapturePipelineLightingTests` and
 `EmissiveClassificationTests` pass a witch with the wand put away; the water tint perceptibility measurements now
 include the wand light. The emitter-merging criterion does not apply (only the spike has merged). A drawn witch that
-holds no wand gets no wand light.
+holds no wand gets no wand light. A collapsing or dead witch keeps her wand, so the light stays on its drawn tip.
 
 Unverified: no run test covers the Metal host's call that picks the drawn lights; light motion in the live app,
-including new run and level change; the glow on a side wall; water glint compared with the earlier build; iPhone look
-and performance. The game captures were taken from a Release build before the final rebase onto main.
+including new run and level change; the light during the death collapse (read from the code only); the glow on a side
+wall; water glint compared with the earlier build; iPhone look and performance. The game captures were taken from a
+Release build before the later rebases onto main.

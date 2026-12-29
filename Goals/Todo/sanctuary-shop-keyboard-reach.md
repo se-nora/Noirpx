@@ -9,6 +9,9 @@ depends: []
 blocked-by: []
 areas: [ui, hud, input, app-host]
 runner: claude
+refinement-costs: 2.06
+refinement-costs-architect: 0.70
+refinement-costs-manager: 1.36
 ---
 
 ## Why

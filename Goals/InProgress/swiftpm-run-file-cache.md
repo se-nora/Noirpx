@@ -104,7 +104,7 @@ Arms: A main, B step 1, C steps 1+2. Rows are in run order; load is the 1-minute
 
 - All 15 runs are valid. Slow: 5279 passed, 0 failed, 7 skipped. Quick: 5225 passed, 0 failed, 61 skipped.
   67 Swift Testing tests passed. They were planned samples, run one at a time.
-- Load was 25 to 200 on 8 logical cores, from other jobs. Round 3 counts, although its load differed and
+- Load was 24 to 200 on 8 logical cores, from other jobs. Round 3 counts, although its load differed and
   step 1 also used 207 s more CPU.
 - Slow medians: 1435 s (main), 1139 s (step 1). This is an indicated saving, not confirmed. Quick medians:
   956 and 950 s, per-round differences +254, -412, -232 s: no cost resolved.

@@ -29,7 +29,8 @@ tests by world was estimated to save 44 to 57 s; that figure was simulated, not 
 - If the step 4 format of `swiftpm-run-file-cache` loads in under a quarter of generation time and at least
   30 s of wall time in repeated generation remains, propose sharing between processes as a new goal. Any such
   sharing must never serve a world built by other code, must tolerate concurrent writers and must fail loudly
-  on a damaged entry.
+  on a damaged entry. Step 4 measured load/generate at 0.027 on CPU and 0.016 on wall; its prototype was not
+  kept (it lived in a gitignored scratch folder).
 
 ## Acceptance
 
@@ -37,6 +38,8 @@ tests by world was estimated to save 44 to 57 s; that figure was simulated, not 
       is dropped, and said so, if it saves nothing measurable.
 - [ ] A table lists the opted-in and excluded tests, each with its reason.
 - [ ] No test is lost or run twice, and no assertion is weakened.
+- [ ] A runner self-test covers batching by key and shows that per-test time limits still hold inside those
+      batches.
 - [ ] The remaining repeated-generation wall time and the sharing decision are in `## Result`.
 - [ ] All checks pass; no new warning; iOS and macOS builds succeed.
 

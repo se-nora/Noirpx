@@ -9,6 +9,9 @@ depends: []
 blocked-by: []
 areas: [sim-engine, creature-ai]
 complexity: 3
+refinement-costs: 5.71
+refinement-costs-architect: 2.08
+refinement-costs-manager: 3.63
 ---
 
 ## Why

@@ -409,7 +409,10 @@ final class DeltaTests: XCTestCase {
         if mode == "slow-wait" { sleep(8) }
     }
 
-    override class func setUp() { if mode == "hang-setup" { spin() } }
+    override class func setUp() {
+        if mode == "hang-setup" { spin() }
+        if mode == "crash-setup" { fatalError("deliberate setUp crash") }
+    }
     func testHangs() {
         guard mode == "hang" || mode == "signal" else { return }
         guard let marker = ProcessInfo.processInfo.environment["FIXTURE_CHILD"] else { fatalError("FIXTURE_CHILD unset") }
@@ -513,6 +516,24 @@ args=""
 [ "$(tier_lines | grep -Ec '^[0-9.]+	FixtureTests\.TierTests/testSlow(One|Two)$')" = 2 ] \
     || tier_fail "a test that ran is still marked"
 echo "ok   tier-order ($(tr '\n' ' ' < "$work/tier-log.txt"))"
+
+# A marked test that runs and fails loses its mark and gets the new duration; one
+# that crashes, or gets no result, keeps its mark and recorded duration.
+mark_case() {  # mark_case <mode> <test> <status> <pattern of its new line>
+    printf '7.000\t%s\tskipped\n' "$2" > "$work/timings-$1.tsv"
+    args="--filter ${2#*.}"
+    expect "$1" 1 "$3	$2"
+    grep -Eq "$4" "$work/timings-$1.tsv" \
+        || { echo "FAIL mark $1: wrong timings line"; cat "$work/timings-$1.tsv" "$work/out-$1.txt"; exit 1; }
+    args=""
+    echo "ok   mark-$1"
+}
+mark_case fail FixtureTests.AlphaTests/testFails failed \
+    '^[0-6]\.[0-9]+	FixtureTests\.AlphaTests/testFails$'
+mark_case crash FixtureTests.BetaTests/testCrashes crashed \
+    '^7\.000	FixtureTests\.BetaTests/testCrashes	skipped$'
+mark_case crash-setup FixtureTests.DeltaTests/testBlocks "no result" \
+    '^7\.000	FixtureTests\.DeltaTests/testBlocks	skipped$'
 
 # Pin a crash test and its neighbour into one batch so the rerun path runs.
 printf '1.500\tFixtureTests.BetaTests/testCrashes\n1.500\tFixtureTests.BetaTests/testZAfterCrash\n' \

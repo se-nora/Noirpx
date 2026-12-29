@@ -38,7 +38,9 @@ structure).
 - `Sources/GamePresentation`: the record's permadeath rule. Death deletes a
   record with the run's identity, or, for a run without an identity, the record
   this session wrote or loaded (`RunSaveLedger`, `RunSaveDeletion`). Loading
-  keeps the record. A successful slot save of the same run removes it.
+  keeps the record. A successful slot save of the same run removes it. If a
+  streamed run can be won (`streamed-run-won-ending`), a win deletes the record
+  as a death does.
 - Title screen: with a usable record, the Continue row becomes "Resume Run" and
   "Saved Runs" (greyed when no manual slot is occupied). `UICatalog.swift`
   entry, accessibility labels, and a `scripts/headless-states/` route with its

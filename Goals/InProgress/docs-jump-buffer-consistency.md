@@ -1,7 +1,7 @@
 ---
 id: docs-jump-buffer-consistency
 title: Fix stale rules version and jump text in interface docs
-status: todo
+status: inprogress
 priority: 70
 complexity: 1
 track: infra

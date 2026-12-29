@@ -9,6 +9,9 @@ blocked-by: []
 areas: [spell-system, sim-engine]
 track: noita
 runner: claude
+refinement-costs: 2.83
+refinement-costs-architect: 1.17
+refinement-costs-manager: 1.66
 ---
 
 ## Why

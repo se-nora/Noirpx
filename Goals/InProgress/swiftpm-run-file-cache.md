@@ -80,7 +80,8 @@ on main and moved to `swiftpm-run-world-grouping`; step 4 was measured only.
 
 **Step 1 missed its keep rule** (fixed before the data: slow wall lower than main in all 3 rounds). Step 1
 minus main: -296, -941, +555 s. It is kept by a product-owner waiver made after seeing the data. The project
-owner was told and had not answered. Undo: revert `9571bb14c`.
+owner was told and had not answered. Undo: revert `9571bb14c`, then remove the `mark_case` block and the
+`crash-setup` fixture mode from `scripts/test-run-unit-tests.sh` (added in `734d026f7`), or the self-test fails.
 
 Arms: A main, B step 1, C steps 1+2. Rows are in run order; load is the 1-minute figure.
 

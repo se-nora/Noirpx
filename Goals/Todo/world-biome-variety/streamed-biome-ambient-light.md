@@ -10,6 +10,10 @@ blocked-by: []
 areas: [rendering, renderer, app-host]
 runner: claude
 group: world-biome-variety
+refinement-costs: 7.14
+refinement-costs-architect: 2.04
+refinement-costs-manager: 4.60
+refinement-costs-po: 0.50
 ---
 
 ## Why

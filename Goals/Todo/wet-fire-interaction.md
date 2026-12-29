@@ -9,6 +9,9 @@ depends: [player-status-effects]
 blocked-by: []
 areas: [sim-rules, entities, persistence-core, hud]
 runner: claude
+refinement-costs: 5.85
+refinement-costs-architect: 2.02
+refinement-costs-manager: 3.83
 ---
 
 ## Why

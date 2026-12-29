@@ -1,7 +1,7 @@
 ---
 id: brush-held-tick-cost
 title: Measure the tick cost of a held material brush
-status: todo
+status: inprogress
 priority: 40
 complexity: 4
 track: perf

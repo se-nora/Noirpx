@@ -1,7 +1,7 @@
 ---
 id: audio-sfx-loudness-balance
 title: Even out sound-effect loudness across keys
-status: todo
+status: inprogress
 priority: 40
 complexity: 3
 track: noita

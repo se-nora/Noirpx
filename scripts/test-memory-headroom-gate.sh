@@ -208,7 +208,7 @@ gate 2 --interval x
 echo "ok: $case_name"
 
 # check_wiring <checks.sh>: the gate runs in --full alone, with no options,
-# between the hosted build and the hosted tests; its self-test is in --quick,
+# between the last build and the hosted tests; its self-test is in --quick,
 # --full and --scripts. A call of script_self_tests stands for its steps.
 check_wiring() {
     python3 - "$1" <<'EOF'
@@ -240,8 +240,10 @@ mentions = [index for index, line in enumerate(full) if "memory-headroom-gate.py
 if len(mentions) != 1 or full[mentions[0]] != gate:
     sys.exit("--full does not run the gate exactly once, as: " + gate)
 index = mentions[0]
-if "hosted tests macOS Release build" not in full[index - 1]:
-    sys.exit("the gate does not directly follow the hosted build step")
+if "--tsan-build" not in full[index - 1]:
+    sys.exit("the gate does not directly follow the last build step")
+if not any("hosted tests macOS Release build" in line for line in full[:index]):
+    sys.exit("the gate does not follow the hosted build step")
 if "test-without-building" not in full[index + 1]:
     sys.exit("the gate does not directly precede the hosted tests")
 if any("memory-headroom-gate.py" in line for line in quick + scripts + ios):

@@ -10,8 +10,8 @@
 # with ENABLE_TESTABILITY=YES. A run with NOIRPX_SLOT_WRAPPER set takes the slot
 # once, before its first step. --quick runs the static checks first and the
 # hosted-test-watchdog and footprint-run self-tests only when scripts/ changed,
-# and --rerun and --scripts run exactly their steps, --scripts without a slot
-# except for the build that a changed showcase-videos.sh needs, and every
+# and --full, --rerun and --scripts run exactly their steps, --scripts without a
+# slot except for the build that a changed showcase-videos.sh needs, and every
 # self-test step of --full is one of --scripts too. Each case runs
 # in its own copy of the throwaway worktree. The seven that mostly wait (T2, T3, R1, R2, C1, I, M3) run at once
 # and the others one after another beside them, so that at most eight run
@@ -600,14 +600,10 @@ case_R2() {
         want "the build had no wait mark" called 'xcodebuild release-app mark=build-wait'
         want "the hosted-tests Release build did not pass" \
             [ "$(rc_of hosted-tests-macOS-Release-build)" = 0 ]
-        want "the hosted tests did not run under a heavy slot mark" \
-            called 'xcodebuild release-host-tests mark=host-slot-'
         want "the app was not built plain (no testability) in DerivedData/mac-release" \
             built_in 'release-app DerivedData/mac-release plain'
         want "the build is not testable in DerivedData/mac-release-testable" \
             built_in 'release-tests DerivedData/mac-release-testable testable'
-        want "the hosted tests did not run testable from DerivedData/mac-release-testable" \
-            built_in 'release-host-tests DerivedData/mac-release-testable testable'
         want "a testable build went into DerivedData/mac-release" \
             lacks ' DerivedData/mac-release testable$' "$work/derived"
     fi
@@ -936,6 +932,38 @@ case_N4() {
 
 lacks_parity() { ! scripts_has_every_self_test "$1" 2>/dev/null; }
 
+# --full from start to end: its steps in their order, all builds first.
+case_L1() {
+    start --full
+    if await 60; then
+        want "the run did not pass" [ "$(cat "$work/rc")" = 0 ]
+        want "the hosted tests did not run under a heavy slot mark" \
+            called 'xcodebuild release-host-tests mark=host-slot-'
+        want "the hosted tests did not run testable from DerivedData/mac-release-testable" \
+            built_in 'release-host-tests DerivedData/mac-release-testable testable'
+        want "not exactly the --full steps" steps_are \
+            'warning gate self-test' 'checks build gate self-test' \
+            'build mac-debug' 'warning gate mac-debug' \
+            'build ios-simulator' 'warning gate ios-simulator' \
+            'build package-release' 'warning gate package-release' \
+            'test inventory self-test' 'test inventory' \
+            'unit tests, default and slow tier' 'snapshot churn guard' \
+            'showcase-videos self-test' \
+            'hosted tests macOS Release build' 'headless smoke app build' \
+            'phased replay gate build, ThreadSanitizer' 'memory headroom gate' \
+            'hosted tests macOS Release (all AppleHostTests)' \
+            'phased replay gate, ThreadSanitizer' \
+            'run-unit-tests self-test' 'diagnose-goal-queue self-test' \
+            'hosted-test-watchdog self-test' 'memory-headroom-gate self-test' \
+            'footprint-run self-test' 'measure-audio-sink-cost self-test' \
+            'bundle-music-assets self-test' 'bundle-sfx-assets self-test' \
+            'bundle audio origin self-test' 'legacy-input self-test' \
+            replay-gate 'bundle audio origin' 'headless smoke' \
+            simcore-layout edit-convention legacy-input 'test counts'
+    fi
+    finish
+}
+
 # The slot wrapper where checks.sh looks for it when no variable names one.
 install_wrapper() {
     mkdir -p "$work/home/.config/opencode/skills/noirpx-loop-v2/scripts"
@@ -1068,6 +1096,7 @@ spawn_and_wait 27 "N1 --rerun runs its steps and no others" case_N1
 spawn_and_wait 28 "N2 --scripts runs the self-tests with no build and no slot" case_N2
 spawn_and_wait 29 "N3 --scripts builds for a changed showcase script, in a slot" case_N3
 spawn_and_wait 30 "N4 --scripts has every self-test of --full" case_N4
+spawn_and_wait 31 "L1 --full runs its steps and no others" case_L1
 wait
 case_pids=""
 

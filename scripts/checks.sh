@@ -64,12 +64,13 @@
 # of an invalidated app build (named "invalidate mac-debug" or "invalidate
 # ios-simulator"), the two Release app builds of --full and --rerun (named after
 # their steps, "hosted tests macOS Release build" and "headless smoke app
-# build") and the two replay steps (replay-gate, phased-replay-gate). On the
-# limit the command's whole process tree is killed and the step, and with it
-# checks.sh, exits 124 with a "timeout" error naming it. A timed-out build
-# leaves no new marker; a timed-out clean keeps the build's existing one, so
-# the next run cleans again. Package invalidation is an rm -rf of the
-# configuration directory and runs without a limit. The tree is also killed
+# build"), the ThreadSanitizer build of the phased replay gate
+# (phased-replay-gate-build) and the two replay steps (replay-gate,
+# phased-replay-gate). On the limit the command's whole process tree is killed
+# and the step, and with it checks.sh, exits 124 with a "timeout" error naming
+# it. A timed-out build leaves no new marker; a timed-out clean keeps the
+# build's existing one, so the next run cleans again. Package invalidation is an
+# rm -rf of the configuration directory and runs without a limit. The tree is also killed
 # when build-limit.py gets SIGINT, SIGTERM or SIGHUP or this shell (its pid)
 # is gone, but not when build-limit.py
 # itself gets SIGKILL, sent to it alone or to checks.sh's whole process group:
@@ -374,11 +375,17 @@ case "$mode" in
     # budgets sit in Sources/SimBenchmark/SnapshotChurnBenchmark.swift.
     run_step "snapshot churn guard" "$SCRATCH/release/SimBenchmark" --snapshot-churn
     run_step "showcase-videos self-test" sh scripts/test-showcase-videos.sh "$SCRATCH/release/CaptureComparison"
-    script_self_tests
     # The app's Metal shaders compile only at run time, and a Release-only
     # break is the one a Debug build misses, so the hosted tests run against
     # a Release build (ENABLE_TESTABILITY for @testable import).
     run_step "hosted tests macOS Release build" build_hosted_release
+    # The smoke test drives a plain Release build in DerivedData/mac-release
+    # through the app's headless mode.
+    run_step "headless smoke app build" build_smoke_app
+    # The phased replay gate below runs under ThreadSanitizer in its own scratch
+    # path, .build/tsan.
+    run_step "phased replay gate build, ThreadSanitizer" \
+        build_tool phased-replay-gate-build sh scripts/phased-replay-gate.sh "$wt" --tsan-build
     # Waits up to 600 s for free memory, holding the heavy slot meanwhile. It
     # lowers the odds of a low-memory kill of the test host and guarantees nothing.
     run_step "memory headroom gate" python3 scripts/memory-headroom-gate.py
@@ -393,14 +400,12 @@ case "$mode" in
         -only-testing:AppleHostTests \
         -parallel-testing-enabled NO \
         -test-timeouts-enabled YES -default-test-execution-time-allowance 1800
-    run_step "replay-gate" build_tool replay-gate sh scripts/replay-gate.sh "$wt" --cross-check-only
     # The phased schedule runs units on several threads: the replay gate under
-    # ThreadSanitizer (its own scratch path .build/tsan).
+    # ThreadSanitizer.
     run_step "phased replay gate, ThreadSanitizer" \
         build_tool phased-replay-gate sh scripts/phased-replay-gate.sh "$wt" --tsan
-    # The smoke test drives a plain Release build in DerivedData/mac-release
-    # through the app's headless mode.
-    run_step "headless smoke app build" build_smoke_app
+    script_self_tests
+    run_step "replay-gate" build_tool replay-gate sh scripts/replay-gate.sh "$wt" --cross-check-only
     run_step "bundle audio origin" python3 scripts/check-bundle-audio-origin.py \
         DerivedData/mac-release/Build/Products/Release/Noirpx.app --repo "$PWD"
     run_step "headless smoke" sh scripts/headless-smoke.sh

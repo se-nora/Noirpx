@@ -9,6 +9,10 @@ depends: [touch-sibling-goals-reconcile, touch-adapter-host-wiring]
 blocked-by: []
 areas: [ui, hud, app-host]
 runner: claude
+refinement-costs: 1.60
+refinement-costs-architect: 0.45
+refinement-costs-manager: 1.08
+refinement-costs-po: 0.07
 ---
 
 ## Why

@@ -9,6 +9,9 @@ depends: [wand-part-flag-semantics]
 blocked-by: []
 areas: [ui, hud, spell-system]
 runner: claude
+refinement-costs: 1.83
+refinement-costs-general-purpose: 1.35
+refinement-costs-manager: 0.48
 ---
 
 ## Why

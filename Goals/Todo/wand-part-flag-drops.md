@@ -9,6 +9,9 @@ depends: [wand-part-flag-semantics, wand-part-save-codec, wand-part-flag-display
 blocked-by: []
 areas: [spell-system, sim-engine, persistence-core]
 runner: claude
+refinement-costs: 1.83
+refinement-costs-general-purpose: 1.35
+refinement-costs-manager: 0.48
 ---
 
 ## Why

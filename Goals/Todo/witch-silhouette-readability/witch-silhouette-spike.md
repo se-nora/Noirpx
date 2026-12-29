@@ -5,7 +5,7 @@ status: todo
 priority: 25
 complexity: 5
 track: noita
-depends: [ragdoll-witch-cutover, ragdoll-wand-light, ragdoll-body-shadow]
+depends: [ragdoll-witch-cutover, ragdoll-wand-light, ragdoll-body-shadow, witch-noita-size]
 blocked-by: []
 areas: [rendering]
 group: witch-silhouette-readability
@@ -26,12 +26,12 @@ player light and ambient already give her and the wall beside her about the same
   Add a variant with its own light floor or a smoothing filter only if a rim visibly fails in shadow or below 4 output
   pixels per cell.
 - Not compared, with the reason stated on the page: more light on her body (she already gets most of it), a halo
-  (lights the wall too, or changes the player light), a closer zoom (both run types already share one zoom, and it
-  changes how much of the world is seen).
+  (lights the wall too, or changes the player light), her size and the view width
+  (`witch-noita-size` settles both first).
 - Keep the shipping wand light, player light, ambient and hazard marks. No shipping value changes.
 - Build each option from a throwaway patch or a temporary scenario kept out of the delivery; no look switch ships.
-  Scenes are rendered with `CaptureComparison` (`--width`, `--height`, `--frames`) at 509 cells and game ambient; a
-  `scripts/noirpx-headless goto cave-run` and `streamed-run` capture confirms the shipping look in the app.
+  Scenes are rendered with `CaptureComparison` (`--width`, `--height`, `--frames`) at the default view width and
+  game ambient; a `scripts/noirpx-headless goto cave-run` and `streamed-run` capture confirms the shipping look in the app.
 
 ## Acceptance
 

@@ -10,6 +10,9 @@ blocked-by: []
 areas: [ragdoll]
 runner: claude
 group: ""
+refinement-costs: 1.83
+refinement-costs-general-purpose: 1.35
+refinement-costs-manager: 0.48
 ---
 
 ## Why

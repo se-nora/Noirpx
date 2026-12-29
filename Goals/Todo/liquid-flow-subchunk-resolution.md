@@ -9,6 +9,9 @@ depends: [character-liquid-coupling, phased-benchmark-ab-comparison, beacon-run-
 blocked-by: []
 areas: [sim-rules, character, persistence-core]
 runner: claude
+refinement-costs: 1.83
+refinement-costs-general-purpose: 1.35
+refinement-costs-manager: 0.48
 ---
 
 ## Why

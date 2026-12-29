@@ -9,6 +9,9 @@ depends: [liquid-flow-subchunk-resolution]
 blocked-by: []
 areas: [entities, sim-rules]
 runner: claude
+refinement-costs: 1.83
+refinement-costs-general-purpose: 1.35
+refinement-costs-manager: 0.48
 ---
 
 ## Why

@@ -9,6 +9,9 @@ depends: [player-body-splash, creature-ragdoll-remains, creature-knockouts-and-f
 blocked-by: []
 areas: [entities, ragdoll, sim-rules, persistence-core]
 runner: claude
+refinement-costs: 1.83
+refinement-costs-general-purpose: 1.35
+refinement-costs-manager: 0.48
 ---
 
 ## Why

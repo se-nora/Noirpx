@@ -10,6 +10,9 @@ blocked-by: []
 areas: [replay, app-host, simulation-worker, tooling]
 runner: claude
 group: input-controls-core
+refinement-costs: 1.79
+refinement-costs-architect: 0.90
+refinement-costs-manager: 0.89
 ---
 
 ## Why

@@ -10,6 +10,10 @@ blocked-by: []
 areas: [input-adapters-macos, input-adapters, host, app-host]
 runner: claude
 group: keyboard-mouse-host-wiring
+refinement-costs: 1.94
+refinement-costs-architect: 0.50
+refinement-costs-manager: 1.29
+refinement-costs-po: 0.15
 ---
 
 ## Why

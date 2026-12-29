@@ -10,6 +10,10 @@ blocked-by: []
 areas: [game-presentation, input-adapters, host, app-host]
 group: input-controls-core
 runner: claude
+refinement-costs: 1.94
+refinement-costs-architect: 0.50
+refinement-costs-manager: 1.29
+refinement-costs-po: 0.15
 ---
 
 ## Why

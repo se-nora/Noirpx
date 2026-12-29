@@ -9,6 +9,10 @@ depends: [gamepad-adapter-real, keyboard-mouse-held-input, keyboard-mouse-host-w
 blocked-by: []
 areas: [input-adapters, host, app-host]
 runner: claude
+refinement-costs: 1.94
+refinement-costs-architect: 0.50
+refinement-costs-manager: 1.29
+refinement-costs-po: 0.15
 ---
 
 ## Why

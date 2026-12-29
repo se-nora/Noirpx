@@ -105,6 +105,7 @@ Five new cave-generation goals, all `track: noita`, depending on `cave-navigatio
   after carving. Lava containment runs last, over the finished grid (see
   [Safety guarantees](cave-world-and-cave-run.md#safety-guarantees)); it does not bump
   `digestVersion`, since the digest format is unchanged.
-- Sub-goals share the `worldgen` area and cannot run concurrently per the scheduler area rule.
+- Sub-goals share the `worldgen` area, so the scheduler does not start one while another runs.
+  One pass may still take several along on its branch.
 
 No host features are claimed.

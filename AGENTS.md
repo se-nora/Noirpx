@@ -8,10 +8,14 @@
   or commands exist.
 - Claim a goal first:
   `python3 ~/.config/opencode/skills/noirpx-loop-v2/scripts/goalq.py claim <id>`.
-  Never start a claimed goal; goals sharing an `areas` value never run
-  concurrently. Never move, rename, or change the status of goal files:
-  `merge-goal.sh` moves them to `Goals/Merged/<version>.<id>.md` in its
-  delivery commit.
+  Never start a goal another pass has claimed, or one that shares an `areas`
+  value with a running goal. The exception is taking related goals along: until
+  its merge starts, a pass may claim up to 4 with `claim <id> --with <its goal>`,
+  clashing areas or not, and deliver them on its own branch (rules: "Related
+  goals in one delivery" in the skill's `SKILL.md`). Whichever branch merges
+  second resolves the conflicts.
+- Never move, rename, or change the status of goal files: `merge-goal.sh` moves
+  them to `Goals/Merged/<version>.<id>.md` in its delivery commit.
 - Target macOS and iOS from the start. The Swift simulation core stays
   independent of UI, Metal, audio, platform input, and wall-clock time.
   Rendering reads published simulation state and never mutates the world.

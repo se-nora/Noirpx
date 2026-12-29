@@ -2114,10 +2114,13 @@ Milestones group goals; the `Goals/` tree is the executable queue.
 Use the branch/worktree process in [AGENTS.md](AGENTS.md): one owner per goal
 branch and worktree under `/Users/nora/Noirpx-worktrees`, a single integrator
 for `main` at a time, and agreed interfaces before dependent branches start.
-Goals in `Goals/` that share an `areas` value never run concurrently; goals
-with disjoint areas may run in parallel. A goal is done when its checks pass,
-its documentation and contracts are updated, and it is merged into `main`;
-delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
+A goal in `Goals/` does not start while a running goal shares an `areas` value
+with it; goals with disjoint areas may run in parallel. A pass may take up to 4
+related goals along on its branch, clashing areas or not, because it already
+knows the code; conflicts are resolved by whichever branch merges second. A goal
+is done when its checks pass, its documentation and contracts are updated, and
+it is merged into `main`; delivery moves its file to
+`Goals/Merged/<version>.<id>.md` with a `## Result`.
 
 ## Consequential decisions
 

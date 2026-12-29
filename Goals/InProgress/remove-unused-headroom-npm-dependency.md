@@ -53,5 +53,5 @@ then `git -C /Users/nora/Noirpx-worktrees/integration-main branch -d agent/headr
 Also for the owner: the untracked directory `/Users/nora/Noirpx-worktrees/integration-main/node_modules` is left over
 from the removed package and can be deleted.
 
-Unverified: no app build or launch (no Swift, package or Xcode file changed). `merge-goal.sh` in the loop skill still
+Unverified: the app was not launched (no Swift, package or Xcode file changed). `merge-goal.sh` in the loop skill still
 allows a top-level `package-lock.json`, which AGENTS.md no longer lists.

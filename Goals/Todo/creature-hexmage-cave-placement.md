@@ -1,0 +1,31 @@
+---
+id: creature-hexmage-cave-placement
+title: Place the hexmage in generated caves
+status: todo
+priority: 36
+complexity: 5
+track: noita
+depends: [creature-wand-state-persistence, cave-run-creature-habitat-gaps]
+blocked-by: []
+areas: [entities, worldgen, world, streaming]
+runner: claude
+---
+
+## Why
+The hexmage exists only in tests and the sandbox, so players never meet a caster. Serves PLAN.md pillar 3 (Hostile caves).
+
+## Scope
+- Add one roster row each on levels 6 and 8: budget 1, `validFloor` (1 x 0.6 and 1 x 0.75 both round to 1). Level 6 is the first level; level 7 is skipped as the most crowded.
+- Keep `shotHitPoints` 7 and the current cadence (15 shots to kill from 100 health); later tuning belongs to `creature-shot-damage-tuning`.
+- The streamed run reads the same roster, so check both worlds.
+- Replace `testNoRosterOrSpawnPlanNamesHexmage` with placement tests, and correct the docs that say the hexmage is in no roster.
+- Files: `CaveBiomeRoster.swift`, `CasterTests`, both spawn test suites, `docs/interfaces/creatures.md`, `docs/interfaces/world-streaming.md`, one showcase scenario. Pins that a roster edit moves are listed in `cave-run-creature-habitat-gaps`.
+- Non-goals: new spells or wand drops, summoner placement, saving streamed creatures.
+
+## Acceptance
+- The roster names the hexmage only on levels 6 and 8. Over seeds 42 and 1-8 it actually places on both and never earlier.
+- The streamed sweep places it in bands 5 and 7.
+- A named seed and tick show a rostered hexmage's shot hurting the player.
+- A Cave Run save with that living hexmage round-trips to an equal digest.
+- If `creature-density-tuning` has landed, levels 6 and 8 stay within its limits.
+- Moved pins are listed with reasons, same-seed replays match, and a showcase shows it casting in generated terrain.

@@ -9,6 +9,9 @@ depends: [creature-boss-encounters]
 blocked-by: []
 areas: [app-host, simulation-worker, hud]
 runner: claude
+refinement-costs: 5.40
+refinement-costs-architect: 2.14
+refinement-costs-manager: 3.26
 ---
 
 ## Why

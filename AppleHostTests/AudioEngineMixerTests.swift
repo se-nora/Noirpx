@@ -862,4 +862,120 @@ final class AudioEngineMixerTests: XCTestCase {
         XCTAssertEqual(result.engine.engineRestartCountsForTesting.attempts, 0,
                        "a restart stops voices; the render would pass on silence")
     }
+
+    // MARK: - Voice stealing and release (offline render, .real mode)
+
+    /// Serves "silent" (zeros) and "tone" (440 Hz sine, amplitude 0.5), both 2 s of 44.1 kHz mono.
+    private final class SilentAndToneLoader: AudioAssetLoading, @unchecked Sendable {
+        private let silent: AVAudioPCMBuffer
+        private let tone: AVAudioPCMBuffer
+
+        init() {
+            let frames = 88_200
+            let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1)!
+            silent = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames))!
+            tone = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames))!
+            silent.frameLength = AVAudioFrameCount(frames)
+            tone.frameLength = AVAudioFrameCount(frames)
+            silent.floatChannelData![0].update(repeating: 0, count: frames)
+            let channel = tone.floatChannelData![0]
+            for index in 0..<frames {
+                channel[index] = 0.5 * sin(2 * Float.pi * 440 * Float(index) / 44_100)
+            }
+        }
+
+        func load(named name: String) -> AVAudioPCMBuffer? {
+            switch name {
+            case "silent": return silent
+            case "tone": return tone
+            default: return nil
+            }
+        }
+    }
+
+    /// An offline engine where goldPickup is silent and spellHit, the higher priority, is a tone.
+    private func makeVoiceEngine() throws -> AudioEngine {
+        func sound(_ resource: String) -> SoundCatalog.Sound {
+            let take = SoundCatalog.Take(resource: resource, startFrame: nil, frames: nil)
+            return SoundCatalog.Sound(takes: [take], gain: 1, retriggerTicks: SoundCatalog.defaultRetriggerTicks)
+        }
+        let catalog = SoundCatalog(sounds: ["goldPickup": sound("silent.caf"), "spellHit": sound("tone.caf")],
+                                   beds: [:])
+        return try makeOfflineEngine(assetLoader: SilentAndToneLoader(), soundCatalog: catalog)
+    }
+
+    /// Plays `count` events of `kind`, from script index `firstIndex`, in one drain.
+    private func playVoices(_ engine: AudioEngine, _ kind: AudioRouter.SoundID, count: Int, firstIndex: Int = 0) {
+        engine.setDrainEnabled(false)
+        for n in firstIndex..<(firstIndex + count) {
+            engine.play(scriptEvent(kind, n: n))
+        }
+        engine.setDrainEnabled(true)
+        engine.drainPendingForTesting()
+    }
+
+    /// Polls until `condition` holds; fails once the hang limit passes.
+    private func waitUntil(_ label: String, file: StaticString = #filePath, line: UInt = #line,
+                           _ condition: () -> Bool) {
+        let deadline = Date().addingTimeInterval(hostTestHangLimit)
+        while !condition() {
+            guard Date() < deadline else {
+                XCTFail("timed out waiting for \(label)", file: file, line: line)
+                return
+            }
+            Thread.sleep(forTimeInterval: 0.005)
+        }
+    }
+
+    func testStolenVoicePlaysNewSoundAtOnceAndIgnoresOldCompletion() throws {
+        continueAfterFailure = false
+        let engine = try makeVoiceEngine()
+
+        playVoices(engine, .goldPickup, count: 64)
+        XCTAssertTrue(engine.isEngineRunningForTesting)
+        _ = try renderOffline(engine, frames: 512)
+        XCTAssertEqual(engine.voicePoolCountsForTesting.occupied, 64, "the sfx bus is full")
+
+        // Steals voice 63.
+        playVoices(engine, .spellHit, count: 1, firstIndex: 64)
+        let rendered = try renderOffline(engine, frames: 4096)
+        XCTAssertGreaterThan(rms(rendered.left), 0.05, "the new sound is heard at once")
+
+        // Also ends on a wrongly freed voice, so that regression fails at once.
+        waitUntil("the old completion") {
+            engine.voicePoolCountsForTesting.ignoredReleases >= 1 || !engine.voiceStateForTesting(63).isAllocated
+        }
+        XCTAssertEqual(engine.voicePoolCountsForTesting.ignoredReleases, 1)
+        let voice = engine.voiceStateForTesting(63)
+        XCTAssertTrue(voice.isAllocated, "the old completion left the new sound's voice allocated")
+        XCTAssertTrue(voice.isPlaying)
+        XCTAssertEqual(engine.voicePoolCountsForTesting.occupied, 64)
+        XCTAssertEqual(engine.engineRestartCountsForTesting.attempts, 0)
+    }
+
+    func testFinishedVoiceIsReleasedByItsCompletion() throws {
+        let engine = try makeVoiceEngine()
+
+        playVoices(engine, .goldPickup, count: 1)
+        XCTAssertTrue(engine.isEngineRunningForTesting)
+        _ = try renderOffline(engine, frames: 96_000)
+
+        waitUntil("the voice release") { engine.voicePoolCountsForTesting.occupied == 0 }
+        XCTAssertEqual(engine.voicePoolCountsForTesting.ignoredReleases, 0)
+        XCTAssertEqual(engine.engineRestartCountsForTesting.attempts, 0)
+    }
+
+    func testEngineRestartStillReleasesPooledVoices() throws {
+        let engine = try makeVoiceEngine()
+
+        playVoices(engine, .goldPickup, count: 3)
+        XCTAssertTrue(engine.isEngineRunningForTesting)
+        XCTAssertEqual(engine.voicePoolCountsForTesting.occupied, 3)
+
+        engine.handleInterruptionBegan()
+        engine.handleInterruptionEnded(shouldResume: true)
+
+        waitUntil("the voice releases") { engine.voicePoolCountsForTesting.occupied == 0 }
+        XCTAssertEqual(engine.engineRestartCountsForTesting.attempts, 1)
+    }
 }

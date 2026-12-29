@@ -56,3 +56,29 @@ Non-goals: allocator policy, bus caps, fades, retrigger windows.
   unverified.
 
 ## Result
+
+A sound that steals a voice starts at once in an offline render. Before this
+change it queued behind the sound it replaced, up to about 2 s late; that sound
+is now cut off. Each voice allocation carries a generation, and a completion
+frees the voice only while its generation is the latest, so an old sound cannot
+free a voice in use.
+
+A stolen voice's player is stopped with `stop()` before reconnect, volume, pan
+and scheduling. The `.interrupts` schedule option takes effect only at the
+schedule call, after those changes have hit the old sound. It remains the named
+fallback. `.skipped` and `.deterministic` are unchanged.
+
+No showcase scenario fits: scenarios drive the simulation, not host voice
+allocation, and their MP4s carry no audio.
+
+Evidence: all of `AppleHostTests` passes (1148 executed, 0 skipped, 0 failed).
+`scripts/checks.sh --quick` exits 0 (XCTest 5145 passed, 61 skipped; Swift
+Testing 67 passed); it covers neither `AppleHostTests` nor an app build. The
+Release macOS app builds, and reaches the title screen and quits through the
+silent headless route. A test making the same new-sound assertion fails on
+`main` (rendered RMS 0.0, not above 0.05).
+
+Not verified: audible playback on real hardware (no attended listening check),
+a click from the hard cut, `stop()` latency under a burst of steals, `stop()` on
+a voice while the engine is paused, the iOS build, a real-window `--muted`
+launch, anything on a physical iPhone.

@@ -32,18 +32,25 @@ public struct VoiceAllocator: Sendable {
         }
     }
 
+    /// How a voice's player takes the new buffer.
+    public enum SchedulingMode: Sendable, Equatable { case queue, interrupt }
+
     /// Result of a voice allocation attempt.
     public struct VoiceAllocation: Sendable, Equatable {
         public let voiceIndex: Int          // 0..127
         public let stolen: Bool             // true if this allocation stole a voice
         public let stolenIndex: Int?        // index of the stolen voice, if stolen
         public let fadeTicks: Int           // fade envelope in ticks (1 tick ≈ 16.7ms @ 60Hz)
+        public let generation: UInt64       // which allocation of the voice this is
 
-        public init(voiceIndex: Int, stolen: Bool, stolenIndex: Int?, fadeTicks: Int) {
+        public var schedulingMode: SchedulingMode { stolen ? .interrupt : .queue }
+
+        public init(voiceIndex: Int, stolen: Bool, stolenIndex: Int?, fadeTicks: Int, generation: UInt64) {
             self.voiceIndex = voiceIndex
             self.stolen = stolen
             self.stolenIndex = stolenIndex
             self.fadeTicks = fadeTicks
+            self.generation = generation
         }
     }
 
@@ -56,6 +63,9 @@ public struct VoiceAllocator: Sendable {
 
     // 128 fixed slots.
     private var slots: [Slot]
+    // Allocations of each voice so far. Kept apart from Slot, which release(_:)
+    // and reset() replace; neither touches the generations.
+    private var generations: [UInt64]
     // Bus-local free lists (indices of slots assigned to each bus that are currently free).
     // We track occupancy per bus via slot.bus.
     // Global free list: slots with bus == nil.
@@ -78,6 +88,7 @@ public struct VoiceAllocator: Sendable {
         // implying the allocator is stateful and called sequentially per request.
         // Let's make it stateful with an explicit allocate(request:) method.
         self.slots = Array(repeating: Slot(bus: nil, priority: 0, tick: 0), count: Self.voiceCount)
+        self.generations = Array(repeating: 0, count: Self.voiceCount)
     }
 
     /// Allocate a voice for the request, mutating internal state.
@@ -89,8 +100,9 @@ public struct VoiceAllocator: Sendable {
 
         if let freeIndex = slots.firstIndex(where: { $0.bus == nil }) {
             if currentBusCount < busCap {
-                slots[freeIndex] = Slot(bus: request.bus, priority: request.priority, tick: request.tick)
-                return VoiceAllocation(voiceIndex: freeIndex, stolen: false, stolenIndex: nil, fadeTicks: 0)
+                let generation = occupy(freeIndex, for: request)
+                return VoiceAllocation(voiceIndex: freeIndex, stolen: false, stolenIndex: nil, fadeTicks: 0,
+                                       generation: generation)
             }
             // Bus at cap but global free exists → fall through to bus steal (Step 3).
         }
@@ -109,8 +121,9 @@ public struct VoiceAllocator: Sendable {
                 if a != b { return a > b }
                 return slots[a].tick > slots[b].tick
             }), slots[victimIndex].priority <= request.priority {
-                slots[victimIndex] = Slot(bus: request.bus, priority: request.priority, tick: request.tick)
-                return VoiceAllocation(voiceIndex: victimIndex, stolen: true, stolenIndex: victimIndex, fadeTicks: 1)
+                let generation = occupy(victimIndex, for: request)
+                return VoiceAllocation(voiceIndex: victimIndex, stolen: true, stolenIndex: victimIndex, fadeTicks: 1,
+                                       generation: generation)
             }
             return nil
         }
@@ -126,14 +139,22 @@ public struct VoiceAllocator: Sendable {
                 if a != b { return a > b }
                 return slots[a].tick > slots[b].tick
             }), slots[victimIndex].priority <= request.priority {
-                slots[victimIndex] = Slot(bus: request.bus, priority: request.priority, tick: request.tick)
-                return VoiceAllocation(voiceIndex: victimIndex, stolen: true, stolenIndex: victimIndex, fadeTicks: 1)
+                let generation = occupy(victimIndex, for: request)
+                return VoiceAllocation(voiceIndex: victimIndex, stolen: true, stolenIndex: victimIndex, fadeTicks: 1,
+                                       generation: generation)
             }
             return nil
         }
 
         // Step 4: Drop (no free slot, no eligible steal victim).
         return nil
+    }
+
+    /// Writes the request into the slot and returns the voice's new generation.
+    private mutating func occupy(_ index: Int, for request: VoiceRequest) -> UInt64 {
+        generations[index] &+= 1
+        slots[index] = Slot(bus: request.bus, priority: request.priority, tick: request.tick)
+        return generations[index]
     }
 
     /// Reset the allocator to empty state (for testing).
@@ -145,6 +166,16 @@ public struct VoiceAllocator: Sendable {
     public mutating func release(_ voiceIndex: Int) {
         guard voiceIndex >= 0, voiceIndex < Self.voiceCount else { return }
         slots[voiceIndex] = Slot(bus: nil, priority: 0, tick: 0)
+    }
+
+    /// Frees the voice only while `generation` is its latest allocation. True if it freed it.
+    @discardableResult
+    public mutating func release(_ voiceIndex: Int, generation: UInt64) -> Bool {
+        guard voiceIndex >= 0, voiceIndex < Self.voiceCount,
+              slots[voiceIndex].bus != nil,
+              generations[voiceIndex] == generation else { return false }
+        release(voiceIndex)
+        return true
     }
 
     /// Get current slot states (for testing/inspection).

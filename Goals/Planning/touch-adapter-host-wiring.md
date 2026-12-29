@@ -5,7 +5,7 @@ status: planning
 priority: 46
 complexity: 6
 track: platform
-depends: [touch-adapter, input-slot-migration, simulation-worker-input, gamemodel-adapter]
+depends: [touch-adapter, input-slot-migration, simulation-worker-input, gamemodel-adapter, worker-snapshot-one-shots]
 blocked-by: []
 areas: [input-adapters-ios, host, app-host]
 runner: claude
@@ -26,6 +26,8 @@ it. The manual iOS acceptance that touch-adapter could not run belongs here.
 - The host sets the adapter's `viewSize` and `cellResolver` (a settable
   property, not an init closure) and updates both when the view resizes or the
   camera moves.
+- The adapter reports a tap only in `InputSnapshot.paintClicks`, which the
+  worker ignores until worker-snapshot-one-shots; hence that dependency.
 - Ticking: the host (GameModel tick path) ticks the adapter once per input step
   and passes the snapshot through the input slot. Coordinate with
   Goals/Todo/gamemodel-adapter.md: this goal owns view forwarding, `viewSize`

@@ -5,7 +5,7 @@ status: planning
 priority: 45
 complexity: 6
 track: platform
-depends: [keyboard-mouse-adapter, input-slot-migration, simulation-worker-input, gamemodel-adapter]
+depends: [keyboard-mouse-adapter, input-slot-migration, simulation-worker-input, gamemodel-adapter, worker-snapshot-one-shots]
 blocked-by: []
 areas: [input-adapters-macos, host, app-host]
 runner: claude
@@ -27,6 +27,10 @@ keyboard-mouse-adapter could not run belongs here.
 - Pointer events from the Metal view reach the adapter as
   `KeyboardMouseInput` values, with the host's cell resolver.
 - Suspend and resume on app background and window focus changes.
+- The adapter reports paint clicks, collect/pour/throw, wand-slot, crafting and
+  run-control keys only in snapshot fields that the worker ignores until
+  worker-snapshot-one-shots; hence that dependency. Those keys keep working
+  after the wiring.
 - Out of scope: paint strokes (keyboard-mouse-paint-strokes), UI requests
   (snapshot-ui-requests), iOS.
 

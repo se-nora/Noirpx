@@ -33,9 +33,7 @@ from what the queued touch goals assume: bottom-30% left/centre/right zones
 a 10-point slop -> paint, long press of 21 ticks -> cast), with `cellResolver`
 and `viewSize` as settable properties and only a UIKit bridge under
 `#if os(iOS)`. Dispatching the sibling goals as written would build a second,
-conflicting control scheme, or repeat work that exists. It shares files with
-input-sibling-goals-reconcile (areas `input-adapters`), so the two never run
-together.
+conflicting control scheme, or repeat work that exists.
 
 ## Scope
 
@@ -80,14 +78,12 @@ Per file:
    GCController) in SimulationCore or InputAdapters" (~48) becomes: allowed
    only in the `*AppKit` / `*UIKit` bridge files under `#if`; the Phase 2
    TouchAdapter line (~32) describes the landed core plus bridge.
-8. Goals/Planning/input-sibling-goals-reconcile.md: item 7 (~47) still lists
-   touch-adapter as queued; drop it from that list.
-9. Goals/Todo/deprecate-gameplayinput.md: line ~40 says the views forward to
+8. Goals/Todo/deprecate-gameplayinput.md: line ~40 says the views forward to
    `TouchAdapter` through `GameModel`; that is touch-adapter-host-wiring.
-10. Goals/Todo/character-paint-input-ios.md: its premise (paint mode from
-    touch-cast-button, `paint(touch)` in `InputMetalView_iOS`) is stale once
-    touch-adapter-host-wiring lands; restate it against the adapter's
-    drag-to-paint, or add the dependency.
+9. Goals/Todo/character-paint-input-ios.md: its premise (paint mode from
+   touch-cast-button, `paint(touch)` in `InputMetalView_iOS`) is stale once
+   touch-adapter-host-wiring lands; restate it against the adapter's
+   drag-to-paint, or add the dependency.
 
 ## Acceptance
 

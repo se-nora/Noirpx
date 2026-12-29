@@ -1,14 +1,15 @@
 import Foundation
 import SimulationCore
 
-/// Draw positions of creatures, projectiles and the witch's joints between two
-/// published ticks.
+/// Draw positions of creatures, projectiles, the witch's joints and the light at
+/// her wand tip between two published ticks.
 /// Alpha: 0 = previous tick, 1 = current tick; clamped to 0...1, NaN reads as 1.
 ///
 /// Pure: the drawn frame is a function of (previous, current, alpha) only. It
 /// equals `current` except for the positions of creatures, projectiles and the
-/// witch that also appear in `previous`; facing, animation, hit flash and every
-/// other field come from `current`. An entity only in `previous` is not drawn.
+/// witch that also appear in `previous`, and of the wand light, which follows the
+/// drawn witch; facing, animation, hit flash and every other field come from
+/// `current`. An entity only in `previous` is not drawn.
 enum EntityInterpolation {
     /// Largest per-axis movement (cells) between the paired ticks that still
     /// interpolates; a larger jump draws at the current position. Above one
@@ -19,9 +20,9 @@ enum EntityInterpolation {
     static let teleportCells = 32
 
     /// The frame to draw: `current` with matched creatures and projectiles and the
-    /// witch moved toward their `previous` positions by `1 - alpha`. Returns `current`
-    /// itself with no previous frame, a previous frame that is not older, or an
-    /// alpha of 1.
+    /// witch moved toward their `previous` positions by `1 - alpha`, and the wand
+    /// light with her (`RenderFrame.drawnLightSources`). Returns `current` itself
+    /// with no previous frame, a previous frame that is not older, or an alpha of 1.
     static func blend(previous: RenderFrame?, current: RenderFrame, alpha: Float) -> RenderFrame {
         guard let (previous, alpha) = pair(previous: previous, current: current, alpha: alpha) else { return current }
 
@@ -55,7 +56,9 @@ enum EntityInterpolation {
             )
         }
         let witch = current.witch == nil ? nil : current.drawnWitch(previous: previous, alpha: alpha)
-        return current.replacingEntities(creatures: creatures, projectiles: projectiles, witch: witch)
+        var drawn = current.replacingEntities(creatures: creatures, projectiles: projectiles, witch: witch)
+        drawn.lightSources = current.drawnLightSources(previous: previous, alpha: alpha)
+        return drawn
     }
 
     /// The frame to blend from and the clamped alpha; nil when there is nothing to
@@ -155,7 +158,7 @@ extension RenderFrame {
     /// A frame that publishes no witch draws her idle at `playerPosition`,
     /// facing right.
     public func drawnWitch(previous: RenderFrame?, alpha: Float) -> RenderWitch {
-        guard let witch else { return RenderWitch(WitchBody(at: playerPosition)) }
+        guard let witch else { return .idle(at: playerPosition) }
         guard let (previous, alpha) = EntityInterpolation.pair(previous: previous, current: self, alpha: alpha)
         else { return witch }
         return EntityInterpolation.blendedWitch(previous: previous.witch, current: witch, alpha: alpha)

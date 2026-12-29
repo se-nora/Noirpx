@@ -866,6 +866,10 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             camera: lightingCamera,
             residentChunks: bundle.residentChunks
         )
+        // The wand light shines from the wand tip drawn above, not from the tick's.
+        let drawnLights = renderFrame.drawnLightSources(
+            previous: entityInterpolation.previous, alpha: entityInterpolation.alpha
+        )
         var gpuLightingEncoded = false
         if let lightingPipeline, let lightingThreadgroup {
             if let attenuationTexture = lightingRing.texture(
@@ -885,7 +889,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
                ), LightAttenuationMask.fill(glintTexture, texels: masks.glint,
                                             width: textureWidth, height: textureHeight) {
                 let packedLights = LightingPass.packedLights(
-                    from: renderFrame.lightSources,
+                    from: drawnLights,
                     camera: lightingCamera,
                     width: textureWidth,
                     height: textureHeight
@@ -941,11 +945,11 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             )
         }
         if !gpuLightingEncoded {
-            let lightPixels = FixturePixels.lightMapFromRenderFrame(
-                renderFrame: renderFrame,
+            let lightPixels = LightingPass.lightMap(
+                lightSources: drawnLights,
+                snapshot: bundle.snapshot,
                 viewport: viewport,
                 camera: lightingCamera,
-                snapshot: bundle.snapshot,
                 residentChunks: bundle.residentChunks
             )
             lightPixels.withUnsafeBytes { bytes in

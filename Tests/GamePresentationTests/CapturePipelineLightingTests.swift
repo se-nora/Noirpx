@@ -57,8 +57,12 @@ final class CapturePipelineLightingTests: XCTestCase {
         try simulation.advance(activeChunks: ChunkRegion(x: 1000...1000, y: 1000...1000))
         let snapshot = simulation.snapshot
 
+        // No wand in her hand: the test measures the player light alone.
+        var witch = WitchBody(at: character.position)
+        witch.isWandHeld = false
         let (basePixels, _, _) = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport, character: character)
-        let light = FixturePixels.lightMap(snapshot: snapshot, viewport: viewport, character: character)
+        let light = FixturePixels.lightMap(snapshot: snapshot, viewport: viewport, character: character,
+                                           witch: RenderWitch(witch))
         var litPixels = basePixels
         FixturePixels.applyLightMap(to: &litPixels, lightMap: light, width: viewport.columns, height: viewport.rows, ambient: 0.15)
 

@@ -99,7 +99,8 @@ public final class RenderGraph: Sendable {
     /// Does not composite; call `composite(_:viewport:frame:camera:lighting:)` on the result.
     /// Set `includeLighting` to false when the host generates the light layer on GPU.
     /// With `previousFrame`, creatures and projectiles are drawn `interpolationAlpha`
-    /// of the way from their previous to their current tick positions
+    /// of the way from their previous to their current tick positions, and the wand
+    /// light shines from the wand tip of the witch blended the same way
     /// (`EntityInterpolation.blend`); every other input comes from `frame`. No
     /// previous frame or an alpha of 1 draws `frame` exactly.
     public func execute(

@@ -565,7 +565,9 @@ exits non-zero without writing a file. `--frames <list>` (for example
 `0,15,30-32`, zero-based video frames) also writes those frames as
 `<out stem>.frame-<NN>.png` beside the MP4, the pixels the encoder received;
 an index past the last frame is an error after the render, with the MP4 kept
-and no PNG left.
+and no PNG left. A video is lit over ambient 0.5 unless the scenario sets
+`videoAmbient: .game`, the game's own level
+(`RenderLightSource.defaultAmbientLevel`, 0.15).
 
 A scenario has one of two run kinds. A Cave Run plays on an authored cave
 with a fixed camera. A streamed run plays on the generated streamed world, one

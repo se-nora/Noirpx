@@ -717,11 +717,14 @@ public struct LightingPass: RenderPass {
     // MARK: - Fixture sources
 
     /// Builds the legacy fixture source list from the immutable snapshot, in
-    /// the same id order as `RenderFrameBuilder` (player id 0 first).
+    /// the same id order as `RenderFrameBuilder` (player id 0 first). `witch` nil
+    /// is the idle witch drawn at the character's position; without a character
+    /// there is neither a player light nor a wand light.
     static func fixtureLightSources(
         snapshot: SimulationSnapshot,
         viewport: FixtureViewport,
-        character: FixtureCharacter?
+        character: FixtureCharacter?,
+        witch: RenderWitch? = nil
     ) -> [RenderLightSource] {
         var sources: [RenderLightSource] = []
         var id: UInt64 = 1000
@@ -758,6 +761,9 @@ public struct LightingPass: RenderPass {
                 intensity: 0.6,
                 shadowSoftness: RenderLightSource.defaultShadowSoftness
             ))
+            if let wandLight = RenderLightSource.wandLight(of: witch ?? .idle(at: character.position)) {
+                sources.append(wandLight)
+            }
         }
         return sources.sorted { $0.id < $1.id }
     }

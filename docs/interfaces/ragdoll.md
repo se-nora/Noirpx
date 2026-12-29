@@ -480,6 +480,31 @@ public struct WitchLayer: Sendable {
 - **Paths:** the Metal renderer uploads `pixels`, and `hatPixels` while `isHatDrawn`, and draws them in its fragment shader ([host-and-input.md](host-and-input.md#renderframe-actual-fields)). `FixturePixels.rasterize(snapshot:viewport:character:witch:frame:)` with a character and `rasterizeFromRenderFrame` return the resolved layer beside the cell pixels, `RenderGraph.image` returns the finished picture, and the capture tool composites the layer after its upscale. `RenderGraph.composite` is one pixel per cell and does not hold her.
 - **Allocation:** the buffers are reused. Keep one `var`: a copy alive during the next `draw` makes it allocate.
 
+### Wand light
+
+The tip of the wand in her hand is a light source (`Sources/GamePresentation/WandLight.swift`). It is presentation only: the simulation never reads it.
+
+```swift
+extension RenderWitch {
+    var wandTipCell: CellPosition? { get }     // nil while she holds no wand
+}
+extension RenderLightSource {
+    static let wandLightId: UInt64 = 2
+    static let wandLightColor: SIMD3<Float>
+    static let wandLightIntensity: Float
+    static let wandLightRadius: Float
+    static func wandLight(of witch: RenderWitch) -> RenderLightSource?
+}
+extension RenderFrame {
+    public func drawnLightSources(previous: RenderFrame?, alpha: Float) -> [RenderLightSource]
+}
+```
+
+- **Light:** id 2, type `.player`, colour (0.2, 0.55, 1.0), intensity 0.4, radius 8, casting shadows with the default softness. Its falloff reaches zero at twice the radius, 16 cells. Id 0 is the player light, 1 the ambient light, and emissive cells start at 1000.
+- **Position:** `wandTipCell`, the `wandTip` joint floored to a whole cell, below zero too. It is the cell the centre of the drawn glow lies in.
+- **Without a wand:** a wand that is not held gives no light. A frame built without a witch has the light of the idle witch drawn at `playerPosition`.
+- **Between ticks:** `RenderFrame.lightSources` holds the light at the tick's tip. `drawnLightSources` moves it to the tip of the witch that `drawnWitch(previous:alpha:)` returns for the same arguments and leaves every other light at the tick. Host code that draws lights uses `drawnLightSources`, with the pair and alpha it draws her with; `RenderGraph.execute` does the same through `EntityInterpolation.blend`.
+
 ## Collision
 
 - Free joints move only through sweeps that visit every cell on the way, so no speed and no rod correction carries one through a wall. Two blocked cells that touch at a corner leave no gap, neither for a joint nor for a rod.

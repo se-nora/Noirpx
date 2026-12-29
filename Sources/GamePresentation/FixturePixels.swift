@@ -259,7 +259,7 @@ public enum FixturePixels {
                                  boss: BossEncounter? = nil,
                                  frame: UInt64 = 0, background: BackgroundBiomeSource = .none)
         -> (pixels: [UInt8], renderedChunks: Int, witch: WitchLayer?) {
-        let player = character.map { (position: $0.position, witch: witch ?? RenderWitch(WitchBody(at: $0.position))) }
+        let player = character.map { (position: $0.position, witch: witch ?? .idle(at: $0.position)) }
         let boxes = creatures.filter(\.alive).map { creature in
             CellScene.CreatureBox(position: creature.position, width: creature.width, height: creature.height,
                                   kind: creature.kind, isAttacking: creature.state == .attack)
@@ -462,23 +462,25 @@ public enum FixturePixels {
         rasterize(snapshot: snapshot, viewport: viewport, frame: frame).pixels
     }
 
-    /// Emissive+player light map with full-intensity radii and smooth fades to
-    /// twice each radius, same dimensions as the rasterized frame. Each texel holds
+    /// Emissive, player and wand light map with full-intensity radii and smooth fades
+    /// to twice each radius, same dimensions as the rasterized frame. Each texel holds
     /// accumulated light color (RGB, 0..255) with alpha 255 when lit, else 0.
     ///
-    /// Pure function of material IDs, thermal burning state, cell positions, and
-    /// the character position — never frame index or RNG — so replays are
-    /// deterministic. Presentation-only: reads the immutable snapshot, never mutates it.
+    /// Pure function of material IDs, thermal burning state, cell positions, the
+    /// character position, and the wand tip — never frame index or RNG — so replays
+    /// are deterministic. Presentation-only: reads the immutable snapshot, never mutates it.
     ///
+    /// `witch` nil is the idle witch `rasterize` draws at the character's position.
     /// `residentChunks` is the snapshot's residency mask (nil for a world
     /// without one); the glint treats a cell outside it as unknown.
     public static func lightMap(snapshot: SimulationSnapshot, viewport: FixtureViewport,
-                                character: FixtureCharacter? = nil,
+                                character: FixtureCharacter? = nil, witch: RenderWitch? = nil,
                                 residentChunks: Set<ChunkPosition>? = nil) -> [UInt8] {
         let sources = LightingPass.fixtureLightSources(
             snapshot: snapshot,
             viewport: viewport,
-            character: character
+            character: character,
+            witch: witch
         )
         return LightingPass.lightMap(
             lightSources: sources,

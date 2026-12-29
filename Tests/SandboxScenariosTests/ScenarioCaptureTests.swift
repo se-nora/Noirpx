@@ -457,9 +457,9 @@ final class ScenarioCaptureTests: XCTestCase {
         let unlit = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport, character: run.character,
                                             creatures: run.creatures, pickups: run.pickups, frame: 0,
                                             background: .cave(run.biomeName)).pixels
-        let light = ScenarioRender.frameLightMap(snapshot: snapshot, viewport: viewport, character: run.character, witch: nil,
-                                                 creatures: run.creatures, residentChunks: nil)
-        let lit = ScenarioRender.litCells(run, viewport: viewport, frame: 0).cells
+        let light = ScenarioRender.frameLightMap(snapshot: snapshot, viewport: viewport, character: run.character,
+                                                 witch: run.witchBody, creatures: run.creatures, residentChunks: nil)
+        let lit = ScenarioRender.litCells(run, viewport: viewport, frame: 0, ambient: ScenarioRender.ambientLevel).cells
 
         var dimmed = 0
         for pixel in 0..<(viewport.columns * viewport.rows) {
@@ -474,7 +474,7 @@ final class ScenarioCaptureTests: XCTestCase {
         }
         XCTAssertGreaterThan(dimmed, 0, "cells away from light are dimmed toward the ambient")
 
-        let scene = ScenarioRender.frameCells(run, viewport: viewport, frame: 0)
+        let scene = ScenarioRender.frameCells(run, viewport: viewport, frame: 0, ambient: ScenarioRender.ambientLevel)
         XCTAssertNotEqual(scene.cells, lit, "the exit marker is drawn over the lit cells")
         var expectedFrame = upscaleNearest(scene.cells, fromWidth: viewport.columns, fromHeight: viewport.rows,
                                            toWidth: width, toHeight: height)
@@ -515,7 +515,8 @@ final class ScenarioCaptureTests: XCTestCase {
             let target = min((frames + 1) * ScenarioRender.ticksPerFrame, scenario.durationTicks)
             while mirror.tick < target { try mirror.step() }
             let run = mirror.run
-            let scene = ScenarioRender.frameCells(run, viewport: viewport, frame: UInt64(frames))
+            let scene = ScenarioRender.frameCells(run, viewport: viewport, frame: UInt64(frames),
+                                                  ambient: ScenarioRender.ambientLevel)
             var expected = upscaleNearest(scene.cells, fromWidth: viewport.columns, fromHeight: viewport.rows,
                                           toWidth: width, toHeight: height)
             scene.witch.composite(onto: &expected, width: width, height: height, lightMap: scene.lightMap,

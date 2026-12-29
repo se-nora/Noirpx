@@ -24,7 +24,7 @@ final class WitchCaptureTests: XCTestCase {
             let run = runner.run
             let snapshot = run.simulation.snapshot
             let background = BackgroundBiomeSource.cave(run.biomeName)
-            let scene = ScenarioRender.frameCells(run, viewport: viewport, frame: frame)
+            let scene = ScenarioRender.frameCells(run, viewport: viewport, frame: frame, ambient: ScenarioRender.ambientLevel)
 
             func layer(_ witch: RenderWitch?) throws -> WitchLayer {
                 var layer = try XCTUnwrap(FixturePixels.rasterize(
@@ -95,7 +95,8 @@ final class WitchCaptureTests: XCTestCase {
                 width: width, height: height))
             let background = BackgroundBiomeSource.streamed(generator: run.world.generator,
                                                             residentChunks: run.residentChunks)
-            let scene = ScenarioRender.streamedLitCells(run: run, viewport: viewport, frame: frame)
+            let scene = ScenarioRender.streamedLitCells(run: run, viewport: viewport, frame: frame,
+                                                        ambient: ScenarioRender.ambientLevel)
 
             func layer(_ witch: RenderWitch?) throws -> WitchLayer {
                 try XCTUnwrap(FixturePixels.rasterize(
@@ -157,7 +158,8 @@ final class WitchCaptureTests: XCTestCase {
             }
             let posed = raster(RenderWitch(run.witchBody))
             if posed.witch?.pixels != raster(nil).witch?.pixels { framesOutOfIdle += 1 }
-            let light = FixturePixels.lightMap(snapshot: snapshot, viewport: viewport, character: run.character)
+            let light = FixturePixels.lightMap(snapshot: snapshot, viewport: viewport, character: run.character,
+                                               witch: RenderWitch(run.witchBody))
             assertReferenceFrame(capture.captureFrame(), cells: posed.pixels, witch: try XCTUnwrap(posed.witch),
                                  light: light, viewport: viewport, "tick \(tick)")
             try capture.advanceTick(horizontal: 1, jump: false, heldJump: false, paintMaterial: nil,
@@ -178,9 +180,9 @@ final class WitchCaptureTests: XCTestCase {
         run.character = FixtureCharacter(position: position)
         run.witchBody = WitchBody(at: position)
 
-        let scene = ScenarioRender.frameCells(run, viewport: viewport, frame: 0)
+        let scene = ScenarioRender.frameCells(run, viewport: viewport, frame: 0, ambient: ScenarioRender.ambientLevel)
         let image = scene.image(width: width, height: height)
-        let behind = ScenarioRender.litCells(run, viewport: viewport, frame: 0).witch
+        let behind = ScenarioRender.litCells(run, viewport: viewport, frame: 0, ambient: ScenarioRender.ambientLevel).witch
         let row = try XCTUnwrap(ExitBandMarker.screenRow(boundaryRow: boundaryRow, cameraY: viewport.center.y,
                                                          rows: viewport.rows))
         let tick = run.simulation.snapshot.tick

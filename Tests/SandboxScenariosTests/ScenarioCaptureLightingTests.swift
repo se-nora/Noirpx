@@ -46,8 +46,9 @@ final class ScenarioCaptureLightingTests: XCTestCase {
         XCTAssertGreaterThan(brighterInside, 0)
         XCTAssertGreaterThan(outside, 0)
 
-        let cells = ScenarioRender.litCells(run, viewport: viewport, frame: 4).cells
+        let cells = ScenarioRender.litCells(run, viewport: viewport, frame: 4, ambient: ScenarioRender.ambientLevel).cells
         let fixtureCells = fixtureLitCells(snapshot: snapshot, viewport: viewport, character: run.character,
+                                           witch: RenderWitch(run.witchBody),
                                            creatures: run.creatures, pickups: run.pickups,
                                            background: .cave(run.biomeName), residentChunks: nil, frame: 4)
         var brighterCells = 0
@@ -192,8 +193,9 @@ final class ScenarioCaptureLightingTests: XCTestCase {
                 FixturePixels.lightMap(snapshot: snapshot, viewport: viewport, character: run.character),
                 "tick \(runner.tick)")
             XCTAssertEqual(
-                ScenarioRender.litCells(run, viewport: viewport, frame: UInt64(frames)).cells,
+                ScenarioRender.litCells(run, viewport: viewport, frame: UInt64(frames), ambient: ScenarioRender.ambientLevel).cells,
                 fixtureLitCells(snapshot: snapshot, viewport: viewport, character: run.character,
+                                witch: RenderWitch(run.witchBody),
                                 creatures: run.creatures, pickups: run.pickups,
                                 background: .cave(run.biomeName), residentChunks: nil, frame: UInt64(frames)),
                 "tick \(runner.tick)")
@@ -225,7 +227,7 @@ final class ScenarioCaptureLightingTests: XCTestCase {
                 snapshot: snapshot,
                 previousSnapshot: nil,
                 character: run.character,
-                witch: nil,
+                witch: run.witchBody,
                 creatures: run.creatures,
                 blastFlash: snapshot.blastFlash,
                 projectileSnapshots: snapshot.projectiles,
@@ -242,7 +244,8 @@ final class ScenarioCaptureLightingTests: XCTestCase {
                                                               residentChunks: run.residentChunks)
             FixturePixels.applyLightMap(to: &expected, lightMap: light, width: viewport.columns,
                                         height: viewport.rows, ambient: ScenarioRender.ambientLevel)
-            XCTAssertEqual(ScenarioRender.streamedLitCells(run: run, viewport: viewport, frame: UInt64(frames)).cells,
+            XCTAssertEqual(ScenarioRender.streamedLitCells(run: run, viewport: viewport, frame: UInt64(frames),
+                                                           ambient: ScenarioRender.ambientLevel).cells,
                            expected, "tick \(runner.tick)")
             frames += 1
         }
@@ -320,18 +323,18 @@ final class ScenarioCaptureLightingTests: XCTestCase {
         return (runner, viewport)
     }
 
-    /// The cells under the fixture lights: emissive cells in view and the
-    /// player light over the capture ambient, with `background` behind empty
-    /// cells.
+    /// The cells under the fixture lights: emissive cells in view, the player
+    /// light and `witch`'s wand light over the capture ambient, with
+    /// `background` behind empty cells.
     private func fixtureLitCells(snapshot: SimulationSnapshot, viewport: FixtureViewport, character: FixtureCharacter,
-                                 creatures: [Creature], pickups: [PickupEntity],
+                                 witch: RenderWitch, creatures: [Creature], pickups: [PickupEntity],
                                  background: BackgroundBiomeSource, residentChunks: Set<ChunkPosition>?,
                                  frame: UInt64) -> [UInt8] {
         var cells = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport, character: character,
                                             creatures: creatures, pickups: pickups, frame: frame,
                                             background: background).pixels
         let light = FixturePixels.lightMap(snapshot: snapshot, viewport: viewport, character: character,
-                                           residentChunks: residentChunks)
+                                           witch: witch, residentChunks: residentChunks)
         FixturePixels.applyLightMap(to: &cells, lightMap: light, width: viewport.columns, height: viewport.rows,
                                     ambient: ScenarioRender.ambientLevel)
         return cells

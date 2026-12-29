@@ -18,6 +18,10 @@ the batches on N worker slots, one `xctest` process per batch:
   seconds or more runs alone; lighter tests are packed into batches of up to
   BATCH_TARGET seconds. Batches start longest first, so the slowest tests do
   not end up last on an otherwise idle machine.
+- A test whose last outcome was skipped is marked in the timings file. The time
+  a skip took says nothing about the test's run time once its tier is switched
+  on, so it is no estimate: each marked test runs alone, and these batches start
+  before all others.
 - Swift Testing tests (listed with a trailing `()`) run in one in-process
   `swift test --disable-xctest` pass, which parallelizes them itself.
 
@@ -47,9 +51,12 @@ parsed from stderr alone. A test in a nested XCTestCase class
 reported as having no result.
 
 Per-test durations are written back to the timings file (default
-`<scratch>/noirpx-test-timings.tsv`) and, with --report, to a TSV of
-`seconds<TAB>status<TAB>test` lines for scripts/test-timings.sh. They are
-wall-clock times inside one process while other batches run, not CPU times.
+`<scratch>/noirpx-test-timings.tsv`) as `seconds<TAB>test` lines, with a third
+column `skipped` on a marked test, whose seconds stay those of its last real run
+if one is recorded; the mark goes when the test passes or fails. With --report
+they also go to a TSV of `seconds<TAB>status<TAB>test` lines for
+scripts/test-timings.sh. They are wall-clock times inside one process while
+other batches run, not CPU times.
 Environment variables such as NOIRPX_SLOW_TESTS pass through to every test.
 
 The runner re-executes itself once, after its arguments are checked, as
@@ -375,19 +382,24 @@ def bin_path(root, configuration, scratch, limit):
 
 
 def read_timings(path):
-    timings = {}
+    """Return ({test: seconds}, tests whose last outcome was skipped)."""
+    durations, skipped = {}, set()
     try:
         with open(path) as handle:
             for line in handle:
                 parts = line.rstrip("\n").split("\t")
-                if len(parts) == 2:
+                if len(parts) == 2 or parts[2:] == ["skipped"]:
                     try:
-                        timings[parts[1]] = float(parts[0])
+                        durations[parts[1]] = float(parts[0])
                     except ValueError:
-                        pass
+                        continue
+                    if len(parts) == 3:
+                        skipped.add(parts[1])
+                    else:
+                        skipped.discard(parts[1])
     except FileNotFoundError:
         pass
-    return timings
+    return durations, skipped
 
 
 def write_tsv(path, rows):
@@ -401,11 +413,14 @@ def write_tsv(path, rows):
     os.replace(temporary, path)
 
 
-def make_batches(tests, estimate):
-    """Pack tests into per-module batches, heaviest first."""
+def make_batches(tests, estimate, skipped=frozenset()):
+    """Pack tests into per-module batches, heaviest first, after one batch for
+    each test in skipped; the estimate of those only orders them."""
+    alone = sorted((t for t in tests if t in skipped), key=lambda t: (-estimate(t), t))
     by_module = {}
     for test in tests:
-        by_module.setdefault(test.split(".", 1)[0], []).append(test)
+        if test not in skipped:
+            by_module.setdefault(test.split(".", 1)[0], []).append(test)
     batches = []
     for module, module_tests in by_module.items():
         module_tests.sort(key=lambda t: (-estimate(t), t))
@@ -423,7 +438,7 @@ def make_batches(tests, estimate):
                 open_batches.append((cost, [test]))
         batches.extend((total, module, members) for total, members in open_batches)
     batches.sort(key=lambda batch: -batch[0])
-    return batches
+    return [(estimate(t), t.split(".", 1)[0], [t]) for t in alone] + batches
 
 
 def running_in_batch(module, tests, stderr):
@@ -564,9 +579,9 @@ def main():
     if not os.path.isfile(xctest):
         sys.exit("error: xcrun could not find xctest")
 
-    recorded = read_timings(timings_path)
+    recorded, recorded_skips = read_timings(timings_path)
     estimate = lambda test: recorded.get(test, UNKNOWN_ESTIMATE)
-    batches = make_batches(xctests, estimate)
+    batches = make_batches(xctests, estimate, recorded_skips)
 
     outcomes = {}
     failure_outputs = []
@@ -635,10 +650,17 @@ def main():
     bad_tests = sorted(t for t in xctests
                        if outcomes.get(t, ("no result",))[0] not in ("passed", "skipped"))
 
-    merged = dict(recorded)
-    merged.update({t: s for t, (status, s) in outcomes.items()
-                   if status in ("passed", "failed", "skipped")})
-    write_tsv(timings_path, sorted((("%.3f" % s), t) for t, s in merged.items() if t in listed))
+    durations, skipped = dict(recorded), set(recorded_skips)
+    for test, (status, seconds) in outcomes.items():
+        if status in ("passed", "failed"):
+            durations[test] = seconds
+            skipped.discard(test)
+        elif status == "skipped":
+            durations.setdefault(test, seconds)
+            skipped.add(test)
+    write_tsv(timings_path, sorted(
+        ("%.3f" % s, t, "skipped") if t in skipped else ("%.3f" % s, t)
+        for t, s in durations.items() if t in listed))
     if options.report:
         rows = [("%.3f" % outcomes.get(t, ("", 0.0))[1],
                  outcomes.get(t, ("no result",))[0], t) for t in xctests]

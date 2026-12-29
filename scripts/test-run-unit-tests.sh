@@ -9,7 +9,8 @@
 # batch finished, with exit 124, and neither that nor a SIGTERM of the runner may
 # leave a process behind, a test's own child process included. A SIGTERM must also
 # end a runner whose output nobody reads any more. --filter runs only the matching
-# tests.
+# tests. A test whose last outcome was skipped keeps its mark in the timings file
+# until it runs, and then runs alone, before every other batch.
 # With NOIRPX_SLOT_WRAPPER set the runner takes one heavy slot, arguments and
 # exit status unchanged.
 # The process-table cases (they run first) check that the runner's kill_trees and
@@ -378,6 +379,15 @@ import XCTest
 
 private let mode = ProcessInfo.processInfo.environment["FIXTURE_MODE"] ?? "pass"
 
+// Appends `<pid> <test>` to the file FIXTURE_LOG names, when it is set.
+private func logRun(_ test: String) {
+    guard let path = ProcessInfo.processInfo.environment["FIXTURE_LOG"] else { return }
+    let line = Array("\(getpid()) \(test)\n".utf8)
+    let log = open(path, O_WRONLY | O_APPEND | O_CREAT, 0o644)
+    precondition(log >= 0 && write(log, line, line.count) == line.count)
+    close(log)
+}
+
 final class AlphaTests: XCTestCase {
     func testOne() { XCTAssertEqual(answer(), 42) }
     func testTwo() { XCTAssertEqual(answer(), 42) }
@@ -399,7 +409,10 @@ final class DeltaTests: XCTestCase {
         if mode == "slow-wait" { sleep(8) }
     }
 
-    override class func setUp() { if mode == "hang-setup" { spin() } }
+    override class func setUp() {
+        if mode == "hang-setup" { spin() }
+        if mode == "crash-setup" { fatalError("deliberate setUp crash") }
+    }
     func testHangs() {
         guard mode == "hang" || mode == "signal" else { return }
         guard let marker = ProcessInfo.processInfo.environment["FIXTURE_CHILD"] else { fatalError("FIXTURE_CHILD unset") }
@@ -411,8 +424,20 @@ final class DeltaTests: XCTestCase {
 }
 
 final class GammaTests: XCTestCase {
-    func testChatty() { if mode == "chatty" { for i in 0..<5000 { print("chatty line \(i)") } } }
+    func testChatty() {
+        logRun("GammaTests/testChatty")
+        if mode == "chatty" { for i in 0..<5000 { print("chatty line \(i)") } }
+    }
     func testExitsNonzero() { if mode == "exit" { atexit { _exit(3) } } }
+}
+
+final class TierTests: XCTestCase {
+    private func runInSlowTier(_ test: String) throws {
+        guard ProcessInfo.processInfo.environment["FIXTURE_TIER"] == "slow" else { throw XCTSkip("slow tier only") }
+        logRun(test)
+    }
+    func testSlowOne() throws { try runInSlowTier("TierTests/testSlowOne") }
+    func testSlowTwo() throws { try runInSlowTier("TierTests/testSlowTwo") }
 }
 
 @Test func swiftTestingCase() {
@@ -453,9 +478,63 @@ expect() {  # expect <name> <exit code> <grep pattern>...
     echo "ok   $name"
 }
 
-expect pass 0 "9 passed, 1 skipped" "swift-testing: 1 tests passed"
-expect chatty 0 "9 passed, 1 skipped"
+expect pass 0 "9 passed, 3 skipped" "swift-testing: 1 tests passed"
+expect chatty 0 "9 passed, 3 skipped"
 expect fail 1 "failed	FixtureTests.AlphaTests/testFails" "failed: FixtureTests.AlphaTests/testFails"
+
+# A quick run skips the tier tests, a slow run then runs them. testSlowTwo has a
+# recorded duration, which a skip must keep; testChatty's is the longest of all.
+tier_timings="$work/timings-tier.tsv"
+tier_fail() {
+    echo "FAIL tier: $1"; cat "$tier_timings" "$work/out-tier.txt"; exit 1
+}
+tier_lines() { grep -F "FixtureTests.TierTests/" "$tier_timings" || true; }
+printf '50.000\tFixtureTests.GammaTests/testChatty\n2.000\tFixtureTests.TierTests/testSlowTwo\n' \
+    > "$tier_timings"
+args="--jobs 1 --filter TierTests"
+expect tier 0 "xctest: 2 skipped in"
+marked="$(tier_lines)"
+[ "$(echo "$marked" | grep -Ec '^[0-9.]+	FixtureTests\.TierTests/testSlow(One|Two)	skipped$')" = 2 ] \
+    || tier_fail "a skipped test is not marked in the timings file"
+echo "$marked" | grep -q '^2\.000	FixtureTests\.TierTests/testSlowTwo	' \
+    || tier_fail "a skip replaced the recorded duration of testSlowTwo"
+grep -q '^50\.000	FixtureTests\.GammaTests/testChatty$' "$tier_timings" \
+    || tier_fail "the line of testChatty, which did not run, changed"
+args="--jobs 1 --filter AlphaTests"
+expect tier 0 "3 passed, 1 skipped in"
+[ "$(tier_lines)" = "$marked" ] || tier_fail "a run without the marked tests changed their lines"
+args="--jobs 1 --filter TierTests|GammaTests"
+export FIXTURE_TIER=slow FIXTURE_LOG="$work/tier-log.txt"
+expect tier 0 "xctest: 4 passed in 4 processes"
+unset FIXTURE_TIER FIXTURE_LOG
+args=""
+# One worker: the log is in start order.
+[ "$(cut -d ' ' -f 2 "$work/tier-log.txt" | tr '\n' ' ')" \
+    = "TierTests/testSlowTwo TierTests/testSlowOne GammaTests/testChatty " ] \
+    && [ "$(cut -d ' ' -f 1 "$work/tier-log.txt" | sort -u | wc -l)" -eq 3 ] \
+    || { cat "$work/tier-log.txt"; tier_fail "the marked tests did not run once each, alone and first"; }
+[ "$(tier_lines | grep -Ec '^[0-9.]+	FixtureTests\.TierTests/testSlow(One|Two)$')" = 2 ] \
+    || tier_fail "a test that ran is still marked"
+echo "ok   tier-order ($(tr '\n' ' ' < "$work/tier-log.txt"))"
+
+# A marked test that runs and fails loses its mark and gets the new duration; one
+# that crashes, or gets no result, keeps its mark and recorded duration.
+mark_case() {  # mark_case <mode> <test> <status> <pattern of its new line>
+    printf '7.000\t%s\tskipped\n' "$2" > "$work/timings-$1.tsv"
+    args="--filter ${2#*.}"
+    expect "$1" 1 "$3	$2"
+    grep -Eq "$4" "$work/timings-$1.tsv" \
+        || { echo "FAIL mark $1: wrong timings line"; cat "$work/timings-$1.tsv" "$work/out-$1.txt"; exit 1; }
+    args=""
+    echo "ok   mark-$1"
+}
+mark_case fail FixtureTests.AlphaTests/testFails failed \
+    '^[0-6]\.[0-9]+	FixtureTests\.AlphaTests/testFails$'
+mark_case crash FixtureTests.BetaTests/testCrashes crashed \
+    '^7\.000	FixtureTests\.BetaTests/testCrashes	skipped$'
+mark_case crash-setup FixtureTests.DeltaTests/testBlocks "no result" \
+    '^7\.000	FixtureTests\.DeltaTests/testBlocks	skipped$'
+
 # Pin a crash test and its neighbour into one batch so the rerun path runs.
 printf '1.500\tFixtureTests.BetaTests/testCrashes\n1.500\tFixtureTests.BetaTests/testZAfterCrash\n' \
     > "$work/timings-crash.tsv"
@@ -484,7 +563,7 @@ expect blocked 124 'TIMEOUT \(wall-clock limit of 20s\): test FixtureTests\.Delt
 no_survivors blocked
 # Waiting longer than the CPU limit is not a hang while no CPU is used.
 args="--test-cpu-limit 2"
-expect slow-wait 0 "9 passed, 1 skipped"
+expect slow-wait 0 "9 passed, 3 skipped"
 args=""
 
 (run signal) > "$work/out-signal.txt" 2>&1 &

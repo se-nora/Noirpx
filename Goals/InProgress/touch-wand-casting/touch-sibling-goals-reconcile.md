@@ -105,10 +105,10 @@ left-handed layout.
 
 ## Result
 
-`TouchAdapter` now follows the fire-button control rules above. The host feeds
-on-screen control fingers to `press`, `release` and `pulse`, and world fingers to
-`handle`. A world finger never casts: it sets the aim, or paints when `paintMode`
-is on. The aim is a screen point resolved on every tick, with `fallbackAim` and
+`TouchAdapter` now follows the fire-button control rules above. A host is to
+send on-screen control fingers to `press`, `release` and `pulse`, and world
+fingers to `handle`. A world finger never casts: it sets the aim, or paints when
+`paintMode` is on. The aim is a screen point resolved on every tick, with `fallbackAim` and
 `clearAim()` as above. The bottom zones, tap and drag painting, long-press
 casting and `TouchAimDrag` are gone, the touch binding defaults are empty, and
 `TouchAdapter` reads no bindings. docs/interfaces/host-and-input.md and PLAN.md

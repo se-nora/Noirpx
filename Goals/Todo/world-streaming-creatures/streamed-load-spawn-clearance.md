@@ -10,6 +10,9 @@ blocked-by: []
 areas: [streaming, entities]
 group: world-streaming-creatures
 runner: claude
+refinement-costs: 5.24
+refinement-costs-architect: 2.06
+refinement-costs-manager: 3.18
 ---
 
 ## Why

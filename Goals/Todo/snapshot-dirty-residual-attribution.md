@@ -9,6 +9,10 @@ depends: [snapshot-dirty-precision]
 blocked-by: []
 areas: [tests-infra]
 runner: claude
+refinement-costs: 6.14
+refinement-costs-architect: 2.49
+refinement-costs-manager: 3.22
+refinement-costs-po: 0.43
 ---
 
 ## Why

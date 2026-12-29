@@ -20,7 +20,7 @@ ticks, so a light trails or leads the thing it belongs to.
 ## Scope
 
 - The spawn point and these lights use the same blended positions as the sprites they belong to.
-- Out of scope: debris and particles, covered by particle-age-across-ticks.
+- Out of scope: debris and particles.
 
 ## Acceptance
 

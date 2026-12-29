@@ -16,8 +16,8 @@ final class SandboxCatalogOrderTests: XCTestCase {
             "jump-buffer-landing", "liquid-current-carry", "draw-many-volley",
             "wand-part-flags", "nested-payload-chain", "payload-speed-up", "creature-faction-brawl",
             "hexmage-volley", "liquid-impact-splash", "audio-engine-foundation", "boss-facet-regent",
-            "creature-species-gallery", "player-body-splash", "witch-walk-step-jump",
-            "witch-hat-blown-off", "material-terrain-tiers", "witch-death-collapse",
+            "creature-species-gallery", "summoner-calls-minions", "player-body-splash",
+            "witch-walk-step-jump", "witch-hat-blown-off", "material-terrain-tiers", "witch-death-collapse",
         ])
     }
 }

@@ -24,6 +24,16 @@ play. The streamed run reads the same roster, so check both worlds. The minion
 stays unrostered and appears only through a summoner. Correct the "not spawned"
 rows in `docs/interfaces/creatures.md`.
 
+Decide before a roster gets a summoner: called minions add to `runKills`, while
+`PLAN.md` withholds credit from boss adds because that summoning is endless.
+`CreatureDocumentationTests.status(of:)` follows split profiles only; extend it
+to summon profiles when a summoner is rostered.
+
+Resolve before a roster gets a summoner: dead called minions stay in the
+`CaveRun` `creatures` list until the level changes, and `SaveCodec` refuses more
+than 2048 creatures. One summoner whose minions keep dying reaches that after
+about 100 minutes at 60 ticks/s.
+
 ## Acceptance
 
 - A fixed-seed test pins the first level that places a summoner, in Cave Run and

@@ -10,8 +10,8 @@
 /// simulated chunks. A planned creature is identified by its chunk and plan
 /// index: eviction forgets it, so it returns when its chunk is populated
 /// again, while a killed one stays away until the killed record forgets it.
-/// Split children have no identity and never return. Uses no RNG and no
-/// dictionary order.
+/// Split children and called minions have no identity and never return. Uses
+/// no RNG and no dictionary order.
 public struct StreamedCreatures {
     /// A planned creature: its chunk and its index in the chunk's plan.
     /// Ordered by chunk row, chunk column, then index.

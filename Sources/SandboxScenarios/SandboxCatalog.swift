@@ -54,6 +54,7 @@ public enum SandboxCatalog {
         .audioEngineFoundation,
         .bossFacetRegent,
         .creatureSpeciesGallery,
+        .summonerCallsMinions,
         .playerBodySplash,
         .witchWalkStepJump,
         .witchHatBlownOff,

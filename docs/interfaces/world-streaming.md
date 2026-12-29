@@ -871,8 +871,8 @@ the title, and never saved. Layout and drawing are in
   debris in stored chunks included, and the queued body splash. It does not
   hold the creatures, the explored map, or projectiles and explosions in flight: a loaded run rebuilds
   its creatures from the plan, so killed creatures return and damaged ones are
-  whole again. Split children are not in the plan: they vanish on load, and a
-  parent that split before the save can return. The gold those deaths dropped
+  whole again. Split children and called minions are not in the plan: they
+  vanish on load, and a parent that split before the save can return. The gold those deaths dropped
   is saved, so a creature that returns can be killed for gold again.
 - Save & Quit of a dead run is refused with "Save failed: Run has ended" and
   leaves the slot unchanged, so a dead run never resumes.
@@ -1137,16 +1137,17 @@ After each world step, `advance(world:character:stepCreatures:)`:
 5. **Evicts** the creatures the step carried out of the eligible chunks.
 
 **Caps.** At most `maxLiveCreatures` = 162 creatures live at once (9 × 9
-chunks × 2 slots); a split that would exceed it is refused as in Cave Run.
+chunks × 2 slots); a split or summon that would exceed it is refused as in Cave
+Run.
 The killed record keeps at most `maxKilledSpawns` = 512 identities (more than
 three simulated regions of spawns), forgetting the oldest first; a forgotten
-kill returns the next time its chunk is populated. Split children have no
-identity: they are never recorded, and one that is evicted or left behind by a
-save never returns; the parent's kill is recorded like any other. Parents and
-children each drop their gold when they die. Saves hold that gold (the total
-and the uncollected pickups) but neither the children nor the kill record, so
-after a load the children are gone and the parent can return and pay again. Ids
-grow by `&+= 1`.
+kill returns the next time its chunk is populated. Split children and called
+minions have no identity: they are never recorded, and one that is evicted or
+left behind by a save never returns. A split parent's kill is recorded like any
+other, and parents and children each drop their gold when they die. Saves hold
+that gold (the total and the uncollected pickups) but neither the children, the
+minions nor the kill record, so after a load the children and minions are gone
+and the parent can return and pay again. Ids grow by `&+= 1`.
 
 **Terrain reads.** The creature step reads and writes the world through
 `StreamedCreatureCells`: a cell of a non-resident chunk reads as
@@ -1234,7 +1235,8 @@ chunk when it spawns, if the territory lists fewer than `maxTerritoryMembers` =
 index). A creature over the cap stays unassigned for life, even after a place
 frees up. A member that wanders out of its plan chunk but stays simulated keeps
 its membership and its place, and repopulating that chunk never lists or counts
-it twice. Split children and identity-less spawns are unassigned. Eviction, or
+it twice. Split children, called minions and identity-less spawns are
+unassigned. Eviction, or
 removal after the death pose, drops membership; a creature in its death pose
 still holds its place. A restored run rebuilds memberships as it repopulates,
 so they may differ from those before the save.

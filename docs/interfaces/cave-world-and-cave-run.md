@@ -359,8 +359,10 @@ sequence. Children do not act on their spawn tick.
 **Cap.** The per-level alive creature cap `maxAliveCreatures` is 10 on levels
 1-2, 15 on 3-4, 20 on 5-6 and 25 from level 7 (its own scale, not the spawn
 budget's `levelScale`). The cap counts **alive** creatures only (dead creatures
-remain in the array, skipped by the alive gate). It is evaluated per child at
-placement time; mid-split cap hit may yield fewer children than configured. Placement rejects out-of-world coordinates
+remain in the array, skipped by the alive gate). It is evaluated per split child
+and per called minion at placement time; mid-split cap hit may yield fewer
+children than configured, and a minion called at the cap is not spawned.
+Placement rejects out-of-world coordinates
 (via explicit `Simulation.coordinateBounds` check per body rect), character body
 overlap, and overlap with any alive creature.
 
@@ -1124,12 +1126,15 @@ player or at one creature hostile to it:
 3. Bites on creatures, once every creature has moved, ordered by victim id,
    then attacker id, through `Creature.applyDamage` (the player's damage
    path); a victim that dies is processed as any death.
-4. Excavation caps, creature shots and queued blasts. Unless
+4. Summons, in ascending summoner id order: each summoner due this tick that is
+   still alive after the bites calls its minion, under the living creature cap
+   ([summons](creatures.md)). The minion neither acts nor is bitten this tick.
+5. Excavation caps, creature shots and queued blasts. Unless
    `CaveRun.creatureFriendlyFire` is on (default off, not saved), a shot or
    blast hurts only creatures hostile to its shooter.
-5. Remains of the dead.
-6. Provocation: a neutral creature the player hurt this tick is `provoked`.
-7. Pack alerts (`alertPackMates`): a creature with a `packId` that a hostile
+6. Remains of the dead.
+7. Provocation: a neutral creature the player hurt this tick is `provoked`.
+8. Pack alerts (`alertPackMates`): a creature with a `packId` that a hostile
    source hurt this tick alerts every living mate of its pack, other than
    itself, within `Creature.packAlertRadius` = 32 (Chebyshev, center to
    center). The attacker is the player if a player projectile or blast hurt
@@ -1142,7 +1147,7 @@ player or at one creature hostile to it:
    player attacker provokes each mate that is neutral to the player. An idle or wandering mate then chases. The alert
    lands at the end of the hit tick, so a mate acts on it from the next tick,
    and alerts are never relayed.
-8. Stale locks: a lock on a dead or missing creature, or held by a dead one,
+9. Stale locks: a lock on a dead or missing creature, or held by a dead one,
    is cleared.
 
 `Creature.packId` is the id of the creature that leads the pack, set by the

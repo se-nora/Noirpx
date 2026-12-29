@@ -10,6 +10,9 @@ depends: [streamed-goal-room, streamed-run-won-ending]
 blocked-by: []
 areas: [worldgen, sim-rules, app-host, hud]
 group: streamed-world-bottom-goal
+refinement-costs: 5.54
+refinement-costs-architect: 2.22
+refinement-costs-manager: 3.32
 ---
 
 ## Why

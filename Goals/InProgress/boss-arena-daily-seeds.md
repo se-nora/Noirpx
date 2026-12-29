@@ -1,7 +1,7 @@
 ---
 id: boss-arena-daily-seeds
 title: Check generated worlds on five daily seeds instead of large sweeps
-status: todo
+status: inprogress
 priority: 1
 track: tooling
 depends: []

@@ -160,7 +160,10 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
     case setReducedMotion(Bool)
     case setHighContrast(Bool)
     case setColorblindMode(String)
+    /// The Settings Close button.
     case settingsClose
+    /// The dimmed area around the Settings panel: closes Settings like the button.
+    case settingsScrim
 
     // Slider drag actions (track geometry + computed progress 0...100)
     case adjustMasterVolume(trackX: Int, trackY: Int, trackW: Int, trackH: Int, thumbSize: Int, progress: Int)
@@ -258,6 +261,7 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         case .setHighContrast(let b): return "setHighContrast:\(b ? 1 : 0)"
         case .setColorblindMode(let m): return "setColorblindMode:\(m)"
         case .settingsClose: return "settingsClose"
+        case .settingsScrim: return "settingsScrim"
         case .adjustMasterVolume(let trackX, let trackY, let trackW, let trackH, let thumbSize, let progress):
             return "adjustMasterVolume:\(trackX),\(trackY),\(trackW),\(trackH),\(thumbSize),\(progress)"
         case .adjustSfxVolume(let trackX, let trackY, let trackW, let trackH, let thumbSize, let progress):
@@ -450,6 +454,7 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         case "pauseQuitMenu": return .pauseQuitMenu
         case "settingsToggleMute": return .settingsToggleMute
         case "settingsClose": return .settingsClose
+        case "settingsScrim": return .settingsScrim
         case "titleNewRun": return .titleNewRun
         case "titleDailyRun": return .titleDailyRun
         case "titleStreamedRun": return .titleStreamedRun

@@ -179,9 +179,8 @@ final class AccessibilitySliderStepTests: XCTestCase {
         let regions = settingsRegions(volume: 0.5)
         let state = makeState()
         let specs = HUDAccessibility.elementSpecs(for: regions, state: state)
-        // The panel and the dismiss scrim (the canvas-wide Close region) get no element.
-        let scrim = DisplayRect(x: 0, y: 0, width: 480, height: 270)
-        let visible = regions.filter { $0.tag != .hudPanel && !($0.tag == .settingsClose && $0.rect == scrim) }
+        // The panel and the dismiss scrim get no element.
+        let visible = regions.filter { $0.tag != .hudPanel && $0.tag != .settingsScrim }
         XCTAssertEqual(specs.count, visible.count)
         var sliders = 0
         for spec in specs {

@@ -102,6 +102,7 @@ final class AccessibilityVoiceOverTests: XCTestCase {
             .setHighContrast(false),
             .setColorblindMode("none"),
             .settingsClose,
+            .settingsScrim,
             .titleNewRun,
             .titleDailyRun,
             .titleContinue,

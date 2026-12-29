@@ -148,7 +148,7 @@ public enum HUDAccessibility {
         case .setReducedMotion(_): return "Reduced motion"
         case .setHighContrast(_): return "High contrast"
         case .setColorblindMode(let m): return "Colorblind mode: \(colorblindModeName(m))"
-        case .settingsClose: return "Close Settings"
+        case .settingsClose, .settingsScrim: return "Close Settings"
         case .titleNewRun: return "Start Run"
         case .titleDailyRun: return "Daily Run"
         case .titleStreamedRun: return "Streamed Run"
@@ -249,7 +249,7 @@ public enum HUDAccessibility {
         case .setReducedMotion(_): return "Toggles reduced motion"
         case .setHighContrast(_): return "Toggles high contrast"
         case .setColorblindMode(_): return "Changes colorblind mode"
-        case .settingsClose: return "Closes settings"
+        case .settingsClose, .settingsScrim: return "Closes settings"
         case .titleNewRun: return "Starts a new run"
         case .titleDailyRun: return "Starts today's daily challenge run"
         case .titleStreamedRun: return "Starts a run in the large streamed world"
@@ -360,7 +360,7 @@ public enum HUDAccessibility {
              .pauseResume, .pauseSettings, .pauseSaveQuit,
              .pauseRestart, .pauseNewRun, .pauseQuitMenu,
              .settingsTab(_),
-             .settingsClose,
+             .settingsClose, .settingsScrim,
              .titleNewRun, .titleDailyRun, .titleStreamedRun, .titleContinue, .titleSettings,
              .titleQuit, .titleSeedEntry, .titleSeedDigit(_),
              .titleSeedBackspace, .titleSeedClear,
@@ -394,11 +394,12 @@ public enum HUDAccessibility {
 
     /// Builds accessibility element specs from hit regions.
     /// Pure function: sorted by (minY, minX); no internal caching. Panel
-    /// backgrounds (`.hudPanel`) are not controls and get no element, and
-    /// neither does the Settings scrim, which the Close button stands for.
+    /// backgrounds (`.hudPanel`) are not controls and the Settings scrim
+    /// (`.settingsScrim`) repeats the Close button's action, so neither gets an
+    /// element.
     public static func elementSpecs(for regions: [HitRegion], state: DisplayListState) -> [AccessibilityElementSpec] {
         regions
-            .filter { $0.tag != .hudPanel && !isSettingsScrim($0, among: regions) }
+            .filter { $0.tag != .hudPanel && $0.tag != .settingsScrim }
             .sorted { (a, b) in
                 if a.rect.y != b.rect.y {
                     return a.rect.y < b.rect.y
@@ -418,19 +419,6 @@ public enum HUDAccessibility {
                     value: value
                 )
             }
-    }
-
-    /// Whether `region` is the Settings dismiss scrim: a `.settingsClose`
-    /// region that wholly contains another one (the Close button's).
-    private static func isSettingsScrim(_ region: HitRegion, among regions: [HitRegion]) -> Bool {
-        let outer = region.rect
-        return region.tag == .settingsClose && regions.contains { other in
-            let inner = other.rect
-            return other.tag == .settingsClose && inner != outer
-                && inner.x >= outer.x && inner.y >= outer.y
-                && inner.x + inner.width <= outer.x + outer.width
-                && inner.y + inner.height <= outer.y + outer.height
-        }
     }
 
     // MARK: - Private helpers for label formatting

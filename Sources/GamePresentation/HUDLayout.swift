@@ -34,7 +34,7 @@ public enum HUDLayout {
         // ---- Scrim (full-screen dim) + modal hitRegion ----
         let canvas = DisplayRect(x: 0, y: 0, width: width, height: height)
         list.append(.fillRect(rect: canvas, color: .rgba(0, 0, 0, 160)))
-        list.append(.hitRegion(rect: canvas, actionTag: .settingsClose))
+        list.append(.hitRegion(rect: canvas, actionTag: .settingsScrim))
 
         // ---- Panel, centered in the safe area ----
         let safe = state.safeAreaInsets

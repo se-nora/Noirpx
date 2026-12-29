@@ -175,20 +175,67 @@ final class SettingsLayoutFitTests: XCTestCase {
         }
     }
 
-    func testPhoneTabLabelsClearTheirBordersAndContentClearsTheCredit() throws {
-        // Window and safe-area sizes in points, mapped as the app maps them at scale 2.
+    /// Phones by window and safe-area sizes in points, mapped as the app maps them at scale 2.
+    private func phoneCanvases() throws -> [Canvas] {
         let phones = [(width: 440, height: 956, top: 62, bottom: 34),
                       (width: 375, height: 667, top: 20, bottom: 0)]
-        let credit = "Sound effects powered by Stability AI"
-        for phone in phones {
+        return try phones.map { phone in
             let canvas = try XCTUnwrap(HUDCanvas(destinationWidth: phone.width * 2, destinationHeight: phone.height * 2))
             let insets = HUDInsets(top: phone.top * 2 / canvas.pixelScale, left: 0,
                                    bottom: phone.bottom * 2 / canvas.pixelScale, right: 0)
+            return Canvas(name: "\(phone.width)x\(phone.height)", width: canvas.width, height: canvas.height, insets: insets)
+        }
+    }
+
+    func testEveryCanvasAndTabHasOneScrimAndOneCloseElement() throws {
+        var allCanvases = canvases + (try phoneCanvases())
+        for (width, height) in [(480, 270), (480, 800), (1200, 800)] {
+            for insets in [HUDInsets.zero, HUDInsets(top: 20, left: 10, bottom: 20, right: 10)] {
+                allCanvases.append(Canvas(name: "\(width)x\(height), top inset \(insets.top)",
+                                          width: width, height: height, insets: insets))
+            }
+        }
+        for canvas in allCanvases {
+            for tab in SettingsTab.allCases {
+                let label = "\(canvas.name), \(tab.label)"
+                let displayState = state(tab, insets: canvas.insets)
+                let list = HUDLayout.settingsScreen(width: canvas.width, height: canvas.height, state: displayState)
+                let regions = list.items.compactMap { item -> HitRegion? in
+                    if case .hitRegion(let rect, let tag) = item { return HitRegion(rect: rect, tag: tag) }
+                    return nil
+                }
+                let full = DisplayRect(x: 0, y: 0, width: canvas.width, height: canvas.height)
+                XCTAssertEqual(regions.filter { $0.tag == .settingsScrim }.map(\.rect), [full], label)
+
+                let closeRects = regions.filter { $0.tag == .settingsClose }.map(\.rect)
+                XCTAssertEqual(closeRects.count, 1, label)
+                let button = try XCTUnwrap(closeRects.first, label)
+                XCTAssertTrue(list.items.contains { item in
+                    if case .roundRect(let rect, _, _) = item { return rect == button }
+                    return false
+                }, "Close button is not drawn: \(label)")
+                XCTAssertTrue(list.items.contains { item in
+                    if case .text(let rect, let runs, _) = item { return runs.first?.text == "Close" && contains(button, rect) }
+                    return false
+                }, "no Close text in the button: \(label)")
+
+                let specs = HUDAccessibility.elementSpecs(for: regions, state: displayState)
+                XCTAssertEqual(specs.filter { $0.label == "Close Settings" }.map(\.rect), [button], label)
+                XCTAssertFalse(specs.contains { $0.rect == full }, "element for the scrim: \(label)")
+                XCTAssertFalse(specs.contains { $0.label == "Panel" }, "element for the panel: \(label)")
+                XCTAssertEqual(list.hitTest(x: 0, y: 0), .settingsScrim, label)
+            }
+        }
+    }
+
+    func testPhoneTabLabelsClearTheirBordersAndContentClearsTheCredit() throws {
+        let credit = "Sound effects powered by Stability AI"
+        for phone in try phoneCanvases() {
             for tab in SettingsTab.allCases {
                 for textScale: Float in [0.75, 1, 2] {
-                    let label = "\(phone.width)x\(phone.height), \(tab.label), text scale \(textScale)"
-                    let list = HUDLayout.settingsScreen(width: canvas.width, height: canvas.height,
-                                                        state: state(tab, textScale: textScale, insets: insets))
+                    let label = "\(phone.name), \(tab.label), text scale \(textScale)"
+                    let list = HUDLayout.settingsScreen(width: phone.width, height: phone.height,
+                                                        state: state(tab, textScale: textScale, insets: phone.insets))
                     for other in SettingsTab.allCases {
                         let button = try XCTUnwrap(list.items.compactMap { item -> DisplayRect? in
                             if case .hitRegion(let rect, let tag) = item, tag == .settingsTab(other) { return rect }

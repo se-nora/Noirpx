@@ -2324,7 +2324,7 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
             settingsStore.setHighContrast(b)
         case .setColorblindMode(let m):
             settingsStore.setColorblindMode(m)
-        case .settingsClose:
+        case .settingsClose, .settingsScrim:
             closeSettings()
         case .titleSeedEntry:
             slotPicker = nil

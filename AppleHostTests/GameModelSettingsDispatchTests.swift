@@ -242,27 +242,69 @@ final class GameModelSettingsDispatchTests: XCTestCase {
         XCTAssertEqual(model.appScreen, .title, "Escape from settings over title returns to title")
     }
 
-    // MARK: - Settings dismiss: .hudPanel does not close settings
+    // MARK: - Settings dismiss: the scrim closes settings, empty panel space does not
 
-    func testHudPanelDispatchDoesNotCloseSettings() {
+    /// The Settings screen `model` is showing, on a 480x270 canvas.
+    private func settingsScreen(of model: GameModel) throws -> DisplayList {
+        HUDLayout.settingsScreen(width: 480, height: 270, state: try XCTUnwrap(model.displayState))
+    }
+
+    /// The tag a press on empty panel space, below the tab's content, hits.
+    private func emptyPanelSpaceTag(of model: GameModel) throws -> DisplayActionTag {
+        let list = try settingsScreen(of: model)
+        let panel = try XCTUnwrap(list.items.compactMap { item -> DisplayRect? in
+            if case .hitRegion(let rect, let tag) = item, tag == .hudPanel { return rect }
+            return nil
+        }.first)
+        return try XCTUnwrap(list.hitTest(x: panel.x + panel.width / 2, y: panel.y + panel.height - 10))
+    }
+
+    func testPressOnTheScrimClosesSettingsToTitle() throws {
+        let model = makeModel()
+        model.handleActionTag(.titleSettings)
+
+        let tag = try XCTUnwrap(try settingsScreen(of: model).hitTest(x: 0, y: 0))
+        XCTAssertEqual(tag, .settingsScrim)
+        model.handleActionTag(tag)
+
+        XCTAssertEqual(model.appScreen, .title)
+    }
+
+    func testPressOnTheScrimClosesSettingsToPause() throws {
+        let model = makeModel()
+        model.appScreen = .paused
+        model.handleActionTag(.pauseSettings)
+
+        let tag = try XCTUnwrap(try settingsScreen(of: model).hitTest(x: 0, y: 0))
+        XCTAssertEqual(tag, .settingsScrim)
+        model.handleActionTag(tag)
+
+        XCTAssertEqual(model.appScreen, .paused)
+    }
+
+    func testHudPanelDispatchDoesNotCloseSettings() throws {
         let model = makeModel()
         model.handleActionTag(.titleSettings)
         XCTAssertEqual(model.appScreen, .settings)
 
         // .hudPanel is the panel background hit region; dispatching it should be a no-op
-        model.handleActionTag(.hudPanel)
+        let tag = try emptyPanelSpaceTag(of: model)
+        XCTAssertEqual(tag, .hudPanel)
+        model.handleActionTag(tag)
 
         XCTAssertEqual(model.appScreen, .settings, "Dispatching .hudPanel while settings is open must not close settings")
     }
 
-    func testHudPanelDispatchDoesNotCloseSettings_PauseOrigin() {
+    func testHudPanelDispatchDoesNotCloseSettings_PauseOrigin() throws {
         let model = makeModel()
         model.appScreen = .paused
         model.handleActionTag(.pauseSettings)
         XCTAssertEqual(model.appScreen, .settings)
 
         // .hudPanel is the panel background hit region; dispatching it should be a no-op
-        model.handleActionTag(.hudPanel)
+        let tag = try emptyPanelSpaceTag(of: model)
+        XCTAssertEqual(tag, .hudPanel)
+        model.handleActionTag(tag)
 
         XCTAssertEqual(model.appScreen, .settings, "Dispatching .hudPanel while settings is open (pause origin) must not close settings")
     }

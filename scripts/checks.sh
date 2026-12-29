@@ -142,10 +142,15 @@ run_step() {
     # The output also goes to a per-step log, so a summary step can count
     # tests; the exit code travels in a file because a pipe would hide it.
     step_log="$LOGS/$(printf '%s' "$step_name" | tr -cs 'A-Za-z0-9' '-').log"
-    rm -f "$step_log.rc"
-    { rc=0; "$@" || rc=$?; echo "$rc" > "$step_log.rc"; } 2>&1 | tee "$step_log"
+    rm -f "$step_log.rc" "$step_log.times"
+    # `times` goes to a file because a command substitution resets the
+    # children's counters; the pipeline's subshell starts them at zero.
+    { rc=0; "$@" || rc=$?; times > "$step_log.times"; echo "$rc" > "$step_log.rc"; } 2>&1 | tee "$step_log"
     step_rc="$(cat "$step_log.rc" 2>/dev/null || echo 1)"
     printf '    elapsed %ss\n' "$(( $(now) - step_start ))"
+    # User plus system time of the step's reaped children (line 2 of `times`).
+    step_cpu="$(awk 'NR == 2 { split($0, t, /[ms ]+/); printf "%.0fs", t[1] * 60 + t[2] + t[3] * 60 + t[4] }' "$step_log.times" 2>/dev/null)" || step_cpu=""
+    printf '    cpu     %s\n' "${step_cpu:-unknown}"
     return "$step_rc"
 }
 

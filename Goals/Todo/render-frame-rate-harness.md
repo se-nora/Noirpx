@@ -9,6 +9,10 @@ depends: [rendering-pipeline-foundation]
 blocked-by: []
 areas: [renderer, rendering, app-host, simulation-worker, tests-infra]
 runner: claude
+refinement-costs: 7.02
+refinement-costs-architect: 2.16
+refinement-costs-manager: 4.55
+refinement-costs-po: 0.31
 ---
 
 ## Why

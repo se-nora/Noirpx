@@ -5,7 +5,7 @@ status: todo
 priority: 47
 complexity: 6
 track: noita
-depends: [creature-roster-breadth, cave-run-creature-habitat-gaps, creature-worm-movement]
+depends: [creature-roster-breadth, cave-run-creature-habitat-gaps, creature-worm-movement, boss-arena-daily-seeds]
 blocked-by: []
 areas: [entities, worldgen, streaming]
 group: creature-worm-cave-placement
@@ -27,9 +27,9 @@ smallworm and largeworm exist in the catalog but no generated world places them,
 - Non-goals: new species, worm art, saving streamed creatures, raising the global safe distance.
 
 ## Acceptance
-- A fixed-seed test shows each worm actually placing on its level in Cave Run and in its band in the streamed world.
+- On the five daily seeds (`DailyWorld.seeds`) each worm places on its level in Cave Run and in its band in the streamed world on at least one seed; if not, raise its budget.
 - No planned worm can detect the player at a run start: `testSafeDistanceCoversEveryRosteredDetectionRadius` becomes per kind, with a matching Cave Run test.
 - A Cave Run save with a living worm round-trips. A streamed save with a dug tunnel reloads with the tunnel intact and the worm at its planned site.
-- A 10-minute scripted streamed run reports excavated cells, modified chunks and creature step time; if growth is unbounded, a per-run cap is added.
+- A 10-minute scripted streamed run, with the player inside the territory of a worm that is a territory member for part of it, reports excavated cells, modified chunks and creature step time; if growth is unbounded, a per-run cap is added.
 - If `creature-density-tuning` has landed, levels 5 and 8 stay within its limits.
 - Moved pins are listed, same-seed replays match, and a showcase shows a worm tunnelling in generated terrain.

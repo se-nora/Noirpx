@@ -5,7 +5,7 @@ status: todo
 priority: 30
 complexity: 6
 track: perf
-depends: []
+depends: [phased-benchmark-ab-comparison]
 blocked-by: []
 areas: [sim-engine, sim-rules]
 runner: claude
@@ -57,8 +57,10 @@ shares its `areas` so the two never run at the same time.
   `SimBenchmark --snapshot-churn` passes both.
 - `scripts/replay-gate.sh` and `scripts/phased-replay-gate.sh` pass with no
   golden re-recorded; `SimBenchmark --digest` matches `main`.
-- `SimBenchmark --phased` P50 tick is not worse than `main` on any scene (local
-  Release numbers, recorded in the Result).
+- `INSTRUCTIONS` of `SimBenchmark --phased` is at most 1% above `main` on every
+  scene: medians of at least three alternating runs per side, with
+  `scripts/compare-simbenchmark.py`. P50 is recorded for information only, because wall time cannot decide
+  5% on this machine (local Release figures, not iPhone evidence).
 
 ## Out of scope
 

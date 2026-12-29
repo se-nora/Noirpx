@@ -6,7 +6,7 @@ status: todo
 priority: 50
 complexity: 3
 track: noita
-depends: [character-dig, character-kick, character-input-buffer, character-wall-climb, character-stamina, character-liquid-coupling, character-paint-inventory]
+depends: [character-dig, character-kick, character-input-buffer, character-coyote-time, character-wall-climb, character-stamina, character-liquid-coupling, character-paint-inventory]
 blocked-by: []
 areas: [sim-rules, character]
 group: character-controller

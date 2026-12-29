@@ -46,6 +46,11 @@
 - Follow existing patterns and milestone acceptance criteria. Prefer small,
   testable changes with focused tests (behavior, boundaries, deterministic
   replay, regressions).
+- A committed test never generates worlds from more than the five daily seeds
+  (`DailyWorld.seeds`, delivered by the goal `boss-arena-daily-seeds`), because
+  generating worlds is slow. While developing a goal you may try more seeds;
+  that wider run stays out of the committed tests. A daily seed that fails shows
+  a bug: fix it, never pin or swap the seed.
 - Never bump `MARKETING_VERSION` yourself. `merge-goal.sh` sets it once per
   merge (minor bump with patch reset when app sources changed; patch bump for
   docs, refactors, cleanups, tests-only) in one delivery commit on top of the

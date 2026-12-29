@@ -25,18 +25,13 @@ Phase change expansion/contraction changes simulation rules (cell counts, positi
 - Displaceable gases: hardness == 0 (steam, fire)
 - Per-tick global cap: default 64 events/tick (catalog `maxPhaseChangeEventsPerTick`)
 - Deterministic: seeded RNG only; neighbor order rotated by source.x & 7
-- Digest version bump: 20 → 21
-- Rules version bump: 14 → 15
+- Digest version and rules version each go up by one from their value on `main`
 
 **2. `docs/interfaces/snapshots-digest.md`** — Add note:
-- Digest version 21, rules version 15 for phase change expansion/contraction
+- Digest version and rules version raised for phase change expansion/contraction
 - No digest layout change — existing per-cell material/thermal bytes capture new cell counts/positions
 
-**3. `Sources/SimulationCore/Session/SaveCodec.swift`** — Bump constants:
-```swift
-static let rulesVersion: UInt16 = 15
-static let digestVersion: UInt16 = 21
-```
+**3. `Sources/SimulationCore/Session/SaveCodec.swift`** — Raise `rulesVersion` and `digestVersion` by one each
 - Old saves/replays correctly rejected via `SaveError.unsupportedRulesVersion`
 
 **4. `Sources/SimulationCore/Materials/MaterialBehavior.swift`** — Add static accessors (delegating to catalog once it exists; hardcoded defaults for now matching catalog design):
@@ -49,7 +44,7 @@ static var phasePair: (liquid: Material, gas: Material)? { MaterialProperties.ca
 
 - materials-reactions.md documents all expansion/contraction rules with K values per liquid
 - snapshots-digest.md notes version bumps
-- SaveCodec.swift has rulesVersion=15, digestVersion=21
+- `rulesVersion` and `digestVersion` in SaveCodec.swift are each one higher than on `main` before this goal
 - MaterialBehavior has static accessors for expansionFactor/phasePair
 - No doc drift: blueprints are present-tense, no history/changelog
 

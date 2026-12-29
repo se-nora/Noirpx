@@ -7,7 +7,7 @@ complexity: 8
 track: noita
 depends: [creature-chase-cave-measurement, creature-pathfinding-waypoints]
 blocked-by: []
-areas: [entities, ai, persistence-core]
+areas: [entities, persistence-core, creature-ai]
 group: creature-pathing-generated-caves
 runner: claude
 refinement-costs: 7.61
@@ -34,6 +34,8 @@ path with a waypoint more than 12 cells above or below its start.
   another cause dominates, fix that one and say why in `## Result`.
 - Hop and drop height: the H the measurement records. Every move lands on a
   supported cell; taller than one row only when H says so.
+- Liquid keeps its higher cost in the new search; `creature-chase-moving-target`
+  tests it afterwards.
 - The ranged caster's use of `pathMove` keeps its one-row hop.
 - Fix the fallback walking into acid, fire or lava on solid floor after the
   path move refused it.

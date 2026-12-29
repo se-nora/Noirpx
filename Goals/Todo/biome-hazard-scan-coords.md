@@ -4,9 +4,9 @@ title: Biome hazard scan reads the right cells
 status: todo
 priority: 43
 track: noita
-depends: []
+depends: [boss-arena-daily-seeds]
 blocked-by: []
-areas: [world-gen, sim-rules]
+areas: [worldgen, sim-rules]
 complexity: 4
 runner: claude
 ---
@@ -20,7 +20,7 @@ runner: claude
 - Out of scope: new hazards, hazard damage and counts.
 
 ## Acceptance
-- A regression test that fails on main shows every spawned hazard under ice with two empty cells below, and at least one hazard on a fixed seed.
+- A regression test that fails on main uses an authored grid with ice over two empty cells and gets a hazard there. On the Frozen Vault level of the five daily seeds (`DailyWorld.seeds`) every spawned hazard is under ice with two empty cells below.
 - Every golden digest or scenario fingerprint that moves is recorded again, with the reason.
 
 ## Result

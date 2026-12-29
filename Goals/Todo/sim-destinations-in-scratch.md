@@ -5,7 +5,7 @@ status: todo
 priority: 35
 complexity: 7
 track: perf
-depends: [sim-scratch-buffers]
+depends: [sim-scratch-buffers, phased-benchmark-ab-comparison]
 blocked-by: []
 areas: [sim-rules]
 runner: claude
@@ -32,8 +32,10 @@ runner: claude
   no more than the spread recorded in PLAN.md's allocation baseline.
 - `scripts/replay-gate.sh` and `scripts/phased-replay-gate.sh` pass with no
   golden digest re-recorded; `SimBenchmark --digest` matches `main`.
-- `SimBenchmark --phased` P50 tick is not worse than `main` on any scene (local
-  Release numbers, both recorded in the Result; not iPhone evidence).
+- `INSTRUCTIONS` of `SimBenchmark --phased` is at most 1% above `main` on every
+  scene: medians of at least three alternating runs per side, with
+  `scripts/compare-simbenchmark.py`. P50 is recorded for information only, because wall time cannot decide
+  5% on this machine (local Release figures, not iPhone evidence).
 - No showcase scenario: pure performance change with identical output.
 
 ## Result

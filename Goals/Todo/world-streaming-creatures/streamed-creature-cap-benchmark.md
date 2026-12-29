@@ -30,8 +30,11 @@ the cap is an estimate. Serves PLAN.md pillar 3 (Hostile caves).
 - The creature mix is fixed and seeded and includes melee, ranged, flying and
   burrowing kinds. The mode tops the population up outside the timed window.
 - Update the "Budget" paragraph of `docs/interfaces/world-streaming.md`.
+- The timed creatures chase: the player stands where they detect it, territory
+  members included, because chasing is the costly case. The mode reports how many
+  of them chase.
 - Non-goals: optimisation, parallel creature stepping, changing caps, digging
-  or territory aggro cost (`territorial-aggro-cost-measure`).
+  (`creature-worm-cave-placement` measures it).
 
 ## Acceptance
 - A test asserts that the fill reaches 162 living creatures. The test asserts

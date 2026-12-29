@@ -5,9 +5,9 @@ status: todo
 priority: 36
 complexity: 5
 track: noita
-depends: [creature-wand-state-persistence, cave-run-creature-habitat-gaps]
+depends: [creature-wand-state-persistence, cave-run-creature-habitat-gaps, boss-arena-daily-seeds]
 blocked-by: []
-areas: [entities, worldgen, world, streaming]
+areas: [entities, worldgen, streaming]
 runner: claude
 refinement-costs: 1.69
 refinement-costs-architect: 0.57
@@ -27,9 +27,9 @@ The hexmage exists only in tests and the sandbox, so players never meet a caster
 - Non-goals: new spells or wand drops, summoner placement, saving streamed creatures.
 
 ## Acceptance
-- The roster names the hexmage only on levels 6 and 8. Over seeds 42 and 1-8 it actually places on both and never earlier.
+- The roster names the hexmage only on levels 6 and 8. On the five daily seeds (`DailyWorld.seeds`) it places on each of the two levels on at least one seed, and never on another level.
 - The streamed sweep places it in bands 5 and 7.
-- A named seed and tick show a rostered hexmage's shot hurting the player.
+- A rostered hexmage's shot hurts the player in generated terrain on a daily seed that placed one; if none did, the test puts one on a valid floor of a generated level.
 - A Cave Run save with that living hexmage round-trips to an equal digest.
 - If `creature-density-tuning` has landed, levels 6 and 8 stay within its limits.
 - Moved pins are listed with reasons, same-seed replays match, and a showcase shows it casting in generated terrain.

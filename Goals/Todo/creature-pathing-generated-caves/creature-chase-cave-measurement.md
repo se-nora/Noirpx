@@ -7,7 +7,7 @@ complexity: 4
 track: noita
 depends: [cave-room-for-larger-witch, larger-witch-body]
 blocked-by: []
-areas: [ai]
+areas: [creature-ai]
 group: creature-pathing-generated-caves
 runner: claude
 ---

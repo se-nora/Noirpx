@@ -25,8 +25,8 @@ together. Serves PLAN.md pillars 3 and 5.
 ## Scope
 
 **Who.** Every `StatusSlots` holder: creatures (Cave Run and streamed run) and
-the Cave Run player. The streamed player has no statuses yet. `ChimeWarden` (its
-own burning flag, no wet) and spawner nests are out.
+the Cave Run player. The streamed player has no statuses yet. Spawner nests are
+out.
 
 **Numbers** (named constants in `StatusSlots`).
 

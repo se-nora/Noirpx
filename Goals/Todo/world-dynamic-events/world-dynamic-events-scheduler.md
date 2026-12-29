@@ -5,7 +5,7 @@ status: todo
 priority: 46
 complexity: 7
 track: noita
-depends: []
+depends: [boss-arena-daily-seeds]
 blocked-by: []
 areas: [sim-rules, sim-engine]
 runner: claude
@@ -73,7 +73,7 @@ All criteria run in the default fast tier (Release, `swift test --parallel`, ≤
 3. **Both event types fire**: Scripted 600-tick fixture at 256×128 with seed 42 → at least one `caveIn` and one `floodPulse` fire within the 600 ticks.
 4. **CaveIn effects**: When `caveIn` fires, solid-cell count in the target region decreases >0, debris particle count increases >0 (existing explosion/debris path exercised), snapshot diff vs. events-disabled run is non-empty.
 5. **FloodPulse effects**: When `floodPulse` fires, water-cell count in the wave region increases >0 over the 3-tick wave, snapshot diff vs. events-disabled run is non-empty.
-6. **Bounds + clearance**: Across ≥8 seeds (1, 2, 3, 4, 42, 64, 100, 200) at 256×128 and 512×256, every event target is in-bounds and outside Chebyshev distance 6 of spawn pad and goal.
+6. **Bounds + clearance**: On the five daily seeds (`DailyWorld.seeds`) at 256×128 and 512×256, every event target is in-bounds and outside Chebyshev distance 6 of spawn pad and goal.
 7. **Bounded work**: Cells touched per event ≤ published constant (`maxCellsPerCaveIn = 500`, `maxCellsPerFloodPulse = 300`); 600-tick event fixture completes < 3 s in Release (Release p95 tick ≤ 5 ms with events).
 8. **No clock/devices**: Firing ticks are a pure function of seed + tick (asserted by test 1 with two independent `CaveRun` instances).
 9. **Default tier green**: `swift test --parallel -c release` ≤ 60 s warm, 0 tests > 3 s.

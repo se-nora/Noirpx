@@ -5,7 +5,7 @@ status: todo
 priority: 48
 complexity: 4
 track: noita
-depends: [phase-change-contracts]
+depends: [phase-change-contracts, boss-arena-daily-seeds]
 blocked-by: []
 areas: [sim-rules, perf]
 runner: claude
@@ -43,15 +43,15 @@ Expansion adds neighbor scans and writes per phase change. Must verify it stays 
 - Ensures cap is never silently exceeded in development
 
 **4. Determinism stress test:**
-- Run `CaveRunTests.testDeterministicReplay` with 100 seeds, 500 ticks each
-- All digests must match golden values
+- Run `CaveRunTests.testDeterministicReplay` on the five daily seeds (`DailyWorld.seeds`), 500 ticks each
+- Two runs of the same seed must give the same digests
 - Run in parallel: `swift test --parallel --filter testDeterministicReplay`
 
 ## Acceptance
 
 - PhaseChangeBenchmark p95 ≤ 8 ms in release
 - Manual verification: boiling water visibly expands to steam (Noita-like)
-- CaveRun deterministic replay green across 100 seeds × 500 ticks
+- CaveRun deterministic replay green on the five daily seeds × 500 ticks
 - No test > 3 s (full default tier ≤ 60 s)
 - Debug assertion catches cap exceedance (testable by forcing 100 simultaneous boils)
 

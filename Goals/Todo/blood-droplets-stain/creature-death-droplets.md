@@ -24,8 +24,8 @@ the real blood appears as a still pile. Serves PLAN.md pillars 1 and 6.
   half of the fluid cells that `CreatureRemains.layout` placed, rounded up, become droplets: the first
   ones in layout order. A droplet starts in its remains cell, which is then not painted. The other
   fluid, corpse and bone cells are painted as today. Total fluid per death is unchanged, and the
-  material is the species' `deathFluid` (blood, oil or slime). Do not use `diedThisTick`: it can
-  stay true (creature-died-flag-one-tick).
+  material is the species' `deathFluid` (blood, oil or slime). Do not use `diedThisTick`: the
+  loop already knows its deaths, and the flag stays true until creature-died-flag-one-tick lands.
 - Carrier: a debris particle with a new `DebrisOrigin.bled` (raw value 2), so flight, rest,
   conservation, holding in frozen chunks, saving and drawing are reused. `MaterialThrow` does not
   fit: it lifts cells already in the grid.
@@ -44,7 +44,7 @@ the real blood appears as a still pile. Serves PLAN.md pillars 1 and 6.
   the `.blood` emitter type, its `ParticlePass` case and tests. The goal that removes the
   last emitter producer (this one, blast-sparks-ignite or projectile-impact-light-publication) also
   removes `RenderParticleEmitter` and the emitter half of `ParticlePass`.
-- Out of scope: stains (terrain-fluid-stains), blood from wounds, the Chime Warden's own remains.
+- Out of scope: stains (terrain-fluid-stains), blood from wounds.
 
 ## Acceptance
 

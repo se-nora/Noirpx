@@ -15,7 +15,7 @@ runner: claude
 ## Why
 
 The music's memory use has only been measured inside the Debug XCTest host
-(audio engine about 22 MB against about 81 MB, in `music-bgm-integrate`).
+(audio engine about 22 MB after `music-bgm-integrate`, about 81 MB before it).
 `music-launch-evidence` could not measure the launched app: the runner refused
 `footprint <pid>`. The headless probe (`footprintBytes`) cannot answer this,
 because headless runs never open a music file.

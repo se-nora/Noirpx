@@ -5,7 +5,7 @@ status: todo
 priority: 26
 complexity: 9
 track: sim-engine
-depends: [material-velocity-pressure, material-motion-profiles]
+depends: [material-velocity-pressure, material-motion-profiles, beacon-run-removal]
 blocked-by: []
 areas: [sim-engine, sim-rules, persistence-core]
 runner: claude
@@ -34,7 +34,7 @@ foundation for `velocity-pressure-spread` and `liquid-pressure-squirt`.
   intermediate cell; a blocked sweep stops at the last clear cell and zeroes that axis.
 - Fields follow the same transfer and reset rules as vertical motion, including the
   repaint-same-material rule and the transformed-destination guard.
-- Persist both fields (Cave Run and Beacon Run layouts), bump format, rules and digest
+- Persist both fields (every run save layout that stores motion), bump format, rules and digest
   versions, and validate ranges against the hard cap (`SaveCodec.isValidMotion` rejects
   anything above terminal today). Vertical signs stay as now: sand and water non-positive,
   steam non-negative. Reject older saves without migration.

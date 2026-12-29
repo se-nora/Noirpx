@@ -5,7 +5,7 @@ status: todo
 priority: 24
 complexity: 7
 track: noita
-depends: [streamed-goal-room]
+depends: [streamed-goal-room, boss-arena-daily-seeds]
 blocked-by: []
 areas: [worldgen, streaming, app-host]
 runner: claude
@@ -52,7 +52,7 @@ shell cannot be dug. PLAN.md pillar 4.
   or the win rule.
 
 ## Acceptance
-- Over many seeds the room is inside the world, touches the goal room, overlaps
+- On the five daily seeds (`DailyWorld.seeds`) the room is inside the world, touches the goal room, overlaps
   no gallery or sanctuary room and holds no pocket or planned creature.
 - The arena's floor opening is the only way into the goal room: with every
   diggable cell treated as open, no other path from outside reaches it.

@@ -74,4 +74,26 @@ No showcase scenario: a pure performance change with identical output.
 
 ## Result
 
-Written at delivery.
+The cave generator now computes per-row values once per row. Generated worlds
+are unchanged and a 1024x512 world takes 73% less CPU time (about 3.7 times
+faster). The world cache for the hosted tests is split off as
+`starting-run-cache-hosted`; its unfinished code is on
+`agent/starting-run-cache-wip`.
+
+- CPU per 1024x512 world (process CPU, seed 99, mean of levels 1 to 8 after one
+  warm-up, 3 rounds alternating old and new): 1357.5 ms before (1397.4, 1370.2,
+  1304.8), 370.7 ms after (398.1, 355.0, 359.0). The machine was busy: 1-minute
+  load 19 to 25, 15-minute load 112 to 118.
+- Identity: 414 worlds, 0 differ. Old against old differs in 0, old against an
+  altered multiplier in 390.
+- Focused suites: XCTest 64 passed, 2 slow-tier tests skipped; Swift Testing 33
+  passed. Fingerprints unchanged.
+- `checks.sh --quick` with the warning gate: exit 0, XCTest 5180 passed and 61
+  skipped, Swift Testing 67; macOS and iOS builds add no warning.
+- Release app, headless, muted through `NOIRPX_MUTED=1` (the headless launcher
+  takes no `--muted`): a new cave run started; the instance was stopped.
+
+Not verified: iPhone performance; a windowed launch; boss arenas beyond the two
+arena cases (of 46 boss-arena cases) that produced one, both effectively the
+same world. The pitch and gold-nugget multipliers are still read inside the
+column loop (outside this scope).

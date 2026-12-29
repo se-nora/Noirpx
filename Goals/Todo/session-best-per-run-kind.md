@@ -9,6 +9,10 @@ depends: [session-best-death-latch]
 blocked-by: []
 areas: [app-host, host]
 runner: claude
+refinement-costs: 1.93
+refinement-costs-architect: 0.69
+refinement-costs-manager: 0.98
+refinement-costs-po: 0.26
 ---
 
 ## Why

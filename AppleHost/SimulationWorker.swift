@@ -21,7 +21,8 @@ private let simulationActiveLongEdgeCells = 300
 final class SimulationWorker {
     // Thread and synchronization
     private let condition = NSCondition()
-    private let doubleBuffer: DoubleBuffer<SnapshotBundle>
+    /// Read directly only by `TestWatch`; everything else uses `readFront`.
+    let doubleBuffer: DoubleBuffer<SnapshotBundle>
     private let inputSlot: InputSlot
     private var thread: Thread?
     private let threadExitSemaphore: DispatchSemaphore

@@ -27,6 +27,7 @@
 		A10000000000000000000009 /* InputMetalView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000008 /* InputMetalView.swift */; };
 		A1000000000000000000000A /* MetalRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000009 /* MetalRenderer.swift */; };
 		A100000000000000000F0201 /* LightingFrameRing.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000000000000000F0201 /* LightingFrameRing.swift */; };
+		F17E57A7C40000000000001A /* TestWatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = F17E57A7C40000000000001B /* TestWatch.swift */; };
 		A1000000000000000000000B /* DoubleBuffer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000C /* DoubleBuffer.swift */; };
 		A100000000000000000F0401 /* WorkerTimingLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000000000000000F0401 /* WorkerTimingLog.swift */; };
 		A1000000000000000000000D /* SnapshotBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000E /* SnapshotBundle.swift */; };
@@ -47,6 +48,7 @@
 		A10000000000000000000D06 /* GameModelMusicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000D06 /* GameModelMusicTests.swift */; };
 		A10000000000000000000D07 /* LevelCompleteTransitionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000D07 /* LevelCompleteTransitionTests.swift */; };
 		A10000000000000000000D08 /* PublishedBundleRetentionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000D08 /* PublishedBundleRetentionTests.swift */; };
+		F17E57A7C40000000000002A /* TestWatchObserver.swift in Sources */ = {isa = PBXBuildFile; fileRef = F17E57A7C40000000000002B /* TestWatchObserver.swift */; };
 		A10000000000000000000D09 /* LevelBuildFailureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000D09 /* LevelBuildFailureTests.swift */; };
 		A10000000000000000000D0A /* WandAssemblyHostTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000D0A /* WandAssemblyHostTests.swift */; };
 		A10000000000000000000D0B /* MusicMomentDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000D0B /* MusicMomentDetector.swift */; };
@@ -211,6 +213,7 @@
 		A20000000000000000000008 /* InputMetalView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputMetalView.swift; sourceTree = "<group>"; };
 		A20000000000000000000009 /* MetalRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalRenderer.swift; sourceTree = "<group>"; };
 		A200000000000000000F0201 /* LightingFrameRing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LightingFrameRing.swift; sourceTree = "<group>"; };
+		F17E57A7C40000000000001B /* TestWatch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestWatch.swift; sourceTree = "<group>"; };
 		A2000000000000000000000C /* DoubleBuffer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DoubleBuffer.swift; sourceTree = "<group>"; };
 		A200000000000000000F0401 /* WorkerTimingLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkerTimingLog.swift; sourceTree = "<group>"; };
 		A2000000000000000000000E /* SnapshotBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnapshotBundle.swift; sourceTree = "<group>"; };
@@ -274,6 +277,7 @@
 		A2000000000000000000F004 /* AudioEngineDopplerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioEngineDopplerTests.swift; sourceTree = "<group>"; };
 		A2000000000000000000F006 /* AudioEngineListenerSmoothingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioEngineListenerSmoothingTests.swift; sourceTree = "<group>"; };
 		A2000000000000000000F007 /* GameModelListenerWiringTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameModelListenerWiringTests.swift; sourceTree = "<group>"; };
+		F17E57A7C40000000000002B /* TestWatchObserver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestWatchObserver.swift; sourceTree = "<group>"; };
 		A20000000000000000000D09 /* LevelBuildFailureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LevelBuildFailureTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000D0A /* WandAssemblyHostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WandAssemblyHostTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000D0B /* MusicMomentDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicMomentDetector.swift; sourceTree = "<group>"; };
@@ -464,6 +468,7 @@
 				A200000000000000000F0201 /* LightingFrameRing.swift */,
 				A20000000000000000000050 /* MetalAccessibilityOverlay.swift */,
 				A2000000000000000000A5B1 /* SliderAccessibility_macOS.swift */,
+				F17E57A7C40000000000001B /* TestWatch.swift */,
 				A2000000000000000000000C /* DoubleBuffer.swift */,
 				A200000000000000000F0401 /* WorkerTimingLog.swift */,
 				A2000000000000000000000E /* SnapshotBundle.swift */,
@@ -551,6 +556,7 @@
 				A2000000000000000000F004 /* AudioEngineDopplerTests.swift */,
 				A2000000000000000000F006 /* AudioEngineListenerSmoothingTests.swift */,
 				A2000000000000000000F007 /* GameModelListenerWiringTests.swift */,
+				F17E57A7C40000000000002B /* TestWatchObserver.swift */,
 				A20000000000000000000D09 /* LevelBuildFailureTests.swift */,
 				A20000000000000000000D0A /* WandAssemblyHostTests.swift */,
 				A20000000000000000000D0C /* MusicMomentDetectorTests.swift */,
@@ -835,6 +841,7 @@
 				A100000000000000000F0201 /* LightingFrameRing.swift in Sources */,
 				A1000000000000000000000C /* MetalAccessibilityOverlay.swift in Sources */,
 				A1000000000000000000A5B1 /* SliderAccessibility_macOS.swift in Sources */,
+				F17E57A7C40000000000001A /* TestWatch.swift in Sources */,
 				A1000000000000000000000B /* DoubleBuffer.swift in Sources */,
 				A100000000000000000F0401 /* WorkerTimingLog.swift in Sources */,
 				A1000000000000000000000D /* SnapshotBundle.swift in Sources */,
@@ -906,6 +913,7 @@
 				A1000000000000000000F004 /* AudioEngineDopplerTests.swift in Sources */,
 				A1000000000000000000F006 /* AudioEngineListenerSmoothingTests.swift in Sources */,
 				A1000000000000000000F007 /* GameModelListenerWiringTests.swift in Sources */,
+				F17E57A7C40000000000002A /* TestWatchObserver.swift in Sources */,
 				A10000000000000000000D09 /* LevelBuildFailureTests.swift in Sources */,
 				A10000000000000000000D0A /* WandAssemblyHostTests.swift in Sources */,
 				A10000000000000000000D0C /* MusicMomentDetectorTests.swift in Sources */,
@@ -1008,7 +1016,7 @@
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-MARKETING_VERSION = 0.468.2;
+MARKETING_VERSION = 0.469.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.Noirpx;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
@@ -1032,7 +1040,7 @@ MARKETING_VERSION = 0.468.2;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-MARKETING_VERSION = 0.468.2;
+MARKETING_VERSION = 0.469.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.Noirpx;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
@@ -1050,9 +1058,10 @@ MARKETING_VERSION = 0.468.2;
 				CODE_SIGN_STYLE = Automatic;
 				ENABLE_TESTING_SEARCH_PATHS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSPrincipalClass = TestWatchObserver;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-MARKETING_VERSION = 0.468.2;
+MARKETING_VERSION = 0.469.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.NoirpxTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
@@ -1070,9 +1079,10 @@ MARKETING_VERSION = 0.468.2;
 				CODE_SIGN_STYLE = Automatic;
 				ENABLE_TESTING_SEARCH_PATHS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSPrincipalClass = TestWatchObserver;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-MARKETING_VERSION = 0.468.2;
+MARKETING_VERSION = 0.469.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.NoirpxTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
@@ -1092,7 +1102,7 @@ MARKETING_VERSION = 0.468.2;
 				ENABLE_TESTING_SEARCH_PATHS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 0.468.2;
+				MARKETING_VERSION = 0.469.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.NoirpxDeviceTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -1111,7 +1121,7 @@ MARKETING_VERSION = 0.468.2;
 				ENABLE_TESTING_SEARCH_PATHS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 0.468.2;
+				MARKETING_VERSION = 0.469.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.NoirpxDeviceTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;

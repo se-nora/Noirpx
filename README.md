@@ -317,6 +317,12 @@ the `Noirpx` scheme's Test action:
 xcodebuild test -scheme Noirpx -destination 'platform=macOS'
 ```
 
+While they run, the test host's window shows the current test's name and the
+game it drives (`AppleHost/TestWatch.swift`; no lighting or HUD). The window
+does not take the focus and the host has no Dock icon. Set
+`TEST_RUNNER_NOIRPX_TEST_WATCH=0` to turn the drawing off. To watch one test class,
+run `sh scripts/watch-tests.sh AppleHostTests/<Class>`.
+
 `scripts/checks.sh <worktree> --full` is the merge gate and runs every
 automated test: the warning gate, the test inventory, the unit tests with the
 slow tier and the env-gated tests (`NOIRPX_SLOW_TESTS` and `NOIRPX_BENCHMARK`

@@ -10,6 +10,11 @@ enum NoirpxMain {
         if HeadlessOptions.isRequested(by: CommandLine.arguments) {
             HeadlessHost.run(arguments: CommandLine.arguments)
         }
+        // A test run must not take the focus from whoever is working: the test
+        // host opens its window without activating, and has no Dock icon.
+        if HostView.isXCTestHost {
+            NSApplication.shared.setActivationPolicy(.accessory)
+        }
         #endif
         NoirpxApp.main()
     }

@@ -902,6 +902,10 @@ final class GameModel: ObservableObject {
                                                  timingClock: workerTimingClock)
         self.versionString = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown"
 
+        #if os(macOS)
+        if TestWatch.isEnabled { TestWatch.watch(simulationWorker.doubleBuffer) }
+        #endif
+
         // Inject audio engine into worker BEFORE starting, so the first run gets it.
         simulationWorker.setAudioPlayback(audioEngine)
         simulationWorker.setAudioOcclusionSink(audioEngine)

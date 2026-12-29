@@ -166,7 +166,9 @@ public enum CreatureMotion {
                 + FixedPoint(x: Int32(posture.shiftX), y: Int32(posture.shiftY))
             return
         case .knee(let leg):
-            let hip = anatomy.joints[index].parent ?? 0
+            guard let hip = anatomy.joints[index].parent else {
+                preconditionFailure("only the root has no parent")
+            }
             let solved = leg.limb.solve(upper: buffer[hip], target: gait.foot(of: leg, posture: posture))
             buffer[index] = solved.middle
             buffer[index + 1] = solved.lower

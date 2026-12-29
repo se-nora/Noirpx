@@ -54,7 +54,8 @@ final class CreatureMotionAllocationTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Sources/SimulationCore/Entities")
         for file in ["CreatureAnatomy", "CreatureAnatomyBuilder", "CreatureBodyPlan", "CreatureFigure", "CreatureGait",
-                     "CreatureGlide", "CreatureLimb", "CreatureMotion", "CreaturePosture", "IntegerAngle"] {
+                     "CreatureGlide", "CreatureLeg", "CreatureLimb", "CreatureManner", "CreatureMotion", "CreaturePartRole",
+                     "CreaturePoseRule", "CreaturePosture", "CreatureStrength", "IntegerAngle"] {
             let source = try String(contentsOf: entities.appendingPathComponent("\(file).swift"),
                                     encoding: .utf8)
             for word in ["Float", "Double", "CGFloat", "Date", "random", "import "] {

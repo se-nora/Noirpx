@@ -97,9 +97,11 @@
 # --scripts is the gate for a branch that changes only files directly in
 # scripts/, which no build and no Swift test reads (a subfolder may hold test
 # input: hosted tests drive scripts/headless-states/). It runs the static checks,
-# the test inventory and every script self-test. It builds nothing and does not queue for a heavy slot, with
-# one exception: when showcase-videos.sh or its self-test changed (or git cannot
-# tell), it builds the CaptureComparison that self-test needs, in a slot.
+# the test inventory and every script self-test. It builds nothing of this
+# package (one self-test compiles a small fixture) and does not queue for a heavy
+# slot, with one exception: when showcase-videos.sh or its self-test changed (or
+# git cannot tell), it builds the CaptureComparison that self-test needs, in a
+# slot.
 set -eu
 
 wt="${1:?usage: $0 <worktree-path> [--quick|--full|--rerun|--scripts|--ios]}"
@@ -426,7 +428,7 @@ case "$mode" in
     run_step "test inventory self-test" sh scripts/test-check-test-inventory.sh
     script_self_tests
     if unchanged scripts/showcase-videos.sh scripts/test-showcase-videos.sh; then
-        skip_note "showcase-videos self-test" scripts/showcase-videos.sh
+        skip_note "showcase-videos self-test" "scripts/showcase-videos.sh with its self-test"
     else
         run_step "CaptureComparison build" build_capture_comparison
         run_step "showcase-videos self-test" sh scripts/test-showcase-videos.sh "$SCRATCH/release/CaptureComparison"

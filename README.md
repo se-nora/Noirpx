@@ -350,10 +350,11 @@ the merge gate on its own.
 `scripts/` (and docs or goal files): no build and no Swift test reads those. A
 change in a subfolder gets `--full`, because the hosted tests drive
 `scripts/headless-states/`. It runs the static checks, the test inventory and
-every script self-test, and does not queue for a heavy slot. It builds only when
-`showcase-videos.sh` or its self-test changed, which needs `CaptureComparison`.
-A script without a self-test (`replay-gate.sh`, `phased-replay-gate.sh`,
-`headless-smoke.sh`) first runs in the later `--full` check of `main`.
+every script self-test, and does not queue for a heavy slot. It builds this
+package only when `showcase-videos.sh` or its self-test changed, which needs
+`CaptureComparison`. A script without a self-test, for example `replay-gate.sh`,
+`phased-replay-gate.sh` or `headless-smoke.sh`, first runs in the later `--full`
+check of `main`.
 
 The gate fails closed (`scripts/check-test-inventory.py`, self-test
 `scripts/test-check-test-inventory.sh`): a test file that belongs to no target

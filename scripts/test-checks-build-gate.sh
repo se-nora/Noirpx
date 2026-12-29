@@ -11,7 +11,8 @@
 # once, before its first step. --quick runs the static checks first and the
 # hosted-test-watchdog and footprint-run self-tests only when scripts/ changed,
 # and --rerun and --scripts run exactly their steps, --scripts without a slot
-# except for the build that a changed showcase-videos.sh needs. Each case runs
+# except for the build that a changed showcase-videos.sh needs, and every
+# self-test step of --full is one of --scripts too. Each case runs
 # in its own copy of the throwaway worktree. The seven that mostly wait (T2, T3, R1, R2, C1, I, M3) run at once
 # and the others one after another beside them, so that at most eight run
 # together; their output is printed in case order once all have ended.
@@ -908,6 +909,33 @@ case_N3() {
     finish
 }
 
+# scripts_has_every_self_test <checks.sh>: --scripts names every self-test step
+# that --full names (a call of script_self_tests stands for its steps).
+scripts_has_every_self_test() {
+    python3 - "$1" <<'PYTHON'
+import re, sys
+text = open(sys.argv[1], encoding="utf-8").read()
+def self_tests(mode):
+    body = re.search(r"^  %s\)\n(.*?)^    ;;$" % mode, text, re.M | re.S)[1]
+    shared = re.search(r"^script_self_tests\(\) \{\n(.*?)^\}$", text, re.M | re.S)[1]
+    body = re.sub(r"^ *script_self_tests\n", lambda _: shared, body, flags=re.M)
+    return set(re.findall(r'^ *run_step "([^"]*self-test)"', body, re.M))
+full, scripts = self_tests("--full"), self_tests("--scripts")
+if len(full) < 2 or full - scripts:
+    sys.exit("missing from --scripts: %s" % sorted(full - scripts))
+PYTHON
+}
+
+case_N4() {
+    want "--scripts lacks a self-test of --full" scripts_has_every_self_test "$here/checks.sh"
+    awk '{ print } /^  --full\)$/ { print "    run_step \"new self-test\" sh scripts/test-new.sh" }' \
+        "$here/checks.sh" > "$work/full-only.sh"
+    want "a self-test in --full alone was not noticed" lacks_parity "$work/full-only.sh"
+    finish
+}
+
+lacks_parity() { ! scripts_has_every_self_test "$1" 2>/dev/null; }
+
 # The slot wrapper where checks.sh looks for it when no variable names one.
 install_wrapper() {
     mkdir -p "$work/home/.config/opencode/skills/noirpx-loop-v2/scripts"
@@ -1039,6 +1067,7 @@ spawn_and_wait 26 "Q5 quick runs them when main cannot be found" quick_case ran 
 spawn_and_wait 27 "N1 --rerun runs its steps and no others" case_N1
 spawn_and_wait 28 "N2 --scripts runs the self-tests with no build and no slot" case_N2
 spawn_and_wait 29 "N3 --scripts builds for a changed showcase script, in a slot" case_N3
+spawn_and_wait 30 "N4 --scripts has every self-test of --full" case_N4
 wait
 case_pids=""
 

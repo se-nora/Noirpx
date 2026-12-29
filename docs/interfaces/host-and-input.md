@@ -1069,73 +1069,56 @@ shim is the only adapter the app creates.
   `TouchInput` events into one snapshot per `tick`. It is registered but
   not yet wired into the host: the iOS view still uses its own touch handling.
   The core has no platform code; only `init?(UITouch, in: UIView)` in
-  `TouchAdapterUIKit.swift` (iOS only) imports UIKit. It reads the `touch`
-  section. `TouchInput` is `began`, `moved`, `ended` (each with an `id` and a
-  view-local point, origin top left, y down) and `cancelled`; the host sets
-  `viewSize` in the same points, a `cellResolver` (point to `CellPosition?`) and
-  `dragSlop` (10 points; a value that is not finite or not positive counts as
-  0).
-  - **Bindings:** `touch:leftThird`, `touch:centerBottom` and
-    `touch:rightThird` bound to `moveLeft`, `moveRight` or `jump` make that zone
-    (the bottom 30 % of the view, in thirds, edges included); `touch:drag` on
-    `paint` and `touch:longPress` on `cast` enable those gestures. A malformed
-    string or one of the wrong kind is ignored, an empty section leaves
-    everything unbound, and a rectangle no action is bound to is a world touch.
-    Roles are fixed when a touch begins; the actions are looked up at each
-    `tick`, so `updateBindings` keeps held touches, without a press edge.
-  - **Zones:** a touch that begins in a zone holds that zone's actions until it
-    ends, wherever it moves. `horizontal` is the right-bound minus the
-    left-bound zone touches, clamped to -1...1, and `heldJump` is any jump
-    zone touch. `jump` fires when a jump-zone touch begins while none is held,
-    including a touch that begins and ends between ticks.
-  - **World touch:** the first touch that is not in a zone, until it ends;
-    later ones are ignored. It stays a pending tap within `dragSlop` of where
-    it began. Past the slop it is a drag: `paintPressed` and `paintPressCell`
-    fire on the move that crosses it (so the first ~`dragSlop` points of a drag
-    are not painted), and `paintHeld` with `paintCell` follow while the cell
-    resolves. A pending tap that ends within `longPressTicks` (21 ticks, 0.35 s
-    at 60 Hz) adds one `paintClick` at the release cell, with the previous
-    snapshot's `selectedMaterial`. A touch still pending at its 21st tick is a
-    long press: `castPressed` on that tick, `castHeld` and `castAim` while it
-    stays down, and it never paints. A drag never casts. The first tick after a
-    touch begins counts as 1; time is counted in ticks, never read from a
-    clock. Without a resolver nothing paints or aims, and a long press still
-    casts.
-  - **Events:** a began or moved point that is not finite is ignored; an ended
-    one ends the touch where it was. A began with a live id cancels that touch
-    first; an unknown id is ignored; `cancelled` ends a touch without a click
-    and keeps one-shots already set. `brushRadius`, `selectedMaterial` and
-    `explosionBrushSelected` carry over from the previous snapshot; the other
-    one-shots stay empty.
+  `TouchAdapterUIKit.swift` (iOS only) imports UIKit, and it has no runtime
+  test, since a `UITouch` cannot be constructed; the iOS simulator build
+  compiles it. Its control rules are fixed and it reads no bindings.
+  `TouchInput` is `began`, `moved`, `ended` (each with an `id` and a point,
+  view-local with the origin top left and y down) and `cancelled`; the host
+  sets a `cellResolver` (point to `CellPosition?`) and may set a `fallbackAim`.
+  - **Controls:** the host hit-tests its on-screen controls. A finger that lands
+    on one goes to `press(action, touch:)` and `release(touch:)`, a finger that
+    lands in the world goes to `handle`; both share one id space, a finger
+    keeps its role until it ends, and `ended` or `cancelled` also release a
+    control. The actions are `moveLeft`, `moveRight`, `jump` and `cast`; other
+    actions do nothing. `jump` and `cast` set their one-shot (`jump`,
+    `castPressed`) when the first finger lands and stay held (`heldJump`,
+    `castHeld`) until the last one lifts; a press released between ticks keeps
+    its one-shot. `horizontal` is 0 while both directions are held.
+    `pulse(action)` gives the one-shot, or one tick of direction, with nothing
+    held, for accessibility activation; a direction pulse counts only while
+    held movement gives none.
+  - **World touch and aim:** one world finger counts at a time, further ones
+    are ignored, and it never casts. With paint mode off its point is the aim.
+    The point outlives the finger and `castAim` is resolved from it on every
+    tick, so the aim follows the camera. While there is no point, or it
+    resolves to no cell, `castAim` is `fallbackAim`'s cell. `clearAim()`
+    forgets the point; a finger that is down sets it again only when it moves.
+  - **Paint mode:** with `paintMode` on the world finger paints and leaves the
+    aim alone. `paintPressed` and `paintPressCell` fire once, at the first cell
+    the touch resolves to, even if it ends before the next tick; `paintHeld`
+    with `paintCell` follow while the point resolves. There are no
+    `paintClicks` and no `paintStrokes`. A change of `paintMode` ends the
+    current world touch.
+  - **Events:** a point that is not finite is ignored: a `began` with one makes
+    no touch and an `ended` with one ends the touch where it was. A `began` or
+    a `press` with a live id cancels that touch first; an unknown id is
+    ignored. `brushRadius`, `selectedMaterial` and `explosionBrushSelected`
+    carry over from the previous snapshot; the other one-shots stay empty.
   - **Lifecycle:** as for the keyboard adapter, a caller that stops ticking
     calls `reset()` or `suspend()`, because records of touches that never get
-    `ended` or `cancelled` stay until then. `suspend()` resets and drops events
-    until `resume()` (`isSuspended`). The UIKit bridge has no runtime test,
-    since a `UITouch` cannot be constructed; the iOS simulator build compiles it.
-  - **Aim drag (not routed):** `TouchAimDrag` is a separate, platform-free
-    component, not an `InputAdapter` and not part of `TouchAdapter`; no host or
-    factory uses it. The first touch that begins in the right half of
-    `viewSize` (x at least half the width, inside the view, edges included) is
-    its aim touch until it ends; other touches are ignored. Its began, moved
-    and ended points set the aim to the `cellResolver` cell (a nil result or a
-    non-finite point keeps the last aim), and the aim persists after `ended` or
-    `cancelled` until `reset()`. `tick(previous:)` returns `previous` with only
-    `castAim` replaced, and only while an aim exists. How it combines with
-    `TouchAdapter`'s zones, paint and long-press `castAim` is not decided.
-- **Keyboard and touch parity:** with the default bindings and the same
-  resolver, both adapters give equal snapshots for moving, both directions
-  held, a held jump and a jump between two ticks, apart from `castAim`. The
-  keyboard sets `castAim` whenever the pointer is over a cell, also while
-  painting or clicking; touch sets it only while it casts. The first cast-held
-  snapshot is equal; touch reaches it on the 21st tick. Paint matches in
-  `paintHeld` and `paintCell` once a drag passes the slop, and in `paintClicks`
-  for a click or tap. It differs in two ways:
-  - **Press:** mouse down presses and clicks at once. A tap has no
-    `paintPressed`, and a touch drag presses at the slop-crossing cell without
-    a click.
-  - **Holding still:** a held left button paints from mouse down. A finger that
-    stays within the slop does not paint and casts from the 21st tick, so touch
-    must move past the slop before the 21st tick to pour in one place.
+    `ended` or `cancelled` stay until then. `reset()` drops fingers and pending
+    one-shots and keeps the aim point, `paintMode` and the closures.
+    `suspend()` resets and drops input until `resume()` (`isSuspended`).
+- **Keyboard and touch parity:** with the default keyboard bindings, the same
+  resolver and no `fallbackAim` set, both adapters give equal snapshots for
+  moving, both directions held, a held jump, a jump between two ticks, and a
+  cast with an aim. With paint mode on, `paintPressed`, `paintPressCell`,
+  `paintHeld` and `paintCell` also match. They differ in three ways:
+  - **Clicks:** a mouse press also adds a `paintClick`; touch adds none.
+  - **Aim while painting:** the pointer is the keyboard's aim also while
+    painting; a painting finger does not move the touch aim.
+  - **Aim after the finger:** the keyboard's aim ends when the pointer leaves
+    the view; the touch aim outlives the finger.
 
   `InputParityTests` pins this for the adapters only; no host uses either yet.
   `PlatformBoundaryTests` keeps AppKit, UIKit and GameController out of
@@ -1157,10 +1140,11 @@ shim is the only adapter the app creates.
   interprets it. Keyboard entries are `key:N`, with N the decimal macOS virtual
   key code (`key:49` is Space), or `mouse:left` / `mouse:right`. `defaults` use
   the current macOS keys for the actions that exist; keys with no `InputAction`
-  (F, Q, 1-0, debug and Sanctuary panel keys) are not in the file. Touch
-  entries are read by `TouchAdapter` (see Touch); gamepad entries are placeholder
-  names the stub `GamepadAdapter` does not read. The iOS view does not read this
-  file yet and keeps its own touch handling. The file is
+  (F, Q, 1-0, debug and Sanctuary panel keys) are not in the file. The `touch`
+  section is empty by default and no adapter reads it; it stays a required key.
+  Gamepad entries are placeholder names the stub `GamepadAdapter` does not
+  read. The iOS view does not read this file yet and keeps its own touch
+  handling. The file is
   `<Application Support>/Noirpx/bindings.json`, or
   `<NOIRPX_SAVE_DIR>/bindings.json` when that is set; an empty or relative
   override fails. Only a missing file yields the defaults, and nothing is

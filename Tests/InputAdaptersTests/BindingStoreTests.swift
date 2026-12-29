@@ -46,7 +46,7 @@ final class BindingStoreTests: XCTestCase {
         let actionNames = Set(InputAction.allCases.map(\.rawValue))
         for section in sections {
             let bindings = try XCTUnwrap(object[section] as? [String: Any], section)
-            XCTAssertFalse(bindings.isEmpty, section)
+            XCTAssertEqual(bindings.isEmpty, section == "touch", section)
             XCTAssertTrue(Set(bindings.keys).isSubset(of: actionNames), section)
         }
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: url.deletingLastPathComponent().path),
@@ -80,13 +80,6 @@ final class BindingStoreTests: XCTestCase {
             .toggleInventory: ["key:48"],
             .toggleCrafting: ["key:8"],
         ]
-        let touch: [InputAction: [String]] = [
-            .moveLeft: ["touch:leftThird"],
-            .moveRight: ["touch:rightThird"],
-            .jump: ["touch:centerBottom"],
-            .paint: ["touch:drag"],
-            .cast: ["touch:longPress"],
-        ]
         let gamepad: [InputAction: [String]] = [
             .moveLeft: ["button:leftStickX<0"],
             .moveRight: ["button:leftStickX>0"],
@@ -99,7 +92,7 @@ final class BindingStoreTests: XCTestCase {
             .aimVertical: ["axis:rightStickY"],
         ]
         XCTAssertEqual(BindingStore.defaults.keyboard, keyboard)
-        XCTAssertEqual(BindingStore.defaults.touch, touch)
+        XCTAssertTrue(BindingStore.defaults.touch.isEmpty)
         XCTAssertEqual(BindingStore.defaults.gamepad, gamepad)
         XCTAssertFalse(BindingStore.defaults.keyboard.keys.contains(where: \.isAnalog))
     }

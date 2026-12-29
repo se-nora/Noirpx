@@ -4,20 +4,14 @@ import InputAdapters
 import SimulationCore
 import XCTest
 
-// The touch view is 300 x 100 points. With the default bindings its zones lie
-// in y 70...100: left x < 100, centre 100 <= x < 200, right x >= 200. Both
-// adapters get the same resolver and the same world points.
-private let leftPoint = CGPoint(x: 50, y: 85)
-private let centrePoint = CGPoint(x: 150, y: 85)
-private let rightPoint = CGPoint(x: 250, y: 85)
+// Both adapters get the same resolver and the same world points. Touch holds
+// its controls through `press` and `release`.
 private let worldPoint = CGPoint(x: 150, y: 30)
-private let withinSlopPoint = CGPoint(x: 155, y: 30)
-private let pastSlopPoint = CGPoint(x: 165, y: 30)
+private let nextPoint = CGPoint(x: 155, y: 30)
 private let fartherPoint = CGPoint(x: 200, y: 40)
 
 private let worldCell = CellPosition(x: 150, y: 30)
-private let withinSlopCell = CellPosition(x: 155, y: 30)
-private let pastSlopCell = CellPosition(x: 165, y: 30)
+private let nextCell = CellPosition(x: 155, y: 30)
 private let fartherCell = CellPosition(x: 200, y: 40)
 
 /// macOS virtual key codes bound by `BindingStore.defaults`.
@@ -39,7 +33,6 @@ private struct Adapters {
         }
         keyboard.cellResolver = resolver
         touch.cellResolver = resolver
-        touch.viewSize = CGSize(width: 300, height: 100)
     }
 
     func keyDown(_ keyCode: UInt16) {
@@ -48,6 +41,14 @@ private struct Adapters {
 
     func keyUp(_ keyCode: UInt16) {
         keyboard.handle(.keyUp(keyCode: keyCode))
+    }
+
+    func press(_ action: InputAction, _ id: Int) {
+        touch.press(action, touch: id)
+    }
+
+    func release(_ id: Int) {
+        touch.release(touch: id)
     }
 
     func touchDown(_ id: Int, _ point: CGPoint) {
@@ -90,54 +91,54 @@ final class InputParityTests: XCTestCase {
     func testParity_moveLeft() {
         let adapters = Adapters()
         adapters.keyDown(Key.a)
-        adapters.touchDown(1, leftPoint)
+        adapters.press(.moveLeft, 1)
         adapters.assertTick(InputSnapshot(horizontal: -1))
         adapters.assertTick(InputSnapshot(horizontal: -1))
         adapters.keyUp(Key.a)
-        adapters.touchUp(1, leftPoint)
+        adapters.release(1)
         adapters.assertTick(.empty)
     }
 
     func testParity_moveRight() {
         let adapters = Adapters()
         adapters.keyDown(Key.d)
-        adapters.touchDown(1, rightPoint)
+        adapters.press(.moveRight, 1)
         adapters.assertTick(InputSnapshot(horizontal: 1))
         adapters.assertTick(InputSnapshot(horizontal: 1))
         adapters.keyUp(Key.d)
-        adapters.touchUp(1, rightPoint)
+        adapters.release(1)
         adapters.assertTick(.empty)
     }
 
     func testParity_bothDirectionsHeld() {
         let adapters = Adapters()
         adapters.keyDown(Key.a)
-        adapters.touchDown(1, leftPoint)
+        adapters.press(.moveLeft, 1)
         adapters.assertTick(InputSnapshot(horizontal: -1))
         adapters.keyDown(Key.d)
-        adapters.touchDown(2, rightPoint)
+        adapters.press(.moveRight, 2)
         adapters.assertTick(.empty)
         adapters.keyUp(Key.a)
-        adapters.touchUp(1, leftPoint)
+        adapters.release(1)
         adapters.assertTick(InputSnapshot(horizontal: 1))
         adapters.keyUp(Key.d)
-        adapters.touchUp(2, rightPoint)
+        adapters.release(2)
         adapters.assertTick(.empty)
     }
 
     func testParity_heldJump() {
         let adapters = Adapters()
         adapters.keyDown(Key.space)
-        adapters.touchDown(1, centrePoint)
+        adapters.press(.jump, 1)
         adapters.assertTick(InputSnapshot(heldJump: true, jump: true))
         adapters.assertTick(InputSnapshot(heldJump: true))
         adapters.keyDown(Key.w)
-        adapters.touchDown(2, centrePoint)
+        adapters.press(.jump, 2)
         adapters.assertTick(InputSnapshot(heldJump: true))
         adapters.keyUp(Key.space)
         adapters.keyUp(Key.w)
-        adapters.touchUp(1, centrePoint)
-        adapters.touchUp(2, centrePoint)
+        adapters.release(1)
+        adapters.release(2)
         adapters.assertTick(.empty)
     }
 
@@ -145,8 +146,8 @@ final class InputParityTests: XCTestCase {
         let adapters = Adapters()
         adapters.keyDown(Key.space)
         adapters.keyUp(Key.space)
-        adapters.touchDown(1, centrePoint)
-        adapters.touchUp(1, centrePoint)
+        adapters.press(.jump, 1)
+        adapters.release(1)
         adapters.assertTick(InputSnapshot(jump: true))
         adapters.assertTick(.empty)
     }
@@ -155,134 +156,106 @@ final class InputParityTests: XCTestCase {
         let adapters = Adapters()
         adapters.keyDown(Key.d)
         adapters.keyDown(Key.space)
-        adapters.touchDown(1, rightPoint)
-        adapters.touchDown(2, centrePoint)
+        adapters.press(.moveRight, 1)
+        adapters.press(.jump, 2)
         adapters.assertTick(InputSnapshot(horizontal: 1, heldJump: true, jump: true))
     }
 
     // MARK: - Cast
 
-    /// Starts the cast on both and ticks until touch reaches it: the keyboard
-    /// casts from the first tick, touch from `longPressTicks`.
+    /// Aims at `worldPoint` and starts the cast on both: the mouse button, and
+    /// a world finger (id 1) with a finger on fire (id 2).
     private func holdCast(_ adapters: Adapters, file: StaticString = #filePath, line: UInt = #line) {
         adapters.keyboard.handle(.mouseDown(.right, at: worldPoint))
         adapters.touchDown(1, worldPoint)
-        let first = adapters.keyboard.tick(previous: .empty)
-        XCTAssertEqual(first, InputSnapshot(castHeld: true, castAim: worldCell, castPressed: true),
-                       "keyboard", file: file, line: line)
-        for tick in 1..<TouchAdapter.longPressTicks {
-            XCTAssertEqual(adapters.touch.tick(previous: .empty), .empty, "touch tick \(tick)",
-                           file: file, line: line)
-        }
-        XCTAssertEqual(adapters.touch.tick(previous: .empty), first, "touch", file: file, line: line)
+        adapters.press(.cast, 2)
+        adapters.assertTick(InputSnapshot(castHeld: true, castAim: worldCell, castPressed: true),
+                            file: file, line: line)
     }
 
     func testParity_castFirstHeldSnapshot() {
         let adapters = Adapters()
         holdCast(adapters)
         adapters.assertTick(InputSnapshot(castHeld: true, castAim: worldCell))
-        adapters.keyboard.handle(.mouseDragged(.right, at: withinSlopPoint))
-        adapters.touchMove(1, withinSlopPoint)
-        adapters.assertTick(InputSnapshot(castHeld: true, castAim: withinSlopCell))
+        adapters.keyboard.handle(.mouseDragged(.right, at: nextPoint))
+        adapters.touchMove(1, nextPoint)
+        adapters.assertTick(InputSnapshot(castHeld: true, castAim: nextCell))
     }
 
-    func testParity_castReleaseDiffersOnlyInHoverAim() {
+    func testParity_castReleaseKeepsAimUntilPointerExit() {
         let adapters = Adapters()
         holdCast(adapters)
-        adapters.keyboard.handle(.mouseDragged(.right, at: withinSlopPoint))
-        adapters.touchMove(1, withinSlopPoint)
-        adapters.assertTick(InputSnapshot(castHeld: true, castAim: withinSlopCell))
-        adapters.keyboard.handle(.mouseUp(.right, at: withinSlopPoint))
-        adapters.touchUp(1, withinSlopPoint)
-        var released = adapters.tick()
-        XCTAssertEqual(released.keyboard, InputSnapshot(castAim: withinSlopCell))
-        XCTAssertEqual(released.touch, .empty)
-        released.keyboard.castAim = nil
-        XCTAssertEqual(released.keyboard, released.touch)
+        adapters.keyboard.handle(.mouseDragged(.right, at: nextPoint))
+        adapters.touchMove(1, nextPoint)
+        adapters.assertTick(InputSnapshot(castHeld: true, castAim: nextCell))
+        adapters.keyboard.handle(.mouseUp(.right, at: nextPoint))
+        adapters.touchUp(1, nextPoint)
+        adapters.release(2)
+        adapters.assertTick(InputSnapshot(castAim: nextCell))
         adapters.keyboard.handle(.pointerExited)
-        adapters.assertTick(.empty)
+        adapters.assertTick(keyboard: .empty, touch: InputSnapshot(castAim: nextCell))
     }
 
     // MARK: - Paint
 
     func testParity_paintDragHeldCell() {
         let adapters = Adapters()
+        adapters.touch.paintMode = true
         adapters.keyboard.handle(.mouseDown(.left, at: worldPoint))
         adapters.touchDown(1, worldPoint)
-        XCTAssertEqual(adapters.tick().touch, .empty)
-
-        adapters.keyboard.handle(.mouseDragged(.left, at: pastSlopPoint))
-        adapters.touchMove(1, pastSlopPoint)
-        let crossing = adapters.tick()
-        XCTAssertTrue(crossing.keyboard.paintHeld)
-        XCTAssertTrue(crossing.touch.paintHeld)
-        XCTAssertEqual(crossing.keyboard.paintCell, pastSlopCell)
-        XCTAssertEqual(crossing.touch.paintCell, pastSlopCell)
+        let pressed = adapters.tick()
+        for snapshot in [pressed.keyboard, pressed.touch] {
+            XCTAssertTrue(snapshot.paintPressed)
+            XCTAssertEqual(snapshot.paintPressCell, worldCell)
+            XCTAssertTrue(snapshot.paintHeld)
+            XCTAssertEqual(snapshot.paintCell, worldCell)
+        }
 
         adapters.keyboard.handle(.mouseDragged(.left, at: fartherPoint))
         adapters.touchMove(1, fartherPoint)
-        var dragged = adapters.tick()
-        XCTAssertEqual(dragged.keyboard,
-                       InputSnapshot(paintHeld: true, paintCell: fartherCell, castAim: fartherCell))
-        XCTAssertEqual(dragged.touch, InputSnapshot(paintHeld: true, paintCell: fartherCell))
-        dragged.keyboard.castAim = nil
-        XCTAssertEqual(dragged.keyboard, dragged.touch)
+        let dragged = adapters.tick()
+        for snapshot in [dragged.keyboard, dragged.touch] {
+            XCTAssertFalse(snapshot.paintPressed)
+            XCTAssertTrue(snapshot.paintHeld)
+            XCTAssertEqual(snapshot.paintCell, fartherCell)
+        }
 
         adapters.keyboard.handle(.mouseUp(.left, at: fartherPoint))
         adapters.touchUp(1, fartherPoint)
         let released = adapters.tick()
-        XCTAssertFalse(released.keyboard.paintHeld)
-        XCTAssertFalse(released.touch.paintHeld)
-        XCTAssertNil(released.keyboard.paintCell)
-        XCTAssertNil(released.touch.paintCell)
+        for snapshot in [released.keyboard, released.touch] {
+            XCTAssertFalse(snapshot.paintHeld)
+            XCTAssertNil(snapshot.paintCell)
+        }
     }
 
-    /// A click and a tap at `worldPoint`, then one tick after `previous`.
-    private func clickAndTap(previous: InputSnapshot) -> (keyboard: InputSnapshot, touch: InputSnapshot) {
+    func testPaintDifference_touchTapPressesWithoutClick() {
         let adapters = Adapters()
+        adapters.touch.paintMode = true
         adapters.keyboard.handle(.mouseDown(.left, at: worldPoint))
         adapters.keyboard.handle(.mouseUp(.left, at: worldPoint))
         adapters.touchDown(1, worldPoint)
         adapters.touchUp(1, worldPoint)
-        return adapters.tick(previous: previous)
-    }
-
-    func testParity_clickAndTapPaintClicks() {
-        let snapshots = clickAndTap(previous: InputSnapshot(brushRadius: 4, selectedMaterial: .water))
         let clicks = [InputSnapshot.PaintClick(cell: worldCell, material: .water)]
-        for snapshot in [snapshots.keyboard, snapshots.touch] {
-            XCTAssertEqual(snapshot.paintClicks, clicks)
-            XCTAssertEqual(snapshot.brushRadius, 4)
-            XCTAssertEqual(snapshot.selectedMaterial, .water)
-        }
+        adapters.assertTick(
+            keyboard: InputSnapshot(castAim: worldCell, brushRadius: 4, selectedMaterial: .water,
+                                    paintPressed: true, paintPressCell: worldCell, paintClicks: clicks),
+            touch: InputSnapshot(brushRadius: 4, selectedMaterial: .water,
+                                 paintPressed: true, paintPressCell: worldCell),
+            previous: InputSnapshot(brushRadius: 4, selectedMaterial: .water))
     }
 
-    func testPaintDifference_touchTapHasNoPaintPress() {
-        let snapshots = clickAndTap(previous: InputSnapshot(brushRadius: 4, selectedMaterial: .water))
-        let clicks = [InputSnapshot.PaintClick(cell: worldCell, material: .water)]
-        XCTAssertEqual(snapshots.keyboard,
-                       InputSnapshot(castAim: worldCell, brushRadius: 4, selectedMaterial: .water,
-                                     paintPressed: true, paintPressCell: worldCell, paintClicks: clicks))
-        XCTAssertEqual(snapshots.touch,
-                       InputSnapshot(brushRadius: 4, selectedMaterial: .water, paintClicks: clicks))
-    }
-
-    func testPaintDifference_touchDragPressesAtSlopCrossingWithoutClick() {
+    func testPaintDifference_touchPaintDoesNotMoveAim() {
         let adapters = Adapters()
+        adapters.touch.paintMode = true
         adapters.keyboard.handle(.mouseDown(.left, at: worldPoint))
         adapters.touchDown(1, worldPoint)
         adapters.assertTick(
             keyboard: InputSnapshot(paintHeld: true, paintCell: worldCell, castAim: worldCell,
                                     paintPressed: true, paintPressCell: worldCell,
                                     paintClicks: [InputSnapshot.PaintClick(cell: worldCell, material: .sand)]),
-            touch: .empty)
-
-        adapters.keyboard.handle(.mouseDragged(.left, at: pastSlopPoint))
-        adapters.touchMove(1, pastSlopPoint)
-        adapters.assertTick(
-            keyboard: InputSnapshot(paintHeld: true, paintCell: pastSlopCell, castAim: pastSlopCell),
-            touch: InputSnapshot(paintHeld: true, paintCell: pastSlopCell,
-                                 paintPressed: true, paintPressCell: pastSlopCell))
+            touch: InputSnapshot(paintHeld: true, paintCell: worldCell,
+                                 paintPressed: true, paintPressCell: worldCell))
 
         adapters.keyboard.handle(.mouseDragged(.left, at: fartherPoint))
         adapters.touchMove(1, fartherPoint)
@@ -295,23 +268,22 @@ final class InputParityTests: XCTestCase {
         adapters.assertTick(keyboard: InputSnapshot(castAim: fartherCell), touch: .empty)
     }
 
-    func testPaintDifference_touchStationaryHoldCastsInsteadOfPainting() {
+    func testPaintDifference_worldTouchWithPaintOffOnlyAims() {
         let adapters = Adapters()
         adapters.keyboard.handle(.mouseDown(.left, at: worldPoint))
         adapters.touchDown(1, worldPoint)
-        let held = InputSnapshot(paintHeld: true, paintCell: worldCell, castAim: worldCell)
-        let pressed = InputSnapshot(paintHeld: true, paintCell: worldCell, castAim: worldCell,
+        let aimed = InputSnapshot(castAim: worldCell)
+        adapters.assertTick(
+            keyboard: InputSnapshot(paintHeld: true, paintCell: worldCell, castAim: worldCell,
                                     paintPressed: true, paintPressCell: worldCell,
-                                    paintClicks: [InputSnapshot.PaintClick(cell: worldCell, material: .sand)])
-        let longPressed = InputSnapshot(castHeld: true, castAim: worldCell, castPressed: true)
-        for tick in 1...TouchAdapter.longPressTicks {
-            let snapshots = adapters.tick()
-            XCTAssertEqual(snapshots.keyboard, tick == 1 ? pressed : held, "keyboard tick \(tick)")
-            XCTAssertEqual(snapshots.touch, tick < TouchAdapter.longPressTicks ? .empty : longPressed,
-                           "touch tick \(tick)")
+                                    paintClicks: [InputSnapshot.PaintClick(cell: worldCell, material: .sand)]),
+            touch: aimed)
+        for _ in 0..<60 {
+            adapters.assertTick(
+                keyboard: InputSnapshot(paintHeld: true, paintCell: worldCell, castAim: worldCell), touch: aimed)
         }
         adapters.touchUp(1, worldPoint)
-        XCTAssertEqual(adapters.touch.tick(previous: .empty), .empty)
+        XCTAssertEqual(adapters.touch.tick(previous: .empty), aimed)
     }
 }
 #endif

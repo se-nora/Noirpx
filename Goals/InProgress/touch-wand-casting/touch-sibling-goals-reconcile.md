@@ -105,4 +105,25 @@ left-handed layout.
 
 ## Result
 
-Written at delivery.
+`TouchAdapter` now follows the fire-button control rules above. The host feeds
+on-screen control fingers to `press`, `release` and `pulse`, and world fingers to
+`handle`. A world finger never casts: it sets the aim, or paints when `paintMode`
+is on. The aim is a screen point resolved on every tick, with `fallbackAim` and
+`clearAim()` as above. The bottom zones, tap and drag painting, long-press
+casting and `TouchAimDrag` are gone, the touch binding defaults are empty, and
+`TouchAdapter` reads no bindings. docs/interfaces/host-and-input.md and PLAN.md
+describe the new rules.
+
+Checks: `NOIRPX_WARNING_GATE=1 scripts/checks.sh <worktree> --quick` passed
+(5270 XCTest passed, 61 skipped, 67 Swift Testing tests passed, macOS and iOS
+Simulator builds, warning gate).
+
+No showcase scenario: nothing feeds the adapter, so nothing visible or playable
+changes. The visual check is recorded UNVERIFIED for the same reason.
+
+Unverified: touch behaviour on a device or in a running app, and the UIKit touch
+bridge at run time (it is compiled only). Held-to-fire and the paint switch rest
+on the assumptions under "Owner decision".
+
+For touch-adapter-host-wiring: the adapter no longer has `viewSize`, so that
+goal's instruction to set it is obsolete.

@@ -60,8 +60,9 @@ public struct BindingStore: Sendable, Equatable, Codable {
     }
 
     /// Keyboard entries follow the macOS host's keys. Gamepad entries are
-    /// placeholder names the stub GamepadAdapter does not read. Touch entries
-    /// are read by TouchAdapter.
+    /// placeholder names the stub GamepadAdapter does not read. Touch controls
+    /// are fixed, so the touch section is empty; it stays because decoding
+    /// requires it.
     public static let defaults = BindingStore(
         keyboard: [
             .moveLeft: ["key:0", "key:123"],
@@ -94,13 +95,7 @@ public struct BindingStore: Sendable, Equatable, Codable {
             .aimHorizontal: ["axis:rightStickX"],
             .aimVertical: ["axis:rightStickY"],
         ],
-        touch: [
-            .moveLeft: ["touch:leftThird"],
-            .moveRight: ["touch:rightThird"],
-            .jump: ["touch:centerBottom"],
-            .paint: ["touch:drag"],
-            .cast: ["touch:longPress"],
-        ]
+        touch: [:]
     )
 
     /// Environment variable naming another folder for the player's files. Must

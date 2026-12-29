@@ -2,7 +2,7 @@
 id: creature-minion-ttl
 runner: claude
 title: Minion TTL expiration
-status: todo
+status: inprogress
 priority: 45
 complexity: 2
 track: noita

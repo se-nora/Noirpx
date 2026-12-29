@@ -31,7 +31,7 @@ Phase change expansion/contraction changes simulation rules (cell counts, positi
 - Digest version and rules version raised for phase change expansion/contraction
 - No digest layout change — existing per-cell material/thermal bytes capture new cell counts/positions
 
-**3. `Sources/SimulationCore/Session/SaveCodec.swift`** — Raise `rulesVersion` and `digestVersion` by one each
+**3. Versions** — Raise `SaveCodec.rulesVersion` (`Sources/SimulationCore/Persistence/SaveCodec.swift`) and `SimulationSnapshot.digestVersion` (`Sources/SimulationCore/Session/SimulationSnapshot.swift`, which SaveCodec reads) by one each
 - Old saves/replays correctly rejected via `SaveError.unsupportedRulesVersion`
 
 **4. `Sources/SimulationCore/Materials/MaterialBehavior.swift`** — Add static accessors (delegating to catalog once it exists; hardcoded defaults for now matching catalog design):
@@ -44,7 +44,7 @@ static var phasePair: (liquid: Material, gas: Material)? { MaterialProperties.ca
 
 - materials-reactions.md documents all expansion/contraction rules with K values per liquid
 - snapshots-digest.md notes version bumps
-- `rulesVersion` and `digestVersion` in SaveCodec.swift are each one higher than on `main` before this goal
+- `SaveCodec.rulesVersion` and `SimulationSnapshot.digestVersion` are each one higher than on `main` before this goal
 - MaterialBehavior has static accessors for expansionFactor/phasePair
 - No doc drift: blueprints are present-tense, no history/changelog
 

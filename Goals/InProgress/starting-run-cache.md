@@ -74,8 +74,9 @@ No showcase scenario: a pure performance change with identical output.
 
 ## Result
 
-The cave generator now computes per-row values once per row. Generated worlds
-are unchanged and a 1024x512 world takes 73% less CPU time (about 3.7 times
+The cave generator now looks up each row's band, and in six passes its material
+multiplier, once per row instead of once per cell. Generated worlds are
+unchanged and a 1024x512 world takes 73% less CPU time (about 3.7 times
 faster). The world cache for the hosted tests is split off as
 `starting-run-cache-hosted`; its unfinished code is on
 `agent/starting-run-cache-wip`.
@@ -93,7 +94,7 @@ faster). The world cache for the hosted tests is split off as
 - Release app, headless, muted through `NOIRPX_MUTED=1` (the headless launcher
   takes no `--muted`): a new cave run started; the instance was stopped.
 
-Not verified: iPhone performance; a windowed launch; boss arenas beyond the two
-arena cases (of 46 boss-arena cases) that produced one, both effectively the
-same world. The pitch and gold-nugget multipliers are still read inside the
-column loop (outside this scope).
+Not verified: iPhone performance; a windowed launch; boss arenas, because only
+2 of 46 boss-arena cases produced an arena and both have identical cells. Still
+computed per cell, outside this scope: the pool and pocket limits, the divisor
+calls, and the pitch and gold-nugget multipliers.

@@ -9,6 +9,9 @@ depends: [creature-figures]
 blocked-by: []
 areas: [rendering, renderer]
 runner: claude
+refinement-costs: 3.56
+refinement-costs-architect: 1.23
+refinement-costs-manager: 2.33
 ---
 
 ## Why

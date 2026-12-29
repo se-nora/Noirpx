@@ -9,6 +9,9 @@ depends: [boss-as-creature]
 blocked-by: []
 areas: [audio, host, sim-engine, sim-rules, entities]
 runner: claude
+refinement-costs: 3.56
+refinement-costs-architect: 1.23
+refinement-costs-manager: 2.33
 ---
 
 ## Why

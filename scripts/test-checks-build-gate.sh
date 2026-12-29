@@ -12,14 +12,16 @@
 # hosted-test-watchdog and footprint-run self-tests only when scripts/ changed,
 # and --full, --rerun and --scripts run exactly their steps, --scripts without a
 # slot except for the build that a changed showcase-videos.sh needs, and every
-# self-test step of --full is one of --scripts too. Each case runs
+# self-test step of --full is one of --scripts too. A failing, killed or
+# signalled run of --full's or --scripts' lanes ends with the right exit code and
+# leaves no process, also one that ignores SIGTERM. Each case runs
 # in its own copy of the throwaway worktree. The seven that mostly wait (T2, T3, R1, R2, C1, I, M3) run at once
 # and the others one after another beside them, so that at most eight run
 # together; their output is printed in case order once all have ended.
 # A wait of the harness that reaches its bound measures how slow the host is
 # then and waits up to that many times longer; a wait extended this way reports
 # how long it took. The limits under test do not change, so a very slow host can
-# still fail a case on one of them. Takes about 25 s on a lightly loaded host.
+# still fail a case on one of them.
 #
 # usage: [NOIRPX_SELFTEST_WAIT_LOG=<absolute path>] scripts/test-checks-build-gate.sh [T2|I]
 #
@@ -140,13 +142,14 @@ template="$top/shared/template"
 mkdir -p "$template/scripts" "$template/Tests" "$top/shared/bin"
 cp -R "$here/." "$template/scripts/"
 # The copied checks.sh runs every step script: all become no-ops except what
-# the cases exercise (checks.sh, the limit, the tree killer it loads, the gate).
+# the cases exercise (checks.sh, the limit, the tree killer it loads, the lane
+# stopper, the gate).
 for stub in "$template/scripts/"*.sh; do
     [ "${stub##*/}" = checks.sh ] || echo 'exit 0' > "$stub"
 done
 for stub in "$template/scripts/"*.py; do
     case "${stub##*/}" in
-      build-limit.py|hosted-test-watchdog.py|warning-gate.py) ;;
+      build-limit.py|hosted-test-watchdog.py|stop-lanes.py|warning-gate.py) ;;
       *) echo 'raise SystemExit(0)' > "$stub" ;;
     esac
 done
@@ -201,7 +204,7 @@ case "$tool" in
     case "$release:$action" in
       1:build-for-testing) what=release-tests; mode="${FAKE_RELEASE_TESTS:-quiet}" ;;
       1:build) what=release-app; mode="${FAKE_RELEASE_APP:-quiet}" ;;
-      1:test-without-building) what=release-host-tests; mode=quiet ;;
+      1:test-without-building) what=release-host-tests; mode="${FAKE_HOST_TESTS:-quiet}" ;;
       *:clean) what="clean-$what"; mode="${FAKE_CLEAN:-clean}" ;;
     esac
     ;;
@@ -276,11 +279,11 @@ print("Build succeeded")' "$mark" "$work/mark-gaps" "$work/beat"
     child=$!
     python3 -c '
 import os, sys
-os.setpgid(0, 0)
+os.setsid()
 open(sys.argv[1], "w").close()
 os.execv(sys.argv[2], sys.argv[2:])' "$work/ready" "$work/bin/fake-sleeper" 3600 &
     grandchild=$!
-    # Published once the grandchild has left this process group.
+    # Published once the grandchild has left this session.
     while [ ! -e "$work/ready" ]; do sleep 0.1; done
     printf '%s\n' "$$" "$child" "$grandchild" > "$work/pids.tmp"
     mv "$work/pids.tmp" "$work/pids"
@@ -324,8 +327,8 @@ checks() {
     env -u NOIRPX_WARNING_GATE -u NOIRPX_CHECKS_BUILD_LIMIT -u WARNING_GATE_ALLOW_GROWTH \
         -u NOIRPX_SLOT_WAIT_MARK -u NOIRPX_SLOT_WRAPPER -u NOIRPX_SLOT_SELF \
         -u NOIRPX_HEAVY_SLOT_HELD -u FAKE_CLEAN -u FAKE_RELEASE_TESTS \
-        -u FAKE_RELEASE_APP PATH="$work/bin:$PATH" FAKE_WORK="$work" \
-        HOME="$work/home" "$@" \
+        -u FAKE_RELEASE_APP -u FAKE_HOST_TESTS -u NOIRPX_CHECKS_LANE_GRACE \
+        PATH="$work/bin:$PATH" FAKE_WORK="$work" HOME="$work/home" "$@" \
         python3 -c "$launch" "$work/pgid" sh "$wt/scripts/checks.sh" "$wt" "$checks_mode" 2>&1
 }
 
@@ -362,8 +365,9 @@ bad() {
 # hanging fake must add up to less than 3600 s, because the fake's sleepers end
 # by themselves then. One probe is bounded at 3 rounds of 3 starts of 10 s, 90 s.
 # So the longest single wait is 3573 s (case I), and a hanging case's waits add
-# up to at most about 3330 s (T2, T3, R1, R2, C1: 2829 s, 494 s and about 5 s of
-# kill_recorded's TERM grace between them) or about 3080 s (S1-S4). These
+# up to at most about 3330 s (T2, T3, R1, R2, C1, L2, L4: 2829 s, 494 s and about
+# 5 s of kill_recorded's TERM grace between them) or about 3080 s (S1-S4). L3's
+# first wait ends when the sleepers start, so only the two after it count. These
 # figures include the 1 s that date +%s can hide in each wait and assume that
 # python3, date and sleep start promptly; a host that delays them adds to them.
 pace_unit_ms=150
@@ -488,6 +492,16 @@ hang_seen() {
 hung() {
     if ! pace_wait 30 1 hang_seen; then
         bad "the fake never hung$(pace_text)"
+        return 1
+    fi
+}
+
+# recorded: wait until a fake has recorded its processes, after every step of
+# --full before the lanes (31 to 34 s on a loaded host).
+pids_seen() { [ -s "$work/pids" ]; }
+recorded() {
+    if ! pace_wait 60 1 pids_seen; then
+        bad "no fake recorded its processes$(pace_text)"
         return 1
     fi
 }
@@ -906,15 +920,16 @@ case_N3() {
 }
 
 # scripts_has_every_self_test <checks.sh>: --scripts names every self-test step
-# that --full names (a call of script_self_tests stands for its steps).
+# that --full names (a lane stands for the steps of its function).
 scripts_has_every_self_test() {
     python3 - "$1" <<'PYTHON'
 import re, sys
 text = open(sys.argv[1], encoding="utf-8").read()
+def steps_of(lane):
+    return re.search(r"^%s\(\) \{\n(.*?)^\}$" % lane[1], text, re.M | re.S)[1]
 def self_tests(mode):
     body = re.search(r"^  %s\)\n(.*?)^    ;;$" % mode, text, re.M | re.S)[1]
-    shared = re.search(r"^script_self_tests\(\) \{\n(.*?)^\}$", text, re.M | re.S)[1]
-    body = re.sub(r"^ *script_self_tests\n", lambda _: shared, body, flags=re.M)
+    body = re.sub(r"^ *lane \S+ (\w+)\n", steps_of, body, flags=re.M)
     return set(re.findall(r'^ *run_step "([^"]*self-test)"', body, re.M))
 full, scripts = self_tests("--full"), self_tests("--scripts")
 if len(full) < 2 or full - scripts:
@@ -927,10 +942,28 @@ case_N4() {
     awk '{ print } /^  --full\)$/ { print "    run_step \"new self-test\" sh scripts/test-new.sh" }' \
         "$here/checks.sh" > "$work/full-only.sh"
     want "a self-test in --full alone was not noticed" lacks_parity "$work/full-only.sh"
+    awk '/^  --scripts\)$/ { inside = 1 } inside && /^    lane / { inside = 0; next } { print }' \
+        "$here/checks.sh" > "$work/lane-missing.sh"
+    want "a lane missing from --scripts was not noticed" lacks_parity "$work/lane-missing.sh"
     finish
 }
 
 lacks_parity() { ! scripts_has_every_self_test "$1" 2>/dev/null; }
+
+# lanes_whole <lane...>: the output holds each lane's log unbroken, in this order.
+lanes_whole() {
+    python3 - "$logs" "$work/out" "$@" <<'PYTHON'
+import sys
+logs, out, *lanes = sys.argv[1:]
+output, position = open(out, "rb").read(), 0
+for lane in lanes:
+    log = open("%s/lane-%s.log" % (logs, lane), "rb").read()
+    found = output.find(log, position)
+    if not log or found < 0:
+        sys.exit(1)
+    position = found + len(log)
+PYTHON
+}
 
 # --full from start to end: its steps in their order, all builds first.
 case_L1() {
@@ -960,7 +993,114 @@ case_L1() {
             'bundle audio origin self-test' 'legacy-input self-test' \
             replay-gate 'bundle audio origin' 'headless smoke' \
             simcore-layout edit-convention legacy-input 'test counts'
+        want "a lane's output is missing or broken up" \
+            lanes_whole hosted runner-self-test script-self-tests
+        want "the TSan replay did not run after the hosted tests in their lane" \
+            awk '/^=== hosted tests macOS Release \(all AppleHostTests\) ===$/ { hosted = 1 }
+                hosted && /^=== phased replay gate, ThreadSanitizer ===$/ { replay = 1 }
+                END { exit !replay }' "$logs/lane-hosted.log"
     fi
+    finish
+}
+
+last_header() { [ "$(grep '^=== ' "$work/out" | tail -n 1)" = "=== $1 ===" ]; }
+
+# fail_when_recorded: the footprint-run self-test, a step of the lane
+# script-self-tests, waits up to 600 s for a fake to record its processes and
+# then fails with 37.
+fail_when_recorded() {
+    cat > "$wt/scripts/test-footprint-run.sh" <<'EOF'
+tries=0
+while [ ! -s "$FAKE_WORK/pids" ] && [ "$tries" -lt 6000 ]; do sleep 0.1; tries=$((tries + 1)); done
+exit 37
+EOF
+}
+
+case_L2() {
+    fail_when_recorded
+    start --full FAKE_HOST_TESTS=hang
+    if await 60; then
+        want "not the failing step's exit status" [ "$(cat "$work/rc")" = 37 ]
+        want "the failing step is not the last one shown" last_header 'footprint-run self-test'
+        want "a later step of the lane ran" lacks '=== legacy-input self-test ===' "$work/out"
+        want "a later step of the lane has an exit code" [ "$(rc_of legacy-input-self-test)" = none ]
+        want "the stopped lane's output is missing" has 'fake: compiled before hang' "$work/out"
+        want "the stopped lane is not marked" \
+            has '--- stopped: lane script-self-tests failed ---' "$work/out"
+    fi
+    gone
+    finish
+}
+
+# signalled_lanes <signal> <kill target prefix> <exit status>: stop_case for a run
+# whose hosted tests hang in their lane.
+signalled_lanes() {
+    start --full FAKE_HOST_TESTS=hang
+    if recorded; then
+        kill "-$1" -- "$2$(cat "$work/pgid")"
+        # Longer than the lanes' 35 s grace.
+        if await 45; then
+            want "not exit status $3" [ "$(cat "$work/rc")" = "$3" ]
+        fi
+    fi
+    gone
+    finish
+}
+
+# The hanging fake stands in for a self-test that ignores SIGTERM.
+case_L4() {
+    fail_when_recorded
+    echo 'exec xcodebuild build' > "$wt/scripts/test-run-unit-tests.sh"
+    start --scripts FAKE_MAC=hang NOIRPX_CHECKS_LANE_GRACE=3
+    if await 60; then
+        want "not the failing step's exit status" [ "$(cat "$work/rc")" = 37 ]
+        want "the kill was not reported" has '    killed ' "$work/out"
+    fi
+    gone
+    finish
+}
+
+# A lane killed alone: what it had started must still be found.
+case_L5() {
+    cat > "$wt/scripts/test-footprint-run.sh" <<'EOF'
+for each in 1 2 3; do
+    sleep 3600 &
+    echo "$!" >> "$FAKE_WORK/pids.tmp"
+done
+mv "$FAKE_WORK/pids.tmp" "$FAKE_WORK/pids"
+seen=.build/checks-logs/lanes.seen
+tries=0
+while [ "$tries" -lt 6000 ]; do
+    found=0
+    while read -r pid; do ! grep -qs "^$pid	" "$seen" || found=$((found + 1)); done < "$FAKE_WORK/pids"
+    [ "$found" -lt 3 ] || break
+    sleep 0.1
+    tries=$((tries + 1))
+done
+kill -KILL "$(ps -o ppid= -p "$PPID" | tr -d ' ')"
+wait
+EOF
+    start --scripts
+    if await 60; then
+        want "not the killed lane's exit status" [ "$(cat "$work/rc")" = 137 ]
+        want "the killed lane is not the last block" last_header 'lane script-self-tests'
+        want "the killed lane's block has no start line" sh -c \
+            'grep -A 1 "^=== lane script-self-tests ===$" "$1" | grep -q "^    start   "' sh "$work/out"
+    fi
+    gone
+    finish
+}
+
+case_L6() {
+    for grace in '' 0 abc; do
+        rm -f "$work/rc"
+        start --full "NOIRPX_CHECKS_LANE_GRACE=$grace" "NOIRPX_SLOT_WRAPPER=$work/slot wrapper/with-slot"
+        await 60 || break
+        want "grace '$grace': not the usage status" [ "$(cat "$work/rc")" = 2 ]
+        want "grace '$grace': no error" has "error: NOIRPX_CHECKS_LANE_GRACE '$grace' is not" "$work/out"
+        want "grace '$grace': a step ran" lacks '^===' "$work/out"
+        want "grace '$grace': a slot was requested" [ ! -e "$work/slot-calls" ]
+    done
     finish
 }
 
@@ -1097,6 +1237,14 @@ spawn_and_wait 28 "N2 --scripts runs the self-tests with no build and no slot" c
 spawn_and_wait 29 "N3 --scripts builds for a changed showcase script, in a slot" case_N3
 spawn_and_wait 30 "N4 --scripts has every self-test of --full" case_N4
 spawn_and_wait 31 "L1 --full runs its steps and no others" case_L1
+spawn_and_wait 32 "L2 a failing lane stops the others" case_L2
+spawn_and_wait 33 "L3 SIGTERM of checks.sh alone stops the lanes" signalled_lanes TERM "" 143
+spawn_and_wait 34 "L3 SIGINT of checks.sh alone stops the lanes" signalled_lanes INT "" 130
+spawn_and_wait 35 "L3 SIGHUP of checks.sh alone stops the lanes" signalled_lanes HUP "" 129
+spawn_and_wait 36 "L3 SIGTERM of the process group stops the lanes" signalled_lanes TERM - 143
+spawn_and_wait 37 "L4 a lane that ignores SIGTERM is killed after the grace" case_L4
+spawn_and_wait 38 "L5 a lane killed alone fails the run and leaves nothing" case_L5
+spawn_and_wait 39 "L6 a wrong grace is refused before the slot" case_L6
 wait
 case_pids=""
 

@@ -37,7 +37,19 @@ If approved:
 - The world's height and the band depths are measured from the surface, or
   the surface takes rows from band 0; the refinement pass picks one and
   states the effect on save files and band depths.
-- Out of scope: sky and parallax rendering, weather, surface creatures.
+- Needed by `surface-daylight` and `world-sky-parallax-stack`:
+  - a pure `surfaceDepth(atX:)` on the generator (shaped like
+    `bandBoundaryDepth(_:atX:)`, depth = -1 - y): the column's terrain height
+    before the corridor, pockets and galleries are carved and ignoring
+    digging, so a shaft does not count as sky; plus one constant horizon
+    depth;
+  - the world's solid top border (`borderWidth` rows) does not roof the open
+    air;
+  - enough air above the surface for the clamped camera (about 256 rows, or a
+    relaxed top clamp): at least 40% of the spawn view is open air;
+  - no unloaded-chunk fill is drawn above the surface.
+- Out of scope: daylight, sky and parallax rendering, weather, surface
+  creatures.
 
 ## Acceptance
 

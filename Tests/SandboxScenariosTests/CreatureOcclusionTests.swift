@@ -18,8 +18,8 @@ final class CreatureOcclusionTests: XCTestCase {
         let creature = Creature(id: 1, kind: .burstback, position: place)
         var joints = [FixedPoint](repeating: .zero, count: CreatureAnatomy.anatomy(for: creature.kind).joints.count)
         CreatureMotion.writeWorldPose(of: creature, into: &joints)
-        let figure = RenderCreature(id: creature.id, position: place, kind: creature.kind, velocity: .zero,
-                                    animationState: .idle, animationEntryTick: 0, facing: 1, hitFlashTicks: 0,
+        let figure = RenderCreature(id: creature.id, position: place, kind: creature.kind,
+                                    animationState: .idle, facing: 1, hitFlashTicks: 0,
                                     joints: joints, isFrozen: false)
         let boss = try XCTUnwrap(RenderBoss(BossEncounter(
             arena: BossArena(originX: 0, originY: 0, mirrored: false), status: .engaged,

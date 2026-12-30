@@ -120,7 +120,7 @@ public struct CreatureAnimationTracking: Equatable, Sendable {
     private mutating func updateFigures(creatures: [Creature], tick: UInt64) {
         var updated: [UInt64: Figure] = [:]
         updated.reserveCapacity(creatures.count)
-        for creature in creatures where drawnEntryTick(id: creature.id, tick: tick) != nil {
+        for creature in creatures where isDrawn(id: creature.id, tick: tick) {
             updated[creature.id] = Self.figure(of: creature, tick: tick, after: figures[creature.id])
         }
         figures = updated
@@ -158,11 +158,10 @@ public struct CreatureAnimationTracking: Equatable, Sendable {
         return AttackEase(entryTick: tick, offsets: offsets)
     }
 
-    /// The entry tick of creature `id` if it is drawn at `tick`; nil for a
-    /// corpse outside its death animation and for an unknown id.
-    func drawnEntryTick(id: UInt64, tick: UInt64) -> UInt64? {
-        guard let entry = entries[id], let entryTick = entry.entryTick else { return nil }
-        if entry.state == .death, tick >= entryTick, tick - entryTick >= Self.deathDurationTicks { return nil }
-        return entryTick
+    /// Whether creature `id` is drawn at `tick`: not a corpse outside its death
+    /// animation, nor an unknown id.
+    private func isDrawn(id: UInt64, tick: UInt64) -> Bool {
+        guard let entry = entries[id], let entryTick = entry.entryTick else { return false }
+        return entry.state != .death || tick < entryTick || tick - entryTick < Self.deathDurationTicks
     }
 }

@@ -24,19 +24,19 @@ class MetalPictureTestCase: XCTestCase {
 
     /// A creature that stands still, facing right.
     func creature(_ kind: Creature.Kind, id: UInt64 = 1, at position: CellPosition,
-                  animationState: CreatureAnimationState = .idle, animationEntryTick: UInt64 = 0,
+                  animationState: CreatureAnimationState = .idle,
                   hitFlashTicks: UInt8 = 0, isFrozen: Bool = false) -> RenderCreature {
         published(Creature(id: id, kind: kind, position: position), animationState: animationState,
-                  animationEntryTick: animationEntryTick, hitFlashTicks: hitFlashTicks, isFrozen: isFrozen)
+                  hitFlashTicks: hitFlashTicks, isFrozen: isFrozen)
     }
 
     /// `source` as a frame carries it, facing right.
-    func published(_ source: Creature, animationState: CreatureAnimationState = .idle, animationEntryTick: UInt64 = 0,
+    func published(_ source: Creature, animationState: CreatureAnimationState = .idle,
                    hitFlashTicks: UInt8 = 0, isFrozen: Bool = false) -> RenderCreature {
         var joints = [FixedPoint](repeating: .zero, count: CreatureAnatomy.anatomy(for: source.kind).joints.count)
         CreatureMotion.writeWorldPose(of: source, into: &joints)
-        return RenderCreature(id: source.id, position: source.position, kind: source.kind, velocity: .zero,
-                              animationState: animationState, animationEntryTick: animationEntryTick, facing: 1,
+        return RenderCreature(id: source.id, position: source.position, kind: source.kind,
+                              animationState: animationState, facing: 1,
                               hitFlashTicks: hitFlashTicks, joints: joints, isFrozen: isFrozen)
     }
 

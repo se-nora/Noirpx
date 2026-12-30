@@ -22,8 +22,7 @@ final class CreatureFigureLayerTimingTests: XCTestCase {
                                                                        at: position))
             let published = try XCTUnwrap(CreatureFigurePictures.published(source))
             return RenderCreature(id: UInt64(index), position: published.position, kind: published.kind,
-                                  velocity: published.velocity, animationState: published.animationState,
-                                  animationEntryTick: published.animationEntryTick, facing: published.facing,
+                                  animationState: published.animationState, facing: published.facing,
                                   hitFlashTicks: published.hitFlashTicks, joints: published.joints,
                                   isFrozen: published.isFrozen)
         }

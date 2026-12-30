@@ -10,8 +10,8 @@ final class CreatureFigureRasterizerAllocationTests: XCTestCase {
     private static let creatures: [RenderCreature] = Creature.Kind.allCases.flatMap { kind in
         [1, -1].flatMap { facing in
             [(flash: UInt8(0), isFrozen: false), (3, false), (0, true)].map { state in
-                RenderCreature(id: 1, position: CellPosition(x: 0, y: 0), kind: kind, velocity: .zero,
-                               animationState: .idle, animationEntryTick: 0, facing: facing,
+                RenderCreature(id: 1, position: CellPosition(x: 0, y: 0), kind: kind,
+                               animationState: .idle, facing: facing,
                                hitFlashTicks: state.flash,
                                joints: CreatureAnatomy.anatomy(for: kind).joints.map {
                                    FixedPoint(x: Int32(facing) * $0.referencePosition.x, y: $0.referencePosition.y)

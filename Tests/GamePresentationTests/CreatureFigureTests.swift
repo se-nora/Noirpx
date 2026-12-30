@@ -20,9 +20,8 @@ final class CreatureFigureTests: XCTestCase {
     /// `creature` in the same pose in another state.
     private func copy(_ creature: RenderCreature, state: CreatureAnimationState? = nil, hitFlashTicks: UInt8 = 0,
                       joints: [FixedPoint]? = nil, isFrozen: Bool = false) -> RenderCreature {
-        RenderCreature(id: creature.id, position: creature.position, kind: creature.kind, velocity: creature.velocity,
-                       animationState: state ?? creature.animationState,
-                       animationEntryTick: creature.animationEntryTick, facing: creature.facing,
+        RenderCreature(id: creature.id, position: creature.position, kind: creature.kind,
+                       animationState: state ?? creature.animationState, facing: creature.facing,
                        hitFlashTicks: hitFlashTicks, joints: joints ?? creature.joints, isFrozen: isFrozen)
     }
 

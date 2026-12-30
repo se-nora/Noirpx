@@ -43,7 +43,7 @@ public struct RenderFrameBuilder {
         animationTracking.update(creatures: creatures, tick: snapshot.tick)
 
         // 2. Creatures: map alive + recently dead creatures to RenderCreature
-        let renderCreatures = computeRenderCreatures(creatures: creatures, currentTick: snapshot.tick, tracking: animationTracking)
+        let renderCreatures = computeRenderCreatures(creatures: creatures, tracking: animationTracking)
 
         // 3. Particle emitters
         let particleEmitters = computeParticleEmitters(
@@ -104,17 +104,14 @@ public struct RenderFrameBuilder {
 
     // MARK: - Private computation helpers
 
-    /// Maps alive + recently dead simulation creatures to RenderCreature,
-    /// sorted by ID for deterministic order.
+    /// Maps the creatures `tracking` has a figure for, the living and recently dead
+    /// ones, to RenderCreature, sorted by ID for deterministic order.
     private static func computeRenderCreatures(
         creatures: [Creature],
-        currentTick: UInt64,
         tracking: CreatureAnimationTracking
     ) -> [RenderCreature] {
         creatures.compactMap { creature in
-            guard let entryTick = tracking.drawnEntryTick(id: creature.id, tick: currentTick),
-                  let figure = tracking.figures[creature.id] else { return nil }
-            return makeRenderCreature(creature: creature, animationEntryTick: entryTick, figure: figure)
+            tracking.figures[creature.id].map { makeRenderCreature(creature: creature, figure: $0) }
         }
         .sorted { $0.id < $1.id }
     }
@@ -123,21 +120,19 @@ public struct RenderFrameBuilder {
     /// pose of this tick, with no earlier figure to ease out of.
     static func livingCreatures(_ creatures: [Creature], tick: UInt64) -> [RenderCreature] {
         creatures.filter(\.alive).map { creature in
-            makeRenderCreature(creature: creature, animationEntryTick: tick,
+            makeRenderCreature(creature: creature,
                                figure: CreatureAnimationTracking.figure(of: creature, tick: tick, after: nil))
         }
     }
 
     /// Creates a RenderCreature from a simulation Creature.
-    private static func makeRenderCreature(creature: Creature, animationEntryTick: UInt64,
+    private static func makeRenderCreature(creature: Creature,
                                            figure: CreatureAnimationTracking.Figure) -> RenderCreature {
         RenderCreature(
             id: creature.id,
             position: creature.position,
             kind: creature.kind,
-            velocity: creature.velocity,
             animationState: CreatureAnimationState(creature),
-            animationEntryTick: animationEntryTick,
             facing: figure.facing,
             hitFlashTicks: UInt8(clamping: creature.hitFlashTicksRemaining),
             joints: figure.joints,

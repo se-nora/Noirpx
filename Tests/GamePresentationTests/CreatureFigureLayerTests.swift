@@ -312,9 +312,8 @@ final class CreatureFigureLayerTests: XCTestCase {
             })
         }
         let published = try XCTUnwrap(Pictures.published(source))
-        return RenderCreature(id: id, position: published.position, kind: kind, velocity: published.velocity,
-                              animationState: published.animationState,
-                              animationEntryTick: published.animationEntryTick, facing: published.facing,
+        return RenderCreature(id: id, position: published.position, kind: kind,
+                              animationState: published.animationState, facing: published.facing,
                               hitFlashTicks: published.hitFlashTicks, joints: published.joints,
                               isFrozen: published.isFrozen)
     }

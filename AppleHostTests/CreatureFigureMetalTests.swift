@@ -37,8 +37,7 @@ final class CreatureFigureMetalTests: MetalPictureTestCase {
                         creature(kind, id: id, at: CellPosition(x: camera.x - 22, y: row)),
                         creature(kind, id: id + 1, at: CellPosition(x: camera.x - 7, y: row), hitFlashTicks: 3),
                         creature(kind, id: id + 2, at: CellPosition(x: camera.x + 8, y: row), isFrozen: true),
-                        creature(kind, id: id + 3, at: CellPosition(x: camera.x + 23, y: row), animationState: .death,
-                                 animationEntryTick: tick),
+                        creature(kind, id: id + 3, at: CellPosition(x: camera.x + 23, y: row), animationState: .death),
                     ]), camera: camera)
                     let screen = try await stage.draw(bundle)
                     let reference = try stage.reference(for: bundle)

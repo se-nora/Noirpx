@@ -104,7 +104,7 @@ final class EntityInterpolationTests: XCTestCase {
             Scene.crawler(at: CellPosition(x: 10, y: 6), animationState: .walk), Scene.basher
         ])
         let currentCrawler = Scene.crawler(
-            at: CellPosition(x: 14, y: 6), velocity: SIMD2<Int32>(4, 0), animationState: .attack, hitFlashTicks: 2)
+            at: CellPosition(x: 14, y: 6), animationState: .attack, hitFlashTicks: 2)
         let current = Scene.frame(creatures: [currentCrawler, Scene.basher])
 
         var creature = current.drawnCreatures(previous: previous, alpha: 0.5)[0]

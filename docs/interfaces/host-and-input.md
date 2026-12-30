@@ -1441,14 +1441,14 @@ documents existing behavior and introduces no new runtime behavior.
 completed simulation tick by `RenderFrameBuilder.make`. The renderer receives a
 read-only copy and cannot mutate simulation state:
 
-- `creatures: [RenderCreature]` (`internal(set) var`) — creatures to render
+- `creatures: [RenderCreature]` — creatures to render
   this frame: the living ones, and a dead one for the 6 ticks from the start of
-  its death. `animationEntryTick` is the tick at which the creature's
-  `animationState` began. It comes from
-  `CreatureAnimationTracking`, which the caller passes `inout` to `make` and
-  keeps between frames. `SnapshotPublisher` owns the game's tracking and resets
-  it to `.runStart` with each run generation, so creatures already dead when a
-  run starts are never drawn.
+  its death. `CreatureAnimationTracking` keeps the tick at which each creature's
+  `animationState` began, which times the corpse and the ease into an attack.
+  The caller passes it `inout` to `make` and keeps it between frames.
+  `SnapshotPublisher` owns the game's tracking and resets it to `.runStart` with
+  each run generation, so creatures already dead when a run starts are never
+  drawn.
   The list is in ascending order of `id`. `facing` is the
   sign of `Creature.direction`, `joints` the figure's pose
   ([creatures](creatures.md#states)) and `isFrozen` the frozen status. A host that

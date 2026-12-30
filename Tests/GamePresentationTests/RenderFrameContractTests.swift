@@ -90,8 +90,6 @@ final class RenderFrameContractTests: XCTestCase {
             XCTAssertEqual(renderCreature.kind, simCreature.kind, "Creature kind mismatch")
             XCTAssertEqual(renderCreature.facing, simCreature.direction, "Creature facing mismatch")
             XCTAssertEqual(renderCreature.hitFlashTicks, UInt8(min(simCreature.hitFlashTicksRemaining, 255)), "Hit flash mismatch")
-            XCTAssertEqual(renderCreature.velocity.x, 0, "First frame velocity should be zero")
-            XCTAssertEqual(renderCreature.velocity.y, 0, "First frame velocity should be zero")
         }
 
         // Verify sorting by ID

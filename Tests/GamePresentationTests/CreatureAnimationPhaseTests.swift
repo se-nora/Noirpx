@@ -27,9 +27,17 @@ final class CreatureAnimationPhaseTests: XCTestCase {
         )
     }
 
-    /// The tick the state of creature `id` of `frame` began; nil when absent.
-    private func entryTick(of id: UInt64 = 1, in frame: RenderFrame) -> UInt64? {
-        frame.creatures.first { $0.id == id }?.animationEntryTick
+    /// The tick the state of creature `id` of `frame` began, as the `tracking`
+    /// that built `frame` keeps it; nil when the frame does not publish it.
+    private func entryTick(of id: UInt64 = 1, in frame: RenderFrame, _ tracking: Tracking) -> UInt64? {
+        frame.creatures.contains { $0.id == id } ? tracking.entries[id]?.entryTick : nil
+    }
+
+    /// `entryTick(of:in:_:)` of the next frame.
+    private func nextEntryTick(of id: UInt64 = 1, _ creatures: [Creature], tick: UInt64,
+                               tracking: inout Tracking) -> UInt64? {
+        let frame = makeFrame(creatures, tick: tick, tracking: &tracking)
+        return entryTick(of: id, in: frame, tracking)
     }
 
     // MARK: - Helpers
@@ -58,7 +66,7 @@ final class CreatureAnimationPhaseTests: XCTestCase {
             for start in UInt64(100)..<104 {
                 var tracking = Tracking()
                 let entries = (0..<6).map { offset in
-                    entryTick(in: makeFrame([creature(state)], tick: start + offset, tracking: &tracking))
+                    nextEntryTick([creature(state)], tick: start + offset, tracking: &tracking)
                 }
                 XCTAssertEqual(entries, Array(repeating: start, count: 6), "\(state) from tick \(start)")
             }
@@ -69,7 +77,7 @@ final class CreatureAnimationPhaseTests: XCTestCase {
         var tracking = Tracking()
         let states: [Creature.State] = [.windingUp, .windingUp, .attack, .attack, .windingUp]
         let entries = states.enumerated().map { offset, state in
-            entryTick(in: makeFrame([creature(state)], tick: 101 + UInt64(offset), tracking: &tracking))
+            nextEntryTick([creature(state)], tick: 101 + UInt64(offset), tracking: &tracking)
         }
         XCTAssertEqual(entries, [101, 101, 101, 101, 101])
     }
@@ -84,7 +92,7 @@ final class CreatureAnimationPhaseTests: XCTestCase {
             XCTAssertNotEqual(interrupted.creatures.first?.animationState, .attack)
 
             let entries = (UInt64(105)...106).map {
-                entryTick(in: makeFrame([creature(.attack)], tick: $0, tracking: &tracking))
+                nextEntryTick([creature(.attack)], tick: $0, tracking: &tracking)
             }
             XCTAssertEqual(entries, [105, 105])
         }
@@ -97,7 +105,7 @@ final class CreatureAnimationPhaseTests: XCTestCase {
             var tracking = Tracking()
             _ = makeFrame([creature(.idle)], tick: start - 1, tracking: &tracking)
             let entries = (0..<9).map { offset in
-                entryTick(in: makeFrame([corpse()], tick: start + offset, tracking: &tracking))
+                nextEntryTick([corpse()], tick: start + offset, tracking: &tracking)
             }
             XCTAssertEqual(entries, Array(repeating: start, count: 6) + [nil, nil, nil], "death at tick \(start)")
         }
@@ -133,7 +141,7 @@ final class CreatureAnimationPhaseTests: XCTestCase {
             if !frame.creatures.isEmpty {
                 publishedTicks += 1
                 XCTAssertEqual(offset, publishedTicks - 1, "published again after a gap")
-                XCTAssertEqual(entryTick(in: frame), deathTick)
+                XCTAssertEqual(entryTick(in: frame, tracking), deathTick)
             }
             let tick = run.currentTick
             try run.advance(horizontal: 0, jump: false)
@@ -159,13 +167,13 @@ final class CreatureAnimationPhaseTests: XCTestCase {
         let creatures = [creature(.attack, id: 1), corpse(id: 2)]
         _ = makeFrame(creatures, tick: 101, tracking: &tracking)
         let second = makeFrame(creatures, tick: 103, tracking: &tracking)
-        XCTAssertEqual(entryTick(of: 1, in: second), 101)
-        XCTAssertEqual(entryTick(of: 2, in: second), 101)
+        XCTAssertEqual(entryTick(of: 1, in: second, tracking), 101)
+        XCTAssertEqual(entryTick(of: 2, in: second, tracking), 101)
         let third = makeFrame(creatures, tick: 106, tracking: &tracking)
-        XCTAssertEqual(entryTick(of: 1, in: third), 101)
-        XCTAssertEqual(entryTick(of: 2, in: third), 101)
+        XCTAssertEqual(entryTick(of: 1, in: third, tracking), 101)
+        XCTAssertEqual(entryTick(of: 2, in: third, tracking), 101)
         let fourth = makeFrame(creatures, tick: 110, tracking: &tracking)
-        XCTAssertNil(entryTick(of: 2, in: fourth))
+        XCTAssertNil(entryTick(of: 2, in: fourth, tracking))
     }
 
     func testDepartedCreatureLosesItsEntry() {
@@ -175,8 +183,8 @@ final class CreatureAnimationPhaseTests: XCTestCase {
         XCTAssertEqual(Array(tracking.entries.keys), [1])
 
         let returned = makeFrame([creature(.attack, id: 1), creature(.attack, id: 2)], tick: 103, tracking: &tracking)
-        XCTAssertEqual(entryTick(of: 1, in: returned), 101)
-        XCTAssertEqual(entryTick(of: 2, in: returned), 103)
+        XCTAssertEqual(entryTick(of: 1, in: returned, tracking), 101)
+        XCTAssertEqual(entryTick(of: 2, in: returned, tracking), 103)
     }
 
     func testRunStartNeverPublishesCreaturesThatWereAlreadyDead() {
@@ -186,14 +194,14 @@ final class CreatureAnimationPhaseTests: XCTestCase {
             XCTAssertEqual(frame.creatures.map(\.id), [2], "tick \(tick)")
         }
         let entries = (UInt64(105)...111).map {
-            entryTick(of: 2, in: makeFrame([corpse(id: 1), corpse(id: 2)], tick: $0, tracking: &tracking))
+            nextEntryTick(of: 2, [corpse(id: 1), corpse(id: 2)], tick: $0, tracking: &tracking)
         }
         XCTAssertEqual(entries, [105, 105, 105, 105, 105, 105, nil])
-        XCTAssertNil(entryTick(of: 1, in: makeFrame([corpse(id: 1), corpse(id: 2)], tick: 112, tracking: &tracking)))
+        XCTAssertNil(nextEntryTick(of: 1, [corpse(id: 1), corpse(id: 2)], tick: 112, tracking: &tracking))
     }
 
     func testDefaultTrackingStartsADeathOnItsFirstUpdate() {
         var tracking = Tracking()
-        XCTAssertEqual(entryTick(in: makeFrame([corpse()], tick: 101, tracking: &tracking)), 101)
+        XCTAssertEqual(nextEntryTick([corpse()], tick: 101, tracking: &tracking), 101)
     }
 }

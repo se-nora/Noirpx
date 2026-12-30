@@ -106,12 +106,8 @@ public struct RenderCreature: Equatable, Sendable {
     public let position: CellPosition
     /// Creature kind (maps to its figure and to the species catalog).
     public let kind: Creature.Kind
-    /// Velocity in cells per tick (x = horizontal movement, y = vertical).
-    public let velocity: SIMD2<Int32>
     /// Derived animation state (idle, walk, attack, hurt, death).
     public let animationState: CreatureAnimationState
-    /// Tick at which `animationState` began.
-    public let animationEntryTick: UInt64
     /// Facing direction: -1 left, +1 right.
     public let facing: Int
     /// Remaining hit-flash ticks (0 = none).
@@ -126,9 +122,7 @@ public struct RenderCreature: Equatable, Sendable {
         id: UInt64,
         position: CellPosition,
         kind: Creature.Kind,
-        velocity: SIMD2<Int32>,
         animationState: CreatureAnimationState,
-        animationEntryTick: UInt64,
         facing: Int,
         hitFlashTicks: UInt8,
         joints: [FixedPoint],
@@ -137,9 +131,7 @@ public struct RenderCreature: Equatable, Sendable {
         self.id = id
         self.position = position
         self.kind = kind
-        self.velocity = velocity
         self.animationState = animationState
-        self.animationEntryTick = animationEntryTick
         self.facing = facing
         self.hitFlashTicks = hitFlashTicks
         self.joints = joints
@@ -303,8 +295,8 @@ extension RenderFrame {
         lightSources.reduce(0) { $1.type.isAmbient ? $0 + $1.intensity * $1.color.max() : $0 }
     }
 
-    /// This frame with creatures, projectiles and the witch replaced. Copies self,
-    /// so every other field, including ones added later, is kept.
+    /// This frame with projectiles and the witch replaced. Copies self, so every
+    /// other field, including ones added later, is kept.
     func replacingEntities(projectiles: [ProjectileSnapshot], witch: RenderWitch?) -> RenderFrame {
         var copy = self
         copy.projectiles = projectiles

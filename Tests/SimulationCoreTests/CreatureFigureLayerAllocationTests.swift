@@ -11,7 +11,7 @@ final class CreatureFigureLayerAllocationTests: XCTestCase {
         let kind = Creature.Kind.allCases[index % Creature.Kind.allCases.count]
         let position = FixedPoint.fromCells(x: 24 * (index % 12) - 130, y: 16 * (index / 12) - 60)
         return RenderCreature(id: UInt64(1000 - index), position: CellPosition(x: 0, y: 0), kind: kind,
-                              velocity: .zero, animationState: .idle, animationEntryTick: 0, facing: 1,
+                              animationState: .idle, facing: 1,
                               hitFlashTicks: 0,
                               joints: CreatureAnatomy.anatomy(for: kind).joints.map { position + $0.referencePosition },
                               isFrozen: false)

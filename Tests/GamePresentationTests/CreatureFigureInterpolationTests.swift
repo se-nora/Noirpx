@@ -106,8 +106,8 @@ final class CreatureFigureInterpolationTests: XCTestCase {
 
     private func creature(_ kind: Creature.Kind, id: UInt64 = 1, at position: CellPosition,
                           facing: Int = 1) -> RenderCreature {
-        RenderCreature(id: id, position: position, kind: kind, velocity: .zero, animationState: .idle,
-                       animationEntryTick: 0, facing: facing, hitFlashTicks: 0,
+        RenderCreature(id: id, position: position, kind: kind, animationState: .idle,
+                       facing: facing, hitFlashTicks: 0,
                        joints: CreatureFigureFixture.restingJoints(of: kind, at: position, facing: facing),
                        isFrozen: false)
     }

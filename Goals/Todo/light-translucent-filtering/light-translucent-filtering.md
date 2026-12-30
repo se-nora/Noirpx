@@ -5,7 +5,7 @@ status: todo
 priority: 30
 complexity: 9
 track: noita
-depends: [light-material-tint, light-water-glint]
+depends: [light-material-tint, light-water-glint, light-ray-tracing-spike]
 blocked-by: []
 areas: [rendering, renderer]
 group: light-translucent-filtering

@@ -1,10 +1,10 @@
 import SimulationCore
 
-/// One `FigureCanvas` picture on the cell grid. `WitchLayer` documents the
-/// rules its methods follow.
+/// One `FigureCanvas` picture on the cell grid. `WitchLayer` and
+/// `CreatureFigureLayer` document the rules its methods follow.
 struct FigurePicture: Sendable {
-    private static let columnsOfCells = FigureCanvas.width / FigureCanvas.pixelsPerCell
-    private static let rowsOfCells = FigureCanvas.height / FigureCanvas.pixelsPerCell
+    static let columnsOfCells = FigureCanvas.width / FigureCanvas.pixelsPerCell
+    static let rowsOfCells = FigureCanvas.height / FigureCanvas.pixelsPerCell
 
     var pixels = [UInt8](repeating: 0, count: FigureCanvas.byteCount)
     private(set) var column = 0
@@ -21,6 +21,31 @@ struct FigurePicture: Sendable {
         gridRows = rows
     }
 
+    /// Whether every texel is empty.
+    var isEmpty: Bool {
+        var alpha = 3
+        while alpha < pixels.count {
+            if pixels[alpha] != FigureCanvas.emptyAlpha { return false }
+            alpha += 4
+        }
+        return true
+    }
+
+    /// Empties the outermost cells on all four sides.
+    mutating func clearMargin() {
+        let side = FigureCanvas.pixelsPerCell
+        for y in 0..<FigureCanvas.height {
+            let isMarginRow = y < side || y >= FigureCanvas.height - side
+            clear(row: y, columns: 0..<(isMarginRow ? FigureCanvas.width : side))
+            if !isMarginRow { clear(row: y, columns: (FigureCanvas.width - side)..<FigureCanvas.width) }
+        }
+    }
+
+    private mutating func clear(row: Int, columns: Range<Int>) {
+        let start = 4 * row * FigureCanvas.width
+        for byte in (start + 4 * columns.lowerBound)..<(start + 4 * columns.upperBound) { pixels[byte] = 0 }
+    }
+
     // MARK: - What is in front of it
 
     mutating func hide(column: Int, row: Int) {
@@ -28,10 +53,7 @@ struct FigurePicture: Sendable {
         guard (0..<Self.columnsOfCells).contains(cellX), (0..<Self.rowsOfCells).contains(cellY) else { return }
         let side = FigureCanvas.pixelsPerCell
         for y in (cellY * side)..<((cellY + 1) * side) {
-            for x in (cellX * side)..<((cellX + 1) * side) {
-                let texel = 4 * (y * FigureCanvas.width + x)
-                for byte in texel..<(texel + 4) { pixels[byte] = 0 }
-            }
+            clear(row: y, columns: (cellX * side)..<((cellX + 1) * side))
         }
     }
 

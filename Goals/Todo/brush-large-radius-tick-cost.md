@@ -9,6 +9,9 @@ depends: [brush-held-tick-cost]
 blocked-by: []
 areas: [sim-engine, perf]
 runner: claude
+refinement-costs: 5.20
+refinement-costs-architect: 1.76
+refinement-costs-manager: 3.44
 ---
 
 ## Why

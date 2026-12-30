@@ -9,6 +9,9 @@ depends: [noita-view-width]
 blocked-by: []
 areas: [docs, docs-interfaces]
 runner: claude
+refinement-costs: 5.08
+refinement-costs-architect: 2.10
+refinement-costs-manager: 2.98
 ---
 
 ## Why

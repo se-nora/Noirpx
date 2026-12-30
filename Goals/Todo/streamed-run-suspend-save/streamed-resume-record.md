@@ -5,7 +5,7 @@ status: todo
 priority: 20
 complexity: 7
 track: noita
-depends: [streamed-save-heavy-dig-cost]
+depends: [streamed-save-heavy-dig-cost, pause-on-focus-loss]
 blocked-by: []
 areas: [app-host, simulation-worker, persistence-io, ui]
 group: streamed-run-suspend-save
@@ -33,8 +33,9 @@ structure).
 - `AppleHost/GameModel.swift`, `HostView.swift`: on iOS `.background` with a
   streamed run on screen (playing, paused or settings opened from the run), take
   a background task, pause, save, and end the task on completion or expiry.
-  `.inactive` does nothing. The background task sits behind an injectable
-  interface so macOS host tests can drive the path.
+  `.inactive` pauses live play (`pause-on-focus-loss`) and writes nothing. The
+  background task sits behind an injectable interface so macOS host tests can
+  drive the path.
 - `Sources/GamePresentation`: the record's permadeath rule. Death deletes a
   record with the run's identity, or, for a run without an identity, the record
   this session wrote or loaded (`RunSaveLedger`, `RunSaveDeletion`). Loading
@@ -64,7 +65,7 @@ the record; a force-quit can rewind to the last suspend, never past a death.
   character, tick and vitals equal the saved state, and `snapshot.digest`
   matches over the following lockstep ticks.
 - After backgrounding live play the model is on the pause menu; `.inactive`
-  alone changes and writes nothing.
+  alone pauses live play and writes nothing.
 - Title, sandbox, scenario, dead run, Cave Run and a pending run start or load
   write nothing.
 - Writing, replacing and deleting the record leaves all three manual slots

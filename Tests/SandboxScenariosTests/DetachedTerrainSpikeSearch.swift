@@ -7,7 +7,7 @@ struct SpikeSearchLimits: Equatable, Encodable {
     /// Cells all searches of one tick may discover together.
     var maximumVisitedCellsPerTick: Int
 
-    static let chosen = SpikeSearchLimits(maximumPieceCells: 1024, maximumVisitedCellsPerTick: 8192)
+    static let chosen = SpikeSearchLimits(maximumPieceCells: 256, maximumVisitedCellsPerTick: 2048)
 }
 
 struct SpikePieceCell: Hashable {

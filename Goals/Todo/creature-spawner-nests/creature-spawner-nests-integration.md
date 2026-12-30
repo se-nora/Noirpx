@@ -4,7 +4,7 @@ title: CaveRun integration, snapshots, digest, and test coverage
 status: todo
 priority: 43
 complexity: 7
-track: noita
+epic: creatures
 depends: [creature-spawner-nests-entity, creature-spawner-nests-placement, creature-spawner-nests-spawn-logic, creature-spawner-nests-destruction, boss-arena-daily-seeds, creature-summoner-cave-placement]
 blocked-by: []
 areas: [entities, sim-rules, persistence-core]

@@ -4,7 +4,7 @@ title: Biome event registry + plan consumption
 status: todo
 priority: 52
 complexity: 4
-track: noita
+epic: world
 depends: [world-dynamic-events-scheduler]
 blocked-by: []
 areas: [sim-rules]

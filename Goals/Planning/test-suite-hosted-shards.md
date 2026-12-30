@@ -3,7 +3,7 @@ id: test-suite-hosted-shards
 title: Run hosted tests in several processes or move them to package tests
 status: planning
 priority: 6
-track: tooling
+epic: testing
 depends: [test-suite-profile-and-prune, starting-run-cache-hosted, boss-arena-daily-seeds]
 blocked-by: []
 areas: [tests-infra, tooling]

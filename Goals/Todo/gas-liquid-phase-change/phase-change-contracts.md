@@ -5,7 +5,7 @@ title: Contract docs updates and digest/rules version bump for phase change expa
 status: todo
 priority: 49
 complexity: 2
-track: noita
+epic: materials
 depends: [phase-change-integration]
 blocked-by: []
 areas: [docs]

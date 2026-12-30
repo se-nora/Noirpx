@@ -4,7 +4,7 @@ title: One readout turns a run into what the HUD shows
 status: todo
 priority: 6
 complexity: 7
-track: infra
+epic: interface
 depends: [snapshot-publisher, beacon-run-removal, run-casts-held-input]
 blocked-by: []
 areas: [hud, ui, app-host, simulation-worker, capture-tools, tests-infra, docs-interfaces]

@@ -4,7 +4,7 @@ title: Let the slimeskimmer swim
 status: todo
 priority: 48
 complexity: 5
-track: noita
+epic: creatures
 depends: [creature-flight]
 blocked-by: []
 areas: [entities, sim-rules, sandbox-scenarios]

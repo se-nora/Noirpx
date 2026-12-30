@@ -4,7 +4,7 @@ title: Split the surface into three regions with their own ground and hazard
 status: todo
 priority: 48
 complexity: 8
-track: noita
+epic: world
 depends: [world-surface-opening, boss-arena-daily-seeds]
 blocked-by: []
 areas: [worldgen, streaming]

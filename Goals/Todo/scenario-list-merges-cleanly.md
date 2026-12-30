@@ -3,7 +3,7 @@ id: scenario-list-merges-cleanly
 title: Two goals that each add a Cave Run scenario merge without a conflict in the pinned list
 status: todo
 priority: 20
-track: infra
+epic: tooling
 depends: []
 blocked-by: []
 areas: [tests-infra, sandbox-scenarios]

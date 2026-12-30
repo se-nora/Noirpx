@@ -5,7 +5,7 @@ status: todo
 priority: 23
 complexity: 5
 runner: claude
-track: noita
+epic: run
 depends: [streamed-shop-panel, wand-edit-sends-rearrangement, editing-session]
 blocked-by: []
 areas: [sim-rules, app-host, simulation-worker, hud]

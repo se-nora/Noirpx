@@ -4,7 +4,7 @@ title: The chunk atlas that never reaches the screen goes
 status: todo
 priority: 20
 complexity: 5
-track: perf
+epic: graphics
 depends: [snapshot-publisher]
 blocked-by: []
 areas: [renderer, rendering, app-host, tests-infra]

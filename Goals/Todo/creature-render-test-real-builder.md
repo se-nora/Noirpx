@@ -4,7 +4,7 @@ title: Creature rendering tests use the real frame builder
 status: todo
 priority: 60
 complexity: 3
-track: noita
+epic: creatures
 depends: [creature-oneshot-animation-phase]
 blocked-by: []
 areas: [rendering]

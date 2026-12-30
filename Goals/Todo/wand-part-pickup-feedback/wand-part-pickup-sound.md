@@ -4,7 +4,7 @@ title: Play the item pickup sound when a wand part is collected
 status: todo
 priority: 46
 complexity: 4
-track: noita
+epic: spells-and-wands
 depends: [wand-part-loot-drops]
 blocked-by: []
 areas: [audio, sim-engine, host]

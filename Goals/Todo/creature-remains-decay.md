@@ -4,7 +4,7 @@ title: Let bodies bleed, dry, rot and burn
 status: todo
 priority: 10
 complexity: 8
-track: noita
+epic: creatures
 depends: [creature-ragdoll-remains]
 blocked-by: []
 areas: [entities, sim-rules, streaming, persistence-core, rendering]

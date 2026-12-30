@@ -4,7 +4,7 @@ title: Delete GameplayInput, HeldInput, GameplayControls and ShimInputAdapter
 status: todo
 priority: 48
 complexity: 5
-track: cleanup
+epic: controls
 depends: [deprecate-gameplayinput, remove-inputpayload-shim, keyboard-mouse-held-input, touch-adapter-host-wiring]
 blocked-by: []
 areas: [game-presentation, input-adapters, host, app-host]

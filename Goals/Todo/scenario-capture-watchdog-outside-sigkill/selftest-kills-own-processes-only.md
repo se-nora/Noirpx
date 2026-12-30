@@ -4,7 +4,7 @@ title: Check scripts signal only processes that are still theirs
 status: todo
 priority: 30
 complexity: 5
-track: infra
+epic: tooling
 depends: []
 blocked-by: []
 areas: [tests-infra, tooling]

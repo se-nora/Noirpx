@@ -4,7 +4,7 @@ title: Keep held paint, aim and the hover label on the cell under a still pointe
 status: todo
 priority: 20
 complexity: 4
-track: noita
+epic: controls
 depends: [brush-radius-preview]
 blocked-by: []
 areas: [app-host, hud]

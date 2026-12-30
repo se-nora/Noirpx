@@ -5,7 +5,7 @@ status: todo
 priority: 23
 complexity: 2
 runner: claude
-track: noita
+epic: run
 depends: [streamed-goal-room, streamed-run-won-ending]
 blocked-by: []
 areas: [worldgen, sim-rules, app-host, hud]

@@ -4,7 +4,7 @@ title: Layered parallax sky above the surface
 status: todo
 priority: 31
 complexity: 6
-track: noita
+epic: graphics
 depends: [world-background-rendering, world-surface-opening, surface-daylight, renderer-atlas-effective-incremental]
 blocked-by: []
 areas: [rendering, renderer, app-host]

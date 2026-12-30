@@ -4,7 +4,7 @@ title: A capture watchdog stub that dies early says how, when and what else ran
 status: todo
 priority: 6
 complexity: 4
-track: infra
+epic: tooling
 depends: []
 blocked-by: []
 areas: [tests-infra, capture-tools]

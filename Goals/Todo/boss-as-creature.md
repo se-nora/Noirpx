@@ -4,7 +4,7 @@ title: Make the Facet Regent an ordinary, sturdier creature
 status: todo
 priority: 10
 complexity: 8
-track: noita
+epic: creatures
 depends: [creature-individuals]
 blocked-by: []
 areas: [entities, sim-rules, rendering, renderer, hud, persistence-core]

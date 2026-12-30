@@ -5,7 +5,7 @@ title: Biome-specific material behaviors
 status: todo
 priority: 42
 complexity: 3
-track: noita
+epic: materials
 depends: [biome-material-behavior-registry, biome-snowy-ice-formation, biome-coal-gas-ignition, biome-fungal-spread, biome-conductive-metals]
 blocked-by: []
 areas: [sim-rules, world]

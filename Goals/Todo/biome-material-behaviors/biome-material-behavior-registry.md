@@ -4,7 +4,7 @@ title: BiomeMaterialBehavior registry keyed by biome band
 status: todo
 priority: 43
 complexity: 5
-track: noita
+epic: materials
 depends: [world-biome-registry]
 blocked-by: []
 areas: [sim-rules, world]

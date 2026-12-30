@@ -4,7 +4,7 @@ title: Full sanctuary shop on landscape touch phones is paged by kind and clears
 status: todo
 priority: 25
 complexity: 6
-track: noita
+epic: run
 depends: [sanctuary-shop-keyboard-reach]
 blocked-by: []
 areas: [ui, hud, app-host]

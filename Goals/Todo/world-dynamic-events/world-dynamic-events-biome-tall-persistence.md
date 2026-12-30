@@ -4,7 +4,7 @@ title: Single event plan across biome bands in tall world
 status: todo
 priority: 26
 complexity: 7
-track: noita
+epic: world
 depends: [world-continuous-descent, world-dynamic-events-biome-registry, world-dynamic-events-viewport-targeting]
 blocked-by: []
 areas: [sim-engine, sim-rules]

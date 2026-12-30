@@ -4,7 +4,7 @@ title: Let ranged and special creatures fight hostile creatures
 status: todo
 priority: 41
 complexity: 6
-track: noita
+epic: creatures
 depends: [creature-factions-and-packs, creature-flee-when-hurt]
 blocked-by: []
 areas: [entities, creature-ai]

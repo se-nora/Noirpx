@@ -4,7 +4,7 @@ title: Some sealed vaults hold a spell to dig out
 status: todo
 priority: 39
 complexity: 5
-track: noita
+epic: spells-and-wands
 depends: [spell-glyph-pickups, boss-arena-daily-seeds]
 blocked-by: []
 areas: [sim-rules, worldgen, persistence-core, sandbox-scenarios]

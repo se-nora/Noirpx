@@ -5,7 +5,7 @@ status: todo
 priority: 23
 complexity: 5
 runner: claude
-track: noita
+epic: run
 depends: [streamed-descent-survivable-route, larger-witch-body, boss-arena-daily-seeds]
 blocked-by: []
 areas: [worldgen, streaming]

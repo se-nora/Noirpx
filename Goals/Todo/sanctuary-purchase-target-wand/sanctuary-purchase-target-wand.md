@@ -4,7 +4,7 @@ title: The inventory works as one whole for wands, spells and items
 status: todo
 priority: 24
 complexity: 3
-track: noita
+epic: run
 depends: [active-wand-switch, wand-active-slots, stored-wands-inventory, spell-inventory, item-active-slots, stored-items, streamed-run-wand-inventory, streamed-run-item-slots, streamed-run-spell-inventory]
 blocked-by: []
 areas: [sim-rules, persistence-core, app-host, hud]

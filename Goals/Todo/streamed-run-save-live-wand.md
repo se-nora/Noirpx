@@ -3,7 +3,7 @@ id: streamed-run-save-live-wand
 title: A resumed streamed run continues with the wand as it was
 status: todo
 priority: 32
-track: noita
+epic: saves
 depends: []
 blocked-by: []
 areas: [persistence-core, spells]

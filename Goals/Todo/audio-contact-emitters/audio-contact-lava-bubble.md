@@ -4,7 +4,7 @@ title: Emit a rate-limited contact for a bubbling lava surface
 status: todo
 priority: 30
 complexity: 5
-track: noita
+epic: audio
 depends: []
 blocked-by: []
 areas: [sim-rules, sim-engine, audio]

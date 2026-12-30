@@ -4,7 +4,7 @@ title: Show real generation stages on the run-start loading screen
 status: todo
 priority: 35
 complexity: 3
-track: noita
+epic: interface
 depends: []
 blocked-by: []
 areas: [app-host, simulation-worker]

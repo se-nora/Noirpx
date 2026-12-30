@@ -4,7 +4,7 @@ title: Let stunned, unconscious and frozen creatures fall
 status: todo
 priority: 10
 complexity: 9
-track: noita
+epic: creatures
 depends: [creature-remains-decay, creature-flight]
 blocked-by: []
 areas: [entities, ragdoll, creature-ai, sim-rules, streaming, persistence-core, rendering]

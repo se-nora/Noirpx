@@ -4,7 +4,7 @@ title: A wand edit sends the new order, not a copy of the spells
 status: todo
 priority: 23
 complexity: 4
-track: noita
+epic: spells-and-wands
 depends: [run-owns-wand]
 blocked-by: []
 areas: [sim-rules, simulation-worker, app-host]

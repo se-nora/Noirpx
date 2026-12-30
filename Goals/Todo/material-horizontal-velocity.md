@@ -4,7 +4,7 @@ title: Horizontal velocity, overspeed and air drag for sand and water
 status: todo
 priority: 26
 complexity: 9
-track: sim-engine
+epic: materials
 depends: [material-velocity-pressure, material-motion-profiles, beacon-run-removal]
 blocked-by: []
 areas: [sim-engine, sim-rules, persistence-core]

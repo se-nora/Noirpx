@@ -4,7 +4,7 @@ title: Draw the iOS fire button and paint switch in the HUD
 status: todo
 priority: 44
 complexity: 5
-track: platform
+epic: controls
 depends: []
 blocked-by: []
 areas: [ui, hud, app-host]

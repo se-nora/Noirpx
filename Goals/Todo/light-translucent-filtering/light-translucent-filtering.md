@@ -4,7 +4,7 @@ title: Light filtering, refraction, and falloff through translucent materials
 status: todo
 priority: 30
 complexity: 9
-track: noita
+epic: graphics
 depends: [light-material-tint, light-water-glint, light-ray-tracing-spike]
 blocked-by: []
 areas: [rendering, renderer]

@@ -3,7 +3,7 @@ id: run-unit-tests-kill-fallback-survivor
 title: Aborting the unit test runner leaves no test process alive when ps fails
 status: todo
 priority: 40
-track: infra
+epic: tooling
 depends: [kill-trees-fallback-survivor]
 blocked-by: []
 areas: [tooling, tests-infra]

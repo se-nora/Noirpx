@@ -4,7 +4,7 @@ title: Draw spawner nests
 status: todo
 priority: 43
 complexity: 5
-track: noita
+epic: creatures
 depends: [creature-spawner-nests-integration, creature-figures]
 blocked-by: []
 areas: [rendering, renderer, entities]

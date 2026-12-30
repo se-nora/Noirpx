@@ -3,7 +3,7 @@ id: interface-sounds
 title: Menu, inventory, map and crafting actions make interface sounds
 status: todo
 priority: 34
-track: noita
+epic: audio
 depends: []
 blocked-by: []
 areas: [audio, app-host, host, game-presentation, hud, docs-interfaces]

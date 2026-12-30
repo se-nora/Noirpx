@@ -7,7 +7,7 @@ complexity: 5
 depends: [spell-payload-modifier-application]
 blocked-by: []
 areas: [spell-system, sim-engine]
-track: noita
+epic: spells-and-wands
 runner: claude
 refinement-costs: 2.83
 refinement-costs-architect: 1.17

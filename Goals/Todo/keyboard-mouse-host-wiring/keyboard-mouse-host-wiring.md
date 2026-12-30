@@ -4,7 +4,7 @@ title: Let the player rebind the macOS keys through bindings.json
 status: todo
 priority: 46
 complexity: 4
-track: platform
+epic: controls
 depends: [keyboard-mouse-held-input]
 blocked-by: []
 areas: [input-adapters-macos, input-adapters, host, app-host]

@@ -4,7 +4,7 @@ title: Event scheduler core + caveIn + floodPulse
 status: todo
 priority: 46
 complexity: 7
-track: noita
+epic: world
 depends: [boss-arena-daily-seeds]
 blocked-by: []
 areas: [sim-rules, sim-engine]

@@ -4,7 +4,7 @@ title: Seed entry and run modifiers in the streamed run
 status: todo
 priority: 26
 complexity: 6
-track: noita
+epic: run
 depends: [world-continuous-descent]
 blocked-by: []
 areas: [sim-rules, streaming, persistence-core, simulation-worker, app-host, hud]

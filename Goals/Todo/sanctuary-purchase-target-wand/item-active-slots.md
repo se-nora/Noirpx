@@ -4,7 +4,7 @@ title: Four item slots on keys 5-8, holding flasks
 status: todo
 priority: 13
 complexity: 7
-track: noita
+epic: player
 depends: [active-wand-switch, flask-only-liquid-inventory, run-readout]
 blocked-by: []
 areas: [sim-rules, character, persistence-core, app-host, hud]

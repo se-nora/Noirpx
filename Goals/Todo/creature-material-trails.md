@@ -4,7 +4,7 @@ title: Elemental auras and terrain-changing creatures
 status: todo
 priority: 38
 complexity: 6
-track: noita
+epic: creatures
 depends: [creature-species-framework, creature-defenses-and-status, material-reactions]
 blocked-by: []
 areas: [sim-rules]

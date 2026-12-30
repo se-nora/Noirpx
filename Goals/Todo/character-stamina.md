@@ -4,7 +4,7 @@ title: Character stamina resource
 status: todo
 priority: 40
 complexity: 5
-track: noita
+epic: player
 depends: [character-wall-climb]
 blocked-by: []
 areas: [character, sim-rules]

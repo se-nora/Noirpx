@@ -4,7 +4,7 @@ title: Add a bouncing fuse charge and reflect shots correctly off flat ground
 status: todo
 priority: 42
 complexity: 6
-track: noita
+epic: spells-and-wands
 depends: []
 blocked-by: []
 areas: [spells, sim-rules]

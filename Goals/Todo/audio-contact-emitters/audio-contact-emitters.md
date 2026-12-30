@@ -4,7 +4,7 @@ title: Emit material contacts for the sounds that have no emitter
 status: todo
 priority: 30
 complexity: 2
-track: noita
+epic: audio
 depends: [audio-contact-lava-bubble, audio-contact-sand-landing]
 blocked-by: []
 areas: [sim-rules, sim-engine, audio]

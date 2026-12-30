@@ -4,7 +4,7 @@ title: Flying blood, oil and slime stain the terrain they hit
 status: todo
 priority: 38
 complexity: 8
-track: noita
+epic: materials
 depends: [particle-purpose-cleanup]
 blocked-by: []
 areas: [sim-rules, persistence-core, rendering]

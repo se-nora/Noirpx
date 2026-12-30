@@ -3,7 +3,7 @@ id: found-wand-swap
 title: Break into a vault and swap your wand for the one inside
 status: todo
 priority: 43
-track: noita
+epic: spells-and-wands
 depends: [vault-spell-glyph]
 blocked-by: []
 areas: [sim-rules, spells, persistence-core, simulation-worker, app-host, input-adapters, rendering, hud, sandbox-scenarios]

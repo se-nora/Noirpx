@@ -4,7 +4,7 @@ title: A perk that drenches the witch in water when she is hurt
 status: todo
 priority: 55
 complexity: 5
-track: noita
+epic: run
 depends: [player-harm-step, streamed-perks-core]
 blocked-by: []
 areas: [sim-rules, streaming, persistence-core, hud, sandbox-scenarios]

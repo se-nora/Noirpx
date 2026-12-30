@@ -4,7 +4,7 @@ title: Map game controller state to InputSnapshot
 status: todo
 priority: 50
 complexity: 4
-track: platform
+epic: controls
 depends: [gamepad-adapter-stub, keyboard-mouse-held-input]
 blocked-by: []
 areas: [input-adapters]

@@ -3,7 +3,7 @@ id: cave-run-save-live-wand
 title: A resumed Cave Run continues with the wand as it was
 status: todo
 priority: 36
-track: noita
+epic: saves
 depends: [cave-run-save-one-owner]
 blocked-by: []
 areas: [persistence-core, spells]

@@ -4,7 +4,7 @@ title: Give some dropped wand parts behavior flags
 status: todo
 priority: 46
 complexity: 5
-track: noita
+epic: spells-and-wands
 depends: [wand-part-flag-semantics, wand-part-save-codec, wand-part-flag-display]
 blocked-by: []
 areas: [spell-system, sim-engine, persistence-core]

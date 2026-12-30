@@ -4,7 +4,7 @@ title: Let the segmented worms move through open caves toward the player
 status: todo
 priority: 47
 complexity: 6
-track: noita
+epic: creatures
 depends: []
 blocked-by: []
 areas: [entities]

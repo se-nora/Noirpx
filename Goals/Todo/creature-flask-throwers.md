@@ -4,7 +4,7 @@ title: A hostile creature throws a material flask at the player
 status: todo
 priority: 50
 complexity: 8
-track: noita
+epic: creatures
 depends: []
 blocked-by: []
 areas: [entities, sim-rules, persistence-core, worldgen]

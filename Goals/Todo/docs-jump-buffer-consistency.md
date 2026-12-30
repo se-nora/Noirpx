@@ -4,7 +4,7 @@ title: Fix stale rules version and jump text in interface docs
 status: todo
 priority: 70
 complexity: 1
-track: infra
+epic: tooling
 depends: [character-input-buffer]
 blocked-by: []
 areas: [docs-interfaces]

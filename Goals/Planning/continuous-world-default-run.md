@@ -5,7 +5,7 @@ status: planning
 priority: 24
 complexity: 8
 runner: claude
-track: noita
+epic: run
 depends: [streamed-run-gold, streamed-run-flask, streamed-band-progression, streamed-sanctuary-shop, streamed-sanctuary-perks, streamed-save-wand-state, streamed-descent-survivable-route, streamed-world-bottom-goal, streamed-run-player-statuses, streamed-run-sound-effects, streamed-run-kill-count, streamed-run-suspend-save, streamed-run-music-and-beds, streamed-run-seed-and-modifiers]
 blocked-by: []
 areas: [app-host, sim-rules, persistence-core, ui]

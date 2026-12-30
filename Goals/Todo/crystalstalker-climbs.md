@@ -4,7 +4,7 @@ title: Let the crystalstalker climb walls and ceilings
 status: todo
 priority: 44
 complexity: 6
-track: noita
+epic: creatures
 depends: [creature-flight, creature-knockouts-and-freezing]
 blocked-by: []
 areas: [entities, sim-rules, sandbox-scenarios]

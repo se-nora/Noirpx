@@ -4,7 +4,7 @@ title: Keep Cave Run and streamed session bests apart
 status: todo
 priority: 60
 complexity: 4
-track: noita
+epic: run
 depends: [session-best-death-latch]
 blocked-by: []
 areas: [app-host, host]

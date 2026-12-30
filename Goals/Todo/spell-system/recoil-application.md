@@ -5,7 +5,7 @@ title: Recoil application
 status: todo
 priority: 30
 complexity: 3
-track: noita
+epic: spells-and-wands
 depends: [wand-casting-core, player-knockback]
 blocked-by: []
 areas: [character, sim-rules, spells]

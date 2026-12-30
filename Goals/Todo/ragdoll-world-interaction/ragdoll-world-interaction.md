@@ -4,7 +4,7 @@ title: Her body and the world react to each other
 status: todo
 priority: 9
 complexity: 2
-track: noita
+epic: player
 depends: [debris-matter-conservation, player-body-splash, ragdoll-world-response]
 blocked-by: []
 areas: [character]

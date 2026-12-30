@@ -4,7 +4,7 @@ title: Give each spell its own hit damage, dealt once per creature
 status: todo
 priority: 37
 complexity: 6
-track: noita
+epic: spells-and-wands
 depends: []
 blocked-by: []
 areas: [spells, sim-rules, entities, streaming, sandbox-scenarios]

@@ -5,7 +5,7 @@ title: A failed audio player start does not crash the app or the test host
 status: todo
 priority: 25
 complexity: 5
-track: platform
+epic: audio
 depends: []
 blocked-by: []
 areas: [audio, host]

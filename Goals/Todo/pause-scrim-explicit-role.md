@@ -3,7 +3,7 @@ id: pause-scrim-explicit-role
 title: Give the pause scrim its own role and stop panel presses from resuming
 status: todo
 priority: 50
-track: noita
+epic: interface
 depends: [settings-scrim-explicit-role]
 blocked-by: []
 areas: [app-host, ui]

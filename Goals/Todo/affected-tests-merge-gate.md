@@ -3,7 +3,7 @@ id: affected-tests-merge-gate
 title: Let the merge gate leave out tests that a change cannot affect
 status: todo
 priority: 6
-track: tooling
+epic: tooling
 depends: [test-suite-profile-and-prune, merge-gate-without-tsan-replay]
 areas: [tests-infra, tooling]
 runner: claude

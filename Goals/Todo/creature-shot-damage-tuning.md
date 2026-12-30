@@ -4,7 +4,7 @@ title: Tune creature shot damage against the player after cave play
 status: todo
 priority: 30
 complexity: 4
-track: noita
+epic: creatures
 depends: [ranged-creatures-in-generated-caves]
 blocked-by: []
 areas: [sim-rules, entities]

@@ -3,7 +3,7 @@ id: creature-shot-sound
 title: Enemy shots have their own sound, distinct from the player's firebolt
 status: todo
 priority: 30
-track: noita
+epic: audio
 depends: []
 blocked-by: []
 areas: [audio, sim-engine, sim-rules, entities, host]

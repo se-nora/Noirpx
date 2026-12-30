@@ -4,7 +4,7 @@ title: Creatures with real bodies, ragdoll deaths and severable limbs
 status: todo
 priority: 10
 complexity: 2
-track: noita
+epic: creatures
 depends: [creature-anatomy, creature-figures, creature-individuals, boss-as-creature, creature-ragdoll-remains, creature-remains-decay, creature-knockouts-and-freezing, creature-joint-severing, witch-knockouts-and-severing]
 blocked-by: []
 areas: [entities]

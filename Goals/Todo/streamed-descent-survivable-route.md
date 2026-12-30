@@ -4,7 +4,7 @@ title: Keep the streamed run's main way down survivable
 status: todo
 priority: 17
 complexity: 8
-track: noita
+epic: world
 depends: [streamed-run-vitals-core, boss-arena-daily-seeds]
 blocked-by: []
 areas: [worldgen, streaming]

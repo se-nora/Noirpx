@@ -4,7 +4,7 @@ title: Ten stored wand slots and a screen to move wands
 status: todo
 priority: 14
 complexity: 7
-track: noita
+epic: spells-and-wands
 depends: [wand-active-slots]
 blocked-by: []
 areas: [sim-rules, persistence-core, app-host, hud, ui]

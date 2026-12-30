@@ -3,7 +3,7 @@ id: rigid-body-blast-impulse-scale
 title: Make blasts and kicks throw rigid bodies at a playable speed
 status: todo
 priority: 45
-track: noita
+epic: materials
 depends: [draw-rigid-bodies]
 blocked-by: []
 areas: [sim-engine, entities, sandbox-scenarios]

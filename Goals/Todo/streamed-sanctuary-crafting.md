@@ -4,7 +4,7 @@ title: Craft spells in a Streamed Run sanctuary
 status: todo
 priority: 26
 complexity: 3
-track: noita
+epic: spells-and-wands
 depends: [streamed-run-seed-and-modifiers]
 blocked-by: []
 areas: [app-host, simulation-worker, game-presentation, docs-interfaces]

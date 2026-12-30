@@ -4,7 +4,7 @@ title: Liquids coat entities and wash off
 status: todo
 priority: 53
 complexity: 7
-track: noita
+epic: materials
 depends: [material-liquid-roster, creature-defenses-and-status]
 blocked-by: []
 areas: [sim-rules, player]

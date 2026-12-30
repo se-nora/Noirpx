@@ -4,7 +4,7 @@ title: Let creatures lose limbs at any joint
 status: todo
 priority: 10
 complexity: 9
-track: noita
+epic: creatures
 depends: [creature-knockouts-and-freezing]
 blocked-by: []
 areas: [entities, ragdoll, creature-ai, sim-rules, streaming, persistence-core, rendering]

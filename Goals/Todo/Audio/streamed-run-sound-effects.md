@@ -4,7 +4,7 @@ title: Play simulation sound effects in the Streamed Run
 status: todo
 priority: 30
 complexity: 6
-track: noita
+epic: audio
 depends: []
 blocked-by: []
 areas: [sim-rules, sim-engine, audio, host, app-host, simulation-worker, benchmarks]

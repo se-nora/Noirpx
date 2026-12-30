@@ -4,7 +4,7 @@ title: Move, jump, paint and cast on macOS through KeyboardMouseAdapter
 status: todo
 priority: 45
 complexity: 6
-track: platform
+epic: controls
 depends: [keyboard-mouse-adapter, input-slot-migration, simulation-worker-input, gamemodel-adapter, pointer-cell-follows-camera]
 blocked-by: []
 areas: [input-adapters-macos, input-adapters, host, app-host]

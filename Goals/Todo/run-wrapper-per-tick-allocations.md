@@ -4,7 +4,7 @@ title: Remove the per-tick allocations in Simulation.advance and the run wrapper
 status: todo
 priority: 30
 complexity: 6
-track: perf
+epic: performance
 depends: [phased-benchmark-ab-comparison]
 blocked-by: []
 areas: [sim-engine, sim-rules]

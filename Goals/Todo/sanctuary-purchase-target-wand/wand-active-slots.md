@@ -4,7 +4,7 @@ title: A bought wand takes a free wand slot
 status: todo
 priority: 12
 complexity: 5
-track: noita
+epic: spells-and-wands
 depends: [active-wand-switch]
 blocked-by: []
 areas: [sim-rules, persistence-core, app-host, hud]

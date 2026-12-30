@@ -4,7 +4,7 @@ title: Sanctuary shop keeps the player visible on narrow portrait canvases
 status: todo
 priority: 50
 complexity: 5
-track: noita
+epic: run
 depends: [sanctuary-shop-phone-layout]
 blocked-by: []
 areas: [ui, hud]

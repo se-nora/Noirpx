@@ -4,7 +4,7 @@ title: Prove iOS wand casting end to end (platform parity)
 status: todo
 priority: 35
 complexity: 2
-track: platform
+epic: controls
 depends: [touch-sibling-goals-reconcile, touch-cast-button, touch-adapter-host-wiring, ios-simulator-touch-route, input-snapshot-contract, replay-recorder]
 blocked-by: []
 areas: [tooling, docs]

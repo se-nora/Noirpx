@@ -3,7 +3,7 @@ id: breakable-cave-vessels
 title: Caves hold breakable wooden vessels filled with oil or water
 status: todo
 priority: 44
-track: noita
+epic: world
 depends: [boss-arena-daily-seeds, world-biome-hazards]
 blocked-by: []
 areas: [worldgen, sandbox-scenarios]

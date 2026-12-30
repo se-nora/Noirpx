@@ -4,7 +4,7 @@ title: Player kick is blocked while frozen, through the shared status gate
 status: todo
 priority: 55
 complexity: 2
-track: noita
+epic: player
 depends: [player-status-effects, character-kick]
 blocked-by: []
 areas: [character]

@@ -3,7 +3,7 @@ id: renderer-lighting-fallback-not-host-error
 title: CPU lighting fallback is logged, not reported as a host error
 status: todo
 priority: 45
-track: infra
+epic: graphics
 depends: [host-error-visible]
 blocked-by: []
 areas: [app-host, renderer]

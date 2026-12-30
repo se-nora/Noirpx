@@ -4,7 +4,7 @@ title: Listen to a Cave Run for audible artifacts
 status: todo
 priority: 36
 complexity: 2
-track: noita
+epic: audio
 depends: [audio-voice-steal-interrupt]
 blocked-by: [nora-listening-session]
 areas: [audio]

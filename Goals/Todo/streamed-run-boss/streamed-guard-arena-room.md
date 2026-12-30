@@ -4,7 +4,7 @@ title: A guard arena above the streamed goal room
 status: todo
 priority: 24
 complexity: 7
-track: noita
+epic: run
 depends: [streamed-goal-room, boss-arena-daily-seeds]
 blocked-by: []
 areas: [worldgen, streaming, app-host]

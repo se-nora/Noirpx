@@ -3,7 +3,7 @@ id: hosted-test-watchdog-unwatched-under-load
 title: The watchdog counts only the test host as the test host, not every process of the same binary
 status: todo
 priority: 20
-track: infra
+epic: tooling
 depends: []
 blocked-by: []
 areas: [tests-infra, tooling]

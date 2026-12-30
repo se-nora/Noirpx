@@ -4,7 +4,7 @@ title: The tinted lighting kernel's cave cost is gated in one timing cluster
 status: todo
 priority: 30
 complexity: 4
-track: perf
+epic: performance
 depends: [lighting-cave-gpu-timing-bimodality]
 blocked-by: []
 areas: [rendering]

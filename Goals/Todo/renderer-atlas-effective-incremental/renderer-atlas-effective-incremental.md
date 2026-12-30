@@ -4,7 +4,7 @@ title: The app renders materials from the chunk pixel cache
 status: todo
 priority: 35
 complexity: 4
-track: perf
+epic: performance
 depends: [snapshot-incremental-5-renderer-atlas, render-material-color-exhaustive, material-chunk-pixel-cache, render-graph-composed-frame]
 blocked-by: []
 areas: [renderer, rendering, app-host, tests-infra]

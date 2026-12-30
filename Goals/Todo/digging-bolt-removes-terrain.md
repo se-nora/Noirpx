@@ -3,7 +3,7 @@ id: digging-bolt-removes-terrain
 title: Digging Bolt removes the terrain it flies through
 status: todo
 priority: 36
-track: noita
+epic: spells-and-wands
 depends: []
 blocked-by: []
 areas: [spells, sim-rules, sandbox-scenarios]

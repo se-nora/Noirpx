@@ -3,7 +3,7 @@ id: player-breath-and-drowning
 title: Give the player limited breath under liquid
 status: todo
 priority: 44
-track: noita
+epic: player
 complexity: 6
 depends: [character-liquid-buoyancy, player-harm-step, streamed-run-harm-rules, larger-witch-body]
 blocked-by: []

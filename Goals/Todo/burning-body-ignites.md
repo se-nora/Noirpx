@@ -4,7 +4,7 @@ title: A burning body sets fire to the fuel it touches
 status: todo
 priority: 42
 complexity: 5
-track: noita
+epic: materials
 depends: [player-harm-step, wet-fire-interaction]
 blocked-by: []
 areas: [sim-rules, entities, persistence-core, sandbox-scenarios]

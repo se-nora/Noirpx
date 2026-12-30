@@ -4,7 +4,7 @@ title: Each run owns its live wand
 status: todo
 priority: 6
 complexity: 7
-track: infra
+epic: spells-and-wands
 depends: [snapshot-publisher]
 blocked-by: []
 areas: [sim-rules, spell-system, simulation-worker, persistence-core, tests-infra, docs-interfaces]

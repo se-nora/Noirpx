@@ -4,7 +4,7 @@ title: Put spawner nests into the streamed world
 status: todo
 priority: 43
 complexity: 8
-track: noita
+epic: creatures
 depends: [creature-spawner-nests-integration, creature-spawner-nests-drawing, streamed-killed-record-save, boss-arena-daily-seeds]
 blocked-by: []
 areas: [entities, streaming, worldgen, persistence-core]

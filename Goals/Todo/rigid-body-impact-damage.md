@@ -4,7 +4,7 @@ title: Fast rigid bodies hurt the player and creatures
 status: todo
 priority: 55
 complexity: 6
-track: noita
+epic: materials
 depends: [draw-rigid-bodies, rigid-body-blast-impulse-scale]
 blocked-by: []
 areas: [entities, sim-rules, sim-engine, sandbox-scenarios, persistence-core]

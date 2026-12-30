@@ -4,7 +4,7 @@ title: Put creatures on the surface, a different set per region
 status: todo
 priority: 49
 complexity: 5
-track: noita
+epic: world
 depends: [overworld-surface-regions, boss-arena-daily-seeds]
 blocked-by: []
 areas: [worldgen, streaming, entities]

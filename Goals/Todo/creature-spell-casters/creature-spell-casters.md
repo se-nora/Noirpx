@@ -4,7 +4,7 @@ title: Hostile creatures cast spells via wand pipeline
 status: todo
 priority: 33
 complexity: 3
-track: noita
+epic: creatures
 depends: [creature-pathfinding-unblock, health-damage-system]
 blocked-by: []
 areas: [entities, spells, sim-rules]

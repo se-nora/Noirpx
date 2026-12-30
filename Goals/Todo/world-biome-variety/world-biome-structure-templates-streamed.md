@@ -4,7 +4,7 @@ title: Place biome structures in the streamed world
 status: todo
 priority: 43
 complexity: 7
-track: noita
+epic: world
 depends: [world-biome-structure-templates, boss-arena-daily-seeds]
 blocked-by: []
 areas: [worldgen, streaming]

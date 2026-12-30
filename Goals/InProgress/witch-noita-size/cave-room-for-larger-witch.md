@@ -4,7 +4,7 @@ title: Make generated caves roomy enough for a 7 x 16 body
 status: inprogress
 priority: 8
 complexity: 6
-track: noita
+epic: world
 depends: []
 blocked-by: []
 areas: [worldgen, streaming]

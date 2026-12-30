@@ -4,7 +4,7 @@ title: Add biome rooms the player can walk into below the galleries
 status: todo
 priority: 44
 complexity: 8
-track: noita
+epic: world
 depends: [world-biome-structure-templates-streamed, larger-witch-body, boss-arena-daily-seeds]
 blocked-by: []
 areas: [worldgen, streaming]

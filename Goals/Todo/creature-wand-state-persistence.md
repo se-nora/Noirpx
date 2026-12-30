@@ -4,7 +4,7 @@ title: Save and restore creature wand state
 status: todo
 priority: 34
 complexity: 6
-track: noita
+epic: saves
 depends: [creature-wand-casting-core, cave-run-save-one-owner]
 blocked-by: []
 areas: [persistence-core, entities, spells]

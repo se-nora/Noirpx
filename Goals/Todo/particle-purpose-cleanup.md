@@ -4,7 +4,7 @@ title: Remove the invented debris specks
 status: todo
 priority: 36
 complexity: 3
-track: noita
+epic: graphics
 depends: []
 blocked-by: []
 areas: [rendering]

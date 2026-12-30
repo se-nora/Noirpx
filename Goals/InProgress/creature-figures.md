@@ -4,7 +4,7 @@ title: Draw every creature as an animated jointed figure
 status: inprogress
 priority: 10
 complexity: 8
-track: noita
+epic: creatures
 depends: [creature-anatomy]
 blocked-by: []
 areas: [rendering, renderer, entities]

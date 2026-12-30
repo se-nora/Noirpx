@@ -4,7 +4,7 @@ title: Keep a streamed run when the app is suspended or quit
 status: todo
 priority: 20
 complexity: 2
-track: noita
+epic: saves
 depends: [streamed-resume-record, streamed-mac-quit-save]
 blocked-by: []
 areas: [app-host, persistence-io]

@@ -4,7 +4,7 @@ title: Sanctuary is a walkable safe room with heal, shop, wand and perk stations
 status: todo
 priority: 22
 complexity: 8
-track: noita
+epic: run
 depends: [sanctuary-perk-choice, sanctuary-shop-mix, sanctuary-shop-reroll, sanctuary-run-save, wand-sanctuary-assemble-ui, player-status-effect-slots, boss-arena-daily-seeds]
 blocked-by: []
 areas: [app-host, ui, hud, sim-rules, worldgen]

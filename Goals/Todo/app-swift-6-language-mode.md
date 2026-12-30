@@ -3,7 +3,7 @@ id: app-swift-6-language-mode
 title: Build the app and its tests in Swift 6 language mode
 status: todo
 priority: 40
-track: platform
+epic: engine
 depends: []
 blocked-by: []
 areas: [app-host, host, renderer, simulation-worker]

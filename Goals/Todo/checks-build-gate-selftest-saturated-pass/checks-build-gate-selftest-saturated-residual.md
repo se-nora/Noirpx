@@ -3,7 +3,7 @@ id: checks-build-gate-selftest-saturated-residual
 title: Make the build gate self-test's short limits time only the staged hang
 status: todo
 priority: 6
-track: infra
+epic: tooling
 depends: []
 blocked-by: []
 areas: [tests-infra]

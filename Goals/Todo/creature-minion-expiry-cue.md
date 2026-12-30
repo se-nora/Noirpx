@@ -4,7 +4,7 @@ title: Fade a minion that is about to expire
 status: todo
 priority: 80
 complexity: 3
-track: noita
+epic: creatures
 depends: [creature-figures]
 blocked-by: []
 areas: [rendering, renderer]

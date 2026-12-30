@@ -3,7 +3,7 @@ id: swiftpm-run-world-grouping
 title: Batch SwiftPM tests by generated world
 status: todo
 priority: 5
-track: tooling
+epic: testing
 depends: [starting-run-cache-hosted, swiftpm-run-file-cache]
 blocked-by: []
 areas: [sim-engine, tests-infra]

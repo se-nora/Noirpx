@@ -4,7 +4,7 @@ title: Dig with a key on macOS
 status: todo
 priority: 45
 complexity: 4
-track: noita
+epic: controls
 depends: [character-dig, hand-dig-rules]
 blocked-by: []
 areas: [app-host, simulation-worker, input-adapters]

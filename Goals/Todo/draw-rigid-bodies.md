@@ -3,7 +3,7 @@ id: draw-rigid-bodies
 title: Draw rigid bodies
 status: todo
 priority: 41
-track: noita
+epic: graphics
 depends: []
 blocked-by: []
 areas: [rendering, sandbox-scenarios, sim-engine]

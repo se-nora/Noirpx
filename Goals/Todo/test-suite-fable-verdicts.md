@@ -3,7 +3,7 @@ id: test-suite-fable-verdicts
 title: Judge the remaining tests and carry out the deferred verdicts
 status: todo
 priority: 2
-track: tooling
+epic: testing
 depends: [test-suite-profile-and-prune, boss-arena-daily-seeds]
 blocked-by: []
 areas: [tests-infra, tooling]

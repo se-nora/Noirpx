@@ -3,7 +3,7 @@ id: test-suite-overlapping-builds
 title: Overlap the builds of checks.sh and narrow the TSan build
 status: planning
 priority: 6
-track: tooling
+epic: testing
 depends: [test-suite-profile-and-prune]
 blocked-by: []
 areas: [tests-infra, tooling]

@@ -4,7 +4,7 @@ title: Ground chasers reach the player across uneven cave floors
 status: todo
 priority: 45
 complexity: 8
-track: noita
+epic: creatures
 depends: [creature-chase-cave-measurement, creature-pathfinding-waypoints]
 blocked-by: []
 areas: [entities, persistence-core, creature-ai]

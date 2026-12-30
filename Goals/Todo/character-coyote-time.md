@@ -4,7 +4,7 @@ title: Allow a jump just after walking off a ledge
 status: todo
 priority: 50
 complexity: 4
-track: noita
+epic: player
 depends: [character-input-buffer]
 blocked-by: []
 areas: [character]

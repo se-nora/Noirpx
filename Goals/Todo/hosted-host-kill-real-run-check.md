@@ -5,7 +5,7 @@ title: The kill post-mortem is checked against a real hosted run
 status: todo
 priority: 60
 complexity: 4
-track: tooling
+epic: tooling
 depends: [hosted-host-kill-post-mortem, hosted-test-watchdog-unwatched-under-load]
 blocked-by: []
 areas: [tests-infra]

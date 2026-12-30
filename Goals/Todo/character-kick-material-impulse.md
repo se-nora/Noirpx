@@ -4,7 +4,7 @@ title: Spike, kick impulse on sand, water and oil
 status: todo
 priority: 40
 complexity: 6
-track: noita
+epic: materials
 depends: [character-kick, material-horizontal-velocity]
 blocked-by: []
 areas: [sim-rules]

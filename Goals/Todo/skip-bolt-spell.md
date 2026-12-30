@@ -4,7 +4,7 @@ title: Add Skip Bolt, a spell that moves the caster to where it ends
 status: todo
 priority: 48
 complexity: 7
-track: noita
+epic: spells-and-wands
 depends: []
 blocked-by: []
 areas: [spells, sim-rules, character, entities, streaming, audio]

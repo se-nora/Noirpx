@@ -4,7 +4,7 @@ title: Test the fire loop through a real run
 status: todo
 priority: 45
 complexity: 4
-track: noita
+epic: audio
 depends: [audio-fire-crackle-loop]
 blocked-by: []
 areas: [audio, host]

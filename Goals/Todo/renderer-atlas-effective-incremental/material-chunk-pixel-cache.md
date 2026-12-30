@@ -4,7 +4,7 @@ title: A cache of visible chunk pixels that equals the full material rasterizati
 status: todo
 priority: 34
 complexity: 7
-track: perf
+epic: performance
 depends: [snapshot-incremental-5-renderer-atlas, render-material-color-exhaustive]
 blocked-by: []
 areas: [rendering, tests-infra]

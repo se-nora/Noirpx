@@ -5,7 +5,7 @@ status: todo
 priority: 46
 complexity: 6
 runner: claude
-track: noita
+epic: materials
 depends: [material-property-catalog, beacon-run-removal]
 blocked-by: []
 areas: [sim-rules, entities]

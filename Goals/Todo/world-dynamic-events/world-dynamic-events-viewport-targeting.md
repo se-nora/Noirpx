@@ -4,7 +4,7 @@ title: Viewport-proximity region resolution at fire time
 status: todo
 priority: 53
 complexity: 5
-track: noita
+epic: world
 depends: [world-dynamic-events-scheduler, world-dynamic-events-biome-registry]
 blocked-by: []
 areas: [sim-rules, sim-engine]

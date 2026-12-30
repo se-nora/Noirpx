@@ -4,7 +4,7 @@ title: Store the liquid flow per small tile, not per chunk
 status: todo
 priority: 45
 complexity: 8
-track: noita
+epic: materials
 depends: [character-liquid-coupling, phased-benchmark-ab-comparison, beacon-run-removal]
 blocked-by: []
 areas: [sim-rules, character, persistence-core]

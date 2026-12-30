@@ -3,7 +3,7 @@ id: brush-offers-every-material
 title: The brush offers every material from the first frame
 status: todo
 priority: 20
-track: noita
+epic: controls
 depends: []
 blocked-by: []
 areas: [game-presentation, app-host, hud, docs-interfaces]

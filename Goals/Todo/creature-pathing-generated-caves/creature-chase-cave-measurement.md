@@ -4,7 +4,7 @@ title: Measure why cave chasers stall and how far they must step
 status: todo
 priority: 45
 complexity: 4
-track: noita
+epic: creatures
 depends: [cave-room-for-larger-witch, larger-witch-body]
 blocked-by: []
 areas: [creature-ai]

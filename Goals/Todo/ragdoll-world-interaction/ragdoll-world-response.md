@@ -4,7 +4,7 @@ title: Blasts and currents move her loose parts
 status: todo
 priority: 9
 complexity: 5
-track: noita
+epic: player
 depends: [ragdoll-witch-cutover, ragdoll-death-collapse]
 blocked-by: []
 areas: [ragdoll, character]

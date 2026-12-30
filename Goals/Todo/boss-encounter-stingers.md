@@ -4,7 +4,7 @@ title: Play the boss appear and defeated stingers
 status: todo
 priority: 46
 complexity: 3
-track: noita
+epic: audio
 depends: [creature-boss-encounters, music-stinger-hooks]
 blocked-by: []
 areas: [app-host, audio, host]

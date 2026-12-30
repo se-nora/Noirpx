@@ -4,7 +4,7 @@ title: Drive touch input in the iOS Simulator from a script
 status: todo
 priority: 45
 complexity: 5
-track: infra
+epic: tooling
 depends: []
 blocked-by: []
 areas: [app-host, tooling]

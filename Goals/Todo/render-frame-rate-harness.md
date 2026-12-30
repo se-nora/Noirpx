@@ -4,7 +4,7 @@ title: Measure end-to-end frame work at 1920x1080 on a heavy world
 status: todo
 priority: 34
 complexity: 6
-track: noita
+epic: performance
 depends: [rendering-pipeline-foundation]
 blocked-by: []
 areas: [renderer, rendering, app-host, simulation-worker, tests-infra]

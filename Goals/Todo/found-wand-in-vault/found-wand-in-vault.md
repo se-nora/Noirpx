@@ -3,7 +3,7 @@ id: found-wand-in-vault
 title: A sealed vault can hold a wand that the player swaps for their own
 status: todo
 priority: 43
-track: noita
+epic: spells-and-wands
 depends: [found-wand-swap, found-wand-panel, found-wand-controller-button]
 blocked-by: []
 areas: [sim-rules, hud, app-host, input-adapters, persistence-core]

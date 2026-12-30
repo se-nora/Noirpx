@@ -5,7 +5,7 @@ status: todo
 priority: 22
 complexity: 7
 runner: claude
-track: noita
+epic: run
 depends: [world-continuous-descent, sanctuary-perk-choice, streamed-run-gold, player-harm-step, streamed-run-harm-rules, run-owns-wand]
 blocked-by: []
 areas: [sim-rules, persistence-core, streaming]

@@ -3,7 +3,7 @@ id: cave-run-magic-liquid-vaults-stay-sealed
 title: Keep Cave Run magic liquid vaults sealed until they are opened
 status: todo
 priority: 38
-track: noita
+epic: world
 depends: [boss-arena-daily-seeds]
 blocked-by: []
 areas: [sim-rules, worldgen, persistence-core, sandbox-scenarios]

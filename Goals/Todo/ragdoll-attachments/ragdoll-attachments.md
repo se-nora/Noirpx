@@ -4,7 +4,7 @@ title: Hat and wand come off and are recovered
 status: todo
 priority: 9
 complexity: 2
-track: noita
+epic: player
 depends: [ragdoll-hat-detach, ragdoll-wand-detach]
 blocked-by: []
 areas: [character]

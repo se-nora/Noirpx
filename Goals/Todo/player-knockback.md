@@ -4,7 +4,7 @@ title: Explosions and creature bites push the player
 status: todo
 priority: 60
 complexity: 6
-track: noita
+epic: player
 depends: [streamed-run-harm-rules]
 blocked-by: []
 areas: [character, sim-rules, streaming, persistence-core]

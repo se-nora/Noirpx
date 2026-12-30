@@ -3,7 +3,7 @@ id: sanctuary-entry-sound
 title: Reaching the sanctuary is heard
 status: todo
 priority: 42
-track: noita
+epic: audio
 depends: [interface-sounds]
 blocked-by: []
 areas: [audio, app-host, host, docs-interfaces]

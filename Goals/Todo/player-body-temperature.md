@@ -4,7 +4,7 @@ title: The player's body warms and cools with the surroundings
 status: todo
 priority: 38
 complexity: 7
-track: noita
+epic: player
 depends: [material-thermal-model, streamed-run-player-statuses]
 blocked-by: []
 areas: [sim-rules, player, streaming, persistence-core, hud]

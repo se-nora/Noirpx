@@ -5,7 +5,7 @@ status: todo
 priority: 40
 complexity: 8
 runner: claude
-track: perf
+epic: performance
 depends: [sim-allocation-meter]
 blocked-by: []
 areas: [sim-engine, sim-rules]

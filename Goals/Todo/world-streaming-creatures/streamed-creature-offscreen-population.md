@@ -4,7 +4,7 @@ title: Keep streamed creatures from appearing inside the view
 status: todo
 priority: 48
 complexity: 5
-track: noita
+epic: creatures
 depends: [streamed-creature-simulation, noita-view-width, streamed-creature-cap-benchmark]
 blocked-by: []
 areas: [creature-ai, entities, streaming]

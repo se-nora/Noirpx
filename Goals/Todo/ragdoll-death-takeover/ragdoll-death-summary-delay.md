@@ -4,7 +4,7 @@ title: The death summary waits for the collapse
 status: todo
 priority: 9
 complexity: 6
-track: noita
+epic: player
 depends: [ragdoll-death-collapse]
 blocked-by: []
 areas: [app-host, simulation-worker, host, hud, rendering, renderer]

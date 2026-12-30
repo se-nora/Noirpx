@@ -3,7 +3,7 @@ id: starting-run-cache-hosted
 title: Reuse freshly generated starting runs in the hosted tests
 status: todo
 priority: 5
-track: tooling
+epic: performance
 depends: [starting-run-cache]
 blocked-by: []
 areas: [sim-engine, simulation-worker, app-host, tests-infra]

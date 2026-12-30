@@ -5,7 +5,7 @@ status: todo
 priority: 29
 complexity: 8
 runner: claude
-track: sim-engine
+epic: materials
 depends: [material-velocity-pressure]
 blocked-by: []
 areas: [sim-engine, sim-rules]

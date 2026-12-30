@@ -4,7 +4,7 @@ title: Daylight on the surface, fading into the cave ambient
 status: todo
 priority: 31
 complexity: 5
-track: noita
+epic: graphics
 depends: [world-surface-opening]
 blocked-by: []
 areas: [rendering, renderer, app-host]

@@ -4,7 +4,7 @@ title: Play streamed showcase scenarios in the app sandbox
 status: todo
 priority: 60
 complexity: 6
-track: infra
+epic: testing
 depends: [streamed-showcase-capture]
 blocked-by: []
 areas: [host, simulation-worker, app-host, streaming]

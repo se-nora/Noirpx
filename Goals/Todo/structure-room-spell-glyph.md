@@ -3,7 +3,7 @@ id: structure-room-spell-glyph
 title: Some structure rooms in the Streamed Run hold a spell to collect
 status: todo
 priority: 46
-track: noita
+epic: spells-and-wands
 depends: [spell-glyph-pickups, world-biome-structure-templates-open-access]
 blocked-by: []
 areas: [sim-rules, streaming, worldgen, persistence-core, sandbox-scenarios]

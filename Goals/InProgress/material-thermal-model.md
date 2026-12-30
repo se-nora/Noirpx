@@ -5,7 +5,7 @@ status: inprogress
 priority: 48
 complexity: 10
 runner: claude
-track: noita
+epic: materials
 depends: [material-property-catalog]
 blocked-by: []
 areas: [sim-rules]

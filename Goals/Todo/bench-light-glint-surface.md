@@ -4,7 +4,7 @@ title: The lighting benchmark times a lit water surface
 status: todo
 priority: 55
 complexity: 4
-track: noita
+epic: performance
 depends: [light-water-glint]
 blocked-by: []
 areas: [rendering, benchmarks]

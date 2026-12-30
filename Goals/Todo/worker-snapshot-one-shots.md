@@ -4,7 +4,7 @@ title: Worker applies snapshot one-shot actions; queue stops carrying them
 status: todo
 priority: 46
 complexity: 6
-track: core
+epic: controls
 depends: [gamemodel-adapter, run-casts-held-input, editing-session]
 blocked-by: []
 areas: [simulation-worker, app-host, input-adapters]

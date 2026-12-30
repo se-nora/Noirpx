@@ -3,7 +3,7 @@ id: raise-os-minimums-26
 title: Raise the minimum systems to macOS 26 and iOS 26
 status: todo
 priority: 38
-track: platform
+epic: tooling
 depends: []
 blocked-by: []
 areas: [app-host, renderer, rendering, tooling]

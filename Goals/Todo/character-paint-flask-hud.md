@@ -4,7 +4,7 @@ title: Show flask counts and the paint source on the HUD
 status: todo
 priority: 42
 complexity: 4
-track: noita
+epic: interface
 depends: [flask-only-liquid-inventory, run-readout]
 blocked-by: []
 areas: [hud, ui, app-host]

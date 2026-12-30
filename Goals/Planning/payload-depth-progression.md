@@ -4,7 +4,7 @@ title: Can a wand or perk raise the payload chain depth?
 status: planning
 priority: 36
 complexity: 4
-track: noita
+epic: spells-and-wands
 depends: [spell-modifier-nested-payloads]
 blocked-by: []
 areas: [spell-system]

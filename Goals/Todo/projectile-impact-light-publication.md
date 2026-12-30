@@ -4,7 +4,7 @@ title: Spell impacts show an effect, and glowing spells light it
 status: todo
 priority: 30
 complexity: 5
-track: noita
+epic: spells-and-wands
 depends: [scenario-capture-lighting]
 blocked-by: []
 areas: [sim-rules, rendering]

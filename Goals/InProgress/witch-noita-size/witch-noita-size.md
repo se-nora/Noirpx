@@ -4,7 +4,7 @@ title: Make the witch as large on screen as Noita's character
 status: inprogress
 priority: 8
 complexity: 3
-track: noita
+epic: player
 depends: [cave-room-for-larger-witch, larger-witch-body, noita-view-width]
 blocked-by: []
 areas: [character, rendering]

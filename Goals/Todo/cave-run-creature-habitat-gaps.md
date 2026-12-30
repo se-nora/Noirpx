@@ -4,7 +4,7 @@ title: Give Cave Run's never-placed creature rows somewhere to spawn
 status: todo
 priority: 39
 complexity: 5
-track: noita
+epic: creatures
 depends: [creature-roster-breadth]
 blocked-by: []
 areas: [entities, worldgen, streaming]

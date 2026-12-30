@@ -4,7 +4,7 @@ title: Spawn streamed creatures in packs of two
 status: todo
 priority: 42
 complexity: 6
-track: noita
+epic: creatures
 depends: [creature-factions-and-packs, streamed-creature-habitat-gaps]
 blocked-by: []
 areas: [creature-ai, entities, streaming, worldgen]

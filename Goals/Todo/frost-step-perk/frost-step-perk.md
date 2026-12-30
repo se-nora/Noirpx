@@ -3,7 +3,7 @@ id: frost-step-perk
 title: A perk that freezes water under the player's feet
 status: todo
 priority: 53
-track: noita
+epic: run
 depends: [ice-rests-on-water, material-thermal-model, cave-water-pools]
 blocked-by: []
 areas: [sim-rules, character, persistence-core, hud, sandbox-scenarios]

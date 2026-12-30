@@ -4,7 +4,7 @@ title: Centre wand spread and modifier jitter on the aim
 status: todo
 priority: 36
 complexity: 3
-track: noita
+epic: spells-and-wands
 depends: [wand-part-replay-tests]
 blocked-by: []
 areas: [spell-system, sim-engine]

@@ -4,7 +4,7 @@ title: Hits knock the wand and hat away
 status: todo
 priority: 9
 complexity: 5
-track: noita
+epic: player
 depends: [ragdoll-hat-detach, player-knockback]
 blocked-by: []
 areas: [character, ragdoll, rendering, renderer]

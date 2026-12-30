@@ -4,7 +4,7 @@ title: Play the world-event music while a world event is active
 status: todo
 priority: 31
 complexity: 4
-track: noita
+epic: audio
 depends: [music-state-low-health, world-dynamic-events-scheduler]
 blocked-by: []
 areas: [audio, host]

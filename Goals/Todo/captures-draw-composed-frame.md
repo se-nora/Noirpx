@@ -4,7 +4,7 @@ title: Videos and capture tools show the picture the game draws
 status: todo
 priority: 20
 complexity: 7
-track: tooling
+epic: tooling
 depends: [render-graph-composed-frame]
 blocked-by: []
 areas: [capture-tools, rendering, tests-infra, app-host]

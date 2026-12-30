@@ -4,7 +4,7 @@ title: Blend biome backgrounds across streamed band boundaries and show them beh
 status: todo
 priority: 29
 complexity: 5
-track: noita
+epic: graphics
 depends: [world-background-rendering]
 blocked-by: []
 areas: [rendering]

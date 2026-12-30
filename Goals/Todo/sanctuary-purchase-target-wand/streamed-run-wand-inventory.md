@@ -4,7 +4,7 @@ title: The streamed run has the same wand slots
 status: todo
 priority: 22
 complexity: 5
-track: noita
+epic: spells-and-wands
 depends: [stored-wands-inventory, streamed-shop-core]
 blocked-by: []
 areas: [sim-rules, persistence-core, streaming, app-host, hud]

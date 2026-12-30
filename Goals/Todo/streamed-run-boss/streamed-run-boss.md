@@ -4,7 +4,7 @@ title: A guard at the bottom of the streamed world
 status: todo
 priority: 24
 complexity: 2
-track: noita
+epic: run
 depends: [streamed-guard-arena-room, streamed-guard-encounter, streamed-guard-presentation]
 blocked-by: []
 areas: [streaming]

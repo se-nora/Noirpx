@@ -4,7 +4,7 @@ title: Let currents carry hopping creatures
 status: todo
 priority: 55
 complexity: 4
-track: noita
+epic: creatures
 depends: [liquid-flow-subchunk-resolution]
 blocked-by: []
 areas: [entities, sim-rules]

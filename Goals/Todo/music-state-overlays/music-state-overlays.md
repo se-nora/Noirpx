@@ -4,7 +4,7 @@ title: Low-health and world-event music
 status: todo
 priority: 31
 complexity: 2
-track: noita
+epic: audio
 depends: [music-state-low-health, music-state-world-event]
 blocked-by: []
 areas: [audio, host]

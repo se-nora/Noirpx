@@ -4,7 +4,7 @@ title: Add an open-air surface above the streamed world
 status: todo
 priority: 30
 complexity: 7
-track: noita
+epic: world
 depends: [world-background-rendering]
 blocked-by: []
 areas: [worldgen, streaming]

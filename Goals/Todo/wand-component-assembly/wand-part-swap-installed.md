@@ -4,7 +4,7 @@ title: Swap one installed wand part in the sanctuary and get the old one back
 status: todo
 priority: 45
 complexity: 6
-track: noita
+epic: spells-and-wands
 depends: [wand-sanctuary-assemble-ui, wand-part-save-codec]
 blocked-by: []
 areas: [spell-system, ui, persistence-core]

@@ -4,7 +4,7 @@ title: Visible cue for a collected or refused wand part and countable drops
 status: todo
 priority: 46
 complexity: 5
-track: noita
+epic: spells-and-wands
 depends: [wand-part-loot-drops]
 blocked-by: []
 areas: [hud, sim-engine, rendering]

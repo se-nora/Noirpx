@@ -4,7 +4,7 @@ title: Make weak creatures run away when hurt
 status: todo
 priority: 40
 complexity: 6
-track: noita
+epic: creatures
 depends: [creature-factions-and-packs]
 blocked-by: []
 areas: [entities, creature-ai]

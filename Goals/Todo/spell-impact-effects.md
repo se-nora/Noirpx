@@ -4,7 +4,7 @@ title: Ice and water impacts take heat away, and every spell impact has a purpos
 status: todo
 priority: 39
 complexity: 5
-track: noita
+epic: spells-and-wands
 depends: [projectile-impact-light-publication, material-thermal-model]
 blocked-by: []
 areas: [sim-rules, spells]

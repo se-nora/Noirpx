@@ -3,7 +3,7 @@ id: test-suite-quiet-timing
 title: Time checks.sh --full on a quiet machine
 status: planning
 priority: 4
-track: tooling
+epic: testing
 depends: [test-suite-profile-and-prune]
 blocked-by: []
 areas: [tests-infra, tooling]

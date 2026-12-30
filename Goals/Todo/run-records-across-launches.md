@@ -3,7 +3,7 @@ id: run-records-across-launches
 title: Keep the best depth, best level and death count across launches
 status: todo
 priority: 46
-track: noita
+epic: run
 depends: [session-best-per-run-kind]
 blocked-by: []
 areas: [app-host, host, hud]

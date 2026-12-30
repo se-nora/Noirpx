@@ -4,7 +4,7 @@ title: Close the build gate self-test's interrupt-path gaps
 status: todo
 priority: 40
 complexity: 3
-track: infra
+epic: tooling
 depends: []
 blocked-by: []
 areas: [tests-infra]

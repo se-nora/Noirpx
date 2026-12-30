@@ -4,7 +4,7 @@ title: The streamed run keeps loose spells
 status: todo
 priority: 24
 complexity: 4
-track: noita
+epic: spells-and-wands
 depends: [spell-inventory, streamed-run-wand-inventory, streamed-shop-wand-editing]
 blocked-by: []
 areas: [sim-rules, persistence-core, streaming, app-host, hud]

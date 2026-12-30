@@ -4,7 +4,7 @@ title: Forget a buffered jump when the app loses focus
 status: todo
 priority: 45
 complexity: 4
-track: noita
+epic: controls
 depends: [character-input-buffer]
 blocked-by: []
 areas: [character, app-host, simulation-worker, input-adapters]

@@ -4,7 +4,7 @@ title: Gas ignition sweep biome affinity registry
 status: todo
 priority: 52
 complexity: 4
-track: noita
+epic: world
 depends: [world-dynamic-events-scheduler, world-dynamic-events-biome-registry, gas-ignition-sweep-kind]
 blocked-by: []
 areas: [sim-rules, worldgen]

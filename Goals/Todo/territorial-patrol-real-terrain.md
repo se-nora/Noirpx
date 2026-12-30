@@ -4,7 +4,7 @@ title: Make territory patrols cross real streamed terrain
 status: todo
 priority: 40
 complexity: 5
-track: gameplay
+epic: creatures
 depends: [territorial-patrol]
 blocked-by: []
 areas: [creature-ai, entities, streaming]

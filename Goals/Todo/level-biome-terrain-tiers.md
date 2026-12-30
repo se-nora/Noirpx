@@ -5,7 +5,7 @@ status: todo
 priority: 46
 complexity: 6
 runner: claude
-track: noita
+epic: world
 depends: [material-terrain-tiers, digging-bolt-terrain-tiers]
 blocked-by: []
 areas: [worldgen, sim-rules]

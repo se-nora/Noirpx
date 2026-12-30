@@ -3,7 +3,7 @@ id: found-wand-controller-button
 title: Take a found wand with a game controller
 status: todo
 priority: 52
-track: noita
+epic: spells-and-wands
 depends: [found-wand-swap, gamepad-host-wiring]
 blocked-by: []
 areas: [input-adapters, app-host, hud]

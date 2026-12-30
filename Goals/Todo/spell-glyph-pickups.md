@@ -4,7 +4,7 @@ title: Creatures sometimes drop a spell the player can pick up
 status: todo
 priority: 38
 complexity: 7
-track: noita
+epic: spells-and-wands
 depends: [run-owns-wand, wand-edit-sends-rearrangement]
 blocked-by: []
 areas: [sim-rules, spells, spell-system, persistence-core, streaming, rendering]

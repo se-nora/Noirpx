@@ -4,7 +4,7 @@ title: Pause a live run when the player switches away
 status: todo
 priority: 20
 complexity: 3
-track: noita
+epic: interface
 depends: []
 blocked-by: []
 areas: [app-host]

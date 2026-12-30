@@ -4,7 +4,7 @@ title: Show wand part flags and the numbers they override
 status: todo
 priority: 45
 complexity: 4
-track: noita
+epic: spells-and-wands
 depends: [wand-part-flag-semantics]
 blocked-by: []
 areas: [ui, hud, spell-system]

@@ -5,7 +5,7 @@ title: A muted launch survives a failed audio start and unmutes to the current m
 status: todo
 priority: 26
 complexity: 2
-track: platform
+epic: audio
 depends: [hosted-audio-restart-crash]
 blocked-by: []
 areas: [audio]

@@ -4,7 +4,7 @@ title: Refresh the unchanged-chunk publication figures and cover the heat rewrit
 status: todo
 priority: 45
 complexity: 2
-track: perf
+epic: performance
 depends: [snapshot-dirty-precision]
 blocked-by: []
 areas: [tests-infra]

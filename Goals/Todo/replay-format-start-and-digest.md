@@ -4,7 +4,7 @@ title: Replay file records how its run started, its active chunks and state dige
 status: todo
 priority: 48
 complexity: 6
-track: infra
+epic: saves
 depends: [worker-snapshot-one-shots, replay-recorder-debug-toggle]
 blocked-by: []
 areas: [replay, simulation-worker]

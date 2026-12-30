@@ -4,7 +4,7 @@ title: The Controls tab in Settings shows what each key and button does
 status: todo
 priority: 47
 complexity: 4
-track: noita
+epic: interface
 depends: [keyboard-mouse-host-wiring]
 blocked-by: []
 areas: [hud, app-host, input-adapters]

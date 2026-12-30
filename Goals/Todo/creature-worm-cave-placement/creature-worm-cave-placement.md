@@ -4,7 +4,7 @@ title: Place the segmented worms in generated worlds
 status: todo
 priority: 47
 complexity: 6
-track: noita
+epic: creatures
 depends: [creature-roster-breadth, cave-run-creature-habitat-gaps, creature-worm-movement, boss-arena-daily-seeds]
 blocked-by: []
 areas: [entities, worldgen, streaming]

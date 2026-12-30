@@ -3,7 +3,7 @@ id: witch-jump-and-landing-sounds
 title: The witch is heard when she jumps and when she lands
 status: todo
 priority: 32
-track: noita
+epic: audio
 depends: [streamed-run-sound-effects, audio-listener-own-event-lag]
 blocked-by: []
 areas: [audio, sim-rules, host]

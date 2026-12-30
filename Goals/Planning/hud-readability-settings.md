@@ -4,7 +4,7 @@ title: Make Text Scale change the size of the HUD
 status: planning
 priority: 45
 complexity: 7
-track: noita
+epic: interface
 depends: []
 blocked-by: []
 areas: [game-presentation, hud, app-host]

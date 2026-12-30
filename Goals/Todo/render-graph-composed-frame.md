@@ -4,7 +4,7 @@ title: The game draws the world through one call to the render graph
 status: todo
 priority: 20
 complexity: 8
-track: infra
+epic: graphics
 depends: [chunk-atlas-removal]
 blocked-by: []
 areas: [rendering, renderer, app-host, tests-infra]

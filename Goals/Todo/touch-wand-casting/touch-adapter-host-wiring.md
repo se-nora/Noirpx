@@ -4,7 +4,7 @@ title: Wire TouchAdapter into the iOS host so fire, aim and paint work
 status: todo
 priority: 46
 complexity: 6
-track: platform
+epic: controls
 depends: [touch-sibling-goals-reconcile, touch-cast-button, touch-adapter, input-slot-migration, simulation-worker-input, gamemodel-adapter]
 blocked-by: []
 areas: [input-adapters-ios, host, app-host]

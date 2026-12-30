@@ -4,7 +4,7 @@ title: Remove the unused creature explosion damage field
 status: todo
 priority: 40
 complexity: 3
-track: noita
+epic: creatures
 depends: []
 blocked-by: []
 areas: [entities, sim-rules]

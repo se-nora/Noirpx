@@ -4,7 +4,7 @@ title: Even out loudness between the takes of one sound-effect key
 status: todo
 priority: 30
 complexity: 3
-track: noita
+epic: audio
 depends: [audio-sfx-loudness-balance]
 blocked-by: []
 areas: [audio, assets, host]

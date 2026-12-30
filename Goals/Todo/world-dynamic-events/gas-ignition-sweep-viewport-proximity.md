@@ -4,7 +4,7 @@ title: Gas ignition sweep viewport proximity targeting
 status: todo
 priority: 60
 complexity: 4
-track: noita
+epic: world
 depends: [world-dynamic-events-scheduler, world-dynamic-events-viewport-targeting, gas-ignition-sweep-kind]
 blocked-by: []
 areas: [sim-rules, worldgen]

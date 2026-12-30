@@ -4,7 +4,7 @@ title: Rigid bodies float, sink, and displace in liquids and gases
 status: todo
 priority: 55
 complexity: 7
-track: noita
+epic: materials
 depends: [material-liquid-roster, rigid-body-blast-impulse-scale]
 blocked-by: []
 areas: [entities, sim-rules]

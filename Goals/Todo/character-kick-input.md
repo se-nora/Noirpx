@@ -4,7 +4,7 @@ title: Kick with a key on macOS
 status: todo
 priority: 45
 complexity: 5
-track: noita
+epic: controls
 depends: [character-kick, rigid-body-blast-impulse-scale]
 blocked-by: []
 areas: [app-host, simulation-worker, input-adapters]

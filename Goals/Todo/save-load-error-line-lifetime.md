@@ -3,7 +3,7 @@ id: save-load-error-line-lifetime
 title: Clear the load error line once its slot is deleted or saved to
 status: todo
 priority: 31
-track: noita
+epic: saves
 depends: [save-corrupted-content-mark]
 blocked-by: []
 areas: [app-host, ui]

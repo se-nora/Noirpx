@@ -4,7 +4,7 @@ title: Mark streamed biome transitions with two-biome structures
 status: todo
 priority: 47
 complexity: 5
-track: noita
+epic: world
 depends: [world-biome-structure-templates-streamed, world-biome-transitions, boss-arena-daily-seeds]
 blocked-by: []
 areas: [worldgen, streaming]

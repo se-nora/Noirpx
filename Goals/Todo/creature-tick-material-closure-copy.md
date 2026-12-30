@@ -4,7 +4,7 @@ runner: claude
 title: Stop the creature tick copying the Simulation on each cell read
 status: todo
 priority: 40
-track: perf
+epic: performance
 depends: []
 blocked-by: []
 areas: [sim-engine, creature-ai]

@@ -4,7 +4,7 @@ title: Allocation-free simulation tick
 status: todo
 priority: 50
 complexity: 7
-track: perf
+epic: performance
 depends: [sim-scratch-buffers, sim-destinations-in-scratch, sim-thermal-transfers-inline, sim-explosion-queue-ring]
 blocked-by: []
 areas: [sim-engine, sim-rules]

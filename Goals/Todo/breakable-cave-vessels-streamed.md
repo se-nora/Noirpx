@@ -3,7 +3,7 @@ id: breakable-cave-vessels-streamed
 title: Place breakable vessels in the streamed world
 status: todo
 priority: 45
-track: noita
+epic: world
 depends: [breakable-cave-vessels]
 blocked-by: []
 areas: [worldgen, streaming]

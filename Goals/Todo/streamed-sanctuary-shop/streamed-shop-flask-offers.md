@@ -5,7 +5,7 @@ status: todo
 priority: 22
 complexity: 3
 runner: claude
-track: noita
+epic: run
 depends: [streamed-shop-panel, streamed-run-flask]
 blocked-by: []
 areas: [sim-rules, persistence-core, app-host, hud]

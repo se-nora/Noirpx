@@ -4,7 +4,7 @@ title: The streamed run has the same item slots
 status: todo
 priority: 23
 complexity: 4
-track: noita
+epic: player
 depends: [streamed-run-wand-inventory, stored-items, streamed-run-flask]
 blocked-by: []
 areas: [sim-rules, persistence-core, streaming, app-host, hud]

@@ -4,7 +4,7 @@ title: Verify the terrain tier follow-ups together
 status: todo
 priority: 55
 complexity: 2
-track: noita
+epic: graphics
 depends: [terrain-tier-readability, burning-glow-from-presentation, hand-dig-rules]
 blocked-by: []
 areas: [sim-rules, rendering]

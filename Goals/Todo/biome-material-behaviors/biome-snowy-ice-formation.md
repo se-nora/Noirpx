@@ -4,7 +4,7 @@ title: Water freezes to ice in snowy depths, melts near lava
 status: todo
 priority: 44
 complexity: 7
-track: noita
+epic: materials
 depends: [biome-material-behavior-registry, material-thermal-model]
 blocked-by: []
 areas: [sim-rules, world]

@@ -4,7 +4,7 @@ title: Add two outer surface regions
 status: todo
 priority: 51
 complexity: 6
-track: noita
+epic: world
 depends: [overworld-surface-regions, overworld-surface-creatures, overworld-surface-landmarks, boss-arena-daily-seeds]
 blocked-by: []
 areas: [worldgen, streaming, entities]

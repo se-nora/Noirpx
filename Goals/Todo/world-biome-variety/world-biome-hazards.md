@@ -4,7 +4,7 @@ title: Biome-specific hazard placement
 status: todo
 priority: 43
 complexity: 6
-track: noita
+epic: world
 depends: [world-biome-registry]
 blocked-by: []
 areas: [sim-rules]

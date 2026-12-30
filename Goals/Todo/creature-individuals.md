@@ -4,7 +4,7 @@ title: Make no two spawned creatures alike
 status: todo
 priority: 10
 complexity: 7
-track: noita
+epic: creatures
 depends: [creature-figures]
 blocked-by: []
 areas: [entities, sim-rules, worldgen, streaming, persistence-core, rendering]

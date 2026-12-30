@@ -4,7 +4,7 @@ title: Pin streamed damage causes across save
 status: todo
 priority: 55
 complexity: 1
-track: noita
+epic: creatures
 depends: [streamed-creature-simulation, streamed-run-harm-rules]
 blocked-by: []
 areas: [creature-ai, streaming]

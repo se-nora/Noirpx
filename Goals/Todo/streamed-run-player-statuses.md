@@ -4,7 +4,7 @@ title: Player statuses in the streamed run
 status: todo
 priority: 32
 complexity: 6
-track: noita
+epic: player
 depends: [player-status-effects, streamed-run-harm-rules, run-casts-held-input]
 blocked-by: []
 areas: [sim-rules, persistence-core, streaming, simulation-worker, app-host, hud]

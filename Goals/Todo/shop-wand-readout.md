@@ -4,7 +4,7 @@ title: Show a shop wand's stats and spells before buying it
 status: todo
 priority: 42
 complexity: 4
-track: noita
+epic: run
 depends: [shop-wand-variety, sanctuary-shop-phone-layout]
 blocked-by: []
 areas: [ui, hud, app-host, input-adapters-ios]

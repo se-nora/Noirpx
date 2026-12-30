@@ -4,7 +4,7 @@ title: Show a visible cue while a creature winds up
 status: todo
 priority: 38
 complexity: 4
-track: noita
+epic: creatures
 depends: [creature-figures]
 blocked-by: []
 areas: [rendering, renderer]

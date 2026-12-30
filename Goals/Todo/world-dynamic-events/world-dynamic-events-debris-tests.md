@@ -4,7 +4,7 @@ title: Debris shower fixture + deterministic digest tests
 status: todo
 priority: 52
 complexity: 4
-track: noita
+epic: world
 depends: [world-dynamic-events-debris]
 blocked-by: []
 areas: [sim-engine]

@@ -3,7 +3,7 @@ id: found-wand-panel
 title: See both wands' spells and stats before swapping
 status: todo
 priority: 44
-track: noita
+epic: spells-and-wands
 depends: [found-wand-swap]
 blocked-by: []
 areas: [hud, ui, app-host]

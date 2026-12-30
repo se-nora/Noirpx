@@ -4,7 +4,7 @@ title: Prove chasing a walking player and preferring dry routes
 status: todo
 priority: 45
 complexity: 4
-track: noita
+epic: creatures
 depends: [creature-pathfinding-waypoints, creature-pathing-generated-caves]
 blocked-by: []
 areas: [entities, creature-ai]

@@ -4,7 +4,7 @@ title: The streamed run hurts the player by Cave Run's rules
 status: todo
 priority: 20
 complexity: 5
-track: noita
+epic: player
 depends: [player-harm-step]
 blocked-by: []
 areas: [sim-rules, streaming]

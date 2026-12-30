@@ -4,7 +4,7 @@ title: Choose how many creatures may attack on each Cave Run level
 status: todo
 priority: 46
 complexity: 4
-track: noita
+epic: creatures
 depends: [cave-run-creature-habitat-gaps]
 blocked-by: []
 areas: [entities]

@@ -4,7 +4,7 @@ title: Make the witch easier to pick out in dark caves
 status: todo
 priority: 25
 complexity: 4
-track: noita
+epic: graphics
 depends: [ragdoll-witch-cutover, witch-silhouette-spike]
 blocked-by: [nora-decision-witch-look]
 areas: [rendering, renderer]

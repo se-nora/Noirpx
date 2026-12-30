@@ -61,7 +61,7 @@ id: test-dangling-dep
 title: Test dangling dep
 status: todo
 priority: 99
-track: test
+epic: testing
 depends: [this-goal-does-not-exist-anywhere]
 blocked-by: []
 areas: [test]
@@ -83,7 +83,7 @@ id: test-mismatch
 title: Test mismatch
 status: todo
 priority: 99
-track: test
+epic: testing
 depends: []
 blocked-by: []
 areas: [test]
@@ -107,7 +107,7 @@ id: test-duplicate
 title: Test dup A
 status: todo
 priority: 99
-track: test
+epic: testing
 depends: []
 blocked-by: []
 areas: [test]
@@ -126,7 +126,7 @@ id: test-duplicate
 title: Test dup B
 status: planning
 priority: 99
-track: test
+epic: testing
 depends: []
 blocked-by: []
 areas: [test]
@@ -146,7 +146,7 @@ id: test-cycle-a
 title: Test cycle A
 status: todo
 priority: 99
-track: test
+epic: testing
 depends: [test-cycle-b]
 blocked-by: []
 areas: [test]
@@ -165,7 +165,7 @@ id: test-cycle-b
 title: Test cycle B
 status: todo
 priority: 99
-track: test
+epic: testing
 depends: [test-cycle-a]
 blocked-by: []
 areas: [test]
@@ -185,7 +185,7 @@ id: test-malformed
 title: Test malformed
 status: todo
 priority: 99
-track: test
+epic: testing
 depends: []
 blocked-by: []
 areas: [test]

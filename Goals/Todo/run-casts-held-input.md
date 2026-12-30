@@ -4,7 +4,7 @@ title: The run casts from the held input in its own step
 status: todo
 priority: 6
 complexity: 7
-track: infra
+epic: spells-and-wands
 depends: [run-owns-wand]
 blocked-by: []
 areas: [sim-rules, spell-system, simulation-worker, app-host, game-presentation, sandbox-scenarios, tests-infra, docs-interfaces]

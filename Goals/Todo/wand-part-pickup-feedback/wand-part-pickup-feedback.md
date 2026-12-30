@@ -4,7 +4,7 @@ title: Sound and visible cue when a wand part is collected or refused
 status: todo
 priority: 46
 complexity: 2
-track: noita
+epic: spells-and-wands
 depends: [wand-part-pickup-sound, wand-part-pickup-cue]
 blocked-by: []
 areas: [audio, hud, sim-engine]

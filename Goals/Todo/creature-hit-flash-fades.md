@@ -4,7 +4,7 @@ title: Make the creature hit flash fade and follow the creature's shape
 status: todo
 priority: 34
 complexity: 3
-track: noita
+epic: creatures
 depends: [creature-figures]
 blocked-by: []
 areas: [rendering, renderer]

@@ -4,7 +4,7 @@ title: Derive burning glow and shimmer from material presentation data
 status: todo
 priority: 55
 complexity: 2
-track: noita
+epic: graphics
 depends: []
 blocked-by: []
 areas: [rendering]

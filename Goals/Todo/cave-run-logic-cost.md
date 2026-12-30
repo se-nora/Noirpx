@@ -4,7 +4,7 @@ title: Split the cave run logic row and shrink its largest part
 status: todo
 priority: 42
 complexity: 6
-track: perf
+epic: performance
 depends: [phased-benchmark-ab-comparison, run-wrapper-per-tick-allocations]
 blocked-by: []
 areas: [sim-engine, entities]

@@ -4,7 +4,7 @@ title: Measure the streamed creature step at the live cap
 status: todo
 priority: 45
 complexity: 4
-track: noita
+epic: performance
 depends: [streamed-creature-simulation]
 blocked-by: []
 areas: [benchmarks, creature-ai, streaming]

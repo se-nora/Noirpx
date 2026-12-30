@@ -4,7 +4,7 @@ title: Make the colorblind setting tell materials apart
 status: todo
 priority: 40
 complexity: 5
-track: noita
+epic: interface
 depends: [colorblind-treatment-spike, reduced-motion-takes-effect]
 blocked-by: [nora-decision-colorblind-treatment]
 areas: [renderer, game-presentation, app-host]

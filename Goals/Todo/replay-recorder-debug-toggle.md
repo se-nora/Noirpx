@@ -3,7 +3,7 @@ id: replay-recorder-debug-toggle
 title: Start and stop replay recording from the debug panel
 status: todo
 priority: 40
-track: infra
+epic: saves
 depends: [replay-recorder]
 blocked-by: []
 areas: [app-host, hud, simulation-worker, replay]

@@ -4,7 +4,7 @@ title: Show on a creature that it is burning, poisoned, wet, electrified or stun
 status: todo
 priority: 36
 complexity: 4
-track: noita
+epic: creatures
 depends: [creature-figures, captures-draw-composed-frame, projectile-origin-and-light-interpolation]
 blocked-by: []
 areas: [rendering, renderer, sandbox-scenarios]

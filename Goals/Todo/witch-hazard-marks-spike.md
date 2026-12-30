@@ -4,7 +4,7 @@ title: Choose how the burning witch stays visible
 status: todo
 priority: 35
 complexity: 4
-track: noita
+epic: graphics
 depends: [witch-silhouette-readability]
 blocked-by: []
 areas: [rendering]

@@ -4,7 +4,7 @@ title: Fill streamed creature slots whose rolled kind has no site
 status: todo
 priority: 40
 complexity: 4
-track: noita
+epic: creatures
 depends: [streamed-creature-spawn-plan, cave-run-creature-habitat-gaps]
 blocked-by: []
 areas: [entities, creature-ai, worldgen, streaming]

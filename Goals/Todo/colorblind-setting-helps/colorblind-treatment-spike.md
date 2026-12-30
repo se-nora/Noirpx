@@ -4,7 +4,7 @@ title: Choose how the colorblind modes tell materials apart
 status: todo
 priority: 40
 complexity: 6
-track: noita
+epic: interface
 depends: []
 blocked-by: []
 areas: [game-presentation, renderer]

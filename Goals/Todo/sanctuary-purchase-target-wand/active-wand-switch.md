@@ -4,7 +4,7 @@ title: Number keys 1-4 choose which wand is active
 status: todo
 priority: 11
 complexity: 7
-track: noita
+epic: spells-and-wands
 depends: [run-owns-wand, run-casts-held-input, run-readout]
 blocked-by: []
 areas: [sim-rules, persistence-core, simulation-worker, app-host, hud]

@@ -4,7 +4,7 @@ title: Show the streamed guard fight
 status: todo
 priority: 24
 complexity: 4
-track: noita
+epic: run
 depends: [streamed-guard-encounter]
 blocked-by: []
 areas: [app-host, simulation-worker, hud, host]

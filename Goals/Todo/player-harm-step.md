@@ -4,7 +4,7 @@ title: One place decides how the player is hurt
 status: todo
 priority: 20
 complexity: 7
-track: noita
+epic: player
 depends: []
 blocked-by: []
 areas: [sim-rules, streaming]

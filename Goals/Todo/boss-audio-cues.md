@@ -4,7 +4,7 @@ title: Sound cues for the Facet Regent's wind-ups, strikes, hits and death
 status: todo
 priority: 30
 complexity: 5
-track: noita
+epic: audio
 depends: [boss-as-creature]
 blocked-by: []
 areas: [audio, host, sim-engine, sim-rules, entities]

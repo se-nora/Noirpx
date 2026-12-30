@@ -3,7 +3,7 @@ id: metal-4-renderer
 title: Move the renderer to the Metal 4 command API
 status: todo
 priority: 80
-track: platform
+epic: graphics
 depends: [raise-os-minimums-26]
 blocked-by: ["iOS Simulator SDK supports the Metal 4 API (missing in 27.3)"]
 areas: [app-host, renderer, rendering]

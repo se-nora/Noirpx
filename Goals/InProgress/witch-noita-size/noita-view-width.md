@@ -4,7 +4,7 @@ title: Show 427 cells across the screen instead of 509
 status: inprogress
 priority: 8
 complexity: 5
-track: noita
+epic: graphics
 depends: []
 blocked-by: []
 areas: [rendering, renderer, app-host, streaming]

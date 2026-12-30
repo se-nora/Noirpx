@@ -4,7 +4,7 @@ title: Measure the lava bands' factor and sample their dense regions
 status: todo
 priority: 36
 complexity: 5
-track: infra
+epic: performance
 depends: [streamed-band-pocket-density]
 blocked-by: []
 areas: [worldgen, streaming]

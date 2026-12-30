@@ -4,7 +4,7 @@ title: Witch casts shadows; wand tip is a light
 status: todo
 priority: 9
 complexity: 2
-track: noita
+epic: graphics
 depends: [ragdoll-wand-light, ragdoll-body-shadow]
 blocked-by: []
 areas: [rendering]

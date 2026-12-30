@@ -4,7 +4,7 @@ title: Add DIG and KICK touch buttons on iOS
 status: todo
 priority: 46
 complexity: 4
-track: platform
+epic: controls
 depends: [character-dig-input, character-kick-input, touch-cast-button, touch-adapter-host-wiring]
 blocked-by: []
 areas: [ui, hud, app-host, input-adapters-ios]

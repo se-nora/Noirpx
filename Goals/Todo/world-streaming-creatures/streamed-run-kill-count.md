@@ -4,7 +4,7 @@ title: Count kills in the streamed run
 status: todo
 priority: 38
 complexity: 4
-track: noita
+epic: creatures
 depends: [streamed-run-gold, streamed-killed-record-save]
 blocked-by: []
 areas: [sim-rules, persistence-core, streaming, app-host]

@@ -4,7 +4,7 @@ title: Place the summoner in generated caves
 status: todo
 priority: 47
 complexity: 6
-track: noita
+epic: creatures
 depends: [creature-summoner-minions, creature-summoner-tests, cave-run-creature-habitat-gaps, boss-arena-daily-seeds]
 blocked-by: []
 areas: [entities, worldgen, streaming]

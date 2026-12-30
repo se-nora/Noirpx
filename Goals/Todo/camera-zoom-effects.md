@@ -4,7 +4,7 @@ title: Remove the unused camera zoom
 status: todo
 priority: 40
 complexity: 2
-track: noita
+epic: graphics
 depends: [rendering-pipeline-foundation, noita-view-width]
 blocked-by: []
 areas: [rendering, renderer, app-host]

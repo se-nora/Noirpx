@@ -4,7 +4,7 @@ title: Choose how strongly the wand glow shows
 status: todo
 priority: 30
 complexity: 4
-track: noita
+epic: graphics
 depends: [ragdoll-wand-light]
 blocked-by: []
 areas: [rendering]

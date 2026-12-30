@@ -5,7 +5,7 @@ status: todo
 priority: 45
 complexity: 4
 runner: claude
-track: noita
+epic: spells-and-wands
 depends: [material-terrain-tiers]
 blocked-by: []
 areas: [spells, sim-rules]

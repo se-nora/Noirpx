@@ -4,7 +4,7 @@ title: Always give the player the boss reward
 status: todo
 priority: 32
 complexity: 3
-track: noita
+epic: run
 depends: []
 blocked-by: []
 areas: [sim-rules, persistence-core]

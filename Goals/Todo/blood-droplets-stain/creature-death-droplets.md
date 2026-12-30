@@ -4,7 +4,7 @@ title: Part of a dead creature's blood flies as real droplets
 status: todo
 priority: 38
 complexity: 6
-track: noita
+epic: materials
 depends: [particle-purpose-cleanup]
 blocked-by: []
 areas: [sim-rules, entities, persistence-core, rendering]

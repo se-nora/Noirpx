@@ -3,7 +3,7 @@ id: creature-burn-rate
 title: Decide how fast a burning creature loses health
 status: planning
 priority: 41
-track: noita
+epic: creatures
 depends: []
 blocked-by: []
 areas: [sim-rules, entities]

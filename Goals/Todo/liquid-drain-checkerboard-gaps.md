@@ -4,7 +4,7 @@ title: Drained liquid leaves a checkerboard of gaps that never refills
 status: todo
 priority: 10
 complexity: 5
-track: noita
+epic: materials
 depends: [character-liquid-coupling]
 blocked-by: []
 areas: [sim-rules, sim-engine]

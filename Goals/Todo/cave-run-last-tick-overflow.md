@@ -4,7 +4,7 @@ title: Cave Run must not trap near the last tick
 status: todo
 priority: 60
 complexity: 2
-track: infra
+epic: saves
 depends: []
 blocked-by: []
 areas: [creature-ai, sim-rules]

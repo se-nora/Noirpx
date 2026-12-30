@@ -4,7 +4,7 @@ title: Benchmark, manual verification, and performance guard for phase change
 status: todo
 priority: 48
 complexity: 4
-track: noita
+epic: materials
 depends: [phase-change-contracts, boss-arena-daily-seeds]
 blocked-by: []
 areas: [sim-rules, perf]

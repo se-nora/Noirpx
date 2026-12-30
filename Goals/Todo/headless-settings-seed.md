@@ -4,7 +4,7 @@ title: Show a chosen daily best on the headless title
 status: todo
 priority: 30
 complexity: 3
-track: noita
+epic: tooling
 depends: []
 blocked-by: []
 areas: [app-host, tooling]

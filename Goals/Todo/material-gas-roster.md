@@ -5,7 +5,7 @@ status: todo
 priority: 50
 complexity: 8
 runner: claude
-track: noita
+epic: materials
 depends: [material-property-catalog, material-thermal-model]
 blocked-by: []
 areas: [sim-rules]

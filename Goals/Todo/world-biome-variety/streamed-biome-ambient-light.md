@@ -4,7 +4,7 @@ title: Biome ambient light and colour in streamed runs
 status: todo
 priority: 40
 complexity: 6
-track: noita
+epic: world
 depends: [world-biome-transitions, streamed-pocket-readability-spike]
 blocked-by: []
 areas: [rendering, renderer, app-host]

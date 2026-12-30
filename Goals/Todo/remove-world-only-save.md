@@ -3,7 +3,7 @@ id: remove-world-only-save
 title: Delete the world-only save that only tests use
 status: todo
 priority: 60
-track: core
+epic: saves
 depends: [cave-run-save-one-owner]
 blocked-by: []
 areas: [persistence-core, sim-engine]

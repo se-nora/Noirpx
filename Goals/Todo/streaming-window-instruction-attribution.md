@@ -4,7 +4,7 @@ title: Explain tick-window instruction growth and hit-rate spread
 status: todo
 priority: 48
 complexity: 3
-track: infra
+epic: performance
 depends: [streamed-band-pocket-density]
 blocked-by: []
 areas: [tests-infra]

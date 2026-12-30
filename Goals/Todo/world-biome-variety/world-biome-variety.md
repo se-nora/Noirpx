@@ -5,7 +5,7 @@ title: World biome variety and structure
 status: todo
 priority: 40
 complexity: 2
-track: noita
+epic: world
 depends: [world-continuous-descent, world-biome-registry, world-biome-structure-templates, world-biome-hazards, world-biome-transitions, world-biome-structure-templates-streamed, world-biome-structure-templates-open-access, world-biome-structure-templates-second-motif, streamed-biome-transition-motifs, streamed-biome-ambient-light]
 blocked-by: []
 areas: [worldgen, streaming]

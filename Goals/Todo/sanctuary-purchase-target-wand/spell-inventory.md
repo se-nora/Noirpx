@@ -4,7 +4,7 @@ title: Loose spells are kept in 32 spell slots
 status: todo
 priority: 15
 complexity: 7
-track: noita
+epic: spells-and-wands
 depends: [stored-wands-inventory, wand-edit-sends-rearrangement, editing-session]
 blocked-by: []
 areas: [sim-rules, persistence-core, game-presentation, app-host, hud]

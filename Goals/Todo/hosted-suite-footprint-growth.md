@@ -5,7 +5,7 @@ title: Check that hosted tests free what they create
 status: todo
 priority: 44
 complexity: 4
-track: tooling
+epic: performance
 depends: []
 blocked-by: []
 areas: [tests-infra, host]

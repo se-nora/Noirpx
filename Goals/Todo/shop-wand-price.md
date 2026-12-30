@@ -4,7 +4,7 @@ title: Price shop wands by what they can do
 status: todo
 priority: 43
 complexity: 3
-track: noita
+epic: run
 depends: [shop-wand-variety]
 blocked-by: []
 areas: [spells, persistence-core]

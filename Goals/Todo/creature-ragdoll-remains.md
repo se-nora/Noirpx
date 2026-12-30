@@ -4,7 +4,7 @@ title: Let dead creatures fall as ragdolls
 status: todo
 priority: 10
 complexity: 8
-track: noita
+epic: creatures
 depends: [boss-as-creature, ragdoll-world-response]
 blocked-by: []
 areas: [entities, ragdoll, sim-rules, streaming, persistence-core, rendering]

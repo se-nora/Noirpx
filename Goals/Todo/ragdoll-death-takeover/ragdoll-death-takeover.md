@@ -4,7 +4,7 @@ title: Death hands the body to the ragdoll
 status: todo
 priority: 9
 complexity: 2
-track: noita
+epic: player
 depends: [ragdoll-death-collapse, ragdoll-death-summary-delay]
 blocked-by: []
 areas: [character]

@@ -4,7 +4,7 @@ title: Make shots go off at the creature they hit
 status: todo
 priority: 39
 complexity: 7
-track: noita
+epic: spells-and-wands
 depends: [homing-shots-steer, spell-hit-damage]
 blocked-by: []
 areas: [spells, sim-rules, entities, streaming, sandbox-scenarios]

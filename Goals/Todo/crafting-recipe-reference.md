@@ -4,7 +4,7 @@ title: Look up the shapes for spells whose materials you have found
 status: todo
 priority: 29
 complexity: 4
-track: noita
+epic: spells-and-wands
 depends: [crafting-result-preview, editing-session]
 blocked-by: []
 areas: [game-presentation, hud, app-host, docs-interfaces]

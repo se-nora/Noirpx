@@ -4,7 +4,7 @@ title: Merge the emitter cells of each 4 x 4 block into one light
 status: todo
 priority: 35
 complexity: 6
-track: perf
+epic: performance
 depends: [emissive-light-merging-spike]
 blocked-by: []
 areas: [rendering]

@@ -4,7 +4,7 @@ title: Fire dries a wet body before it can burn
 status: todo
 priority: 31
 complexity: 5
-track: noita
+epic: materials
 depends: [player-status-effects]
 blocked-by: []
 areas: [sim-rules, entities, persistence-core, hud]

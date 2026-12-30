@@ -4,7 +4,7 @@ title: Paint collected liquids on macOS with a paint-source key
 status: todo
 priority: 40
 complexity: 5
-track: noita
+epic: controls
 depends: [flask-only-liquid-inventory]
 blocked-by: []
 areas: [app-host, simulation-worker]

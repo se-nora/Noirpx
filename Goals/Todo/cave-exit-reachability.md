@@ -4,7 +4,7 @@ title: Guarantee a body-sized route from spawn to the cave exit band
 status: todo
 priority: 40
 complexity: 6
-track: noita
+epic: world
 depends: [boss-arena-daily-seeds]
 blocked-by: []
 areas: [worldgen]

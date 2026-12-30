@@ -4,7 +4,7 @@ title: Cap stacked copy modifiers at 9 copies per fired spell
 status: todo
 priority: 35
 complexity: 3
-track: noita
+epic: spells-and-wands
 depends: [spell-payload-copy-modifiers]
 blocked-by: []
 areas: [spell-system]

@@ -4,7 +4,7 @@ title: A creature reports that it died for one tick only
 status: todo
 priority: 40
 complexity: 4
-track: noita
+epic: creatures
 depends: [creature-oneshot-animation-phase]
 blocked-by: []
 areas: [sim-engine, sim-rules]

@@ -4,7 +4,7 @@ title: Character wall-cling, climb, and slide
 status: todo
 priority: 40
 complexity: 7
-track: noita
+epic: player
 depends: [character-input-buffer]
 blocked-by: []
 areas: [character, sim-rules]

@@ -4,7 +4,7 @@ title: Set how many creatures attack on each Cave Run level
 status: todo
 priority: 46
 complexity: 4
-track: noita
+epic: creatures
 depends: [creature-roster-breadth, creature-density-spike, streamed-creature-habitat-gaps]
 blocked-by: []
 areas: [entities, worldgen, streaming]

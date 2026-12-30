@@ -4,7 +4,7 @@ title: Creature wand casting integration (CaveRun)
 status: todo
 priority: 33
 complexity: 5
-track: noita
+epic: creatures
 depends: [creature-wand-casting-core, creature-projectile-player-damage]
 blocked-by: []
 areas: [entities, spells, sim-rules]

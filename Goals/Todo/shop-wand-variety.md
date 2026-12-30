@@ -4,7 +4,7 @@ title: Make shop wands differ, and get better with depth
 status: todo
 priority: 42
 complexity: 5
-track: noita
+epic: run
 depends: [wand-spread-signed-remainder]
 blocked-by: []
 areas: [spells, persistence-core]

@@ -4,7 +4,7 @@ title: Flammable gas pockets ignite in Coal Works bands
 status: todo
 priority: 45
 complexity: 7
-track: noita
+epic: materials
 depends: [biome-material-behavior-registry, material-gas-roster]
 blocked-by: []
 areas: [sim-rules, world]

@@ -4,7 +4,7 @@ title: Give the overworld several biomes as playing fields
 status: todo
 priority: 48
 complexity: 2
-track: noita
+epic: world
 depends: [world-surface-opening, overworld-surface-regions, overworld-surface-creatures, overworld-surface-landmarks, overworld-outer-regions]
 blocked-by: []
 areas: [worldgen, streaming]

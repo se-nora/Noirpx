@@ -4,7 +4,7 @@ title: Biome-affinity tuning + tall-world persistence + viewport proximity
 status: todo
 priority: 52
 complexity: 2
-track: noita
+epic: world
 depends: [world-dynamic-events-biome-registry, world-dynamic-events-viewport-targeting, world-dynamic-events-biome-tall-persistence]
 blocked-by: []
 areas: [sim-rules, worldgen, hud]

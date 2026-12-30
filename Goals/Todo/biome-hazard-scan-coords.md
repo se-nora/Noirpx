@@ -3,7 +3,7 @@ id: biome-hazard-scan-coords
 title: Biome hazard scan reads the right cells
 status: todo
 priority: 43
-track: noita
+epic: world
 depends: [boss-arena-daily-seeds]
 blocked-by: []
 areas: [worldgen, sim-rules]

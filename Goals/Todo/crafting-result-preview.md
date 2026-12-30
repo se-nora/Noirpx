@@ -4,7 +4,7 @@ title: The crafting panel shows which spell the grid will make
 status: todo
 priority: 22
 complexity: 3
-track: noita
+epic: spells-and-wands
 depends: []
 blocked-by: []
 areas: [game-presentation, hud, app-host, docs-interfaces]

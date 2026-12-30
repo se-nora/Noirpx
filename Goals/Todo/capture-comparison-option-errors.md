@@ -4,7 +4,7 @@ title: Reject bad CaptureComparison --ref option values
 status: todo
 priority: 60
 complexity: 2
-track: infra
+epic: tooling
 depends: [capture-comparison-ref-mode, beacon-run-removal]
 blocked-by: []
 areas: [capture-tools]

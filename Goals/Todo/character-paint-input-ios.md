@@ -4,7 +4,7 @@ title: Paint collected liquids on iOS through the paint mode
 status: todo
 priority: 45
 complexity: 3
-track: noita
+epic: controls
 depends: [flask-only-liquid-inventory, character-paint-input-macos, touch-adapter-host-wiring]
 blocked-by: []
 areas: [app-host, ui]

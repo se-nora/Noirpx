@@ -4,7 +4,7 @@ title: Make thrown ragdolls always come to rest
 status: todo
 priority: 45
 complexity: 5
-track: noita
+epic: player
 depends: [witch-rig]
 blocked-by: []
 areas: [ragdoll]

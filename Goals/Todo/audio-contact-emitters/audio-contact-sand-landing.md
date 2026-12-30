@@ -4,7 +4,7 @@ title: Emit a contact when sand lands above a speed threshold
 status: todo
 priority: 30
 complexity: 4
-track: noita
+epic: audio
 depends: [audio-liquid-impact-splash]
 blocked-by: []
 areas: [sim-rules, sim-engine, audio]

@@ -4,7 +4,7 @@ title: X pages the sanctuary shop buy keys so every offer is reachable from the 
 status: todo
 priority: 24
 complexity: 4
-track: noita
+epic: run
 depends: []
 blocked-by: []
 areas: [ui, hud, input, app-host]

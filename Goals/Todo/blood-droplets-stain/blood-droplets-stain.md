@@ -4,7 +4,7 @@ title: Blood droplets fly and stain what they hit
 status: todo
 priority: 38
 complexity: 2
-track: noita
+epic: materials
 depends: [creature-death-droplets, terrain-fluid-stains]
 blocked-by: []
 areas: [sim-rules]

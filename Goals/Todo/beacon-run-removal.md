@@ -4,7 +4,7 @@ title: Remove Beacon Run from the code, the tools and the docs
 status: todo
 priority: 30
 complexity: 8
-track: core
+epic: engine
 depends: []
 blocked-by: []
 areas: [simulation-core, beacon-run, persistence-core, hud, docs-interfaces, capture-tools, app-host]

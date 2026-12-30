@@ -4,7 +4,7 @@ title: An outside kill of the capture watchdog's ffmpeg stub can be diagnosed
 status: todo
 priority: 30
 complexity: 1
-track: infra
+epic: tooling
 depends: [scenario-capture-stub-death-evidence, selftest-kills-own-processes-only]
 blocked-by: []
 areas: [tests-infra]

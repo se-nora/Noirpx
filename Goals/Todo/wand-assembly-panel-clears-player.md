@@ -4,7 +4,7 @@ title: Wand assembly panel leaves the player and room visible
 status: todo
 priority: 50
 complexity: 5
-track: noita
+epic: spells-and-wands
 depends: [sanctuary-panel-clears-player]
 blocked-by: []
 areas: [ui, hud]

@@ -4,7 +4,7 @@ title: Make flying creatures fly
 status: todo
 priority: 10
 complexity: 6
-track: noita
+epic: creatures
 depends: []
 blocked-by: []
 areas: [entities, sim-rules, sandbox-scenarios]

@@ -4,7 +4,7 @@ title: Spell-caster creatures drop their carried wand as a pickup
 status: planning
 priority: 45
 complexity: 7
-track: noita
+epic: spells-and-wands
 depends: [creature-wand-casting-integration]
 blocked-by: [nora-decision-caster-wand-drop]
 areas: [entities, spells, persistence-core, rendering]

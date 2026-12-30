@@ -4,7 +4,7 @@ title: Make water pools appear in the caves
 status: todo
 priority: 1
 complexity: 6
-track: noita
+epic: world
 depends: [boss-arena-daily-seeds]
 blocked-by: []
 areas: [worldgen]

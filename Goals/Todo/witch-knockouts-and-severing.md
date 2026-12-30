@@ -4,7 +4,7 @@ title: Let the witch be knocked down, frozen solid and maimed
 status: todo
 priority: 10
 complexity: 9
-track: noita
+epic: player
 depends: [creature-joint-severing, ragdoll-attachments, ragdoll-death-takeover, ragdoll-world-interaction, ragdoll-lighting]
 blocked-by: []
 areas: [character, ragdoll, sim-rules, streaming, persistence-core, rendering]

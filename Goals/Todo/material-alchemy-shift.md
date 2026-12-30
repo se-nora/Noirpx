@@ -5,7 +5,7 @@ status: todo
 priority: 55
 complexity: 8
 runner: claude
-track: noita
+epic: materials
 depends: [material-reaction-graph, material-liquid-roster]
 blocked-by: []
 areas: [sim-rules, worldgen]

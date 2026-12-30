@@ -4,7 +4,7 @@ title: Migrate run advance call sites to CharacterInput and delete the forwarder
 status: todo
 priority: 70
 complexity: 4
-track: infra
+epic: controls
 depends: [streamedrun-advance-input, simulation-worker-input]
 blocked-by: []
 areas: [simulation-core, sim-engine, streaming, sandbox-scenarios, game-presentation]

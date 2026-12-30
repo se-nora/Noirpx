@@ -3,7 +3,7 @@ id: boss-arena-daily-seeds
 title: Check generated worlds on five daily seeds instead of large sweeps
 status: inprogress
 priority: 1
-track: tooling
+epic: testing
 depends: []
 blocked-by: []
 areas: [worldgen]

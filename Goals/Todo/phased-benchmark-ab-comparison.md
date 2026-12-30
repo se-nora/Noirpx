@@ -4,7 +4,7 @@ title: Compare two SimBenchmark binaries with a main control
 status: todo
 priority: 38
 complexity: 4
-track: infra
+epic: performance
 depends: [simulation-copy-shared-state]
 blocked-by: []
 areas: [perf, tests-infra]

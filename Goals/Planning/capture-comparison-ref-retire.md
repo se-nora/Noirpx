@@ -4,7 +4,7 @@ title: Retire CaptureComparison's legacy --ref capture path
 status: planning
 priority: 60
 complexity: 5
-track: infra
+epic: tooling
 depends: [capture-comparison-ref-mode]
 blocked-by: [cave-run-retirement]
 areas: [capture-tools]

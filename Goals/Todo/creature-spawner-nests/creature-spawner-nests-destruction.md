@@ -4,7 +4,7 @@ title: Nest destruction and damage handling
 status: todo
 priority: 43
 complexity: 5
-track: noita
+epic: creatures
 depends: [creature-spawner-nests-entity]
 blocked-by: []
 areas: [entities, sim-rules]

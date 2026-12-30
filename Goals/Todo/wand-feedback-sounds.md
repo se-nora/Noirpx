@@ -3,7 +3,7 @@ id: wand-feedback-sounds
 title: The wand is heard to fizzle, recharge and change slot
 status: todo
 priority: 36
-track: noita
+epic: audio
 depends: [run-casts-held-input, streamed-run-sound-effects, audio-listener-own-event-lag]
 blocked-by: []
 areas: [audio, sim-rules, spell-system, host]

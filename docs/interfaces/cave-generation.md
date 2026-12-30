@@ -85,7 +85,7 @@ veins). The existing spawn/shaft contract (clearance radius 6, descent ≥ 32) i
 
 ## Sub-goals to create in GOALS.md
 
-Five new cave-generation goals, all `track: noita`, depending on `cave-navigation-bugfix`:
+Five new cave-generation goals, all `epic: world`, depending on `cave-navigation-bugfix`:
 
 | Goal | Focus |
 |------|-------|

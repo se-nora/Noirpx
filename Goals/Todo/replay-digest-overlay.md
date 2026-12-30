@@ -4,7 +4,7 @@ title: Show the recorded and replayed digest during hosted playback
 status: todo
 priority: 40
 complexity: 3
-track: infra
+epic: saves
 depends: [replay-host-playback]
 blocked-by: []
 areas: [app-host, hud]

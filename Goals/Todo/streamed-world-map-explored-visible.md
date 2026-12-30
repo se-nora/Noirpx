@@ -4,7 +4,7 @@ title: The whole-world map view shows the explored area around the markers
 status: todo
 priority: 20
 complexity: 3
-track: noita
+epic: interface
 depends: [streamed-map-local-view]
 blocked-by: []
 areas: [hud]

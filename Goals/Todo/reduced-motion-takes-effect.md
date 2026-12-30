@@ -4,7 +4,7 @@ title: Make Reduced Motion calm the screen
 status: todo
 priority: 36
 complexity: 5
-track: noita
+epic: interface
 depends: [camera-shake-visible, creature-hit-flash-fades]
 blocked-by: []
 areas: [game-presentation, renderer, app-host]

@@ -3,7 +3,7 @@ id: burning-liquids-hurt
 title: Burning oil, pitch and other fuel hurt whoever touches them
 status: todo
 priority: 46
-track: noita
+epic: materials
 depends: [wet-fire-interaction, player-harm-step]
 blocked-by: []
 areas: [sim-rules, entities, creature-ai, streaming, persistence-core, rendering]

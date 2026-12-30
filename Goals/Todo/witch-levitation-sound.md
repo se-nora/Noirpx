@@ -3,7 +3,7 @@ id: witch-levitation-sound
 title: Levitation has a sound that ends with the lift
 status: todo
 priority: 40
-track: noita
+epic: audio
 depends: [witch-jump-and-landing-sounds]
 blocked-by: []
 areas: [audio, sim-rules, host]

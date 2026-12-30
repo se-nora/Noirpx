@@ -20,7 +20,7 @@ id: example-goal
 title: Short imperative title
 status: todo
 priority: 30
-track: noita
+epic: engine
 depends: [other-goal]
 blocked-by: []
 areas: [sim-rules]
@@ -33,6 +33,9 @@ complexity: 5
 
 - `id` matches the file name and the branch `agent/<id>`; lowercase kebab-case.
 - `priority` is a fleet-wide rank; lower numbers dispatch first.
+- `epic` is the part of the game or its tooling the goal belongs to, as an epic
+  in Jira: exactly one from the fixed list that `goalq.py epics` prints. It only
+  groups goals; dispatch never reads it.
 - `depends` are goal ids that must be done first.
 - `areas` are coarse ownership tags; a goal does not start while a running goal
   shares one, unless a running pass takes it along as a related goal.

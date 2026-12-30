@@ -4,7 +4,7 @@ title: Splash when a creature's body falls into water
 status: todo
 priority: 45
 complexity: 5
-track: noita
+epic: materials
 depends: [player-body-splash, creature-ragdoll-remains, creature-knockouts-and-freezing, beacon-run-removal]
 blocked-by: []
 areas: [entities, ragdoll, sim-rules, persistence-core]

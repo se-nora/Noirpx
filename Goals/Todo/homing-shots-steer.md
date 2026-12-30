@@ -4,7 +4,7 @@ title: Make homing shots turn toward enemies
 status: todo
 priority: 38
 complexity: 7
-track: noita
+epic: spells-and-wands
 depends: []
 blocked-by: []
 areas: [spells, sim-rules, entities, streaming]

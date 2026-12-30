@@ -4,7 +4,7 @@ title: Core expansion/contraction logic for liquid↔gas phase changes
 status: todo
 priority: 50
 complexity: 5
-track: noita
+epic: materials
 depends: [material-property-catalog]
 blocked-by: []
 areas: [sim-rules]

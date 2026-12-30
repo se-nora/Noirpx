@@ -4,7 +4,7 @@ title: Falling debris shower — event kind, spawn, and physics
 status: todo
 priority: 51
 complexity: 6
-track: noita
+epic: world
 depends: [world-dynamic-events-scheduler, boss-arena-daily-seeds, draw-rigid-bodies, rigid-body-blast-impulse-scale]
 blocked-by: []
 areas: [sim-rules, sim-engine]

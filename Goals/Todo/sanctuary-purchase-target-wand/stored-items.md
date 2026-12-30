@@ -4,7 +4,7 @@ title: Ten stored item slots in the inventory screen
 status: todo
 priority: 16
 complexity: 4
-track: noita
+epic: player
 depends: [stored-wands-inventory, item-active-slots]
 blocked-by: []
 areas: [sim-rules, persistence-core, app-host, hud, ui]

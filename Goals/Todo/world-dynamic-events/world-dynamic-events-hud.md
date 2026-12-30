@@ -4,7 +4,7 @@ title: HUD event banner for world events
 status: todo
 priority: 47
 complexity: 4
-track: noita
+epic: world
 depends: [world-dynamic-events-scheduler, run-readout]
 blocked-by: []
 areas: [hud]

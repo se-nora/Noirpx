@@ -4,7 +4,7 @@ title: Attribute and shrink the phased material pass setup
 status: todo
 priority: 40
 complexity: 5
-track: perf
+epic: performance
 depends: [phased-benchmark-ab-comparison]
 blocked-by: []
 areas: [sim-engine]

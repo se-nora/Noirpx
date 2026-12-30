@@ -4,7 +4,7 @@ title: Host-level tests for the run stinger flows
 status: todo
 priority: 40
 complexity: 3
-track: noita
+epic: audio
 depends: [music-stinger-hooks]
 blocked-by: []
 areas: [app-host, host]

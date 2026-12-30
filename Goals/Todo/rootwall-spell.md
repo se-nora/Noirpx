@@ -4,7 +4,7 @@ title: A spell that grows a wooden wall between the witch and a threat
 status: todo
 priority: 43
 complexity: 6
-track: noita
+epic: spells-and-wands
 depends: []
 blocked-by: []
 areas: [spells, sim-rules, persistence-core, sandbox-scenarios, entities, audio, streaming]

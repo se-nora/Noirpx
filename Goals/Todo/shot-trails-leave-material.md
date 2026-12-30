@@ -3,7 +3,7 @@ id: shot-trails-leave-material
 title: Shots with a declared trail leave it behind
 status: todo
 priority: 40
-track: noita
+epic: spells-and-wands
 depends: [spell-carrier-copy-cap]
 blocked-by: []
 areas: [spells, sim-rules, entities, sandbox-scenarios, game-presentation, docs-interfaces]

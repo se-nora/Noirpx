@@ -4,7 +4,7 @@ title: Capture headless frames at an exact simulation tick
 status: todo
 priority: 45
 complexity: 4
-track: infra
+epic: tooling
 depends: []
 blocked-by: []
 areas: [app-host, tooling]

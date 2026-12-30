@@ -4,7 +4,7 @@ title: Let the player sink slowly and swim up in liquid
 status: todo
 priority: 40
 complexity: 5
-track: noita
+epic: player
 depends: [character-liquid-coupling]
 blocked-by: []
 areas: [character, sim-rules]

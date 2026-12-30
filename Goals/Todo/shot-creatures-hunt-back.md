@@ -4,7 +4,7 @@ title: A creature the witch shoots comes after her
 status: todo
 priority: 38
 complexity: 5
-track: noita
+epic: creatures
 depends: [creature-flee-when-hurt]
 blocked-by: []
 areas: [entities, creature-ai, persistence-core]

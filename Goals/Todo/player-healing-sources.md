@@ -4,7 +4,7 @@ title: Add healing ichor, a liquid found in sealed Cave Run vaults
 status: todo
 priority: 62
 complexity: 6
-track: noita
+epic: player
 depends: [boss-arena-daily-seeds]
 blocked-by: []
 areas: [sim-rules, worldgen]

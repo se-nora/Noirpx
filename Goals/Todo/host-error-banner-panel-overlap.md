@@ -3,7 +3,7 @@ id: host-error-banner-panel-overlap
 title: The host error banner does not hide panel content
 status: todo
 priority: 45
-track: infra
+epic: interface
 depends: [host-error-visible]
 blocked-by: []
 areas: [hud]

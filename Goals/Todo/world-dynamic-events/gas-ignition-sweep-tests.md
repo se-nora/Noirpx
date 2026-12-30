@@ -4,7 +4,7 @@ title: Gas ignition sweep fixture tests
 status: todo
 priority: 53
 complexity: 4
-track: noita
+epic: world
 depends: [gas-ignition-sweep-kind]
 blocked-by: []
 areas: [sim-rules]

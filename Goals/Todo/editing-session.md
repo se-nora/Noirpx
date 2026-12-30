@@ -4,7 +4,7 @@ title: One module runs crafting, wand editing and wand assembly
 status: todo
 priority: 23
 complexity: 6
-track: infra
+epic: spells-and-wands
 depends: [wand-edit-sends-rearrangement, run-readout]
 blocked-by: []
 areas: [game-presentation, app-host, hud, simulation-worker, tests-infra, docs-interfaces]

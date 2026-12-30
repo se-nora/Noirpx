@@ -4,7 +4,7 @@ title: Gas ignition sweep event kind + handler
 status: todo
 priority: 51
 complexity: 5
-track: noita
+epic: world
 depends: [world-dynamic-events-scheduler]
 blocked-by: []
 areas: [sim-rules]

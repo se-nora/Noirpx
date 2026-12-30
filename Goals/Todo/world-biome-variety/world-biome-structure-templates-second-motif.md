@@ -4,7 +4,7 @@ title: Add a second walkable room layout per biome
 status: todo
 priority: 46
 complexity: 5
-track: noita
+epic: world
 depends: [world-biome-structure-templates-open-access, boss-arena-daily-seeds]
 blocked-by: []
 areas: [worldgen, streaming]

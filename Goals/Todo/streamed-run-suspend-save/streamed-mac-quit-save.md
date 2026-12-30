@@ -4,7 +4,7 @@ title: Keep a streamed run when the Mac app is quit or its window closed
 status: todo
 priority: 30
 complexity: 4
-track: noita
+epic: saves
 depends: [streamed-resume-record]
 blocked-by: []
 areas: [app-host, simulation-worker]

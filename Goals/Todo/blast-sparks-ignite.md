@@ -4,7 +4,7 @@ title: Blast sparks are simulated and can ignite
 status: todo
 priority: 37
 complexity: 8
-track: noita
+epic: materials
 depends: [particle-purpose-cleanup]
 blocked-by: []
 areas: [sim-rules, persistence-core, rendering]

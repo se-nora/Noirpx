@@ -3,7 +3,7 @@ id: oil-trail-modifier
 title: A modifier that lays an oil trail behind a shot
 status: todo
 priority: 46
-track: noita
+epic: spells-and-wands
 depends: [shot-trails-leave-material]
 blocked-by: []
 areas: [spells, spell-system, sandbox-scenarios, docs-interfaces]

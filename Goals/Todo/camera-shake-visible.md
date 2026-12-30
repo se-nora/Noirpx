@@ -4,7 +4,7 @@ title: Camera shake that can actually be seen
 status: todo
 priority: 37
 complexity: 5
-track: noita
+epic: graphics
 depends: [rendering-pipeline-foundation]
 blocked-by: []
 areas: [rendering, sim-engine]

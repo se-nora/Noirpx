@@ -4,7 +4,7 @@ title: Keep the player and creature lights with their drawn sprites
 status: todo
 priority: 50
 complexity: 3
-track: noita
+epic: graphics
 depends: [entity-render-interpolation]
 blocked-by: []
 areas: [rendering]

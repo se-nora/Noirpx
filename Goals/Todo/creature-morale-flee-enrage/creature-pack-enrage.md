@@ -4,7 +4,7 @@ title: Enrage pack mates when one of them dies
 status: todo
 priority: 40
 complexity: 6
-track: noita
+epic: creatures
 depends: [creature-flee-when-hurt, creature-windup-cue]
 blocked-by: []
 areas: [entities, creature-ai, rendering, renderer]

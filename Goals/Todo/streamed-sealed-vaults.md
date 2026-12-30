@@ -4,7 +4,7 @@ title: Sealed reward vaults in the Streamed Run
 status: todo
 priority: 44
 complexity: 5
-track: noita
+epic: world
 depends: [world-biome-structure-templates-streamed, boss-arena-daily-seeds]
 blocked-by: []
 areas: [worldgen, streaming]

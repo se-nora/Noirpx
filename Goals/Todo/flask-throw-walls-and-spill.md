@@ -3,7 +3,7 @@ id: flask-throw-walls-and-spill
 title: A thrown flask stops at walls and loses no liquid
 status: todo
 priority: 36
-track: noita
+epic: player
 depends: []
 blocked-by: []
 areas: [character, sim-rules, persistence-core]

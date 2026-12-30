@@ -4,7 +4,7 @@ title: Build one landmark into each surface region
 status: todo
 priority: 50
 complexity: 6
-track: noita
+epic: world
 depends: [overworld-surface-regions, world-biome-structure-templates-open-access, boss-arena-daily-seeds]
 blocked-by: []
 areas: [worldgen, streaming]

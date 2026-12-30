@@ -4,7 +4,7 @@ title: Scroll the camera at screen-pixel granularity
 status: todo
 priority: 24
 complexity: 6
-track: noita
+epic: graphics
 depends: [noita-view-width, pointer-cell-follows-camera, render-graph-composed-frame]
 blocked-by: []
 areas: [rendering, renderer, app-host]

@@ -4,7 +4,7 @@ title: Keep creatures clear of the player when a streamed run is loaded
 status: todo
 priority: 38
 complexity: 3
-track: noita
+epic: creatures
 depends: [streamed-run-save-slots, streamed-creature-simulation]
 blocked-by: []
 areas: [streaming, entities]

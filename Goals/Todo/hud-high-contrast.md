@@ -4,7 +4,7 @@ title: Make the High Contrast switch work
 status: todo
 priority: 44
 complexity: 5
-track: noita
+epic: interface
 depends: [reduced-motion-takes-effect]
 blocked-by: []
 areas: [game-presentation, hud, app-host]

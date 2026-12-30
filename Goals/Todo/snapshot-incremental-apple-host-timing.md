@@ -4,7 +4,7 @@ title: Measure real MetalRenderer.draw and SnapshotBundle publish against the 2 
 status: todo
 priority: 40
 complexity: 5
-track: perf
+epic: performance
 depends: [snapshot-incremental-6-perf-tests, renderer-atlas-effective-incremental, snapshot-publisher]
 blocked-by: []
 areas: [renderer, app-host, tests-infra]

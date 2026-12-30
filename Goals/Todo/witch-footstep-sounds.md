@@ -3,7 +3,7 @@ id: witch-footstep-sounds
 title: Footsteps sound according to the ground the witch walks on
 status: todo
 priority: 38
-track: noita
+epic: audio
 depends: [witch-jump-and-landing-sounds]
 blocked-by: []
 areas: [audio, sim-rules, host]

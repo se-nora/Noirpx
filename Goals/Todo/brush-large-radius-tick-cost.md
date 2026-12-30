@@ -4,7 +4,7 @@ title: Measure and bound the tick cost of the largest held brush
 status: todo
 priority: 40
 complexity: 8
-track: perf
+epic: performance
 depends: [brush-held-tick-cost]
 blocked-by: []
 areas: [sim-engine, perf]

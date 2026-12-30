@@ -4,7 +4,7 @@ title: Streamed ground chasers follow paths
 status: todo
 priority: 50
 complexity: 7
-track: noita
+epic: creatures
 depends: [creature-pathing-generated-caves, streamed-creature-cap-benchmark]
 blocked-by: []
 areas: [creature-ai, entities, streaming]

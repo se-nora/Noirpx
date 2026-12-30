@@ -4,7 +4,7 @@ title: The guard fight that opens the streamed goal room
 status: todo
 priority: 24
 complexity: 8
-track: noita
+epic: run
 depends: [streamed-guard-arena-room, boss-as-creature, streamed-killed-record-save, streamed-run-won-ending]
 blocked-by: []
 areas: [sim-rules, entities, persistence-core, streaming]

@@ -3,7 +3,7 @@ id: run-discard-confirm
 title: A stray R or N key does not discard a living run
 status: todo
 priority: 23
-track: noita
+epic: run
 depends: []
 blocked-by: []
 areas: [app-host, game-presentation, hud, input-adapters-macos]

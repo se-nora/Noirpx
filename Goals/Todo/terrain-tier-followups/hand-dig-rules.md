@@ -4,7 +4,7 @@ title: Make the hand dig respect hardness, gold and frozen
 status: todo
 priority: 44
 complexity: 4
-track: noita
+epic: player
 depends: []
 blocked-by: []
 areas: [sim-rules, character]

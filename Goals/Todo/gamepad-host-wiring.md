@@ -4,7 +4,7 @@ title: Play with a game controller on macOS and iOS
 status: todo
 priority: 51
 complexity: 6
-track: platform
+epic: controls
 depends: [gamepad-adapter-real, keyboard-mouse-held-input, keyboard-mouse-host-wiring, touch-adapter-host-wiring]
 blocked-by: []
 areas: [input-adapters, host, app-host]

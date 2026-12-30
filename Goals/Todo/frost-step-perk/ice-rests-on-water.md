@@ -3,7 +3,7 @@ id: ice-rests-on-water
 title: Ice rests on water instead of sinking
 status: todo
 priority: 53
-track: noita
+epic: materials
 depends: [material-thermal-model]
 blocked-by: []
 areas: [sim-rules, sandbox-scenarios]

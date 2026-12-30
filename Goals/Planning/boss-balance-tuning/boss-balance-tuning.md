@@ -4,7 +4,7 @@ title: Tune the Facet Regent fight
 status: planning
 priority: 32
 complexity: 5
-track: noita
+epic: creatures
 depends: [boss-as-creature, boss-reward-always-kept]
 blocked-by: []
 areas: [entities, sim-rules]

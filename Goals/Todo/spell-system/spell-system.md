@@ -5,7 +5,7 @@ title: Spell system
 status: todo
 priority: 46
 complexity: 3
-track: noita
+epic: spells-and-wands
 depends: [character-controller, health-damage-system, material-property-catalog, spell-modifier-effects, spell-modifier-chaining, wand-casting-core, projectile-physics, recoil-application]
 blocked-by: []
 areas: [sim-rules, spells]

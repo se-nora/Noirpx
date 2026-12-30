@@ -4,7 +4,7 @@ title: Find how a player can see a band's pockets in the running game
 status: todo
 priority: 26
 complexity: 5
-track: noita
+epic: world
 depends: [streamed-band-pocket-density]
 blocked-by: []
 areas: [rendering, worldgen]

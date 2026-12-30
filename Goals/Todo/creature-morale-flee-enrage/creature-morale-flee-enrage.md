@@ -4,7 +4,7 @@ title: Confirm fleeing and enraged creatures work together
 status: todo
 priority: 40
 complexity: 3
-track: noita
+epic: creatures
 depends: [creature-factions-and-packs, creature-flee-when-hurt, creature-pack-enrage]
 blocked-by: []
 areas: [entities, creature-ai]

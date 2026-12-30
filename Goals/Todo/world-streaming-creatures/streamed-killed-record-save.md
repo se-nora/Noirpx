@@ -4,7 +4,7 @@ title: Keep streamed kills across save and restore
 status: todo
 priority: 20
 complexity: 5
-track: noita
+epic: saves
 depends: [streamed-creature-simulation, streamed-run-save-slots]
 blocked-by: []
 areas: [persistence-core, streaming, entities]

@@ -4,7 +4,7 @@ title: The flask is the only liquid inventory
 status: todo
 priority: 38
 complexity: 6
-track: noita
+epic: player
 depends: []
 blocked-by: []
 areas: [character, sim-rules, persistence-core]

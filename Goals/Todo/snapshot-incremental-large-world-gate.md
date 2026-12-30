@@ -3,7 +3,7 @@ id: snapshot-incremental-large-world-gate
 title: Binding dirty/live and precision gates on a large-world benchmark scene
 status: todo
 priority: 40
-track: perf
+epic: performance
 depends: [snapshot-incremental-6-perf-tests, snapshot-dirty-precision]
 blocked-by: []
 areas: [tests-infra]

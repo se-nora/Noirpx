@@ -4,7 +4,7 @@ title: Frozen player cannot collect or pour with the flask; wand cast gate has i
 status: todo
 priority: 33
 complexity: 2
-track: noita
+epic: player
 depends: [player-status-effects]
 blocked-by: []
 areas: [character]

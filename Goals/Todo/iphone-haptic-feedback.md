@@ -4,7 +4,7 @@ title: iPhone taps for harm, nearby blasts, her casts and her landings
 status: todo
 priority: 47
 complexity: 5
-track: noita
+epic: controls
 depends: [run-casts-held-input]
 blocked-by: []
 areas: [app-host, host, hud, game-presentation, simulation-worker, sim-rules, docs-interfaces]

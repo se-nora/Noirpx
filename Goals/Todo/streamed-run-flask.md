@@ -5,7 +5,7 @@ status: todo
 priority: 19
 complexity: 6
 runner: claude
-track: noita
+epic: player
 depends: [world-continuous-descent]
 blocked-by: []
 areas: [sim-rules, persistence-core, app-host, hud]

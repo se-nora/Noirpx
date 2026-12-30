@@ -4,7 +4,7 @@ title: Place the hexmage in generated caves
 status: todo
 priority: 36
 complexity: 5
-track: noita
+epic: creatures
 depends: [creature-wand-state-persistence, cave-run-creature-habitat-gaps, boss-arena-daily-seeds]
 blocked-by: []
 areas: [entities, worldgen, streaming]

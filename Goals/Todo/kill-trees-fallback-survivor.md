@@ -3,7 +3,7 @@ id: kill-trees-fallback-survivor
 title: Do not leave a hung build's process alive when the process table read fails
 status: todo
 priority: 30
-track: infra
+epic: tooling
 depends: [hosted-test-watchdog-unwatched-under-load]
 blocked-by: []
 areas: [tooling, tests-infra]

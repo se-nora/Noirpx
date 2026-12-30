@@ -4,7 +4,7 @@ title: Destination arrays written into ChunkScratch
 status: todo
 priority: 35
 complexity: 7
-track: perf
+epic: performance
 depends: [sim-scratch-buffers, phased-benchmark-ab-comparison]
 blocked-by: []
 areas: [sim-rules]

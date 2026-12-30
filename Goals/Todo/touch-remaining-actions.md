@@ -4,7 +4,7 @@ title: Give touch wand-slot, crafting and flask controls
 status: todo
 priority: 40
 complexity: 5
-track: platform
+epic: controls
 depends: [touch-sibling-goals-reconcile, touch-adapter-host-wiring]
 blocked-by: []
 areas: [ui, hud, app-host]

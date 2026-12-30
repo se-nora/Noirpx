@@ -9,6 +9,9 @@ depends: [streamed-run-seed-and-modifiers]
 blocked-by: []
 areas: [app-host, simulation-worker, game-presentation, docs-interfaces]
 runner: claude
+refinement-costs: 5.85
+refinement-costs-architect: 2.52
+refinement-costs-manager: 3.33
 ---
 
 ## Why

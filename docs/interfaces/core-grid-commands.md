@@ -149,7 +149,8 @@ steps after entity commands follow the pass.
   `GoldenDigests.phasedTable`, check it. Run them with
   `sh scripts/phased-replay-gate.sh <wt>`; with `--tsan` appended
   (`sh scripts/phased-replay-gate.sh <wt> --tsan`) they run under
-  ThreadSanitizer in `.build/tsan`.
+  ThreadSanitizer in `.build/tsan`, together with `StreamedPregenerationTests`
+  and `StartingRunCacheConcurrencyTests`.
 - **When the TSan gate is required.** `sh scripts/checks.sh <wt> --full` runs
   it, so every merge passes it. Run it by hand (`sh scripts/phased-replay-gate.sh
   <wt> --tsan`) before handing over any change that touches what units of one
@@ -157,8 +158,9 @@ steps after entity commands follow the pass.
   `COWArray.swift`, the phased pass in `Simulation.swift` and
   `SimulationSchedule.swift`, any new mutable state a unit reads or writes
   during a phase, and any shared mutable state used by code that runs in the
-  lighting pass's worker threads. A TSan warning fails the gate even when every
-  digest matches.
+  lighting pass's worker threads. The same holds for `StartingRunCache.swift`
+  and `Simulation.detachStorage()`, whose runs move between threads. A TSan
+  warning fails the gate even when every digest matches.
 - **Session only.** The schedule is not part of snapshots, digests or saves,
   and `digestVersion`, the rules version and the save format do not depend on
   it. `loadCaveRun(from:)` and `loadRunSaveState(_:)` keep the schedule of the

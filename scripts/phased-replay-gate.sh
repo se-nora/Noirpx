@@ -12,9 +12,10 @@
 # The slow-tier seed-42 test (testCrossSeed42_256x128PhasedSlow) is deliberately
 # outside the filter, so the counts stay 8 tests / 24 lines.
 # --tsan mode: runs the same tests plus PhasedScheduleTests,
-# PhasedScheduleBoundaryTests and StreamedPregenerationTests under
+# PhasedScheduleBoundaryTests, StreamedPregenerationTests and
+# StartingRunCacheConcurrencyTests under
 # ThreadSanitizer (--sanitize=thread) in the separate scratch path .build/tsan,
-# so .build is not invalidated. Also requires every test of those three
+# so .build is not invalidated. Also requires every test of those four
 # classes to pass and 0 ThreadSanitizer warnings.
 # --tsan-build mode: only builds what --tsan runs, with the same options, so
 # that a --tsan run after it compiles nothing. On failure it prints the errors
@@ -43,7 +44,7 @@ cd "$wt"
 
 if [ "$tsan" -eq 1 ]; then
   SCRATCH=".build/tsan"
-  filter='PhasedScheduleTests/|PhasedScheduleBoundaryTests/|StreamedPregenerationTests/|/testPhasedReplay'
+  filter='PhasedScheduleTests/|PhasedScheduleBoundaryTests/|StreamedPregenerationTests/|StartingRunCacheConcurrencyTests/|/testPhasedReplay'
   default_log="$SCRATCH/phased-replay-gate-tsan.log"
   [ "$build_only" -eq 0 ] || default_log="$SCRATCH/phased-replay-gate-tsan-build.log"
 else
@@ -97,7 +98,7 @@ bad_cases=$(grep -cE "' (failed|skipped)" "$log" || true)
 [ "$bad_cases" = 0 ] || note_failure "$bad_cases test cases failed or were skipped"
 
 if [ "$tsan" -eq 1 ]; then
-  for class in PhasedScheduleTests PhasedScheduleBoundaryTests StreamedPregenerationTests; do
+  for class in PhasedScheduleTests PhasedScheduleBoundaryTests StreamedPregenerationTests StartingRunCacheConcurrencyTests; do
     expected=$(grep -c '^    func test' "Tests/SimulationCoreTests/$class.swift" || true)
     passed=$(grep -oE "Test Case '-\[SimulationCoreTests\.$class test[A-Za-z0-9_]+\]' passed" "$log" | wc -l | tr -d ' ')
     if [ "$expected" = 0 ] || [ "$passed" != "$expected" ]; then
@@ -117,7 +118,7 @@ if [ -n "$failed" ]; then
 fi
 
 if [ "$tsan" -eq 1 ]; then
-  echo "phased-replay-gate: tsan: 8 replay tests, 24 trace lines, PhasedSchedule and StreamedPregeneration suites passed, 0 ThreadSanitizer warnings (log: $log)"
+  echo "phased-replay-gate: tsan: 8 replay tests, 24 trace lines, PhasedSchedule, StreamedPregeneration and StartingRunCacheConcurrency suites passed, 0 ThreadSanitizer warnings (log: $log)"
 else
   echo "phased-replay-gate: 8 replay tests passed, 24 trace lines (log: $log)"
 fi

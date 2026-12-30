@@ -13,7 +13,8 @@ private func ordered(_ left: ChunkPosition, _ right: ChunkPosition) -> Bool {
 /// Reading `snapshot` on an unmutated copy may refresh the shared cache; every
 /// build checks it against the live chunks, so this never changes what another
 /// copy publishes. A value and its unmutated copies must stay on one thread or
-/// isolation domain (`Simulation` is not `Sendable`).
+/// isolation domain (`Simulation` is not `Sendable`); `detachStorage()` frees a
+/// copy from that.
 public struct Simulation {
     /// One allocated chunk. Internal so the phased material pass
     /// (`PhasedChunkTable`) can address its arrays; only `Simulation` and the
@@ -430,15 +431,32 @@ public struct Simulation {
     /// chunks, so neither the occupied slots nor the cell contents stay shared.
     /// `advance()` calls it once up front and then writes in place, because
     /// its readers hold the table. A shared table implies a shared cache box:
-    /// only a value copy shares them, and it shares both. The new box is empty,
-    /// not a copy, because a copied box would share its `SnapshotChunkTable`
-    /// objects; the next build fills it from the live chunks.
+    /// only a value copy shares them, and it shares both.
     private mutating func makeChunkStorageUnique() {
         guard !isAdvancing, !isKnownUniquelyReferenced(&chunkTable) else { return }
+        replaceChunkStorage()
+        storageCopyCount &+= 1
+    }
+
+    /// Gives this value storage no other copy can reach, so it may move to
+    /// another thread than the value it was copied from: its own chunks, an
+    /// empty snapshot cache and no phased scratch (the next phased tick makes
+    /// one, and `phasedDiagnostics` is empty until then). The cell buffers stay
+    /// shared until a write, which copies a buffer another value still holds.
+    /// Not counted in `storageCopyCount`, which counts copies a write forced.
+    /// Call between ticks.
+    mutating func detachStorage() {
+        replaceChunkStorage()
+        phasedScratch = nil
+    }
+
+    /// Swaps in a new table of independent chunks and an empty snapshot cache.
+    /// The new box is empty, not a copy, because a copied box would share its
+    /// `SnapshotChunkTable` objects; the next build fills it from the live chunks.
+    private mutating func replaceChunkStorage() {
         chunkTable = ChunkTable(slots: chunkTable.slots.map { $0?.independentCopy() },
                                 overflow: chunkTable.overflow.mapValues { $0.independentCopy() })
         snapshotAssemblyCache = SnapshotCache()
-        storageCopyCount &+= 1
     }
 
     /// Returns the flat-array slot index for `chunk` when inside `worldRect`,

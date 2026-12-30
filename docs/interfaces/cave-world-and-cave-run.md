@@ -785,6 +785,42 @@ input types (`InputSnapshot` in `InputAdapters`) depend on `SimulationCore`;
   `SimulationError.bossArenaPlacementFailed` when the world has no place for it
   (see [Boss arena and encounter](#boss-arena-and-encounter)).
 
+### Starting run cache
+
+`StartingRunCache(capacity: 10)` returns the run `CaveRun.init` creates and
+keeps the most recently used ones, so a repeated request copies a stored run
+instead of generating it. `run(seed:width:height:level:biomeConfig:modifiers:schedule:skipCache:progressCallback:)`
+has the defaults of `CaveRun.init`. It is safe to call from several threads.
+
+- **What is stored.** The finished new `CaveRun`, at tick 1 (after the
+  world-stamping tick), not the `CaveWorld`: generation is only about half the
+  cost of a new run. `nextLevel`, `exitSanctuary` and `restore` do not use it.
+- **Key.** Every input that affects the run: seed, width, height, level,
+  resolved biome config, modifiers and schedule (worker count). A nil config and
+  the level's roster config passed explicitly share an entry. A new parameter of
+  `CaveRun.init` that affects the run goes into `StartingRunCache.Inputs` too.
+- **Use order.** A hit and a store both count as a use. Storing one more than
+  `capacity` drops the least recently used run. A thrown error is not stored.
+- **Detachment.** `Simulation` copies share chunk storage and a snapshot cache
+  that reads write to. A run is therefore stored and served as a detached copy
+  (`Simulation.detachStorage()`), made under the lock: its own chunks, an empty
+  snapshot cache, no phased scratch, and cell buffers shared only until a
+  write. No returned run can change the stored one or another returned one. A
+  detached copy adds nothing to `storageCopyCount`, and its `phasedDiagnostics`
+  are empty until its first tick.
+- **Generating.** A miss generates outside the lock. Two callers missing the
+  same inputs at once both generate, and the first stored run stays.
+- **Progress.** An entry keeps the events its generation sent; a hit sends them
+  again, in order.
+- **Skipping.** `skipCache: true` generates and neither reads nor changes the
+  cache. A caller that builds the same inputs twice to compare the results must
+  pass it or use no cache: otherwise it compares a run with a copy of itself,
+  which also shares the original's Dictionary iteration order.
+- **Injected arena failures.** `forcesArenaPlacementFailure` is an argument of
+  `CaveRun`'s internal initializer only, so no request with it reaches the cache.
+- **Who uses it.** It is opt-in and meant for the hosted tests. The game does
+  not use it: every run a player starts is generated.
+
 ### Boss arena and encounter
 
 Level `CaveRun.bossLevel` (8) holds one boss, the Facet Regent, unless the run

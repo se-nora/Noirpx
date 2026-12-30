@@ -9,6 +9,9 @@ blocked-by: []
 areas: [character, sim-rules, persistence-core]
 runner: claude
 complexity: 5
+refinement-costs: 5.63
+refinement-costs-architect: 1.88
+refinement-costs-manager: 3.75
 ---
 
 ## Why

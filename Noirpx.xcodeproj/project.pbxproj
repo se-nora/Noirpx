@@ -49,6 +49,8 @@
 		A10000000000000000000D07 /* LevelCompleteTransitionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000D07 /* LevelCompleteTransitionTests.swift */; };
 		A10000000000000000000D08 /* PublishedBundleRetentionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000D08 /* PublishedBundleRetentionTests.swift */; };
 		F17E57A7C40000000000002A /* TestWatchObserver.swift in Sources */ = {isa = PBXBuildFile; fileRef = F17E57A7C40000000000002B /* TestWatchObserver.swift */; };
+		DA11D5EED000000000000001 /* DailyWorld.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA11D5EED000000000000002 /* DailyWorld.swift */; };
+		DA11D5EED000000000000011 /* StreamedRunControllers.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA11D5EED000000000000012 /* StreamedRunControllers.swift */; };
 		A10000000000000000000D09 /* LevelBuildFailureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000D09 /* LevelBuildFailureTests.swift */; };
 		A10000000000000000000D0A /* WandAssemblyHostTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000D0A /* WandAssemblyHostTests.swift */; };
 		A10000000000000000000D0B /* MusicMomentDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000D0B /* MusicMomentDetector.swift */; };
@@ -278,6 +280,8 @@
 		A2000000000000000000F006 /* AudioEngineListenerSmoothingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioEngineListenerSmoothingTests.swift; sourceTree = "<group>"; };
 		A2000000000000000000F007 /* GameModelListenerWiringTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameModelListenerWiringTests.swift; sourceTree = "<group>"; };
 		F17E57A7C40000000000002B /* TestWatchObserver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestWatchObserver.swift; sourceTree = "<group>"; };
+		DA11D5EED000000000000002 /* DailyWorld.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/WorldTestSupport/DailyWorld.swift; sourceTree = SOURCE_ROOT; };
+		DA11D5EED000000000000012 /* StreamedRunControllers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/WorldTestSupport/StreamedRunControllers.swift; sourceTree = SOURCE_ROOT; };
 		A20000000000000000000D09 /* LevelBuildFailureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LevelBuildFailureTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000D0A /* WandAssemblyHostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WandAssemblyHostTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000D0B /* MusicMomentDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicMomentDetector.swift; sourceTree = "<group>"; };
@@ -557,6 +561,8 @@
 				A2000000000000000000F006 /* AudioEngineListenerSmoothingTests.swift */,
 				A2000000000000000000F007 /* GameModelListenerWiringTests.swift */,
 				F17E57A7C40000000000002B /* TestWatchObserver.swift */,
+				DA11D5EED000000000000002 /* DailyWorld.swift */,
+				DA11D5EED000000000000012 /* StreamedRunControllers.swift */,
 				A20000000000000000000D09 /* LevelBuildFailureTests.swift */,
 				A20000000000000000000D0A /* WandAssemblyHostTests.swift */,
 				A20000000000000000000D0C /* MusicMomentDetectorTests.swift */,
@@ -914,6 +920,8 @@
 				A1000000000000000000F006 /* AudioEngineListenerSmoothingTests.swift in Sources */,
 				A1000000000000000000F007 /* GameModelListenerWiringTests.swift in Sources */,
 				F17E57A7C40000000000002A /* TestWatchObserver.swift in Sources */,
+				DA11D5EED000000000000001 /* DailyWorld.swift in Sources */,
+				DA11D5EED000000000000011 /* StreamedRunControllers.swift in Sources */,
 				A10000000000000000000D09 /* LevelBuildFailureTests.swift in Sources */,
 				A10000000000000000000D0A /* WandAssemblyHostTests.swift in Sources */,
 				A10000000000000000000D0C /* MusicMomentDetectorTests.swift in Sources */,

@@ -57,7 +57,7 @@ public struct StreamedWorldGenerator: Sendable {
 
     // Carved paths.
     static let corridorHalfWidth = 12
-    static let galleryHalfHeight = 12
+    public static let galleryHalfHeight = 12
     /// Depth of a band's gallery center below the band's nominal top
     /// (`bandSpacing * band`), before the meander of -640...640.
     static let galleryCenterOffset = 2_304

@@ -105,6 +105,27 @@ final class WitchLayerTests: XCTestCase {
         XCTAssertEqual(drawn(camera: CellPosition(x: -30, y: -96)).row, -2)
     }
 
+    /// After standing for two seconds her picture is as tall as her box.
+    func testSettledWitchMeasuresHerBox() {
+        let standing = FixtureCharacter(position: player, grounded: true, verticalVelocity: 0, verticalRemainder: 0)
+        for direction in [1, -1] {
+            var body = WitchBody(at: player)
+            for tick in 0..<120 {
+                body.advance(before: standing, after: standing, horizontal: tick == 0 ? direction : 0,
+                             isBlocked: { $0.y < self.player.y })
+            }
+            XCTAssertEqual(body.facing, direction > 0 ? .right : .left)
+            XCTAssertNil(body.lastError)
+            var layer = WitchLayer()
+            layer.draw(RenderWitch(body), cameraX: camera.x, cameraY: camera.y, columns: Self.columns, rows: Self.rows)
+            let drawnRows = (0..<WitchRasterizer.height).filter { row in
+                (0..<WitchRasterizer.width).contains { layer.pixels[4 * (row * WitchRasterizer.width + $0) + 3] != 0 }
+            }
+            print("WITCH_SETTLED facing=\(body.facing) rows=\(drawnRows.count)")
+            XCTAssertEqual(drawnRows.count, FixtureCharacter.height * Self.side)
+        }
+    }
+
     /// A view cuts her where it ends: the small view shows what the middle of a
     /// larger one shows.
     func testPictureIsClippedToTheView() {

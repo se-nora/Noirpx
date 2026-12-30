@@ -42,3 +42,5 @@ Tests/SimulationCoreTests/SaveResumeTests.swift	1	fire did not reach the died ou
 Tests/SimulationCoreTests/TestXCTSkip.swift	1	skips on purpose: checks that the runner reports a skip
 Tests/SandboxScenariosTests/WitchPoseEvidenceTests.swift	1	env-gated picture and clip output NOIRPX_WITCH_POSE_EVIDENCE=<dir>, run by hand
 Tests/SandboxScenariosTests/DetachedTerrainSpikeEvidenceTests.swift	1	env-gated videos, stills and measurements NOIRPX_DETACHED_TERRAIN_SPIKE=<dir>, run by hand
+Tests/SimulationCoreTests/WitchSizeSaveFixtureTests.swift	1	fixture writer NOIRPX_WRITE_SAVE_FIXTURES=<dir>, run by hand
+Tests/SimulationCoreTests/WitchBodyTimingTests.swift	1	env-gated benchmark: NOIRPX_BENCHMARK=1 (set by checks.sh --full)

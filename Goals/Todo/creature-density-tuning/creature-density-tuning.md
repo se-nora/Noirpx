@@ -6,7 +6,7 @@ priority: 46
 complexity: 4
 track: noita
 depends: [creature-roster-breadth, creature-density-spike, streamed-creature-habitat-gaps]
-blocked-by: [nora-decision-creature-limits]
+blocked-by: []
 areas: [entities, worldgen, streaming]
 group: creature-density-tuning
 runner: claude

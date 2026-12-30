@@ -62,7 +62,9 @@ change.
   `glinting_texels > 0` (CPU light map bytes differ between the real and the
   surface-cleared mask), `gpu_cleared_differing_bytes > 0`. No new `XCTSkip`
   site (Tests/skip-list.tsv unchanged). `scripts/checks.sh --full` sets
-  NOIRPX_BENCHMARK=1, so these gate full runs.
+  NOIRPX_BENCHMARK=1, so these gate full runs. It also sets NOIRPX_BENCHMARK_GATE=1
+  (as `--rerun` does), under which the benchmark takes one sample and no warm-up: the new
+  scene keeps that path, and a run by hand keeps the full samples.
 - PLAN.md: under "Lighting pass baseline (water glint)" replace the one-off A/B
   paragraph with the in-repo measurement: the water row, GPU p50 next to the
   cave, the paired ratio median and quartiles per timing mode, CPU mask and

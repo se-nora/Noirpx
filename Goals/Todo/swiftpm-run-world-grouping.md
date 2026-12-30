@@ -17,6 +17,10 @@ This is step 3 of `swiftpm-run-file-cache`. Separate test processes regenerate t
 tests by world was estimated to save 44 to 57 s; that figure was simulated, not measured. It needs
 `StartingRunCache` on main.
 
+`test-suite-profile-and-prune` deleted 21 package test methods and made others cheaper, so measure on that suite.
+Its `docs/test-suite-audit.md` records the unit step at 1000 s wall and 2408 s CPU, and world generation at 33.5% of
+the summed per-test seconds of an earlier run of the same day (both loaded, indicative only).
+
 ## Scope
 
 - Opt SwiftPM tests into `StartingRunCache` one by one, with the skip rule and verdicts of

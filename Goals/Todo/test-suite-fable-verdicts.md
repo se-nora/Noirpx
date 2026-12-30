@@ -1,0 +1,98 @@
+---
+id: test-suite-fable-verdicts
+title: Judge the remaining tests and carry out the deferred verdicts
+status: todo
+priority: 2
+track: tooling
+depends: [test-suite-profile-and-prune, boss-arena-daily-seeds]
+blocked-by: []
+areas: [tests-infra, tooling]
+runner: claude
+complexity: 8
+---
+
+## Why
+
+`test-suite-profile-and-prune` judged 392 tests and 14 script self-tests. The other classes sit in files that
+`boss-arena-daily-seeds` changes, were not reached, or are under 5 s, and 20 verdicts could not be carried out.
+`docs/test-suite-audit.md` lists all of them.
+
+## Scope
+
+Judging follows `docs/test-suite-audit/fable-packet-recipe.md`: every verdict comes from a Fable subagent on evidence
+without the pass's opinion. `docs/test-suite-audit/fable-batches.tsv` maps each batch to its classes.
+
+To judge:
+
+- the held classes of 5 s or more, 27 batches: worldgen-2, worldgen-3, streamed-4, streamed-5, saves-1 to saves-4,
+  saves-6 to saves-9, replay-1, presentation-1 to presentation-3, presentation-5, presentation-6, presentation-8,
+  presentation-10, hosted-run-3, hosted-run-4, hosted-run-6, hosted-io-1 to hosted-io-3, hosted-io-6;
+- the free classes not reached, 9 batches: worldgen-4, saves-5, replay-2, presentation-7, presentation-9,
+  presentation-11, hosted-run-5, hosted-io-4, hosted-io-5;
+- the classes under 5 s: 416 classes, 4,471 tests, 251.7 s in the baseline run;
+- `HeadlessWatchdogTests` (4 tests);
+- the `worldgen-1` classes again, on the merged code, with `docs/test-suite-audit/verdicts/worldgen-1.md` as input.
+
+Deferred verdicts, by test:
+
+| test or change | verdict |
+|---|---|
+| `BossArenaGenerationTests/testPlacementSucceedsOnThreeHundredSeeds` | covered |
+| `BossArenaGenerationTests/testArenaKeepsTheSpawnShaftOnEnclosedSeeds` | cheaper |
+| `BossArenaGenerationTests/testNoLooseMaterialBesideTheDoor` | cheaper |
+| `BossArenaGenerationTests/testArenaKeepsSpawnGoalVaultsAndStructures` | cheaper |
+| `BossArenaGenerationTests/testFlagOffLeavesEveryLevelWithoutAnArena` | cheaper |
+| `BossArenaGenerationTests`: pinned-seed kind assertions of `testArenaKeepsTheSpawnShaft`, seed 42 in `testTooSmallWorldHasNoArena` | part of a keep |
+| `CreatureRosterBreadthTests/testCaveRunSamplePlacesEveryRosteredSpeciesButTheListedGaps` | cheaper |
+| `CreatureRosterBreadthTests/testSameSeedRunsMatchAtEveryLevel` | cheaper |
+| `CreatureRosterBreadthTests/testLevelOneAddsOnlyHarmlessCreaturesToMain` | cheaper |
+| `NestPlacementTests/testFullMatrixOneToFiveValidNests` | cheaper |
+| `NestPlacementTests/testPlacementTime` | low value |
+| `StreamedPregenerationTests/testOffOnAndDelayedRunsMatchEveryStep` (selected by the TSan gate) | cheaper |
+| `StreamedRunBodySplashTests/testEntryThrowsExactlyOnceFromEveryHeight` | cheaper |
+| `StreamedRunTests/testPriorityRunKeepsGrownViewResident` and `testRunFollowsPriorityPolicy` (merge into one) | cheaper |
+| `StreamedWorldSlowTests/testDifferentPocketMaterialsAreNeverAdjacent` | cheaper |
+| `StreamedWorldSlowTests/testReplayDigestsEqualEveryTick` | covered |
+| `StreamedWorldBlendTests/testTerrainVersionIsFour` | duplicate |
+| `LevelCompleteTransitionTests/testDigToExitFromEveryHeightAboveTheBand` | cheaper |
+| `LevelCompleteTransitionTests/testDigToExitReachesTheSanctuaryWhateverTickItDigsOn` | cheaper |
+| `LevelCompleteTransitionTests/testDigToExitLeavesNoPaintForLevelTwo` | duplicate |
+| shared CaveRun row in `Sources/HUDRender/UICatalog.swift` (rest of `testShopSmallPhoneEntriesDrawALitReroll`) | cheaper |
+| doc comment in `StreamedLavaBand.swift` | trim |
+
+Also in scope:
+
+- Repeat the covering proofs that rest on `StreamedRunReplayTests` and `StreamedWorldPriorityReplayTests` if
+  `boss-arena-daily-seeds` changes more than imports, seed literals or comments there.
+- Hosted tests that type seeds 42 and 2 take the daily seeds (`AGENTS.md`).
+- The three tests of `WandLightDarkCaveTests` share a play, which saved nothing: the unit runner puts them in
+  separate processes. Revert the shared play or make it save.
+- Break the hosted assertion that the screen is `.playing` after dig-to-exit, and the three new checks of
+  `scripts/test-checks-build-gate.sh` (TSan build step, step CPU lines, benchmark gate variable), and record that each
+  fails.
+- `README.md`: the gate's lanes, the separate ThreadSanitizer build and `NOIRPX_BENCHMARK_GATE`.
+
+Cost, as measured on 2026-12-30 (`usage_report.py 2026-12-30`): 8 runs of the Fable reviewer agent, $27.04 list price,
+$3.38 a run at an average context of 68k. They judged 11 batches and one re-judgement, so a batch costs about $2.5 at
+most. The 36 unjudged batches and the `worldgen-1` re-judgement come to about $90. The normal caps are $100 a pass and
+$120 a goal (`scripts/runners/claude.json` of the loop skill), so judging and carrying out all of it does not fit under
+them. Split the goal, or take the batches in order of step time until the cap and file the rest.
+
+Out of scope: timing on a quiet machine (`test-suite-quiet-timing`), build and lane changes.
+
+## Acceptance
+
+- Every batch above has a verdict with every test named under `docs/test-suite-audit/verdicts/`, or is listed with why
+  it was not judged.
+- Every deferred verdict is carried out in its own commit or listed with why not.
+- Each deletion lists verdict, reason and saving; `covered` and `duplicate` also name the covering test, the break and
+  the assertion that failed under it.
+- For determinism, replay, save/resume and thread safety guarded by a deleted or cheapened test, a surviving test is
+  shown failing under a deliberate break.
+- Test counts reconcile; `scripts/checks.sh --full` passes with no new warning; `git diff main...HEAD --
+  Tests/ScenarioFingerprints` is empty.
+- `docs/test-suite-audit.md` and its tables are current.
+
+## Result
+
+Written at delivery.

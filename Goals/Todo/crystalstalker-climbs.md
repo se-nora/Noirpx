@@ -52,7 +52,9 @@ step and extents-as-wall read from `creature-flight`. Both runs use it.
   blasted away), it falls one cell per tick in every living state, without
   damage, until held. `velocity` stays zero while falling.
 - `canStand` means held. Terrain kills it only when a blocking cell is in its
-  body.
+  body. Once `creatures-fall-instead-of-dying` has landed, its rules replace
+  this and the "without damage" above: a blocking cell alone does not kill, and
+  landing costs what it costs the witch.
 - World edge: cells outside the Cave Run extents block a climber. Neither they
   nor unloaded streamed cells hold it from beside or above.
 - Stunned, unconscious and frozen bodies belong to

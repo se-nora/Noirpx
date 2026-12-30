@@ -4,7 +4,7 @@ title: Burning oil, pitch and other fuel hurt whoever touches them
 status: todo
 priority: 46
 epic: materials
-depends: [wet-fire-interaction, player-harm-step]
+depends: [wet-fire-interaction, player-harm-step, shared-status-and-contact-rules]
 blocked-by: []
 areas: [sim-rules, entities, creature-ai, streaming, persistence-core, rendering]
 complexity: 5
@@ -47,8 +47,10 @@ damage rules count fire. No new damage value, death cause or status source.
   tick, scaled as today) however many cells touch, cause fire, and the burning
   status fire gives. It counts towards the two-cell minimum of lava and acid, as
   fire does.
-- Creature: 1 fire damage per species contact cooldown and the burning status
-  fire gives. Species immune to fire (emberwing) take none.
+- Creature: the same as the player, through the shared contact rule of
+  `shared-status-and-contact-rules`: the same rate, cause and burning status,
+  scaled by the species' resistances. Species immune to fire (emberwing) take
+  none.
 - The fire immunity perk, sanctuary, wet bodies and water follow the rules
   `wet-fire-interaction` set for a fire cell, unchanged.
 

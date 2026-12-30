@@ -43,9 +43,9 @@ PLAN.md pillars 3 and 6.
 - There is no cap on lights today (worst case about 162 small lights in a
   streamed run, worked out, not measured). If one exists at delivery, which
   lights stay is deterministic.
-- Poisoned and electrified are drawn although nothing in the game deals poison
-  or electric damage yet. Tests set them directly and `## Result` says they were
-  never seen in play. Add no stand-in source.
+- Electrified is drawn although nothing in the game deals electric damage yet.
+  Tests set it directly and `## Result` says it was never seen in play. Add no
+  stand-in source.
 - Owner rule (2026-12-29, `particle-purpose-cleanup`): particles are welcome,
   but each one must have a purpose and an effect in the world. This goal adds no
   particles.
@@ -55,9 +55,7 @@ PLAN.md pillars 3 and 6.
   flash fade (`creature-hit-flash-fades`), berserk (`creature-pack-enrage`),
   bosses, sound and any simulation change.
 
-**Showcase.** A worm leaves a fire still burning, then goes out in water. Use a
-worm: at today's burn rate the other kinds die before they get there
-(`creature-burn-rate` holds that question and does not block this goal). Videos
+**Showcase.** A worm leaves a fire still burning, then goes out in water. Videos
 draw plain boxes until `captures-draw-composed-frame` lands, hence the
 dependency.
 

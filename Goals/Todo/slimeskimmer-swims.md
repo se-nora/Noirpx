@@ -48,7 +48,9 @@ step and extents-as-wall read from `creature-flight`.
   wander and chase (today movement runs only in wander, chase and fleeing, so an
   idle skimmer would hang over a drained pool). Stunned and frozen keep the
   existing rules. With partial support it rests and does not die.
-- Terrain kills it only when a blocking cell is in its body.
+- Terrain kills it only when a blocking cell is in its body. Once
+  `creatures-fall-instead-of-dying` has landed, its rules replace this: a
+  blocking cell alone does not kill, and landing costs what it costs the witch.
 - It reports `canStand` true while afloat, so `creature-liquid-coupling`'s
   current does not push it.
 - No random draws, no new saved field. Bump `SaveCodec.rulesVersion`.

@@ -33,9 +33,9 @@ Decided by the project owner:
 
 Parent umbrella goal. The sub-goals in `depends` deliver it in that order. Approved assumptions:
 
-1. **Blasts get weaker towards their edge.** Today every blast deals at least 100 damage anywhere in its reach, while
-   creatures have 2 to 60 health, so almost nothing survives one. Without this change nobody would ever see a blast knock out or
-   maim a living creature. Close to the centre blasts stay as deadly as now.
+1. **Blasts get weaker towards their edge**, for every body, the witch included (owner, 2026-12-30: the damage system
+   is consistent for everything alive). `creature-burn-rate` makes a blast cost `min(45, 6 x radius)` HP; close to the
+   centre it keeps that amount and it falls off towards the rim, so a blast can knock out or maim without always killing.
 2. **Level 8 keeps its closed arena, locked exit and reward.** An ordinary Facet Regent creature guards it. The health bar
    stays and works for any kind marked to show one.
 3. **The witch can lose limbs too.** A lost leg slows her, a lost wand arm slows casting, and a limb grows back after about a minute.
@@ -68,8 +68,9 @@ All numbers are first values, tuned in the goal that adds them.
 | Colour | slight shade shift | looks only |
 
 - Traits are set at spawn from the run's seed, so the same seed gives the same creatures. Worms also vary in length.
-- Health is counted in hundredths, as the witch's is in thousandths. With today's 2 or 3 whole points a 15 % difference would
-  disappear; now a tough crawler takes one shot more than a weak one. The average creature stays as strong as today.
+- Health is counted in thousandths, as the witch's is (`creature-health-thousandths`). With 2 or 3 whole points a 15 %
+  difference would disappear; in thousandths a tough crawler takes one shot more than a weak one. The average creature stays
+  as strong as today.
 
 **Stunned, unconscious, frozen**
 
@@ -77,7 +78,7 @@ All numbers are first values, tuned in the goal that adds them.
 |---|---|---|---|
 | Stunned | a blast that hurts it, or electricity while wet (both as today) | goes limp and falls | 60 ticks, as today |
 | Unconscious | one projectile, blast or bite that takes about half its maximum health, more for strong individuals | goes limp and falls | 180 ticks |
-| Frozen | frost while wet, or ice contact while wet (as today) | locks in its current pose and falls as one solid piece: it tips, slides and lands | 180 ticks, as today; fire thaws it |
+| Frozen | frost while wet, or ice contact while wet (as today) | locks in its current pose and falls as one solid piece: it tips, slides and lands | 120 ticks, as the witch; fire thaws it |
 
 - The hit or blast that caused it also throws the body. Later blasts push it again. Flyers drop out of the air.
 - It cannot move or attack in any of the three. Today a stunned creature can still attack.

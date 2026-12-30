@@ -26,8 +26,9 @@ Rule:
   `movementStepper` says it cannot stand at its position (`canStand` is false)
   and its `center` cell holds a liquid.
 - Today only hoppers (`bounder`, `skitter`) are ever in that state. Ground
-  walkers die without support, and `flyer`, `swimmer` and `climber` still use the
-  ground stepper. There is no species list, so a real flyer or swimmer joins when
+  walkers die without support today (with `creatures-fall-instead-of-dying` they
+  fall, and are then in that state too), and `flyer`, `swimmer` and `climber`
+  still use the ground stepper. There is no species list, so a real flyer or swimmer joins when
   it gets its own stepper.
 - `movementMode` `.burrower` is excluded by name. Its `canStand` is always false,
   and a worm digs its own way through the ground.

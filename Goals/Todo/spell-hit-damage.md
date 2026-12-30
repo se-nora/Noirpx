@@ -35,10 +35,11 @@ and adds only the modifier bonus. That has these results:
   the number of hits: two `damage_plus` shots landing on one tick deal
   (1+10)*2 = 22, not 12.
 
-A fire hit that takes health also sets the creature burning, which costs 1 health
-per tick for 120 ticks, so one igniting firebolt kills every species but the
-fire-immune emberwing. `creature-burn-rate` owns that question; it hides most
-differences between a firebolt and another spell, not between the others.
+A fire hit that takes health also sets the creature burning. After
+`shared-status-and-contact-rules` burning costs a creature what it costs the
+witch: 5 HP per second for 180 ticks, 14.94 HP per ignition. That still kills
+every species with 8 health or less that is not fire-immune, over seconds; worms
+survive it.
 
 The boss already counts each shot once (`BossEncounter.takeHits`). These
 findings come from reading the code; nothing was measured.
@@ -47,7 +48,9 @@ findings come from reading the code; nothing was measured.
 
 - A base hit damage on `ProjectileBlueprint`, set for every projectile spell in
   `RecipeRegistry.swift` by the table below. Creature shots, payload children and
-  draw-many copies are registry spells and use the same value. It replaces
+  draw-many copies are registry spells and use the same value (once
+  `creature-burn-rate` lands, a creature shot deals the shooter's
+  `shotHitPoints` to whatever it hits). It replaces
   `CreatureSpecies.projectileDamage`, which is deleted with its uses in sources,
   tests and docs.
 - One shot hurts one creature at most once in its flight, for player and

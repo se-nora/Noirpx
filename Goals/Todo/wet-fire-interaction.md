@@ -5,7 +5,7 @@ status: todo
 priority: 31
 complexity: 5
 epic: materials
-depends: [player-status-effects]
+depends: [player-status-effects, shared-status-and-contact-rules]
 blocked-by: []
 areas: [sim-rules, entities, persistence-core, hud]
 runner: claude
@@ -50,9 +50,8 @@ out.
 
 **What counts as fire contact.**
 
-- Player: what starts burning today (any fire cell, or damaging lava).
-- Creature: any fire or lava cell in the body scan, kept as its own flag, because
-  `materialDamage` reports only the heaviest hazard and can hide fire behind acid.
+- Player and creature: what starts burning under the shared contact rule of
+  `shared-status-and-contact-rules`.
 - Raw fire and lava damage is unchanged while wet.
 - Fire-type spell and blast hits damage and thaw as today. They neither ignite
   nor dry a wet creature.
@@ -65,18 +64,15 @@ out.
 - The burning attempt comes first, then drying, so the tick that dries a body
   never ignites it.
 - Player: step 5 of `CaveRun.advance`, before the water check and the countdown.
-- Creature: drying runs after hazard step 7, on every contact tick, outside the
-  `damageCooldown` gate.
+- Creature: drying runs after the hazard step, on every contact tick.
 - Water and fire in one tick: water wins. Burning is out, wet is full, no drying
   that tick. This includes the tick the body enters water.
-- A creature still takes the periodic burning damage read at the start of the
-  extinguishing tick; the player does not. Both as today.
+- Neither body takes burning damage on the extinguishing tick.
 
 **Ice.** Wet on ice gives frozen on every tick it holds, so a 600-tick wet would
 hold a body for about 12 s. The ice freeze consumes wet, as frost hits already
 do, unless the body touches water on that tick. Off water, one freeze lasts
-120 ticks (player) or 180 (creature). In water on ice the body stays frozen and
-wet.
+120 ticks. In water on ice the body stays frozen and wet.
 
 **Versions.** Take the next `SaveCodec.rulesVersion` after `main` (36 when
 written), with no migration: older Cave Run saves are refused. No layout change,
@@ -112,8 +108,7 @@ sounds, changes to the frost or electric rules.
 
 - Player and creature, starting at wet 600 with fire contact every tick and no
   water: no burning on contact ticks 1 to 300, and wet is gone after tick 300.
-- The player burns on contact tick 301. A creature burns on its first fire damage
-  tick from 301 on.
+- Player and creature burn on contact tick 301.
 - Without fire, wet from one water contact lasts 600 ticks. Leaving fire midway
   returns to the normal countdown.
 - Gaining wet while burning removes burning on that tick, on water entry and
@@ -127,8 +122,8 @@ sounds, changes to the frost or electric rules.
 - A creature touching acid and fire together still dries.
 - A wet fire-immune player dries in fire with no damage, burning or poison. An
   `elemental` creature dries too.
-- Wet on ice off water freezes once (120 player, 180 creature) and removes wet.
-  In water on ice the body stays frozen and wet.
+- Wet on ice off water freezes once, for 120 ticks, and removes wet. In water on
+  ice the body stays frozen and wet.
 - Saves holding both statuses are refused, for player and creature. A run saved
   mid-drying continues to the same digest as the unsaved run.
 - The same seed and commands give identical digests twice, through drying,

@@ -290,19 +290,19 @@ final class NestPlacementTests: XCTestCase {
             assertNoNest(at: (100, 40), in: world.input(), "floor cell \(floor)")
         }
 
-        // Spawn cell (17, 106).
-        assertNests(at: [(32, 106)], in: try pocket(32, 106).input(), "15 from the spawn cell")
-        assertNoNest(at: (31, 106), in: try pocket(31, 106).input(), "14 from the spawn cell")
-        // Below it, column 25 is only 8 across, so the pocket's top row decides.
-        assertNests(at: [(25, 89)], in: try pocket(25, 89).input(), "15 below the spawn cell")
-        assertNoNest(at: (25, 90), in: try pocket(25, 90).input(), "14 below the spawn cell")
+        // Spawn cell (19, 99).
+        assertNests(at: [(34, 99)], in: try pocket(34, 99).input(), "15 from the spawn cell")
+        assertNoNest(at: (33, 99), in: try pocket(33, 99).input(), "14 from the spawn cell")
+        // Below it, column 27 is only 8 across, so the pocket's top row decides.
+        assertNests(at: [(27, 82)], in: try pocket(27, 82).input(), "15 below the spawn cell")
+        assertNoNest(at: (27, 83), in: try pocket(27, 83).input(), "14 below the spawn cell")
 
-        // Shaft columns 8...14: a 3-wide nest keeps off columns 3...19.
-        assertNests(at: [(20, 40)], in: try pocket(20, 40).input(), "right of the corridor")
-        assertNoNest(at: (19, 40), in: try pocket(19, 40).input(), "in the corridor")
+        // Shaft columns 8...16: a 3-wide nest keeps off columns 3...21.
+        assertNests(at: [(22, 40)], in: try pocket(22, 40).input(), "right of the corridor")
+        assertNoNest(at: (21, 40), in: try pocket(21, 40).input(), "in the corridor")
 
-        // A 4-wide nest keeps off columns 2...20, one more than a 3-wide one.
-        for (column, mechanicalAllowed) in [(21, true), (20, false)] {
+        // A 4-wide nest keeps off columns 2...22, one more than a 3-wide one.
+        for (column, mechanicalAllowed) in [(23, true), (22, false)] {
             var world = try Synthetic()
             world.carve(column, 40, side: 4)
             let input = world.input(level: 2)

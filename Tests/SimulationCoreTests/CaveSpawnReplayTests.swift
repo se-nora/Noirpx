@@ -271,7 +271,7 @@ final class CaveSpawnReplayTests: XCTestCase {
 
     /// The narrowest world the spawn template accepts generates without error.
     func testNarrowestTemplateWorldsGenerate() {
-        for width in [30, 31] {
+        for width in [34, 35] {
             for seed in DailyWorld.seeds {
                 _ = CaveWorldGenerator(seed: seed, width: width, height: 128).generate()
             }
@@ -393,7 +393,8 @@ final class CaveSpawnReplayTests: XCTestCase {
         }
     }
 
-    /// Narrow mutation: columns 8-10 solid for rows carveBottom...pf.
+    /// Narrow mutation: the shaft's left columns solid for rows carveBottom...pf, so that
+    /// one column fewer than the body is wide stays open.
     /// Expected: insufficientDescent(0). Slow tier (256×128 replay ~3.8 s).
     func testNarrowMutation_256x128() throws {
         try skipUnlessSlowTier()
@@ -402,10 +403,11 @@ final class CaveSpawnReplayTests: XCTestCase {
         guard let layout = CaveSpawnTemplate.layout(width: 256, height: 128) else { XCTFail("Layout missing"); return }
         let term = CaveSpawnTemplate.termination(layout: layout) { gx, gy in prePass[gy][gx] == Material.empty }
 
-        // Narrow: cols 8-10 solid for rows carveBottom...pf
+        // Narrow: leave the rightmost FixtureCharacter.width - 1 columns open
+        let lastSolidCol = layout.shaftRightCol - (FixtureCharacter.width - 1)
         var mutatedCells = world.cells
         for gy in term.carveBottomRow...layout.padFloorRow {
-            for gx in layout.shaftLeftCol...(layout.shaftLeftCol + 2) { // cols 8,9,10
+            for gx in layout.shaftLeftCol...lastSolidCol {
                 let wx = layout.originX + gx
                 let wy = layout.originY + gy
                 mutatedCells[CellPosition(x: wx, y: wy)] = .solid

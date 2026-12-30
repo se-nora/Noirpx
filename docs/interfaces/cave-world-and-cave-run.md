@@ -14,19 +14,27 @@ fills depressions, sealed water pools are walled in solid, and small
 (row 0 = lowest world y); the words "deep" and "shallow" are avoided.
 Connectivity repair is described as natural-pipeline behavior only.
 
-**Pad and shaft contract.** When the template fits (`width >= 30 && height >= 56`),
-a fixed pad and shaft are stamped after the material passes and connectivity
-repair. The safety margin, `sealHazards`, structures, support removal and the
-boss arena follow, and lava containment (`containLava`) and `AcidContainment` run
-last. Geometry (grid coordinates, row increasing upward):
+**Planned body.** Generated places have room for a 7×16 body
+(`PlannedBody.width`, `PlannedBody.height`), larger than the 5×9 body that is
+played, so the world does not change when the character grows.
 
-- `padFloorRow = h - 23`.
-- Body: cols 17–21, rows `padFloorRow+1...padFloorRow+9`.
-- Support: row `padFloorRow`, cols 17–21 (solid).
-- Room interior: cols 8–21, rows `padFloorRow+1...padFloorRow+12`.
-- Shaft band: cols 8–14.
-- Flank walls: cols 6–7 and 15–16.
-- Clearance radius 6: every cell within Chebyshev distance 6 of the room and
+**Pad and shaft contract.** When the template fits (`width >= 34 && height >= 63`),
+a fixed pad and shaft are stamped after the material passes and connectivity
+repair, and the shaft exit is opened. The safety margin, `sealHazards`,
+structures, support removal and the boss arena follow; then the shaft exit is
+checked again, round a placed arena, and opened if one of them closed it.
+Lava containment (`containLava`) and `AcidContainment` run last; the first
+keeps the exit's whole route open and the second adds nothing but rock in place
+of acid. Geometry (grid coordinates, row increasing upward):
+
+- `padFloorRow = h - 30`.
+- Planned body: cols 19–25, rows `padFloorRow+1...padFloorRow+16`; the spawn is
+  its bottom-left cell, which is also the played body's.
+- Support: row `padFloorRow`, cols 19–25 (solid).
+- Room interior: cols 8–28, rows `padFloorRow+1...padFloorRow+22`.
+- Shaft band: cols 8–16.
+- Flank walls: cols 6–7 and 17–18.
+- Clearance radius 10: every cell within Chebyshev distance 10 of the room and
   shaft interiors is `.empty` or `.solid` in the final world; the brief's named
   hazardous materials are also absent there.
 - Shaft termination (single rule): scan the unmodified grid for a full-width
@@ -34,6 +42,15 @@ last. Geometry (grid coordinates, row increasing upward):
   down to `capRow = max(padFloorRow - 47, 2)`. The first opening gives an open
   cave end; otherwise a solid cap is placed at `capRow`. Descent is at least 32
   cells at 256×128.
+- Shaft exit (`CaveBodyConnector.openShaftExit`): when the planned body cannot
+  get from the spawn to the largest part of the cave it can move in, the way
+  that enters the fewest closed positions is carved. The lowest 16 rows of the
+  flank walls may open for it; the rest of the shaft, the room, vaults, the
+  landing floor, the border, protected cells and the neighbours of dangerous
+  materials may not. Without such a way nothing is carved and the world stays
+  valid. Structures and the boss arena keep off the carved cells. When the body
+  can already get there, the exit's route is a shortest way from the spawn to the
+  lowest place of that part.
 
 **Verified sizes.** 256×128, 128×64 and 1024×512, on the five daily seeds of the
 slow-tier matrices (`DailyWorld.seeds`).
@@ -437,8 +454,9 @@ CaveRun.init(seed: UInt64, width: Int = 1024, height: Int = 512, biomeConfig: Ca
 
 ### Safety guarantees
 
-- Spawn pad/shaft contract unchanged: clearance radius 6, descent ≥ 32 at 256×128
-- Hazard materials never placed within Chebyshev distance 6 of spawn/goal
+- Spawn pad/shaft contract: clearance radius 10, descent ≥ 32 at 256×128
+- No acid, gunpowder, magic liquid or fire lies within Chebyshev distance 12 of
+  the spawn or the goal, and no lava within 7
 - A spawn shaft that opens into a cavern has a rock landing floor a body height
   below the opening, as wide as the template footprint (none when the world floor
   is closer, so a short world such as 128×64 may have no landing floor). Fall
@@ -451,10 +469,10 @@ CaveRun.init(seed: UInt64, width: Int = 1024, height: Int = 512, biomeConfig: Ca
   touches it or the flames in the open cells around it. Only
   static material that neither burns nor melts holds lava; powders, other
   liquids, pitch, wood and ice do not. A leaking or touched cell becomes rock.
-  Beside a cell that must stay open (the spawn and its shaft, vaults, the arena,
-  the goal) the lava becomes rock instead. Where the new
-  walls would close the way from the spawn to the goal (open cells, or a
-  character body) or to the arena door, every leaking lava cell of the world
+  Beside a cell that must stay open (the spawn and its shaft, the route of the
+  shaft exit, vaults, the arena, the goal) the lava becomes rock instead. Where
+  the new walls would close the way from the spawn to the goal (open cells, the
+  played body or the planned one) or to the arena door, every leaking lava cell of the world
   becomes rock and no wall is added. Fire that lava starts on its surface can
   still reach burnables above or diagonal to the pool, and gunpowder further
   away; acid and magic liquid can open a wall from outside
@@ -472,16 +490,20 @@ the noise-corridor, rectangular-chamber, walled-shaft, and side-branch passes.
 - **Density**: the threshold is a quantile of the field, raised in fixed steps until
   at least 68% of the world is open before materials are placed.
 - **Shaping**: two cellular-automata majority passes, removal of free-floating rock
-  under 48 cells, then a morphological opening by 7×11. Every open cell therefore lies
-  in an empty 7×11 rectangle (5×9 body, 1 cell each side, 2 cells of headroom).
-- **Descents**: one (two at width ≥ 512) meandering descents 9–12 cells wide, built from
-  segments 32–48 cells tall, without walls. Skipped when no band has ≥ 34 rows, or the
+  under 48 cells, then a morphological opening by 9×18. Every open cell therefore lies
+  in an empty 9×18 rectangle (7×16 planned body, 1 cell each side, 2 cells of headroom).
+- **Descents**: one (two at width ≥ 512) meandering descents 12–15 cells wide, built from
+  segments 32–48 cells tall that share at least 9 columns over 18 rows, without walls. Skipped when no band has ≥ 34 rows, or the
   world is under 40 rows or too narrow. Interiors stay clear of all material passes.
 - **Connectivity**: caverns under 240 cells are filled; others join the largest one by
-  the shortest route a 7×11 rectangle can take.
+  the shortest route a 9×18 rectangle can take, until one such rectangle can step to
+  every position at which it fits.
 - **Ledges**: hash-picked 9-wide stretches of floor are levelled with at most 5 cells of
   fill, and 6 rows above them stay clear of material passes, so players and wide creatures
-  have flat ground. A ledge is added only with 16 rows of headroom; this is the one step after the opening that adds rock.
+  have flat ground. A ledge is added only with 23 rows of headroom, and only when every open cell around it
+  stays in a 9×18 rectangle and no way of that rectangle is cut; this is the one step after
+  the opening that adds rock. In a world of at least 20×38 cells the finished layout
+  therefore has room for the planned body everywhere, in one connected part.
 - **Supports**: sand, ice, slime, gold, lava, and pockets sit on rock below them (`gy - 1`;
   rows ascend). A later pass removes loose material left over open space and terrain
   tiers cut off from all rock (see [Terrain tiers](materials-reactions.md#terrain-tiers-identifiers-21-29)).
@@ -556,7 +578,9 @@ the finished grid, after the boss arena, and turns every acid body that could re
 structure cell into rock. Its bound follows from the acid rule: a cell of acid is
 used up by each cell it dissolves, so a body of N cells opens at most N cells of
 rock, and acid moves down and sideways, never up. Bodies whose reaches overlap count
-as one. A world without structures is untouched. `CaveStructureTemplateTests` checks
+as one, and so do bodies of which one can flow into rock the other opens: acid
+dissolves column-gated rock only from every fourth column, but runs through the hole
+from any. A world without structures is untouched. `CaveStructureTemplateTests` checks
 on the daily seeds, at every roster level, that no structure cell changes, and
 `AcidContainmentTests` checks the bound on small grids.
 
@@ -834,7 +858,7 @@ it. In template cells (`u` right, `v` up, mirroring flips `u`):
 | Part | Cells |
 |---|---|
 | Wall ring | 3 thick, `.sanctuaryWall` |
-| Door, the only opening | `u 0..<3, v 9..<21` |
+| Door, the only opening | `u 0..<3, v 9..<28` |
 | Main floor | feet row `v = 9` for `u < 83` |
 | Step | feet row `v = 6` for `u 83..<89` |
 | Exit well | feet row `v = 3` for `u 89..<101` |
@@ -848,13 +872,15 @@ leaves by stepping into the well once the boss is defeated.
 **Placement.** `CaveWorldGenerator(includesBossArena: true)` stamps the arena
 into the finished cave. Candidate columns are 64 hashed ones, then a scan of
 every column with both mirrors. A candidate keeps clear of vaults, structure
-rooms, the spawn pad's room, the spawn shaft and its walls, the landing cells
-and the goal. When a character body cannot reach the door from the spawn, or
-the goal is no longer connected to the spawn, the placer carves a connector that
-avoids protected cells and the neighbours of dangerous materials. When those
-seal the spawn off from every candidate, the ones around the space a body can
-reach become rock first, so that a level does not fail to start over a pool
-beside the landing. The world's bottom border row becomes
+rooms, the spawn pad's room, the spawn shaft and its walls, the landing cells,
+the carved shaft exit and the goal. When no place is left, the shaft exit alone
+is given up, and the last exit pass carves around the placed arena. When the
+planned body cannot reach the door from the spawn, or the goal is no longer
+connected to the spawn, the placer carves a connector that avoids protected cells
+and the neighbours of dangerous materials. When those seal the spawn off from
+every candidate, those over the shaft exit included, the ones around the space the
+body can reach become rock first, so that a level does not fail to start over a
+pool beside the landing. The world's bottom border row becomes
 `.sanctuaryWall`, so the floor of the exit band cannot be dug out. Extents and
 spawn are those of the same level without an arena, and with the flag off the
 output does not depend on the feature.

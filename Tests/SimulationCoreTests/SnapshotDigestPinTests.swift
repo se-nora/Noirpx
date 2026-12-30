@@ -7,7 +7,7 @@ import XCTest
 /// bytes changed. A pin is re-recorded only when a rules, digest or spawn
 /// content change moves the world, or the default view changes what is
 /// resident, never to make a buffer or scheduling change pass; the old values
-/// stay in git history. Eight re-records so far: the digest layout change of
+/// stay in git history. Nine re-records so far: the digest layout change of
 /// version 21, which appended the liquid flow field to every digest;
 /// rulesVersion 32, where lava spends heat boiling water (only the cave pins
 /// moved); digest version 22, which moved the version word of every digest and
@@ -16,9 +16,10 @@ import XCTest
 /// 4, the streamed world's denser pockets (only the streamed pins moved); the
 /// wider biome creature rosters, which changed who spawns in the cave level
 /// (only the cave pins moved); lava containment, which turns the leaking edges
-/// of generated pools to rock (only the cave pins moved); and the 427-cell
-/// default view, which keeps fewer chunks resident around the focus (only the
-/// streamed pins moved).
+/// of generated pools to rock (only the cave pins moved); the 427-cell default
+/// view, which keeps fewer chunks resident around the focus (only the streamed
+/// pins moved); and rulesVersion 38, caves with room for `PlannedBody` (only
+/// the cave pins moved).
 ///
 /// Every scenario holds the last two published snapshots, as the app does, so a
 /// buffer reused while still referenced shows up in a digest.
@@ -28,8 +29,8 @@ final class SnapshotDigestPinTests: XCTestCase {
     private static let pinInterval: UInt64 = 50
 
     private static let cavePhasedPins: [UInt64] = [
-        13440689788524488496, 14694152770403348536, 10843358888375801724,
-        12345835736290055364, 2497129516276498413, 15259502261420162788,
+        7172133878505656089, 10790290867265530169, 18025779075737990653,
+        2097338724006848317, 18301968749336508390, 1218910135510069618,
     ]
     private static let streamedPins: [UInt64] = [
         7408451522043836513, 5814648486507179613, 7368201058156775360,

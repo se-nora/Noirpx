@@ -41,7 +41,7 @@ rectangle with shared lattice values and is bit-equal to it;
 `simulationChunkContent(at:)` returns one 64 × 64 chunk with each material's
 initial thermal state and zero motion.
 
-`StreamedWorldGenerator.terrainVersion` (4) names the terrain this output
+`StreamedWorldGenerator.terrainVersion` (5) names the terrain this output
 belongs to. `StreamedWorldGeneratorFingerprintTests` pins an FNV-1a
 fingerprint over every plane (materials, thermal states, velocities,
 remainders) of eight sampled chunks for two seeds next to it: any change to
@@ -187,10 +187,11 @@ the undercroft floor.
 - **Rows** (depth relative to `dc`): ceiling -34 ... -31, shell except the
   corridor's own cells (within 12 columns of its center on that row); hall
   -30 ... +9, empty; hall floor +10 ... +13, shell except the exit hole
-  `exitX` ± 6; undercroft +14 ... +29, empty; undercroft floor +30 ... +33,
-  shell except the corridor's cells. `outer` is 153 × 68 cells, the hall
-  interior 145 × 40.
-- **Exit hole:** `undercroftExitX` is the corridor center at `dc` + 30. With
+  `exitX` ± 6; undercroft +14 ... +31, empty; undercroft floor +32 ... +35,
+  shell except the corridor's cells. `outer` is 153 × 70 cells, the hall
+  interior 145 × 40. The undercroft's 18 rows hold the 16-row planned body with
+  2 rows to spare, so a loose cell on its floor does not stop her.
+- **Exit hole:** `undercroftExitX` is the corridor center at `dc` + 32. With
   s = 1 when it lies at or right of `cx`, else -1, `exitX` = cx - 56s: the
   hole sits on the side away from the undercroft floor's opening, so a
   character that drops through it lands on the undercroft floor and walks to
@@ -203,7 +204,7 @@ the undercroft floor.
   `creatureSafeDistance` (50 cells, box gap) of `outer` (see
   [Creatures](#creatures)).
 - **Lookups:** `material(at:)` tests only room k for a cell at depth d with
-  k = d >> 12 and d & 4,095 in 6 ... 505 (every row of room k grown by the
+  k = d >> 12 and d & 4,095 in 6 ... 507 (every row of room k grown by the
   clearance), and `materials(in:)` lists the rooms whose grown `outer` meets
   the rectangle, keeping its fast path for the rest. `sanctuaryIndex(containing:)`
   returns the index of the room whose interior holds a cell.
@@ -931,7 +932,7 @@ character, resident set and store, and pins the state digest
 (`GoldenDigests`: `StreamedRunReplayTests/testTwoRunsMatchFinalState` =
 `0x900c0a471cdf41dd`; state
 digest (snapshot, health, outcome, used sanctuaries, creature population,
-debris), terrain version 4,
+debris), terrain version 5,
 load/keep gaps 4/5, priority cap 8, simulated radius 4, phased schedule, workers-independent,
 digest v23, 427 × 427 view focus clamp through `StreamedRunCamera`);
 `scripts/replay-gate.sh` cross-checks it as a fifth absolute entry.
@@ -1311,7 +1312,7 @@ what is simulated, so the digest depends on it.
 [Background pre-generation](#background-pre-generation) changes neither a
 result nor a digest. `StreamedWorldReplayTests`
 compares two workers-1 runs and runs on 2 and 4 workers every tick, and pins
-a final digest (`GoldenDigests`: terrain version 4, radii 6/8/4, cap 4, phased
+a final digest (`GoldenDigests`: terrain version 5, radii 6/8/4, cap 4, phased
 schedule, workers-independent, digest v23).
 
 A priority run is reproducible for a given seed, sequence of
@@ -1319,7 +1320,7 @@ A priority run is reproducible for a given seed, sequence of
 depends on the viewport sequence and not only on the seed, and the plan draws
 no random numbers (map iteration feeds a total-order sort, evictions are
 sorted). `StreamedWorldPriorityReplayTests` pins a second final digest
-(`GoldenDigests`: terrain version 4, load and keep gaps 4/5, priority cap 8,
+(`GoldenDigests`: terrain version 5, load and keep gaps 4/5, priority cap 8,
 simulated radius 4, view 427 × 240 through `GamePresentation`
 `FixtureViewport` and `ViewportTracker`, phased schedule, workers-independent,
 digest v23), and compares worker counts like `StreamedWorldReplayTests`. That

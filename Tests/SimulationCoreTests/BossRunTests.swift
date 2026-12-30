@@ -181,7 +181,7 @@ final class BossRunTests: XCTestCase {
                 continue
             }
             XCTAssertGreaterThanOrEqual(tick, latchTick, label)
-            XCTAssertEqual(try doorMaterials(run, arena), Array(repeating: .sanctuaryWall, count: 36),
+            XCTAssertEqual(try doorMaterials(run, arena), Array(repeating: .sanctuaryWall, count: 57),
                            "\(label) tick \(tick)")
             XCTAssertTrue(arena.containsBody(origin: run.character.position), "\(label) tick \(tick)")
             XCTAssertFalse(run.character.bodyCells.contains {
@@ -247,7 +247,7 @@ final class BossRunTests: XCTestCase {
         var run = try makeRun()
         for _ in 0..<latch { try run.advance(input: CharacterInput(horizontal: 1)) }
         XCTAssertEqual(run.boss?.status, .dormant)
-        XCTAssertEqual(try doorMaterials(run, arena), Array(repeating: .empty, count: 36))
+        XCTAssertEqual(try doorMaterials(run, arena), Array(repeating: .empty, count: 57))
         return run
     }
 
@@ -305,7 +305,7 @@ final class BossRunTests: XCTestCase {
         assertRelationsAreValid(run)
         XCTAssertEqual(run.runKills, 0)
         XCTAssertTrue(run.pickups.isEmpty)
-        XCTAssertEqual(try doorMaterials(run, arena), Array(repeating: .sanctuaryWall, count: 36))
+        XCTAssertEqual(try doorMaterials(run, arena), Array(repeating: .sanctuaryWall, count: 57))
     }
 
     func testDiggingTheBottomBorderFails() throws {

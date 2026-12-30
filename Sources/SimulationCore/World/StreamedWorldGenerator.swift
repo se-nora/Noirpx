@@ -45,7 +45,7 @@ public struct StreamedWorldGenerator: Sendable {
     /// `StreamedWorldGeneratorFingerprintTests`. Streamed run saves
     /// (`StreamedRunCodec`) record it and reject another version, because
     /// they store only the chunks that differ from generation.
-    public static let terrainVersion: UInt16 = 4
+    public static let terrainVersion: UInt16 = 5
 
     // World geometry in cells; depth = -1 - y.
     static let worldWidth = 16_384
@@ -537,8 +537,8 @@ public struct StreamedWorldGenerator: Sendable {
     private var spawnCenterX: Int { corridorCenterX(atY: -41) }
 
     /// Depths below `bandSpacing * k` a room of boundary k and its pocket
-    /// clearance can reach: crossing depths 64...448 less 58 and plus 57 rows.
-    static let sanctuaryReachDepths = 6...505
+    /// clearance can reach: crossing depths 64...448 less 58 and plus 59 rows.
+    static let sanctuaryReachDepths = 6...507
 
     /// The room whose pocket clearance can reach `depth`: the room of
     /// boundary `depth / bandSpacing` when `depth` lies in its reach rows.

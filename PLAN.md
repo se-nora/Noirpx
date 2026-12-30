@@ -339,12 +339,12 @@ ratio is non-binding in cave_run (gateBinding false as measured) and binding
 in sand_avalanche (gateBinding true), where its P95 of 10.8% misses the 5%
 target; the slow tier asserts a 15% baseline ratchet there (dirty/active-chunk
 ratio; the 10% spurious-dirty gate needs no ratchet). The default tier runs
-cave_run (seed 42) and a reduced
+cave_run (the day's seed) and a reduced
 sand_avalanche (128-row column, 100 ticks, seed 1001); over seeds 1001, 42,
 123 and 999 that reduced scene measures 0 spurious of 1183–1191 comparable
 dirty chunks, so it gates at 10% and only prints its active-region ratio. The
-full 1000-tick sand_avalanche (seeds 1001, 42, 123, 999) and cave_run (seeds
-42, 123) run in the slow tier.
+full 1000-tick sand_avalanche (seeds 1001, 42, 123, 999) and cave_run (the
+daily seeds) run in the slow tier.
 
 The streamed-world row is a timed tick of streaming step plus
 `Simulation.advance` on the phased schedule at the host worker count (2 on a
@@ -1349,12 +1349,11 @@ cave runs was 8.06, 10.86, and 12.67 (base) and 10.11, 13.56, and 16.38
 14.48, and 15.31 (floor). The cave samples sit in one mode (consecutive p50
 5.18 to 5.37 ms on both sides).
 
-The golden CPU light map digests of the cave and lava scenes carry the floor.
-Without the wand light they are cave `8977212b...` (`ce910c53...` without the
-floor) and lava `056c8dc4...` (`a190ad2a...` without the floor). With the wand
-light, `testGoldenDigestCPU` pins cave `26a74fe6...` and lava `4d5eee21...`. The
-fixture and seeded scenes hold no emitter and no wand light, so their digests
-are the same without the floor.
+The golden CPU light map digests of the cave and lava scenes carry the floor and
+the wand light; `testGoldenDigestCPU` pins them (cave `83f9e270...`, lava
+`9728bc73...`). They move with the generated cave as well as with the light
+model. The fixture and seeded scenes hold no emitter and no wand light, so their
+digests are the same without the floor.
 
 ## Architecture and invariants
 
@@ -1382,7 +1381,7 @@ are the same without the floor.
   calling thread; the app host runs the host worker count (2 on machines with
   2+ active cores, otherwise 1); `StreamedWorld` and `StreamedRun` take
   `workers:`. The schedule is not part of snapshots, digests or saves.
-  `SaveCodec.rulesVersion` is 36; saves recorded under 35 or earlier are
+  `SaveCodec.rulesVersion` is 38; saves recorded under an earlier version are
   rejected. Contract:
   [core grid](docs/interfaces/core-grid-commands.md#material-pass-schedule).
 - The simulation reproduces the same state for the same initial state, seed,
@@ -2297,7 +2296,7 @@ it is merged into `main`; delivery moves its file to
   is that of the owner band. The creature roster mixes the same way, by bits
   16 to 23 of the anchor draw (a byte no other part of the plan reads) against
   the same weight. Carved paths, caverns and rooms stay on the hard band;
-  the terrain version (4) marks the layout, and the codec rejects saves of any
+  the terrain version (5) marks the layout, and the codec rejects saves of any
   other version. Scope: streamed runs only; Cave Run's `transitionRows` (1 or 2 rows) is
   untouched (structure and hazard blending there belongs to
   `cave-run-biome-blend-structures`). Not blended, and still hard at the
@@ -2561,8 +2560,8 @@ it is merged into `main`; delivery moves its file to
   the cells the push moved. Tradeoffs: the sample is one 64 x 64 chunk, so the
   push is blocky in narrow channels, and `StreamedRun` advances the character
   before the world tick, so its push lags the flow by one tick. Compatibility:
-  `SaveCodec.rulesVersion` is 36 and the canonical save formats accept only
-  that exact version, so a save recorded under 35 or earlier is rejected. Way
+  `SaveCodec.rulesVersion` is 38 and the canonical save formats accept only
+  that exact version, so a save recorded under an earlier one is rejected. Way
   back: revert the push and bump `rulesVersion` again. See
   [liquid flow velocity](docs/interfaces/liquid-flow-velocity.md#48-character-coupling)
   and [character](docs/interfaces/character.md).
@@ -2584,6 +2583,21 @@ it is merged into `main`; delivery moves its file to
   about 0.7 ms and decoded in about 30 ms on an Apple silicon development
   machine; this is not iPhone evidence. See
   [save format](docs/interfaces/save-format.md#measured-size).
+- **Generated places have room for a planned body by construction:** the
+  Cave Run layout is shaped by a 9 x 18 rectangle (a 7 x 16 body, 1 cell of
+  side room, 2 of headroom), larger than the 5 x 9 body that is played, so a
+  taller character needs no new worlds. The cavern layout is opened with that
+  rectangle and joined until it can step to every position at which it fits;
+  a check after the fact would find narrow places without a rule for mending
+  them. Material pockets, vaults, structures and the arena may intrude on it,
+  so one pass on the finished cave opens a way out of the spawn shaft by the
+  fewest carved positions, and the boss arena keeps off those cells. A streamed
+  sanctuary's undercroft has the same 18 rows. Tradeoffs: caverns are coarser
+  and ledges rarer than the played body needs, the smallest world with a spawn
+  pad is 34 x 63, and pockets can still narrow a gallery away from the shaft.
+  Authored tiles with matching edges would give the width too, but they are a
+  second generator to maintain beside the noise layout. See
+  [base cavern layout](docs/interfaces/cave-world-and-cave-run.md).
 - **Lava containment runs after all carving:** carving, support removal
   and the boss arena can each open the side or floor of a placed pool, and a
   pool can sit beside loose material that runs away, so walling at placement or
@@ -2766,10 +2780,11 @@ it is merged into `main`; delivery moves its file to
 - Dirty tracking over-reports in the full sand_avalanche scene: up to 2.1% of
   comparable dirty chunks are spurious (max 291 of 13895, seed 1001) after
   separating wake from publish (`snapshot-dirty-precision`). The slow tier gates
-  sand_avalanche at ≤ 10% spurious with no ratchet needed; cave_run seeds 42
-  and 123 stay at 0%. The dirty/active-chunk ratio measures P95 10.8% against
-  the 5% target in sand_avalanche (binding; every live chunk is dirty each tick
-  while the column collapses). The slow tier holds a baseline ratchet of 15%
+  sand_avalanche at ≤ 10% spurious with no ratchet needed, and cave_run on the
+  daily seeds at the same limit. The
+  dirty/active-chunk ratio measures P95 10.8% against the 5% target in
+  sand_avalanche (binding; every live chunk is dirty each tick while the column
+  collapses). The slow tier holds a baseline ratchet of 15%
   for dirty/active because marking alone cannot reach 5%
   (snapshot-dirty-precision).
 - cave_run is driven by one repeating 600-tick input script for every seed, so on

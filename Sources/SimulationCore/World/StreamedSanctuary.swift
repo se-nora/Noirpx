@@ -10,8 +10,9 @@
 /// - dc - 34 ... dc - 31: ceiling, open on the guide corridor's cells.
 /// - dc - 30 ... dc + 9: hall, empty.
 /// - dc + 10 ... dc + 13: hall floor, open on `exitX - 6 ... exitX + 6`.
-/// - dc + 14 ... dc + 29: undercroft, empty.
-/// - dc + 30 ... dc + 33: undercroft floor, open on the guide corridor's cells.
+/// - dc + 14 ... dc + 31: undercroft, empty: the planned body and 2 rows of
+///   headroom.
+/// - dc + 32 ... dc + 35: undercroft floor, open on the guide corridor's cells.
 ///
 /// Columns `centerX - 76 ... centerX - 73` and `centerX + 73 ... centerX + 76`
 /// are shell on every row.
@@ -24,19 +25,19 @@ public struct StreamedSanctuary: Equatable, Sendable {
     public let centerX: Int
     /// Center column of the hall floor's exit hole.
     public let exitX: Int
-    /// The corridor center at `crossingDepth + 30`, where the corridor leaves
+    /// The corridor center at `crossingDepth + 32`, where the corridor leaves
     /// the undercroft.
     public let undercroftExitX: Int
     /// Shell and interior: x `centerX - 76 ... centerX + 76`, depths
-    /// `crossingDepth - 34 ... crossingDepth + 33`.
+    /// `crossingDepth - 34 ... crossingDepth + 35`.
     public let outer: CellRect
     /// Hall, floors and undercroft inside the side walls: x
     /// `centerX - 72 ... centerX + 72`, depths
-    /// `crossingDepth - 30 ... crossingDepth + 29`.
+    /// `crossingDepth - 30 ... crossingDepth + 31`.
     public let interior: CellRect
     /// Top row (y) of the hall floor, depth `crossingDepth + 10`.
     public let hallFloorTopY: Int
-    /// Top row (y) of the undercroft floor, depth `crossingDepth + 30`.
+    /// Top row (y) of the undercroft floor, depth `crossingDepth + 32`.
     public let undercroftFloorTopY: Int
 
     static let outerHalfWidth = 76
@@ -46,10 +47,12 @@ public struct StreamedSanctuary: Equatable, Sendable {
     /// Depth offsets from `crossingDepth`.
     static let ceilingRows = -34 ... -31
     static let hallFloorRows = 10...13
-    static let undercroftFloorRows = 30...33
+    /// The undercroft between the floors holds the planned body and 2 rows of
+    /// headroom, so a loose cell on its floor does not stop her.
+    static let undercroftFloorRows = undercroftExitOffset...(undercroftExitOffset + 3)
     /// Rows from the crossing depth to the row the undercroft exit column is
-    /// taken at.
-    static let undercroftExitOffset = 30
+    /// taken at: the top row of the undercroft floor.
+    static let undercroftExitOffset = hallFloorRows.upperBound + 1 + PlannedBody.height + 2
 
     /// The room for crossing depth `dc`, from the corridor centers at the
     /// crossing and at the undercroft floor.

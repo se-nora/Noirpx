@@ -1,20 +1,22 @@
 /// Cavern-first base layout: organic caverns from layered value noise and
 /// cellular-automata smoothing, joined only where needed by character-sized
 /// connectors. Every open cell it produces lies inside at least one
-/// `clearanceWidth` × `clearanceHeight` empty rectangle, so a 5×9 body always
-/// fits with a cell of side room and jump headroom.
+/// `clearanceWidth` × `clearanceHeight` empty rectangle, and those rectangles
+/// form one component under one-cell steps, so the planned body fits everywhere
+/// with a cell of side room and jump headroom, and can get from any cavern to
+/// any other. A world under 20 × 38 cells may be too small for one rectangle.
 ///
 /// Pure and deterministic: the only randomness is the coordinate hash passed in
 /// by `CaveWorldGenerator`. Materials are placed by the caller afterwards.
 struct CavernGenerator {
-    /// Minimum horizontal clearance (5-wide body + 1 cell on each side).
-    static let clearanceWidth = 7
-    /// Minimum vertical clearance (9-tall body + 2 cells of headroom).
-    static let clearanceHeight = 11
+    /// Minimum horizontal clearance: the body and 1 cell on each side.
+    static let clearanceWidth = PlannedBody.width + 2
+    /// Minimum vertical clearance: the body and 2 cells of headroom.
+    static let clearanceHeight = PlannedBody.height + 2
     /// Open fraction the layout aims for before materials are placed.
     static let targetOpenness = 0.68
 
-    /// Cave regions smaller than this are filled instead of connected.
+    /// Caverns that cover fewer cells than this are filled instead of connected.
     private static let minimumCavern = 240
     /// Free-floating rock smaller than this is removed.
     private static let minimumRock = 48
@@ -24,6 +26,8 @@ struct CavernGenerator {
         var open: [Bool]
         /// Connector cells and ledge standing room; material passes keep them clear.
         var connectorCells: Set<Int>
+        /// The ledge standing room alone.
+        var ledgeCells: Set<Int>
         /// Segments of the main descents.
         var shafts: [CaveShaft]
         /// Interior cells of `shafts`.
@@ -67,7 +71,7 @@ struct CavernGenerator {
                     open[gy * width + gx] = true
                 }
             }
-            return Layout(open: open, connectorCells: [], shafts: [], shaftCells: [])
+            return Layout(open: open, connectorCells: [], ledgeCells: [], shafts: [], shaftCells: [])
         }
 
         let shafts = allowsShafts ? placeShafts() : []
@@ -82,10 +86,11 @@ struct CavernGenerator {
         }
 
         let connectors = connect(&open)
-        // Ledges come last: they only add rock under standing room, so they can
-        // neither split a cavern nor end up undercut by a connector.
+        // Ledges come last, so no connector undercuts one. They add rock, so each
+        // is checked for the clearance and connection of the caverns around it.
         let ledges = levelLedges(&open, avoiding: shaftCells.union(connectors))
-        return Layout(open: open, connectorCells: connectors.union(ledges), shafts: shafts, shaftCells: shaftCells)
+        return Layout(open: open, connectorCells: connectors.union(ledges), ledgeCells: ledges,
+                      shafts: shafts, shaftCells: shaftCells)
     }
 
     // MARK: - Noise
@@ -130,7 +135,7 @@ struct CavernGenerator {
     }
 
     private func removeSmallRock(_ open: inout [Bool]) {
-        for region in regions(where: { !open[$0] }) where region.count < Self.minimumRock {
+        for region in Self.regions(width: width, height: height, where: { !open[$0] }) where region.count < Self.minimumRock {
             for key in region { open[key] = true }
         }
     }
@@ -138,23 +143,20 @@ struct CavernGenerator {
     /// Morphological opening: keeps exactly the cells covered by an empty
     /// clearance rectangle inside the border wall.
     private func opened(_ open: [Bool]) -> [Bool] {
-        let cw = Self.clearanceWidth, ch = Self.clearanceHeight
-        var result = [Bool](repeating: false, count: width * height)
-        guard width >= cw + 2, height >= ch + 2 else { return result }
-        for anchor in anchors(open) {
-            for gy in (anchor / width)..<(anchor / width + ch) {
-                for gx in (anchor % width)..<(anchor % width + cw) {
-                    result[gy * width + gx] = true
-                }
-            }
-        }
-        return result
+        Self.covered(by: corners(open), width: width, height: height)
     }
 
-    /// Lower-left corners at which a clearance rectangle fits, ascending.
-    private func anchors(_ open: [Bool]) -> [Int] {
-        let cw = Self.clearanceWidth, ch = Self.clearanceHeight
-        guard width >= cw + 2, height >= ch + 2 else { return [] }
+    /// Lower-left corners at which a clearance rectangle fits inside the border
+    /// wall, ascending.
+    private func corners(_ open: [Bool]) -> [Int] {
+        Self.corners(in: open, width: width, height: height, border: 1)
+    }
+
+    /// Lower-left corners at which a clearance rectangle fits in a row-major
+    /// mask, at least `border` cells from its edge, ascending.
+    private static func corners(in open: [Bool], width: Int, height: Int, border: Int) -> [Int] {
+        let cw = clearanceWidth, ch = clearanceHeight
+        guard width >= cw + 2 * border, height >= ch + 2 * border else { return [] }
         // Summed-area table of rock cells.
         let stride = width + 1
         var sum = [Int](repeating: 0, count: stride * (height + 1))
@@ -166,8 +168,8 @@ struct CavernGenerator {
             }
         }
         var result: [Int] = []
-        for gy in 1...(height - 1 - ch) {
-            for gx in 1...(width - 1 - cw) {
+        for gy in border...(height - border - ch) {
+            for gx in border...(width - border - cw) {
                 let rock = sum[(gy + ch) * stride + gx + cw] - sum[gy * stride + gx + cw]
                     - sum[(gy + ch) * stride + gx] + sum[gy * stride + gx]
                 if rock == 0 { result.append(gy * width + gx) }
@@ -176,10 +178,37 @@ struct CavernGenerator {
         return result
     }
 
+    /// Mask of the cells covered by the clearance rectangles at `corners`. One
+    /// pass over a difference table, whatever the size of the rectangle.
+    private static func covered(by corners: [Int], width: Int, height: Int) -> [Bool] {
+        let stride = width + 1
+        var change = [Int](repeating: 0, count: stride * (height + 1))
+        for corner in corners {
+            let low = (corner / width) * stride + corner % width
+            let high = low + clearanceHeight * stride
+            change[low] += 1
+            change[low + clearanceWidth] -= 1
+            change[high] -= 1
+            change[high + clearanceWidth] += 1
+        }
+        var result = [Bool](repeating: false, count: width * height)
+        var below = [Int](repeating: 0, count: width)
+        for gy in 0..<height {
+            var row = 0
+            for gx in 0..<width {
+                row += change[gy * stride + gx]
+                below[gx] += row
+                result[gy * width + gx] = below[gx] > 0
+            }
+        }
+        return result
+    }
+
     // MARK: - Ledges
 
     /// Levels short stretches of cavern floor so the player and wide creatures
-    /// have flat ground. Returns the standing room above the ledges.
+    /// have flat ground. A ledge that would cost the cavern clearance or split
+    /// it is left out. Returns the standing room above the ledges.
     private func levelLedges(_ open: inout [Bool], avoiding blocked: Set<Int>) -> Set<Int> {
         let ledgeWidth = 9, standing = 6, maxFill = 5
         // Extra height keeps a clearance rectangle above every filled cell.
@@ -204,7 +233,7 @@ struct CavernGenerator {
                         y -= 1
                     }
                 }
-                guard fits else { continue }
+                guard fits, keepsClearance(open, filling: fill) else { continue }
                 for key in fill { open[key] = false }
                 for x in gx..<(gx + ledgeWidth) {
                     for y in gy..<(gy + standing) { reserved.insert(y * width + x) }
@@ -214,10 +243,61 @@ struct CavernGenerator {
         return reserved
     }
 
+    /// True when turning the open cells of `fill` into rock leaves every open cell
+    /// around it inside an empty clearance rectangle, and still lets a rectangle
+    /// step between any two of the positions left that it could step between before.
+    private func keepsClearance(_ open: [Bool], filling fill: [Int]) -> Bool {
+        guard let first = fill.first else { return true }
+        var minX = first % width, maxX = minX, minY = first / width, maxY = minY
+        for key in fill {
+            minX = min(minX, key % width)
+            maxX = max(maxX, key % width)
+            minY = min(minY, key / width)
+            maxY = max(maxY, key / width)
+        }
+        // Rectangles that touch the fill reach one rectangle size away from it;
+        // twice that also holds a ring of rectangles the fill cannot touch, so a
+        // detour that leaves this window starts and ends at positions compared here.
+        let reachX = Self.clearanceWidth - 1, reachY = Self.clearanceHeight - 1
+        let left = max(0, minX - 2 * reachX), right = min(width - 1, maxX + 2 * reachX)
+        let bottom = max(0, minY - 2 * reachY), top = min(height - 1, maxY + 2 * reachY)
+        let windowWidth = right - left + 1, windowHeight = top - bottom + 1
+        var before: [Bool] = []
+        before.reserveCapacity(windowWidth * windowHeight)
+        for gy in bottom...top { before += open[(gy * width + left)...(gy * width + right)] }
+        var after = before
+        for key in fill { after[(key / width - bottom) * windowWidth + key % width - left] = false }
+
+        let remaining = Self.corners(in: after, width: windowWidth, height: windowHeight, border: 0)
+        let covered = Self.covered(by: remaining, width: windowWidth, height: windowHeight)
+        for gy in max(bottom, minY - reachY)...min(top, maxY + reachY) {
+            for gx in max(left, minX - reachX)...min(right, maxX + reachX) {
+                let key = (gy - bottom) * windowWidth + gx - left
+                if after[key] && !covered[key] { return false }
+            }
+        }
+
+        var groupBefore = [Int](repeating: -1, count: before.count)
+        let previous = Self.corners(in: before, width: windowWidth, height: windowHeight, border: 0)
+        let groupsBefore = Self.groups(of: previous, width: windowWidth, height: windowHeight)
+        for (index, group) in groupsBefore.enumerated() {
+            for corner in group { groupBefore[corner] = index }
+        }
+        var found = [Bool](repeating: false, count: groupsBefore.count)
+        for group in Self.groups(of: remaining, width: windowWidth, height: windowHeight) {
+            // One group after lies inside one group before.
+            let index = groupBefore[group[0]]
+            if found[index] { return false }
+            found[index] = true
+        }
+        return true
+    }
+
     // MARK: - Descents
 
-    /// One or two meandering descents, 9–12 cells wide, built from straight
-    /// segments 32–48 cells tall that overlap by a full clearance height.
+    /// One or two meandering descents, 3 to 6 cells wider than the clearance,
+    /// built from straight segments 32–48 cells tall that overlap by a full
+    /// clearance height and always share the clearance width.
     private func placeShafts() -> [CaveShaft] {
         let count = width >= 512 ? 2 : 1
         let lane = (width - 4 - firstShaftColumn) / count
@@ -225,7 +305,8 @@ struct CavernGenerator {
         var shafts: [CaveShaft] = []
         for index in 0..<count {
             let salt = 0x5FAF00 + index * 1000
-            let shaftWidth = 9 + Int(hash(salt + 1, 0) % 4)
+            let shaftWidth = Self.clearanceWidth + 3 + Int(hash(salt + 1, 0) % 4)
+            let maxDrift = shaftWidth - Self.clearanceWidth
             let minLeft = firstShaftColumn + index * lane
             let maxLeft = minLeft + lane - shaftWidth - 1
             var left = minLeft + Int(hash(salt + 2, 0) % UInt64(maxLeft - minLeft + 1))
@@ -236,7 +317,7 @@ struct CavernGenerator {
                 shafts.append(CaveShaft(interiorLeft: left, interiorRight: left + shaftWidth - 1,
                                         interiorTop: bottom, interiorBottom: bottom + depth - 1))
                 bottom += depth - Self.clearanceHeight
-                let drift = Int(hash(salt + 4, segment) % 13) - 6
+                let drift = Int(hash(salt + 4, segment) % UInt64(2 * maxDrift + 1)) - maxDrift
                 left = max(minLeft, min(maxLeft, left + drift))
                 segment += 1
             }
@@ -246,34 +327,66 @@ struct CavernGenerator {
 
     // MARK: - Connectivity
 
-    /// Fills negligible caverns and joins the rest to the largest one by the
-    /// shortest route a clearance rectangle can take. Returns carved cells.
+    /// Fills negligible caverns and joins the rest until one clearance rectangle
+    /// can step to every position at which it fits. Returns carved cells.
     private func connect(_ open: inout [Bool]) -> Set<Int> {
-        let all = regions(where: { open[$0] })
-        var main = 0
-        for index in all.indices where all[index].count > all[main].count { main = index }
-
-        for (index, region) in all.enumerated() where index != main && region.count < Self.minimumCavern {
-            for key in region { open[key] = false }
+        let all = Self.groups(of: corners(open), width: width, height: height)
+        let main = Self.largest(all)
+        var counted = [Int](repeating: -1, count: width * height)
+        let kept = all.indices.filter { index in
+            index == main || coversMinimumCavern(all[index], group: index, counted: &counted)
         }
+        open = Self.covered(by: kept.flatMap { all[$0] }, width: width, height: height)
 
-        var owner = [Int](repeating: -1, count: width * height)
-        for (index, region) in all.enumerated() where index == main || region.count >= Self.minimumCavern {
-            for key in region { owner[key] = index }
+        // Usually one round. A filled cavern can leave a position open that kept
+        // ones cover, and a carve can open a new one beside it: those join next.
+        // Every round carves, because a route through open positions alone would
+        // have made its two ends one group.
+        var carved = Set<Int>()
+        while true {
+            let groups = Self.groups(of: corners(open), width: width, height: height)
+            if groups.count <= 1 { return carved }
+            carved.formUnion(join(groups, in: &open))
         }
-        var starts: [Int: [Int]] = [:]
+    }
+
+    /// Whether the clearance rectangles of one group cover `minimumCavern` cells.
+    /// `counted` holds the last group each cell was counted for.
+    private func coversMinimumCavern(_ corners: [Int], group: Int, counted: inout [Int]) -> Bool {
+        var count = 0
+        for corner in corners {
+            for row in 0..<Self.clearanceHeight {
+                for key in (corner + row * width)..<(corner + row * width + Self.clearanceWidth)
+                where counted[key] != group {
+                    counted[key] = group
+                    count += 1
+                }
+            }
+            if count >= Self.minimumCavern { return true }
+        }
+        return false
+    }
+
+    /// Index of the longest group, the first of equals.
+    private static func largest(_ groups: [[Int]]) -> Int {
+        var largest = 0
+        for index in groups.indices where groups[index].count > groups[largest].count { largest = index }
+        return largest
+    }
+
+    /// Joins every group of rectangle corners to the largest one by the shortest
+    /// route a clearance rectangle can take. Returns carved cells.
+    private func join(_ groups: [[Int]], in open: inout [Bool]) -> Set<Int> {
+        let main = Self.largest(groups)
         var joined = [Bool](repeating: false, count: width * height)
-        for anchor in anchors(open) {
-            let region = owner[anchor]
-            if region == main { joined[anchor] = true } else { starts[region, default: []].append(anchor) }
-        }
+        for corner in groups[main] { joined[corner] = true }
 
         var carved = Set<Int>()
         let maxX = width - 1 - Self.clearanceWidth
         let maxY = height - 1 - Self.clearanceHeight
-        for region in starts.keys.sorted() {
+        for index in groups.indices where index != main {
             var parent = [Int](repeating: -2, count: width * height)
-            var queue = starts[region]!
+            var queue = groups[index].sorted()
             for key in queue { parent[key] = -1 }
             var head = 0
             var target = -1
@@ -288,7 +401,7 @@ struct CavernGenerator {
                     queue.append(ny * width + nx)
                 }
             }
-            for key in starts[region]! { joined[key] = true }
+            for key in groups[index] { joined[key] = true }
             var step = target
             while step >= 0 {
                 joined[step] = true
@@ -305,8 +418,16 @@ struct CavernGenerator {
         return carved
     }
 
+    /// The corners split into groups a clearance rectangle can step within, one
+    /// cell at a time, in scan order.
+    private static func groups(of corners: [Int], width: Int, height: Int) -> [[Int]] {
+        var free = [Bool](repeating: false, count: width * height)
+        for corner in corners { free[corner] = true }
+        return regions(width: width, height: height) { free[$0] }
+    }
+
     /// 4-connected regions of cells matching a predicate, in scan order.
-    private func regions(where matches: (Int) -> Bool) -> [[Int]] {
+    private static func regions(width: Int, height: Int, where matches: (Int) -> Bool) -> [[Int]] {
         var visited = [Bool](repeating: false, count: width * height)
         var result: [[Int]] = []
         for start in 0..<(width * height) where !visited[start] && matches(start) {

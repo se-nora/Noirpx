@@ -752,24 +752,21 @@ final class CreatureSpawnTests: XCTestCase {
                     let wx = spawn.position.x
                     let wy = spawn.position.y
 
-                    // 1. Not in maximalFootprint (spawn pad)
-                    // maximalFootprint is the dilated room+shaft rect (Set of cell indices: gy * width + gx)
-                    let footprint = layout.maximalFootprint
-                    var overlapsPad = false
-                    for dx in 0..<species.width {
-                        for dy in 0..<species.height {
-                            let gx = wx - layout.originX + dx
-                            let gy = wy - layout.originY + dy
-                            let index = gy * layout.width + gx
-                            if footprint.contains(index) {
-                                overlapsPad = true
-                                break
-                            }
-                        }
-                        if overlapsPad { break }
+                    // 1. At least 6 cells clear of the open spawn room and shaft. The
+                    // template's own footprint is wider: it leaves room for walls and
+                    // a larger body, not for creatures.
+                    let bodyColumns = (wx - layout.originX)..<(wx - layout.originX + species.width)
+                    let bodyRows = (wy - layout.originY)..<(wy - layout.originY + species.height)
+                    let clearance = 6
+                    for (columns, rows) in [
+                        (layout.roomLeftCol...layout.roomRightCol, layout.roomBottomRow...layout.roomTopRow),
+                        (layout.shaftLeftCol...layout.shaftRightCol, layout.capRow...layout.padFloorRow)
+                    ] {
+                        let near = bodyColumns.overlaps(columns.lowerBound - clearance..<columns.upperBound + clearance + 1)
+                            && bodyRows.overlaps(rows.lowerBound - clearance..<rows.upperBound + clearance + 1)
+                        XCTAssertFalse(near,
+                            "Biome \(biomeName) seed \(seed) kind \(spawn.kind): within \(clearance) cells of the spawn room or shaft")
                     }
-                    XCTAssertFalse(overlapsPad,
-                        "Biome \(biomeName) seed \(seed) kind \(spawn.kind): spawn in maximalFootprint (spawn pad)")
 
                     // 2. Chebyshev ≥ 10 from spawn cell
                     let chebyshevToSpawn = max(abs(wx - spawnX), abs(wy - spawnY))

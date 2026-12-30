@@ -40,6 +40,10 @@
 // Re-recorded for rulesVersion 36 (terrain tier materials) on main at commit
 // a4f70cf35 plus that change. Byte count and session digest unchanged, byte hash
 // moved (13_298_502_222_921_032_473 -> 17_167_981_638_005_386_086).
+// Re-recorded for lava containment, which changed the fixture's world (byte hash
+// 17_167_981_638_005_386_086 -> 8_295_145_835_038_460_567), and for rulesVersion
+// 38 (caves with room for the planned body) on main at commit 05657c0e8 plus that
+// change: byte count 902_870 -> 810_609, and both hashes moved.
 // Re-record protocol: only a commit that bumps rulesVersion or digestVersion,
 // changes what the fixture level spawns, or changes the fixture's generated
 // world may re-record, taking values from the failure message; no other change
@@ -58,12 +62,10 @@ final class SanctuarySaveFixtureTests: XCTestCase {
     private let fixtureSeed: UInt64 = 7
     private let fixtureTicks = 120
 
-    private let expectedByteCount = 902_870
-    // Updated after lava containment changed the generated world (byte hash was
-    // 17_167_981_638_005_386_086, session digests 17_608_294_974_961_150_890).
-    private let expectedByteHash: UInt64 = 8_295_145_835_038_460_567
-    private let expectedSessionDigest: UInt64 = 13_825_562_902_006_418_118
-    private let expectedRestoredSessionDigest: UInt64 = 13_825_562_902_006_418_118
+    private let expectedByteCount = 810_609
+    private let expectedByteHash: UInt64 = 6_361_383_808_658_644_115
+    private let expectedSessionDigest: UInt64 = 12_587_631_534_867_745_246
+    private let expectedRestoredSessionDigest: UInt64 = 12_587_631_534_867_745_246
 
     /// FNV-1a 64-bit over the bytes.
     private func fnv1a64(_ bytes: [UInt8]) -> UInt64 {
@@ -84,7 +86,8 @@ final class SanctuarySaveFixtureTests: XCTestCase {
     }
 
     /// Seed 7, level 1, a collected and an uncollected gold pickup, then
-    /// scripted walking and jumping.
+    /// scripted walking and jumping. Its pack's relation state is cleared, so
+    /// the save has no optional block.
     private func makeFixtureRun() throws -> CaveRun {
         var run = try CaveRun(seed: fixtureSeed, width: 512, height: 256, level: 1)
         let extents = run.world.extents
@@ -95,6 +98,7 @@ final class SanctuarySaveFixtureTests: XCTestCase {
             let horizontal = (tick / 20) % 2 == 0 ? 1 : -1
             try run.advance(horizontal: horizontal, jump: tick % 30 == 0)
         }
+        run.clearCreatureRelations()
         return run
     }
 
@@ -106,7 +110,7 @@ final class SanctuarySaveFixtureTests: XCTestCase {
         let bytes = try codec.encodeRun(try saveState(of: run))
         let flags = UInt16(bytes[6]) | UInt16(bytes[7]) << 8
         XCTAssertEqual(flags, 0, "no optional blocks")
-        XCTAssertEqual(SaveCodec.rulesVersion, 36)
+        XCTAssertEqual(SaveCodec.rulesVersion, 38)
         XCTAssertEqual(SaveCodec.digestVersion, 23)
 
         let restored = try CaveRun.restore(from: try codec.decodeRun(bytes))

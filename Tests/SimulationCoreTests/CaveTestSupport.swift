@@ -42,6 +42,154 @@ final class CaveWorldMatrixCache: @unchecked Sendable {
 /// Protected by NSLock; safe for concurrent access.
 let caveMatrixCache = CaveWorldMatrixCache()
 
+// MARK: - Room for a body
+
+/// Where a body of a given size fits among the open cells of a cave, and how it
+/// gets about there: one cell at a time in four directions, without gravity, jump
+/// or fall rules. It answers whether there is room, not whether a run gets there.
+struct BodyRoom {
+    let width: Int
+    let height: Int
+    /// Row-major from the bottom row, `row * width + column`.
+    let open: [Bool]
+
+    init(width: Int, height: Int, open: [Bool]) {
+        precondition(open.count == width * height)
+        self.width = width
+        self.height = height
+        self.open = open
+    }
+
+    /// A generated world. A cell is open when `isOpen` says so of its material.
+    init(_ world: CaveWorld, isOpen: (Material) -> Bool) {
+        let extents = world.extents
+        let width = extents.maxX - extents.minX + 1
+        let height = extents.maxY - extents.minY + 1
+        var open = [Bool](repeating: isOpen(.empty), count: width * height)
+        for (position, material) in world.cells {
+            open[(position.y - extents.minY) * width + position.x - extents.minX] = isOpen(material)
+        }
+        self.init(width: width, height: height, open: open)
+    }
+
+    /// For every cell, whether a body with that bottom-left cell covers only open cells.
+    func fits(bodyWidth: Int, bodyHeight: Int) -> [Bool] {
+        let stride = width + 1
+        var blocked = [Int32](repeating: 0, count: stride * (height + 1))
+        for row in 0..<height {
+            var inRow: Int32 = 0
+            for column in 0..<width {
+                if !open[row * width + column] { inRow += 1 }
+                blocked[(row + 1) * stride + column + 1] = blocked[row * stride + column + 1] + inRow
+            }
+        }
+        var result = [Bool](repeating: false, count: width * height)
+        guard width >= bodyWidth, height >= bodyHeight else { return result }
+        for row in 0...(height - bodyHeight) {
+            for column in 0...(width - bodyWidth) {
+                let bottom = row * stride + column
+                let top = bottom + bodyHeight * stride
+                result[row * width + column] = blocked[top + bodyWidth] - blocked[top]
+                    == blocked[bottom + bodyWidth] - blocked[bottom]
+            }
+        }
+        return result
+    }
+
+    /// The positions a body gets to from `start`, given where it `fits`.
+    func reach(from start: Int, through fits: [Bool]) -> [Bool] {
+        var visited = [Bool](repeating: false, count: fits.count)
+        guard fits[start] else { return visited }
+        visited[start] = true
+        _ = flood(from: start, through: fits, seen: &visited)
+        return visited
+    }
+
+    /// How many parts the positions of `fits` fall into.
+    func componentCount(of fits: [Bool]) -> Int { components(of: fits).count }
+
+    /// The largest part of the positions of `fits`, as a mask.
+    func largestComponent(of fits: [Bool]) -> [Bool] {
+        var mask = [Bool](repeating: false, count: fits.count)
+        for position in components(of: fits).max(by: { $0.count < $1.count }) ?? [] { mask[position] = true }
+        return mask
+    }
+
+    private func components(of fits: [Bool]) -> [[Int]] {
+        var seen = [Bool](repeating: false, count: fits.count)
+        var result: [[Int]] = []
+        for start in fits.indices where fits[start] && !seen[start] {
+            seen[start] = true
+            result.append(flood(from: start, through: fits, seen: &seen))
+        }
+        return result
+    }
+
+    private func flood(from start: Int, through fits: [Bool], seen: inout [Bool]) -> [Int] {
+        var order = [start]
+        var head = 0
+        while head < order.count {
+            let current = order[head]
+            head += 1
+            let column = current % width
+            for (next, inside) in [(current + 1, column < width - 1), (current - 1, column > 0),
+                                   (current + width, current + width < fits.count), (current - width, current >= width)]
+            where inside && fits[next] && !seen[next] {
+                seen[next] = true
+                order.append(next)
+            }
+        }
+        return order
+    }
+
+    /// Open cells that no body position in `fits` covers.
+    func uncoveredCount(fits: [Bool], bodyWidth: Int, bodyHeight: Int) -> Int {
+        let stride = width + 1
+        var positions = [Int32](repeating: 0, count: stride * (height + 1))
+        for row in 0..<height {
+            var inRow: Int32 = 0
+            for column in 0..<width {
+                if fits[row * width + column] { inRow += 1 }
+                positions[(row + 1) * stride + column + 1] = positions[row * stride + column + 1] + inRow
+            }
+        }
+        var count = 0
+        for row in 0..<height {
+            for column in 0..<width where open[row * width + column] {
+                // The corners of every body that would cover this cell.
+                let left = max(0, column - bodyWidth + 1), bottom = max(0, row - bodyHeight + 1)
+                let covering = positions[(row + 1) * stride + column + 1] - positions[bottom * stride + column + 1]
+                    - positions[(row + 1) * stride + left] + positions[bottom * stride + left]
+                if covering == 0 { count += 1 }
+            }
+        }
+        return count
+    }
+
+    /// Whether a body gets from `start` to a position whose bottom row is at most `row`.
+    func reachesRow(_ row: Int, from start: Int, bodyWidth: Int, bodyHeight: Int) -> Bool {
+        let reached = reach(from: start, through: fits(bodyWidth: bodyWidth, bodyHeight: bodyHeight))
+        return reached[..<((row + 1) * width)].contains(true)
+    }
+}
+
+/// Whether a body of this size gets from the spawn into the exit band through
+/// cells that do not block a character.
+func bodyReachesExitBand(_ world: CaveWorld, bodyWidth: Int, bodyHeight: Int) -> Bool {
+    let room = BodyRoom(world) { !$0.blocksCharacter }
+    let start = (world.spawn.y - world.extents.minY) * room.width + world.spawn.x - world.extents.minX
+    return room.reachesRow(room.height / CaveRun.completionBandFraction, from: start,
+                           bodyWidth: bodyWidth, bodyHeight: bodyHeight)
+}
+
+/// The generator of a level's biome bands for a bare seed.
+func caveLevelGenerator(seed: UInt64, level: Int, width: Int, height: Int,
+                        includesBossArena: Bool = false) -> CaveWorldGenerator {
+    CaveWorldGenerator(seed: seed, width: width, height: height,
+                       biomeConfig: CaveBiomeRoster.config(forLevel: level, height: height),
+                       includesBossArena: includesBossArena)
+}
+
 // MARK: - Enqueue helper
 
 /// Enqueues a world's cells into a simulation using the production stamping path.
@@ -191,4 +339,18 @@ func asciiDump(world: CaveWorld, highlight: Set<CellPosition> = []) -> String {
     }
     let highlightKeys = Set(highlight.map { ($0.y - originY) * w + ($0.x - originX) })
     return asciiDump(grid: grid, width: w, height: h, originX: originX, originY: originY, highlight: highlightKeys)
+}
+
+extension CaveRun {
+    /// Clears pack, provocation and target state on every creature, so a save needs
+    /// no creature-relations block whatever the level happened to spawn.
+    mutating func clearCreatureRelations() {
+        for index in creatures.indices {
+            testMutateCreature(at: index) {
+                $0.packId = nil
+                $0.provoked = false
+                $0.lockedTargetId = nil
+            }
+        }
+    }
 }

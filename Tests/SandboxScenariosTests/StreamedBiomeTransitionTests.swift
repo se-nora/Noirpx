@@ -18,7 +18,7 @@ final class StreamedBiomeTransitionTests: XCTestCase {
     private let zoneEntryTick = 22
     /// The first completed tick at which the character's center lies below
     /// the zone again, as measured.
-    private let zoneExitTick = 170
+    private let zoneExitTick = 169
     /// The first completed tick at which the follow camera, at the default
     /// video size, holds a band-3 and a band-4 pocket material in the zone's
     /// rows, as measured.

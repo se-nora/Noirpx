@@ -13,8 +13,8 @@ final class StreamedSanctuaryGenerationTests: XCTestCase {
     /// FNV-1a 64 over the 7 room chunks of each seed in `pinnedSeeds` order, for
     /// terrain version 4. Pocket thresholds and blend zones reach no room chunk.
     private let expectedRoomChunkFingerprints: [UInt64] = [
-        0x0737_C9A6_4A2A_9936, 0x1936_6A1D_F3DE_07CB, 0xBF62_2E94_99AB_413F, 0x6270_5D94_71D4_9DB5,
-        0x024A_C893_3F15_7AFA,
+        0xAFA8_4763_1D72_7B69, 0x37D0_9F45_DD42_F310, 0xC230_AD06_CC0F_37EF, 0x9CF9_356F_7579_D9CF,
+        0x158C_726D_1214_7D4A,
     ]
 
     // MARK: - Helpers
@@ -47,7 +47,7 @@ final class StreamedSanctuaryGenerationTests: XCTestCase {
     private func expectedMaterial(_ room: StreamedSanctuary, x: Int, depth: Int, corridorX: Int) -> Material {
         if abs(x - room.centerX) >= 73 { return .sanctuaryWall }
         switch depth - room.crossingDepth {
-        case -34 ... -31, 30...33: return abs(x - corridorX) <= 12 ? .empty : .sanctuaryWall
+        case -34 ... -31, 32...35: return abs(x - corridorX) <= 12 ? .empty : .sanctuaryWall
         case 10...13: return abs(x - room.exitX) <= 6 ? .empty : .sanctuaryWall
         default: return .empty
         }
@@ -85,7 +85,7 @@ final class StreamedSanctuaryGenerationTests: XCTestCase {
                 XCTAssertEqual(generator.band(atX: corridor(generator, depth: dc), depth: dc), k, name)
 
                 let cx = corridor(generator, depth: dc)
-                let cxB = corridor(generator, depth: dc + 30)
+                let cxB = corridor(generator, depth: dc + 32)
                 let side = cxB >= cx ? 1 : -1
                 XCTAssertEqual(room.centerX, cx, name)
                 XCTAssertEqual(room.undercroftExitX, cxB, name)
@@ -93,12 +93,12 @@ final class StreamedSanctuaryGenerationTests: XCTestCase {
                 XCTAssertEqual(generator.band(atX: cx, depth: dc - 2), k - 1, name)
                 XCTAssertEqual(generator.band(atX: cx, depth: dc + 1), k, name)
 
-                XCTAssertEqual(room.outer, CellRect(minX: cx - 76, minY: y(dc + 33), maxX: cx + 76, maxY: y(dc - 34)),
+                XCTAssertEqual(room.outer, CellRect(minX: cx - 76, minY: y(dc + 35), maxX: cx + 76, maxY: y(dc - 34)),
                                name)
-                XCTAssertEqual(room.interior, CellRect(minX: cx - 72, minY: y(dc + 29), maxX: cx + 72,
+                XCTAssertEqual(room.interior, CellRect(minX: cx - 72, minY: y(dc + 31), maxX: cx + 72,
                                                        maxY: y(dc - 30)), name)
                 XCTAssertEqual(room.hallFloorTopY, y(dc + 10), name)
-                XCTAssertEqual(room.undercroftFloorTopY, y(dc + 30), name)
+                XCTAssertEqual(room.undercroftFloorTopY, y(dc + 32), name)
                 let outerSize = (width: room.outer.maxX - room.outer.minX + 1,
                                  height: room.outer.maxY - room.outer.minY + 1)
                 let hallSize = (width: room.interior.maxX - room.interior.minX + 1,
@@ -159,12 +159,12 @@ final class StreamedSanctuaryGenerationTests: XCTestCase {
             }
             XCTAssertTrue(reached[target], "\(name): the corridor below the room is reached")
 
-            let drop = CellRect(minX: room.undercroftExitX - 2, minY: y(dc + 30 + 2_000),
-                                maxX: room.undercroftExitX + 2, maxY: y(dc + 30))
+            let drop = CellRect(minX: room.undercroftExitX - 2, minY: y(dc + 32 + 2_000),
+                                maxX: room.undercroftExitX + 2, maxY: y(dc + 32))
             let column = generator.materials(in: drop)
             var fall = 2_000
             for row in 0...2_000 {
-                let depth = dc + 30 + row
+                let depth = dc + 32 + row
                 let base = (y(depth) - drop.minY) * 5
                 if (base..<(base + 5)).contains(where: { column[$0].blocksCharacter }) {
                     fall = row
@@ -180,12 +180,58 @@ final class StreamedSanctuaryGenerationTests: XCTestCase {
         print("SANCTUARY-FALL rooms=\(DailyWorld.seeds.count * (Generator.bandCount - 1)) damaging=\(damaging)")
     }
 
+    /// The undercroft is 18 rows high from side wall to side wall: the planned body
+    /// walks it upright with 2 rows of headroom.
+    func testUndercroftHasPlannedBodyClearance() {
+        forEachRoom { generator, room in
+            let name = label(generator, room)
+            let rows = CellRect(minX: room.interior.minX, minY: room.undercroftFloorTopY + 1,
+                                maxX: room.interior.maxX, maxY: room.undercroftFloorTopY + 18)
+            XCTAssertEqual(PlannedBody.height + 2, 18)
+            XCTAssertTrue(generator.materials(in: rows).allSatisfy { $0 == .empty }, "\(name): 18 open rows")
+            let ceiling = CellRect(minX: rows.minX, minY: rows.maxY + 1, maxX: rows.maxX, maxY: rows.maxY + 1)
+            let above = generator.materials(in: ceiling)
+            for (index, material) in above.enumerated() where abs(rows.minX + index - room.exitX) > 6 {
+                XCTAssertEqual(material, .sanctuaryWall, "\(name): the hall floor at x \(rows.minX + index)")
+            }
+        }
+    }
+
+    /// Both bodies get from the spawn pad through the first two rooms to 200 rows
+    /// below the second. A body moves one cell at a time in four directions where no
+    /// cell it covers blocks a character: no gravity, jump or step limit, and nothing
+    /// farther than 85 columns from the corridor's center. This shows room for the
+    /// body, not a played run.
+    func testPlannedBodyDescendsThroughTwoBoundaries() throws {
+        for seed in DailyWorld.seeds {
+            let generator = Generator(seed: seed)
+            let bottom = generator.sanctuaries[1].crossingDepth + 35 + 200
+            let centers = (0...bottom).map { corridor(generator, depth: $0) }
+            let minX = try XCTUnwrap(centers.min()) - 85, maxX = try XCTUnwrap(centers.max()) + 85
+            let width = maxX - minX + 1
+            let materials = generator.materials(in: CellRect(minX: minX, minY: y(bottom), maxX: maxX, maxY: y(0)))
+            // Row 0 is the lowest, at depth `bottom`.
+            let open = materials.enumerated().map { index, material in
+                abs(minX + index % width - centers[bottom - index / width]) <= 85 && !material.blocksCharacter
+            }
+            let room = BodyRoom(width: width, height: bottom + 1, open: open)
+            let start = try StreamedRun.startPosition(.spawnPad, generator: generator)
+            for (bodyWidth, bodyHeight) in [(PlannedBody.width, PlannedBody.height),
+                                            (FixtureCharacter.width, FixtureCharacter.height)] {
+                let column = start.x - (bodyWidth - FixtureCharacter.width) / 2 - minX
+                XCTAssertTrue(room.reachesRow(0, from: (start.y - y(bottom)) * width + column,
+                                              bodyWidth: bodyWidth, bodyHeight: bodyHeight),
+                              "seed \(seed): a \(bodyWidth)×\(bodyHeight) body is stopped")
+            }
+        }
+    }
+
     func testExitHoleClearOfOpenings() {
         forEachRoom { generator, room in
             let name = label(generator, room)
             let dc = room.crossingDepth
             let hole = (room.exitX - 6)...(room.exitX + 6)
-            for depth in (dc + 30)...(dc + 33) {
+            for depth in (dc + 32)...(dc + 35) {
                 let corridorX = corridor(generator, depth: depth)
                 XCTAssertFalse(hole.contains { abs($0 - corridorX) <= 12 },
                                "\(name): the undercroft opening at depth \(depth) is under the hole")
@@ -239,11 +285,11 @@ final class StreamedSanctuaryGenerationTests: XCTestCase {
             let name = label(generator, room)
             let dc = room.crossingDepth
             let cxT = corridor(generator, depth: dc - 30)
-            for depth in (dc - 35)...(dc + 42) {
+            for depth in (dc - 35)...(dc + 44) {
                 let position = try StreamedRun.startPosition(.corridor(depth: depth), generator: generator)
                 let body = CellRect(minX: position.x, minY: position.y, maxX: position.x + FixtureCharacter.width - 1,
                                     maxY: position.y + FixtureCharacter.height - 1)
-                guard (dc - 34)...(dc + 41) ~= depth else {
+                guard (dc - 34)...(dc + 43) ~= depth else {
                     XCTAssertEqual(position, CellPosition(x: corridor(generator, depth: depth) - 2, y: y(depth)),
                                    "\(name): depth \(depth) keeps its corridor start")
                     continue

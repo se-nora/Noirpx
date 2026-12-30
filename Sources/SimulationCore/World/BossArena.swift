@@ -23,7 +23,8 @@ public struct BossArena: Equatable, Sendable {
     private static let stepFloorRow = 6
     private static let stepColumn = 83
     private static let exitWellColumn = 89
-    static let doorHeight = 12
+    /// The planned body and 3 rows of headroom.
+    static let doorHeight = PlannedBody.height + 3
     private static let interiorColumns = wallThickness..<(width - wallThickness)
     private static let interiorRows = wallThickness..<(height - wallThickness)
 

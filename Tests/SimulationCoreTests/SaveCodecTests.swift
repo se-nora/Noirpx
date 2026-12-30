@@ -957,9 +957,9 @@ final class SaveCodecTests: XCTestCase {
         let flags = UInt16(bytes[6]) | (UInt16(bytes[7]) << 8)
         let hasPack = run.creatures.contains { $0.packId != nil }
         XCTAssertEqual(flags, hasPack ? SaveCodec.creatureRelationsBlockFlag : 0)
-        // rulesVersion = 36 (terrain tier materials)
+        // rulesVersion = 38 (caves with room for the planned body)
         let rulesVersion = UInt16(bytes[8]) | (UInt16(bytes[9]) << 8)
-        XCTAssertEqual(rulesVersion, 36)
+        XCTAssertEqual(rulesVersion, 38)
         // digestVersion = 23
         let digestVersion = UInt16(bytes[10]) | (UInt16(bytes[11]) << 8)
         XCTAssertEqual(digestVersion, 23)

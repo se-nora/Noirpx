@@ -4,35 +4,40 @@
 internal enum CaveSpawnTemplate {
     // MARK: - Constants
 
-    /// Character body width (5 cells).
-    static let bodyWidth = FixtureCharacter.width
-    /// Character body height (9 cells).
-    static let bodyHeight = FixtureCharacter.height
-    /// Headroom above the body inside the room (5 cells, expanded for ≥15 tall room).
+    /// Width of the body the room and shaft are built for (7 cells).
+    static let bodyWidth = PlannedBody.width
+    /// Height of the body the room and shaft are built for (16 cells).
+    static let bodyHeight = PlannedBody.height
+    /// Headroom above the body inside the room (5 cells; the room is one row taller).
     static let headroom = 5
     /// Wall thickness around the shaft (2 cells).
     static let wallThickness = 2
-    /// Shaft interior width (7 cells).
-    static let shaftWidth = 7
+    /// Shaft interior width (9 cells): the body and 1 cell on each side.
+    static let shaftWidth = bodyWidth + 2
     /// Left column of the shaft band (8).
     static let shaftLeft = 8
-    /// Left column of the body (17 = shaftLeft + shaftWidth + wallThickness).
+    /// Left column of the body (19 = shaftLeft + shaftWidth + wallThickness).
     static let bodyLeft = shaftLeft + shaftWidth + wallThickness
-    /// Rows from top border down to the pad floor (23).
-    static let topInset = 23
-    /// Clearance radius around room and shaft interiors (6 cells Chebyshev).
-    static let clearanceRadius = 6
+    /// Rows from top border down to the pad floor (30).
+    static let topInset = bodyHeight + headroom + 9
+    /// Clearance radius around room and shaft interiors (10 cells Chebyshev): the
+    /// walls, a body and one cell, so no pocket beside a capped shaft can keep a
+    /// body from leaving it sideways.
+    static let clearanceRadius = wallThickness + bodyWidth + 1
     /// Minimum carved shaft depth including the opening row (32).
     static let minShaftDepth = 32
     /// Maximum carved shaft depth (48).
     static let maxShaftDepth = 48
     /// Minimum rows between cap row and bottom border (2).
     static let minBottomMargin = 2
+    /// Smallest world the template fits (34 × 63 cells).
+    static let minimumWidth = bodyLeft + bodyWidth + 8
+    static let minimumHeight = topInset + minShaftDepth + 1
 
     // MARK: - Layout
 
     /// Precomputed layout for a given world size.
-    /// Returns nil when the template does not fit (width < 30 or height < 56).
+    /// Returns nil when the template does not fit (`minimumWidth`, `minimumHeight`).
     struct Layout: Sendable {
         let width: Int
         let height: Int
@@ -99,9 +104,9 @@ internal enum CaveSpawnTemplate {
     }
 
     /// Computes the layout for the given world size.
-    /// Returns nil when width < 30 or height < 56.
+    /// Returns nil when it is smaller than `minimumWidth` × `minimumHeight`.
     static func layout(width: Int, height: Int) -> Layout? {
-        guard width >= 30, height >= 56 else { return nil }
+        guard width >= minimumWidth, height >= minimumHeight else { return nil }
 
         let originX = -width / 2
         let originY = -height / 2
@@ -109,27 +114,27 @@ internal enum CaveSpawnTemplate {
 
         // Derived row indices
         let bodyTopRow = pf + 1
-        let headroomTopRow = bodyTopRow + bodyHeight // pf + 10
-        let ceilingBottomRow = headroomTopRow + headroom + 1 // pf + 16 (inclusive, headroom=5)
+        let headroomTopRow = bodyTopRow + bodyHeight // pf + 17
+        let ceilingBottomRow = headroomTopRow + headroom + 1 // pf + 23 (inclusive, headroom=5)
 
         // Column constants
         let shaftLeftCol = shaftLeft // 8
-        let shaftRightCol = shaftLeft + shaftWidth - 1 // 14
+        let shaftRightCol = shaftLeft + shaftWidth - 1 // 16
         let leftFlankLeft = shaftLeftCol - wallThickness // 6
         let leftFlankRight = shaftLeftCol - 1 // 7
-        let rightFlankLeft = shaftRightCol + 1 // 15
-        let rightFlankRight = shaftRightCol + wallThickness // 16
-        let bodyLeftCol = bodyLeft // 17
-        let bodyRightCol = bodyLeft + bodyWidth - 1 // 21
+        let rightFlankLeft = shaftRightCol + 1 // 17
+        let rightFlankRight = shaftRightCol + wallThickness // 18
+        let bodyLeftCol = bodyLeft // 19
+        let bodyRightCol = bodyLeft + bodyWidth - 1 // 25
         let roomLeftCol = shaftLeftCol // 8
-        // Room interior cols 8...24 (shaft band + wall + body + 3-cell right clearance)
-        let roomRightColInterior = bodyRightCol + 3 // 24 (≥3 cells right clearance; width = 17)
+        // Room interior cols 8...28 (shaft band + wall + body + 3-cell right clearance)
+        let roomRightColInterior = bodyRightCol + 3 // 28 (≥3 cells right clearance; width = 21)
         // Room floor at body top row (pf+1); body stands on pad floor at row pf.
         let roomBottomRow = bodyTopRow // pf + 1
-        // Room ceiling one row below ceilingBottomRow (pf+15 → 15 tall interior).
-        let roomTopRow = ceilingBottomRow - 1 // pf + 15 (≥15 tall interior)
-        let rightWallLeft = roomRightColInterior + wallThickness // 26 (outside room interior)
-        let rightWallRight = rightWallLeft + wallThickness - 1 // 27
+        // Room ceiling one row below ceilingBottomRow (pf+22 → 22 tall interior).
+        let roomTopRow = ceilingBottomRow - 1 // pf + 22
+        let rightWallLeft = roomRightColInterior + wallThickness // 30 (outside room interior)
+        let rightWallRight = rightWallLeft + wallThickness - 1 // 31
 
         // Spec formulas: minBottomRow = pf - minShaftDepth + 1 (so descent = minShaftDepth when opening at minBottomRow)
         // capRow = max(pf - maxShaftDepth + 1, minBottomMargin) (so cap descent = maxShaftDepth when not clamped)
@@ -155,7 +160,7 @@ internal enum CaveSpawnTemplate {
         dilateAndAdd(cols: roomRectCols, rows: roomRectRows)
         dilateAndAdd(cols: shaftRectCols, rows: shaftRectRows)
 
-        let spawnCell = (bodyLeftCol, bodyTopRow) // (17, pf+1)
+        let spawnCell = (bodyLeftCol, bodyTopRow) // (19, pf+1)
 
         // We don't know termination yet; pass placeholder, will be overwritten by caller after scan.
         return Layout(
@@ -199,7 +204,7 @@ internal enum CaveSpawnTemplate {
     /// as wide as the room's footprint because the character can steer while
     /// falling. Nil for a capped shaft, or when the world floor is closer.
     static func landingZone(layout: Layout, termination: Termination) -> (rows: Range<Int>, cols: ClosedRange<Int>)? {
-        let floorRow = termination.carveBottomRow - FixtureCharacter.height - 1
+        let floorRow = termination.carveBottomRow - bodyHeight - 1
         guard termination.kind == .openCave, floorRow >= 1 else { return nil }
         return (floorRow..<termination.carveBottomRow,
                 1...min(layout.roomRightCol + clearanceRadius, layout.width - 2))
@@ -211,22 +216,40 @@ internal enum CaveSpawnTemplate {
     /// the way out is sideways off the cap, never down through it. The landing
     /// floor of an open shaft is not included.
     static func connectorKeepOut(layout: Layout, termination: Termination) -> Set<Int> {
+        switch termination.kind {
+        case .openCave:
+            return closedCells(layout: layout, shaftBottomRow: termination.carveBottomRow)
+        case .cap:
+            return shaftExitKeepOut(layout: layout, termination: termination)
+        }
+    }
+
+    /// Cells the shaft exit must not carve: `connectorKeepOut`, but the lowest body
+    /// height of an open shaft and its flanks may open like that of a capped one.
+    /// Rock in the cavern below can leave too few rows under the shaft's end for a
+    /// body to turn sideways there.
+    static func shaftExitKeepOut(layout: Layout, termination: Termination) -> Set<Int> {
+        var cells = closedCells(layout: layout, shaftBottomRow: termination.carveBottomRow + bodyHeight)
+        if termination.kind == .cap {
+            for gx in layout.leftFlankLeft...layout.rightFlankRight {
+                cells.insert((termination.carveBottomRow - 1) * layout.width + gx)
+            }
+        }
+        return cells
+    }
+
+    /// The pad with its closed room, and the shaft with its flank walls from
+    /// `shaftBottomRow` up.
+    private static func closedCells(layout: Layout, shaftBottomRow: Int) -> Set<Int> {
         var cells = Set<Int>()
         func add(cols: ClosedRange<Int>, rows: ClosedRange<Int>) {
             for gy in rows {
                 for gx in cols { cells.insert(gy * layout.width + gx) }
             }
         }
-        let shaftCols = layout.leftFlankLeft...layout.rightFlankRight
         let shaftTopRow = layout.padFloorRow - 1
         add(cols: layout.leftFlankLeft...layout.rightWallRight, rows: shaftTopRow...layout.ceilingBottomRow)
-        switch termination.kind {
-        case .openCave:
-            add(cols: shaftCols, rows: termination.carveBottomRow...shaftTopRow)
-        case .cap:
-            add(cols: shaftCols, rows: (termination.carveBottomRow + bodyHeight)...shaftTopRow)
-            add(cols: shaftCols, rows: (termination.carveBottomRow - 1)...(termination.carveBottomRow - 1))
-        }
+        add(cols: layout.leftFlankLeft...layout.rightFlankRight, rows: shaftBottomRow...shaftTopRow)
         return cells
     }
 

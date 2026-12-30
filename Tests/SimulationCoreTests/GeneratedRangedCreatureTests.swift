@@ -47,16 +47,16 @@ final class GeneratedRangedCreatureTests: XCTestCase {
 
     // MARK: - A generated creature shoots the player
 
-    /// Seed 7 on level 6, a generated Cave Run with no perk and an idle player
+    /// Seed 253 on level 6, a generated Cave Run with no perk and an idle player
     /// (`advance(horizontal: 0, jump: false)` every tick): a generated
-    /// burstback hits the player with its shot at tick 26.
-    /// Health is full through tick 25. At tick 26 the drop is one burstback
+    /// burstback hits the player with its shot at tick 29.
+    /// Health is full through tick 28. At tick 29 the drop is one burstback
     /// shot (`shotHitPoints * 1000` thousandths, cause `.creatureProjectile`), and
     /// the only projectile whose path crosses the body this tick is a
     /// burstback's. The hit is the first damage of any kind.
-    func testSeed7Level6BurstbackShootsPlayerByTick26() throws {
-        let hitTick: UInt64 = 26
-        var run = try CaveRun(seed: 7, level: 6)
+    func testSeed253Level6BurstbackShootsPlayerByTick29() throws {
+        let hitTick: UInt64 = 29
+        var run = try CaveRun(seed: 253, level: 6)
         XCTAssertTrue(run.activePerks.isEmpty)
         let fullHealth = run.healthThousandths
         XCTAssertTrue(CaveBiomeRoster.config(forLevel: 6, height: 512).creatureRoster.map(\.kind).contains(.burstback))

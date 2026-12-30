@@ -74,13 +74,7 @@ final class CreatureRelationsSaveTests: XCTestCase {
         for (kind, dx) in [(Creature.Kind.crawler, 8), (.broodmite, 12), (.skitter, 16)] {
             XCTAssertNotNil(run.addCreature(kind: kind, at: CellPosition(x: origin.x + dx, y: origin.y)))
         }
-        for index in run.creatures.indices {
-            run.testMutateCreature(at: index) {
-                $0.packId = nil
-                $0.provoked = false
-                $0.lockedTargetId = nil
-            }
-        }
+        run.clearCreatureRelations()
         let state = try saveState(of: run)
         let ids = state.creatures.filter { $0.state != .dead && $0.health > 0 }.map(\.id)
         XCTAssertGreaterThanOrEqual(ids.count, 3)
@@ -181,7 +175,7 @@ final class CreatureRelationsSaveTests: XCTestCase {
 
     func testFlagValuesAndRulesVersion() {
         XCTAssertEqual(SaveCodec.creatureRelationsBlockFlag, 0x0008)
-        XCTAssertEqual(SaveCodec.rulesVersion, 36)
+        XCTAssertEqual(SaveCodec.rulesVersion, 38)
     }
 
     func testBlockLayoutIsCountThenAscendingEntries() throws {
@@ -271,6 +265,9 @@ final class CreatureRelationsSaveTests: XCTestCase {
         XCTAssertEqual(restored.sessionDigest, run.sessionDigest)
     }
 
+    /// A save holds no creature path: a restored creature searches again, so a
+    /// chaser can take another way than the run it was saved from. Both runs
+    /// start without paths here, which leaves everything a save does hold.
     func testMidFightSaveResumesIdenticallyForOneHundredTwentyTicks() throws {
         var (original, _) = try makeFightRun()
         for _ in 0..<20 {
@@ -279,6 +276,7 @@ final class CreatureRelationsSaveTests: XCTestCase {
         let bytes = try codec.encodeRun(try saveState(of: original))
         var restored = try CaveRun.restore(from: try codec.decodeRun(bytes))
         XCTAssertEqual(restored.sessionDigest, original.sessionDigest)
+        original.resetCreaturePathing()
         for tick in 0..<120 {
             let horizontal = (tick / 15) % 2 == 0 ? 1 : -1
             try original.advance(horizontal: horizontal, jump: tick % 30 == 0)
@@ -314,13 +312,8 @@ final class CreatureRelationsSaveTests: XCTestCase {
         try walk(&fixture, ticks: 120)
         var seed42 = try CaveRun(seed: 42, width: 512, height: 256, level: 1)
         try walk(&seed42, ticks: 120)
-        for index in seed42.creatures.indices {
-            seed42.testMutateCreature(at: index) {
-                $0.packId = nil
-                $0.provoked = false
-                $0.lockedTargetId = nil
-            }
-        }
+        fixture.clearCreatureRelations()
+        seed42.clearCreatureRelations()
         // Pinned before the relations block existed, over the format 7 projection
         // of the bytes (no checksum) with the header's rulesVersion field zeroed: the only change of a run without
         // relation state is that field. Re-pinned for rulesVersion 31, where the
@@ -339,16 +332,18 @@ final class CreatureRelationsSaveTests: XCTestCase {
         // Re-recorded for save format 10 (saved material throws): the debris
         // block's throw count adds one byte, 0. Re-recorded after lava
         // containment changed the fixture's world: its hash was
-        // 1_022_665_589_484_930_658; seed 42 did not move.
+        // 1_022_665_589_484_930_658; seed 42 did not move. Re-recorded for
+        // rulesVersion 38 (caves with room for the planned body): both runs'
+        // worlds moved, so both byte counts and hashes moved.
         let pins: [(run: CaveRun, byteCount: Int, hash: UInt64)] = [
-            (fixture, 902_870, 4_716_357_896_516_992_619),
-            (seed42, 900_147, 2_804_883_588_827_420_500)
+            (fixture, 810_609, 1_358_541_656_927_496_717),
+            (seed42, 840_152, 1_908_386_017_447_051_242)
         ]
         for pin in pins {
             var bytes = formatSevenProjection(try codec.encodeRun(try saveState(of: pin.run)))
             XCTAssertEqual(bytes.count, pin.byteCount)
             XCTAssertEqual(flagsWord(bytes), 0)
-            XCTAssertEqual(rulesWord(bytes), 36)
+            XCTAssertEqual(rulesWord(bytes), 38)
             bytes[8] = 0
             bytes[9] = 0
             XCTAssertEqual(fnv1a64(bytes), pin.hash)

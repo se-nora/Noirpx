@@ -616,17 +616,18 @@ final class LightingMetalTests: XCTestCase {
         // SHA-256 digests of the tinted light model (`MaterialOptics`), seed
         // 0x123456789ABCDEF0 for cave/lava, seed 0x5EED_7117 for seeded. Tinted
         // texels per scene: fixture and seeded, the water pool and ice column;
-        // cave, 81 ice, 13 slime, 19 acid, 1 magic liquid;
-        // lava, the cave's (12 slime) plus 2880 lava. Fixture and seeded also
-        // carry the water glint on the pool's rim; cave and lava hold no water.
-        // Emitting texels carry the self-light floor: the cave's magic liquid,
-        // and in lava also the 2880 lava texels. Cave and lava also carry the
-        // idle witch's wand light beside the player light.
+        // cave, 131 ice, 15 acid, 13 slime, 9 oil, 3 crystal, 1 blood, 1 magic
+        // liquid; lava, the cave's (11 slime, 3 oil, no crystal) plus 2880
+        // lava. Fixture and seeded also carry the water glint on the pool's
+        // rim; cave and lava hold no water. Emitting texels carry the
+        // self-light floor: the cave's magic liquid, and in lava also the 2880
+        // lava texels. Cave and lava also carry the idle witch's wand light
+        // beside the player light.
         // Update these when the light model or a scene changes.
         let expectedDigests: [(name: String, bytes: [UInt8], digest: String)] = [
             ("fixture", fixtureCPU, "9c616d4722ebd604b6883cf81106980a54571d06209107946a3ab0c18cc21925"),
-            ("cave", caveCPU, "a7e6384ca7d2dfd515ed9af5fa2564448a7c7cc349a89410ed08dc0a57ee4c0e"),
-            ("lava", lavaCPU, "3b1154f6953ff9109520aefc34923cd6f258acbb39adeff3ddf93df5ae0f9a9b"),
+            ("cave", caveCPU, "2be211ccd3a6e706c9b077a814892242254375c0a8953653ccb7fd307984aac1"),
+            ("lava", lavaCPU, "4fea149c58955c451af7df45ea99adfc348a0642b72d9ce6bbc2a8316cce4fd4"),
             ("seeded", seededCPU, "fc471e969da699c6a7f050c1e7389ad9b91305669d5d6d3dfef2fa148dada493")
         ]
 

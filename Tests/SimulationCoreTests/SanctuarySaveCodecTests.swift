@@ -17,13 +17,7 @@ final class SanctuarySaveCodecTests: XCTestCase {
         for _ in 0..<10 {
             try run.advance(horizontal: 0, jump: false)
         }
-        for index in run.creatures.indices {
-            run.testMutateCreature(at: index) {
-                $0.packId = nil
-                $0.provoked = false
-                $0.lockedTargetId = nil
-            }
-        }
+        run.clearCreatureRelations()
         let runtimes = run.wands.map { wand in
             WandController.WandRuntimeState(
                 manaCurrent: 0,
@@ -1170,14 +1164,8 @@ final class SanctuarySaveCodecTests: XCTestCase {
         }
         let origin = run.character.position
         _ = try XCTUnwrap(run.addCreature(kind: .crawler, at: CellPosition(x: origin.x + 8, y: origin.y)))
-        for index in run.creatures.indices {
-            run.testMutateCreature(at: index) {
-                $0.packId = nil
-                $0.provoked = false
-                $0.lockedTargetId = nil
-            }
-        }
         let index = try XCTUnwrap(run.creatures.indices.last)
+        run.clearCreatureRelations()
         let unrelated = try saveState(of: run)
         run.testMutateCreature(at: index) { $0.provoked = true }
         let related = try saveState(of: run)

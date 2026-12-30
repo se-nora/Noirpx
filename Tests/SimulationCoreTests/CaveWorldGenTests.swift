@@ -43,6 +43,8 @@ final class CaveWorldGenTests: XCTestCase {
         let prePass: [[Material]]
         let layout: CaveSpawnTemplate.Layout
         let term: CaveSpawnTemplate.Termination
+        /// Cells the shaft exit carved after the template.
+        let shaftExitCells: Set<Int>
     }
 
     private func staticResult(seed: UInt64, width: Int, height: Int) -> StaticResult {
@@ -54,7 +56,8 @@ final class CaveWorldGenTests: XCTestCase {
         let term = CaveSpawnTemplate.termination(layout: layout) { gx, gy in
             prePass[gy][gx] == .empty
         }
-        return StaticResult(world: world, prePass: prePass, layout: layout, term: term)
+        return StaticResult(world: world, prePass: prePass, layout: layout, term: term,
+                            shaftExitCells: gen.generateExitInspected().exit.cells)
     }
 
     private func checkBodyEmpty(_ world: CaveWorld, layout: CaveSpawnTemplate.Layout) {
@@ -104,9 +107,9 @@ final class CaveWorldGenTests: XCTestCase {
                 checkCellAndNeighbours(world: world, layout: layout, gx: gx, gy: gy, forbidden: forbidden)
             }
         }
-        // Shaft interior: cols 8...14, rows carveBottom...pf
+        // Shaft interior, rows carveBottom...pf
         for gy in term.carveBottomRow...layout.padFloorRow {
-            for gx in 8...14 {
+            for gx in layout.shaftLeftCol...layout.shaftRightCol {
                 checkCellAndNeighbours(world: world, layout: layout, gx: gx, gy: gy, forbidden: forbidden)
             }
         }
@@ -124,7 +127,7 @@ final class CaveWorldGenTests: XCTestCase {
                 guard nx >= 0, nx < w, ny >= 0, ny < h else { continue }
                 let pos = CellPosition(x: originX + nx, y: originY + ny)
                 let mat = world.material(at: pos)
-                // Spec: every cell within Chebyshev 6 of room/shaft interiors is exactly .empty or .solid
+                // Every cell within the clearance radius of room and shaft interiors is exactly .empty or .solid
                 XCTAssertTrue(mat == .empty || mat == .solid,
                               "Cell \(pos) (gx=\(nx), gy=\(ny)) is \(mat) within clearance radius; only .empty or .solid allowed")
                 // Also assert forbidden materials are absent
@@ -134,7 +137,8 @@ final class CaveWorldGenTests: XCTestCase {
         }
     }
 
-    private func checkShaftContract(world: CaveWorld, prePass: [[Material]], layout: CaveSpawnTemplate.Layout, term: CaveSpawnTemplate.Termination) {
+    /// `shaftExitCells` may open the flanks, only within a body height of the shaft's end.
+    private func checkShaftContract(world: CaveWorld, prePass: [[Material]], layout: CaveSpawnTemplate.Layout, term: CaveSpawnTemplate.Termination, shaftExitCells: Set<Int>) {
         // Band empty from pf down to carveBottom (in FINAL world)
         for gy in term.carveBottomRow...layout.padFloorRow {
             for gx in layout.shaftLeftCol...layout.shaftRightCol {
@@ -142,13 +146,20 @@ final class CaveWorldGenTests: XCTestCase {
                 XCTAssertEqual(world.material(at: pos), .empty, "Shaft band cell (\(gx),\(gy)) not empty in final world")
             }
         }
-        // Flank cells solid (in FINAL world)
+        let flankColumns = Array(layout.leftFlankLeft...layout.leftFlankRight)
+            + Array(layout.rightFlankLeft...layout.rightFlankRight)
+        for gy in (term.carveBottomRow + CaveSpawnTemplate.bodyHeight)...(layout.padFloorRow - 1) {
+            for gx in flankColumns {
+                XCTAssertFalse(shaftExitCells.contains(gy * layout.width + gx), "Exit opened flank (\(gx),\(gy))")
+            }
+        }
+        // Flank cells solid (in FINAL world), but for the exit
         for gy in term.wallBottomRow...(layout.padFloorRow - 1) {
-            for gx in layout.leftFlankLeft...layout.leftFlankRight {
+            for gx in layout.leftFlankLeft...layout.leftFlankRight where !shaftExitCells.contains(gy * layout.width + gx) {
                 let pos = CellPosition(x: layout.originX + gx, y: layout.originY + gy)
                 XCTAssertTrue(world.material(at: pos).blocksCharacter, "Left flank (\(gx),\(gy)) not solid in final world")
             }
-            for gx in layout.rightFlankLeft...layout.rightFlankRight {
+            for gx in layout.rightFlankLeft...layout.rightFlankRight where !shaftExitCells.contains(gy * layout.width + gx) {
                 let pos = CellPosition(x: layout.originX + gx, y: layout.originY + gy)
                 XCTAssertTrue(world.material(at: pos).blocksCharacter, "Right flank (\(gx),\(gy)) not solid in final world")
             }
@@ -191,7 +202,7 @@ final class CaveWorldGenTests: XCTestCase {
         }
     }
 
-    private func checkFootprintContainment(world: CaveWorld, prePass: [[Material]], layout: CaveSpawnTemplate.Layout, term: CaveSpawnTemplate.Termination) {
+    private func checkFootprintContainment(world: CaveWorld, prePass: [[Material]], layout: CaveSpawnTemplate.Layout, term: CaveSpawnTemplate.Termination, shaftExitCells: Set<Int>) {
         let w = layout.width
         let h = layout.height
         let originX = layout.originX
@@ -199,7 +210,8 @@ final class CaveWorldGenTests: XCTestCase {
         // Compute cells that are allowed to differ from prePass due to post-template safety operations.
         // 1. Safety margin: dangerous materials cleared within safetyRadius of spawn/goal.
         // 2. carveDirectRoute: L-shaped path from spawn to goal (horizontal then vertical).
-        var allowedModifications: Set<Int> = []
+        // 3. The shaft exit's own cells.
+        var allowedModifications = shaftExitCells
         let spawn = layout.spawnCell
         let goal = (term.carveBottomRow >= 0 && term.carveBottomRow < h) ? (layout.shaftLeftCol, term.carveBottomRow) : spawn
         let safetyRadius = 12
@@ -326,7 +338,7 @@ final class CaveWorldGenTests: XCTestCase {
     }
 
     func testBoundedExtents() {
-        let world = CaveWorldGenerator(seed: DailyWorld.seed, width: 100, height: 60).generate()
+        let world = CaveWorldGenerator(seed: DailyWorld.seed, width: 100, height: 64).generate()
         for value in [world.extents.minX, world.extents.maxX, world.extents.minY, world.extents.maxY] {
             XCTAssertTrue(Simulation.coordinateBounds.contains(value))
         }
@@ -482,9 +494,11 @@ final class CaveWorldGenTests: XCTestCase {
                 // Clearance radius: only empty or solid within 6 of room and shaft
                 checkClearanceRadius(world, layout: layout, prePass: res.prePass, term: res.term)
 
-                // Top 40% check: 5*(spawn.y - originY) >= 3*h
+                // The pad is a fixed `topInset` below the top: in the top 40% of a
+                // world of game height, in the upper half of one only 64 rows high.
                 let gy = world.spawn.y - layout.originY
-                XCTAssertTrue(5 * gy >= 3 * height, "spawn not in top 40%: gy=\(gy), h=\(height)")
+                let isHigh = height >= 128 ? 5 * gy >= 3 * height : 2 * gy >= height
+                XCTAssertTrue(isHigh, "spawn too low: gy=\(gy), h=\(height)")
             }
         }
         XCTAssertEqual(comboCount, 15, "Expected 5 seeds × 3 sizes")
@@ -498,7 +512,7 @@ final class CaveWorldGenTests: XCTestCase {
             for seed in DailyWorld.seeds {
                 comboCount += 1
                 let res = staticResult(seed: seed, width: width, height: height)
-                checkShaftContract(world: res.world, prePass: res.prePass, layout: res.layout, term: res.term)
+                checkShaftContract(world: res.world, prePass: res.prePass, layout: res.layout, term: res.term, shaftExitCells: res.shaftExitCells)
             }
         }
         XCTAssertEqual(comboCount, 15, "Expected 5 seeds × 3 sizes")
@@ -546,7 +560,7 @@ final class CaveWorldGenTests: XCTestCase {
                 .generateWithShafts(stampSpawnTemplate: true, capturePrePass: false)
             XCTAssertFalse(result.shafts.isEmpty, "seed \(seed): expected a descent")
             for (i, shaft) in result.shafts.enumerated() {
-                XCTAssertTrue((9...12).contains(shaft.width), "seed \(seed) segment \(i): width \(shaft.width)")
+                XCTAssertTrue((CavernGenerator.clearanceWidth + 3...CavernGenerator.clearanceWidth + 6).contains(shaft.width), "seed \(seed) segment \(i): width \(shaft.width)")
                 XCTAssertTrue((32...48).contains(shaft.depth), "seed \(seed) segment \(i): depth \(shaft.depth)")
                 for gy in shaft.interiorTop...shaft.interiorBottom {
                     for gx in shaft.interiorLeft...shaft.interiorRight {
@@ -598,7 +612,7 @@ final class CaveWorldGenTests: XCTestCase {
             for seed in DailyWorld.seeds {
                 comboCount += 1
                 let res = staticResult(seed: seed, width: width, height: height)
-                checkFootprintContainment(world: res.world, prePass: res.prePass, layout: res.layout, term: res.term)
+                checkFootprintContainment(world: res.world, prePass: res.prePass, layout: res.layout, term: res.term, shaftExitCells: res.shaftExitCells)
             }
         }
         XCTAssertEqual(comboCount, 15, "Expected 5 seeds × 3 sizes")
@@ -643,14 +657,14 @@ final class CaveWorldGenTests: XCTestCase {
 
     func testFitsPredicate() {
         // Fits
-        XCTAssertNotNil(CaveSpawnTemplate.layout(width: 30, height: 56))
+        XCTAssertNotNil(CaveSpawnTemplate.layout(width: 34, height: 63))
         // Does not fit
-        XCTAssertNil(CaveSpawnTemplate.layout(width: 29, height: 56))
-        XCTAssertNil(CaveSpawnTemplate.layout(width: 30, height: 55))
+        XCTAssertNil(CaveSpawnTemplate.layout(width: 33, height: 63))
+        XCTAssertNil(CaveSpawnTemplate.layout(width: 34, height: 62))
         XCTAssertNil(CaveSpawnTemplate.layout(width: 8, height: 8))
 
-        // At 30×56, all rectangles inside 1...w-2 by 1...h-2 and capRow >= 2
-        if let layout = CaveSpawnTemplate.layout(width: 30, height: 56) {
+        // At 34×63, all rectangles inside 1...w-2 by 1...h-2 and capRow >= 2
+        if let layout = CaveSpawnTemplate.layout(width: 34, height: 63) {
             XCTAssertGreaterThanOrEqual(layout.capRow, 2)
             // Check footprint clipped
             for key in layout.maximalFootprint {
@@ -660,14 +674,14 @@ final class CaveWorldGenTests: XCTestCase {
                 XCTAssertTrue(gy >= 1 && gy <= layout.height - 2, "footprint y out of bounds")
             }
             // Spec §7.1: raw rectangles inside 1...w-2 by 1...h-2 (updated for expanded room)
-            // Pad block: cols 6...rightWallRight, rows pf-1...ceilingBottomRow
-            // Shaft block: cols 6...rightFlankRight, rows wallBottom...pf-1 (using capRow-1 as worst case)
+            // Pad block: cols leftFlankLeft...rightWallRight, rows pf-1...ceilingBottomRow
+            // Shaft block: cols leftFlankLeft...rightFlankRight, rows wallBottom...pf-1 (using capRow-1 as worst case)
             // Room carve: cols roomLeftCol...roomRightCol, rows padFloorRow+1...roomTopRow
             // Shaft carve: cols shaftLeftCol...shaftRightCol, rows capRow...pf
             let pf = layout.height - CaveSpawnTemplate.topInset
-            let padBlockCols = 6...layout.rightWallRight
+            let padBlockCols = layout.leftFlankLeft...layout.rightWallRight
             let padBlockRows = (pf - 1)...layout.ceilingBottomRow
-            let shaftBlockCols = 6...layout.rightFlankRight
+            let shaftBlockCols = layout.leftFlankLeft...layout.rightFlankRight
             let shaftBlockRows = (layout.capRow - 1)...(pf - 1)
             let roomCarveCols = layout.roomLeftCol...layout.roomRightCol
             let roomCarveRows = (layout.padFloorRow + 1)...layout.roomTopRow
@@ -738,8 +752,8 @@ final class CaveWorldGenTests: XCTestCase {
         // Updated for the cavern-first layout.
         // The default bands place terrain tiers at this size: falling ones on
         // the cave floor, static ones against rock.
-        XCTAssertEqual(checksum1, "2b34b36bdd7a3f801a3d2afcc55bb2ca20a09125dfe78e0b98a0fe20c7948aee")
-        XCTAssertEqual(checksum2, "edad738a55fddd046936746aa90ef5f8f6af94ad4431a5d4211df31fb34ff52c")
+        XCTAssertEqual(checksum1, "86a3a2c3a282e7a4dde63278f01f5e878d9dc413bcb6b089c0281926617973b1")
+        XCTAssertEqual(checksum2, "208c2a8dec4f3cf911f4ea5b7bbbfa58fcaa5da071366f46d3f6f2a5d20b71b7")
     }
 
     func testMatrixActuallyStamps() throws {
@@ -792,8 +806,8 @@ final class CaveWorldGenTests: XCTestCase {
         }
     }
 
-    /// World-level assertion: the stamped room interior is empty, ≥15×15, and the 5×9
-    /// character has ≥3 cells clearance on all four sides (per acceptance criteria).
+    /// World-level assertion: the stamped room interior is empty, 21×22, and the planned
+    /// body has ≥3 cells clearance to the left, to the right and above.
     func testSpawnRoomDimensions() {
         let seeds = DailyWorld.seeds
         let sizes = [(256, 128), (128, 64), (1024, 512)]
@@ -803,11 +817,11 @@ final class CaveWorldGenTests: XCTestCase {
                 let world = res.world
                 let layout = res.layout
 
-                // Room interior ≥ 15×15
+                // Room interior: the shaft, its wall, the body and 3 cells; the body and 6 rows
                 let roomWidth = layout.roomRightCol - layout.roomLeftCol + 1
                 let roomHeight = layout.roomTopRow - layout.roomBottomRow + 1
-                XCTAssertGreaterThanOrEqual(roomWidth, 15, "Room width \(roomWidth) < 15 for seed \(seed) \(width)×\(height)")
-                XCTAssertGreaterThanOrEqual(roomHeight, 15, "Room height \(roomHeight) < 15 for seed \(seed) \(width)×\(height)")
+                XCTAssertEqual(roomWidth, 21, "Room width \(roomWidth) for seed \(seed) \(width)×\(height)")
+                XCTAssertEqual(roomHeight, 22, "Room height \(roomHeight) for seed \(seed) \(width)×\(height)")
 
                 // Room interior cells are empty
                 for gy in layout.roomBottomRow...layout.roomTopRow {
@@ -820,7 +834,7 @@ final class CaveWorldGenTests: XCTestCase {
                     }
                 }
 
-                // Character (5×9) ≥ 3 cells clearance on all four sides (from character bbox to room walls)
+                // Planned body: ≥ 3 cells from its box to the room walls
                 let bodyLeftCol = layout.bodyLeftCol
                 let bodyRightCol = layout.bodyRightCol
                 let bodyTopRow = layout.bodyTopRow
@@ -831,10 +845,10 @@ final class CaveWorldGenTests: XCTestCase {
                 // Bottom: character stands on room floor (bodyTopRow == roomBottomRow), so clearance is 0 - that's expected
                 XCTAssertEqual(bodyTopRow, layout.roomBottomRow, "Character should stand on room floor for seed \(seed)")
 
-                // Shaft band unchanged
+                // Shaft band: the body with a cell on each side
                 XCTAssertEqual(layout.shaftLeftCol, 8, "shaftLeftCol changed")
-                XCTAssertEqual(layout.shaftRightCol, 14, "shaftRightCol changed")
-                XCTAssertEqual(layout.shaftRightCol - layout.shaftLeftCol + 1, 7, "shaftWidth changed")
+                XCTAssertEqual(layout.shaftRightCol, 16, "shaftRightCol changed")
+                XCTAssertEqual(CaveSpawnTemplate.shaftWidth, CavernGenerator.clearanceWidth, "shaftWidth changed")
             }
         }
     }
@@ -849,8 +863,8 @@ final class CaveWorldGenTests: XCTestCase {
                 let prePass = res.prePass
                 let layout = res.layout
                 let term = res.term
-                checkShaftContract(world: world, prePass: prePass, layout: layout, term: term)
-                checkFootprintContainment(world: world, prePass: prePass, layout: layout, term: term)
+                checkShaftContract(world: world, prePass: prePass, layout: layout, term: term, shaftExitCells: res.shaftExitCells)
+                checkFootprintContainment(world: world, prePass: prePass, layout: layout, term: term, shaftExitCells: res.shaftExitCells)
                 checkNoNewExposure(world: world, prePass: prePass, layout: layout)
                 // Stamp assertions
                 XCTAssertEqual(world.spawn.x, layout.originX + layout.spawnCell.0, "Template not stamped for seed \(seed) \(width)×\(height)")
@@ -860,7 +874,7 @@ final class CaveWorldGenTests: XCTestCase {
     }
 
     func testSyntheticTermination() {
-        let sizes = [(256, 128), (128, 64), (1024, 512)]
+        let sizes = [(256, 128), (128, 64), (128, 80), (1024, 512)]
         for (width, height) in sizes {
             guard let layout = CaveSpawnTemplate.layout(width: width, height: height) else {
                 XCTFail("Layout missing for \(width)×\(height)")
@@ -894,16 +908,21 @@ final class CaveWorldGenTests: XCTestCase {
             XCTAssertEqual(term3.kind, .cap, "Opening above minBottomRow must be ignored; scan only runs minBottomRow down to capRow")
             XCTAssertEqual(term3.carveBottomRow, layout.capRow)
 
-            // Of two openings in scan range, the higher row (larger gy, checked first) is chosen
+            // Of two openings in scan range, the higher row (larger gy, checked first) is chosen.
+            // At 128×64 the range is two rows, which leaves no room for a second opening.
             let rowA = layout.minBottomRow - 3
             let rowB = layout.capRow + 5
-            let firstCheckedRow = max(rowA, rowB)  // larger gy, checked first
-            let term4 = CaveSpawnTemplate.termination(layout: layout) { gx, gy in
-                allQueried.insert(gy * width + gx)
-                return (gy == rowA || gy == rowA - 1) || (gy == rowB || gy == rowB - 1)
+            if height == 64 {
+                XCTAssertEqual(layout.minBottomRow, layout.capRow + 1)
+            } else {
+                let firstCheckedRow = max(rowA, rowB)  // larger gy, checked first
+                let term4 = CaveSpawnTemplate.termination(layout: layout) { gx, gy in
+                    allQueried.insert(gy * width + gx)
+                    return (gy == rowA || gy == rowA - 1) || (gy == rowB || gy == rowB - 1)
+                }
+                XCTAssertEqual(term4.kind, .openCave)
+                XCTAssertEqual(term4.carveBottomRow, firstCheckedRow)
             }
-            XCTAssertEqual(term4.kind, .openCave)
-            XCTAssertEqual(term4.carveBottomRow, firstCheckedRow)
 
             // Opening at capRow -> accepted
             let term5 = CaveSpawnTemplate.termination(layout: layout) { gx, gy in
@@ -913,16 +932,16 @@ final class CaveWorldGenTests: XCTestCase {
             XCTAssertEqual(term5.kind, .openCave)
             XCTAssertEqual(term5.carveBottomRow, layout.capRow)
 
-            // Not openings: single-column crack, 6-of-7 row, one empty row over solid row
+            // Not openings: single-column crack, all columns but one, one empty row over solid row
             // Single column crack
             let term6 = CaveSpawnTemplate.termination(layout: layout) { gx, gy in
                 allQueried.insert(gy * width + gx)
-                // Only column 8 is empty for two rows
+                // Only the first shaft column is empty for two rows
                 return gx == layout.shaftLeftCol && (gy == layout.minBottomRow || gy == layout.minBottomRow - 1)
             }
             XCTAssertEqual(term6.kind, .cap)
 
-            // 6 of 7 columns
+            // All columns but the last
             let term7 = CaveSpawnTemplate.termination(layout: layout) { gx, gy in
                 allQueried.insert(gy * width + gx)
                 return gx != layout.shaftRightCol && (gy == layout.minBottomRow || gy == layout.minBottomRow - 1)
@@ -1409,10 +1428,10 @@ final class CaveWorldGenTests: XCTestCase {
     }
 
     /// Flood-fills from the spawn and reports how much open space is reachable
-    /// and how much of that lies inside an empty 7×11 rectangle.
+    /// and how much of that lies inside an empty clearance rectangle.
     private func clearance(of world: CaveWorld) -> Clearance {
         let w = world.size.width, h = world.size.height
-        let cw = 7, ch = 11
+        let cw = CavernGenerator.clearanceWidth, ch = CavernGenerator.clearanceHeight
         var empty = [Bool](repeating: true, count: w * h)
         for (pos, material) in world.cells where material != .empty {
             empty[(pos.y + h / 2) * w + pos.x + w / 2] = false
@@ -1453,14 +1472,115 @@ final class CaveWorldGenTests: XCTestCase {
     }
 
     /// In a full-size level, at least 95% of the open space is reachable from
-    /// the spawn, and 95% of that fits the character with side room and jump
-    /// headroom (7×11). In a quarter-size test world the walls of the spawn
+    /// the spawn, and 95% of that fits the planned body with side room and
+    /// headroom. In a quarter-size test world the walls of the spawn
     /// shaft can cut off a chamber that is a large part of so small a cave.
     func testCavernClearanceMeetsCharacter() {
         for seed in DailyWorld.seeds {
             let result = clearance(of: CaveWorldGenerator(seed: seed, width: 1024, height: 512).generate())
             XCTAssertGreaterThanOrEqual(result.fitRatio, 0.95, "seed \(seed)")
             XCTAssertGreaterThanOrEqual(result.reachableRatio, 0.95, "seed \(seed)")
+        }
+    }
+
+    /// The layouts the clearance tests cover: every level and the day's seeds at 256×128,
+    /// and at 1024×512 all of them in the slow tier, two of level 1 otherwise.
+    private static let layoutCases: [(level: Int, seed: UInt64, width: Int, height: Int)] = {
+        let everything = (1...8).flatMap { level in DailyWorld.seeds.map { (level, $0) } }
+        let large = isSlowTestTierEnabled() ? everything : Array(everything.prefix(2))
+        return everything.map { ($0.0, $0.1, 256, 128) } + large.map { ($0.0, $0.1, 1024, 512) }
+    }()
+
+    /// Every open cell of a layout lies in an empty clearance rectangle, and one such
+    /// rectangle can step to all the others: a planned body fits and gets everywhere.
+    func testCavernLayoutKeepsBodyClearance() {
+        let clearanceWidth = PlannedBody.width + 2, clearanceHeight = PlannedBody.height + 2
+        for (level, seed, width, height) in Self.layoutCases {
+            let layout = caveLevelGenerator(seed: seed, level: level, width: width, height: height).cavernLayout()
+            let room = BodyRoom(width: width, height: height, open: layout.open)
+            let fits = room.fits(bodyWidth: clearanceWidth, bodyHeight: clearanceHeight)
+            let label = "level \(level) seed \(seed) \(width)×\(height)"
+            XCTAssertEqual(room.uncoveredCount(fits: fits, bodyWidth: clearanceWidth, bodyHeight: clearanceHeight), 0,
+                           "\(label): open cells without clearance")
+            XCTAssertEqual(room.componentCount(of: fits), 1, "\(label): parts")
+        }
+    }
+
+    /// Mean open share of the layouts per level, levels 1 to 8, measured on seeds 1 to 8
+    /// with a 7×11 clearance rectangle: the room for a taller body comes from the shape of the
+    /// caverns, not from emptying the level.
+    private static let openShareBefore: [Int: [Double]] = [
+        256: [0.7127, 0.7053, 0.7037, 0.7090, 0.7011, 0.7011, 0.7101, 0.7076],
+        1024: [0.6986, 0.6990, 0.6987, 0.6990, 0.6989, 0.6989, 0.6989, 0.6986]
+    ]
+
+    func testCavernOpenShareStaysNearBaseline() throws {
+        var shares: [Int: [Int: [Double]]] = [:]
+        for (level, seed, width, height) in Self.layoutCases {
+            let open = caveLevelGenerator(seed: seed, level: level, width: width, height: height).cavernLayout().open
+            shares[width, default: [:]][level, default: []]
+                .append(Double(open.filter { $0 }.count) / Double(width * height))
+        }
+        for width in [256, 1024] {
+            for level in 1...8 {
+                guard let measured = shares[width]?[level] else { continue }
+                let mean = measured.reduce(0, +) / Double(measured.count)
+                let before = try XCTUnwrap(Self.openShareBefore[width])[level - 1]
+                print("OPEN SHARE width \(width) level \(level): \(mean), before \(before)")
+                XCTAssertEqual(mean, before, accuracy: 0.08, "width \(width) level \(level)")
+            }
+        }
+    }
+
+    func testCavernLayoutIsDeterministic() {
+        for (width, height) in [(256, 128), (1024, 512)] {
+            let generator = caveLevelGenerator(seed: DailyWorld.seed, level: 3, width: width, height: height)
+            let first = generator.cavernLayout(), second = generator.cavernLayout()
+            XCTAssertEqual(first.open, second.open)
+            XCTAssertEqual(first.connectorCells, second.connectorCells)
+            XCTAssertEqual(first.ledgeCells, second.ledgeCells)
+            XCTAssertEqual(first.shafts, second.shafts)
+            XCTAssertEqual(first.shaftCells, second.shaftCells)
+        }
+    }
+
+    /// Consecutive segments of one descent always share a body's clearance in columns,
+    /// and a clearance height in rows.
+    func testNeighbouringShaftSegmentsShareClearance() {
+        for seed in DailyWorld.seeds {
+            let shafts = caveLevelGenerator(seed: seed, level: 1, width: 1024, height: 512).cavernLayout().shafts
+            var pairs = 0
+            for (lower, upper) in zip(shafts, shafts.dropFirst()) where upper.interiorTop > lower.interiorTop {
+                pairs += 1
+                let columns = min(lower.interiorRight, upper.interiorRight) - max(lower.interiorLeft, upper.interiorLeft) + 1
+                XCTAssertGreaterThanOrEqual(columns, CavernGenerator.clearanceWidth, "seed \(seed): \(lower) to \(upper)")
+                XCTAssertGreaterThanOrEqual(lower.interiorBottom - upper.interiorTop + 1, CavernGenerator.clearanceHeight,
+                                            "seed \(seed): \(lower) to \(upper)")
+            }
+            XCTAssertGreaterThan(pairs, 0, "seed \(seed)")
+        }
+    }
+
+    /// The planned body stands at the spawn and gets down to the end of the starting shaft.
+    func testPlannedBodyFitsSpawnAndStartingShaft() throws {
+        for (level, seed, width, height) in Self.layoutCases {
+            let label = "level \(level) seed \(seed) \(width)×\(height)"
+            let generator = caveLevelGenerator(seed: seed, level: level, width: width, height: height)
+            let (world, exit) = generator.generateExitInspected()
+            XCTAssertNotNil(exit.first, label)
+            XCTAssertNotEqual(exit.first, .spawnBlocked, label)
+            let layout = try XCTUnwrap(CaveSpawnTemplate.layout(width: width, height: height))
+            let room = BodyRoom(world) { !$0.blocksCharacter }
+            let fits = room.fits(bodyWidth: PlannedBody.width, bodyHeight: PlannedBody.height)
+            let spawn = layout.spawnCell.1 * width + layout.spawnCell.0
+            XCTAssertTrue(fits[spawn], "\(label): no room at the spawn")
+            // The shaft is open over its whole width down to its end.
+            var end = layout.padFloorRow
+            while end > layout.capRow,
+                  (layout.shaftLeftCol...layout.shaftRightCol).allSatisfy({ room.open[(end - 1) * width + $0] }) { end -= 1 }
+            XCTAssertLessThanOrEqual(end, layout.minBottomRow, "\(label): the shaft ends at row \(end)")
+            let reached = room.reach(from: spawn, through: fits)
+            XCTAssertTrue(reached[end * width + layout.shaftLeftCol], "\(label): the shaft's end is out of reach")
         }
     }
 

@@ -554,27 +554,28 @@ final class CaveRunLevelTransitionTests: XCTestCase {
 
     // MARK: - Reachability measurement (acceptance 8)
 
-    /// Measures, for the daily seeds per biome level at 1024×512, whether a 5×9 body can move from the
+    /// Counts, for the daily seeds per biome level at 1024×512, whether a body can move from the
     /// spawn to any position whose bottom row is in the exit band through cells that do not block
     /// the character (4-neighbour moves; no jump or fall rules, so an upper bound on walkability).
+    /// The planned body can wherever the last exit pass found or carved a way.
     func testReachabilityMeasurement() throws {
         try skipUnlessSlowTier()
         let seeds = DailyWorld.seeds
-        var lines = ["REACHABILITY (1024x512, open 5x9-body path from spawn to bottom row <= band)",
-                     "level | biome | reachable/5 | seeds reached"]
+        let bodies = [(FixtureCharacter.width, FixtureCharacter.height), (PlannedBody.width, PlannedBody.height)]
+        print("REACHABILITY (1024x512, open body path from spawn to bottom row <= band)")
+        print("level | biome | " + bodies.map { "\($0.0)x\($0.1)" }.joined(separator: " | "))
         for level in 1...8 {
-            let config = CaveBiomeRoster.config(forLevel: level, height: 512)
-            var reached: [UInt64] = []
+            var reached = bodies.map { _ in 0 }
             for seed in seeds {
-                let world = CaveWorldGenerator(seed: seed, width: 1024, height: 512, biomeConfig: config).generate()
-                if bodyCanReachBand(world: world, bandY: world.extents.minY + 512 / CaveRun.completionBandFraction) {
-                    reached.append(seed)
-                }
+                let (world, exit) = caveLevelGenerator(seed: seed, level: level, width: 1024, height: 512)
+                    .generateExitInspected()
+                let reaches = bodies.map { bodyReachesExitBand(world, bodyWidth: $0.0, bodyHeight: $0.1) }
+                for index in bodies.indices where reaches[index] { reached[index] += 1 }
+                XCTAssertTrue(reaches[1] || exit.last == .noRoute, "level \(level), seed \(seed): \(String(describing: exit.last))")
             }
-            lines.append("\(level) | \(CaveBiomeRoster.biomeName(forLevel: level)) | \(reached.count)/5 | \(reached)")
+            print("\(level) | \(CaveBiomeRoster.biomeName(forLevel: level)) | "
+                + reached.map { "\($0)/\(seeds.count)" }.joined(separator: " | "))
         }
-        print(lines.joined(separator: "\n"))
-        XCTAssertEqual(lines.count, 10)
     }
 
     // MARK: - Sanctuary no completion (acceptance 1)
@@ -707,59 +708,5 @@ final class CaveRunLevelTransitionTests: XCTestCase {
         XCTAssertEqual(run.outcome, .playing)
         XCTAssertGreaterThanOrEqual(run.runKills, 1, "Precondition: the kill is counted before the transition")
         return run
-    }
-
-    /// Breadth-first search over 5×9 body positions (bottom-left corner) inside the extents whose
-    /// cells do not block the character; true when one with bottom row <= `bandY` is reachable.
-    private func bodyCanReachBand(world: CaveWorld, bandY: Int) -> Bool {
-        let extents = world.extents
-        let width = extents.maxX - extents.minX + 1
-        let height = extents.maxY - extents.minY + 1
-        var blockedPrefix = [Int](repeating: 0, count: (width + 1) * (height + 1))
-        var blocked = [Bool](repeating: false, count: width * height)
-        for (position, material) in world.cells where material.blocksCharacter {
-            let column = position.x - extents.minX
-            let row = position.y - extents.minY
-            guard (0..<width).contains(column), (0..<height).contains(row) else { continue }
-            blocked[row * width + column] = true
-        }
-        for row in 0..<height {
-            for column in 0..<width {
-                blockedPrefix[(row + 1) * (width + 1) + column + 1] = (blocked[row * width + column] ? 1 : 0)
-                    + blockedPrefix[row * (width + 1) + column + 1]
-                    + blockedPrefix[(row + 1) * (width + 1) + column]
-                    - blockedPrefix[row * (width + 1) + column]
-            }
-        }
-        let bodyWidth = FixtureCharacter.width
-        let bodyHeight = FixtureCharacter.height
-        func fits(_ column: Int, _ row: Int) -> Bool {
-            guard column >= 0, row >= 0, column + bodyWidth <= width, row + bodyHeight <= height else { return false }
-            let top = row + bodyHeight
-            let right = column + bodyWidth
-            return blockedPrefix[top * (width + 1) + right] - blockedPrefix[row * (width + 1) + right]
-                - blockedPrefix[top * (width + 1) + column] + blockedPrefix[row * (width + 1) + column] == 0
-        }
-        let startColumn = world.spawn.x - extents.minX
-        let startRow = world.spawn.y - extents.minY
-        let bandRow = bandY - extents.minY
-        guard fits(startColumn, startRow) else { return false }
-        var visited = [Bool](repeating: false, count: width * height)
-        visited[startRow * width + startColumn] = true
-        var queue = [(startColumn, startRow)]
-        var head = 0
-        while head < queue.count {
-            let (column, row) = queue[head]
-            head += 1
-            if row <= bandRow { return true }
-            for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
-                let nextColumn = column + dx
-                let nextRow = row + dy
-                guard fits(nextColumn, nextRow), !visited[nextRow * width + nextColumn] else { continue }
-                visited[nextRow * width + nextColumn] = true
-                queue.append((nextColumn, nextRow))
-            }
-        }
-        return false
     }
 }

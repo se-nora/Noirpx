@@ -29,15 +29,15 @@ is included here — this is analysis only.
 | surface (top ~⅓) | 0–21 | 0.45 | 0.06 | 2 | 3 | 2 |
 
 **Spawn template** (`CaveSpawnTemplate.layout`):
-- Fits `width >= 30 && height >= 56`; `padFloorRow = h - 23`
-- Body: cols 17–21, rows `padFloorRow+1…padFloorRow+9` (5×9 = character body)
-- Headroom: 3 cells above body; 2-row ceiling above headroom
-- Room interior: cols 8–21 (14 wide) × rows `padFloorRow+1…padFloorRow+12` (12 tall) → **14×12**
-- Shaft band: cols 8–14 (**7 wide**)
-- Flank walls: cols 6–7 and 15–16 (2-cell wall thickness around shaft)
-- Pad shell: cols 6–23, rows `padFloorRow-1…padFloorRow+14` (solid)
-- Shaft carve: cols 8–14, rows `carveBottom…padFloorRow`; min depth 32, max depth 48
-- Clearance radius: 6 cells (Chebyshev) around room and shaft interiors
+- Fits `width >= 34 && height >= 63`; `padFloorRow = h - 30`
+- Body: cols 19–25, rows `padFloorRow+1…padFloorRow+16` (7×16 = planned body)
+- Headroom: 6 cells above body; 2-row ceiling above headroom
+- Room interior: cols 8–28 (21 wide) × rows `padFloorRow+1…padFloorRow+22` (22 tall) → **21×22**
+- Shaft band: cols 8–16 (**9 wide**)
+- Flank walls: cols 6–7 and 17–18 (2-cell wall thickness around shaft)
+- Pad shell: cols 6–31, rows `padFloorRow-1…padFloorRow+23` (solid)
+- Shaft carve: cols 8–16, rows `carveBottom…padFloorRow`; min depth 32, max depth 48
+- Clearance radius: 10 cells (Chebyshev) around room and shaft interiors
 - Shaft termination: scan unmodified grid for a full-width two-row opening in the shaft band,
   from `padFloorRow - 31` down to `max(padFloorRow - 47, 2)`; open cave end or solid cap
 
@@ -81,7 +81,7 @@ is included here — this is analysis only.
 
 All targets fit in 256×128: a 15×15 chamber is 2.25% of the world area; several such chambers plus
 5-cell corridors remain well within the solid-rock budget for material placement (pools, pockets,
-veins). The existing spawn/shaft contract (clearance radius 6, descent ≥ 32) is preserved.
+veins). The existing spawn/shaft contract (clearance radius 10, descent ≥ 32) is preserved.
 
 ## Sub-goals to create in GOALS.md
 

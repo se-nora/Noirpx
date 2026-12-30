@@ -487,7 +487,7 @@ final class BossSaveTests: XCTestCase {
     }
 
     func testAFightWithAnOpenDoorCellIsRefused() throws {
-        for (sealedCells, isValid) in [(36, true), (35, false)] {
+        for (sealedCells, isValid) in [(57, true), (56, false)] {
             var run = try makeLevel()
             try step(&run)
             run.simulation.sealCells(Array(try arena(of: run).doorCells.prefix(sealedCells)), with: .sanctuaryWall)

@@ -371,7 +371,9 @@ struct BiomeRegistryTests {
         // and for digest version 23 (saved debris), which moves only the version word.
         // Re-pinned for the wider biome creature rosters (no version change): the run
         // is level 1, whose creatures changed (was 3_478_975_482_513_364_251).
-        let expectedDigest: UInt64 = 18_295_344_010_634_402_497
+        // Re-pinned for rulesVersion 38, whose caves have room for the planned body
+        // (was 18_295_344_010_634_402_497).
+        let expectedDigest: UInt64 = 10_872_131_349_994_802_657
 
         let seed: UInt64 = 0xDEADBEEF
         let size = (width: 128, height: 64)

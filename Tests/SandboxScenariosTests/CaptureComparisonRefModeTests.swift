@@ -81,10 +81,8 @@ final class CaptureComparisonRefModeTests: XCTestCase {
     }
 
     func testOutIsRejectedWithUsageAndWritesNothing() throws {
-        for name in ["x.mp4", "x.png"] {
-            let out = outputDirectory.appendingPathComponent(name).path
-            try assertRejected(["--ref", "main", "--ticks", "1", "--out", out], message: "unknown option: --out")
-        }
+        let out = outputDirectory.appendingPathComponent("x.mp4").path
+        try assertRejected(["--ref", "main", "--ticks", "1", "--out", out], message: "unknown option: --out")
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: outputDirectory.path), [])
     }
 

@@ -4,6 +4,27 @@ import SimulationCore
 
 final class FixtureViewportTests: XCTestCase {
 
+    /// The axis that sets the scale is exactly the drawable's, so a whole-pixel
+    /// HUD canvas over the view is not one pixel short.
+    func testViewFillsTheDrawableAlongTheLimitingAxis() throws {
+        for longEdge in 600...4000 {
+            for shortEdge in [longEdge * 9 / 16, longEdge * 5 / 8, longEdge * 3 / 4] {
+                for (width, height) in [(longEdge, shortEdge), (shortEdge, longEdge)] {
+                    let viewport = try XCTUnwrap(FixtureViewport(drawableWidth: Double(width),
+                                                                 drawableHeight: Double(height)))
+                    XCTAssertTrue(viewport.width == Double(width) || viewport.height == Double(height),
+                                  "\(width)x\(height): view \(viewport.width)x\(viewport.height)")
+                    XCTAssertLessThanOrEqual(viewport.width, Double(width))
+                    XCTAssertLessThanOrEqual(viewport.height, Double(height))
+                }
+            }
+        }
+        for (width, height) in [(1920.0, 1080.0), (3840.0, 2160.0)] {
+            let viewport = try XCTUnwrap(FixtureViewport(drawableWidth: width, drawableHeight: height))
+            XCTAssertEqual(viewport.width, width)
+        }
+    }
+
     /// Retina drawable (1018×574) → 509×287 cells at scale 2.0.
     func testRetinaScale() {
         let viewport = try! XCTUnwrap(FixtureViewport(
@@ -120,8 +141,8 @@ final class FixtureViewportTests: XCTestCase {
         let columns = drawableWidth >= drawableHeight ? longEdgeCells : shortEdgeCells
         let rows = drawableHeight >= drawableWidth ? longEdgeCells : shortEdgeCells
         let scale = min(drawableWidth / Double(columns), drawableHeight / Double(rows))
-        let width = Double(columns) * scale
-        let height = Double(rows) * scale
+        let width = drawableWidth / Double(columns) == scale ? drawableWidth : Double(columns) * scale
+        let height = drawableHeight / Double(rows) == scale ? drawableHeight : Double(rows) * scale
         guard width > 0, height > 0 else { return nil }
         let x = (drawableWidth - width) / 2
         let y = (drawableHeight - height) / 2

@@ -6,7 +6,7 @@ priority: 50
 complexity: 5
 track: noita
 depends: [level-complete-transition-wiring, sanctuary-shop-mix]
-blocked-by: [nora-decision-active-wand-switch]
+blocked-by: []
 areas: [sim-rules, persistence-core, app-host, hud]
 runner: claude
 refinement-costs: 0.39

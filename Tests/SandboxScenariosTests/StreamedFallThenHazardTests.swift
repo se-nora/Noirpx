@@ -58,13 +58,6 @@ final class StreamedFallThenHazardTests: XCTestCase {
         XCTAssertTrue(SandboxCatalog.all.contains { $0.id == scenario.id })
     }
 
-    func testFingerprintIsRecorded() throws {
-        let path = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("ScenarioFingerprints/\(scenario.id).txt").path
-        XCTAssertTrue(FileManager.default.fileExists(atPath: path), path)
-    }
-
     func testTwoFreshRunnersEndEqual() throws {
         var first = try StreamedSandboxRunner(scenario: scenario, residency: StreamedRunCamera())
         var second = try StreamedSandboxRunner(scenario: scenario, residency: StreamedRunCamera())

@@ -174,6 +174,9 @@ Fable judged 392 tests and 14 script self-tests. The record is `docs/test-suite-
 Summed per-test seconds are not wall time: the unit runner runs several test processes at once. Among the script
 self-tests, some cases of three are cheaper; the rest is kept.
 
+This delivery does not show that the gate got faster. No wall-time saving is measured, and the half-time target is not
+judged.
+
 `checks.sh --full` also runs its last test steps in three lanes (hosted tests then ThreadSanitizer tests, the runner
 self-test, the other script self-tests), builds ThreadSanitizer as its own step, and takes one sample in the lighting
 benchmarks.
@@ -205,8 +208,8 @@ Run on the fix (7e64d0101) after that, all exit 0: `sh scripts/test-hosted-test-
 62 skipped of 5370; Swift Testing 67). Against the old script (48519777c) the self-test cases `kill-trees-missing-ps` and
 `kill-trees-stuck-ps` fail, and `kill-trees-no-table` fails only on the missing `error:` line. The logs are
 `.goal/after/tester-*.log` and `.goal/after/oldkill/old.log`. The machine was loaded, so these wall times are not timing
-evidence. `--full` has not run on the fix. The delivery `--full` that merges it is the run that covers it, and
-`merge-goal.sh`'s `--full` is the gate proof for the final tree.
+evidence. `--full` had not run on the fix when this was written. The first checks of the merge run have to be
+`checks.sh --full`, ThreadSanitizer replay included; that run is the gate proof.
 
 Original criteria not met:
 
@@ -235,22 +238,34 @@ lanes together were not faster in this run (2253 against about 2160 s). Both run
 Tests: 5380 XCTest unit tests minus 21 deletions is the 5359 of the after run (5352 passed, 7 skipped); 67 Swift
 Testing tests before and after; 1152 hosted tests minus 1 is 1151. Sources and scenario fingerprints are unchanged.
 
+Product owner rulings at acceptance: the "no process survives a signal" criterion is not met and is waived for this
+delivery only; the gap stays a known defect. The lanes stay, because the steps that overlapped took 1051 s against about
+1354 s one after another before (baseline load unknown), a comparison that does not use the 395 s build figure; the size
+of the saving is UNVERIFIED. The UI catalog commit stays although no time saving is shown: it carries out a Fable
+verdict, builds the catalog once instead of twice and loses no coverage.
+
 Known gaps:
 
 - "No process survives a signal" does not hold. It was observed on the `--scripts` lanes: SIGTERM to the whole process
   group under load left three fake processes alive. `--full` uses the same lane and stop code, and
   `scripts/stop-lanes.py` documents the limit for every mode ("Not covered"). The self-test runs that case only on
   `--full`'s lanes. `test-suite-quiet-timing` carries it. The `kill_trees` fix removes one demonstrated way a process
-  survives, a `ps` that fails or stalls. It does not show that this sighting had that cause, so the limit stands.
+  survives, a `ps` that fails or stalls. It does not show that this sighting had that cause, so the limit stands. The
+  product owner asks the next planning pass to split this gap into its own small tooling goal and do it first; the fix
+  needs no quiet machine.
 - `scripts/build-limit.py` still says "its process tree was killed" when both process-table readers fail; `kill_trees`
   prints an `error:` line as well. 7e64d0101 already built part of `Goals/Todo/kill-trees-fallback-survivor.md`: the
   second process-table reader, in process, and the `kill-trees-stuck-ps` and `kill-trees-no-table` cases (and made
   `kill-trees-missing-ps` require the whole tree dead). Left of it: the `build-limit.py` message and its case, the
   README paragraphs on `kill_trees`, and returning the fallback's reason from `kill_trees` (it is only printed).
   `Goals/Todo/run-unit-tests-kill-fallback-survivor.md` still credits that reader to the unbuilt goal. A later
-  refinement has to update the text of both goals.
+  refinement has to update the text of both goals. The product owner asked for a note in each at acceptance; this pass
+  added none, because its instructions forbid editing another goal's file. For the first: the in-process fallback, the
+  `ps` line, and the `kill-trees-missing-ps`, `kill-trees-stuck-ps` and `kill-trees-no-table` criteria are met. For the
+  second: the reader exists as `libproc_table` and `process_tables` in `scripts/hosted-test-watchdog.py`.
 - `README.md` is out of date on the lanes, the separate ThreadSanitizer build, `NOIRPX_BENCHMARK_GATE` and what
-  `--rerun` builds (`boss-arena-daily-seeds` holds the file; `test-suite-fable-verdicts` carries that fix). Its list of
+  `--rerun` builds (`boss-arena-daily-seeds` holds the file; `test-suite-fable-verdicts` carries that fix and the
+  product owner asks for it first). Its list of
   `kill_trees` self-test cases also lacks the stuck-from-the-start and no-table cases; those fall under
   `kill-trees-fallback-survivor`.
 

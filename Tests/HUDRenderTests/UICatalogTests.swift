@@ -436,8 +436,9 @@ final class UICatalogTests: XCTestCase {
     }
 
     func testShopSmallPhoneEntriesDrawALitReroll() throws {
+        let entries = try UICatalog.entries()
         for name in ["sanctuary-shop-se-landscape", "sanctuary-shop-se-portrait"] {
-            let entry = try XCTUnwrap(UICatalog.entries().first { $0.name == name }, name)
+            let entry = try XCTUnwrap(entries.first { $0.name == name }, name)
             guard case .hud(let state) = entry.content else { return XCTFail("\(name) is not a HUD entry") }
             let canvas = try XCTUnwrap(entry.canvas, name)
             var ui = GameUI.standard(canvas: canvas)

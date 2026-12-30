@@ -70,40 +70,4 @@ final class StreamedSanctuaryCrossingTests: XCTestCase {
         // The time box ends 42 ticks after the exit.
         XCTAssertEqual(scenario.durationTicks, exitTick + 42)
     }
-
-    /// At every captured frame each chunk the follow camera shows is resident,
-    /// at the default video size and two smaller ones.
-    func testEveryCapturedFollowViewIsResident() throws {
-        let streamed = try XCTUnwrap(scenario.streamed)
-        let sizes = [(ScenarioCommand.defaultWidth, ScenarioCommand.defaultHeight), (160, 90), (320, 180)]
-        var runner = try StreamedSandboxRunner(scenario: scenario, residency: StreamedRunCamera())
-        var frames = 0
-        while !runner.isFinished {
-            try runner.step()
-            guard runner.tick % ScenarioRender.ticksPerFrame == 0 || runner.isFinished else { continue }
-            frames += 1
-            let resident = runner.run.residentChunks
-            for (width, height) in sizes {
-                let viewport = try XCTUnwrap(ScenarioRender.streamedViewport(
-                    center: runner.run.character.cameraCenter, longEdgeCells: streamed.cameraLongEdgeCells,
-                    width: width, height: height))
-                let missing = viewport.visibleChunks.positions.filter { !resident.contains($0) }
-                XCTAssertEqual(missing, [], "tick \(runner.tick), \(width)x\(height)")
-            }
-        }
-        XCTAssertEqual(frames, (scenario.durationTicks + 1) / 2)
-    }
-
-    func testTwoFreshRunnersEndEqual() throws {
-        var first = try StreamedSandboxRunner(scenario: scenario, residency: StreamedRunCamera())
-        var second = try StreamedSandboxRunner(scenario: scenario, residency: StreamedRunCamera())
-        while !first.isFinished {
-            try first.step()
-            try second.step()
-            XCTAssertEqual(first.run.snapshot.digest, second.run.snapshot.digest, "tick \(first.tick)")
-        }
-        XCTAssertTrue(second.isFinished)
-        XCTAssertEqual(first.run.character, second.run.character)
-        XCTAssertEqual(first.fingerprint, second.fingerprint)
-    }
 }

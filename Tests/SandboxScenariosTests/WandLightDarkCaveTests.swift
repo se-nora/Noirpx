@@ -26,6 +26,9 @@ final class WandLightDarkCaveTests: XCTestCase {
         }
     }
 
+    /// Stops a render once the compared frame is out.
+    private struct Enough: Error {}
+
     /// Completed ticks at which the advertised events happen.
     private struct Events: Equatable {
         var start = 0
@@ -133,8 +136,13 @@ final class WandLightDarkCaveTests: XCTestCase {
             (SandboxScenario.witchWalkStepJump, 0.5, 0.15), (.wandLightDarkCave, 0.15, 0.5)
         ] as [(SandboxScenario, Float, Float)] {
             var frames: [[UInt8]] = []
-            _ = try ScenarioRender.render(scenario, width: 320, height: 180) { frames.append($0) }
             let frame = 20
+            do {
+                _ = try ScenarioRender.render(scenario, width: 320, height: 180) {
+                    frames.append($0)
+                    if frames.count > frame { throw Enough() }
+                }
+            } catch is Enough {}
             XCTAssertEqual(frames[frame], try reference(scenario, frame: frame, ambient: ambient), scenario.id)
             XCTAssertNotEqual(frames[frame], try reference(scenario, frame: frame, ambient: other), scenario.id)
         }

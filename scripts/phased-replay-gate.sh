@@ -1,5 +1,5 @@
 #!/bin/sh
-# sh scripts/phased-replay-gate.sh <worktree-path> [--tsan]
+# sh scripts/phased-replay-gate.sh <worktree-path> [--tsan|--tsan-build]
 #
 # Gate for the phased-schedule replay verification.
 #
@@ -16,18 +16,23 @@
 # ThreadSanitizer (--sanitize=thread) in the separate scratch path .build/tsan,
 # so .build is not invalidated. Also requires every test of those three
 # classes to pass and 0 ThreadSanitizer warnings.
+# --tsan-build mode: only builds what --tsan runs, with the same options, so
+# that a --tsan run after it compiles nothing. On failure it prints the errors
+# and the end of its log.
 #
 # Env override:
-#   PHASED_REPLAY_GATE_LOG=<path>   log file (default: <scratch>/phased-replay-gate[-tsan].log)
+#   PHASED_REPLAY_GATE_LOG=<path>   log file (default: <scratch>/phased-replay-gate[-tsan[-build]].log)
 #
 set -eu
 
-wt="${1:?usage: sh scripts/phased-replay-gate.sh <worktree-path> [--tsan]}"
+wt="${1:?usage: sh scripts/phased-replay-gate.sh <worktree-path> [--tsan|--tsan-build]}"
 shift || true
 tsan=0
+build_only=0
 for arg in "$@"; do
   case "$arg" in
     --tsan) tsan=1 ;;
+    --tsan-build) tsan=1; build_only=1 ;;
     *) echo "error: unknown argument: $arg" >&2; exit 2 ;;
   esac
 done
@@ -40,6 +45,7 @@ if [ "$tsan" -eq 1 ]; then
   SCRATCH=".build/tsan"
   filter='PhasedScheduleTests/|PhasedScheduleBoundaryTests/|StreamedPregenerationTests/|/testPhasedReplay'
   default_log="$SCRATCH/phased-replay-gate-tsan.log"
+  [ "$build_only" -eq 0 ] || default_log="$SCRATCH/phased-replay-gate-tsan-build.log"
 else
   SCRATCH=".build"
   filter='/testPhasedReplay'
@@ -47,6 +53,20 @@ else
 fi
 log="${PHASED_REPLAY_GATE_LOG:-$default_log}"
 mkdir -p "$(dirname "$log")"
+
+if [ "$build_only" -eq 1 ]; then
+  rc=0
+  swift test list -c release --sanitize=thread --scratch-path "$SCRATCH" >"$log" 2>&1 || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    grep 'error:' "$log" | head -40 || true
+    echo "--- last 40 lines of $log ---"
+    tail -n 40 "$log"
+    echo "phased-replay-gate: tsan build FAILED, swift test list exited $rc (log: $log)" >&2
+    exit 1
+  fi
+  echo "phased-replay-gate: tsan build done (log: $log)"
+  exit 0
+fi
 
 start="$(date +%s)"
 set +e

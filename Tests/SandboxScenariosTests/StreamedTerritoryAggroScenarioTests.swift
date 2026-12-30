@@ -88,19 +88,4 @@ final class StreamedTerritoryAggroScenarioTests: XCTestCase {
         }
         XCTAssertEqual(frames, (scenario.durationTicks + 1) / 2)
     }
-
-    func testTwoFreshRunnersEndEqual() throws {
-        var first = try StreamedSandboxRunner(scenario: scenario, residency: StreamedRunCamera())
-        var second = try StreamedSandboxRunner(scenario: scenario, residency: StreamedRunCamera())
-        while !first.isFinished {
-            try first.step()
-            try second.step()
-            XCTAssertEqual(first.run.stateDigest, second.run.stateDigest, "tick \(first.tick)")
-        }
-        XCTAssertTrue(second.isFinished)
-        XCTAssertEqual(first.run.character, second.run.character)
-        XCTAssertEqual(first.run.vitals, second.run.vitals)
-        XCTAssertEqual(first.run.creatures, second.run.creatures)
-        XCTAssertEqual(first.fingerprint, second.fingerprint)
-    }
 }

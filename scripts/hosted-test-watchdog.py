@@ -116,15 +116,19 @@ STOP_GRACE_SECONDS = 15
 KILL_WAIT_SECONDS = 5
 PROBE_TIMEOUT_SECONDS = 2
 KILL_PS_TIMEOUT_SECONDS = 5
-# Whole-call bound for kill_trees, all its process-table reads together. The
+# Bound for all the ps reads of one kill_trees call together; the libproc reads
+# that follow when ps fails are counted (KILL_LIBPROC_READS), not timed. The
 # loop reads the table at least twice (the scan that stops the tree, then an
-# empty rescan). Each read must finish by the deadline minus KILL_PS_REAP_SECONDS,
-# so two 6 s reads (12 s) fit with 2 s to spare; a busy host has taken over 5 s
-# for one read.
+# empty rescan). Each ps read must finish by the deadline minus
+# KILL_PS_REAP_SECONDS, so two 6 s reads (12 s) fit with 2 s to spare; a busy
+# host has taken over 5 s for one read.
 KILL_TREES_SECONDS = 15
 # Time kept to SIGKILL and reap a probe (ps, stat, id) that has not finished:
 # inside kill_trees' budget, and after run_bounded's timeout.
 KILL_PS_REAP_SECONDS = 1
+# Most table reads kill_trees makes in this process once ps has failed. They wait
+# for nothing, so they are counted, not timed: a stalled host cannot use them up.
+KILL_LIBPROC_READS = 50
 PUMP_JOIN_SECONDS = 5
 POLL_SECONDS = 0.2
 LAST_LINE_LIMIT = 200
@@ -152,6 +156,7 @@ KNOWN_CAUSES = (
 )
 HANDLED_SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 RUSAGE_INFO_V2 = 2  # <sys/resource.h>
+PROC_PIDT_SHORTBSDINFO = 13  # <sys/proc_info.h>
 
 received_signals = []
 
@@ -169,18 +174,33 @@ class RUsageInfoV2(ctypes.Structure):
             "ri_diskio_byteswritten")]
 
 
-def load_proc_pid_rusage():
-    """libproc's proc_pid_rusage, or None where it cannot be loaded."""
+class ProcBSDShortInfo(ctypes.Structure):
+    """struct proc_bsdshortinfo of <sys/proc_info.h>."""
+
+    _fields_ = [
+        ("pbsi_pid", ctypes.c_uint32), ("pbsi_ppid", ctypes.c_uint32),
+        ("pbsi_pgid", ctypes.c_uint32), ("pbsi_status", ctypes.c_uint32),
+        ("pbsi_comm", ctypes.c_char * 16)] + [
+        (name, ctypes.c_uint32) for name in (
+            "pbsi_flags", "pbsi_uid", "pbsi_gid", "pbsi_ruid", "pbsi_rgid", "pbsi_svuid",
+            "pbsi_svgid", "pbsi_rfu")]
+
+
+def load_libproc(name, *argtypes):
+    """The libproc function `name`, or None where it cannot be loaded."""
     try:
-        function = ctypes.CDLL("/usr/lib/libproc.dylib").proc_pid_rusage
+        function = getattr(ctypes.CDLL("/usr/lib/libproc.dylib"), name)
     except (OSError, AttributeError):
         return None
-    function.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_void_p]
+    function.argtypes = argtypes
     function.restype = ctypes.c_int
     return function
 
 
-proc_pid_rusage = load_proc_pid_rusage()
+proc_pid_rusage = load_libproc("proc_pid_rusage", ctypes.c_int, ctypes.c_int, ctypes.c_void_p)
+proc_listallpids = load_libproc("proc_listallpids", ctypes.c_void_p, ctypes.c_int)
+proc_pidinfo = load_libproc("proc_pidinfo", ctypes.c_int, ctypes.c_int, ctypes.c_uint64,
+                            ctypes.c_void_p, ctypes.c_int)
 
 
 def read_footprint(pid):
@@ -295,9 +315,9 @@ def send(pid, number):
         pass  # already gone
 
 
-def process_tree(roots, deadline):
-    """The pids of the roots' process groups and all their descendants. The
-    process table is read until `deadline` (a time.monotonic() value), less
+def ps_table(deadline):
+    """The process table as (pid, parent, group) rows, read with ps until
+    `deadline` (a time.monotonic() value), less
     KILL_PS_REAP_SECONDS kept to kill the reader; a read that has not finished
     raises subprocess.TimeoutExpired and one that fails raises
     CalledProcessError. The reader runs in its own session so a timeout kills
@@ -331,6 +351,56 @@ def process_tree(roots, deadline):
     for line in table.splitlines():
         pid, parent, group = line.split()
         rows.append((int(pid), int(parent), int(group)))
+    return rows
+
+
+def libproc_table():
+    """The rows of ps_table without zombies, read in this process: no program
+    has to start. Raises OSError when they cannot be read."""
+    if proc_listallpids is None or proc_pidinfo is None:
+        raise OSError("libproc cannot be loaded")
+    room = 4096
+    while True:
+        pids = (ctypes.c_int * room)()
+        count = proc_listallpids(pids, ctypes.sizeof(pids))
+        if count <= 0:
+            raise OSError("proc_listallpids failed")
+        if count < room:
+            break
+        room *= 2
+    rows = []
+    info = ProcBSDShortInfo()
+    size = ctypes.sizeof(info)
+    for pid in pids[:count]:
+        # Fails for a process that has ended meanwhile.
+        if proc_pidinfo(pid, PROC_PIDT_SHORTBSDINFO, 0, ctypes.byref(info), size) == size:
+            rows.append((pid, info.pbsi_ppid, info.pbsi_pgid))
+    if (os.getpid(), os.getpgrp()) not in ((pid, group) for pid, _, group in rows):
+        raise OSError("proc_pidinfo does not describe this process")
+    return rows
+
+
+def process_tables(deadline, failures):
+    """Yield the process table, read anew each time: with ps until a read fails
+    or `deadline` passes, then up to KILL_LIBPROC_READS times in this process.
+    Ends when neither reader is left; the reason each was given up is added to
+    `failures`."""
+    try:
+        while True:
+            yield ps_table(deadline)
+    except (OSError, subprocess.SubprocessError, ValueError) as error:
+        failures.append("ps: %s" % error)
+    try:
+        for _ in range(KILL_LIBPROC_READS):
+            yield libproc_table()
+        failures.append("libproc: new processes in each of %d reads" % KILL_LIBPROC_READS)
+    except OSError as error:
+        failures.append("libproc: %s" % error)
+
+
+def process_tree(roots, rows):
+    """The pids of the roots' process groups and all their descendants in the
+    (pid, parent, group) rows of a process table."""
     found = {pid for pid, _, group in rows if pid in roots or group in roots}
     while True:
         more = {pid for pid, parent, _ in rows if parent in found} - found
@@ -376,32 +446,37 @@ def run_bounded(command, timeout, stderr=subprocess.DEVNULL, check=False):
 
 # scripts/build-limit.py imports this; keep it bounded and never raising.
 def kill_trees(roots):
-    """SIGKILL every process under the roots. Each process is stopped first,
-    so none forks or reparents unseen; the tree stays stopped while the table
-    is read again, which is harmless. All the reads together take at most
-    KILL_TREES_SECONDS. If the process table cannot be read (a read fails or
-    the deadline passes), the already stopped processes and the roots' process
-    groups are killed instead, so a descendant in its own process group that
-    no earlier read saw survives; this never raises."""
-    deadline = time.monotonic() + KILL_TREES_SECONDS
+    """SIGKILL every process under the roots and return their pids. Each process
+    is stopped first, so none forks or reparents unseen; the tree stays stopped
+    while the table is read again, which is harmless. All the ps reads together
+    take at most KILL_TREES_SECONDS. When one fails or that time is up, the scan
+    goes on with a table read in this process, and a `note:` line on stderr says
+    so. If that fails too, the already stopped processes and the roots' process
+    groups are killed, and an `error:` line says that a descendant in a process
+    group of its own may survive. A descendant in its own group that lost its
+    parent before the first read is in no table's tree and survives unreported.
+    This never raises."""
     stopped = set()
-    while True:
-        try:
-            found = process_tree(roots, deadline) - stopped
-        except (OSError, subprocess.SubprocessError, ValueError):
-            for pid in stopped:
-                send(pid, signal.SIGKILL)
-            for root in roots:
-                try:
-                    os.killpg(root, signal.SIGKILL)
-                except (ProcessLookupError, PermissionError):
-                    pass
-            return stopped | set(roots)
+    failures = []
+    for rows in process_tables(time.monotonic() + KILL_TREES_SECONDS, failures):
+        found = process_tree(roots, rows) - stopped
         if not found:
+            if failures:
+                emit(2, "note: process table read without ps to kill a process tree (%s)\n"
+                     % failures[0])
             break
         for pid in found:
             send(pid, signal.SIGSTOP)
         stopped |= found
+    else:
+        emit(2, "error: process table unreadable while killing a process tree; a descendant in "
+                "a process group of its own may survive (%s)\n" % "; ".join(failures))
+        for root in roots:
+            try:
+                os.killpg(root, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
+        stopped |= set(roots)
     for pid in stopped:
         send(pid, signal.SIGKILL)
     return stopped

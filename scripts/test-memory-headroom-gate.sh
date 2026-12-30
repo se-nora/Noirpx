@@ -208,8 +208,8 @@ gate 2 --interval x
 echo "ok: $case_name"
 
 # check_wiring <checks.sh>: the gate runs in --full alone, with no options,
-# between the hosted build and the hosted tests; its self-test is in --quick,
-# --full and --scripts. A call of script_self_tests stands for its steps.
+# between the last build and the hosted tests; its self-test is in --quick,
+# --full and --scripts. A lane stands for the steps of its function.
 check_wiring() {
     python3 - "$1" <<'EOF'
 import re
@@ -219,16 +219,14 @@ with open(sys.argv[1], encoding="utf-8") as handle:
     text = handle.read()
 
 
-shared = re.search(r"^script_self_tests\(\) \{\n(.*?)^\}$", text, re.M | re.S)
-if shared is None:
-    sys.exit("no script_self_tests function")
+functions = dict(re.findall(r"^(\w+)\(\) \{\n(.*?)^\}$", text, re.M | re.S))
 
 
 def commands(mode):
     case = re.search(r"^  %s\)\n(.*?)^    ;;$" % mode, text, re.M | re.S)
     if case is None:
         sys.exit("no %s case" % mode)
-    steps = re.sub(r"^ *script_self_tests\n", lambda _: shared[1], case[1], flags=re.M)
+    steps = re.sub(r"^ *lane \S+ (\w+)\n", lambda lane: functions[lane[1]], case[1], flags=re.M)
     code = "".join(line for line in steps.splitlines(True) if not line.lstrip().startswith("#"))
     return [" ".join(line.split()) for line in code.replace("\\\n", " ").splitlines() if line.strip()]
 
@@ -240,8 +238,10 @@ mentions = [index for index, line in enumerate(full) if "memory-headroom-gate.py
 if len(mentions) != 1 or full[mentions[0]] != gate:
     sys.exit("--full does not run the gate exactly once, as: " + gate)
 index = mentions[0]
-if "hosted tests macOS Release build" not in full[index - 1]:
-    sys.exit("the gate does not directly follow the hosted build step")
+if "--tsan-build" not in full[index - 1]:
+    sys.exit("the gate does not directly follow the last build step")
+if not any("hosted tests macOS Release build" in line for line in full[:index]):
+    sys.exit("the gate does not follow the hosted build step")
 if "test-without-building" not in full[index + 1]:
     sys.exit("the gate does not directly precede the hosted tests")
 if any("memory-headroom-gate.py" in line for line in quick + scripts + ios):

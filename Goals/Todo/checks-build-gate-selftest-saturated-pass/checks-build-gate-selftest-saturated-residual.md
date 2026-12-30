@@ -28,6 +28,9 @@ and R2 the limit fired on a healthy earlier step, in T3 and C1 it fired before
 the hang stand-in had recorded its processes, and M3's flood missed its fixed
 30 s wait, so the drain was not tested. That run had 21 cases; there are now 27.
 
+`test-suite-profile-and-prune` changed this self-test after that count: it adds the lane cases L1 to L6 and N5, moves
+two assertions from R2 to L1, and runs L3's SIGINT and SIGHUP cases on the `--scripts` lanes. Count the cases again.
+
 ## Scope
 
 Only `scripts/test-checks-build-gate.sh`, including the throwaway worktree and

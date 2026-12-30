@@ -653,8 +653,16 @@ final class LightingMetalTests: XCTestCase {
 /// C: shipping, then historical all-lights at 32 x 4.
 /// D: shipping, with an untimed no-ray dispatch after each.
 /// E: as B with the tinted all-lights kernel.
-/// The test asserts no timings.
+/// The test asserts no timings. NOIRPX_BENCHMARK_GATE=1, which the full gate
+/// sets, takes one sample and no warm-ups per timing here and four rounds in
+/// the emitter merge benchmark: its timing lines are not samples to compare.
 final class LightingBenchmarkTests: XCTestCase {
+    static let gateRun = ProcessInfo.processInfo.environment["NOIRPX_BENCHMARK_GATE"] == "1"
+
+    static func samples(_ full: Int) -> Int { gateRun ? 1 : full }
+
+    static func warmups(_ full: Int) -> Int { gateRun ? 0 : full }
+
     /// The all-lights loop kernel, verbatim from commits affd0f20 and 578ad32d
     /// (same source file), with only the lightCount binding moved from buffer(1)
     /// to buffer(3) and the interpolated constants written out. It reads depth
@@ -902,19 +910,20 @@ final class LightingBenchmarkTests: XCTestCase {
             // dispatches (not measured); this run repeats the single-kernel
             // procedure for a like-for-like comparison.
             var consecutiveSamples: [(idx: Int, ms: Double, valid: Bool)] = []
-            for run in 0..<35 {
+            let consecutiveWarmups = Self.warmups(5)
+            for run in 0..<(consecutiveWarmups + Self.samples(30)) {
                 let result = try kernel.run(
                     lights: packed, tileLists: culledLists, mask: mask, glint: glint, width: width, height: height
                 )
-                if run >= 5 {
+                if run >= consecutiveWarmups {
                     let valid = result.gpuStartTime != 0 && result.gpuEndTime != 0
-                    consecutiveSamples.append((run - 5, valid ? result.milliseconds : -1, valid))
+                    consecutiveSamples.append((run - consecutiveWarmups, valid ? result.milliseconds : -1, valid))
                 }
             }
 
             // Warm up all variants
             for variant in variants.indices {
-                for _ in 0..<5 {
+                for _ in 0..<Self.warmups(5) {
                     let (lights, lists, threadgroup, _) = variants[variant]
                     _ = try kernel.run(
                         lights: lights, tileLists: lists, mask: mask, glint: glint, width: width, height: height,
@@ -925,7 +934,7 @@ final class LightingBenchmarkTests: XCTestCase {
 
             // Collect per-sample GPU times for all variants (30 samples each)
             var allSamples = [[(idx: Int, ms: Double, valid: Bool)]](repeating: [], count: variants.count)
-            for run in 0..<30 {
+            for run in 0..<Self.samples(30) {
                 for variant in variants.indices {
                     let (lights, lists, threadgroup, label) = variants[variant]
                     let result = try kernel.run(
@@ -1206,14 +1215,14 @@ final class LightingBenchmarkTests: XCTestCase {
         let loadStart = Self.loadAverage()
         print("LIGHTING_BIMODAL_LOAD pattern=\(pattern) load_start=\(loadStart)")
         // 5 warm-up
-        for _ in 0..<5 {
+        for _ in 0..<Self.warmups(5) {
             _ = try shippingKernel.run(
                 lights: packed, tileLists: culledLists, mask: mask, glint: glint, width: width, height: height,
                 threadgroup: shippingThreadgroup
             )
         }
         var samples: [(idx: Int, ms: Double, valid: Bool)] = []
-        for idx in 0..<30 {
+        for idx in 0..<Self.samples(30) {
             let result = try shippingKernel.run(
                 lights: packed, tileLists: culledLists, mask: mask, glint: glint, width: width, height: height,
                 threadgroup: shippingThreadgroup
@@ -1256,7 +1265,7 @@ final class LightingBenchmarkTests: XCTestCase {
         var samples = [[(idx: Int, ms: Double, valid: Bool)]](repeating: [], count: kernels.count)
 
         // 5 warm-up each (interleaved)
-        for _ in 0..<5 {
+        for _ in 0..<Self.warmups(5) {
             for entry in kernels {
                 _ = try entry.kernel.run(
                     lights: packed, tileLists: culledLists, mask: mask, glint: glint, width: width, height: height,
@@ -1265,7 +1274,7 @@ final class LightingBenchmarkTests: XCTestCase {
             }
         }
 
-        for idx in 0..<30 {
+        for idx in 0..<Self.samples(30) {
             for slot in idx.isMultiple(of: 2) ? [0, 1] : [1, 0] {
                 let entry = kernels[slot]
                 let result = try entry.kernel.run(
@@ -1311,7 +1320,7 @@ final class LightingBenchmarkTests: XCTestCase {
         var allLightsSamples: [(idx: Int, ms: Double, valid: Bool)] = []
 
         // 5 warm-up each (interleaved)
-        for _ in 0..<5 {
+        for _ in 0..<Self.warmups(5) {
             _ = try shippingKernel.run(
                 lights: packed, tileLists: culledLists, mask: mask, glint: glint, width: width, height: height,
                 threadgroup: shippingThreadgroup
@@ -1322,7 +1331,7 @@ final class LightingBenchmarkTests: XCTestCase {
             )
         }
 
-        for idx in 0..<30 {
+        for idx in 0..<Self.samples(30) {
             let shippingResult = try shippingKernel.run(
                 lights: packed, tileLists: culledLists, mask: mask, glint: glint, width: width, height: height,
                 threadgroup: shippingThreadgroup
@@ -1367,7 +1376,7 @@ final class LightingBenchmarkTests: XCTestCase {
         print("LIGHTING_BIMODAL_LOAD pattern=\(pattern) load_start=\(loadStart)")
 
         // 5 warm-up (shipping + no-ray gap)
-        for _ in 0..<5 {
+        for _ in 0..<Self.warmups(5) {
             _ = try shippingKernel.run(
                 lights: packed, tileLists: culledLists, mask: mask, glint: glint, width: width, height: height,
                 threadgroup: shippingThreadgroup
@@ -1379,7 +1388,7 @@ final class LightingBenchmarkTests: XCTestCase {
         }
 
         var samples: [(idx: Int, ms: Double, valid: Bool)] = []
-        for idx in 0..<30 {
+        for idx in 0..<Self.samples(30) {
             let shippingResult = try shippingKernel.run(
                 lights: packed, tileLists: culledLists, mask: mask, glint: glint, width: width, height: height,
                 threadgroup: shippingThreadgroup
@@ -1551,9 +1560,9 @@ final class LightingBenchmarkTests: XCTestCase {
     }
 
     static func median(warmups: Int, runs: Int, _ body: () -> Void) -> Double {
-        for _ in 0..<warmups { body() }
+        for _ in 0..<Self.warmups(warmups) { body() }
         var samples: [Double] = []
-        for _ in 0..<runs {
+        for _ in 0..<Self.samples(runs) {
             let start = DispatchTime.now().uptimeNanoseconds
             body()
             samples.append(Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000)

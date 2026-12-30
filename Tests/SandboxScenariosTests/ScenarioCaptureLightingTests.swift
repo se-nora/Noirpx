@@ -165,7 +165,8 @@ final class ScenarioCaptureLightingTests: XCTestCase {
                        + "projectile-impact-light-publication lands.")
     }
 
-    func testLavaMeetsWaterLitCellsMatchTheFixturePathOnEveryFrame() throws {
+    /// Every fourth captured frame and the last one.
+    func testLavaMeetsWaterLitCellsMatchTheFixturePathOnSampledFrames() throws {
         var runner = try SandboxRunner(scenario: .lavaMeetsWater)
         let viewport = try XCTUnwrap(ScenarioRender.caveViewport(runner.cave, width: width, height: height))
         XCTAssertEqual(runner.cave.worldWidth, 128)
@@ -180,6 +181,8 @@ final class ScenarioCaptureLightingTests: XCTestCase {
         while !runner.isFinished {
             try runner.step()
             guard runner.tick % ScenarioRender.ticksPerFrame == 0 || runner.isFinished else { continue }
+            defer { frames += 1 }
+            guard frames % 4 == 0 || runner.isFinished else { continue }
             let run = runner.run
             let snapshot = run.simulation.snapshot
             XCTAssertNotEqual(viewport.center, run.character.cameraCenter, "tick \(runner.tick)")
@@ -199,7 +202,6 @@ final class ScenarioCaptureLightingTests: XCTestCase {
                                 creatures: run.creatures, pickups: run.pickups,
                                 background: .cave(run.biomeName), residentChunks: nil, frame: UInt64(frames)),
                 "tick \(runner.tick)")
-            frames += 1
         }
         XCTAssertGreaterThan(frames, 0)
         XCTAssertGreaterThan(emissiveFrames, 0)

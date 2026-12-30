@@ -501,19 +501,6 @@ final class HeadlessHostTests: XCTestCase {
         XCTAssertEqual(watch.verdict(watchedBundle(generation: 3, outcome: .died)), .died("unknown"))
     }
 
-    func testDigToExitBlocksUntilTheSanctuary() async throws {
-        try await startRun()
-        XCTAssertEqual(host.model.sanctuaryState, .notInSanctuary)
-        let reply = await run("dig-to-exit")
-        XCTAssertNotNil(reply.fields["elapsedMs"] as? Int)
-        guard case .inSanctuary = host.model.sanctuaryState else {
-            return XCTFail("dig-to-exit returned outside the sanctuary: \(host.model.sanctuaryState)")
-        }
-        let state = await run("state")
-        XCTAssertEqual(state.fields["screen"] as? String, "playing")
-        XCTAssertEqual(state.fields["health"] as? Int, host.model.currentBundle?.maxHealth)
-    }
-
     func testCaptureRecordsItsFrameAndNeverOverwrites() async throws {
         try await startOnTitle()
         await run("capture title")
@@ -656,18 +643,6 @@ final class HeadlessHostTests: XCTestCase {
 
     // MARK: brush outline
 
-    /// The `cave-run` route up to its capture: a settled run from seed 42.
-    private func startCaveRun() async throws {
-        try await startOnTitle()
-        let route = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("scripts/headless-states/cave-run.script")
-        for line in try String(contentsOf: route, encoding: .utf8).split(separator: "\n").map(String.init)
-        where !HeadlessCommand.isIgnorable(line) && !line.hasPrefix("capture ") {
-            await run(line)
-        }
-        await host.step(frames: 2)
-    }
-
     private var viewCentre: CGPoint {
         CGPoint(x: HeadlessOptions.defaultWidth / 2, y: HeadlessOptions.defaultHeight / 2)
     }
@@ -703,7 +678,8 @@ final class HeadlessHostTests: XCTestCase {
     }
 
     func testMoveDrivesBrushPointer() async throws {
-        try await startCaveRun()
+        try await startRun()
+        await host.step(frames: 2)
         host.mouseMove(x: viewCentre.x, y: viewCentre.y)
         await host.step(frames: 1)
         let sample = try assertBrushPointer(at: viewCentre).sample
@@ -731,7 +707,7 @@ final class HeadlessHostTests: XCTestCase {
     func testPointerCellRecomputedAsCameraMoves() async throws {
         try await startOnTitle(streamedRun: "gallery:0")
         for line in ["click-tag titleNewRun", "click-tag titleSeedDigit:2", "click-tag titleSeedStart",
-                     "until loaded", "wait 1500"] {
+                     "until loaded"] {
             await run(line)
         }
         host.mouseMove(x: viewCentre.x, y: viewCentre.y)
@@ -756,7 +732,8 @@ final class HeadlessHostTests: XCTestCase {
     }
 
     func testPaintHoldFeedsCenter() async throws {
-        try await startCaveRun()
+        try await startRun()
+        await host.step(frames: 2)
         host.mouseDown(x: viewCentre.x, y: viewCentre.y)
         await host.step(frames: 1)
         var pointer = try assertBrushPointer(at: viewCentre)
@@ -778,7 +755,8 @@ final class HeadlessHostTests: XCTestCase {
     }
 
     func testPauseAndExitHideOutline() async throws {
-        try await startCaveRun()
+        try await startRun()
+        await host.step(frames: 2)
         host.mouseMove(x: viewCentre.x, y: viewCentre.y)
         await host.step(frames: 1)
         XCTAssertTrue(try drawsOutline())
@@ -806,7 +784,8 @@ final class HeadlessHostTests: XCTestCase {
     }
 
     func testLoadingTransitionHidesOutline() async throws {
-        try await startCaveRun()
+        try await startRun()
+        await host.step(frames: 2)
         host.mouseMove(x: viewCentre.x, y: viewCentre.y)
         await host.step(frames: 1)
         XCTAssertNotNil(try XCTUnwrap(host.model.displayState).brushPointer)

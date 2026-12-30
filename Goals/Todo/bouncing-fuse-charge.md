@@ -9,6 +9,9 @@ depends: []
 blocked-by: []
 areas: [spells, sim-rules]
 runner: claude
+refinement-costs: 3.51
+refinement-costs-architect: 1.88
+refinement-costs-manager: 1.63
 ---
 
 ## Why

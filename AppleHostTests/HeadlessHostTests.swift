@@ -718,7 +718,7 @@ final class HeadlessHostTests: XCTestCase {
     func testPointerCellRecomputedAsCameraMoves() async throws {
         try await startOnTitle(streamedRun: "gallery:0")
         for line in ["click-tag titleNewRun", "click-tag titleSeedDigit:2", "click-tag titleSeedStart",
-                     "until loaded", "wait 1500"] {
+                     "until loaded"] {
             await run(line)
         }
         host.mouseMove(x: viewCentre.x, y: viewCentre.y)

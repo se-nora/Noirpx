@@ -10,9 +10,11 @@ blocked-by: []
 areas: [sim-rules, persistence-core, app-host, hud]
 runner: claude
 group: sanctuary-purchase-target-wand
-refinement-costs: 0.39
+refinement-costs: 8.16
+refinement-costs-architect: 2.74
 refinement-costs-general-purpose: 0.36
-refinement-costs-manager: 0.03
+refinement-costs-manager: 4.01
+refinement-costs-po: 1.05
 ---
 
 ## Why

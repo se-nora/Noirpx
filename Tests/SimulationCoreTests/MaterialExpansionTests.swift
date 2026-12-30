@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 
@@ -255,14 +256,14 @@ final class MaterialExpansionTests: XCTestCase {
         var thermals = [ThermalCellState](repeating: .zero, count: 4096)
         let lavaThermal = ThermalCellState(heat: 30000, burnElapsed: 3)
         thermals[0] = lavaThermal
-        let sim = Simulation(seed: 42, tick: 0, randomState: 42,
+        let sim = Simulation(seed: DailyWorld.seed, tick: 0, randomState: DailyWorld.seed,
                              worldRect: ChunkRegion(x: -8...7, y: -8...7),
                              chunks: [ChunkPosition(x: 0, y: 0): (cells: cells, thermalStates: thermals)],
                              commands: [:])
-        let course = BeaconCourse(seed: 42)
+        let course = BeaconCourse(seed: DailyWorld.seed)
         let character = FixtureCharacter()
         let warden = ChimeWarden(position: CellPosition(x: 0, y: -1))
-        let run = BeaconRun(seed: 42, course: course, simulation: sim, character: character,
+        let run = BeaconRun(seed: DailyWorld.seed, course: course, simulation: sim, character: character,
                             collected: [false, false], outcome: .playing, facing: 1,
                             pulseCooldown: 0, pulseFlash: [], pulseFlashRemaining: 0,
                             health: 3, damageCooldown: 0, lastDamageSource: nil,

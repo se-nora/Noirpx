@@ -1,6 +1,7 @@
 /// The `CaveRun` material palette: how `collectFluid` fills it, when
 /// `paintFromPalette` spends it, and where it survives (levels, not saves).
 @testable import SimulationCore
+import WorldTestSupport
 import XCTest
 
 final class MaterialPaletteTests: XCTestCase {
@@ -83,7 +84,7 @@ final class MaterialPaletteTests: XCTestCase {
     // MARK: - Collecting
 
     func testNewRunPaletteIsEmptyAndListsMaterialsByRawValue() throws {
-        let generated = try CaveRun(seed: 1, width: 128, height: 64)
+        let generated = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         XCTAssertTrue(generated.materialPalette.isEmpty)
         var run = try makeRun()
         XCTAssertTrue(run.materialPalette.isEmpty)
@@ -239,7 +240,7 @@ final class MaterialPaletteTests: XCTestCase {
     func testPaletteCarriesAcrossLevelTransitions() throws {
         let expected: [Material: Int] = [.water: 5, .oil: 2]
         func latchedRun(modifiers: RunModifiers) throws -> CaveRun {
-            var run = try CaveRun(seed: 1, width: 128, height: 64, modifiers: modifiers)
+            var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64, modifiers: modifiers)
             run.testSetPaletteCount(5, for: .water)
             run.testSetPaletteCount(2, for: .oil)
             run.levelComplete = true
@@ -261,7 +262,7 @@ final class MaterialPaletteTests: XCTestCase {
 
     func testRestoreYieldsEmptyPaletteAndKeepsFlask() throws {
         let run = try {
-            var run = try CaveRun(seed: 7, width: 128, height: 64)
+            var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
             _ = run.flask.collect(material: .water, cells: 3)
             run.testSetPaletteCount(5, for: .water)
             return run

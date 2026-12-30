@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 import GamePresentation
 @testable import SimulationCore
@@ -9,10 +10,19 @@ final class SanctuarySaveCodecTests: XCTestCase {
 
     // MARK: - Helpers
 
+    /// A level state whose save sets no block flag: the byte builders below patch
+    /// the header's flags, so a generated pack's relation state is cleared.
     private func makeBaseState() throws -> RunSaveState {
-        var run = try CaveRun(seed: 0xDEADBEEF, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         for _ in 0..<10 {
             try run.advance(horizontal: 0, jump: false)
+        }
+        for index in run.creatures.indices {
+            run.testMutateCreature(at: index) {
+                $0.packId = nil
+                $0.provoked = false
+                $0.lockedTargetId = nil
+            }
         }
         let runtimes = run.wands.map { wand in
             WandController.WandRuntimeState(
@@ -777,7 +787,7 @@ final class SanctuarySaveCodecTests: XCTestCase {
     }
 
     /// A run that has just entered its first sanctuary.
-    private func makeSanctuaryRun(seed: UInt64 = 42) throws -> CaveRun {
+    private func makeSanctuaryRun(seed: UInt64 = DailyWorld.seed) throws -> CaveRun {
         var run = try CaveRun(seed: seed, width: 256, height: 128, level: 1)
         run.levelComplete = true
         return try XCTUnwrap(run.nextLevel(unlockedSpellIds: RecipeRegistry.standard.recipes.map { $0.id }))
@@ -810,10 +820,10 @@ final class SanctuarySaveCodecTests: XCTestCase {
 
     /// The first seed whose first sanctuary offers `perk`.
     private func seedOffering(_ perk: PerkType) throws -> UInt64 {
-        let seed = (1...500 as ClosedRange<UInt64>).first {
+        let seed = (0..<500 as Range<UInt64>).lazy.map { DailyWorld.seed &+ $0 }.first {
             SanctuaryPerkChoice.generate(seed: $0, level: 1, activePerks: []).offers.contains(perk)
         }
-        return try XCTUnwrap(seed, "no seed in 1...500 offers \(perk)")
+        return try XCTUnwrap(seed, "none of the 500 seeds from \(DailyWorld.seed) offers \(perk)")
     }
 
     private func perkCode(_ perk: PerkType) -> UInt8 {
@@ -907,11 +917,13 @@ final class SanctuarySaveCodecTests: XCTestCase {
     }
 
     func testLevelSaveBytesUnchanged() throws {
-        var run = try CaveRun(seed: 42, width: 256, height: 128, level: 1)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128, level: 1)
         for _ in 0..<5 { try run.advance(horizontal: 0, jump: false) }
-        let bytes = try codec.encodeRun(saveState(of: run))
-        // Level 1 spawns a pack, so the creature-relations block is present.
-        XCTAssertEqual(UInt16(bytes[6]) | (UInt16(bytes[7]) << 8), SaveCodec.creatureRelationsBlockFlag,
+        let level = try saveState(of: run)
+        let bytes = try codec.encodeRun(level)
+        // The creature-relations block is present when the world spawned a pack.
+        let relations = level.creatures.contains(where: \.hasRelationState) ? SaveCodec.creatureRelationsBlockFlag : 0
+        XCTAssertEqual(UInt16(bytes[6]) | (UInt16(bytes[7]) << 8), relations,
                        "a level save sets no sanctuary flag")
         XCTAssertEqual(try codec.encodeRun(codec.decodeRun(bytes)), bytes)
 
@@ -1096,7 +1108,7 @@ final class SanctuarySaveCodecTests: XCTestCase {
     }
 
     func testLevelSaveWandRegenIsPerkFree() throws {
-        var run = try CaveRun(seed: 42, width: 256, height: 128, level: 1)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128, level: 1)
         let startingRegen = run.wands[0].manaRegenPerTick
         XCTAssertTrue(run.selectPerk(.fasterManaRegen))
         let boosted = run.wands[0].manaRegenPerTick
@@ -1110,7 +1122,7 @@ final class SanctuarySaveCodecTests: XCTestCase {
     }
 
     func testNonRegenPerkSaveWritesReplacedWandRegenUntouched() throws {
-        var run = try CaveRun(seed: 42, width: 256, height: 128, level: 1)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128, level: 1)
         XCTAssertTrue(run.selectPerk(.maxHealth))
         var replaced = run.wands[0]
         replaced.manaRegenPerTick = run.baseWandManaRegen[0] &+ 3
@@ -1149,16 +1161,23 @@ final class SanctuarySaveCodecTests: XCTestCase {
 
     /// The base state with one provoked creature, so the creature-relations
     /// block is written; `unrelated` is the same state with that creature
-    /// unprovoked, so the two encodings differ by exactly that block.
+    /// unprovoked, so the two encodings differ by exactly that block. The
+    /// world's own creatures carry no relation state in either.
     private func makeRelatedStates() throws -> (related: RunSaveState, unrelated: RunSaveState) {
-        var run = try CaveRun(seed: 42, width: 512, height: 256, level: 1)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 512, height: 256, level: 1)
         for tick in 0..<120 {
             try run.advance(horizontal: (tick / 20) % 2 == 0 ? 1 : -1, jump: tick % 30 == 0)
         }
         let origin = run.character.position
         _ = try XCTUnwrap(run.addCreature(kind: .crawler, at: CellPosition(x: origin.x + 8, y: origin.y)))
+        for index in run.creatures.indices {
+            run.testMutateCreature(at: index) {
+                $0.packId = nil
+                $0.provoked = false
+                $0.lockedTargetId = nil
+            }
+        }
         let index = try XCTUnwrap(run.creatures.indices.last)
-        run.testMutateCreature(at: index) { $0.provoked = false }
         let unrelated = try saveState(of: run)
         run.testMutateCreature(at: index) { $0.provoked = true }
         let related = try saveState(of: run)

@@ -1,6 +1,7 @@
 /// The free perk a sanctuary visit offers: generation on entry, the one take,
 /// every refusal, and what the choice leaves alone (exit, purchases, wand regen).
 @testable import SimulationCore
+import WorldTestSupport
 import XCTest
 
 final class SanctuaryPerkChoiceTests: XCTestCase {
@@ -42,7 +43,7 @@ final class SanctuaryPerkChoiceTests: XCTestCase {
     /// A run at `level` that has just completed it and entered the sanctuary.
     /// `configure` edits the run first (perks, wand regen).
     private func enterSanctuary(
-        seed: UInt64 = 42,
+        seed: UInt64 = DailyWorld.seed,
         level: Int = 1,
         modifiers: RunModifiers = [],
         configure: (inout CaveRun) -> Void = { _ in }
@@ -63,31 +64,31 @@ final class SanctuaryPerkChoiceTests: XCTestCase {
 
     /// The first seed whose level-1 choice (no perks held) offers `perk`.
     private func seedOffering(_ perk: PerkType) throws -> UInt64 {
-        let seed = (1...500 as ClosedRange<UInt64>).first {
+        let seed = (0..<500 as Range<UInt64>).lazy.map { DailyWorld.seed &+ $0 }.first {
             SanctuaryPerkChoice.generate(seed: $0, level: 1, activePerks: []).offers.contains(perk)
         }
-        return try XCTUnwrap(seed, "no seed in 1...500 offers \(perk)")
+        return try XCTUnwrap(seed, "none of the 500 seeds from \(DailyWorld.seed) offers \(perk)")
     }
 
     // MARK: - Generation on entry
 
     func testEntryOffersMatchGeneratorAtRunLevel() throws {
-        let run = try enterSanctuary(seed: 42, level: 1)
+        let run = try enterSanctuary(seed: DailyWorld.seed, level: 1)
         let choice = try visit(of: run).perkChoice
-        let expected = PerkGenerator.generate(seed: 42, level: 1, unlockedPerkPool: PerkType.allCases).map(\.type)
+        let expected = PerkGenerator.generate(seed: DailyWorld.seed, level: 1, unlockedPerkPool: PerkType.allCases).map(\.type)
         XCTAssertEqual(choice.offers, expected)
         XCTAssertEqual(choice.offers.count, 3)
         XCTAssertNil(choice.taken)
         XCTAssertTrue(choice.isOpen)
-        XCTAssertEqual(choice, SanctuaryPerkChoice.generate(seed: 42, level: 1, activePerks: []))
+        XCTAssertEqual(choice, SanctuaryPerkChoice.generate(seed: DailyWorld.seed, level: 1, activePerks: []))
     }
 
     func testDifferentLevelOffersThatLevelsChoice() throws {
         var distinct: Set<[PerkType]> = []
         for level in 1...6 {
-            let run = try enterSanctuary(seed: 42, level: level)
+            let run = try enterSanctuary(seed: DailyWorld.seed, level: level)
             let offers = try visit(of: run).perkChoice.offers
-            XCTAssertEqual(offers, PerkGenerator.generate(seed: 42, level: level,
+            XCTAssertEqual(offers, PerkGenerator.generate(seed: DailyWorld.seed, level: level,
                                                           unlockedPerkPool: PerkType.allCases).map(\.type),
                            "level \(level)")
             distinct.insert(offers)
@@ -97,7 +98,7 @@ final class SanctuaryPerkChoiceTests: XCTestCase {
 
     func testActivePerkIsNeverOffered() throws {
         let held: Set<PerkType> = [.maxHealth, .goldMagnet, .fireImmunity]
-        for seed in 1...30 as ClosedRange<UInt64> {
+        for seed in DailyWorld.seeds {
             let run = try enterSanctuary(seed: seed) { $0.activePerks = held }
             let offers = try visit(of: run).perkChoice.offers
             XCTAssertEqual(offers.count, 3, "seed \(seed)")
@@ -127,7 +128,7 @@ final class SanctuaryPerkChoiceTests: XCTestCase {
     }
 
     func testNoSanctuaryRunHasNoChoice() throws {
-        var run = try CaveRun(seed: 42, width: 256, height: 128, level: 1, modifiers: .noSanctuary)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128, level: 1, modifiers: .noSanctuary)
         run.levelComplete = true
         var next = try XCTUnwrap(run.nextLevel(unlockedSpellIds: allSpellIds))
         XCTAssertEqual(next.sanctuaryState, .notInSanctuary)
@@ -180,7 +181,7 @@ final class SanctuaryPerkChoiceTests: XCTestCase {
     }
 
     func testTakeOnALevelIsRefusedAndRunUnchanged() throws {
-        var run = try CaveRun(seed: 42, width: 256, height: 128, level: 1)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128, level: 1)
         let before = RunFacts(run)
         XCTAssertEqual(run.takeSanctuaryPerk(.maxHealth), .notInSanctuary)
         XCTAssertEqual(RunFacts(run), before)

@@ -1,5 +1,6 @@
 /// Tests for the Flask inventory: capacity, collect, pour, spill, determinism.
 @testable import SimulationCore
+import WorldTestSupport
 import XCTest
 
 final class FlaskTests: XCTestCase {
@@ -81,7 +82,7 @@ final class FlaskTests: XCTestCase {
     // MARK: - CaveRun integration
 
     func testCollectFluidWithinReach() throws {
-        var run = try CaveRun(seed: 1, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         // Find a water cell near spawn.
         let snapshot = run.simulation.snapshot
         var waterCell: CellPosition?
@@ -110,7 +111,7 @@ final class FlaskTests: XCTestCase {
     }
 
     func testCollectFluidOutOfReach() throws {
-        var run = try CaveRun(seed: 1, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let far = CellPosition(x: run.world.spawn.x + 50, y: run.world.spawn.y + 50)
         let collected = run.collectFluid(at: far)
         XCTAssertFalse(collected)
@@ -118,7 +119,7 @@ final class FlaskTests: XCTestCase {
     }
 
     func testCollectFluidNonLiquid() throws {
-        var run = try CaveRun(seed: 1, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let rock = CellPosition(x: run.world.spawn.x + 1, y: run.world.spawn.y)
         let collected = run.collectFluid(at: rock)
         XCTAssertFalse(collected)
@@ -126,7 +127,7 @@ final class FlaskTests: XCTestCase {
     }
 
     func testPourFluidAtEmptyCell() throws {
-        var run = try CaveRun(seed: 1, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         // Prime the flask with water.
         _ = run.flask.collect(material: .water, cells: 2)
         XCTAssertEqual(run.flask.contents[.water], 2)
@@ -149,7 +150,7 @@ final class FlaskTests: XCTestCase {
             }
         }
         guard let target = emptyCell else {
-            throw XCTSkip("No empty cell within reach of character (outside body) for seed 1")
+            throw XCTSkip("No empty cell within reach of character (outside body) for seed \(run.seed)")
         }
 
         let poured = run.pourFluid(at: target)
@@ -158,7 +159,7 @@ final class FlaskTests: XCTestCase {
     }
 
     func testPourFluidAtOccupiedCell() throws {
-        var run = try CaveRun(seed: 1, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         _ = run.flask.collect(material: .water, cells: 2)
         // Spawn cell is occupied by terrain/character; not empty.
         let poured = run.pourFluid(at: run.world.spawn)
@@ -167,14 +168,14 @@ final class FlaskTests: XCTestCase {
     }
 
     func testPourFluidEmptyFlask() throws {
-        var run = try CaveRun(seed: 1, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let target = CellPosition(x: run.world.spawn.x + 5, y: run.world.spawn.y + 5)
         let poured = run.pourFluid(at: target)
         XCTAssertFalse(poured)
     }
 
     func testThrowFlaskSpillsContents() throws {
-        var run = try CaveRun(seed: 1, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         _ = run.flask.collect(material: .water, cells: 5)
         _ = run.flask.collect(material: .oil, cells: 3)
         XCTAssertEqual(run.flask.totalCells, 8)
@@ -186,7 +187,7 @@ final class FlaskTests: XCTestCase {
     }
 
     func testThrowFlaskEmptyIsNoop() throws {
-        var run = try CaveRun(seed: 1, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let impact = CellPosition(x: run.world.spawn.x + 5, y: run.world.spawn.y + 5)
         run.throwFlask(at: impact)
         XCTAssertTrue(run.flask.isEmpty)

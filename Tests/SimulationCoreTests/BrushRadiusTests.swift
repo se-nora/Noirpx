@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 @testable import GamePresentation
@@ -18,7 +19,7 @@ final class BrushRadiusTests: XCTestCase {
             (.init(x: 0, y: 0), 2),
         ]
         let snapshots = try inputs.map { input -> SimulationSnapshot in
-            var run = try CaveRun(seed: 7, width: 256, height: 128)
+            var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
             for (center, radius) in [input] {
                 let cells = BrushFootprint.cells(center: center, radius: radius)
                 for cell in cells {
@@ -30,7 +31,7 @@ final class BrushRadiusTests: XCTestCase {
         }
         // Run the full sequence twice; results must match.
         func runSequence() throws -> SimulationSnapshot {
-            var run = try CaveRun(seed: 7, width: 256, height: 128)
+            var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
             for (center, radius) in inputs {
                 let cells = BrushFootprint.cells(center: center, radius: radius)
                 for cell in cells {
@@ -46,13 +47,13 @@ final class BrushRadiusTests: XCTestCase {
 
     /// Radius 1 paints exactly one cell (the center), identical to single-cell paint.
     func testRadius1IsSingleCell() throws {
-        var run = try CaveRun(seed: 3, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let center = CellPosition(x: 5, y: 5)
         try run.paint(.sand, at: center)
         try run.advance(horizontal: 0, jump: false)
         let singleCellSnapshot = run.simulation.snapshot
 
-        var run2 = try CaveRun(seed: 3, width: 256, height: 128)
+        var run2 = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let footprint = BrushFootprint.cells(center: center, radius: 1)
         XCTAssertEqual(footprint, [center])
         for cell in footprint {
@@ -66,7 +67,7 @@ final class BrushRadiusTests: XCTestCase {
 
     /// A blocking material must not be painted into the character body.
     func testBlockingMaterialNotPaintedIntoCharacterBody() throws {
-        var run = try CaveRun(seed: 9, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         // Advance a few ticks so the character settles at spawn.
         for _ in 0..<10 { try run.advance(horizontal: 0, jump: false) }
         let character = run.character

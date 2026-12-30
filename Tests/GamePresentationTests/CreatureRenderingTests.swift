@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import GamePresentation
 @testable import SimulationCore
@@ -22,7 +23,7 @@ final class CreatureRenderingTests: XCTestCase {
 
     private func makeRenderFrame(creatures: [TestCreature], currentTick: UInt64, deadTracking: inout [UInt64: UInt64]) -> RenderFrame {
         let config = CaveBiomeRoster.config(forLevel: 1, height: 256)
-        let run = try! CaveRun(seed: 0xDEAD_BEEF_CAFE_BABE, width: 512, height: 256, level: 1, biomeConfig: config)
+        let run = try! CaveRun(seed: DailyWorld.seed, width: 512, height: 256, level: 1, biomeConfig: config)
         _ = run // unused, just for world context
 
         // FIRST: Update dead tracking (matches RenderFrameBuilder.make order)
@@ -452,7 +453,7 @@ final class CreatureRenderingTests: XCTestCase {
 
     /// The crash path: kill a crawler through `CaveRun`, publish the frame, render it with `CreaturePass`.
     func testKillingCreatureThroughCaveRunRendersWithoutTrapping() throws {
-        let base = try CaveRun(seed: 42, width: 256, height: 128)
+        let base = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let spawn = base.world.spawn
         var run = CaveRun(
             seed: base.seed, size: base.size, world: base.world,

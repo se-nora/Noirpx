@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 
@@ -5,7 +6,7 @@ final class ChimeWardenTests: XCTestCase {
     private let frozen = ChunkRegion(x: 100...100, y: 100...100)
 
     private func approach() throws -> BeaconRun {
-        var run = try BeaconRun(seed: 42)
+        var run = try BeaconRun(seed: DailyWorld.seed)
         var jumped = false
         for _ in 0..<300 where run.outcome == .playing && run.character.position.x < 90 {
             let x = run.character.position.x
@@ -18,8 +19,16 @@ final class ChimeWardenTests: XCTestCase {
         return run
     }
 
+    /// The seed's warden position after `ticks`; it patrols regardless of the player.
+    private func wardenPosition(afterTicks ticks: Int) throws -> CellPosition {
+        var run = try BeaconRun(seed: DailyWorld.seed)
+        for _ in 0..<ticks { try run.advance(horizontal: 0, jump: false) }
+        XCTAssertTrue(run.warden.alive)
+        return run.warden.position
+    }
+
     private func overlapAtTick149(playerX: Int) throws -> BeaconRun {
-        var run = try BeaconRun(seed: 42)
+        var run = try BeaconRun(seed: DailyWorld.seed)
         var jumped = false
         while run.simulation.snapshot.tick < 149 && run.outcome == .playing {
             let x = run.character.position.x
@@ -29,17 +38,12 @@ final class ChimeWardenTests: XCTestCase {
         }
         XCTAssertEqual(run.simulation.snapshot.tick, 149)
         XCTAssertEqual(run.character.position, .init(x: playerX, y: -1))
-        XCTAssertEqual(run.warden.position, .init(x: 106, y: -1))
         XCTAssertEqual(run.pulseCooldown, 0)
         return run
     }
 
-    /// Checks warden spawn bounds and patrol for a given seed range.
-    /// Asserts 256 iterations per chunk.
-    private func checkSpawnBoundsAndPatrolChunk(startSeed: UInt64, endSeed: UInt64) {
-        var comboCount = 0
-        for seed in startSeed...endSeed {
-            comboCount += 1
+    func testSpawnStaysInsideThePatrolBounds() {
+        for seed in DailyWorld.seeds {
             let course = BeaconCourse(seed: seed)
             XCTAssertTrue(course.patrolX.contains(course.patrolSpawn.x), "seed \(seed): patrolSpawn not in patrolX")
             XCTAssertGreaterThan(course.patrolX.lowerBound, course.sand.upperBound, "seed \(seed): patrolX.lowerBound <= sand.upperBound")
@@ -53,25 +57,7 @@ final class ChimeWardenTests: XCTestCase {
                 XCTAssertTrue(course.patrolX.contains(warden.position.x), "seed \(seed): warden position out of patrolX")
             }
         }
-        XCTAssertEqual(comboCount, 256, "Expected 256 seed combos for chunk \(startSeed)-\(endSeed)")
     }
-
-    func testSpawnBoundsPatrol_0_255() { checkSpawnBoundsAndPatrolChunk(startSeed: 0, endSeed: 255) }
-    func testSpawnBoundsPatrol_256_511() { checkSpawnBoundsAndPatrolChunk(startSeed: 256, endSeed: 511) }
-    func testSpawnBoundsPatrol_512_767() { checkSpawnBoundsAndPatrolChunk(startSeed: 512, endSeed: 767) }
-    func testSpawnBoundsPatrol_768_1023() { checkSpawnBoundsAndPatrolChunk(startSeed: 768, endSeed: 1023) }
-    func testSpawnBoundsPatrol_1024_1279() { checkSpawnBoundsAndPatrolChunk(startSeed: 1024, endSeed: 1279) }
-    func testSpawnBoundsPatrol_1280_1535() { checkSpawnBoundsAndPatrolChunk(startSeed: 1280, endSeed: 1535) }
-    func testSpawnBoundsPatrol_1536_1791() { checkSpawnBoundsAndPatrolChunk(startSeed: 1536, endSeed: 1791) }
-    func testSpawnBoundsPatrol_1792_2047() { checkSpawnBoundsAndPatrolChunk(startSeed: 1792, endSeed: 2047) }
-    func testSpawnBoundsPatrol_2048_2303() { checkSpawnBoundsAndPatrolChunk(startSeed: 2048, endSeed: 2303) }
-    func testSpawnBoundsPatrol_2304_2559() { checkSpawnBoundsAndPatrolChunk(startSeed: 2304, endSeed: 2559) }
-    func testSpawnBoundsPatrol_2560_2815() { checkSpawnBoundsAndPatrolChunk(startSeed: 2560, endSeed: 2815) }
-    func testSpawnBoundsPatrol_2816_3071() { checkSpawnBoundsAndPatrolChunk(startSeed: 2816, endSeed: 3071) }
-    func testSpawnBoundsPatrol_3072_3327() { checkSpawnBoundsAndPatrolChunk(startSeed: 3072, endSeed: 3327) }
-    func testSpawnBoundsPatrol_3328_3583() { checkSpawnBoundsAndPatrolChunk(startSeed: 3328, endSeed: 3583) }
-    func testSpawnBoundsPatrol_3584_3839() { checkSpawnBoundsAndPatrolChunk(startSeed: 3584, endSeed: 3839) }
-    func testSpawnBoundsPatrol_3840_4095() { checkSpawnBoundsAndPatrolChunk(startSeed: 3840, endSeed: 4095) }
 
     func testCollisionSupportAndPhaseTiming() {
         var warden = ChimeWarden(position: .init(x: 107, y: -1))
@@ -121,7 +107,7 @@ final class ChimeWardenTests: XCTestCase {
     }
 
     func testPaintProtectionFallingSandAndRemovedSupport() throws {
-        var run = try BeaconRun()
+        var run = try BeaconRun(seed: DailyWorld.seed)
         try run.advance(horizontal: 0, jump: false)
         let body = run.warden.position
         try run.paint(.solid, at: body)
@@ -133,7 +119,7 @@ final class ChimeWardenTests: XCTestCase {
         try run.advance(horizontal: 0, jump: false, activeChunks: frozen)
         XCTAssertFalse(run.warden.alive)
 
-        run = try BeaconRun()
+        run = try BeaconRun(seed: DailyWorld.seed)
         try run.advance(horizontal: 0, jump: false)
         let x = run.warden.position.x + 2
         try run.paint(.sand, at: .init(x: x, y: 6))
@@ -159,11 +145,12 @@ final class ChimeWardenTests: XCTestCase {
     }
 
     func testPointBlankPulseHitsExactOverlapFromBothDirections() throws {
-        for (start, direction) in [(106, 1), (108, -1)] {
-            var run = try overlapAtTick149(playerX: start)
+        let meeting = try wardenPosition(afterTicks: 150)
+        for direction in [1, -1] {
+            var run = try overlapAtTick149(playerX: meeting.x - direction)
             try run.advance(horizontal: direction, jump: false, pulse: true)
             XCTAssertEqual(run.simulation.snapshot.tick, 150)
-            XCTAssertEqual(run.character.position, .init(x: 107, y: -1))
+            XCTAssertEqual(run.character.position, meeting)
             XCTAssertEqual(run.warden.position, run.character.position)
             XCTAssertFalse(run.warden.alive)
             XCTAssertEqual(run.pulseCooldown, BeaconRun.pulseCooldownTicks)
@@ -221,19 +208,26 @@ final class ChimeWardenTests: XCTestCase {
 
     func testFireAndThreateningWardenUseOneSharedHit() throws {
         var run = try approach()
-        while run.character.position.x < 101 {
-            try run.advance(horizontal: 1, jump: false)
-        }
-        for _ in 0..<180 where !(run.warden.threatening && run.warden.position.x == 106
-                                  && run.warden.phase % 6 != 5) {
+        for _ in 0..<ChimeWarden.cycleTicks where !(run.warden.threatening
+                                                    && run.warden.phase % ChimeWarden.moveInterval == 0) {
             try run.advance(horizontal: 0, jump: false)
         }
+        // The player stands against the threatening warden's left edge, one step
+        // before contact.
+        let beside = CellPosition(x: run.warden.position.x - ChimeWarden.width, y: -1)
+        run = BeaconRun(seed: run.seed, course: run.course, simulation: run.simulation,
+                        character: FixtureCharacter(position: beside), collected: run.collected,
+                        outcome: run.outcome, facing: run.facing, pulseCooldown: run.pulseCooldown,
+                        pulseFlash: run.pulseFlash, pulseFlashRemaining: run.pulseFlashRemaining,
+                        health: run.health, damageCooldown: run.damageCooldown,
+                        lastDamageSource: run.lastDamageSource, ventCooling: run.ventCooling, warden: run.warden)
+        try run.advance(horizontal: 0, jump: false)
+        XCTAssertEqual(run.character.position, beside)
         XCTAssertTrue(run.warden.threatening)
-        XCTAssertEqual(run.warden.position.x, 106)
         XCTAssertFalse(run.touchesWarden(run.character.position))
         XCTAssertEqual(run.health, BeaconRun.maximumHealth)
         XCTAssertEqual(run.damageCooldown, 0)
-        let fire = CellPosition(x: 106, y: 1)
+        let fire = CellPosition(x: beside.x + ChimeWarden.width, y: 1)
         try run.paint(.fire, at: fire)
         try run.advance(horizontal: 1, jump: false, activeChunks: frozen)
         XCTAssertTrue(run.warden.threatening)

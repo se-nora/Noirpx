@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 import GamePresentation
 @testable import SimulationCore
@@ -222,7 +223,7 @@ final class StreamedRunVitalsTests: XCTestCase {
     /// lava the world has not installed nor painted lava held in the store.
     func testNonResidentLavaIsNoHazard() throws {
         var camera = StreamedRunCamera()
-        var run = try StreamedRun(seed: 2, start: .gallery(band: 6)) { camera.residency(focus: $0) }
+        var run = try StreamedRun(seed: DailyWorld.seed, start: .gallery(band: 6)) { camera.residency(focus: $0) }
         let generator = run.world.generator
         func residentLava() -> CellPosition? {
             let size = SimulationGrid.chunkSize
@@ -309,7 +310,7 @@ final class StreamedRunVitalsTests: XCTestCase {
         var controller = DescentController(generator: walker.world.generator)
         for _ in 0..<2_400 where walker.world.isResident(chunk) || walker.world.store.chunk(at: chunk) == nil {
             let input = controller.input(for: walker.character)
-            try walker.advance(horizontal: input.horizontal, jump: input.jump) { walkerCamera.residency(focus: $0) }
+            try walker.advance(horizontal: input.horizontal, jump: input.jump, heldJump: input.heldJump) { walkerCamera.residency(focus: $0) }
         }
         let stored = try XCTUnwrap(walker.world.store.chunk(at: chunk), "the descent stores the painted chunk")
         XCTAssertFalse(walker.world.isResident(chunk))
@@ -539,7 +540,7 @@ final class StreamedRunVitalsTests: XCTestCase {
         var positions: Set<CellPosition> = []
         for tick in 1...60 {
             let input = controller.input(for: run.character)
-            try run.advance(horizontal: input.horizontal, jump: input.jump) { camera.residency(focus: $0) }
+            try run.advance(horizontal: input.horizontal, jump: input.jump, heldJump: input.heldJump) { camera.residency(focus: $0) }
             XCTAssertEqual(run.world.simulation.ownerBodyCells, run.character.bodyCells, "tick \(tick)")
             positions.insert(run.character.position)
         }

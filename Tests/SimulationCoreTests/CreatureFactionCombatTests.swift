@@ -179,9 +179,7 @@ final class CreatureFactionCombatTests: XCTestCase {
 
     func testStreamedBroodCreatureAndCavernCreatureFight() throws {
         var population = StreamedCreatures()
-        var world = try streamedWorld(&population)
-        let member = try XCTUnwrap(population.creatures.first { $0.alive && isMeleeBiter($0.kind) },
-                                   "the populated chunks hold a cavern melee creature")
+        var (world, member) = try streamedWorld(&population, territorial: false, rings: { _ in [0...4] })
         let identity = population.identity(of: member.id)
         let splitwing = population.testAdd(kind: .splitwing,
                                            position: CellPosition(x: member.position.x, y: member.position.y + 40),
@@ -769,10 +767,9 @@ final class CreatureFactionCombatTests: XCTestCase {
 
     func testStreamedTerritoryMemberEngagesOnlyWithinDetectionAndKeepsItsLock() throws {
         var population = StreamedCreatures()
-        var world = try streamedWorld(&population)
-        let member = try XCTUnwrap(population.creatures.first {
-            $0.alive && isMeleeBiter($0.kind) && population.territory(of: $0.id) != nil
-        }, "the populated chunks hold a territory member that bites")
+        var (world, member) = try streamedWorld(&population, territorial: true, rings: { detection in
+            [(detection + 3)...(detection + 3), (detection / 2)...(detection - 1)]
+        })
         let territory = try XCTUnwrap(population.territory(of: member.id))
         let detection = species(for: member.kind).detectionRadius
         let splitwing = population.testAdd(kind: .splitwing,
@@ -881,17 +878,39 @@ final class CreatureFactionCombatTests: XCTestCase {
 
     // MARK: - Streamed helpers
 
-    /// Center of chunk (153, -80), deep below the spawn room, whose
-    /// population lists territory members (StreamedTerritoryPatrolRunTests).
-    private let streamedFocus = CellPosition(x: 153 * SimulationGrid.chunkSize + 32, y: -80 * SimulationGrid.chunkSize + 32)
     /// A character far from every chunk the streamed tests simulate.
     private let farCharacter = FixtureCharacter(position: CellPosition(x: 64, y: -200))
 
-    private func streamedWorld(_ population: inout StreamedCreatures) throws -> StreamedWorld {
-        var world = try StreamedWorld(seed: StreamedRunTests.seed)
-        _ = try world.recenter(on: streamedFocus)
-        _ = population.advance(world: &world, character: farCharacter, stepCreatures: false)
-        return world
+    private struct NoBiterWithRoom: Error {}
+
+    /// The first populated world, over focuses spread across bands 1 and 2 and
+    /// away from the spawn room, that lists a biting creature (a territory
+    /// member when `territorial`) with room for a splitwing in every ring of
+    /// distances `rings` gives for its detection radius. Where creatures nest
+    /// differs per world seed.
+    private func streamedWorld(_ population: inout StreamedCreatures, territorial: Bool,
+                               rings: (Int) -> [ClosedRange<Int>]) throws -> (StreamedWorld, Creature) {
+        let size = SimulationGrid.chunkSize
+        for chunkY in [-80, -100, -140, -160] {
+            for chunkX in stride(from: 20, through: 236, by: 12) {
+                var world = try StreamedWorld(seed: StreamedRunTests.seed)
+                var candidate = StreamedCreatures()
+                _ = try world.recenter(on: CellPosition(x: chunkX * size + size / 2, y: chunkY * size + size / 2))
+                _ = candidate.advance(world: &world, character: farCharacter, stepCreatures: false)
+                for member in candidate.creatures
+                where member.alive && isMeleeBiter(member.kind)
+                    && (!territorial || candidate.territory(of: member.id) != nil) {
+                    let hasRoom = rings(species(for: member.kind).detectionRadius).allSatisfy {
+                        openBox(for: .splitwing, around: member.center, distances: $0, in: &world) != nil
+                    }
+                    if hasRoom {
+                        population = candidate
+                        return (world, member)
+                    }
+                }
+            }
+        }
+        throw NoBiterWithRoom()
     }
 
     private func streamedStep(_ world: inout StreamedWorld, _ population: inout StreamedCreatures,

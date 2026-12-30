@@ -333,7 +333,7 @@ final class SandboxWorkerTests: XCTestCase {
         XCTAssertNotNil(worker.readFront().sandbox)
         let sessionSeed = worker.sessionSeedForTesting
 
-        worker.enqueueRunStart(.newRun(seed: 7, modifiers: .none))
+        worker.enqueueRunStart(.newRun(seed: DailyWorld.seed, modifiers: .none))
         worker.pump(steps: 0)
 
         XCTAssertEqual(worker.runStartsApplied(), 2)
@@ -341,16 +341,16 @@ final class SandboxWorkerTests: XCTestCase {
         let front = worker.readFront()
         XCTAssertNil(front.sandbox)
         XCTAssertGreaterThan(front.runGeneration, sandboxGeneration)
-        XCTAssertEqual(front.seed, 7)
-        XCTAssertNotEqual(sessionSeed, 7, "the sandbox left the session seed alone")
-        XCTAssertEqual(worker.sessionSeedForTesting, 7)
+        XCTAssertEqual(front.seed, DailyWorld.seed)
+        XCTAssertNotEqual(sessionSeed, DailyWorld.seed, "the sandbox left the session seed alone")
+        XCTAssertEqual(worker.sessionSeedForTesting, DailyWorld.seed)
 
         // The normal run advances, and a stray .endSandbox does not blank it.
         worker.pump(steps: 2)
         XCTAssertEqual(worker.readFront().totalSteps, 2)
         worker.enqueueCommand(.endSandbox, targetTick: 0)
         worker.pump(steps: 0)
-        XCTAssertEqual(worker.readFront().seed, 7)
+        XCTAssertEqual(worker.readFront().seed, DailyWorld.seed)
         XCTAssertNil(worker.readFront().sandbox)
     }
 
@@ -486,7 +486,7 @@ final class SandboxWorkerTests: XCTestCase {
 
     func testRestartAfterSandboxVisitRestartsTheStreamedRun() throws {
         let worker = SimulationWorker()
-        worker.enqueueRunStart(.newStreamedRun(seed: 7, start: .spawnPad))
+        worker.enqueueRunStart(.newStreamedRun(seed: DailyWorld.seed, start: .spawnPad))
         worker.pump(steps: 0)
         XCTAssertNotNil(worker.readFront().residentChunks)
 

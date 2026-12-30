@@ -1,11 +1,12 @@
 @testable import SimulationCore
 import XCTest
+import WorldTestSupport
 
 /// Replays held casting on wands assembled from parts: the same parts replay
 /// identically, and changing one part's tier changes how the wand casts.
 /// Only the controller advances; the world never does.
 final class WandPartAssemblyReplayTests: XCTestCase {
-    private let seeds: [UInt64] = [0x1234, 0x5678, 0x9ABC]
+    private let seeds = DailyWorld.seeds
     private let windowTicks = 360
     private let spellId = "firebolt"   // mana 10, cooldown 30
 

@@ -11,7 +11,7 @@ import SimulationCore
 /// `SimulationCommand` queue.
 final class SimulationWorkerInputTests: XCTestCase {
 
-    private static let seed: UInt64 = 7
+    private static let seed: UInt64 = DailyWorld.seed
 
     /// A started run with one published tick and a viewport around the
     /// character (the cave run clips paint to the chunks around it).

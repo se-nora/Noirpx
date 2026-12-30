@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 
@@ -7,7 +8,8 @@ class DebrisSaveTestCase: XCTestCase {
     /// Save bytes and where their debris block is.
     typealias Encoded = (bytes: [UInt8], block: Range<Int>)
 
-    static let streamedStart = StreamedRun.Start.gallery(band: 0)
+    static let streamedBand = 0
+    static let streamedStart = StreamedRun.Start.gallery(band: streamedBand)
     static let wand = WandController.streamedRunStart(seed: StreamedRunTests.seed)
     /// Inside the world of both formats.
     static let sharedCell = CellPosition(x: 1_000, y: -1_000)
@@ -21,7 +23,7 @@ class DebrisSaveTestCase: XCTestCase {
     func assertRejectedByCaveRun(_ state: DebrisState, id: UInt64, _ encoded: Encoded, _ label: String,
                                  line: UInt = #line) throws {
         assertCaveDecodeThrows(replacing(encoded, with: state), .invalidDebris(id: id), "decode \(label)", line: line)
-        var run = try CaveRun(seed: 12345, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         var simulation = run.simulation
         run.mutateSimulation { $0.restoreDebris(state) }
         let saveState = try saveState(of: run)
@@ -62,7 +64,7 @@ class DebrisSaveTestCase: XCTestCase {
 
     /// A Cave Run save without live debris.
     func caveEncoding() throws -> Encoded {
-        var run = try CaveRun(seed: 12345, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         let marker = DebrisState(nextId: 0x0123_4567_89AB_CDEF)
         run.mutateSimulation { $0.restoreDebris(marker) }
         let bytes = try caveCodec.encodeRun(saveState(of: run))
@@ -157,7 +159,7 @@ class DebrisSaveTestCase: XCTestCase {
     }
 
     func settledCaveRun() throws -> CaveRun {
-        var run = try CaveRun(seed: 12345, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         for _ in 0..<120 where !run.character.grounded {
             try run.advance(horizontal: 0, jump: false)
         }

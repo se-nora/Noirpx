@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 
@@ -63,9 +64,20 @@ final class MaterialVelocitySaveTests: XCTestCase {
         throw NSError(domain: "MaterialVelocitySaveTests", code: 1)
     }
 
+    /// Clears the cells around and below `position`, so that sand painted there
+    /// falls in every world.
+    private func openAir(around position: CellPosition, in run: inout CaveRun) {
+        run.mutateSimulation { simulation in
+            for x in (position.x - 2)...(position.x + 2) {
+                for y in (position.y - 4)...(position.y + 2) { simulation.set(.empty, at: CellPosition(x: x, y: y)) }
+            }
+        }
+    }
+
     func testRunFormatRoundTripPreservesMidFallMotionAndCanonicalBytes() throws {
-        var run = try CaveRun(seed: 124, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         let position = CellPosition(x: 0, y: 0)
+        openAir(around: position, in: &run)
         try run.paint(.sand, at: position)
         try run.advance(horizontal: 0, jump: false)
 
@@ -87,8 +99,11 @@ final class MaterialVelocitySaveTests: XCTestCase {
 
     @available(*, deprecated) // exercises the deprecated save/course API on purpose
     func testCaveRunPublicSaveAPIsRoundTripMidFallMotion() throws {
-        var control = try CaveRun(seed: 126, width: 128, height: 64)
+        // This format restores no creatures, which would change cells on their own.
+        var control = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
+        control.creatures.removeAll()
         let sand = CellPosition(x: 0, y: 20)
+        openAir(around: sand, in: &control)
         try control.paint(.sand, at: sand)
         try control.advance(horizontal: 0, jump: false)
         control.character = FixtureCharacter(
@@ -99,7 +114,8 @@ final class MaterialVelocitySaveTests: XCTestCase {
         let bytes = try XCTUnwrap(control.makeSaveState())
         XCTAssertEqual(UInt16(bytes[4]) | UInt16(bytes[5]) << 8, SaveCodec.runFormatVersion)
 
-        var restored = try CaveRun(seed: 126, width: 128, height: 64)
+        var restored = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
+        restored.creatures.removeAll()
         let restoredCharacter = try restored.loadCaveRun(from: bytes)
         XCTAssertEqual(restoredCharacter, control.character)
         XCTAssertEqual(restored.simulation.snapshot.digest, control.simulation.snapshot.digest)
@@ -112,8 +128,9 @@ final class MaterialVelocitySaveTests: XCTestCase {
     }
 
     func testRestoreFromRunSaveStatePreservesMotion() throws {
-        var control = try CaveRun(seed: 127)
+        var control = try CaveRun(seed: DailyWorld.seed)
         let sand = CellPosition(x: 0, y: 20)
+        openAir(around: sand, in: &control)
         try control.paint(.sand, at: sand)
         try control.advance(horizontal: 0, jump: false)
         XCTAssertNotEqual(try control.simulation.snapshot.motionState(at: sand), .zero)
@@ -134,8 +151,9 @@ final class MaterialVelocitySaveTests: XCTestCase {
     }
 
     func testRunFormatRejectsOlderFormatRulesAndOutOfRangeMotion() throws {
-        var run = try CaveRun(seed: 125, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         let position = CellPosition(x: 0, y: 0)
+        openAir(around: position, in: &run)
         try run.paint(.sand, at: position)
         try run.advance(horizontal: 0, jump: false)
         let bytes = try codec.encodeRun(run)

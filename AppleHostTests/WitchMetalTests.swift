@@ -193,7 +193,7 @@ final class WitchMetalTests: XCTestCase {
         for isStreamed in [false, true] {
             let label = isStreamed ? "streamed run" : "cave"
             let stage = try WitchStage(width: 2036, height: 1272, isStreamed: isStreamed)
-            try stage.startRun(seed: isStreamed ? 1 : 42)
+            try stage.startRun(seed: DailyWorld.seed)
             XCTAssertEqual(stage.base.residentChunks != nil, isStreamed, label)
             let player = stage.base.character.position
             let hazards: [CellPosition: Material] = [
@@ -242,7 +242,7 @@ final class WitchMetalTests: XCTestCase {
     /// moves with, a quarter cell at a time, over a camera rounded to cells.
     func testSheMovesBetweenTicksInTheRoundedCamerasView() async throws {
         let stage = try WitchStage(width: 2036, height: 1272)
-        try stage.startRun(seed: 42)
+        try stage.startRun(seed: DailyWorld.seed)
         stage.updatesModel = false
         let interval = FixedTickScheduler().interval
         var now = 100_000.0
@@ -321,7 +321,7 @@ final class WitchMetalTests: XCTestCase {
         assertIdentical(title, Picture(menu, width: canvas.width), "title")
 
         stage.updatesModel = false
-        stage.model.newRun(seed: 42)
+        stage.model.newRun(seed: DailyWorld.seed)
         let progress = try XCTUnwrap(stage.model.loadingProgress)
         let loading = try await stage.draw(nil)
         let expected = LoadingScreen.pixels(width: canvas.width, height: canvas.height, input: LoadingScreenInput(

@@ -5,87 +5,10 @@ import InputAdapters
 @testable import SimulationCore
 @testable import Noirpx
 
-// The two controllers below are copies of the SwiftPM `StreamedRunTests`
-// controllers: this test target cannot import that test module.
-
-/// Walks toward the guide corridor's center one row below the character and
-/// falls down it; jumps when a sideways move has been blocked for four ticks.
-private struct DescentController {
-    let generator: StreamedWorldGenerator
-    private var lastX: Int?
-    private var lastHorizontal = 0
-    private var blockedTicks = 0
-
-    init(generator: StreamedWorldGenerator) {
-        self.generator = generator
-    }
-
-    mutating func input(for character: FixtureCharacter) -> (horizontal: Int, jump: Bool) {
-        let position = character.position
-        blockedTicks = lastHorizontal != 0 && position.x == lastX ? blockedTicks + 1 : 0
-        let offset = generator.corridorCenterX(atY: position.y - 1) - FixtureCharacter.width / 2 - position.x
-        let horizontal = abs(offset) <= 1 ? 0 : offset.signum()
-        lastX = position.x
-        lastHorizontal = horizontal
-        return (horizontal, character.grounded && horizontal != 0 && blockedTicks >= 4)
-    }
-}
-
-/// Walks one way along a gallery; jumps after four blocked ticks and holds
-/// the jump (levitates) after twelve. Still grounded after eight blocked
-/// ticks means the jump hit an overhang at the foot of the wall: it backs
-/// off 8, 12, 16 or 4 ticks, then takes a running jump held until it lands.
-private struct GalleryController {
-    private enum Phase {
-        case walk
-        case retreat(ticks: Int)
-        case leap(jumped: Bool)
-    }
-
-    let direction: Int
-    private var lastX: Int?
-    private var blockedTicks = 0
-    private var phase = Phase.walk
-    private var retreats = 0
-
-    init(direction: Int) {
-        self.direction = direction
-    }
-
-    mutating func input(for character: FixtureCharacter) -> (horizontal: Int, jump: Bool, heldJump: Bool) {
-        blockedTicks = character.position.x == lastX ? blockedTicks + 1 : 0
-        lastX = character.position.x
-        switch phase {
-        case .retreat(let ticks):
-            phase = ticks > 1 ? .retreat(ticks: ticks - 1) : .leap(jumped: false)
-            return (-direction, false, false)
-        case .leap(let jumped):
-            if !jumped {
-                phase = .leap(jumped: true)
-                return (direction, character.grounded, true)
-            }
-            if !character.grounded {
-                return (direction, false, true)
-            }
-            phase = .walk
-            blockedTicks = 0
-        case .walk:
-            break
-        }
-        if character.grounded && blockedTicks >= 8 {
-            retreats += 1
-            phase = .retreat(ticks: 4 * (1 + retreats % 4))
-            blockedTicks = 0
-            return (-direction, false, false)
-        }
-        return (direction, character.grounded && blockedTicks >= 4, blockedTicks >= 12)
-    }
-}
-
 /// Host side of the streamed run: the `SnapshotBundle` it publishes.
 final class StreamedRunHostTests: XCTestCase {
 
-    private static let seed: UInt64 = 7
+    private static let seed: UInt64 = DailyWorld.seed
 
     private func makeWandController(seed: UInt64) -> WandController {
         let wand = WandFactory.startingWand(seed: seed)
@@ -245,7 +168,7 @@ final class StreamedRunHostTests: XCTestCase {
     /// carry the run's creatures.
     func testStreamedBundlePublishesTheRunsCreatures() throws {
         var camera = StreamedRunCamera()
-        var run = try StreamedRun(seed: 0x5717_EA3D_0000_0011) { camera.residency(focus: $0) }
+        var run = try StreamedRun(seed: DailyWorld.seed) { camera.residency(focus: $0) }
         for _ in 0..<3 {
             try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
         }
@@ -876,9 +799,9 @@ final class StreamedRunHostTests: XCTestCase {
 
     // MARK: - Worker camera residency
 
-    /// The SwiftPM `StreamedRunTests` fixture seed, whose guide corridor and
-    /// band-0 gallery the controllers above walk.
-    private static let residencySeed: UInt64 = 0x5717_EA3D_0000_0011
+    /// The world whose guide corridor and band-0 gallery the controllers in
+    /// `WorldTestSupport` walk.
+    private static let residencySeed: UInt64 = DailyWorld.seed
     /// Cells the drawn camera may lag the focus by on each axis.
     private static let cameraLagCells = 16
 
@@ -904,7 +827,7 @@ final class StreamedRunHostTests: XCTestCase {
     }
 
     /// The input of a `ResidencyScript`: `DescentController` or
-    /// `GalleryController(direction: 1)`.
+    /// `GalleryController` to the right in band 0.
     private struct ScriptDriver {
         private var descent: DescentController?
         private var gallery: GalleryController?
@@ -912,7 +835,7 @@ final class StreamedRunHostTests: XCTestCase {
         init(_ script: ResidencyScript, generator: StreamedWorldGenerator) {
             switch script {
             case .descent: descent = DescentController(generator: generator)
-            case .traverse: gallery = GalleryController(direction: 1)
+            case .traverse: gallery = GalleryController(direction: 1, band: 0, generator: generator)
             }
         }
 
@@ -920,7 +843,7 @@ final class StreamedRunHostTests: XCTestCase {
             if var controller = descent {
                 let input = controller.input(for: character)
                 descent = controller
-                return (input.horizontal, input.jump, false)
+                return input
             }
             guard var controller = gallery else { preconditionFailure("a driver has one controller") }
             let input = controller.input(for: character)

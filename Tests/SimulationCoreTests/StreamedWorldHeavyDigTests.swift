@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 import GamePresentation
 @testable import SimulationCore
@@ -7,7 +8,7 @@ import GamePresentation
 /// priority residency. Every written chunk is kept (1,536) without a revert,
 /// and a run holding that world saves within the byte bound.
 final class StreamedWorldHeavyDigTests: XCTestCase {
-    private let seed: UInt64 = 0x5717_EA3D_0000_0021
+    private let seed: UInt64 = DailyWorld.seed
 
     /// Store plus flagged resident chunks: every written chunk the world keeps.
     private func keptWrittenChunks(_ world: StreamedWorld) -> Int {
@@ -41,7 +42,15 @@ final class StreamedWorldHeavyDigTests: XCTestCase {
                 }
             }
             for chunkX in (columnChunkX - 1)...(columnChunkX + 1) {
-                let cell = CellPosition(x: chunkX * 64 + 32, y: rowCenterY)
+                // The column runs through sanctuaries, whose walls take no paint:
+                // a floor or ceiling can fill the chunk's whole middle row.
+                let candidates = (0..<64).lazy.flatMap { dy in
+                    (0..<64).lazy.map { dx in
+                        CellPosition(x: chunkX * 64 + (dx + 32) % 64, y: row * 64 + (dy + 32) % 64)
+                    }
+                }
+                let cell = try XCTUnwrap(candidates.first { !world.simulation.material(at: $0).isIndestructible },
+                                         "a cell of chunk (\(chunkX), \(row)) that can be painted")
                 let material: Material = world.simulation.material(at: cell) == .solid ? .empty : .solid
                 try world.enqueue(SimulationCommand(tick: world.currentTick + 1, position: cell, material: material))
             }

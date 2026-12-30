@@ -2,6 +2,7 @@
 /// and complete within budget, with no idle CPU spin.
 @testable import SimulationCore
 import Darwin
+import WorldTestSupport
 import XCTest
 
 #if DEBUG
@@ -246,7 +247,7 @@ final class HeadlessWatchdogTests: XCTestCase {
     /// Runs a whole-world idle cave (no input) for `totalTicks`, measuring
     /// per-tick thread CPU and capturing snapshots at `checkpoints`.
     ///
-    /// Scene: 256×128 cave, seed 1, character at spawn with no input.
+    /// Scene: 256×128 cave of the day's seed, character at spawn with no input.
     /// Uses `CaveRun` which advances the entire world each tick (no active-chunk limit).
     /// The run starts at tick 1 (after world generation), so after N advances the
     /// simulation tick is N+1.
@@ -262,7 +263,7 @@ final class HeadlessWatchdogTests: XCTestCase {
         checkpoints: Set<Int>,
         meter: WorkMeter? = nil
     ) throws -> (results: [IdleCaveCheckpoint], maxTickMs: Double, totalMs: Double) {
-        var run = try CaveRun(seed: 1, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         var results: [IdleCaveCheckpoint] = []
         var maxTickMs: Double = 0
         var totalNs: UInt64 = 0

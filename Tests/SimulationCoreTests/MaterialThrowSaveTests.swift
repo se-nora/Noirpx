@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 import GamePresentation
 @testable import SimulationCore
@@ -34,7 +35,7 @@ final class MaterialThrowSaveTests: DebrisSaveTestCase {
         XCTAssertEqual(state.particles.count, maxLiveDebrisOfAllOrigins)
         XCTAssertEqual(block(state).count, SaveCodec.maximumDebrisBlockByteCount)
 
-        var cave = try CaveRun(seed: 12345, width: 128, height: 64)
+        var cave = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         cave.mutateSimulation { $0.restoreDebris(state) }
         let caveBytes = try caveCodec.encodeRun(saveState(of: cave))
         XCTAssertEqual(caveBytes, replacing(try caveEncoding(), with: state))
@@ -50,10 +51,14 @@ final class MaterialThrowSaveTests: DebrisSaveTestCase {
     func testCaveRunSavedBetweenQueueAndThrowResumes() throws {
         var run = try settledCaveRun()
         let feet = run.character.position
+        // A closed room around the player, so every world drops the same sand.
         run.mutateSimulation { simulation in
-            for x in feet.x - 12...feet.x + 16 {
-                let cell = CellPosition(x: x, y: feet.y + 12)
-                if simulation.material(at: cell) == .empty { simulation.set(.sand, at: cell) }
+            for x in feet.x - 13...feet.x + 17 {
+                for y in feet.y - 2...feet.y + 24 {
+                    let wall = x == feet.x - 13 || x == feet.x + 17 || y < feet.y || y == feet.y + 24
+                    let material: Material = wall ? .solid : (y == feet.y + 12 ? .sand : .empty)
+                    simulation.set(material, at: CellPosition(x: x, y: y))
+                }
             }
         }
         for _ in 0..<30 { try run.advance(horizontal: 0, jump: false) }

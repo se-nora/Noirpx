@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import SimBenchmark
 @testable import SimulationCore
@@ -36,7 +37,7 @@ final class WitchCollapseTests: XCTestCase {
     }
 
     private func makeWalkedRun() throws -> CaveRun {
-        var run = try CaveRun(seed: 42, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         for _ in 0..<20 { try run.advance(horizontal: -1, jump: false) }
         XCTAssertEqual(run.outcome, .playing)
         return run

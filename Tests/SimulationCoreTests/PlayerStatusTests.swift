@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 
@@ -12,7 +13,7 @@ final class PlayerStatusTests: XCTestCase {
     /// Builds a playable `CaveRun` over a hand-placed floor (no creatures, no
     /// hazards), with the character standing on it.
     private func makeRun(floorY: Int = -2) throws -> CaveRun {
-        let seed: UInt64 = 42
+        let seed: UInt64 = DailyWorld.seed
         let world = CaveWorldGenerator(seed: seed, width: 128, height: 64).generate()
         var simulation = Simulation(seed: seed)
         for x in -30...30 {
@@ -47,7 +48,7 @@ final class PlayerStatusTests: XCTestCase {
     // MARK: - Slots
 
     func testNewRunHasNoPlayerStatuses() throws {
-        XCTAssertEqual(try CaveRun(seed: 42, width: 128, height: 64).playerStatuses.count, 0)
+        XCTAssertEqual(try CaveRun(seed: DailyWorld.seed, width: 128, height: 64).playerStatuses.count, 0)
         XCTAssertEqual(try makeRun().playerStatuses.count, 0)
     }
 
@@ -256,7 +257,7 @@ final class PlayerStatusTests: XCTestCase {
     }
 
     func testNoSanctuaryNextLevelStartsEmpty() throws {
-        var cave = try CaveRun(seed: 42, width: 128, height: 64, modifiers: .noSanctuary)
+        var cave = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64, modifiers: .noSanctuary)
         XCTAssertTrue(cave.applyPlayerStatus(burning(ticks: 100, potency: 5)))
         XCTAssertTrue(cave.requestLevelComplete())
         let next = try XCTUnwrap(cave.nextLevel(unlockedSpellIds: []))
@@ -282,8 +283,8 @@ final class PlayerStatusTests: XCTestCase {
     // MARK: - Digest
 
     func testSameApplicationsGiveSameDigestEveryTick() throws {
-        var first = try CaveRun(seed: 42, width: 128, height: 64)
-        var second = try CaveRun(seed: 42, width: 128, height: 64)
+        var first = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
+        var second = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         for tick in 0..<120 {
             if tick == 0 {
                 XCTAssertTrue(first.applyPlayerStatus(burning(ticks: 60, potency: 2)))

@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 
@@ -70,7 +71,7 @@ final class AllocatedSlotIndexTests: XCTestCase {
     }
 
     func testIndexAfterLoadRunSaveState() throws {
-        let run = try CaveRun(seed: 1, width: 128, height: 64)
+        let run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         let codec = SaveCodec()
         let state = try codec.decodeRun(try codec.encodeRun(run))
         var simulation = Simulation(seed: 9)
@@ -107,7 +108,7 @@ final class AllocatedSlotIndexTests: XCTestCase {
             XCTAssertTrue(avalanche.verifyAllocatedIndex())
             XCTAssertTrue(pool.verifyAllocatedIndex())
         }
-        var cave = try CaveRun(seed: 1, width: 256, height: 128)
+        var cave = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         for tick in 0..<20 {
             try cave.advance(horizontal: tick % 3 - 1, jump: tick % 7 == 0)
             XCTAssertTrue(cave.simulation.verifyAllocatedIndex())
@@ -116,7 +117,7 @@ final class AllocatedSlotIndexTests: XCTestCase {
 
     func testIndexAfterInstallAndRemove() throws {
         var simulation = try Simulation(seed: 5, streamingWorldRect: ChunkRegion(x: 0...3, y: -4 ... -1), workers: 1)
-        let generator = StreamedWorldGenerator(seed: 5)
+        let generator = StreamedWorldGenerator(seed: DailyWorld.seed)
         var installed: [ChunkPosition] = []
         for position in [ChunkPosition(x: 0, y: -1), ChunkPosition(x: 3, y: -4), ChunkPosition(x: 1, y: -2)] {
             try simulation.installResidentChunk(generator.simulationChunkContent(at: position), externallyModified: false)

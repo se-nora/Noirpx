@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 
@@ -59,7 +60,7 @@ final class SaveCodecTests: XCTestCase {
     }
 
     private func runWithWaterFireAndFlash() throws -> BeaconRun {
-        var run = try BeaconRun(seed: 123)
+        var run = try BeaconRun(seed: DailyWorld.seed)
         try run.paint(.water, at: .init(x: 20, y: 2))
         try run.paint(.fire, at: .init(x: 21, y: 2))
         for _ in 0..<5 { try run.advance(horizontal: 1, jump: false) }
@@ -71,7 +72,7 @@ final class SaveCodecTests: XCTestCase {
     }
 
     func testTickZeroRoundTripKeepsCommandsAndAdvancesIdentically() throws {
-        let original = try BeaconRun(seed: 42)
+        let original = try BeaconRun(seed: DailyWorld.seed)
         let bytes = try codec.encode(original)
         var decoded = try codec.decode(bytes)
         try compare(decoded, original)
@@ -116,18 +117,18 @@ final class SaveCodecTests: XCTestCase {
         XCTAssertEqual(decoded.character, control.character)
         XCTAssertEqual(decoded.warden, control.warden)
         XCTAssertEqual(decoded.simulation.snapshot.tick, 1)
-        // For seed 42, gap = 36...47, so floor solids are at x < 36 and x > 47
+        let gap = decoded.course.gap
         XCTAssertEqual(try material(decoded.simulation.snapshot, 0, -2), .solid)
-        XCTAssertEqual(try material(decoded.simulation.snapshot, 35, -2), .solid)
-        XCTAssertEqual(try material(decoded.simulation.snapshot, 36, -2), .empty)
-        XCTAssertEqual(try material(decoded.simulation.snapshot, 40, -2), .empty)
-        XCTAssertEqual(try material(decoded.simulation.snapshot, 47, -2), .empty)
-        XCTAssertEqual(try material(decoded.simulation.snapshot, 48, -2), .solid)
+        XCTAssertEqual(try material(decoded.simulation.snapshot, gap.lowerBound - 1, -2), .solid)
+        XCTAssertEqual(try material(decoded.simulation.snapshot, gap.lowerBound, -2), .empty)
+        XCTAssertEqual(try material(decoded.simulation.snapshot, (gap.lowerBound + gap.upperBound) / 2, -2), .empty)
+        XCTAssertEqual(try material(decoded.simulation.snapshot, gap.upperBound, -2), .empty)
+        XCTAssertEqual(try material(decoded.simulation.snapshot, gap.upperBound + 1, -2), .solid)
         XCTAssertTrue(decoded.simulation.pendingCommands.isEmpty)
     }
 
     func testMidRunRoundTripCoversWaterFireInteractionAndFlash() throws {
-        var run = try CaveRun(seed: 123, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         try run.paint(.water, at: .init(x: 20, y: 30))
         try run.paint(.fire, at: .init(x: 21, y: 30))
         for _ in 0..<5 { try run.advance(horizontal: 0, jump: false) }
@@ -142,7 +143,7 @@ final class SaveCodecTests: XCTestCase {
     }
 
     func testMidRunRoundTripAfterTenTicksCoversDamageAndCollectedBeacon() throws {
-        var run = try BeaconRun(seed: 42)
+        var run = try BeaconRun(seed: DailyWorld.seed)
         var jumpedGap = false
         for _ in 0..<60 where run.outcome == .playing {
             let x = run.character.position.x
@@ -163,7 +164,7 @@ final class SaveCodecTests: XCTestCase {
     }
 
     func testBoundaryCellsAndNegativeChunkCoordinatesRoundTrip() throws {
-        var run = try CaveRun(seed: 7, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         let positions = [(-65, -65), (-64, -64), (63, 63), (64, 64),
                          (65, 65), (-65, 64), (64, -65)]
         for (x, y) in positions {
@@ -182,7 +183,7 @@ final class SaveCodecTests: XCTestCase {
 
     func testSparseAndDenseChunksSnapshotEquality() throws {
         let limit = Simulation.coordinateBounds.upperBound
-        var run = try CaveRun(seed: 9, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         try run.paint(.oil, at: .init(x: 5000, y: 5000))
         try run.paint(.oil, at: .init(x: -5000, y: -5000))
         for x in 64...80 { for y in 64...80 { try run.paint(.pitch, at: .init(x: x, y: y)) } }
@@ -210,7 +211,7 @@ final class SaveCodecTests: XCTestCase {
     /// New material (coal) round-trips correctly through save/restore.
     func testNewMaterialCoalRoundTrip() throws {
         // Coal is a powder: the solid below it, placed first, keeps it in place.
-        var run = try CaveRun(seed: 42, width: 128, height: 64, modifiers: .pacifist)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64, modifiers: .pacifist)
         try run.paint(.solid, at: .init(x: 5000, y: 5000))
         try run.advance(horizontal: 0, jump: false, activeChunks: ChunkRegion(x: 156...156, y: 156...156))
 
@@ -223,17 +224,22 @@ final class SaveCodecTests: XCTestCase {
     }
 
     func testQueuedCommandsApplyWithLastWriteWinsAfterDecode() throws {
-        var run = try CaveRun(seed: 42, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         for _ in 0..<3 { try run.advance(horizontal: 0, jump: false) }
+        // The world's creatures can have queued commands of their own.
+        let queuedByWorld = run.simulation.pendingCommands
         try run.paint(.sand, at: .init(x: 5000, y: 5000))
         try run.paint(.empty, at: .init(x: 5000, y: 5000))
         try run.paint(.water, at: .init(x: 5001, y: 5000))
-        XCTAssertEqual(run.simulation.pendingCommands.count, 3)
-        XCTAssertEqual(run.simulation.pendingCommands.map { $0.tick }, [5, 5, 5])
+        XCTAssertEqual(run.simulation.pendingCommands, queuedByWorld + [
+            SimulationCommand(tick: 5, position: .init(x: 5000, y: 5000), material: .sand),
+            SimulationCommand(tick: 5, position: .init(x: 5000, y: 5000), material: .empty),
+            SimulationCommand(tick: 5, position: .init(x: 5001, y: 5000), material: .water),
+        ])
         
         var decoded = try roundTripRun(run)
         
-        XCTAssertEqual(decoded.simulation.pendingCommands.map { $0.tick }, [5, 5, 5])
+        XCTAssertEqual(decoded.simulation.pendingCommands, run.simulation.pendingCommands)
         let chunk = SimulationGrid.locate(.init(x: 5000, y: 5000)).0
         let activeChunks = ChunkRegion(x: chunk.x...chunk.x, y: chunk.y...chunk.y)
         try decoded.advance(horizontal: 0, jump: false, activeChunks: activeChunks)
@@ -251,7 +257,7 @@ final class SaveCodecTests: XCTestCase {
     }
 
     func testEncodingIsDeterministicAndReencodeIsIdentity() throws {
-        var run = try CaveRun(seed: 123, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         try run.paint(.water, at: .init(x: 20, y: 30))
         try run.paint(.fire, at: .init(x: 21, y: 30))
         for _ in 0..<5 { try run.advance(horizontal: 0, jump: false) }
@@ -263,7 +269,7 @@ final class SaveCodecTests: XCTestCase {
     }
 
     func testDefeatedWardenAndMidCooldownDamageRoundTrip() throws {
-        var run = try BeaconRun(seed: 42)
+        var run = try BeaconRun(seed: DailyWorld.seed)
         var jumped = false
         for _ in 0..<300 where run.outcome == .playing && run.character.position.x < 90 {
             let x = run.character.position.x
@@ -297,7 +303,7 @@ final class SaveCodecTests: XCTestCase {
     /// Builds a minimal Simulation at tick M with one water cell and one queued command
     /// for testing the v2 Cave Run encode/decode path in isolation.
     /// Returns (simulation, seed).
-    private func simAtTick(_ tick: UInt64, seed: UInt64 = 777, randomState: UInt64 = 4242) -> (Simulation, UInt64) {
+    private func simAtTick(_ tick: UInt64, seed: UInt64 = DailyWorld.seed, randomState: UInt64 = 4242) -> (Simulation, UInt64) {
         let s = seed
         var cells = [Material](repeating: .empty, count: SimulationGrid.cellCount)
         // ChunkPosition(x: 1, y: -2) covers world x 64..127, y -128..-65.
@@ -373,7 +379,7 @@ final class SaveCodecTests: XCTestCase {
 
     func testCaveRunV2ResumeEquivalenceVsUnsavedControl() throws {
         let tickM: UInt64 = 12
-        let seed: UInt64 = 911
+        let seed: UInt64 = DailyWorld.seed
 
         // Build identical persisted state at tick M: one water cell in chunk (0,0),
         // plus a queued future command. Both control and decoded start from this
@@ -497,7 +503,7 @@ final class SaveCodecTests: XCTestCase {
 
     func testCaveRunV2DecodeV1FormatVersionRejected() throws {
         // A v1 Beacon Run save (formatVersion=1) must be rejected by decodeCaveRun.
-        let run = try BeaconRun(seed: 1)
+        let run = try BeaconRun(seed: DailyWorld.seed)
         let v1Bytes = try SaveCodec().encode(run)
 
         do {
@@ -567,7 +573,7 @@ final class SaveCodecTests: XCTestCase {
     // MARK: - End-to-end resume equivalence (advance live → save → load → advance)
 
     func testCaveRunEndToEndResumeEquivalence() throws {
-        let seed: UInt64 = 12345
+        let seed: UInt64 = DailyWorld.seed
         let tickM: UInt64 = 10
         let extraTicks: UInt64 = 8
         var control = try CaveRun(seed: seed, width: 128, height: 64)
@@ -592,12 +598,15 @@ final class SaveCodecTests: XCTestCase {
 
     @available(*, deprecated) // exercises the deprecated save/course API on purpose
     func testCaveRunV2EndToEndResumeEquivalenceViaCaveRun() throws {
-        // Same end-to-end test but through CaveRun entry points.
-        let seed: UInt64 = 98765
+        // Same end-to-end test but through CaveRun entry points. This format
+        // restores the simulation and the character only, so neither run has
+        // creatures, which would change cells on their own.
+        let seed: UInt64 = DailyWorld.seed
         let tickM: UInt64 = 8
         let extraTicks: UInt64 = 5
 
         var control = try CaveRun(seed: seed, width: 128, height: 64)
+        control.creatures.removeAll()
         // Add some content
         try control.paint(.water, at: CellPosition(x: 15, y: -20))
         try control.paint(.sand, at: CellPosition(x: 16, y: -20))
@@ -617,6 +626,7 @@ final class SaveCodecTests: XCTestCase {
 
         // Load into a new CaveRun
         var restored = try CaveRun(seed: seed, width: 128, height: 64)
+        restored.creatures.removeAll()
         _ = try restored.loadCaveRun(from: savedBytes)
         print("=== After load at tick M ===")
         print("Restored tick: \(restored.simulation.snapshot.tick), digest: \(restored.simulation.snapshot.digest), randomState: \(restored.simulation.snapshot.randomState)")
@@ -652,7 +662,7 @@ final class SaveCodecTests: XCTestCase {
     // then commands: groupCount(u32) [cmdTick(u64) commandCount(u32) [cmd: x(i32) y(i32) material(u8) flag(u8)]]
 
     private func buildMinimalV2Payload(
-        seed: UInt64 = 1,
+        seed: UInt64 = DailyWorld.seed,
         tick: UInt64 = 10,
         randomState: UInt64 = 42,
         charX: Int32 = 0,
@@ -842,7 +852,7 @@ final class SaveCodecTests: XCTestCase {
     func testCaveRunV2LoadAtomicityOnDigestMismatch() throws {
         // Corrupt the digest in a valid save; loadCaveRun must throw
         // digestMismatch AND leave the simulation unchanged.
-        var original = try CaveRun(seed: 555)
+        var original = try CaveRun(seed: DailyWorld.seed)
         try original.paint(.water, at: CellPosition(x: 10, y: -10))
         try original.advance(horizontal: 0, jump: false)
 
@@ -866,7 +876,7 @@ final class SaveCodecTests: XCTestCase {
     func testCaveRunV2LoadAtomicityOnPayloadCorruption() throws {
         // Corrupt a payload byte in cell data (not a validation field);
         // load must throw digestMismatch AND leave the simulation unchanged.
-        var original = try CaveRun(seed: 666, width: 128, height: 64)
+        var original = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         try original.paint(.water, at: CellPosition(x: 10, y: -10))
         try original.advance(horizontal: 0, jump: false)
 
@@ -902,7 +912,7 @@ final class SaveCodecTests: XCTestCase {
         // Create a valid run save, then corrupt the header payloadByteCount
         // to exceed 16 MiB AND pad the byte array so declaredBytes == actualBytes.
         // decodeRun must throw SaveError.oversizedPayload (not payloadSizeMismatch).
-        var original = try CaveRun(seed: 777, width: 128, height: 64)
+        var original = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         try original.paint(.water, at: CellPosition(x: 0, y: 0))
         var bytes = try codec.encodeRun(original)
 
@@ -931,7 +941,7 @@ final class SaveCodecTests: XCTestCase {
 
     /// Verify the run header versions are correct.
     func testRunFormatEncodeVersion() throws {
-        let run = try CaveRun(seed: 123)
+        let run = try CaveRun(seed: DailyWorld.seed)
         let bytes = try codec.encodeRun(run)
 
         // Header: 24 bytes
@@ -943,9 +953,10 @@ final class SaveCodecTests: XCTestCase {
         // formatVersion = 10
         let formatVersion = UInt16(bytes[4]) | (UInt16(bytes[5]) << 8)
         XCTAssertEqual(formatVersion, 10)
-        // flags = 0
+        // one flag per optional block: a fresh world has none but its packs' block
         let flags = UInt16(bytes[6]) | (UInt16(bytes[7]) << 8)
-        XCTAssertEqual(flags, 0)
+        let hasPack = run.creatures.contains { $0.packId != nil }
+        XCTAssertEqual(flags, hasPack ? SaveCodec.creatureRelationsBlockFlag : 0)
         // rulesVersion = 36 (terrain tier materials)
         let rulesVersion = UInt16(bytes[8]) | (UInt16(bytes[9]) << 8)
         XCTAssertEqual(rulesVersion, 36)
@@ -956,7 +967,7 @@ final class SaveCodecTests: XCTestCase {
 
     /// Round-trip simulation-only fields (seed, tick, randomState, chunks, commands, character).
     func testRunFormatRoundTripSimulationOnly() throws {
-        var run = try CaveRun(seed: 42)
+        var run = try CaveRun(seed: DailyWorld.seed)
         try run.paint(.water, at: CellPosition(x: 10, y: 5))
         try run.paint(.fire, at: CellPosition(x: 11, y: 5))
         for _ in 0..<10 { try run.advance(horizontal: 1, jump: false) }
@@ -1020,7 +1031,7 @@ final class SaveCodecTests: XCTestCase {
 
     /// Round-trip full run state (creatures, wands, perks, flask, hazards, progression, worldMeta).
     func testRunFormatRoundTripFullRunState() throws {
-        var run = try CaveRun(seed: 12345)
+        var run = try CaveRun(seed: DailyWorld.seed)
         // Add some perks
         run.activePerks.insert(.fireImmunity)
         run.activePerks.insert(.maxHealth)
@@ -1283,7 +1294,7 @@ final class SaveCodecTests: XCTestCase {
 
     /// Two encodes of the same RunSaveState produce identical byte arrays.
     func testRunFormatEncodeDeterministic() throws {
-        var run = try CaveRun(seed: 999)
+        var run = try CaveRun(seed: DailyWorld.seed)
         try run.paint(.water, at: CellPosition(x: 5, y: 5))
         for _ in 0..<5 { try run.advance(horizontal: 1, jump: false) }
 
@@ -1327,7 +1338,7 @@ final class SaveCodecTests: XCTestCase {
 
     /// v1 Beacon Run saves are rejected by decodeRun.
     func testV1Rejected() throws {
-        let run = try BeaconRun(seed: 1)
+        let run = try BeaconRun(seed: DailyWorld.seed)
         let v1Bytes = try codec.encode(run)
 
         do {
@@ -1524,7 +1535,7 @@ final class SaveCodecTests: XCTestCase {
 
     /// CaveRun.makeSaveState(wandRuntime:) returns RunSaveState (not bytes) with all fields assembled.
     func testCaveRunMakeSaveStateReturnsRunSaveState() throws {
-        var run = try CaveRun(seed: 42)
+        var run = try CaveRun(seed: DailyWorld.seed)
         try run.paint(.water, at: CellPosition(x: 10, y: 5))
         try run.paint(.fire, at: CellPosition(x: 11, y: 5))
         run.activePerks.insert(.fireImmunity)
@@ -1583,7 +1594,7 @@ final class SaveCodecTests: XCTestCase {
     }
 
     func testCraftAnywherePerkSurvivesSaveAndRestore() throws {
-        var run = try CaveRun(seed: 12345)
+        var run = try CaveRun(seed: DailyWorld.seed)
         run.grantCraftAnywhere()
         let wandRuntime = run.wands.indices.map { _ in
             WandController.WandRuntimeState(
@@ -1603,7 +1614,7 @@ final class SaveCodecTests: XCTestCase {
 
     /// CaveRun.restore(from:) reconstructs a CaveRun equatable to original after round-trip.
     func testCaveRunRestoreStaticFactory() throws {
-        var run = try CaveRun(seed: 12345)
+        var run = try CaveRun(seed: DailyWorld.seed)
         run.activePerks.insert(.fireImmunity)
         run.activePerks.insert(.maxHealth)
         _ = run.flask.collect(material: .water, cells: 5)
@@ -1752,7 +1763,7 @@ final class SaveCodecTests: XCTestCase {
 
     /// Corrupt worldSpawn or extents in RunSaveState -> restore throws worldMetadataMismatch.
     func testCaveRunRestoreWorldMetadataMismatch() throws {
-        var run = try CaveRun(seed: 999)
+        var run = try CaveRun(seed: DailyWorld.seed)
         try run.paint(.water, at: CellPosition(x: 5, y: 5))
         for _ in 0..<5 { try run.advance(horizontal: 1, jump: false) }
 
@@ -1836,7 +1847,7 @@ final class SaveCodecTests: XCTestCase {
 
     /// Corrupt chunk cell in RunSaveState -> restore throws digestMismatch.
     func testCaveRunRestoreDigestMismatch() throws {
-        var run = try CaveRun(seed: 777)
+        var run = try CaveRun(seed: DailyWorld.seed)
         try run.paint(.water, at: CellPosition(x: 5, y: 5))
         for _ in 0..<5 { try run.advance(horizontal: 1, jump: false) }
 

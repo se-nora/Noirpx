@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 
@@ -41,7 +42,7 @@ final class PhasedScheduleTests: XCTestCase {
         XCTAssertEqual(simulation.schedule, .singleWorker)
         XCTAssertEqual(simulation.schedule.phasedWorkerCount, 1)
 
-        var run = try CaveRun(seed: 1, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         XCTAssertEqual(run.schedule, .singleWorker)
         XCTAssertEqual(run.schedule.phasedWorkerCount, 1)
         try run.advance(horizontal: 1, jump: false)
@@ -180,7 +181,7 @@ final class PhasedScheduleTests: XCTestCase {
     /// same session digest on one and four workers after every tick.
     func testOneAndFourWorkersAgreeEveryTickOnScriptedCaveRun() throws {
         let schedules = [try SimulationSchedule.phased(workers: 1), try SimulationSchedule.phased(workers: 4)]
-        var runs = try schedules.map { try CaveRun(seed: 42, width: 256, height: 128, schedule: $0) }
+        var runs = try schedules.map { try CaveRun(seed: DailyWorld.seed, width: 256, height: 128, schedule: $0) }
         XCTAssertEqual(runs[1].sessionDigest, runs[0].sessionDigest, "after world stamping")
         let initialDigest = runs[0].simulation.snapshot.digest
         for tick in 1...150 {
@@ -380,7 +381,7 @@ final class PhasedScheduleTests: XCTestCase {
 
     func testScheduleSurvivesRestoreAndLevelTransitions() throws {
         let phased = try SimulationSchedule.phased(workers: 4)
-        var run = try CaveRun(seed: 1, width: 128, height: 64, schedule: phased)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64, schedule: phased)
         XCTAssertEqual(run.schedule, phased)
         for _ in 0..<3 {
             try run.advance(horizontal: 1, jump: false)
@@ -413,7 +414,7 @@ final class PhasedScheduleTests: XCTestCase {
         XCTAssertEqual(nextLevel.level, 2)
         XCTAssertEqual(nextLevel.schedule, phased, "exitSanctuary")
 
-        var direct = try CaveRun(seed: 1, width: 128, height: 64, modifiers: .noSanctuary, schedule: phased)
+        var direct = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64, modifiers: .noSanctuary, schedule: phased)
         direct.levelComplete = true
         let directNext = try XCTUnwrap(direct.nextLevel(unlockedSpellIds: []))
         XCTAssertEqual(directNext.level, 2)
@@ -426,7 +427,7 @@ final class PhasedScheduleTests: XCTestCase {
     func testScheduleIsNotPartOfSaveOrDigest() throws {
         let codec = SaveCodec()
         let fourWorkers = try SimulationSchedule.phased(workers: 4)
-        var run = try CaveRun(seed: 9, width: 128, height: 64, schedule: fourWorkers)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64, schedule: fourWorkers)
         for tick in 0..<20 {
             try run.advance(horizontal: tick % 2, jump: tick == 10)
         }

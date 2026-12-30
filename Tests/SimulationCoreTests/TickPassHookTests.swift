@@ -3,6 +3,7 @@
 /// turns them into rows. Times come from fake clocks; nothing here depends on
 /// how fast the machine is.
 import Foundation
+import WorldTestSupport
 import XCTest
 @testable import SimBenchmark
 @testable import SimulationCore
@@ -36,7 +37,7 @@ final class TickPassHookTests: XCTestCase {
     func testHookIsAbsentByDefault() throws {
         XCTAssertNil(Simulation(seed: 1).tickPassHook)
 
-        var run = try CaveRun(seed: 1, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         XCTAssertNil(run.simulation.tickPassHook)
         var calls = 0
         run.setTickPassHook { _ in calls += 1 }
@@ -71,7 +72,7 @@ final class TickPassHookTests: XCTestCase {
     }
 
     func testCaveTickWrapsSimulationPasses() throws {
-        var run = try CaveRun(seed: 1, width: 256, height: 128, schedule: .phased(workers: 4))
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128, schedule: .phased(workers: 4))
         var passes: [TickPass] = []
         run.setTickPassHook { passes.append($0) }
         try run.advance(horizontal: 0, jump: false)
@@ -83,10 +84,10 @@ final class TickPassHookTests: XCTestCase {
     }
 
     func testFrozenCaveRunReportsNoPass() throws {
-        var over = try CaveRun(seed: 1, width: 128, height: 64)
+        var over = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         over.damagePlayer(thousandths: 1_000_000, cause: .lava)
         XCTAssertNotEqual(over.outcome, .playing)
-        var levelComplete = try CaveRun(seed: 1, width: 128, height: 64)
+        var levelComplete = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         XCTAssertTrue(levelComplete.requestLevelComplete())
 
         for var run in [over, levelComplete] {
@@ -107,7 +108,7 @@ final class TickPassHookTests: XCTestCase {
     }
 
     func testSanctuaryReturnStillReportsRunLogicLast() throws {
-        var run = try CaveRun(seed: 1, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         XCTAssertTrue(run.requestLevelComplete())
         var sanctuary = try XCTUnwrap(run.nextLevel(unlockedSpellIds: []))
         guard case .inSanctuary = sanctuary.sanctuaryState else {
@@ -122,7 +123,7 @@ final class TickPassHookTests: XCTestCase {
     }
 
     func testHazardDeathReturnStillReportsRunLogicLast() throws {
-        var run = try CaveRun(seed: 1, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         let body = run.character.position
         run.biomeHazards = [BiomeHazard(id: 100, kind: .fallingIce,
                                         position: CellPosition(x: body.x + 2, y: body.y + FixtureCharacter.height),

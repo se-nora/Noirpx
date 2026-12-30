@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 import GamePresentation
 @testable import SimulationCore
@@ -50,7 +51,7 @@ final class StreamedSanctuaryRunTests: XCTestCase {
         var restTicks = 0
         while run.currentTick < 1_500 {
             let feetDepth = Self.depth(run.character.position.y)
-            var input = (horizontal: 0, jump: false)
+            var input = (horizontal: 0, jump: false, heldJump: false)
             if result.hallLandingFall == nil {
                 if feetDepth < crossing - 30 {
                     input = controller.input(for: run.character)
@@ -62,7 +63,7 @@ final class StreamedSanctuaryRunTests: XCTestCase {
             }
             let tick = run.currentTick
             let healthThousandths = run.vitals.healthThousandths
-            try run.advance(horizontal: input.horizontal, jump: input.jump) { camera.residency(focus: $0) }
+            try run.advance(horizontal: input.horizontal, jump: input.jump, heldJump: input.heldJump) { camera.residency(focus: $0) }
             XCTAssertEqual(run.currentTick, tick + 1)
             XCTAssertEqual(run.seed, Self.seed)
             assertVisibleWindowResident(run, "tick \(run.currentTick)")
@@ -140,7 +141,7 @@ final class StreamedSanctuaryRunTests: XCTestCase {
         while run.sanctuaryIndex == nil, run.currentTick < 400 {
             XCTAssertEqual(run.usedSanctuaries, 0)
             let input = controller.input(for: run.character)
-            try run.advance(horizontal: input.horizontal, jump: input.jump) { camera.residency(focus: $0) }
+            try run.advance(horizontal: input.horizontal, jump: input.jump, heldJump: input.heldJump) { camera.residency(focus: $0) }
         }
         XCTAssertEqual(run.sanctuaryIndex, 0)
         XCTAssertEqual(run.vitals.health, PlayerVitals.baseMaxHealth)
@@ -152,7 +153,7 @@ final class StreamedSanctuaryRunTests: XCTestCase {
         while !(run.character.grounded && Self.depth(run.character.position.y) > room.crossingDepth + 13),
               run.currentTick < start + 600 {
             let input = controller.input(for: run.character)
-            try run.advance(horizontal: input.horizontal, jump: input.jump) { camera.residency(focus: $0) }
+            try run.advance(horizontal: input.horizontal, jump: input.jump, heldJump: input.heldJump) { camera.residency(focus: $0) }
             XCTAssertEqual(run.sanctuaryIndex, 0, "tick \(run.currentTick)")
             XCTAssertEqual(run.vitals.health, 40, "tick \(run.currentTick)")
             XCTAssertEqual(run.usedSanctuaries, 0b1)
@@ -257,12 +258,15 @@ final class StreamedSanctuaryRunTests: XCTestCase {
         }
         XCTAssertGreaterThan(sand, 0, "the stroke wrote sand in the hall")
         assertShell("sand stroke")
+        let written = (room.outer.maxX + 1...to.x).filter {
+            run.world.simulation.material(at: CellPosition(x: $0, y: rowY)) != .empty
+        }
+        XCTAssertFalse(written.isEmpty, "the sand stroke reached beyond the shell")
 
         try run.enqueuePaintStroke(from: from, to: to, radius: 4, material: .empty)
         try advance()
-        let cleared = (room.outer.maxX + 1...to.x).filter { x in
-            let cell = CellPosition(x: x, y: rowY)
-            return generator.material(at: cell) != .empty && run.world.simulation.material(at: cell) == .empty
+        let cleared = written.filter {
+            run.world.simulation.material(at: CellPosition(x: $0, y: rowY)) == .empty
         }
         XCTAssertFalse(cleared.isEmpty, "the erase stroke cleared terrain beyond the shell")
         assertShell("erase stroke")

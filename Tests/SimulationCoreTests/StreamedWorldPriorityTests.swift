@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 import GamePresentation
 @testable import SimulationCore
@@ -129,7 +130,7 @@ enum PriorityTestSupport {
 /// speed, and what survives an eviction and return.
 final class StreamedWorldPriorityTests: XCTestCase {
     private typealias Support = PriorityTestSupport
-    private let seed: UInt64 = 0x5717_EA3D_0000_0051
+    private let seed: UInt64 = DailyWorld.seed
     /// A focus in band 0, away from the world edges.
     private let home = CellPosition(x: 4_000, y: -3_000)
 

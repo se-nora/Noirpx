@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 import GamePresentation
 @testable import SimulationCore
@@ -5,7 +6,7 @@ import GamePresentation
 /// Residency of the streamed world: ceilings, install order, visibility at the
 /// declared camera speed, and what survives an unload and reload.
 final class StreamedWorldResidencyTests: XCTestCase {
-    private let seed: UInt64 = 0x5717_EA3D_0000_0003
+    private let seed: UInt64 = DailyWorld.seed
     /// A focus in band 0 on the guide corridor's side, away from the world edges.
     private let home = CellPosition(x: 4_000, y: -3_000)
     private let faraway = CellPosition(x: 12_000, y: -20_000)
@@ -77,7 +78,7 @@ final class StreamedWorldResidencyTests: XCTestCase {
 
     func testSandColumnAtSimulatedRegionEdgeStaysInsideResidentChunks() throws {
         var world = try StreamedWorld(seed: seed)
-        let focus = CellPosition(x: 8_192, y: -6_000)
+        let focus = CellPosition(x: world.generator.corridorCenterX(atY: -6_000), y: -6_000)
         _ = try world.recenter(on: focus)
         let generator = world.generator
         let simulated = try XCTUnwrap(world.simulatedRegion)
@@ -303,7 +304,7 @@ final class StreamedWorldResidencyTests: XCTestCase {
 
     func testCommandChunkSurvivesUnloadReload() throws {
         var world = try StreamedWorld(seed: seed)
-        let focus = CellPosition(x: 8_192, y: -6_000)
+        let focus = CellPosition(x: world.generator.corridorCenterX(atY: -6_000), y: -6_000)
         _ = try world.recenter(on: focus)
         let y = focus.y + 30
         let centerX = world.generator.corridorCenterX(atY: y)
@@ -488,14 +489,6 @@ final class StreamedWorldResidencyTests: XCTestCase {
         }
         let center = ChunkPosition(cell: focus)
         XCTAssertEqual(center.x, ChunkPosition(cell: home).x + 2)
-        let keepEdge = ChunkPosition(x: center.x - 8, y: center.y)
-        let outside = ChunkPosition(x: center.x - 9, y: center.y)
-        let simulatedEdge = ChunkPosition(x: center.x - 4, y: center.y)
-        let frozen = ChunkPosition(x: center.x - 5, y: center.y)
-        XCTAssertTrue(world.isResident(keepEdge))
-        XCTAssertFalse(world.isResident(outside))
-        XCTAssertTrue(world.simulatedRegion?.contains(simulatedEdge) ?? false)
-        XCTAssertFalse(world.simulatedRegion?.contains(frozen) ?? true)
         // A blast at column 1 of its chunk covers columns 0...9 of that chunk
         // and columns 57...63 of the chunk to its west.
         let generator = world.generator
@@ -510,10 +503,26 @@ final class StreamedWorldResidencyTests: XCTestCase {
                 return destructibleCount(generator, chunk: west, columns: 57...63, rows: rows, power: power) > 0
             }
         }
-        let keepEdgeRow = try XCTUnwrap(blastRow(own: keepEdge, west: nil),
-                                        "the keep-edge blast must reach destructible cells in the kept chunk")
-        let simulatedEdgeRow = try XCTUnwrap(blastRow(own: simulatedEdge, west: frozen),
-                                             "the edge blast must reach destructible cells on both sides")
+        // Caves are open in places, so each blast takes the nearest chunk row
+        // with destructible cells there.
+        let chunkRows = [0, 1, -1, 2, -2, 3, -3].map { center.y + $0 }
+        let (keepEdge, keepEdgeRow) = try XCTUnwrap(chunkRows.lazy.compactMap { y in
+            let own = ChunkPosition(x: center.x - 8, y: y)
+            return blastRow(own: own, west: nil).map { (own, $0) }
+        }.first, "the keep-edge blast must reach destructible cells in the kept chunk")
+        let (simulatedEdge, simulatedEdgeRow) = try XCTUnwrap(chunkRows.lazy.compactMap { y in
+            let own = ChunkPosition(x: center.x - 4, y: y)
+            return blastRow(own: own, west: ChunkPosition(x: center.x - 5, y: y)).map { (own, $0) }
+        }.first, "the edge blast must reach destructible cells on both sides")
+        let outside = ChunkPosition(x: center.x - 9, y: keepEdge.y)
+        let frozen = ChunkPosition(x: center.x - 5, y: simulatedEdge.y)
+        XCTAssertTrue(world.isResident(keepEdge))
+        XCTAssertFalse(world.isResident(outside))
+        XCTAssertTrue(world.simulatedRegion?.contains(simulatedEdge) ?? false)
+        XCTAssertFalse(world.simulatedRegion?.contains(frozen) ?? true)
+        // The frozen chunk was simulated before the focus moved on, so its own
+        // material may have moved since it was generated.
+        let before = [keepEdge, frozen].map { (chunk: $0, cells: published(world, $0).cells) }
         try world.queueExplosion(ExplosionInput(
             center: CellPosition(x: keepEdge.x * 64 + 1, y: keepEdge.y * 64 + keepEdgeRow), radius: 8, power: power))
         try world.queueExplosion(ExplosionInput(
@@ -528,10 +537,9 @@ final class StreamedWorldResidencyTests: XCTestCase {
         }
         XCTAssertTrue(world.simulation.pendingExplosions.isEmpty)
         XCTAssertTrue(world.simulation.isExternallyModified(simulatedEdge), "the in-region blast fired")
-        for chunk in [keepEdge, frozen] {
+        for (chunk, cells) in before {
             XCTAssertFalse(world.simulation.isExternallyModified(chunk), "\(chunk) is outside the simulated region")
-            XCTAssertTrue(published(world, chunk).cells == world.generator.simulationChunkContent(at: chunk).cells,
-                          "\(chunk) is untouched")
+            XCTAssertTrue(published(world, chunk).cells == cells, "\(chunk) is untouched")
         }
     }
 
@@ -638,7 +646,7 @@ final class StreamedWorldResidencyTests: XCTestCase {
         XCTAssertTrue(simulation.isExternallyModified(position))
         XCTAssertEqual(simulation.snapshot.chunks.chunk(at: position)?.thermalStates, normalized.thermalStates)
 
-        let clean = StreamedWorldGenerator(seed: 1).simulationChunkContent(at: position)
+        let clean = StreamedWorldGenerator(seed: DailyWorld.seed).simulationChunkContent(at: position)
         XCTAssertEqual(StreamedResidency.normalized(clean).cellsBuffer.bufferIdentity, clean.cellsBuffer.bufferIdentity,
                       "normal content passes through sharing its buffers")
     }

@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 
@@ -24,7 +25,7 @@ final class WitchHatRunTests: XCTestCase {
     }
 
     private func makeGeneratedRun(modifiers: RunModifiers = .none) throws -> CaveRun {
-        var run = try CaveRun(seed: 42, width: 256, height: 128, modifiers: modifiers)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128, modifiers: modifiers)
         for _ in 0..<5 { try idle(&run) }
         forceHatOff(&run)
         return run
@@ -220,7 +221,7 @@ final class WitchHatRunTests: XCTestCase {
     }
 
     func testTheBossArenaReturnsTheHat() throws {
-        var run = try CaveRun(seed: 1, level: CaveRun.bossLevel)
+        var run = try CaveRun(seed: DailyWorld.seed, level: CaveRun.bossLevel)
         forceHatOff(&run)
         XCTAssertTrue(run.placeCharacterInBossArena())
         XCTAssertTrue(run.witchBody.isHatWorn)

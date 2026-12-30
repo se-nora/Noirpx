@@ -9,8 +9,8 @@ import GamePresentation
 /// workers (every tick and frame is the test's) with a temporary shared
 /// `SaveStore`.
 final class StreamedRunPermadeathHostTests: XCTestCase {
-    private static let runSeed: UInt64 = 0x5717_EA3D_0000_0011
-    private static let otherSeed: UInt64 = 0x5717_EA3D_0000_0022
+    private static let runSeed: UInt64 = DailyWorld.seed
+    private static let otherSeed = DailyWorld.seeds[1]
 
     // MARK: - Helpers (copies of `StreamedRunSaveSlotHostTests`'s)
 

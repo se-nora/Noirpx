@@ -2,6 +2,7 @@
 /// the minion's lifetime, determinism, the save round trip and the streamed
 /// population.
 @testable import SimulationCore
+import WorldTestSupport
 import XCTest
 
 final class CreatureSummonTests: XCTestCase {
@@ -625,9 +626,9 @@ final class CreatureSummonTests: XCTestCase {
     /// corner, holding a summoner 100 ticks old; `divider` walls it off from the
     /// player's side of the room.
     private func paintedRun(divider: Bool = false) throws -> CaveRun {
-        let base = try CaveRun(seed: 7, width: 256, height: 128)
+        let base = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         var run = CaveRun(seed: base.seed, size: base.size, world: base.world,
-                          character: FixtureCharacter(position: CellPosition(x: 110, y: Self.groundY)),
+                          character: base.character,
                           outcome: .playing, simulation: base.simulation, fallLimit: base.fallLimit,
                           wands: base.wands, biomeName: base.biomeName)
         // A row a tick, under the per-tick command cap, from the top so nothing
@@ -640,6 +641,9 @@ final class CreatureSummonTests: XCTestCase {
             }
             try run.advance(horizontal: 0, jump: false)
         }
+        // The character waited on the spawn pad: before the floor was painted,
+        // the cave could drop it or burn it here.
+        run.character = FixtureCharacter(position: CellPosition(x: 110, y: Self.groundY))
         XCTAssertNotNil(run.addCreature(kind: .summoner, at: CellPosition(x: 50, y: Self.groundY)))
         try advance(&run, ticks: 100)
         return run
@@ -714,10 +718,17 @@ final class CreatureSummonTests: XCTestCase {
         var population = StreamedCreatures(maxLive: 64, maxKilled: 4)
         XCTAssertNotEqual(population.testAdd(kind: .summoner, position: home, character: farCharacter), 0)
         var minionId: UInt64?
+        // The cave around the room spawns creatures of its own.
+        var spawned: Set<StreamedCreatures.SpawnIdentity> = []
 
         for tick in 1...786 {
             _ = try world.advance(focus: home)
             _ = population.advance(world: &world, character: farCharacter, stepCreatures: true)
+            for creature in population.creatures {
+                guard let identity = population.identity(of: creature.id) else { continue }
+                XCTAssertNotEqual(creature.id, minionId, "a called minion has no identity to remember")
+                spawned.insert(identity)
+            }
             if tick == 180 {
                 minionId = try XCTUnwrap(population.creatures.first { $0.kind == .minion }).id
             }
@@ -727,7 +738,7 @@ final class CreatureSummonTests: XCTestCase {
         }
 
         XCTAssertNotNil(minionId)
-        XCTAssertTrue(population.killed.isEmpty, "a called minion has no identity to remember")
+        XCTAssertTrue(spawned.isSuperset(of: population.killed), "only creatures the cave spawned are remembered")
     }
 
     func testStreamedSummonerCallsWithinTheLiveCap() throws {

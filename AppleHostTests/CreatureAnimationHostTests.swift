@@ -45,7 +45,7 @@ final class CreatureAnimationHostTests: XCTestCase {
     /// A small Cave Run at `tick` whose only creature is a crawler `id` in
     /// `state` on the player's cells, so that an attacker stays in contact.
     private func caveRun(id: UInt64 = 1, state: Creature.State, tick: UInt64) throws -> CaveRun {
-        var base = try CaveRun(seed: 42, width: 256, height: 128)
+        var base = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         base = run(base, creatures: [])
         while base.currentTick < tick {
             try base.advance(horizontal: 0, jump: false)
@@ -192,7 +192,7 @@ final class CreatureAnimationHostTests: XCTestCase {
         let worker = SimulationWorker()
         startSandbox(on: worker)
 
-        worker.enqueueRunStart(.newStreamedRun(seed: 7, start: .corridor(depth: 0)))
+        worker.enqueueRunStart(.newStreamedRun(seed: DailyWorld.seed, start: .corridor(depth: 0)))
         worker.pump(steps: 0)
         XCTAssertNil(worker.streamedRunForTesting)
         XCTAssertEqual(tracking(worker), .runStart)

@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 import SimulationCore
 @testable import HUDRender
@@ -21,7 +22,7 @@ final class PlayerStatusFlagsIntegrationTests: XCTestCase {
         }
 
         var scene = HUDRender.RunScene()
-        scene.seed = 42
+        scene.seed = DailyWorld.seed
         scene.tick = 5
         // No injection - buildState reads from generated CaveRun
 
@@ -44,7 +45,7 @@ final class PlayerStatusFlagsIntegrationTests: XCTestCase {
         }
 
         var scene = HUDRender.RunScene()
-        scene.seed = 999
+        scene.seed = DailyWorld.seed
         scene.tick = 5
 
         // Create a run and apply all four statuses
@@ -86,7 +87,7 @@ final class PlayerStatusFlagsIntegrationTests: XCTestCase {
             return
         }
 
-        var run = try CaveRun(seed: 42, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         XCTAssertTrue(run.applyPlayerStatus(StatusEffect(status: .burning, remainingTicks: 10, source: .spell, potency: 5)))
         XCTAssertTrue(run.applyPlayerStatus(StatusEffect(status: .poisoned, remainingTicks: 10, source: .contact, potency: 3)))
         XCTAssertTrue(run.applyPlayerStatus(StatusEffect(status: .frozen, remainingTicks: 10, source: .materialIce, potency: 0)))
@@ -111,7 +112,7 @@ final class PlayerStatusFlagsIntegrationTests: XCTestCase {
             return
         }
 
-        var run = try CaveRun(seed: 42, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         let burningEffect = StatusEffect(status: .burning, remainingTicks: 10, source: .spell, potency: 5)
         XCTAssertTrue(run.applyPlayerStatus(burningEffect))
 
@@ -134,7 +135,7 @@ final class PlayerStatusFlagsIntegrationTests: XCTestCase {
             return
         }
 
-        var run = try CaveRun(seed: 42, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         let burningEffect = StatusEffect(status: .burning, remainingTicks: 3, source: .spell, potency: 5)
         XCTAssertTrue(run.applyPlayerStatus(burningEffect))
 
@@ -159,7 +160,7 @@ final class PlayerStatusFlagsIntegrationTests: XCTestCase {
             return
         }
 
-        var run = try CaveRun(seed: 42, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         let poisonedEffect = StatusEffect(status: .poisoned, remainingTicks: 10, source: .contact, potency: 3)
         XCTAssertTrue(run.applyPlayerStatus(poisonedEffect))
 
@@ -182,7 +183,7 @@ final class PlayerStatusFlagsIntegrationTests: XCTestCase {
             return
         }
 
-        var run = try CaveRun(seed: 42, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         let poisonedEffect = StatusEffect(status: .poisoned, remainingTicks: 3, source: .contact, potency: 3)
         XCTAssertTrue(run.applyPlayerStatus(poisonedEffect))
 
@@ -206,7 +207,7 @@ final class PlayerStatusFlagsIntegrationTests: XCTestCase {
             return
         }
 
-        var run = try CaveRun(seed: 42, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         let frozenEffect = StatusEffect(status: .frozen, remainingTicks: 10, source: .materialIce, potency: 0)
         XCTAssertTrue(run.applyPlayerStatus(frozenEffect))
 
@@ -229,7 +230,7 @@ final class PlayerStatusFlagsIntegrationTests: XCTestCase {
             return
         }
 
-        var run = try CaveRun(seed: 42, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         let frozenEffect = StatusEffect(status: .frozen, remainingTicks: 3, source: .materialIce, potency: 0)
         XCTAssertTrue(run.applyPlayerStatus(frozenEffect))
 
@@ -253,7 +254,7 @@ final class PlayerStatusFlagsIntegrationTests: XCTestCase {
             return
         }
 
-        var run = try CaveRun(seed: 42, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         let stunnedEffect = StatusEffect(status: .stunned, remainingTicks: 10, source: .explosion, potency: 0)
         XCTAssertTrue(run.applyPlayerStatus(stunnedEffect))
 
@@ -276,7 +277,7 @@ final class PlayerStatusFlagsIntegrationTests: XCTestCase {
             return
         }
 
-        var run = try CaveRun(seed: 42, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         let stunnedEffect = StatusEffect(status: .stunned, remainingTicks: 3, source: .explosion, potency: 0)
         XCTAssertTrue(run.applyPlayerStatus(stunnedEffect))
 

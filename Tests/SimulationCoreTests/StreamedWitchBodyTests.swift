@@ -147,6 +147,12 @@ final class StreamedWitchBodyTests: XCTestCase {
         for x in (fallX - 3)...(fallX + 7) {
             for y in lowerEdge...(lowerEdge + 24) { lane.append(CellPosition(x: x, y: y)) }
         }
+        // Rock first, in and around the lanes, so that no sand or liquid runs
+        // into a lane while the rest of it is cleared.
+        let rim = Set(lane.flatMap { cell in
+            (-1...1).flatMap { dy in (-1...1).map { CellPosition(x: cell.x + $0, y: cell.y + dy) } }
+        }).filter { isResident($0, in: run) }
+        try paint(.solid, rim.sorted { ($0.y, $0.x) < ($1.y, $1.x) }, in: &run)
         try paint(.empty, lane, in: &run)
 
         XCTAssertEqual(run.residentChunks, resident)

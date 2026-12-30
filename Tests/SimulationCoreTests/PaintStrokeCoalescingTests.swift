@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 
@@ -392,7 +393,7 @@ final class PaintStrokeCoalescingTests: XCTestCase {
     private let focus = CellPosition(x: 4_000, y: -3_000)
 
     private func streamedWorld() throws -> StreamedWorld {
-        var world = try StreamedWorld(seed: 7)
+        var world = try StreamedWorld(seed: DailyWorld.seed)
         _ = try world.recenter(on: focus)
         return world
     }

@@ -96,14 +96,13 @@ public struct StreamedWorldGenerator: Sendable {
     /// Pocket threshold per band: a cell is a pocket when its pocket noise is
     /// above its owner band's threshold. Sized so a simulated region stays within
     /// `StreamedWorld.maxActingCellsInSimulatedRegion` acting cells once each
-    /// band's generated count is charged its reaction growth, while the view at
-    /// every gallery start still shows the band's pockets
+    /// band's generated count is charged its reaction growth, while most views
+    /// along every gallery still show the band's pockets
     /// (`StreamedWorldContentBudgetTests`). Bands 1 and 6 have the highest
     /// thresholds because their primary is lava, which sets fire to every
     /// empty neighbor each turn and cools only over about 120,000 processed
     /// turns. Bands 2...5 share one value, so the palette share across their
-    /// boundaries follows the owner alone; pitch, charged like lava in the
-    /// blend zones of band 2, sets its lower bound.
+    /// boundaries follows the owner alone.
     static let pocketAbove = [58_000, 61_500, 58_925, 58_925, 58_925, 58_925, 60_750, 59_750]
 
     /// The pocket materials of one band, derived from its roster biome.

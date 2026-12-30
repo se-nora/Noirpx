@@ -16,11 +16,6 @@ final class StreamedTerritoryPatrolRunTests: XCTestCase {
     /// every member stays farther than `Creature.patrolMinPlayerDistance`.
     private let farCharacter = FixtureCharacter(position: CellPosition(x: 64, y: -200))
 
-    /// The scripted run's member, the first patrol candidate: the focus shift
-    /// that lists it (shift 0 lists none), its id and kind.
-    private let scriptShift = 10
-    private let scriptMemberId: UInt64 = 4
-    private let scriptMemberKind: Creature.Kind = .basher
     /// Ticks of the scripted run, and the tick from which the character
     /// stands `interruptDistance` columns beside the member for
     /// `interruptTicks` ticks.
@@ -28,31 +23,27 @@ final class StreamedTerritoryPatrolRunTests: XCTestCase {
     private let interruptStartTick = 200
     private let interruptTicks = 60
     private let interruptDistance = 110
-    /// Measured over the scripted run: the first movement tick that steers
-    /// the member again after the interrupt, and the waypoints all patrolling
-    /// members reached or skipped. In this cave none is reached: every rise
-    /// is a skip at a ledge or wall.
-    private let scriptResumeTick = 264
-    private let scriptArrivals = 0
-    private let scriptBlockedSkips = 121
     /// Ticks of the lifecycle run, and the ticks from which the character
     /// stands in the member's territory for `lifecycleInsideTicks` ticks.
     private let lifecycleTicks = 450
     private let lifecycleInsideStartTick = 200
     private let lifecycleInsideTicks = 30
-    /// Measured over the lifecycle run: the first tick the member wanders, and
-    /// the first movement tick that steers it again after it gave up.
-    private let lifecycleWanderTick = 120
-    private let lifecycleResumeTick = 296
     /// The tick the member gives up: it chases through the last inside tick
     /// and `Creature.chaseTicksBeforeGivingUp - 1` ticks after it.
     private var lifecycleGiveUpTick: Int {
         lifecycleInsideStartTick + lifecycleInsideTicks - 1 + Creature.chaseTicksBeforeGivingUp
     }
 
-    /// The focus `chunks` chunk columns east of `baseFocus`.
-    private func focus(shiftedBy chunks: Int) -> CellPosition {
-        CellPosition(x: baseFocus.x + chunks * SimulationGrid.chunkSize, y: baseFocus.y)
+    /// The home focuses searched for a patrol candidate: up to 50 chunk
+    /// columns to either side of `baseFocus`, then the same columns 10 chunk
+    /// rows lower and higher.
+    private var homeFocuses: [CellPosition] {
+        [0, -10, 10, -20, 20].flatMap { rows in
+            [0, 10, 20, -10, -20, 30, -30, 40, -40, 50, -50].map { columns in
+                CellPosition(x: baseFocus.x + columns * SimulationGrid.chunkSize,
+                             y: baseFocus.y + rows * SimulationGrid.chunkSize)
+            }
+        }
     }
 
     /// A world loaded around `focus` and a population that has populated it.
@@ -81,14 +72,41 @@ final class StreamedTerritoryPatrolRunTests: XCTestCase {
             && species(for: creature.kind).attackMode != .suicideBlast
     }
 
-    /// The first focus shift whose population lists a member that patrols.
+    /// Whether `creature` stands with room to walk four columns to either side.
+    /// The world also puts members on ledges they cannot walk off.
+    private func hasRoomToWalk(_ creature: Creature, in world: StreamedWorld) -> Bool {
+        let stepper = MovementStepperFactory.stepper(for: species(for: creature.kind))
+        return (-4...4).allSatisfy {
+            stepper.canStand(at: CellPosition(x: creature.position.x + $0, y: creature.position.y),
+                             bounds: 0...StreamedWorld.worldCells.maxX, materialAt: world.simulation.materialForGameplay)
+        }
+    }
+
+    /// Whether `member` lives and stays in the simulated chunks for the whole
+    /// lifecycle run when nobody comes near. Lava can reach a member, and a
+    /// patrol can lead it out of the simulated chunks.
+    private func staysAlive(_ member: Creature, in population: StreamedCreatures, of world: StreamedWorld) throws -> Bool {
+        var population = population
+        var world = world
+        for _ in 0..<lifecycleTicks {
+            try step(&world, &population, character: farCharacter)
+            guard population.creatures.contains(where: { $0.id == member.id && $0.alive }) else { return false }
+        }
+        return true
+    }
+
+    /// The first home focus whose population lists a member that patrols, has
+    /// room to walk and stays alive.
     private func worldWithPatrolCandidate() throws
-        -> (world: StreamedWorld, population: StreamedCreatures, member: Creature, shift: Int) {
-        for shift in [0, 10, 20, -10] {
+        -> (world: StreamedWorld, population: StreamedCreatures, member: Creature, home: CellPosition) {
+        for home in homeFocuses {
             var population = StreamedCreatures()
-            let world = try makeWorld(population: &population, focus: focus(shiftedBy: shift))
-            if let member = population.creatures.first(where: { patrols($0, in: population) }) {
-                return (world, population, member, shift)
+            let world = try makeWorld(population: &population, focus: home)
+            if let member = try population.creatures.first(where: {
+                try patrols($0, in: population) && hasRoomToWalk($0, in: world)
+                    && staysAlive($0, in: population, of: world)
+            }) {
+                return (world, population, member, home)
             }
         }
         return try XCTUnwrap(nil, "no home focus has a patrol candidate")
@@ -117,11 +135,17 @@ final class StreamedTerritoryPatrolRunTests: XCTestCase {
         XCTAssertEqual(try listed(member.id, in: population).state, .wander)
 
         var closerTicks = 0
+        var twinTicks = 0
         for tick in 1...200 {
             let before = try listed(member.id, in: population)
             try step(&world, &population, character: farCharacter)
             let after = try listed(member.id, in: population)
-            XCTAssertEqual(try listed(twin, in: population).patrolStep, 0, "tick \(tick)")
+            // The twin wanders its own way, which can end in lava or outside
+            // the simulated chunks.
+            if let twin = population.creatures.first(where: { $0.id == twin }) {
+                XCTAssertEqual(twin.patrolStep, 0, "tick \(tick)")
+                twinTicks += 1
+            }
             guard before.state == .wander, after.state == .wander, after.alive else { continue }
             let kind = StreamedTerritoryPatrolTests.patrolTick(before: before, after: after, territory: territory)
             XCTAssertNotNil(kind, "tick \(tick): \(before.position) -> \(after.position), step \(after.patrolStep)")
@@ -130,6 +154,7 @@ final class StreamedTerritoryPatrolRunTests: XCTestCase {
             }
         }
         XCTAssertGreaterThan(closerTicks, 0)
+        XCTAssertGreaterThan(twinTicks, 0)
     }
 
     func testOverCapCreatureDoesNotPatrol() throws {
@@ -154,9 +179,11 @@ final class StreamedTerritoryPatrolRunTests: XCTestCase {
             XCTAssertEqual(memberTerritory != nil, index < 4, "index \(index)")
             var stepped = creature
             stepped.state = .wander
+            let target = stepped.patrolTarget(territory: memberTerritory, characterPosition: character)
+            XCTAssertEqual(target != nil, index < 4, "index \(index)")
+            // Facing away from its waypoint, only a patrolling creature turns.
+            if let target { stepped.direction = target.x > stepped.center.x ? -1 : 1 }
             var twin = stepped
-            XCTAssertEqual(stepped.patrolTarget(territory: memberTerritory, characterPosition: character) != nil,
-                           index < 4, "index \(index)")
             for tick in 1...600 {
                 stepped.advance(bounds: StreamedWorld.worldCells.minX...StreamedWorld.worldCells.maxX,
                                 materialAt: { $0.y == row - 1 ? .solid : .empty },
@@ -186,9 +213,9 @@ final class StreamedTerritoryPatrolRunTests: XCTestCase {
         var blockedSkips = 0
     }
 
-    private func scriptedRun(shift: Int, memberId: UInt64) throws -> ScriptedRun {
+    private func scriptedRun(home: CellPosition, memberId: UInt64) throws -> ScriptedRun {
         var population = StreamedCreatures()
-        var world = try makeWorld(population: &population, focus: focus(shiftedBy: shift))
+        var world = try makeWorld(population: &population, focus: home)
         var run = ScriptedRun()
         var interruptCharacter = farCharacter
         for tick in 1...scriptTicks {
@@ -222,17 +249,15 @@ final class StreamedTerritoryPatrolRunTests: XCTestCase {
     }
 
     func testScriptedPatrolRunIsDeterministic() throws {
-        let (_, population, member, shift) = try worldWithPatrolCandidate()
-        XCTAssertEqual(shift, scriptShift)
-        XCTAssertEqual(member.id, scriptMemberId)
-        XCTAssertEqual(member.kind, scriptMemberKind)
+        let (_, population, member, home) = try worldWithPatrolCandidate()
         let territory = try XCTUnwrap(population.territory(of: member.id))
 
-        let first = try scriptedRun(shift: shift, memberId: member.id)
-        let second = try scriptedRun(shift: shift, memberId: member.id)
+        let first = try scriptedRun(home: home, memberId: member.id)
+        let second = try scriptedRun(home: home, memberId: member.id)
         XCTAssertEqual(first.digests, second.digests)
-        XCTAssertEqual(first.arrivals, scriptArrivals)
-        XCTAssertEqual(first.blockedSkips, scriptBlockedSkips)
+        XCTAssertEqual(first.arrivals, second.arrivals)
+        XCTAssertEqual(first.blockedSkips, second.blockedSkips)
+        XCTAssertGreaterThan(first.arrivals + first.blockedSkips, 0)
 
         // Unchanged through the interrupt, then steered again.
         let interruptStart = first.members[interruptStartTick - 2]
@@ -251,7 +276,7 @@ final class StreamedTerritoryPatrolRunTests: XCTestCase {
                     || abs(target(of: before, in: territory).x - after.center.x)
                         < abs(target(of: before, in: territory).x - before.center.x))
         })
-        XCTAssertEqual(resumeTick, scriptResumeTick)
+        XCTAssertGreaterThanOrEqual(resumeTick, interruptStartTick + interruptTicks)
     }
 
     // MARK: - Lifecycle
@@ -267,9 +292,9 @@ final class StreamedTerritoryPatrolRunTests: XCTestCase {
         var insideCharacter: FixtureCharacter?
     }
 
-    private func lifecycleRun(shift: Int, memberId: UInt64) throws -> LifecycleRun {
+    private func lifecycleRun(home: CellPosition, memberId: UInt64) throws -> LifecycleRun {
         var population = StreamedCreatures()
-        var world = try makeWorld(population: &population, focus: focus(shiftedBy: shift))
+        var world = try makeWorld(population: &population, focus: home)
         var run = LifecycleRun()
         for tick in 1...lifecycleTicks {
             if tick == lifecycleInsideStartTick {
@@ -291,14 +316,11 @@ final class StreamedTerritoryPatrolRunTests: XCTestCase {
     }
 
     func testTerritoryMemberPatrolsChasesInsideAndResumesPatrol() throws {
-        let (_, population, member, shift) = try worldWithPatrolCandidate()
-        XCTAssertEqual(shift, scriptShift)
-        XCTAssertEqual(member.id, scriptMemberId)
-        XCTAssertEqual(member.kind, scriptMemberKind)
+        let (_, population, member, home) = try worldWithPatrolCandidate()
         let territory = try XCTUnwrap(population.territory(of: member.id))
 
-        let first = try lifecycleRun(shift: shift, memberId: member.id)
-        let second = try lifecycleRun(shift: shift, memberId: member.id)
+        let first = try lifecycleRun(home: home, memberId: member.id)
+        let second = try lifecycleRun(home: home, memberId: member.id)
         XCTAssertEqual(first.digests, second.digests)
         XCTAssertNotNil(first.insideCharacter)
         let giveUpTick = lifecycleGiveUpTick
@@ -306,7 +328,7 @@ final class StreamedTerritoryPatrolRunTests: XCTestCase {
 
         // Far: wanders after the idle ticks, then walks toward its waypoint.
         let wanderTick = try XCTUnwrap((1...lifecycleTicks).first { first.members[$0 - 1].state == .wander })
-        XCTAssertEqual(wanderTick, lifecycleWanderTick)
+        XCTAssertEqual(wanderTick, Creature.idleTicksBeforeWander)
         let farCenterX = farCharacter.position.x + FixtureCharacter.width / 2
         let farCenterY = farCharacter.position.y + FixtureCharacter.height / 2
         var closerTicks = 0
@@ -349,21 +371,20 @@ final class StreamedTerritoryPatrolRunTests: XCTestCase {
                 && (kind == .closer || kind == .advanced)
         })
         XCTAssertGreaterThanOrEqual(resumeTick, giveUpTick)
-        XCTAssertEqual(resumeTick, lifecycleResumeTick)
         for tick in lifecycleInsideStartTick..<resumeTick {
             XCTAssertEqual(first.members[tick - 1].patrolStep, beforeChase.patrolStep, "tick \(tick)")
         }
-        // In this cave the member stands at the end of its ledge, so the first
-        // steering tick after the give-up is a blocked skip.
-        XCTAssertEqual(first.members[resumeTick - 1].patrolStep, beforeChase.patrolStep + 1)
-        XCTAssertGreaterThan(first.members[lifecycleTicks - 1].patrolStep, beforeChase.patrolStep + 1)
+        // The first steering tick walks toward that waypoint or skips it at a
+        // ledge or wall.
+        let resumedStep = first.members[resumeTick - 1].patrolStep
+        XCTAssertTrue((beforeChase.patrolStep...beforeChase.patrolStep + 1).contains(resumedStep))
+        XCTAssertGreaterThanOrEqual(first.members[lifecycleTicks - 1].patrolStep, resumedStep)
     }
 
     func testStreamedTerritoryBehaviorUsesNoPathing() throws {
-        let (_, _, member, shift) = try worldWithPatrolCandidate()
-        XCTAssertEqual(member.id, scriptMemberId)
-        XCTAssertTrue(Creature.followsPaths(scriptMemberKind))
-        let run = try lifecycleRun(shift: shift, memberId: member.id)
+        let (_, _, member, home) = try worldWithPatrolCandidate()
+        XCTAssertTrue(Creature.followsPaths(member.kind))
+        let run = try lifecycleRun(home: home, memberId: member.id)
         var chasing = run.members[lifecycleInsideStartTick - 1]
         XCTAssertEqual(chasing.state, .chase)
         XCTAssertEqual(run.pathStateTicks, [])

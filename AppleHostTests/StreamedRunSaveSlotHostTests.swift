@@ -5,37 +5,11 @@ import InputAdapters
 import SimulationCore
 @testable import Noirpx
 
-// `DescentController` is a copy of the one in `StreamedRunHostTests`:
-// private helpers cannot be shared across files.
-
-/// Walks toward the guide corridor's center one row below the character and
-/// falls down it; jumps when a sideways move has been blocked for four ticks.
-private struct DescentController {
-    let generator: StreamedWorldGenerator
-    private var lastX: Int?
-    private var lastHorizontal = 0
-    private var blockedTicks = 0
-
-    init(generator: StreamedWorldGenerator) {
-        self.generator = generator
-    }
-
-    mutating func input(for character: FixtureCharacter) -> (horizontal: Int, jump: Bool) {
-        let position = character.position
-        blockedTicks = lastHorizontal != 0 && position.x == lastX ? blockedTicks + 1 : 0
-        let offset = generator.corridorCenterX(atY: position.y - 1) - FixtureCharacter.width / 2 - position.x
-        let horizontal = abs(offset) <= 1 ? 0 : offset.signum()
-        lastX = position.x
-        lastHorizontal = horizontal
-        return (horizontal, character.grounded && horizontal != 0 && blockedTicks >= 4)
-    }
-}
-
 /// Streamed runs in the three save slots, on never-started workers (every
 /// tick and frame is the test's) with a temporary shared `SaveStore`.
 final class StreamedRunSaveSlotHostTests: XCTestCase {
-    private static let residencySeed: UInt64 = 0x5717_EA3D_0000_0011
-    private static let caveSeed: UInt64 = 4_242
+    private static let residencySeed: UInt64 = DailyWorld.seeds[0]
+    private static let caveSeed: UInt64 = DailyWorld.seeds[1]
     /// The descent that evicts the dug chunk; measured at 27 ticks (printed
     /// by the test), the cap leaves headroom for residency-radius changes.
     private static let descentTickCap = 900
@@ -208,7 +182,7 @@ final class StreamedRunSaveSlotHostTests: XCTestCase {
                 return
             }
             let input = driver.input(for: try XCTUnwrap(workerA.streamedRunForTesting).character)
-            _ = step(workerA, (input.horizontal, input.jump, false))
+            _ = step(workerA, input)
             descentTicks += 1
         }
         print("StreamedRunSaveSlotHostTests: \(dugChunk) evicted after \(descentTicks) descent ticks")
@@ -253,8 +227,8 @@ final class StreamedRunSaveSlotHostTests: XCTestCase {
 
         for tick in 0..<Self.lockstepTicks {
             let input = driver.input(for: try XCTUnwrap(workerA.streamedRunForTesting).character)
-            _ = step(workerA, (input.horizontal, input.jump, false))
-            _ = step(workerB, (input.horizontal, input.jump, false))
+            _ = step(workerA, input)
+            _ = step(workerB, input)
             let runA = try XCTUnwrap(workerA.streamedRunForTesting)
             let runB = try XCTUnwrap(workerB.streamedRunForTesting)
             XCTAssertEqual(runB.currentTick, runA.currentTick, "lockstep tick \(tick)")

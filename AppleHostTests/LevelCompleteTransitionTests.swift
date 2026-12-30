@@ -10,10 +10,9 @@ import XCTest
 @MainActor
 final class LevelCompleteTransitionTests: XCTestCase {
 
-    /// A fixed seed keeps the cave the same on every run; on this one nothing
-    /// kills the character on the way down the dug shaft, which `reachLatch`
-    /// asserts.
-    private static let seed: UInt64 = 1
+    /// The day's seed: every cave of one day is the same. Nothing may kill the
+    /// character on the way down the dug shaft, which `reachLatch` asserts.
+    private static let seed: UInt64 = DailyWorld.seed
     /// The core drops commands past this many in one tick.
     private static let paintsPerTick = Simulation.maxSpellCommandsPerTick
 
@@ -826,16 +825,16 @@ final class LevelCompleteTransitionTests: XCTestCase {
     }
 
     /// The headless route digs after a wall-clock wait, so on a loaded machine it
-    /// digs early in the run, while loose ice still pours into the shaft (seed 42
-    /// with an app-sized viewport), and its main thread can stall around the dig.
+    /// digs early in the run, while loose ice still pours into the shaft
+    /// (with an app-sized viewport), and its main thread can stall around the dig.
     /// The dig must reach the sanctuary alive from any run tick and stall, with
     /// nothing left queued to paint the sanctuary or the next level.
     func testDigToExitReachesTheSanctuaryWhateverTickItDigsOn() throws {
         for digTick in [0, 40, 70, 80, 200] {
             for stallTicks in Self.stalls {
-                let cell = "seed 42 dig tick \(digTick) stall \(stallTicks)"
+                let cell = "seed \(DailyWorld.seed) dig tick \(digTick) stall \(stallTicks)"
                 let model = makeModel()
-                model.startTitleRun(seed: 42)
+                model.startTitleRun(seed: DailyWorld.seed)
                 step(model, 0)
                 model.setViewport(try XCTUnwrap(Self.appViewport))
                 step(model, digTick)

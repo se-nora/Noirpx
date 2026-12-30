@@ -1,6 +1,7 @@
 import Foundation
 import InputAdapters
 import SimulationCore
+import WorldTestSupport
 import XCTest
 
 final class ReplayPlayerTests: XCTestCase {
@@ -138,7 +139,7 @@ final class ReplayPlayerTests: XCTestCase {
                 ),
                 [
                     full, .empty, unclamped,
-                    InputSnapshot(runControl: .newRun(seed: 9_007_199_254_740_993, modifiers: [.hardcore])),
+                    InputSnapshot(runControl: .newRun(seed: DailyWorld.seed, modifiers: [.hardcore])),
                 ]
             ),
             (
@@ -376,12 +377,12 @@ final class ReplayPlayerTests: XCTestCase {
     /// way and driven by empty input, must not, so a player that returned
     /// `.empty` would fail.
     ///
-    /// 256x128, because seeds 1 and 42 fall out of bounds at 128x64
+    /// 256x128, because a run can fall out of bounds at 128x64
     /// (`CaveRunTests.testDeterministicReplayQuick_128x64`).
     func testReplayPlayer_replaysACaveRunTickForTick() throws {
         let snapshots = scriptedSnapshots()
 
-        var runA = try CaveRun(seed: 1, width: 256, height: 128)
+        var runA = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let recorder = makeRecorder(directory: try makeFolder())
         try recorder.startRecording(runInfo: ReplayRunInfo(
             seed: runA.seed, width: runA.size.width, height: runA.size.height, level: runA.level,
@@ -427,7 +428,7 @@ final class ReplayPlayerTests: XCTestCase {
 
     private static let tickCount = 750
     private static let scriptPeriod = 600
-    private static let longRunSeed: UInt64 = 1
+    private static let longRunSeed = DailyWorld.seed
 
     /// Pure function of `tick` (1-based). Phase = (tick - 1) % scriptPeriod:
     /// 0-119 walk right, 120-179 idle, 180-299 walk left, 300-359 idle,
@@ -449,15 +450,26 @@ final class ReplayPlayerTests: XCTestCase {
         return snapshot
     }
 
+    /// Paints a floor and a clear hall over the script's walk, on the run's
+    /// first tick: in some worlds the cave is too low to jump where the script
+    /// jumps.
+    private func clearHall(in run: inout CaveRun) throws {
+        let start = run.character.position
+        let left = start.x - 10, right = start.x + 130
+        try run.enqueuePaintStroke(from: CellPosition(x: left, y: start.y - 4),
+                                   to: CellPosition(x: right, y: start.y - 4), radius: 4, material: .solid)
+        try run.enqueuePaintStroke(from: CellPosition(x: left, y: start.y + 19),
+                                   to: CellPosition(x: right, y: start.y + 19), radius: 20, material: .empty)
+    }
+
     /// Records `tickCount` varied ticks of a cave run (run A), plays the file
     /// into a run started from its header (run B) and compares every tick.
     /// Then the same file must fail to reproduce A when the input is altered
     /// at tick 60 or the seed differs, so a player that ignored its input
     /// would fail.
     ///
-    /// Script and seed: `variedSnapshot(tick:)` with period 600 and seed 1 at
-    /// 256x128 (seed 1 stays `.playing` for all `tickCount` ticks); the
-    /// levitation window is phases 400-469 of each period.
+    /// Script and seed: `variedSnapshot(tick:)` with period 600 and the daily
+    /// seed at 256x128, every run with the same `clearHall(in:)`; the levitation window is phases 400-469 of each period.
     ///
     /// Deviation: the scope asks for 1800-3600 ticks, but 1800 ticks measured
     /// 3.39 s (3.1 s at 1200 and at 900) against the 3 s default-tier budget,
@@ -470,6 +482,7 @@ final class ReplayPlayerTests: XCTestCase {
         XCTAssertNotEqual(variedSnapshot(tick: alteredTick).characterInput.horizontal, 0)
 
         var runA = try CaveRun(seed: seed, width: 256, height: 128)
+        try clearHall(in: &runA)
         let recorder = makeRecorder(directory: try makeFolder())
         try recorder.startRecording(runInfo: ReplayRunInfo(
             seed: runA.seed, width: runA.size.width, height: runA.size.height, level: runA.level,
@@ -509,6 +522,7 @@ final class ReplayPlayerTests: XCTestCase {
         XCTAssertEqual(header.seed, seed)
         XCTAssertEqual(header.startTick, 0)
         var runB = try makeRun(from: header)
+        try clearHall(in: &runB)
         var observationsB: [Observation] = []
         while let snapshot = try player.nextSnapshot() {
             try runB.advance(input: snapshot.characterInput)
@@ -525,6 +539,7 @@ final class ReplayPlayerTests: XCTestCase {
         let alteredPlayer = ReplayPlayer()
         _ = try alteredPlayer.startPlayback(url: url)
         var alteredRun = try makeRun(from: header)
+        try clearHall(in: &alteredRun)
         var alteredDivergence: Int?
         var tick = 0
         while let snapshot = try alteredPlayer.nextSnapshot(), alteredDivergence == nil, tick < alteredTick + 120 {
@@ -551,9 +566,10 @@ final class ReplayPlayerTests: XCTestCase {
         let otherPlayer = ReplayPlayer()
         _ = try otherPlayer.startPlayback(url: url)
         var otherRun = try CaveRun(
-            seed: seed + 1, width: header.width, height: header.height, level: header.level,
+            seed: DailyWorld.seeds[1], width: header.width, height: header.height, level: header.level,
             modifiers: RunModifiers(rawValue: header.modifiers ?? 0)
         )
+        try clearHall(in: &otherRun)
         var otherDivergence: Int?
         var otherTick = 0
         while let snapshot = try otherPlayer.nextSnapshot(), otherDivergence == nil, otherTick < 5 {

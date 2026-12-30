@@ -79,8 +79,8 @@ final class GameModelDisplayStateTests: XCTestCase {
 
     func testDisplayStateOutcomeIsPlayingForActiveRun() throws {
         let model = makeModel()
-        model.startTitleRun(seed: 12345)
-        pumpUntilLoaded(model, expectedSeed: 12345)
+        model.startTitleRun(seed: DailyWorld.seed)
+        pumpUntilLoaded(model, expectedSeed: DailyWorld.seed)
 
         // Provide HUD canvas size so displayState is non-nil
         model.updateHUDCanvas(width: 480, height: 270, safeAreaInsets: .zero)
@@ -93,22 +93,22 @@ final class GameModelDisplayStateTests: XCTestCase {
 
     func testDisplayStateCarriesTheRunsPerks() throws {
         let plain = makeModel()
-        plain.startTitleRun(seed: 12345)
-        pumpUntilLoaded(plain, expectedSeed: 12345)
+        plain.startTitleRun(seed: DailyWorld.seed)
+        pumpUntilLoaded(plain, expectedSeed: DailyWorld.seed)
         plain.updateHUDCanvas(width: 480, height: 270, safeAreaInsets: .zero)
         XCTAssertEqual(try XCTUnwrap(plain.displayState).activePerks, [])
 
         let granted = makeModel(craftAnywhere: true)
-        granted.startTitleRun(seed: 12345)
-        pumpUntilLoaded(granted, expectedSeed: 12345)
+        granted.startTitleRun(seed: DailyWorld.seed)
+        pumpUntilLoaded(granted, expectedSeed: DailyWorld.seed)
         granted.updateHUDCanvas(width: 480, height: 270, safeAreaInsets: .zero)
         XCTAssertEqual(try XCTUnwrap(granted.displayState).activePerks, [.craftAnywhere])
     }
 
     func testWandSlotStripRendersNonEmptyFromActiveRunDisplayState() throws {
         let model = makeModel()
-        model.startTitleRun(seed: 12345)
-        pumpUntilLoaded(model, expectedSeed: 12345)
+        model.startTitleRun(seed: DailyWorld.seed)
+        pumpUntilLoaded(model, expectedSeed: DailyWorld.seed)
         model.updateHUDCanvas(width: 480, height: 270, safeAreaInsets: .zero)
 
         let state = try XCTUnwrap(model.displayState)
@@ -127,8 +127,8 @@ final class GameModelDisplayStateTests: XCTestCase {
 
     func testOneUpdateClearsThePaintPress() {
         let model = makeModel()
-        model.startTitleRun(seed: 12345)
-        pumpUntilLoaded(model, expectedSeed: 12345)
+        model.startTitleRun(seed: DailyWorld.seed)
+        pumpUntilLoaded(model, expectedSeed: DailyWorld.seed)
         model.setPaintHeld(true, cell: CellPosition(x: 1, y: 2))
         XCTAssertTrue(model.heldInput.paintPressed)
 
@@ -140,8 +140,8 @@ final class GameModelDisplayStateTests: XCTestCase {
 
     func testPickingAMaterialLeavesTheExplosionBrushInTheDisplayState() throws {
         let model = makeModel()
-        model.startTitleRun(seed: 12345)
-        pumpUntilLoaded(model, expectedSeed: 12345)
+        model.startTitleRun(seed: DailyWorld.seed)
+        pumpUntilLoaded(model, expectedSeed: DailyWorld.seed)
         model.updateHUDCanvas(width: 480, height: 270, safeAreaInsets: .zero)
 
         model.handleActionTag(.selectExplosion)

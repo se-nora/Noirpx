@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 import GamePresentation
 @testable import SimulationCore
@@ -6,7 +7,7 @@ import GamePresentation
 /// error for every malformed input, built by patching a valid encoding at the
 /// section offsets the encoder reports.
 final class StreamedRunCodecTests: XCTestCase {
-    private static let seed: UInt64 = 0x5717_EA3D_0000_00B2
+    private static let seed: UInt64 = DailyWorld.seed
     private static let start = StreamedRun.Start.corridor(depth: 2_000)
     private static let sections: [StreamedRunSaveSection] = [.header, .run, .character, .vitals, .wand, .commands,
                                                              .brush, .resident, .store, .flows, .debris,

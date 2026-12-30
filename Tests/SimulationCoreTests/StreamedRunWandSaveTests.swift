@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 import GamePresentation
 @testable import SimulationCore
@@ -6,7 +7,7 @@ import GamePresentation
 /// a restore, that it stays out of the run's state, and one distinct error
 /// for every malformed wand on either side of the codec.
 final class StreamedRunWandSaveTests: XCTestCase {
-    private static let seed: UInt64 = 0x5717_EA3D_0000_00C5
+    private static let seed: UInt64 = DailyWorld.seed
     private static let start = StreamedRun.Start.corridor(depth: 2_000)
     private typealias Encoded = (bytes: [UInt8], offsets: [StreamedRunSaveSection: Int])
 

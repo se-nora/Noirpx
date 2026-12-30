@@ -1,4 +1,5 @@
 import Testing
+import WorldTestSupport
 import Foundation
 @testable import SimulationCore
 import GamePresentation
@@ -351,7 +352,7 @@ struct WorldMapTests {
     func digestInvariance() {
         // Build a real run, then construct a WorldMap from its snapshot and verify
         // digest is unchanged after map processing.
-        let seed: UInt64 = 12345
+        let seed: UInt64 = DailyWorld.seed
         var run = try! CaveRun(seed: seed, width: 256, height: 128)
         // Advance a few ticks to get non-trivial snapshot
         for _ in 0..<3 {

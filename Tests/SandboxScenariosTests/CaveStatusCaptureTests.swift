@@ -1,6 +1,7 @@
 @testable import CaptureComparison
 import GamePresentation
 import SimulationCore
+import WorldTestSupport
 import XCTest
 
 /// A Cave Run capture frame draws the HUD only while the player carries a
@@ -12,13 +13,13 @@ final class CaveStatusCaptureTests: XCTestCase {
     }
 
     func testCaveStatusStateIsNilWithoutStatuses() throws {
-        let run = try CaveRun(seed: 7, width: 256, height: 128)
+        let run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         XCTAssertEqual(run.playerStatuses.count, 0)
         XCTAssertNil(ScenarioRender.caveStatusState(run: run, canvas: try canvas(), topInset: 12))
     }
 
     func testCaveStatusStateCarriesRunStatuses() throws {
-        var run = try CaveRun(seed: 7, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         XCTAssertTrue(run.applyPlayerStatus(StatusEffect(status: .frozen, remainingTicks: 90, source: .spell, potency: 0)))
         XCTAssertTrue(run.applyPlayerStatus(StatusEffect(status: .wet, remainingTicks: 30, source: .materialWater, potency: 0)))
         let canvas = try canvas()

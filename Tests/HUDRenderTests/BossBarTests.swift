@@ -1,6 +1,7 @@
 @testable import GamePresentation
 @testable import HUDRender
 @testable import SimulationCore
+import WorldTestSupport
 import XCTest
 
 final class BossBarTests: XCTestCase {
@@ -136,7 +137,7 @@ final class BossBarTests: XCTestCase {
 
     func testNarrowFallbackClearsStatusesFlaskAndExitReadout() throws {
         let canvas = try XCTUnwrap(HUDCanvas(destinationWidth: 320, destinationHeight: 568))
-        var run = try CaveRun(seed: 42, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         for status in CreatureStatus.allCases {
             run.applyPlayerStatus(StatusEffect(status: status, remainingTicks: 600, source: .spell, potency: 1))
         }

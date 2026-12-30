@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 
@@ -243,7 +244,7 @@ final class ChunkFlowSaveTests: XCTestCase {
     }
 
     private func flowingBeaconRun() throws -> BeaconRun {
-        var run = try BeaconRun(seed: 42)
+        var run = try BeaconRun(seed: DailyWorld.seed)
         for x in 200..<216 {
             for y in 150..<154 {
                 try run.paint(.oil, at: CellPosition(x: x, y: y))
@@ -255,7 +256,7 @@ final class ChunkFlowSaveTests: XCTestCase {
 
     /// A cave run with oil painted into its topmost empty cells, a few ticks on.
     private func flowingCaveRun() throws -> CaveRun {
-        var run = try CaveRun(seed: 12345, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         let extents = run.world.extents
         let snapshot = run.simulation.snapshot
         var painted = 0

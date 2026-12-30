@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import GamePresentation
 @testable import SimulationCore
@@ -168,7 +169,7 @@ final class CreatureAnimationPhaseTests: XCTestCase {
     /// The killing hit leaves its flash and `diedThisTick` set on the corpse
     /// for good; neither hides nor prolongs the death animation.
     func testDamageKillDrawsTheDeathFramesForSixTicksOfARealRun() throws {
-        let base = try CaveRun(seed: 42, width: 256, height: 128)
+        let base = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let spawn = base.world.spawn
         var run = CaveRun(
             seed: base.seed, size: base.size, world: base.world, character: base.character,

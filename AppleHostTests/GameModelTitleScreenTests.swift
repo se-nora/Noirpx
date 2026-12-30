@@ -60,6 +60,14 @@ final class GameModelTitleScreenTests: XCTestCase {
         try encoder.encode(metadata).write(to: dir.appendingPathComponent("slot_\(slot).meta.json"))
     }
 
+    /// Enters the day's seed digit by digit in the open seed entry.
+    private func typeDailySeed(_ model: GameModel) {
+        for digit in String(DailyWorld.seed) {
+            model.handleActionTag(.titleSeedDigit(digit.wholeNumberValue!))
+        }
+        XCTAssertEqual(model.seedEntryValue, String(DailyWorld.seed))
+    }
+
     private func makeModel(savesDirectory: URL? = nil) -> GameModel {
         let storage = InMemorySettingsStorage()
         // GameModel reads SaveStore.shared in init, so inject the test store first.
@@ -98,7 +106,7 @@ final class GameModelTitleScreenTests: XCTestCase {
     func testTitleScreenContinueEnabledTrueWhenSavesExist() throws {
         let tempDir = try makeTempDir()
         let model = makeModel(savesDirectory: tempDir)
-        let saved = try writeValidSaveFile(tempDir, seed: 42)
+        let saved = try writeValidSaveFile(tempDir, seed: DailyWorld.seeds[0])
 
         model.refreshSaveSlots()
 
@@ -108,7 +116,7 @@ final class GameModelTitleScreenTests: XCTestCase {
         XCTAssertEqual(state.saveSlotStatuses.count, SaveStore.slotCount)
         let metadata = try XCTUnwrap(state.saveSlotStatuses[0].metadata)
         XCTAssertEqual(metadata.slotIndex, 1)
-        XCTAssertEqual(metadata.seed, 42)
+        XCTAssertEqual(metadata.seed, DailyWorld.seeds[0])
         XCTAssertEqual(metadata.level, saved.metadata.level)
         XCTAssertEqual(metadata.biomeName, saved.metadata.biomeName)
         XCTAssertEqual(state.saveSlotStatuses[1], .empty)
@@ -149,7 +157,7 @@ final class GameModelTitleScreenTests: XCTestCase {
         let tempDir = try makeTempDir()
         let model = makeModel(savesDirectory: tempDir)
         for slot in 1...3 where slot <= saves {
-            try writeValidSaveFile(tempDir, seed: UInt64(70 + slot), slot: slot)
+            try writeValidSaveFile(tempDir, seed: DailyWorld.seeds[slot], slot: slot)
         }
         let enqueued = model.simulationWorker.runStartsEnqueuedCount()
 
@@ -181,10 +189,10 @@ final class GameModelTitleScreenTests: XCTestCase {
     func testPickerOpenRefreshesStatusesFromDisk() throws {
         let tempDir = try makeTempDir()
         let model = makeModel(savesDirectory: tempDir)
-        try writeValidSaveFile(tempDir, seed: 71, slot: 1)
-        try writeValidSaveFile(tempDir, seed: 72, slot: 2)
+        try writeValidSaveFile(tempDir, seed: DailyWorld.seeds[1], slot: 1)
+        try writeValidSaveFile(tempDir, seed: DailyWorld.seeds[2], slot: 2)
         model.handleActionTag(.titleContinue)
-        XCTAssertEqual(model.saveSlotStatuses.map { $0.metadata?.seed }, [71, 72, nil])
+        XCTAssertEqual(model.saveSlotStatuses.map { $0.metadata?.seed }, [DailyWorld.seeds[1], DailyWorld.seeds[2], nil])
         model.handleActionTag(.slotPickerClose)
         XCTAssertNil(model.slotPicker)
 
@@ -199,7 +207,7 @@ final class GameModelTitleScreenTests: XCTestCase {
     func testPickerCloseReturnsToPlainTitle() throws {
         let tempDir = try makeTempDir()
         let model = makeModel(savesDirectory: tempDir)
-        try writeValidSaveFile(tempDir, seed: 71)
+        try writeValidSaveFile(tempDir, seed: DailyWorld.seeds[1])
         model.handleActionTag(.titleContinue)
         XCTAssertEqual(model.slotPicker, .load)
 
@@ -215,7 +223,7 @@ final class GameModelTitleScreenTests: XCTestCase {
     func testEscapeClosesPickerAndStaysOnTitle() throws {
         let tempDir = try makeTempDir()
         let model = makeModel(savesDirectory: tempDir)
-        try writeValidSaveFile(tempDir, seed: 71)
+        try writeValidSaveFile(tempDir, seed: DailyWorld.seeds[1])
         model.handleActionTag(.titleContinue)
         XCTAssertEqual(model.slotPicker, .load)
 
@@ -229,7 +237,7 @@ final class GameModelTitleScreenTests: XCTestCase {
     func testSelectEmptyOrCorruptedSlotIsIgnored() throws {
         let tempDir = try makeTempDir()
         let model = makeModel(savesDirectory: tempDir)
-        try writeValidSaveFile(tempDir, seed: 71, slot: 1)
+        try writeValidSaveFile(tempDir, seed: DailyWorld.seeds[1], slot: 1)
         try writeCorruptedSave(tempDir, slot: 2)
         model.handleActionTag(.titleContinue)
         let enqueued = model.simulationWorker.runStartsEnqueuedCount()
@@ -249,7 +257,7 @@ final class GameModelTitleScreenTests: XCTestCase {
     func testSelectWithoutOpenPickerIsIgnored() throws {
         let tempDir = try makeTempDir()
         let model = makeModel(savesDirectory: tempDir)
-        try writeValidSaveFile(tempDir, seed: 71)
+        try writeValidSaveFile(tempDir, seed: DailyWorld.seeds[1])
         model.refreshSaveSlots()
         let enqueued = model.simulationWorker.runStartsEnqueuedCount()
 
@@ -263,9 +271,9 @@ final class GameModelTitleScreenTests: XCTestCase {
     func testSlotPickerOpenIgnoredOffTitle() throws {
         let tempDir = try makeTempDir()
         let model = makeModel(savesDirectory: tempDir)
-        try writeValidSaveFile(tempDir, seed: 71)
-        model.startTitleRun(seed: 9)
-        pumpUntilLoaded(model, expectedSeed: 9)
+        try writeValidSaveFile(tempDir, seed: DailyWorld.seeds[1])
+        model.startTitleRun(seed: DailyWorld.seeds[0])
+        pumpUntilLoaded(model, expectedSeed: DailyWorld.seeds[0])
         XCTAssertEqual(model.appScreen, .playing)
 
         model.handleActionTag(.titleContinue)
@@ -278,7 +286,7 @@ final class GameModelTitleScreenTests: XCTestCase {
     func testTitleTagsClosePicker() throws {
         let tempDir = try makeTempDir()
         let model = makeModel(savesDirectory: tempDir)
-        try writeValidSaveFile(tempDir, seed: 71)
+        try writeValidSaveFile(tempDir, seed: DailyWorld.seeds[1])
         model.handleActionTag(.titleContinue)
         XCTAssertEqual(model.slotPicker, .load)
 
@@ -300,7 +308,7 @@ final class GameModelTitleScreenTests: XCTestCase {
     func testSelectChangedSlotSetsSaveErrorAndKeepsPickerOpen() throws {
         let tempDir = try makeTempDir()
         let model = makeModel(savesDirectory: tempDir)
-        try writeValidSaveFile(tempDir, seed: 71)
+        try writeValidSaveFile(tempDir, seed: DailyWorld.seeds[1])
         model.handleActionTag(.titleContinue)
         XCTAssertNotNil(model.saveSlotStatuses[0].metadata)
 
@@ -320,7 +328,7 @@ final class GameModelTitleScreenTests: XCTestCase {
     func testSelectDeletedSlotSetsSaveErrorAndRefreshes() throws {
         let tempDir = try makeTempDir()
         let model = makeModel(savesDirectory: tempDir)
-        try writeValidSaveFile(tempDir, seed: 71)
+        try writeValidSaveFile(tempDir, seed: DailyWorld.seeds[1])
         model.handleActionTag(.titleContinue)
 
         try SaveStore(directory: tempDir).delete(slot: 1)
@@ -336,7 +344,7 @@ final class GameModelTitleScreenTests: XCTestCase {
     func testTitleDisplayStateCarriesSaveSlotsAndViewport() throws {
         let tempDir = try makeTempDir()
         let model = makeModel(savesDirectory: tempDir)
-        try writeValidSaveFile(tempDir, seed: 42)
+        try writeValidSaveFile(tempDir, seed: DailyWorld.seeds[0])
 
         model.refreshSaveSlots()
         model.updateHUDCanvas(width: 160, height: 90, safeAreaInsets: .zero)
@@ -354,7 +362,7 @@ final class GameModelTitleScreenTests: XCTestCase {
     func testSettingsScreenDisplayStateCarriesSaveSlots() throws {
         let tempDir = try makeTempDir()
         let model = makeModel(savesDirectory: tempDir)
-        try writeValidSaveFile(tempDir, seed: 42)
+        try writeValidSaveFile(tempDir, seed: DailyWorld.seeds[0])
 
         model.refreshSaveSlots()
         model.handleActionTag(.titleSettings)
@@ -447,12 +455,7 @@ final class GameModelTitleScreenTests: XCTestCase {
         model.handleActionTag(.titleNewRun)
 
         // Enter a valid seed
-        model.handleActionTag(.titleSeedDigit(1))
-        model.handleActionTag(.titleSeedDigit(2))
-        model.handleActionTag(.titleSeedDigit(3))
-        model.handleActionTag(.titleSeedDigit(4))
-        model.handleActionTag(.titleSeedDigit(5))
-        XCTAssertEqual(model.seedEntryValue, "12345")
+        typeDailySeed(model)
 
         // Start the run
         model.handleActionTag(.titleSeedStart)
@@ -461,7 +464,7 @@ final class GameModelTitleScreenTests: XCTestCase {
         XCTAssertEqual(model.appScreen, .playing)
         XCTAssertFalse(model.seedEntryOpen)
         XCTAssertEqual(model.seedEntryValue, "") // cleared on start
-        XCTAssertEqual(model.titleSeed, 12345) // seed propagated to titleSeed (UInt64)
+        XCTAssertEqual(model.titleSeed, DailyWorld.seed) // seed propagated to titleSeed (UInt64)
     }
 
     func testTitleSeedStartWithInvalidOrOverlongSeedDoesNotStart() {
@@ -506,7 +509,7 @@ final class GameModelTitleScreenTests: XCTestCase {
         let store = SaveStore(directory: tempDir)
 
         // Create a minimal valid CaveRun and encode it
-        let seed: UInt64 = 12345
+        let seed: UInt64 = DailyWorld.seed
         var run = try CaveRun(seed: seed, width: 256, height: 128, level: 1)
         
         // Advance a few ticks to have a valid state
@@ -599,8 +602,7 @@ final class GameModelTitleScreenTests: XCTestCase {
 
         // Start a run
         model.handleActionTag(.titleNewRun)
-        model.handleActionTag(.titleSeedDigit(4))
-        model.handleActionTag(.titleSeedDigit(2))
+        typeDailySeed(model)
         model.handleActionTag(.titleSeedStart)
 
         // Wait for run to start
@@ -637,8 +639,7 @@ final class GameModelTitleScreenTests: XCTestCase {
 
         // Start a run
         model.handleActionTag(.titleNewRun)
-        model.handleActionTag(.titleSeedDigit(4))
-        model.handleActionTag(.titleSeedDigit(2))
+        typeDailySeed(model)
         model.handleActionTag(.titleSeedStart)
 
         // Wait for run to start
@@ -758,8 +759,7 @@ final class GameModelTitleScreenTests: XCTestCase {
 
         // Start a run
         model.handleActionTag(.titleNewRun)
-        model.handleActionTag(.titleSeedDigit(4))
-        model.handleActionTag(.titleSeedDigit(2))
+        typeDailySeed(model)
         model.handleActionTag(.titleSeedStart)
 
         // Wait for run to start
@@ -817,25 +817,25 @@ final class GameModelTitleScreenTests: XCTestCase {
 
     func testLoadingScreenShownWhileNewRunGeneratesThenDismissed() {
         let model = makeModel()
-        model.startTitleRun(seed: 1234)
+        model.startTitleRun(seed: DailyWorld.seed)
         XCTAssertEqual(model.appScreen, .playing)
         XCTAssertEqual(model.loadingProgress?.stage, .worldGen)
-        pumpUntilLoaded(model, expectedSeed: 1234)
+        pumpUntilLoaded(model, expectedSeed: DailyWorld.seed)
     }
 
     func testLoadingScreenNotDismissedByPreviousRunFrame() {
         let model = makeModel()
-        model.startTitleRun(seed: 1234)
-        pumpUntilLoaded(model, expectedSeed: 1234)
+        model.startTitleRun(seed: DailyWorld.seeds[0])
+        pumpUntilLoaded(model, expectedSeed: DailyWorld.seeds[0])
 
         model.returnToTitle()
         XCTAssertNil(model.loadingProgress)
 
-        // The front buffer still holds seed 1234's frame; the new run must
+        // The front buffer still holds the first run's frame; the new run must
         // keep the loading screen up until its own bundle arrives.
-        model.startTitleRun(seed: 5678)
+        model.startTitleRun(seed: DailyWorld.seeds[1])
         XCTAssertNotNil(model.loadingProgress)
-        pumpUntilLoaded(model, expectedSeed: 5678)
+        pumpUntilLoaded(model, expectedSeed: DailyWorld.seeds[1])
     }
 
     // MARK: - Seed entry dismiss on hotkey run start / Escape
@@ -941,8 +941,7 @@ final class GameModelTitleScreenTests: XCTestCase {
 
         let model = makeModel(savesDirectory: tempDir)
         model.handleActionTag(.titleNewRun)
-        model.handleActionTag(.titleSeedDigit(4))
-        model.handleActionTag(.titleSeedDigit(2))
+        typeDailySeed(model)
         model.handleActionTag(.titleSeedStart)
 
         // Wait for run to start
@@ -972,7 +971,7 @@ final class GameModelTitleScreenTests: XCTestCase {
         let store = SaveStore(directory: tempDir)
 
         // Create a minimal valid CaveRun and encode it (same pattern as testTitleContinueWithRealSaveLoadsSuccessfully)
-        let seed: UInt64 = 12345
+        let seed: UInt64 = DailyWorld.seed
         var run = try CaveRun(seed: seed, width: 256, height: 128, level: 1)
 
         // Advance a few ticks to have a valid state
@@ -1074,14 +1073,11 @@ final class GameModelTitleScreenTests: XCTestCase {
 
         // Type a seed in the seed entry
         XCTAssertTrue(model.seedEntryOpen)
-        model.handleActionTag(.titleSeedDigit(1))
-        model.handleActionTag(.titleSeedDigit(2))
-        model.handleActionTag(.titleSeedDigit(3))
-        XCTAssertEqual(model.seedEntryValue, "123")
+        typeDailySeed(model)
 
         // Confirm seed entry to start the run
         model.handleActionTag(.titleSeedStart)
-        pumpUntilLoaded(model, expectedSeed: 123)
+        pumpUntilLoaded(model, expectedSeed: DailyWorld.seed)
 
         // Verify we're playing
         XCTAssertEqual(model.appScreen, .playing)
@@ -1109,12 +1105,11 @@ final class GameModelTitleScreenTests: XCTestCase {
 
         // Start a run
         model.handleActionTag(.titleNewRun)
-        model.handleActionTag(.titleSeedDigit(4))
-        model.handleActionTag(.titleSeedDigit(2))
+        typeDailySeed(model)
         model.handleActionTag(.titleSeedStart)
 
         // Wait for run to load
-        pumpUntilLoaded(model, expectedSeed: 42)
+        pumpUntilLoaded(model, expectedSeed: DailyWorld.seed)
 
         // Pause the run
         model.handleActionTag(.pauseGame)
@@ -1172,10 +1167,9 @@ final class GameModelTitleScreenTests: XCTestCase {
         let tempDir = try makeTempDir()
         let model = makeModel(savesDirectory: tempDir)
         model.handleActionTag(.titleNewRun)
-        model.handleActionTag(.titleSeedDigit(4))
-        model.handleActionTag(.titleSeedDigit(2))
+        typeDailySeed(model)
         model.handleActionTag(.titleSeedStart)
-        pumpUntilLoaded(model, expectedSeed: 42)
+        pumpUntilLoaded(model, expectedSeed: DailyWorld.seed)
         XCTAssertTrue(model.showsRunWorld)
 
         model.handleActionTag(.pauseGame)
@@ -1203,14 +1197,12 @@ final class GameModelTitleScreenTests: XCTestCase {
 final class RunLoadTransitionTests: XCTestCase {
 
     private struct SavedRun {
-        let tick: UInt64
-        let runStartTick: UInt64
-        let level: Int
-        let runGold: Int
-        let health: Int
+        let run: CaveRun
         let mana: UInt8
-        let creatureCount: Int
         let metadata: SaveSlotMetadata
+
+        var tick: UInt64 { run.currentTick }
+        var runStartTick: UInt64 { run.runStartTick }
     }
 
     private var tempDirs: [URL] = []
@@ -1238,28 +1230,13 @@ final class RunLoadTransitionTests: XCTestCase {
     }
 
     /// Encodes a run advanced by `ticks` (runStartTick < tick) into `slot` of `dir`.
-    /// Health, creature count and gold must stay put for the next 30 ticks, so a
-    /// test can compare them with the loaded run after the worker has stepped it.
     @discardableResult
     private func writeValidSave(
         _ dir: URL, seed: UInt64, slot: Int = 1, ticks: Int = 10, modifiers: RunModifiers = .none
     ) throws -> SavedRun {
         let written = try writeValidSaveFile(dir, seed: seed, slot: slot, ticks: ticks, modifiers: modifiers)
-        let run = written.run
-        XCTAssertGreaterThan(run.currentTick, run.runStartTick)
-        var later = run
-        for _ in 0..<30 {
-            try later.advance(horizontal: 0, jump: false)
-        }
-        XCTAssertEqual(later.health, run.health, "seed \(seed) is not stable for 30 ticks")
-        XCTAssertEqual(later.creatures.count, run.creatures.count, "seed \(seed) is not stable for 30 ticks")
-        XCTAssertEqual(later.runGold, run.runGold, "seed \(seed) is not stable for 30 ticks")
-        return SavedRun(
-            tick: run.currentTick, runStartTick: run.runStartTick,
-            level: run.level, runGold: run.runGold, health: run.health,
-            mana: written.mana, creatureCount: run.creatures.count,
-            metadata: written.metadata
-        )
+        XCTAssertGreaterThan(written.run.currentTick, written.run.runStartTick)
+        return SavedRun(run: written.run, mana: written.mana, metadata: written.metadata)
     }
 
     /// A save whose header and sidecar are valid (`SaveStore.load` succeeds)
@@ -1345,7 +1322,7 @@ final class RunLoadTransitionTests: XCTestCase {
     func testDamagedPayloadLoadFromTitleStaysOnTitle() async throws {
         let dir = try makeTempDir()
         let model = makeModel(dir)
-        try writeDamagedSave(dir, seed: 31)
+        try writeDamagedSave(dir, seed: DailyWorld.seeds[1])
         model.refreshSaveSlots()
 
         let failed = expectEvent(model, .loadFailed)
@@ -1365,7 +1342,7 @@ final class RunLoadTransitionTests: XCTestCase {
     func testDamagedLoadKeepsEarlierRunHiddenThenNewRunWorks() async throws {
         let dir = try makeTempDir()
         let model = makeModel(dir)
-        startRun(model, seed: 9)
+        startRun(model, seed: DailyWorld.seeds[0])
         model.returnToTitle()
         // Barrier, not a frame count: pump reads `paused` only at its start, so a
         // pump already in flight at returnToTitle may still publish once. stop()
@@ -1374,24 +1351,24 @@ final class RunLoadTransitionTests: XCTestCase {
         model.simulationWorker.stop()
         model.simulationWorker.start()
         let earlier = try XCTUnwrap(model.currentBundle)
-        XCTAssertEqual(earlier.seed, 9)
+        XCTAssertEqual(earlier.seed, DailyWorld.seeds[0])
 
-        try writeDamagedSave(dir, seed: 31)
+        try writeDamagedSave(dir, seed: DailyWorld.seeds[1])
         let failed = expectEvent(model, .loadFailed)
         try model.loadRun(slot: 1)
         await waitFor(failed, model)
         pumpFrames(model, 20)
 
         XCTAssertEqual(model.appScreen, .title)
-        XCTAssertEqual(model.currentBundle?.seed, 9)
+        XCTAssertEqual(model.currentBundle?.seed, DailyWorld.seeds[0])
         XCTAssertEqual(model.currentBundle?.tick, earlier.tick)
         XCTAssertEqual(model.displayState?.titleScreen, true)
         XCTAssertNotNil(model.saveError)
 
-        startRun(model, seed: 11)
+        startRun(model, seed: DailyWorld.seeds[2])
         XCTAssertEqual(model.appScreen, .playing)
         XCTAssertNil(model.saveError)
-        XCTAssertEqual(model.currentBundle?.seed, 11)
+        XCTAssertEqual(model.currentBundle?.seed, DailyWorld.seeds[2])
     }
 
     // MARK: - Pending load
@@ -1399,7 +1376,7 @@ final class RunLoadTransitionTests: XCTestCase {
     func testLoadPendingIgnoresSecondLoadAndRunStarts() async throws {
         let dir = try makeTempDir()
         let model = makeModel(dir)
-        let saved = try writeValidSave(dir, seed: 41)
+        let saved = try writeValidSave(dir, seed: DailyWorld.seeds[0])
         model.refreshSaveSlots()
 
         let loaded = expectEvent(model, .loadCompleted)
@@ -1416,9 +1393,9 @@ final class RunLoadTransitionTests: XCTestCase {
         model.handleActionTag(.titleDailyRun)
         model.handleActionTag(.pauseRestart)
         model.handleActionTag(.pauseNewRun)
-        model.newRun(seed: 5)
+        model.newRun(seed: DailyWorld.seeds[0])
         model.restart()
-        model.startTitleRun(seed: 6)
+        model.startTitleRun(seed: DailyWorld.seeds[1])
         model.dailyRun()
 
         XCTAssertEqual(model.simulationWorker.runStartsEnqueuedCount(), enqueued)
@@ -1439,7 +1416,7 @@ final class RunLoadTransitionTests: XCTestCase {
     func testValidLoadFromTitleEntersPlaying() async throws {
         let dir = try makeTempDir()
         let model = makeModel(dir)
-        let saved = try writeValidSave(dir, seed: 51)
+        let saved = try writeValidSave(dir, seed: DailyWorld.seeds[1])
 
         let loaded = expectEvent(model, .loadCompleted)
         try model.loadRun(slot: 1)
@@ -1451,7 +1428,7 @@ final class RunLoadTransitionTests: XCTestCase {
         XCTAssertNil(model.loadingProgress)
         XCTAssertNil(model.saveError)
         let bundle = try XCTUnwrap(model.currentBundle)
-        XCTAssertEqual(bundle.seed, 51)
+        XCTAssertEqual(bundle.seed, DailyWorld.seeds[1])
         XCTAssertEqual(bundle.runStartTick, saved.runStartTick)
         XCTAssertEqual(bundle.tick, saved.tick + bundle.totalSteps)
     }
@@ -1459,13 +1436,13 @@ final class RunLoadTransitionTests: XCTestCase {
     func testValidLoadAfterPauseQuitToMenu() async throws {
         let dir = try makeTempDir()
         let model = makeModel(dir)
-        startRun(model, seed: 9)
+        startRun(model, seed: DailyWorld.seeds[0])
         model.pause()
         model.handleActionTag(.pauseQuitMenu)
         XCTAssertEqual(model.appScreen, .title)
         XCTAssertFalse(model.isPaused)
 
-        let saved = try writeValidSave(dir, seed: 52)
+        let saved = try writeValidSave(dir, seed: DailyWorld.seeds[1])
         let loaded = expectEvent(model, .loadCompleted)
         try model.loadRun(slot: 1)
         await waitFor(loaded, model)
@@ -1474,7 +1451,7 @@ final class RunLoadTransitionTests: XCTestCase {
         XCTAssertFalse(model.isPaused)
         XCTAssertNil(model.loadingProgress)
         let bundle = try XCTUnwrap(model.currentBundle)
-        XCTAssertEqual(bundle.seed, 52)
+        XCTAssertEqual(bundle.seed, DailyWorld.seeds[1])
         XCTAssertEqual(bundle.runStartTick, saved.runStartTick)
         XCTAssertEqual(bundle.tick, saved.tick + bundle.totalSteps)
     }
@@ -1482,13 +1459,13 @@ final class RunLoadTransitionTests: XCTestCase {
     func testPickerLoadsChosenSlotNotNewest() async throws {
         let dir = try makeTempDir()
         let model = makeModel(dir)
-        let older = try writeValidSave(dir, seed: 61, slot: 1, ticks: 10)
-        try writeValidSave(dir, seed: 62, slot: 2, ticks: 30)
+        let older = try writeValidSave(dir, seed: DailyWorld.seeds[1], slot: 1, ticks: 10)
+        try writeValidSave(dir, seed: DailyWorld.seeds[2], slot: 2, ticks: 30)
         let before = try directoryContents(dir)
 
         model.handleActionTag(.titleContinue)
         XCTAssertEqual(model.slotPicker, .load)
-        XCTAssertEqual(model.saveSlotStatuses.map { $0.metadata?.seed }, [61, 62, nil])
+        XCTAssertEqual(model.saveSlotStatuses.map { $0.metadata?.seed }, [DailyWorld.seeds[1], DailyWorld.seeds[2], nil])
         let (loaded, capturedBundle) = expectLoadCompleted(model)
         model.handleActionTag(.slotPickerSelect(1))
         XCTAssertEqual(model.slotPicker, .load)
@@ -1499,14 +1476,18 @@ final class RunLoadTransitionTests: XCTestCase {
         XCTAssertNil(model.displayState?.slotPicker)
         XCTAssertNil(model.saveError)
         let bundle = try XCTUnwrap(capturedBundle())
-        XCTAssertEqual(bundle.seed, 61)
+        XCTAssertEqual(bundle.seed, DailyWorld.seeds[1])
         XCTAssertEqual(bundle.runStartTick, older.runStartTick)
         XCTAssertEqual(bundle.tick, older.tick + bundle.totalSteps)
-        XCTAssertEqual(bundle.level, older.level)
-        XCTAssertEqual(bundle.runGold, older.runGold)
-        XCTAssertLessThanOrEqual(bundle.totalSteps, 30, "stability window exceeded")
-        XCTAssertEqual(bundle.health, older.health)
-        XCTAssertEqual(bundle.creatures.count, older.creatureCount)
+        // The worker may have stepped the loaded run before it published it.
+        var expected = older.run
+        for _ in 0..<bundle.totalSteps {
+            try expected.advance(horizontal: 0, jump: false)
+        }
+        XCTAssertEqual(bundle.level, expected.level)
+        XCTAssertEqual(bundle.runGold, expected.runGold)
+        XCTAssertEqual(bundle.health, expected.health)
+        XCTAssertEqual(bundle.creatures.count, expected.creatures.count)
         XCTAssertEqual(bundle.mana, Int(older.mana))
         XCTAssertEqual(try directoryContents(dir), before)
 
@@ -1520,7 +1501,7 @@ final class RunLoadTransitionTests: XCTestCase {
     func testPlayTimeContinuesFromSavedRunStart() async throws {
         let dir = try makeTempDir()
         let model = makeModel(dir)
-        let saved = try writeValidSave(dir, seed: 61)
+        let saved = try writeValidSave(dir, seed: DailyWorld.seeds[1])
 
         let loaded = expectEvent(model, .loadCompleted)
         try model.loadRun(slot: 1)
@@ -1539,13 +1520,13 @@ final class RunLoadTransitionTests: XCTestCase {
         let dir = try makeTempDir()
         let model = makeModel(dir)
 
-        startRun(model, seed: 71)
+        startRun(model, seed: DailyWorld.seeds[1])
         let first = try XCTUnwrap(model.currentBundle)
         XCTAssertLessThanOrEqual(
             RunRequestGate.playTimeTicks(tick: first.tick, runStartTick: first.runStartTick), first.totalSteps)
 
         model.restart()
-        pumpUntilLoaded(model, seed: 71)
+        pumpUntilLoaded(model, seed: DailyWorld.seeds[1])
         let restarted = try XCTUnwrap(model.currentBundle)
         XCTAssertLessThanOrEqual(
             RunRequestGate.playTimeTicks(tick: restarted.tick, runStartTick: restarted.runStartTick), restarted.totalSteps)
@@ -1556,9 +1537,9 @@ final class RunLoadTransitionTests: XCTestCase {
     func testHardcoreSaveQuitIgnoredWorkerStillRefuses() async throws {
         let dir = try makeTempDir()
         let model = makeModel(dir)
-        try writeValidSave(dir, seed: 81)
+        try writeValidSave(dir, seed: DailyWorld.seeds[1])
         model.pendingRunModifiers = .hardcore
-        startRun(model, seed: 82)
+        startRun(model, seed: DailyWorld.seeds[0])
         XCTAssertEqual(model.currentBundle?.runModifiers.contains(.hardcore), true)
         model.pause()
         let before = try directoryContents(dir)
@@ -1585,7 +1566,7 @@ final class RunLoadTransitionTests: XCTestCase {
     func testSaveWithNoRunFails() async throws {
         let dir = try makeTempDir()
         let model = makeModel(dir)
-        try writeValidSave(dir, seed: 91)
+        try writeValidSave(dir, seed: DailyWorld.seeds[1])
         let before = try directoryContents(dir)
 
         let failed = expectEvent(model, .saveFailed)
@@ -1602,7 +1583,7 @@ final class RunLoadTransitionTests: XCTestCase {
     func testSaveQuitSuccessGoesToTitle() async throws {
         let dir = try makeTempDir()
         let model = makeModel(dir)
-        startRun(model, seed: 101)
+        startRun(model, seed: DailyWorld.seeds[0])
         model.pause()
 
         // An earlier failed save leaves an error that opening the save picker clears.
@@ -1624,13 +1605,13 @@ final class RunLoadTransitionTests: XCTestCase {
         XCTAssertEqual(model.appScreen, .title)
         XCTAssertFalse(model.isPaused)
         XCTAssertNil(model.saveError)
-        XCTAssertEqual(model.saveSlotStatuses.map { $0.metadata?.seed }, [101, nil, nil])
+        XCTAssertEqual(model.saveSlotStatuses.map { $0.metadata?.seed }, [DailyWorld.seed, nil, nil])
     }
 
     func testSaveQuitFailureStaysPaused() async throws {
         let dir = try makeTempDir()
         let model = makeModel(dir)
-        startRun(model, seed: 111)
+        startRun(model, seed: DailyWorld.seeds[0])
         model.pause()
 
         let failed = expectEvent(model, .saveFailed)
@@ -1647,7 +1628,7 @@ final class RunLoadTransitionTests: XCTestCase {
     func testResumeBeforeSaveCallbackDoesNotQuit() async throws {
         let dir = try makeTempDir()
         let model = makeModel(dir)
-        startRun(model, seed: 121)
+        startRun(model, seed: DailyWorld.seeds[0])
         model.pause()
 
         let saved = expectEvent(model, .saveCompleted)
@@ -1668,13 +1649,13 @@ final class RunLoadTransitionTests: XCTestCase {
         try Data("not a save".utf8).write(to: dir.appendingPathComponent("slot_\(slot).nrsv"))
     }
 
-    /// A paused run (seed 202) over slot 1 valid (seed 201), slot 2 corrupted,
+    /// A paused run (`DailyWorld.seeds[0]`) over slot 1 valid (`DailyWorld.seeds[2]`), slot 2 corrupted,
     /// slot 3 absent. With `openPicker`, Save & Quit has been clicked.
     private func makeSaveQuitModel(_ dir: URL, openPicker: Bool = true) throws -> GameModel {
         let model = makeModel(dir)
-        try writeValidSave(dir, seed: 201)
+        try writeValidSave(dir, seed: DailyWorld.seeds[2])
         try writeCorruptSlot(dir, slot: 2)
-        startRun(model, seed: 202)
+        startRun(model, seed: DailyWorld.seeds[0])
         model.pause()
         if openPicker { model.handleActionTag(.pauseSaveQuit) }
         return model
@@ -1695,7 +1676,7 @@ final class RunLoadTransitionTests: XCTestCase {
         XCTAssertEqual(model.slotPicker, .save)
         XCTAssertEqual(model.displayState?.slotPicker, .save)
         XCTAssertEqual(model.appScreen, .paused)
-        XCTAssertEqual(model.saveSlotStatuses.map { $0.metadata?.seed }, [201, nil, nil])
+        XCTAssertEqual(model.saveSlotStatuses.map { $0.metadata?.seed }, [DailyWorld.seeds[2], nil, nil])
         XCTAssertEqual(model.saveSlotStatuses[1], .corrupted)
         XCTAssertEqual(model.saveSlotStatuses[2], .empty)
         XCTAssertEqual(try directoryContents(dir), before)
@@ -1717,7 +1698,7 @@ final class RunLoadTransitionTests: XCTestCase {
         XCTAssertFalse(model.isPaused)
         XCTAssertNil(model.slotPicker)
         XCTAssertNil(model.slotConfirmation)
-        XCTAssertEqual(model.saveSlotStatuses[2].metadata?.seed, 202)
+        XCTAssertEqual(model.saveSlotStatuses[2].metadata?.seed, DailyWorld.seeds[0])
         XCTAssertEqual(try fileData(dir, "slot_1.nrsv"), slot1)
         XCTAssertEqual(try fileData(dir, "slot_1.meta.json"), slot1Meta)
         XCTAssertEqual(try fileData(dir, "slot_2.nrsv"), slot2)
@@ -1728,7 +1709,7 @@ final class RunLoadTransitionTests: XCTestCase {
         let model = try makeSaveQuitModel(dir)
         XCTAssertEqual(model.saveSlotStatuses[2], .empty)
 
-        _ = try writeValidSaveFile(dir, seed: 303, slot: 3)
+        _ = try writeValidSaveFile(dir, seed: DailyWorld.seeds[3], slot: 3)
         let external = try fileData(dir, "slot_3.nrsv")
         let externalMeta = try fileData(dir, "slot_3.meta.json")
 
@@ -1803,7 +1784,7 @@ final class RunLoadTransitionTests: XCTestCase {
 
         XCTAssertEqual(model.appScreen, .title)
         XCTAssertNil(model.slotPicker)
-        XCTAssertEqual(model.saveSlotStatuses[0].metadata?.seed, 202)
+        XCTAssertEqual(model.saveSlotStatuses[0].metadata?.seed, DailyWorld.seeds[0])
         XCTAssertEqual(try fileData(dir, "slot_2.nrsv"), slot2)
         XCTAssertFalse(FileManager.default.fileExists(atPath: dir.appendingPathComponent("slot_3.nrsv").path))
     }
@@ -1820,7 +1801,7 @@ final class RunLoadTransitionTests: XCTestCase {
         await waitFor(saved, model)
 
         XCTAssertEqual(model.appScreen, .title)
-        XCTAssertEqual(model.saveSlotStatuses[1].metadata?.seed, 202)
+        XCTAssertEqual(model.saveSlotStatuses[1].metadata?.seed, DailyWorld.seeds[0])
         XCTAssertEqual(try fileData(dir, "slot_1.nrsv"), slot1)
         XCTAssertEqual(try fileData(dir, "slot_1.meta.json"), slot1Meta)
     }
@@ -1852,7 +1833,7 @@ final class RunLoadTransitionTests: XCTestCase {
         XCTAssertEqual(completed, 1)
         XCTAssertEqual(model.appScreen, .title)
         XCTAssertEqual(try fileData(dir, "slot_1.nrsv"), slot1)
-        XCTAssertEqual(model.saveSlotStatuses[2].metadata?.seed, 202)
+        XCTAssertEqual(model.saveSlotStatuses[2].metadata?.seed, DailyWorld.seeds[0])
     }
 
     func testSelectWhileSaveQuitPendingDoesNotRefreshSlots() async throws {
@@ -1882,7 +1863,7 @@ final class RunLoadTransitionTests: XCTestCase {
         XCTAssertTrue(model.isPaused)
         XCTAssertNil(model.slotPicker)
         XCTAssertNil(model.slotConfirmation)
-        XCTAssertEqual(model.currentBundle?.seed, 202, "the run stays after a failed Save & Quit")
+        XCTAssertEqual(model.currentBundle?.seed, DailyWorld.seeds[0], "the run stays after a failed Save & Quit")
         let error = try XCTUnwrap(model.saveError)
         XCTAssertEqual(error, "Save failed: could not write the file")
         let state = try XCTUnwrap(model.displayState)
@@ -1930,11 +1911,11 @@ final class RunLoadTransitionTests: XCTestCase {
         model.handleActionTag(.slotPickerSelect(1))
         XCTAssertNotNil(model.slotConfirmation)
 
-        model.newRun(seed: 203)
+        model.newRun(seed: DailyWorld.seeds[4])
         XCTAssertNil(model.slotPicker)
         XCTAssertNil(model.slotConfirmation)
         XCTAssertFalse(model.isPaused)
-        pumpUntilLoaded(model, seed: 203)
+        pumpUntilLoaded(model, seed: DailyWorld.seeds[4])
 
         model.pause()
         model.handleActionTag(.pauseSaveQuit)
@@ -1959,12 +1940,12 @@ final class RunLoadTransitionTests: XCTestCase {
         before.filter { !Self.slot2Files.contains($0.key) }
     }
 
-    /// Title screen with the load picker open over slot 1 valid (seed 301), slot 2
-    /// corrupted with a sidecar and both `.tmp` files, slot 3 valid (seed 303).
+    /// Title screen with the load picker open over slot 1 valid (`DailyWorld.seeds[4]`), slot 2
+    /// corrupted with a sidecar and both `.tmp` files, slot 3 valid (`DailyWorld.seeds[3]`).
     private func makeLoadPickerModel(_ dir: URL) throws -> GameModel {
         let model = makeModel(dir)
-        _ = try writeValidSaveFile(dir, seed: 301, slot: 1)
-        _ = try writeValidSaveFile(dir, seed: 303, slot: 3)
+        _ = try writeValidSaveFile(dir, seed: DailyWorld.seeds[4], slot: 1)
+        _ = try writeValidSaveFile(dir, seed: DailyWorld.seeds[3], slot: 3)
         try writeCorruptSlot(dir, slot: 2)
         for name in Self.slot2Files where name != "slot_2.nrsv" {
             try Data("x".utf8).write(to: dir.appendingPathComponent(name))
@@ -1997,8 +1978,8 @@ final class RunLoadTransitionTests: XCTestCase {
         XCTAssertEqual(after, withoutSlot2(before))
         XCTAssertEqual(after["slot_1.nrsv"], before["slot_1.nrsv"])
         XCTAssertEqual(after["slot_3.nrsv"], before["slot_3.nrsv"])
-        XCTAssertEqual(model.saveSlotStatuses[0].metadata?.seed, 301)
-        XCTAssertEqual(model.saveSlotStatuses[2].metadata?.seed, 303)
+        XCTAssertEqual(model.saveSlotStatuses[0].metadata?.seed, DailyWorld.seeds[4])
+        XCTAssertEqual(model.saveSlotStatuses[2].metadata?.seed, DailyWorld.seeds[3])
     }
 
     func testDeleteCancelAndEscapeLeaveFilesByteIdentical() throws {
@@ -2075,7 +2056,7 @@ final class RunLoadTransitionTests: XCTestCase {
 
         model.handleActionTag(.slotDeleteRequest(2))
         XCTAssertEqual(model.slotConfirmation, SlotConfirmation(kind: .delete, slot: 2))
-        _ = try writeValidSaveFile(dir, seed: 303, slot: 2)
+        _ = try writeValidSaveFile(dir, seed: DailyWorld.seeds[3], slot: 2)
         let before = try directoryContents(dir)
 
         model.handleActionTag(.slotDeleteConfirm)
@@ -2083,7 +2064,7 @@ final class RunLoadTransitionTests: XCTestCase {
         XCTAssertNil(model.slotConfirmation)
         XCTAssertEqual(model.slotPicker, .save)
         XCTAssertNil(model.saveError)
-        XCTAssertEqual(model.saveSlotStatuses[1].metadata?.seed, 303)
+        XCTAssertEqual(model.saveSlotStatuses[1].metadata?.seed, DailyWorld.seeds[3])
         XCTAssertEqual(try directoryContents(dir), before)
     }
 
@@ -2106,7 +2087,7 @@ final class RunLoadTransitionTests: XCTestCase {
 
         await waitFor(loaded, model)
         XCTAssertEqual(model.appScreen, .playing)
-        XCTAssertEqual(model.currentBundle?.seed, 301)
+        XCTAssertEqual(model.currentBundle?.seed, DailyWorld.seeds[4])
         XCTAssertEqual(try directoryContents(dir), before)
     }
 
@@ -2125,7 +2106,7 @@ final class RunLoadTransitionTests: XCTestCase {
 
         XCTAssertEqual(model.appScreen, .title)
         XCTAssertNil(model.slotPicker)
-        XCTAssertEqual(model.saveSlotStatuses[2].metadata?.seed, 202)
+        XCTAssertEqual(model.saveSlotStatuses[2].metadata?.seed, DailyWorld.seeds[0])
         XCTAssertEqual(try fileData(dir, "slot_2.nrsv"), slot2)
         XCTAssertEqual(model.saveSlotStatuses[1], .corrupted)
     }
@@ -2221,10 +2202,10 @@ final class RunLoadTransitionTests: XCTestCase {
         await waitFor(failed, model)
     }
 
-    /// Title screen after the load of the flipped slot 1 (seed 31) failed.
+    /// Title screen after the load of the flipped slot 1 (`DailyWorld.seeds[1]`) failed.
     private func makeMarkedModel(_ dir: URL) async throws -> GameModel {
         let model = makeModel(dir)
-        try writeValidSave(dir, seed: 31)
+        try writeValidSave(dir, seed: DailyWorld.seeds[1])
         try flipPayloadByte(dir, slot: 1)
         model.refreshSaveSlots()
         try await failLoad(model, slot: 1)
@@ -2236,13 +2217,13 @@ final class RunLoadTransitionTests: XCTestCase {
     func testFailedContentLoadListsOnlyThatSlotCorrupted() async throws {
         let dir = try makeTempDir()
         let model = makeModel(dir)
-        try writeValidSave(dir, seed: 31)
-        try writeValidSave(dir, seed: 201, slot: 2)
+        try writeValidSave(dir, seed: DailyWorld.seeds[1])
+        try writeValidSave(dir, seed: DailyWorld.seeds[2], slot: 2)
         try flipPayloadByte(dir, slot: 1)
         model.refreshSaveSlots()
-        XCTAssertEqual(model.saveSlotStatuses[0].metadata?.seed, 31)
+        XCTAssertEqual(model.saveSlotStatuses[0].metadata?.seed, DailyWorld.seeds[1])
         let slot2 = model.saveSlotStatuses[1]
-        XCTAssertEqual(slot2.metadata?.seed, 201)
+        XCTAssertEqual(slot2.metadata?.seed, DailyWorld.seeds[2])
 
         try await failLoad(model, slot: 1)
 
@@ -2259,7 +2240,7 @@ final class RunLoadTransitionTests: XCTestCase {
     func testMidFileFlipFailsTheChecksumAndTheMarkedSlotCanBeDeleted() async throws {
         let dir = try makeTempDir()
         let model = makeModel(dir)
-        try writeValidSave(dir, seed: 31)
+        try writeValidSave(dir, seed: DailyWorld.seeds[1])
         let byteCount = try Data(contentsOf: dir.appendingPathComponent("slot_1.nrsv")).count
         try flipPayloadByte(dir, slot: 1, at: byteCount / 2)
         guard case .success(let loaded, _) = try SaveStore(directory: dir).load(slot: 1) else {
@@ -2296,18 +2277,18 @@ final class RunLoadTransitionTests: XCTestCase {
         XCTAssertEqual(model.saveSlotStatuses[0], .empty)
         XCTAssertFalse(model.corruptedSlotMarks.isMarked(slot: 1))
 
-        startRun(model, seed: 202)
+        startRun(model, seed: DailyWorld.seeds[0])
         model.pause()
         let saved = expectEvent(model, .saveCompleted)
         model.saveRun(slot: 1)
         await waitFor(saved, model)
-        XCTAssertEqual(model.saveSlotStatuses[0].metadata?.seed, 202)
+        XCTAssertEqual(model.saveSlotStatuses[0].metadata?.seed, DailyWorld.seeds[0])
     }
 
     func testSuccessfulSaveToMarkedSlotEndsTheMark() async throws {
         let dir = try makeTempDir()
         let model = try await makeMarkedModel(dir)
-        startRun(model, seed: 202)
+        startRun(model, seed: DailyWorld.seeds[0])
         model.pause()
 
         let saved = expectEvent(model, .saveCompleted)
@@ -2315,14 +2296,14 @@ final class RunLoadTransitionTests: XCTestCase {
         await waitFor(saved, model)
 
         XCTAssertFalse(model.corruptedSlotMarks.isMarked(slot: 1))
-        XCTAssertEqual(model.saveSlotStatuses[0].metadata?.seed, 202)
+        XCTAssertEqual(model.saveSlotStatuses[0].metadata?.seed, DailyWorld.seeds[0])
     }
 
     func testFailedSaveToMarkedSlotKeepsTheMark() async throws {
         try XCTSkipIf(geteuid() == 0, "a read-only folder does not stop root")
         let dir = try makeTempDir()
         let model = try await makeMarkedModel(dir)
-        startRun(model, seed: 202)
+        startRun(model, seed: DailyWorld.seeds[0])
         model.pause()
         try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: dir.path)
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir.path) }
@@ -2339,7 +2320,7 @@ final class RunLoadTransitionTests: XCTestCase {
     func testUnsupportedFormatVersionDoesNotMarkTheSlot() async throws {
         let dir = try makeTempDir()
         let model = makeModel(dir)
-        try writeValidSave(dir, seed: 31)
+        try writeValidSave(dir, seed: DailyWorld.seeds[1])
         let dataURL = dir.appendingPathComponent("slot_1.nrsv")
         var data = try Data(contentsOf: dataURL)
         data[4] = 99
@@ -2361,15 +2342,15 @@ final class RunLoadTransitionTests: XCTestCase {
         try await failLoad(model, slot: 1)
 
         XCTAssertFalse(model.corruptedSlotMarks.isMarked(slot: 1))
-        XCTAssertEqual(model.saveSlotStatuses[0].metadata?.seed, 31)
+        XCTAssertEqual(model.saveSlotStatuses[0].metadata?.seed, DailyWorld.seeds[1])
         model.refreshSaveSlots()
-        XCTAssertEqual(model.saveSlotStatuses[0].metadata?.seed, 31)
+        XCTAssertEqual(model.saveSlotStatuses[0].metadata?.seed, DailyWorld.seeds[1])
     }
 
     func testUnknownCreatureKindDoesNotMarkTheSlot() async throws {
         let dir = try makeTempDir()
         let model = makeModel(dir)
-        let run = try writeValidSaveFile(dir, seed: 31).run
+        let run = try writeValidSaveFile(dir, seed: DailyWorld.seeds[1]).run
         let kind = try XCTUnwrap(run.creatures.first).kind.rawValue
         let unknown = String(repeating: "?", count: kind.utf8.count)
         // Same length, and the header digest covers material cells only.
@@ -2388,16 +2369,16 @@ final class RunLoadTransitionTests: XCTestCase {
         try await failLoad(model, slot: 1)
 
         XCTAssertFalse(model.corruptedSlotMarks.isMarked(slot: 1))
-        XCTAssertEqual(model.saveSlotStatuses[0].metadata?.seed, 31)
+        XCTAssertEqual(model.saveSlotStatuses[0].metadata?.seed, DailyWorld.seeds[1])
         model.refreshSaveSlots()
-        XCTAssertEqual(model.saveSlotStatuses[0].metadata?.seed, 31)
+        XCTAssertEqual(model.saveSlotStatuses[0].metadata?.seed, DailyWorld.seeds[1])
     }
 
     func testUnreadableSlotIsNotMarked() throws {
         try XCTSkipIf(geteuid() == 0, "permissions do not stop root")
         let dir = try makeTempDir()
         let model = makeModel(dir)
-        try writeValidSave(dir, seed: 31)
+        try writeValidSave(dir, seed: DailyWorld.seeds[1])
         let path = dir.appendingPathComponent("slot_1.nrsv").path
         try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: path)
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: path) }
@@ -2407,14 +2388,14 @@ final class RunLoadTransitionTests: XCTestCase {
         model.refreshSaveSlots()
 
         XCTAssertFalse(model.corruptedSlotMarks.isMarked(slot: 1))
-        XCTAssertEqual(model.saveSlotStatuses[0].metadata?.seed, 31)
+        XCTAssertEqual(model.saveSlotStatuses[0].metadata?.seed, DailyWorld.seeds[1])
     }
 
     func testLoadIgnoredWhileAnotherIsPendingMarksOnlyTheFirstSlot() async throws {
         let dir = try makeTempDir()
         let model = makeModel(dir)
-        try writeValidSave(dir, seed: 31)
-        try writeValidSave(dir, seed: 201, slot: 2)
+        try writeValidSave(dir, seed: DailyWorld.seeds[1])
+        try writeValidSave(dir, seed: DailyWorld.seeds[2], slot: 2)
         try flipPayloadByte(dir, slot: 1)
         try flipPayloadByte(dir, slot: 2)
         model.refreshSaveSlots()
@@ -2426,7 +2407,7 @@ final class RunLoadTransitionTests: XCTestCase {
         await waitFor(failed, model)
 
         XCTAssertEqual(model.saveSlotStatuses[0], .corrupted)
-        XCTAssertEqual(model.saveSlotStatuses[1].metadata?.seed, 201)
+        XCTAssertEqual(model.saveSlotStatuses[1].metadata?.seed, DailyWorld.seeds[2])
         XCTAssertFalse(model.corruptedSlotMarks.isMarked(slot: 2))
     }
 
@@ -2434,14 +2415,14 @@ final class RunLoadTransitionTests: XCTestCase {
         let dir = try makeTempDir()
         let model = GameModel(settingsStorage: InMemorySettingsStorage(), startsSimulationThread: false)
         SaveStore.setSharedForTesting(SaveStore(directory: dir))
-        model.startTitleRun(seed: 202)
+        model.startTitleRun(seed: DailyWorld.seed)
         let deadline = Date().addingTimeInterval(hostTestHangLimit)
         while model.loadingProgress != nil, Date() < deadline {
             model.simulationWorker.pump(steps: 1)
             pumpFrames(model, 1)
         }
         XCTAssertNil(model.loadingProgress, "Loading screen never dismissed")
-        try writeDamagedSave(dir, seed: 31)
+        try writeDamagedSave(dir, seed: DailyWorld.seeds[1])
         model.refreshSaveSlots()
         let damaged = try fileData(dir, "slot_1.nrsv")
 
@@ -2461,20 +2442,20 @@ final class RunLoadTransitionTests: XCTestCase {
 
         XCTAssertNotEqual(try fileData(dir, "slot_1.nrsv"), damaged)
         XCTAssertFalse(model.corruptedSlotMarks.isMarked(slot: 1))
-        XCTAssertEqual(model.saveSlotStatuses[0].metadata?.seed, 202)
+        XCTAssertEqual(model.saveSlotStatuses[0].metadata?.seed, DailyWorld.seeds[0])
     }
 
     func testDeleteRequestAfterMarkedSlotIsRewrittenIsRefused() async throws {
         let dir = try makeTempDir()
         let model = try await makeMarkedModel(dir)
         model.handleActionTag(.titleContinue)
-        try writeValidSave(dir, seed: 201)
+        try writeValidSave(dir, seed: DailyWorld.seeds[2])
 
         model.handleActionTag(.slotDeleteRequest(1))
 
         XCTAssertNil(model.slotConfirmation)
         XCTAssertFalse(model.corruptedSlotMarks.isMarked(slot: 1))
-        XCTAssertEqual(model.saveSlotStatuses[0].metadata?.seed, 201)
+        XCTAssertEqual(model.saveSlotStatuses[0].metadata?.seed, DailyWorld.seeds[2])
     }
 
     func testDeleteConfirmSparesASlotRewrittenWhileTheDialogWasOpen() async throws {
@@ -2483,14 +2464,14 @@ final class RunLoadTransitionTests: XCTestCase {
         model.handleActionTag(.titleContinue)
         model.handleActionTag(.slotDeleteRequest(1))
         XCTAssertEqual(model.slotConfirmation, SlotConfirmation(kind: .delete, slot: 1))
-        try writeValidSave(dir, seed: 201)
+        try writeValidSave(dir, seed: DailyWorld.seeds[2])
         let before = try directoryContents(dir)
 
         model.handleActionTag(.slotDeleteConfirm)
 
         XCTAssertEqual(try directoryContents(dir), before)
         XCTAssertFalse(model.corruptedSlotMarks.isMarked(slot: 1))
-        XCTAssertEqual(model.saveSlotStatuses[0].metadata?.seed, 201)
+        XCTAssertEqual(model.saveSlotStatuses[0].metadata?.seed, DailyWorld.seeds[2])
     }
 
     func testFailedDeleteOfMarkedSlotKeepsTheMark() async throws {

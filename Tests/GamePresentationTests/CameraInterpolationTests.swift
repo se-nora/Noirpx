@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import GamePresentation
 import SimulationCore
@@ -640,7 +641,7 @@ final class CameraInterpolationTests: XCTestCase {
         cells: [CellPosition]
     ) -> SimulationSnapshot {
         let config = CaveBiomeRoster.config(forLevel: 1, height: 64)
-        var run = try! CaveRun(seed: 1, width: 128, height: 64, level: 1, biomeConfig: config)
+        var run = try! CaveRun(seed: DailyWorld.seed, width: 128, height: 64, level: 1, biomeConfig: config)
         let runStartTick = run.currentTick
         let advancesNeeded = targetTick > runStartTick ? targetTick - runStartTick : 0
         for _ in 0..<Int(advancesNeeded) {

@@ -1,6 +1,7 @@
 /// Persistence of carried wand parts and assembled wands' installed-part
 /// records: the optional wand-parts block of the run save (header flag bit 6).
 @testable import SimulationCore
+import WorldTestSupport
 import XCTest
 
 final class WandPartSaveTests: XCTestCase {
@@ -50,7 +51,7 @@ final class WandPartSaveTests: XCTestCase {
     }
 
     private func levelRun() throws -> CaveRun {
-        try CaveRun(seed: 1, width: 128, height: 64)
+        try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
     }
 
     private func sanctuaryRun(perks: [PerkType] = []) throws -> CaveRun {
@@ -215,7 +216,7 @@ final class WandPartSaveTests: XCTestCase {
     }
 
     func testBlockFollowsCreatureRelationsAndRerolledSanctuary() throws {
-        var run = try CaveRun(seed: 42, width: 512, height: 256, level: 1)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 512, height: 256, level: 1)
         let origin = run.character.position
         XCTAssertNotNil(run.addCreature(kind: .crawler, at: CellPosition(x: origin.x + 8, y: origin.y)))
         run.testMutateCreature(at: run.creatures.count - 1) { $0.provoked = true }

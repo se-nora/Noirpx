@@ -9,8 +9,9 @@ import XCTest
 @MainActor
 final class MusicLowHealthTests: XCTestCase {
 
-    private static let seed: UInt64 = 0x5EED
-    private static let biome = "biome/surface/explore_a"
+    private static let seed: UInt64 = DailyWorld.seed
+    private static let biome = "biome/surface/explore_"
+        + (MusicVariant.usesAlternate(seed: seed, level: 1) ? "b" : "a")
     private static let low = "state/low_health"
     private static let loading = "loading/descent_hum"
 

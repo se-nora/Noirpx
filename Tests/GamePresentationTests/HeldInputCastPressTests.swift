@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 import GamePresentation
 import SimulationCore
@@ -34,7 +35,7 @@ final class HeldInputCastPressTests: XCTestCase {
     /// A tap through the worker's order (attempt, tick, stop check) fires
     /// exactly the first spell, then the release cancels the rest.
     func testTapFiresOneSpellThroughWandController() throws {
-        let run = try CaveRun(seed: 9, width: 256, height: 128, level: 1)
+        let run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128, level: 1)
         let wand = run.activeWand
         var controller = WandController(
             wand: wand,

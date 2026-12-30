@@ -1,6 +1,7 @@
 /// `CaveRun.kick(facing:)`: which rigid bodies it reaches, the exact impulse each gets,
 /// when it is refused, its cooldown, and that it leaves no trace outside the bodies.
 @testable import SimulationCore
+import WorldTestSupport
 import XCTest
 
 final class CharacterKickTests: XCTestCase {
@@ -443,7 +444,7 @@ final class CharacterKickTests: XCTestCase {
     /// A cave run that has kicked once, 20 ticks in.
     private func makeKickedGeneratedRun(width: Int, height: Int,
                                         modifiers: RunModifiers = .none) throws -> (run: CaveRun, readyTick: UInt64) {
-        var run = try CaveRun(seed: 42, width: width, height: height, modifiers: modifiers)
+        var run = try CaveRun(seed: DailyWorld.seed, width: width, height: height, modifiers: modifiers)
         try advance(&run, ticks: 20)
         XCTAssertTrue(run.kick(facing: 1))
         XCTAssertEqual(run.kickReadyTick, run.simulation.currentTick + 15)

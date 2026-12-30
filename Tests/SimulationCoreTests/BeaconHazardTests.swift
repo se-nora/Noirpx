@@ -1,37 +1,43 @@
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 
 final class BeaconHazardTests: XCTestCase {
     private let frozen = ChunkRegion(x: 100...100, y: 100...100)
 
+    /// Walks the seed's course to the first column where the body touches the
+    /// vent, four cells before the vent's first column.
     private func reachVent() throws -> BeaconRun {
-        var run = try BeaconRun(seed: 42)
+        var run = try BeaconRun(seed: DailyWorld.seed)
+        let contactX = run.course.ventX.lowerBound - 4
         var jumped = false
-        for _ in 0..<300 where run.outcome == .playing && run.character.position.x < 119 {
-            let gap = !jumped && run.character.position.x >= 31 && run.character.grounded
+        for _ in 0..<300 where run.outcome == .playing && run.character.position.x < contactX {
+            let gap = !jumped && run.character.position.x >= run.course.gap.lowerBound - 5 && run.character.grounded
             if gap { jumped = true }
             try run.advance(horizontal: 1, jump: gap, pulse: run.character.position.x >= 50)
         }
-        XCTAssertEqual(run.character.position.x, 119)
+        XCTAssertEqual(run.character.position.x, contactX)
         XCTAssertEqual(run.health, 2)
         XCTAssertEqual(run.collected, [true, true])
         return run
     }
 
     func testVentContactUsesHalfOpenBodyBoundaries() throws {
-        let run = try BeaconRun()
-        XCTAssertFalse(run.touchesVent(.init(x: 118, y: 0)))
-        XCTAssertTrue(run.touchesVent(.init(x: 119, y: 0)))
-        XCTAssertTrue(run.touchesVent(.init(x: 129, y: 6)))
-        XCTAssertFalse(run.touchesVent(.init(x: 130, y: 0)))
-        XCTAssertFalse(run.touchesVent(.init(x: 123, y: 7)))
-        XCTAssertFalse(run.touchesVent(.init(x: 123, y: -9)))
-        XCTAssertTrue(run.touchesVent(.init(x: 123, y: -8)))
+        let run = try BeaconRun(seed: DailyWorld.seed)
+        let vent = run.course.ventX
+        XCTAssertFalse(run.touchesVent(.init(x: vent.lowerBound - 5, y: 0)))
+        XCTAssertTrue(run.touchesVent(.init(x: vent.lowerBound - 4, y: 0)))
+        XCTAssertTrue(run.touchesVent(.init(x: vent.upperBound, y: 6)))
+        XCTAssertFalse(run.touchesVent(.init(x: vent.upperBound + 1, y: 0)))
+        XCTAssertFalse(run.touchesVent(.init(x: vent.lowerBound, y: 7)))
+        XCTAssertFalse(run.touchesVent(.init(x: vent.lowerBound, y: -9)))
+        XCTAssertTrue(run.touchesVent(.init(x: vent.lowerBound, y: -8)))
     }
 
     func testDamageCadenceAndFailureBeatsGoalAndPulse() throws {
         try skipUnlessSlowTier()
         var run = try reachVent()
+        let vent = run.course.ventX.lowerBound
         for _ in 1..<BeaconRun.damageIntervalTicks {
             try run.advance(horizontal: 0, jump: false)
             XCTAssertEqual(run.health, 2)
@@ -40,24 +46,24 @@ final class BeaconHazardTests: XCTestCase {
         XCTAssertEqual(run.health, 1)
         XCTAssertEqual(run.damageCooldown, BeaconRun.damageIntervalTicks)
         for _ in 0..<6 { try run.advance(horizontal: 1, jump: false) }
-        XCTAssertEqual(run.character.position.x, 125)
+        XCTAssertEqual(run.character.position.x, vent + 2)
         while run.damageCooldown > 1 {
             try run.advance(horizontal: 0, jump: false)
         }
-        try run.paint(.fire, at: .init(x: 130, y: 0))
+        try run.paint(.fire, at: .init(x: vent + 7, y: 0))
         try run.advance(horizontal: 1, jump: false, pulse: true)
-        XCTAssertEqual(run.character.position.x, 126)
+        XCTAssertEqual(run.character.position.x, vent + 3)
         XCTAssertEqual(run.health, 0)
         XCTAssertEqual(run.outcome, .exhausted)
         XCTAssertEqual(run.lastDamageSource, .fire)
         XCTAssertEqual(run.pulseCooldown, 0)
         let snapshot = run.simulation.snapshot
         try run.advance(horizontal: 1, jump: true, pulse: true)
-        try run.paint(.water, at: .init(x: 125, y: 1))
+        try run.paint(.water, at: .init(x: vent + 2, y: 1))
         XCTAssertEqual(run.simulation.snapshot, snapshot)
         XCTAssertEqual(run.health, 0)
 
-        run = try BeaconRun()
+        run = try BeaconRun(seed: DailyWorld.seed)
         XCTAssertEqual(run.health, BeaconRun.maximumHealth)
         XCTAssertEqual(run.damageCooldown, 0)
         XCTAssertEqual(run.ventCooling, 0)
@@ -83,7 +89,7 @@ final class BeaconHazardTests: XCTestCase {
 
     func testWaterCoolsAfterPhysicsAndVentRecovers() throws {
         var run = try reachVent()
-        let water = CellPosition(x: 126, y: 1)
+        let water = CellPosition(x: run.course.ventX.lowerBound + 3, y: 1)
         try run.paint(.water, at: water)
         try run.advance(horizontal: 0, jump: false)
         XCTAssertEqual(run.ventCooling, BeaconRun.ventCoolingTicks)
@@ -109,8 +115,8 @@ final class BeaconHazardTests: XCTestCase {
 
     func testWaterPaintedAtVisibleBaseCoolsAfterFallingOntoFloor() throws {
         var run = try reachVent()
-        let base = CellPosition(x: 126, y: 0)
-        let floor = CellPosition(x: 126, y: -2)
+        let base = CellPosition(x: run.course.ventX.lowerBound + 3, y: 0)
+        let floor = CellPosition(x: base.x, y: -2)
         XCTAssertEqual(try run.simulation.snapshot.material(at: floor), .solid)
         while run.damageCooldown > 2 {
             try run.advance(horizontal: 0, jump: false)
@@ -120,7 +126,7 @@ final class BeaconHazardTests: XCTestCase {
         try run.advance(horizontal: 0, jump: false)
         try run.advance(horizontal: 0, jump: false)
         XCTAssertEqual(try run.simulation.snapshot.material(at: base), .empty)
-        XCTAssertEqual(try run.simulation.snapshot.material(at: .init(x: 126, y: -1)), .water)
+        XCTAssertEqual(try run.simulation.snapshot.material(at: .init(x: base.x, y: -1)), .water)
         XCTAssertEqual(run.ventCooling, BeaconRun.ventCoolingTicks)
         XCTAssertEqual(run.damageCooldown, 0)
         XCTAssertEqual(run.health, 2)
@@ -136,8 +142,8 @@ final class BeaconHazardTests: XCTestCase {
 
     func testSensorSamplesAfterFireReactionAndHeldWaterRefreshesCooling() throws {
         var run = try reachVent()
-        let water = CellPosition(x: 126, y: 0)
-        let fire = CellPosition(x: 125, y: 0)
+        let water = CellPosition(x: run.course.ventX.lowerBound + 3, y: 0)
+        let fire = CellPosition(x: water.x - 1, y: 0)
         try run.paint(.water, at: water)
         try run.paint(.fire, at: fire)
         try run.advance(horizontal: 0, jump: false)
@@ -156,7 +162,7 @@ final class BeaconHazardTests: XCTestCase {
     }
 
     func testFireDamagesWhenFrozenAndExpiresWhenThawed() throws {
-        var run = try BeaconRun()
+        var run = try BeaconRun(seed: DailyWorld.seed)
         let body = run.character.position
         try run.paint(.fire, at: body)
         try run.advance(horizontal: 0, jump: false, activeChunks: frozen)
@@ -172,16 +178,16 @@ final class BeaconHazardTests: XCTestCase {
     }
 
     func testJumpAvoidsVentAndCompletesCourseUnhurt() throws {
-        var run = try BeaconRun()
+        var run = try BeaconRun(seed: DailyWorld.seed)
         var gapJump = false
         var ventJump = false
         for _ in 0..<300 where run.outcome == .playing {
             let x = run.character.position.x
-            let gap = !gapJump && x >= 31 && run.character.grounded
-            let vent = !ventJump && x >= 113 && run.character.grounded
+            let gap = !gapJump && x >= run.course.gap.lowerBound - 5 && run.character.grounded
+            let vent = !ventJump && x >= run.course.ventX.lowerBound - 10 && run.character.grounded
             if gap { gapJump = true }
             if vent { ventJump = true }
-            try run.advance(horizontal: x < 130 ? 1 : 0, jump: gap || vent, pulse: x >= 50)
+            try run.advance(horizontal: x < run.course.goal.x ? 1 : 0, jump: gap || vent, pulse: x >= 50)
         }
         XCTAssertTrue(ventJump)
         XCTAssertEqual(run.outcome, .won)
@@ -191,7 +197,7 @@ final class BeaconHazardTests: XCTestCase {
     func testIdenticalReplayAndSurvivingGoal() throws {
         func play() throws -> BeaconRun {
             var run = try reachVent()
-            try run.paint(.water, at: .init(x: 126, y: 1))
+            try run.paint(.water, at: .init(x: run.course.ventX.lowerBound + 3, y: 1))
             for _ in 0..<15 where run.outcome == .playing {
                 try run.advance(horizontal: 1, jump: false)
             }

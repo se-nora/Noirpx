@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 
@@ -5,7 +6,7 @@ import XCTest
 /// one band per biome in roster order, each with two pocket materials derived
 /// from its biome, and no band's materials leaking into another band.
 final class StreamedBandPaletteTests: XCTestCase {
-    private let seed: UInt64 = 0x5717_EA3D_0000_0001
+    private let seed: UInt64 = DailyWorld.seed
     private let generationChunkWidth = 512
 
     // MARK: - Roster order
@@ -120,7 +121,7 @@ final class StreamedBandPaletteTests: XCTestCase {
     /// materials is taken; no rect generated on the way may have different
     /// pocket materials 8-adjacent.
     func testSampledBoundaryPocketMaterialsAreNeverAdjacent() {
-        for seed in [self.seed, 1] {
+        for seed in DailyWorld.seeds {
             assertSampledBoundaryPocketMaterialsAreNeverAdjacent(seed: seed)
         }
     }

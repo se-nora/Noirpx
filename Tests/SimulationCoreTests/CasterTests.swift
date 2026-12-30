@@ -1,6 +1,7 @@
 /// The hexmage: a creature that casts its own wand at the player, telegraphs,
 /// keeps its distance and cannot be saved while it lives.
 @testable import SimulationCore
+import WorldTestSupport
 import XCTest
 
 final class CasterTests: XCTestCase {
@@ -373,7 +374,7 @@ final class CasterTests: XCTestCase {
     // MARK: - Saves
 
     private func levelRun(with kind: Creature.Kind) throws -> (run: CaveRun, id: UInt64) {
-        var run = try CaveRun(seed: 42, width: 512, height: 256, level: 1)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 512, height: 256, level: 1)
         let position = CellPosition(x: run.character.position.x + 10, y: run.character.position.y)
         let id = try XCTUnwrap(run.addCreature(kind: kind, at: position, direction: 1))
         return (run, id)

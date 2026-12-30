@@ -1,9 +1,10 @@
+import WorldTestSupport
 import XCTest
 @testable import GamePresentation
 import SimulationCore
 
 final class BackgroundBiomeSourceTests: XCTestCase {
-    private let generator = StreamedWorldGenerator(seed: 1)
+    private let generator = StreamedWorldGenerator(seed: DailyWorld.seed)
 
     private func chunks(x: ClosedRange<Int>, y: ClosedRange<Int>) -> Set<ChunkPosition> {
         Set(x.flatMap { chunkX in y.map { ChunkPosition(x: chunkX, y: $0) } })

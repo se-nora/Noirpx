@@ -62,8 +62,8 @@ final class ReadRecorder: @unchecked Sendable {
 /// models with a started simulation thread and a store whose slot reads a
 /// `ReadRecorder` sees: the save file is read on the worker, never on main.
 final class RunLoadOffMainHostTests: XCTestCase {
-    private static let caveSeed: UInt64 = 4_242
-    private static let streamedSeed: UInt64 = 0x5717_EA3D_0000_0011
+    private static let caveSeed = DailyWorld.seeds[1]
+    private static let streamedSeed: UInt64 = DailyWorld.seed
 
     // MARK: - Helpers
 

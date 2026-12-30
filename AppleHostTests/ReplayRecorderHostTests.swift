@@ -11,7 +11,7 @@ import SandboxScenarios
 /// one header line, then one line per consumed input, ticks 1, 2, 3, ... .
 final class ReplayRecorderHostTests: XCTestCase {
 
-    private static let seed: UInt64 = 7
+    private static let seed: UInt64 = DailyWorld.seed
 
     private struct HeaderLine: Decodable {
         struct Size: Decodable {
@@ -357,9 +357,9 @@ final class ReplayRecorderHostTests: XCTestCase {
         let (worker, _, directory) = try makeWorker()
         startCaveRun(worker)
         worker.pump(steps: 2)
-        start(worker, .newStreamedRun(seed: 9, start: .spawnPad))
+        start(worker, .newStreamedRun(seed: DailyWorld.seeds[1], start: .spawnPad))
         worker.pump(steps: 2)
-        start(worker, .newRun(seed: 11, modifiers: .noSanctuary))
+        start(worker, .newRun(seed: DailyWorld.seeds[2], modifiers: .noSanctuary))
         worker.pump(steps: 2)
 
         let urls = try files(in: directory)
@@ -368,9 +368,9 @@ final class ReplayRecorderHostTests: XCTestCase {
             XCTAssertEqual(try ticks(of: url), [1, 2])
         }
         XCTAssertEqual(try header(of: urls[0]).seed, Self.seed)
-        XCTAssertEqual(try header(of: urls[1]).seed, 9)
+        XCTAssertEqual(try header(of: urls[1]).seed, DailyWorld.seeds[1])
         XCTAssertEqual(try header(of: urls[1]).size.width, 16_384)
-        XCTAssertEqual(try header(of: urls[2]).seed, 11)
+        XCTAssertEqual(try header(of: urls[2]).seed, DailyWorld.seeds[2])
         XCTAssertEqual(try header(of: urls[2]).modifiers, RunModifiers.noSanctuary.rawValue)
         try assertHeader(urls[2], matches: try XCTUnwrap(worker.caveRunForTesting))
     }

@@ -8,7 +8,7 @@ import XCTest
 @MainActor
 final class GameModelListenerWiringTests: XCTestCase {
 
-    private static let seed: UInt64 = 2
+    private static let seed: UInt64 = DailyWorld.seed
 
     override func setUp() async throws {
         let directory = FileManager.default.temporaryDirectory
@@ -81,7 +81,7 @@ final class GameModelListenerWiringTests: XCTestCase {
     /// without the tick moving backward, so only the generation check reseeds.
     func testNextLevelGenerationChangeReseedsWithoutGlide() throws {
         let (model, engine) = makeModel()
-        model.startTitleRun(seed: 1)
+        model.startTitleRun(seed: DailyWorld.seed)
         model.simulationWorker.pump(steps: 0)
         update(model)
 

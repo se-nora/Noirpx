@@ -8,8 +8,8 @@ import GamePresentation
 /// slots of other runs stay. Cave Runs on never-started workers (every tick and
 /// frame is the test's) with a temporary shared `SaveStore`.
 final class RunSavePermadeathHostTests: XCTestCase {
-    private static let runSeed: UInt64 = 4_242
-    private static let otherSeed: UInt64 = 7_777
+    private static let runSeed = DailyWorld.seed
+    private static let otherSeed = DailyWorld.seeds[1]
 
     // MARK: - Helpers (copies of `StreamedRunSaveSlotHostTests`'s)
 

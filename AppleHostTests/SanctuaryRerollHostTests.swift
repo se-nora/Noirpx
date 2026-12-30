@@ -12,7 +12,7 @@ import XCTest
 @MainActor
 final class SanctuaryRerollHostTests: XCTestCase {
 
-    private static let seed: UInt64 = 1
+    private static let seed: UInt64 = DailyWorld.seed
 
     override func setUp() async throws {
         let directory = FileManager.default.temporaryDirectory

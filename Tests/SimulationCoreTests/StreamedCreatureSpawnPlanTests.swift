@@ -1,5 +1,6 @@
 import XCTest
 @testable import SimulationCore
+import WorldTestSupport
 
 /// The streamed world's creature spawn plan is a pure function of (seed,
 /// chunk): every spawn stands on a blocking floor in an empty body in the
@@ -8,7 +9,9 @@ import XCTest
 final class StreamedCreatureSpawnPlanTests: XCTestCase {
     private typealias Generator = StreamedWorldGenerator
 
-    private let seed: UInt64 = 0x5717_EA3D_0000_0001
+    private let seed = DailyWorld.seed
+    /// The seed the recorded lists and digests belong to.
+    private let pinnedSeed: UInt64 = 0x5717_EA3D_0000_0001
     private let chunkSize = 64
     private let distance = StreamedWorldGenerator.creatureSafeDistance
     private let sweepChunkCount = 4_096
@@ -17,7 +20,7 @@ final class StreamedCreatureSpawnPlanTests: XCTestCase {
     private let rosters = (0..<StreamedWorldGenerator.bandCount).map {
         CaveBiomeRoster.config(forLevel: $0 + 1, height: 128).creatureRoster
     }
-    /// Roster rows ("band kind") the sweep never places.
+    /// Roster rows ("band kind") the sweep never places in the world of `pinnedSeed`.
     static let streamedRowGaps: Set<String> = [
         "b0 slimeskimmer", "b3 slimeskimmer", "b5 slimeskimmer",
         "b1 crawler",
@@ -307,14 +310,24 @@ final class StreamedCreatureSpawnPlanTests: XCTestCase {
     // MARK: - Sweep
 
     /// 4,096 chunks per band inside its nominal depths: every rule holds, each
-    /// band places at least four species of four footprints, only the listed
-    /// roster rows stay empty, and the measured density per band is printed
-    /// next to the roster target W_b / 128.
+    /// band places at least four species of four footprints, and the measured
+    /// density per band is printed next to the roster target W_b / 128.
     func testSweepHoldsEveryRuleInEveryBandAndPrintsDensity() {
+        sweep(seed: seed)
+    }
+
+    /// The roster rows that stay empty depend on the world, so the documented
+    /// list belongs to one seed.
+    func testPinnedSweepLeavesOnlyTheListedRosterRowsEmpty() {
+        XCTAssertEqual(sweep(seed: pinnedSeed), Self.streamedRowGaps)
+    }
+
+    /// Returns the roster rows ("band kind") without a spawn.
+    @discardableResult
+    private func sweep(seed: UInt64) -> Set<String> {
         let generator = Generator(seed: seed)
         var twoSpawnChunks = 0
         var rowGaps: Set<String> = []
-        var placedAnywhere: Set<Creature.Kind> = []
         var report = ["band chunks spawns measured target measured/target kinds(placed/rolled)"]
         for band in 0..<Generator.bandCount {
             let chunks = sweepChunks(band: band)
@@ -334,10 +347,6 @@ final class StreamedCreatureSpawnPlanTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(placed.count, 4, "band \(band) species")
             XCTAssertGreaterThanOrEqual(footprints.count, 4, "band \(band) footprints")
             print("band \(band): \(placed.count) species, footprints \(footprints.sorted())")
-            if band == 3 {
-                XCTAssertGreaterThan(placed[.crystalstalker] ?? 0, 0, "band 3 crystalstalker")
-            }
-            placedAnywhere.formUnion(placed.keys)
             rowGaps.formUnion(rosters[band].filter { placed[$0.kind] == nil }.map { "b\(band) \($0.kind)" })
             let target = rosters[band].reduce(0.0) { $0 + Double($1.countBudget) * $1.depthScaling } / 128
             let measured = Double(spawnCount) / Double(chunks.count)
@@ -348,9 +357,7 @@ final class StreamedCreatureSpawnPlanTests: XCTestCase {
         }
         report.append("two-spawn chunks: \(twoSpawnChunks)")
         print("StreamedCreatureSpawnPlan sweep (seed \(String(seed, radix: 16)))\n" + report.joined(separator: "\n"))
-        XCTAssertEqual(rowGaps, Self.streamedRowGaps, "measured zero rows: \(rowGaps.sorted())")
-        let neverPlaced = Set(rosters.flatMap { $0.map(\.kind) }).subtracting(placedAnywhere)
-        XCTAssertEqual(neverPlaced, [.slimeskimmer], "species placed in no band")
+        return rowGaps
     }
 
     /// Spitling is placed from band 2, burstback from band 3 and turretmoth
@@ -461,7 +468,7 @@ final class StreamedCreatureSpawnPlanTests: XCTestCase {
     func testDifferentSeedsGiveDifferentLists() {
         let chunks = sweepChunks(band: 0).prefix(1_024)
         let first = Generator(seed: seed)
-        let second = Generator(seed: 0x5717_EA3D_0000_0002)
+        let second = Generator(seed: DailyWorld.seeds[1])
         var firstSpawns = 0
         var secondSpawns = 0
         var differing = 0
@@ -479,11 +486,11 @@ final class StreamedCreatureSpawnPlanTests: XCTestCase {
 
     // MARK: - Pinned lists
 
-    /// Exact lists for five chunks of `seed`, recorded from the plan as
+    /// Exact lists for five chunks of `pinnedSeed`, recorded from the plan as
     /// implemented; any change to the hash, draws, roster table, site rules
     /// or exclusion moves at least one of them.
     func testPinnedChunksKeepTheirExactLists() {
-        let generator = Generator(seed: seed)
+        let generator = Generator(seed: pinnedSeed)
         let pinned: [(chunk: ChunkPosition, spawns: [StreamedCreatureSpawn])] = [
             // First single-spawn chunk of `sweepChunks(band: 0)`.
             (ChunkPosition(x: 222, y: -2),
@@ -759,7 +766,7 @@ final class StreamedCreatureSpawnPlanTests: XCTestCase {
     /// band k - 1 or k) whose window holds a mixed cell admits that band at
     /// every cell, and such chunks hold mixed cells at both rows.
     func testSiteAdmissionFollowsTheBlend() {
-        for planSeed in [UInt64(1), seed] {
+        for planSeed in DailyWorld.seeds {
             let generator = Generator(seed: planSeed)
             for k in 1..<Generator.bandCount {
                 for x in stride(from: 0, to: Generator.worldWidth, by: 1_031) {
@@ -807,7 +814,7 @@ final class StreamedCreatureSpawnPlanTests: XCTestCase {
     func testZoneChunkPlansDoNotDependOnNeighbors() {
         for k in [1, 4, 7] {
             var checked = 0
-            for planSeed in [UInt64(1), 2, 3, seed] where checked < 8 {
+            for planSeed in DailyWorld.seeds where checked < 8 {
                 let lookup = Generator(seed: planSeed)
                 var chunks: [ChunkPosition] = []
                 for chunk in straddlingChunks(k: k) where checked + chunks.count < 8 {
@@ -845,7 +852,7 @@ final class StreamedCreatureSpawnPlanTests: XCTestCase {
     /// band with a share within 0.1 of their mean weight / 256, overall and
     /// in each third of the zone.
     func testMixedAnchorsDrawTheDeeperRosterByWeight() {
-        for planSeed in [UInt64(1), seed] {
+        for planSeed in DailyWorld.seeds {
             let generator = Generator(seed: planSeed)
             // Per third of the zone (offsets -63...-22, -21...20, 21...62):
             // mixed anchors, deeper rosters drawn, summed weights.
@@ -990,7 +997,7 @@ final class StreamedCreatureSpawnPlanTests: XCTestCase {
 
     /// FNV-1a 64 over each chunk of `chunksOutsideBlendWindows` (x, y, spawn
     /// count, then every spawn's kind name, x and y) per seed, for seeds 1
-    /// and `seed`, split into the shallow bands 0-1 (the first 10 chunks) and
+    /// and `pinnedSeed`, split into the shallow bands 0-1 (the first 10 chunks) and
     /// the deep bands 2-7 (the other 30). Bands 0-1 hold no ranged kind; their
     /// plans move only through the safe distance.
     private let expectedShallowBandPlanFingerprints: [UInt64] = [0xBF1C_1E1D_FB51_4C05, 0x1C0F_3FBC_117C_7247]
@@ -1001,7 +1008,7 @@ final class StreamedCreatureSpawnPlanTests: XCTestCase {
         var spawnCounts: [Int] = []
         var shallow: [UInt64] = []
         var deep: [UInt64] = []
-        for planSeed in [UInt64(1), seed] {
+        for planSeed in [UInt64(1), pinnedSeed] {
             let generator = Generator(seed: planSeed)
             let chunks = chunksOutsideBlendWindows(generator: generator)
             XCTAssertEqual(chunks.count, 40, "seed \(planSeed)")

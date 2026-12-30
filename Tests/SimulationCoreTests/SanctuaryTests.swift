@@ -2,13 +2,14 @@
 /// indestructible walls.
 @testable import SimulationCore
 @testable import GamePresentation
+import WorldTestSupport
 import XCTest
 
 final class SanctuaryTests: XCTestCase {
 
     // MARK: - Helpers
 
-    private func makeSanctuaryRun(seed: UInt64 = 42, level: Int = 1) throws -> CaveRun {
+    private func makeSanctuaryRun(seed: UInt64 = DailyWorld.seed, level: Int = 1) throws -> CaveRun {
         try CaveRun(seed: seed, width: 256, height: 128, level: level)
     }
 
@@ -33,7 +34,7 @@ final class SanctuaryTests: XCTestCase {
     // MARK: - Full heal on entry
 
     func testFullHealOnEntry() throws {
-        var run = try makeSanctuaryRun(seed: 42, level: 1)
+        var run = try makeSanctuaryRun(seed: DailyWorld.seed, level: 1)
         // Damage the character.
         run.testSetHealth(1)
         XCTAssertEqual(run.health, 1, "Character should be damaged before entering sanctuary")
@@ -53,7 +54,7 @@ final class SanctuaryTests: XCTestCase {
     // MARK: - Purchase rules
 
     func testPurchaseInsufficientGoldRejected() throws {
-        var run = try makeSanctuaryRun(seed: 42, level: 1)
+        var run = try makeSanctuaryRun(seed: DailyWorld.seed, level: 1)
         run.levelComplete = true
         var sanctuary = run.nextLevel(unlockedSpellIds: unlockAllSpells())!
         if sanctuary.sanctuaryState == .notInSanctuary {
@@ -77,7 +78,7 @@ final class SanctuaryTests: XCTestCase {
     }
 
     func testPurchaseSufficientGoldDeductsAndGrants() throws {
-        var run = try makeSanctuaryRun(seed: 42, level: 1)
+        var run = try makeSanctuaryRun(seed: DailyWorld.seed, level: 1)
         run.levelComplete = true
         var sanctuary = run.nextLevel(unlockedSpellIds: unlockAllSpells())!
         if sanctuary.sanctuaryState == .notInSanctuary {
@@ -103,7 +104,7 @@ final class SanctuaryTests: XCTestCase {
     }
 
     func testPurchaseNoRestock() throws {
-        var run = try makeSanctuaryRun(seed: 42, level: 1)
+        var run = try makeSanctuaryRun(seed: DailyWorld.seed, level: 1)
         run.levelComplete = true
         guard let sanctuary = run.nextLevel(unlockedSpellIds: unlockAllSpells()) else {
             return
@@ -151,12 +152,12 @@ final class SanctuaryTests: XCTestCase {
             SanctuaryWorldGenerator(seed: seed, level: level, width: 256, height: 128).generate()
         }
 
-        let worldA = generateSanctuary(seed: 42, level: 1)
-        let worldB = generateSanctuary(seed: 42, level: 1)
+        let worldA = generateSanctuary(seed: DailyWorld.seed, level: 1)
+        let worldB = generateSanctuary(seed: DailyWorld.seed, level: 1)
         XCTAssertEqual(worldA.cells, worldB.cells, "Same seed+level → identical world")
         XCTAssertEqual(worldA.spawn, worldB.spawn, "Same seed+level → identical spawn")
 
-        let worldC = generateSanctuary(seed: 42, level: 2)
+        let worldC = generateSanctuary(seed: DailyWorld.seed, level: 2)
         XCTAssertNotEqual(worldA.cells, worldC.cells, "Different level → different world")
     }
 
@@ -181,7 +182,7 @@ final class SanctuaryTests: XCTestCase {
     // MARK: - Indestructible walls
 
     func testIndestructibleWalls() throws {
-        var run = try makeSanctuaryRun(seed: 42, level: 1)
+        var run = try makeSanctuaryRun(seed: DailyWorld.seed, level: 1)
         run.levelComplete = true
         var sanctuary = run.nextLevel(unlockedSpellIds: unlockAllSpells())!
         if sanctuary.sanctuaryState == .notInSanctuary {
@@ -222,7 +223,7 @@ final class SanctuaryTests: XCTestCase {
     // MARK: - Sanctuary state transitions
 
     func testSanctuaryStateTransitions() throws {
-        var run = try makeSanctuaryRun(seed: 42, level: 1)
+        var run = try makeSanctuaryRun(seed: DailyWorld.seed, level: 1)
         XCTAssertEqual(run.sanctuaryState, SanctuaryState.notInSanctuary, "Initially not in sanctuary")
 
         run.levelComplete = true
@@ -242,7 +243,7 @@ final class SanctuaryTests: XCTestCase {
     // MARK: - Purchase removes offer (no restock)
 
     func testPurchaseGrantsWand() throws {
-        var run = try makeSanctuaryRun(seed: 42, level: 1)
+        var run = try makeSanctuaryRun(seed: DailyWorld.seed, level: 1)
         run.levelComplete = true
         var sanctuary = run.nextLevel(unlockedSpellIds: unlockAllSpells())!
 
@@ -290,7 +291,7 @@ extension SanctuaryTests {
     // MARK: - Indestructible walls: explosion and dig paths
 
     func testIndestructibleWalls_Explosion() throws {
-        var run = try makeSanctuaryRun(seed: 42, level: 1)
+        var run = try makeSanctuaryRun(seed: DailyWorld.seed, level: 1)
         run.levelComplete = true
         let sanctuary = run.nextLevel(unlockedSpellIds: unlockAllSpells())!
         if sanctuary.sanctuaryState == .notInSanctuary {
@@ -330,7 +331,7 @@ extension SanctuaryTests {
     }
 
     func testIndestructibleWalls_Dig() throws {
-        var run = try makeSanctuaryRun(seed: 42, level: 1)
+        var run = try makeSanctuaryRun(seed: DailyWorld.seed, level: 1)
         run.levelComplete = true
         guard let sanctuary = run.nextLevel(unlockedSpellIds: unlockAllSpells()) else {
             XCTFail("nextLevel should return a sanctuary run")
@@ -400,7 +401,7 @@ extension SanctuaryTests {
     // MARK: - Sanctuary no self-complete loop
 
     func testSanctuaryNoSelfCompleteLoop() throws {
-        var run = try makeSanctuaryRun(seed: 42, level: 1)
+        var run = try makeSanctuaryRun(seed: DailyWorld.seed, level: 1)
         run.levelComplete = true
         var sanctuary = run.nextLevel(unlockedSpellIds: unlockAllSpells())!
         if sanctuary.sanctuaryState == .notInSanctuary {
@@ -425,7 +426,7 @@ extension SanctuaryTests {
     // MARK: - A bought wand leaves the shop
 
     func testBoughtWandLeavesTheShop() throws {
-        var run = try makeSanctuaryRun(seed: 42, level: 1)
+        var run = try makeSanctuaryRun(seed: DailyWorld.seed, level: 1)
         run.levelComplete = true
         var sanctuary = run.nextLevel(unlockedSpellIds: unlockAllSpells())!
         if sanctuary.sanctuaryState == .notInSanctuary {
@@ -462,7 +463,7 @@ extension SanctuaryTests {
     // MARK: - Second wand purchase rejected
 
     func testSecondWandPurchaseRejected() throws {
-        var run = try makeSanctuaryRun(seed: 42, level: 1)
+        var run = try makeSanctuaryRun(seed: DailyWorld.seed, level: 1)
         run.levelComplete = true
         var sanctuary = run.nextLevel(unlockedSpellIds: unlockAllSpells())!
         if sanctuary.sanctuaryState == .notInSanctuary {
@@ -545,8 +546,8 @@ extension SanctuaryTests {
             return (run, snapshots)
         }
 
-        let (runA, snapsA) = try runToLevel2(seed: 42)
-        let (runB, snapsB) = try runToLevel2(seed: 42)
+        let (runA, snapsA) = try runToLevel2(seed: DailyWorld.seed)
+        let (runB, snapsB) = try runToLevel2(seed: DailyWorld.seed)
 
         // Compare final world state
         XCTAssertEqual(runA.world.cells, runB.world.cells, "World cells should match after replay")
@@ -578,7 +579,7 @@ extension SanctuaryTests {
         }
     }
 
-    private func enterSanctuary(seed: UInt64 = 42, modifiers: RunModifiers = []) throws -> CaveRun {
+    private func enterSanctuary(seed: UInt64 = DailyWorld.seed, modifiers: RunModifiers = []) throws -> CaveRun {
         var run = try CaveRun(seed: seed, width: 256, height: 128, level: 1, modifiers: modifiers)
         run.levelComplete = true
         return try XCTUnwrap(run.nextLevel(unlockedSpellIds: unlockAllSpells()))
@@ -721,7 +722,7 @@ extension SanctuaryTests {
 
     func testRestoreRejectsBlockWithCaveFallLimit() throws {
         let state = try saveState(of: enterSanctuary())
-        let caveState = try saveState(of: CaveRun(seed: 42, width: 256, height: 128, level: 1))
+        let caveState = try saveState(of: CaveRun(seed: DailyWorld.seed, width: 256, height: 128, level: 1))
         XCTAssertNotEqual(caveState.fallLimit, state.fallLimit)
         XCTAssertThrowsError(try CaveRun.restore(from: withModifiedState(state, fallLimit: caveState.fallLimit))) {
             XCTAssertEqual($0 as? SaveError, .worldMetadataMismatch)

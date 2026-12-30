@@ -1,5 +1,6 @@
 /// Perk system tests: deterministic generation, effects, selection, reapply, and replay.
 @testable import SimulationCore
+import WorldTestSupport
 import XCTest
 
 final class PerkTests: XCTestCase {
@@ -100,7 +101,7 @@ final class PerkTests: XCTestCase {
     // MARK: - Perk Effect Tests
 
     func testPerkFireImmunity() throws {
-        var run = try CaveRun(seed: 42, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         // Apply fire immunity perk
         let effect = PerkEffectFactory.make(for: .fireImmunity)
         effect.apply(to: &run)
@@ -113,7 +114,7 @@ final class PerkTests: XCTestCase {
     }
 
     func testPerkExtraLevitation() throws {
-        var run = try CaveRun(seed: 42, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let effect = PerkEffectFactory.make(for: .extraLevitation)
         effect.apply(to: &run)
 
@@ -127,7 +128,7 @@ final class PerkTests: XCTestCase {
     }
 
     func testPerkMaxHealth() throws {
-        var run = try CaveRun(seed: 42, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         XCTAssertEqual(run.health, 100)
         XCTAssertEqual(run.perkMaxHealthBonus, 0)
 
@@ -151,7 +152,7 @@ final class PerkTests: XCTestCase {
     }
 
     func testPerkFasterManaRegen() throws {
-        var run = try CaveRun(seed: 42, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let baseRegen0 = run.wands[0].manaRegenPerTick
         let baseRegen1 = run.wands[1].manaRegenPerTick
 
@@ -171,7 +172,7 @@ final class PerkTests: XCTestCase {
     }
 
     func testPerkExplosionImmunity() throws {
-        var run = try CaveRun(seed: 42, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let effect = PerkEffectFactory.make(for: .explosionImmunity)
         effect.apply(to: &run)
 
@@ -183,7 +184,7 @@ final class PerkTests: XCTestCase {
     }
 
     func testPerkGoldMagnet() throws {
-        var run = try CaveRun(seed: 42, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let effect = PerkEffectFactory.make(for: .goldMagnet)
         effect.apply(to: &run)
 
@@ -197,7 +198,7 @@ final class PerkTests: XCTestCase {
     // MARK: - Selection and Reapply Tests
 
     func testPerkSelectDuplicateRejected() throws {
-        var run = try CaveRun(seed: 42, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
 
         // First selection should succeed
         let result1 = run.selectPerk(.fireImmunity)
@@ -211,7 +212,7 @@ final class PerkTests: XCTestCase {
     }
 
     func testPerkSelectMultipleDifferent() throws {
-        var run = try CaveRun(seed: 42, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
 
         XCTAssertTrue(run.selectPerk(.fireImmunity))
         XCTAssertTrue(run.selectPerk(.extraLevitation))
@@ -220,7 +221,7 @@ final class PerkTests: XCTestCase {
     }
 
     func testPerkReapplyOnSanctuaryEntry() throws {
-        var run = try CaveRun(seed: 42, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         _ = run.selectPerk(.fireImmunity)
         _ = run.selectPerk(.maxHealth)
         _ = run.selectPerk(.extraLevitation)
@@ -249,7 +250,7 @@ final class PerkTests: XCTestCase {
     }
 
     func testPerkReapplyOnLevelTransition() throws {
-        var run = try CaveRun(seed: 42, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         _ = run.selectPerk(.fireImmunity)
         _ = run.selectPerk(.goldMagnet)
         _ = run.selectPerk(.fasterManaRegen)
@@ -340,7 +341,7 @@ final class PerkTests: XCTestCase {
 
     func testMakePerkEffectReturnsCorrectType() {
         // Test by applying to a run and checking the effect was applied
-        var run = try! CaveRun(seed: 42, width: 256, height: 128)
+        var run = try! CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         
         // Test fireImmunity
         PerkEffectFactory.make(for: .fireImmunity).apply(to: &run)
@@ -392,7 +393,7 @@ final class PerkTests: XCTestCase {
 
     func testRuleOnlyPerksChangeNoStatOnApplyOrRevert() throws {
         for type: PerkType in [.meleeImmunity, .spellEfficiency, .quickHands, .glassCannon] {
-            var run = try CaveRun(seed: 42, width: 256, height: 128)
+            var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
             let digest = run.sessionDigest
             let effect = PerkEffectFactory.make(for: type)
 
@@ -407,7 +408,7 @@ final class PerkTests: XCTestCase {
     }
 
     func testLevitationMasterApplyAndRevert() throws {
-        var run = try CaveRun(seed: 42, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let effect = PerkEffectFactory.make(for: .levitationMaster)
 
         effect.apply(to: &run)
@@ -417,7 +418,7 @@ final class PerkTests: XCTestCase {
     }
 
     func testBloodMoneyApplyAndRevert() throws {
-        var run = try CaveRun(seed: 42, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let effect = PerkEffectFactory.make(for: .bloodMoney)
 
         effect.apply(to: &run)
@@ -445,7 +446,7 @@ final class PerkTests: XCTestCase {
     // MARK: - Idempotent Reapply Tests
 
     func testPerkReapplyIdempotent() throws {
-        var run = try CaveRun(seed: 42, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         _ = run.selectPerk(.fireImmunity)
         _ = run.selectPerk(.extraLevitation)
         _ = run.selectPerk(.maxHealth)
@@ -473,7 +474,7 @@ final class PerkTests: XCTestCase {
     }
 
     func testPerkReapplyAcrossSanctuaryCycle() throws {
-        var run = try CaveRun(seed: 42, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         _ = run.selectPerk(.fireImmunity)
         _ = run.selectPerk(.extraLevitation)
         _ = run.selectPerk(.maxHealth)
@@ -508,7 +509,7 @@ final class PerkTests: XCTestCase {
     // MARK: - Hook Behavior Tests
 
     func testPerkFireImmunityBlocksDamage() throws {
-        var run = try CaveRun(seed: 42, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         _ = run.selectPerk(.fireImmunity)
 
         // Place fire under character
@@ -523,7 +524,7 @@ final class PerkTests: XCTestCase {
     }
 
     func testPerkExplosionImmunityBlocksDamage() throws {
-        var run = try CaveRun(seed: 42, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         _ = run.selectPerk(.explosionImmunity)
 
         // Trigger explosion near character (simulate via testInjectDamage)
@@ -539,7 +540,7 @@ final class PerkTests: XCTestCase {
     }
 
     func testPerkGoldMagnetRadius() throws {
-        var run = try CaveRun(seed: 42, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
 
         // Without gold magnet: only orthogonal adjacent gold is collected
         let charPos = run.character.position
@@ -556,7 +557,7 @@ final class PerkTests: XCTestCase {
         let baseGold = run.runGold
 
         // Now with gold magnet
-        var run2 = try CaveRun(seed: 42, width: 256, height: 128)
+        var run2 = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         _ = run2.selectPerk(.goldMagnet)
 
         let charPos2 = run2.character.position
@@ -574,7 +575,7 @@ final class PerkTests: XCTestCase {
     }
 
     func testPerkFasterManaRegenRevertRestoresBase() throws {
-        var run = try CaveRun(seed: 42, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let baseRegen0 = run.wands[0].manaRegenPerTick
         let baseRegen1 = run.wands[1].manaRegenPerTick
 
@@ -594,7 +595,7 @@ final class PerkTests: XCTestCase {
     }
 
     func testPerkSelectAllSix() throws {
-        var run = try CaveRun(seed: 42, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         _ = run.selectPerk(.fireImmunity)
         _ = run.selectPerk(.extraLevitation)
         _ = run.selectPerk(.maxHealth)

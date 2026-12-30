@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import SimBenchmark
 @testable import SimulationCore
@@ -7,7 +8,7 @@ final class PlayerStatusAllocationTests: XCTestCase {
 
     /// A playable run over a hand-placed floor: no creatures, no hazards.
     private func makeRun() throws -> CaveRun {
-        let seed: UInt64 = 42
+        let seed: UInt64 = DailyWorld.seed
         let world = CaveWorldGenerator(seed: seed, width: 128, height: 64).generate()
         var simulation = Simulation(seed: seed)
         for x in -30...30 {

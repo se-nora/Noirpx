@@ -2,11 +2,11 @@
 /// they are placed by the real spawn path from level 3, and one of them shoots
 /// the player in a seeded run.
 @testable import SimulationCore
+import WorldTestSupport
 import XCTest
 
 final class GeneratedRangedCreatureTests: XCTestCase {
     private static let rangedKinds: [Creature.Kind] = [.spitling, .burstback, .turretmoth]
-    private static let seeds: [UInt64] = [42, 1, 2, 3, 4, 5, 6, 7, 8]
 
     /// Levels 1-2 spawn no ranged creature; every level 3-8 spawns at least one
     /// per seed; every ranged kind rostered at a level spawns for at least one
@@ -15,7 +15,7 @@ final class GeneratedRangedCreatureTests: XCTestCase {
         try skipUnlessSlowTier()
         var seedsByLevelAndKind: [Int: [Creature.Kind: [UInt64]]] = [:]
         var report: [String] = []
-        for seed in Self.seeds {
+        for seed in DailyWorld.seeds {
             for level in 1...8 {
                 let run = try CaveRun(seed: seed, level: level)
                 let rostered = Set(CaveBiomeRoster.config(forLevel: level, height: 512).creatureRoster.map(\.kind))

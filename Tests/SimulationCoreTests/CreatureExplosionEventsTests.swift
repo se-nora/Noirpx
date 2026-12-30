@@ -3,6 +3,7 @@
 /// an earlier event takes nothing from the later ones, defenses apply per
 /// event, and the creature step clears the list so nothing carries over.
 @testable import SimulationCore
+import WorldTestSupport
 import XCTest
 
 final class CreatureExplosionEventsTests: XCTestCase {
@@ -11,7 +12,7 @@ final class CreatureExplosionEventsTests: XCTestCase {
     private func p(_ x: Int, _ y: Int) -> CellPosition { .init(x: x, y: y) }
 
     private func makeRun(creatures: [Creature]) throws -> CaveRun {
-        let base = try CaveRun(seed: 42, width: 256, height: 128)  // Pin to 256×128: test scenario sized for small world; default is now 1024×512
+        let base = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)  // Pin to 256×128: test scenario sized for small world; default is now 1024×512
         let distant = FixtureCharacter(position: CellPosition(x: base.world.spawn.x + 200,
                                                               y: base.world.spawn.y - 200))
         return CaveRun(
@@ -29,7 +30,7 @@ final class CreatureExplosionEventsTests: XCTestCase {
 
     /// A creature of `kind` with `health` at the spawn of the run `makeRun` builds.
     private func creature(_ kind: Creature.Kind = .crawler, health: Int) throws -> Creature {
-        let spawn = try CaveRun(seed: 42, width: 256, height: 128).world.spawn
+        let spawn = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128).world.spawn
         var creature = Creature(id: 1, kind: kind, position: spawn)
         creature.health = health
         return creature

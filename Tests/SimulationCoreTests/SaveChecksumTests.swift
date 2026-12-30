@@ -1,4 +1,5 @@
 @testable import SimulationCore
+import WorldTestSupport
 import XCTest
 
 /// The whole-file checksum of a run save: its values, what a changed byte
@@ -7,11 +8,11 @@ final class SaveChecksumTests: XCTestCase {
     private let codec = SaveCodec()
 
     private func smallSave() throws -> [UInt8] {
-        try codec.encodeRun(try CaveRun(seed: 666, width: 128, height: 64))
+        try codec.encodeRun(try CaveRun(seed: DailyWorld.seed, width: 128, height: 64))
     }
 
     private func largeSave() throws -> [UInt8] {
-        try codec.encodeRun(try CaveRun(seed: 1, width: 1024, height: 512))
+        try codec.encodeRun(try CaveRun(seed: DailyWorld.seed, width: 1024, height: 512))
     }
 
     func testComputeMatchesTheKnownVectors() {

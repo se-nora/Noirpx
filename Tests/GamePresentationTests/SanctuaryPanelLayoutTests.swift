@@ -1,6 +1,7 @@
 import XCTest
 @testable import GamePresentation
 import SimulationCore
+import WorldTestSupport
 
 /// Pins the sanctuary panel: it is offered only while the player is playing in
 /// a sanctuary with nothing open over the game, its rows and keys reach the
@@ -557,7 +558,7 @@ final class SanctuaryPanelLayoutTests: XCTestCase {
         var sizes = try clearanceScreens().map { ($0.screen.canvas.width, $0.screen.canvas.height) }
         let tall = try XCTUnwrap(HUDCanvas(destinationWidth: 1179, destinationHeight: 2556))
         sizes += [(tall.width, tall.height), (1179, 2556), (2686, 1534)]
-        for seed in [UInt64(1), 42, 9001] {
+        for seed in DailyWorld.seeds {
             for level in [1, 4] {
                 for (worldWidth, worldHeight) in [(256, 128), (1024, 512)] {
                     let world = SanctuaryWorldGenerator(seed: seed, level: level, width: worldWidth,

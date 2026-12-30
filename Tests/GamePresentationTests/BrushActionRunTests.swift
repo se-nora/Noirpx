@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 @testable import GamePresentation
@@ -38,7 +39,7 @@ final class BrushActionRunTests: XCTestCase {
 
     func testALargeSolidFootprintIsWholeAfterOneTickInACaveRun() throws {
         for radius in [32, 128] {
-            var run = try CaveRun(seed: 1)
+            var run = try CaveRun(seed: DailyWorld.seed)
             let extents = run.world.extents
             let center = p((extents.minX + extents.maxX) / 2, (extents.minY + extents.maxY) / 2)
             let clip = try XCTUnwrap(FixtureViewport(drawableWidth: 1_600, drawableHeight: 900,
@@ -70,7 +71,7 @@ final class BrushActionRunTests: XCTestCase {
     func testALargeSolidFootprintIsWholeAfterOneTickInAStreamedRun() throws {
         for radius in [32, 128] {
             var camera = StreamedRunCamera()
-            var run = try StreamedRun(seed: 1) { camera.residency(focus: $0) }
+            var run = try StreamedRun(seed: DailyWorld.seed) { camera.residency(focus: $0) }
             // The brush footprint is under test, not creatures standing in it.
             run.testDisableCreatures()
             // Low enough that the largest disk stays under the top of the world.

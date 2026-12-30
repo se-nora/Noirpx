@@ -11,7 +11,7 @@ import XCTest
 @MainActor
 final class SanctuaryPerkHostTests: XCTestCase {
 
-    private static let seed: UInt64 = 1
+    private static let seed: UInt64 = DailyWorld.seed
 
     override func setUp() async throws {
         let directory = FileManager.default.temporaryDirectory
@@ -71,7 +71,7 @@ final class SanctuaryPerkHostTests: XCTestCase {
                       "the sanctuary offered no perk", file: file, line: line)
     }
 
-    /// Replaces the open choice of the worker's sanctuary with `offers`.
+    /// Replaces the open choice of the worker's sanctuary with `offers` and takes those perks out of its shop.
     private func offer(_ offers: [PerkType], in model: GameModel,
                        file: StaticString = #filePath, line: UInt = #line) throws {
         var run = try XCTUnwrap(model.simulationWorker.caveRunForTesting, file: file, line: line)
@@ -80,6 +80,10 @@ final class SanctuaryPerkHostTests: XCTestCase {
             return
         }
         visit.perkChoice = SanctuaryPerkChoice(offers: offers, taken: nil)
+        // The shop never sells a perk of the free choice, and a save that holds one is refused.
+        visit.shopInventory.offers.removeAll { shopOffer in
+            if case .perk(let perk) = shopOffer.item { offers.contains(perk) } else { false }
+        }
         run.sanctuaryState = .inSanctuary(visit)
         model.simulationWorker.caveRunForTesting = run
         step(model, 1)
@@ -426,17 +430,6 @@ final class SanctuaryPerkHostTests: XCTestCase {
     func testLoadedLevitationMasterRunPublishesEffectiveMaximum() throws {
         let model = makeModel()
         try enterSanctuary(model)
-        // The shop may sell the perk this test replaces the free choice with;
-        // a save refuses that state, so the test's shop sells no perk.
-        var run = try XCTUnwrap(model.simulationWorker.caveRunForTesting)
-        guard case .inSanctuary(var visit) = run.sanctuaryState else {
-            return XCTFail("not in the sanctuary")
-        }
-        visit.shopInventory.offers.removeAll { $0.item.kind == .perk }
-        run.sanctuaryState = .inSanctuary(visit)
-        model.simulationWorker.caveRunForTesting = run
-        step(model, 1)
-
         try take(.levitationMaster, in: model)
         try assertLevitationMaximum(270, in: model, "after the take")
 

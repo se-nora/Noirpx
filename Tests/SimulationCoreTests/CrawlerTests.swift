@@ -2,6 +2,7 @@
 /// Covers AI state transitions, material hazards, water quenching, death blood,
 /// projectile and explosion damage, spawn validity/separability, and replay.
 @testable import SimulationCore
+import WorldTestSupport
 import XCTest
 
 final class CrawlerTests: XCTestCase {
@@ -17,7 +18,7 @@ final class CrawlerTests: XCTestCase {
 
     private func makeRun(creatures: [Creature],
                          character: FixtureCharacter? = nil) throws -> CaveRun {
-        let base = try CaveRun(seed: 42, width: 256, height: 128)  // Pin to 256×128: test scenario sized for small world; default is now 1024×512
+        let base = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)  // Pin to 256×128: test scenario sized for small world; default is now 1024×512
         let distant = character ?? FixtureCharacter(position: CellPosition(x: base.world.spawn.x + 200,
                                                                           y: base.world.spawn.y - 200))
         return CaveRun(
@@ -151,15 +152,21 @@ final class CrawlerTests: XCTestCase {
 
     // MARK: - Spawn generation
 
+    /// Most creatures the level 1 roster may place: the sum of its budgets.
+    private func levelOneRosterBudget(height: Int) -> Int {
+        CaveBiomeRoster.config(forLevel: 1, height: height).creatureRoster.map(\.countBudget).reduce(0, +)
+    }
+
     func testSpawnGenerationDeterministicAndValid() throws {
         let width = 256
         let height = 128
-        let first = try CaveRun(seed: 42, width: width, height: height)
-        let second = try CaveRun(seed: 42, width: width, height: height)
+        let first = try CaveRun(seed: DailyWorld.seed, width: width, height: height)
+        let second = try CaveRun(seed: DailyWorld.seed, width: width, height: height)
 
         XCTAssertEqual(first.creatures.map(\.position), second.creatures.map(\.position))
-        XCTAssertTrue((3...7).contains(first.creatures.count),
-                      "Expected 3–7 creatures, got \(first.creatures.count)")
+        let allowed = 3...levelOneRosterBudget(height: height)
+        XCTAssertTrue(allowed.contains(first.creatures.count),
+                      "Expected \(allowed) creatures, got \(first.creatures.count)")
 
         for (index, crawler) in first.creatures.enumerated() {
             XCTAssertEqual(crawler.id, UInt64(index + 1))
@@ -193,15 +200,16 @@ final class CrawlerTests: XCTestCase {
     }
 
     func testSpawnGenerationDiffersAcrossSeeds() throws {
-        let first = try CaveRun(seed: 42, width: 256, height: 128)  // Pin to 256×128: test scenario sized for small world; default is now 1024×512
-        let other = try CaveRun(seed: 1, width: 256, height: 128)  // Pin to 256×128: test scenario sized for small world; default is now 1024×512
+        let first = try CaveRun(seed: DailyWorld.seeds[0], width: 256, height: 128)  // Pin to 256×128: test scenario sized for small world; default is now 1024×512
+        let other = try CaveRun(seed: DailyWorld.seeds[1], width: 256, height: 128)  // Pin to 256×128: test scenario sized for small world; default is now 1024×512
         XCTAssertNotEqual(first.creatures.map(\.position), other.creatures.map(\.position))
     }
 
     func testSpawnGenerationAtSmallWorldSize() throws {
-        let run = try CaveRun(seed: 1, width: 256, height: 128)
-        XCTAssertTrue((3...7).contains(run.creatures.count),
-                      "Expected 3–7 creatures at 256×128, got \(run.creatures.count)")
+        let run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
+        let allowed = 3...levelOneRosterBudget(height: 128)
+        XCTAssertTrue(allowed.contains(run.creatures.count),
+                      "Expected \(allowed) creatures at 256×128, got \(run.creatures.count)")
         for crawler in run.creatures {
             let species = SimulationCore.species(for: crawler.kind)
             let isLiquidKind = species.movementMode == .swimmer
@@ -211,7 +219,7 @@ final class CrawlerTests: XCTestCase {
                 if isLiquidKind {
                     // Liquid kinds (slimeskimmer) require non-empty floor; inSlime/inWater rules
                     // prefer slime/water but level 1 Mossy Surface may not have slime at spawn
-                    // positions at seed 1. Deeper biomes (level 4 Flooded Galleries, level 6 Fungal
+                    // positions. Deeper biomes (level 4 Flooded Galleries, level 6 Fungal
                     // Hollow) reliably provide slime/water floors.
                     XCTAssertNotEqual(floorMaterial, .empty,
                                       "Expected non-empty floor for \(crawler.kind), got empty")
@@ -226,7 +234,7 @@ final class CrawlerTests: XCTestCase {
     // MARK: - Damage integration through CaveRun
 
     func testProjectileHitDamagesAndKillsCrawler() throws {
-        let base = try CaveRun(seed: 42, width: 256, height: 128)  // Pin to 256×128: test scenario sized for small world; default is now 1024×512
+        let base = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)  // Pin to 256×128: test scenario sized for small world; default is now 1024×512
         let spawn = base.world.spawn
         let crawler = Creature(id: 1, kind: .crawler, position: spawn)
         var run = try makeRun(creatures: [crawler])
@@ -251,7 +259,7 @@ final class CrawlerTests: XCTestCase {
     }
 
     func testExplosionDamageKillsCrawler() throws {
-        let base = try CaveRun(seed: 42, width: 256, height: 128)  // Pin to 256×128: test scenario sized for small world; default is now 1024×512
+        let base = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)  // Pin to 256×128: test scenario sized for small world; default is now 1024×512
         let spawn = base.world.spawn
         var crawler = Creature(id: 1, kind: .crawler, position: spawn)
         crawler.health = 2
@@ -267,7 +275,7 @@ final class CrawlerTests: XCTestCase {
     }
 
     func testExplosionOutOfRangeDoesNotDamage() throws {
-        let base = try CaveRun(seed: 42, width: 256, height: 128)  // Pin to 256×128: test scenario sized for small world; default is now 1024×512
+        let base = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)  // Pin to 256×128: test scenario sized for small world; default is now 1024×512
         let spawn = base.world.spawn
         let crawler = Creature(id: 1, kind: .crawler, position: spawn)
         var run = try makeRun(creatures: [crawler])
@@ -283,7 +291,7 @@ final class CrawlerTests: XCTestCase {
     }
 
     func testContactDamagesPlayerThroughAdvance() throws {
-        let base = try CaveRun(seed: 42, width: 256, height: 128)  // Pin to 256×128: test scenario sized for small world; default is now 1024×512
+        let base = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)  // Pin to 256×128: test scenario sized for small world; default is now 1024×512
         let spawn = base.world.spawn
         let crawler = Creature(id: 1, kind: .crawler, position: spawn)
         var run = try makeRun(creatures: [crawler], character: base.character)

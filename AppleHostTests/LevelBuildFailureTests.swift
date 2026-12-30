@@ -11,15 +11,14 @@ import XCTest
 @MainActor
 final class LevelBuildFailureTests: XCTestCase {
 
-    /// A fixed seed keeps the cave the same on every run; on this one nothing
-    /// kills the character on the way down the dug shaft, which `reachLatch`
-    /// asserts.
-    private static let seed: UInt64 = 1
+    /// The day's seed: every cave of one day is the same. Nothing may kill the
+    /// character on the way down the dug shaft, which `reachLatch` asserts.
+    private static let seed: UInt64 = DailyWorld.seeds[0]
     /// The core drops commands past this many in one tick.
     private static let paintsPerTick = Simulation.maxSpellCommandsPerTick
     private static let failureMessage = "Next level failed. Start a new run."
     /// The seed of the Cave Run save the load tests write; not `seed`.
-    private static let savedSeed: UInt64 = 4_242
+    private static let savedSeed: UInt64 = DailyWorld.seeds[1]
 
     override func setUp() async throws {
         let directory = FileManager.default.temporaryDirectory

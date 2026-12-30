@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 import GamePersistence
 @testable import GamePresentation
@@ -148,7 +149,7 @@ final class RunSaveDeletionTests: XCTestCase {
     }
 
     private func saveRun(_ store: SaveStore, slot: Int, identity: UUID?) throws {
-        let run = try CaveRun(seed: 1, width: 128, height: 64)
+        let run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         let controller = WandController(wand: run.activeWand, manaPool: ManaPool())
         let state = try RunSavePreparation.saveState(run: run, wandController: controller)
         let bytes = try SaveCodec().encodeRun(state)

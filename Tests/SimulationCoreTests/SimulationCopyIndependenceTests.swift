@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 
@@ -165,7 +166,7 @@ final class SimulationCopyIndependenceTests: XCTestCase {
     // MARK: - T2: copied Cave Run
 
     private func caveRun(_ schedule: SimulationSchedule) throws -> CaveRun {
-        var run = try CaveRun(seed: 1, width: 256, height: 128, schedule: schedule)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128, schedule: schedule)
         _ = run.flask.collect(material: .water, cells: 10)
         run.mutateSimulation { $0.set(.solid, at: Self.erasedSolid) }
         XCTAssertEqual(run.simulation.material(at: Self.erasedSolid), .solid)

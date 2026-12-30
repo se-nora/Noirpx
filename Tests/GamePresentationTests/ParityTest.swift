@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import GamePresentation
 import SimulationCore
@@ -5,13 +6,14 @@ import Foundation
 
 final class ParityTest: XCTestCase {
     /// The two raster paths shade a creature that is winding up differently, so
-    /// the parity fixtures leave such a creature out of both.
+    /// the parity fixtures leave such a creature out of both. So do they a dead
+    /// one: only the render frame draws its short death animation.
     private func parityCreatures(_ run: CaveRun) -> [Creature] {
-        run.creatures.filter { $0.state != .windingUp }
+        run.creatures.filter { $0.alive && $0.state != .windingUp }
     }
 
     func testRasterizeParitySingleTick() throws {
-        let seed: UInt64 = 0x1234_5678_9ABC_DEF0
+        let seed: UInt64 = DailyWorld.seed
         let config = CaveBiomeRoster.config(forLevel: 1, height: 256)
         var run = try CaveRun(seed: seed, width: 512, height: 256, level: 1, biomeConfig: config)
         let character = FixtureCharacter(position: run.world.spawn)
@@ -78,7 +80,7 @@ final class ParityTest: XCTestCase {
     }
     
     func testRasterizeParityMultiTick() throws {
-        let seed: UInt64 = 0x1234_5678_9ABC_DEF0
+        let seed: UInt64 = DailyWorld.seed
         let config = CaveBiomeRoster.config(forLevel: 1, height: 256)
         var run = try CaveRun(seed: seed, width: 512, height: 256, level: 1, biomeConfig: config)
         _ = FixtureCharacter(position: run.world.spawn)
@@ -160,7 +162,7 @@ final class ParityTest: XCTestCase {
     }
     
     func testLightMapParity() throws {
-        let seed: UInt64 = 0x1234_5678_9ABC_DEF0
+        let seed: UInt64 = DailyWorld.seed
         let config = CaveBiomeRoster.config(forLevel: 1, height: 256)
         var run = try CaveRun(seed: seed, width: 512, height: 256, level: 1, biomeConfig: config)
         let character = FixtureCharacter(position: run.world.spawn)
@@ -217,7 +219,7 @@ final class ParityTest: XCTestCase {
     }
     
     func testFullPipelineParity() throws {
-        let seed: UInt64 = 0x1234_5678_9ABC_DEF0
+        let seed: UInt64 = DailyWorld.seed
         let config = CaveBiomeRoster.config(forLevel: 1, height: 256)
         var run = try CaveRun(seed: seed, width: 512, height: 256, level: 1, biomeConfig: config)
         _ = FixtureCharacter(position: run.world.spawn)
@@ -324,7 +326,7 @@ final class ParityTest: XCTestCase {
     /// Both rasterize paths draw the cave biome's background identically.
     func testRasterizeParityWithBiomeBackground() throws {
         let config = CaveBiomeRoster.config(forLevel: 1, height: 256)
-        var run = try CaveRun(seed: 0x1234_5678_9ABC_DEF0, width: 512, height: 256, level: 1, biomeConfig: config)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 512, height: 256, level: 1, biomeConfig: config)
         let character = FixtureCharacter(position: run.world.spawn)
         var animationTracking = CreatureAnimationTracking()
         try run.advance(horizontal: 0, jump: false, heldJump: false, activeChunks: nil)

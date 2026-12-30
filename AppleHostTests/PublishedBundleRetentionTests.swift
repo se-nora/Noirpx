@@ -68,7 +68,7 @@ final class PublishedBundleRetentionTests: XCTestCase {
         let model = makeModel()
         let probe = PublishProbe()
         try probe.install(on: model.simulationWorker)
-        model.startTitleRun(seed: 42)
+        model.startTitleRun(seed: DailyWorld.seed)
         model.simulationWorker.pump(steps: 0)
         model.setViewport(try XCTUnwrap(FixtureViewport(drawableWidth: 1343, drawableHeight: 767)))
 
@@ -101,7 +101,7 @@ final class PublishedBundleRetentionTests: XCTestCase {
             let probe = PublishProbe()
             try probe.install(on: model.simulationWorker)
             weakModel = model
-            model.startTitleRun(seed: 42)
+            model.startTitleRun(seed: DailyWorld.seed)
             model.simulationWorker.pump(steps: 0)
             for _ in 0..<60 {
                 model.simulationWorker.pump(steps: 1)

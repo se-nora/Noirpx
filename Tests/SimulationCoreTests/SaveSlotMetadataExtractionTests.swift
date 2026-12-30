@@ -2,6 +2,7 @@
 /// Verifies that every metadata field maps correctly from a live run.
 @testable import SimulationCore
 import GamePersistence
+import WorldTestSupport
 import XCTest
 
 final class SaveSlotMetadataExtractionTests: XCTestCase {
@@ -10,7 +11,7 @@ final class SaveSlotMetadataExtractionTests: XCTestCase {
     /// Constructs a run at a specific seed/level, advances it, then extracts
     /// metadata and asserts exact values.
     func testExtraction() throws {
-        let seed: UInt64 = 42
+        let seed: UInt64 = DailyWorld.seed
         let level = 3
         let slot = 2
         let date = Date(timeIntervalSince1970: 1_700_000_000)
@@ -54,7 +55,7 @@ final class SaveSlotMetadataExtractionTests: XCTestCase {
     }
 
     func testMetadataExtractionSetsSanctuaryNextLevel() throws {
-        var run = try CaveRun(seed: 42, width: 256, height: 128, level: 1)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128, level: 1)
         XCTAssertNil(SaveSlotMetadata.from(run: run, slot: 1, date: .distantPast, fileSize: 1).sanctuaryNextLevel)
 
         run.levelComplete = true
@@ -83,7 +84,7 @@ final class SaveSlotMetadataExtractionTests: XCTestCase {
 
     /// Verify extraction works for different seeds.
     func testExtractionMultipleSeeds() throws {
-        for seed: UInt64 in [1, 100, 999] {
+        for seed in DailyWorld.seeds {
             var run = try CaveRun(seed: seed, width: 256, height: 128, level: 1)
             for _ in 1...3 {
                 try run.advance(horizontal: 0, jump: false)

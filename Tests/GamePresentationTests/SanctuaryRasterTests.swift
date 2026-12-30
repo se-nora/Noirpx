@@ -1,10 +1,11 @@
+import WorldTestSupport
 import XCTest
 @testable import GamePresentation
 @testable import SimulationCore
 
 final class SanctuaryRasterTests: XCTestCase {
     func testSanctuaryWorldRasterizesAllChunks() {
-        let gen = SanctuaryWorldGenerator(seed: 0xDEAD_BEEF, level: 1, width: 256, height: 128)
+        let gen = SanctuaryWorldGenerator(seed: DailyWorld.seed, level: 1, width: 256, height: 128)
         let world = gen.generate()
 
         // CaveWorld stores cells as [CellPosition: Material] (sparse dict).

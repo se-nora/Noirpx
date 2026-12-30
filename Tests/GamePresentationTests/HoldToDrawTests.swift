@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 import GamePresentation
 @testable import SimulationCore
@@ -89,7 +90,7 @@ final class HoldToDrawTests: XCTestCase {
     // MARK: - Integration: held paint drives CaveRun once per tick
 
     func testHeldPaintEnqueuesOneCellPerTick() throws {
-        var run = try CaveRun(seed: 42, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         // Find an empty cell near spawn
         let spawn = run.world.spawn
         var cell = CellPosition(x: spawn.x + 10, y: spawn.y + 6)

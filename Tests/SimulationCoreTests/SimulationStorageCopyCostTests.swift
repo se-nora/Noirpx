@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 import GamePresentation
 @testable import SimulationCore
@@ -51,7 +52,7 @@ final class SimulationStorageCopyCostTests: XCTestCase {
 
     func testAnUncopiedCaveRunNeverCopiesItsStorage() throws {
         for (name, schedule) in try Self.schedules() {
-            var run = try CaveRun(seed: 1, width: 256, height: 128, schedule: schedule)
+            var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128, schedule: schedule)
             _ = run.flask.collect(material: .water, cells: 10)
             var pours = 0
             for index in 0..<60 {
@@ -84,7 +85,7 @@ final class SimulationStorageCopyCostTests: XCTestCase {
             for tick in 1...600 where ticksAfterBoth < 10 {
                 if sawInstall, sawRemoval { ticksAfterBoth += 1 }
                 let input = controller.input(for: run.character)
-                try run.advance(horizontal: input.horizontal, jump: input.jump) { camera.residency(focus: $0) }
+                try run.advance(horizontal: input.horizontal, jump: input.jump, heldJump: input.heldJump) { camera.residency(focus: $0) }
                 _ = run.world.simulation.snapshot
                 let removed = run.incrementalSnapshot.removed
                 if !run.lastReport.installed.isEmpty { sawInstall = true }

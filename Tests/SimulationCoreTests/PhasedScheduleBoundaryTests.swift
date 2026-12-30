@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 
@@ -173,7 +174,7 @@ final class PhasedScheduleBoundaryTests: XCTestCase {
         ] + tiers.enumerated().map { index, material in
             Fill(material: material, x: -35 + 10 * index ..< -25 + 10 * index, y: -40 ..< -34)
         }
-        let seed: UInt64 = 3400
+        let seed: UInt64 = DailyWorld.seed
         let saveTick = 20
         let endTick = 40
         let tierCells = tiers.count * 10 * 6

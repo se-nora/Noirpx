@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 
@@ -327,7 +328,7 @@ final class AudioPlaybackHookTests: XCTestCase {
     // MARK: - CaveRun ambient audio tests
 
     func testCaveRunInitEmitsAmbientBedViaSetAudioPlayback() throws {
-        var run = try CaveRun(seed: 1, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         let mock = MockAudioPlayback()
         run.setAudioPlayback(mock)
 
@@ -341,7 +342,7 @@ final class AudioPlaybackHookTests: XCTestCase {
     }
 
     func testCaveRunEnterSanctuaryEmitsAmbientStop() throws {
-        var run = try CaveRun(seed: 1, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         let mock = MockAudioPlayback()
         run.setAudioPlayback(mock)
         mock.reset()
@@ -364,7 +365,7 @@ final class AudioPlaybackHookTests: XCTestCase {
 
     func testCaveRunExitSanctuaryNewRunEmitsAmbientBed() throws {
         // Set up a sanctuary run
-        var run = try CaveRun(seed: 1, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         run.levelComplete = true
         guard var sanctuaryRun = run.nextLevel(unlockedSpellIds: []) else {
             XCTFail("nextLevel should return sanctuary run")
@@ -413,63 +414,30 @@ final class AudioPlaybackHookTests: XCTestCase {
 
     // MARK: - CaveRun creature audio wiring tests
 
-    /// Finds a position with solid ground (material below is solid) in the generated world.
-    /// Verifies the creature's body would fit above the ground without overlapping solid cells.
-    private func findSolidGround(in world: CaveWorld, near position: CellPosition, radius: Int = 80) -> CellPosition? {
-        let creatureWidth = 4
-        let creatureHeight = 3
-        for dy in -radius...radius {
-            for dx in -radius...radius {
-                let testPos = CellPosition(x: position.x + dx, y: position.y + dy)
-                // Check that every column of the creature's body has solid ground below
-                var allGrounded = true
-                for col in 0..<creatureWidth {
-                    let footX = testPos.x + col
-                    var foundSolidBelow = false
-                    for footOffset in 1...1 {
-                        let below = CellPosition(x: footX, y: testPos.y - footOffset)
-                        if let material = world.cells[below], material.blocksCharacter {
-                            foundSolidBelow = true
-                            break
-                        }
-                    }
-                    if !foundSolidBelow {
-                        allGrounded = false
-                        break
-                    }
-                }
-                guard allGrounded else { continue }
-
-                // Verify body cells at/above ground position are empty (no rock overlap)
-                var fits = true
-                for col in 0..<creatureWidth {
-                    for dy2 in 0..<creatureHeight {
-                        let bodyCell = CellPosition(x: testPos.x + col, y: testPos.y + dy2)
-                        if world.material(at: bodyCell) != .empty {
-                            fits = false
-                            break
-                        }
-                    }
-                    if !fits { break }
-                }
-                if fits {
-                    return CellPosition(x: testPos.x, y: testPos.y)
+    /// The spot nearest to the spawn where a creature of `kind` keeps its footing.
+    private func standingCell(for kind: Creature.Kind, in run: CaveRun) throws -> CellPosition {
+        let extents = run.world.extents
+        let spawn = run.world.spawn
+        for distance in 0...max(run.world.size.width, run.world.size.height) {
+            for y in (spawn.y - distance)...(spawn.y + distance) where (extents.minY...extents.maxY).contains(y) {
+                let isEdgeRow = abs(y - spawn.y) == distance
+                for x in stride(from: spawn.x - distance, through: spawn.x + distance,
+                                by: isEdgeRow || distance == 0 ? 1 : 2 * distance)
+                where (extents.minX...extents.maxX).contains(x) {
+                    let position = CellPosition(x: x, y: y)
+                    if run.hasFirmFooting(for: kind, at: position) { return position }
                 }
             }
         }
-        return nil
+        return try XCTUnwrap(nil as CellPosition?, "ground for \(kind)")
     }
 
-    private func makeRunWithCreature(seed: UInt64 = 1) throws -> (CaveRun, MockAudioPlayback, UInt64, CellPosition) {
+    private func makeRunWithCreature(seed: UInt64 = DailyWorld.seed) throws -> (CaveRun, MockAudioPlayback, UInt64, CellPosition) {
         var run = try CaveRun(seed: seed, width: 256, height: 128)
         let mock = MockAudioPlayback()
         run.setAudioPlayback(mock)
 
-        // Find solid ground near spawn to place the creature
-        let spawn = run.world.spawn
-        let ground = findSolidGround(in: run.world, near: spawn) ?? spawn
-        // Place crawler (width 4, height 3) on ground
-        let pos = CellPosition(x: ground.x, y: ground.y)
+        let pos = try standingCell(for: .crawler, in: run)
         let creatureId = try XCTUnwrap(run.addCreature(kind: .crawler, at: pos))
         return (run, mock, creatureId, pos)
     }
@@ -618,15 +586,12 @@ final class AudioPlaybackHookTests: XCTestCase {
     }
 
     func testCaveRunImmuneDamageNoCreatureHurtAudio() throws {
-        var run = try CaveRun(seed: 1, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let mock = MockAudioPlayback()
         run.setAudioPlayback(mock)
 
         // Use a fire-immune creature (emberwing has elemental defense = fire immune)
-        // Find solid ground near spawn to place the creature
-        let spawn = run.world.spawn
-        let ground = findSolidGround(in: run.world, near: spawn) ?? spawn
-        let pos = CellPosition(x: ground.x, y: ground.y)
+        let pos = try standingCell(for: .emberwing, in: run)
         let creatureId = try XCTUnwrap(run.addCreature(kind: .emberwing, at: pos))
         let injectionTick = run.currentTick
 
@@ -691,12 +656,12 @@ final class AudioPlaybackHookTests: XCTestCase {
     /// one without) must produce identical digests at every tick — audio is presentation-only sidecar state.
     func testCaveRunDigestParityWithAudioPlayback() throws {
         // Run A: with MockAudioPlayback
-        var runA = try CaveRun(seed: 42, width: 256, height: 128)
+        var runA = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let mock = MockAudioPlayback()
         runA.setAudioPlayback(mock)
 
         // Run B: without AudioPlayback (nil)
-        var runB = try CaveRun(seed: 42, width: 256, height: 128)
+        var runB = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
 
         // Advance both runs for several ticks, checking digest at each tick
         for _ in 1...10 {
@@ -747,12 +712,10 @@ final class AudioPlaybackHookTests: XCTestCase {
 
     func testCreatureAudioKindMatchesEverySpecies() throws {
         for kind in Creature.Kind.allCases {
-            var run = try CaveRun(seed: 1, width: 256, height: 128)
+            var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
             let mock = MockAudioPlayback()
             run.setAudioPlayback(mock)
-            let spawn = run.world.spawn
-            let ground = findSolidGround(in: run.world, near: spawn) ?? spawn
-            let creatureId = try XCTUnwrap(run.addCreature(kind: kind, at: ground))
+            let creatureId = try XCTUnwrap(run.addCreature(kind: kind, at: try standingCell(for: kind, in: run)))
 
             try explodeCreature(creatureId, in: &run)
 
@@ -771,12 +734,10 @@ final class AudioPlaybackHookTests: XCTestCase {
         for (parentKind, childKind) in pairs {
             XCTAssertEqual(species(for: parentKind).splitProfile?.childKind, childKind)
 
-            var run = try CaveRun(seed: 1, width: 256, height: 128)
+            var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
             let mock = MockAudioPlayback()
             run.setAudioPlayback(mock)
-            let spawn = run.world.spawn
-            let ground = findSolidGround(in: run.world, near: spawn) ?? spawn
-            let parentId = try XCTUnwrap(run.addCreature(kind: parentKind, at: ground))
+            let parentId = try XCTUnwrap(run.addCreature(kind: parentKind, at: try standingCell(for: parentKind, in: run)))
 
             let idsBeforeSplit = Set(run.creatures.map(\.id))
             try explodeCreature(parentId, in: &run)

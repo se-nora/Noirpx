@@ -10,6 +10,7 @@
 /// - Double-fire guard: projectile + explosion same tick = one split, one loot
 /// - Two-full-replay sessionDigest equality over split sequence
 
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 
@@ -24,7 +25,9 @@ final class CreatureSplitTests: XCTestCase {
     // MARK: - Split Trigger Tests
 
     func testSplitOnProjectileDeath() throws {
-        var run = try CaveRun(seed: 1, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
+        // The world's own creatures can die in the same tick.
+        run.creatures.removeAll()
         let pos = CellPosition(x: 100, y: 21)
         let id = try XCTUnwrap(injectSplitter(kind: .broodmaw, at: pos, in: &run))
         let initialNextId = run.nextCreatureId
@@ -42,7 +45,7 @@ final class CreatureSplitTests: XCTestCase {
     }
 
     func testSplitOnExplosionDeath() throws {
-        var run = try CaveRun(seed: 2, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let pos = CellPosition(x: 100, y: 21)
         let id = try XCTUnwrap(injectSplitter(kind: .broodmaw, at: pos, in: &run))
 
@@ -54,7 +57,7 @@ final class CreatureSplitTests: XCTestCase {
     }
 
     func testSplitOnHazardDeath() throws {
-        var run = try CaveRun(seed: 3, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let pos = CellPosition(x: 100, y: 21)
         let id = try XCTUnwrap(injectSplitter(kind: .broodmite, at: pos, in: &run))
 
@@ -69,8 +72,8 @@ final class CreatureSplitTests: XCTestCase {
 
     func testDeterministicChildIDs() throws {
         // Two runs, same seed, same death → children get same IDs
-        let run1 = try runWithSplitterDeath(seed: 42, kind: .broodmaw)
-        let run2 = try runWithSplitterDeath(seed: 42, kind: .broodmaw)
+        let run1 = try runWithSplitterDeath(seed: DailyWorld.seed, kind: .broodmaw)
+        let run2 = try runWithSplitterDeath(seed: DailyWorld.seed, kind: .broodmaw)
 
         let children1 = run1.creatures.filter { $0.kind == .broodmite }.map { $0.id }.sorted()
         let children2 = run2.creatures.filter { $0.kind == .broodmite }.map { $0.id }.sorted()
@@ -90,7 +93,7 @@ final class CreatureSplitTests: XCTestCase {
     // MARK: - Children Do Not Advance On Spawn Tick
 
     func testChildrenDoNotAdvanceOnSpawnTick() throws {
-        var run = try CaveRun(seed: 5, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let pos = CellPosition(x: 100, y: 30)
         let parentId = try XCTUnwrap(injectSplitter(kind: .broodmaw, at: pos, in: &run))
         run.killCreature(id: parentId)
@@ -115,63 +118,69 @@ final class CreatureSplitTests: XCTestCase {
 
     // MARK: - Cap Tests
 
+    /// Spots eight cells apart that hold neither the player nor a creature of the
+    /// world, so only the cap can refuse a spawn there.
+    private func freeSpots(in run: CaveRun) -> [CellPosition] {
+        let occupied = run.creatures.filter(\.alive).map { ($0.position, species(for: $0.kind)) }
+        let mite = species(for: .broodmite)
+        return [30, 60, 90].flatMap { y in stride(from: 10, to: 240, by: 8).map { CellPosition(x: $0, y: y) } }
+            .filter { spot in
+                let cells = (0..<mite.width).flatMap { dx in
+                    (0..<mite.height).map { dy in CellPosition(x: spot.x + dx, y: spot.y + dy) }
+                }
+                return cells.allSatisfy { cell in
+                    !run.character.contains(cell) && !occupied.contains { position, entry in
+                        (position.x..<position.x + entry.width).contains(cell.x)
+                            && (position.y..<position.y + entry.height).contains(cell.y)
+                    }
+                }
+            }
+    }
+
     func testCapLimitsChildren() throws {
         // Test that requestCreatureSpawn enforces maxAliveCreatures cap.
         // Account for initial creatures that are already alive.
-        var run = try CaveRun(seed: 6, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         XCTAssertEqual(run.maxAliveCreatures, 10)
         let initialAlive = run.creatures.filter { $0.alive }.count
         let cap = run.maxAliveCreatures
         
-        // Fill up to cap with broodmites at safe ground positions
+        let spots = freeSpots(in: run)
         var spawned = 0
-        for i in 0..<20 {
-            let pos = CellPosition(x: 10 + i * 8, y: 30)
-            let id = run.requestCreatureSpawn(kind: .broodmite, at: pos)
-            if id != nil {
-                spawned += 1
-            } else {
-                break
-            }
+        for pos in spots.prefix(20) {
+            guard run.requestCreatureSpawn(kind: .broodmite, at: pos) != nil else { break }
+            spawned += 1
         }
         XCTAssertEqual(spawned, max(0, cap - initialAlive), "Should spawn up to cap minus initial alive")
         
         // Next spawn should fail due to cap
-        let pos = CellPosition(x: 170, y: 30)
-        let id = run.requestCreatureSpawn(kind: .broodmite, at: pos)
+        let id = run.requestCreatureSpawn(kind: .broodmite, at: spots[20])
         XCTAssertNil(id, "Should reject when at cap")
     }
 
     func testCapMidSplit() throws {
         // Test mid-split cap behavior via requestCreatureSpawn directly.
-        var run = try CaveRun(seed: 7, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         XCTAssertEqual(run.maxAliveCreatures, 10)
         let initialAlive = run.creatures.filter { $0.alive }.count
         let cap = run.maxAliveCreatures
         
-        // Fill to cap-1
+        let spots = freeSpots(in: run)
         var spawned = 0
-        for i in 0..<20 {
-            let pos = CellPosition(x: 10 + i * 8, y: 30)
-            let id = run.requestCreatureSpawn(kind: .broodmite, at: pos)
-            if id != nil {
-                spawned += 1
-            } else {
-                break
-            }
+        for pos in spots.prefix(20) {
+            guard run.requestCreatureSpawn(kind: .broodmite, at: pos) != nil else { break }
+            spawned += 1
         }
         XCTAssertEqual(spawned, max(0, cap - initialAlive), "Should spawn up to cap minus initial alive")
         
         // If there's 1 slot available, should spawn 1 more
         let remainingSlots = cap - (initialAlive + spawned)
         if remainingSlots > 0 {
-            let pos = CellPosition(x: 170, y: 30)
-            let id = run.requestCreatureSpawn(kind: .broodmite, at: pos)
+            let id = run.requestCreatureSpawn(kind: .broodmite, at: spots[20])
             XCTAssertNotNil(id, "Should spawn when slot available")
             
             // Next should fail
-            let pos2 = CellPosition(x: 178, y: 30)
-            let id2 = run.requestCreatureSpawn(kind: .broodmite, at: pos2)
+            let id2 = run.requestCreatureSpawn(kind: .broodmite, at: spots[21])
             XCTAssertNil(id2, "Should reject when cap reached")
         }
     }
@@ -179,7 +188,7 @@ final class CreatureSplitTests: XCTestCase {
     // MARK: - Placement Validation
 
     func testPlacementRejectsOOBNegativeCoordinates() throws {
-        var run = try CaveRun(seed: 8, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         // World origin is negative (-128, -64). Use coordinates outside the extents.
         let ext = run.world.extents
         let pos = CellPosition(x: ext.minX - 10, y: ext.minY - 10)
@@ -188,7 +197,7 @@ final class CreatureSplitTests: XCTestCase {
     }
 
     func testPlacementRejectsOOBPositiveOutOfWorld() throws {
-        var run = try CaveRun(seed: 9, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         // World bounds: extents.minX..extents.maxX
         let ext = run.world.extents
         let pos = CellPosition(x: ext.maxX + 5, y: ext.maxY + 5)
@@ -197,7 +206,7 @@ final class CreatureSplitTests: XCTestCase {
     }
 
     func testPlacementRejectsCharacterOverlap() throws {
-        var run = try CaveRun(seed: 10, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         // Character body at spawn
         let charPos = run.character.position
         // Broodmite is 3x3, try placing on character
@@ -206,7 +215,7 @@ final class CreatureSplitTests: XCTestCase {
     }
 
     func testPlacementRejectsLiveCreatureOverlap() throws {
-        var run = try CaveRun(seed: 11, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let pos = CellPosition(x: 100, y: 50)
         _ = run.addCreature(kind: .crawler, at: pos) // 3x2
         // Try to place broodmite (3x3) overlapping
@@ -217,7 +226,7 @@ final class CreatureSplitTests: XCTestCase {
     // MARK: - Double-Fire Guard
 
     func testDoubleFireGuardProjectileAndExplosionSameTick() throws {
-        var run = try CaveRun(seed: 12, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let pos = CellPosition(x: 100, y: 21)
         let parentId = try XCTUnwrap(injectSplitter(kind: .broodmaw, at: pos, in: &run))
 
@@ -247,8 +256,8 @@ final class CreatureSplitTests: XCTestCase {
             return digests
         }
 
-        let digests1 = runScript(seed: 999)
-        let digests2 = runScript(seed: 999)
+        let digests1 = runScript(seed: DailyWorld.seed)
+        let digests2 = runScript(seed: DailyWorld.seed)
 
         for (i, (d1, d2)) in zip(digests1, digests2).enumerated() {
             XCTAssertEqual(d1, d2, "Tick \(i): sessionDigest mismatch")

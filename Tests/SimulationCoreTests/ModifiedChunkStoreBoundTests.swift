@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 
@@ -25,7 +26,7 @@ final class ModifiedChunkStoreBoundTests: XCTestCase {
     }
 
     func testBytesPerStoredChunkMatchesStrides() {
-        let content = StreamedWorldGenerator(seed: 1).simulationChunkContent(at: focusChunk)
+        let content = StreamedWorldGenerator(seed: DailyWorld.seed).simulationChunkContent(at: focusChunk)
         let bufferBytes = content.cells.count * MemoryLayout<Material>.stride
             + content.thermalStates.count * MemoryLayout<ThermalCellState>.stride
             + content.velocityYQ8.count * MemoryLayout<Int32>.stride

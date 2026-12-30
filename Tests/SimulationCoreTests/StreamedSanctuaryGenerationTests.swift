@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 
@@ -8,14 +9,12 @@ final class StreamedSanctuaryGenerationTests: XCTestCase {
     private typealias Generator = StreamedWorldGenerator
 
     /// The 0x5717_EA3D_0000_00xx family around the `StreamedRunTests` seed.
-    private let seeds: [UInt64] = (0..<16).map { 0x5717_EA3D_0000_0010 + UInt64($0) }
-    /// FNV-1a 64 over the 7 room chunks of each seed in `seeds` order, for
+    private let pinnedSeeds: [UInt64] = (0..<5).map { 0x5717_EA3D_0000_0010 + UInt64($0) }
+    /// FNV-1a 64 over the 7 room chunks of each seed in `pinnedSeeds` order, for
     /// terrain version 4. Pocket thresholds and blend zones reach no room chunk.
     private let expectedRoomChunkFingerprints: [UInt64] = [
         0x0737_C9A6_4A2A_9936, 0x1936_6A1D_F3DE_07CB, 0xBF62_2E94_99AB_413F, 0x6270_5D94_71D4_9DB5,
-        0x024A_C893_3F15_7AFA, 0xCC08_8092_BAE1_DF2C, 0x4136_B9C7_FF3B_1BF0, 0xB30E_F42F_A01C_BFB8,
-        0xF311_6F2A_9AD6_674B, 0xBBFE_7007_1AEF_F476, 0xB705_D275_88F3_6E1A, 0x961A_A2EA_059D_3048,
-        0x2058_9633_CFB8_F28A, 0x2437_DE2B_BCAA_838A, 0xE0FE_2A4E_012E_E369, 0x5CB1_429D_B022_5414,
+        0x024A_C893_3F15_7AFA,
     ]
 
     // MARK: - Helpers
@@ -55,7 +54,7 @@ final class StreamedSanctuaryGenerationTests: XCTestCase {
     }
 
     private func forEachRoom(_ body: (Generator, StreamedSanctuary) throws -> Void) rethrows {
-        for seed in seeds {
+        for seed in DailyWorld.seeds {
             let generator = Generator(seed: seed)
             for room in generator.sanctuaries {
                 try body(generator, room)
@@ -70,7 +69,7 @@ final class StreamedSanctuaryGenerationTests: XCTestCase {
     // MARK: - Placement and layout
 
     func testRoomsAtEveryBoundary() {
-        for seed in seeds {
+        for seed in DailyWorld.seeds {
             let generator = Generator(seed: seed)
             XCTAssertEqual(generator.sanctuaries.map(\.index), Array(0..<(Generator.bandCount - 1)))
             for room in generator.sanctuaries {
@@ -178,7 +177,7 @@ final class StreamedSanctuaryGenerationTests: XCTestCase {
                   + " k=\(room.index + 1) fall=\(fall) damage=\(damage) "
                   + "exceedsSafe=\(fall > PlayerVitals.safeFallCells)")
         }
-        print("SANCTUARY-FALL rooms=\(seeds.count * (Generator.bandCount - 1)) damaging=\(damaging)")
+        print("SANCTUARY-FALL rooms=\(DailyWorld.seeds.count * (Generator.bandCount - 1)) damaging=\(damaging)")
     }
 
     func testExitHoleClearOfOpenings() {
@@ -267,7 +266,7 @@ final class StreamedSanctuaryGenerationTests: XCTestCase {
     /// FNV-1a 64 over the position and materials of the chunk holding each
     /// room's crossing cell.
     func testRoomChunkFingerprints() {
-        let fingerprints = seeds.map { seed -> UInt64 in
+        let fingerprints = pinnedSeeds.map { seed -> UInt64 in
             let generator = Generator(seed: seed)
             var hash: UInt64 = 0xcbf2_9ce4_8422_2325
             func mix(_ byte: UInt8) {

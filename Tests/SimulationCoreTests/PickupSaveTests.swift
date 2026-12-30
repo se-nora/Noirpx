@@ -1,13 +1,14 @@
 /// Tests for live pickups in run saves: round trip, resumed behavior and
 /// rejection of bad pickup data.
 @testable import SimulationCore
+import WorldTestSupport
 import XCTest
 
 final class PickupSaveTests: XCTestCase {
     private let codec = SaveCodec()
 
     /// Generated cave whose creatures include no ranged species.
-    private let runSeed: UInt64 = 1
+    private let runSeed: UInt64 = DailyWorld.seed
 
     /// Encoded size of a gold and of a flask pickup entry.
     private let goldEntryBytes = 25
@@ -38,20 +39,25 @@ final class PickupSaveTests: XCTestCase {
         run.simulation.materialForGameplay(at: position).blocksCharacter
     }
 
-    /// First cell accepted by `accept`, scanning columns outward from `fromX`
-    /// and each column upward around the character's height, more than 2 cells
-    /// from every body cell.
+    /// First cell accepted by `accept`, more than 2 cells from every body cell.
+    /// Scans columns from `fromX` to the right edge, then from the left edge up to
+    /// 16 cells before the character; first around the character's height, then
+    /// over the whole height.
     private func firstCell(in run: CaveRun, fromX: Int,
                            where accept: (CellPosition) -> Bool) throws -> CellPosition {
         let extents = run.world.extents
         let body = run.character.bodyCells
         let characterY = run.character.position.y
-        let rows = max(extents.minY + 3, characterY - 40)...min(extents.maxY, characterY + 20)
-        for x in fromX..<min(fromX + 80, extents.maxX + 1) {
-            for y in rows {
-                let position = CellPosition(x: x, y: y)
-                let clearOfBody = body.allSatisfy { max(abs($0.x - x), abs($0.y - y)) > 2 }
-                if clearOfBody, accept(position) { return position }
+        let near = max(extents.minY + 3, characterY - 40)...min(extents.maxY, characterY + 20)
+        let columns = Array(stride(from: fromX, through: extents.maxX, by: 1))
+            + Array(stride(from: extents.minX, to: run.character.position.x - 16, by: 1))
+        for rows in [near, (extents.minY + 3)...extents.maxY] {
+            for x in columns {
+                for y in rows {
+                    let position = CellPosition(x: x, y: y)
+                    let clearOfBody = body.allSatisfy { max(abs($0.x - x), abs($0.y - y)) > 2 }
+                    if clearOfBody, accept(position) { return position }
+                }
             }
         }
         return try XCTUnwrap(nil as CellPosition?, "no matching cell from x \(fromX)")
@@ -64,17 +70,8 @@ final class PickupSaveTests: XCTestCase {
         }
     }
 
-    /// A dry spot on the ground with room for the body of `kind`.
     private func creatureCell(for kind: Creature.Kind, in run: CaveRun, fromX: Int) throws -> CellPosition {
-        let entry = species(for: kind)
-        return try firstCell(in: run, fromX: fromX) { position in
-            blocks(run, CellPosition(x: position.x, y: position.y - 1)) && (0..<entry.width).allSatisfy { dx in
-                (0..<entry.height).allSatisfy { dy in
-                    let cell = CellPosition(x: position.x + dx, y: position.y + dy)
-                    return run.simulation.materialForGameplay(at: cell) == .empty
-                }
-            }
-        }
+        try firstCell(in: run, fromX: fromX) { run.hasFirmFooting(for: kind, at: $0) }
     }
 
     /// A cell with at least 3 open cells below it and ground further down.
@@ -117,8 +114,9 @@ final class PickupSaveTests: XCTestCase {
 
     func testRestoredRunMatchesControlFor300Ticks() throws {
         var control = try makeRun(seed: runSeed)
-        XCTAssertTrue(control.creatures.allSatisfy { species(for: $0.kind).projectileBlueprintId == nil },
-                      "seed \(runSeed) spawns a ranged creature")
+        // Only the crawler below lives here: a generated creature could shoot or
+        // kill the player, which ends the run.
+        control.creatures.removeAll()
         let crawlerCell = try creatureCell(for: .crawler, in: control,
                                            fromX: control.character.position.x + 16)
         let crawlerId = try XCTUnwrap(control.addCreature(kind: .crawler, at: crawlerCell))
@@ -203,6 +201,8 @@ final class PickupSaveTests: XCTestCase {
 
     func testHealmenderFlaskSurvivesRestore() throws {
         var run = try makeRun(seed: runSeed)
+        // The world's own creatures can die and drop flasks too.
+        run.creatures.removeAll()
         let characterX = run.character.position.x
         let doomedCell = try creatureCell(for: .healmender, in: run, fromX: characterX + 20)
         let livingCell = try creatureCell(for: .healmender, in: run, fromX: doomedCell.x + 16)
@@ -249,6 +249,18 @@ final class PickupSaveTests: XCTestCase {
         XCTAssertNil(doomed.carriedFlask)
         XCTAssertEqual(restored.pickups, run.pickups)
 
+        // The living healmender can die in this world and drop its own flask, so
+        // the resumed run is compared with the original.
+        var resumed = restored
+        for _ in 0..<60 {
+            try resumed.advance(horizontal: 0, jump: false)
+            try run.advance(horizontal: 0, jump: false)
+        }
+        XCTAssertEqual(resumed.pickups, run.pickups)
+        XCTAssertEqual(resumed.creatures, run.creatures)
+
+        // Without it, only the dead healmender could drop another flask.
+        restored.creatures.removeAll { $0.id == livingId }
         for _ in 0..<60 {
             try restored.advance(horizontal: 0, jump: false)
         }

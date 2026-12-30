@@ -2,6 +2,7 @@
 /// `CaveRun.advance(input:)` and the `advance(horizontal:jump:heldJump:)`
 /// forwarder produce the same run tick for tick.
 @testable import SimulationCore
+import WorldTestSupport
 import XCTest
 
 final class CharacterInputTests: XCTestCase {
@@ -36,8 +37,8 @@ final class CharacterInputTests: XCTestCase {
     }
 
     func testCaveRunAdvance_inputAndLegacyOverloadMatchTickForTick() throws {
-        var runA = try CaveRun(seed: 1, width: 256, height: 128)
-        var runB = try CaveRun(seed: 1, width: 256, height: 128)
+        var runA = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
+        var runB = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         var recordsA: [TickRecord] = []
         var recordsB: [TickRecord] = []
 

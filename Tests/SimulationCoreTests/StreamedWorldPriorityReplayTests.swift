@@ -17,6 +17,7 @@ import XCTest
 /// `phasedReplayWorkerCounts`; the slow tier
 /// (`StreamedWorldPrioritySlowTests`) compares the digest every tick.
 final class StreamedWorldPriorityReplayTests: XCTestCase {
+    /// Kept for the stored digest below, which belongs to this world.
     static let seed: UInt64 = 0x5717_EA3D_0000_0052
     static let startY = -2_048
     static let descentTicks = 160

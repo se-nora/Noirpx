@@ -3,6 +3,7 @@
 import Dispatch
 import Foundation
 import GamePresentation
+import WorldTestSupport
 import XCTest
 import SimulationCore
 @testable import SimBenchmark
@@ -244,8 +245,8 @@ final class SimBenchmarkAllocationRunTests: XCTestCase {
         XCTAssertEqual(sandRun.perTickCounts.count, 100)
         XCTAssertEqual(sandRun.uncountedTicks, 21)
 
-        let timedCave = try CaveRunScene()
-        let countedCave = try CaveRunScene()
+        let timedCave = try CaveRunScene(seed: DailyWorld.seed)
+        let countedCave = try CaveRunScene(seed: DailyWorld.seed)
         _ = try runScene(timedCave, measuredTicks: 60)
         let caveRun = try runAllocationScene(countedCave, schedule: .singleWorker, meter: meter,
                                              scriptedTicks: 60, uncountedScriptedTicks: 10)

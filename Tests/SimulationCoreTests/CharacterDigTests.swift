@@ -1,6 +1,7 @@
 /// `CaveRun.dig(at:)`: when the player may remove a cell, what it touches
 /// (nothing but the world), and that scripted digs replay identically.
 @testable import SimulationCore
+import WorldTestSupport
 import XCTest
 
 final class CharacterDigTests: XCTestCase {
@@ -261,7 +262,7 @@ final class CharacterDigTests: XCTestCase {
         try play(&withoutTickFourDig, skipping: 4)
         XCTAssertNotEqual(withoutTickFourDig.simulation.snapshot.digest, first.simulation.snapshot.digest)
 
-        var otherSeed = try makeRun(seed: 8)
+        var otherSeed = try makeRun(seed: DailyWorld.seeds[1])
         try play(&otherSeed)
         XCTAssertNotEqual(otherSeed.simulation.snapshot.digest, first.simulation.snapshot.digest)
     }

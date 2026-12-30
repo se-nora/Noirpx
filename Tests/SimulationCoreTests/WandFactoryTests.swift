@@ -1,5 +1,6 @@
 /// Tests for seed-derived starting wand generation.
 @testable import SimulationCore
+import WorldTestSupport
 import XCTest
 
 final class WandFactoryTests: XCTestCase {
@@ -95,8 +96,8 @@ final class WandFactoryTests: XCTestCase {
         }
 
         // Same seed twice → identical active wands
-        let run1 = try CaveRun(seed: 1, width: 128, height: 64)
-        let run2 = try CaveRun(seed: 1, width: 128, height: 64)
+        let run1 = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
+        let run2 = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         XCTAssertEqual(run1.wands[0], run2.wands[0], "Two CaveRun inits with same seed must produce identical active wands")
     }
 

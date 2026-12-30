@@ -467,7 +467,7 @@ final class LightingFrameRingTests: XCTestCase {
 
     func testLoadingScreenFramesBalancePermits() async throws {
         let model = makeModel()
-        model.newRun(seed: 42)
+        model.newRun(seed: DailyWorld.seed)
         XCTAssertNotNil(model.loadingProgress, "The run started without a loading screen")
         let recorder = Recorder()
         let renderer = makeRenderer(model, recorder, updatesModel: false)

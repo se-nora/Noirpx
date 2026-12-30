@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import GamePresentation
 import SimulationCore
@@ -15,7 +16,7 @@ final class ExplosionCameraEventTests: XCTestCase {
         // CaveRun init advances once, so runStartTick >= 1.
         // Advance (targetTick - runStartTick) times to reach targetTick.
         let config = CaveBiomeRoster.config(forLevel: 1, height: 64)
-        var run = try! CaveRun(seed: 1, width: 128, height: 64, level: 1, biomeConfig: config)
+        var run = try! CaveRun(seed: DailyWorld.seed, width: 128, height: 64, level: 1, biomeConfig: config)
         let runStartTick = run.currentTick
         let advancesNeeded = targetTick > runStartTick ? targetTick - runStartTick : 0
         for _ in 0..<Int(advancesNeeded) {
@@ -255,7 +256,7 @@ final class ExplosionCameraEventTests: XCTestCase {
         // Flash tick > snapshot tick produces no event
         let cells = [CellPosition(x: 0, y: 0)]
         let config = CaveBiomeRoster.config(forLevel: 1, height: 64)
-        var run = try! CaveRun(seed: 1, width: 128, height: 64, level: 1, biomeConfig: config)
+        var run = try! CaveRun(seed: DailyWorld.seed, width: 128, height: 64, level: 1, biomeConfig: config)
         let runStartTick = run.currentTick
         for _ in 0..<Int(100 - runStartTick) { try! run.advance(horizontal: 0, jump: false, heldJump: false, activeChunks: nil) }
         let snapshot = run.simulation.snapshot

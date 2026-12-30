@@ -1,12 +1,13 @@
 import XCTest
 @testable import SimBenchmark
 @testable import SimulationCore
+import WorldTestSupport
 
 /// Chunk arrays recycle their spare buffers. A spare may be overwritten only
 /// when nothing reads it, and must be released once its chunk stops being
 /// copied, leaves memory or belongs to a finished run.
 final class SnapshotBufferRecyclingTests: XCTestCase {
-    private static let streamedSeed: UInt64 = 0x5717_EA3D_0000_0001
+    private static let streamedSeed = DailyWorld.seed
 
     // MARK: Held snapshots
 

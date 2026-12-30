@@ -78,7 +78,7 @@ final class CraftingDeliveryTests: XCTestCase {
 
     func testCraftedSpellReachesTheCaveRunWand() {
         let model = makeModel()
-        model.newRun(seed: 12345)
+        model.newRun(seed: DailyWorld.seed)
         pumpUntilLoaded(model)
         assertCraftReachesTheWand(model)
     }
@@ -93,7 +93,7 @@ final class CraftingDeliveryTests: XCTestCase {
 
     func testFullWandReplacesTheSelectedSlot() {
         let model = makeModel()
-        model.newRun(seed: 12345)
+        model.newRun(seed: DailyWorld.seed)
         pumpUntilLoaded(model)
         let capacity = model.activeWand.capacity
         for _ in 0..<capacity {
@@ -121,7 +121,7 @@ final class CraftingDeliveryTests: XCTestCase {
 
     func testFailedCraftLeavesGridAndWandUnchanged() {
         let model = makeModel()
-        model.newRun(seed: 12345)
+        model.newRun(seed: DailyWorld.seed)
         pumpUntilLoaded(model)
         let wand = model.activeWand
         var grid = goldenTouchGrid()
@@ -137,7 +137,7 @@ final class CraftingDeliveryTests: XCTestCase {
 
     func testDoesNotCraftWhileTheWandIsBeingEdited() {
         let model = makeModel()
-        model.newRun(seed: 12345)
+        model.newRun(seed: DailyWorld.seed)
         pumpUntilLoaded(model)
         let wand = model.activeWand
         model.craftingGrid = goldenTouchGrid()
@@ -154,7 +154,7 @@ final class CraftingDeliveryTests: XCTestCase {
 
     func testCraftingIsRefusedDuringPlayWithoutThePerk() {
         let model = makeModel(craftAnywhere: false)
-        model.newRun(seed: 12345)
+        model.newRun(seed: DailyWorld.seed)
         pumpUntilLoaded(model)
         let wand = model.activeWand
         model.craftingGrid = goldenTouchGrid()
@@ -178,7 +178,7 @@ final class CraftingDeliveryTests: XCTestCase {
 
         worker.enqueueCommand(.tryCraft(spell: spell, request: 1), targetTick: 0)
         worker.pump(steps: 0)
-        worker.enqueueRunStart(.newRun(seed: 12345, modifiers: .none))
+        worker.enqueueRunStart(.newRun(seed: DailyWorld.seed, modifiers: .none))
         worker.pump(steps: 0)
         worker.enqueueCommand(.tryCraft(spell: spell, request: 2), targetTick: 0)
         worker.pump(steps: 1)
@@ -189,7 +189,7 @@ final class CraftingDeliveryTests: XCTestCase {
 
     func testGrantedPerkSurvivesRestartAndStaysOffWithoutTheArgument() {
         let model = makeModel()
-        model.newRun(seed: 12345)
+        model.newRun(seed: DailyWorld.seed)
         pumpUntilLoaded(model)
         model.restart()
         pumpUntilLoaded(model)
@@ -197,7 +197,7 @@ final class CraftingDeliveryTests: XCTestCase {
         XCTAssertTrue(model.toggleCraftingGrid())
 
         let plain = makeModel(craftAnywhere: false)
-        plain.newRun(seed: 12345)
+        plain.newRun(seed: DailyWorld.seed)
         pumpUntilLoaded(plain)
         XCTAssertTrue(plain.activePerks.isEmpty)
     }

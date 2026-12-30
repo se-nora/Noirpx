@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 
@@ -46,7 +47,7 @@ final class SanctuaryShopTests: XCTestCase {
         offers.map { "\($0.id)=\($0.price)" }
     }
 
-    private func enterSanctuary(seed: UInt64 = 42, level: Int = 1) throws -> CaveRun {
+    private func enterSanctuary(seed: UInt64 = DailyWorld.seed, level: Int = 1) throws -> CaveRun {
         var run = try CaveRun(seed: seed, width: 256, height: 128, level: level)
         run.levelComplete = true
         return try XCTUnwrap(run.nextLevel(unlockedSpellIds: standardIds))
@@ -300,7 +301,7 @@ final class SanctuaryShopTests: XCTestCase {
     }
 
     func testPurchaseOutsideSanctuaryIsInvalid() throws {
-        var run = try CaveRun(seed: 42, width: 256, height: 128, level: 1)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128, level: 1)
         run.testSetRunGold(1_000)
         XCTAssertEqual(run.purchaseSanctuaryOffer(SanctuaryShopOffer.wandId(ordinal: 0)), .invalidOffer)
         XCTAssertEqual(run.runGold, 1_000)
@@ -344,7 +345,7 @@ final class SanctuaryShopTests: XCTestCase {
             return (offer, fill)
         }
         let largest = try XCTUnwrap(fills.max { $0.fill.cells < $1.fill.cells })
-        XCTAssertGreaterThan(largest.fill.cells, 1, "seed 42 needs a fill larger than one cell")
+        XCTAssertGreaterThan(largest.fill.cells, 1, "seed \(DailyWorld.seed) needs a fill larger than one cell")
         let capacity = largest.fill.cells - 1
         let other: Material = largest.fill.material == .oil ? .water : .oil
         run.flask = Flask(capacity: capacity)

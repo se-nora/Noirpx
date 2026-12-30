@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import GamePresentation
 @testable import SimulationCore
@@ -5,7 +6,7 @@ import XCTest
 /// The biome background behind empty cells: world-locked on every render
 /// path, replacing only `.empty` pixels, and lit by the existing composite.
 final class BackgroundCompositionTests: XCTestCase {
-    private let generator = StreamedWorldGenerator(seed: 1)
+    private let generator = StreamedWorldGenerator(seed: DailyWorld.seed)
     private let legacyBytes: [UInt8] = [0x0f, 0x14, 0x1f, 0xff]
 
     private struct UnexpectedSource: Error {

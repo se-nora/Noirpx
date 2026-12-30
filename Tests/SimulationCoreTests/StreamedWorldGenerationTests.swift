@@ -1,10 +1,11 @@
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 
 /// The streamed-world generator is a pure function of (seed, cell): generation
 /// order, neighbors and rectangle boundaries never change a cell.
 final class StreamedWorldGenerationTests: XCTestCase {
-    private let seed: UInt64 = 0x5717_EA3D_0000_0001
+    private let seed: UInt64 = DailyWorld.seed
     private let generationChunkWidth = 512
 
     private func digest(_ cells: [Material]) -> UInt64 {

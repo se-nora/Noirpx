@@ -1,6 +1,7 @@
 /// Tests for BiomeRegistry and ambient interpolation.
 @testable import SimulationCore
 import Testing
+import WorldTestSupport
 import simd
 import Foundation
 
@@ -297,7 +298,7 @@ struct BiomeRegistryTests {
 
     @Test("Digest stability: same seed+size+config produces identical session digest")
     func testConfigDigestStability() throws {
-        let seed: UInt64 = 0xDEADBEEF
+        let seed: UInt64 = DailyWorld.seed
         let size = (width: 128, height: 64)
         let config = CaveBiomeRoster.config(forLevel: 3, height: size.height)
 
@@ -319,7 +320,7 @@ struct BiomeRegistryTests {
 
     @Test("Digest stability: collapsedMine produces identical digests across runs")
     func testCollapsedMineDigestStability() throws {
-        let seed: UInt64 = 0xFEEDFACE
+        let seed: UInt64 = DailyWorld.seed
         let height = 128
         let config = CaveBiomeConfig.collapsedMine(height: height)
 
@@ -339,7 +340,7 @@ struct BiomeRegistryTests {
 
     @Test("Digest stability: defaultForHeight produces identical digests across runs")
     func testDefaultForHeightDigestStability() throws {
-        let seed: UInt64 = 0xBADF00D
+        let seed: UInt64 = DailyWorld.seed
         let height = 128
         let config = CaveBiomeConfig.defaultForHeight(height)
 

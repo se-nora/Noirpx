@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 
@@ -9,7 +10,7 @@ final class WandAssemblyTests: XCTestCase {
     private let spareGrip = WandPart(partType: .grip, tier: 2, partId: "spare-grip")
     private var carried: [WandPart] { [spareCore, core, grip, spareGrip, emitter] }
 
-    private func sanctuary(seed: UInt64 = 1, perks: [PerkType] = []) throws -> CaveRun {
+    private func sanctuary(seed: UInt64 = DailyWorld.seed, perks: [PerkType] = []) throws -> CaveRun {
         var run = try CaveRun(seed: seed, width: 128, height: 64)
         for perk in perks {
             XCTAssertTrue(run.selectPerk(perk))
@@ -97,7 +98,7 @@ final class WandAssemblyTests: XCTestCase {
     }
 
     func testRefusalNotInSanctuary() throws {
-        var run = try CaveRun(seed: 1, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         run.testSetCarriedParts(carried)
         assertRefusal(.notInSanctuary, in: &run)
     }
@@ -133,8 +134,8 @@ final class WandAssemblyTests: XCTestCase {
     }
 
     func testSamePartsAndSeedGiveIdenticalWand() throws {
-        var first = try sanctuary(seed: 7)
-        var second = try sanctuary(seed: 7)
+        var first = try sanctuary(seed: DailyWorld.seed)
+        var second = try sanctuary(seed: DailyWorld.seed)
         XCTAssertEqual(assemble(&first), .assembled)
         XCTAssertEqual(assemble(&second), .assembled)
         XCTAssertEqual(first.wands[0], second.wands[0])
@@ -418,7 +419,7 @@ final class WandAssemblyTests: XCTestCase {
 
     func testHeadlessGrantSkipsCarriedIdsAndCap() throws {
         let grant = CaveRun.headlessWandPartGrant
-        var run = try CaveRun(seed: 1, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         run.testSetCarriedParts([grant[1]])
         run.grantHeadlessWandParts()
         run.grantHeadlessWandParts()

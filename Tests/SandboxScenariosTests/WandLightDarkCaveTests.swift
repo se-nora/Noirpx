@@ -26,6 +26,9 @@ final class WandLightDarkCaveTests: XCTestCase {
         }
     }
 
+    /// Stops a render once the compared frame is out.
+    private struct Enough: Error {}
+
     /// Completed ticks at which the advertised events happen.
     private struct Events: Equatable {
         var start = 0
@@ -40,7 +43,10 @@ final class WandLightDarkCaveTests: XCTestCase {
     /// The lowest row of the ceiling.
     private static let ceilingFace = 26
 
-    private func play() throws -> [Moment] {
+    /// One play of the scenario, read by every test of its moments.
+    private static let played = Result { try play() }
+
+    private static func play() throws -> [Moment] {
         let scenario = SandboxScenario.wandLightDarkCave
         let viewport = try XCTUnwrap(ScenarioRender.caveViewport(try XCTUnwrap(scenario.cave),
                                                                  width: ScenarioCommand.defaultWidth,
@@ -87,7 +93,7 @@ final class WandLightDarkCaveTests: XCTestCase {
     }
 
     func testSheRunsTurnsAndStopsAtTheTicksTheRationaleNames() throws {
-        let moments = try play()
+        let moments = try Self.played.get()
         XCTAssertEqual(events(moments), Self.measured)
         XCTAssertEqual(SandboxScenario.wandLightDarkCave.durationTicks, Self.measured.settled + 8, "no idle tail")
         let last = try XCTUnwrap(moments.last)
@@ -96,7 +102,7 @@ final class WandLightDarkCaveTests: XCTestCase {
     }
 
     func testTheGlowSlidesAlongTheCeilingWithTheTip() throws {
-        let moments = try play()
+        let moments = try Self.played.get()
         for moment in moments {
             XCTAssertGreaterThan(moment.ceilingColumns.count, 8, "tick \(moment.tick)")
             guard !moment.ceilingColumns.isEmpty else { continue }
@@ -109,7 +115,7 @@ final class WandLightDarkCaveTests: XCTestCase {
     }
 
     func testTheTipChangesSideAtTheTurn() throws {
-        let moments = try play()
+        let moments = try Self.played.get()
         for moment in moments where moment.tick < Self.measured.turn {
             XCTAssertGreaterThan(moment.tipOffset, 0, "tick \(moment.tick)")
         }
@@ -133,8 +139,13 @@ final class WandLightDarkCaveTests: XCTestCase {
             (SandboxScenario.witchWalkStepJump, 0.5, 0.15), (.wandLightDarkCave, 0.15, 0.5)
         ] as [(SandboxScenario, Float, Float)] {
             var frames: [[UInt8]] = []
-            _ = try ScenarioRender.render(scenario, width: 320, height: 180) { frames.append($0) }
             let frame = 20
+            do {
+                _ = try ScenarioRender.render(scenario, width: 320, height: 180) {
+                    frames.append($0)
+                    if frames.count > frame { throw Enough() }
+                }
+            } catch is Enough {}
             XCTAssertEqual(frames[frame], try reference(scenario, frame: frame, ambient: ambient), scenario.id)
             XCTAssertNotEqual(frames[frame], try reference(scenario, frame: frame, ambient: other), scenario.id)
         }

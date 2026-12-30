@@ -5,7 +5,7 @@ status: todo
 priority: 51
 complexity: 6
 track: noita
-depends: [world-dynamic-events-scheduler, boss-arena-daily-seeds]
+depends: [world-dynamic-events-scheduler, boss-arena-daily-seeds, draw-rigid-bodies]
 blocked-by: []
 areas: [sim-rules, sim-engine]
 runner: claude
@@ -21,7 +21,8 @@ with terrain, and despawn after a lifetime. Unlike the material-write events
 (`RigidBodyCommand.spawn` + `advanceRigidBodies`) so the shower is genuine
 physics, not painted cells. The player sees rock-like bodies drop and bounce
 through nearby caves, which reinforces the "world feels alive" direction
-without adding new physics, materials, or rendering work.
+without adding new physics, materials, or rendering work. Drawing the bodies is
+`draw-rigid-bodies`, which merges first: today nothing draws a rigid body.
 
 This is the smallest delivery that produces falling debris. It merges the
 rules work (event kind + plan generation) with the engine work (ceiling scan +

@@ -9,6 +9,9 @@ depends: [character-liquid-buoyancy, player-harm-step, streamed-run-harm-rules, 
 blocked-by: []
 areas: [sim-rules, player, character, streaming, persistence-core, app-host, hud]
 runner: claude
+refinement-costs: 5.45
+refinement-costs-architect: 2.54
+refinement-costs-manager: 2.91
 ---
 
 ## Why

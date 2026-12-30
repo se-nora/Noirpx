@@ -44,6 +44,8 @@ Rules:
   (`streamed-run-harm-rules`). The heal stays once per room.
 - If `streamed-perks-core` has landed, Fire Immunity prevents burning as in Cave
   Run.
+- If `cloudburst-perk` has landed, add the test that a streamed burst puts her
+  out and leaves her wet, and remove the note in `PLAN.md` that it does not.
 
 Host:
 

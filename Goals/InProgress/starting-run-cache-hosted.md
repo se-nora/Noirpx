@@ -275,6 +275,7 @@ class that opts in, only the tests listed as skipping pass nil.
 | `LevelCompleteTransitionTests` | uses | compares no two builds of the same inputs |
 | `LevelCompleteTransitionTests.testExitShaftEndsWithItsRunGeneration` (the only user of `assertSameRun`) | skips | compares two runs of the same inputs |
 | `SimulationWorkerInputTests` | uses | compares no two builds of the same inputs |
+| `SimulationWorkerInputTests.testCommandsAndHeldCastStillApply`, its held and idle cast pair | skips | compares two runs of the same inputs |
 | `SimulationWorkerInputTests.testOutOfRangeHorizontalMovesAsUnitStepInACaveRun` | skips | compares two runs of the same inputs |
 | `SimulationWorkerInputTests.testOutOfRangeHorizontalMovesAsUnitStepInAStreamedRun` | not affected | starts no Cave Run |
 | `SimulationWorkerInputTests.testBlockedAttackStartsNoCastInACaveRun` | skips | compares two runs of the same inputs |
@@ -319,4 +320,4 @@ compare a world with its own copy: `CaveRunLevelTransitionTests`,
 ### Open until delivery
 
 Hosted suite before and after, peak memory with `NEEDED_MB`, the full test
-suites and the iOS build.
+suites, the iOS build and the muted macOS launch with a run started.

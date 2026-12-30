@@ -10,6 +10,9 @@ areas: [sim-rules, character, persistence-core, hud, sandbox-scenarios]
 group: frost-step-perk
 runner: claude
 complexity: 5
+refinement-costs: 7.59
+refinement-costs-architect: 2.64
+refinement-costs-manager: 4.95
 ---
 
 ## Why

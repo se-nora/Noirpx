@@ -10,8 +10,8 @@
 #   3. No *.swift files remain directly under Sources/SimulationCore/.
 #
 # Parsing rules (critical for criterion 1):
-#   - Count column-0 type declarations including any modifier prefix:
-#       (public|private|internal|fileprivate|open)?\s+(struct|class|enum|protocol|typealias)
+#   - Count column-0 type declarations with any number of modifiers in front:
+#       ((public|package|private|internal|fileprivate|open|final)\s+)*(struct|class|enum|protocol|typealias)
 #     This captures: `public struct X`, `struct X`, `private final class X`, `typealias X`, etc.
 #   - IGNORE lines that are:
 #       * `extension SomeType {` (starts with 'extension')
@@ -60,46 +60,18 @@ violations=0
 for f in $(find "$SIMCORE_ROOT" -name "*.swift"); do
     stem=$(basename "$f" .swift)
 
-    # Count column-0 type declarations (including modifiers, excluding extensions/nested)
-    # Pattern: column-0 start, optional modifiers (public|private|internal|fileprivate|open|final),
-    # then struct|class|enum|protocol|typealias, then name.
-    count=$(awk '
-        /^[[:space:]]/ { next }
-        /^extension/ { next }
-        /^(public|private|internal|fileprivate|open|final)?[[:space:]]*(struct|class|enum|protocol|typealias)[[:space:]]+[A-Za-z_][A-Za-z0-9_]*[[:space:]]*[{<:=]/ {
-            count++
-            if ($1 ~ /^(public|private|internal|fileprivate|open|final)$/) {
-                # Strip generics (<...>) and constraints (: ...) before printing name
-                name = $3
-                sub(/<.*/, "", name)
-                sub(/[^A-Za-z0-9_].*/, "", name)
-                print name
-            } else {
-                name = $2
-                sub(/<.*/, "", name)
-                sub(/[^A-Za-z0-9_].*/, "", name)
-                print name
-            }
+    # The names of the column-0 type declarations, with any modifiers before the
+    # keyword; extensions and nested (indented) types do not count.
+    names=$(awk '
+        /^((public|package|private|internal|fileprivate|open|final)[[:space:]]+)*(struct|class|enum|protocol|typealias)[[:space:]]+[A-Za-z_][A-Za-z0-9_]*[[:space:]]*[{<:=]/ {
+            name = $0
+            sub(/^((public|package|private|internal|fileprivate|open|final)[[:space:]]+)*(struct|class|enum|protocol|typealias)[[:space:]]+/, "", name)
+            sub(/[^A-Za-z0-9_].*/, "", name)
+            print name
         }
-    ' "$f" | wc -l)
-
-    type_name=$(awk '
-        /^[[:space:]]/ { next }
-        /^extension/ { next }
-        /^(public|private|internal|fileprivate|open|final)?[[:space:]]*(struct|class|enum|protocol|typealias)[[:space:]]+[A-Za-z_][A-Za-z0-9_]*[[:space:]]*[{<:=]/ {
-            if ($1 ~ /^(public|private|internal|fileprivate|open|final)$/) {
-                name = $3
-                sub(/<.*/, "", name)
-                sub(/[^A-Za-z0-9_].*/, "", name)
-                print name
-            } else {
-                name = $2
-                sub(/<.*/, "", name)
-                sub(/[^A-Za-z0-9_].*/, "", name)
-                print name
-            }
-        }
-    ' "$f" | head -1)
+    ' "$f")
+    count=$(printf '%s' "$names" | grep -c . || true)
+    type_name=$(printf '%s\n' "$names" | head -1)
 
     if [ "$count" -ne 1 ]; then
         # Documented exceptions: SaveError.swift (3 types), SpellFootprint.swift (3 types),

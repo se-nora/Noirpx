@@ -9,6 +9,10 @@ depends: [hosted-audio-restart-crash]
 blocked-by: []
 areas: [app-host, tests-infra]
 runner: claude
+refinement-costs: 7.09
+refinement-costs-architect: 1.84
+refinement-costs-manager: 4.71
+refinement-costs-po: 0.54
 ---
 
 ## Why

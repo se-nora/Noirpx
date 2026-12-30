@@ -2,7 +2,7 @@
 id: creature-summoner-minions
 runner: claude
 title: Creature summoner minions
-status: inprogress
+status: todo
 priority: 42
 complexity: 2
 track: noita

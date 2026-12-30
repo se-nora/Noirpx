@@ -1,7 +1,7 @@
 ---
 id: detached-terrain-spike
 title: Spike what terrain does when it is cut free
-status: todo
+status: inprogress
 priority: 40
 complexity: 8
 epic: materials

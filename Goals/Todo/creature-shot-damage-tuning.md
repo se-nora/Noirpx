@@ -5,7 +5,7 @@ status: todo
 priority: 30
 complexity: 4
 epic: creatures
-depends: [ranged-creatures-in-generated-caves]
+depends: [ranged-creatures-in-generated-caves, creature-burn-rate]
 blocked-by: []
 areas: [sim-rules, entities]
 runner: claude
@@ -28,6 +28,9 @@ Once they do, the values need a deliberate pass.
   species and a play-tested judgement, in the Result.
 - Set `shotHitPoints` per species from that. Assumption: no ranged species kills from full health
   in fewer than 5 shots; change the floor in this file if the owner disagrees.
+- `creature-burn-rate` makes `shotHitPoints` what a shot deals to any body it hits, with the
+  shot's status: the floor counts the status damage a shot's ignition or poison adds, and a
+  changed value also changes what the shot does to other creatures.
 - Keep stop-or-pass as pass-through unless the test pass shows it is wrong, and pin whichever
   holds with a test.
 - Keep the `turretmoth-bolt-hits-player` showcase (TurretmothBoltHitsPlayer.swift) consistent
@@ -35,8 +38,8 @@ Once they do, the values need a deliberate pass.
 Out of scope: creature-as-victim damage, spell damage, healing.
 
 ## Acceptance
-- A test loops over every ranged species and asserts full-health shots-to-kill is at least the
-  floor above.
+- A test loops over every ranged species and asserts full-health shots-to-kill, status damage
+  included, is at least the floor above.
 - A test pins that one projectile damages the player once and still passes through.
 - The Result lists the old and new `shotHitPoints` per species; changed digests are re-recorded
   with the reason stated.

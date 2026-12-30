@@ -40,16 +40,18 @@ shower is harmless.
     pushing it never hurts.
   - Creature: hurt on the first tick of the contact at or above the threshold, so
     a body kicked while already touching one still hurts it.
-- Named constants, integer maths; speed is `max(|vx|, |vy|)` in Q8:
+- Named constants, integer maths; speed is `max(|vx|, |vy|)` in Q8. One rule for
+  every living body (owner, 2026-12-30: the damage system is consistent for
+  everything alive, and creatures have no unfair disadvantage):
 
-  | | Player | Creature |
-  |---|---|---|
-  | Threshold | 512 (2 cells/tick) | 512 |
-  | Damage | 3 HP per cell/tick x mass/256 | 1 HP per 2 cells/tick x mass/256, rounded down |
-  | Cap per contact | 30 HP | 8 HP |
+  | | Player and creature |
+  |---|---|
+  | Threshold | 512 (2 cells/tick) |
+  | Damage | 3 HP per cell/tick x mass/256 |
+  | Cap per contact | 30 HP |
 
-- Creature damage uses `applyDamage` with `.physical` and source `.contact`, so
-  resistance and armour apply.
+- Damage is `.physical`, so each body's resistance and armour apply; creature
+  damage uses `applyDamage` with source `.contact`.
 - A new cause of death, `DamageCause.rigidBody` (`.physical`, named like the
   others, for example "flying rock"). `SaveRulesVersionGuardTests` requires a
   format version bump of both run formats for a new code, so older saved runs are

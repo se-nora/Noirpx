@@ -76,12 +76,10 @@ adds save state.
 avoiding fire, statuses for the streamed player (`streamed-run-player-statuses`
 gives that player this rule later), species auras (`creature-material-trails`
 reuses this function and cap), the Facet Regent (it holds no statuses), and how
-fast burning costs health (`creature-burn-rate`, which does not block this
-goal).
+fast burning costs health.
 
-**Showcase.** A burning worm carries fire into an oil pool. Use a worm: at
-today's burn rate the other kinds die within 8 ticks. Set the length from the
-measured events.
+**Showcase.** A burning worm carries fire into an oil pool. Set the length from
+the measured events.
 
 ## Acceptance
 

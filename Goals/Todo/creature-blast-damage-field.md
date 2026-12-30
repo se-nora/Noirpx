@@ -5,7 +5,7 @@ status: todo
 priority: 40
 complexity: 3
 epic: creatures
-depends: []
+depends: [creature-burn-rate]
 blocked-by: []
 areas: [entities, sim-rules]
 runner: claude
@@ -19,9 +19,8 @@ refinement-costs-manager: 0.03
 `Creature.explosionDamage` accessor (Creature.swift:196) and `Creature.ExplosionSpawn.damage`
 (Creature.swift:305-316, set to twice the species value at :615-618) have no effect: `CaveRun`
 builds `ExplosionInput(center:radius:power:)` at CaveRun.swift:764-767 and never reads `damage`.
-Blast damage is already one rule: creatures take `power` inside `explosionDamageReach(radius:)`
-and the player takes `min(maxExplosionHitPoints, explosionHitPointsPerRadiusCell * radius)` per
-event. A per-species damage would contradict that rule, so the field goes.
+`creature-burn-rate` makes blast damage one rule for every body: `min(45, 6 x radius)` HP,
+scaled by resistances. A per-species damage would contradict that rule, so the field goes.
 
 ## Scope
 - Delete the species field and its catalog values, the `Creature` accessor and
@@ -33,6 +32,6 @@ event. A per-species damage would contradict that rule, so the field goes.
 ## Acceptance
 - `grep -rn explosionDamage Sources Tests docs` finds nothing outside the unified damage rule
   names (`explosionDamageReach`, `explosion-damage-*` docs).
-- A unit test pins the damage a crawler suicide blast deals to the player (radius rule) and to a
-  neighbouring creature (power inside reach).
+- A unit test pins that a crawler suicide blast deals the same damage, by the shared blast rule,
+  to the player and to a neighbouring creature with no resistance.
 - No digest or golden moves; the existing suite passes unmodified apart from the removed field.

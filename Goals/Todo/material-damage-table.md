@@ -6,7 +6,7 @@ priority: 46
 complexity: 6
 runner: claude
 epic: materials
-depends: [material-property-catalog, beacon-run-removal]
+depends: [material-property-catalog, beacon-run-removal, shared-status-and-contact-rules]
 blocked-by: []
 areas: [sim-rules, entities]
 refinement-costs: 0.39
@@ -19,10 +19,10 @@ PLAN.md pillar 1 (a living material world that data extends). Which materials hu
 
 ## Scope
 Add a contact-damage declaration to `MaterialProperties` (`Sources/SimulationCore/Materials/MaterialProperties.swift`, rows in `MaterialCatalog.swift`) and make these readers take their values from it:
-- `Creature.MaterialDamage.damage(for:)` and the body scan switch (`Sources/SimulationCore/Session/Creature.swift`, around lines 372-380 and 866-876): amount, damage type and status source for fire, lava, acid.
-- `PlayerVitals.hazardCellCounts` and the player's contact rates for lava, acid and fire (`Sources/SimulationCore/Session/PlayerVitals.swift`), which both runs use.
+- The shared contact rule that `shared-status-and-contact-rules` leaves for every living body: amount, damage type and status source for fire, lava, acid.
+- Any material damage switch still left in `Sources/SimulationCore/Session/Creature.swift` or `PlayerVitals.swift` after that goal (`PlayerVitals.hazardCellCounts` among them), which both runs use.
 
-The declaration carries values and flags only. Each consumer keeps its own geometry (which cells it scans, the burning-state lookups, the 2-cell minimum, cooldowns). Values are not tuned.
+The declaration carries values and flags only. Each consumer keeps its own geometry (which cells it scans, the burning-state lookups, the 2-cell minimum). Values are not tuned.
 
 Non-goals: new hazards, changing any damage amount, the status effect rules in `StatusSlots`, `MaterialContact.classify` (audio contact, no follow-up goal), the player damage typing goals (`player-typed-damage`, `health-damage-system`).
 

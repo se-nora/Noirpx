@@ -5,7 +5,7 @@ status: todo
 priority: 10
 complexity: 7
 epic: creatures
-depends: [creature-figures]
+depends: [creature-figures, creature-health-thousandths]
 blocked-by: []
 areas: [entities, sim-rules, worldgen, streaming, persistence-core, rendering]
 runner: claude
@@ -26,7 +26,7 @@ Rules, numbers and the project owner's decisions are in the parent goal `creatur
   `species(for:)`. Fractional speeds need a finer movement counter, which `creature-joint-severing` reuses for limping.
 - Placement (`CreatureSpawn.swift`, `StreamedCreatureSpawn.swift`, `NestPlacement.swift`, splits and summons in
   `CreatureTick.swift`) checks room for the kind's largest box, so every individual fits.
-- Health, armour and damage to creatures move to hundredths.
+- Health and armour are counted in thousandths since `creature-health-thousandths`; traits scale them in that unit.
 
 ## Acceptance
 

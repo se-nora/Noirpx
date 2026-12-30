@@ -25,7 +25,8 @@ pillar 3).
 - A basic hit does 8 against 240 health, 30 hits. Starting wands fire about 1.5
   to 6 shots a second, so a fight with good aim lasts about 5 to 20 seconds
   (calculated from the code, not measured).
-- Two centred 140-power explosions kill it.
+- Two centred 140-power explosions kill it today. After `creature-burn-rate` a
+  radius-4 bomb costs it 24 HP, so ten are needed.
 - A phase change restarts the attack pattern with a recovery, so steady hits
   can mean helpers never appear.
 

@@ -1,7 +1,7 @@
 ---
 id: ragdoll-body-shadow
 title: The witch casts a shadow
-status: inprogress
+status: todo
 priority: 9
 complexity: 6
 track: noita

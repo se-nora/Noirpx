@@ -10,6 +10,9 @@ blocked-by: []
 areas: [audio, host, app-host]
 group: audio
 runner: claude
+refinement-costs: 5.92
+refinement-costs-architect: 2.10
+refinement-costs-manager: 3.82
 ---
 
 ## Why

@@ -5,7 +5,7 @@ status: todo
 priority: 60
 complexity: 6
 track: noita
-depends: []
+depends: [streamed-run-harm-rules]
 blocked-by: []
 areas: [character, sim-rules, streaming, persistence-core]
 runner: claude
@@ -34,8 +34,8 @@ Sources, in both `CaveRun` and `StreamedRun`, with the same function and constan
 
 - Every explosion damage event that reaches the body pushes away from the blast centre, whoever caused it (her own
   blasts too, so a blast jump works). Nearer and larger blasts push harder; a blast at or below the body centre lifts
-  by at least half its strength. Radius 0 does not push. Each event pushes once. In `StreamedRun` this includes the
-  player's own blasts even though they do not damage her there; damage rules stay as they are.
+  by at least half its strength. Radius 0 does not push. Each event pushes once. Both runs
+  already pass every blast of the tick to the shared harm step (`streamed-run-harm-rules`); damage rules stay as they are.
 - Every creature bite gives a small shove away from the biter (on a tie, the biter's facing), with a small lift.
 - Pushes of one tick are summed and then clamped once, so event order does not matter. A push computed after this
   tick's movement acts on the next tick, so the pending velocity is saved.

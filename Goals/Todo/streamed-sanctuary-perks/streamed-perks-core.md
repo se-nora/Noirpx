@@ -6,7 +6,7 @@ priority: 22
 complexity: 7
 runner: claude
 track: noita
-depends: [world-continuous-descent, sanctuary-perk-choice, streamed-run-gold]
+depends: [world-continuous-descent, sanctuary-perk-choice, streamed-run-gold, player-harm-step, streamed-run-harm-rules]
 blocked-by: []
 areas: [sim-rules, persistence-core, streaming]
 group: streamed-sanctuary-perks
@@ -38,8 +38,10 @@ three perks per sanctuary, makes each one work and keeps it through saving;
 - One atomic take call with a typed refusal: playing, in that room's zone,
   nothing taken there, offered and not held. It draws no random numbers.
 - Effects, all offerable perks (`Session/Perks/`; `PerkEffect.apply` takes a
-  `CaveRun`, so it cannot be called here): contact and creature damage gates and
-  scaling (`StreamedCreatures.swift` passes `false` for the damage rule), gold
+  `CaveRun`, so it cannot be called here): immunities and damage scale, passed as the
+  one value the shared harm steps take (`player-harm-step`; no immunity check in
+  `StreamedRun`), the player's own damage (`StreamedCreatures.swift` passes
+  `false` for that rule), gold
   pickup and payout (`StreamedGold.swift`; mined gold stays unscaled, as in Cave
   Run), levitation, maximum health for heal and take, mana regen derived rather
   than written into the wand, and wand cost and recharge.
@@ -54,8 +56,9 @@ three perks per sanctuary, makes each one work and keeps it through saving;
   existing goldens hold.
 - PLAN.md (gap table and sanctuary section),
   `docs/interfaces/world-streaming.md` and `docs/interfaces/save-format.md`.
-  PLAN.md records that Fire Immunity and Explosion Immunity cover less than in
-  Cave Run: no streamed statuses yet, and only creature blasts hurt the player.
+  If `streamed-run-player-statuses` has not landed, PLAN.md records that Fire
+  Immunity and Explosion Immunity cover less than in Cave Run, because a streamed
+  run has no statuses yet.
 - One time-boxed streamed showcase scenario; the sandbox runner gets what it
   needs to take a perk.
 - Non-goals: any app or HUD wiring, perks for gold, new or retuned perks, player

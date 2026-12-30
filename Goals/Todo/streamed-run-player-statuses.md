@@ -3,9 +3,9 @@ id: streamed-run-player-statuses
 title: Player statuses in the streamed run
 status: todo
 priority: 32
-complexity: 7
+complexity: 6
 track: noita
-depends: [player-status-effects]
+depends: [player-status-effects, streamed-run-harm-rules]
 blocked-by: []
 areas: [sim-rules, persistence-core, streaming, simulation-worker, app-host, hud]
 runner: claude
@@ -25,25 +25,23 @@ effect on the witch, and the HUD status rows stay empty. PLAN.md "Survival kit".
 
 Rules:
 
-- Move Cave Run's status rules out of `CaveRun.advance` into one shared, UI-free
-  function or type in `Sources/SimulationCore/Session/`, used by `CaveRun` and
-  `StreamedRun`. Cave Run's results stay identical. No second table of durations
-  or damage.
+- `player-harm-step` put the status rules, their order and the statuses
+  themselves into `PlayerVitals`, which both runs call. Delete the switch that
+  keeps a streamed run from gaining statuses. Write no status rule here.
 - Streamed sources: fire or damaging lava gives burning
   (`materialBurningTicks`); damaging acid gives poisoned (`acidPoisonTicks`);
   water touching the body gives wet (`StatusSlots.applyWaterContact()`); wet
-  while standing on ice gives frozen (`iceFrozenTicks`); a creature blast that
-  reaches the body (`StreamedCreatures.Damage.blast > 0`) gives stunned
-  (`blastStunTicks`).
+  while standing on ice gives frozen (`iceFrozenTicks`); any blast that reaches
+  the body, her own included, gives stunned (`blastStunTicks`).
 - Order in `StreamedRun.advance`: read "movement blocked" once at the start of
   the tick and, when blocked, zero horizontal, jump and held jump and clear the
-  jump buffer, as Cave Run does; apply stun with the blast damage; after
-  material contact apply contact, water and ice statuses, then tick durations
-  and deal burning and poison damage; fall damage stays last.
+  jump buffer, as Cave Run does. The rest of the order belongs to the shared
+  steps.
 - Add `.poison` to `StreamedRun.damageCauses` so a poison death can be saved and
   named.
-- The one-time sanctuary room heal also clears statuses. Statuses otherwise tick
-  normally in rooms.
+- Entering a sanctuary room clears every status, on each visit, as entering Cave
+  Run's sanctuary does. None is gained inside, because nothing harms there
+  (`streamed-run-harm-rules`). The heal stays once per room.
 - If `streamed-perks-core` has landed, Fire Immunity prevents burning as in Cave
   Run.
 
@@ -79,13 +77,12 @@ Docs: `docs/interfaces/hud.md` ("The streamed run publishes no statuses"),
 `player-knockback` edits the same `advance` and save version; take the version
 after whatever `main` holds.
 
-Non-goals: falling ice, the flask, new statuses or durations, stun from the
-player's own blasts (they do not hurt the witch in a streamed run), body
+Non-goals: falling ice, the flask, new statuses or durations, body
 temperature.
 
 ## Acceptance
 
-- One test per source (fire or lava, acid, water, wet on ice, creature blast)
+- One test per source (fire or lava, acid, water, wet on ice, creature blast, own blast)
   shows a streamed run gaining the status with Cave Run's duration.
 - Burning and poison keep hurting after contact ends, and a death from each
   reports the right cause.
@@ -93,8 +90,9 @@ temperature.
   but can cast. A jump pressed while blocked does not fire afterwards.
 - Water also puts out burning. Burning and poison damage health as in Cave Run
   and can kill.
-- The sanctuary room heal that restores health also clears every status; an
-  already used sanctuary does neither.
+- Entering an unused sanctuary room restores health and clears every status; an
+  already used one clears the statuses and heals nothing. A frozen witch who
+  falls into a room can move there.
 - A run saved with active statuses loads with equal slots and reaches the same
   digest as the unsaved run. An older version, an unknown status and an
   out-of-range duration are each refused with a typed error.

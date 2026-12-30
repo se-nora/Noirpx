@@ -57,7 +57,7 @@ Settled choices:
   starts, give these rules to that material instead of adding a second one.
 
 Out of scope: ichor in the streamed run's world, a flask or drink action,
-other heal sources, healing creatures, player ResistanceProfile.
+other heal sources, healing creatures.
 
 ## Acceptance
 

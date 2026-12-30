@@ -36,7 +36,9 @@ emits most of these events, but the worker installs the audio sink only on a
   dropped, at most once per `CaveRun.hurtAudioSpacingTicks`; a death plays the
   death sound and drops the hurt. Compare before the sanctuary heal, which
   would hide the damage. The last-hurt tick is presentation only: not saved,
-  not in `stateDigest`.
+  not in `stateDigest`. Move the rule (spacing, and a death dropping the hurt)
+  out of `CaveRun` into one shared type that both runs use; do not write it a
+  second time. It stays out of `PlayerVitals`, which knows nothing about audio.
 - `SimulationWorker.installStreamedRun` sets the sink before it stores the run.
   New, restarted and loaded streamed runs all pass through it.
 - `SimBenchmark` accepts `--audio-sink` with `--streaming-priority`

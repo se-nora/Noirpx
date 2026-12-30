@@ -94,9 +94,11 @@ the "starts burning and stays wet" sentence), `docs/interfaces/save-format.md`
 
 **Boundaries with other goals.**
 
-- streamed-run-player-statuses moves this rule unchanged. If it lands first, this
-  goal changes its shared function, covers the streamed player and adds the
-  both-statuses check to the streamed save.
+- player-harm-step moves this rule unchanged from `CaveRun.advance` into
+  `PlayerVitals`. If it has landed, change the rule there; "step 5" above then
+  means its material contact step.
+- If streamed-run-player-statuses has landed, this goal also covers the streamed
+  player and adds the both-statuses check to the streamed save.
 - player-body-temperature later deletes the player's ice freeze and only reads
   `wet`. Its "staying wet" cases need water contact to continue, because wet
   alone lasts 10 s.

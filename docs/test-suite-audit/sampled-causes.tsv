@@ -1,0 +1,84 @@
+test	seconds	stack_files	causes_share
+SimulationCoreTests.BossArenaGenerationTests/testPlacementSucceedsOnThreeHundredSeeds	909.621	15	world generation 100%
+SimulationCoreTests.NestPlacementTests/testFullMatrixOneToFiveValidNests	793.501	10	world generation 100%
+SimulationCoreTests.IncrementalSnapshotTests/testDirtyChunkPrecisionSlowTier	625.067	7	save encode, decode, digest 97%; world generation 3%
+SimulationCoreTests.GeneratedRangedCreatureTests/testGeneratedCaveRunsPlaceRangedKindsFromLevelThree	605.085	8	world generation 99%; simulation stepping 1%
+SimulationCoreTests.CreatureRosterBreadthTests/testCaveRunSamplePlacesEveryRosteredSpeciesButTheListedGaps	558.465	7	world generation 100%
+SimulationCoreTests.StreamedRunSaveResumeTests/testResumeMatchesUninterruptedRun	516.111	15	save encode, decode, digest 97%; simulation stepping 3%; world generation 1%
+SandboxScenariosTests.ScenarioCaptureTests/testRenderStreamsCeilHalfDurationFramesAndKeepsTheFingerprint	326.748	4	render and capture 58%; save encode, decode, digest 27%; world generation 14%; other test code 0%
+SimulationCoreTests.StreamedPregenerationTests/testOffOnAndDelayedRunsMatchEveryStep	306.892	3	save encode, decode, digest 84%; world generation 10%; simulation stepping 5%; other test code 1%
+SimulationCoreTests.StreamedWorldSlowTests/testFullDescentMeetsCeilingsAndTickBudget	203.840	3	simulation stepping 91%; world generation 7%; other test code 1%
+SimulationCoreTests.BossArenaGenerationTests/testArenaKeepsTheSpawnShaftOnEnclosedSeeds	181.422	2	world generation 100%
+SimulationCoreTests.StreamedRunBodySplashTests/testEntryThrowsExactlyOnceFromEveryHeight	178.453	3	simulation stepping 74%; world generation 26%; other test code 0%
+SimulationCoreTests.DebrisSaveTests/testStreamedRunResumeMatchesUninterrupted	173.894	2	save encode, decode, digest 99%; simulation stepping 1%
+SandboxScenariosTests.StreamedFallDeathTests/testTwoFreshRunnersEndEqual	172.433	2	save encode, decode, digest 90%; simulation stepping 7%; world generation 3%
+SimulationCoreTests.StreamedWorldPrioritySlowTests/testPriorityReplayDigestsEqualEveryTick	171.432	1	save encode, decode, digest 79%; world generation 21%; simulation stepping 0%
+SimulationCoreTests.CreatureRelationsSaveTests/testEveryTickOfAFightStaysSavable	163.384	2	world generation 66%; save encode, decode, digest 32%; simulation stepping 2%
+SimulationCoreTests.BossRunTests/testFightIsTheSameForEveryWorkerCount	156.996	3	save encode, decode, digest 52%; world generation 46%; simulation stepping 2%; other test code 0%
+SimulationCoreTests.SaveResumeTests/testFullRunResumeDeterministic	142.974	1	save encode, decode, digest 88%; world generation 12%
+SimulationCoreTests.CaveRunLevelTransitionTests/testReachabilityMeasurement	135.525	2	world generation 100%
+SandboxScenariosTests.StreamedFallThenHazardTests/testTwoFreshRunnersEndEqual	135.102	2	save encode, decode, digest 98%; simulation stepping 2%; world generation 0%
+SimulationCoreTests.CreatureRosterBreadthTests/testSameSeedRunsMatchAtEveryLevel	134.412	2	world generation 100%
+SimulationCoreTests.HeadlessWatchdogTests/testTenThousandTicksFireOverOilCompletes	126.374	1	simulation stepping 100%
+SandboxScenariosTests.StreamedBandBoundaryTests/testTwoFreshRunnersEndEqual	121.980	1	save encode, decode, digest 96%; simulation stepping 4%
+SimulationCoreTests.StreamedWorldSlowTests/testDifferentPocketMaterialsAreNeverAdjacent	109.412	1	world generation 100%
+SandboxScenariosTests.StreamedSanctuaryCrossingTests/testTwoFreshRunnersEndEqual	104.851	1	save encode, decode, digest 77%; world generation 20%; simulation stepping 2%
+SimulationCoreTests.StreamedRunBodySplashTests/testReplayMatchesAfterSaveBetweenQueueAndApply	103.946	1	save encode, decode, digest 92%; simulation stepping 8%
+SimulationCoreTests.IncrementalSnapshotTests/testDigestInvarianceSlowTier	89.070	1	save encode, decode, digest 100%
+GamePresentationTests.ParityTest/testRasterizeParityMultiTick	85.336	1	render and capture 76%; other test code 24%; world generation 0%
+SandboxScenariosTests.GuideCorridorDescentTests/testTwoFreshRunnersEndEqual	76.214	1	save encode, decode, digest 94%; simulation stepping 6%; world generation 0%
+GamePresentationTests.LightingBenchmarkTests/testLightingPassTimings	74.012	1	render and capture 83%; other test code 17%
+SimulationCoreTests.IncrementalSnapshotTests/testPublishProxyTimeReport	70.171	1	save encode, decode, digest 100%
+SandboxScenariosTests.StreamedLavaBandTests/testTwoFreshRunnersEndEqual	66.030	1	save encode, decode, digest 95%; simulation stepping 5%
+HUDRenderTests.UICatalogTests/testRenderingTwiceGivesIdenticalBytes	60.250	1	render and capture 100%
+SimulationCoreTests.CaveRunLevelTransitionTests/testFreshRunNotCompleteAt1024x512Levels1to8	60.055	1	world generation 100%
+SimulationCoreTests.StreamedWorldBlendTests/testZonePocketsOfDifferentOwnersAreNeverAdjacent	59.205	1	world generation 99%; other test code 1%
+SandboxScenariosTests.StreamedBiomeTransitionTests/testTwoFreshRunnersEndEqual	58.681	1	save encode, decode, digest 97%; simulation stepping 3%
+SimulationCoreTests.BossSaveTests/testMidFightSaveRestoresTheBossTwiceAlike	58.501	1	world generation 100%
+SimulationCoreTests.StreamedRunDecodeMutationTests/testMutatedSavesAreRejectedOrAdvance	57.378	1	world generation 66%; simulation stepping 19%; save encode, decode, digest 13%; other test code 2%
+SimulationCoreTests.StreamedCreaturesTests/testSettledSkipMatchesFullPassOverScriptedSteps	57.175	1	save encode, decode, digest 90%; simulation stepping 10%
+SimulationCoreTests.SaveChecksumTests/testEveryFlippedByteOfASmallSaveIsRejected	56.182	1	save encode, decode, digest 100%
+SandboxScenariosTests.StreamedLitBackgroundTests/testTwoFreshRunnersEndEqual	55.103	1	save encode, decode, digest 96%; simulation stepping 4%
+SimulationCoreTests.SanctuaryShopRerollTests/testRerolledIdsAreUniqueAndOrdinalsInsideCounts	52.728	1	world generation 100%; simulation stepping 0%
+GamePresentationTests.RenderFrameContractTests/testDeterministicRenderFrameSequence	50.741	1	other test code 75%; world generation 25%
+SimulationCoreTests.StreamedWorldBlendTests/testDeeperOwnerShareRisesAcrossEveryZone	49.857	1	other test code 90%; world generation 10%
+HUDRenderTests.HUDOverLavaEvidenceTests/testHUDRasterTiming	47.007	1	world generation 100%
+SimulationCoreTests.StreamedWorldPriorityReplayTests/testPriorityTwoRunsMatchEveryTick	45.252	1	world generation 46%; save encode, decode, digest 28%; simulation stepping 26%; other test code 0%
+SimulationCoreTests.SaveResumeTests/testLevelTwoSaveRestoresSameWorld	40.211	1	world generation 100%
+SimulationCoreTests.BossArenaGenerationTests/testClosedDoorSealsTheArena	39.867	1	world generation 100%
+SimulationCoreTests.HeadlessWatchdogTests/testTenThousandTicksIdleCaveCompletes	38.819	1	world generation 100%
+SimulationCoreTests.SaveChecksumTests/testStridedFlipsOfALargeSaveAreRejected	34.731	1	save encode, decode, digest 100%
+SimulationCoreTests.StreamedRunReplayTests/testEveryBandReplaysWithItsCreatures	29.945	1	save encode, decode, digest 53%; simulation stepping 28%; world generation 19%
+SimulationCoreTests.BossSaveTests/testDefeatedSaveKeepsTheUncollectedRewardAndDropsItOnce	29.799	1	world generation 100%
+SimulationCoreTests.BossArenaGenerationTests/testDoorIsReachableFromTheBottomRow	27.511	1	other test code 100%
+SimulationCoreTests.BossArenaGenerationTests/testNoLooseMaterialBesideTheDoor	27.180	1	world generation 100%
+SimulationCoreTests.StreamedWitchHatTests/testAHatSheNeverMeetsReturnsAfterEighteenHundredTicks	25.694	1	simulation stepping 100%; other test code 0%
+SimulationCoreTests.BossSaveTests/testABossNeedsABossLevel	25.688	1	world generation 100%
+HUDRenderTests.UICatalogTests/testWandAssemblyEntryDrawsAPanelReadyToAssemble	24.885	1	world generation 100%; render and capture 0%
+SimulationCoreTests.StreamedWorldPrioritySlowTests/testFullPriorityDescentPasses	24.840	1	world generation 77%; save encode, decode, digest 22%; simulation stepping 0%; other test code 0%
+GamePresentationTests.WorkerInputDeterminismTests/testWorkerCastFliesClearOfCharacter	23.825	1	world generation 100%
+SimulationCoreTests.SaveResumeTests/testHazardHealthSurvivesRestore	23.818	1	save encode, decode, digest 84%; world generation 16%; other test code 0%
+SimulationCoreTests.CaveWorldGenTests/testMatrixActuallyStamps	20.236	1	world generation 100%
+SimulationCoreTests.CaveWorldGenTests/testNoNewExposureMatrix	19.785	1	world generation 100%
+HUDRenderTests.UICatalogTests/testEveryStandardHUDComponentDrawsInSomeEntry	17.916	1	world generation 100%; render and capture 0%
+HUDRenderTests.UICatalogTests/testQuickHandsWandPanelEntriesShowTheEffectiveRecharge	17.372	1	world generation 100%; render and capture 0%
+SimulationCoreTests.SaveResumeTests/testTerminalOutcomeResume	16.917	1	world generation 100%
+SimulationCoreTests.BossSaveTests/testTheBlockEndsThePayloadWithAndWithoutRelations	14.519	1	world generation 100%
+SimulationCoreTests.StreamedWorldSlowTests/testReplayDigestsEqualEveryTick	13.478	1	save encode, decode, digest 95%; world generation 5%
+SimulationCoreTests.WitchCollapseTests/testNoJointEntersABlockedCell	12.688	1	world generation 99%; other test code 1%
+SimulationCoreTests.StreamedWorldPriorityTests/testPriorityVisibleAndSimulatedResidentAtMaxSpeed_Descent	12.644	1	world generation 75%; simulation stepping 24%; other test code 1%
+SimulationCoreTests.SaveCodecTests/testCaveRunRestoreStaticFactory	12.420	1	world generation 100%
+SimulationCoreTests.PhasedScheduleTests/testOneAndFourWorkersAgreeEveryTickOnScriptedCaveRun	8.331	1	save encode, decode, digest 56%; world generation 43%; simulation stepping 1%
+SimulationCoreTests.StreamedWorldBlendTests/testBlendZonesStayWithinActingBudget	6.561	1	world generation 88%; other test code 12%
+SandboxScenariosTests.StreamedFallDeathTests/testEveryCapturedFollowViewIsResident	5.417	1	render and capture 77%; world generation 23%
+SimulationCoreTests.CaveWorldGenTests/testCavernClearanceMeetsCharacter	4.695	1	world generation 100%
+SimulationCoreTests.SimulationCopyIndependenceTests/testCopiedSimulationAndItsOriginalEachMatchANeverCopiedControl	2.343	1	save encode, decode, digest 78%; simulation stepping 21%; other test code 2%
+SimulationCoreTests.StreamedWorldResidencyTests/testCeilingsHoldEveryTickOfRandomWalkWithRecenterJump	2.238	1	world generation 68%; simulation stepping 27%; other test code 5%
+SimulationCoreTests.StreamedRunCodecTests/testFlaggedUnchangedAndEmptiedChunksSurviveRoundTrip	2.127	1	world generation 89%; save encode, decode, digest 11%; other test code 0%
+GamePresentationTests.RenderFrameContractTests/testLightsMatchEmissiveMaterials	1.796	1	world generation 100%; other test code 0%
+SimulationCoreTests.CreatureDefensesTests/testBurningAndPoisonExpire	1.692	1	world generation 98%; simulation stepping 2%
+SimulationCoreTests.CaveRunBodySplashTests/testReplayMatchesAfterSaveBetweenQueueAndApply	1.687	1	save encode, decode, digest 58%; world generation 38%; other test code 4%; simulation stepping 1%
+SimulationCoreTests.StreamedPregenerationTests/testStalledWorkersNeverBlockSteps	1.443	1	world generation 94%; simulation stepping 5%; other test code 0%
+SimulationCoreTests.SaveDecodeHardeningTests/testWorldHeightZeroThrows	0.820	1	world generation 71%; save encode, decode, digest 28%; other test code 1%
+SimulationCoreTests.StreamedSaveSlotMetadataTests/testAppSaveRefusesDeadRunButCodecEncodesIt	0.761	1	other test code 44%; world generation 41%; save encode, decode, digest 14%; simulation stepping 0%
+SimulationCoreTests.StreamedCreaturesTests/testWanderedCreatureKeepsIdentityAndIsNotRespawned	0.239	1	world generation 87%; simulation stepping 5%; other test code 4%; render and capture 3%

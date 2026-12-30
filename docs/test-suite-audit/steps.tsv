@@ -1,0 +1,44 @@
+# Wall seconds of every checks.sh --full step. All wall figures are loaded, indicative only.
+# baseline: .goal/baseline/run-1.log (2026-12-29 09:21, version 0.474.0, serial, load not recorded, no cpu lines).
+# call1: .goal/before/call-1/console.log (ec1edacb0, 2026-12-30 00:32, cut at the two-hour limit, load1 43-219, median 124).
+# after: .goal/after/full.log (e4b3a9179, 2026-12-30, load 82 before the command and 51 after it).
+# In the baseline the ThreadSanitizer step includes its build; after, the build is its own step.
+step	after_lane	in_rerun	baseline_wall_s	call1_wall_s	call1_cpu_s	after_start	after_wall_s	after_cpu_s
+warning gate self-test	serial	no	2	6	3	2026-12-30T10:50:05	6	3
+checks build gate self-test	serial	no	22	130	101	2026-12-30T10:50:11	143	135
+build mac-debug	serial	yes	92	426	586	2026-12-30T10:52:35	203	549
+warning gate mac-debug	serial	no	0	0	0	2026-12-30T10:55:58	0	0
+build ios-simulator	serial	yes	105	543	776	2026-12-30T10:55:58	205	696
+warning gate ios-simulator	serial	no	0	1	0	2026-12-30T10:59:23	0	0
+build package-release	serial	yes	243	589	760	2026-12-30T10:59:23	6	4
+warning gate package-release	serial	no	0	1	0	2026-12-30T10:59:29	0	0
+test inventory self-test	serial	no	1	4	2	2026-12-30T10:59:29	2	2
+test inventory	serial	yes	0	1	0	2026-12-30T10:59:31	1	0
+unit tests, default and slow tier	serial	yes	545	1930	2790	2026-12-30T10:59:32	1000	2408
+snapshot churn guard	serial	no	3	9	4	2026-12-30T11:16:12	4	3
+showcase-videos self-test	serial	no	7	31	17	2026-12-30T11:16:16	20	17
+hosted tests macOS Release build	serial	yes	198	not measured	not measured	2026-12-30T11:16:36	108	65
+headless smoke app build	serial	yes	164	not measured	not measured	2026-12-30T11:18:24	219	417
+phased replay gate build, ThreadSanitizer	serial	no	not measured	not measured	not measured	2026-12-30T11:22:03	632	933
+memory headroom gate	serial	no	0	not measured	not measured	2026-12-30T11:32:35	0	0
+hosted tests macOS Release (all AppleHostTests)	hosted	no	847	not measured	not measured	2026-12-30T11:32:35	1051	57
+phased replay gate, ThreadSanitizer	hosted	no	807	not measured	not measured	2026-12-30T11:50:06	569	472
+run-unit-tests self-test	runner-self-test	no	232	not measured	not measured	2026-12-30T11:32:36	558	207
+diagnose-goal-queue self-test	script-self-tests	no	14	not measured	not measured	2026-12-30T11:32:36	11	7
+hosted-test-watchdog self-test	script-self-tests	no	218	not measured	not measured	2026-12-30T11:32:47	247	20
+memory-headroom-gate self-test	script-self-tests	no	8	not measured	not measured	2026-12-30T11:36:55	33	9
+footprint-run self-test	script-self-tests	no	46	not measured	not measured	2026-12-30T11:37:28	56	6
+measure-audio-sink-cost self-test	script-self-tests	no	6	not measured	not measured	2026-12-30T11:38:24	14	6
+bundle-music-assets self-test	script-self-tests	no	0	not measured	not measured	2026-12-30T11:38:38	4	1
+bundle-sfx-assets self-test	script-self-tests	no	2	not measured	not measured	2026-12-30T11:38:42	8	3
+bundle audio origin self-test	script-self-tests	no	1	not measured	not measured	2026-12-30T11:38:50	9	3
+legacy-input self-test	script-self-tests	no	0	not measured	not measured	2026-12-30T11:38:59	9	3
+replay-gate	serial	no	0	not measured	not measured	2026-12-30T11:59:36	0	0
+bundle audio origin	serial	no	0	not measured	not measured	2026-12-30T11:59:36	1	0
+headless smoke	serial	no	5	not measured	not measured	2026-12-30T11:59:37	6	5
+simcore-layout	serial	yes	3	not measured	not measured	2026-12-30T11:59:43	9	7
+edit-convention	serial	yes	0	not measured	not measured	2026-12-30T11:59:52	0	0
+legacy-input	serial	yes	3	not measured	not measured	2026-12-30T11:59:52	5	4
+test counts	serial	no	1	not measured	not measured	2026-12-30T11:59:57	0	0
+total --full	-	-	3575	not measured	not measured	-	4192	not measured
+total --rerun (derived: sum of its steps in a --full run, not a --rerun run)	-	-	1353	not measured	not measured	-	1756	not measured

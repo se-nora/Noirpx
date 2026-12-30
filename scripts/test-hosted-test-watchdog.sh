@@ -264,6 +264,12 @@ no_survivors() {
     fi
 }
 
+no_post_mortem() {  # no_post_mortem <case>
+    if grep -q '^hosted post-mortem:' "$work/stderr-$1"; then
+        fail "$1" "a post-mortem block"
+    fi
+}
+
 fail() {  # fail <case> <reason>; prints the case's output files
     echo "FAIL $1: $2"
     for file in "$work/stdout-$1" "$work/stderr-$1" "$work/report-$1"; do
@@ -1201,6 +1207,7 @@ expect_rc profile-killed 65 --first-test-bound 90
 if grep -q "hosted memory:" "$work/stderr-profile-killed"; then
     fail profile-killed "a memory report without the option"
 fi
+no_post_mortem profile-killed
 no_survivors profile-killed
 profile_reset
 table="$work/memory-profile-killed.tsv"
@@ -1237,11 +1244,6 @@ echo "ok   profile-signal"
 # The post-mortem of --memory-report.
 show_post_mortem() {  # show_post_mortem <case>; before $work is deleted
     sed -n '/^hosted post-mortem:/,$p' "$work/stderr-$1"
-}
-no_post_mortem() {  # no_post_mortem <case>
-    if grep -q '^hosted post-mortem:' "$work/stderr-$1"; then
-        fail "$1" "a post-mortem block"
-    fi
 }
 killed_line='^  last test started: -\[F\.T testKilled\] \(no finish line, peak footprint [0-9]+ MB\)$'
 table="$work/memory-post-mortem.tsv"
@@ -1282,10 +1284,6 @@ no_post_mortem post-mortem-finished
 no_survivors post-mortem-finished
 echo "ok   post-mortem-finished"
 
-profile_reset
-expect_rc post-mortem-killed 65 --first-test-bound 90
-no_post_mortem post-mortem-killed
-no_survivors post-mortem-killed
 profile_reset
 expect_rc never 124 --first-test-bound 4 --grace 1 --memory-report "$table" --jetsam-dir "$work/jetsam"
 no_post_mortem never

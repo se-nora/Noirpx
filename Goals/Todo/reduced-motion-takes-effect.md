@@ -9,6 +9,10 @@ depends: [camera-shake-visible, creature-hit-flash-fades]
 blocked-by: []
 areas: [game-presentation, renderer, app-host]
 runner: claude
+refinement-costs: 2.86
+refinement-costs-architect: 0.97
+refinement-costs-manager: 1.64
+refinement-costs-po: 0.25
 ---
 
 ## Why

@@ -10,6 +10,10 @@ blocked-by: [nora-decision-colorblind-treatment]
 areas: [renderer, game-presentation, app-host]
 group: colorblind-setting-helps
 runner: claude
+refinement-costs: 2.86
+refinement-costs-architect: 0.97
+refinement-costs-manager: 1.64
+refinement-costs-po: 0.25
 ---
 
 ## Why

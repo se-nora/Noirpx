@@ -9,6 +9,10 @@ depends: []
 blocked-by: []
 areas: [game-presentation, hud, app-host]
 runner: claude
+refinement-costs: 2.86
+refinement-costs-architect: 0.97
+refinement-costs-manager: 1.64
+refinement-costs-po: 0.25
 ---
 
 ## Why

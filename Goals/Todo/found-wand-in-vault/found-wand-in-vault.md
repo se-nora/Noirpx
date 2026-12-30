@@ -10,6 +10,10 @@ areas: [sim-rules, hud, app-host, input-adapters, persistence-core]
 runner: claude
 complexity: 2
 group: found-wand-in-vault
+refinement-costs: 3.74
+refinement-costs-architect: 1.34
+refinement-costs-manager: 2.14
+refinement-costs-po: 0.26
 ---
 
 ## Why

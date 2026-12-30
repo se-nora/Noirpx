@@ -5,7 +5,7 @@ status: todo
 priority: 55
 complexity: 7
 track: noita
-depends: [material-liquid-roster]
+depends: [material-liquid-roster, rigid-body-blast-impulse-scale]
 blocked-by: []
 areas: [entities, sim-rules]
 runner: claude

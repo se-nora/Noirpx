@@ -14,7 +14,7 @@ complexity: 8
 ## Why
 
 Four places have to agree before a **Cave Run** can be saved and resumed: `RunSavePreparation` fills in the wand state,
-`SaveCodec` checks and writes a `RunSaveState`, `SimulationWorker` puts the wand back by hand, and `CaveRun.restore`
+`SaveCodec` checks and writes a `RunSaveState`, `SimulationWorker` decodes it and restores the run, and `CaveRun.restore`
 repeats most of the decoder's checks. A new saved field has to be added in each of them, and a check changed in one
 copy silently differs from the other. This is the reliability side of PLAN.md: a save either resumes the same run or
 says why not. The player sees no change.
@@ -50,8 +50,8 @@ Line numbers are from 2026-12-30; search again before editing.
   public func decode(_ bytes: [UInt8], schedule: SimulationSchedule) throws -> CaveRun
   ```
 - `encode` fills in the wand state that `RunSavePreparation.saveState` fills in today
-  (`Sources/GamePresentation/RunPersistenceFlow.swift:27-68`). `decode` does what `SimulationWorker` does by hand after
-  `decodeRun` (`AppleHost/SimulationWorker.swift:723-745`).
+  (`Sources/GamePresentation/RunPersistenceFlow.swift:27-68`). `decode` returns the run with its saved wand mana and
+  cooldowns, which `CaveRun.restore` puts back since `run-owns-wand`; callers add nothing.
 - `RunSaveState`, its part types, `CaveRun.makeSaveState(wandRuntime:)` and `CaveRun.restore(from:schedule:)` stop being
   public. Keep them internal where the module needs them.
 - The refusals for hardcore and dead runs stay in `RunSavePreparation`, in today's order (hardcore first), and still

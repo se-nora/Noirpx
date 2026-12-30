@@ -1032,10 +1032,9 @@ case_L2() {
     finish
 }
 
-# signalled_lanes <signal> <kill target prefix> <exit status>: stop_case for a run
-# whose hosted tests hang in their lane.
-signalled_lanes() {
-    start --full FAKE_HOST_TESTS=hang
+# stop_signalled <signal> <kill target prefix> <exit status>: signal the started
+# run once the hang fake runs in a lane, and wait for its end.
+stop_signalled() {
     if recorded; then
         kill "-$1" -- "$2$(cat "$work/pgid")"
         # Longer than the lanes' 35 s grace.
@@ -1047,11 +1046,31 @@ signalled_lanes() {
     finish
 }
 
+# start_scripts_hung: --scripts, which reaches its lanes without the steps of
+# --full, with a runner self-test that hangs and ignores SIGTERM.
+start_scripts_hung() {
+    echo 'exec xcodebuild build' > "$wt/scripts/test-run-unit-tests.sh"
+    start --scripts FAKE_MAC=hang NOIRPX_CHECKS_LANE_GRACE=3
+}
+
+# signalled_lanes <signal> <kill target prefix> <exit status>: a --full run whose
+# hosted tests hang in their lane.
+signalled_lanes() {
+    start --full FAKE_HOST_TESTS=hang
+    stop_signalled "$@"
+}
+
+# signalled_scripts_lanes <signal> <kill target prefix> <exit status>: the same
+# for the lanes of --scripts.
+signalled_scripts_lanes() {
+    start_scripts_hung
+    stop_signalled "$@"
+}
+
 # The hanging fake stands in for a self-test that ignores SIGTERM.
 case_L4() {
     fail_when_recorded
-    echo 'exec xcodebuild build' > "$wt/scripts/test-run-unit-tests.sh"
-    start --scripts FAKE_MAC=hang NOIRPX_CHECKS_LANE_GRACE=3
+    start_scripts_hung
     if await 60; then
         want "not the failing step's exit status" [ "$(cat "$work/rc")" = 37 ]
         want "the kill was not reported" has '    killed ' "$work/out"
@@ -1239,8 +1258,8 @@ spawn_and_wait 30 "N4 --scripts has every self-test of --full" case_N4
 spawn_and_wait 31 "L1 --full runs its steps and no others" case_L1
 spawn_and_wait 32 "L2 a failing lane stops the others" case_L2
 spawn_and_wait 33 "L3 SIGTERM of checks.sh alone stops the lanes" signalled_lanes TERM "" 143
-spawn_and_wait 34 "L3 SIGINT of checks.sh alone stops the lanes" signalled_lanes INT "" 130
-spawn_and_wait 35 "L3 SIGHUP of checks.sh alone stops the lanes" signalled_lanes HUP "" 129
+spawn_and_wait 34 "L3 SIGINT of checks.sh alone stops the lanes" signalled_scripts_lanes INT "" 130
+spawn_and_wait 35 "L3 SIGHUP of checks.sh alone stops the lanes" signalled_scripts_lanes HUP "" 129
 spawn_and_wait 36 "L3 SIGTERM of the process group stops the lanes" signalled_lanes TERM - 143
 spawn_and_wait 37 "L4 a lane that ignores SIGTERM is killed after the grace" case_L4
 spawn_and_wait 38 "L5 a lane killed alone fails the run and leaves nothing" case_L5

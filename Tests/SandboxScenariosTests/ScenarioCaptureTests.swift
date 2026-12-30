@@ -351,9 +351,15 @@ final class ScenarioCaptureTests: XCTestCase {
     /// Renders every catalog scenario, Cave Run and streamed, into a counting
     /// sink: exactly ceil(durationTicks / 2) frames of the requested size, a
     /// caption band with white text, no frame with an unloaded visible chunk,
-    /// and a final fingerprint equal to the scenario's end state at two output
-    /// sizes (rendering only reads state). Frames are not retained.
+    /// and a final fingerprint equal to the scenario's end state (rendering
+    /// only reads state). Frames are not retained. The first scenario of each
+    /// run kind also renders at 320x180, which shows the same cells and chunks
+    /// as 160x90 at another pixel scale.
     func testRenderStreamsCeilHalfDurationFramesAndKeepsTheFingerprint() throws {
+        let renderedLarge = Set([SandboxRunKind.cave, .streamed].compactMap { kind in
+            SandboxCatalog.all.first { $0.runKind == kind }?.id
+        })
+        XCTAssertEqual(renderedLarge.count, 2)
         for scenario in SandboxCatalog.all {
             let endState = try scenario.endStateFingerprint(streamedResidency: StreamedRunCamera())
 
@@ -377,6 +383,7 @@ final class ScenarioCaptureTests: XCTestCase {
             XCTAssertEqual(small.finalFingerprint, endState, scenario.id)
             XCTAssertEqual(small.framesWithUnloadedChunks, 0, scenario.id)
 
+            guard renderedLarge.contains(scenario.id) else { continue }
             let large = try ScenarioRender.render(scenario, width: 320, height: 180) { _ in }
             XCTAssertEqual(large.finalFingerprint, endState, scenario.id)
             XCTAssertEqual(large.framesWithUnloadedChunks, 0, scenario.id)

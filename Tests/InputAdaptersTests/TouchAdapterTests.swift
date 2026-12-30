@@ -3,29 +3,29 @@ import InputAdapters
 import SimulationCore
 import XCTest
 
-// The test view is 300 x 100 points. With the default bindings its zones lie
-// in y 70...100: left x < 100, centre 100 <= x < 200, right x >= 200. The
-// resolver maps a point to the cell with the same truncated coordinates.
-private let leftPoint = CGPoint(x: 50, y: 85)
-private let centrePoint = CGPoint(x: 150, y: 85)
-private let rightPoint = CGPoint(x: 250, y: 85)
-private let worldPoint = CGPoint(x: 150, y: 30)
-private let withinSlopPoint = CGPoint(x: 155, y: 30)
-private let pastSlopPoint = CGPoint(x: 165, y: 30)
+// The resolver maps a point to the cell with the same truncated coordinates and
+// has no cell at x >= 1000 or far outside.
+private let pointA = CGPoint(x: 150, y: 30)
+private let pointB = CGPoint(x: 165, y: 40)
+private let pointC = CGPoint(x: 200, y: 50)
 private let offGridPoint = CGPoint(x: 1000, y: 30)
+private let fallbackCell = CellPosition(x: 7, y: 9)
+private let carried = InputSnapshot(brushRadius: 4, selectedMaterial: .water, explosionBrushSelected: true)
 
-private func cell(_ point: CGPoint) -> CellPosition {
-    CellPosition(x: Int(point.x), y: Int(point.y))
+private func cell(_ point: CGPoint, shiftedBy shift: Int = 0) -> CellPosition {
+    CellPosition(x: Int(point.x) + shift, y: Int(point.y))
 }
 
+private func resolve(_ point: CGPoint) -> CellPosition? {
+    guard abs(point.x) < 1e6, abs(point.y) < 1e6, point.x < 1000 else { return nil }
+    return cell(point)
+}
+
+/// An adapter with the resolver and no fallback aim.
 @MainActor
 private func makeAdapter(_ bindings: BindingStore = .defaults) -> TouchAdapter {
     let adapter = TouchAdapter(bindings: bindings)
-    adapter.viewSize = CGSize(width: 300, height: 100)
-    adapter.cellResolver = { point in
-        guard abs(point.x) < 1e6, abs(point.y) < 1e6, point.x < 1000 else { return nil }
-        return CellPosition(x: Int(point.x), y: Int(point.y))
-    }
+    adapter.cellResolver = resolve
     return adapter
 }
 
@@ -57,10 +57,37 @@ extension TouchAdapter {
     }
 }
 
+/// Aim stored at `pointA`, paint mode on, cast, jump and moveRight held, a
+/// pending left pulse and a world touch at `pointB`. No tick inside.
+@MainActor
+private func setUpBusy(_ adapter: TouchAdapter) {
+    adapter.down(1, pointA)
+    adapter.up(1, pointA)
+    adapter.paintMode = true
+    adapter.press(.cast, touch: 2)
+    adapter.press(.jump, touch: 3)
+    adapter.press(.moveRight, touch: 4)
+    adapter.pulse(.moveLeft)
+    adapter.down(5, pointB)
+}
+
+/// The snapshot with nothing held after `setUpBusy`: the aim at `pointA` and
+/// the carried selections.
+private let idleAfterBusy: InputSnapshot = {
+    var snapshot = carried
+    snapshot.castAim = cell(pointA)
+    return snapshot
+}()
+
 private enum Step {
     case event(TouchInput)
+    case press(InputAction, Int)
+    case release(Int)
+    case pulse(InputAction)
+    case paintMode(Bool)
+    case clearAim
+    case reset
     case tick
-    case slop(CGFloat)
 }
 
 private struct LinearCongruential {
@@ -72,29 +99,35 @@ private struct LinearCongruential {
     }
 }
 
-/// A fixed script over a few ids (including the extreme ones), on- and
-/// off-zone points, points that are not finite or far outside the view,
-/// duplicate begins, unknown ids and a slop that is not a usable number.
+/// A fixed script over a few ids (including the extreme ones), usable, off-grid
+/// and non-finite points, reused and unknown ids, supported and unsupported
+/// actions, and the mode, aim and reset calls.
 private func scriptedSteps(seed: UInt64, count: Int) -> [Step] {
     var random = LinearCongruential(state: seed)
     let ids = [1, 2, 3, Int.max, Int.min]
     let points = [
-        leftPoint, centrePoint, rightPoint, worldPoint, withinSlopPoint, pastSlopPoint, offGridPoint,
+        pointA, pointB, pointC, offGridPoint,
         CGPoint(x: CGFloat.nan, y: 30), CGPoint(x: 150, y: CGFloat.infinity),
         CGPoint(x: -CGFloat.infinity, y: CGFloat.nan),
-        CGPoint(x: 1e300, y: -1e300), CGPoint(x: -5, y: 85), CGPoint(x: 300, y: 100), CGPoint(x: 200.5, y: 70),
+        CGPoint(x: 1e300, y: -1e300), CGPoint(x: -5, y: 85), CGPoint(x: 200.5, y: 70),
     ]
-    let slops: [CGFloat] = [.nan, .infinity, -3, 0, 10, 4]
+    let actions: [InputAction] = [.moveLeft, .moveRight, .jump, .cast, .paint, .pause]
     return (0..<count).flatMap { _ -> [Step] in
         let id = ids[random.next(below: ids.count)]
         let point = points[random.next(below: points.count)]
+        let action = actions[random.next(below: actions.count)]
         switch random.next(below: 40) {
-        case 0..<5: return [.event(.began(id: id, at: point))]
-        case 5..<14: return [.event(.moved(id: id, at: point))]
-        case 14..<16: return [.event(.ended(id: id, at: point))]
-        case 16: return [.event(.cancelled(id: id))]
-        case 17: return [.slop(slops[random.next(below: slops.count)])]
-        case 18: return [.event(.began(id: id, at: point)), .event(.ended(id: id, at: point))]
+        case 0..<4: return [.event(.began(id: id, at: point))]
+        case 4..<10: return [.event(.moved(id: id, at: point))]
+        case 10..<12: return [.event(.ended(id: id, at: point))]
+        case 12: return [.event(.cancelled(id: id))]
+        case 13..<17: return [.press(action, id)]
+        case 17..<19: return [.release(id)]
+        case 19: return [.pulse(action)]
+        case 20: return [.paintMode(random.next(below: 2) == 0)]
+        case 21: return [.clearAim]
+        case 22: return [.reset]
+        case 23: return [.event(.began(id: id, at: point)), .event(.ended(id: id, at: point))]
         default: return [.tick]
         }
     }
@@ -108,8 +141,18 @@ private func play(_ steps: [Step], on adapter: TouchAdapter, check: (InputSnapsh
         switch step {
         case let .event(input):
             adapter.handle(input)
-        case let .slop(slop):
-            adapter.dragSlop = slop
+        case let .press(action, id):
+            adapter.press(action, touch: id)
+        case let .release(id):
+            adapter.release(touch: id)
+        case let .pulse(action):
+            adapter.pulse(action)
+        case let .paintMode(paintMode):
+            adapter.paintMode = paintMode
+        case .clearAim:
+            adapter.clearAim()
+        case .reset:
+            adapter.reset()
         case .tick:
             previous = adapter.tick(previous: previous)
             check(previous)
@@ -119,589 +162,618 @@ private func play(_ steps: [Step], on adapter: TouchAdapter, check: (InputSnapsh
     return snapshots
 }
 
-/// The actions among the five touch bindings that work under `bindings`, found
-/// by performing each gesture on a fresh adapter.
-@MainActor
-private func workingActions(_ bindings: BindingStore) -> Set<InputAction> {
-    var working: Set<InputAction> = []
-    let left = makeAdapter(bindings)
-    left.down(1, leftPoint)
-    if left.nextTick().horizontal == -1 { working.insert(.moveLeft) }
-    let right = makeAdapter(bindings)
-    right.down(1, rightPoint)
-    if right.nextTick().horizontal == 1 { working.insert(.moveRight) }
-    let jump = makeAdapter(bindings)
-    jump.down(1, centrePoint)
-    let jumpSnapshot = jump.nextTick()
-    if jumpSnapshot.jump, jumpSnapshot.heldJump { working.insert(.jump) }
-    let paint = makeAdapter(bindings)
-    paint.down(1, worldPoint)
-    paint.move(1, pastSlopPoint)
-    let paintSnapshot = paint.nextTick()
-    if paintSnapshot.paintPressed, paintSnapshot.paintHeld { working.insert(.paint) }
-    let cast = makeAdapter(bindings)
-    cast.down(1, worldPoint)
-    if let castSnapshot = cast.ticks(TouchAdapter.longPressTicks).last, castSnapshot.castPressed, castSnapshot.castHeld {
-        working.insert(.cast)
-    }
-    return working
-}
-
-private let allFiveActions: Set<InputAction> = [.moveLeft, .moveRight, .jump, .paint, .cast]
-
 @MainActor
 final class TouchAdapterTests: XCTestCase {
-    func testTouchAdapter_horizontal() {
-        let adapter = makeAdapter()
-        XCTAssertEqual(adapter.nextTick(), .empty)
-        adapter.down(1, leftPoint)
-        XCTAssertEqual(adapter.nextTick(), InputSnapshot(horizontal: -1))
-        XCTAssertEqual(adapter.nextTick(), InputSnapshot(horizontal: -1))
-        adapter.down(2, rightPoint)
-        XCTAssertEqual(adapter.nextTick(), .empty)
-        adapter.up(1, leftPoint)
-        XCTAssertEqual(adapter.nextTick(), InputSnapshot(horizontal: 1))
-        adapter.up(2, rightPoint)
-        XCTAssertEqual(adapter.nextTick(), .empty)
-
-        adapter.down(1, leftPoint)
-        adapter.down(2, CGPoint(x: 60, y: 90))
-        XCTAssertEqual(adapter.nextTick().horizontal, -1)
-        adapter.up(1, leftPoint)
-        XCTAssertEqual(adapter.nextTick().horizontal, -1)
-        adapter.up(2, CGPoint(x: 60, y: 90))
-        XCTAssertEqual(adapter.nextTick().horizontal, 0)
-
-        adapter.down(1, rightPoint)
-        adapter.down(2, CGPoint(x: 260, y: 90))
-        XCTAssertEqual(adapter.nextTick().horizontal, 1)
-    }
-
-    func testTouchAdapter_jumpEdge() {
-        let adapter = makeAdapter()
-        adapter.down(1, centrePoint)
-        XCTAssertEqual(adapter.nextTick(), InputSnapshot(heldJump: true, jump: true))
-        XCTAssertEqual(adapter.nextTick(), InputSnapshot(heldJump: true))
-        adapter.down(2, CGPoint(x: 160, y: 90))
-        XCTAssertEqual(adapter.nextTick(), InputSnapshot(heldJump: true))
-        adapter.up(1, centrePoint)
-        XCTAssertEqual(adapter.nextTick(), InputSnapshot(heldJump: true))
-        adapter.up(2, CGPoint(x: 160, y: 90))
-        XCTAssertEqual(adapter.nextTick(), .empty)
-
-        adapter.down(3, centrePoint)
-        XCTAssertEqual(adapter.nextTick(), InputSnapshot(heldJump: true, jump: true))
-        adapter.up(3, centrePoint)
-        adapter.down(3, centrePoint)
-        XCTAssertEqual(adapter.nextTick(), InputSnapshot(heldJump: true, jump: true))
-        adapter.up(3, centrePoint)
-
-        adapter.down(4, centrePoint)
-        adapter.up(4, centrePoint)
-        XCTAssertEqual(adapter.nextTick(), InputSnapshot(jump: true))
-        XCTAssertEqual(adapter.nextTick(), .empty)
-    }
-
-    func testTouchAdapter_dragPaint() {
-        let adapter = makeAdapter()
-        adapter.down(1, worldPoint)
-        XCTAssertEqual(adapter.nextTick(), .empty)
-        adapter.move(1, withinSlopPoint)
-        XCTAssertEqual(adapter.nextTick(), .empty)
-        adapter.move(1, pastSlopPoint)
-        XCTAssertEqual(
-            adapter.nextTick(),
-            InputSnapshot(
-                paintHeld: true, paintCell: cell(pastSlopPoint), paintPressed: true,
-                paintPressCell: cell(pastSlopPoint)
-            )
-        )
-        XCTAssertEqual(adapter.nextTick(), InputSnapshot(paintHeld: true, paintCell: cell(pastSlopPoint)))
-        adapter.move(1, CGPoint(x: 200, y: 40))
-        XCTAssertEqual(adapter.nextTick(), InputSnapshot(paintHeld: true, paintCell: CellPosition(x: 200, y: 40)))
-        adapter.move(1, offGridPoint)
-        XCTAssertEqual(adapter.nextTick(), .empty)
-        adapter.move(1, worldPoint)
-        XCTAssertEqual(adapter.nextTick(), InputSnapshot(paintHeld: true, paintCell: cell(worldPoint)))
-        adapter.up(1, worldPoint)
-        XCTAssertEqual(adapter.nextTick(), .empty)
-
-        let withoutResolver = makeAdapter()
-        withoutResolver.cellResolver = nil
-        withoutResolver.down(1, worldPoint)
-        withoutResolver.move(1, pastSlopPoint)
-        XCTAssertEqual(withoutResolver.nextTick(), .empty)
-        withoutResolver.up(1, pastSlopPoint)
-        XCTAssertEqual(withoutResolver.nextTick(), .empty)
-    }
-
-    func testTouchAdapter_dragSlopBoundary() {
-        let adapter = makeAdapter()
-        adapter.down(1, worldPoint)
-        adapter.move(1, CGPoint(x: 160, y: 30))
-        XCTAssertEqual(adapter.nextTick(), .empty, "exactly the slop away is not a drag")
-        adapter.move(1, CGPoint(x: 161, y: 30))
-        XCTAssertTrue(adapter.nextTick().paintPressed)
-        adapter.move(1, worldPoint)
-        XCTAssertEqual(
-            adapter.nextTick(), InputSnapshot(paintHeld: true, paintCell: cell(worldPoint)),
-            "a drag stays a drag after the touch returns near its start"
-        )
-
-        for slop: CGFloat in [.nan, .infinity, -5, 0] {
-            let unusable = makeAdapter()
-            unusable.dragSlop = slop
-            unusable.down(1, worldPoint)
-            unusable.move(1, worldPoint)
-            XCTAssertFalse(unusable.nextTick().paintHeld, "slop \(slop), no movement")
-            unusable.move(1, CGPoint(x: 150.5, y: 30))
-            XCTAssertTrue(unusable.nextTick().paintPressed, "slop \(slop) counts as 0")
-        }
-
-        let narrow = makeAdapter()
-        narrow.dragSlop = 3
-        narrow.down(1, worldPoint)
-        narrow.move(1, withinSlopPoint)
-        XCTAssertTrue(narrow.nextTick().paintPressed)
-    }
-
-    func testTouchAdapter_flickEndsBeforeTick() {
-        let adapter = makeAdapter()
-        adapter.down(1, worldPoint)
-        adapter.move(1, pastSlopPoint)
-        adapter.up(1, pastSlopPoint)
-        XCTAssertEqual(
-            adapter.nextTick(),
-            InputSnapshot(paintPressed: true, paintPressCell: cell(pastSlopPoint)),
-            "a press without a held paint and without a click"
-        )
-        XCTAssertEqual(adapter.nextTick(), .empty)
-    }
-
-    func testTouchAdapter_tapClick() {
-        let adapter = makeAdapter()
-        adapter.down(1, worldPoint)
-        XCTAssertEqual(adapter.nextTick(), .empty)
-        adapter.up(1, worldPoint)
-        let previous = InputSnapshot(brushRadius: 4, selectedMaterial: .water)
-        XCTAssertEqual(
-            adapter.tick(previous: previous),
-            InputSnapshot(
-                brushRadius: 4, selectedMaterial: .water,
-                paintClicks: [InputSnapshot.PaintClick(cell: cell(worldPoint), material: .water)]
-            )
-        )
-        XCTAssertEqual(adapter.nextTick(), .empty)
-
-        adapter.down(1, worldPoint)
-        adapter.move(1, withinSlopPoint)
-        _ = adapter.ticks(TouchAdapter.longPressTicks - 1)
-        adapter.up(1, CGPoint(x: 152, y: 31))
-        XCTAssertEqual(
-            adapter.nextTick().paintClicks,
-            [InputSnapshot.PaintClick(cell: CellPosition(x: 152, y: 31), material: .sand)],
-            "a tap that ends on the 20th tick still clicks, at the release point"
-        )
-
-        adapter.down(1, worldPoint)
-        adapter.up(1, offGridPoint)
-        XCTAssertEqual(adapter.nextTick(), .empty, "a release off the grid clicks nothing")
-
-        adapter.down(1, worldPoint)
-        adapter.up(2, worldPoint)
-        adapter.up(1, worldPoint)
-        XCTAssertEqual(adapter.nextTick().paintClicks.count, 1)
-
-        adapter.down(1, worldPoint)
-        adapter.up(1, worldPoint)
-        adapter.down(2, withinSlopPoint)
-        adapter.up(2, withinSlopPoint)
-        XCTAssertEqual(
-            adapter.nextTick().paintClicks.map(\.cell), [cell(worldPoint), cell(withinSlopPoint)],
-            "taps between ticks click in order"
-        )
-    }
-
-    func testTouchAdapter_longPressCast() {
-        let adapter = makeAdapter()
-        adapter.down(1, worldPoint)
-        for index in 1...20 {
-            XCTAssertEqual(adapter.nextTick(), .empty, "snapshot \(index)")
-        }
-        XCTAssertEqual(
-            adapter.nextTick(),
-            InputSnapshot(castHeld: true, castAim: cell(worldPoint), castPressed: true),
-            "snapshot 21"
-        )
-        for index in 22...25 {
-            XCTAssertEqual(
-                adapter.nextTick(), InputSnapshot(castHeld: true, castAim: cell(worldPoint)),
-                "snapshot \(index)"
-            )
-        }
-        adapter.move(1, withinSlopPoint)
-        XCTAssertEqual(adapter.nextTick(), InputSnapshot(castHeld: true, castAim: cell(withinSlopPoint)))
-        adapter.move(1, pastSlopPoint)
-        XCTAssertEqual(
-            adapter.nextTick(), InputSnapshot(castHeld: true, castAim: cell(pastSlopPoint)),
-            "moving a long press never paints"
-        )
-        adapter.move(1, offGridPoint)
-        XCTAssertEqual(adapter.nextTick(), InputSnapshot(castHeld: true), "off the grid the aim is nil")
-        adapter.move(1, worldPoint)
-        for _ in 0..<100 {
-            XCTAssertFalse(adapter.nextTick().castPressed)
-        }
-        adapter.up(1, worldPoint)
-        XCTAssertEqual(adapter.nextTick(), .empty, "no click after a long press")
-
-        adapter.down(1, worldPoint)
-        adapter.move(1, pastSlopPoint)
-        for index in 1...40 {
-            let snapshot = adapter.nextTick()
-            XCTAssertFalse(snapshot.castHeld, "snapshot \(index)")
-            XCTAssertFalse(snapshot.castPressed, "snapshot \(index)")
-            XCTAssertTrue(snapshot.paintHeld, "snapshot \(index)")
-        }
-
-        let withoutResolver = makeAdapter()
-        withoutResolver.cellResolver = nil
-        withoutResolver.down(1, worldPoint)
-        let snapshots = withoutResolver.ticks(TouchAdapter.longPressTicks)
-        XCTAssertEqual(snapshots.last, InputSnapshot(castHeld: true, castPressed: true))
-        XCTAssertTrue(snapshots.dropLast().allSatisfy { $0 == .empty })
-    }
-
-    func testTouchAdapter_primaryTouch() {
-        let adapter = makeAdapter()
-        adapter.down(1, worldPoint)
-        adapter.down(2, CGPoint(x: 100, y: 20))
-        XCTAssertEqual(adapter.nextTick(), .empty)
-        adapter.move(2, CGPoint(x: 190, y: 60))
-        adapter.up(2, CGPoint(x: 190, y: 60))
-        XCTAssertEqual(adapter.nextTick(), .empty, "the second touch paints and clicks nothing")
-        adapter.up(1, worldPoint)
-        XCTAssertEqual(adapter.nextTick().paintClicks.map(\.cell), [cell(worldPoint)])
-
-        adapter.down(1, worldPoint)
-        adapter.down(2, CGPoint(x: 100, y: 20))
-        adapter.up(1, worldPoint)
-        adapter.move(2, CGPoint(x: 190, y: 60))
-        XCTAssertEqual(
-            adapter.nextTick(), InputSnapshot(paintClicks: [.init(cell: cell(worldPoint), material: .sand)]),
-            "a touch ignored at its start stays ignored after the first one ends"
-        )
-        adapter.down(3, CGPoint(x: 200, y: 20))
-        adapter.move(3, CGPoint(x: 230, y: 20))
-        XCTAssertEqual(
-            adapter.nextTick(),
-            InputSnapshot(
-                paintHeld: true, paintCell: CellPosition(x: 230, y: 20), paintPressed: true,
-                paintPressCell: CellPosition(x: 230, y: 20)
-            )
-        )
-
-        let withZone = makeAdapter()
-        withZone.down(1, leftPoint)
-        withZone.down(2, worldPoint)
-        withZone.move(2, pastSlopPoint)
-        XCTAssertEqual(
-            withZone.nextTick(),
-            InputSnapshot(
-                horizontal: -1, paintHeld: true, paintCell: cell(pastSlopPoint), paintPressed: true,
-                paintPressCell: cell(pastSlopPoint)
-            ),
-            "a zone touch does not take the world touch's place"
-        )
-    }
-
-    func testTouchAdapter_zonesCapturedAtDown() {
-        let leftToWorld = makeAdapter()
-        leftToWorld.down(1, leftPoint)
-        leftToWorld.move(1, worldPoint)
-        leftToWorld.move(1, pastSlopPoint)
-        XCTAssertEqual(leftToWorld.nextTick(), InputSnapshot(horizontal: -1), "a zone touch stays in its zone")
-        leftToWorld.up(1, worldPoint)
-        XCTAssertEqual(leftToWorld.nextTick(), .empty)
-
-        let worldToLeft = makeAdapter()
-        worldToLeft.down(1, worldPoint)
-        worldToLeft.move(1, leftPoint)
-        XCTAssertEqual(
-            worldToLeft.nextTick(),
-            InputSnapshot(
-                paintHeld: true, paintCell: cell(leftPoint), paintPressed: true, paintPressCell: cell(leftPoint)
-            ),
-            "a world touch that enters a zone rectangle is still a world touch"
-        )
-
-        let resized = makeAdapter()
-        resized.down(1, leftPoint)
-        resized.viewSize = CGSize(width: 10, height: 10)
-        XCTAssertEqual(resized.nextTick(), InputSnapshot(horizontal: -1))
-
-        let zones: [(point: CGPoint, expected: InputSnapshot?)] = [
-            (CGPoint(x: 0, y: 70), InputSnapshot(horizontal: -1)),
-            (CGPoint(x: 99.9, y: 100), InputSnapshot(horizontal: -1)),
-            (CGPoint(x: 100, y: 70), InputSnapshot(heldJump: true, jump: true)),
-            (CGPoint(x: 199.9, y: 100), InputSnapshot(heldJump: true, jump: true)),
-            (CGPoint(x: 200, y: 85), InputSnapshot(horizontal: 1)),
-            (CGPoint(x: 300, y: 100), InputSnapshot(horizontal: 1)),
-            (CGPoint(x: 300.1, y: 85), nil),
-            (CGPoint(x: -0.1, y: 85), nil),
-            (CGPoint(x: 150, y: 69.9), nil),
-            (CGPoint(x: 150, y: 100.1), nil),
-        ]
-        for (point, expected) in zones {
+    func testTouchAdapter_worldTouchNeverCasts() {
+        for paintMode in [false, true] {
             let adapter = makeAdapter()
-            adapter.down(1, point)
-            let snapshot = adapter.nextTick()
-            if let expected {
-                XCTAssertEqual(snapshot, expected, "\(point)")
-            } else {
-                XCTAssertEqual(snapshot, .empty, "\(point) is a world touch")
-                adapter.up(1, point)
-                XCTAssertEqual(adapter.nextTick().paintClicks.count, 1, "\(point) is a world touch")
+            adapter.paintMode = paintMode
+            adapter.down(1, pointA)
+            var snapshots = adapter.ticks(120)
+            for step in 0..<120 {
+                adapter.move(1, CGPoint(x: 10 + step, y: 40))
+                snapshots.append(adapter.nextTick())
+            }
+            adapter.up(1, pointB)
+            snapshots.append(adapter.nextTick())
+            XCTAssertFalse(snapshots.contains { $0.castPressed || $0.castHeld }, "paint mode \(paintMode)")
+            XCTAssertEqual(snapshots.contains { $0.paintHeld }, paintMode, "paint mode \(paintMode)")
+            XCTAssertEqual(snapshots.contains { $0.paintPressed }, paintMode, "paint mode \(paintMode)")
+        }
+    }
+
+    func testTouchAdapter_aimFollowsResolverWithoutTouchEvent() {
+        let adapter = makeAdapter()
+        var camera = 0
+        adapter.cellResolver = { cell($0, shiftedBy: camera) }
+        adapter.down(1, pointA)
+        XCTAssertEqual(adapter.nextTick(), InputSnapshot(castAim: cell(pointA)))
+        camera = 100
+        XCTAssertEqual(adapter.nextTick(), InputSnapshot(castAim: cell(pointA, shiftedBy: 100)))
+        adapter.up(1, pointA)
+        camera = 200
+        XCTAssertEqual(adapter.nextTick(), InputSnapshot(castAim: cell(pointA, shiftedBy: 200)))
+    }
+
+    func testTouchAdapter_aimFallbackPersistAndClear() {
+        let adapter = makeAdapter()
+        XCTAssertNil(adapter.nextTick().castAim, "no fallback supplied")
+        var fallback: CellPosition? = fallbackCell
+        adapter.fallbackAim = { fallback }
+        XCTAssertEqual(adapter.nextTick(), InputSnapshot(castAim: fallbackCell))
+        fallback = cell(pointC)
+        XCTAssertEqual(adapter.nextTick().castAim, cell(pointC), "the fallback is asked every tick")
+        fallback = fallbackCell
+
+        adapter.down(1, pointA)
+        XCTAssertEqual(adapter.nextTick().castAim, cell(pointA))
+        adapter.up(1, pointB)
+        XCTAssertEqual(adapter.nextTick().castAim, cell(pointB))
+        XCTAssertEqual(adapter.nextTick().castAim, cell(pointB), "the aim persists after the lift")
+        adapter.clearAim()
+        XCTAssertEqual(adapter.nextTick().castAim, fallbackCell)
+        adapter.fallbackAim = nil
+        XCTAssertNil(adapter.nextTick().castAim)
+    }
+
+    func testTouchAdapter_unresolvedAimUsesFallbackAndKeepsPoint() {
+        let adapter = makeAdapter()
+        adapter.fallbackAim = { fallbackCell }
+        var visible = true
+        adapter.cellResolver = { visible ? resolve($0) : nil }
+        adapter.down(1, pointA)
+        adapter.up(1, pointA)
+        XCTAssertEqual(adapter.nextTick().castAim, cell(pointA))
+        visible = false
+        XCTAssertEqual(adapter.nextTick().castAim, fallbackCell)
+        visible = true
+        XCTAssertEqual(adapter.nextTick().castAim, cell(pointA), "the stored point is kept")
+        adapter.cellResolver = nil
+        XCTAssertEqual(adapter.nextTick(), InputSnapshot(castAim: fallbackCell))
+        adapter.cellResolver = resolve
+        adapter.down(2, offGridPoint)
+        XCTAssertEqual(adapter.nextTick().castAim, fallbackCell, "a point off the grid replaces the aim")
+    }
+
+    func testTouchAdapter_clearAimWithFingerDown() {
+        let adapter = makeAdapter()
+        adapter.fallbackAim = { fallbackCell }
+        adapter.down(1, pointA)
+        XCTAssertEqual(adapter.nextTick().castAim, cell(pointA))
+        adapter.clearAim()
+        XCTAssertEqual(adapter.nextTick().castAim, fallbackCell)
+        adapter.move(1, pointA)
+        XCTAssertEqual(adapter.nextTick().castAim, fallbackCell, "a move to the same point is no movement")
+        adapter.up(1, pointA)
+        XCTAssertEqual(adapter.nextTick().castAim, fallbackCell, "lifting in place does not restore the aim")
+
+        adapter.down(1, pointA)
+        adapter.clearAim()
+        adapter.move(1, pointB)
+        XCTAssertEqual(adapter.nextTick().castAim, cell(pointB))
+        adapter.clearAim()
+        adapter.up(1, pointC)
+        XCTAssertEqual(adapter.nextTick().castAim, cell(pointC), "a lift that moved sets the aim")
+    }
+
+    func testTouchAdapter_fireHeldWhileSecondFingerAims() {
+        let adapter = makeAdapter()
+        adapter.press(.cast, touch: 1)
+        XCTAssertEqual(adapter.nextTick(), InputSnapshot(castHeld: true, castPressed: true))
+        adapter.down(2, pointA)
+        XCTAssertEqual(adapter.nextTick(), InputSnapshot(castHeld: true, castAim: cell(pointA)))
+        adapter.move(2, pointB)
+        XCTAssertEqual(adapter.nextTick(), InputSnapshot(castHeld: true, castAim: cell(pointB)))
+        adapter.up(2, pointB)
+        XCTAssertEqual(adapter.nextTick(), InputSnapshot(castHeld: true, castAim: cell(pointB)))
+        adapter.release(touch: 1)
+        XCTAssertEqual(adapter.nextTick(), InputSnapshot(castAim: cell(pointB)))
+    }
+
+    func testTouchAdapter_castEdgeAndHold() {
+        let adapter = makeAdapter()
+        adapter.press(.cast, touch: 1)
+        XCTAssertEqual(adapter.nextTick(), InputSnapshot(castHeld: true, castPressed: true))
+        XCTAssertTrue(adapter.ticks(60).allSatisfy { $0 == InputSnapshot(castHeld: true) })
+        adapter.release(touch: 1)
+        XCTAssertEqual(adapter.nextTick(), .empty)
+        adapter.press(.cast, touch: 1)
+        XCTAssertEqual(adapter.nextTick(), InputSnapshot(castHeld: true, castPressed: true))
+    }
+
+    func testTouchAdapter_pressReleasedBeforeTickKeepsEdge() {
+        let adapter = makeAdapter()
+        adapter.press(.jump, touch: 1)
+        adapter.release(touch: 1)
+        adapter.press(.cast, touch: 2)
+        adapter.cancel(2)
+        XCTAssertEqual(adapter.nextTick(), InputSnapshot(jump: true, castPressed: true))
+        XCTAssertEqual(adapter.nextTick(), .empty)
+    }
+
+    func testTouchAdapter_twoFingersOnOneControl() {
+        let controls: [(action: InputAction, first: InputSnapshot, held: InputSnapshot)] = [
+            (.moveLeft, InputSnapshot(horizontal: -1), InputSnapshot(horizontal: -1)),
+            (.moveRight, InputSnapshot(horizontal: 1), InputSnapshot(horizontal: 1)),
+            (.jump, InputSnapshot(heldJump: true, jump: true), InputSnapshot(heldJump: true)),
+            (.cast, InputSnapshot(castHeld: true, castPressed: true), InputSnapshot(castHeld: true)),
+        ]
+        for (action, first, held) in controls {
+            for (lifted, last) in [(1, 2), (2, 1)] {
+                let adapter = makeAdapter()
+                adapter.press(action, touch: 1)
+                XCTAssertEqual(adapter.nextTick(), first, "\(action)")
+                adapter.press(action, touch: 2)
+                XCTAssertEqual(adapter.nextTick(), held, "\(action): no second edge")
+                adapter.release(touch: lifted)
+                XCTAssertEqual(adapter.nextTick(), held, "\(action): still held by \(last)")
+                adapter.release(touch: last)
+                XCTAssertEqual(adapter.nextTick(), .empty, "\(action)")
             }
         }
     }
 
-    func testTouchAdapter_bindings() {
-        XCTAssertEqual(workingActions(.defaults), allFiveActions)
-        XCTAssertEqual(workingActions(BindingStore()), [])
-        for action in allFiveActions {
-            var bindings = BindingStore.defaults
-            bindings.touch[action] = nil
-            XCTAssertEqual(workingActions(bindings), allFiveActions.subtracting([action]), "\(action) removed")
-        }
+    func testTouchAdapter_horizontal() {
+        let adapter = makeAdapter()
+        adapter.press(.moveLeft, touch: 1)
+        XCTAssertEqual(adapter.nextTick(), InputSnapshot(horizontal: -1))
+        adapter.press(.moveRight, touch: 2)
+        XCTAssertEqual(adapter.nextTick(), .empty)
+        adapter.press(.moveLeft, touch: 3)
+        XCTAssertEqual(adapter.nextTick(), .empty, "two left fingers against one right")
+        adapter.release(touch: 2)
+        XCTAssertEqual(adapter.nextTick(), InputSnapshot(horizontal: -1))
+        adapter.release(touch: 1)
+        XCTAssertEqual(adapter.nextTick(), InputSnapshot(horizontal: -1))
+        adapter.release(touch: 3)
+        XCTAssertEqual(adapter.nextTick(), .empty)
+    }
 
-        let malformed = BindingStore(touch: [
-            .moveLeft: ["", "touch:leftThird ", "TOUCH:LEFTTHIRD", "touch:", "key:0", "touch:drag", "touch:longPress"],
-            .moveRight: ["touch:rightThird\n", "mouse:left"],
-            .jump: ["touch:drag", "touch:longPress", "touch:center"],
-            .paint: ["touch:leftThird", "touch:longPress", "touch:drag ", "touch:Drag"],
-            .cast: ["touch:drag", "mouse:right", "touch:longPress "],
-        ])
-        XCTAssertEqual(workingActions(malformed), [])
-        var mixed = malformed
-        mixed.touch[.moveLeft] = ["bogus", "touch:leftThird"]
-        XCTAssertEqual(workingActions(mixed), [.moveLeft])
+    func testTouchAdapter_rolesFixedAtLanding() {
+        let adapter = makeAdapter()
+        adapter.press(.moveLeft, touch: 1)
+        adapter.down(2, pointA)
+        let held = InputSnapshot(horizontal: -1, castAim: cell(pointA))
+        XCTAssertEqual(adapter.nextTick(), held)
+        adapter.move(1, pointB)
+        XCTAssertEqual(adapter.nextTick(), held, "a control finger does not aim")
+        adapter.down(3, pointB)
+        adapter.move(3, pointC)
+        XCTAssertEqual(adapter.nextTick(), held, "a second world finger is ignored")
+        adapter.up(2, pointA)
+        adapter.move(3, pointB)
+        XCTAssertEqual(adapter.nextTick(), held, "and stays ignored after the first one lifts")
+        adapter.down(4, pointC)
+        XCTAssertEqual(adapter.nextTick(), InputSnapshot(horizontal: -1, castAim: cell(pointC)))
+    }
 
-        let crossed = BindingStore(touch: [.moveRight: ["touch:leftThird"], .jump: ["touch:rightThird"]])
-        let crossedAdapter = makeAdapter(crossed)
-        crossedAdapter.down(1, leftPoint)
-        XCTAssertEqual(crossedAdapter.nextTick(), InputSnapshot(horizontal: 1), "a binding picks its zone")
-        crossedAdapter.down(2, rightPoint)
-        XCTAssertEqual(crossedAdapter.nextTick(), InputSnapshot(horizontal: 1, heldJump: true, jump: true))
-
-        let onlyPaint = BindingStore(touch: [.paint: ["touch:drag"], .pause: ["touch:leftThird"]])
-        let unbound = makeAdapter(onlyPaint)
-        unbound.down(1, leftPoint)
-        unbound.move(1, CGPoint(x: 70, y: 85))
+    func testTouchAdapter_sharedTouchIDs() {
+        let adapter = makeAdapter()
+        adapter.down(1, pointA)
+        adapter.press(.moveLeft, touch: 1)
+        XCTAssertEqual(adapter.nextTick(), InputSnapshot(horizontal: -1, castAim: cell(pointA)))
+        adapter.move(1, pointB)
         XCTAssertEqual(
-            unbound.nextTick(),
-            InputSnapshot(
-                paintHeld: true, paintCell: CellPosition(x: 70, y: 85), paintPressed: true,
-                paintPressCell: CellPosition(x: 70, y: 85)
-            ),
-            "the rectangle of a zone nothing is bound to is a world touch"
+            adapter.nextTick(), InputSnapshot(horizontal: -1, castAim: cell(pointA)),
+            "a press cancels the world touch with the same id"
         )
-    }
+        adapter.down(1, pointB)
+        XCTAssertEqual(adapter.nextTick(), InputSnapshot(castAim: cell(pointB)), "began cancels the control")
 
-    func testTouchAdapter_updateBindingsKeepsHeldTouches() {
-        let adapter = makeAdapter()
-        adapter.down(1, leftPoint)
-        adapter.down(2, worldPoint)
-        adapter.move(2, pastSlopPoint)
-        adapter.down(3, centrePoint)
-        let held = InputSnapshot(
-            horizontal: -1, heldJump: true, paintHeld: true, paintCell: cell(pastSlopPoint)
+        adapter.press(.moveRight, touch: 2)
+        adapter.press(.moveLeft, touch: 2)
+        XCTAssertEqual(adapter.nextTick(), InputSnapshot(horizontal: -1, castAim: cell(pointB)))
+        adapter.press(.jump, touch: 2)
+        XCTAssertEqual(adapter.nextTick(), InputSnapshot(heldJump: true, castAim: cell(pointB), jump: true))
+        adapter.press(.jump, touch: 2)
+        XCTAssertEqual(
+            adapter.nextTick(), InputSnapshot(heldJump: true, castAim: cell(pointB), jump: true),
+            "a press with a live id is a new press"
         )
-        var expected = held
-        expected.jump = true
-        expected.paintPressed = true
-        expected.paintPressCell = cell(pastSlopPoint)
-        XCTAssertEqual(adapter.nextTick(), expected)
 
-        adapter.updateBindings(.defaults)
-        XCTAssertEqual(adapter.nextTick(), held, "no press edge after an update")
-        adapter.updateBindings(BindingStore())
-        XCTAssertEqual(adapter.nextTick(), .empty, "actions follow the bindings at tick time")
-        adapter.updateBindings(.defaults)
-        XCTAssertEqual(adapter.nextTick(), held, "the touches were kept")
-
-        adapter.up(3, centrePoint)
-        adapter.down(4, centrePoint)
-        adapter.updateBindings(BindingStore())
-        XCTAssertTrue(adapter.nextTick().jump, "pending one-shots survive an update")
-    }
-
-    func testTouchAdapter_viewSizeWithoutZones() {
-        let sizes = [
-            CGSize.zero, CGSize(width: 300, height: 0), CGSize(width: 0, height: 100), CGSize(width: -300, height: -100),
-            CGSize(width: CGFloat.nan, height: 100), CGSize(width: 300, height: CGFloat.infinity),
+        let ends: [(name: String, end: (TouchAdapter) -> Void)] = [
+            ("release", { $0.release(touch: 1) }),
+            ("ended", { $0.up(1, pointC) }),
+            ("cancelled", { $0.cancel(1) }),
         ]
-        for size in sizes {
+        for (name, end) in ends {
+            let control = makeAdapter()
+            control.press(.moveLeft, touch: 1)
+            XCTAssertEqual(control.nextTick(), InputSnapshot(horizontal: -1), name)
+            end(control)
+            XCTAssertEqual(control.nextTick(), .empty, name)
+        }
+
+        let released = makeAdapter()
+        released.down(1, pointA)
+        released.release(touch: 1)
+        released.move(1, pointB)
+        XCTAssertEqual(released.nextTick(), InputSnapshot(castAim: cell(pointA)), "release ends a world touch")
+    }
+
+    func testTouchAdapter_unsupportedActionsDoNothing() {
+        let supported: Set<InputAction> = [.moveLeft, .moveRight, .jump, .cast]
+        for action in InputAction.allCases where !supported.contains(action) {
             let adapter = makeAdapter()
-            adapter.viewSize = size
-            adapter.down(1, leftPoint)
-            adapter.move(1, CGPoint(x: 70, y: 85))
-            let snapshot = adapter.nextTick()
-            XCTAssertEqual(snapshot.horizontal, 0, "\(size)")
-            XCTAssertTrue(snapshot.paintHeld, "\(size): every touch is a world touch")
+            adapter.press(action, touch: 1)
+            XCTAssertEqual(adapter.nextTick(), .empty, "press \(action)")
+            adapter.pulse(action)
+            XCTAssertEqual(adapter.nextTick(), .empty, "pulse \(action)")
+        }
+
+        let adapter = makeAdapter()
+        adapter.press(.jump, touch: 1)
+        adapter.press(.pause, touch: 1)
+        XCTAssertEqual(adapter.nextTick(), InputSnapshot(jump: true), "the live record with that id is dropped")
+    }
+
+    func testTouchAdapter_pulseLastsOneTick() {
+        let pulses: [(action: InputAction, expected: InputSnapshot)] = [
+            (.moveLeft, InputSnapshot(horizontal: -1)),
+            (.moveRight, InputSnapshot(horizontal: 1)),
+            (.jump, InputSnapshot(jump: true)),
+            (.cast, InputSnapshot(castPressed: true)),
+        ]
+        let adapter = makeAdapter()
+        for (action, expected) in pulses {
+            adapter.pulse(action)
+            XCTAssertEqual(adapter.nextTick(), expected, "\(action)")
+            XCTAssertEqual(adapter.nextTick(), .empty, "\(action) holds nothing")
+        }
+        adapter.pulse(.moveLeft)
+        adapter.pulse(.moveRight)
+        XCTAssertEqual(adapter.nextTick(), InputSnapshot(horizontal: 1), "the last pulse wins")
+
+        adapter.press(.moveLeft, touch: 1)
+        adapter.pulse(.moveRight)
+        XCTAssertEqual(adapter.nextTick(), InputSnapshot(horizontal: -1), "held movement wins")
+        adapter.release(touch: 1)
+        XCTAssertEqual(adapter.nextTick(), .empty, "the ignored pulse is gone")
+        adapter.press(.moveLeft, touch: 1)
+        adapter.press(.moveRight, touch: 2)
+        adapter.pulse(.moveLeft)
+        XCTAssertEqual(adapter.nextTick(), InputSnapshot(horizontal: -1), "both held give no direction")
+        XCTAssertEqual(adapter.nextTick(), .empty)
+    }
+
+    func testTouchAdapter_paintPressHeldAndCell() {
+        let adapter = makeAdapter()
+        var camera = 0
+        adapter.cellResolver = { cell($0, shiftedBy: camera) }
+        adapter.down(1, pointA)
+        adapter.up(1, pointA)
+        XCTAssertEqual(adapter.nextTick(), InputSnapshot(castAim: cell(pointA)))
+        adapter.paintMode = true
+        adapter.down(2, pointB)
+        XCTAssertEqual(
+            adapter.nextTick(),
+            InputSnapshot(
+                paintHeld: true, paintCell: cell(pointB), castAim: cell(pointA), paintPressed: true,
+                paintPressCell: cell(pointB)
+            )
+        )
+        XCTAssertEqual(
+            adapter.nextTick(), InputSnapshot(paintHeld: true, paintCell: cell(pointB), castAim: cell(pointA))
+        )
+        adapter.move(2, pointC)
+        XCTAssertEqual(
+            adapter.nextTick(), InputSnapshot(paintHeld: true, paintCell: cell(pointC), castAim: cell(pointA)),
+            "painting does not move the aim"
+        )
+        camera = 100
+        XCTAssertEqual(
+            adapter.nextTick(),
+            InputSnapshot(
+                paintHeld: true, paintCell: cell(pointC, shiftedBy: 100), castAim: cell(pointA, shiftedBy: 100)
+            )
+        )
+        camera = 0
+
+        adapter.press(.cast, touch: 3)
+        adapter.press(.moveRight, touch: 4)
+        adapter.press(.jump, touch: 5)
+        XCTAssertEqual(
+            adapter.nextTick(),
+            InputSnapshot(
+                horizontal: 1, heldJump: true, paintHeld: true, paintCell: cell(pointC), castHeld: true,
+                castAim: cell(pointA), jump: true, castPressed: true
+            )
+        )
+        adapter.up(2, pointC)
+        XCTAssertEqual(
+            adapter.nextTick(), InputSnapshot(horizontal: 1, heldJump: true, castHeld: true, castAim: cell(pointA))
+        )
+    }
+
+    func testTouchAdapter_paintPressWaitsForFirstResolvedCell() {
+        let moved = makeAdapter()
+        moved.paintMode = true
+        moved.down(1, offGridPoint)
+        XCTAssertEqual(moved.nextTick(), .empty)
+        moved.move(1, pointA)
+        XCTAssertEqual(
+            moved.nextTick(),
+            InputSnapshot(paintHeld: true, paintCell: cell(pointA), paintPressed: true, paintPressCell: cell(pointA))
+        )
+
+        let adapter = makeAdapter()
+        var visible = false
+        adapter.cellResolver = { visible ? resolve($0) : nil }
+        adapter.paintMode = true
+        adapter.down(1, pointA)
+        XCTAssertEqual(adapter.nextTick(), .empty)
+        visible = true
+        XCTAssertEqual(
+            adapter.nextTick(),
+            InputSnapshot(paintHeld: true, paintCell: cell(pointA), paintPressed: true, paintPressCell: cell(pointA))
+        )
+        XCTAssertEqual(adapter.nextTick(), InputSnapshot(paintHeld: true, paintCell: cell(pointA)))
+        visible = false
+        XCTAssertEqual(adapter.nextTick(), .empty)
+        visible = true
+        XCTAssertEqual(
+            adapter.nextTick(), InputSnapshot(paintHeld: true, paintCell: cell(pointA)), "one press per touch"
+        )
+    }
+
+    func testTouchAdapter_paintTapBetweenTicks() {
+        let adapter = makeAdapter()
+        var camera = 0
+        adapter.cellResolver = { cell($0, shiftedBy: camera) }
+        adapter.paintMode = true
+        adapter.down(1, pointA)
+        adapter.up(1, pointA)
+        camera = 100
+        XCTAssertEqual(
+            adapter.nextTick(), InputSnapshot(paintPressed: true, paintPressCell: cell(pointA)),
+            "the cell of the event, not of the tick"
+        )
+        XCTAssertEqual(adapter.nextTick(), .empty)
+
+        camera = 0
+        adapter.down(1, pointA)
+        adapter.up(1, pointA)
+        adapter.down(2, pointB)
+        adapter.up(2, pointB)
+        XCTAssertEqual(adapter.nextTick(), InputSnapshot(paintPressed: true, paintPressCell: cell(pointB)))
+    }
+
+    func testTouchAdapter_paintModeChangeEndsWorldTouch() {
+        let adapter = makeAdapter()
+        adapter.down(1, pointA)
+        adapter.paintMode = true
+        adapter.move(1, pointB)
+        XCTAssertEqual(adapter.nextTick(), InputSnapshot(castAim: cell(pointA)), "the old finger is dead")
+        adapter.down(2, pointB)
+        XCTAssertTrue(adapter.nextTick().paintHeld, "a new finger lands")
+        adapter.up(2, pointB)
+
+        adapter.down(3, pointC)
+        adapter.paintMode = false
+        XCTAssertEqual(
+            adapter.nextTick(),
+            InputSnapshot(castAim: cell(pointA), paintPressed: true, paintPressCell: cell(pointC)),
+            "the pending press is kept"
+        )
+        adapter.move(3, pointB)
+        adapter.up(3, pointB)
+        XCTAssertEqual(adapter.nextTick(), InputSnapshot(castAim: cell(pointA)))
+        adapter.down(4, pointB)
+        XCTAssertEqual(adapter.nextTick().castAim, cell(pointB))
+
+        adapter.paintMode = false
+        adapter.move(4, pointC)
+        XCTAssertEqual(adapter.nextTick().castAim, cell(pointC), "the same value ends nothing")
+        adapter.paintMode = true
+        adapter.down(5, pointA)
+        XCTAssertTrue(adapter.nextTick().paintHeld)
+        adapter.paintMode = true
+        adapter.move(5, pointB)
+        XCTAssertEqual(adapter.nextTick().paintCell, cell(pointB), "the same value ends nothing")
+    }
+
+    func testTouchAdapter_paintModeChangeKeepsPendingControlEdges() {
+        let adapter = makeAdapter()
+        for paintMode in [true, false] {
+            adapter.press(.jump, touch: 1)
+            adapter.press(.cast, touch: 2)
+            adapter.paintMode = paintMode
+            XCTAssertEqual(
+                adapter.nextTick(),
+                InputSnapshot(heldJump: true, castHeld: true, jump: true, castPressed: true),
+                "paint mode \(paintMode): held controls and their edges are kept"
+            )
+            adapter.release(touch: 1)
+            adapter.release(touch: 2)
         }
     }
 
-    func testTouchAdapter_lifecycle() {
+    func testTouchAdapter_cancelledWorldTouch() {
         let adapter = makeAdapter()
-        adapter.down(1, leftPoint)
-        adapter.down(2, worldPoint)
-        adapter.move(2, pastSlopPoint)
-        adapter.down(3, centrePoint)
-        adapter.up(2, pastSlopPoint)
-        adapter.down(4, worldPoint)
-        adapter.up(4, worldPoint)
+        adapter.down(1, pointA)
+        adapter.cancel(1)
+        adapter.move(1, pointB)
+        XCTAssertEqual(adapter.nextTick(), InputSnapshot(castAim: cell(pointA)), "the aim is kept")
+
+        adapter.paintMode = true
+        adapter.down(2, pointB)
+        XCTAssertTrue(adapter.nextTick().paintHeld)
+        adapter.cancel(2)
+        adapter.move(2, pointC)
+        XCTAssertEqual(adapter.nextTick(), InputSnapshot(castAim: cell(pointA)), "painting stops")
+        adapter.down(3, pointC)
+        XCTAssertEqual(adapter.nextTick().paintCell, cell(pointC), "a new finger lands")
+    }
+
+    func testTouchAdapter_paintModeAndClearAimApplyWhileSuspended() {
+        let adapter = makeAdapter()
+        adapter.fallbackAim = { fallbackCell }
+        adapter.down(1, pointA)
+        adapter.up(1, pointA)
+        XCTAssertEqual(adapter.nextTick().castAim, cell(pointA))
+        adapter.suspend()
+        adapter.paintMode = true
+        adapter.clearAim()
+        XCTAssertEqual(adapter.nextTick(), InputSnapshot(castAim: fallbackCell))
+        adapter.resume()
+        adapter.down(2, pointB)
+        XCTAssertEqual(
+            adapter.nextTick(),
+            InputSnapshot(
+                paintHeld: true, paintCell: cell(pointB), castAim: fallbackCell, paintPressed: true,
+                paintPressCell: cell(pointB)
+            )
+        )
+    }
+
+    func testTouchAdapter_resetDropsFingersKeepsAim() {
+        let control = makeAdapter()
+        setUpBusy(control)
+        XCTAssertEqual(
+            control.tick(previous: carried),
+            InputSnapshot(
+                horizontal: 1, heldJump: true, paintHeld: true, paintCell: cell(pointB), castHeld: true,
+                castAim: cell(pointA), brushRadius: 4, selectedMaterial: .water, explosionBrushSelected: true,
+                jump: true, paintPressed: true, paintPressCell: cell(pointB), castPressed: true
+            )
+        )
+
+        let adapter = makeAdapter()
+        setUpBusy(adapter)
         adapter.reset()
         XCTAssertFalse(adapter.isSuspended)
-        XCTAssertEqual(adapter.nextTick(), .empty, "reset drops touches and pending one-shots")
-        adapter.up(1, leftPoint)
-        adapter.move(3, centrePoint)
-        XCTAssertEqual(adapter.nextTick(), .empty, "reset touches are unknown")
-        adapter.down(1, leftPoint)
-        XCTAssertEqual(adapter.nextTick(), InputSnapshot(horizontal: -1), "reset keeps bindings, size and resolver")
-        adapter.down(2, worldPoint)
-        adapter.move(2, pastSlopPoint)
-        XCTAssertTrue(adapter.nextTick().paintHeld)
+        XCTAssertEqual(adapter.tick(previous: carried), idleAfterBusy)
+        adapter.move(5, pointC)
+        adapter.up(5, pointC)
+        for id in 2...4 {
+            adapter.release(touch: id)
+        }
+        XCTAssertEqual(adapter.tick(previous: carried), idleAfterBusy, "events of dropped fingers do nothing")
 
+        adapter.down(6, pointC)
+        XCTAssertEqual(
+            adapter.tick(previous: carried),
+            InputSnapshot(
+                paintHeld: true, paintCell: cell(pointC), castAim: cell(pointA), brushRadius: 4,
+                selectedMaterial: .water, explosionBrushSelected: true, paintPressed: true,
+                paintPressCell: cell(pointC)
+            ),
+            "paint mode is kept"
+        )
+    }
+
+    func testTouchAdapter_suspendDropsInputKeepsAim() {
+        let adapter = makeAdapter()
+        setUpBusy(adapter)
         adapter.suspend()
         XCTAssertTrue(adapter.isSuspended)
-        XCTAssertEqual(adapter.nextTick(), .empty, "suspend resets")
-        adapter.down(1, leftPoint)
-        adapter.down(2, centrePoint)
-        adapter.down(3, worldPoint)
-        adapter.up(3, worldPoint)
-        XCTAssertEqual(adapter.nextTick(), .empty, "events are dropped while suspended")
+        XCTAssertEqual(adapter.tick(previous: carried), idleAfterBusy)
+
+        adapter.down(5, pointC)
+        adapter.down(6, pointC)
+        adapter.move(6, pointB)
+        adapter.down(10, pointC)
+        adapter.up(10, pointC)
+        adapter.press(.cast, touch: 2)
+        adapter.press(.jump, touch: 7)
+        adapter.press(.moveRight, touch: 8)
+        for action: InputAction in [.moveLeft, .moveRight, .jump, .cast] {
+            adapter.pulse(action)
+        }
+        XCTAssertEqual(adapter.tick(previous: carried), idleAfterBusy, "input is dropped while suspended")
         adapter.reset()
         XCTAssertTrue(adapter.isSuspended, "reset keeps the suspension")
         adapter.resume()
         XCTAssertFalse(adapter.isSuspended)
-        XCTAssertEqual(adapter.nextTick(), .empty)
-        adapter.up(1, leftPoint)
-        XCTAssertEqual(adapter.nextTick(), .empty, "a touch from before the suspension is unknown")
-        adapter.down(1, leftPoint)
-        XCTAssertEqual(adapter.nextTick(), InputSnapshot(horizontal: -1))
-        adapter.up(1, leftPoint)
+        XCTAssertEqual(adapter.tick(previous: carried), idleAfterBusy)
+        adapter.move(5, pointC)
+        adapter.up(5, pointC)
+        for id in 2...4 {
+            adapter.release(touch: id)
+        }
+        XCTAssertEqual(adapter.tick(previous: carried), idleAfterBusy, "old fingers are unknown")
+        adapter.press(.jump, touch: 9)
+        var jumping = idleAfterBusy
+        jumping.jump = true
+        jumping.heldJump = true
+        XCTAssertEqual(adapter.tick(previous: carried), jumping)
 
-        adapter.down(1, worldPoint)
-        adapter.move(1, pastSlopPoint)
-        adapter.cancel(1)
-        XCTAssertEqual(
-            adapter.nextTick(),
-            InputSnapshot(paintPressed: true, paintPressCell: cell(pastSlopPoint)),
-            "a cancelled drag ends and keeps the press already made"
-        )
-        adapter.down(1, worldPoint)
-        adapter.cancel(1)
-        adapter.up(1, worldPoint)
-        XCTAssertEqual(adapter.nextTick(), .empty, "a cancelled tap clicks nothing")
-        adapter.down(1, worldPoint)
-        _ = adapter.ticks(TouchAdapter.longPressTicks)
-        adapter.cancel(1)
-        XCTAssertEqual(adapter.nextTick(), .empty, "a cancelled long press ends")
-        adapter.down(1, leftPoint)
-        adapter.cancel(1)
-        XCTAssertEqual(adapter.nextTick(), .empty, "a cancelled zone touch lets go")
-        adapter.down(1, worldPoint)
-        adapter.down(2, CGPoint(x: 160, y: 20))
-        adapter.cancel(1)
-        adapter.move(2, CGPoint(x: 190, y: 20))
-        XCTAssertEqual(adapter.nextTick(), .empty, "a cancelled world touch does not hand over to an ignored one")
-        adapter.down(3, worldPoint)
-        adapter.move(3, pastSlopPoint)
-        XCTAssertTrue(adapter.nextTick().paintHeld, "the world touch slot is free again")
-        adapter.reset()
-
-        adapter.down(1, worldPoint)
-        let before = adapter.nextTick()
-        adapter.move(99, pastSlopPoint)
-        adapter.up(99, pastSlopPoint)
-        adapter.cancel(99)
-        adapter.up(Int.max, worldPoint)
-        XCTAssertEqual(adapter.nextTick(), before, "unknown ids change nothing")
-        adapter.up(1, worldPoint)
-        adapter.up(1, worldPoint)
-        XCTAssertEqual(adapter.nextTick().paintClicks.count, 1, "a second end of the same touch is unknown")
+        let untouched = makeAdapter()
+        setUpBusy(untouched)
+        untouched.suspend()
+        untouched.resume()
+        XCTAssertEqual(untouched.tick(previous: carried), idleAfterBusy, "suspend drops pending one-shots")
     }
 
-    func testTouchAdapter_duplicateBegin() {
-        let adapter = makeAdapter()
-        adapter.down(1, worldPoint)
-        adapter.down(1, leftPoint)
-        XCTAssertEqual(adapter.nextTick(), InputSnapshot(horizontal: -1), "the old world touch was cancelled")
-        adapter.move(1, pastSlopPoint)
-        XCTAssertEqual(adapter.nextTick(), InputSnapshot(horizontal: -1))
-        adapter.down(1, centrePoint)
-        XCTAssertEqual(adapter.nextTick(), InputSnapshot(heldJump: true, jump: true), "the old zone touch was cancelled")
-        adapter.up(1, centrePoint)
+    func testTouchAdapter_bindingsAreIgnored() {
+        let filled = BindingStore(touch: [
+            .moveLeft: ["key:0"], .jump: ["anything"], .cast: [], .paint: ["mouse:left"],
+        ])
+        let steps = scriptedSteps(seed: 5, count: 500)
+        let expected = play(steps, on: makeAdapter(BindingStore()))
+        XCTAssertTrue(expected.contains { $0 != .empty })
+        XCTAssertEqual(play(steps, on: makeAdapter(.defaults)), expected)
+        XCTAssertEqual(play(steps, on: makeAdapter(filled)), expected)
 
-        adapter.down(2, worldPoint)
-        _ = adapter.ticks(10)
-        adapter.down(2, worldPoint)
-        for index in 1...20 {
-            XCTAssertFalse(adapter.nextTick().castHeld, "snapshot \(index) of the second touch")
-        }
-        XCTAssertTrue(adapter.nextTick().castPressed)
-        adapter.up(2, worldPoint)
-        XCTAssertEqual(adapter.nextTick(), .empty, "one end releases everything")
+        let adapter = makeAdapter()
+        adapter.press(.jump, touch: 1)
+        XCTAssertEqual(adapter.nextTick(), InputSnapshot(heldJump: true, jump: true))
+        adapter.updateBindings(filled)
+        XCTAssertEqual(adapter.nextTick(), InputSnapshot(heldJump: true), "held fingers are kept")
     }
 
     func testTouchAdapter_nonFinitePoints() {
         let adapter = makeAdapter()
+        var asked: [CGPoint] = []
+        adapter.cellResolver = { point in
+            asked.append(point)
+            return resolve(point)
+        }
         let invalid = [
             CGPoint(x: CGFloat.nan, y: 30), CGPoint(x: 150, y: CGFloat.nan), CGPoint(x: CGFloat.infinity, y: 30),
             CGPoint(x: 150, y: -CGFloat.infinity),
         ]
         for point in invalid {
             adapter.down(1, point)
-            adapter.move(1, pastSlopPoint)
+            adapter.move(1, pointA)
             adapter.up(1, point)
         }
-        XCTAssertEqual(adapter.nextTick(), .empty, "a began that is not finite is ignored")
+        XCTAssertEqual(adapter.nextTick(), .empty, "a began that is not finite creates no touch")
+        adapter.press(.moveLeft, touch: 2)
+        adapter.down(2, invalid[0])
+        XCTAssertEqual(adapter.nextTick(), .empty, "but still cancels the live id")
 
-        adapter.down(1, worldPoint)
+        adapter.down(1, pointA)
         for point in invalid {
             adapter.move(1, point)
         }
-        XCTAssertEqual(adapter.nextTick(), .empty, "a moved that is not finite is ignored")
-        adapter.move(1, pastSlopPoint)
-        adapter.move(1, invalid[0])
-        XCTAssertEqual(
-            adapter.nextTick(),
-            InputSnapshot(
-                paintHeld: true, paintCell: cell(pastSlopPoint), paintPressed: true,
-                paintPressCell: cell(pastSlopPoint)
-            )
-        )
+        XCTAssertEqual(adapter.nextTick(), InputSnapshot(castAim: cell(pointA)), "moved is ignored")
         adapter.up(1, invalid[1])
-        XCTAssertEqual(adapter.nextTick(), .empty, "an ended that is not finite ends where the touch was")
-        adapter.down(1, worldPoint)
-        adapter.up(1, invalid[2])
-        XCTAssertEqual(adapter.nextTick().paintClicks.map(\.cell), [cell(worldPoint)])
+        adapter.move(1, pointB)
+        XCTAssertEqual(adapter.nextTick(), InputSnapshot(castAim: cell(pointA)), "ended ends the touch in place")
 
-        adapter.down(1, CGPoint(x: 1e300, y: -1e300))
-        adapter.move(1, CGPoint(x: -1e300, y: 1e300))
-        XCTAssertEqual(adapter.nextTick(), .empty, "finite points far away have no cell")
+        adapter.paintMode = true
+        adapter.down(3, invalid[2])
+        adapter.down(4, pointB)
+        XCTAssertTrue(adapter.nextTick().paintHeld)
+        XCTAssertFalse(asked.isEmpty)
+        XCTAssertTrue(asked.allSatisfy { $0.x.isFinite && $0.y.isFinite })
+
+        let far = makeAdapter()
+        far.down(1, CGPoint(x: 1e300, y: -1e300))
+        far.move(1, CGPoint(x: -1e300, y: 1e300))
+        XCTAssertEqual(far.nextTick(), .empty, "finite points far away have no cell")
     }
 
     func testTouchAdapter_carryForward() {
         let adapter = makeAdapter()
         let previous = InputSnapshot(
-            horizontal: 1, heldJump: true, paintHeld: true, paintCell: cell(worldPoint), castHeld: true,
-            castAim: cell(worldPoint), brushRadius: 7, selectedMaterial: .lava, explosionBrushSelected: true,
-            jump: true, paintPressed: true, paintPressCell: cell(worldPoint), castPressed: true,
-            paintClicks: [.init(cell: cell(worldPoint), material: .lava)],
-            paintStrokes: [.init(from: cell(worldPoint), to: cell(pastSlopPoint), radius: 2, material: .lava)],
-            fluidActions: [.collect(at: cell(worldPoint))], wandSlotDelta: 1,
+            horizontal: 1, heldJump: true, paintHeld: true, paintCell: cell(pointA), castHeld: true,
+            castAim: cell(pointA), brushRadius: 7, selectedMaterial: .lava, explosionBrushSelected: true,
+            jump: true, paintPressed: true, paintPressCell: cell(pointA), castPressed: true,
+            paintClicks: [.init(cell: cell(pointA), material: .lava)],
+            paintStrokes: [.init(from: cell(pointA), to: cell(pointB), radius: 2, material: .lava)],
+            fluidActions: [.collect(at: cell(pointA))], wandSlotDelta: 1,
             craftingActions: [.toggleGrid], runControl: .restart(newSeed: false)
         )
         XCTAssertEqual(
@@ -709,52 +781,52 @@ final class TouchAdapterTests: XCTestCase {
             InputSnapshot(brushRadius: 7, selectedMaterial: .lava, explosionBrushSelected: true),
             "only the selections carry over"
         )
-        adapter.down(1, worldPoint)
-        adapter.up(1, worldPoint)
-        adapter.down(2, leftPoint)
-        let snapshot = adapter.tick(previous: InputSnapshot(brushRadius: 3, selectedMaterial: .acid))
+        adapter.paintMode = true
+        adapter.down(1, pointA)
+        adapter.move(1, pointB)
+        adapter.up(1, pointB)
+        adapter.press(.moveLeft, touch: 2)
         XCTAssertEqual(
-            snapshot,
+            adapter.tick(previous: InputSnapshot(brushRadius: 3, selectedMaterial: .acid)),
             InputSnapshot(
-                horizontal: -1, brushRadius: 3, selectedMaterial: .acid,
-                paintClicks: [.init(cell: cell(worldPoint), material: .acid)]
+                horizontal: -1, brushRadius: 3, selectedMaterial: .acid, paintPressed: true,
+                paintPressCell: cell(pointA)
             )
         )
-        XCTAssertTrue(snapshot.paintStrokes.isEmpty)
-        XCTAssertTrue(snapshot.fluidActions.isEmpty)
-        XCTAssertEqual(snapshot.wandSlotDelta, 0)
-        XCTAssertTrue(snapshot.craftingActions.isEmpty)
-        XCTAssertNil(snapshot.runControl)
     }
 
     func testTouchAdapter_rangeInvariants() {
         var jumps = 0
         var movements = 0
         var paints = 0
+        var presses = 0
         var casts = 0
-        var clicks = 0
-        let snapshots = play(scriptedSteps(seed: 1, count: 500), on: makeAdapter()) { snapshot in
+        var aims = 0
+        let adapter = makeAdapter()
+        adapter.fallbackAim = { fallbackCell }
+        let snapshots = play(scriptedSteps(seed: 1, count: 500), on: adapter) { snapshot in
             XCTAssertTrue((-1...1).contains(snapshot.horizontal))
             XCTAssertTrue((1...InputSnapshot.maxBrushRadius).contains(snapshot.brushRadius))
             XCTAssertEqual(snapshot.paintHeld, snapshot.paintCell != nil)
             XCTAssertEqual(snapshot.paintPressed, snapshot.paintPressCell != nil)
-            XCTAssertTrue(snapshot.castHeld || snapshot.castAim == nil)
-            XCTAssertTrue(snapshot.castHeld || !snapshot.castPressed)
-            XCTAssertFalse(snapshot.paintHeld && snapshot.castHeld)
-            XCTAssertTrue(snapshot.paintStrokes.isEmpty && snapshot.fluidActions.isEmpty)
+            XCTAssertNotNil(snapshot.castAim)
+            XCTAssertTrue(snapshot.paintClicks.isEmpty && snapshot.paintStrokes.isEmpty)
+            XCTAssertTrue(snapshot.fluidActions.isEmpty)
             XCTAssertTrue(snapshot.craftingActions.isEmpty && snapshot.runControl == nil && snapshot.wandSlotDelta == 0)
             if snapshot.jump { jumps += 1 }
             if snapshot.horizontal != 0 { movements += 1 }
             if snapshot.paintHeld { paints += 1 }
+            if snapshot.paintPressed { presses += 1 }
             if snapshot.castHeld { casts += 1 }
-            clicks += snapshot.paintClicks.count
+            if snapshot.castAim != fallbackCell { aims += 1 }
         }
         XCTAssertGreaterThan(snapshots.count, 100)
         XCTAssertGreaterThan(jumps, 0, "the script jumps")
         XCTAssertGreaterThan(movements, 0, "the script moves")
         XCTAssertGreaterThan(paints, 0, "the script paints")
+        XCTAssertGreaterThan(presses, 0, "the script presses paint")
         XCTAssertGreaterThan(casts, 0, "the script casts")
-        XCTAssertGreaterThan(clicks, 0, "the script clicks")
+        XCTAssertGreaterThan(aims, 0, "the script aims")
     }
 
     func testTouchAdapter_determinism() {

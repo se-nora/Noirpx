@@ -431,7 +431,7 @@ final class KeyboardMouseAdapterTests: XCTestCase {
             .moveLeft: ["key:", "key:x", "key:-1", "key:+5", "key:70000", "mouse:left"],
             .moveRight: ["key:x", "key:7"],
             .paint: ["key:0", "mouse:middle", "button:A"],
-            .cast: ["mouse:", "touch:longPress"],
+            .cast: ["mouse:", "touch:cast"],
         ]))
         adapter.pressEverything()
         XCTAssertEqual(adapter.tick(previous: .empty), InputSnapshot(horizontal: 1, castAim: cell))

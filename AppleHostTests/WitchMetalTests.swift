@@ -70,8 +70,7 @@ final class WitchMetalTests: XCTestCase {
         let tick = stage.tick + BlastFlash.maxLifetimeTicks
         let fronts: [(name: String, frame: RenderFrame)] = [
             ("creature", frame(tick: tick, lights: [ambient(1)], creatures: [
-                RenderCreature(id: 1, position: playerCenter, kind: .crawler, velocity: .zero, animationState: .idle,
-                               animationEntryTick: 0, facing: 1, hitFlashTicks: 0),
+                crawler(at: playerCenter),
             ])),
             ("boss", frame(tick: tick, lights: [ambient(1)], boss: boss)),
             ("pickup", frame(tick: tick, lights: [ambient(1)], pickups: [
@@ -419,8 +418,7 @@ final class WitchMetalTests: XCTestCase {
         let witch = witch(hatAt: hat)
         let fronts: [(name: String, frame: RenderFrame)] = [
             ("creature", frame(tick: tick, lights: [ambient(1)], witch: witch, creatures: [
-                RenderCreature(id: 1, position: hat, kind: .crawler, velocity: .zero, animationState: .idle,
-                               animationEntryTick: 0, facing: 1, hitFlashTicks: 0),
+                crawler(at: hat),
             ])),
             ("particle", frame(tick: tick, lights: [ambient(1)], witch: witch, debris: [
                 DebrisParticleSnapshot(from: DebrisParticle(
@@ -479,6 +477,15 @@ final class WitchMetalTests: XCTestCase {
         return RenderWitch(joints: worn.joints, facing: worn.facing, isHatWorn: false, isWandHeld: true,
                            discontinuityCount: worn.discontinuityCount,
                            freeHat: RenderFreeHat(joints: hat, facing: worn.facing, discontinuityCount: 1))
+    }
+
+    /// A crawler that stands still, facing right.
+    private func crawler(at position: CellPosition) -> RenderCreature {
+        let anatomy = CreatureAnatomy.anatomy(for: .crawler)
+        var joints = [FixedPoint](repeating: .zero, count: anatomy.joints.count)
+        CreatureMotion.writeWorldPose(of: Creature(id: 1, kind: .crawler, position: position), into: &joints)
+        return RenderCreature(id: 1, position: position, kind: .crawler, velocity: .zero, animationState: .idle,
+                              animationEntryTick: 0, facing: 1, hitFlashTicks: 0, joints: joints, isFrozen: false)
     }
 
     private func ambient(_ level: Float) -> RenderLightSource {

@@ -77,15 +77,6 @@ final class CreatureRenderingTests: XCTestCase {
             animationState = .idle
         }
 
-        let facing: Int
-        if tc.velocity.x != 0 {
-            facing = tc.velocity.x > 0 ? 1 : -1
-        } else if tc.state == .attack || tc.state == .windingUp {
-            facing = tc.direction
-        } else {
-            facing = tc.direction
-        }
-
         return RenderCreature(
             id: tc.id,
             position: tc.position,
@@ -93,8 +84,10 @@ final class CreatureRenderingTests: XCTestCase {
             velocity: tc.velocity,
             animationState: animationState,
             animationEntryTick: 0,
-            facing: facing,
-            hitFlashTicks: tc.hitFlashTicksRemaining
+            facing: tc.direction,
+            hitFlashTicks: tc.hitFlashTicksRemaining,
+            joints: CreatureFigureFixture.restingJoints(of: tc.kind, at: tc.position, facing: tc.direction),
+            isFrozen: false
         )
     }
 
@@ -133,12 +126,12 @@ final class CreatureRenderingTests: XCTestCase {
         var deadTracking: [UInt64: UInt64] = [:]
         let frame = makeRenderFrame(creatures: [
             TestCreature(id: 1, position: CellPosition(x: 10, y: 10), kind: .crawler,
-                        velocity: SIMD2<Int32>(-3, 0), alive: true, state: .idle, direction: 1,
+                        velocity: SIMD2<Int32>(-3, 0), alive: true, state: .idle, direction: -1,
                         hitFlashTicksRemaining: 0, diedThisTick: false)
         ], currentTick: 100, deadTracking: &deadTracking)
 
         XCTAssertEqual(frame.creatures[0].animationState, .walk)
-        XCTAssertEqual(frame.creatures[0].facing, -1)  // Negative X velocity
+        XCTAssertEqual(frame.creatures[0].facing, -1)  // Its direction
     }
 
     /// Attack state triggers attack animation
@@ -236,35 +229,23 @@ final class CreatureRenderingTests: XCTestCase {
 
     // MARK: - Facing Tests
 
-    /// Facing derived from velocity.x sign when moving
-    func testFacingFromVelocityX() throws {
-        var deadTracking: [UInt64: UInt64] = [:]
-
-        // Positive X velocity → facing right (1)
-        let frameRight = makeRenderFrame(creatures: [
-            TestCreature(id: 1, position: CellPosition(x: 10, y: 10), kind: .crawler,
-                        velocity: SIMD2<Int32>(10, 0), alive: true, state: .idle, direction: -1,
-                        hitFlashTicksRemaining: 0, diedThisTick: false)
-        ], currentTick: 100, deadTracking: &deadTracking)
-        XCTAssertEqual(frameRight.creatures[0].facing, 1)
-
-        var deadTracking2: [UInt64: UInt64] = [:]
-        // Negative X velocity → facing left (-1)
-        let frameLeft = makeRenderFrame(creatures: [
-            TestCreature(id: 2, position: CellPosition(x: 10, y: 10), kind: .crawler,
-                        velocity: SIMD2<Int32>(-10, 0), alive: true, state: .idle, direction: 1,
-                        hitFlashTicksRemaining: 0, diedThisTick: false)
-        ], currentTick: 100, deadTracking: &deadTracking2)
-        XCTAssertEqual(frameLeft.creatures[0].facing, -1)
-
-        var deadTracking3: [UInt64: UInt64] = [:]
-        // Zero X velocity but positive Y → facing from direction
-        let frameY = makeRenderFrame(creatures: [
-            TestCreature(id: 3, position: CellPosition(x: 10, y: 10), kind: .crawler,
-                        velocity: SIMD2<Int32>(0, 5), alive: true, state: .idle, direction: -1,
-                        hitFlashTicksRemaining: 0, diedThisTick: false)
-        ], currentTick: 100, deadTracking: &deadTracking3)
-        XCTAssertEqual(frameY.creatures[0].facing, -1)
+    /// A creature faces its direction, as its figure does, whatever its last move was.
+    func testFacingFromDirection() {
+        var id: UInt64 = 0
+        var creatures: [Creature] = []
+        for direction in [1, -1] {
+            for velocity in [SIMD2<Int32>(1, 0), SIMD2(-1, 0), SIMD2(0, 1), .zero] {
+                id += 1
+                var creature = Creature(id: id, kind: .crawler, position: CellPosition(x: 10, y: 10),
+                                        direction: direction)
+                creature.state = .chase
+                creature.velocity = velocity
+                creatures.append(creature)
+            }
+        }
+        var animationTracking = CreatureAnimationTracking()
+        let frame = CreatureFigureFixture.frame(creatures, tick: 100, tracking: &animationTracking)
+        XCTAssertEqual(frame.creatures.map(\.facing), [1, 1, 1, 1, -1, -1, -1, -1])
     }
 
     /// Attack facing uses creature direction when velocity.x is zero
@@ -415,7 +396,8 @@ final class CreatureRenderingTests: XCTestCase {
         )!
         let creature = RenderCreature(
             id: 1, position: CellPosition(x: 0, y: 0), kind: .crawler, velocity: .zero,
-            animationState: animationState, animationEntryTick: 0, facing: 1, hitFlashTicks: hitFlashTicks
+            animationState: animationState, animationEntryTick: 0, facing: 1, hitFlashTicks: hitFlashTicks,
+            joints: CreatureFigureFixture.restingJoints(of: .crawler, at: CellPosition(x: 0, y: 0)), isFrozen: false
         )
         let frame = RenderFrame(
             creatures: [creature], particleEmitters: [], lightSources: [],

@@ -1450,6 +1450,9 @@ read-only copy and cannot mutate simulation state:
   keeps between frames. `SnapshotPublisher` owns the game's tracking and resets
   it to `.runStart` with each run generation, so creatures already dead when a
   run starts are never drawn.
+  The list is in ascending order of `id`. `facing` is the
+  sign of `Creature.direction`, `joints` the figure's pose
+  ([creatures](creatures.md#states)) and `isFrozen` the frozen status.
 - `particleEmitters: [RenderParticleEmitter]` — active emitters (explosions,
   blood, magic, environmental).
 - `lightSources: [RenderLightSource]` (`internal(set) var`) — light sources for

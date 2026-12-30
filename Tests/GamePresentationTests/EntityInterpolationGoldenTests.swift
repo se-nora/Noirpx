@@ -51,7 +51,9 @@ enum InterpolationScene {
             animationState: animationState,
             animationEntryTick: 0,
             facing: facing,
-            hitFlashTicks: hitFlashTicks
+            hitFlashTicks: hitFlashTicks,
+            joints: CreatureFigureFixture.restingJoints(of: kind, at: position, facing: facing),
+            isFrozen: false
         )
     }
 
@@ -63,7 +65,9 @@ enum InterpolationScene {
         animationState: .hurt,
         animationEntryTick: 0,
         facing: -1,
-        hitFlashTicks: UInt8(Creature.hitFlashDurationTicks)
+        hitFlashTicks: UInt8(Creature.hitFlashDurationTicks),
+        joints: CreatureFigureFixture.restingJoints(of: .basher, at: basherPosition, facing: -1),
+        isFrozen: false
     )
 
     static func projectile(

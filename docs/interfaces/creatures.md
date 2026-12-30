@@ -298,7 +298,20 @@ that fades with `hitFlashTicksRemaining`. A dead creature gets its reference
 pose. An attack starts and ends at once, because it should read as a strike: the
 body moves by up to 0.75 cells, the tip of a limb by up to 3.25. Only casters glide
 while attacking, so for any other kind a strike out of an unfinished step also
-covers the rest of that step at once.
+covers the rest of that step at once. Hits use this pose.
+
+`RenderCreature.joints` publishes the pose for drawing and eases it into an
+attack, so that the figure does not jump. On the tick a creature enters
+`Creature.State.attack`, `CreatureAnimationTracking` keeps the offset of every
+joint, the root included, from the new pose to the last published one, and adds
+3/4 of it to that tick's pose, then 2/4 and 1/4 to the next two. The rest of an
+unfinished step is part of that offset. The tick decides the share, so building
+the same tick again changes nothing. There is no ease for a worm, for a creature
+that turned around, or when the root is further away than `width + 1 + height`
+cells in x or `2 + height` in y. Leaving the state or turning ends it.
+`RenderFrame.drawnCreatures(previous:alpha:)` blends the published joints of two
+frames; across a turn, for any plan but the worm's, and across a jump of more
+than 32 cells it takes the current ones.
 
 ### Glide
 

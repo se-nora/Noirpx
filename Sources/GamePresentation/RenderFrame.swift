@@ -4,7 +4,7 @@ import SimulationCore
 /// Immutable, renderer-facing frame produced once per completed simulation tick.
 /// Contains only what the renderer needs — no world mutation capability.
 public struct RenderFrame: Equatable, Sendable {
-    /// Creatures to render this frame.
+    /// Creatures to render this frame, in ascending order of `id`.
     public internal(set) var creatures: [RenderCreature]
 
     /// Active particle emitters (explosions, blood, magic, environmental).
@@ -107,7 +107,7 @@ public struct RenderCreature: Equatable, Sendable {
     /// Creature kind (maps to species catalog for size, palette).
     public let kind: Creature.Kind
     /// Velocity in cells per tick (x = horizontal movement, y = vertical).
-    /// Used by the animation state machine for idle/walk selection and facing.
+    /// Used by the animation state machine for idle/walk selection.
     public let velocity: SIMD2<Int32>
     /// Derived animation state (idle, walk, attack, hurt, death).
     public let animationState: CreatureAnimationState
@@ -118,6 +118,11 @@ public struct RenderCreature: Equatable, Sendable {
     public let facing: Int
     /// Remaining hit-flash ticks (0 = none).
     public let hitFlashTicks: UInt8
+    /// World Q8 position of every joint of its figure, in the order of
+    /// `CreatureAnatomy.joints`: the pose of `CreatureMotion`, eased into an attack.
+    public internal(set) var joints: [FixedPoint]
+    /// Whether it has the frozen status.
+    public let isFrozen: Bool
 
     public init(
         id: UInt64,
@@ -127,7 +132,9 @@ public struct RenderCreature: Equatable, Sendable {
         animationState: CreatureAnimationState,
         animationEntryTick: UInt64,
         facing: Int,
-        hitFlashTicks: UInt8
+        hitFlashTicks: UInt8,
+        joints: [FixedPoint],
+        isFrozen: Bool
     ) {
         self.id = id
         self.position = position
@@ -137,6 +144,8 @@ public struct RenderCreature: Equatable, Sendable {
         self.animationEntryTick = animationEntryTick
         self.facing = facing
         self.hitFlashTicks = hitFlashTicks
+        self.joints = joints
+        self.isFrozen = isFrozen
     }
 }
 

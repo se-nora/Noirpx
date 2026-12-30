@@ -112,34 +112,27 @@ public struct RenderFrameBuilder {
         tracking: CreatureAnimationTracking
     ) -> [RenderCreature] {
         creatures.compactMap { creature in
-            tracking.drawnEntryTick(id: creature.id, tick: currentTick).map {
-                makeRenderCreature(creature: creature, animationEntryTick: $0)
-            }
+            guard let entryTick = tracking.drawnEntryTick(id: creature.id, tick: currentTick),
+                  let figure = tracking.figures[creature.id] else { return nil }
+            return makeRenderCreature(creature: creature, animationEntryTick: entryTick, figure: figure)
         }
         .sorted { $0.id < $1.id }
     }
 
     /// Creates a RenderCreature from a simulation Creature.
-    private static func makeRenderCreature(creature: Creature, animationEntryTick: UInt64) -> RenderCreature {
-        // Facing: derived from velocity.x sign, or direction for attack
-        let facing: Int
-        if creature.velocity.x != 0 {
-            facing = creature.velocity.x > 0 ? 1 : -1
-        } else if creature.state == .attack || creature.state == .windingUp {
-            facing = creature.direction
-        } else {
-            facing = creature.direction
-        }
-
-        return RenderCreature(
+    private static func makeRenderCreature(creature: Creature, animationEntryTick: UInt64,
+                                           figure: CreatureAnimationTracking.Figure) -> RenderCreature {
+        RenderCreature(
             id: creature.id,
             position: creature.position,
             kind: creature.kind,
             velocity: creature.velocity,
             animationState: CreatureAnimationState(creature),
             animationEntryTick: animationEntryTick,
-            facing: facing,
-            hitFlashTicks: UInt8(clamping: creature.hitFlashTicksRemaining)
+            facing: figure.facing,
+            hitFlashTicks: UInt8(clamping: creature.hitFlashTicksRemaining),
+            joints: figure.joints,
+            isFrozen: creature.statuses[.frozen] != nil
         )
     }
 

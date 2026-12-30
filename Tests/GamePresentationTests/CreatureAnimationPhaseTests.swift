@@ -38,7 +38,9 @@ final class CreatureAnimationPhaseTests: XCTestCase {
     private func frameIndex(state: CreatureAnimationState, entryTick: UInt64, tick: UInt64) -> Int {
         let creature = RenderCreature(id: 1, position: Self.position, kind: .crawler, velocity: .zero,
                                       animationState: state, animationEntryTick: entryTick,
-                                      facing: 1, hitFlashTicks: 0)
+                                      facing: 1, hitFlashTicks: 0,
+                                      joints: CreatureFigureFixture.restingJoints(of: .crawler, at: Self.position),
+                                      isFrozen: false)
         return pass.animationFrameIndex(for: creature, tick: tick)
     }
 

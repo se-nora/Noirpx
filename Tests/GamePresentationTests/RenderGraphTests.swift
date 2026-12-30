@@ -333,7 +333,9 @@ final class RenderGraphTests: XCTestCase {
             animationState: .idle,
             animationEntryTick: 0,
             facing: 1,
-            hitFlashTicks: 0
+            hitFlashTicks: 0,
+            joints: CreatureFigureFixture.restingJoints(of: .crawler, at: CellPosition(x: 6, y: 0)),
+            isFrozen: false
         )
         let light = RenderLightSource(
             id: 1,
@@ -448,7 +450,9 @@ final class RenderGraphTests: XCTestCase {
             animationState: .idle,
             animationEntryTick: 0,
             facing: 1,
-            hitFlashTicks: 0
+            hitFlashTicks: 0,
+            joints: CreatureFigureFixture.restingJoints(of: .crawler, at: creaturePosition),
+            isFrozen: false
         )
 
         var modifiedFrame = frame

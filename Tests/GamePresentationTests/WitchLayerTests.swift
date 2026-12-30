@@ -337,7 +337,9 @@ final class WitchLayerTests: XCTestCase {
                                                                  velocity: .zero, gravityFactor: 128,
                                                                  lifetimeTicks: 120))
         let creature = RenderCreature(id: 1, position: center, kind: .crawler, velocity: .zero, animationState: .idle,
-                                      animationEntryTick: 0, facing: 1, hitFlashTicks: 0)
+                                      animationEntryTick: 0, facing: 1, hitFlashTicks: 0,
+                                      joints: CreatureFigureFixture.restingJoints(of: .crawler, at: center),
+                                      isFrozen: false)
         // Its lower corners are empty: the wide upper rows end on her center column.
         let bossPosition = CellPosition(x: center.x - 16, y: center.y - 8)
         let boss = try XCTUnwrap(RenderBoss(BossEncounter(

@@ -1,8 +1,8 @@
 import Foundation
 import SimulationCore
 
-/// Draw positions of creatures, projectiles, the witch's joints and the light at
-/// her wand tip between two published ticks.
+/// Draw positions of creatures and their joints, projectiles, the witch's joints
+/// and the light at her wand tip between two published ticks.
 /// Alpha: 0 = previous tick, 1 = current tick; clamped to 0...1, NaN reads as 1.
 ///
 /// Pure: the drawn frame is a function of (previous, current, alpha) only. It
@@ -110,6 +110,27 @@ enum EntityInterpolation {
         return hat
     }
 
+    /// `current` with every joint moved toward its `previous` position by
+    /// `1 - alpha`. Decided once for the whole figure: `current` itself when there
+    /// is no `previous` of the same id, kind and joint count, when its root moved
+    /// more than `teleportCells` cells on either axis, or when it turned around,
+    /// which mirrors every joint: halfway, the figure would be folded onto its
+    /// axis. A worm has no mirrored side and blends through a turn.
+    static func blendedCreature(previous: RenderCreature?, current: RenderCreature, alpha: Float) -> RenderCreature {
+        guard let previous, previous.id == current.id, previous.kind == current.kind,
+              previous.joints.count == current.joints.count,
+              let from = previous.joints.first, let to = current.joints.first,
+              previous.facing == current.facing || CreatureAnatomy.anatomy(for: current.kind).plan == .worm
+        else { return current }
+        let limit = teleportCells * 256
+        guard abs(Int(to.x) - Int(from.x)) <= limit, abs(Int(to.y) - Int(from.y)) <= limit else { return current }
+        var blended = current
+        for index in blended.joints.indices {
+            blended.joints[index] = point(from: previous.joints[index], to: current.joints[index], alpha: alpha)
+        }
+        return blended
+    }
+
     /// `alpha` clamped to 0...1; NaN reads as 1 (draw at the current tick).
     static func clampedAlpha(_ alpha: Float) -> Float {
         alpha.isNaN ? 1 : min(1, max(0, alpha))
@@ -162,5 +183,20 @@ extension RenderFrame {
         guard let (previous, alpha) = EntityInterpolation.pair(previous: previous, current: self, alpha: alpha)
         else { return witch }
         return EntityInterpolation.blendedWitch(previous: previous.witch, current: witch, alpha: alpha)
+    }
+
+    /// The creatures of this frame with their joints `alpha` of the way from
+    /// `previous`: the only source of drawn creature joints. Every other field,
+    /// `position` included, is that of this frame. Both frames list their
+    /// creatures in ascending order of `id`.
+    public func drawnCreatures(previous: RenderFrame?, alpha: Float) -> [RenderCreature] {
+        guard let (previous, alpha) = EntityInterpolation.pair(previous: previous, current: self, alpha: alpha)
+        else { return creatures }
+        var index = 0
+        return creatures.map { creature in
+            while index < previous.creatures.count, previous.creatures[index].id < creature.id { index += 1 }
+            let before = index < previous.creatures.count ? previous.creatures[index] : nil
+            return EntityInterpolation.blendedCreature(previous: before, current: creature, alpha: alpha)
+        }
     }
 }

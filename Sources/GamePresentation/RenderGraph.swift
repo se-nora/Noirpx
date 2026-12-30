@@ -251,11 +251,7 @@ public final class RenderGraph: Sendable {
         witch.applyDynamicLayers(layers)
         witch.applyFlash(flash)
         witch.hideExitDashes(boundaryRow: frame.exitBoundaryRow, tick: frame.tick)
-        if layers.count > 6 {
-            for cell in 0..<viewport.columns * viewport.rows where layers[6].pixels[cell * 4 + 3] == 255 {
-                witch.hide(column: cell % viewport.columns, row: cell / viewport.columns)
-            }
-        }
+        if layers.count > 6 { witch.hideOpaqueCells(of: layers[6]) }
         return witch
     }
 

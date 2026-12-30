@@ -191,16 +191,22 @@ c2fc1243e. The run did not see the changes the rebase brought in from `main`. Th
 commit are the revert of the shared dark-cave play (e57d5bd18, one test file, suite run focused), a comment in
 `scripts/checks.sh` and the `kill_trees` fix below.
 
-A delivery `checks.sh --full` (load average about 405) then failed in the gate self-test: R1, R2, C1 and S1 reported
+A delivery `checks.sh --full` under heavy load then failed in the gate self-test: R1, R2, C1 and S1 reported
 "processes still alive". The fix followed: `kill_trees` now reads the process table through libproc when `ps` fails or
 times out. The old code, on `main`, silently left a grandchild alive in that case and reported the tree killed. That `ps`
 stalled in the failing run is inferred: the survival was reproduced with a stuck `ps`, not observed in the failing log.
 S1 is the weakest of the four, inferred from the shared code.
 
 Run on the fix when it was committed: one `sh scripts/test-checks-build-gate.sh` pass (exit 0) in which `ps` did not
-stall, narrow stuck-`ps` reproductions, and the `kill_trees` section of the watchdog self-test alone (5 cases ok). The
-full watchdog self-test and `--full` had not run on it at commit time. The delivery `--full` that merges it is the run
-that covers it, and `merge-goal.sh`'s `--full` is the gate proof for the final tree.
+stall, narrow stuck-`ps` reproductions, and the `kill_trees` section of the watchdog self-test alone (5 cases ok).
+
+Run on the fix (7e64d0101) after that, all exit 0: `sh scripts/test-hosted-test-watchdog.sh` (37 ok lines),
+`sh scripts/test-checks-build-gate.sh` (PASS) and `scripts/checks.sh <worktree> --quick` (1497 s; XCTest 5308 passed and
+62 skipped of 5370; Swift Testing 67). Against the old script (48519777c) the self-test cases `kill-trees-missing-ps` and
+`kill-trees-stuck-ps` fail, and `kill-trees-no-table` fails only on the missing `error:` line. The logs are
+`.goal/after/tester-*.log` and `.goal/after/oldkill/old.log`. The machine was loaded, so these wall times are not timing
+evidence. `--full` has not run on the fix. The delivery `--full` that merges it is the run that covers it, and
+`merge-goal.sh`'s `--full` is the gate proof for the final tree.
 
 Original criteria not met:
 
@@ -236,8 +242,17 @@ Known gaps:
   `scripts/stop-lanes.py` documents the limit for every mode ("Not covered"). The self-test runs that case only on
   `--full`'s lanes. `test-suite-quiet-timing` carries it. The `kill_trees` fix removes one demonstrated way a process
   survives, a `ps` that fails or stalls. It does not show that this sighting had that cause, so the limit stands.
+- `scripts/build-limit.py` still says "its process tree was killed" when both process-table readers fail; `kill_trees`
+  prints an `error:` line as well. 7e64d0101 already built part of `Goals/Todo/kill-trees-fallback-survivor.md`: the
+  second process-table reader, in process, and the `kill-trees-stuck-ps` and `kill-trees-no-table` cases (and made
+  `kill-trees-missing-ps` require the whole tree dead). Left of it: the `build-limit.py` message and its case, the
+  README paragraphs on `kill_trees`, and returning the fallback's reason from `kill_trees` (it is only printed).
+  `Goals/Todo/run-unit-tests-kill-fallback-survivor.md` still credits that reader to the unbuilt goal. A later
+  refinement has to update the text of both goals.
 - `README.md` is out of date on the lanes, the separate ThreadSanitizer build, `NOIRPX_BENCHMARK_GATE` and what
-  `--rerun` builds. `boss-arena-daily-seeds` holds the file; `test-suite-fable-verdicts` carries the fix.
+  `--rerun` builds (`boss-arena-daily-seeds` holds the file; `test-suite-fable-verdicts` carries that fix). Its list of
+  `kill_trees` self-test cases also lacks the stuck-from-the-start and no-table cases; those fall under
+  `kill-trees-fallback-survivor`.
 
 Not verified:
 

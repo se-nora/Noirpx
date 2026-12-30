@@ -53,16 +53,22 @@ c2fc1243e. The run did not see the changes the rebase brought in from `main`. Th
 commit are the revert of the shared dark-cave play (e57d5bd18, one test file, suite run focused), a comment in
 `scripts/checks.sh` and the `kill_trees` fix below.
 
-A delivery `checks.sh --full` (load average about 405) then failed in the gate self-test: R1, R2, C1 and S1 reported
+A delivery `checks.sh --full` under heavy load then failed in the gate self-test: R1, R2, C1 and S1 reported
 "processes still alive". The fix followed: `kill_trees` now reads the process table through libproc when `ps` fails or
 times out. The old code, on `main`, silently left a grandchild alive in that case and reported the tree killed. That `ps`
 stalled in the failing run is inferred: the survival was reproduced with a stuck `ps`, not observed in the failing log.
 S1 is the weakest of the four, inferred from the shared code.
 
 Run on the fix when it was committed: one `sh scripts/test-checks-build-gate.sh` pass (exit 0) in which `ps` did not
-stall, narrow stuck-`ps` reproductions, and the `kill_trees` section of the watchdog self-test alone (5 cases ok). The
-full watchdog self-test and `--full` had not run on it at commit time. The delivery `--full` that merges it is the run
-that covers it, and `merge-goal.sh`'s `--full` is the gate proof for the final tree.
+stall, narrow stuck-`ps` reproductions, and the `kill_trees` section of the watchdog self-test alone (5 cases ok).
+
+Run on the fix (7e64d0101) after that, all exit 0: `sh scripts/test-hosted-test-watchdog.sh` (37 ok lines),
+`sh scripts/test-checks-build-gate.sh` (PASS) and `scripts/checks.sh <worktree> --quick` (1497 s; XCTest 5308 passed and
+62 skipped of 5370; Swift Testing 67). Against the old script (48519777c) the self-test cases `kill-trees-missing-ps` and
+`kill-trees-stuck-ps` fail, and `kill-trees-no-table` fails only on the missing `error:` line. The logs are
+`.goal/after/tester-*.log` and `.goal/after/oldkill/old.log`. The machine was loaded, so these wall times are not timing
+evidence. `--full` has not run on the fix. The delivery `--full` that merges it is the run that covers it, and
+`merge-goal.sh`'s `--full` is the gate proof for the final tree.
 
 The goal asked for measuring on a quiet machine and not to start while it was loaded. That was not kept: every figure
 here was taken under load. The quiet measurement is the goal `test-suite-quiet-timing`.
@@ -325,6 +331,9 @@ Lane savings and verdict savings are separate:
 Per-test figures are baseline to after, in summed per-test seconds. The whole suite's summed per-test seconds rose from
 4208.0 to 7696.9 between the two runs (contention), so a figure that did not fall does not by itself prove no saving.
 
+In this table and in "The lane comparison", 22f55d554 and e57d5bd18 are ids on the rebased branch and every other commit
+id is from before the rebase, so find those commits by their subjects.
+
 | commit | change | saving | how it was found |
 |---|---|---|---|
 | fa9fc870b | TSan build with the other builds | none by itself; prerequisite of the lanes, judged with them | |
@@ -368,9 +377,11 @@ CaptureComparison launch) share it inside one test method, so one process always
 | hosted test methods deleted | -1 |
 | hosted tests, after | 1151 |
 
-Call 1's package tests equal the merge base's (b490c6231) except one file in the hosted tree. The baseline run, on an
-older commit, reported 5313 XCTest and 7 skipped and 1148 hosted tests. Counted from git, the branch removes 23 test
-method names and renames 2 of them:
+Call 1 ran on ec1edacb0. The after run was based on b490c6231, the merge base before the branch was rebased. The
+package tests (`Tests/`) do not differ between those two commits. The hosted tests (`AppleHostTests/`) differ in two
+files: b490c6231 has two more test methods in `SoundCatalogTests.swift` and another golden hash in
+`AudioDeterministicGoldenTests.swift`. The baseline run, on an older commit, reported 5313 XCTest and 7 skipped and
+1148 hosted tests. Counted from git, the branch removes 23 test method names and renames 2 of them:
 
 - `ScenarioCaptureLightingTests` ...OnEveryFrame is now ...OnSampledFrames;
 - `StreamedLavaBandTests/testSeedIsTheFirstWhoseWidestCameraShowsLavaUnhurt` is now `testWidestCameraShowsLavaUnhurt`.
@@ -464,7 +475,7 @@ final test files. "Fingerprint test" is
 | `StreamedTerritoryPatrolScenarioTests/testEveryCapturedFollowViewIsResident` | 0.5 | same | render test | same | `:384` | nothing known |
 | `StreamedGoldPickupTests/testEveryCapturedFollowViewIsResident` | 0.3 | same | render test | same | `:384` | nothing known |
 | `StreamedFallThenHazardTests/testFingerprintIsRecorded` | 0.0 | the fingerprint test reads the file for every catalog id | fingerprint test | its fingerprint file moved aside | `ScenarioFingerprintTests.swift:21` | nothing |
-| `HeadlessHostTests/testDigToExitBlocksUntilTheSanctuary` (hosted) | 4.4 | the five sanctuary routes run the same dig-to-exit | `HeadlessStateRouteTests/testRouteGroup0` to `9`, with two added assertions | dig-to-exit returns before the dig is watched; `state` replies the wrong screen | `HeadlessStateRouteTests.swift:218` and `:141` | the pre-dig "not in sanctuary" check is not repeated (covered in the game code path) |
+| `HeadlessHostTests/testDigToExitBlocksUntilTheSanctuary` (hosted) | 4.4 | the five sanctuary routes run the same dig-to-exit | `HeadlessStateRouteTests/testRouteGroup0` to `9`, with two added assertions: groups 1 to 5 (the five sanctuary routes) cover the dig break, all ten cover the screen-reply break | dig-to-exit returns before the dig is watched; `state` replies the wrong screen | `HeadlessStateRouteTests.swift:218` and `:141` | the pre-dig "not in sanctuary" check is not repeated (covered in the game code path) |
 
 Deleted: 22 tests, 271.2 baseline s (21 unit tests 266.8, 1 hosted 4.4).
 

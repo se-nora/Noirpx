@@ -24,7 +24,7 @@ its test lanes is UNVERIFIED (`docs/test-suite-audit.md`, "The lane comparison")
   `test-suite-profile-and-prune`.
 - Measure the lanes against the same steps run one after another (serial) on the same commit. Time the ThreadSanitizer
   build separately, in the same cold or warm state on both sides. With no gain, remove the lanes; then also decide on
-  fa9fc870b (the separate TSan build step) and the lane cases in `scripts/test-checks-build-gate.sh`. The loaded figures,
+  f3d92cc48 (the separate TSan build step) and the lane cases in `scripts/test-checks-build-gate.sh`. The loaded figures,
   TSan build excluded from both sides: lane group 1621 s against about 1766 s for the same steps in the baseline run.
 - Measure the peak memory of the ThreadSanitizer test process. The TSan tests run behind the hosted tests in one lane
   until it is known whether they fit beside them under the 3072 MB headroom.

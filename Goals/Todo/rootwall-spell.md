@@ -8,6 +8,10 @@ track: noita
 depends: []
 blocked-by: []
 areas: [spells, sim-rules, persistence-core, sandbox-scenarios, entities, audio, streaming]
+refinement-costs: 8.69
+refinement-costs-architect: 3.32
+refinement-costs-manager: 4.69
+refinement-costs-po: 0.68
 ---
 
 ## Why

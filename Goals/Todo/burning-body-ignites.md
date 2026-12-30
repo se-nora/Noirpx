@@ -9,6 +9,10 @@ depends: [player-harm-step, wet-fire-interaction]
 blocked-by: []
 areas: [sim-rules, entities, persistence-core, sandbox-scenarios]
 runner: claude
+refinement-costs: 4.85
+refinement-costs-architect: 2.24
+refinement-costs-manager: 2.29
+refinement-costs-po: 0.32
 ---
 
 ## Why

@@ -9,6 +9,10 @@ depends: [creature-figures, captures-draw-composed-frame, projectile-origin-and-
 blocked-by: []
 areas: [rendering, renderer, sandbox-scenarios]
 runner: claude
+refinement-costs: 4.85
+refinement-costs-architect: 2.24
+refinement-costs-manager: 2.29
+refinement-costs-po: 0.32
 ---
 
 ## Why

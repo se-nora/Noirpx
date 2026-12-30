@@ -14,7 +14,8 @@
 # slot except for the build that a changed showcase-videos.sh needs, and every
 # self-test step of --full is one of --scripts too. A failing, killed or
 # signalled run of --full's or --scripts' lanes ends with the right exit code and
-# leaves no process, also one that ignores SIGTERM. Each case runs
+# leaves no process, also one that ignores SIGTERM. phased-replay-gate.sh
+# --tsan-build builds with the options of --tsan. Each case runs
 # in its own copy of the throwaway worktree. The seven that mostly wait (T2, T3, R1, R2, C1, I, M3) run at once
 # and the others one after another beside them, so that at most eight run
 # together; their output is printed in case order once all have ended.
@@ -967,8 +968,18 @@ PYTHON
 
 # --full from start to end: its steps in their order, all builds first.
 case_L1() {
+    cat > "$wt/scripts/run-unit-tests.py" <<'EOF'
+import os
+with open(os.path.join(os.environ["FAKE_WORK"], "benchmark-gate"), "w") as out:
+    out.write(os.environ.get("NOIRPX_BENCHMARK_GATE", "unset") + "\n")
+EOF
     start --full
     if await 60; then
+        want "the unit tests did not get NOIRPX_BENCHMARK_GATE=1" \
+            has 1 "$work/benchmark-gate"
+        want "not one CPU time, in seconds, for each step" \
+            [ "$(grep -c '^    cpu     [0-9][0-9]*s$' "$work/out")" = \
+              "$(grep -c '^    elapsed ' "$work/out")" ]
         want "the run did not pass" [ "$(cat "$work/rc")" = 0 ]
         want "the hosted tests did not run under a heavy slot mark" \
             called 'xcodebuild release-host-tests mark=host-slot-'
@@ -1123,6 +1134,40 @@ case_L6() {
     finish
 }
 
+# phased-replay-gate.sh itself (the copies in the worktrees are no-op stubs):
+# --tsan-build builds with the options --tsan tests with, and fails with the
+# compiler's errors.
+case_N5() {
+    mkdir "$work/tsan-bin"
+    cat > "$work/tsan-bin/swift" <<'EOF'
+#!/bin/sh
+echo "$*" >> "$FAKE_WORK/swift-args"
+[ -z "${FAKE_TSAN_ERROR:-}" ] || { echo 'x.swift:1:1: error: fake type error'; exit 42; }
+EOF
+    chmod +x "$work/tsan-bin/swift"
+    cp "$here/phased-replay-gate.sh" "$work/gate.sh"
+    tsan_gate() {
+        env -u PHASED_REPLAY_GATE_LOG PATH="$work/tsan-bin:$PATH" FAKE_WORK="$work" "$@" \
+            > "$work/out" 2>&1
+    }
+    want "the build did not pass" tsan_gate sh "$work/gate.sh" "$wt" --tsan-build
+    want "no log of the build" [ -f "$wt/.build/tsan/phased-replay-gate-tsan-build.log" ]
+    # The run itself fails here: the fake prints no test results.
+    tsan_gate sh "$work/gate.sh" "$wt" --tsan || :
+    want "not the list command with the sanitizer options of the run" \
+        [ "$(sed -n 1p "$work/swift-args")" = \
+          'test list -c release --sanitize=thread --scratch-path .build/tsan' ]
+    want "--tsan does not test with the same options" \
+        has 'test -c release --sanitize=thread --scratch-path .build/tsan --filter ' "$work/swift-args"
+    rc=0
+    tsan_gate env FAKE_TSAN_ERROR=1 sh "$work/gate.sh" "$wt" --tsan-build || rc=$?
+    want "a failed build: not exit status 1" [ "$rc" = 1 ]
+    want "a failed build: the error is not shown" has 'x.swift:1:1: error: fake type error' "$work/out"
+    want "a failed build: not reported" \
+        has 'tsan build FAILED, swift test list exited 42' "$work/out"
+    finish
+}
+
 # The slot wrapper where checks.sh looks for it when no variable names one.
 install_wrapper() {
     mkdir -p "$work/home/.config/opencode/skills/noirpx-loop-v2/scripts"
@@ -1255,6 +1300,7 @@ spawn_and_wait 27 "N1 --rerun runs its steps and no others" case_N1
 spawn_and_wait 28 "N2 --scripts runs the self-tests with no build and no slot" case_N2
 spawn_and_wait 29 "N3 --scripts builds for a changed showcase script, in a slot" case_N3
 spawn_and_wait 30 "N4 --scripts has every self-test of --full" case_N4
+spawn_and_wait 40 "N5 --tsan-build builds what --tsan of the replay gate tests" case_N5
 spawn_and_wait 31 "L1 --full runs its steps and no others" case_L1
 spawn_and_wait 32 "L2 a failing lane stops the others" case_L2
 spawn_and_wait 33 "L3 SIGTERM of checks.sh alone stops the lanes" signalled_lanes TERM "" 143

@@ -45,7 +45,7 @@ the summed per-test seconds of an earlier run of the same day (both loaded, indi
 - [ ] A runner self-test covers batching by key and shows that per-test time limits still hold inside those
       batches.
 - [ ] The remaining repeated-generation wall time and the sharing decision are in `## Result`.
-- [ ] All checks pass; no new warning; iOS and macOS builds succeed.
+- [ ] All checks pass; no new warning; the macOS build succeeds.
 
 No showcase scenario: nothing visible or behavioural changes.
 

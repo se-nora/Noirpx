@@ -59,7 +59,8 @@ flasks, crafting and run control on the controller.
 - Without a controller the merged snapshot equals the primary's, and replay and
   scenario fingerprints are unchanged.
 - No GameController type reaches SimulationCore or GamePresentation; both apps
-  build with zero warnings.
+  build with zero warnings (iOS with `scripts/checks.sh <worktree> --ios`; the
+  merge checks do not build it).
 - `## Result` says whether a physical controller was tried on macOS and iOS; the
   aim range stays unverified until one has been. No showcase scenario: sandbox
   playback takes no player input.

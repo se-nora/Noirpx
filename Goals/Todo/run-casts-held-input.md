@@ -150,8 +150,8 @@ that could not be spawned.
 - [ ] Digest pins, replay gate results and `Tests/ScenarioFingerprints/` are
       unchanged. If a replay moves because it holds cast at death, at the level
       exit or without an aim, `## Result` names the replay and the tick.
-- [ ] `scripts/checks.sh <worktree> --quick` and `--full` pass; the macOS and iOS
-      builds succeed with no new warning.
+- [ ] `scripts/checks.sh <worktree> --quick` and `--full` pass; the macOS
+      build succeeds with no new warning.
 - [ ] In the Release macOS app, launched muted, holding cast works in a Cave Run
       and a streamed run, and the mana bar stands still after death.
 - [ ] No showcase scenario: the existing `castWand` scenarios cover the casting.

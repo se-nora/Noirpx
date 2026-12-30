@@ -32,9 +32,9 @@ needs it for its evidence.
   the world.
 - The script launches the app muted, keeps the Simulator from taking focus and
   closes only what it started.
-- Register the suite with `check-test-inventory.py`. Add it to the full
-  `checks.sh` run once it passes reliably without taking focus; otherwise list
-  it as exempt with the reason.
+- Register the suite with `check-test-inventory.py`. Add it to
+  `checks.sh --full` only (the merge checks build no iOS app) once it passes
+  reliably without taking focus; otherwise list it as exempt with the reason.
 - Update docs/manual-verification-report.md (its long-press cast row is obsolete)
   and document the command in docs/game-states.md.
 

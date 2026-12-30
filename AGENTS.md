@@ -89,11 +89,13 @@ make every Swift warning an error, so it fails every build. In every
 `scripts/checks.sh` mode, `scripts/warning-gate.py` checks each build's log for
 other warnings (linker, build tools) and fails on one missing from
 `Tests/WarningBaseline.txt`, which lists the ones still to be removed.
-`--quick` builds the apps only with `NOIRPX_WARNING_GATE=1` (delivery sets it):
-a loop pass limited to `--quick` leaves the app builds to `merge-goal.sh`; any
+`--quick` builds the macOS app only with `NOIRPX_WARNING_GATE=1` (delivery sets
+it): a loop pass limited to `--quick` leaves that build to `merge-goal.sh`. Any
 other session that changes app sources runs `NOIRPX_WARNING_GATE=1
 scripts/checks.sh <worktree> --quick` once itself before reporting Swift
-changes done. A linker or tool warning prints only when its step runs, so read
+changes done. The iOS Simulator app is built only by `--full`, which `main` gets
+periodically, and by `--ios`, run by hand: no goal needs it unless the iOS app
+is its subject. A linker or tool warning prints only when its step runs, so read
 your day-to-day build output too; the checks build whose log held an
 unbaselined warning is rebuilt cold on the next run until it passes. Checks
 share `DerivedData/mac` and `DerivedData/ios-simulator` with day-to-day builds:

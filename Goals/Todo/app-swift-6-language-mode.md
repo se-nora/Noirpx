@@ -66,7 +66,8 @@ gameplay, rendering, audio or tick timing.
 ## Acceptance
 
 - No `SWIFT_VERSION = 5.0` remains in `Noirpx.xcodeproj`.
-- The macOS app with its tests and the iOS Simulator app build in Debug with no errors or new warnings, and
+- The macOS app with its tests and the iOS Simulator app (`scripts/checks.sh <worktree> --ios`; the merge checks do
+  not build it) build in Debug with no errors or new warnings, and
   `Tests/WarningBaseline.txt` gains no entry. A Release build of the app for macOS and an `iOSDeviceTests` build without
   signing also succeed; no physical device is needed.
 - All existing tests pass, with changes to tests limited to isolation and Sendable fixes: no assertion is weakened,

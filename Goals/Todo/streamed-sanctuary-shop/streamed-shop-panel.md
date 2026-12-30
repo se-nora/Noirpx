@@ -55,8 +55,7 @@ world keeps running.
 - The `streamed-sanctuary-shop` showcase scenario is re-rendered with the counter
   visible, its MP4 path in the QA evidence, or `## Result` says why the scenario
   renderer cannot draw it.
-- The macOS app builds and launches muted, the iOS build passes, with no new
-  warnings.
+- The macOS app builds and launches muted, with no new warnings.
 
 ## Result
 

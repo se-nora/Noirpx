@@ -140,7 +140,7 @@ and stop sending them: the worker does nothing with them. The input adapters'
 - [ ] Digest pins, replay gate results and `Tests/ScenarioFingerprints/` are
       unchanged.
 - [ ] `NOIRPX_WARNING_GATE=1 scripts/checks.sh <worktree> --full` exits 0, and the
-      macOS and iOS builds succeed with no new warning.
+      macOS build succeeds with no new warning.
 - [ ] In the Release macOS app, launched muted: in a sanctuary, open and close
       each editor with Escape, commit a wand edit and craft a spell.
 - [ ] No showcase scenario: the change shows only in menus, which a scenario does

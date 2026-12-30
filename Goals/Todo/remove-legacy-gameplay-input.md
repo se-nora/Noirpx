@@ -58,7 +58,8 @@ Non-goals: behaviour, snapshot fields, replay format, bindings.
   have a passing test on `InputSnapshot`.
 - HUD touch tags encode and decode the same strings.
 - Replay determinism tests and `Tests/ScenarioFingerprints` pass unchanged.
-- The macOS and iOS apps build with zero warnings; a headless run still moves,
+- The macOS and iOS apps build with zero warnings (iOS with `scripts/checks.sh
+  <worktree> --ios`; the merge checks do not build it); a headless run still moves,
   paints and casts, and on the iOS Simulator left, right, jump, paint and cast
   still work (or `## Result` says what could not be driven).
 - No showcase scenario: behaviour is unchanged.

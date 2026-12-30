@@ -3,6 +3,7 @@
 # call1: .goal/before/call-1/console.log (ec1edacb0, 2026-12-30 00:32, cut at the two-hour limit, load1 43-219, median 124).
 # after: .goal/after/full.log (e4b3a9179, 2026-12-30, load 82 before the command and 51 after it).
 # In the baseline the ThreadSanitizer step includes its build; after, the build is its own step.
+# in_rerun: whether --rerun ran the step at the measured commit; --rerun no longer builds the iOS app.
 step	after_lane	in_rerun	baseline_wall_s	call1_wall_s	call1_cpu_s	after_start	after_wall_s	after_cpu_s
 warning gate self-test	serial	no	2	6	3	2026-12-30T10:50:05	6	3
 checks build gate self-test	serial	no	22	130	101	2026-12-30T10:50:11	143	135

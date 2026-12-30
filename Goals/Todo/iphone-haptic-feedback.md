@@ -100,7 +100,8 @@ physical device.
       appears on macOS); the existing catalog pictures are unchanged.
 - [ ] State digests, save bytes, replay results and
       `Tests/ScenarioFingerprints` are unchanged.
-- [ ] macOS and iOS simulator builds pass with no new warning.
+- [ ] The macOS build and, because the change is iOS code, `scripts/checks.sh
+      <worktree> --ios` pass with no new warning.
 - [ ] `## Result` states that how it feels on an iPhone was not verified, and
       that no showcase scenario applies because a video cannot show a tap.
 

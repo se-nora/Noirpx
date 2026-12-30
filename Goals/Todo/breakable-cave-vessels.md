@@ -9,6 +9,10 @@ blocked-by: []
 areas: [worldgen, sandbox-scenarios]
 runner: claude
 complexity: 5
+refinement-costs: 7.39
+refinement-costs-architect: 1.85
+refinement-costs-manager: 4.80
+refinement-costs-po: 0.74
 ---
 
 ## Why

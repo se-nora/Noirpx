@@ -9,6 +9,9 @@ depends: []
 blocked-by: []
 areas: [spells, sim-rules, entities, streaming, sandbox-scenarios]
 runner: claude
+refinement-costs: 3.21
+refinement-costs-architect: 1.46
+refinement-costs-manager: 1.75
 ---
 
 ## Why

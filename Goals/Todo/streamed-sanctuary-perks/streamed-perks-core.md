@@ -6,7 +6,7 @@ priority: 22
 complexity: 7
 runner: claude
 track: noita
-depends: [world-continuous-descent, sanctuary-perk-choice, streamed-run-gold, player-harm-step, streamed-run-harm-rules]
+depends: [world-continuous-descent, sanctuary-perk-choice, streamed-run-gold, player-harm-step, streamed-run-harm-rules, run-owns-wand]
 blocked-by: []
 areas: [sim-rules, persistence-core, streaming]
 group: streamed-sanctuary-perks
@@ -23,7 +23,8 @@ three perks per sanctuary, makes each one work and keeps it through saving;
   for effects) and a record per sanctuary room: the offers and the one taken.
   A record exists exactly when the room's heal bit is set. Character fields,
   effective maximum health, damage scale and `WandPerkValues` are derived from
-  the set, so nothing applies twice after a load.
+  the set, so nothing applies twice after a load. The run holds its live wand
+  (`run-owns-wand`) and sets the wand's perk values itself, on a take and on load.
 - Offers: `SanctuaryPerkChoice.generate` with the run seed, `level = room.index
   + 1` and the perks held, drawn on the tick of the first entry and stored, not
   regenerated. An offer since acquired elsewhere is unavailable and is not

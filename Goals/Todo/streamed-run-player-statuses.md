@@ -5,7 +5,7 @@ status: todo
 priority: 32
 complexity: 6
 track: noita
-depends: [player-status-effects, streamed-run-harm-rules]
+depends: [player-status-effects, streamed-run-harm-rules, run-casts-held-input]
 blocked-by: []
 areas: [sim-rules, persistence-core, streaming, simulation-worker, app-host, hud]
 runner: claude
@@ -49,9 +49,9 @@ Host:
 
 - `StatusSlots.blocks` stays the gate: frozen blocks movement and attack,
   stunned blocks movement only.
-- `advanceStreamedRun()` in `AppleHost/SimulationWorker.swift` passes
-  `attackBlocked` to `HeldCastRule.shouldAttempt`, as the Cave Run path does.
-  Only starting a cast is blocked.
+- The run's step already casts and reads the attack block, through the code both
+  runs share (`run-casts-held-input`). Give a streamed run its real attack block
+  there. Only starting a cast is blocked. The worker needs no change for this.
 - `SnapshotBundle.from(streamed:)` passes the real slots instead of
   `StatusSlots()`. The HUD rows and the witch's status visuals already read
   `bundle.playerStatuses`.

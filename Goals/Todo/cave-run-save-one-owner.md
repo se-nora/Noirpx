@@ -4,8 +4,8 @@ title: Give the Cave Run save one owner
 status: todo
 priority: 32
 track: core
-depends: [save-creature-id-allocator-overflow, beacon-run-removal, snapshot-publisher]
-blocked-by: [run-owns-wand-goal-not-queued-yet]
+depends: [save-creature-id-allocator-overflow, beacon-run-removal, snapshot-publisher, run-owns-wand]
+blocked-by: []
 areas: [persistence-core, sim-engine, simulation-worker, app-host]
 runner: claude
 complexity: 8
@@ -31,8 +31,8 @@ Decisions by the project owner (2026-12-30):
 - The decoder's checks are the ones that stay. The second copy in `CaveRun.restore` goes.
 - Save code that only tests use goes.
 
-This goal builds on the goal that moves the wand into the run (the only copy, for both run kinds). `blocked-by` stands
-in for that goal until it is queued; then its id goes into `depends` and the block is cleared.
+This goal builds on `run-owns-wand`, which moves the wand into the run (the only copy, for both run kinds) and lets
+`CaveRun.restore` put the saved wand state back instead of `SimulationWorker`.
 
 This goal replaces `remove-deprecated-save-and-course-api` and carries its work.
 

@@ -5,7 +5,7 @@ status: todo
 priority: 46
 complexity: 6
 track: core
-depends: [gamemodel-adapter]
+depends: [gamemodel-adapter, run-casts-held-input]
 blocked-by: []
 areas: [simulation-worker, app-host, input-adapters]
 runner: claude
@@ -39,8 +39,9 @@ pillar 2 (spellcraft) and pillar 5 (player survival kit).
   actions that can be sent while paused and keep their behaviour.
 - Summed `wandSlotDelta` over several inputs gives the same slot as applying the
   steps one by one.
-- The tick that installs a run drops pending casts, steps, and records `.empty`
-  input, so input consumed before the run existed is not part of its recording.
+- The tick that installs a run steps and records `.empty` input, so input
+  consumed before the run existed is not part of its recording. That tick already
+  passes no cast input to the new run (`run-casts-held-input`).
 - Delete the replaced commands, the commands the worker ignores (cast aim, grid
   toggle, place in grid, clear grid slot) and the host's duplicate
   `FluidAction`.

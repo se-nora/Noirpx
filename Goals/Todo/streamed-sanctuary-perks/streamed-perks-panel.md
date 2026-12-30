@@ -21,8 +21,8 @@ Holy Mountain, and walking away closes them while the world keeps running.
 - The altar drawn as an overlay over the zone from `streamed-perks-core`, unused
   and spent looking different (no terrain change).
 - `AppleHost/SimulationWorker.swift`: `takeSanctuaryPerk` gets a streamed branch
-  (guarded by `caveRun` today) and updates the live wand controller's perk
-  values, which are also set on load. Commands drain while paused, so a take
+  (guarded by `caveRun` today). The run updates its own wand's perk values
+  (`streamed-perks-core`). Commands drain while paused, so a take
   republishes the snapshot, and applying one must not reset the scheduler or
   step count.
 - Snapshot: a separate streamed perk-choice field (not `sanctuaryState`); active

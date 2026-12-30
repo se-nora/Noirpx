@@ -5,7 +5,7 @@ status: todo
 priority: 6
 complexity: 7
 track: infra
-depends: [snapshot-publisher, beacon-run-removal]
+depends: [snapshot-publisher, beacon-run-removal, run-casts-held-input]
 blocked-by: []
 areas: [hud, ui, app-host, simulation-worker, capture-tools, tests-infra, docs-interfaces]
 runner: claude
@@ -40,9 +40,9 @@ The project owner settled every design decision below.
 Add `RunReadout` in `Sources/GamePresentation`: everything the HUD shows about a
 run at one moment.
 
-- It is built from a `CaveRun`, or from a `StreamedRun`, plus the wand state
-  (`WandController`). A streamed run also needs the perks the host granted, which
-  the worker passes today as `activePerks`. It cannot take a `SnapshotBundle`:
+- It is built from a `CaveRun` or from a `StreamedRun`. Each run holds its live
+  wand (`run-owns-wand`), so the wand is not passed beside it. A streamed run also
+  needs the perks the host granted, which the worker passes today as `activePerks`. It cannot take a `SnapshotBundle`:
   that is app code, which the tools cannot see.
 - It covers run facts only: world kind and size, seed, modifiers, position, tick,
   play time, depth, cells to the exit, level, biome name, sanctuary state (for

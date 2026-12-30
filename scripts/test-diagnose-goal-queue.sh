@@ -50,11 +50,12 @@ else
     exit 1
 fi
 
+# Tests 2-7 share one tree and one run: goalq reports every error at once.
+cp -R "$TMPDIR/Goals.clean" "$TMPDIR/Goals.broken"
+
 # ---- Test 2: Dangling dependency (orphaned dep) ----
-echo "=== Test 2: Dangling dependency ==="
-cp -R "$TMPDIR/Goals.clean" "$TMPDIR/Goals.dangling"
 # Create a Todo goal that depends on a non-existent goal
-cat > "$TMPDIR/Goals.dangling/Todo/test-dangling-dep.md" <<'EOF'
+cat > "$TMPDIR/Goals.broken/Todo/test-dangling-dep.md" <<'EOF'
 ---
 id: test-dangling-dep
 title: Test dangling dep
@@ -73,25 +74,10 @@ None.
 - Fails validation.
 EOF
 
-if ! "$DIAGNOSE" --goals-dir "$TMPDIR/Goals.dangling" >"$TMPDIR/out.dangling" 2>&1; then
-    echo "FAIL: diagnostic should exit 0 always (dangling dep)"
-    cat "$TMPDIR/out.dangling"
-    exit 1
-fi
-if grep -q "unknown dependency" "$TMPDIR/out.dangling"; then
-    echo "PASS: validation error mentions unknown dependency"
-else
-    echo "FAIL: validation error should mention unknown dependency"
-    cat "$TMPDIR/out.dangling"
-    exit 1
-fi
-
 # ---- Test 3: Status/folder mismatch ----
-echo "=== Test 3: Status/folder mismatch ==="
-cp -R "$TMPDIR/Goals.clean" "$TMPDIR/Goals.mismatch"
 # Create a Merged file with status: todo (wrong)
-mkdir -p "$TMPDIR/Goals.mismatch/Merged"
-cat > "$TMPDIR/Goals.mismatch/Merged/0.99.0.test-mismatch.md" <<'EOF'
+mkdir -p "$TMPDIR/Goals.broken/Merged"
+cat > "$TMPDIR/Goals.broken/Merged/0.99.0.test-mismatch.md" <<'EOF'
 ---
 id: test-mismatch
 title: Test mismatch
@@ -113,24 +99,9 @@ None.
 Merged.
 EOF
 
-if ! "$DIAGNOSE" --goals-dir "$TMPDIR/Goals.mismatch" >"$TMPDIR/out.mismatch" 2>&1; then
-    echo "FAIL: diagnostic should exit 0 always (status/folder mismatch)"
-    cat "$TMPDIR/out.mismatch"
-    exit 1
-fi
-if grep -q "does not match folder" "$TMPDIR/out.mismatch"; then
-    echo "PASS: validation error mentions status/folder mismatch"
-else
-    echo "FAIL: validation error should mention status/folder mismatch"
-    cat "$TMPDIR/out.mismatch"
-    exit 1
-fi
-
 # ---- Test 4: Duplicate id ----
-echo "=== Test 4: Duplicate id ==="
-cp -R "$TMPDIR/Goals.clean" "$TMPDIR/Goals.dup"
 # Create two files with same id
-cat > "$TMPDIR/Goals.dup/Todo/test-dup-a.md" <<'EOF'
+cat > "$TMPDIR/Goals.broken/Todo/test-dup-a.md" <<'EOF'
 ---
 id: test-duplicate
 title: Test dup A
@@ -149,7 +120,7 @@ None.
 - Fails validation.
 EOF
 
-cat > "$TMPDIR/Goals.dup/Planning/test-dup-b.md" <<'EOF'
+cat > "$TMPDIR/Goals.broken/Planning/test-dup-b.md" <<'EOF'
 ---
 id: test-duplicate
 title: Test dup B
@@ -168,23 +139,8 @@ None.
 - Fails validation.
 EOF
 
-if ! "$DIAGNOSE" --goals-dir "$TMPDIR/Goals.dup" >"$TMPDIR/out.dup" 2>&1; then
-    echo "FAIL: diagnostic should exit 0 always (duplicate id)"
-    cat "$TMPDIR/out.dup"
-    exit 1
-fi
-if grep -q "duplicate id" "$TMPDIR/out.dup"; then
-    echo "PASS: validation error mentions duplicate id"
-else
-    echo "FAIL: validation error should mention duplicate id"
-    cat "$TMPDIR/out.dup"
-    exit 1
-fi
-
 # ---- Test 5: Dependency cycle ----
-echo "=== Test 5: Dependency cycle ==="
-cp -R "$TMPDIR/Goals.clean" "$TMPDIR/Goals.cycle"
-cat > "$TMPDIR/Goals.cycle/Todo/test-cycle-a.md" <<'EOF'
+cat > "$TMPDIR/Goals.broken/Todo/test-cycle-a.md" <<'EOF'
 ---
 id: test-cycle-a
 title: Test cycle A
@@ -203,7 +159,7 @@ None.
 - Fails validation.
 EOF
 
-cat > "$TMPDIR/Goals.cycle/Todo/test-cycle-b.md" <<'EOF'
+cat > "$TMPDIR/Goals.broken/Todo/test-cycle-b.md" <<'EOF'
 ---
 id: test-cycle-b
 title: Test cycle B
@@ -222,23 +178,8 @@ None.
 - Fails validation.
 EOF
 
-if ! "$DIAGNOSE" --goals-dir "$TMPDIR/Goals.cycle" >"$TMPDIR/out.cycle" 2>&1; then
-    echo "FAIL: diagnostic should exit 0 always (dependency cycle)"
-    cat "$TMPDIR/out.cycle"
-    exit 1
-fi
-if grep -q "dependency cycle" "$TMPDIR/out.cycle"; then
-    echo "PASS: validation error mentions dependency cycle"
-else
-    echo "FAIL: validation error should mention dependency cycle"
-    cat "$TMPDIR/out.cycle"
-    exit 1
-fi
-
 # ---- Test 6: Malformed frontmatter ----
-echo "=== Test 6: Malformed frontmatter ==="
-cp -R "$TMPDIR/Goals.clean" "$TMPDIR/Goals.malformed"
-cat > "$TMPDIR/Goals.malformed/Todo/test-malformed.md" <<'EOF'
+cat > "$TMPDIR/Goals.broken/Todo/test-malformed.md" <<'EOF'
 ---
 id: test-malformed
 title: Test malformed
@@ -256,37 +197,26 @@ None.
 - Fails validation: unterminated frontmatter (no closing ---).
 EOF
 
-if ! "$DIAGNOSE" --goals-dir "$TMPDIR/Goals.malformed" >"$TMPDIR/out.malformed" 2>&1; then
-    echo "FAIL: diagnostic should exit 0 always (malformed frontmatter)"
-    cat "$TMPDIR/out.malformed"
-    exit 1
-fi
-if grep -q "frontmatter" "$TMPDIR/out.malformed"; then
-    echo "PASS: validation error mentions frontmatter"
-else
-    echo "FAIL: validation error should mention frontmatter"
-    cat "$TMPDIR/out.malformed"
-    exit 1
-fi
-
 # ---- Test 7: Empty goal file ----
-echo "=== Test 7: Empty goal file ==="
-cp -R "$TMPDIR/Goals.clean" "$TMPDIR/Goals.empty"
-cat > "$TMPDIR/Goals.empty/Todo/test-empty.md" <<'EOF'
+cat > "$TMPDIR/Goals.broken/Todo/test-empty.md" <<'EOF'
 EOF
 
-if ! "$DIAGNOSE" --goals-dir "$TMPDIR/Goals.empty" >"$TMPDIR/out.empty" 2>&1; then
-    echo "FAIL: diagnostic should exit 0 always (empty goal file)"
-    cat "$TMPDIR/out.empty"
+echo "=== Tests 2-7: Broken tree ==="
+if ! "$DIAGNOSE" --goals-dir "$TMPDIR/Goals.broken" >"$TMPDIR/out.broken" 2>&1; then
+    echo "FAIL: diagnostic should exit 0 always (broken tree)"
+    cat "$TMPDIR/out.broken"
     exit 1
 fi
-if grep -q -E "(empty|no frontmatter|missing frontmatter|parse)" "$TMPDIR/out.empty"; then
-    echo "PASS: validation error mentions empty/missing frontmatter"
-else
-    echo "FAIL: validation error should mention empty/missing frontmatter"
-    cat "$TMPDIR/out.empty"
-    exit 1
-fi
+for message in "unknown dependency" "does not match folder" "duplicate id" "dependency cycle" \
+    "test-malformed.md: unterminated frontmatter" "test-empty.md: missing frontmatter"; do
+    if grep -qF "$message" "$TMPDIR/out.broken"; then
+        echo "PASS: validation error mentions $message"
+    else
+        echo "FAIL: validation error should mention $message"
+        cat "$TMPDIR/out.broken"
+        exit 1
+    fi
+done
 
 # ---- Test 8: goalq unavailable (SKIP) ----
 echo "=== Test 8: goalq unavailable (SKIP) ==="

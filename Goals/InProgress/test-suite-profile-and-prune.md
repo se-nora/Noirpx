@@ -162,4 +162,66 @@ No showcase scenario: nothing visible or behavioural changes.
 
 ## Result
 
-Written at delivery.
+Fable judged 392 tests and 14 script self-tests. The record is `docs/test-suite-audit.md`.
+
+| outcome | tests | saving |
+|---|---|---|
+| deleted (21 package, 1 hosted) | 22 | 271.2 summed per-test s in the baseline run |
+| made cheaper | 19, and 1 in part | 356.7 to 168.6 summed per-test s, baseline to after |
+| kept | 330 | none |
+| verdict deferred | 20 | none yet; they took 1092.2 summed per-test s in the baseline run |
+
+Summed per-test seconds are not wall time: the unit runner runs several test processes at once. Among the script
+self-tests, some cases of three are cheaper; the rest is kept.
+
+`checks.sh --full` also runs its last test steps in three lanes (hosted tests then ThreadSanitizer tests, the runner
+self-test, the other script self-tests), builds ThreadSanitizer as its own step, and takes one sample in the lighting
+benchmarks.
+
+Held files: the classes in files that `boss-arena-daily-seeds` changes are not judged or, where a verdict came with a
+batch, not carried out. They wait for that goal, and `test-suite-fable-verdicts` carries them with the batches not
+reached, the classes under 5 s and all 20 deferred verdicts.
+
+Original criteria not met:
+
+- `checks.sh --full` timed before and after on the same quiet machine, 3 runs each, target at most half: not done,
+  UNVERIFIED. All measuring was on a loaded machine, against the scope's rule not to start then.
+- Every verdict carried out in this goal: 20 are deferred.
+- `swiftpm-run-file-cache` is already merged and its file is not edited. Its effect is recorded in the audit, and
+  `swiftpm-run-world-grouping` carries the note.
+
+Times (loaded, indicative only, and not comparable): 3575 s before (baseline run on 0.474.0, 2026-12-29, serial, load
+not recorded); 4192 s after (e4b3a9179, load 81.87 before the command and 50.84 after it). The after time is 1373 s of
+builds, 1000 s of unit tests, 1621 s of lanes and 198 s of other steps. What would cut it:
+`test-suite-overlapping-builds` (builds), `test-suite-fable-verdicts` and `swiftpm-run-world-grouping` (unit tests),
+`starting-run-cache-hosted` and `test-suite-hosted-shards` (hosted tests, the longest lane).
+`test-suite-quiet-timing` measures the whole.
+
+Lane saving: UNVERIFIED. As the rule is written, the lane group (1621 s) is below the same steps before minus the
+verdict savings (about 2160 s), so the lanes stay. With the moved ThreadSanitizer build counted (2253 s) it is not
+lower, and the rule's load test cannot be applied because the baseline load was not recorded.
+`test-suite-quiet-timing` measures it and removes the lanes if there is no gain.
+
+Tests: 5380 XCTest unit tests minus 21 deletions is the 5359 of the after run (5352 passed, 7 skipped); 67 Swift
+Testing tests before and after; 1152 hosted tests minus 1 is 1151. Sources and scenario fingerprints are unchanged.
+
+Known gaps:
+
+- SIGTERM to the whole process group on the `--scripts` lanes under load left three fake processes alive, so "no
+  process survives a signal" does not hold there. The self-test runs that case only on `--full`'s lanes.
+  `test-suite-quiet-timing` carries it.
+- The shared play in `WandLightDarkCaveTests` saved nothing in the gate and is still in. `test-suite-fable-verdicts`
+  carries it.
+
+Not verified:
+
+- No wall time saving, and no timing on a quiet machine.
+- No iOS test run beyond the gate's iOS Simulator build.
+- No deliberate break for the hosted assertion that the screen is `.playing` after dig-to-exit, or for the three new
+  checks of the checks build gate self-test.
+- Peak memory of the ThreadSanitizer tests in a lane.
+- `stop-lanes.py` when `ps` fails, and the lane message "failed before its first step".
+- No log of a `--rerun` or `--scripts` run on the final code commit.
+
+Follow-ups: `test-suite-fable-verdicts`, `test-suite-quiet-timing`, `test-suite-overlapping-builds`,
+`test-suite-hosted-shards`.

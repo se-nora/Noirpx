@@ -9,6 +9,10 @@ blocked-by: []
 areas: [audio, sim-rules, spell-system, host]
 runner: claude
 complexity: 5
+refinement-costs: 2.18
+refinement-costs-architect: 0.69
+refinement-costs-manager: 1.20
+refinement-costs-po: 0.29
 ---
 
 ## Why

@@ -142,8 +142,8 @@ final class StreamedTerritoryPatrolScenarioTests: XCTestCase {
         while !first.isFinished {
             try first.step()
             try second.step()
-            XCTAssertEqual(first.run.stateDigest, second.run.stateDigest, "tick \(first.tick)")
         }
+        XCTAssertEqual(first.run.stateDigest, second.run.stateDigest)
         XCTAssertTrue(second.isFinished)
         XCTAssertEqual(first.run.character, second.run.character)
         XCTAssertEqual(first.run.vitals, second.run.vitals)

@@ -9,6 +9,10 @@ depends: [crafting-result-preview, editing-session]
 blocked-by: []
 areas: [game-presentation, hud, app-host, docs-interfaces]
 runner: claude
+refinement-costs: 3.80
+refinement-costs-architect: 1.40
+refinement-costs-manager: 2.13
+refinement-costs-po: 0.27
 ---
 
 ## Why

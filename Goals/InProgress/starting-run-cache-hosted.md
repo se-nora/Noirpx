@@ -265,4 +265,59 @@ No showcase scenario: nothing visible or behavioural changes.
 
 ## Result
 
-Written at delivery.
+### Which tests take the shared cache
+
+Every hosted test not named here passes no cache and stays as it was. Within a
+class that opts in, only the tests listed as skipping pass nil.
+
+| Test | Verdict | Reason |
+|---|---|---|
+| `LevelCompleteTransitionTests` | uses | compares no two builds of the same inputs |
+| `LevelCompleteTransitionTests.testExitShaftEndsWithItsRunGeneration` (the only user of `assertSameRun`) | skips | compares two runs of the same inputs |
+| `SimulationWorkerInputTests` | uses | compares no two builds of the same inputs |
+| `SimulationWorkerInputTests.testOutOfRangeHorizontalMovesAsUnitStepInACaveRun` | skips | compares two runs of the same inputs |
+| `SimulationWorkerInputTests.testOutOfRangeHorizontalMovesAsUnitStepInAStreamedRun` | not affected | starts no Cave Run |
+| `SimulationWorkerInputTests.testBlockedAttackStartsNoCastInACaveRun` | skips | compares two runs of the same inputs |
+| `SimulationWorkerInputTests.testQueueAndSnapshotNeverApplyOneActionTwice` | skips | compares two runs of the same inputs |
+| `AudioOcclusionLiveWiringTests` | uses | compares no two builds of the same inputs |
+| `AudioOcclusionLiveWiringTests.testOcclusionSinkDoesNotChangeTheRunState` | skips | compares a run with the sink and one without |
+| `PaintStrokeWorkerTests` | uses | compares no two builds of the same inputs |
+| `PaintStrokeWorkerTests.testOutOfRangeBrushRadiusActsAsTheNearestLegalRadius` | skips | compares digests of two runs of the same inputs |
+| `RestartKeepsRunModifiersTests`, with `testReplayHeaderModifiersMatchRunModifiers_RestartSameSeed` | uses | compares a header with its own run, not two builds |
+| `HostPhasedScheduleTests` | uses | compares no two builds of the same inputs |
+| `HostPhasedScheduleTests.testAdvancingAndCommandsMutateTheRunWithoutCopyingItsStorage` | skips | counts storage copies |
+| `HostPhasedScheduleTests.testOneAndFourWorkersPublishIdenticalSnapshots` | skips | compares builds that differ only in worker count |
+| `ReplayRecorderHostTests` | uses | compares no two builds of the same inputs |
+| `ReplayRecorderHostTests.testRecordingDoesNotChangeTheCaveRun` | skips | compares a recorded and an unrecorded run |
+| `LevelBuildFailureTests` | uses | the failing build is a later level, which is never cached |
+| `GameModelInputAdapterTests`, `SanctuaryPerkHostTests`, `RunSavePermadeathHostTests`, `WandAssemblyHostTests`, `CraftingDeliveryTests`, `GameModelStingerTests` | uses | compares no two builds of the same inputs |
+| `RunLoadTransitionTests` (helper `makeModel(_:)`) | uses | saved and loaded runs are compared with their own save |
+| `DailyRunTests` (helper `makePumpedModel`) | uses | asserts the seed and modifiers of one run |
+| `StartingRunCacheHostTests` | own caches | tests the cache itself |
+| `RunLoadOffMainHostTests.testLoadRunFromSlotLoadsLikeLoadRun` | stays uncached | compares the digests of two workers |
+| `StreamedRunHostTests` | stays uncached | counts storage copies, streamed runs |
+| `GameModelTitleScreenTests`, `MetalRendererTests`, `WitchMetalTests`, `GameModelMusicTests`, `GameModelDisplayStateTests`, `LightingFrameRingTests` | stays uncached | watch a build in flight or compare two models |
+| `WorkerTimingTelemetryTests`, `PublishedBundleRetentionTests` | stays uncached | measure timing or object lifetime |
+
+The package tests of Scope 3 stay uncached. Every one builds the same inputs
+twice to compare the results, or counts storage copies, so a shared entry would
+compare a world with its own copy: `CaveRunLevelTransitionTests`,
+`CaveRunTests`, `CrawlerTests`, `BiomeRegistryTests`,
+`WorkerInputDeterminismTests`, `ReplayPlayerTests`, `PlayerStatusReplayTests`,
+`WitchHatRunTests`, `UICatalogTests.testRenderingTwiceGivesIdenticalBytes`,
+`CreatureRosterBreadthTests.testSameSeedRunsMatchAtEveryLevel`,
+`BossRunTests.testFightIsTheSameForEveryWorkerCount` and
+`SimulationStorageCopyCostTests` (at the lines Scope 3 lists).
+
+### How it differs from Scope 1
+
+- Arena-failure injection exists only on `CaveRun`'s internal initializer, which
+  the cache does not call, so it bypasses the cache without a rule of its own.
+- A hit replays the progress events recorded from the build that filled the
+  entry, not a fixed list, so the two cannot drift apart.
+
+### Open until delivery
+
+Hosted suite before and after, peak memory with `NEEDED_MB`, the full test
+suites, the iOS build and the Thread Sanitizer run of
+`StartingRunCacheConcurrencyTests`.

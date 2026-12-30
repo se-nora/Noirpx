@@ -8,6 +8,10 @@ track: noita
 depends: [player-harm-step, streamed-perks-core]
 blocked-by: []
 areas: [sim-rules, streaming, persistence-core, hud, sandbox-scenarios]
+refinement-costs: 7.14
+refinement-costs-architect: 2.27
+refinement-costs-manager: 4.31
+refinement-costs-po: 0.56
 ---
 
 ## Why

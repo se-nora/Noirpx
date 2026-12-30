@@ -10,6 +10,10 @@ areas: [app-host, game-presentation, hud, tooling, tests-infra]
 runner: claude
 complexity: 6
 group: run-free-brush-gate
+refinement-costs: 3.99
+refinement-costs-architect: 1.64
+refinement-costs-manager: 2.00
+refinement-costs-po: 0.35
 ---
 
 ## Why

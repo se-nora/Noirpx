@@ -9,6 +9,10 @@ depends: [world-biome-structure-templates-streamed, boss-arena-daily-seeds]
 blocked-by: []
 areas: [worldgen, streaming]
 runner: claude
+refinement-costs: 6.61
+refinement-costs-architect: 2.36
+refinement-costs-manager: 3.47
+refinement-costs-po: 0.78
 ---
 
 ## Why

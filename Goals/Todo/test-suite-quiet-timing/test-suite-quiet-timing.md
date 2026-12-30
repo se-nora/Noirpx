@@ -10,6 +10,10 @@ areas: [tests-infra, tooling]
 runner: claude
 complexity: 3
 group: test-suite-quiet-timing
+refinement-costs: 3.42
+refinement-costs-architect: 0.71
+refinement-costs-manager: 2.36
+refinement-costs-po: 0.35
 ---
 
 ## Why

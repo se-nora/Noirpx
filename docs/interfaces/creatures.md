@@ -345,3 +345,45 @@ that lost segments keeps the spare joints on its last segment. A worm always has
 at least one segment and never more than its species has: `CaveRun.restore`
 rejects a save that says otherwise with
 `SaveError.invalidGameplayField(.creatureSegments)`.
+
+## Figure
+
+Every renderer draws a creature as shapes that hang on its published joints, with
+4 pixels to a cell. It is presentation only: no simulation code reads it.
+
+- `CreatureFigurePlan` holds the look of a kind: its capsules, polygons, spots and
+  marks from back to front, and its colours. A part turns and mirrors with the bone
+  it belongs to, so a new kind adds a row of shapes and no pictures.
+- `CreatureFigureRasterizer` paints one `RenderCreature` in integers only, with an
+  outline of one pixel. Alpha is the class mark of the
+  [witch picture](ragdoll.md#witch-picture): 0 is empty, 128 glows and 255 is lit.
+- A hit turns every colour white while `hitFlashTicks` is above 0. A frozen creature
+  is tinted toward ice and does not glow. A hit flash covers ice, and a dying
+  creature does not flash.
+
+`CreatureFigureLayer` holds the figures as the camera sees them. A figure can be
+larger than a picture, so the visible cells it reaches are cut into tiles of 14 by
+14 cells. A tile with a painted pixel gets a window: a picture of 16 by 16 cells,
+one of them a margin on each side in which the outline finds its neighbours. At most
+`maximumWindowCount` (1024) windows are kept; `droppedCount` tells how many were
+left out.
+
+- **Draw order:** by ascending id, over the terrain, the hazard marks, the witch, her
+  hat, projectiles and particles. Those never cut a figure. The boss, pickups, the
+  blast flash, the exit marker and the HUD are in front of it.
+- **Resolving what is in front:** as for the witch. An opaque cell in front empties
+  its 16 pixels, and the blast flash is blended onto their colour.
+- **Call order:** `draw`, `hideOpaqueCells` of the boss and pickup layer (or `hide`
+  for each of their cells), `applyFlash`, `hideExitDashes`, `hideOpaqueCells` of the
+  UI layer, then `composite`.
+- **Light:** each pixel is lit from the light map read bilinearly. A glowing one gets
+  at least `LightingPass.selfLightFloor`.
+- **Paths:** `MetalRenderer` uploads the windows
+  ([host-and-input.md](host-and-input.md#renderframe-actual-fields)).
+  `FixturePixels.rasterize` with a character and `rasterizeFromRenderFrame` return the
+  resolved layer in `CellRaster.figures`, `RenderGraph.image` returns the finished
+  picture, and the capture tool composites the layer after the witch. Cell-sized
+  pictures (`RenderGraph.composite`, `FixturePixels.rasterize` without a character)
+  hold no creatures.
+- **Allocation:** the buffers are reused. Keep one `var`: a copy of the layer, or of a
+  picture's pixels, alive during the next `draw` makes it allocate.

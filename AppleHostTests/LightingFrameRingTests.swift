@@ -234,9 +234,10 @@ final class LightingFrameRingTests: XCTestCase {
         // Fewer rows than before, so no buffer has to grow.
         let size = CGSize(width: 640, height: 320)
         view.drawableSize = size
-        // The witch's picture and her hat's have one size, whatever the drawable's.
+        // The witch's picture and her hat's have one size, whatever the drawable's;
+        // that of the figure atlas follows the creatures in view.
         let textureCount = LightingFrameResource.allCases.filter {
-            $0.isTexture && $0 != .witchTexture && $0 != .hatTexture
+            $0.isTexture && $0 != .witchTexture && $0 != .hatTexture && $0 != .figureAtlasTexture
         }.count
         for slot in 0..<3 {
             let before = ring.resourceCreationCount
@@ -255,6 +256,7 @@ final class LightingFrameRingTests: XCTestCase {
             (.materialTexture, cells, .rgba8Unorm, [.shaderRead, .shaderWrite]),
             (.witchTexture, (WitchRasterizer.width, WitchRasterizer.height), .rgba8Unorm, [.shaderRead]),
             (.hatTexture, (WitchRasterizer.width, WitchRasterizer.height), .rgba8Unorm, [.shaderRead]),
+            (.figureAtlasTexture, (1024, 1024), .rgba8Unorm, [.shaderRead]),
             (.lightTexture, cells, .rgba8Unorm, [.shaderRead, .shaderWrite]),
             (.hudTexture, (canvas.width, canvas.height), .rgba8Unorm, [.shaderRead]),
             (.attenuationTexture, cells, LightAttenuationMask.pixelFormat, [.shaderRead]),
@@ -428,7 +430,8 @@ final class LightingFrameRingTests: XCTestCase {
         case .resource(let resource):
             renderer.lightingRing.failingResourceForTesting = resource
             switch resource {
-            case .materialTexture, .witchTexture, .hatTexture, .lightTexture, .hudTexture:
+            case .materialTexture, .witchTexture, .hatTexture, .lightTexture, .hudTexture, .figureAtlasTexture,
+                 .figureInstanceBuffer:
                 expectedMessage = Self.resourcesMessage
             case .attenuationTexture, .glintTexture, .lightBuffer, .tileOffsetsBuffer, .tileIndicesBuffer:
                 expectedMessage = nil

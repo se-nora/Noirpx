@@ -44,16 +44,14 @@ final class PickupRenderingTests: XCTestCase {
         )
     }
 
-    /// Builds the frame without creatures: CreaturePass draws sprites while the
-    /// fixture rasterizers draw blocks, so creatures would hide pickup parity.
-    private func makeFrame(_ run: CaveRun, pickups: [PickupEntity]) -> RenderFrame {
+    private func makeFrame(_ run: CaveRun, pickups: [PickupEntity], creatures: [Creature] = []) -> RenderFrame {
         let snapshot = run.simulation.snapshot
         var animationTracking = CreatureAnimationTracking()
         return RenderFrameBuilder.make(
             snapshot: snapshot,
             character: run.character,
             witch: nil,
-            creatures: [],
+            creatures: creatures,
             blastFlash: snapshot.blastFlash,
             projectileSnapshots: snapshot.projectiles,
             debrisSnapshots: snapshot.debris,
@@ -139,18 +137,30 @@ final class PickupRenderingTests: XCTestCase {
         let snapshot = run.simulation.snapshot
         let viewport = makeViewport(run)
         let camera = makeCamera(run, viewport: viewport)
-        let frame = makeFrame(run, pickups: run.pickups)
+        // The first gold lies in front of the crawler.
+        let creatures = [Creature(id: 1, kind: .crawler, position: CellPosition(x: 19, y: 1))]
+        let frame = makeFrame(run, pickups: run.pickups, creatures: creatures)
         XCTAssertEqual(frame.pickups.map(\.id), [1, 2, 3])
 
-        let fixture = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport, character: run.character,
-                                              pickups: run.pickups, frame: snapshot.tick).pixels
-        let fromFrame = FixturePixels.rasterizeFromRenderFrame(renderFrame: frame, viewport: viewport,
-                                                               camera: camera, snapshot: snapshot).pixels
+        let raster = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport, character: run.character,
+                                             creatures: creatures, pickups: run.pickups, frame: snapshot.tick)
+        let frameRaster = FixturePixels.rasterizeFromRenderFrame(renderFrame: frame, viewport: viewport,
+                                                                 camera: camera, snapshot: snapshot)
+        let fixture = raster.pixels, fromFrame = frameRaster.pixels
         let outputs = RenderGraph.executeHeadless(frame: frame, viewport: viewport, camera: camera, snapshot: snapshot)
         let graph = RenderGraph.composite(outputs, viewport: viewport, frame: frame, camera: camera)
 
         XCTAssertTrue(fixture == fromFrame, "rasterize and rasterizeFromRenderFrame differ")
         XCTAssertTrue(graph == fromFrame, "RenderGraph composite and rasterizeFromRenderFrame differ")
+
+        let figures = CreatureFigureFixture.windowPictures(of: RenderGraph.figureLayer(
+            outputs, viewport: viewport, frame: frame, camera: camera, flash: nil))
+        XCTAssertEqual(CreatureFigureFixture.windowPictures(of: raster.figures), figures)
+        XCTAssertEqual(CreatureFigureFixture.windowPictures(of: frameRaster.figures), figures)
+        let uncovered = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport, character: run.character,
+                                                creatures: creatures, frame: snapshot.tick).figures
+        XCTAssertNotEqual(CreatureFigureFixture.windowPictures(of: uncovered), figures,
+                          "the pickup is behind the creature")
 
         let goldBytes = bytes(RenderPickup.goldColor)
         let oilBytes = bytes(FixturePixels.materialColor(.oil))

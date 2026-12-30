@@ -11,6 +11,7 @@ AppleHostTests/AudioEngineMusicLayersTests.swift	1	machine has no audio output d
 AppleHostTests/AudioEngineStingerTests.swift	3	machine has no audio output device (hardware)
 AppleHostTests/AudioRateResamplerTests.swift	1	machine has no audio output device (hardware)
 AppleHostTests/FireLoopTests.swift	1	machine has no audio output device (hardware)
+AppleHostTests/CreatureFigureFrameTimingTests.swift	1	env-gated benchmark NOIRPX_BENCHMARK=1, run by hand: checks.sh does not set it for hosted tests
 AppleHostTests/ChunkAtlasTests.swift	1	machine has no Metal device (hardware)
 AppleHostTests/SettingsStoreTests.swift	1	machine has no Metal device (hardware)
 AppleHostTests/GameModelTitleScreenTests.swift	4	read-only-folder tests cannot run as root: root ignores permissions

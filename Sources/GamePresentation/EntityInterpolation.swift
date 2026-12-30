@@ -1,15 +1,15 @@
 import Foundation
 import SimulationCore
 
-/// Draw positions of creatures and their joints, projectiles, the witch's joints
-/// and the light at her wand tip between two published ticks.
+/// Draw positions of the creatures' joints, projectiles, the witch's joints and
+/// the light at her wand tip between two published ticks.
 /// Alpha: 0 = previous tick, 1 = current tick; clamped to 0...1, NaN reads as 1.
 ///
 /// Pure: the drawn frame is a function of (previous, current, alpha) only. It
-/// equals `current` except for the positions of creatures, projectiles and the
-/// witch that also appear in `previous`, and of the wand light, which follows the
-/// drawn witch; facing, animation, hit flash and every other field come from
-/// `current`. An entity only in `previous` is not drawn.
+/// equals `current` except for the positions of projectiles, creature joints and
+/// the witch that also appear in `previous`, and of the wand light, which follows
+/// the drawn witch; facing, hit flash and every other field come from `current`.
+/// An entity only in `previous` is not drawn.
 enum EntityInterpolation {
     /// Largest per-axis movement (cells) between the paired ticks that still
     /// interpolates; a larger jump draws at the current position. Above one
@@ -19,24 +19,18 @@ enum EntityInterpolation {
     /// can glide for at most one tick interval.
     static let teleportCells = 32
 
-    /// The frame to draw: `current` with matched creatures and projectiles and the
-    /// witch moved toward their `previous` positions by `1 - alpha`, and the wand
-    /// light with her (`RenderFrame.drawnLightSources`). Returns `current` itself
-    /// with no previous frame, a previous frame that is not older, or an alpha of 1.
+    /// The frame the passes draw: `current` with matched projectiles and the witch
+    /// moved toward their `previous` positions by `1 - alpha`, and the wand light
+    /// with her (`RenderFrame.drawnLightSources`). Creatures are those of `current`,
+    /// since no pass draws them; `RenderFrame.drawnCreatures` blends their joints.
+    /// Returns `current` itself with no previous frame, a previous frame that is not
+    /// older, or an alpha of 1.
     static func blend(previous: RenderFrame?, current: RenderFrame, alpha: Float) -> RenderFrame {
         guard let (previous, alpha) = pair(previous: previous, current: current, alpha: alpha) else { return current }
 
-        let previousCreatures = Dictionary(
-            previous.creatures.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let previousProjectiles = Dictionary(
             previous.projectiles.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 
-        let creatures = current.creatures.map { creature -> RenderCreature in
-            guard let before = previousCreatures[creature.id], before.kind == creature.kind,
-                  let position = blendedCell(from: before.position, to: creature.position, alpha: alpha)
-            else { return creature }
-            return creature.moved(to: position)
-        }
         let projectiles = current.projectiles.map { projectile -> ProjectileSnapshot in
             guard let before = previousProjectiles[projectile.id], before.blueprintId == projectile.blueprintId,
                   let position = blendedPoint(from: before.position, to: projectile.position, alpha: alpha)
@@ -56,7 +50,7 @@ enum EntityInterpolation {
             )
         }
         let witch = current.witch == nil ? nil : current.drawnWitch(previous: previous, alpha: alpha)
-        var drawn = current.replacingEntities(creatures: creatures, projectiles: projectiles, witch: witch)
+        var drawn = current.replacingEntities(projectiles: projectiles, witch: witch)
         drawn.lightSources = current.drawnLightSources(previous: previous, alpha: alpha)
         return drawn
     }
@@ -141,16 +135,6 @@ enum EntityInterpolation {
     static func offset(delta: Int, alpha: Float) -> Int {
         // Double(Float alpha) * delta is exact for |delta| < 2^29, so ties round away from zero deterministically.
         Int((Double(delta) * Double(clampedAlpha(alpha))).rounded(.toNearestOrAwayFromZero))
-    }
-
-    /// The cell `alpha` of the way from `from` to `to`; nil when either axis
-    /// moved more than `teleportCells` or the difference overflows.
-    static func blendedCell(from: CellPosition, to: CellPosition, alpha: Float) -> CellPosition? {
-        let (dx, overflowX) = to.x.subtractingReportingOverflow(from.x)
-        let (dy, overflowY) = to.y.subtractingReportingOverflow(from.y)
-        guard !overflowX, !overflowY,
-              dx.magnitude <= UInt(teleportCells), dy.magnitude <= UInt(teleportCells) else { return nil }
-        return CellPosition(x: from.x + offset(delta: dx, alpha: alpha), y: from.y + offset(delta: dy, alpha: alpha))
     }
 
     /// The Q8 point `alpha` of the way from `from` to `to`, per raw axis; nil when

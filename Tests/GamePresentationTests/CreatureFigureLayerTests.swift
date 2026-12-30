@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import GamePresentation
 @testable import SimulationCore
@@ -54,6 +55,44 @@ final class CreatureFigureLayerTests: XCTestCase {
                 if source.segmentedBody == nil { XCTAssertEqual(layer.windows.count, 1, "\(kind) \(act)") }
             }
         }
+    }
+
+    /// The path from the hit to the picture: a corpse keeps the flash that
+    /// killed it, but is not drawn white.
+    func testACreatureKilledInARunIsDrawnDying() throws {
+        let base = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
+        let spawn = base.world.spawn
+        var run = CaveRun(
+            seed: base.seed, size: base.size, world: base.world,
+            character: FixtureCharacter(position: CellPosition(x: spawn.x + 200, y: spawn.y - 200)),
+            outcome: .playing, simulation: base.simulation, fallLimit: base.fallLimit,
+            creatures: [Creature(id: 1, kind: .crawler, position: spawn)], nextCreatureId: 2
+        )
+        while run.creatures[0].alive {
+            let position = run.creatures[0].position
+            let path = [position, CellPosition(x: position.x + 1, y: position.y)]
+            run.testInjectDamage(projectilePaths: [(projectileId: 1, cells: path, damageType: .physical, damageBonus: 0, owner: .player)],
+                                 explosions: [])
+            run.advanceCreatures()
+        }
+        XCTAssertEqual(run.creatures[0].hitFlashTicksRemaining, Creature.hitFlashDurationTicks)
+
+        var tracking = CreatureAnimationTracking()
+        let snapshot = run.simulation.snapshot
+        let frame = RenderFrameBuilder.make(
+            snapshot: snapshot, character: run.character, witch: nil, creatures: run.creatures,
+            blastFlash: snapshot.blastFlash, projectileSnapshots: snapshot.projectiles,
+            debrisSnapshots: snapshot.debris, rigidBodySnapshots: snapshot.rigidBodies,
+            animationTracking: &tracking
+        )
+        XCTAssertEqual(frame.creatures.map(\.animationState), [.death])
+
+        let layer = drawn(frame.creatures, camera: run.creatures[0].position)
+        XCTAssertGreaterThan(paintedTexels(of: layer), 0)
+        let pixels = layer.pixels(slot: 0)
+        XCTAssertFalse(stride(from: 0, to: pixels.count, by: 4).contains { start in
+            pixels[start + 3] != 0 && pixels[start..<start + 3].allSatisfy { $0 == 255 }
+        }, "a corpse is not white")
     }
 
     /// A worm in the shape of an L leaves the tile opposite its corner empty.

@@ -1444,15 +1444,15 @@ read-only copy and cannot mutate simulation state:
 - `creatures: [RenderCreature]` (`internal(set) var`) — creatures to render
   this frame: the living ones, and a dead one for the 6 ticks from the start of
   its death. `animationEntryTick` is the tick at which the creature's
-  `animationState` began; the attack and death animations play once from it, one
-  frame per tick, and hold their last frame. It comes from
+  `animationState` began. It comes from
   `CreatureAnimationTracking`, which the caller passes `inout` to `make` and
   keeps between frames. `SnapshotPublisher` owns the game's tracking and resets
   it to `.runStart` with each run generation, so creatures already dead when a
   run starts are never drawn.
   The list is in ascending order of `id`. `facing` is the
   sign of `Creature.direction`, `joints` the figure's pose
-  ([creatures](creatures.md#states)) and `isFrozen` the frozen status.
+  ([creatures](creatures.md#states)) and `isFrozen` the frozen status. A host that
+  draws between ticks takes the creatures from `drawnCreatures(previous:alpha:)`.
 - `particleEmitters: [RenderParticleEmitter]` — active emitters (explosions,
   blood, magic, environmental).
 - `lightSources: [RenderLightSource]` (`internal(set) var`) — light sources for
@@ -1506,6 +1506,18 @@ hat's texel, or by hers where the hat's is empty, before lighting, raises the
 light of a glow texel to the self-light floor, and blends the HUD on top. A quad
 without a world (menus, loading) binds a blank texture to both and corners
 outside the grid.
+
+The creatures follow her in the same encoder as one instanced draw with the
+pipeline `figureVertex` and `figureFragment`, one quad for each window of
+`CreatureFigureLayer` ([creatures.md](creatures.md#figure)). Their pictures share
+an `rgba8Unorm` atlas, 16 slots of 64 x 64 pixels to a row. It has 1024 rows of
+pixels for 256 windows and doubles up to 4096 for the limit of 1024. Its height
+follows the largest number of windows the renderer has seen, not the current one,
+so a count that falls and rises again creates no texture. Atlas and instance
+buffer are resources of the lighting ring, requested in every lit frame, also
+without a creature. The fragment shader discards empty texels, lights the others as
+the witch's are lit, and blends the HUD on top. Windows beyond the limit are left
+out and reported once.
 
 ### Ownership
 

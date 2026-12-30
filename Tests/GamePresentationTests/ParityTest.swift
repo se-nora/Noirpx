@@ -5,11 +5,10 @@ import SimulationCore
 import Foundation
 
 final class ParityTest: XCTestCase {
-    /// The two raster paths shade a creature that is winding up differently, so
-    /// the parity fixtures leave such a creature out of both. So do they a dead
-    /// one: only the render frame draws its short death animation.
+    /// The living creatures: only the render frame also draws a dead one, for the
+    /// few ticks it is published.
     private func parityCreatures(_ run: CaveRun) -> [Creature] {
-        run.creatures.filter { $0.alive && $0.state != .windingUp }
+        run.creatures.filter(\.alive)
     }
 
     func testRasterizeParitySingleTick() throws {
@@ -75,6 +74,9 @@ final class ParityTest: XCTestCase {
                 }
             }
         }
+        XCTAssertFalse(oldResult.figures.windows.isEmpty, "no creature is in view")
+        XCTAssertEqual(CreatureFigureFixture.windowPictures(of: oldResult.figures),
+                       CreatureFigureFixture.windowPictures(of: newResult.figures))
         print("Parity single tick: PASS")
     }
     
@@ -170,7 +172,7 @@ final class ParityTest: XCTestCase {
             snapshot: snapshot,
             character: run.character,
             witch: nil,
-            creatures: run.creatures,
+            creatures: parityCreatures(run),
             blastFlash: snapshot.blastFlash,
             projectileSnapshots: snapshot.projectiles,
             debrisSnapshots: snapshot.debris,
@@ -230,7 +232,7 @@ final class ParityTest: XCTestCase {
                 snapshot: snapshot,
                 character: run.character,
                 witch: nil,
-                creatures: run.creatures,
+                creatures: parityCreatures(run),
                 blastFlash: snapshot.blastFlash,
                 projectileSnapshots: snapshot.projectiles,
                 debrisSnapshots: snapshot.debris,
@@ -266,7 +268,7 @@ final class ParityTest: XCTestCase {
                 snapshot: snapshot,
                 viewport: viewport,
                 character: run.character,
-                creatures: run.creatures,
+                creatures: parityCreatures(run),
                 frame: snapshot.tick
             )
             let renderCamera = RenderCamera(

@@ -472,7 +472,7 @@ public struct WitchLayer: Sendable {
 }
 ```
 
-- **Draw order:** she is over the materials. Hazard marks, projectiles, debris, particles, creatures, the boss, pickups, the blast flash, the exit marker and the HUD are in front of her. Hazard marks stay whole cells on the cells of her box and beside it, placed from `playerPosition`, which is never interpolated.
+- **Draw order:** she is over the materials. Hazard marks, projectiles, debris, particles, creatures, the boss, pickups, the blast flash, the exit marker and the HUD are in front of her. A creature covers her only where its [figure](creatures.md#figure) is painted, so she shows between its limbs. Hazard marks stay whole cells on the cells of her box and beside it, placed from `playerPosition`, which is never interpolated.
 - **Hat off her head:** its picture is right in front of hers. Every call treats both alike, so what covers her covers the hat, and a picture partly or fully outside the grid is clipped.
 - **Resolving what is in front:** a picture is aligned to whole cells, so each texel belongs to one cell. An opaque cell in front empties its 16 texels and the cell picture shows through. A translucent particle or the flash is blended onto its colour with the integer formula the cells use, and the texel keeps its class alpha.
 - **Call order:** the draw order of the cells: `draw`, `hideHazardMarks`, `applyDynamicLayers`, `applyFlash`, `hideExitDashes`, then `composite`. An emptied texel stays empty until the next `draw`.

@@ -1,6 +1,20 @@
 import Foundation
 import SimulationCore
 
+/// One rasterized camera view: the cells, and apart from them the figures, which
+/// have four pixels to a cell. The figures join after the upscale, the witch
+/// first, then the creatures.
+public struct CellRaster: Sendable {
+    /// One RGBA pixel per cell, row 0 on top.
+    public let pixels: [UInt8]
+    /// Chunks with at least one nonempty cell in the camera.
+    public let renderedChunks: Int
+    /// Resolved against everything in front of her; nil only without a character.
+    public let witch: WitchLayer?
+    /// Resolved against everything in front of them.
+    public let figures: CreatureFigureLayer
+}
+
 /// Rasterizes the camera with RGBA rows ordered from top to bottom.
 public enum FixturePixels {
     /// Shimmer period constants — single source of truth for all rasterization paths.
@@ -237,51 +251,39 @@ public enum FixturePixels {
         }
     }
 
-    /// Rasterizes the camera without a player, one pixel per cell. Counts
-    /// chunks with at least one nonempty cell in the camera.
+    /// Rasterizes the camera without a player and creatures, one pixel per cell.
+    /// Counts chunks with at least one nonempty cell in the camera.
     public static func rasterize(snapshot: SimulationSnapshot, viewport: FixtureViewport,
-                                 creatures: [Creature] = [], pickups: [PickupEntity] = [],
+                                 pickups: [PickupEntity] = [],
                                  boss: BossEncounter? = nil,
                                  frame: UInt64 = 0, background: BackgroundBiomeSource = .none)
         -> (pixels: [UInt8], renderedChunks: Int) {
-        let raster = rasterize(snapshot: snapshot, viewport: viewport, character: nil, creatures: creatures,
+        let raster = rasterize(snapshot: snapshot, viewport: viewport, character: nil,
                                pickups: pickups, boss: boss, frame: frame, background: background)
         return (raster.pixels, raster.renderedChunks)
     }
 
-    /// Rasterizes the camera with the player's hazard marks in `pixels` and the
-    /// witch in her own layer, resolved against everything in front of her.
-    /// `witch` nil draws her idle at the character's position; the layer is nil
-    /// only without a character. Counts chunks as the overload above does.
+    /// Rasterizes the camera with the player's hazard marks in the cells, and the
+    /// witch and the living creatures in their own layers. `witch` nil draws her
+    /// idle at the character's position. Creatures show the pose of this tick, as
+    /// `RenderFrameBuilder` publishes it without an earlier frame.
     public static func rasterize(snapshot: SimulationSnapshot, viewport: FixtureViewport,
                                  character: FixtureCharacter?, witch: RenderWitch? = nil,
                                  creatures: [Creature] = [], pickups: [PickupEntity] = [],
                                  boss: BossEncounter? = nil,
                                  frame: UInt64 = 0, background: BackgroundBiomeSource = .none)
-        -> (pixels: [UInt8], renderedChunks: Int, witch: WitchLayer?) {
+        -> CellRaster {
         let player = character.map { (position: $0.position, witch: witch ?? .idle(at: $0.position)) }
-        let boxes = creatures.filter(\.alive).map { creature in
-            CellScene.CreatureBox(position: creature.position, width: creature.width, height: creature.height,
-                                  kind: creature.kind, isAttacking: creature.state == .attack)
-        }
         return rasterize(CellScene(
             snapshot: snapshot, cameraX: viewport.center.x, cameraY: viewport.center.y, tick: frame,
             background: background, player: player, projectiles: snapshot.projectiles, debris: snapshot.debris,
-            creatures: boxes, boss: boss.flatMap(RenderBoss.init), pickups: RenderPickup.make(pickups),
+            creatures: RenderFrameBuilder.livingCreatures(creatures, tick: snapshot.tick),
+            boss: boss.flatMap(RenderBoss.init), pickups: RenderPickup.make(pickups),
             blastFlash: snapshot.blastFlash, flashTick: snapshot.tick), viewport: viewport)
     }
 
     /// Everything one cell raster shows, whichever state it comes from.
     private struct CellScene {
-        /// A creature, drawn as its body box; `position` is the lower-left cell.
-        struct CreatureBox {
-            let position: CellPosition
-            let width: Int
-            let height: Int
-            let kind: Creature.Kind
-            let isAttacking: Bool
-        }
-
         let snapshot: SimulationSnapshot?
         let cameraX: Int
         let cameraY: Int
@@ -291,7 +293,7 @@ public enum FixturePixels {
         let player: (position: CellPosition, witch: RenderWitch)?
         let projectiles: [ProjectileSnapshot]
         let debris: [DebrisParticleSnapshot]
-        let creatures: [CreatureBox]
+        let creatures: [RenderCreature]
         let boss: RenderBoss?
         let pickups: [RenderPickup]
         let blastFlash: BlastFlash
@@ -299,9 +301,9 @@ public enum FixturePixels {
     }
 
     /// Draws `scene` back to front. Every cell written after the marks also
-    /// empties the witch's texels there, so her layer holds only what shows.
-    private static func rasterize(_ scene: CellScene, viewport: FixtureViewport)
-        -> (pixels: [UInt8], renderedChunks: Int, witch: WitchLayer?) {
+    /// empties the witch's texels there, and every cell of the boss and the pickups
+    /// those of the creatures, so the layers hold only what shows.
+    private static func rasterize(_ scene: CellScene, viewport: FixtureViewport) -> CellRaster {
         let width = viewport.columns
         let height = viewport.rows
         let camX = scene.cameraX
@@ -372,31 +374,25 @@ public enum FixturePixels {
             drawInFront(worldX: particle.cell.x, worldY: particle.cell.y, color: materialColor(particle.material))
         }
 
-        // Draw creatures in per-kind palette colors (from speciesCatalog paletteKey).
-        // Brighter when attacking.
-        for creature in scene.creatures {
-            let base = creatureColor(kind: creature.kind)
-            let color: UInt32 = creature.isAttacking ? lighter(color: base) : base
-            for dy in 0..<creature.height {
-                for dx in 0..<creature.width {
-                    drawInFront(worldX: creature.position.x + dx, worldY: creature.position.y + dy, color: color)
-                }
-            }
-        }
+        // Creatures are in front of everything above, which never cuts them.
+        var figures = CreatureFigureLayer()
+        figures.draw(scene.creatures, cameraX: camX, cameraY: camY, columns: width, rows: height)
 
-        // Draw the boss over creatures; `CreaturePass` writes the same cells as bytes.
+        // Draw the boss over creatures; `BossAndPickupPass` writes the same cells as bytes.
         scene.boss?.draw(columns: width, rows: height, cameraX: camX, cameraY: camY) { pixel, color in
             pixels[pixel] = color.littleEndian
             witch?.hide(column: pixel % width, row: pixel / width)
+            figures.hide(column: pixel % width, row: pixel / width)
         }
 
         // Draw loot pickup glyphs on top of creatures, in array order (ascending
-        // id); `CreaturePass` writes the same colors as bytes so the RenderGraph
+        // id); `BossAndPickupPass` writes the same colors as bytes so the RenderGraph
         // composite stays identical.
         for pickup in scene.pickups {
             for cell in pickup.glyph {
-                drawInFront(worldX: pickup.position.x + cell.dx, worldY: pickup.position.y + cell.dy,
-                            color: cell.color)
+                let worldX = pickup.position.x + cell.dx, worldY = pickup.position.y + cell.dy
+                drawInFront(worldX: worldX, worldY: worldY, color: cell.color)
+                figures.hide(column: worldX - camX + width / 2, row: height / 2 - 1 - worldY + camY)
             }
         }
 
@@ -405,7 +401,8 @@ public enum FixturePixels {
         let flash = applyBlastFlash(scene.blastFlash, frameTick: scene.flashTick, to: &rgba, columns: width,
                                     rows: height, cameraX: camX, cameraY: camY)
         witch?.applyFlash(flash)
-        return (rgba, renderedChunks, witch)
+        figures.applyFlash(flash)
+        return CellRaster(pixels: rgba, renderedChunks: renderedChunks, witch: witch, figures: figures)
     }
 
     /// Rasterizes a single chunk into a 64x64 RGBA pixel buffer.
@@ -555,16 +552,6 @@ public enum FixturePixels {
         }
     }
 
-    /// Returns a brighter variant of the given 0xAABBGGRR color (used when attacking).
-    /// Color format: byte 0 = R, byte 1 = G, byte 2 = B, byte 3 = A.
-    public static func lighter(color: UInt32) -> UInt32 {
-        let a = (color >> 24) & 0xff
-        let r = min(255, Int(color & 0xff) + 40)
-        let g = min(255, Int((color >> 8) & 0xff) + 40)
-        let b = min(255, Int((color >> 16) & 0xff) + 40)
-        return (a << 24) | (UInt32(b) << 16) | (UInt32(g) << 8) | UInt32(r)
-    }
-
     /// Computes light map from RenderFrame light sources. `residentChunks` is
     /// the snapshot's residency mask (nil for a world without one); the glint
     /// treats a cell outside it as unknown.
@@ -585,28 +572,21 @@ public enum FixturePixels {
     }
 
     /// Rasterizes a frame from RenderFrame data: materials and hazard marks from
-    /// the snapshot (none without one), everything else from the frame, and the
-    /// witch in her own layer, resolved against everything in front of her.
-    /// Matches FixturePixels.rasterize exactly for byte-for-byte parity.
+    /// the snapshot (none without one), everything else from the frame, dying
+    /// creatures included. `witch` is always set.
     public static func rasterizeFromRenderFrame(
         renderFrame: RenderFrame,
         viewport: FixtureViewport,
         camera: RenderCamera,
         snapshot: SimulationSnapshot? = nil
-    ) -> (pixels: [UInt8], renderedChunks: Int, witch: WitchLayer) {
-        let boxes = renderFrame.creatures.map { creature in
-            let species = species(for: creature.kind)
-            return CellScene.CreatureBox(position: creature.position, width: species.width, height: species.height,
-                                         kind: creature.kind, isAttacking: creature.animationState == .attack)
-        }
-        let raster = rasterize(CellScene(
+    ) -> CellRaster {
+        rasterize(CellScene(
             snapshot: snapshot, cameraX: Int(camera.position.x.rounded()), cameraY: Int(camera.position.y.rounded()),
             tick: renderFrame.tick, background: renderFrame.background,
             player: (position: renderFrame.playerPosition, witch: renderFrame.drawnWitch(previous: nil, alpha: 1)),
-            projectiles: renderFrame.projectiles, debris: renderFrame.debris, creatures: boxes,
+            projectiles: renderFrame.projectiles, debris: renderFrame.debris,
+            creatures: renderFrame.drawnCreatures(previous: nil, alpha: 1),
             boss: renderFrame.boss, pickups: renderFrame.pickups, blastFlash: renderFrame.blastFlash,
             flashTick: renderFrame.tick), viewport: viewport)
-        guard let witch = raster.witch else { preconditionFailure("A frame always has a player.") }
-        return (raster.pixels, raster.renderedChunks, witch)
     }
 }

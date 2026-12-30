@@ -5,7 +5,7 @@ import SimulationCore
 /// Contains only what the renderer needs — no world mutation capability.
 public struct RenderFrame: Equatable, Sendable {
     /// Creatures to render this frame, in ascending order of `id`.
-    public internal(set) var creatures: [RenderCreature]
+    public let creatures: [RenderCreature]
 
     /// Active particle emitters (explosions, blood, magic, environmental).
     public let particleEmitters: [RenderParticleEmitter]
@@ -88,8 +88,8 @@ public struct RenderFrame: Equatable, Sendable {
     }
 }
 
-/// Animation state for creature sprite rendering (presentation-only).
-/// Derived from simulation state each frame by the animation state machine.
+/// What a creature is doing, derived from its simulation state each tick
+/// (presentation-only).
 public enum CreatureAnimationState: Equatable, Sendable, CaseIterable {
     case idle
     case walk
@@ -103,16 +103,14 @@ public struct RenderCreature: Equatable, Sendable {
     /// Stable ID (from Creature.id).
     public let id: UInt64
     /// World position (lower-left cell of body).
-    public internal(set) var position: CellPosition
-    /// Creature kind (maps to species catalog for size, palette).
+    public let position: CellPosition
+    /// Creature kind (maps to its figure and to the species catalog).
     public let kind: Creature.Kind
     /// Velocity in cells per tick (x = horizontal movement, y = vertical).
-    /// Used by the animation state machine for idle/walk selection.
     public let velocity: SIMD2<Int32>
     /// Derived animation state (idle, walk, attack, hurt, death).
     public let animationState: CreatureAnimationState
-    /// Tick at which `animationState` began. The attack and death animations
-    /// play from it.
+    /// Tick at which `animationState` began.
     public let animationEntryTick: UInt64
     /// Facing direction: -1 left, +1 right.
     public let facing: Int
@@ -307,21 +305,10 @@ extension RenderFrame {
 
     /// This frame with creatures, projectiles and the witch replaced. Copies self,
     /// so every other field, including ones added later, is kept.
-    func replacingEntities(creatures: [RenderCreature], projectiles: [ProjectileSnapshot],
-                           witch: RenderWitch?) -> RenderFrame {
+    func replacingEntities(projectiles: [ProjectileSnapshot], witch: RenderWitch?) -> RenderFrame {
         var copy = self
-        copy.creatures = creatures
         copy.projectiles = projectiles
         copy.witch = witch
-        return copy
-    }
-}
-
-extension RenderCreature {
-    /// This creature drawn at `position`; every other field is kept.
-    func moved(to position: CellPosition) -> RenderCreature {
-        var copy = self
-        copy.position = position
         return copy
     }
 }

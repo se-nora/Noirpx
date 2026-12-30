@@ -70,7 +70,7 @@ public struct CreatureAnimationTracking: Equatable, Sendable {
         }
     }
 
-    /// Ticks a corpse sprite is drawn, counted from the tick its death began.
+    /// Ticks a corpse is drawn, counted from the tick its death began.
     static let deathDurationTicks: UInt64 = 6
 
     private(set) var entries: [UInt64: Entry] = [:]
@@ -126,7 +126,9 @@ public struct CreatureAnimationTracking: Equatable, Sendable {
         figures = updated
     }
 
-    private static func figure(of creature: Creature, tick: UInt64, after last: Figure?) -> Figure {
+    /// The figure of `creature` at `tick`, eased out of `last`, the one it was
+    /// published with before; nil when there is none.
+    static func figure(of creature: Creature, tick: UInt64, after last: Figure?) -> Figure {
         let anatomy = CreatureAnatomy.anatomy(for: creature.kind)
         var joints = [FixedPoint](repeating: .zero, count: anatomy.joints.count)
         CreatureMotion.writeWorldPose(of: creature, into: &joints)

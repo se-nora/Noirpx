@@ -166,6 +166,9 @@
 		A1000000000000000000005A /* MetalRendererTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000005A /* MetalRendererTests.swift */; };
 		A100000000000000000F0202 /* LightingFrameRingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000000000000000F0202 /* LightingFrameRingTests.swift */; };
 		A100000000000000000F02F1 /* WitchMetalTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000000000000000F02F1 /* WitchMetalTests.swift */; };
+		A100000000000000000F0CF3 /* CreatureFigureFrameTimingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000000000000000F0CF3 /* CreatureFigureFrameTimingTests.swift */; };
+		A100000000000000000F0CF2 /* CreatureFigureMetalTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000000000000000F0CF2 /* CreatureFigureMetalTests.swift */; };
+		A100000000000000000F0CF1 /* MetalPictureTestCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000000000000000F0CF1 /* MetalPictureTestCase.swift */; };
 		A100000000000000000E0008 /* HeadlessCommandTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000000000000000E0008 /* HeadlessCommandTests.swift */; };
 		A100000000000000000A5C01 /* SanctuaryPerkHostTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000000000000000A5C01 /* SanctuaryPerkHostTests.swift */; };
 		A100000000000000000A5C02 /* SanctuaryRerollHostTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000000000000000A5C02 /* SanctuaryRerollHostTests.swift */; };
@@ -347,6 +350,9 @@
 		A2000000000000000000005A /* MetalRendererTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalRendererTests.swift; sourceTree = "<group>"; };
 		A200000000000000000F0202 /* LightingFrameRingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LightingFrameRingTests.swift; sourceTree = "<group>"; };
 		A200000000000000000F02F1 /* WitchMetalTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WitchMetalTests.swift; sourceTree = "<group>"; };
+		A200000000000000000F0CF3 /* CreatureFigureFrameTimingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CreatureFigureFrameTimingTests.swift; sourceTree = "<group>"; };
+		A200000000000000000F0CF2 /* CreatureFigureMetalTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CreatureFigureMetalTests.swift; sourceTree = "<group>"; };
+		A200000000000000000F0CF1 /* MetalPictureTestCase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalPictureTestCase.swift; sourceTree = "<group>"; };
 		A200000000000000000E0008 /* HeadlessCommandTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeadlessCommandTests.swift; sourceTree = "<group>"; };
 		A200000000000000000A5C01 /* SanctuaryPerkHostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SanctuaryPerkHostTests.swift; sourceTree = "<group>"; };
 		A200000000000000000A5C02 /* SanctuaryRerollHostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SanctuaryRerollHostTests.swift; sourceTree = "<group>"; };
@@ -586,6 +592,9 @@
 				A2000000000000000000005A /* MetalRendererTests.swift */,
 				A200000000000000000F0202 /* LightingFrameRingTests.swift */,
 				A200000000000000000F02F1 /* WitchMetalTests.swift */,
+				A200000000000000000F0CF3 /* CreatureFigureFrameTimingTests.swift */,
+				A200000000000000000F0CF2 /* CreatureFigureMetalTests.swift */,
+				A200000000000000000F0CF1 /* MetalPictureTestCase.swift */,
 				A200000000000000000E0008 /* HeadlessCommandTests.swift */,
 				A200000000000000000A5C01 /* SanctuaryPerkHostTests.swift */,
 				A200000000000000000A5C02 /* SanctuaryRerollHostTests.swift */,
@@ -942,6 +951,9 @@
 				A1000000000000000000005A /* MetalRendererTests.swift in Sources */,
 				A100000000000000000F0202 /* LightingFrameRingTests.swift in Sources */,
 				A100000000000000000F02F1 /* WitchMetalTests.swift in Sources */,
+				A100000000000000000F0CF3 /* CreatureFigureFrameTimingTests.swift in Sources */,
+				A100000000000000000F0CF2 /* CreatureFigureMetalTests.swift in Sources */,
+				A100000000000000000F0CF1 /* MetalPictureTestCase.swift in Sources */,
 				A100000000000000000E0008 /* HeadlessCommandTests.swift in Sources */,
 				A100000000000000000A5C01 /* SanctuaryPerkHostTests.swift in Sources */,
 				A100000000000000000A5C02 /* SanctuaryRerollHostTests.swift in Sources */,

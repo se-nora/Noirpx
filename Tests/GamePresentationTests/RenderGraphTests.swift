@@ -21,9 +21,7 @@ final class RenderGraphTests: XCTestCase {
             snapshot: snapshot,
             character: run.character,
             witch: nil,
-            // The graph and the monolithic raster shade a creature that is
-            // winding up differently.
-            creatures: run.creatures.filter { $0.state != .windingUp },
+            creatures: run.creatures,
             blastFlash: snapshot.blastFlash,
             projectileSnapshots: snapshot.projectiles,
             debrisSnapshots: snapshot.debris,
@@ -78,7 +76,7 @@ final class RenderGraphTests: XCTestCase {
         XCTAssertEqual(RenderLayer.allCases[1], .materials)
         XCTAssertEqual(RenderLayer.allCases[2], .projectiles)
         XCTAssertEqual(RenderLayer.allCases[3], .particles)
-        XCTAssertEqual(RenderLayer.allCases[4], .creatures)
+        XCTAssertEqual(RenderLayer.allCases[4], .bossAndPickups)
         XCTAssertEqual(RenderLayer.allCases[5], .lighting)
         XCTAssertEqual(RenderLayer.allCases[6], .ui)
 
@@ -324,7 +322,8 @@ final class RenderGraphTests: XCTestCase {
         let camera = RenderCamera(
             position: .zero, columns: viewport.columns, rows: viewport.rows, longEdgeCells: FixtureViewport.longEdgeCells
         )
-        let pixelCount = viewport.columns * viewport.rows
+        let width = viewport.columns * FigureCanvas.pixelsPerCell, height = viewport.rows * FigureCanvas.pixelsPerCell
+        let ambient = RenderLightSource.defaultAmbientLevel
         let crawler = RenderCreature(
             id: 1,
             position: CellPosition(x: 6, y: 0),
@@ -350,65 +349,53 @@ final class RenderGraphTests: XCTestCase {
         let wall = (-5...8).flatMap { y in (3...4).map { x in (CellPosition(x: x, y: y), Material.solid) } }
 
         func render(
+            creatures: [RenderCreature] = [crawler],
             lights: [RenderLightSource],
             materials: [(CellPosition, Material)]
-        ) throws -> (layers: [LayerOutput], composite: [UInt8]) {
+        ) throws -> [UInt8] {
             let frame = RenderFrame(
-                creatures: [crawler],
+                creatures: creatures,
                 particleEmitters: [],
                 lightSources: lights,
                 camera: CameraData(targetCenter: .zero),
                 tick: 1
             )
-            let layers = RenderGraph.executeHeadless(
-                frame: frame,
-                viewport: viewport,
-                camera: camera,
-                snapshot: try LightingFixtureScene.snapshot(materials)
-            )
-            let composite = RenderGraph.composite(
-                layers,
-                viewport: viewport,
-                frame: frame,
-                camera: camera,
-                lighting: .lit(ambient: RenderLightSource.defaultAmbientLevel)
-            )
-            return (layers, composite)
+            let snapshot = try LightingFixtureScene.snapshot(materials)
+            let layers = RenderGraph.executeHeadless(frame: frame, viewport: viewport, camera: camera, snapshot: snapshot)
+            return RenderGraph.image(layers, viewport: viewport, frame: frame, camera: camera, snapshot: snapshot,
+                                     ambient: ambient, width: width, height: height)
         }
 
         let unlit = try render(lights: [], materials: [])
         let lit = try render(lights: [light], materials: [])
         let occluded = try render(lights: [light], materials: wall)
 
-        let creatureLayer = unlit.layers[4].pixels
-        let creaturePixels = (0..<pixelCount).filter { creatureLayer[$0 * 4 + 3] == 255 }
-        XCTAssertFalse(creaturePixels.isEmpty, "The creature is drawn")
-        XCTAssertEqual(lit.layers[4].pixels, creatureLayer)
-        XCTAssertEqual(occluded.layers[4].pixels, creatureLayer)
-        func materialBytes(_ layers: [LayerOutput]) -> [UInt8] {
-            creaturePixels.flatMap { layers[1].pixels[$0 * 4..<$0 * 4 + 4] }
+        func pixel(_ image: [UInt8], _ index: Int) -> ArraySlice<UInt8> { image[index * 4..<index * 4 + 4] }
+        /// The pixels that the creature changes in the picture of these lights and materials.
+        func creaturePixels(_ image: [UInt8], lights: [RenderLightSource],
+                            materials: [(CellPosition, Material)]) throws -> Set<Int> {
+            let empty = try render(creatures: [], lights: lights, materials: materials)
+            return Set((0..<width * height).filter { pixel(image, $0) != pixel(empty, $0) })
         }
-        XCTAssertEqual(materialBytes(lit.layers), materialBytes(unlit.layers))
-        XCTAssertEqual(materialBytes(occluded.layers), materialBytes(unlit.layers), "The wall never draws over the creature")
+        let creature = try creaturePixels(lit, lights: [light], materials: [])
+        XCTAssertFalse(creature.isEmpty, "The creature is drawn")
+        XCTAssertTrue(try creaturePixels(occluded, lights: [light], materials: wall).isSubset(of: creature))
 
-        func brightness(_ composite: [UInt8], _ pixel: Int) -> Int {
-            (0..<3).reduce(0) { $0 + Int(composite[pixel * 4 + $1]) }
+        func brightness(_ image: [UInt8], _ index: Int) -> Int { pixel(image, index).prefix(3).reduce(0) { $0 + Int($1) } }
+        for index in creature {
+            XCTAssertLessThanOrEqual(brightness(unlit, index), brightness(occluded, index))
+            XCTAssertLessThanOrEqual(brightness(occluded, index), brightness(lit, index))
         }
-        for pixel in creaturePixels {
-            XCTAssertLessThanOrEqual(brightness(unlit.composite, pixel), brightness(occluded.composite, pixel))
-            XCTAssertLessThanOrEqual(brightness(occluded.composite, pixel), brightness(lit.composite, pixel))
-        }
-        let unlitSum = creaturePixels.reduce(0) { $0 + brightness(unlit.composite, $1) }
-        let litSum = creaturePixels.reduce(0) { $0 + brightness(lit.composite, $1) }
-        let occludedSum = creaturePixels.reduce(0) { $0 + brightness(occluded.composite, $1) }
+        let unlitSum = creature.reduce(0) { $0 + brightness(unlit, $1) }
+        let litSum = creature.reduce(0) { $0 + brightness(lit, $1) }
+        let occludedSum = creature.reduce(0) { $0 + brightness(occluded, $1) }
         XCTAssertLessThan(unlitSum, occludedSum, "Some light passes the wall")
         XCTAssertLessThan(occludedSum, litSum, "The wall occludes the light")
     }
 
     // MARK: - Parity-risky fixtures
 
-    /// Test pass order: projectile drawn before creature means creature overwrites projectile at overlap.
-    /// This catches regressions where pass order is swapped.
+    /// A projectile is behind a creature: it shows between the limbs, and never on the figure.
     func testCreatureOverlapsProjectile() throws {
         let (snapshot, frame, viewport, character) = try makeTestFrame(seed: 0xDEAD_BEEF_CAFE_BABE)
         let camera = makeCamera(viewport: viewport, character: character)
@@ -439,9 +426,8 @@ final class RenderGraphTests: XCTestCase {
             hasImpacted: false
         )
 
-        // Inject a crawler creature at the same overlap position (lower-left of creature body).
-        // crawler is 4x3, so its bottom-left pixel at dx=0, dy=0 maps to overlap position.
-        let creaturePosition = CellPosition(x: overlapX, y: overlapY)
+        // A crawler over the same cell.
+        let creaturePosition = CellPosition(x: overlapX - 1, y: overlapY - 1)
         let renderCreature = RenderCreature(
             id: 42,
             position: creaturePosition,
@@ -455,59 +441,33 @@ final class RenderGraphTests: XCTestCase {
             isFrozen: false
         )
 
-        var modifiedFrame = frame
-        modifiedFrame = RenderFrame(
-            creatures: [renderCreature],
-            particleEmitters: [],
-            lightSources: frame.lightSources,
-            camera: frame.camera,
-            tick: frame.tick,
-            projectiles: [projSnapshot],
-            debris: frame.debris,
-            blastFlash: frame.blastFlash
-        )
-
-        let outputs = RenderGraph.executeHeadless(
-            frame: modifiedFrame,
-            viewport: viewport,
-            camera: camera,
-            snapshot: snapshot
-        )
-
-        // Projectile is pass 2, creature is pass 4. At overlap, creature (opaque) overwrites projectile.
-        // Project the overlap pixel to screen coordinates.
-        let camX = Int(camera.position.x.rounded())
-        let camY = Int(camera.position.y.rounded())
-        let screenX = overlapX - camX + viewport.columns / 2
-        let screenY = viewport.rows / 2 - 1 - overlapY + camY
-
-        guard (0..<viewport.columns).contains(screenX), (0..<viewport.rows).contains(screenY) else {
-            XCTFail("Overlap pixel out of viewport"); return
+        let width = viewport.columns * FigureCanvas.pixelsPerCell, height = viewport.rows * FigureCanvas.pixelsPerCell
+        func picture(creatures: [RenderCreature], projectiles: [ProjectileSnapshot]) -> [UInt8] {
+            let frame = RenderFrame(
+                creatures: creatures,
+                particleEmitters: [],
+                lightSources: frame.lightSources,
+                camera: frame.camera,
+                tick: frame.tick,
+                projectiles: projectiles,
+                debris: frame.debris,
+                blastFlash: frame.blastFlash
+            )
+            let layers = RenderGraph.executeHeadless(frame: frame, viewport: viewport, camera: camera, snapshot: snapshot)
+            return RenderGraph.image(layers, viewport: viewport, frame: frame, camera: camera, snapshot: snapshot,
+                                     ambient: 1, width: width, height: height)
         }
-
-        let pixelCount = viewport.columns * viewport.rows
-        var basePixels = outputs[0].pixels
-        for i in 1..<5 {
-            for p in 0..<pixelCount {
-                if outputs[i].pixels[p * 4 + 3] == 0xff {
-                    basePixels[p * 4] = outputs[i].pixels[p * 4]
-                    basePixels[p * 4 + 1] = outputs[i].pixels[p * 4 + 1]
-                    basePixels[p * 4 + 2] = outputs[i].pixels[p * 4 + 2]
-                    basePixels[p * 4 + 3] = outputs[i].pixels[p * 4 + 3]
-                }
-            }
+        /// The pixels in which two pictures differ.
+        func difference(_ first: [UInt8], _ second: [UInt8]) -> Set<Int> {
+            Set((0..<width * height).filter { first[$0 * 4..<$0 * 4 + 4] != second[$0 * 4..<$0 * 4 + 4] })
         }
-
-        let index = screenY * viewport.columns + screenX
-        // crawler base color = 0xff776655 (0xAABBGGRR, byte0=R)
-        // Little-endian RGB: byte[0]=R=0x55, byte[1]=G=0x66, byte[2]=B=0x77, byte[3]=A=0xFF
-        let expectedR = UInt8(0x55)
-        let expectedG = UInt8(0x66)
-        let expectedB = UInt8(0x77)
-        XCTAssertEqual(basePixels[index * 4], expectedR, "Creature should overwrite projectile at overlap (R)")
-        XCTAssertEqual(basePixels[index * 4 + 1], expectedG, "Creature should overwrite projectile at overlap (G)")
-        XCTAssertEqual(basePixels[index * 4 + 2], expectedB, "Creature should overwrite projectile at overlap (B)")
-        XCTAssertEqual(basePixels[index * 4 + 3], 0xff, "Alpha should be opaque")
+        let empty = picture(creatures: [], projectiles: [])
+        let creature = difference(picture(creatures: [renderCreature], projectiles: []), empty)
+        let projectile = difference(picture(creatures: [], projectiles: [projSnapshot]), empty)
+        let both = picture(creatures: [renderCreature], projectiles: [projSnapshot])
+        XCTAssertFalse(creature.isDisjoint(with: projectile), "they do not overlap")
+        XCTAssertEqual(difference(both, picture(creatures: [renderCreature], projectiles: [])),
+                       projectile.subtracting(creature))
     }
 
     /// The materials layer shows the scene in the character box; the witch has

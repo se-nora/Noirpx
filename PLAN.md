@@ -1422,8 +1422,11 @@ digests are the same without the floor.
   `CreatureMotion` derives the pose from the `Creature` on every call instead of
   keeping an animation state as the witch does, so creatures add nothing to
   saves or digests. The price is that a pose cannot blend from the one before.
+  Every renderer draws the creature as a figure on these joints, so hits and
+  the picture share one skeleton and there are no sprites to keep in step with it.
   Contract: [Anatomy](docs/interfaces/creatures.md#anatomy),
-  [Pose](docs/interfaces/creatures.md#pose).
+  [Pose](docs/interfaces/creatures.md#pose),
+  [Figure](docs/interfaces/creatures.md#figure).
 - **Wand parts roll from their own table and stream.** `WandPartDropTable` is an
   exhaustive switch over creature kinds, so a new kind has to decide what it
   drops, and `WandPartLoot` rolls from the death's loot seed under its own salt.
@@ -1514,23 +1517,27 @@ digests are the same without the floor.
   between the two newest ticks with the frame pair and alpha the follow camera moved with
   (`CameraController.entityInterpolation(for:)`; alpha 0 is the previous tick,
   1 the current one). `RenderGraph.execute(previousFrame:interpolationAlpha:)`
-  blends once before the passes (`EntityInterpolation.blend`, a pure function
-  of the pair and alpha): no previous frame or an alpha of 1 draws the current
+  blends the projectiles once before the passes (`EntityInterpolation.blend`);
+  `RenderFrame.drawnCreatures(previous:alpha:)` and `drawnWitch(previous:alpha:)`
+  blend the joints of the figures. All are pure functions of the pair and
+  alpha: no previous frame or an alpha of 1 draws the current
   frame byte for byte. A creature matches its previous self by id and kind, a
   projectile by id and blueprint; a spawned entity draws at its current
   position and a removed one is not drawn. A jump of more than
   `teleportCells` (32) on either axis between the paired ticks draws at the
   current position; ids restart with a new level, so a reused id of the same
   kind within that distance can glide for at most one tick interval. Offsets
-  round half away from zero; projectiles blend in Q8 before `.cell()`, so a
-  sprite and its hit flash land on whole cells. A frame older than the
+  round half away from zero; projectiles blend in Q8 before `.cell()`, so they
+  land on whole cells, while the joints of a figure keep their place within a
+  cell. A frame older than the
   camera's current one and scenario playback draw at their own tick
   positions. The light at the tip of the witch's wand follows the drawn witch.
   Everything else in the frame (facing, animation, hit flash, the other
-  lights, debris, blast flash) comes from the current tick. The witch is
-  decided once for her whole body, never per joint, so no joint can blend while
-  another snaps: a changed discontinuity counter or a root jump past
-  `teleportCells` draws every joint at the current tick. Her rig only follows
+  lights, debris, blast flash) comes from the current tick. A figure is
+  decided once for its whole body, never per joint, so no joint can blend while
+  another snaps: a root jump past `teleportCells`, a changed discontinuity
+  counter of the witch, or a turn of any creature but a worm draws every joint at
+  the current tick. The witch's rig only follows
   the character, so it stays out of digests and saves: it can change without a
   save version or a change to recorded digests.
 - **Lighting model:** light falls on the world rather than glowing in the air.
@@ -1614,8 +1621,9 @@ digests are the same without the floor.
   it: `lightMasks` sets bit 1 of the glint texel's flags for every known
   emitting cell (bit 0 is the glint surface; border texels included, unknown
   cells excluded), and the CPU map and the kernel apply the floor after the
-  light sum. Empty air, cold pitch and oil, debris, projectiles, the blast
-  flash and creatures get no floor. The
+  light sum. Empty air, cold pitch and oil, debris, projectiles and the blast
+  flash get no floor. In the figures of the witch and the creatures only the
+  glowing pixels get it, when the figure is drawn over the lit cells. The
   kernel runs in threadgroups 16 texels wide whose height divides 16, so each
   threadgroup lies inside one tile and walks one list. Lists take
   `4E + 4(T + 1)` bytes for `E` entries and `T` tiles, with `E` at most lights

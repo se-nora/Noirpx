@@ -11,12 +11,12 @@ final class CreatureFigureLayerTimingTests: XCTestCase {
             throw XCTSkip("Set NOIRPX_BENCHMARK=1 to time the creature figure layer.")
         }
         let warmUpCalls = 50, timedCalls = 501
-        let columns = 509, rows = 286
+        let columns = FixtureViewport.longEdgeCells, rows = columns * 9 / 16
         let camera = CellPosition(x: 10, y: 10)
         let kinds = Creature.Kind.allCases
-        // 18 by 9 places, 26 by 28 cells apart, so that even a worm is in view.
+        // 18 by 9 places, 23 by 26 cells apart, so that even a worm is in view.
         let creatures = try (0..<StreamedCreatures.maxLiveCreatures).map { index in
-            let position = CellPosition(x: camera.x - 225 + 26 * (index % 18), y: camera.y - 115 + 28 * (index / 18))
+            let position = CellPosition(x: camera.x - 196 + 23 * (index % 18), y: camera.y - 104 + 26 * (index / 18))
             let source = try XCTUnwrap(CreatureFigurePictures.creature(kinds[index % kinds.count], .walk,
                                                                        facing: index.isMultiple(of: 2) ? 1 : -1,
                                                                        at: position))

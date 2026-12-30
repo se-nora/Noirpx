@@ -8,12 +8,12 @@ public enum RenderLayer: CaseIterable, Sendable {
     case materials
     case projectiles
     case particles
-    case creatures
+    case bossAndPickups
     case lighting
     case ui
 
     public static var allCases: [RenderLayer] {
-        [.background, .materials, .projectiles, .particles, .creatures, .lighting, .ui]
+        [.background, .materials, .projectiles, .particles, .bossAndPickups, .lighting, .ui]
     }
 }
 
@@ -39,8 +39,8 @@ public struct RenderContext: @unchecked Sendable {
     public let frameIndex: UInt64
     /// Where this display frame sits between the previous tick (0) and the
     /// current tick (1); 1 draws everything at the current tick. Clamped to
-    /// 0...1. `RenderGraph.execute` has already applied it to creature and
-    /// projectile positions, so passes need not read it.
+    /// 0...1. `RenderGraph.execute` has already applied it to projectile
+    /// positions, so passes need not read it.
     public let interpolationAlpha: Float
     /// The Metal device (nil in headless mode). Typed as Any? so GamePresentation
     /// does not need to import Metal.
@@ -98,11 +98,12 @@ public final class RenderGraph: Sendable {
     /// Executes all passes in order and returns individual layer outputs.
     /// Does not composite; call `composite(_:viewport:frame:camera:lighting:)` on the result.
     /// Set `includeLighting` to false when the host generates the light layer on GPU.
-    /// With `previousFrame`, creatures and projectiles are drawn `interpolationAlpha`
-    /// of the way from their previous to their current tick positions, and the wand
-    /// light shines from the wand tip of the witch blended the same way
+    /// With `previousFrame`, projectiles are drawn `interpolationAlpha` of the way
+    /// from their previous to their current tick positions, and the wand light
+    /// shines from the wand tip of the witch blended the same way
     /// (`EntityInterpolation.blend`); every other input comes from `frame`. No
-    /// previous frame or an alpha of 1 draws `frame` exactly.
+    /// previous frame or an alpha of 1 draws `frame` exactly. The witch and the
+    /// creatures are in no layer; `image` draws them.
     public func execute(
         frame: RenderFrame,
         viewport: FixtureViewport,
@@ -149,13 +150,13 @@ public final class RenderGraph: Sendable {
     }
 
     /// The default graph: 7 passes replicating the current pipeline.
-    /// Order: background, materials, projectiles, particles, creatures, lighting, ui.
+    /// Order: background, materials, projectiles, particles, boss and pickups, lighting, ui.
     public static let defaultGraph = RenderGraph(passes: [
         BackgroundPass(),
         MaterialPass(),
         ProjectilePass(),
         ParticlePass(),
-        CreaturePass(),
+        BossAndPickupPass(),
         LightingPass(),
         UIPass()
     ])
@@ -169,11 +170,11 @@ public final class RenderGraph: Sendable {
     /// Composite steps, in order:
     /// 1. Background layer (index 0) seeds the buffer — fully opaque clear color.
     /// 2. Layer 1 (materials): opaque overwrite.
-    /// 3. Layers 2..<5 (projectiles, particles, creatures), by
+    /// 3. Layers 2..<5 (projectiles, particles, boss and pickups), by
     ///    `compositeDynamicLayers`:
     ///    - Index 3 (particles): source-over alpha blend using pixel alpha.
-    ///    - Others (projectiles index 2, creatures index 4): opaque overwrite.
-    ///    This preserves FixturePixels parity for debris/projectiles/creatures.
+    ///    - Others (projectiles index 2, boss and pickups index 4): opaque overwrite.
+    ///    This preserves FixturePixels parity for debris, projectiles, boss and pickups.
     /// 4. Blast flash overlay: age-faded source-over of
     ///    `FixturePixels.blastFlashColor` onto the union of the flash cells
     ///    (`frame.blastFlash.cells`) and their shockwave rings, projected using
@@ -188,8 +189,8 @@ public final class RenderGraph: Sendable {
     /// 7. UI layer (index 6): opaque pixels overwrite, never lit (stub: all
     ///    transparent, no-op).
     ///
-    /// The result has one pixel per cell and does not hold the witch, who is
-    /// drawn in quarter cells; `image` adds her.
+    /// The result has one pixel per cell and does not hold the witch and the
+    /// creatures, which are drawn in quarter cells; `image` adds them.
     public static func composite(
         _ layers: [LayerOutput],
         viewport: FixtureViewport,
@@ -201,10 +202,10 @@ public final class RenderGraph: Sendable {
     }
 
     /// The complete lit picture at `width` x `height` RGBA pixels: the lit
-    /// composite of `layers`, upscaled nearest, with the witch over it.
-    /// Everything drawn after her hides or tints her, opaque UI cells included.
-    /// `layers` is the output of `execute` for the same arguments;
-    /// `previousFrame` and `interpolationAlpha` place her between two ticks.
+    /// composite of `layers`, upscaled nearest, with the witch and then the
+    /// creatures over it. Everything drawn after them hides or tints them, opaque
+    /// UI cells included. `layers` is the output of `execute` for the same arguments;
+    /// `previousFrame` and `interpolationAlpha` place them between two ticks.
     /// Without a snapshot she has no hazard marks.
     ///
     /// - Precondition: `layers` holds the lighting layer (index 5).
@@ -225,9 +226,12 @@ public final class RenderGraph: Sendable {
         let witch = witchLayer(layers, viewport: viewport, frame: frame, camera: camera, snapshot: snapshot,
                                flash: cells.flash, previousFrame: previousFrame,
                                interpolationAlpha: interpolationAlpha)
+        let figures = figureLayer(layers, viewport: viewport, frame: frame, camera: camera, flash: cells.flash,
+                                  previousFrame: previousFrame, interpolationAlpha: interpolationAlpha)
         var image = upscaleNearest(cells.pixels, fromWidth: viewport.columns, fromHeight: viewport.rows,
                                    toWidth: width, toHeight: height)
         witch.composite(onto: &image, width: width, height: height, lightMap: layers[5].pixels, ambient: ambient)
+        figures.composite(onto: &image, width: width, height: height, lightMap: layers[5].pixels, ambient: ambient)
         return image
     }
 
@@ -253,6 +257,29 @@ public final class RenderGraph: Sendable {
         witch.hideExitDashes(boundaryRow: frame.exitBoundaryRow, tick: frame.tick)
         if layers.count > 6 { witch.hideOpaqueCells(of: layers[6]) }
         return witch
+    }
+
+    /// The creatures of `frame` with everything in front of them resolved: boss and
+    /// pickups, blast flash, exit band and opaque UI cells. Projectiles and
+    /// particles are behind them.
+    static func figureLayer(
+        _ layers: [LayerOutput],
+        viewport: FixtureViewport,
+        frame: RenderFrame,
+        camera: RenderCamera,
+        flash: BlastFlashCoverage?,
+        previousFrame: RenderFrame? = nil,
+        interpolationAlpha: Float = 1
+    ) -> CreatureFigureLayer {
+        var figures = CreatureFigureLayer()
+        figures.draw(frame.drawnCreatures(previous: previousFrame, alpha: interpolationAlpha),
+                     cameraX: Int(camera.position.x.rounded()), cameraY: Int(camera.position.y.rounded()),
+                     columns: viewport.columns, rows: viewport.rows)
+        if layers.count > 4 { figures.hideOpaqueCells(of: layers[4]) }
+        figures.applyFlash(flash)
+        figures.hideExitDashes(boundaryRow: frame.exitBoundaryRow, tick: frame.tick)
+        if layers.count > 6 { figures.hideOpaqueCells(of: layers[6]) }
+        return figures
     }
 
     /// `composite`, and the cells its blast flash blended, so that the witch
@@ -286,7 +313,7 @@ public final class RenderGraph: Sendable {
             }
         }
 
-        // Step 3: projectiles, particles and creatures (layers 2..<5).
+        // Step 3: projectiles, particles, boss and pickups (layers 2..<5).
         compositeDynamicLayers(layers, onto: &composite, pixelCount: pixelCount)
         // Step 3: blast flash overlay (age-faded source-over of existing pixels).
         var flash: BlastFlashCoverage?
@@ -352,11 +379,11 @@ public final class RenderGraph: Sendable {
     }
 
     /// Composite the dynamic layers onto `rgba`, in order: projectiles (index 2),
-    /// particles (index 3), creatures (index 4). Layers missing from a shorter
-    /// list are not drawn. Used by `composite` and by the Metal host's draw.
+    /// particles (index 3), boss and pickups (index 4). Layers missing from a
+    /// shorter list are not drawn. Used by `composite` and by the Metal host's draw.
     ///
-    /// - Projectiles and creatures overwrite RGBA where their alpha is 255 and
-    ///   draw nothing at any other alpha.
+    /// - Projectiles, boss and pickups overwrite RGBA where their alpha is 255
+    ///   and draw nothing at any other alpha.
     /// - Particles blend with their pixel alpha by `sourceOver`. Alpha 0 draws
     ///   nothing, 255 copies the colour, and every pixel drawn gets alpha 255.
     ///
@@ -388,7 +415,7 @@ public final class RenderGraph: Sendable {
                     rgba[p * 4 + 3] = 0xFF
                 }
             } else {
-                // Projectiles/creatures: opaque overwrite
+                // Projectiles, boss and pickups: opaque overwrite
                 for p in 0..<pixelCount {
                     if layer.pixels[p * 4 + 3] == 255 {
                         rgba[p * 4]     = layer.pixels[p * 4]

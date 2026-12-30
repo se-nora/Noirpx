@@ -119,6 +119,15 @@ public struct RenderFrameBuilder {
         .sorted { $0.id < $1.id }
     }
 
+    /// The living `creatures` as a first frame at `tick` publishes them: in the
+    /// pose of this tick, with no earlier figure to ease out of.
+    static func livingCreatures(_ creatures: [Creature], tick: UInt64) -> [RenderCreature] {
+        creatures.filter(\.alive).map { creature in
+            makeRenderCreature(creature: creature, animationEntryTick: tick,
+                               figure: CreatureAnimationTracking.figure(of: creature, tick: tick, after: nil))
+        }
+    }
+
     /// Creates a RenderCreature from a simulation Creature.
     private static func makeRenderCreature(creature: Creature, animationEntryTick: UInt64,
                                            figure: CreatureAnimationTracking.Figure) -> RenderCreature {

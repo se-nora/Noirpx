@@ -79,9 +79,10 @@ public struct WitchLayer: Sendable {
         for mark in marks { hide(column: mark.index % columns, row: mark.index / columns) }
     }
 
-    /// Resolves projectiles (layer 2), particles (3) and creatures (4) by the
+    /// Resolves projectiles (layer 2), particles (3), boss and pickups (4) by the
     /// rules of `RenderGraph.compositeDynamicLayers`. `layers` starts at layer 0;
-    /// layers missing from a shorter list hide nothing.
+    /// layers missing from a shorter list hide nothing. Creatures are figures of
+    /// their own, drawn over her (`CreatureFigureLayer`).
     public mutating func applyDynamicLayers(_ layers: [LayerOutput]) {
         updatePictures { $0.applyDynamicLayers(layers) }
     }

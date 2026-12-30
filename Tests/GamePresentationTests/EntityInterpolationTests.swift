@@ -34,18 +34,9 @@ final class EntityInterpolationTests: XCTestCase {
         x - 20 + Scene.viewport.columns / 2
     }
 
-    private static func alphaByte(_ pixels: [UInt8], column: Int, row: Int) -> UInt8 {
-        pixels[(row * Scene.viewport.columns + column) * 4 + 3]
-    }
-
-    private static func brightness(_ pixels: [UInt8], column: Int, row: Int) -> Int {
-        let index = (row * Scene.viewport.columns + column) * 4
-        return Int(pixels[index]) + Int(pixels[index + 1]) + Int(pixels[index + 2])
-    }
-
     private static func assertSameImage(
-        _ drawn: (layers: [[UInt8]], unlit: [UInt8], lit: [UInt8]),
-        _ reference: (layers: [[UInt8]], unlit: [UInt8], lit: [UInt8]),
+        _ drawn: Scene.Drawing,
+        _ reference: Scene.Drawing,
         _ message: String,
         file: StaticString = #filePath,
         line: UInt = #line
@@ -55,6 +46,7 @@ final class EntityInterpolationTests: XCTestCase {
         }
         XCTAssertTrue(drawn.unlit == reference.unlit, "\(message): unlit composite", file: file, line: line)
         XCTAssertTrue(drawn.lit == reference.lit, "\(message): lit composite", file: file, line: line)
+        XCTAssertTrue(drawn.image == reference.image, "\(message): whole picture", file: file, line: line)
     }
 
     // MARK: - Context
@@ -71,10 +63,9 @@ final class EntityInterpolationTests: XCTestCase {
         for (alpha, x) in zip(Self.alphas, 10...14) {
             let drawn = Scene.render(current, previous: previous, alpha: alpha)
             let reference = Scene.render(Self.crawlerFrame(x: x))
-            XCTAssertTrue(drawn.layers[4] == reference.layers[4], "alpha \(alpha): creature layer")
-            XCTAssertTrue(drawn.unlit == reference.unlit, "alpha \(alpha): unlit composite")
+            XCTAssertTrue(drawn.image == reference.image, "alpha \(alpha)")
         }
-        XCTAssertFalse(Scene.render(Self.crawlerFrame(x: 12)).layers[4] == Scene.render(current).layers[4],
+        XCTAssertFalse(Scene.render(Self.crawlerFrame(x: 12)).image == Scene.render(current).image,
                        "the midpoint reference must differ from the current tick")
     }
 
@@ -99,55 +90,27 @@ final class EntityInterpolationTests: XCTestCase {
         )
     }
 
-    func testHitFlashFollowsInterpolatedSprite() {
+    func testHitFlashFollowsInterpolatedFigure() {
         let flash = UInt8(Creature.hitFlashDurationTicks)
         let previous = Self.crawlerFrame(x: 10, tick: 9, hitFlashTicks: flash)
         let current = Self.crawlerFrame(x: 14, hitFlashTicks: flash)
-        let drawn = Scene.render(current, previous: previous, alpha: 0.5).layers[4]
-        XCTAssertTrue(drawn == Scene.render(Self.crawlerFrame(x: 12, hitFlashTicks: flash)).layers[4])
-
-        let unflashed = Scene.render(Self.crawlerFrame(x: 12)).layers[4]
-        let spriteColumns = Self.screenColumn(cellX: 12)..<Self.screenColumn(cellX: 16)
-        var opaqueCount = 0
-        for column in spriteColumns {
-            for row in 0..<Scene.viewport.rows where Self.alphaByte(unflashed, column: column, row: row) > 0 {
-                opaqueCount += 1
-                XCTAssertGreaterThan(Self.brightness(drawn, column: column, row: row),
-                                     Self.brightness(unflashed, column: column, row: row),
-                                     "sprite pixel (\(column), \(row)) is not flashed")
-            }
-        }
-        XCTAssertGreaterThan(opaqueCount, 0)
-
-        let currentDrawn = Scene.render(current).layers[4]
-        for cellX in [16, 17] {
-            let column = Self.screenColumn(cellX: cellX)
-            let rows = 0..<Scene.viewport.rows
-            XCTAssertTrue(rows.allSatisfy { Self.alphaByte(drawn, column: column, row: $0) == 0 },
-                          "cell column \(cellX) holds a flash at the current position")
-            XCTAssertTrue(rows.contains { Self.alphaByte(currentDrawn, column: column, row: $0) > 0 },
-                          "cell column \(cellX) must be covered at the current tick")
-        }
+        let drawn = Scene.render(current, previous: previous, alpha: 0.5).image
+        XCTAssertTrue(drawn == Scene.render(Self.crawlerFrame(x: 12, hitFlashTicks: flash)).image)
+        XCTAssertFalse(drawn == Scene.render(Self.crawlerFrame(x: 12)).image, "the flash must show")
     }
 
     func testCurrentAnimationStateKept() {
         let previous = Scene.frame(tick: 9, creatures: [
-            Scene.crawler(at: CellPosition(x: 10, y: 6), animationState: .walk, facing: 1), Scene.basher
+            Scene.crawler(at: CellPosition(x: 10, y: 6), animationState: .walk), Scene.basher
         ])
         let currentCrawler = Scene.crawler(
-            at: CellPosition(x: 14, y: 6), velocity: SIMD2<Int32>(4, 0), animationState: .attack, facing: -1)
+            at: CellPosition(x: 14, y: 6), velocity: SIMD2<Int32>(4, 0), animationState: .attack, hitFlashTicks: 2)
         let current = Scene.frame(creatures: [currentCrawler, Scene.basher])
 
-        let blended = EntityInterpolation.blend(previous: previous, current: current, alpha: 0.5)
-        let creature = blended.creatures[0]
-        XCTAssertEqual(creature.position, CellPosition(x: 12, y: 6))
-        XCTAssertEqual(creature.animationState, .attack)
-        XCTAssertEqual(creature.facing, -1)
-        XCTAssertEqual(creature.velocity, SIMD2<Int32>(4, 0))
-        XCTAssertEqual(creature.hitFlashTicks, currentCrawler.hitFlashTicks)
-
-        let reference = Scene.frame(creatures: [currentCrawler.moved(to: CellPosition(x: 12, y: 6)), Scene.basher])
-        XCTAssertTrue(Scene.render(current, previous: previous, alpha: 0.5).layers[4] == Scene.render(reference).layers[4])
+        var creature = current.drawnCreatures(previous: previous, alpha: 0.5)[0]
+        XCTAssertNotEqual(creature.joints, currentCrawler.joints)
+        creature.joints = currentCrawler.joints
+        XCTAssertEqual(creature, currentCrawler, "only the joints are blended")
     }
 
     // MARK: - Spawn and removal
@@ -199,15 +162,8 @@ final class EntityInterpolationTests: XCTestCase {
     // MARK: - Matching and thresholds
 
     func testTeleportThresholdBothSides() {
-        let origin = CellPosition(x: 0, y: 0)
         for sign in [1, -1] {
             for (delta, expected) in [(4, 2), (32, 16)] {
-                XCTAssertEqual(
-                    EntityInterpolation.blendedCell(from: origin, to: CellPosition(x: sign * delta, y: 0), alpha: 0.5),
-                    CellPosition(x: sign * expected, y: 0))
-                XCTAssertEqual(
-                    EntityInterpolation.blendedCell(from: origin, to: CellPosition(x: 0, y: sign * delta), alpha: 0.5),
-                    CellPosition(x: 0, y: sign * expected))
                 XCTAssertEqual(
                     EntityInterpolation.blendedPoint(
                         from: FixedPoint(x: 0, y: 0), to: FixedPoint(x: Int32(sign * delta * 256), y: 0), alpha: 0.5),
@@ -217,8 +173,6 @@ final class EntityInterpolationTests: XCTestCase {
                         from: FixedPoint(x: 0, y: 0), to: FixedPoint(x: 0, y: Int32(sign * delta * 256)), alpha: 0.5),
                     FixedPoint(x: 0, y: Int32(sign * expected * 256)))
             }
-            XCTAssertNil(EntityInterpolation.blendedCell(from: origin, to: CellPosition(x: sign * 33, y: 0), alpha: 0.5))
-            XCTAssertNil(EntityInterpolation.blendedCell(from: origin, to: CellPosition(x: 0, y: sign * 33), alpha: 0.5))
             for raw in [sign * (32 * 256 + 1), sign * 33 * 256] {
                 XCTAssertNil(EntityInterpolation.blendedPoint(
                     from: FixedPoint(x: 0, y: 0), to: FixedPoint(x: Int32(raw), y: 0), alpha: 0.5))
@@ -226,24 +180,17 @@ final class EntityInterpolationTests: XCTestCase {
                     from: FixedPoint(x: 0, y: 0), to: FixedPoint(x: 0, y: Int32(raw)), alpha: 0.5))
             }
         }
-        XCTAssertNil(EntityInterpolation.blendedCell(
-            from: CellPosition(x: Int.min, y: 0), to: CellPosition(x: Int.max, y: 0), alpha: 0.5))
 
         // Through the frame: a 33-cell jump draws at the current tick, a 32-cell one glides.
-        let current = Scene.frame(
-            creatures: [Scene.crawler(at: CellPosition(x: 14, y: 6))],
-            projectiles: [Scene.projectile(at: .fromCells(x: 14, y: 15))])
+        let current = Scene.frame(projectiles: [Scene.projectile(at: .fromCells(x: 14, y: 15))])
         let teleported = Scene.frame(
             tick: 9,
-            creatures: [Scene.crawler(at: CellPosition(x: 14 - 33, y: 6))],
             projectiles: [Scene.projectile(at: .fromCells(x: 14, y: 15 + 33))])
         XCTAssertEqual(EntityInterpolation.blend(previous: teleported, current: current, alpha: 0.5), current)
         let glided = Scene.frame(
             tick: 9,
-            creatures: [Scene.crawler(at: CellPosition(x: 14 - 32, y: 6))],
             projectiles: [Scene.projectile(at: .fromCells(x: 14, y: 15 + 32))])
         let blended = EntityInterpolation.blend(previous: glided, current: current, alpha: 0.5)
-        XCTAssertEqual(blended.creatures[0].position, CellPosition(x: -2, y: 6))
         XCTAssertEqual(blended.projectiles[0].position, .fromCells(x: 14, y: 31))
     }
 
@@ -258,7 +205,7 @@ final class EntityInterpolationTests: XCTestCase {
         let kindMismatch = Scene.frame(tick: 9, creatures: [
             Scene.crawler(at: CellPosition(x: 5, y: 6), kind: .scuttler), Scene.basher
         ])
-        XCTAssertEqual(EntityInterpolation.blend(previous: kindMismatch, current: current, alpha: 0.5), current,
+        XCTAssertEqual(current.drawnCreatures(previous: kindMismatch, alpha: 0.5), current.creatures,
                        "creature kind mismatch")
 
         let blueprints = RecipeRegistry.blueprintById.keys.sorted()
@@ -274,7 +221,7 @@ final class EntityInterpolationTests: XCTestCase {
             Scene.crawler(id: Scene.crawlerId, at: Scene.basherPosition, kind: .basher),
             Scene.crawler(id: Scene.basherId, at: Scene.crawlerPosition, kind: .crawler)
         ])
-        XCTAssertEqual(EntityInterpolation.blend(previous: previousLevel, current: current, alpha: 0.5), current,
+        XCTAssertEqual(current.drawnCreatures(previous: previousLevel, alpha: 0.5), current.creatures,
                        "level change with reused ids")
         Self.assertSameImage(Scene.render(current, previous: previousLevel, alpha: 0.5), Scene.render(current),
                              "level change with reused ids")
@@ -298,11 +245,7 @@ final class EntityInterpolationTests: XCTestCase {
         }
         XCTAssertEqual(EntityInterpolation.offset(delta: 1, alpha: 0.5), 1)
         XCTAssertEqual(EntityInterpolation.offset(delta: -1, alpha: 0.5), -1)
-        // From -10 toward -14 at alpha 0.25: delta -4, offset -1, drawn at -11.
         XCTAssertEqual(EntityInterpolation.offset(delta: -4, alpha: 0.25), -1)
-        XCTAssertEqual(
-            EntityInterpolation.blendedCell(from: CellPosition(x: -10, y: 0), to: CellPosition(x: -14, y: 0), alpha: 0.25),
-            CellPosition(x: -11, y: 0))
         XCTAssertEqual(EntityInterpolation.offset(delta: -10, alpha: 0.25), -3)
     }
 
@@ -312,14 +255,14 @@ final class EntityInterpolationTests: XCTestCase {
         XCTAssertEqual(EntityInterpolation.clampedAlpha(1.5), 1)
         XCTAssertEqual(EntityInterpolation.clampedAlpha(0.25), 0.25)
 
-        let previous = Self.crawlerFrame(x: 10, tick: 9)
-        let current = Self.crawlerFrame(x: 14)
+        let previous = Self.projectileFrame(at: .fromCells(x: 10, y: 15), tick: 9)
+        let current = Self.projectileFrame(at: .fromCells(x: 14, y: 15))
         XCTAssertEqual(EntityInterpolation.blend(previous: previous, current: current, alpha: .nan), current)
         XCTAssertEqual(EntityInterpolation.blend(previous: previous, current: current, alpha: 1.5), current)
         XCTAssertEqual(EntityInterpolation.blend(previous: previous, current: current, alpha: -0.5),
                        EntityInterpolation.blend(previous: previous, current: current, alpha: 0))
-        XCTAssertTrue(Scene.render(current, previous: previous, alpha: -0.5).layers[4]
-                      == Scene.render(Self.crawlerFrame(x: 10)).layers[4])
+        XCTAssertTrue(Scene.render(Self.crawlerFrame(x: 14), previous: Self.crawlerFrame(x: 10, tick: 9), alpha: -0.5).image
+                      == Scene.render(Self.crawlerFrame(x: 10)).image)
     }
 
     func testBlendKeepsEveryOtherField() {
@@ -330,13 +273,9 @@ final class EntityInterpolationTests: XCTestCase {
         let shifted = Scene.shifted(frame, dx: -3, dy: 2, tick: 9)
         let blended = EntityInterpolation.blend(previous: shifted, current: frame, alpha: 0.5)
         XCTAssertNotEqual(blended, frame)
-        XCTAssertEqual(blended.creatures.map(\.position), [CellPosition(x: 7, y: 7), CellPosition(x: 27, y: 7)])
         XCTAssertEqual(blended.projectiles.map(\.position),
                        [FixedPoint(x: 18 * 256 - 384, y: 15 * 256 + 256)])
-        XCTAssertEqual(blended.replacingEntities(creatures: frame.creatures, projectiles: frame.projectiles, witch: nil), frame)
-        for (drawn, original) in zip(blended.creatures, frame.creatures) {
-            XCTAssertEqual(drawn.moved(to: original.position), original)
-        }
+        XCTAssertEqual(blended.replacingEntities(projectiles: frame.projectiles, witch: nil), frame)
     }
 
     func testPureRepeatable() {
@@ -376,11 +315,8 @@ final class EntityInterpolationTests: XCTestCase {
         XCTAssertEqual(pair.previous, frame10)
         XCTAssertEqual(pair.alpha, 0.5)
         XCTAssertEqual(camera.position, target10 + (target11 - target10) * pair.alpha)
-        let drawn = RenderGraph.defaultGraph.execute(
-            frame: frame11, viewport: Scene.viewport, camera: Scene.camera,
-            previousFrame: pair.previous, interpolationAlpha: pair.alpha)
-        XCTAssertTrue(drawn[4].pixels
-                      == Scene.render(Self.crawlerFrame(x: 12, tick: 11, cameraTarget: target11)).layers[4])
+        XCTAssertTrue(Scene.render(frame11, previous: pair.previous, alpha: pair.alpha).image
+                      == Scene.render(Self.crawlerFrame(x: 12, tick: 11, cameraTarget: target11)).image)
 
         pair = controller.entityInterpolation(for: frame10)
         XCTAssertNil(pair.previous, "late older frame")
@@ -412,7 +348,7 @@ final class EntityInterpolationTests: XCTestCase {
 
     /// Renders the four cases at five alphas and checks each crop against its
     /// reference. With `NOIRPX_INTERPOLATION_FILMSTRIP` set to an absolute
-    /// directory, also writes one PNG per case: the `.unlit` crops side by side.
+    /// directory, also writes one PNG per case: the crops side by side.
     func testFilmstripCases() throws {
         struct FilmstripCase {
             let name: String
@@ -433,13 +369,14 @@ final class EntityInterpolationTests: XCTestCase {
             FilmstripCase(name: "spawn", previous: Scene.frame(tick: 9), current: spawnCurrent,
                           reference: { _ in spawnCurrent }, cropTop: 12),
             FilmstripCase(name: "removal",
-                          previous: Scene.frame(tick: 9, creatures: [Scene.crawler(), Scene.basher, spawned.moved(to: CellPosition(x: 10, y: 3))]),
+                          previous: Scene.frame(tick: 9, creatures: [Scene.crawler(), Scene.basher, Scene.crawler(id: 30, at: CellPosition(x: 10, y: 3))]),
                           current: removalCurrent, reference: { _ in removalCurrent }, cropTop: 12)
         ]
         let cropLeft = Self.screenColumn(cellX: 4)
-        let cropWidth = 24
-        let cropHeight = 12
-        let scale = 8
+        let pixelsPerCell = FigureCanvas.pixelsPerCell
+        let cropWidth = 24 * pixelsPerCell
+        let cropHeight = 12 * pixelsPerCell
+        let scale = 2
         let gap = 2
 
         var outputDirectory: String?
@@ -454,8 +391,8 @@ final class EntityInterpolationTests: XCTestCase {
 
         func crop(_ pixels: [UInt8], top: Int) -> [UInt8] {
             var out: [UInt8] = []
-            for row in top..<(top + cropHeight) {
-                let start = (row * Scene.viewport.columns + cropLeft) * 4
+            for row in (top * pixelsPerCell)..<(top * pixelsPerCell + cropHeight) {
+                let start = (row * Scene.viewport.columns + cropLeft) * pixelsPerCell * 4
                 out.append(contentsOf: pixels[start..<(start + cropWidth * 4)])
             }
             return out
@@ -464,9 +401,9 @@ final class EntityInterpolationTests: XCTestCase {
         for filmstripCase in cases {
             var crops: [[UInt8]] = []
             for (index, alpha) in Self.alphas.enumerated() {
-                let drawn = crop(Scene.render(filmstripCase.current, previous: filmstripCase.previous, alpha: alpha).unlit,
+                let drawn = crop(Scene.render(filmstripCase.current, previous: filmstripCase.previous, alpha: alpha).image,
                                  top: filmstripCase.cropTop)
-                let reference = crop(Scene.render(filmstripCase.reference(index)).unlit, top: filmstripCase.cropTop)
+                let reference = crop(Scene.render(filmstripCase.reference(index)).image, top: filmstripCase.cropTop)
                 XCTAssertTrue(drawn == reference, "\(filmstripCase.name) at alpha \(alpha)")
                 crops.append(drawn)
             }

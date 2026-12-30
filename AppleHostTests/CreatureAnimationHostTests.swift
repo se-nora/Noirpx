@@ -9,8 +9,6 @@ import SandboxScenarios
 /// run generation and starts a new one with each generation. Never-started
 /// workers: every tick is the test's.
 final class CreatureAnimationHostTests: XCTestCase {
-    private let pass = CreaturePass()
-
     // MARK: - Animation API
 
     /// The frame of the front bundle; its absence fails the test, so that a
@@ -28,12 +26,6 @@ final class CreatureAnimationHostTests: XCTestCase {
 
     private func entryTick(of creature: RenderCreature?) -> UInt64? {
         creature?.animationEntryTick
-    }
-
-    /// The atlas frame the front bundle draws for creature `id`; nil when absent.
-    private func frameIndex(of id: UInt64 = 1, _ worker: SimulationWorker) -> Int? {
-        guard let frame = frontFrame(worker), let creature = drawn(id, worker) else { return nil }
-        return pass.animationFrameIndex(for: creature, tick: frame.tick)
     }
 
     private func tracking(_ worker: SimulationWorker) -> CreatureAnimationTracking {
@@ -109,13 +101,11 @@ final class CreatureAnimationHostTests: XCTestCase {
         try load(try caveRun(state: .attack, tick: 5), into: worker)
 
         XCTAssertEqual(entryTick(of: drawn(1, worker)), 5)
-        XCTAssertEqual(frameIndex(worker), 0)
         for offset in 1...4 {
             worker.pump(steps: 1)
             XCTAssertEqual(worker.readFront().snapshot.tick, 5 + UInt64(offset))
             XCTAssertEqual(drawn(1, worker)?.animationState, .attack)
             XCTAssertEqual(entryTick(of: drawn(1, worker)), 5)
-            XCTAssertEqual(frameIndex(worker), min(offset, 3))
         }
     }
 
@@ -129,11 +119,10 @@ final class CreatureAnimationHostTests: XCTestCase {
         run.killCreature(id: 1)
         worker.caveRunForTesting = run
 
-        for offset in 0..<6 {
+        for _ in 0..<6 {
             worker.pump(steps: 1)
             XCTAssertEqual(drawn(1, worker)?.animationState, .death)
             XCTAssertEqual(entryTick(of: drawn(1, worker)), 7)
-            XCTAssertEqual(frameIndex(worker), offset)
         }
         for _ in 0..<2 {
             worker.pump(steps: 1)
@@ -147,15 +136,15 @@ final class CreatureAnimationHostTests: XCTestCase {
     func testLoadedRunRestartsTheAttackOfACreatureWithTheSameId() throws {
         let worker = SimulationWorker()
         try load(try caveRun(state: .attack, tick: 6), into: worker)
-        XCTAssertEqual(frameIndex(worker), 0)
+        XCTAssertEqual(entryTick(of: drawn(1, worker)), 6)
 
         try load(try caveRun(state: .attack, tick: 9), into: worker)
         XCTAssertEqual(drawn(1, worker)?.animationState, .attack)
-        XCTAssertEqual(frameIndex(worker), 0)
+        XCTAssertEqual(entryTick(of: drawn(1, worker)), 9)
         worker.pump(steps: 1)
         XCTAssertEqual(worker.readFront().snapshot.tick, 10)
         XCTAssertEqual(drawn(1, worker)?.animationState, .attack)
-        XCTAssertEqual(frameIndex(worker), 1)
+        XCTAssertEqual(entryTick(of: drawn(1, worker)), 9)
     }
 
     func testCorpseOfALoadedSaveIsNeverDrawn() throws {
@@ -221,11 +210,9 @@ final class CreatureAnimationHostTests: XCTestCase {
         XCTAssertFalse(worker.failsNextAdvanceForTesting)
         XCTAssertEqual(drawn(1, worker)?.animationState, .attack)
         XCTAssertEqual(entryTick(of: drawn(1, worker)), 6)
-        XCTAssertEqual(frameIndex(worker), 0)
 
         worker.pump(steps: 1)
         XCTAssertEqual(worker.readFront().snapshot.tick, 7)
         XCTAssertEqual(entryTick(of: drawn(1, worker)), 6)
-        XCTAssertEqual(frameIndex(worker), 1)
     }
 }

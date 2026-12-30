@@ -27,6 +27,8 @@ public struct CreatureFigureLayer: Sendable {
     }
 
     public static let maximumWindowCount = 1024
+    /// Pixels on each side of a slot's picture.
+    public static let pictureSide = FigureCanvas.width
 
     /// The windows of the last `draw`, one per used slot.
     public private(set) var windows: [Window] = []

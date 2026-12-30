@@ -355,7 +355,6 @@ final class WitchLayerTests: XCTestCase {
         let fronts: [(name: String, pictures: (whole: [UInt8], cells: [UInt8]))] = [
             ("projectile", pictures(frame(projectiles: [projectile]), empty)),
             ("debris", pictures(frame(debris: [debris]), empty)),
-            ("creature", pictures(frame(creatures: [creature]), empty)),
             ("boss", pictures(frame(boss: boss), empty)),
             ("pickup", pictures(frame(pickups: [pickup]), empty)),
             ("hazard mark", pictures(frame(), snapshot([(center, .fire, false)]))),
@@ -370,6 +369,15 @@ final class WitchLayerTests: XCTestCase {
             XCTAssertTrue(difference(front.whole, alone.whole).cells.isSubset(of: changed),
                           "the \(name) changes her elsewhere")
         }
+
+        // A creature covers her pixel by pixel, so she shows through its gaps.
+        var figures = CreatureFigureLayer()
+        figures.draw([creature], cameraX: camera.x, cameraY: camera.y, columns: Self.columns, rows: Self.rows)
+        var expected = alone.whole
+        figures.composite(onto: &expected, width: width, height: height,
+                          lightMap: [UInt8](repeating: 0, count: Self.columns * Self.rows * 4), ambient: 1)
+        XCTAssertFalse(difference(expected, alone.whole).cells.isDisjoint(with: her.cells), "the creature does not reach her")
+        XCTAssertTrue(pictures(frame(creatures: [creature]), empty).whole == expected)
     }
 
     // MARK: - Hazard marks

@@ -49,13 +49,11 @@ final class RenderBossTests: XCTestCase {
                      longEdgeCells: max(viewport.columns, viewport.rows))
     }
 
-    /// Without creatures: `CreaturePass` draws sprites while the fixture
-    /// rasterizers draw blocks.
-    private func frame(_ run: CaveRun, boss: BossEncounter?) -> RenderFrame {
+    private func frame(_ run: CaveRun, boss: BossEncounter?, creatures: [Creature] = []) -> RenderFrame {
         let snapshot = run.simulation.snapshot
         var animationTracking = CreatureAnimationTracking()
         return RenderFrameBuilder.make(
-            snapshot: snapshot, character: run.character, witch: nil, creatures: [],
+            snapshot: snapshot, character: run.character, witch: nil, creatures: creatures,
             blastFlash: snapshot.blastFlash, projectileSnapshots: snapshot.projectiles,
             debrisSnapshots: snapshot.debris, rigidBodySnapshots: snapshot.rigidBodies,
             animationTracking: &animationTracking, boss: boss, exitBoundaryRow: run.exitBoundaryRow
@@ -68,6 +66,15 @@ final class RenderBossTests: XCTestCase {
         let layers = RenderGraph.executeHeadless(frame: frame, viewport: viewport, camera: camera,
                                                  snapshot: run.simulation.snapshot)
         return RenderGraph.composite(layers, viewport: viewport, frame: frame, camera: camera, lighting: lighting)
+    }
+
+    private func figures(_ run: CaveRun, _ frame: RenderFrame,
+                         _ viewport: FixtureViewport) -> [CreatureFigureFixture.WindowPicture] {
+        let camera = camera(run, viewport)
+        let layers = RenderGraph.executeHeadless(frame: frame, viewport: viewport, camera: camera,
+                                                 snapshot: run.simulation.snapshot)
+        return CreatureFigureFixture.windowPictures(of: RenderGraph.figureLayer(
+            layers, viewport: viewport, frame: frame, camera: camera, flash: nil))
     }
 
     private func pixel(_ pixels: [UInt8], at cell: CellPosition, _ viewport: FixtureViewport) -> [UInt8] {
@@ -213,22 +220,31 @@ final class RenderBossTests: XCTestCase {
             cases.append(("\(kind)-strike", makeBoss(health: health, stage: .strike(kind), stageTicksRemaining: 1,
                                                      target: target)))
         }
+        // A crawler half behind the left edge of the body.
+        let creatures = [Creature(id: 1, kind: .crawler,
+                                  position: CellPosition(x: arena.bossHome.x - 2, y: arena.bossHome.y + 4))]
         let stills = ProcessInfo.processInfo.environment["NOIRPX_BOSS_STILLS"]
         // The small viewport cuts the body and the marks at its edges.
         for side in [140, 30] {
             let viewport = viewport(run, side: side)
             let without = composite(run, frame(run, boss: nil), viewport)
+            let uncovered = figures(run, frame(run, boss: nil, creatures: creatures), viewport)
             for (name, boss) in cases {
-                let frame = frame(run, boss: boss)
-                let fixture = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport, character: run.character,
-                                                      boss: boss, frame: snapshot.tick).pixels
-                let fromFrame = FixturePixels.rasterizeFromRenderFrame(renderFrame: frame, viewport: viewport,
-                                                                       camera: camera(run, viewport),
-                                                                       snapshot: snapshot).pixels
+                let frame = frame(run, boss: boss, creatures: creatures)
+                let raster = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport, character: run.character,
+                                                     creatures: creatures, boss: boss, frame: snapshot.tick)
+                let frameRaster = FixturePixels.rasterizeFromRenderFrame(renderFrame: frame, viewport: viewport,
+                                                                         camera: camera(run, viewport),
+                                                                         snapshot: snapshot)
+                let fixture = raster.pixels, fromFrame = frameRaster.pixels
                 let graph = composite(run, frame, viewport)
                 XCTAssertTrue(fixture == fromFrame, "\(name) at \(side): rasterize and rasterizeFromRenderFrame differ")
                 XCTAssertTrue(graph == fromFrame, "\(name) at \(side): RenderGraph and rasterizeFromRenderFrame differ")
                 XCTAssertFalse(graph == without, "\(name) at \(side): nothing is drawn")
+                let covered = figures(run, frame, viewport)
+                XCTAssertEqual(CreatureFigureFixture.windowPictures(of: raster.figures), covered, "\(name) at \(side)")
+                XCTAssertEqual(CreatureFigureFixture.windowPictures(of: frameRaster.figures), covered, "\(name) at \(side)")
+                if side == 140 { XCTAssertNotEqual(covered, uncovered, "\(name): the boss is behind the creature") }
                 if side == 140, let stills {
                     try FileManager.default.createDirectory(atPath: stills, withIntermediateDirectories: true)
                     try PNGWriter.write(composite(run, frame, viewport,

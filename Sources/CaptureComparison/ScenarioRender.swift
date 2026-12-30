@@ -182,7 +182,7 @@ enum ScenarioRender {
     /// `ExitBandMarker` drawn over them after lighting, projected through the
     /// viewport's camera and stepped by the simulation tick (`frame` is only the
     /// video frame index and never moves the pattern). The dashes are in front
-    /// of the witch.
+    /// of the witch and the creatures.
     static func frameCells(_ run: CaveRun, viewport: FixtureViewport, frame: UInt64, ambient: Float) -> LitScene {
         var scene = litCells(run, viewport: viewport, frame: frame, ambient: ambient)
         let boundaryRow = run.exitBoundaryRow
@@ -191,10 +191,11 @@ enum ScenarioRender {
                             boundaryRow: boundaryRow, tick: tick,
                             cameraX: viewport.center.x, cameraY: viewport.center.y)
         scene.witch.hideExitDashes(boundaryRow: boundaryRow, tick: tick)
+        scene.figures.hideExitDashes(boundaryRow: boundaryRow, tick: tick)
         return scene
     }
 
-    /// The camera's cells and the witch under the lights of `renderFrame` over
+    /// The camera's cells, the witch and the creatures under the lights of `renderFrame` over
     /// `ambient`, one RGBA pixel per cell, before upscale and caption.
     /// Empty cells show the level's biome background.
     static func litCells(_ run: CaveRun, viewport: FixtureViewport, frame: UInt64, ambient: Float) -> LitScene {

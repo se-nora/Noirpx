@@ -18,6 +18,18 @@ enum CreatureFigureFixture {
         return joints
     }
 
+    /// One window of a layer with its pixels, to compare two layers.
+    struct WindowPicture: Equatable {
+        let column, row: Int
+        let pixels: [UInt8]
+    }
+
+    static func windowPictures(of layer: CreatureFigureLayer) -> [WindowPicture] {
+        zip(layer.windows.indices, layer.windows).map { slot, window in
+            WindowPicture(column: window.column, row: window.row, pixels: layer.pixels(slot: slot))
+        }
+    }
+
     /// The frame of `creatures` at `tick` in an empty world, from the real builder.
     static func frame(_ creatures: [Creature], tick: UInt64,
                       tracking: inout CreatureAnimationTracking) -> RenderFrame {

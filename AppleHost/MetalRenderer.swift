@@ -21,12 +21,14 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     private var queue: MTLCommandQueue?
     private var pipeline: MTLRenderPipelineState?
     private var materialPipeline: MTLRenderPipelineState?
+    private var figurePipeline: MTLRenderPipelineState?
     private var lightingPipeline: MTLComputePipelineState?
     /// Set with `lightingPipeline`: a threadgroup that nests in one light tile.
     private var lightingThreadgroup: MTLSize?
     private var lightingPipelineFailure: String?
     private var didReportLightingFailure = false
     private var didLogFrameFailure = false
+    private var didReportDroppedFigures = false
     private var samplerState: MTLSamplerState?
     private var lightSamplerState: MTLSamplerState?
     private var materialAtlasTexture: MTLTexture?
@@ -107,6 +109,13 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     /// The witch's picture, redrawn each lit frame. The only copy, so its
     /// buffers are reused.
     private var witchLayer = WitchLayer()
+    /// The creatures' pictures, redrawn each lit frame; reused as hers is.
+    private var figureLayer = CreatureFigureLayer()
+    /// Where the shader draws each slot of `figureLayer`, refilled each lit frame.
+    private var figureInstances: [CreatureFigureInstance] = []
+    /// The most windows any frame so far had. The atlas has room for them, so a
+    /// falling count does not make the ring recreate its textures.
+    private var highestFigureWindowCount = 0
 
     /// The frame steps a test can make fail.
     enum FrameStep: CaseIterable {
@@ -200,6 +209,13 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             atlasDescriptor.fragmentFunction = library.makeFunction(name: "materialFragment")
             atlasDescriptor.colorAttachments[0].pixelFormat = .bgra8Unorm
             self.materialPipeline = try device.makeRenderPipelineState(descriptor: atlasDescriptor)
+
+            // Creature figures pipeline (same library), drawn over the composite
+            let figureDescriptor = MTLRenderPipelineDescriptor()
+            figureDescriptor.vertexFunction = library.makeFunction(name: "figureVertex")
+            figureDescriptor.fragmentFunction = library.makeFunction(name: "figureFragment")
+            figureDescriptor.colorAttachments[0].pixelFormat = .bgra8Unorm
+            self.figurePipeline = try device.makeRenderPipelineState(descriptor: figureDescriptor)
 
             // Lighting compute pipeline; the threadgroup nests in one light tile.
             do {
@@ -569,7 +585,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             })
         }
 
-        guard let queue, let pipeline else { return }
+        guard let queue, let pipeline, let figurePipeline else { return }
         let permit = frameGate.acquire()
         defer { permit.releaseIfUnused() }
         guard let target = frameTargetProvider(view) else { return }
@@ -798,9 +814,19 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         )
         witchLayer.hideHazardMarks(in: bundle.snapshot, player: renderFrame.playerPosition)
 
-        // Projectiles, particles and creatures (layers 2..4), shared with RenderGraph.composite.
+        // The creatures too, in front of her and of everything but the boss and pickups.
+        figureLayer.draw(
+            renderFrame.drawnCreatures(previous: entityInterpolation.previous, alpha: entityInterpolation.alpha),
+            cameraX: camX,
+            cameraY: camY,
+            columns: viewport.columns,
+            rows: viewport.rows
+        )
+
+        // Projectiles, particles, boss and pickups (layers 2..4), shared with RenderGraph.composite.
         RenderGraph.compositeDynamicLayers(layers, onto: &composite, pixelCount: pixelCount)
         witchLayer.applyDynamicLayers(layers)
+        figureLayer.hideOpaqueCells(of: layers[4])
         // Blast flash overlay (matches RenderGraph.composite: uses camera.position for projection).
         let flash = FixturePixels.applyBlastFlash(
             renderFrame.blastFlash,
@@ -812,6 +838,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             cameraY: camY
         )
         witchLayer.applyFlash(flash)
+        figureLayer.applyFlash(flash)
 
         // Exit band marker, written unlit: the shader skips lighting for its
         // dashes, so they keep a fixed colour in the dark (matches RenderGraph.composite).
@@ -826,6 +853,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             alpha: ExitBandMarker.unlitAlpha
         )
         witchLayer.hideExitDashes(boundaryRow: renderFrame.exitBoundaryRow, tick: renderFrame.tick)
+        figureLayer.hideExitDashes(boundaryRow: renderFrame.exitBoundaryRow, tick: renderFrame.tick)
 
         // HUD layer (index 6) — rendered via GameUI component tree to GPU HUD texture.
         // Composited in fragment shader via source-over alpha on texture(2).
@@ -855,6 +883,10 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         }
         Self.upload(witchLayer.pixels, to: witchTexture)
         if witchLayer.isHatDrawn { Self.upload(witchLayer.hatPixels, to: hatTexture) }
+        guard let figures = uploadFigures() else {
+            report("Could not create Metal frame resources.")
+            return
+        }
 
         // Build only the presentation attenuation and glint masks and the light
         // tile lists on the CPU; light accumulation runs on Metal and writes the
@@ -1002,6 +1034,17 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
                                Float(viewport.columns), Float(viewport.rows))
         encoder.setFragmentBytes(&hat, length: MemoryLayout<SIMD4<Float>>.size, index: 2)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        if !figureLayer.windows.isEmpty {
+            // Over the composite; light, HUD, samplers and ambient stay bound.
+            encoder.setRenderPipelineState(figurePipeline)
+            encoder.setFragmentTexture(figures.atlas, index: 0)
+            var grid = SIMD2<Float>(Float(viewport.columns), Float(viewport.rows))
+            encoder.setVertexBuffer(figures.instances, offset: 0, index: 0)
+            encoder.setVertexBytes(&grid, length: MemoryLayout<SIMD2<Float>>.size, index: 1)
+            encoder.setFragmentBytes(&grid, length: MemoryLayout<SIMD2<Float>>.size, index: 1)
+            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6,
+                                   instanceCount: figureLayer.windows.count)
+        }
         encoder.endEncoding()
         target.finish(buffer)
         observeFrameFailure(of: buffer)
@@ -1215,6 +1258,50 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
                             mipmapLevel: 0, withBytes: bytes.baseAddress!,
                             bytesPerRow: WitchRasterizer.width * 4)
         }
+    }
+
+    /// Copies every used slot of `figureLayer` into the frame's atlas and lists
+    /// where to draw it; nil when Metal has no resources. Both resources exist in
+    /// every lit frame, so the first creature does not create them mid-run.
+    private func uploadFigures() -> (atlas: MTLTexture, instances: MTLBuffer)? {
+        if figureLayer.droppedCount > 0, !didReportDroppedFigures {
+            didReportDroppedFigures = true
+            report("\(figureLayer.droppedCount) creature pictures do not fit into the figure atlas.")
+        }
+        let windows = figureLayer.windows
+        highestFigureWindowCount = max(highestFigureWindowCount, windows.count)
+        figureInstances.removeAll(keepingCapacity: true)
+        for (slot, window) in windows.enumerated() {
+            figureInstances.append(CreatureFigureInstance(column: Int32(window.column), row: Int32(window.row),
+                                                          slot: UInt32(slot), padding: 0))
+        }
+        // A Metal buffer cannot be empty: without creatures this one is stored and not drawn.
+        if windows.isEmpty { figureInstances.append(CreatureFigureInstance(column: -1, row: -1, slot: 0, padding: 0)) }
+
+        let side = CreatureFigureLayer.pictureSide
+        guard let atlas = lightingRing.texture(.figureAtlasTexture, width: side * Self.figureSlotsPerRow,
+                                               height: Self.figureAtlasHeight(windowCount: highestFigureWindowCount),
+                                               pixelFormat: .rgba8Unorm, usage: [.shaderRead]),
+              let instances = lightingRing.buffer(.figureInstanceBuffer, holding: figureInstances) else { return nil }
+        for slot in windows.indices {
+            figureLayer.pixels(slot: slot).withUnsafeBytes { bytes in
+                atlas.replace(region: MTLRegionMake2D(slot % Self.figureSlotsPerRow * side,
+                                                      slot / Self.figureSlotsPerRow * side, side, side),
+                              mipmapLevel: 0, withBytes: bytes.baseAddress!, bytesPerRow: side * 4)
+            }
+        }
+        return (atlas, instances)
+    }
+
+    /// Pictures side by side in the figure atlas.
+    private static let figureSlotsPerRow = 16
+
+    /// Room for 256 pictures, doubled until `windowCount` fit: at most 4096 pixels
+    /// for `CreatureFigureLayer.maximumWindowCount`.
+    static func figureAtlasHeight(windowCount: Int) -> Int {
+        var slotRows = 16
+        while slotRows * figureSlotsPerRow < windowCount { slotRows *= 2 }
+        return slotRows * CreatureFigureLayer.pictureSide
     }
 
     /// Draws base + HUD into `placement` (drawable pixels) with ambient=1.0,
@@ -1522,7 +1609,55 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         float3 tinted = base.rgb * biomeTint;
         return float4(clamp(tinted, 0.0, 1.0), 1.0);
     }
+
+    // Creature figures: one quad per window of CreatureFigureLayer, in slot order.
+    struct FigureInstance { int column; int row; uint slot; uint padding; };
+    struct FigureVertexOut {
+        float4 position [[position]];
+        float2 uv;
+        float2 corner [[flat]];
+        uint slot [[flat]];
+    };
+    // `uv` is that of vertexMain at the same place. The quad is one texel larger
+    // than the picture on each side, so that rounding at its edge loses no pixel;
+    // the fragment shader drops what lies outside.
+    vertex FigureVertexOut figureVertex(uint id [[vertex_id]], uint index [[instance_id]],
+                                        const device FigureInstance *instances [[buffer(0)]],
+                                        constant float2 &grid [[buffer(1)]]) {
+        float2 corners[] = { float2(0, 0), float2(1, 0), float2(0, 1), float2(1, 0), float2(1, 1), float2(0, 1) };
+        FigureInstance instance = instances[index];
+        float2 corner = float2(instance.column, instance.row);
+        float2 uv = (corner - 0.25 + corners[id] * 16.5) / grid;
+        return { float4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 0, 1), uv, corner, instance.slot };
+    }
+    // Texel choice, glow floor, light and HUD are those of the witch in fragmentMain.
+    fragment float4 figureFragment(FigureVertexOut in [[stage_in]],
+                                   texture2d<float> atlas [[texture(0)]],
+                                   texture2d<float> light [[texture(1)]],
+                                   texture2d<float> hud [[texture(2)]],
+                                   constant float &ambient [[buffer(0)]],
+                                   constant float2 &grid [[buffer(1)]],
+                                   sampler smp [[sampler(0)]],
+                                   sampler lightSmp [[sampler(1)]]) {
+        float2 texel = floor((in.uv * grid - in.corner) * 4.0 + \(WitchLayer.texelBias));
+        if (any(texel < 0.0) || any(texel >= 64.0)) { discard_fragment(); return float4(0.0); }
+        uint2 slotOrigin = uint2(in.slot % \(figureSlotsPerRow), in.slot / \(figureSlotsPerRow)) * 64;
+        float4 figure = atlas.read(slotOrigin + uint2(texel));
+        if (figure.a == 0.0) { discard_fragment(); return float4(0.0); }
+        float3 lightColor = light.sample(lightSmp, in.uv).rgb;
+        if (figure.a < 0.75) { lightColor = max(lightColor, NOIRPX_SELF_LIGHT_FLOOR); }
+        float4 hudColor = hud.sample(smp, in.uv);
+        float3 outColor = mix(noirpxLit(figure.rgb, lightColor, ambient), hudColor.rgb, hudColor.a);
+        return float4(clamp(outColor, 0.0, 1.0), 1.0);
+    }
     """
+}
+
+/// One quad of `figureVertex`, laid out as its `FigureInstance`.
+private struct CreatureFigureInstance {
+    /// Grid cell of the picture's top left corner; may lie outside the grid.
+    var column, row: Int32
+    var slot, padding: UInt32
 }
 
 // MARK: - GraphicsSettingsSink

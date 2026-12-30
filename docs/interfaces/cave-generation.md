@@ -102,9 +102,10 @@ Five new cave-generation goals, all `epic: world`, depending on `cave-navigation
 - Larger empty areas reduce solid rock available for material placement; placement budgets
   (pools, pockets, veins) may need rebalancing per band.
 - Tunnel widening interacts with `repairConnectivity` and `sealHazards`; hazards must stay sealed
-  after carving. Lava containment runs last, over the finished grid (see
-  [Safety guarantees](cave-world-and-cave-run.md#safety-guarantees)); it does not bump
-  `digestVersion`, since the digest format is unchanged.
+  after carving. Lava containment and then `AcidContainment` run last, over the finished grid
+  (see [Safety guarantees](cave-world-and-cave-run.md#safety-guarantees)); neither they nor the
+  placement rules of rooms, vaults and the arena bump `digestVersion`, since the digest format
+  is unchanged.
 - Sub-goals share the `worldgen` area, so the scheduler does not start one while another runs.
   One pass may still take several along on its branch.
 

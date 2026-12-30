@@ -66,10 +66,10 @@ public struct CaveWorldGenerator: Sendable {
     /// the spawn and the goal.
     private static let lavaRadius = 8
     /// Materials that the safety margin removes from the spawn and goal area,
-    /// and that `StructureGenerator` keeps out of a structure's margin.
+    /// and that `StructureGenerator` keeps out of a structure and its margin.
     static let dangerous: Set<Material> = [.lava, .acid, .gunpowder, .magicLiquid, .fire]
     /// Materials that the connectivity repair refuses to carve through.
-    private static let protected: Set<Material> = [
+    static let protected: Set<Material> = [
         .water, .sand, .lava, .acid, .gunpowder, .magicLiquid,
         .pitch, .oil, .blood, .ice, .slime, .gold,
     ]
@@ -319,7 +319,7 @@ public struct CaveWorldGenerator: Sendable {
         // Sealed vaults: reward clusters buried in solid rock, reachable by digging.
         let vaults = VaultGenerator(width: w, height: h, hash: hash2).place(
             grid: &grid,
-            spawn: spawnCell,
+            spawn: layout?.spawnCell ?? spawnCell,
             goal: goalCell,
             footprint: layout?.maximalFootprint ?? []
         )
@@ -408,7 +408,7 @@ public struct CaveWorldGenerator: Sendable {
 
         // Template pass: stamp the spawn pad and shaft over the material passes and
         // connectivity repair. The safety margin, sealHazards, structures, support
-        // removal and the boss arena follow; containLava runs last.
+        // removal and the boss arena follow; containLava and AcidContainment run last.
         var finalSpawnCell2 = spawnCell
         var finalGoalCell2 = goalCell
         var landingCells = Set<Int>()
@@ -542,8 +542,8 @@ public struct CaveWorldGenerator: Sendable {
 
         // Restore the containment of the placed hazards after the tunnel carving
         // above (carveDirectRoute runs after repairConnectivity, so sealHazards must
-        // follow both). Later passes can still open a pool; containLava, the last
-        // material pass, closes lava again.
+        // follow both). Later passes can still open a pool; containLava, which
+        // only AcidContainment follows, closes lava again.
         sealHazards(grid: &grid, width: w, height: h,
                     lavaCells: lavaCells, gunpowderCells: gunpowderCells,
                     shaftCells: protectedCells)
@@ -597,6 +597,12 @@ public struct CaveWorldGenerator: Sendable {
             placer.keepsRoutes(before: before, after: after, spawn: finalSpawnCell2, goal: finalGoalCell2,
                                arena: arena)
         }
+        AcidContainment(width: w, height: h).contain(
+            grid: &grid,
+            protected: structures.reduce(into: Set<Int>()) {
+                $0.formUnion($1.wallCells)
+                $0.formUnion($1.interiorMaterials.keys)
+            })
 
         // Capture pre-pass grid if requested.
         var prePassGrid: [[Material]]? = nil
@@ -684,7 +690,7 @@ public struct CaveWorldGenerator: Sendable {
     }
 
     /// Per-row biome context with interpolation weight for transition rows.
-    private func bandContext(for gy: Int, height: Int) -> BandContext {
+    func bandContext(for gy: Int, height: Int) -> BandContext {
         let bands = biomeConfig.bands
         let R = biomeConfig.transitionRows
 
@@ -732,7 +738,7 @@ public struct CaveWorldGenerator: Sendable {
     private static let bandListedMaterials = Set(terrainTiers.map(\.material))
 
     /// Effective density multiplier for `material` at the given context (interpolated across transitions).
-    private func effectiveMultiplier(for material: Material, context: BandContext) -> Double {
+    func effectiveMultiplier(for material: Material, context: BandContext) -> Double {
         let listed = context.band.densities[material]?.multiplier
         guard let base = listed ?? (Self.bandListedMaterials.contains(material) ? nil : 1.0) else { return 0 }
         guard let adj = context.adjacentBand,
@@ -844,7 +850,7 @@ public struct CaveWorldGenerator: Sendable {
     }
 
     /// BandContext: per-row biome context.
-    private struct BandContext {
+    struct BandContext {
         let band: CaveBiomeBand
         let adjacentBand: CaveBiomeBand?
         let bandIndex: Int
@@ -2001,8 +2007,9 @@ public struct CaveWorldGenerator: Sendable {
     }
 
     /// Leaves no lava with an open or loose cell beside or below it, or with
-    /// gunpowder anywhere around it: that neighbour becomes rock, or the lava
-    /// itself when a `keepEmpty` cell must stay. When the new walls would close
+    /// gunpowder or permafrost that it or its flames touch: that cell becomes
+    /// rock, or the lava itself when a `keepEmpty` cell must stay. Lava lights
+    /// a flame in every open cell around it. When the new walls would close
     /// a way that `keepsRoutes` reports, every leaking lava cell becomes rock
     /// instead and no wall is added.
     /// - Returns: True when that fallback was used.
@@ -2035,15 +2042,25 @@ public struct CaveWorldGenerator: Sendable {
         return true
     }
 
-    /// The neighbours of a lava cell that let it out or that it sets off.
+    /// The neighbours of a lava cell that let it out, and the gunpowder and
+    /// permafrost that it, or a flame in an open cell above or diagonal to it,
+    /// touches from any of the 8 sides.
     private func lavaLeaks(_ grid: [[Material]], _ gx: Int, _ gy: Int, width: Int, height: Int) -> [(Int, Int)] {
         var leaks: [(Int, Int)] = []
-        for y in max(0, gy - 1)...min(height - 1, gy + 1) {
-            for x in max(0, gx - 1)...min(width - 1, gx + 1) where x != gx || y != gy {
-                let neighbour = grid[y][x]
-                let besideOrBelow = y == gy || (x == gx && y == gy - 1)
-                if neighbour == .gunpowder || (besideOrBelow && neighbour != .lava && !holdsLava(neighbour)) {
-                    leaks.append((x, y))
+        func around(_ cx: Int, _ cy: Int, _ visit: (Int, Int) -> Void) {
+            for y in max(0, cy - 1)...min(height - 1, cy + 1) {
+                for x in max(0, cx - 1)...min(width - 1, cx + 1) where x != cx || y != cy { visit(x, y) }
+            }
+        }
+        func reactsToHeat(_ x: Int, _ y: Int) -> Bool { grid[y][x] == .gunpowder || grid[y][x] == .permafrost }
+        around(gx, gy) { x, y in
+            let neighbour = grid[y][x]
+            let besideOrBelow = y == gy || (x == gx && y == gy - 1)
+            if reactsToHeat(x, y) || (besideOrBelow && neighbour != .lava && !holdsLava(neighbour)) {
+                leaks.append((x, y))
+            } else if neighbour == .empty {
+                around(x, y) { flameX, flameY in
+                    if reactsToHeat(flameX, flameY) { leaks.append((flameX, flameY)) }
                 }
             }
         }

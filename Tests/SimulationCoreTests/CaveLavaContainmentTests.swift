@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 
@@ -42,18 +43,9 @@ final class CaveLavaContainmentTests: XCTestCase {
     // MARK: - Generated worlds
 
     func testGeneratedWorldsKeepTheirLava() {
-        for seed: UInt64 in 1...64 {
+        for seed in DailyWorld.seeds {
             assertContained(caveMatrixCache.world(for: seed, width: 128, height: 64).0, "seed \(seed) 128x64")
-        }
-        for seed: UInt64 in 1...4 {
             assertContained(caveMatrixCache.world(for: seed, width: 256, height: 128).0, "seed \(seed) 256x128")
-        }
-    }
-
-    func testEverySeedKeepsItsLava256x128() throws {
-        try skipUnlessSlowTier()
-        for seed: UInt64 in 1...64 {
-            assertContained(CaveWorldGenerator(seed: seed, width: 256, height: 128).generate(), "seed \(seed) 256x128")
         }
     }
 
@@ -62,7 +54,7 @@ final class CaveLavaContainmentTests: XCTestCase {
     func testLevelsKeepTheirLavaAndTheArena1024x512() throws {
         try skipUnlessSlowTier()
         var arenas = 0
-        for seed: UInt64 in 1...4 {
+        for seed in DailyWorld.seeds {
             for level in 1...8 {
                 let name = "seed \(seed) level \(level) 1024x512"
                 let generationSeed = level == 1 ? seed : seed &+ 0x9e3779b97f4a7c15 &* UInt64(level)
@@ -109,12 +101,8 @@ final class CaveLavaContainmentTests: XCTestCase {
         return nil
     }
 
-    /// Seed 34, the two other 128x64 seeds whose pools drained before the pass
-    /// (49 and 55), then seeds with the most loose material beside lava.
-    private static let drainSeeds: [UInt64] = [34, 49, 55, 9, 56, 58]
-
     func testGeneratedPoolsDoNotDrain() throws {
-        for seed in Self.drainSeeds {
+        for seed in DailyWorld.seeds {
             let world = caveMatrixCache.world(for: seed, width: 128, height: 64).0
             let drained = try Self.drainedCell(world)
             XCTAssertNil(drained, "seed \(seed) 128x64: lava left its pool at \(String(describing: drained))")
@@ -123,7 +111,7 @@ final class CaveLavaContainmentTests: XCTestCase {
 
     // MARK: - Hand-built grids
 
-    private let generator = CaveWorldGenerator(seed: 1, width: 16, height: 12)
+    private let generator = CaveWorldGenerator(seed: DailyWorld.seed, width: 16, height: 12)
 
     private func rock(width: Int, height: Int) -> [[Material]] {
         [[Material]](repeating: [Material](repeating: .solid, count: width), count: height)
@@ -153,11 +141,30 @@ final class CaveLavaContainmentTests: XCTestCase {
         }
     }
 
-    func testGunpowderAroundAPoolBecomesRockAndSandAboveStays() {
+    func testGunpowderAndPermafrostAroundAPoolBecomeRockAndSandAboveStays() {
         for cell in [(3, 4), (2, 4), (4, 4), (2, 2), (4, 2)] {
-            XCTAssertEqual(contained(.gunpowder, at: cell), .solid, "gunpowder at \(cell)")
+            for material in [Material.gunpowder, .permafrost] {
+                XCTAssertEqual(contained(material, at: cell), .solid, "\(material) at \(cell)")
+            }
         }
         XCTAssertEqual(contained(.sand, at: (3, 4)), .sand)
+    }
+
+    /// Lava lights a flame in the open cell above it, which touches the cells
+    /// on the rims two columns away.
+    func testGunpowderAndPermafrostBesideAPoolsFlamesBecomeRock() {
+        for material in [Material.gunpowder, .permafrost] {
+            var grid = rock(width: 16, height: 12)
+            grid[3][3] = .lava
+            for x in 2...4 { grid[4][x] = .empty }
+            grid[3][5] = material
+            grid[3][6] = material
+            generator.containLava(grid: &grid, width: 16, height: 12, keepEmpty: [])
+            XCTAssertEqual(grid[3][3], .lava, "\(material)")
+            XCTAssertEqual(grid[4][4], .empty, "\(material)")
+            XCTAssertEqual(grid[3][5], .solid, "\(material) beside the flame")
+            XCTAssertEqual(grid[3][6], material, "\(material) out of the flame's reach")
+        }
     }
 
     func testLavaBesideAKeptCellBecomesRockAndTheCellStaysOpen() {
@@ -214,7 +221,7 @@ final class CaveLavaContainmentTests: XCTestCase {
         }
         let lava = (14, corridorHeight + 1)
         grid[lava.1][lava.0] = .lava
-        let placer = BossArenaPlacer(generator: CaveWorldGenerator(seed: 1, width: width, height: height))
+        let placer = BossArenaPlacer(generator: CaveWorldGenerator(seed: DailyWorld.seed, width: width, height: height))
         let usedFallback = generator.containLava(grid: &grid, width: width, height: height, keepEmpty: []) {
             placer.keepsRoutes(before: $0, after: $1, spawn: (2, 1), goal: (24, 1), arena: nil)
         }

@@ -2582,7 +2582,7 @@ it is merged into `main`; delivery moves its file to
   about 0.7 ms and decoded in about 30 ms on an Apple silicon development
   machine; this is not iPhone evidence. See
   [save format](docs/interfaces/save-format.md#measured-size).
-- **Lava containment is the last generation pass:** carving, support removal
+- **Lava containment runs after all carving:** carving, support removal
   and the boss arena can each open the side or floor of a placed pool, and a
   pool can sit beside loose material that runs away, so walling at placement or
   in `sealHazards` cannot keep it in. One pass over the finished grid, after the
@@ -2594,10 +2594,11 @@ it is merged into `main`; delivery moves its file to
 - **Biome structure rooms are a late stamping pass:** each roster biome stamps
   one sealed room (a patterned interior inside a one-cell solid ring, in
   `solid` rock only) through `StructureGenerator`, after `sealHazards` and
-  before `enforceBorders`. A late pass keeps the acceptance property that a
-  world with the pass equals the same world without it except at the non-solid
-  interior cells; a pass that carved or shaped terrain earlier would move every
-  later pass's input. Materials: no timber, glass, basalt, mycelium or vine
+  before `enforceBorders`. A late pass leaves the rest of the world alone: it
+  writes only the non-solid interior cells and, in a band with no free rock, rock
+  in place of the hazards under and beside the room; a pass that carved or shaped
+  terrain earlier would move every later pass's input. Materials: no timber,
+  glass, basalt, mycelium or vine
   material exists, so the eight motifs use `solid`, `crystal`, `ice` and
   `pitch`; the kinds name the motif and a later material addition changes only
   the templates. Rooms are sealed and need digging; open-access variants (a
@@ -2609,13 +2610,14 @@ it is merged into `main`; delivery moves its file to
   The footprint grown by one cell holds none of `CaveWorldGenerator.dangerous`
   (lava, acid, gunpowder, magic liquid, fire), because acid dissolves rock,
   magic liquid transmutes it, gunpowder blasts break it and fire and lava ignite
-  pitch and melt ice. Evidence: the committed tests check all 216 structures
-  (seeds 42 and 1-8, levels 1-8) for 120 ticks and five formerly eaten worlds
-  for 600 ticks; a one-off 600-tick census over all 216 found no change at
-  margin 1 (5 changed at margin 0) and is not kept in the repository. No margin
-  width can be proven safe, since flowing and chained hazards can travel past
-  any fixed distance, and other seeds were not tested; the census is the
-  evidence, not a proof. The rooms are generated content, not a material
+  pitch and melt ice. A margin alone is not enough, since acid flows past any
+  fixed distance, so `AcidContainment` turns every acid body that could eat its
+  way to a room into rock. A wider margin was rejected because it cannot be shown
+  to be safe, and an acid-proof ring because it changes how rooms look and dig.
+  Tradeoff: a world with a room can hold less acid. Like lava containment, it
+  bumps no rules or digest version: only generated cells change. The tests check
+  the rooms on the daily seeds at every roster level.
+  The rooms are generated content, not a material
   behavior or rule, so they count toward the digest version, which every digest
   hashes as a word, and not toward `rulesVersion`. Way back: drop the pass and
   the `structureKind` fields and bump the digest version. See

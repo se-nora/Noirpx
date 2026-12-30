@@ -1,17 +1,14 @@
 /// Stamps each biome band's themed structure into solid rock: a patterned
-/// interior inside a one-cell solid ring that already was rock, away from the
-/// hazards that would eat through the ring. Deterministic from the coordinate
-/// hash; bands without a structure kind cost no hash call.
+/// interior inside a one-cell solid ring, with no hazard beside the ring.
+/// `AcidContainment` keeps acid from further away out of the finished world's
+/// rooms. Deterministic from the coordinate hash; bands without a structure
+/// kind cost no hash call.
 struct StructureGenerator {
     /// Footprints stay this far (Chebyshev) from every anchor.
     private static let clearance = 6
     /// The cells within this distance (Chebyshev) of a footprint hold none of
-    /// `CaveWorldGenerator.dangerous`: acid dissolves rock and magic liquid
-    /// transmutes it, gunpowder blasts break it, and fire and lava ignite
-    /// gunpowder and pitch and melt ice. `CaveStructureTemplateTests` checks
-    /// that no structure cell changes at this margin: 120 ticks over seeds 42
-    /// and 1-8 at every level, and 600 ticks for the five worlds in which acid
-    /// or magic liquid ate a ring before the margin existed.
+    /// `CaveWorldGenerator.dangerous`: magic liquid transmutes the rock beside
+    /// it, and acid, fire and lava act on what they touch.
     private static let margin = 1
     /// Grids with a side below this get no structures.
     private static let minimumGridSide = 24
@@ -27,8 +24,10 @@ struct StructureGenerator {
     /// bands round-robin from a hashed start. A footprint cell is solid, in no
     /// `excluded` set, in no earlier footprint, and `clearance` from the anchors;
     /// the footprint grown by `margin` (clamped to the grid) holds no dangerous
-    /// material and may otherwise hold anything. A grid narrower or shorter
-    /// than `minimumGridSide` gets no structures.
+    /// material and may otherwise hold anything. In a band without such a place,
+    /// dangerous cells outside the `excluded` sets count as rock, and become rock
+    /// under and beside the structure. A grid narrower or shorter than
+    /// `minimumGridSide` gets no structures.
     func place(grid: inout [[Material]], bands: [CaveBiomeBand], anchors: [(Int, Int)],
                excluded: [Set<Int>]) -> [CaveStructure] {
         guard width >= Self.minimumGridSide, height >= Self.minimumGridSide else { return [] }
@@ -39,20 +38,29 @@ struct StructureGenerator {
         var structures: [CaveStructure] = []
         for index in 0..<candidates.count {
             let (rows, kind) = candidates[(start + index) % candidates.count]
-            let placement = Placement(generator: self, template: kind.template, grid: grid,
-                                      anchors: anchors, excluded: excluded, placed: placed)
-            guard let (cx, cy) = placement.center(rows: rows, base: Self.salt + (index + 1) * 10_000) else {
-                continue
+            let base = Self.salt + (index + 1) * 10_000
+            func center(fillsHazards: Bool) -> (Int, Int)? {
+                Placement(generator: self, template: kind.template, grid: grid, anchors: anchors,
+                          excluded: excluded, placed: placed, fillsHazards: fillsHazards)
+                    .center(rows: rows, base: base)
             }
+            guard let (cx, cy) = center(fillsHazards: false) ?? center(fillsHazards: true) else { continue }
             structures.append(stamp(kind, cx: cx, cy: cy, grid: &grid, placed: &placed))
         }
         return structures
     }
 
-    /// Writes the non-solid interior cells and records the footprint.
+    /// Turns the hazards in and beside the footprint into rock, writes the
+    /// non-solid interior cells and records the footprint.
     private func stamp(_ kind: CaveStructureKind, cx: Int, cy: Int, grid: inout [[Material]],
                        placed: inout Set<Int>) -> CaveStructure {
         let template = kind.template
+        let window = window(cx: cx, cy: cy, template: template)
+        for gy in window.rows {
+            for gx in window.columns where CaveWorldGenerator.dangerous.contains(grid[gy][gx]) {
+                grid[gy][gx] = .solid
+            }
+        }
         var walls = Set<Int>()
         var interior: [Int: Material] = [:]
         for gy in (cy - template.halfHeight - 1)...(cy + template.halfHeight + 1) {
@@ -76,6 +84,14 @@ struct StructureGenerator {
         )
     }
 
+    /// The footprint centered at (cx, cy) grown by `margin`, clamped to the grid.
+    private func window(cx: Int, cy: Int, template: CaveStructureTemplate) -> (columns: ClosedRange<Int>,
+                                                                               rows: ClosedRange<Int>) {
+        let reachX = template.halfWidth + 1 + Self.margin
+        let reachY = template.halfHeight + 1 + Self.margin
+        return (max(0, cx - reachX)...min(width - 1, cx + reachX), max(0, cy - reachY)...min(height - 1, cy + reachY))
+    }
+
     /// Center search for one template on a fixed grid.
     private struct Placement {
         let generator: StructureGenerator
@@ -84,6 +100,8 @@ struct StructureGenerator {
         let anchors: [(Int, Int)]
         let excluded: [Set<Int>]
         let placed: Set<Int>
+        /// Whether a dangerous cell that is not excluded counts as rock.
+        let fillsHazards: Bool
 
         /// The first fitting center: hashed attempts, then a raster scan from a
         /// hashed offset. Nil when the band is too short or nothing fits.
@@ -136,12 +154,10 @@ struct StructureGenerator {
                 }
             }
             let margin = StructureGenerator.margin
-            let windowRows = max(0, cy - reachY - margin)...min(generator.height - 1, cy + reachY + margin)
+            let window = generator.window(cx: cx, cy: cy, template: template)
             let footprintRows = (cy - reachY)...(cy + reachY)
-            let rightColumn = min(generator.width - 1, cx + reachX + margin)
-            let leftColumn = max(0, cx - reachX - margin)
-            for gx in stride(from: rightColumn, through: leftColumn, by: -1) {
-                if windowRows.contains(where: { CaveWorldGenerator.dangerous.contains(grid[$0][gx]) }) {
+            for gx in window.columns.reversed() {
+                if window.rows.contains(where: { isDangerous(gx, $0) && !isFillable(gx, $0) }) {
                     return gx + reachX + margin + 1
                 }
                 if abs(gx - cx) <= reachX, footprintRows.contains(where: { !accepts(gx, $0) }) {
@@ -152,9 +168,20 @@ struct StructureGenerator {
         }
 
         private func accepts(_ gx: Int, _ gy: Int) -> Bool {
-            let key = gy * generator.width + gx
-            return grid[gy][gx] == .solid && !placed.contains(key)
-                && !excluded.contains { $0.contains(key) }
+            (grid[gy][gx] == .solid || isFillable(gx, gy)) && !isExcluded(gx, gy)
+                && !placed.contains(gy * generator.width + gx)
+        }
+
+        private func isDangerous(_ gx: Int, _ gy: Int) -> Bool {
+            CaveWorldGenerator.dangerous.contains(grid[gy][gx])
+        }
+
+        private func isFillable(_ gx: Int, _ gy: Int) -> Bool {
+            fillsHazards && isDangerous(gx, gy) && !isExcluded(gx, gy)
+        }
+
+        private func isExcluded(_ gx: Int, _ gy: Int) -> Bool {
+            excluded.contains { $0.contains(gy * generator.width + gx) }
         }
     }
 }

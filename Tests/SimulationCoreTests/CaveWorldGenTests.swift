@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 import CryptoKit
@@ -1008,12 +1009,12 @@ final class CaveWorldGenTests: XCTestCase {
     private static let fallingTiers: Set<Material> = [.topsoil, .permafrost, .coal]
     private static let staticTiers: Set<Material> = [.sandstone, .denseRock, .volcanicRock, .wood, .metal, .glass]
 
-    /// Worlds of the default bands, which list all nine tiers: small ones over
-    /// several seeds, and one whose cave a boss arena was carved into.
-    private static let tierWorlds: [(name: String, world: CaveWorld)] =
-        ([1, 2, 3, 7, 42, 64, 99, 0xCAFE_BABE] as [UInt64]).map {
-            ("seed \($0)", CaveWorldGenerator(seed: $0, width: 256, height: 128).generate())
-        } + [("arena", CaveWorldGenerator(seed: 1, width: 1024, height: 512, includesBossArena: true).generate())]
+    /// Full-size worlds of the default bands, which list all nine tiers. The
+    /// first has a boss arena carved into its cave.
+    private static let tierWorlds: [(name: String, world: CaveWorld)] = DailyWorld.seeds.map {
+        ("seed \($0)", CaveWorldGenerator(seed: $0, width: 1024, height: 512,
+                                          includesBossArena: $0 == DailyWorld.seed).generate())
+    }
 
     /// Every tier cell lies in the rows of a band that lists the tier, and the
     /// seeds together place every tier.
@@ -1061,7 +1062,9 @@ final class CaveWorldGenTests: XCTestCase {
 
     /// Nothing drops, slides or melts when the simulation starts.
     func testFallingTiersStayPutInTheFirstTicks() throws {
-        for (name, world) in Self.tierWorlds.dropLast() {
+        for seed in DailyWorld.seeds {
+            let name = "seed \(seed)"
+            let world = CaveWorldGenerator(seed: seed, width: 256, height: 128).generate()
             var simulation = Simulation(seed: 1)
             _ = try enqueueCells(world: world, into: &simulation, tick: 1)
             for _ in 0..<30 { try simulation.advance() }
@@ -1640,7 +1643,7 @@ final class CaveWorldGenTests: XCTestCase {
 
     /// Vaults are solid-walled, filled with their reward, and away from spawn and goal.
     func testVaultsAreSealedRewards() {
-        for seed in [1, 7, 42, 99, 256] as [UInt64] {
+        for seed in DailyWorld.seeds {
             let world = CaveWorldGenerator(seed: seed, width: 256, height: 128).generate()
             XCTAssertFalse(world.vaults.isEmpty, "seed \(seed): no vaults")
             for vault in world.vaults {
@@ -1653,7 +1656,7 @@ final class CaveWorldGenTests: XCTestCase {
                                    vault.rewardMaterial, "seed \(seed): vault reward missing")
                 }
                 for point in [world.spawn, world.goal] {
-                    XCTAssertGreaterThan(max(abs(vault.center.x - point.x), abs(vault.center.y - point.y)), 12)
+                    XCTAssertGreaterThan(max(abs(vault.center.x - point.x), abs(vault.center.y - point.y)), 16)
                 }
             }
         }

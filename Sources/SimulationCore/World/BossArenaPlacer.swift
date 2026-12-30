@@ -40,8 +40,9 @@ struct BossArenaPlacer {
     }
 
     /// Places the arena at the first candidate that keeps the level playable
-    /// and touches no `excluded` cell. Returns nil, with the grid unchanged,
-    /// when the world is too small or no candidate works.
+    /// and touches no `excluded` cell. Pools that seal the spawn off from every
+    /// candidate become rock first. Returns nil, with the grid unchanged, when
+    /// the world is too small or no candidate works.
     func place(grid: inout [[Material]], spawn: (Int, Int), goal: (Int, Int),
                excluded: [Set<Int>]) -> BossArena? {
         guard width >= BossArena.minimumWorldWidth, height >= BossArena.minimumWorldHeight else { return nil }
@@ -56,10 +57,26 @@ struct BossArenaPlacer {
         }
         let candidates = candidates(keptOut: keptOut)
         guard !candidates.isEmpty else { return nil }
-        let open = openCells(grid)
-        let carvable = carvableCells(grid, keptOut: keptOut)
-        for candidate in candidates {
-            if let (arena, stamped) = stamp(candidate, on: grid, open: open, carvable: carvable,
+        var unsealed = grid
+        var open = openCells(unsealed)
+        var carvable = carvableCells(unsealed, keptOut: keptOut)
+        var connectable: [Candidate] = []
+        while true {
+            // Stamping an arena opens no other way to its door, so a candidate
+            // that cannot be connected here cannot be connected at all.
+            let bodies = reach(from: spawn.1 * width + spawn.0,
+                               through: boxes(in: zip(open, carvable).map { $0 || $1 },
+                                              width: FixtureCharacter.width, height: FixtureCharacter.height))
+            connectable = candidates.filter { doorApproaches(of: arena(at: $0)).contains { bodies.visited[$0] } }
+            guard connectable.isEmpty else { break }
+            guard fillPools(around: bodies, in: &unsealed, open: open, carvable: carvable, keptOut: keptOut) else {
+                return nil
+            }
+            open = openCells(unsealed)
+            carvable = carvableCells(unsealed, keptOut: keptOut)
+        }
+        for candidate in connectable {
+            if let (arena, stamped) = stamp(candidate, on: unsealed, open: open, carvable: carvable,
                                             spawn: spawn, goal: goal) {
                 grid = stamped
                 return arena
@@ -129,12 +146,52 @@ struct BossArenaPlacer {
         return candidates.filter { blockedBefore[$0.column + BossArena.width] == blockedBefore[$0.column] }
     }
 
+    private func arena(at candidate: Candidate) -> BossArena {
+        BossArena(originX: candidate.column - width / 2, originY: originRow - height / 2,
+                  mirrored: candidate.mirrored)
+    }
+
+    /// The body positions beside the door that fit its height: a body on one of
+    /// them walks straight in.
+    private func doorApproaches(of arena: BossArena) -> [Int] {
+        (0...(BossArena.doorHeight - FixtureCharacter.height)).map {
+            key(arena.bodyOrigin(column: -FixtureCharacter.width, row: BossArena.mainFloorRow + $0,
+                                 bodyWidth: FixtureCharacter.width))
+        }
+    }
+
+    /// Turns the protected materials that stop a body on its next step out of
+    /// `bodies` into rock. A cell is refused for its own material, for a pool
+    /// or sand above it, or for a dangerous neighbour, so its neighbours turn
+    /// too. False when there is none.
+    private func fillPools(around bodies: Reach, in grid: inout [[Material]], open: [Bool], carvable: [Bool],
+                           keptOut: [Bool]) -> Bool {
+        var filled = false
+        for corner in bodies.order {
+            let gx = corner % width
+            let gy = corner / width
+            for row in max(1, gy - 1)...min(height - 2, gy + FixtureCharacter.height) {
+                for column in max(1, gx - 1)...min(width - 2, gx + FixtureCharacter.width) {
+                    let cell = row * width + column
+                    guard !open[cell], !carvable[cell], !keptOut[cell] else { continue }
+                    for y in max(1, row - 1)...min(height - 2, row + 1) {
+                        for x in max(1, column - 1)...min(width - 2, column + 1)
+                        where !keptOut[y * width + x] && CaveWorldGenerator.protected.contains(grid[y][x]) {
+                            grid[y][x] = .solid
+                            filled = true
+                        }
+                    }
+                }
+            }
+        }
+        return filled
+    }
+
     /// The arena and the grid with it stamped and connected, or nil when this
     /// position cannot be connected.
     private func stamp(_ candidate: Candidate, on grid: [[Material]], open baseOpen: [Bool], carvable baseCarvable: [Bool],
                        spawn: (Int, Int), goal: (Int, Int)) -> (BossArena, [[Material]])? {
-        let arena = BossArena(originX: candidate.column - width / 2, originY: originRow - height / 2,
-                              mirrored: candidate.mirrored)
+        let arena = arena(at: candidate)
         let doorstep = (0..<BossArena.doorHeight).map {
             key(arena.bodyOrigin(column: -1, row: BossArena.mainFloorRow + $0, bodyWidth: 1))
         }
@@ -168,10 +225,7 @@ struct BossArenaPlacer {
         let openBodies = boxes(in: open, width: bodyWidth, height: bodyHeight)
         let bodies = reach(from: spawnKey, through: openBodies)
         if !bodies.visited[insideDoor] {
-            // A body beside the door that fits its height walks straight in.
-            let targets = Set((0...(BossArena.doorHeight - bodyHeight)).map {
-                key(arena.bodyOrigin(column: -bodyWidth, row: BossArena.mainFloorRow + $0, bodyWidth: bodyWidth))
-            })
+            let targets = Set(doorApproaches(of: arena))
             guard let path = connector(from: bodies, through: boxes(in: passable, width: bodyWidth, height: bodyHeight),
                                        free: openBodies, to: targets.contains) else { return nil }
             for corner in path {

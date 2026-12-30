@@ -5,7 +5,7 @@ status: todo
 priority: 47
 complexity: 4
 track: noita
-depends: [world-dynamic-events-scheduler]
+depends: [world-dynamic-events-scheduler, run-readout]
 blocked-by: []
 areas: [hud]
 group: world-dynamic-events
@@ -22,9 +22,9 @@ Surface world events to the player. When a `caveIn` or `floodPulse` fires, show 
 - `Sources/GamePresentation/EventBanner.swift` — `EventBanner` struct (name, remainingTicks, intensity)
 
 ### Files to edit
-- `Sources/GamePresentation/DisplayListState.swift` — add `eventBanner: EventBanner?` field + init parameter
-- `Sources/GamePresentation/HUDLayout.swift` — render banner when `state.eventBanner != nil` (top-center, large text, fade-out over last 60 ticks)
-- `Sources/SimulationCore/Session/CaveRun.swift` — add `eventBannerTicksRemaining: Int = 0`; in `advance`, after `advanceWorldEvents`, if `result.banner != nil` set `eventBannerTicksRemaining = 300` and `lastFiredEvent`; each tick decrement `eventBannerTicksRemaining`; when building `DisplayListState`, map to `EventBanner(name: firedEvent.kind.displayName, remainingTicks: eventBannerTicksRemaining, intensity: 2)`
+- `Sources/GamePresentation/RunReadout.swift` — add `eventBanner: EventBanner?`, a run fact built from the `CaveRun`
+- `Sources/GamePresentation/HUDLayout.swift` — render banner when `state.run?.eventBanner != nil` (top-center, large text, fade-out over last 60 ticks)
+- `Sources/SimulationCore/Session/CaveRun.swift` — add `eventBannerTicksRemaining: Int = 0`; in `advance`, after `advanceWorldEvents`, if `result.banner != nil` set `eventBannerTicksRemaining = 300` and `lastFiredEvent`; each tick decrement `eventBannerTicksRemaining`; when building `RunReadout`, map to `EventBanner(name: firedEvent.kind.displayName, remainingTicks: eventBannerTicksRemaining, intensity: 2)`
 - `Tests/EventHUDTests.swift` — new test file for HUD banner rendering
 
 ### `EventBanner` struct
@@ -51,13 +51,13 @@ extension WorldEventKind {
 ```
 
 ### Integration point
-`CaveRun.advance` already calls `advanceWorldEvents` and gets `WorldEventTickResult` with optional `banner: EventBanner?`. This slice wires that through to `DisplayListState`.
+`CaveRun.advance` already calls `advanceWorldEvents` and gets `WorldEventTickResult` with optional `banner: EventBanner?`. This slice wires that through to `RunReadout`.
 
 ## Acceptance
 
 All criteria in default fast tier (Release):
 
-1. **Banner appears**: Scripted 600-tick fixture with seed 42 at 256×128 → when `caveIn` fires, `DisplayListState.eventBanner` is non-nil for exactly 300 ticks (5 s at 60 Hz), then nil.
+1. **Banner appears**: Scripted 600-tick fixture with seed 42 at 256×128 → when `caveIn` fires, `RunReadout.eventBanner` is non-nil for exactly 300 ticks (5 s at 60 Hz), then nil.
 2. **Banner content**: `eventBanner.name` matches fired event kind (`"CAVE-IN"` or `"FLOOD PULSE"`), `remainingTicks` counts down 300→0, `intensity` is 2.
 3. **Multiple events**: If a second event fires while first banner is still visible, the new event replaces the banner (reset to 300 ticks, new name).
 4. **No banner when no events**: Seed with no events in 600 ticks → `eventBanner` always nil.

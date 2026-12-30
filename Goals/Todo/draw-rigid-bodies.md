@@ -9,6 +9,9 @@ blocked-by: []
 areas: [rendering, sandbox-scenarios, sim-engine]
 runner: claude
 complexity: 5
+refinement-costs: 7.33
+refinement-costs-architect: 2.71
+refinement-costs-manager: 4.62
 ---
 
 ## Why

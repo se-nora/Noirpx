@@ -15,8 +15,8 @@ refinement-costs-manager: 0.03
 ---
 
 ## Why
-The damage fields are already split: `projectileDamage` applies to creatures as victims
-(CaveRun.swift:611-612) and `shotHitPoints` is the damage a shot deals the player
+The damage fields are already split: damage to creatures as victims comes from
+`projectileDamage` until `spell-hit-damage` moves it onto the spell, and `shotHitPoints` is the damage a shot deals the player
 (CreatureSpecies.swift:118; 7 for crawler-type and burstback, 14 for spitling, turretmoth and
 basher, against 100 base health, CaveRun.swift:48). One projectile hurts the player at most once
 (`playerHitProjectileIds`, CaveRun.swift:545-555) and passes through. Those values were never

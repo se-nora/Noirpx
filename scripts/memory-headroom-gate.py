@@ -32,10 +32,10 @@ _watchdog = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_watchdog)
 run_bounded = _watchdog.run_bounded
 
-# The measured peak of the hosted tests, 1934 MB, plus a 1138 MB margin. Source:
-# Goals/Merged/checks-hosted-host-low-swap-kill/0.424.1.hosted-host-memory-profile.md
-# ## Result, one run of 1030 tests; the run-to-run spread was not measured.
-NEEDED_MB = 3072
+# The measured peak of the hosted tests, 1052 MB, plus a 1138 MB margin. Source:
+# goal starting-run-cache-hosted, ## Result: the higher of two runs of 1154
+# tests, 953 and 1052 MB.
+NEEDED_MB = 2190
 # The heavy slot is held while the gate waits.
 BOUND_SECONDS = 600
 INTERVAL_SECONDS = 10

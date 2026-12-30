@@ -513,10 +513,9 @@ build holds most of the memory. It reads `hw.memsize`,
 per probe with total memory, free memory, swap used and swap total, and the
 amount needed. Swap is information only. Free memory is the availability
 percentage (`kern.memorystatus_level`) applied to total memory, and the gate
-passes once it reaches 3072 MB: the measured peak of the hosted tests, 1934 MB,
-plus a 1138 MB margin, from one run of 1030 tests
-(`Goals/Merged/checks-hosted-host-low-swap-kill/0.424.1.hosted-host-memory-profile.md`,
-`## Result`; the spread between runs is not measured). While memory is short it
+passes once it reaches 2190 MB: the measured peak of the hosted tests, 1052 MB,
+plus a 1138 MB margin. The peak is the higher of two runs of 1154 tests, 953 and
+1052 MB (goal `starting-run-cache-hosted`, `## Result`). While memory is short it
 probes again about every 10 s, up to 600 s, holding the heavy slot meanwhile.
 
 The gate exits:

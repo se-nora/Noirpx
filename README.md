@@ -339,6 +339,16 @@ does not take the focus and the host has no Dock icon. Set
 `TEST_RUNNER_NOIRPX_TEST_WATCH=0` to turn the drawing off. To watch one test class,
 run `sh scripts/watch-tests.sh AppleHostTests/<Class>`.
 
+Generating a cave run is most of what a host test costs, so host tests can share
+starting runs. `hostTestStartingRunCache`
+(`AppleHostTests/StartingRunCacheHostTests.swift`) holds the last ten for the
+test process. A test opts in by passing it as `startingRunCache:` to `GameModel`
+or `SimulationWorker` and gets its own copy, equal to a generated run. A test
+must pass nil, with a one-line reason, when it builds the same inputs twice to
+compare the two runs (both would be copies of one generation) or when it watches
+a build in flight on a running simulation thread (a stored run is there at once).
+The game and the package tests use no cache.
+
 `scripts/checks.sh <worktree> --full` is the merge gate and runs every
 automated test: the warning gate, the test inventory, the unit tests with the
 slow tier and the env-gated tests (`NOIRPX_SLOW_TESTS` and `NOIRPX_BENCHMARK`

@@ -35,7 +35,7 @@ final class GameModelStingerTests: XCTestCase {
         let lines = LineCollector()
         engine.setStingerLogSinkForTesting { lines.append($0) }
         let model = GameModel(settingsStorage: InMemorySettingsStorage(), audioEngine: engine,
-                              startsSimulationThread: false)
+                              startsSimulationThread: false, startingRunCache: hostTestStartingRunCache)
         return (model, engine, lines)
     }
 

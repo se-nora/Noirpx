@@ -1224,7 +1224,8 @@ final class RunLoadTransitionTests: XCTestCase {
     }
 
     private func makeModel(_ dir: URL) -> GameModel {
-        let model = GameModel(settingsStorage: InMemorySettingsStorage())
+        let model = GameModel(settingsStorage: InMemorySettingsStorage(),
+                              startingRunCache: hostTestStartingRunCache)
         SaveStore.setSharedForTesting(SaveStore(directory: dir))
         return model
     }

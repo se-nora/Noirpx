@@ -76,7 +76,8 @@ final class GameModelInputAdapterTests: XCTestCase {
     private func makeModel(adapter: (any InputAdapter)? = nil) -> GameModel {
         let recorder = ReplayRecorder(directory: replayDirectory, sessionId: "session")
         return GameModel(settingsStorage: InMemorySettingsStorage(), startsSimulationThread: false,
-                         replayRecorder: recorder, inputAdapter: adapter)
+                         replayRecorder: recorder, inputAdapter: adapter,
+                         startingRunCache: hostTestStartingRunCache)
     }
 
     private func frame(_ model: GameModel) {

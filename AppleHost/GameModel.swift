@@ -872,6 +872,8 @@ final class GameModel: ObservableObject {
     ///   - inputAdapter: The source of each tick's input; nil uses a
     ///     `ShimInputAdapter` with the default bindings, which the legacy
     ///     input setters drive.
+    ///   - startingRunCache: Serves the Cave Runs the worker starts; the game
+    ///     passes none, so it generates every run.
     init(settingsStorage: SettingsStorage = UserDefaultsSettingsStorage(),
          audioEngine: AudioEngine = AudioEngine(),
          sandboxCatalog: [SandboxScenario] = SandboxCatalog.appPlayable,
@@ -880,7 +882,8 @@ final class GameModel: ObservableObject {
          advancesTitleTrack: Bool = true,
          replayRecorder: ReplayRecorder? = nil,
          workerTimingClock: @escaping @Sendable () -> UInt64 = SimulationWorker.uptimeMicroseconds,
-         inputAdapter: (any InputAdapter)? = nil) {
+         inputAdapter: (any InputAdapter)? = nil,
+         startingRunCache: StartingRunCache? = nil) {
         // No loading screen at launch: the app opens on the title screen and
         // no world is generated until a run starts (see `beginRunLoading`).
 
@@ -899,7 +902,8 @@ final class GameModel: ObservableObject {
         self.audioRouter = audioEngine.router
         self.settingsStore = SettingsStore(storage: settingsStorage, audioRouter: audioRouter)
         self.simulationWorker = SimulationWorker(replayRecorder: replayRecorder,
-                                                 timingClock: workerTimingClock)
+                                                 timingClock: workerTimingClock,
+                                                 startingRunCache: startingRunCache)
         self.versionString = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown"
 
         #if os(macOS)

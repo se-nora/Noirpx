@@ -40,8 +40,9 @@ final class PaintStrokeWorkerTests: XCTestCase {
         worker.pump(steps: 0)
     }
 
-    private func makePaintedRun(streamed: Bool) throws -> PaintedRun {
-        let worker = SimulationWorker()
+    private func makePaintedRun(streamed: Bool,
+                                startingRunCache: StartingRunCache? = hostTestStartingRunCache) throws -> PaintedRun {
+        let worker = SimulationWorker(startingRunCache: startingRunCache)
         startRun(worker, streamed: streamed)
         let character = worker.readFront().character
         // The cave run's brush is clipped to the chunks around the viewport.
@@ -170,7 +171,8 @@ final class PaintStrokeWorkerTests: XCTestCase {
     /// `brushRadius` is assigned after init, which skips the initializer's clamp.
     private func digest(streamed: Bool, brushRadius: UInt8,
                         input: (PaintedRun) -> InputSnapshot) throws -> UInt64 {
-        let painted = try makePaintedRun(streamed: streamed)
+        // No starting run cache: the caller compares two runs of the same inputs.
+        let painted = try makePaintedRun(streamed: streamed, startingRunCache: nil)
         var snapshot = input(painted)
         snapshot.brushRadius = brushRadius
         painted.worker.writeInput(snapshot)

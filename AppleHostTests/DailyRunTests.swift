@@ -212,7 +212,8 @@ final class DailyRunTests: XCTestCase {
     /// daily date is `date`.
     private func makePumpedModel(settings: InMemorySettingsStorage, date: Date) -> GameModel {
         installTemporaryStore()
-        let model = GameModel(settingsStorage: settings, startsSimulationThread: false)
+        let model = GameModel(settingsStorage: settings, startsSimulationThread: false,
+                              startingRunCache: hostTestStartingRunCache)
         model.dailyDateProvider = { date }
         return model
     }

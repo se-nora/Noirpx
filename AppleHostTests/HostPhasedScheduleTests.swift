@@ -13,8 +13,9 @@ final class HostPhasedScheduleTests: XCTestCase {
     private static let seed: UInt64 = DailyWorld.seed
 
     /// A worker on the host worker count with a new run of `modifiers` applied.
-    private func startedWorker(modifiers: RunModifiers = .none) -> SimulationWorker {
-        let worker = SimulationWorker()
+    private func startedWorker(modifiers: RunModifiers = .none,
+                               startingRunCache: StartingRunCache? = hostTestStartingRunCache) -> SimulationWorker {
+        let worker = SimulationWorker(startingRunCache: startingRunCache)
         worker.enqueueRunStart(.newRun(seed: Self.seed, modifiers: modifiers))
         worker.pump(steps: 0)
         return worker
@@ -41,7 +42,7 @@ final class HostPhasedScheduleTests: XCTestCase {
     // MARK: - Construction paths
 
     func testNewRunUsesPhasedSchedule() {
-        let worker = SimulationWorker()
+        let worker = SimulationWorker(startingRunCache: hostTestStartingRunCache)
         XCTAssertNil(worker.caveRunForTesting)
         worker.enqueueRunStart(.newRun(seed: Self.seed, modifiers: .none))
         worker.pump(steps: 0)
@@ -74,7 +75,7 @@ final class HostPhasedScheduleTests: XCTestCase {
         let wandController = try XCTUnwrap(saved.wandControllerForTesting)
         let bytes = try SaveCodec().encodeRun(RunSavePreparation.saveState(run: run, wandController: wandController))
 
-        let worker = SimulationWorker()
+        let worker = SimulationWorker(startingRunCache: hostTestStartingRunCache)
         worker.enqueueRunStart(.loadRun(slot: 1, bytes: bytes, runIdentity: nil, request: 1))
         worker.pump(steps: 0)
         let loaded = try XCTUnwrap(worker.caveRunForTesting, "the load restored a run")
@@ -134,7 +135,8 @@ final class HostPhasedScheduleTests: XCTestCase {
     /// Painting, pouring and advancing mutate the worker's run in place, so it
     /// never copies the chunk storage it already owns.
     func testAdvancingAndCommandsMutateTheRunWithoutCopyingItsStorage() throws {
-        let worker = startedWorker()
+        // No starting run cache: the test counts the storage copies of a run built here.
+        let worker = startedWorker(startingRunCache: nil)
         worker.caveRunForTesting?.flask.contents = [.water: 4]
         // Read single values: a run held across the pump would share the
         // worker's storage and force the copy this test counts.
@@ -170,6 +172,7 @@ final class HostPhasedScheduleTests: XCTestCase {
     /// above the character and 300 ticks of walking and jumping, and publish
     /// the same snapshot digest, character position and level every tick.
     func testOneAndFourWorkersPublishIdenticalSnapshots() throws {
+        // No starting run cache: the test compares two runs of the same seed.
         let workers = [1, 4].map { count -> SimulationWorker in
             let worker = SimulationWorker(phasedWorkerCount: count)
             worker.enqueueRunStart(.newRun(seed: Self.seed, modifiers: .none))
@@ -233,7 +236,7 @@ final class HostPhasedScheduleTests: XCTestCase {
     /// lava-on-water contact at the water cell into the sink the worker injected.
     func testPhasedCaveRunDeliversMaterialContactToAudioSink() {
         let recorder = AudioRecorder()
-        let worker = SimulationWorker()
+        let worker = SimulationWorker(startingRunCache: hostTestStartingRunCache)
         worker.setAudioPlayback(recorder)
         worker.enqueueRunStart(.newRun(seed: Self.seed, modifiers: .none))
         worker.pump(steps: 0)

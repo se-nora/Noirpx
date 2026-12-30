@@ -30,7 +30,7 @@ final class AudioOcclusionLiveWiringTests: XCTestCase {
     }
 
     private func makePaintedSnapshot() -> PaintedSnapshot {
-        let worker = SimulationWorker()
+        let worker = SimulationWorker(startingRunCache: hostTestStartingRunCache)
         worker.enqueueRunStart(.newRun(seed: Self.seed, modifiers: .none))
         worker.pump(steps: 0)
         worker.writeViewport(FixtureViewport(drawableWidth: 1600, drawableHeight: 900,
@@ -145,8 +145,9 @@ final class AudioOcclusionLiveWiringTests: XCTestCase {
     }
 
     private func makeWorker(sink: (any AudioOcclusionWorldSink)? = nil,
-                            playback: AudioPlayback? = nil) -> SimulationWorker {
-        let worker = SimulationWorker()
+                            playback: AudioPlayback? = nil,
+                            startingRunCache: StartingRunCache? = hostTestStartingRunCache) -> SimulationWorker {
+        let worker = SimulationWorker(startingRunCache: startingRunCache)
         worker.setAudioPlayback(playback)
         worker.setAudioOcclusionSink(sink)
         return worker
@@ -317,12 +318,14 @@ final class AudioOcclusionLiveWiringTests: XCTestCase {
     }
 
     private func blastScenario(wallCells: Int, wallMaterial: Material = .solid,
-                               installsWorld: Bool = true) throws -> Blast {
+                               installsWorld: Bool = true,
+                               startingRunCache: StartingRunCache? = hostTestStartingRunCache) throws -> Blast {
         let engine = makeEngine(.skipped)
         engine.setDrainEnabled(false)
         engine.router.setMasterVolume(1.0)
         engine.router.setSfxVolume(1.0)
-        let worker = makeWorker(sink: installsWorld ? engine : nil, playback: engine)
+        let worker = makeWorker(sink: installsWorld ? engine : nil, playback: engine,
+                                startingRunCache: startingRunCache)
         startCaveRun(worker)
         let front = worker.readFront().character
         worker.writeViewport(FixtureViewport(drawableWidth: 1600, drawableHeight: 900, center: front.cameraCenter))
@@ -395,8 +398,9 @@ final class AudioOcclusionLiveWiringTests: XCTestCase {
     }
 
     func testOcclusionSinkDoesNotChangeTheRunState() throws {
-        let withSink = try blastScenario(wallCells: 2)
-        let withoutSink = try blastScenario(wallCells: 2, installsWorld: false)
+        // No starting run cache: the test compares two runs of the same inputs.
+        let withSink = try blastScenario(wallCells: 2, startingRunCache: nil)
+        let withoutSink = try blastScenario(wallCells: 2, installsWorld: false, startingRunCache: nil)
         XCTAssertEqual(withoutSink.volume, withoutSink.unoccluded, accuracy: 1e-6,
                        "without the sink the engine reads no world")
         XCTAssertLessThan(withSink.volume, withoutSink.volume)

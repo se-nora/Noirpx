@@ -15,8 +15,9 @@ final class SimulationWorkerInputTests: XCTestCase {
 
     /// A started run with one published tick and a viewport around the
     /// character (the cave run clips paint to the chunks around it).
-    private func startedWorker(streamed: Bool, craftAnywhere: Bool = false) -> SimulationWorker {
-        let worker = SimulationWorker()
+    private func startedWorker(streamed: Bool, craftAnywhere: Bool = false,
+                               startingRunCache: StartingRunCache? = hostTestStartingRunCache) -> SimulationWorker {
+        let worker = SimulationWorker(startingRunCache: startingRunCache)
         if craftAnywhere { worker.grantCraftAnywhere() }
         let start: Noirpx.SimulationCommand = streamed
             ? .newStreamedRun(seed: Self.seed, start: .spawnPad)
@@ -57,7 +58,8 @@ final class SimulationWorkerInputTests: XCTestCase {
     }
 
     private func moved(_ horizontal: Int8, streamed: Bool) -> SnapshotBundle {
-        let worker = startedWorker(streamed: streamed)
+        // No starting run cache: the callers compare two runs of the same inputs.
+        let worker = startedWorker(streamed: streamed, startingRunCache: nil)
         worker.writeInput(raw(horizontal))
         worker.pump(steps: 12)
         return worker.readFront()
@@ -137,7 +139,8 @@ final class SimulationWorkerInputTests: XCTestCase {
         XCTAssertGreaterThan(painter.runGenerationForTesting, generation, "the restart command applies")
 
         func lowestMana(castHeld: Bool) -> Int {
-            let worker = startedWorker(streamed: false)
+            // No starting run cache: the test compares two runs of the same inputs.
+            let worker = startedWorker(streamed: false, startingRunCache: nil)
             let position = worker.readFront().character.position
             worker.writeInput(InputSnapshot(castHeld: castHeld,
                                             castAim: CellPosition(x: position.x + 40, y: position.y + 10),
@@ -177,8 +180,9 @@ final class SimulationWorkerInputTests: XCTestCase {
 
     /// A started run whose wand holds firebolts in slots 0 and 1 and nothing
     /// else, so a cast is still `.casting` after its first tick.
-    private func fireboltWorker(streamed: Bool) throws -> SimulationWorker {
-        let worker = startedWorker(streamed: streamed)
+    private func fireboltWorker(streamed: Bool,
+                                startingRunCache: StartingRunCache? = hostTestStartingRunCache) throws -> SimulationWorker {
+        let worker = startedWorker(streamed: streamed, startingRunCache: startingRunCache)
         var controller = try XCTUnwrap(worker.wandControllerForTesting)
         XCTAssertGreaterThanOrEqual(controller.wand.capacity, 2)
         let firebolt = Spell(blueprint: try XCTUnwrap(RecipeRegistry.blueprintById["firebolt"]))
@@ -238,7 +242,8 @@ final class SimulationWorkerInputTests: XCTestCase {
 
     /// The controller after three ticks of a Cave Run.
     private func controllerAfterThreeTicks(frozen: Bool, casts: Bool) throws -> WandController {
-        let worker = try fireboltWorker(streamed: false)
+        // No starting run cache: the caller compares two runs of the same inputs.
+        let worker = try fireboltWorker(streamed: false, startingRunCache: nil)
         if frozen {
             var run = try XCTUnwrap(worker.caveRunForTesting)
             XCTAssertTrue(run.applyPlayerStatus(
@@ -318,7 +323,8 @@ final class SimulationWorkerInputTests: XCTestCase {
     /// snapshot field, its command, both or neither. A Cave Run's flask starts
     /// with four water cells.
     private func observe(_ oneShot: OneShot, streamed: Bool, field: Bool, command: Bool) throws -> Observation {
-        let worker = startedWorker(streamed: streamed, craftAnywhere: true)
+        // No starting run cache: the caller compares runs of the same inputs.
+        let worker = startedWorker(streamed: streamed, craftAnywhere: true, startingRunCache: nil)
         // The worker delivers a craft only while this callback is set.
         worker.onCraftSettled = { _, _ in }
         if var run = worker.caveRunForTesting {

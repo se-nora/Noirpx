@@ -83,10 +83,11 @@ final class ReplayRecorderHostTests: XCTestCase {
     }
 
     /// A never-started worker over a new recorder in a new folder.
-    private func makeWorker() throws -> (worker: SimulationWorker, recorder: ReplayRecorder, directory: URL) {
+    private func makeWorker(startingRunCache: StartingRunCache? = hostTestStartingRunCache) throws
+        -> (worker: SimulationWorker, recorder: ReplayRecorder, directory: URL) {
         let directory = try makeDirectory()
         let recorder = makeRecorder(in: directory)
-        return (SimulationWorker(replayRecorder: recorder), recorder, directory)
+        return (SimulationWorker(replayRecorder: recorder, startingRunCache: startingRunCache), recorder, directory)
     }
 
     private func start(_ worker: SimulationWorker, _ command: Noirpx.SimulationCommand) {
@@ -276,7 +277,8 @@ final class ReplayRecorderHostTests: XCTestCase {
     }
 
     func testRecordingDoesNotChangeTheCaveRun() throws {
-        let (recordedWorker, _, _) = try makeWorker()
+        // No starting run cache: the test compares two runs of the same inputs.
+        let (recordedWorker, _, _) = try makeWorker(startingRunCache: nil)
         let plainWorker = SimulationWorker()
         for worker in [recordedWorker, plainWorker] {
             startCaveRun(worker)
@@ -534,7 +536,7 @@ final class ReplayRecorderHostTests: XCTestCase {
             }
             return try FileReplaySink(creatingFileAt: url)
         })
-        let worker = SimulationWorker(replayRecorder: recorder)
+        let worker = SimulationWorker(replayRecorder: recorder, startingRunCache: hostTestStartingRunCache)
         startCaveRun(worker)
         worker.pump(steps: 3)
         start(worker, .restart(newSeed: false))
@@ -587,8 +589,8 @@ final class ReplayRecorderHostTests: XCTestCase {
     func testNonOwnerWorkerWritesNothingToASharedRecorder() throws {
         let directory = try makeDirectory()
         let recorder = makeRecorder(in: directory)
-        let owner = SimulationWorker(replayRecorder: recorder)
-        let other = SimulationWorker(replayRecorder: recorder)
+        let owner = SimulationWorker(replayRecorder: recorder, startingRunCache: hostTestStartingRunCache)
+        let other = SimulationWorker(replayRecorder: recorder, startingRunCache: hostTestStartingRunCache)
         startCaveRun(owner)
         startCaveRun(other)
         XCTAssertTrue(recorder.isRecording)
@@ -646,7 +648,8 @@ final class ReplayRecorderHostTests: XCTestCase {
         let engine = AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()),
                                  engineStartMode: .skipped)
         let model = GameModel(settingsStorage: InMemorySettingsStorage(), audioEngine: engine,
-                              startsSimulationThread: false, replayRecorder: recorder)
+                              startsSimulationThread: false, replayRecorder: recorder,
+                              startingRunCache: hostTestStartingRunCache)
         XCTAssertFalse(recorder.isRecording)
         model.newRun(seed: Self.seed, modifiers: .none)
         model.simulationWorker.pump(steps: 3)

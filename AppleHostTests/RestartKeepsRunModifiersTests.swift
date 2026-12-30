@@ -13,7 +13,7 @@ final class RestartKeepsRunModifiersTests: XCTestCase {
     private static let seed: UInt64 = DailyWorld.seed
 
     private func makeWorker() -> SimulationWorker {
-        SimulationWorker()
+        SimulationWorker(startingRunCache: hostTestStartingRunCache)
     }
 
     private func startNewRun(_ worker: SimulationWorker, seed: UInt64 = DailyWorld.seed, modifiers: RunModifiers = RunModifiers.none) {
@@ -33,7 +33,7 @@ final class RestartKeepsRunModifiersTests: XCTestCase {
 
         // Loaded run gets its own recorder with a unique sessionId to avoid "alreadyRecording" conflict
         let loadedRecorder = ReplayRecorder(directory: directory, sessionId: "session-loaded")
-        let loadedWorker = SimulationWorker(replayRecorder: loadedRecorder)
+        let loadedWorker = SimulationWorker(replayRecorder: loadedRecorder, startingRunCache: hostTestStartingRunCache)
         loadedWorker.enqueueRunStart(.loadRun(slot: 1, bytes: bytes, runIdentity: nil, request: 1))
         loadedWorker.pump(steps: 0)
         return loadedWorker
@@ -151,7 +151,7 @@ final class RestartKeepsRunModifiersTests: XCTestCase {
             .appendingPathComponent("noirpx_test_\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let recorder = ReplayRecorder(directory: directory, sessionId: "session")
-        let worker = SimulationWorker(replayRecorder: recorder)
+        let worker = SimulationWorker(replayRecorder: recorder, startingRunCache: hostTestStartingRunCache)
         addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
         return (worker, directory, recorder)
     }

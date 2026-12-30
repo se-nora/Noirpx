@@ -30,7 +30,7 @@ final class CraftingDeliveryTests: XCTestCase {
 
     private func makeModel(craftAnywhere: Bool = true) -> GameModel {
         GameModel(settingsStorage: InMemorySettingsStorage(), startsSimulationThread: false,
-                  craftAnywhere: craftAnywhere)
+                  craftAnywhere: craftAnywhere, startingRunCache: hostTestStartingRunCache)
     }
 
     /// Advances the worker and the model `frames` times, letting callbacks hop
@@ -171,7 +171,7 @@ final class CraftingDeliveryTests: XCTestCase {
     /// The worker applies the rule itself, so a command that reaches a run
     /// without the perk delivers nothing.
     func testWorkerRefusesACraftTheRunDoesNotAllow() {
-        let worker = SimulationWorker()
+        let worker = SimulationWorker(startingRunCache: hostTestStartingRunCache)
         var answers: [Bool] = []
         worker.onCraftSettled = { _, delivered in answers.append(delivered) }
         let spell = Spell(blueprint: RecipeRegistry.blueprintById["golden_touch"]!)

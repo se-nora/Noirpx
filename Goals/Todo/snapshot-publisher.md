@@ -129,7 +129,7 @@ passes in what a bundle needs. The publisher has four calls:
 - Bundle fields other than those named above, and real values for the fixed
   streamed-run ones (they have their own goals).
 - The chunk atlas and `SnapshotBundle.incrementalSnapshot`
-  (`renderer-atlas-effective-incremental`), and measuring publish time
+  (`chunk-atlas-removal`), and measuring publish time
   (`snapshot-incremental-apple-host-timing`).
 
 ## Acceptance

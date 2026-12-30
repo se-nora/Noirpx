@@ -16,9 +16,9 @@ runner: claude
 
 PLAN.md pillar 7 (scale and performance) and M3: render cost should follow
 what changed on screen. `MaterialPassCPU` rasterizes the whole viewport from
-the full snapshot every frame, and the chunk atlas in the Apple host, which
-was meant to avoid that, never reaches the screen
-(`renderer-atlas-effective-incremental`). The missing piece is a material base
+the full snapshot every frame. The chunk atlas in the Apple host was meant to
+avoid that but never reached the screen; `chunk-atlas-removal` deletes it. The
+missing piece is a material base
 that reuses the pixels of chunks whose content did not change and that is
 provably the same picture.
 
@@ -48,8 +48,7 @@ testable without Metal. The host adopts it in the parent goal.
 - A reproducible Release command prints P50/P95 for the full material
   rasterization and for reconcile plus compose on the same Cave Run frames.
 
-Non-goals: any file under `AppleHost/` (the parent goal wires the renderer and
-deletes the atlas), lighting and the opacity mask, GPU chunk textures, any
+Non-goals: any file under `AppleHost/` (the parent goal wires the renderer), lighting and the opacity mask, GPU chunk textures, any
 `SimulationCore` change, digests, saves.
 
 ## Acceptance

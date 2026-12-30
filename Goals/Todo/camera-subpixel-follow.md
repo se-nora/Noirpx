@@ -5,7 +5,7 @@ status: todo
 priority: 24
 complexity: 6
 track: noita
-depends: [noita-view-width, pointer-cell-follows-camera]
+depends: [noita-view-width, pointer-cell-follows-camera, render-graph-composed-frame]
 blocked-by: []
 areas: [rendering, renderer, app-host]
 runner: claude
@@ -37,7 +37,7 @@ Design (architect, from reading the code):
   on any axis where the world or safe-area clamp changes the center, or where
   the fraction points past a limit.
 - A run draws a grid padded to columns+2 by rows+2 around the same center
-  (constant size, so atlases do not reset). Cell layers, masks, the light
+  (constant size, so textures and buffers are reused). Cell layers, masks, the light
   texture, unloaded fill, exit marker, witch and hat use that grid; the passes
   receive exactly the integer center as their camera.
 - World, light, witch and hat sample at
@@ -45,7 +45,9 @@ Design (architect, from reading the code):
   (y is flipped). The HUD keeps plain `uv`.
 - `FixtureViewport.cell(atX:y:)` includes the scroll, so aim and paint on both
   platforms follow; `BrushPointerSample` carries it for the brush outline.
-- `RenderGraph.image` applies the same scroll so tests can compare with Metal.
+- The CPU function that finishes a composed frame
+  (`render-graph-composed-frame`) applies the same scroll so tests can compare
+  with Metal.
 - Sandbox and showcase playback get no padding and zero scroll.
 - Traps: `MetalRenderer` must not keep a fraction after a clamp moves the
   center; glint and shadow masks treat cells outside the grid as clear
@@ -55,8 +57,8 @@ Design (architect, from reading the code):
 - Files: `Sources/GamePresentation/` (`FixtureViewport`, `RenderGraph`, brush
   outline), `AppleHost/MetalRenderer.swift` and its shader, their tests,
   PLAN.md (the interpolation and camera sections).
-- Evidence: hosted tests with a set `frameClock`, a `RenderGraph.image`
-  filmstrip at alpha 0, 0.25, 0.5, 0.75, 1 before and after, and headless
+- Evidence: hosted tests with a set `frameClock`, a filmstrip
+  from that CPU function at alpha 0, 0.25, 0.5, 0.75, 1 before and after, and headless
   stills while walking. None of these show vsync jitter, perceived smoothness
   or lag, 120 Hz or iPhone behaviour: record those as unverified.
 

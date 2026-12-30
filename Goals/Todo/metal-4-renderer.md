@@ -32,8 +32,8 @@ Expect little speedup: a world frame is one compute pass and one three-vertex dr
 ## Scope
 
 - Measure CPU encode time and GPU time per frame on the current renderer first, as the baseline.
-- Move `AppleHost/MetalRenderer.swift`, `LightingFrameRing.swift`, `ChunkAtlas.swift` and the headless capture path to
-  the Metal 4 queue, command allocators, argument tables and explicit barriers. Keep one renderer path: remove the old
+- Move `AppleHost/MetalRenderer.swift`, `LightingFrameRing.swift` and the headless capture path to the Metal 4 queue,
+  command allocators, argument tables and explicit barriers. Keep one renderer path: remove the old
   command API in the same change.
 - Preserve snapshot ownership and the frame ring's rule that a buffer is reused only after the GPU has finished with it.
 - State the device requirement in README.md and PLAN.md: A14 or M1 and newer. iPhone 11, iPhone SE (2nd generation) and

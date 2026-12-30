@@ -1,11 +1,11 @@
 ---
 id: renderer-atlas-effective-incremental
-title: The app renders materials from the chunk pixel cache and the dead atlas goes
+title: The app renders materials from the chunk pixel cache
 status: todo
 priority: 35
-complexity: 6
+complexity: 4
 track: perf
-depends: [snapshot-incremental-5-renderer-atlas, render-material-color-exhaustive, material-chunk-pixel-cache, snapshot-publisher]
+depends: [snapshot-incremental-5-renderer-atlas, render-material-color-exhaustive, material-chunk-pixel-cache, render-graph-composed-frame]
 blocked-by: []
 areas: [renderer, rendering, app-host, tests-infra]
 group: renderer-atlas-effective-incremental
@@ -19,76 +19,44 @@ refinement-costs-po: 0.38
 
 ## Why
 
-PLAN.md pillar 7 (scale and performance) and M3: render cost should follow
-what changed on screen. In the Apple host it does not:
+PLAN.md pillar 7 (scale and performance) and M3: render cost should follow what
+changed on screen. In the app it does not: every frame draws every visible
+material cell again from the full snapshot, even when nothing changed.
 
-- The chunk atlas never reaches the screen. `MetalRenderer.draw` builds a base
-  from the atlas, then copies every opaque pixel of render-graph layer 1 over
-  it. `MaterialPassCPU` rasterizes that layer from the full snapshot on an
-  opaque background, so the atlas only adds cost.
-- If the atlas did reach the screen it would be stale. The double buffer keeps
-  only the newest bundle, so the dirty and removed sets of skipped ticks are
-  lost. A clean chunk that scrolls into view has no entry. Loading a save with
-  the same seed and level at a later tick does not resync.
-- The shimmer re-upload scans every live chunk in the world each frame,
-  including off-screen ones and frames where the shimmer phase did not change.
-
-`material-chunk-pixel-cache` provides a material base that is proven equal to
-the full rasterization. This goal makes the app use it and removes the atlas.
-The change is a frame-cost change. The picture on screen must not change.
+`material-chunk-pixel-cache` provides a material picture that is proven equal to
+the full drawing and redraws only the chunks that changed.
+`chunk-atlas-removal` has removed the old atlas, and
+`render-graph-composed-frame` has put the drawing order behind one call. This
+goal makes the app use the cache. The picture on screen must not change.
 
 ## Scope
 
-- `AppleHost/MetalRenderer.swift` becomes a thin caller of the cache: one
-  cache instance owned by the renderer, reconciled per drawn frame, its image
-  the material base of the render graph. The atlas sync (`AtlasSyncState`,
-  `atlasAction`), the atlas base composite and the opaque layer-1 copy over it
-  go.
-- Streamed runs keep their unloaded fill. Today the unloaded set comes from
-  `ChunkAtlasPlanner.plan(...)` called with empty atlas arguments. The set
-  (visible chunk positions minus the residency mask) is computed by a function
-  next to `UnloadedChunkFill` in `Sources/GamePresentation/`; the planner
-  tests that pin this set move with it. `UnloadedChunkFill.apply` and its
-  place in the frame (after the material base, before the overlay layers) stay.
-- Delete, in the same change: `AppleHost/ChunkAtlas.swift`,
-  `Sources/GamePresentation/ChunkAtlasPlanner.swift` and the planner tests
-  that concern atlas upload planning, the atlas tests in
-  `AppleHostTests/ChunkAtlasTests.swift` (keep `MetalRendererScalingTests`, in
-  a file named for it), the atlas cases of `MetalRendererTests`
-  (`testAtlasActionRule`, `testSandboxTicksReuseTheAtlas`) replaced by cache
-  equivalents, the unused `materialPipeline`, `materialAtlasTexture` and
-  `materialVertex`/`materialFragment` shaders in `MetalRenderer.swift`,
-  `MaterialAtlas.bytesPerRow` if still unused, and the matching
-  `project.pbxproj` entries.
-- Stop building and publishing `SnapshotBundle.incrementalSnapshot`, which
-  then has no consumer. `SnapshotPublisher` builds it. The dirty and removed
-  sets need no drain: `Simulation.advance` clears them at the start of every
-  tick. `StreamedRunHostTests` follows.
-- PLAN.md (M3 "atlas uploads are live", Rendering, and that the
-  dirty-precision gates guard a core API the app does not consume) and README
-  describe the cache as the app's material path.
+- The renderer (`AppleHost/MetalRenderer.swift`) owns one cache instance for its
+  whole life. It is brought up to date once per drawn frame, and its image is the
+  material part of the composed frame that `RenderGraph` returns.
+- The cache compares chunk content, so no reset rule is needed for a restart, a
+  level change, a loaded save, a sandbox restart or skipped ticks.
+- The unloaded fill stays where it is: after the materials, before everything
+  drawn over them.
+- PLAN.md (M3, Rendering) and README describe the cache as the app's material
+  path.
 
 Non-goals: the cache itself and the `SimBenchmark` proxy
 (`material-chunk-pixel-cache`), lighting and the opacity mask, per-frame
 texture allocation (`renderer-frame-resource-ring`), sampling chunk textures
-on the GPU, any `SimulationCore` change (the `incrementalSnapshot` API stays
-for tests and the benchmark), digests, saves, the level transition, iPhone
-measurements.
+on the GPU, any `SimulationCore` change, digests, saves, the level transition,
+iPhone measurements.
 
 ## Acceptance
 
 - `AppleHostTests/MetalRendererTests`: a sandbox frame held at one tick
   rasterizes 0 chunks on the second draw; a sandbox tick that changes cells
-  refreshes those chunk pixels (the intent of
-  `testSandboxTicksRefreshChunkPixels` is kept); a lit frame draws without
-  errors.
-- If `metal-flash-pixel-parity` has merged, its cases pass unmodified.
-- Unloaded fill: the moved unit tests pass, and a streamed-run host test shows
-  the fill colour on a visible chunk outside the residency mask and material
-  pixels on a resident one.
-- `grep -rn "ChunkAtlas\|materialPipeline\|materialAtlasTexture\|incrementalSnapshot" AppleHost AppleHostTests Sources/GamePresentation Noirpx.xcodeproj`
-  returns nothing. (`UnloadedChunkFill` and the unloaded-set function do not
-  match the pattern.)
+  refreshes those chunk pixels; a restart and a level change show the new world
+  on the first frame; a lit frame draws without errors.
+- The picture is the same: headless captures of a Cave Run, a streamed run with
+  unloaded chunks in view and a sandbox scenario, at the same ticks, are
+  byte-identical before and after.
+- The hosted tests for flash parity and for the unloaded fill pass unmodified.
 - `scripts/checks.sh <worktree> --quick` and `--full` pass, and
   `xcodebuild test -project Noirpx.xcodeproj -scheme Noirpx -destination 'platform=macOS,arch=arm64' -only-testing:AppleHostTests`
   passes (a failure that also happens on unchanged `main` is recorded, not

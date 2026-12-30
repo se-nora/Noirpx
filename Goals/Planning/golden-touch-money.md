@@ -8,6 +8,8 @@ depends: []
 blocked-by: []
 areas: [sim-rules]
 runner: claude
+refinement-costs: 2.87
+refinement-costs-manager: 2.87
 ---
 
 ## Why

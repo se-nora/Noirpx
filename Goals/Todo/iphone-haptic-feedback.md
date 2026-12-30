@@ -8,6 +8,10 @@ track: noita
 depends: [run-casts-held-input]
 blocked-by: []
 areas: [app-host, host, hud, game-presentation, simulation-worker, sim-rules, docs-interfaces]
+refinement-costs: 5.95
+refinement-costs-architect: 2.25
+refinement-costs-manager: 3.21
+refinement-costs-po: 0.49
 ---
 
 ## Why

@@ -167,9 +167,9 @@ Fable judged 392 tests and 14 script self-tests. The record is `docs/test-suite-
 | outcome | tests | saving |
 |---|---|---|
 | deleted (21 package, 1 hosted) | 22 | 271.2 summed per-test s in the baseline run |
-| made cheaper | 19, and 1 in part | 356.7 to 168.6 summed per-test s, baseline to after |
+| made cheaper | 16, and 1 in part | 352.8 to 158.1 summed per-test s, baseline to after |
 | kept | 330 | none |
-| verdict deferred | 20 | none yet; they took 1092.2 summed per-test s in the baseline run |
+| verdict deferred | 23 | none yet; they took 1096.1 summed per-test s in the baseline run |
 
 Summed per-test seconds are not wall time: the unit runner runs several test processes at once. Among the script
 self-tests, some cases of three are cheaper; the rest is kept.
@@ -180,13 +180,17 @@ benchmarks.
 
 Held files: the classes in files that `boss-arena-daily-seeds` changes are not judged or, where a verdict came with a
 batch, not carried out. They wait for that goal, and `test-suite-fable-verdicts` carries them with the batches not
-reached, the classes under 5 s and all 20 deferred verdicts.
+reached, the classes under 5 s and all 23 deferred verdicts.
+
+One speed change was reverted because it saved nothing: the three tests of `WandLightDarkCaveTests` sharing one play.
+The unit runner puts them in separate processes, so each still played the scenario. Their verdict is deferred. The
+after run (e4b3a9179) still had the change.
 
 Original criteria not met:
 
 - `checks.sh --full` timed before and after on the same quiet machine, 3 runs each, target at most half: not done,
   UNVERIFIED. All measuring was on a loaded machine, against the scope's rule not to start then.
-- Every verdict carried out in this goal: 20 are deferred.
+- Every verdict carried out in this goal: 23 are deferred.
 - `swiftpm-run-file-cache` is already merged and its file is not edited. Its effect is recorded in the audit, and
   `swiftpm-run-world-grouping` carries the note.
 
@@ -210,8 +214,6 @@ Known gaps:
 - SIGTERM to the whole process group on the `--scripts` lanes under load left three fake processes alive, so "no
   process survives a signal" does not hold there. The self-test runs that case only on `--full`'s lanes.
   `test-suite-quiet-timing` carries it.
-- The shared play in `WandLightDarkCaveTests` saved nothing in the gate and is still in. `test-suite-fable-verdicts`
-  carries it.
 
 Not verified:
 

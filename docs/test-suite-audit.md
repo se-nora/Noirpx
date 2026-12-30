@@ -8,8 +8,8 @@ quiet machine. Summed per-test seconds are not step wall time, because the unit 
 
 ## Result in short
 
-- 392 tests and 14 script self-tests judged. 22 test methods deleted (21 package, 1 hosted), 19 made cheaper and 1 in
-  part, 20 verdicts deferred, 330 kept.
+- 392 tests and 14 script self-tests judged. 22 test methods deleted (21 package, 1 hosted), 16 made cheaper and 1 in
+  part, 23 verdicts deferred, 330 kept.
 - The last test steps of `--full` run in three lanes, and the ThreadSanitizer build is a step of its own before them.
 - `--full` took 3575 s before (baseline run, load not recorded) and 4192 s after (loaded). The two totals cannot be
   compared.
@@ -45,7 +45,8 @@ from them.
 
 The after run: 5352 XCTest tests passed and 7 skipped, 67 Swift Testing tests, 1151 hosted tests, no failing step.
 The command started at about 9:29 and its first step at 10:50:05, so about 81 minutes were queueing for a heavy slot
-(the log prints no queue time for this run).
+(the log prints no queue time for this run). e4b3a9179 still had the shared play of `WandLightDarkCaveTests`, which
+was reverted later (see "Speed changes"), so every after figure includes it.
 
 The goal asked for measuring on a quiet machine and not to start while it was loaded. That was not kept: every figure
 here was taken under load. The quiet measurement is the goal `test-suite-quiet-timing`.
@@ -224,7 +225,7 @@ The options of the goal's Scope 3. "Calculated" figures come from step times; "e
 
 | option | saving | risk | decision |
 |---|---|---|---|
-| (a) prunings and cheaper versions | deleted: 271.2 summed per-test s (baseline). Cheaper: 356.7 to 168.6 summed per-test s, although the whole suite's summed per-test seconds rose from 4208.0 to 7696.9. Not wall time of a step | less is caught in the places listed under "Cheaper versions that check less" | built for free files; 20 verdicts deferred |
+| (a) prunings and cheaper versions | deleted: 271.2 summed per-test s (baseline). Cheaper: 352.8 to 158.1 summed per-test s, although the whole suite's summed per-test seconds rose from 4208.0 to 7696.9. Not wall time of a step | less is caught in the places listed under "Cheaper versions that check less" | built for free files; 23 verdicts deferred |
 | (b) splitting the very long tests | unknown. The unit step cannot be shorter than its longest test (291 s baseline, 561 s after, both the 300-seed arena sweep); hosted tests run one at a time, so splitting saves nothing there | none known | not built: the longest tests are in files held by other work. Follow-up `test-suite-fable-verdicts` |
 | (c) running independent steps at the same time: test lanes | calculated at most 939 s with three separate lanes; at most 527 s as built, with the TSan tests behind the hosted tests in one lane. Measured: UNVERIFIED | lanes compete for cores; a process of a stopped lane can survive (see "Lanes") | built |
 | (c) overlapping the builds | unknown; the builds took 1197 s (baseline, with about 395 s of TSan build) and 1373 s (after) | builds compete for cores and memory | not built; follow-up `test-suite-overlapping-builds` |
@@ -316,7 +317,7 @@ Per-test figures are baseline to after, in summed per-test seconds. The whole su
 | db5c5d7bf | one sample per case in the gate's lighting benchmarks | 22.9 to 3.9 s and 10.5 to 4.7 s | per test |
 | 425fef745 | patrol and gold digests compared after the run | 15.7 to 3.3 s and 11.1 to 2.2 s | per test |
 | 5a3fbaf2f | lava lighting compared on sampled frames | 9.1 to 6.3 s | per test |
-| f24931547 | dark-cave scenario played once per class; lit-frame test stops after frame 20 | lit-frame test 2.1 to 1.5 s. **The shared play saved nothing in the after run** | per test |
+| f24931547 | lit-frame test stops after frame 20 (its other part, one play per class, was reverted in 1b55cde9b) | lit-frame test 2.1 to 1.5 s | per test |
 | 51fd94cb5 | lower lava-band seeds no longer replayed | 1.1 to 0.5 s | per test |
 | 76bbd1034 | UI catalog built once in one test | not shown: 6.6 to 8.6 s | per test |
 | edb10274e | CaptureComparison launched once | 2.0 to 1.6 s | per test |
@@ -324,9 +325,14 @@ Per-test figures are baseline to after, in summed per-test seconds. The whole su
 | b3d2e5317 | fixed 1500 ms wait dropped from the pointer test | about 1.5 s; per test 2.4 to 0.9 s | estimate and per test |
 | 579502fdb | four brush outline tests start without the cave-run settle | about 6 s; per test 3.9 to 3.0, 3.4 to 2.1, 3.2 to 2.0, 3.1 to 1.9 s | estimate and per test |
 
-About f24931547: the three tests that share a play each still took 3.3 to 3.7 s in the after run. A shared play lives
-in one test process, and the unit runner packs tests into processes of at most 3 s of estimated time, so the three did
-not share one. The goal's rule is to revert a change with no saving; that was not done here.
+About f24931547: it also made the three tests of the moments share one play through a static property. That part saved
+nothing and was reverted in 1b55cde9b. A static lives in one test process, and the unit runner packs tests into
+processes of at most 3 s of estimated time: replaying its packing over the whole test list, with the timings of either
+run, puts the three in three different processes, in quick and full runs alike (the class has no run tiers). Each took
+3.3 to 3.7 s in the after run, and a focused run before the revert, with the after-run timings, ran the four tests of
+the class in four processes, the three taking 4.7 to 4.8 s each. A filtered run with no timing file would pack them
+together, but the checks do not run that way. The other two changes that do work once (the UI catalog and the
+CaptureComparison launch) share it inside one test method, so one process always has it.
 
 ## Test counts
 
@@ -376,7 +382,8 @@ All self-tests still run in `--full` and pass. No time limit was raised.
 
 ## Verdicts
 
-Every touched suite passes on e4b3a9179 (the after run; one opt-in test, `testEmitterMergePictures`, is skipped).
+Every touched suite passes on e4b3a9179 (the after run; one opt-in test, `testEmitterMergePictures`, is skipped), and
+`WandLightDarkCaveTests` passes in a focused run after its shared play was reverted.
 Every verdict is a Fable subagent's, given on evidence without the pass's opinion. The pass adds no opinion of its own
 on any test. Statuses: **kept**, **done** (carried out), **deferred** (with why). The reports, with their exact actions
 and proofs, are in `test-suite-audit/verdicts/`; `verdicts/worldgen-1.md` is a trial batch whose classes are all held.
@@ -385,9 +392,9 @@ Times are baseline per-test seconds.
 | verdict | status | tests | baseline s |
 |---|---|---|---|
 | keep | kept | 330 | 725.0 |
-| cheaper | done | 19 | 356.7 |
+| cheaper | done | 16 | 352.8 |
 | cheaper | done in part | 1 | 6.6 |
-| cheaper | deferred | 15 | 783.8 |
+| cheaper | deferred | 18 | 787.6 |
 | covered | done | 22 | 271.3 |
 | covered | deferred | 2 | 306.7 |
 | duplicate | deferred | 2 | 1.7 |
@@ -447,7 +454,7 @@ Deleted: 22 tests, 271.2 baseline s (21 unit tests 266.8, 1 hosted 4.4).
 | L3 signal cases | a difference between SIGINT and SIGHUP handling in `--full`'s lane group and in `--scripts`' |
 | diagnose Tests 2 to 7 | one diagnostic run per broken fixture |
 
-The remaining cheaper versions (dark-cave shared play, UI catalog, watchdog case) lose nothing.
+The remaining cheaper versions (UI catalog, watchdog case) lose nothing.
 
 The cheaper determinism tests still fail under the random-seed break: `StreamedFallDeathTests.swift:104`,
 `StreamedFallThenHazardTests.swift:68`, `StreamedTerritoryPatrolScenarioTests.swift:123`,
@@ -470,6 +477,7 @@ All go to the goal `test-suite-fable-verdicts`.
 | `StreamedPregenerationTests/testOffOnAndDelayedRunsMatchEveryStep` | cheaper | the TSan gate selects the test |
 | shared CaveRun row in `UICatalog.swift` (the rest of `testShopSmallPhoneEntriesDrawALitReroll`) | cheaper | under `Sources/` |
 | doc comment in `StreamedLavaBand.swift` | trim | under `Sources/` |
+| `WandLightDarkCaveTests`: the three tests of the moments share one play | cheaper | saved nothing and was reverted: the unit runner puts the three tests in separate processes, so each played the scenario |
 | `LevelCompleteTransitionTests`: from-every-height and whatever-tick (cheaper), no-paint-for-level-two (duplicate) | cheaper, duplicate | file held by `boss-arena-daily-seeds` |
 | `StreamedWorldSlowTests` pocket materials (cheaper), replay digests (covered); `StreamedRunBodySplashTests/testEntryThrowsExactlyOnceFromEveryHeight` (cheaper); `StreamedWorldBlendTests/testTerrainVersionIsFour` (duplicate) | | held |
 | `StreamedRunTests`: two tests merged into one | cheaper | held |
@@ -634,7 +642,7 @@ Hosted tests still type seeds 42 and 2, against the daily-seed rule of `AGENTS.m
 |---|---|---|---|---|---|
 | SandboxShowcaseTests | testLavaMeetsWaterBoilsFarMoreWaterThanItTurnsToStone, testLevelExitBandShowcaseDrawsMarkerThroughScenarioRender, testPlayerHazardStatusesOutlastContact, testMaterialTerrainTiersInteractionsWithinTimeBox, testBombCraterDigsSandAndRockWithinTimeBox, testBrakedFallClimbsAtFullSpeedThenBrakesTheDropAndLandsUnharmed, testLiquidImpactSplashPlaysEachLanding, testWaterGlintLightsSurfaceAtGrazingAngles, testLavaPoursThroughTheBurningFireColumn, testFireboltsIgniteTheOilPool, testPlayerStatusEffectsShowsBurningThenWetThenStun, testPayloadSpeedUpThrowsTheSecondBombFarther, testLightThroughLiquidsTintsSubmergedSand, testCreatureUnderpassChaseReachesPlayer, testCreaturePaletteLineupKeepsAllSixSpeciesAliveBesideLava, testCorpseSettlesBurnsToAshAndLootIsCollected, testGlassCannonShardKillsTheCrawlerWhoseBiteDoesNoHarm, testBombCraterDebrisLandsInWater, testWandPartFlagsInteractionFinishesInsideTheTimeBox, testCreaturesChaseHaltAtTheTrenchesAndBurn, testLiquidCurrentCarryMovesTheAirbornePlayerDownstream, testExplosionBlastShapeCratersRoundAndShadowsBehindWallWithinTimeBox, testNestedPayloadChainReleasesBothHopsInsideTimeBox, testWandPartFlagsCastsBothGroupsFreeStraightAndChained, testWandPartFlagsWithoutNoSpreadScattersTheSpells, testHazardDamageTicksLowersHealthEveryTick, testDrawManyVolleyFiresTwoSpellsTogetherAndThirdOneStepLater, testWandPartFlagsWithoutChainCastFiresOneSpellPerStep, testWandPartDropsAndIsCollectedInsideTimeBox, testHexmageVolleyHitsThePlayer, testEmissiveSelfLightKeepsLoneEmittersReadable, testWandPartFlagsWithoutAlwaysCastFiresNoFirebolts, testTimerBoltReleasesItsBombSixtyTicksIntoFlight, testLevelTransitionShowcaseErasesFallsAndLatchesInTheBand, testTurretmothBoltLowersPlayerHealthOnce, testExplosionFlashBurstFadesWithinTimeBox, testJumpBufferLandingJumpsOnFirstGroundedTick, testWandPartFlagsWithoutManaFreeCannotStartTheCast, testCreatureSpeciesGalleryKeepsEverySpeciesAliveInItsOwnChamberAndInFrame | 6.1 | keep | kept | the time-box tests AGENTS.md requires per showcase scenario; slowest 1.1 s |
 | WandLightDarkCaveTests | testOnlyThisScenarioIsRenderedWithTheGamesAmbient | 2.1 | cheaper | done | only frame 20 is compared; stop each render after it |
-| WandLightDarkCaveTests | testTheTipChangesSideAtTheTurn, testTheGlowSlidesAlongTheCeilingWithTheTip, testSheRunsTurnsAndStopsAtTheTicksTheRationaleNames | 3.9 | cheaper | done | three tests replay the same scenario; build it once |
+| WandLightDarkCaveTests | testTheTipChangesSideAtTheTurn, testTheGlowSlidesAlongTheCeilingWithTheTip, testSheRunsTurnsAndStopsAtTheTicksTheRationaleNames | 3.9 | cheaper | deferred: the shared play saved nothing and was reverted | three tests replay the same scenario; build it once |
 
 #### worldgen-1
 

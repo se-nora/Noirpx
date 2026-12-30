@@ -345,8 +345,8 @@ rank	test	before_wall_s	baseline_wall_s	after_wall_s	cpu_s	sampled_cause	fable_v
 341	SimulationCoreTests.StreamedRunVitalsTests/testNonResidentLavaIsNoHazard	3.755	0.862	2.284	not measured	not sampled	keep, kept	
 342	SimulationCoreTests.StreamedWorldContentBudgetTests/testBandOverBudgetAtItsDwellFactorKeepsItsPathFactor	3.746	1.060	1.112	not measured	not sampled	not judged	
 343	SimulationCoreTests.PickupSaveTests/testHealmenderFlaskSurvivesRestore	3.735	0.827	1.448	not measured	not sampled	not judged	
-344	SandboxScenariosTests.WandLightDarkCaveTests/testTheGlowSlidesAlongTheCeilingWithTheTip	3.701	1.221	3.554	not measured	not sampled	cheaper, done	
-345	SandboxScenariosTests.WandLightDarkCaveTests/testTheTipChangesSideAtTheTurn	3.684	1.495	3.307	not measured	not sampled	cheaper, done	
+344	SandboxScenariosTests.WandLightDarkCaveTests/testTheGlowSlidesAlongTheCeilingWithTheTip	3.701	1.221	3.554	not measured	not sampled	cheaper, deferred: the shared play saved nothing and was reverted	
+345	SandboxScenariosTests.WandLightDarkCaveTests/testTheTipChangesSideAtTheTurn	3.684	1.495	3.307	not measured	not sampled	cheaper, deferred: the shared play saved nothing and was reverted	
 346	SimulationCoreTests.SanctuaryTests/testExitSanctuaryAfterRestoreMatchesControl	3.578	1.431	2.060	not measured	not sampled	not judged	
 347	GamePresentationTests.RenderGraphTests/testParityWithMonolithicPipeline	3.561	1.012	1.972	not measured	not sampled	not judged	
 348	SimulationCoreTests.SanctuarySaveCodecTests/testRerollFlagAcceptedOnlyWithAllSanctuaryBits	3.560	0.691	2.060	not measured	not sampled	not judged	
@@ -363,7 +363,7 @@ rank	test	before_wall_s	baseline_wall_s	after_wall_s	cpu_s	sampled_cause	fable_v
 359	SandboxScenariosTests.StreamedFallDeathTests/testFallKillsAtTheMeasuredTick	3.348	1.670	2.810	not measured	not sampled	keep, kept	
 360	SandboxScenariosTests.CaptureComparisonRefModeTests/testUnknownOptionOrMissingValueExitsOneWithUsage	3.348	2.486	2.650	not measured	not sampled	keep, kept	
 361	SimulationCoreTests.BossRunTests/testEveryStartingSpellDefeatsTheBossWithRealCasts	3.337	1.349	2.674	not measured	not sampled	not judged	
-362	SandboxScenariosTests.WandLightDarkCaveTests/testSheRunsTurnsAndStopsAtTheTicksTheRationaleNames	3.327	1.152	3.726	not measured	not sampled	cheaper, done	
+362	SandboxScenariosTests.WandLightDarkCaveTests/testSheRunsTurnsAndStopsAtTheTicksTheRationaleNames	3.327	1.152	3.726	not measured	not sampled	cheaper, deferred: the shared play saved nothing and was reverted	
 363	SimulationCoreTests.CaveRunJumpBufferTests/testStreamedRunPressWindowEMinus4JumpsEMinus5DoesNot	3.323	1.547	3.605	not measured	not sampled	not judged	
 364	GamePresentationTests.ParityTest/testRasterizeParitySingleTick	3.302	0.646	2.759	not measured	not sampled	not judged	
 365	SandboxScenariosTests.ScenarioCaptureTests/testRenderWithFFmpegThatDrainsInputThenFailsLeavesNoPNG	3.263	1.679	2.451	not measured	not sampled	keep, kept	

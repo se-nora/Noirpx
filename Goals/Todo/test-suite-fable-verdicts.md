@@ -14,7 +14,7 @@ complexity: 8
 ## Why
 
 `test-suite-profile-and-prune` judged 392 tests and 14 script self-tests. The other classes sit in files that
-`boss-arena-daily-seeds` changes, were not reached, or are under 5 s, and 20 verdicts could not be carried out.
+`boss-arena-daily-seeds` changes, were not reached, or are under 5 s, and 23 verdicts were not carried out.
 `docs/test-suite-audit.md` lists all of them.
 
 ## Scope
@@ -59,14 +59,16 @@ Deferred verdicts, by test:
 | `LevelCompleteTransitionTests/testDigToExitLeavesNoPaintForLevelTwo` | duplicate |
 | shared CaveRun row in `Sources/HUDRender/UICatalog.swift` (rest of `testShopSmallPhoneEntriesDrawALitReroll`) | cheaper |
 | doc comment in `StreamedLavaBand.swift` | trim |
+| `WandLightDarkCaveTests/testSheRunsTurnsAndStopsAtTheTicksTheRationaleNames`, `testTheGlowSlidesAlongTheCeilingWithTheTip`, `testTheTipChangesSideAtTheTurn` (share one play) | cheaper |
 
 Also in scope:
 
 - Repeat the covering proofs that rest on `StreamedRunReplayTests` and `StreamedWorldPriorityReplayTests` if
   `boss-arena-daily-seeds` changes more than imports, seed literals or comments there.
 - Hosted tests that type seeds 42 and 2 take the daily seeds (`AGENTS.md`).
-- The three tests of `WandLightDarkCaveTests` share a play, which saved nothing: the unit runner puts them in
-  separate processes. Revert the shared play or make it save.
+- The shared play of the three `WandLightDarkCaveTests` was tried and reverted: a static cache saves nothing when the
+  unit runner puts the three tests in separate processes. A version that saves must run them in one process or make
+  them one test.
 - Break the hosted assertion that the screen is `.playing` after dig-to-exit, and the three new checks of
   `scripts/test-checks-build-gate.sh` (TSan build step, step CPU lines, benchmark gate variable), and record that each
   fails.

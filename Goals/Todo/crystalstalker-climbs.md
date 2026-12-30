@@ -9,6 +9,10 @@ depends: [creature-flight, creature-knockouts-and-freezing]
 blocked-by: []
 areas: [entities, sim-rules, sandbox-scenarios]
 runner: claude
+refinement-costs: 6.50
+refinement-costs-architect: 2.12
+refinement-costs-manager: 3.97
+refinement-costs-po: 0.41
 ---
 
 ## Why

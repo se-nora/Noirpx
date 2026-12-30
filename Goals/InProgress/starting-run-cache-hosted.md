@@ -352,13 +352,18 @@ It now reads any number. That showed a second top-level type in
 
 ### Checks outside the merge run
 
-- `scripts/phased-replay-gate.sh --tsan`: passed, 0 ThreadSanitizer warnings.
-- `scripts/checks.sh --ios`: the macOS and iOS builds succeed with no new
-  warning. Its Debug unit tests fail in three places, which fail the same way on
-  `e1af4fd8b`, the commit this branch starts from:
-  `HeadlessWatchdogTests.testFiveThousandTicksIdleCaveCompletes`,
-  `PlayerStatusAllocationTests.testAdvancePlayerStatusesDoesNotAllocate` and
-  `PlayerStatusConsequenceTests.testWaterContactStepDoesNotAllocate`.
+On `e79cbb8ec`, the last commit that changes code or tests plus this file:
+
+- The iOS Simulator build succeeds with no new warning.
+- `scripts/phased-replay-gate.sh --tsan` passes with 0 ThreadSanitizer warnings,
+  the cache's concurrency tests included.
+
+On `5f33f8593`, before the layout and memory limit changes, `scripts/checks.sh
+--ios` built macOS and iOS with no new warning and then stopped at its Debug unit
+tests. Three fail, and fail the same way on `e1af4fd8b`, the commit this branch
+starts from: `HeadlessWatchdogTests.testFiveThousandTicksIdleCaveCompletes`,
+`PlayerStatusAllocationTests.testAdvancePlayerStatusesDoesNotAllocate` and
+`PlayerStatusConsequenceTests.testWaterContactStepDoesNotAllocate`.
 
 ### Open until delivery
 

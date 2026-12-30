@@ -5,7 +5,7 @@ status: todo
 priority: 34
 complexity: 6
 track: noita
-depends: [creature-wand-casting-core]
+depends: [creature-wand-casting-core, cave-run-save-one-owner]
 blocked-by: []
 areas: [persistence-core, entities, spells]
 runner: claude
@@ -16,6 +16,8 @@ runner: claude
 A living hexmage makes the run unsaveable
 (`SaveError.invalidGameplayField(.creatureWand)`), which blocks spawning
 casters in normal play.
+
+`cave-run-save-one-owner` comes first: it leaves one module and one copy of the checks to change.
 
 ## Scope
 

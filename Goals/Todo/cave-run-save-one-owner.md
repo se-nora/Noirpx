@@ -26,8 +26,8 @@ Decisions by the project owner (2026-12-30):
 
 - The module covers the Cave Run save only. The streamed run save keeps its own module, `StreamedRunCodec`.
 - Cave Run, and so this save, stays until the streamed run is mature enough to replace it.
-- A run owns its wand, and the wand is part of the save. The wand state that a save drops today stays dropped here, so that the bytes do not
-  change; `cave-run-save-live-wand` fixes that.
+- A run owns its wand, and the wand is part of the save. The wand state that a save drops today stays dropped here, so
+  that the bytes do not change; `cave-run-save-live-wand` fixes that.
 - The decoder's checks are the ones that stay. The second copy in `CaveRun.restore` goes.
 - Save code that only tests use goes.
 

@@ -9,6 +9,10 @@ depends: [run-owns-wand, wand-edit-sends-rearrangement]
 blocked-by: []
 areas: [sim-rules, spells, spell-system, persistence-core, streaming, rendering]
 runner: claude
+refinement-costs: 4.28
+refinement-costs-architect: 2.06
+refinement-costs-manager: 1.68
+refinement-costs-po: 0.54
 ---
 
 ## Why

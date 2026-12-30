@@ -9,6 +9,10 @@ depends: [spell-glyph-pickups, boss-arena-daily-seeds]
 blocked-by: []
 areas: [sim-rules, worldgen, persistence-core, sandbox-scenarios]
 runner: claude
+refinement-costs: 4.28
+refinement-costs-architect: 2.06
+refinement-costs-manager: 1.68
+refinement-costs-po: 0.54
 ---
 
 ## Why

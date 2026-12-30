@@ -893,6 +893,57 @@ The two runs of a scene must end on the same digest; a `DIGEST_MATCH=no` exits
 1 after every line has printed. The times are local Mac figures, not iPhone
 evidence.
 
+`--held-brush` is exclusive of every other flag. It measures what a held
+material brush adds to a Cave Run tick:
+
+```sh
+.build/release/SimBenchmark --held-brush
+```
+
+Each of four arms runs `cave_run_512x256` (seed 42) on four workers for 600
+ticks with a counting audio sink:
+
+| `ARM` | Brush |
+| --- | --- |
+| `none` | No brush |
+| `sand_r1` | Held sand, radius 1 |
+| `sand_r16` | Held sand, radius 16 |
+| `water_r16` | Held water, radius 16 |
+
+A painting arm queues one held stroke before every tick. The cursor follows the
+character's camera centre: at tick `t` it is `30 + 3w` cells to the right, where
+`w` is a triangle wave 0..8..0 with period 16 (30 to 54 cells), and
+`(t / 16) % 5 - 2` rows off the centre (-2 to 2).
+
+An arm is judged by the instructions the process retired inside the tick's
+advance, against a bound of 79,200,000: 8 ms at 9,900 instructions per CPU
+microsecond. Queuing the stroke and counting its cells happen outside the
+measured window. Each arm runs twice, first without the core's pass hook, which
+gives the arm's line, and then with it, which gives one line per pass:
+
+```text
+SCENE=cave_run_512x256 MODE=held-brush ARM=<arm> WORKERS=4 TICKS=600 P50_INSTRUCTIONS=<n> P95_INSTRUCTIONS=<n> BOUND_INSTRUCTIONS=79200000 WITHIN_BOUND=yes|no P50_TICK_US=<us> P95_TICK_US=<us> PAINTED_CELLS=<n> DIGEST=<16 hex> DIGEST_MATCH=yes|no
+SCENE=cave_run_512x256 MODE=held-brush ARM=<arm> WORKERS=4 PASS=<pass> KIND=serial|parallel P50_INSTRUCTIONS=<n> P95_INSTRUCTIONS=<n>
+```
+
+`PAINTED_CELLS` is the number of cells the strokes changed over the run. An arm
+whose run throws prints only
+`SCENE=cave_run_512x256 MODE=held-brush ARM=<arm> FAILED=<reason>`, and the
+later arms still run. The mode exits 0 when every arm was measured, whatever
+`WITHIN_BOUND` says: `WITHIN_BOUND=no` still exits 0. It exits 1, naming each
+failure on standard error, when the instruction counter cannot be read, goes
+backwards or counts 0 (the figures then read `unavailable`), when a painting arm
+paints no cell, when a run stops playing or completes the level, when the hooked
+and unhooked runs of an arm end on different digests, or on any other error.
+
+- The pass lines include the cost of reading the counter at every boundary. They
+  are for attribution and are not judged.
+- The simulated region and stroke clip are built as the app builds them: a
+  300-cell long edge, clamped to the world. The 300 is a copy of the app host's
+  constant and must change with it. `--tick-passes` uses the scene's own
+  200-cell unclamped view, so its regions differ.
+- The figures are local Mac evidence, not iPhone evidence.
+
 Every regular scene line ends with `ACTING_CELLS=<n>`: the cells in the
 scene's active region whose material acts every tick, the input of the
 streamed world's acting-cell budget.

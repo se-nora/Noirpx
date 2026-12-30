@@ -466,8 +466,8 @@ final class IdleCave512x256Scene: BenchmarkScene {
 
 // MARK: - Scene 7: cave run 512x256
 
-/// CaveRun(seed: 42, 512 x 256) with a scripted 600-tick input array.
-/// `schedule` selects the material pass.
+/// CaveRun(512 x 256), seed 42 by default, with a scripted 600-tick input
+/// array. `schedule` selects the material pass.
 final class CaveRun512x256Scene: BenchmarkScene {
     let name = "cave_run_512x256"
     let warmUpCount = 0
@@ -477,8 +477,11 @@ final class CaveRun512x256Scene: BenchmarkScene {
     private var run: CaveRun
     private let inputs: [BenchmarkInput]
 
-    init(schedule: SimulationSchedule = .singleWorker) throws {
-        self.run = try CaveRun(seed: 42, width: 512, height: 256, schedule: schedule)
+    var worldExtents: CaveWorldExtents { run.world.extents }
+    var isLevelComplete: Bool { run.isLevelComplete }
+
+    init(seed: UInt64 = 42, schedule: SimulationSchedule = .singleWorker) throws {
+        self.run = try CaveRun(seed: seed, width: 512, height: 256, schedule: schedule)
         var inputs = [BenchmarkInput]()
         inputs.reserveCapacity(600)
         inputs.append(contentsOf: repeatElement(BenchmarkInput(horizontal: 1, jump: false), count: 120))
@@ -497,6 +500,11 @@ final class CaveRun512x256Scene: BenchmarkScene {
         guard run.outcome == .playing else {
             throw BenchmarkError.sceneNotPlaying(scene: name, tick: run.simulation.snapshot.tick)
         }
+    }
+
+    func enqueuePaintStroke(from start: CellPosition, to end: CellPosition, radius: Int,
+                            material: Material, clip: ChunkRegion?) throws {
+        try run.enqueuePaintStroke(from: start, to: end, radius: radius, material: material, clip: clip)
     }
 
     func currentViewport() throws -> FixtureViewport {

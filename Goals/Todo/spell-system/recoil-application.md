@@ -6,7 +6,7 @@ status: todo
 priority: 30
 complexity: 3
 track: noita
-depends: [wand-casting-core, character-controller, player-knockback]
+depends: [wand-casting-core, player-knockback]
 blocked-by: []
 areas: [character, sim-rules, spells]
 group: spell-system

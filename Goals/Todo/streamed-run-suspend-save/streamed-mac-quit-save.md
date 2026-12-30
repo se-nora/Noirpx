@@ -38,7 +38,8 @@ only stops the worker. Serves PLAN.md pillar 4 (Descent and run structure).
 - Title, sandbox, dead run and Cave Run write nothing.
 - A test with a failing and with a never-finishing write: the app still quits
   within a stated bound, and the previous record stays loadable.
-- Minimising the window or switching apps neither pauses nor saves.
+- Minimising the window or switching apps saves nothing; it pauses live play
+  (`pause-on-focus-loss`).
 - Manual check on a muted instance with isolated saves: dig, close the window,
   relaunch, Resume Run; repeat with Cmd-Q. What could not be driven is recorded
   as unverified.

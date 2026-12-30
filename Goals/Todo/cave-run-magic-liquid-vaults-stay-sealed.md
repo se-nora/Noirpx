@@ -9,6 +9,10 @@ blocked-by: []
 areas: [sim-rules, worldgen, persistence-core, sandbox-scenarios]
 runner: claude
 complexity: 5
+refinement-costs: 8.02
+refinement-costs-architect: 3.08
+refinement-costs-manager: 4.39
+refinement-costs-po: 0.55
 ---
 
 ## Why

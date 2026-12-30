@@ -214,4 +214,21 @@ final class SimBenchmarkCommandLineModeTests: XCTestCase {
             }
         }
     }
+
+    func testHeldBrushAloneParses() {
+        XCTAssertEqual(CommandLineMode.parse(arguments: ["--held-brush"]), .success(.heldBrush))
+        XCTAssertEqual(CommandLineMode.parse(arguments: ["--held-brush", "--held-brush"]), .success(.heldBrush))
+    }
+
+    func testHeldBrushCombinedWithAnyOtherFlagIsRejected() {
+        let others = [["--digest"], ["--motion-10k"], ["--incremental"], ["--phased"], ["--streaming"],
+                      ["--streaming-priority"], ["--allocations"], ["--audio-sink"], ["--snapshot-churn"],
+                      ["--snapshot-attribution"], ["--tick-passes"], ["--screenshots", "d"]]
+        for other in others {
+            for arguments in [["--held-brush"] + other, other + ["--held-brush"]] {
+                XCTAssertEqual(CommandLineMode.parse(arguments: arguments),
+                               .failure(.heldBrushNotExclusive), "arguments \(arguments)")
+            }
+        }
+    }
 }

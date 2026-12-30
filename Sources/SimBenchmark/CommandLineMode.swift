@@ -37,6 +37,10 @@ enum CommandLineMode: Equatable {
     /// pass with a counting audio sink always attached. Exclusive of every
     /// other flag, `--audio-sink` included.
     case tickPasses
+    /// `--held-brush`: what a held material brush adds to a Cave Run tick, in
+    /// instructions, per brush arm. Exclusive of every other flag,
+    /// `--audio-sink` included.
+    case heldBrush
 
     /// Parses the arguments after the program name. Mode flags may repeat;
     /// `--screenshots` takes the next argument as its directory and may appear
@@ -54,6 +58,7 @@ enum CommandLineMode: Equatable {
         var snapshotChurn = false
         var snapshotAttribution = false
         var tickPasses = false
+        var heldBrush = false
         var index = 0
         while index < arguments.count {
             let argument = arguments[index]
@@ -89,10 +94,20 @@ enum CommandLineMode: Equatable {
                 snapshotAttribution = true
             case "--tick-passes":
                 tickPasses = true
+            case "--held-brush":
+                heldBrush = true
             default:
                 return .failure(.unknownArgument(argument))
             }
             index += 1
+        }
+        if heldBrush {
+            guard !printsDigests, !motionOnly, !incremental, !phased, !streaming, !streamingPriority,
+                  !audioSink, !allocations, !snapshotChurn, !snapshotAttribution, !tickPasses,
+                  screenshotsDirectory == nil else {
+                return .failure(.heldBrushNotExclusive)
+            }
+            return .success(.heldBrush)
         }
         if tickPasses {
             guard !printsDigests, !motionOnly, !incremental, !phased, !streaming, !streamingPriority,
@@ -185,4 +200,6 @@ enum CommandLineUsageError: Error, Equatable {
     case snapshotAttributionNotExclusive
     /// `--tick-passes` combined with any other flag.
     case tickPassesNotExclusive
+    /// `--held-brush` combined with any other flag.
+    case heldBrushNotExclusive
 }

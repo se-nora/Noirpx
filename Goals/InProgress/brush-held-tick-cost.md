@@ -68,7 +68,8 @@ rendering, the streamed world.
 
 ## Result
 
-Holding a material brush stays within the tick-work bound in all four arms. The
+Holding sand at radius 1 or 16, or water at radius 16, stays within the
+tick-work bound in the measured scene (as does the arm with no brush). The
 heaviest arm, water at radius 16, has a P95 of about 54 million instructions per
 tick against a bound of 79,200,000 (about 68%). The new mode is
 `SimBenchmark --held-brush` (documented in README.md). No engine or app code
@@ -98,11 +99,14 @@ Wall times were measured on a heavily loaded machine and are information only:
 they do not say whether the earlier 40 ms and 24 ms readings were load.
 
 The brush cursor zigzags at 30 to 54 cells beside the character. At 18 cells the
-water arm completed the level at tick 140 (the water replaced the ground and the
-character sank into the exit band), so the measured ticks would not all have
-been play; 30 was the smallest offset tried at which all painting arms kept
-playing.
+water arm completed the level at tick 140, with the character low in the world
+(probably because the water replaced the ground under it), so the measured ticks
+would not all have been play; 30 was the smallest offset tried at which all
+painting arms kept playing.
 
-Not verified: iOS build and any device performance (these are Mac figures, not
-iPhone evidence); the full 600 ticks on any seed but 42. No showcase scenario:
-this is a performance goal with no visible change.
+Not verified: brush radii above 16 (the app goes up to 128), other materials and
+other cursor paths; iOS build and any device performance (these are Mac figures,
+not iPhone evidence); the full 600 ticks on any seed but 42. The verdict counts
+instructions, so it does not rule out slow wall-clock ticks from memory stalls
+or waiting. No showcase scenario: this is a performance goal with no visible
+change.

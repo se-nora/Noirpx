@@ -138,4 +138,7 @@ visuals, damage tuning, nests, the bosses' own damage rules, Beacon Run.
       her out.
 - [ ] The MP4 of `burning-fuel-hurts` is rendered with `CaptureComparison`, and a
       `--frames` still shows marks on the burning wood or coal at her feet.
+- [ ] If `burning-body-ignites` has merged, a witch burning on a finite fuel
+      patch stops burning within a pinned tick count once the fuel is gone, and
+      the two goals share one body-contact cell walk.
 - [ ] `NOIRPX_WARNING_GATE=1 scripts/checks.sh <worktree> --quick` passes.

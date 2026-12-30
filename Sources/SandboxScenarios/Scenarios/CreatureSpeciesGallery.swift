@@ -1,56 +1,91 @@
 import SimulationCore
 
 extension SandboxScenario {
-    /// Every creature species in its own indestructible chamber, six chambers
-    /// per row from the bottom and seven in the top row, in
-    /// `Creature.Kind.allCases` order. The idle player fills the right chamber of
-    /// the bottom row, so no species reaches the player or another species. The
-    /// grid is as tight as the worms' trails and the headroom for the app's
-    /// playback panel allow. A worm shows only its one dim head cell, so each
-    /// head sits in a bright crystal backing. Every species starts on its chamber
-    /// floor: flyers, swimmers and climbers move as ground walkers and die
-    /// unsupported.
+    /// Every creature species walks and attacks in one frame. A biter fights a
+    /// foe of a hostile faction in an indestructible chamber of its own; every
+    /// other species closes in on the idle player on the floor above, where the
+    /// suicidegrub arrives last and blows up. The player outlives them because a
+    /// low wall stops the shots of the spitling, the burstback and the
+    /// turretmoth, which still see over it, and because the end of the hexmage's
+    /// ledge stops its first volley and hides the player once it has backed away.
+    /// The floor lies above the exit band: a player inside the band completes the
+    /// level, which stops the run. Flyers, swimmers and climbers move as ground
+    /// walkers, so they stand on floors too; worms dig through sand.
     static let creatureSpeciesGallery = SandboxScenario(
         id: "creature-species-gallery",
         title: "Creature species gallery",
-        summary: "All creature species stand each in a walled chamber beside the idle player, alive and in one frame.",
-        durationTicks: 60,
-        durationRationale: "Nothing needs time: all species are in frame from tick 0 and stay in their chambers, so one second shows them.",
-        worldWidth: 96,
-        worldHeight: 54,
+        summary: "Every creature species walks and attacks: biters meet a foe in walled chambers, the others close in on the idle player.",
+        durationTicks: 111,
+        durationRationale: "The bounder bites at tick 77 and the suicidegrub, the last to attack, winds up at tick 81; 30 more ticks show its blast and what is left.",
+        worldWidth: 128,
+        worldHeight: 72,
         seed: 42,
         layout: SandboxLayout(
-            shapes: [SandboxShape(.sanctuaryWall, SandboxRect(x: 10, y: 0, width: 76, height: 45))]
-                + (0..<25).map { SandboxShape(.empty, galleryChamber($0)) }
-                + galleryCreatures.filter { species(for: $0.kind).movementMode == .burrower }.flatMap { worm in
-                    let head = worm.position
-                    return [SandboxShape(.crystal, SandboxRect(x: head.x - 2, y: head.y, width: 5, height: 3)),
-                            SandboxShape(.empty, SandboxRect(x: head.x, y: head.y, width: 1, height: 1))]
-                },
-            player: CellPosition(x: 71, y: 1),
-            creatures: galleryCreatures
+            shapes: [SandboxShape(.sanctuaryWall, SandboxRect(x: 1, y: 1, width: 126, height: 43))]
+                + [
+                    // The low wall and the hexmage's ledge.
+                    SandboxShape(.sanctuaryWall, SandboxRect(x: 82, y: 44, width: 2, height: 3)),
+                    SandboxShape(.sanctuaryWall, SandboxRect(x: 40, y: 49, width: 21, height: 1)),
+                ]
+                + galleryDuels.map { SandboxShape(.empty, $0.chamber) }
+                + galleryDuels.compactMap(\.sand).map { SandboxShape(.sand, $0) },
+            player: CellPosition(x: 62, y: 44),
+            creatures: galleryDuels.flatMap(\.creatures) + galleryPlayerHunters
         ),
         inputs: [],
-        camera: SandboxCamera(center: CellPosition(x: 48, y: 27), longEdgeCells: 96)
+        camera: SandboxCamera(center: CellPosition(x: 64, y: 36), longEdgeCells: 128),
+        showsPlayerHealth: true
     )
 
-    private static let galleryCreatures = zip(Creature.Kind.allCases, (0..<25).filter { $0 != 5 }).map { kind, index in
-        let chamber = galleryChamber(index)
-        let body = species(for: kind)
-        // A worm trails its segments to the left of its head; its head leaves
-        // two columns for the backing on its right.
-        let inset = body.movementMode == .burrower ? chamber.width - 3 : (chamber.width - body.width) / 2
-        return SandboxCreature(kind: kind, position: CellPosition(x: chamber.x + inset, y: chamber.y), direction: 1)
+    /// The species that aim at the player: the hexmage on its ledge, the others
+    /// on the floor, at distances that let each walk before it arrives.
+    private static let galleryPlayerHunters: [SandboxCreature] = [
+        (.hexmage, 50, 50, 1),
+        (.chargeshade, 36, 44, 1), (.healmender, 44, 44, 1), (.cowardmite, 52, 44, 1),
+        (.splitling, 70, 44, -1), (.summoner, 73, 44, -1), (.suicidegrub, 77, 44, -1),
+        (.spitling, 91, 44, -1), (.burstback, 101, 44, -1), (.turretmoth, 110, 44, -1),
+    ].map { (kind: Creature.Kind, x: Int, y: Int, direction: Int) in
+        SandboxCreature(kind: kind, position: CellPosition(x: x, y: y), direction: direction)
     }
 
-    /// Chamber `index`, counted along rows of six from the bottom left; the
-    /// top row holds seven. The last two columns of the lower rows are wider
-    /// for the worms' trails.
-    private static func galleryChamber(_ index: Int) -> SandboxRect {
-        let row = min(index / 6, 3)
-        let column = index - 6 * row
-        let widths = row < 3 ? [9, 9, 9, 9, 11, 22] : [9, 9, 9, 9, 11, 10, 11]
-        return SandboxRect(x: 11 + widths.prefix(column).reduce(0, +) + column, y: 1 + 11 * row,
-                           width: widths[column], height: 10)
+    /// The biters, each beside a foe of a hostile faction. A foe stands closer
+    /// than any in another chamber, since a biter picks the nearest one through
+    /// walls too. A splitling dies of one bite and does not bite back, so the
+    /// biters that a brood bite would kill meet one.
+    private static let galleryDuels: [GalleryDuel] = [
+        GalleryDuel(.largeWorm, [(.broodmaw, 11), (.broodmite, 15)], column: 0, row: 0, columns: 2),
+        GalleryDuel(.smallWorm, [(.splitwing, 11)], column: 2, row: 0),
+        GalleryDuel(.crawler, [(.splitling, 9)], column: 3, row: 0),
+        GalleryDuel(.basher, [(.splitling, 9)], column: 0, row: 1),
+        GalleryDuel(.scuttler, [(.splitling, 9)], column: 1, row: 1),
+        GalleryDuel(.bounder, [(.splitling, 7)], column: 2, row: 1),
+        GalleryDuel(.emberwing, [(.splitling, 9)], column: 3, row: 1),
+        GalleryDuel(.slimeskimmer, [(.splitling, 9)], column: 0, row: 2),
+        GalleryDuel(.crystalstalker, [(.splitling, 9)], column: 1, row: 2),
+        GalleryDuel(.skitter, [(.splitling, 7)], column: 2, row: 2),
+        GalleryDuel(.minion, [(.splitling, 9)], column: 3, row: 2),
+    ]
+}
+
+/// A biter in a walled chamber with the foes to its right that it fights.
+private struct GalleryDuel {
+    let chamber: SandboxRect
+    let creatures: [SandboxCreature]
+    /// The sand a worm digs through toward its foes, one row on the floor.
+    let sand: SandboxRect?
+
+    /// Each foe stands `distance` columns right of the biter, center to center.
+    init(_ biter: Creature.Kind, _ foes: [(kind: Creature.Kind, distance: Int)], column: Int, row: Int, columns: Int = 1) {
+        let chamber = SandboxRect(x: 2 + 31 * column, y: 2 + 14 * row, width: 31 * columns - 1, height: 13)
+        let biterCenter = chamber.x + chamber.width - 21
+        func standing(_ kind: Creature.Kind, center: Int, direction: Int) -> SandboxCreature {
+            SandboxCreature(kind: kind, position: CellPosition(x: center - species(for: kind).width / 2, y: chamber.y),
+                            direction: direction)
+        }
+        self.chamber = chamber
+        creatures = [standing(biter, center: biterCenter, direction: 1)]
+            + foes.map { standing($0.kind, center: biterCenter + $0.distance, direction: -1) }
+        sand = species(for: biter).movementMode == .burrower
+            ? SandboxRect(x: chamber.x, y: chamber.y, width: biterCenter + 5 - chamber.x, height: 1) : nil
     }
 }

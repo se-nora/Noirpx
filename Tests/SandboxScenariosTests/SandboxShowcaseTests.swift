@@ -1983,43 +1983,48 @@ final class SandboxShowcaseTests: XCTestCase {
 
     // MARK: - creature-species-gallery
 
-    func testCreatureSpeciesGalleryKeepsEverySpeciesAliveInItsOwnChamberAndInFrame() throws {
+    /// A species has walked once it moves this many columns from where it started.
+    private static let galleryWalkColumns = 3
+
+    func testCreatureSpeciesGalleryShowsEverySpeciesWalkingAndAttackingInFrame() throws {
         let scenario = SandboxScenario.creatureSpeciesGallery
         let cave = try XCTUnwrap(scenario.cave)
-        XCTAssertEqual(cave.layout.creatures.map(\.kind), Creature.Kind.allCases)
-        let viewport = try XCTUnwrap(ScenarioRender.caveViewport(cave, width: 640, height: 360))
-        let visible = viewport.visibleCellRange
-        let chambers = cave.layout.shapes.filter { $0.material == .empty }.map(\.rect)
-        let ownChambers = try cave.layout.creatures.map { creature in
-            try XCTUnwrap(chambers.firstIndex { rect in
-                (rect.x..<rect.x + rect.width).contains(creature.position.x)
-                    && (rect.y..<rect.y + rect.height).contains(creature.position.y)
-            }, "\(creature.kind) starts in a chamber")
-        }
-        XCTAssertEqual(Set(ownChambers).count, ownChambers.count, "one species per chamber")
-
+        let visible = try XCTUnwrap(ScenarioRender.caveViewport(cave, width: 640, height: 360)).visibleCellRange
         var runner = try SandboxRunner(scenario: scenario)
-        func checkTick() {
-            let creatures = runner.run.creatures
-            XCTAssertEqual(creatures.map(\.kind), Creature.Kind.allCases, "tick \(runner.tick)")
-            for (creature, chamber) in zip(creatures, ownChambers) {
-                let rect = chambers[chamber]
-                XCTAssertTrue(creature.alive, "tick \(runner.tick): \(creature.kind)")
-                XCTAssertFalse(creature.bodyCells.isEmpty, "tick \(runner.tick): \(creature.kind)")
-                XCTAssertTrue(creature.bodyCells.allSatisfy { cell in
-                    visible.x.contains(cell.x) && visible.y.contains(cell.y)
-                        && (rect.x..<rect.x + rect.width).contains(cell.x)
-                        && (rect.y..<rect.y + rect.height).contains(cell.y)
-                }, "tick \(runner.tick): \(creature.kind) at \(creature.position)")
-            }
-            assertPlayerUnharmed(runner)
-            XCTAssertEqual(runner.run.runKills, 0, "tick \(runner.tick)")
-        }
-        checkTick()
+        let startColumns = Dictionary(uniqueKeysWithValues: runner.run.creatures.map { ($0.id, $0.position.x) })
+        var lastColumns = startColumns
+        var firstWalk: [Creature.Kind: Int] = [:]
+        var firstAttack: [Creature.Kind: Int] = [:]
         while !runner.isFinished {
             try runner.step()
-            checkTick()
+            for creature in runner.run.creatures where creature.alive {
+                let moved = lastColumns.updateValue(creature.position.x, forKey: creature.id) != creature.position.x
+                guard let start = startColumns[creature.id], creature.bodyCells.allSatisfy({ cell in
+                    visible.x.contains(cell.x) && visible.y.contains(cell.y)
+                }) else { continue }
+                switch creature.state {
+                case .attack, .windingUp:
+                    if firstAttack[creature.kind] == nil { firstAttack[creature.kind] = runner.tick }
+                case .idle, .wander, .chase, .fleeing:
+                    if moved, abs(creature.position.x - start) >= Self.galleryWalkColumns, firstWalk[creature.kind] == nil {
+                        firstWalk[creature.kind] = runner.tick
+                    }
+                case .dead:
+                    break
+                }
+            }
         }
+
+        for kind in Creature.Kind.allCases {
+            if species(for: kind).attackMode != .stationaryTurret {
+                XCTAssertNotNil(firstWalk[kind], "\(kind) never walks \(Self.galleryWalkColumns) columns in frame")
+            }
+            XCTAssertNotNil(firstAttack[kind], "\(kind) never attacks or winds up in frame")
+        }
+        XCTAssertEqual(runner.run.outcome, .playing, "the player survives")
+        XCTAssertFalse(runner.run.isLevelComplete, "a completed level stands still")
+        let lastRequired = try XCTUnwrap((Array(firstWalk.values) + firstAttack.values).max())
+        XCTAssertEqual(scenario.durationTicks, lastRequired + 30, "30 ticks show the last attack through")
     }
 
     // MARK: - material-terrain-tiers

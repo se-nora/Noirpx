@@ -9,6 +9,9 @@ blocked-by: []
 areas: [spells, sim-rules, entities, sandbox-scenarios, game-presentation, docs-interfaces]
 runner: claude
 complexity: 5
+refinement-costs: 4.56
+refinement-costs-architect: 2.04
+refinement-costs-manager: 2.52
 ---
 
 ## Why

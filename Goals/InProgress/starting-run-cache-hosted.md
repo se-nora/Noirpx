@@ -317,7 +317,49 @@ compare a world with its own copy: `CaveRunLevelTransitionTests`,
 - A hit replays the progress events recorded from the build that filled the
   entry, not a fixed list, so the two cannot drift apart.
 
+### Hosted suite before and after
+
+Four runs of the same Release build, two per setting, in the order off, on, on,
+off. An environment switch in a throwaway copy of the branch turned the shared
+cache off and counted worlds and hits; that code is not part of the branch. Each
+run had 1154 tests and 0 failures. Other sessions kept the machine busy, so CPU
+time of the test host is the fairer comparison.
+
+| Run | Cache | Worlds generated | Hits | CPU time | Wall time | Peak memory | Load (1 min) at start, end |
+|---|---|---|---|---|---|---|---|
+| off-1 | off | 677 | 6 | 1110 s | 1137 s | 717 MB | 27, 14 |
+| on-1 | on | 379 | 304 | 773 s | 819 s | 953 MB | 11, 56 |
+| on-2 | on | 379 | 304 | 839 s | 878 s | 1052 MB | 25, 13 |
+| off-2 | off | 677 | 6 | 1084 s | 1117 s | 680 MB | 43, 14 |
+
+The mean CPU time falls from 1097 s to 806 s, 26 % less, with 298 fewer worlds
+(44 %). The 6 hits with the cache off are the cache's own tests.
+
+### Peak memory
+
+The peak with the cache on is 1052 MB, the higher of the two runs. `NEEDED_MB`
+is that plus the same 1138 MB margin: 2190. The old 1934 MB peak came from
+`HeadlessStateRouteTests.testEveryRouteReachesItsScreen`, since split into ten
+tests; none of the ten passes 783 MB in any of the four runs. The watchdog samples
+memory every 2 s, so a shorter spike can be missed.
+
+### Change beyond the scope
+
+`scripts/simcore-layout.sh` read one modifier at most, so it saw no type in a
+file that declares a `public final class` and rejected `StartingRunCache.swift`.
+It now reads any number. That showed a second top-level type in
+`MovedTracker.swift`, its private recording buffer, which is now nested there.
+
+### Checks outside the merge run
+
+- `scripts/phased-replay-gate.sh --tsan`: passed, 0 ThreadSanitizer warnings.
+- `scripts/checks.sh --ios`: the macOS and iOS builds succeed with no new
+  warning. Its Debug unit tests fail in three places, which fail the same way on
+  `e1af4fd8b`, the commit this branch starts from:
+  `HeadlessWatchdogTests.testFiveThousandTicksIdleCaveCompletes`,
+  `PlayerStatusAllocationTests.testAdvancePlayerStatusesDoesNotAllocate` and
+  `PlayerStatusConsequenceTests.testWaterContactStepDoesNotAllocate`.
+
 ### Open until delivery
 
-Hosted suite before and after, peak memory with `NEEDED_MB`, the full test
-suites, the iOS build and the muted macOS launch with a run started.
+The full Release test suites and the muted macOS launch with a run started.

@@ -51,7 +51,7 @@ Cave Run save; wand rules and balance.
 
 ## Acceptance
 
-- For a wand saved while casting between two slots, while recharging, with a modifier queued, and after shots with
+- For a wand saved while casting between two slots, while waiting to cast its last slot, while recharging, with a modifier queued, and after shots with
   spread: the resumed run and the run that was never saved get the same input for 300 ticks, and on every tick have equal
   run digest, new projectiles, mana, cooldowns and cast state. Each save is taken with no projectile in flight.
 - Saving and continuing during a recharge does not let the wand fire earlier.

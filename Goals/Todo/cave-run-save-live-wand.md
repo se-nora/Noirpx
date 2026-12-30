@@ -27,20 +27,25 @@ of this state (the wand runtime block in `docs/interfaces/save-format.md`); the 
   cooldowns that are saved today, and restore all of them on load.
 - Wands that are carried but not in use keep today's values. If a wand switch has landed by then, save each wand's own
   state.
-- A save now carries values that used to be constant, so check them on decode, each with an explicit `SaveError`: the
-  casting slot inside the wand's capacity, the next slot below the capacity when the wand is idle
-  (`WandController.tryStartCast` reads that slot directly, so a bad value would crash), the delay and recharge no longer than the wand can produce, as many cooldowns
-  as slots, a bounded number of queued modifiers and aim offsets, and every modifier id known. Today an unknown modifier
-  id is skipped silently in `restoreRuntimeState`.
+- A save now carries values that used to be constant, so check them on decode, each with an explicit `SaveError`:
+  - the casting slot is below the wand's capacity;
+  - the next slot is at most the capacity, and below it when the wand is idle. `validateNextSlotIndex` refuses a next slot
+    equal to the capacity today, but a wand casting its last slot has exactly that, so its save would not load. When the
+    wand is idle, `WandController.tryStartCast` reads that slot directly, so a bad value would crash;
+  - the delay and recharge are not negative and no longer than the wand can produce;
+  - there are as many cooldowns as slots;
+  - the queued modifiers and aim offsets are bounded, and every modifier id is known. Today `restoreRuntimeState` skips an
+    unknown modifier id silently.
 - The layout does not change, and saves written before this goal hold valid idle values, so they still load. Apply the
   version rules in `docs/interfaces/save-format.md`; bump a version only if they require it, and say why in `## Result`.
 - Update `docs/interfaces/save-format.md`.
 
-Out of scope: the streamed run save (`streamed-run-save-live-wand`); casters (`creature-wand-state-persistence`); wand rules and balance.
+Out of scope: the streamed run save (`streamed-run-save-live-wand`); casters (`creature-wand-state-persistence`); wand
+rules and balance.
 
 ## Acceptance
 
-- For a wand saved while casting between two slots, while recharging, with a modifier queued, and after shots with
+- For a wand saved while casting between two slots, while waiting to cast its last slot, while recharging, with a modifier queued, and after shots with
   spread: the loaded run and the run that was never saved get the same input for 300 ticks and have equal
   `sessionDigest`, projectiles, mana and cooldowns on every tick.
 - Saving and loading during a recharge does not let the wand fire earlier.

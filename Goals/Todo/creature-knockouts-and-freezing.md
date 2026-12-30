@@ -5,7 +5,7 @@ status: todo
 priority: 10
 complexity: 9
 track: noita
-depends: [creature-remains-decay]
+depends: [creature-remains-decay, creature-flight]
 blocked-by: []
 areas: [entities, ragdoll, creature-ai, sim-rules, streaming, persistence-core, rendering]
 runner: claude

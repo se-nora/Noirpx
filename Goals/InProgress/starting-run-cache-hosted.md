@@ -319,5 +319,4 @@ compare a world with its own copy: `CaveRunLevelTransitionTests`,
 ### Open until delivery
 
 Hosted suite before and after, peak memory with `NEEDED_MB`, the full test
-suites, the iOS build and the Thread Sanitizer run of
-`StartingRunCacheConcurrencyTests`.
+suites and the iOS build.

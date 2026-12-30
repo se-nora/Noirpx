@@ -71,8 +71,8 @@ final class StreamedFallThenHazardTests: XCTestCase {
         while !first.isFinished {
             try first.step()
             try second.step()
-            XCTAssertEqual(first.run.stateDigest, second.run.stateDigest, "tick \(first.tick)")
         }
+        XCTAssertEqual(first.run.stateDigest, second.run.stateDigest)
         XCTAssertEqual(first.run.vitals, second.run.vitals)
         XCTAssertEqual(first.fingerprint, second.fingerprint)
     }

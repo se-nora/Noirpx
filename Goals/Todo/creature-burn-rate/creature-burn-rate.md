@@ -10,6 +10,10 @@ blocked-by: []
 areas: [sim-rules, entities, streaming, persistence-core, sandbox-scenarios]
 group: creature-burn-rate
 runner: claude
+refinement-costs: 13.84
+refinement-costs-architect: 3.40
+refinement-costs-manager: 9.55
+refinement-costs-po: 0.89
 ---
 
 ## Why

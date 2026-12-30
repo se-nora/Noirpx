@@ -45,3 +45,61 @@ drawn about 1.2x smaller. The project owner earlier asked to keep the zoomed-out
 - One of the streamed scenarios at the new default width is the showcase; its MP4 path is part of the QA evidence.
 
 ## Result
+
+The default view shows 427 world cells across instead of 509, so a cell is drawn as large as in Noita (4.5 px at
+1920 x 1080) and the world looks about 1.19 times larger in Cave Run and the Streamed Run. The view fills the drawable
+along its limiting axis in every window shape. The witch keeps her 5 x 9 body; `larger-witch-body` makes her larger.
+
+What a player notices:
+
+- Less of the cave is visible at once. Some HUD rows moved by about 1 px.
+- Existing Streamed Run saves are refused as coming from another game version; the files are kept, not marked damaged
+  (streamed save format 9).
+- App sandbox scenes set their own cameras and look unchanged.
+
+Evidence:
+
+- Pointer and aim: viewport tests at the centre and four corners, for 1920 x 1080, 2048 x 1536, 2560 x 1600 and
+  1170 x 2532 drawables.
+- Streaming: the priority benchmark falls at full speed at 427 x 240 with 0 missing visible or simulated ticks.
+- Captures of Cave Run (seed 42), Streamed Run (seed 7), the sanctuary (seed 1) and a sandbox scene before and after,
+  plus Cave Run at 600 x 1000, 844 x 390 and 3440 x 1440: no bars, cut-off HUD or missing terrain. The before pictures
+  are from 0.476.4 and the after pictures from 0.480.1, so other changes from `main` are in them too, and some Cave Run
+  flames differ. The default-width
+  sandbox comparison uses the streamed biome-transition scenario.
+- 13 end-state fingerprints moved because the narrower view loads fewer chunks: 12 `streamed-*` and
+  `guide-corridor-descent`. No authored cave scenario moved.
+- Showcase: `streamed-biome-transition`. Its claim is narrower, matching what the smaller view can show
+  (`upperBiomeHiddenTicks = 73...122`).
+
+Frame time, lighting pass only (509 x 286 against 427 x 240, five alternating pairs, load 100 to 114 on 8 cores, bundles
+built before the last rebase): consecutive GPU medians went from 5.23 to 4.21 ms in the cave and from 15.88 to 15.24 ms
+with lava; the CPU light map and mask medians did not rise. The cave median with variants interleaved rose from 6.45 to
+9.20 ms, above the spread of the earlier runs; the all-lights comparison kernel rose the same way (6.52 to 9.13). Over
+all 150 of these samples the minimum (4.32 to 3.49), lower quartile (5.11 to 4.52), upper quartile (10.74 to 9.39) and
+maximum (13.34 to 11.44) fell. Fewer samples took 10 ms or more (44 to 5), but more took 8 to 10 ms (10 to 68), which
+moves the median. The cause is not known; `PLAN.md` records the same uneven timing as unexplained. The consecutive
+median is the figure this benchmark is judged by.
+
+Not verified:
+
+- Whole-frame time, and any performance on an iPhone.
+- Touch input on an iOS device or simulator, and pointer and aim in a live window.
+- A windowed launch of the final code; the captures come from the headless Release app.
+- Window shapes wider than about 3.3 to 1.
+
+Known limits:
+
+- Fewer views along a gallery show their band's pockets, because a view covers less ground. Share of 427 x 267 views at
+  the floors 64, 10, 64, 64, 64, 64, 10, 32 for bands 0 to 7, over 200 worlds of 38 views per band: 97, 73, 86, 86, 86,
+  86, 91 and 88 %. The same worlds give 100, 88, 98, 98, 98, 98, 98 and 98 % for the 509 x 318 view. In band 1, 49 of the
+  200 worlds have fewer than two thirds of their views at 10 cells, and 5 % of its views show no pocket at all.
+  `testGalleryViewsShowTheirBandsPockets` therefore asks for at least half of the views in every world, with 7 cells
+  instead of 10 in band 1 (the same density in the smaller view); all 200 worlds meet that, the lowest at 63 %.
+  `streamed-pocket-readability-spike` should use the 427-cell counts.
+- The sanctuary shop panel's keep-clear area has no spare margin, so the room's outer wall can sit under the panel.
+
+Remaining uses of 509, all intended: dated measurements and history in `PLAN.md`; deliberate frame sizes in the
+`LightTileLists`, `LightingMetal`, `UnloadedChunkFill`, `WitchLayer` and `WitchLayerTiming` tests; unrelated numbers in
+`WorldMapTests`, audio manifests and binary files (audio and `docs/screenshots/shaft.png`); row numbers in
+`docs/test-suite-audit/*.tsv`; history in `Goals/`.

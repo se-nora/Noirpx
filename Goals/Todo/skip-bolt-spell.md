@@ -9,6 +9,10 @@ depends: []
 blocked-by: []
 areas: [spells, sim-rules, character, entities, streaming, audio]
 runner: claude
+refinement-costs: 7.97
+refinement-costs-architect: 2.37
+refinement-costs-manager: 4.89
+refinement-costs-po: 0.71
 ---
 
 ## Why

@@ -9,6 +9,10 @@ blocked-by: []
 areas: [audio, app-host, host, docs-interfaces]
 runner: claude
 complexity: 2
+refinement-costs: 3.48
+refinement-costs-architect: 1.46
+refinement-costs-manager: 1.70
+refinement-costs-po: 0.32
 ---
 
 ## Why

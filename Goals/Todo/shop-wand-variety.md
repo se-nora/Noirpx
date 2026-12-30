@@ -9,6 +9,10 @@ depends: [wand-spread-signed-remainder]
 blocked-by: []
 areas: [spells, persistence-core]
 runner: claude
+refinement-costs: 4.36
+refinement-costs-architect: 1.84
+refinement-costs-manager: 2.10
+refinement-costs-po: 0.42
 ---
 
 ## Why

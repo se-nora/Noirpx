@@ -49,6 +49,11 @@ public enum SaveField: Equatable, Sendable {
     case creatureStatus
     case creatureStatusSource
     case creatureBitePause
+    /// A worm without a segment, with more than its species has or with one
+    /// outside the coordinate range, or a segmented body on any other creature.
+    case creatureSegments
+    /// A creature's velocity is longer than its longest single move.
+    case creatureVelocity
     // A living wand creature: its wand state is not saved.
     case creatureWand
     // Player status validation fields

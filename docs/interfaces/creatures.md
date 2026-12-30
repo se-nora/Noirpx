@@ -284,9 +284,9 @@ public enum CreatureMotion {
 
 It writes world Q8 positions in the order of `CreatureAnatomy.joints` into a
 buffer with one element per joint, in integers only, and does not allocate. A
-buffer of another size stops the program. Every segment keeps its reference
-length within 3 Q8. No joint is more than two cells outside the collision box,
-once that box is moved back by the glide.
+buffer of another size stops the program. In every body plan but the worm's,
+each segment keeps its reference length within 3 Q8, and no joint is more than
+two cells outside the collision box, once that box is moved back by the glide.
 
 ### States
 
@@ -328,5 +328,7 @@ at most one step.
 ### Worms
 
 A worm's joints are the centres of its segment cells, whatever its state. One
-that lost segments keeps the spare joints on its last segment. A worm without
-any segment, or with more than its species has, stops the program.
+that lost segments keeps the spare joints on its last segment. A worm always has
+at least one segment and never more than its species has: `CaveRun.restore`
+rejects a save that says otherwise with
+`SaveError.invalidGameplayField(.creatureSegments)`.

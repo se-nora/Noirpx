@@ -732,6 +732,13 @@ extension Creature {
         x >> NavigationGrid.tileEdge.trailingZeroBitCount
     }
 
+    /// The longest single move of a kind, in cells per axis: the hop of
+    /// `pathMove` over the body width onto a floor one row away. No stepper
+    /// moves further, so `velocity` never exceeds it either.
+    public static func longestMove(of kind: Kind) -> (columns: Int, rows: Int) {
+        (species(for: kind).width, 1)
+    }
+
     /// A walk, else a hop to the nearest column within the body width that
     /// stands one row higher or lower. A hop crosses only clear cells.
     private func pathMove(step: Int, climbing: Bool, bounds: ClosedRange<Int>,

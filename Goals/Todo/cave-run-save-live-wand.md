@@ -28,15 +28,15 @@ of this state (the wand runtime block in `docs/interfaces/save-format.md`); the 
 - Wands that are carried but not in use keep today's values. If a wand switch has landed by then, save each wand's own
   state.
 - A save now carries values that used to be constant, so check them on decode, each with an explicit `SaveError`: the
-  casting slot inside the wand's capacity, the delay and recharge no longer than the wand can produce, as many cooldowns
+  casting slot inside the wand's capacity, the next slot below the capacity when the wand is idle
+  (`WandController.tryStartCast` reads that slot directly, so a bad value would crash), the delay and recharge no longer than the wand can produce, as many cooldowns
   as slots, a bounded number of queued modifiers and aim offsets, and every modifier id known. Today an unknown modifier
   id is skipped silently in `restoreRuntimeState`.
 - The layout does not change, and saves written before this goal hold valid idle values, so they still load. Apply the
   version rules in `docs/interfaces/save-format.md`; bump a version only if they require it, and say why in `## Result`.
 - Update `docs/interfaces/save-format.md`.
 
-Out of scope: the streamed run save, which drops the same state and would need a format change; casters
-(`creature-wand-state-persistence`); wand rules and balance.
+Out of scope: the streamed run save (`streamed-run-save-live-wand`); casters (`creature-wand-state-persistence`); wand rules and balance.
 
 ## Acceptance
 

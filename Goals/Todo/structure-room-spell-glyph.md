@@ -1,12 +1,12 @@
 ---
 id: structure-room-spell-glyph
 title: Some structure rooms in the Streamed Run hold a spell to collect
-status: planning
+status: todo
 priority: 46
 track: noita
 depends: [spell-glyph-pickups, world-biome-structure-templates-open-access]
 blocked-by: []
-areas: [sim-rules, streaming, persistence-core, sandbox-scenarios]
+areas: [sim-rules, streaming, worldgen, persistence-core, sandbox-scenarios]
 runner: claude
 complexity: 6
 ---
@@ -22,18 +22,23 @@ reason to go in. `vault-spell-glyph` places spells in Cave Run only, and
 - Streamed Run only.
 - A fixed share of walkable structure rooms (named constant, first value one in
   four, not playtested) holds one spell glyph on the room floor.
-- Which rooms hold one, and which spell, depend only on the world seed and the
-  room's place. Visit order, residency and worker count do not change them.
+- Whether a room holds one, which spell and which floor cell are a pure function
+  of the world seed and the room's place. The generator gives the session the
+  rooms it needs for this.
+- The glyph is not an entry in the streamed pickup list, which holds gold only
+  today, ages, drops the oldest first and ignores chunk residency. It is live
+  while its chunk is resident and it has not been taken.
+- The only saved state is which rooms' glyphs were taken, at most one bit per
+  room (compare the `usedSanctuaries` bitmask). The streamed save format version
+  goes up by one from its value on `main`, and older saves are refused.
 - The spell comes from the `spell-glyph-pickups` pool, and collecting follows its
   rules: lowest empty slot of the active wand, and the glyph stays if full.
-- A room glyph does not age, is not evicted by creature drops and does not take
-  room from them.
-- At most one live glyph exists per room. A collected glyph never returns,
-  including after the room is unloaded, revisited, saved or loaded. The stored
-  record is bounded by the number of rooms in the world.
-- An uncollected glyph is there again when its room is loaded again.
-- Room terrain and layouts do not change. The streamed save format version goes
-  up, and older saves are refused.
+  Drawing is the one from that goal.
+- The glyph stays at its cell when the floor under it is dug away, so revisit and
+  reload need no stored position.
+- Room terrain and layouts do not change.
+- A showcase scenario.
+- Does not need `vault-spell-glyph`: it shares no placement or holding rule.
 - Neighbours and non-goals: chests or containers, gold, wands, parts or flasks in
   rooms, special creatures, new room motifs
   (`world-biome-structure-templates-second-motif`), overworld landmarks, hidden
@@ -44,14 +49,16 @@ reason to go in. `vault-spell-glyph` places spells in Cave Run only, and
   and spells match when tiles are generated in a different order and with a
   different worker count.
 - [ ] Rooms that are not selected hold no glyph.
-- [ ] Every selected glyph sits on open floor inside its room, reachable from the
-  ceiling opening.
+- [ ] Every selected glyph sits on open floor inside its room when the room is
+  generated, reachable from the ceiling opening.
+- [ ] After the floor is dug away the glyph stays at its cell, can still be
+  collected, and is in the same place after unload, save and load.
 - [ ] A collected glyph stays gone after eviction and revisit, and after save and
   load. An uncollected one is present once after the same steps.
-- [ ] With a full wand the glyph stays. It outlives the creature drop lifetime and
-  more than the live pickup limit of later drops.
-- [ ] The taken-room record round-trips byte for byte. An entry that names no room
-  is refused.
+- [ ] With a full wand the glyph stays and is not marked taken. It outlives the
+  creature drop lifetime and more than the live pickup limit of later drops.
+- [ ] The taken-room record round-trips byte for byte. A set entry for a place
+  without a glyph room is refused.
 - [ ] Room terrain digests are unchanged.
 - [ ] A lit headless capture shows the glyph in a room, opened and described.
 - [ ] A showcase scenario walks into a room, collects the glyph and casts it.

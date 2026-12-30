@@ -9,6 +9,10 @@ depends: []
 blocked-by: []
 areas: [app-host]
 runner: claude
+refinement-costs: 6.24
+refinement-costs-architect: 2.08
+refinement-costs-manager: 3.76
+refinement-costs-po: 0.40
 ---
 
 ## Why

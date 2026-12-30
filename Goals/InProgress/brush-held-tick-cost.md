@@ -73,7 +73,10 @@ tick-work bound in the measured scene (as does the arm with no brush). The
 heaviest arm, water at radius 16, has a P95 of about 54 million instructions per
 tick against a bound of 79,200,000 (about 68%). The new mode is
 `SimBenchmark --held-brush` (documented in README.md). No engine or app code
-changed, and no follow-up goal file exists because no arm is over the bound.
+changed. No measured arm is over the bound. Radius 128, which the app also
+offers, was not measured; scaling the radius-16 `prelude` cost by area gives
+about 215 million, so `brush-large-radius-tick-cost` (Planning) measures it and
+fixes it if it is over.
 
 Three runs on this Mac (Release build, `cave_run_512x256`, seed 42, four
 workers, 600 measured ticks per arm; instructions in millions, wall time in

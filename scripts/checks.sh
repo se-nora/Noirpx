@@ -98,6 +98,7 @@
 # (NOIRPX_CHECKS_LANE_GRACE overrides it). SIGKILL of checks.sh itself leaves
 # the lanes running.
 #
+# --full and --rerun set NOIRPX_BENCHMARK_GATE=1: lighting benchmarks take minimal samples.
 # --full runs every automated test and is the merge gate. --quick is the
 # faster check for work in progress: no slow tier, no app host tests. It runs
 # the static checks and the test inventory first, and the
@@ -571,7 +572,7 @@ case "$mode" in
     run_step "test inventory self-test" sh scripts/test-check-test-inventory.sh
     run_step "test inventory" python3 scripts/check-test-inventory.py
     run_step "unit tests, default and slow tier" \
-        env NOIRPX_SLOW_TESTS=1 NOIRPX_BENCHMARK=1 \
+        env NOIRPX_SLOW_TESTS=1 NOIRPX_BENCHMARK=1 NOIRPX_BENCHMARK_GATE=1 \
         python3 scripts/run-unit-tests.py -c release --scratch-path "$SCRATCH"
     # Per-tick chunk array reallocation while published snapshots are held, and
     # the total bytes a tick allocates on the publish path (app retention). The
@@ -616,7 +617,7 @@ case "$mode" in
     run_step "hosted tests macOS Release build" build_hosted_release
     run_step "headless smoke app build" build_smoke_app
     run_step "unit tests, default and slow tier" \
-        env NOIRPX_SLOW_TESTS=1 NOIRPX_BENCHMARK=1 \
+        env NOIRPX_SLOW_TESTS=1 NOIRPX_BENCHMARK=1 NOIRPX_BENCHMARK_GATE=1 \
         python3 scripts/run-unit-tests.py -c release --scratch-path "$SCRATCH"
     ;;
   --scripts)

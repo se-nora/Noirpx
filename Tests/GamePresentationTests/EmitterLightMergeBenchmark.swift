@@ -158,7 +158,7 @@ extension LightingBenchmarkTests {
         // One dispatch per configuration against its CPU map, then the
         // remaining warm-ups.
         for config in configs {
-            for warmup in 0..<5 {
+            for warmup in 0..<Self.samples(5) {
                 let result = try kernel.run(
                     lights: config.packed, tileLists: config.lists, mask: mask, glint: glint,
                     width: width, height: height
@@ -176,11 +176,11 @@ extension LightingBenchmarkTests {
             }
         }
 
-        // 32 rounds cycling the rows ABDC, BCAD, CDBA, DACB: every
-        // configuration takes every position, and follows every other one, once
-        // per four rounds.
+        // 32 rounds (4 in a gate run) cycling the rows ABDC, BCAD, CDBA, DACB:
+        // every configuration takes every position, and follows every other
+        // one, once per four rounds.
         let order = [[0, 1, 3, 2], [1, 2, 0, 3], [2, 3, 1, 0], [3, 0, 2, 1]]
-        let rounds = 32
+        let rounds = Self.gateRun ? order.count : 32
         var samples = [[Double?]](repeating: [Double?](repeating: nil, count: rounds), count: configs.count)
         for round in 0..<rounds {
             for index in order[round % order.count] {

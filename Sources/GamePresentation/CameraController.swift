@@ -144,7 +144,7 @@ public struct CameraController: Sendable {
             zoom: baseZoom * animatedZoomFactor(), // zoom animation applies on top of base zoom
             columns: 100, // placeholder, caller overrides
             rows: 100,
-            longEdgeCells: 509
+            longEdgeCells: FixtureViewport.longEdgeCells
         )
     }
 

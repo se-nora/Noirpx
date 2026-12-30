@@ -196,14 +196,17 @@ final class BrushOutlineTests: XCTestCase {
         XCTAssertEqual(drawn.y, 0..<112)
     }
 
+    /// A HUD canvas is at least 450 pixels tall unless the drawable is lower
+    /// than that, so only a tiny drawable has fewer canvas pixels than cells.
     func testRadiusOneVisibleBelowOnePixelPerCell() {
-        let viewport = portrait.viewport
-        XCTAssertLessThan(portrait.canvas.width, viewport.columns)
-        XCTAssertLessThan(portrait.canvas.height, viewport.rows)
+        let tiny = Grid(drawableWidth: 195, drawableHeight: 422, viewWidth: 195, viewHeight: 422)
+        let viewport = tiny.viewport
+        XCTAssertLessThan(tiny.canvas.width, viewport.columns)
+        XCTAssertLessThan(tiny.canvas.height, viewport.rows)
         func draws(column: Int, row: Int) -> Bool {
             let cell = CellPosition(x: viewport.center.x + column - viewport.columns / 2,
                                     y: viewport.center.y + viewport.rows / 2 - 1 - row)
-            return rects(items(portrait, center: cell, radius: 1), tint)
+            return rects(items(tiny, center: cell, radius: 1), tint)
                 .contains { $0.width > 0 && $0.height > 0 }
         }
         for column in 0..<viewport.columns {
@@ -218,7 +221,7 @@ final class BrushOutlineTests: XCTestCase {
 
     private func pointer(canvasX: Int = 400, canvasY: Int = 220) -> BrushPointer {
         BrushPointer(BrushPointerSample(pointerCell: CellPosition(x: 0, y: 0), canvasX: canvasX, canvasY: canvasY,
-                                        viewCenter: CellPosition(x: 0, y: 0), columns: 509, rows: 286),
+                                        viewCenter: CellPosition(x: 0, y: 0), columns: FixtureViewport.longEdgeCells, rows: 240),
                      paintHeld: false, paintCell: nil, hoverPreview: true)
     }
 
@@ -279,7 +282,7 @@ final class BrushOutlineTests: XCTestCase {
         let expected = BrushOutline.items(
             center: CellPosition(x: 0, y: 0), radius: 12, tint: BrushOutline.tint(selectedMaterial: .sand,
                                                                                   explosion: false),
-            viewCenter: CellPosition(x: 0, y: 0), columns: 509, rows: 286, width: 800, height: 450)
+            viewCenter: CellPosition(x: 0, y: 0), columns: FixtureViewport.longEdgeCells, rows: 240, width: 800, height: 450)
         XCTAssertFalse(expected.isEmpty)
         let drawn = list(shown).items
         XCTAssertEqual(Array(drawn.prefix(expected.count)), expected)

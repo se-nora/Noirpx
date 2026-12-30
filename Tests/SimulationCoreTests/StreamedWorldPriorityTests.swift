@@ -9,16 +9,16 @@ struct PriorityView {
     let drawableWidth: Double
     let drawableHeight: Double
 
-    /// 509 × 286 cells.
-    static let landscape = PriorityView(name: "509x286", drawableWidth: 1_920, drawableHeight: 1_080)
-    /// 509 × 318 cells.
-    static let tall = PriorityView(name: "509x318", drawableWidth: 1_018, drawableHeight: 636)
-    /// 509 × 235 cells (phone landscape).
-    static let phone = PriorityView(name: "509x235", drawableWidth: 2_556, drawableHeight: 1_179)
-    /// 509 × 509 cells.
-    static let square = PriorityView(name: "509x509", drawableWidth: 1_018, drawableHeight: 1_018)
-    /// 235 × 509 cells (phone portrait).
-    static let portrait = PriorityView(name: "235x509", drawableWidth: 1_179, drawableHeight: 2_556)
+    /// 427 × 240 cells.
+    static let landscape = PriorityView(name: "427x240", drawableWidth: 1_920, drawableHeight: 1_080)
+    /// 427 × 267 cells.
+    static let tall = PriorityView(name: "427x267", drawableWidth: 854, drawableHeight: 534)
+    /// 427 × 197 cells (phone landscape).
+    static let phone = PriorityView(name: "427x197", drawableWidth: 2_556, drawableHeight: 1_179)
+    /// 427 × 427 cells.
+    static let square = PriorityView(name: "427x427", drawableWidth: 854, drawableHeight: 854)
+    /// 197 × 427 cells (phone portrait).
+    static let portrait = PriorityView(name: "197x427", drawableWidth: 1_179, drawableHeight: 2_556)
 }
 
 /// The camera wiring a host uses for priority steps: one `FixtureViewport` per
@@ -384,9 +384,9 @@ final class StreamedWorldPriorityTests: XCTestCase {
     // MARK: - AC4: hysteresis
 
     func testOneChunkOscillationCausesNoChurn() throws {
-        let base = CellPosition(x: 4_096, y: -3_055)
-        XCTAssertEqual(Support.floorMod(base.x - 254, 64), 2)
-        XCTAssertEqual(Support.floorMod(base.y - 143, 64), 2)
+        let base = CellPosition(x: 4_055, y: -3_078)
+        XCTAssertEqual(Support.floorMod(base.x - 213, 64), 2)
+        XCTAssertEqual(Support.floorMod(base.y - 120, 64), 2)
         let moved = CellPosition(x: base.x - 4, y: base.y - 4)
         var camera = PriorityCameraFixture()
         let atBase = try camera.viewport(base).visibleChunks
@@ -505,7 +505,7 @@ final class StreamedWorldPriorityTests: XCTestCase {
     }
 
     /// The §6 inequality over the guarantee's domain (both camera edges
-    /// 130...509 cells): the cap covers the install growth of every backlog
+    /// 130...427 cells): the cap covers the install growth of every backlog
     /// run shorter than the lead time, and the protected set lies within the
     /// visible range grown by r.
     func testPriorityVisibilityInequalityHolds() throws {
@@ -525,13 +525,13 @@ final class StreamedWorldPriorityTests: XCTestCase {
             let shell = 2 * loadGap
             return (upper(width) + shell) * (upper(height) + shell) - (settled(width) + shell) * (settled(height) + shell)
         }
-        XCTAssertEqual(growth(509, 509, ticks: 16), 105)
-        XCTAssertEqual(growth(509, 286, ticks: 16), 96)
-        XCTAssertEqual(growth(509, 318, ticks: 16), 96)
-        XCTAssertEqual(growth(509, 235, ticks: 8), 60)
+        XCTAssertEqual(growth(427, 427, ticks: 16), 99)
+        XCTAssertEqual(growth(427, 267, ticks: 16), 93)
+        XCTAssertEqual(growth(427, 240, ticks: 8), 58)
+        XCTAssertEqual(growth(427, 197, ticks: 8), 58)
         var worst = (r2: 0, r3: 0)
-        for width in 130...509 {
-            for height in 130...509 {
+        for width in 130...StreamedRun.viewEdgeCells {
+            for height in 130...StreamedRun.viewEdgeCells {
                 let r = radius(min(width, height))
                 let n = leadTime(r)
                 let grown = growth(width, height, ticks: n)
@@ -542,15 +542,15 @@ final class StreamedWorldPriorityTests: XCTestCase {
                 }
             }
         }
-        XCTAssertEqual(worst.r2, 105)
-        XCTAssertEqual(worst.r3, 60)
+        XCTAssertEqual(worst.r2, 99)
+        XCTAssertEqual(worst.r3, 58)
         XCTAssertGreaterThanOrEqual(keepGap, loadGap + 1)
         let span = 2 * StreamedWorld.visibleRadius + 1 + 2 * keepGap
         XCTAssertLessThanOrEqual(span, 25)
         XCTAssertLessThanOrEqual(span * span * SimulationGrid.cellCount, StreamedWorld.maxResidentCells)
 
         let base = CellPosition(x: 64 * 100, y: -64 * 100)
-        let edges = [130, 235, 257, 258, 286, 318, 509]
+        let edges = [130, 197, 240, 257, 258, 267, StreamedRun.viewEdgeCells]
         for width in edges {
             for height in edges {
                 let r = radius(min(width, height))
@@ -713,7 +713,7 @@ final class StreamedWorldPriorityTests: XCTestCase {
     }
 
     func testUnmodifiedChunkRegeneratesIdentically() throws {
-        var camera = PriorityCameraFixture()
+        var camera = PriorityCameraFixture(.tall)
         var world = try startedWorld(&camera)
         let center = ChunkPosition(cell: home)
         let visible = try camera.viewport(home).visibleChunks

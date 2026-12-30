@@ -10,7 +10,7 @@ final class GuideCorridorDescentTests: XCTestCase {
     /// character's bottom row is at least 600, as measured.
     private let depth600Tick = 186
     /// Chunk installs after the start, up to and including `depth600Tick`.
-    private let installsByDepth600 = 102
+    private let installsByDepth600 = 90
 
     private func depth(_ runner: StreamedSandboxRunner) -> Int {
         -1 - runner.run.character.position.y
@@ -43,7 +43,7 @@ final class GuideCorridorDescentTests: XCTestCase {
     }
 
     /// The start installs every chunk near the spawn pad; the fall must load
-    /// more below it (the focus is clamped at y = -254 near the top).
+    /// more below it (the focus is clamped at y = -213 near the top).
     func testChunksInstallAfterTickZero() throws {
         var runner = try StreamedSandboxRunner(scenario: scenario, residency: StreamedRunCamera())
         while !runner.isFinished && runner.installsAfterStart == 0 {

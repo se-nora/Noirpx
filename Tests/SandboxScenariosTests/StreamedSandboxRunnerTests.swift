@@ -123,10 +123,10 @@ final class StreamedSandboxRunnerTests: XCTestCase {
     }
 
     func testStreamedRejectsCameraOutsideRange() throws {
-        for cells in [15, 510] {
+        for cells in [15, StreamedRun.viewEdgeCells + 1] {
             assertRejects(StreamedSandboxFixture.scenario(cameraLongEdgeCells: cells), .invalidCamera)
         }
-        for cells in [16, 509] {
+        for cells in [16, StreamedRun.viewEdgeCells] {
             try StreamedSandboxFixture.scenario(cameraLongEdgeCells: cells).validate()
         }
     }

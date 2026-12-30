@@ -13,7 +13,7 @@ final class BackgroundPatternBenchmarkTests: XCTestCase {
     /// `.uniform`, `.columns`), interleaved per round: the median time of
     /// `FixturePixels.rasterizeChunk` per chunk over every resident chunk and
     /// of one `MaterialPassCPU` pass on a 640 x 400 drawable at the app's
-    /// 509-cell long edge (509 x 318 cells); and the median time of
+    /// 427-cell long edge (427 x 267 cells); and the median time of
     /// building the `.columns` source from the resident chunks.
     func testBackgroundSourceTimings() throws {
         guard ProcessInfo.processInfo.environment["NOIRPX_BENCHMARK"] == "1" else {
@@ -35,8 +35,8 @@ final class BackgroundPatternBenchmarkTests: XCTestCase {
         let viewport = try XCTUnwrap(FixtureViewport(
             drawableWidth: 640, drawableHeight: 400, center: CellPosition(x: 320, y: boundaryY)
         ))
-        XCTAssertEqual(viewport.columns, 509)
-        XCTAssertEqual(viewport.rows, 318)
+        XCTAssertEqual(viewport.columns, 427)
+        XCTAssertEqual(viewport.rows, 267)
 
         let residentSet = Set(residents)
         let columns = BackgroundBiomeSource.streamed(generator: generator, residentChunks: residentSet)
@@ -79,7 +79,7 @@ final class BackgroundPatternBenchmarkTests: XCTestCase {
             let pass = Self.median(passNanoseconds[name] ?? []) / 1_000
             print("BACKGROUND_BENCH source=\(name) rounds=\(rounds)"
                 + " rasterize_chunk_us_p50=\(String(format: "%.1f", rasterize))"
-                + " material_pass_509x318_us_p50=\(String(format: "%.1f", pass))")
+                + " material_pass_427x267_us_p50=\(String(format: "%.1f", pass))")
         }
         print("BACKGROUND_BENCH columns_build chunks=\(residents.count)"
             + " build_us_p50=\(String(format: "%.1f", Self.median(buildNanoseconds) / 1_000))"

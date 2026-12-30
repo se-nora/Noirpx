@@ -65,7 +65,7 @@ final class StreamingBenchmarkTests: XCTestCase {
     }
 
     /// One capture per band on the descent, then e and d on the traverse.
-    /// Each band's window lies inside its nominal depth, clear of the 318-row
+    /// Each band's window lies inside its nominal depth, clear of the 267-row
     /// view's half height at both ends, and the descent passes through it.
     func testCaptureLabelsAndBandWindows() throws {
         XCTAssertEqual(StreamingBenchmark.captureLabels,
@@ -333,8 +333,8 @@ final class StreamingBenchmarkTests: XCTestCase {
         XCTAssertEqual(StreamingBenchmark.crossings(corner.visibleCellRange), "xy")
         let inside = try StreamingBenchmark.viewport(at: CellPosition(x: 8_192 + 256, y: -32_256 + 256))
         XCTAssertEqual(StreamingBenchmark.crossings(inside.visibleCellRange), "none")
-        XCTAssertEqual(corner.columns, 509)
-        XCTAssertEqual(corner.rows, 318)
+        XCTAssertEqual(corner.columns, 427)
+        XCTAssertEqual(corner.rows, 267)
     }
 
     func testDwellIsAtLeastTheMinimum() {

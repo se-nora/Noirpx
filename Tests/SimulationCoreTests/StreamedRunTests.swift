@@ -239,17 +239,18 @@ final class StreamedRunTests: XCTestCase {
     }
 
     func testFocusClampsAtWorldEdges() throws {
+        XCTAssertEqual(StreamedRun.viewEdgeCells, 427)
         XCTAssertEqual(StreamedRun.viewEdgeCells, FixtureViewport.longEdgeCells)
         let cells = StreamedWorld.worldCells
         let edge = StreamedRun.viewEdgeCells
         XCTAssertEqual(StreamedRun.focus(forCameraCenter: CellPosition(x: cells.minX, y: cells.maxY)),
-                       CellPosition(x: 254, y: -254))
+                       CellPosition(x: 213, y: -213))
         XCTAssertEqual(StreamedRun.focus(forCameraCenter: CellPosition(x: cells.maxX, y: cells.minY)),
-                       CellPosition(x: 16_129, y: -32_513))
+                       CellPosition(x: 16_170, y: -32_554))
         let inside = CellPosition(x: 5_000, y: -5_000)
         XCTAssertEqual(StreamedRun.focus(forCameraCenter: inside), inside)
-        for x in [cells.minX, cells.minX + 253, cells.minX + 254, 8_192, cells.maxX - 254, cells.maxX - 253, cells.maxX] {
-            for y in [cells.minY, cells.minY + 254, cells.minY + 255, -16_000, cells.maxY - 254, cells.maxY - 253,
+        for x in [cells.minX, cells.minX + 212, cells.minX + 213, 8_192, cells.maxX - 213, cells.maxX - 212, cells.maxX] {
+            for y in [cells.minY, cells.minY + 213, cells.minY + 214, -16_000, cells.maxY - 213, cells.maxY - 212,
                       cells.maxY] {
                 let focus = StreamedRun.focus(forCameraCenter: CellPosition(x: x, y: y))
                 let view = FixtureViewport.visibleCellRange(center: focus, columns: edge, rows: edge)
@@ -269,8 +270,8 @@ final class StreamedRunTests: XCTestCase {
         // The spawn pad is within half a view of the top: the focus sits lower.
         var camera = StreamedRunCamera()
         let run = try StreamedRun(seed: Self.seed) { camera.residency(focus: $0) }
-        XCTAssertGreaterThan(run.character.cameraCenter.y, -254)
-        XCTAssertEqual(run.focus, CellPosition(x: run.character.cameraCenter.x, y: -254))
+        XCTAssertGreaterThan(run.character.cameraCenter.y, -213)
+        XCTAssertEqual(run.focus, CellPosition(x: run.character.cameraCenter.x, y: -213))
     }
 
     // MARK: - Writers
@@ -586,7 +587,7 @@ final class StreamedRunTests: XCTestCase {
     /// Cells the drawn camera may lag the focus by on each axis.
     private static let cameraLagCells = 16
 
-    /// The in-world chunks of the 509-cell view centered on `focus` grown by
+    /// The in-world chunks of the 427-cell view centered on `focus` grown by
     /// `cameraLagCells` on each side.
     private func grownView(focus: CellPosition) -> [ChunkPosition] {
         let view = StreamedRunCamera.viewport(focus: focus).visibleCellRange
@@ -601,7 +602,7 @@ final class StreamedRunTests: XCTestCase {
     }
 
     /// Every tick of both scripts, every chunk of the grown view is resident,
-    /// and residency stays within the keep band of a 509-cell view (19 × 19
+    /// and residency stays within the keep band of a 427-cell view (18 × 18
     /// chunks at most).
     func testPriorityRunKeepsGrownViewResident() throws {
         for script in ResidencyScript.allCases {
@@ -620,7 +621,7 @@ final class StreamedRunTests: XCTestCase {
                               + "resident, e.g. \(missing.prefix(1))")
                 peak = max(peak, resident.count)
             }
-            XCTAssertLessThanOrEqual(peak, 361, "\(script)")
+            XCTAssertLessThanOrEqual(peak, 324, "\(script)")
             XCTAssertLessThanOrEqual(peak, StreamedWorld.maxResidentSimulationChunks, "\(script)")
             let moved = chebyshevDistance(run.spawn, run.character.position)
             XCTAssertGreaterThanOrEqual(moved, 128, "\(script) moved \(moved) cells")

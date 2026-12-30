@@ -137,22 +137,22 @@ Noita's base map is 35,840 × 24,576 world pixels (about 880 million cells);
 its main world including sky and hell is 35,840 × 73,728 (about 2.64 billion).
 The map is split into 512 × 512 generation chunks that load around the camera
 (about a dozen resident), while simulation runs on 64 × 64 chunks with dirty
-rects. One screen shows roughly 320 × 180 cells, so the base map is about 119
-screens wide and 145 tall.
+rects. One screen shows roughly 427 × 242 cells, so the base map is about 84
+screens wide and 102 tall.
 
-Cave Run is 1024 × 512 cells (524,288) with a 509-cell viewport long edge
-(`FixtureViewport.longEdgeCells`): roughly two screens wide, so the level is no
+Cave Run is 1024 × 512 cells (524,288) with a 427-cell viewport long edge
+(`FixtureViewport.longEdgeCells`), about one Noita screen: roughly 2.4 screens wide, so the level is no
 longer fully visible at once. Generation is clamped at 1,024 × 1,024
 (1,048,576 cells), still 840x smaller than Noita's base map. The area ratio is
 1,680x against the base map and 5,040x against the main world.
 
 The streamed world (`StreamedWorld`) is 16,384 × 32,768 cells (536,870,912,
-about 61% of the base map) and keeps at most 17 × 17 (focus steps) or 19 × 19
-(priority steps) simulation chunks (1,183,744 or 1,478,656 cells) in memory, so its size is bounded by the generator, not by
+about 61% of the base map) and keeps at most 17 × 17 (focus steps) or 18 × 18
+(priority steps) simulation chunks (1,183,744 or 1,327,104 cells) in memory, so its size is bounded by the generator, not by
 memory or tick cost. The app starts it from the title screen's Streamed Run
 button (or the launch argument `-noirpx.settings.debug.streamedRun`) through
 the opt-in `StreamedRun`, which uses priority steps and so holds at most
-19 × 19 chunks, with a depth readout, an explored map, the generator's
+18 × 18 chunks, with a depth readout, an explored map, the generator's
 planned creatures (populated as their chunks enter the simulated region,
 stepped by Cave Run's creature step, a kill remembered) and Cave Run's
 creature, contact and fall damage, shown in the health bar and ending in the
@@ -162,24 +162,24 @@ death screen. Closing the gap in play also requires a continuous run
 
 Decisions for the streamed run in the app:
 
-- **Focus = the camera center clamped for a 509-cell view.** The focus is
-  `FixtureViewport`'s clamp of the character's camera center for a 509 × 509
-  view inside the world (x 254...16,129, y -32,513...-254), not the raw center:
+- **Focus = the camera center clamped for a 427-cell view.** The focus is
+  `FixtureViewport`'s clamp of the character's camera center for a 427 × 427
+  view inside the world (x 213...16,170, y -32,554...-213), not the raw center:
   at the top and sides of the world the camera clamp moves the view up to about
-  250 cells from the character, so the raw center is not the center of the view
+  213 cells from the character, so the raw center is not the center of the view
   on screen. The clamp is 1-Lipschitz, so the focus keeps within
   `maxFocusStepPerTick`. The focus uses the zero-inset clamp, so the
   renderer's safe-area widening (see Camera clamp and safe area) never moves
   the focus or residency.
 - **Residency follows the camera's chunk priorities.** The visible region is
-  the 509-cell square around the focus, not the drawable's size, so replay and
+  the 427-cell square around the focus, not the drawable's size, so replay and
   tick do not depend on the window size. `StreamedRunCamera` runs
   `ViewportTracker` over that region grown by 5 chunks; `.critical`, then
   `.high` chunks within gap 4 install at most 8 per tick (the whole set, up to
-  289, at the start) and chunks beyond gap 5 are evicted. The run takes this as
+  256, at the start) and chunks beyond gap 5 are evicted. The run takes this as
   a closure of the focus, since only the run knows the clamped focus after the
   character's move. The tradeoff, per the owner's direction of a big world with
-  close chunks first: up to 361 resident chunks (1,478,656 cells), including
+  close chunks first: up to 324 resident chunks (1,327,104 cells), including
   chunks a window narrower or shorter than the square never shows, and no
   `.low` prefetch, in exchange for a view with no unloaded fill, backed by the
   priority steps' visibility proof. A hole under focus-radius residency could
@@ -400,8 +400,8 @@ in full even when they run beside it.
 Decision (`on-demand-chunk-loading`): priority steps install at most 8 chunks
 per tick, evict beyond a keep gap of 5 chunks from the visible range, and load
 within a gap of 4. The visibility guarantee needs both camera edges between
-130 and 509 cells: a cap of 4 fails both regimes (64 installs over 16 ticks
-against a backlog of 96, 32 over 8 ticks against 60), and 8 is the smallest
+130 and 427 cells: a cap of 4 fails both regimes (64 installs over 16 ticks
+against a backlog of 99, or 93 for a 427 × 267 view, and 32 over 8 ticks against 58), and 8 is the smallest
 power of two that covers them; a keep gap of 5 is the smallest that gives the
 load band one chunk of hysteresis and stays within the 16-generation-chunk
 ceiling (at most 8 would also do). Below a 130-cell edge the guarantee is void
@@ -969,7 +969,7 @@ cover the mask upload, early exit, dispatch, culling, and composite.
 Memory: with `c_i` and `r_i` the tile columns and rows light `i`'s clamped
 outer-radius box spans, the lists hold `E = sum(c_i * r_i)` entries, and
 `E <= N * T` for `N` lights and `T = ceil(W / 16) * ceil(H / 16)` tiles (640
-here, at most 1,024 for a 509-cell long edge). Lists take `4E + 4(T + 1)`
+here, at most 729 for a 427-cell long edge). Lists take `4E + 4(T + 1)`
 bytes on the CPU and the same again in two GPU buffers each frame, plus about
 `16T` bytes of build scratch. A light of radius `r` spans at most
 `(ceil((4r + 1) / 16) + 1)^2` tiles: 9 for the lava's radius 6. Entries are
@@ -1680,7 +1680,7 @@ scroll into the clear part of the screen.
   upper center limit). Without world bounds, or on an axis where the world is
   smaller than the view and the center is pinned to the midpoint, insets do
   nothing.
-- **Only the clamp changes.** The scale, the 509-cell long edge,
+- **Only the clamp changes.** The scale, the 427-cell long edge,
   `LightingPass`'s projection and the HUD layout do not depend on the inset,
   so lighting and the HUD frame the same cells as before; the band is extra
   rows or columns of the same view.
@@ -2530,7 +2530,7 @@ it is merged into `main`; delivery moves its file to
   never feeds back into material rules (its one consumer is the character's
   liquid current push, see "Character liquid coupling"), so recording it does
   not move `rulesVersion`, but it is hashed (since digest version 21) and saved in
-  Beacon v1, Cave Run v3, run v10 and NRSW v8, so a restored session reports the
+  Beacon v1, Cave Run v3, run v10 and NRSW v9, so a restored session reports the
   same field until its first advance and the digests of a resumed run match an
   uninterrupted one unless the character was saved mid-push (see "Character
   liquid coupling"). The

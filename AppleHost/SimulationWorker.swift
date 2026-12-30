@@ -7,7 +7,7 @@ import SimulationCore
 import os
 
 /// Active-chunk viewport long edge for the simulation.
-/// Kept separate from the input/render viewport (FixtureViewport.longEdgeCells = 509)
+/// Kept separate from the input/render viewport (FixtureViewport.longEdgeCells = 427)
 /// so the simulated region is independent of rendering scale. Matches the
 /// original LiveViewport value on main (300).
 private let simulationActiveLongEdgeCells = 300

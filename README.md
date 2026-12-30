@@ -16,7 +16,7 @@ descent rendered with Metal and advanced at a fixed 60 ticks per second.
 ## Playing Cave Run
 
 Cave Run generates a 1024 × 512-cell cave from a seed, with a spawn pad at the
-top and a shaft leading down. The camera follows the character with 509 cells
+top and a shaft leading down. The camera follows the character with 427 cells
 along the window's long edge (`FixtureViewport.longEdgeCells`). Falling too far ends the run; restart rebuilds
 the same seed, New Run advances the seed deterministically.
 
@@ -1073,7 +1073,7 @@ reasons are in
 
 `--streaming-priority` is exclusive of every other mode, `--screenshots`
 included. It drives the same world down the same 4,096-tick descent with
-priority-driven residency: a 509 × 286-cell camera gives the visible chunk
+priority-driven residency: a 427 × 240-cell camera gives the visible chunk
 range and the `ViewportTracker` priority map, and `StreamedWorld` installs and
 evicts by them instead of by distance from the focus; the planned creatures
 step inside each timed tick. It runs the descent twice, with background chunk

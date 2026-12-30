@@ -5,8 +5,7 @@ import SimulationCore
 
 /// Long edge of the live viewport in world cells.
 /// Must match FixtureViewport.longEdgeCells so input cell mapping uses the
-/// same scale as MetalRenderer (the lighting fix changed the render viewport
-/// to 509 cells; input must follow).
+/// same scale as MetalRenderer (427 cells; input must follow).
 enum LiveViewport {
     static let longEdgeCells = FixtureViewport.longEdgeCells
 }

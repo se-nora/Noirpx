@@ -16,10 +16,10 @@ import Foundation
 internal struct GoldenDigests {
     static let table: [String: UInt64] = [
         "CreatureDefensesTests/testDeterministicReplayGoldenDigest": 0xa3425633f58d0bb8,
-        // Streamed run: state digest (snapshot + health + outcome + used sanctuaries + creature population + debris state), 100,000 HP script, terrain version 4, load/keep gaps 4/5, priority cap 8, simulated radius 4, focus clamped for a 509 x 509 view through GamePresentation StreamedRunCamera (FixtureViewport + ViewportTracker critical/high bands), phased schedule, workers-independent, digest v23.
-        "StreamedRunReplayTests/testTwoRunsMatchFinalState": 0x18bdabdad76eaee9,
-        // Priority-driven streamed world: terrain version 4, load/keep gaps 4/5, priority cap 8, simulated radius 4, view 509 × 286 through GamePresentation FixtureViewport + ViewportTracker (tracker band drift changes it: see testTrackerBandsMatchPriorityGaps), phased schedule, workers-independent, digest v23.
-        "StreamedWorldPriorityReplayTests/testPriorityTwoRunsMatchEveryTick": 0xe0bde8bd6db1da55,
+        // Streamed run: state digest (snapshot + health + outcome + used sanctuaries + creature population + debris state), 100,000 HP script, terrain version 4, load/keep gaps 4/5, priority cap 8, simulated radius 4, focus clamped for a 427 x 427 view through GamePresentation StreamedRunCamera (FixtureViewport + ViewportTracker critical/high bands), phased schedule, workers-independent, digest v23.
+        "StreamedRunReplayTests/testTwoRunsMatchFinalState": 0x900c0a471cdf41dd,
+        // Priority-driven streamed world: terrain version 4, load/keep gaps 4/5, priority cap 8, simulated radius 4, view 427 × 240 through GamePresentation FixtureViewport + ViewportTracker (tracker band drift changes it: see testTrackerBandsMatchPriorityGaps), phased schedule, workers-independent, digest v23.
+        "StreamedWorldPriorityReplayTests/testPriorityTwoRunsMatchEveryTick": 0xddec5c50d525b1fd,
         // Streamed world: terrain version 4, wanted/keep/simulated radii 6/8/4,
         // install cap 4, phased schedule, workers-independent, digest v23.
         "StreamedWorldReplayTests/testTwoRunsMatchEveryTick": 0xf551d77c3cd5e808,

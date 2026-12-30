@@ -2,7 +2,7 @@ import SimulationCore
 
 /// A fixture viewport in drawable pixels, with a top-left origin.
 public struct FixtureViewport {
-    public static let longEdgeCells = 509
+    public static let longEdgeCells = StreamedRun.viewEdgeCells
 
     public let x: Double
     public let y: Double

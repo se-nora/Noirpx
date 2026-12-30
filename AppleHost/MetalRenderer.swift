@@ -644,7 +644,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             }
             // Re-upload shimmer chunks (water, lava, fire, slime, blood, acid, burning pitch/oil)
             // from the snapshot to keep animation playing. Matches FixturePixels per-frame shimmer.
-            // A streamed run holds up to 361 chunks, so only visible ones are re-uploaded.
+            // A streamed run holds up to 324 chunks, so only visible ones are re-uploaded.
             let snapshot = bundle.snapshot
             for chunk in snapshot.fullChunks
             where incremental.allKeys.contains(chunk.position)
@@ -1369,7 +1369,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     /// the title bar or notch. Scenario playback keeps a zero inset for parity
     /// with the headless showcase render. Only this viewport changes framing:
     /// `RenderCamera.longEdgeCells` is unread and `LightingPass.projectionCamera`
-    /// hardcodes 509.
+    /// always writes the default 427.
     static func worldViewport(drawableSize: CGSize, followCenter: CellPosition,
                               sandbox: SandboxPlaybackState?,
                               worldBounds: FixtureViewport.CellRange?,

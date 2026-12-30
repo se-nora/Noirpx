@@ -342,7 +342,7 @@ struct HUDRender {
         // death depth.
         var streamedWorldMap: StreamedWorldMap?
         if scene.includeStreamedMap {
-            // The app's camera (the long edge by the 291 rows it has on the
+            // The app's camera (the long edge by the 244 rows it has on the
             // landscape catalog canvas) every 8 rows of the descent from the
             // spawn pad.
             var map = StreamedWorldMap(spawn: streamedSpawn)
@@ -350,7 +350,7 @@ struct HUDRender {
             for y in stride(from: streamedSpawn.y, through: streamedPosition.y, by: -8) {
                 let x = streamedSpawn.x + (streamedPosition.x - streamedSpawn.x) * (streamedSpawn.y - y) / descent
                 if let cells = StreamedWorldMap.visibleCells(center: CellPosition(x: x, y: y),
-                                                             columns: FixtureViewport.longEdgeCells, rows: 291,
+                                                             columns: FixtureViewport.longEdgeCells, rows: 244,
                                                              worldBounds: StreamedWorldMap.worldCells) {
                     map.reveal(cells)
                 }

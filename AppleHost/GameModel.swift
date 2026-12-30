@@ -2173,8 +2173,8 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
     private var runWallStart = 0.0   // wall time when current run started (seconds)
 
     /// Scan `chunks` for materials not yet discovered, observing any found.
-    /// A streamed run (residency mask set) holds up to 361 chunks, so only
-    /// the chunks of the 509-cell view centered on the camera focus are
+    /// A streamed run (residency mask set) holds up to 324 chunks, so only
+    /// the chunks of the 427-cell view centered on the camera focus are
     /// scanned.
     private func scanAndDiscover(bundle: SnapshotBundle) {
         guard !materialDiscovery.discovered.isSuperset(of: drawableMaterials) else { return }

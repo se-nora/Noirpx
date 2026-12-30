@@ -1,6 +1,6 @@
 /// `SimBenchmark --streaming-priority`: drives a `StreamedWorld` with
 /// priority-driven steps along the descent of the `--streaming` path. Each
-/// tick a 509 × 286 camera centred on the focus gives the visible chunk range,
+/// tick a 427 × 240 camera centred on the focus gives the visible chunk range,
 /// and one `ViewportTracker.update` over that range grown by
 /// `priorityKeepGap` gives the priority map. It measures the camera step, the
 /// tick (plan, simulation and apply, then the `StreamedCreatures` step against
@@ -27,13 +27,13 @@ import SimulationCore
 
 enum StreamingPriorityBenchmark {
     static let seed = StreamingBenchmark.seed
-    /// Camera drawable size: 509 × 286 cells.
+    /// Camera drawable size: 427 × 240 cells.
     static let drawableWidth = 1_920.0
     static let drawableHeight = 1_080.0
     /// Resident chunks the final count may exceed the first-tenth peak by:
-    /// one row and one column of the 19 × 16 keep shell, since the view's
-    /// cover alternates between 8 and 9 columns and 5 and 6 rows.
-    static let residentSlack = 34
+    /// one row and one column of the 18 × 15 keep shell, since the view's
+    /// cover alternates between 7 and 8 columns and 4 and 5 rows.
+    static let residentSlack = 32
 
     /// The camera wiring a host uses for priority steps: one `FixtureViewport`
     /// per step centred on the focus and one `ViewportTracker.update` per step

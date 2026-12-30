@@ -471,6 +471,17 @@ final class StreamedRunSaveSlotHostTests: XCTestCase {
         }
     }
 
+    /// A file of format version 8, the last from before the focus clamp of
+    /// the 427-cell view, with a sidecar naming that version.
+    @MainActor
+    func testStreamedSaveOfFormatEightIsRefusedWithoutDamageMark() throws {
+        try assertRefusedLoad(message: "Slot 1: save is from another game version", marksDamaged: false,
+                              sidecarPatch: { $0["formatVersion"] = 8 }) { bytes in
+            bytes[4] = 8
+            bytes[5] = 0
+        }
+    }
+
     /// Saves a streamed run to slot 1, patches its data file with `patch`
     /// and its sidecar with `sidecarPatch`, edits the worker's wand away from
     /// the saved one, and loads it: the load fails with `message`, both files,

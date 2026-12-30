@@ -23,6 +23,9 @@ final class StreamedBiomeTransitionTests: XCTestCase {
     /// video size, holds a band-3 and a band-4 pocket material in the zone's
     /// rows, as measured.
     private let bothBiomesShownTick = 22
+    /// The completed ticks at which that view holds no band-3 pocket material
+    /// in the zone's rows, the character being deep in the room, as measured.
+    private let upperBiomeHiddenTicks = 73...122
 
     /// The offset in rows of `cell` from boundary 4 at its column.
     private func offset(of cell: CellPosition, in run: StreamedRun) -> Int {
@@ -57,19 +60,22 @@ final class StreamedBiomeTransitionTests: XCTestCase {
         return result
     }
 
-    /// The character enters the zone at the measured tick, the view holds a
-    /// pocket material of each band in the zone's rows at every tick it is
-    /// inside from the measured first one, it leaves at the measured tick, and
-    /// the time box ends 8 ticks later.
+    /// The character enters the zone at the measured tick. From the measured
+    /// first tick, while it is inside, the view holds a band-4 pocket material
+    /// in the zone's rows at every tick and a band-3 one at every tick but the
+    /// measured hidden ones. It leaves at the measured tick, and the time box
+    /// ends 8 ticks later.
     func testCharacterCrossesTheZoneWithBothBiomesInViewAtTheMeasuredTicks() throws {
         let streamed = try XCTUnwrap(scenario.streamed)
         XCTAssertEqual(scenario.runKind, .streamed)
         XCTAssertEqual(streamed.start, .corridor(depth: 16_700))
-        XCTAssertEqual(streamed.cameraLongEdgeCells, 509)
+        XCTAssertEqual(streamed.cameraLongEdgeCells, StreamedRun.viewEdgeCells)
         XCTAssertEqual(StreamedWorldGenerator.pocketMaterials(band: 3), [.water, .slime])
         XCTAssertEqual(StreamedWorldGenerator.pocketMaterials(band: 4), [.ice, .gold])
         XCTAssertTrue(scenario.durationRationale.contains(String(zoneEntryTick)))
         XCTAssertTrue(scenario.durationRationale.contains(String(zoneExitTick)))
+        XCTAssertTrue(scenario.durationRationale.contains(String(upperBiomeHiddenTicks.lowerBound - 1)))
+        XCTAssertTrue(scenario.durationRationale.contains(String(upperBiomeHiddenTicks.upperBound + 1)))
         XCTAssertEqual(scenario.durationTicks, zoneExitTick + 8)
 
         var runner = try StreamedSandboxRunner(scenario: scenario, residency: StreamedRunCamera())
@@ -92,7 +98,8 @@ final class StreamedBiomeTransitionTests: XCTestCase {
                     bothShown = runner.tick
                 }
                 if bothShown != nil {
-                    XCTAssertFalse(shown.isDisjoint(with: upperMaterials), "tick \(runner.tick)")
+                    XCTAssertEqual(shown.isDisjoint(with: upperMaterials),
+                                   upperBiomeHiddenTicks.contains(runner.tick), "tick \(runner.tick)")
                     XCTAssertFalse(shown.isDisjoint(with: lowerMaterials), "tick \(runner.tick)")
                 }
             }

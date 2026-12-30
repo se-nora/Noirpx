@@ -576,7 +576,7 @@ component beyond `FlowVelocity.maximumMagnitudeQ8` (2,048) throw
 The change adds no rules, so it leaves `rulesVersion` as it was; the exact
 `digestVersion` check (23) rejects every file of another digest version with
 `SaveError.unsupportedDigestVersion`, and no migration exists. The streamed run
-format (NRSW version 8) stores the same field as its flows section, see
+format (NRSW version 9) stores the same field as its flows section, see
 below.
 
 The player's status block follows the u16 modifiers: seven
@@ -1043,16 +1043,17 @@ as "save is from another game version", which includes a version-1 file (it has 
 section), a version-2 file (its vitals have no used sanctuaries and its
 terrain has no sanctuary rooms), a version-3 file (it has no flows
 section), a version-4 file (it has no wand section), a version-5 file (it
-has no debris section), a version-6 file (it has no gold section) and a
-version-7 file (its debris section has no origins and no queued throws); such a
+has no debris section), a version-6 file (it has no gold section), a
+version-7 file (its debris section has no origins and no queued throws) and
+a version-8 file (its focus is clamped for a wider view); such a
 slot keeps its files and is not marked damaged. Any other
 decode error, `invalidVitals` among them, reads as "save is damaged".
 
 ### Layout
 
-Little-endian, version 8:
+Little-endian, version 9:
 
-1. **header** (8 B): magic `4E 52 53 57`, `formatVersion` u16 = 8,
+1. **header** (8 B): magic `4E 52 53 57`, `formatVersion` u16 = 9,
    `StreamedWorldGenerator.terrainVersion` u16 = 4.
 2. **run** (37 B): seed u64, completed tick u64, random state u64, start tag
    u8 (0 spawn pad with parameter 0, 1 corridor with its depth, 2 gallery with
@@ -1157,7 +1158,7 @@ its limit and the remaining bytes before anything is allocated).
 | Workers | `1...SimulationSchedule.maximumWorkerCount` contains `decode(_:workers:)`'s `workers`, checked before any byte | `SimulationError.invalidWorkerCount` |
 | Input length | `maximumEncodedByteCount` = 278,729,693 (every section at its limit) | `oversizedInput` |
 | Any read past the end | | `truncated(section)` |
-| Magic, version, terrain | NRSW, 8, `terrainVersion` | `badMagic`, `unknownFormatVersion`, `terrainVersionMismatch` |
+| Magic, version, terrain | NRSW, 9, `terrainVersion` | `badMagic`, `unknownFormatVersion`, `terrainVersionMismatch` |
 | Start | known tag, start position computable | `invalidStart` |
 | Focus | inside `StreamedWorld.worldCells`; equal to `StreamedRun.focus(forCameraCenter:)` of the character | `focusOutsideWorld`, `focusMismatch` |
 | Character body | every cell of the 5 × 9 body within `Simulation.coordinateBounds` (±1,000,000) | `characterOutOfBounds` |
@@ -1183,7 +1184,7 @@ its limit and the remaining bytes before anything is allocated).
 **Encode implies decode.** Whatever encodes decodes to an equal run. Encoder
 and decoder call the same checks (`StreamedRunSaveLimits`); every decode limit
 is either at least as wide as a live run can reach (focus and camera clamp,
-body bounds, character ranges, residency within the 361-chunk footprint and 16
+body bounds, character ranges, residency within the 324-chunk footprint and 16
 generation chunks of priority residency (see
 [world streaming](world-streaming.md), Ceilings), the simulated window
 resident between steps, store count at most the bound after `apply` reverts,

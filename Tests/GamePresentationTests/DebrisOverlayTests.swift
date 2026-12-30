@@ -62,7 +62,7 @@ final class DebrisOverlayTests: XCTestCase {
         let (pixels, _) = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport)
 
         // Viewport center (0,0) maps to frame center
-        // width=512, height=512 -> columns=509, rows=509 (longEdgeCells=509)
+        // width=512, height=512 -> columns=427, rows=427 (longEdgeCells=427)
         let centerX = viewport.columns / 2
         let centerY = viewport.rows / 2 - 1
 
@@ -148,10 +148,10 @@ final class DebrisOverlayTests: XCTestCase {
     func testDebrisOverlayPartialViewport() throws {
         // Debris at edge of viewport
         let viewport = makeViewport()
-        // Frame is 509x509 (longEdgeCells=509), viewport center at (0,0)
-        // Cells from -254 to +254 in x; p(255, 0) is just outside
-        let debrisIn = makeDebrisSnapshot(material: .sand, cell: p(254, 0)) // Right edge, in bounds
-        let debrisOut = makeDebrisSnapshot(material: .water, cell: p(255, 0)) // Just outside
+        // Frame is 427x427 (longEdgeCells=427), viewport center at (0,0)
+        // Cells from -213 to +213 in x; p(214, 0) is just outside
+        let debrisIn = makeDebrisSnapshot(material: .sand, cell: p(213, 0)) // Right edge, in bounds
+        let debrisOut = makeDebrisSnapshot(material: .water, cell: p(214, 0)) // Just outside
 
         let snapshotWithBoth = makeSnapshot(debris: [debrisIn, debrisOut])
         let (pixels, _) = FixturePixels.rasterize(snapshot: snapshotWithBoth, viewport: viewport)
@@ -159,8 +159,8 @@ final class DebrisOverlayTests: XCTestCase {
         let centerX = viewport.columns / 2
         let centerY = viewport.rows / 2 - 1
 
-        // debrisIn at x=254 should be at centerX + 254 (last valid column)
-        let byteOffset = (centerY * viewport.columns + (centerX + 254)) * 4
+        // debrisIn at x=213 should be at centerX + 213 (last valid column)
+        let byteOffset = (centerY * viewport.columns + (centerX + 213)) * 4
         let expectedColor = FixturePixels.materialColor(.sand)
         let expectedBytes = [
             UInt8(expectedColor & 0xff),

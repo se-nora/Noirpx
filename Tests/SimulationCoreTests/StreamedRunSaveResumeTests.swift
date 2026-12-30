@@ -7,8 +7,7 @@ import GamePresentation
 /// decoded and advanced matches the run that was never saved, and a store at
 /// the shipped bound encodes within the byte bound.
 final class StreamedRunSaveResumeTests: XCTestCase {
-    /// The `StreamedRunTests` fixture seed: its band-0 gallery is walkable
-    /// far enough right to evict the start chunk and back left again.
+    /// The `StreamedRunTests` seed.
     private static let seed: UInt64 = StreamedRunTests.seed
     /// Ticks both runs advance after the save point: the queued paint, the
     /// brush work and chunk(R)'s install from the store land in the first
@@ -34,6 +33,35 @@ final class StreamedRunSaveResumeTests: XCTestCase {
         }
     }
 
+    /// A cell painted in a chunk left of the start.
+    private struct Mark {
+        let chunk: ChunkPosition
+        let cell: CellPosition
+        let material: Material
+    }
+
+    /// A run at the save point and the cells of the edits to queue there.
+    private struct SavePoint {
+        var run: StreamedRun
+        var driver: CameraDriver
+        var left: GalleryController
+        let pChunk: ChunkPosition
+        /// The nearest mark whose chunk is stored: chunk(R).
+        let r: Mark
+        /// An unflagged resident chunk differing from its generated content.
+        let changed: ChunkPosition
+        /// The rock cell to paint, the stroke's centre line and the blast's
+        /// centre, on disjoint cells.
+        let q: CellPosition
+        let stroke: [CellPosition]
+        let blastCenter: CellPosition
+    }
+
+    /// Why a band's gallery cannot carry the script to its save point.
+    private struct UnwalkableGallery: Error {
+        let reason: String
+    }
+
     /// The S7 script: paint P under the gallery ceiling and one cell in each
     /// of the chunks left of the focus, walk right until P is evicted, walk
     /// left until P comes back from the store, then keep walking left, flying
@@ -43,6 +71,10 @@ final class StreamedRunSaveResumeTests: XCTestCase {
     /// and the uninterrupted run on one worker then advance with the same
     /// inputs and end equal.
     ///
+    /// The script plays in the first band whose gallery carries it to the
+    /// save point: in some worlds a gallery start hangs over a shaft or has no
+    /// ceiling, or a ledge stops the walk.
+    ///
     /// Chunk(R) is the nearest of the marked chunks that is still stored at
     /// the save point, so the walk left brings it back from the store soon
     /// after resume. Which one that is depends on the world: a gallery that
@@ -50,112 +82,28 @@ final class StreamedRunSaveResumeTests: XCTestCase {
     /// column come back one after another.
     func testResumeMatchesUninterruptedRun() throws {
         try skipUnlessSlowTier()
-        var driver = CameraDriver()
-        var run = try StreamedRun(seed: Self.seed, start: .gallery(band: 0), workers: 1) {
-            driver.residency(focus: $0)
-        }
-        // A save drops creatures, so the exact resume runs without them.
-        run.testDisableCreatures()
-        var settleTicks = 0
-        while !run.character.grounded, settleTicks < 60 {
-            try run.advance(horizontal: 0, jump: false) { driver.residency(focus: $0) }
-            settleTicks += 1
-        }
-        XCTAssertTrue(run.character.grounded, "the gallery start lands within 60 ticks")
-
-        let p = try XCTUnwrap(try enclosedRock(in: run, above: run.character),
-                              "a rock ceiling within 200 rows above the gallery floor")
-        let pChunk = ChunkPosition(cell: p)
-        XCTAssertTrue(try run.paint(.sand, at: p))
-        let focusChunk = ChunkPosition(cell: run.focus)
-        let size = SimulationGrid.chunkSize
-        // Nearest first.
-        let marked = try (1...5).map { ChunkPosition(x: focusChunk.x - $0, y: focusChunk.y) }
-            .filter { run.residentChunks.contains($0) }
-            .map { chunk -> (chunk: ChunkPosition, cell: CellPosition, material: Material) in
-                let cell = CellPosition(x: chunk.x * size + size / 2, y: chunk.y * size + size / 2)
-                return (chunk, cell, try run.snapshot.material(at: cell) == .solid ? .empty : .solid)
-            }
-        for mark in marked { XCTAssertTrue(try run.paint(mark.material, at: mark.cell)) }
-        try run.advance(horizontal: 0, jump: false) { driver.residency(focus: $0) }
-        XCTAssertEqual(try run.snapshot.material(at: p), .sand)
-        for mark in marked {
-            XCTAssertEqual(try run.snapshot.material(at: mark.cell), mark.material, "\(mark.chunk)")
-        }
-
-        var right = GalleryController(direction: 1, band: 0, generator: run.world.generator)
-        var pEvicted = false
-        for _ in 0..<Self.legTickLimit {
-            let input = right.input(for: run.character)
-            let report = try run.advance(horizontal: input.horizontal, jump: input.jump, heldJump: input.heldJump) {
-                driver.residency(focus: $0)
-            }
-            if report.evicted.contains(pChunk) {
-                pEvicted = true
-                break
+        var reached: SavePoint?
+        var reasons: [String] = []
+        for band in 0..<StreamedWorldGenerator.bandCount where reached == nil {
+            do {
+                reached = try savePoint(band: band)
+            } catch let gallery as UnwalkableGallery {
+                reasons.append("band \(band): \(gallery.reason)")
             }
         }
-        XCTAssertTrue(pEvicted, "the walk right evicts chunk(P)")
-        XCTAssertNotNil(run.world.store.chunk(at: pChunk))
-        for mark in marked {
-            XCTAssertNotNil(run.world.store.chunk(at: mark.chunk), "\(mark.chunk) left the view before chunk(P)")
-        }
-
-        var left = GalleryController(direction: -1, band: 0, generator: run.world.generator)
-        var pBack = false
-        for _ in 0..<Self.legTickLimit {
-            let input = left.input(for: run.character)
-            let report = try run.advance(horizontal: input.horizontal, jump: input.jump, heldJump: input.heldJump) {
-                driver.residency(focus: $0)
-            }
-            if report.installedFromStore.contains(pChunk) {
-                pBack = true
-                break
-            }
-        }
-        XCTAssertTrue(pBack, "the walk left reinstalls chunk(P) from the store")
-
-        // The save point: the first tick that holds a stored chunk, a flagged
-        // resident chunk, an unflagged resident chunk differing from its
-        // generated content, pending priority installs, and an airborne
-        // character that has spent levitation and holds no buffered jump press
-        // and no liquid carry (a save keeps neither, so a restored run would
-        // diverge).
-        var unflaggedChanged: ChunkPosition?
-        for tick in 0..<Self.legTickLimit {
-            let input = left.input(for: run.character)
-            let isFlying = tick % 120 < 60
-            try run.advance(horizontal: input.horizontal,
-                            jump: input.jump || isFlying && run.character.grounded,
-                            heldJump: input.heldJump || isFlying) { driver.residency(focus: $0) }
-            guard marked.contains(where: { run.world.store.chunk(at: $0.chunk) != nil }),
-                  run.residentChunks.contains(pChunk), run.world.isExternallyModified(pChunk),
-                  priorityInstallsPending(run, driver.last),
-                  !run.character.grounded, run.character.jumpBuffer.isEmpty,
-                  run.character.liquidRemainderXQ8 == 0, run.character.liquidRemainderYQ8 == 0,
-                  run.character.levitationEnergy < FixtureCharacter.maxLevitationEnergy else { continue }
-            unflaggedChanged = unflaggedResidentChunkDifferingFromGeneration(in: run)
-            if unflaggedChanged != nil { break }
-        }
-        let changed = try XCTUnwrap(unflaggedChanged,
-                                    "the walk left reaches the save point within \(Self.legTickLimit) ticks")
-
-        let r = try XCTUnwrap(marked.first { run.world.store.chunk(at: $0.chunk) != nil })
+        if !reasons.isEmpty { print("STREAMED-SAVE-RESUME seed=\(Self.seed) \(reasons.joined(separator: "; "))") }
+        let point = try XCTUnwrap(reached, "a gallery reaches the save point; \(reasons.joined(separator: "; "))")
+        var run = point.run
+        var driver = point.driver
+        var left = point.left
+        let (pChunk, r, changed) = (point.pChunk, point.r, point.changed)
+        let (q, stroke, blastCenter) = (point.q, point.stroke, point.blastCenter)
 
         // The edits queued at the save point, on disjoint cells.
-        let q = try XCTUnwrap(try enclosedRock(in: run, above: run.character),
-                              "a rock ceiling within 200 rows above the character at the save point")
         let qChunk = ChunkPosition(cell: q)
         XCTAssertTrue(try run.paint(.sand, at: q))
-        let body = run.character.bodyRect
-        let simulatedRegion = try XCTUnwrap(run.world.simulatedRegion)
-        let stroke = try XCTUnwrap(try emptyStroke(in: run, avoiding: [q], body: body, region: simulatedRegion),
-                                   "an empty row segment beside the character in the simulated window")
         try run.enqueuePaintStroke(from: stroke.first!, to: stroke.last!, radius: Self.strokeRadius,
                                    material: .solid)
-        let blastCenter = try XCTUnwrap(try solidBlastCenter(in: run, avoiding: [q] + stroke, body: body,
-                                                             region: simulatedRegion),
-                                        "a rock cell under the character in the simulated window")
         XCTAssertTrue(try run.enqueuePaintedBlast(center: blastCenter, radius: Self.blastRadius))
 
         // Every condition at the save point, asserted together.
@@ -322,6 +270,127 @@ final class StreamedRunSaveResumeTests: XCTestCase {
     }
 
     // MARK: Helpers
+
+    /// Plays the script in `band`'s gallery up to its save point. Throws
+    /// `UnwalkableGallery` where the gallery's shape stops it; what the store
+    /// and the paints must do on the way is asserted.
+    private func savePoint(band: Int) throws -> SavePoint {
+        var driver = CameraDriver()
+        var run = try StreamedRun(seed: Self.seed, start: .gallery(band: band), workers: 1) {
+            driver.residency(focus: $0)
+        }
+        // A save drops creatures, so the exact resume runs without them.
+        run.testDisableCreatures()
+        var settleTicks = 0
+        while !run.character.grounded, settleTicks < 60 {
+            try run.advance(horizontal: 0, jump: false) { driver.residency(focus: $0) }
+            settleTicks += 1
+        }
+        guard run.character.grounded else {
+            throw UnwalkableGallery(reason: "the start \(run.spawn) is still falling at "
+                                    + "\(run.character.position) after 60 ticks")
+        }
+        guard let p = try enclosedRock(in: run, above: run.character) else {
+            throw UnwalkableGallery(reason: "no rock ceiling within 200 rows above \(run.character.position)")
+        }
+        let pChunk = ChunkPosition(cell: p)
+        XCTAssertTrue(try run.paint(.sand, at: p))
+        let focusChunk = ChunkPosition(cell: run.focus)
+        let size = SimulationGrid.chunkSize
+        // Nearest first, as far as the start's residency reaches: the way back
+        // must still have a stored one when the other conditions meet.
+        let marked = try (1...8).map { ChunkPosition(x: focusChunk.x - $0, y: focusChunk.y) }
+            .filter { run.residentChunks.contains($0) }
+            .map { chunk in
+                let cell = CellPosition(x: chunk.x * size + size / 2, y: chunk.y * size + size / 2)
+                return Mark(chunk: chunk, cell: cell,
+                            material: try run.snapshot.material(at: cell) == .solid ? .empty : .solid)
+            }
+        for mark in marked { XCTAssertTrue(try run.paint(mark.material, at: mark.cell)) }
+        try run.advance(horizontal: 0, jump: false) { driver.residency(focus: $0) }
+        XCTAssertEqual(try run.snapshot.material(at: p), .sand)
+        for mark in marked {
+            XCTAssertEqual(try run.snapshot.material(at: mark.cell), mark.material, "\(mark.chunk)")
+        }
+
+        /// Fails the test when the step of `report` lost a painted chunk, so
+        /// that only the gallery's shape can stop the script: such a chunk is
+        /// resident and flagged or else stored, comes back only from the
+        /// store, is resident in the visible range and gone past the keep gap.
+        func checkPaintedChunks(after report: StreamedWorld.StepReport) throws {
+            let visible = try XCTUnwrap(driver.last).visible
+            for chunk in [pChunk] + marked.map(\.chunk) {
+                let isResident = run.residentChunks.contains(chunk)
+                let gap = StreamedWorld.chunkGap(chunk, to: visible)
+                let place = "\(chunk) at tick \(run.currentTick)"
+                XCTAssertTrue(isResident ? run.world.isExternallyModified(chunk)
+                                         : run.world.store.chunk(at: chunk) != nil, "the paint is kept: \(place)")
+                XCTAssertEqual(report.installed.contains(chunk), report.installedFromStore.contains(chunk),
+                               "installed from the store: \(place)")
+                if gap == 0 { XCTAssertTrue(isResident, "resident in the visible range: \(place)") }
+                if gap > StreamedWorld.priorityKeepGap {
+                    XCTAssertFalse(isResident, "evicted past the keep gap: \(place)")
+                }
+            }
+        }
+
+        /// Walks until `report` satisfies `isDone`, at most `legTickLimit` ticks.
+        func walk(_ controller: inout GalleryController,
+                  until isDone: (StreamedWorld.StepReport) -> Bool) throws -> Bool {
+            for _ in 0..<Self.legTickLimit {
+                let input = controller.input(for: run.character)
+                let report = try run.advance(horizontal: input.horizontal, jump: input.jump,
+                                             heldJump: input.heldJump) { driver.residency(focus: $0) }
+                try checkPaintedChunks(after: report)
+                if isDone(report) { return true }
+            }
+            return false
+        }
+        var right = GalleryController(direction: 1, band: band, generator: run.world.generator)
+        guard try walk(&right, until: { $0.evicted.contains(pChunk) }) else {
+            throw UnwalkableGallery(reason: "the walk right stops at \(run.character.position), chunk(P) resident")
+        }
+        XCTAssertNotNil(run.world.store.chunk(at: pChunk))
+        for mark in marked {
+            XCTAssertNotNil(run.world.store.chunk(at: mark.chunk), "\(mark.chunk) left the view before chunk(P)")
+        }
+        var left = GalleryController(direction: -1, band: band, generator: run.world.generator)
+        guard try walk(&left, until: { $0.installedFromStore.contains(pChunk) }) else {
+            throw UnwalkableGallery(reason: "the walk left stops at \(run.character.position), chunk(P) stored")
+        }
+        XCTAssertEqual(try run.snapshot.material(at: p), .sand, "chunk(P) comes back with its paint")
+
+        // The save point: the first tick that holds a stored chunk, a flagged
+        // resident chunk, an unflagged resident chunk differing from its
+        // generated content, pending priority installs, an airborne character
+        // that has spent levitation and holds no buffered jump press and no
+        // liquid carry (a save keeps neither, so a restored run would
+        // diverge), and room for the queued edits.
+        for tick in 0..<Self.legTickLimit {
+            let input = left.input(for: run.character)
+            let isFlying = tick % 120 < 60
+            let report = try run.advance(horizontal: input.horizontal,
+                                         jump: input.jump || isFlying && run.character.grounded,
+                                         heldJump: input.heldJump || isFlying) { driver.residency(focus: $0) }
+            try checkPaintedChunks(after: report)
+            guard let r = marked.first(where: { run.world.store.chunk(at: $0.chunk) != nil }),
+                  run.residentChunks.contains(pChunk), run.world.isExternallyModified(pChunk),
+                  priorityInstallsPending(run, driver.last),
+                  !run.character.grounded, run.character.jumpBuffer.isEmpty,
+                  run.character.liquidRemainderXQ8 == 0, run.character.liquidRemainderYQ8 == 0,
+                  run.character.levitationEnergy < FixtureCharacter.maxLevitationEnergy,
+                  let changed = unflaggedResidentChunkDifferingFromGeneration(in: run),
+                  let q = try enclosedRock(in: run, above: run.character) else { continue }
+            let body = run.character.bodyRect
+            let region = try XCTUnwrap(run.world.simulatedRegion)
+            guard let stroke = try emptyStroke(in: run, avoiding: [q], body: body, region: region),
+                  let blastCenter = try solidBlastCenter(in: run, avoiding: [q] + stroke, body: body,
+                                                         region: region) else { continue }
+            return SavePoint(run: run, driver: driver, left: left, pChunk: pChunk, r: r, changed: changed,
+                             q: q, stroke: stroke, blastCenter: blastCenter)
+        }
+        throw UnwalkableGallery(reason: "the walk left reaches \(run.character.position) without a save point")
+    }
 
     /// Whether an in-world `.critical` or `.high` chunk of `residency` within
     /// `StreamedWorld.priorityLoadGap` of its visible range is not resident.

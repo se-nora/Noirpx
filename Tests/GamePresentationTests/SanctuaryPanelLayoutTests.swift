@@ -552,12 +552,24 @@ final class SanctuaryPanelLayoutTests: XCTestCase {
     }
 
     /// The sanctuary world is the room alone, so the viewport centres on it
-    /// whatever the seed, level and world size: the projected room lies inside
-    /// the rect the panel keeps clear.
-    func testPlayerScreenRectHoldsTheSanctuaryRoom() throws {
+    /// whatever the seed, level and world size: the projected room interior,
+    /// where the player is, lies inside the rect the panel keeps clear. The
+    /// real drawables map that rect through the HUD canvas's placement.
+    func testPlayerScreenRectHoldsTheSanctuaryRoomInterior() throws {
         var sizes = try clearanceScreens().map { ($0.screen.canvas.width, $0.screen.canvas.height) }
         let tall = try XCTUnwrap(HUDCanvas(destinationWidth: 1179, destinationHeight: 2556))
         sizes += [(tall.width, tall.height), (1179, 2556), (2686, 1534)]
+        var screens = sizes.map { size in
+            (width: size.0, height: size.1,
+             rect: SanctuaryPanelComponent.playerScreenRect(width: size.0, height: size.1))
+        }
+        for (width, height) in [(1620, 2160), (1290, 2796)] {
+            let canvas = try XCTUnwrap(HUDCanvas(destinationWidth: width, destinationHeight: height))
+            let rect = SanctuaryPanelComponent.playerScreenRect(width: canvas.width, height: canvas.height)
+            screens.append((width: width, height: height, rect: DisplayRect(
+                x: canvas.placement.x + rect.x * canvas.pixelScale, y: canvas.placement.y + rect.y * canvas.pixelScale,
+                width: rect.width * canvas.pixelScale, height: rect.height * canvas.pixelScale)))
+        }
         for seed in DailyWorld.seeds {
             for level in [1, 4] {
                 for (worldWidth, worldHeight) in [(256, 128), (1024, 512)] {
@@ -566,7 +578,10 @@ final class SanctuaryPanelLayoutTests: XCTestCase {
                     let extents = world.extents
                     XCTAssertEqual([extents.width, extents.height],
                                    [SanctuaryWorldGenerator.roomWidth, SanctuaryWorldGenerator.roomHeight])
-                    for (width, height) in sizes {
+                    let interior = world.cells.filter { $0.value != .sanctuaryWall }.keys
+                    let minX = try XCTUnwrap(interior.map(\.x).min()), maxX = try XCTUnwrap(interior.map(\.x).max())
+                    let minY = try XCTUnwrap(interior.map(\.y).min()), maxY = try XCTUnwrap(interior.map(\.y).max())
+                    for (width, height, rect) in screens {
                         let name = "seed \(seed) level \(level) world \(worldWidth)x\(worldHeight) screen \(width)x\(height)"
                         let viewport = try XCTUnwrap(FixtureViewport(
                             drawableWidth: Double(width), drawableHeight: Double(height), center: world.spawn,
@@ -578,11 +593,10 @@ final class SanctuaryPanelLayoutTests: XCTestCase {
                         func row(_ cellY: Int) -> Double {
                             viewport.y + Double(viewport.center.y + viewport.rows / 2 - 1 - cellY) * viewport.scale
                         }
-                        let rect = SanctuaryPanelComponent.playerScreenRect(width: width, height: height)
-                        XCTAssertGreaterThanOrEqual(column(extents.minX), Double(rect.x), name)
-                        XCTAssertLessThanOrEqual(column(extents.maxX + 1), Double(rect.x + rect.width), name)
-                        XCTAssertGreaterThanOrEqual(row(extents.maxY), Double(rect.y), name)
-                        XCTAssertLessThanOrEqual(row(extents.minY - 1), Double(rect.y + rect.height), name)
+                        XCTAssertGreaterThanOrEqual(column(minX), Double(rect.x), name)
+                        XCTAssertLessThanOrEqual(column(maxX + 1), Double(rect.x + rect.width), name)
+                        XCTAssertGreaterThanOrEqual(row(maxY), Double(rect.y), name)
+                        XCTAssertLessThanOrEqual(row(minY - 1), Double(rect.y + rect.height), name)
                     }
                 }
             }

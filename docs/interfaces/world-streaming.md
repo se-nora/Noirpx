@@ -158,8 +158,8 @@ Pocket cells are the only cells the generator produces that act every tick
 (empty and rock never act), so `pocketAbove` sets the streamed world's tick
 cost. It is sized between two bounds. From below, the acting-cell budget
 ([Budget](#budget)): a lower threshold makes more pocket cells. From above, what
-the player sees: at least two thirds of the 509 × 318 views along every band's
-gallery hold 64, 10, 64, 64, 64, 64, 10 and 32 or more cells of the band's two
+the player sees: at least half of the 427 × 267 views along every band's
+gallery hold 64, 7, 64, 64, 64, 64, 10 and 32 or more cells of the band's two
 pocket materials for bands 0 to 7 (`testGalleryViewsShowTheirBandsPockets`);
 bands 1, 6 and 7 show fewer because their acting cells multiply. Pockets come in clumps, so a single
 view, a gallery's start included, can show fewer. Bands 2 to 5 share one
@@ -221,7 +221,7 @@ Radii are Chebyshev distances in chunks from the focus cell's chunk:
 | Constant | Value | Meaning |
 | --- | --- | --- |
 | `simulatedRadius` | 4 | the 9 × 9 chunks passed as `activeChunks` to each tick |
-| `visibleRadius` | 4 | a 509 × 509-cell view around the focus lies inside it |
+| `visibleRadius` | 4 | a 427 × 427-cell view around the focus lies inside it |
 | `wantedRadius` | 6 | chunks installed when missing |
 | `keepRadius` | 8 | chunks beyond it are evicted |
 | `maxInstallsPerTick` | 4 | install cap per tick (budget 1...4) |
@@ -313,7 +313,7 @@ one chunk per tick; a run of steps that leaves a wanted chunk missing lasts at
 most 6 steps (over 7 such steps the focus stays within two adjacent chunk
 coordinates per axis, so at most 27 wanted chunks can be new while 7 steps
 install 28); a chunk becomes wanted at distance 6 and needs at least 65 cells,
-9 ticks, to reach distance 4. A 509-cell view spans at most ±4 chunks. The
+9 ticks, to reach distance 4. A 427-cell view spans at most ±4 chunks. The
 proof must be redone when a constant changes: 4R + 3 < K (⌊63 / v⌋ + 1),
 ⌈65 / v⌉ greater than the longest backlog run, `visibleRadius` ≤ R - 2 and
 `keepRadius` ≥ R + 1. Installs land outside the region of the tick just run;
@@ -402,12 +402,14 @@ step every chunk of the protected set Q is resident: the in-world part of the
 visible range together with the simulated region. With chunk side 64, speed
 v = 8, load gap L = 4 and cap K = 8:
 
-1. Containment. A `FixtureViewport` whose two edges are both in 130...509
+1. Containment. A `FixtureViewport` whose two edges are both in 130...427
    cells has a visible range inside the focus chunk ± 4; an edge of at least
    258 cells covers the focus chunk ± 2 and an edge of at least 130 covers
    ± 1. So Q lies inside `visible` grown by r chunks, r = 2 when the smaller
    edge is at least 258 cells, and r = 3 when it is below 258 (and at least
-   130).
+   130). Residency follows the square `StreamedRunCamera` view, not the
+   drawable, so a drawable wider than about 3.3:1 (32:9 shows 120 rows), though
+   outside this domain, stays covered by the proof for 427 × 427.
 2. Entry. Each bound of the visible range moves at most one chunk per tick,
    and a chunk becomes wanted only at gap exactly L, at most 7 cells past the
    load boundary.
@@ -420,25 +422,26 @@ v = 8, load gap L = 4 and cap K = 8:
    can be wanted over n steps is
    Growth_n = (U_W + 8)(U_H + 8) - (S_W + 8)(S_H + 8), where
    U_E = ⌊(E + 8n + 62) / 64⌋ + 1 and S_E = ⌈E / 64⌉ for a camera edge of E
-   cells. For r = 2 the largest value is 105 (both edges at least 450 cells),
-   96 for 509 × 286 and 509 × 318, all within the 128 that T = 16 steps of 8
-   installs cover. For r = 3 it is 60 (width at least 450, height 194 to 256,
-   including the phone landscape view 509 × 235), within the 64 that T = 8
+   cells. For r = 2 the largest value is 99 (both edges at least 386 cells) and
+   93 for 427 × 267, all within the 128 that T = 16 steps of 8 installs cover.
+   For r = 3 it is 58 (one edge at least 386, the other 194 to 256, including
+   427 × 240 and the phone landscape view 427 × 197), within the 64 that T = 8
    steps cover.
 
-The cap of 4 fails both regimes (64 < 96 and 32 < 60); 8 is the smallest
+The cap of 4 fails both regimes (64 < 99 and 32 < 58); 8 is the smallest
 power of two that covers the domain. `testPriorityVisibilityInequalityHolds`
-checks the inequality for every width and height in 130...509. The guarantee
-holds only inside that domain: a camera edge below 130 cells, a resize between
+checks the inequality for every width and height in 130...427. The guarantee
+holds only inside that domain (the streamed run is always inside it, since its
+camera is the 427 × 427 square whatever the drawable): a camera edge below 130 cells, a resize between
 steps, or a map smaller than `visible` grown by 4 is accepted when valid but
 carries no guarantee. A simulated region that is not resident makes `advance`
 throw `activeRegionNotResident` before any change; `stream` catches up. The
 proof must be redone when `K`, the load gap, the keep gap or `simulatedRadius`
 changes.
 
-**Ceilings.** A plan stays inside `visible` grown by 5, at most 19 × 19 chunks
-for a visible range of at most 9 × 9: at most 16 generation chunks, 361
-simulation chunks (1,478,656 cells), and the evictions are planned in the same
+**Ceilings.** A plan stays inside `visible` grown by 5, at most 18 × 18 chunks
+for a visible range of at most 8 × 8 (the 427 × 427 view): at most 16 generation
+chunks, 324 simulation chunks (1,327,104 cells), and the evictions are planned in the same
 step. Focus steps stay within 17 × 17. `ceilingExceeded` is reachable only
 through lowered internal ceilings.
 
@@ -456,7 +459,7 @@ cache hit.
 mode, including `--screenshots`; a combination is a
 `streamingPriorityNotExclusive` usage error) drives the world with seed
 `0x5717EA3D00000001` along the 4,096-tick descent of the `--streaming` path
-with a 509 × 286-cell camera (1,920 × 1,080 drawable) through
+with a 427 × 240-cell camera (1,920 × 1,080 drawable) through
 `FixtureViewport` and one `ViewportTracker` over the visible range grown by 5.
 It runs the descent twice, each on a fresh world: first with
 [pre-generation](#background-pre-generation) on, then with it off.
@@ -516,9 +519,9 @@ creatures than `maxLiveCreatures` = 162 (`CREATURE_CEILING`), RSS growth above
 a tick (`VISIBLE_MISSING`), a simulated chunk not resident after a tick
 (`SIMULATED_MISSING`), a resident chunk beyond the keep gap of the last visible
 range at the end (`BEYOND_KEEP`), or a final resident count above the
-first-tenth peak plus 34 (`RESIDENT_GROWTH`; 34 is one row and one column of
-the 19 × 16 keep shell, because the view alternates between 8 and 9 columns
-and 5 and 6 rows). RSS is the peak of the process and never decreases, so only
+first-tenth peak plus 32 (`RESIDENT_GROWTH`; 32 is one row and one column of
+the 18 × 15 keep shell, because the view alternates between 7 and 8 columns
+and 4 and 5 rows). RSS is the peak of the process and never decreases, so only
 the first run's `MEMORY` growth (pre-generation on) is independent: the second
 run starts at the first one's peak. Times, RSS and load are local measurements
 of the development Mac, not iPhone results.
@@ -684,7 +687,7 @@ the hall's top row.
 `init` builds the world, places the character, asks `residency` once for the
 start focus and runs the priority `recenter`, so every in-world `.critical` and
 `.high` chunk within `priorityLoadGap` (4) of the visible region is resident
-before any tick (up to 17 × 17 = 289 chunks). `recenter` is only ever called
+before any tick (up to 16 × 16 = 256 chunks). `recenter` is only ever called
 there, never mid-run.
 
 **Input.** `advance(input:residency:)` is the one tick implementation;
@@ -759,7 +762,7 @@ a region built from the pre-move focus can be one chunk stale, and the world
 then rejects it (`invalidVisibleRegion`).
 
 **Camera.** `StreamedRunCamera` is the app's residency input. Its viewport is a
-509 × 509-cell `FixtureViewport` on the focus, and each `residency(focus:)`
+427 × 427-cell `FixtureViewport` on the focus, and each `residency(focus:)`
 makes one `ViewportTracker.update` over the visible chunks grown by
 `priorityKeepGap` (5) on every side. The tracker records motion, so the call
 happens exactly once per run step and every run starts with a fresh camera.
@@ -774,11 +777,11 @@ from their callers and the scenario library still imports only
 **Residency policy.** The run streams by the
 [priority steps](#priority-driven-residency): `.critical`, then `.high` chunks
 within gap 4 of the visible region install at most 8 per tick (the whole set,
-up to 289, at the start), and resident chunks beyond gap 5 are evicted. The
-visible region is the 509-cell square around the focus, not the drawable's
+up to 256, at the start), and resident chunks beyond gap 5 are evicted. The
+visible region is the 427-cell square around the focus, not the drawable's
 size: every view the host draws lies inside it, so replay and tick do not
 depend on the window size. A run meets the conditions of that section's
-visibility guarantee (both camera edges 509, focus steps within 8, a priority
+visibility guarantee (both camera edges 427, focus steps within 8, a priority
 `recenter` first). The drawn camera also lags the character, modelled as up to
 16 cells (it interpolates between two published frames, plus up to 8 cells of
 shake). A view grown by 16 cells reaches at most 1 chunk past the visible
@@ -786,17 +789,17 @@ region, and such a chunk is `.critical`. The 16-cell figure is an assumption,
 not an enforced bound: if the renderer misses ticks the lag grows with the
 tick gap.
 
-**Focus = camera center, clamped for a 509-cell view.** `focus(forCameraCenter:)`
-clamps x to 254...16,129 and y to -32,513...-254, the center range that keeps a
-509 × 509-cell `FixtureViewport` (`StreamedRun.viewEdgeCells`, pinned equal to
+**Focus = camera center, clamped for a 427-cell view.** `focus(forCameraCenter:)`
+clamps x to 213...16,170 and y to -32,554...-213, the center range that keeps a
+427 × 427-cell `FixtureViewport` (`StreamedRun.viewEdgeCells`, pinned equal to
 `FixtureViewport.longEdgeCells` by a test) inside `worldCells`. The host camera
 clamps the same way, so any view it draws (every shorter or narrower view lies
-inside the 509 view) is within 4 chunks of the focus (verified by
+inside the 427 view) is within 4 chunks of the focus (verified by
 `StreamedViewportTests`). The clamp is 1-Lipschitz, so the focus never moves
 faster than the camera center, and the focus step stays within
 `maxFocusStepPerTick`. Using the unclamped camera center would be wrong at the
-world's top and sides: the camera clamp can put the view up to about 250 cells
-away from the character, so the visible region would be centred about 4 chunks
+world's top and sides: the camera clamp can put the view up to about 213 cells
+away from the character, so the visible region would be centred about 3 chunks
 from the view on screen and the load gap would be spent on that offset instead
 of being lead time for movement. The character itself is always inside the
 view.
@@ -817,7 +820,7 @@ host reads `incrementalSnapshot` from the run after each step. As in Cave Run,
 (player or creature) passes through it unless it has friendly fire.
 
 **Residency mask.** The host's `SnapshotBundle.residentChunks` is
-`Set<ChunkPosition>?`: the chunks the world holds as resident (at most 361),
+`Set<ChunkPosition>?`: the chunks the world holds as resident (at most 324),
 nil for Cave Run (host-only, never saved). A gated simulation allocates only
 non-empty chunks, so a resident chunk whose cells are all empty is absent from
 `snapshot.fullKeys`; the mask is what lets the renderer tell "resident and
@@ -835,7 +838,7 @@ the mask; `UnloadedChunkFill` paints those chunks dark magenta
 (`0x2b0d2bff`, distinct from every biome background, every material and an
 empty resident chunk) after the base layer and before the overlays. Under a mask the
 shimmer re-upload is limited to the chunks of the drawn view, and the material
-discovery scan to those of the 509-cell view around the focus
+discovery scan to those of the 427-cell view around the focus
 (`StreamedRunCamera.visibleChunks`).
 
 **Entry key.** `noirpx.settings.debug.streamedRun` (`SettingsStore`, read once
@@ -888,7 +891,7 @@ the title, and never saved. Layout and drawing are in
   Cave Run-only values stay neutral (level 1, kills 0), so the death summary
   shows those. The explored map has no points of interest, biome lines,
   scrolling or zoom, and resets with every run.
-- The view is modelled as a 509 × 509 square, not the drawable: a window that
+- The view is modelled as a 427 × 427 square, not the drawable: a window that
   is shorter or narrower than the square holds chunks it never shows.
 - Explosions of creature projectiles are drained inside `Simulation`'s tick,
   never reach the creature step's queued blasts and so never hurt the streamed
@@ -900,9 +903,9 @@ the title, and never saved. Layout and drawing are in
   [Creatures](#creatures)).
 - No prefetch of `.low` chunks: nothing installs beyond gap 4, whatever the
   camera's motion.
-- The start fills up to 289 chunks in one unbudgeted `recenter` behind the
+- The start fills up to 256 chunks in one unbudgeted `recenter` behind the
   loading screen.
-- Up to 361 chunks (19 × 19, 1,478,656 cells) are resident; only non-empty
+- Up to 324 chunks (18 × 18, 1,327,104 cells) are resident; only non-empty
   ones allocate cell storage.
 - Play is silent: the host installs no audio sink on a `StreamedRun`, so no
   simulation sound effect plays, and `MusicDirector` gives it no music or
@@ -926,11 +929,11 @@ on each other count of `phasedReplayWorkerCounts` (2 and 4) in one process,
 each with a fresh camera, requires equal final state digest, vitals,
 character, resident set and store, and pins the state digest
 (`GoldenDigests`: `StreamedRunReplayTests/testTwoRunsMatchFinalState` =
-`0x18bdabdad76eaee9`; state
+`0x900c0a471cdf41dd`; state
 digest (snapshot, health, outcome, used sanctuaries, creature population,
 debris), terrain version 4,
 load/keep gaps 4/5, priority cap 8, simulated radius 4, phased schedule, workers-independent,
-digest v23, 509 × 509 view focus clamp through `StreamedRunCamera`);
+digest v23, 427 × 427 view focus clamp through `StreamedRunCamera`);
 `scripts/replay-gate.sh` cross-checks it as a fifth absolute entry.
 
 **Verification status.** Tests cover the core (`StreamedRun`, the replay
@@ -1169,7 +1172,7 @@ creature killed on the player's death tick are lost.
 
 **Edge pop-in.** A chunk is populated when it enters the simulated region, so
 a planned creature appears 4 or more chunks (256 cells) from the focus chunk,
-often inside the 509-cell view, and a creature carried out of the region
+often inside the 427-cell view, and a creature carried out of the region
 vanishes the same way.
 
 **Restore.** `StreamedRun(restoring:)` starts with an empty population; the
@@ -1317,7 +1320,7 @@ depends on the viewport sequence and not only on the seed, and the plan draws
 no random numbers (map iteration feeds a total-order sort, evictions are
 sorted). `StreamedWorldPriorityReplayTests` pins a second final digest
 (`GoldenDigests`: terrain version 4, load and keep gaps 4/5, priority cap 8,
-simulated radius 4, view 509 × 286 through `GamePresentation`
+simulated radius 4, view 427 × 240 through `GamePresentation`
 `FixtureViewport` and `ViewportTracker`, phased schedule, workers-independent,
 digest v23), and compares worker counts like `StreamedWorldReplayTests`. That
 golden depends on the tracker's bands; `testTrackerBandsMatchPriorityGaps`
@@ -1513,7 +1516,7 @@ during the dwell, that ran fewer than 3,600 ticks or whose `GENERATED` is 0
 (`DWELL_ACTING_CEILING`). The slow tier (`scripts/checks.sh --full`) runs this
 benchmark, so either dwell reason fails the merge gate.
 
-Screenshots are 509 × 318-cell views (1018 × 636 pixels) of the live resident
+Screenshots are 427 × 267-cell views (854 × 534 pixels) of the live resident
 snapshot through `FixturePixels.rgba` and `PNGWriter`, written as
 `<dir>/<label>.png`:
 

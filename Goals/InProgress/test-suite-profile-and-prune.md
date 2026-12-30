@@ -186,11 +186,18 @@ One speed change was reverted because it saved nothing: the three tests of `Wand
 The unit runner puts them in separate processes, so each still played the scenario. Their verdict is deferred. The
 after run (e4b3a9179) still had the change.
 
+The `--full` run is on e4b3a9179. After it the only code changes are the revert of the shared dark-cave play (1b55cde9b,
+one test file, suite run focused) and a comment in `scripts/checks.sh`; `merge-goal.sh`'s `--full` is the gate proof for
+the final tree.
+
 Original criteria not met:
 
 - `checks.sh --full` timed before and after on the same quiet machine, 3 runs each, target at most half: not done,
   UNVERIFIED. All measuring was on a loaded machine, against the scope's rule not to start then.
 - Every verdict carried out in this goal: 23 are deferred.
+- A verdict per class, and per test in a class of 5 s or more: not met. The 27 held batches of classes of 5 s or more,
+  the 9 free batches not reached, the 416 classes under 5 s (4,471 tests) and `HeadlessWatchdogTests` have no verdict.
+  `test-suite-fable-verdicts` carries them.
 - `swiftpm-run-file-cache` is already merged and its file is not edited. Its effect is recorded in the audit, and
   `swiftpm-run-world-grouping` carries the note.
 
@@ -201,19 +208,23 @@ builds, 1000 s of unit tests, 1621 s of lanes and 198 s of other steps. What wou
 `starting-run-cache-hosted` and `test-suite-hosted-shards` (hosted tests, the longest lane).
 `test-suite-quiet-timing` measures the whole.
 
-Lane saving: UNVERIFIED. As the rule is written, the lane group (1621 s) is below the same steps before minus the
-verdict savings (about 2160 s), so the lanes stay. With the moved ThreadSanitizer build counted (2253 s) it is not
-lower, and the rule's load test cannot be applied because the baseline load was not recorded.
-`test-suite-quiet-timing` measures it and removes the lanes if there is no gain.
+Lane saving: size UNVERIFIED. The lane group took 1621 s; the same steps took about 1766 s before, after verdict
+savings and without the ThreadSanitizer build, which is now its own step before the lanes. That is lower, so the lanes
+stay. The build itself took 632 s against about 395 s before (from the goal's spec; source log not kept), so build and
+lanes together were not faster in this run (2253 against about 2160 s). Both runs were loaded or of unknown load.
+`test-suite-quiet-timing` measures the lanes and removes them if there is no gain.
 
 Tests: 5380 XCTest unit tests minus 21 deletions is the 5359 of the after run (5352 passed, 7 skipped); 67 Swift
 Testing tests before and after; 1152 hosted tests minus 1 is 1151. Sources and scenario fingerprints are unchanged.
 
 Known gaps:
 
-- SIGTERM to the whole process group on the `--scripts` lanes under load left three fake processes alive, so "no
-  process survives a signal" does not hold there. The self-test runs that case only on `--full`'s lanes.
-  `test-suite-quiet-timing` carries it.
+- "No process survives a signal" does not hold. It was observed on the `--scripts` lanes: SIGTERM to the whole process
+  group under load left three fake processes alive. `--full` uses the same lane and stop code, and
+  `scripts/stop-lanes.py` documents the limit for every mode ("Not covered"). The self-test runs that case only on
+  `--full`'s lanes. `test-suite-quiet-timing` carries it.
+- `README.md` is out of date on the lanes, the separate ThreadSanitizer build, `NOIRPX_BENCHMARK_GATE` and what
+  `--rerun` builds. `boss-arena-daily-seeds` holds the file; `test-suite-fable-verdicts` carries the fix.
 
 Not verified:
 

@@ -15,8 +15,8 @@ quiet machine. Summed per-test seconds are not step wall time, because the unit 
   compared.
   The half-time target is not judged: the runs it needs (same quiet machine, at least 3 before and 3 after) were not
   made.
-- The lane saving is UNVERIFIED. Its comparison gives opposite answers depending on how the moved ThreadSanitizer build
-  is counted (see "The lane comparison").
+- The lane group took 1621 s against about 1766 s for the same steps before, without the TSan build on either side. The
+  lanes stay; the size of the saving is UNVERIFIED.
 
 ## Data beside this document
 
@@ -47,6 +47,10 @@ The after run: 5352 XCTest tests passed and 7 skipped, 67 Swift Testing tests, 1
 The command started at about 9:29 and its first step at 10:50:05, so about 81 minutes were queueing for a heavy slot
 (the log prints no queue time for this run). e4b3a9179 still had the shared play of `WandLightDarkCaveTests`, which
 was reverted later (see "Speed changes"), so every after figure includes it.
+
+The `--full` run is on e4b3a9179. After it the only code changes are the revert of the shared dark-cave play (1b55cde9b,
+one test file, suite run focused) and a comment in `scripts/checks.sh`; `merge-goal.sh`'s `--full` is the gate proof for
+the final tree.
 
 The goal asked for measuring on a quiet machine and not to start while it was loaded. That was not kept: every figure
 here was taken under load. The quiet measurement is the goal `test-suite-quiet-timing`.
@@ -103,7 +107,8 @@ child of the shell, so the hosted steps' CPU time leaves it out.
 
 Notes on the figures:
 
-- Baseline ThreadSanitizer step: 807 s including its build (about 395 s). After, the build is its own step (632 s,
+- Baseline ThreadSanitizer step: 807 s including its build (about 395 s, from the goal's spec; source log not kept). The
+  lane comparison stays "lower" for any baseline build under about 540 s. After, the build is its own step (632 s,
   whether it was cold or warm is not established) and the tests take 569 s.
 - `build package-release` took 6 s in the after run because the build directory was warm; 243 s in the baseline.
 - The checks build gate self-test grew from 22 s (baseline) to 143 s (after). It has new lane cases (L1 to L6, N5);
@@ -227,14 +232,15 @@ The options of the goal's Scope 3. "Calculated" figures come from step times; "e
 |---|---|---|---|
 | (a) prunings and cheaper versions | deleted: 271.2 summed per-test s (baseline). Cheaper: 352.8 to 158.1 summed per-test s, although the whole suite's summed per-test seconds rose from 4208.0 to 7696.9. Not wall time of a step | less is caught in the places listed under "Cheaper versions that check less" | built for free files; 23 verdicts deferred |
 | (b) splitting the very long tests | unknown. The unit step cannot be shorter than its longest test (291 s baseline, 561 s after, both the 300-seed arena sweep); hosted tests run one at a time, so splitting saves nothing there | none known | not built: the longest tests are in files held by other work. Follow-up `test-suite-fable-verdicts` |
-| (c) running independent steps at the same time: test lanes | calculated at most 939 s with three separate lanes; at most 527 s as built, with the TSan tests behind the hosted tests in one lane. Measured: UNVERIFIED | lanes compete for cores; a process of a stopped lane can survive (see "Lanes") | built |
-| (c) overlapping the builds | unknown; the builds took 1197 s (baseline, with about 395 s of TSan build) and 1373 s (after) | builds compete for cores and memory | not built; follow-up `test-suite-overlapping-builds` |
+| (c) running independent steps at the same time: test lanes | calculated at most 939 s with three separate lanes; at most 527 s as built, with the TSan tests behind the hosted tests in one lane. Derived: about 145 s; size UNVERIFIED | lanes compete for cores; a process of a stopped lane can survive (see "Lanes") | built |
+| (c) overlapping the builds | unknown; the builds took 1197 s (baseline, with about 395 s of TSan build, from the goal's spec; source log not kept) and 1373 s (after) | builds compete for cores and memory | not built; follow-up `test-suite-overlapping-builds` |
 | (d) hosted tests in several host processes, or moved to package tests | unmeasured | the watchdog stops every process under one host path; each host needs about 2 GB; `Package.swift` and the Xcode project are held by other work | not built; follow-up `test-suite-hosted-shards` |
 | (d) `starting-run-cache-hosted` (existing goal) | hosted tests 1343 s to 667 s in one loaded prototype run (586 to 82 worlds generated, 505 cache hits, 1131 tests) | see that goal | stays its own goal |
-| (e) TSan build with the other builds | not measured (the build is no faster; it moves out of the lanes) | none known | built |
+| (e) TSan build with the other builds | none by itself (the build is no faster; it moves out of the lanes) | none known | built |
 | (e) TSan tests split into shards | 0 s if the TSan tests had a lane beside the hosted tests; as built they run behind them, where the effect is unmeasured | more TSan processes at once need more memory | rejected on the three-lane layout |
-| (e) building only `SimulationCoreTests` for TSan | unmeasured (the build was about 395 s in the baseline) | the filter must still find the same 8 tests | follow-up `test-suite-overlapping-builds` |
+| (e) building only `SimulationCoreTests` for TSan | unmeasured (the build was about 395 s in the baseline, from the goal's spec; source log not kept) | the filter must still find the same 8 tests | follow-up `test-suite-overlapping-builds` |
 | (e) a smaller TSan replay | about 64 s estimate (a sparse digest schedule in one test) | the thread-safety proof sees fewer digests | deferred: the TSan gate selects the test |
+| (e) building the TSan replay incrementally | not evaluated; no figure | not evaluated | not evaluated, not built |
 | (f) a self-test only when its scripts changed | up to 527 s serial, near 0 s with lanes: the self-test lanes (558 s and 391 s) end before the hosted lane (1620 s) | a skipped self-test misses a change it does not list | not built: an exception to the gate rule, and it would save nearly nothing now |
 | parallel cases inside the two long self-tests | 0 s in `--full` while the hosted lane is longer than them | timing cases disturb each other | not built |
 | (g) reusing the testable app for the smoke test | 164 s (baseline step) | loses the check of the plain Release build | rejected |
@@ -276,25 +282,26 @@ Not lower with higher load: keep, saving UNVERIFIED.
 |---|---|
 | lane group wall, after (11:32:35 to the end of the last lane) | 1621 |
 | lane sums, after: hosted 1620, runner-self-test 558, script-self-tests 391; added up | 2569 |
-| the same steps before (baseline: hosted 847, TSan with its build 807, runner 232, other self-tests 295) | 2181 |
+| TSan step before (baseline) | 807, of which about 395 build |
+| the same steps before, without the TSan build: hosted 847 + TSan tests 412 + runner self-test 232 + other self-tests 295 | 1786 |
 | verdict savings on those steps (estimates: watchdog case about 7.5, two HeadlessHost changes 6 and 1.5, one hosted deletion 4.4) | about 20 |
-| before, minus verdict savings | about 2160 |
+| before, minus verdict savings | about 1766 |
+| TSan build, a serial step in both runs: before, after | about 395, 632 |
 
-Two readings:
+The product owner's ruling: compare tests with tests, leaving the TSan build out of both sides, and judge the TSan build
+commit (fa9fc870b) with the lanes. 1621 s is lower than about 1766 s: **lower, keep; size UNVERIFIED**. The lanes are
+kept and nothing is reverted. `test-suite-quiet-timing` measures the saving on a quiet machine and removes the lanes if
+there is no gain.
 
-1. **As the rule is written**, lane group against the same steps: 1621 s is lower than about 2160 s. Keep.
-2. **Counting the moved build**: the baseline TSan step held its build, which is now a 632 s step before the lanes. Then
-   after is 632 + 1621 = 2253 s against about 2160 s: **not lower**. The load clause cannot be applied, because the
-   baseline run's load was not recorded. The after run's load was 51 to 82. If call 1's median of 124 stood for "before",
-   after would be within 1.5 times of it, and the rule would say revert; call 1 is not the run the before figures come
-   from.
+Cross-check: the two self-test lanes ended by about 11:42 and the TSan tests started at 11:50:06, so the TSan tests never
+overlapped another lane. The overlapping part took 1051 s against 847 + 232 + 295 = 1374 s before, about 1354 s after
+verdict savings: about 300 s lower even if the whole hosted slowdown is blamed on the lanes.
 
-The lanes are kept and nothing is reverted. The saving is UNVERIFIED and `test-suite-quiet-timing` measures it on a
-quiet machine, and reverts the lanes if there is no gain.
+With the TSan build counted on both sides it is 2253 s against about 2160 s; the build's extra 237 s explains this.
 
 Lane savings and verdict savings are separate:
 
-- Lane saving from before step times: about 540 s under reading 1, none under reading 2.
+- Lane saving from before step times: about 145 s, loaded, indicative only, size UNVERIFIED.
 - Lane saving inside the after run (lane sums 2569 minus lane wall 1621): 948 s. Lanes slow each other, which inflates
   the lane sums, so this overstates the saving.
 - Verdict savings: see the next sections, in summed per-test seconds.
@@ -306,9 +313,9 @@ Per-test figures are baseline to after, in summed per-test seconds. The whole su
 
 | commit | change | saving | how it was found |
 |---|---|---|---|
-| fa9fc870b | TSan build with the other builds | not measured | |
-| 59c5c0aa7 | test lanes | UNVERIFIED | the lane comparison above |
-| 51b7b4ef6 | two signal cases of L3 on the script lanes | not measured | |
+| fa9fc870b | TSan build with the other builds | none by itself; prerequisite of the lanes, judged with them | |
+| 59c5c0aa7 | test lanes | about 145 s, loaded, indicative only; size UNVERIFIED | the lane comparison above |
+| 51b7b4ef6 | two signal cases of L3 on the script lanes | no time measured. Counted: each of the 2 cases has 7 `run_step` steps before its lanes instead of 17, no fake build call before the lanes (was 5) and no `warning-gate.py` run (was 3) | counted from the `--scripts` and `--full` steps in `scripts/checks.sh` and the self-test's fakes |
 | 1f69129b7 | six broken goal files checked in one run | 5 of 8 diagnostic runs and 5 of 7 tree copies; step 14 to 11 s | counted; baseline and after step times |
 | 50fb99af5 | no-post-mortem case on a run already made | one host start, about 7 to 8 s | estimate |
 | eee9ba546 | fall death digests compared after the run | 73.5 to 8.9 s | per test |
@@ -319,7 +326,7 @@ Per-test figures are baseline to after, in summed per-test seconds. The whole su
 | 5a3fbaf2f | lava lighting compared on sampled frames | 9.1 to 6.3 s | per test |
 | f24931547 | lit-frame test stops after frame 20 (its other part, one play per class, was reverted in 1b55cde9b) | lit-frame test 2.1 to 1.5 s | per test |
 | 51fd94cb5 | lower lava-band seeds no longer replayed | 1.1 to 0.5 s | per test |
-| 76bbd1034 | UI catalog built once in one test | not shown: 6.6 to 8.6 s | per test |
+| 76bbd1034 | UI catalog built once in one test | 1 `UICatalog.entries()` build instead of 2 (one per entry name). No time saving shown: 6.6 to 8.6 s | builds counted from the test source; per test |
 | edb10274e | CaptureComparison launched once | 2.0 to 1.6 s | per test |
 | b631e13ec, b73e11808, 20161e3df, 6edbb9637, d439e28da, 9096c9ed0, 6761c40df | deletions | see "Deleted tests" | baseline times |
 | b3d2e5317 | fixed 1500 ms wait dropped from the pointer test | about 1.5 s; per test 2.4 to 0.9 s | estimate and per test |
@@ -383,7 +390,9 @@ All self-tests still run in `--full` and pass. No time limit was raised.
 ## Verdicts
 
 Every touched suite passes on e4b3a9179 (the after run; one opt-in test, `testEmitterMergePictures`, is skipped), and
-`WandLightDarkCaveTests` passes in a focused run after its shared play was reverted.
+`WandLightDarkCaveTests` passes in a focused run after its shared play was reverted. That revert (1b55cde9b, one test
+file) and a comment in `scripts/checks.sh` are the only code changes after e4b3a9179; `merge-goal.sh`'s `--full` is the
+gate proof for the final tree.
 Every verdict is a Fable subagent's, given on evidence without the pass's opinion. The pass adds no opinion of its own
 on any test. Statuses: **kept**, **done** (carried out), **deferred** (with why). The reports, with their exact actions
 and proofs, are in `test-suite-audit/verdicts/`; `verdicts/worldgen-1.md` is a trial batch whose classes are all held.

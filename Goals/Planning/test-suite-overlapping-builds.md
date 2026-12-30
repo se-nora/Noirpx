@@ -15,7 +15,7 @@ complexity: 7
 
 The builds of `checks.sh --full` run one after another: 1373 s in the after run of `test-suite-profile-and-prune`
 (loaded, indicative only), of which the ThreadSanitizer build is 632 s. The baseline run had 1197 s, with about 395 s
-of TSan build inside its TSan step (`docs/test-suite-audit.md`).
+of TSan build inside its TSan step (from the goal's spec; source log not kept; `docs/test-suite-audit.md`).
 
 ## Scope
 

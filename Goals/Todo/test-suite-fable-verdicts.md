@@ -72,13 +72,17 @@ Also in scope:
 - Break the hosted assertion that the screen is `.playing` after dig-to-exit, and the three new checks of
   `scripts/test-checks-build-gate.sh` (TSan build step, step CPU lines, benchmark gate variable), and record that each
   fails.
-- `README.md`: the gate's lanes, the separate ThreadSanitizer build and `NOIRPX_BENCHMARK_GATE`.
+- `README.md`: the gate's lanes, the separate ThreadSanitizer build and `NOIRPX_BENCHMARK_GATE`. Its `--rerun`
+  paragraph (about line 352) also says `--rerun` runs every build `--full` does, which is now false: `--full` has a
+  `--tsan-build` step (`scripts/checks.sh:592`) that `--rerun` does not.
 
 Cost, as measured on 2026-12-30 (`usage_report.py 2026-12-30`): 8 runs of the Fable reviewer agent, $27.04 list price,
 $3.38 a run at an average context of 68k. They judged 11 batches and one re-judgement, so a batch costs about $2.5 at
 most. The 36 unjudged batches and the `worldgen-1` re-judgement come to about $90. The normal caps are $100 a pass and
 $120 a goal (`scripts/runners/claude.json` of the loop skill), so judging and carrying out all of it does not fit under
 them. Split the goal, or take the batches in order of step time until the cap and file the rest.
+
+Product owner: start with the 23 deferred verdicts, then judge batches by step time.
 
 Out of scope: timing on a quiet machine (`test-suite-quiet-timing`), build and lane changes.
 

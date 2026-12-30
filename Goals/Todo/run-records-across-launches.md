@@ -9,6 +9,10 @@ blocked-by: []
 areas: [app-host, host, hud]
 runner: claude
 complexity: 4
+refinement-costs: 7.05
+refinement-costs-architect: 2.07
+refinement-costs-manager: 4.32
+refinement-costs-po: 0.66
 ---
 
 ## Why

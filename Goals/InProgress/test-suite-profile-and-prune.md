@@ -1,7 +1,7 @@
 ---
 id: test-suite-profile-and-prune
 title: Profile every test and merge check, prune the suite, and make the merge gate fast
-status: todo
+status: inprogress
 priority: 1
 track: tooling
 depends: []

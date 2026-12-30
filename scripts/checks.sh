@@ -1,7 +1,7 @@
 #!/bin/sh
 # Run verification checks for a Noirpx goal worktree.
 #
-# usage: scripts/checks.sh <worktree-path> [--quick|--full|--rerun|--scripts|--ios]
+# usage: scripts/checks.sh <worktree-path> [--quick|--full|--merge|--rerun|--scripts|--ios]
 #
 # Builds reuse this worktree's own directories: .build (SwiftPM's default
 # scratch path), DerivedData/mac and DerivedData/ios-simulator (the Debug app
@@ -103,17 +103,19 @@
 # the lanes running.
 #
 # --full and --rerun set NOIRPX_BENCHMARK_GATE=1: lighting benchmarks take minimal samples.
-# --full runs every automated test and is the merge gate. --quick is the
+# --full runs every automated test; main gets it periodically. --merge is the
+# merge gate: --full without the ThreadSanitizer build and replay of the phased
+# schedule, which are named as skipped. What this header says of --full holds for
+# --merge too. --quick is the
 # faster check for work in progress: no slow tier, no app host tests. It runs
 # the static checks and the test inventory first, and the
 # hosted-test-watchdog and footprint-run self-tests only when scripts/ differs
 # from where the branch left main (committed, uncommitted or untracked), or
 # when git cannot tell.
-# --rerun is the short gate for a branch that passed --full before main moved:
-# the static checks, the test inventory, every build --full does but the
-# ThreadSanitizer one (the hosted test bundle included, not run) with the
-# warning gate, and all unit tests with the slow tier. No hosted tests,
-# ThreadSanitizer replay or script self-tests.
+# --rerun is the short gate for a branch that passed --merge before main moved:
+# the static checks, the test inventory, every build --merge does (the hosted
+# test bundle included, not run) with the warning gate, and all unit tests with
+# the slow tier. No hosted tests, ThreadSanitizer replay or script self-tests.
 # --scripts is the gate for a branch that changes only files directly in
 # scripts/, which no build and no Swift test reads (a subfolder may hold test
 # input: hosted tests drive scripts/headless-states/). It runs the static checks,
@@ -124,7 +126,7 @@
 # slot.
 set -eu
 
-wt="${1:?usage: $0 <worktree-path> [--quick|--full|--rerun|--scripts|--ios]}"
+wt="${1:?usage: $0 <worktree-path> [--quick|--full|--merge|--rerun|--scripts|--ios]}"
 mode="${2:---quick}"
 [ -d "$wt" ] || { echo "error: worktree not found: $wt" >&2; exit 1; }
 
@@ -141,7 +143,7 @@ installed="${HOME:-}/.config/opencode/skills/noirpx-loop-v2/scripts/with-slot.sh
 wrapper="${NOIRPX_SLOT_WRAPPER-$installed}"
 if [ -n "$wrapper" ] && [ "${NOIRPX_SLOT_SELF:-}" != "$$" ]; then
     case "$mode" in
-      --quick|--full|--rerun|--ios)
+      --quick|--full|--merge|--rerun|--ios)
         export NOIRPX_SLOT_SELF="$$"
         exec "$wrapper" heavy 2 /bin/sh "$0" "$@"
         ;;
@@ -324,6 +326,16 @@ skip_note() {
     printf -- '--- skipped: %s (%s does not differ from main) ---\n' "$1" "$2"
 }
 
+# tsan_step <run_step arguments>: a step of the ThreadSanitizer replay, which
+# --merge leaves to the full check of main.
+tsan_step() {
+    if [ "$mode" = --merge ]; then
+        printf -- '--- skipped: %s (runs in the full check of main) ---\n' "$1"
+    else
+        run_step "$@"
+    fi
+}
+
 # lane <name> <function>: run the function's steps in the background, beside the
 # other lanes. lanes_wait must follow the last one.
 lane_entries=""    # " <name>:<pid>" for each lane, in order
@@ -503,7 +515,7 @@ hosted_lane() {
     # ThreadSanitizer. After the hosted tests, not beside them: the memory
     # headroom gate waits for the hosted tests' need alone, and the peak of
     # the ThreadSanitizer process has not been measured.
-    run_step "phased replay gate, ThreadSanitizer" \
+    tsan_step "phased replay gate, ThreadSanitizer" \
         build_tool phased-replay-gate sh scripts/phased-replay-gate.sh "$wt" --tsan
 }
 
@@ -564,9 +576,9 @@ case "$mode" in
     run_step "legacy-input self-test" sh scripts/test-legacy-input-check.sh
     run_step "replay-gate" build_tool replay-gate sh scripts/replay-gate.sh "$wt" --cross-check-only
     ;;
-  --full)
-    # The merge gate: every automated test in the repository except
-    # iOSDeviceTests (it needs a physical iPhone).
+  --full|--merge)
+    # Every automated test in the repository except iOSDeviceTests (it needs a
+    # physical iPhone) and, with --merge, the ThreadSanitizer replay.
     run_step "warning gate self-test" sh scripts/test-warning-gate.sh
     run_step "checks build gate self-test" sh scripts/test-checks-build-gate.sh
     build_and_gate mac-debug xcodebuild_mac build-for-testing
@@ -593,7 +605,7 @@ case "$mode" in
     run_step "headless smoke app build" build_smoke_app
     # The phased replay gate of the hosted lane runs in its own scratch path,
     # .build/tsan.
-    run_step "phased replay gate build, ThreadSanitizer" \
+    tsan_step "phased replay gate build, ThreadSanitizer" \
         build_tool phased-replay-gate-build sh scripts/phased-replay-gate.sh "$wt" --tsan-build
     # Waits up to 600 s for free memory, holding the heavy slot meanwhile. It
     # lowers the odds of a low-memory kill of the test host and guarantees nothing.
@@ -656,7 +668,7 @@ case "$mode" in
     run_step "legacy-input" sh scripts/legacy-input-check.sh
     ;;
   *)
-    echo "error: unknown mode $mode (use --quick, --full, --rerun, --scripts, or --ios)" >&2
+    echo "error: unknown mode $mode (use --quick, --full, --merge, --rerun, --scripts, or --ios)" >&2
     exit 2
     ;;
 esac

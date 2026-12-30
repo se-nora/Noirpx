@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail-closed inventory of the tests the merge gate (checks.sh --full) runs.
+"""Fail-closed inventory of the tests that checks.sh --full runs.
 
 usage: scripts/check-test-inventory.py [--root DIR]
 
@@ -85,7 +85,7 @@ def check_hosted(root, problems):
 
 
 def full_case(checks_text):
-    start = re.search(r"^\s*--full\)\s*$", checks_text, re.MULTILINE)
+    start = re.search(r"^\s*--full(?:\|--merge)?\)\s*$", checks_text, re.MULTILINE)
     if not start:
         return None
     end = re.search(r"^\s*;;\s*$", checks_text[start.end():], re.MULTILINE)

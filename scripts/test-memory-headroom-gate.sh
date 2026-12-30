@@ -207,9 +207,10 @@ gate 2 --interval x
 [ "$(calls)" -eq 0 ] || fail "$case_name: the probe ran"
 echo "ok: $case_name"
 
-# check_wiring <checks.sh>: the gate runs in --full alone, with no options,
-# between the last build and the hosted tests; its self-test is in --quick,
-# --full and --scripts. A lane stands for the steps of its function.
+# check_wiring <checks.sh>: the gate runs in the case of --full and --merge
+# alone, with no options, between the last build and the hosted tests; its
+# self-test is in --quick, --full and --scripts. A lane stands for the steps of
+# its function.
 check_wiring() {
     python3 - "$1" <<'EOF'
 import re
@@ -223,7 +224,7 @@ functions = dict(re.findall(r"^(\w+)\(\) \{\n(.*?)^\}$", text, re.M | re.S))
 
 
 def commands(mode):
-    case = re.search(r"^  %s\)\n(.*?)^    ;;$" % mode, text, re.M | re.S)
+    case = re.search(r"^  %s(?:\|--merge)?\)\n(.*?)^    ;;$" % mode, text, re.M | re.S)
     if case is None:
         sys.exit("no %s case" % mode)
     steps = re.sub(r"^ *lane \S+ (\w+)\n", lambda lane: functions[lane[1]], case[1], flags=re.M)

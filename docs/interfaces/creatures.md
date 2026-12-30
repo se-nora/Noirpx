@@ -292,7 +292,8 @@ two cells outside the collision box, once that box is moved back by the glide.
 
 Each body plan has its own posture for each state: chasing leans after the prey
 with an open mouth, fleeing is low and stretched, winding up draws back further
-with every tick until the attack, and attacking is thrown forward. `idle` and
+with every tick until the attack, while the [figure](#figure) lights up, and
+attacking is thrown forward. `idle` and
 `wander` share the upright posture and differ by the gait. A hit adds a recoil
 that fades with `hitFlashTicksRemaining`. A dead creature gets its reference
 pose. An attack starts and ends at once, because it should read as a strike: the
@@ -360,6 +361,13 @@ Every renderer draws a creature as shapes that hang on its published joints, wit
 - A hit turns every colour white while `hitFlashTicks` is above 0. A frozen creature
   is tinted toward ice and does not glow. A hit flash covers ice, and a dying
   creature does not flash.
+- A creature that winds up warns of its strike: its outline glows in warm yellow and
+  its body is tinted toward it, both more with every tick. `Creature.windUpProgress`
+  is the measure, in Q8 of `Creature.windUpLength`: 256 on the last tick before the
+  strike and 0 on the tick it strikes, dies or gives up. The body shows a hit flash,
+  else ice, else this tint, but the outline shows the cue over a flash and ice too.
+  A creature that is frozen, stunned or without a target in its wind-up keeps the
+  progress it has and goes on later; a caster breaks its wind-up off instead.
 
 `CreatureFigureLayer` holds the figures as the camera sees them. A figure can be
 larger than a picture, so the visible cells it reaches are cut into tiles of 14 by

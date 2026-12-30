@@ -37,7 +37,8 @@ class MetalPictureTestCase: XCTestCase {
         CreatureMotion.writeWorldPose(of: source, into: &joints)
         return RenderCreature(id: source.id, position: source.position, kind: source.kind,
                               animationState: animationState, facing: 1,
-                              hitFlashTicks: hitFlashTicks, joints: joints, isFrozen: isFrozen)
+                              hitFlashTicks: hitFlashTicks, joints: joints, isFrozen: isFrozen,
+                              windUpProgress: source.windUpProgress)
     }
 
     func ambient(_ level: Float) -> RenderLightSource {

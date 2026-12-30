@@ -16,6 +16,43 @@ final class CreatureFigureMetalTests: MetalPictureTestCase {
 
     /// Each kind plain, flashing, frozen and dying, side by side.
     func testEveryKindMatchesTheCPUImage() async throws {
+        try await assertMatchesTheCPUImage(Creature.Kind.allCases) { kind, id, places in
+            [creature(kind, id: id, at: places[0]),
+             creature(kind, id: id + 1, at: places[1], hitFlashTicks: 3),
+             creature(kind, id: id + 2, at: places[2], isFrozen: true),
+             creature(kind, id: id + 3, at: places[3], animationState: .death)]
+        }
+    }
+
+    /// Each kind that winds up on its first and its last tick, and on the last one
+    /// also flashing and frozen.
+    func testEveryWindUpMatchesTheCPUImage() async throws {
+        let kinds = Creature.Kind.allCases.filter { species(for: $0).windUpTicks > 0 }
+        XCTAssertFalse(kinds.isEmpty)
+        try await assertMatchesTheCPUImage(kinds) { kind, id, places in
+            [windingUp(kind, id: id, at: places[0], remaining: species(for: kind).windUpTicks),
+             windingUp(kind, id: id + 1, at: places[1], remaining: 1),
+             windingUp(kind, id: id + 2, at: places[2], remaining: 1, hitFlashTicks: 3),
+             windingUp(kind, id: id + 3, at: places[3], remaining: 1, isFrozen: true)]
+        }
+    }
+
+    /// A creature with `remaining` ticks of its wind-up to go.
+    private func windingUp(_ kind: Creature.Kind, id: UInt64, at position: CellPosition, remaining: Int,
+                           hitFlashTicks: UInt8 = 0, isFrozen: Bool = false) -> RenderCreature {
+        var source = Creature(id: id, kind: kind, position: position)
+        source.state = .windingUp
+        source.windUpRemaining = remaining
+        let creature = published(source, animationState: .attack, hitFlashTicks: hitFlashTicks, isFrozen: isFrozen)
+        XCTAssertGreaterThan(creature.windUpProgress, 0, "\(kind)")
+        return creature
+    }
+
+    /// Draws the four creatures that `creatures` makes of each kind, its first id and
+    /// four places, lit and dark, with the light map of the GPU and of the CPU.
+    private func assertMatchesTheCPUImage(
+        _ kinds: [Creature.Kind], creatures: (Creature.Kind, UInt64, [CellPosition]) -> [RenderCreature]
+    ) async throws {
         let light = RenderLightSource(
             id: 1, type: .point, position: CellPosition(x: camera.x, y: camera.y + 8),
             color: SIMD3<Float>(1, 0.8, 0.5), radius: 30, castsOcclusion: true, intensity: 0.9,
@@ -28,17 +65,13 @@ final class CreatureFigureMetalTests: MetalPictureTestCase {
                 try stage.enterScenario()
                 stage.renderer.failingStepForTesting = usesCPULightMap ? .computeEncoder : nil
                 var largest = 0, pixelCount = 0, glowCount = 0
-                for (index, kind) in Creature.Kind.allCases.enumerated() {
+                for (index, kind) in kinds.enumerated() {
                     let label = "\(kind), \(mode)", tick = stage.tick + UInt64(index) + 1
                     // Own ids for each kind, so that nothing blends from the frame before.
                     let id = UInt64(index) * 4 + 1
-                    let row = camera.y - 2
-                    let bundle = stage.bundle(snapshot: floorSnapshot(), frame: frame(tick: tick, lights: lights, creatures: [
-                        creature(kind, id: id, at: CellPosition(x: camera.x - 22, y: row)),
-                        creature(kind, id: id + 1, at: CellPosition(x: camera.x - 7, y: row), hitFlashTicks: 3),
-                        creature(kind, id: id + 2, at: CellPosition(x: camera.x + 8, y: row), isFrozen: true),
-                        creature(kind, id: id + 3, at: CellPosition(x: camera.x + 23, y: row), animationState: .death),
-                    ]), camera: camera)
+                    let places = [-22, -7, 8, 23].map { CellPosition(x: camera.x + $0, y: camera.y - 2) }
+                    let bundle = stage.bundle(snapshot: floorSnapshot(), frame: frame(
+                        tick: tick, lights: lights, creatures: creatures(kind, id, places)), camera: camera)
                     let screen = try await stage.draw(bundle)
                     let reference = try stage.reference(for: bundle)
 

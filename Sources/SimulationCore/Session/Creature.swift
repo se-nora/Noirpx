@@ -133,6 +133,16 @@ public struct Creature: Sendable {
     /// Ticks until this creature can bite the player again (0 = ready).
     public var bitePauseRemaining: Int = 0
     public var windUpRemaining: Int = 0
+    /// Full length in ticks of this creature's wind-up.
+    var windUpLength: Int { species(for: kind).windUpTicks }
+    /// How far its wind-up has come: Q8, 256 on the last tick before the strike.
+    /// 0 outside `.windingUp`.
+    public var windUpProgress: Int {
+        guard state == .windingUp else { return 0 }
+        let length = windUpLength
+        guard length > 0 else { return 256 }
+        return 256 * min(max(length - windUpRemaining + 1, 0), length) / length
+    }
     public var windUpTarget: CellPosition? = nil
     public var chargeDirection: Int? = nil
     /// Per-mode stepper resolved from the species catalog at creation.
@@ -947,7 +957,7 @@ extension Creature {
     }
 
     private mutating func startWindUp(spec: CreatureSpecies, target: CellPosition) {
-        windUpRemaining = spec.windUpTicks
+        windUpRemaining = windUpLength
         windUpTarget = target
         state = .windingUp
         stateTicks = 0

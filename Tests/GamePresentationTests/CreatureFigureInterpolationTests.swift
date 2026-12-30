@@ -109,7 +109,7 @@ final class CreatureFigureInterpolationTests: XCTestCase {
         RenderCreature(id: id, position: position, kind: kind, animationState: .idle,
                        facing: facing, hitFlashTicks: 0,
                        joints: CreatureFigureFixture.restingJoints(of: kind, at: position, facing: facing),
-                       isFrozen: false)
+                       isFrozen: false, windUpProgress: 0)
     }
 
     private func frame(_ creatures: [RenderCreature], tick: UInt64) -> RenderFrame {

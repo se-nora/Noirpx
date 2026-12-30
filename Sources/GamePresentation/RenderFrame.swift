@@ -117,6 +117,9 @@ public struct RenderCreature: Equatable, Sendable {
     public internal(set) var joints: [FixedPoint]
     /// Whether it has the frozen status.
     public let isFrozen: Bool
+    /// How far its wind-up has come (`Creature.windUpProgress`): 0 for none, 256 on
+    /// the last tick before the strike.
+    public internal(set) var windUpProgress: Int
 
     public init(
         id: UInt64,
@@ -126,7 +129,8 @@ public struct RenderCreature: Equatable, Sendable {
         facing: Int,
         hitFlashTicks: UInt8,
         joints: [FixedPoint],
-        isFrozen: Bool
+        isFrozen: Bool,
+        windUpProgress: Int
     ) {
         self.id = id
         self.position = position
@@ -136,6 +140,7 @@ public struct RenderCreature: Equatable, Sendable {
         self.hitFlashTicks = hitFlashTicks
         self.joints = joints
         self.isFrozen = isFrozen
+        self.windUpProgress = windUpProgress
     }
 }
 

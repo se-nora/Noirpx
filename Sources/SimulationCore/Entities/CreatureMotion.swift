@@ -65,9 +65,7 @@ public enum CreatureMotion {
         case .fleeing:
             posture = .fleeing(plan, manner, unit: unit)
         case .windingUp:
-            let ticks = manner.windUpTicks
-            let done = min(max(ticks - creature.windUpRemaining + 1, 0), ticks)
-            posture.add(.woundUp(plan, manner, unit: unit), share: ticks == 0 ? 256 : 256 * done / ticks)
+            posture.add(.woundUp(plan, manner, unit: unit), share: creature.windUpProgress)
         case .attack:
             posture = .attacking(plan, manner, unit: unit)
             // Contact lasts for as long as it lasts, so the bites keep coming.

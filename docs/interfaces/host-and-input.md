@@ -1451,8 +1451,11 @@ read-only copy and cannot mutate simulation state:
   drawn.
   The list is in ascending order of `id`. `facing` is the
   sign of `Creature.direction`, `joints` the figure's pose
-  ([creatures](creatures.md#states)) and `isFrozen` the frozen status. A host that
-  draws between ticks takes the creatures from `drawnCreatures(previous:alpha:)`.
+  ([creatures](creatures.md#states)), `isFrozen` the frozen status and
+  `windUpProgress` how far a wind-up has come ([creatures](creatures.md#figure)). A
+  host that draws between ticks takes the creatures from
+  `drawnCreatures(previous:alpha:)`, which blends only the joints, so the wind-up
+  cue starts and ends on its tick.
 - `particleEmitters: [RenderParticleEmitter]` — active emitters (explosions,
   blood, magic, environmental).
 - `lightSources: [RenderLightSource]` (`internal(set) var`) — light sources for

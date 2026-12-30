@@ -14,7 +14,7 @@ final class CreatureFigureLayerAllocationTests: XCTestCase {
                               animationState: .idle, facing: 1,
                               hitFlashTicks: 0,
                               joints: CreatureAnatomy.anatomy(for: kind).joints.map { position + $0.referencePosition },
-                              isFrozen: false)
+                              isFrozen: false, windUpProgress: 0)
     }
 
     private static let columns = 320

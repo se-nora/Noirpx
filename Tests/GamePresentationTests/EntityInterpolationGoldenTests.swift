@@ -50,7 +50,8 @@ enum InterpolationScene {
             facing: facing,
             hitFlashTicks: hitFlashTicks,
             joints: CreatureFigureFixture.restingJoints(of: kind, at: position, facing: facing),
-            isFrozen: false
+            isFrozen: false,
+            windUpProgress: 0
         )
     }
 
@@ -62,7 +63,8 @@ enum InterpolationScene {
         facing: -1,
         hitFlashTicks: UInt8(Creature.hitFlashDurationTicks),
         joints: CreatureFigureFixture.restingJoints(of: .basher, at: basherPosition, facing: -1),
-        isFrozen: false
+        isFrozen: false,
+        windUpProgress: 0
     )
 
     static func projectile(
@@ -186,7 +188,8 @@ enum InterpolationScene {
                 facing: $0.facing,
                 hitFlashTicks: $0.hitFlashTicks,
                 joints: $0.joints.map { $0 + FixedPoint(x: Int32(dx * 256), y: Int32(dy * 256)) },
-                isFrozen: $0.isFrozen
+                isFrozen: $0.isFrozen,
+                windUpProgress: $0.windUpProgress
             )
         }
         let projectiles = frame.projectiles.map {

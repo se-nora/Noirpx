@@ -136,7 +136,8 @@ public struct RenderFrameBuilder {
             facing: figure.facing,
             hitFlashTicks: UInt8(clamping: creature.hitFlashTicksRemaining),
             joints: figure.joints,
-            isFrozen: creature.statuses[.frozen] != nil
+            isFrozen: creature.statuses[.frozen] != nil,
+            windUpProgress: creature.windUpProgress
         )
     }
 

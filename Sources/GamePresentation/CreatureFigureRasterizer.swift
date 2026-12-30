@@ -16,6 +16,8 @@ struct CreatureFigureRasterizer: Sendable {
     /// Scratch, overwritten by every call. The joints in canvas units.
     private var points: [Point] = []
     private var canvas = FigureCanvas()
+    /// The colours of the creature being drawn, one per ink.
+    private var palette: [SIMD4<UInt8>] = []
 
     /// Overwrites every byte of `pixels` (RGBA, row 0 on top, `FigureCanvas.byteCount`
     /// bytes) with the part of the figure in the 16 by 16 cells whose lower left one
@@ -40,13 +42,27 @@ struct CreatureFigureRasterizer: Sendable {
             index += 1
         }
         canvas.drawOutline()
-        canvas.writePixels(palette: Self.palette(of: creature, plan: plan), into: &pixels)
+        fillPalette(for: creature, plan: plan)
+        canvas.writePixels(palette: palette, into: &pixels)
     }
 
-    /// A hit flash covers ice; a dying creature does not flash.
-    private static func palette(of creature: RenderCreature, plan: CreatureFigurePlan) -> [SIMD4<UInt8>] {
-        if creature.hitFlashTicks > 0, creature.animationState != .death { return plan.flash }
-        return creature.isFrozen ? plan.frozen : plan.normal
+    /// The body shows a hit flash, else ice, else the tint of a wind-up, else its own
+    /// colours; a dying creature does not flash. The outline shows a wind-up over all
+    /// of them, so neither a hit nor ice hides that a strike is coming.
+    private mutating func fillPalette(for creature: RenderCreature, plan: CreatureFigurePlan) {
+        let isFlashing = creature.hitFlashTicks > 0 && creature.animationState != .death
+        let base = isFlashing ? plan.flash : creature.isFrozen ? plan.frozen : plan.normal
+        let isTinted = creature.windUpProgress > 0 && !isFlashing && !creature.isFrozen
+        palette.removeAll(keepingCapacity: true)
+        var ink = 0
+        while ink < base.count {
+            palette.append(isTinted ? Plan.windUpTint(base[ink], progress: creature.windUpProgress) : base[ink])
+            ink += 1
+        }
+        if creature.windUpProgress > 0 {
+            let outline = Int(FigureCanvas.outlineInk)
+            palette[outline] = Plan.windUpOutline(plan.normal[outline], progress: creature.windUpProgress)
+        }
     }
 
     private mutating func draw(_ part: CreatureFigurePlan.Part, facing: Int) {

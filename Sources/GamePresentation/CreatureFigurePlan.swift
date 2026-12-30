@@ -117,6 +117,23 @@ struct CreatureFigurePlan: Sendable {
         return ice
     }
 
+    /// The warm yellow a creature lights up in while it winds up.
+    private static let windUpColor = SIMD4<UInt8>(255, 224, 80, 0)
+
+    /// The outline of a creature whose wind-up has come to `progress` (1...256): it
+    /// glows, at first half way to the colour and wholly in it at the end.
+    static func windUpOutline(_ color: SIMD4<UInt8>, progress: Int) -> SIMD4<UInt8> {
+        var glow = mixed(color, toward: windUpColor, share: 128 + progress / 2)
+        glow.w = FigureCanvas.glowAlpha
+        return glow
+    }
+
+    /// A colour inside that outline, which keeps its class mark.
+    static func windUpTint(_ color: SIMD4<UInt8>, progress: Int) -> SIMD4<UInt8> {
+        guard color.w != FigureCanvas.emptyAlpha else { return color }
+        return mixed(color, toward: windUpColor, share: 40 + 100 * progress / 256)
+    }
+
     /// `color` with `share` of 256 of its red, green and blue replaced by `target`'s.
     static func mixed(_ color: SIMD4<UInt8>, toward target: SIMD4<UInt8>, share: Int) -> SIMD4<UInt8> {
         func channel(_ from: UInt8, _ to: UInt8) -> UInt8 {

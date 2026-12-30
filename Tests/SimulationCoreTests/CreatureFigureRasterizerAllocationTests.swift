@@ -6,17 +6,19 @@ import XCTest
 @testable import SimBenchmark
 
 final class CreatureFigureRasterizerAllocationTests: XCTestCase {
-    /// Every kind in its reference pose: both facings, plain, flashing and frozen.
+    /// Every kind in its reference pose: both facings, plain, flashing and frozen,
+    /// each also winding up.
     private static let creatures: [RenderCreature] = Creature.Kind.allCases.flatMap { kind in
         [1, -1].flatMap { facing in
-            [(flash: UInt8(0), isFrozen: false), (3, false), (0, true)].map { state in
+            [(flash: UInt8(0), isFrozen: false, windUpProgress: 0), (3, false, 0), (0, true, 0),
+             (0, false, 85), (3, false, 170), (0, true, 256)].map { state in
                 RenderCreature(id: 1, position: CellPosition(x: 0, y: 0), kind: kind,
                                animationState: .idle, facing: facing,
                                hitFlashTicks: state.flash,
                                joints: CreatureAnatomy.anatomy(for: kind).joints.map {
                                    FixedPoint(x: Int32(facing) * $0.referencePosition.x, y: $0.referencePosition.y)
                                },
-                               isFrozen: state.isFrozen)
+                               isFrozen: state.isFrozen, windUpProgress: state.windUpProgress)
             }
         }
     }

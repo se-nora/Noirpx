@@ -85,7 +85,8 @@ final class CreatureRenderingTests: XCTestCase {
             facing: tc.direction,
             hitFlashTicks: tc.hitFlashTicksRemaining,
             joints: CreatureFigureFixture.restingJoints(of: tc.kind, at: tc.position, facing: tc.direction),
-            isFrozen: false
+            isFrozen: false,
+            windUpProgress: 0
         )
     }
 

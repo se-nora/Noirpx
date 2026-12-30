@@ -24,7 +24,7 @@ final class CreatureFigureLayerTimingTests: XCTestCase {
             return RenderCreature(id: UInt64(index), position: published.position, kind: published.kind,
                                   animationState: published.animationState, facing: published.facing,
                                   hitFlashTicks: published.hitFlashTicks, joints: published.joints,
-                                  isFrozen: published.isFrozen)
+                                  isFrozen: published.isFrozen, windUpProgress: published.windUpProgress)
         }
         // Every tenth cell hidden, twice, a flash over everything and the exit row through the middle.
         let front = LayerOutput(pixels: (0..<columns * rows).flatMap { [9, 9, 9, $0.isMultiple(of: 10) ? 255 : 0] })

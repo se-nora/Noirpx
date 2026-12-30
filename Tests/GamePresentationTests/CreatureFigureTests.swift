@@ -22,7 +22,8 @@ final class CreatureFigureTests: XCTestCase {
                       joints: [FixedPoint]? = nil, isFrozen: Bool = false) -> RenderCreature {
         RenderCreature(id: creature.id, position: creature.position, kind: creature.kind,
                        animationState: state ?? creature.animationState, facing: creature.facing,
-                       hitFlashTicks: hitFlashTicks, joints: joints ?? creature.joints, isFrozen: isFrozen)
+                       hitFlashTicks: hitFlashTicks, joints: joints ?? creature.joints, isFrozen: isFrozen,
+                       windUpProgress: creature.windUpProgress)
     }
 
     // MARK: - Silhouettes

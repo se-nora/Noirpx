@@ -315,7 +315,7 @@ final class CreatureFigureLayerTests: XCTestCase {
         return RenderCreature(id: id, position: published.position, kind: kind,
                               animationState: published.animationState, facing: published.facing,
                               hitFlashTicks: published.hitFlashTicks, joints: published.joints,
-                              isFrozen: published.isFrozen)
+                              isFrozen: published.isFrozen, windUpProgress: published.windUpProgress)
     }
 
     /// A worm in more than one window, and its image.

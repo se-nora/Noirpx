@@ -75,6 +75,10 @@ self-test when a test source reads repo files and is not in it. Known on 2026-12
 
 - `--full` minus the steps and test targets that the script leaves out, each named in the output through `skip_note`
   with its reason. All builds stay, so everything still compiles. The cheap whole-repo checks stay too.
+- Script self-tests are left out too when neither `scripts/` nor any other file they read changed (declared in the table
+  of part 2). They alone never make the answer `affected`: a change that reaches every test target and long step stays
+  `--full`. Beside the hosted tests they cost the clock almost nothing (`docs/test-suite-audit.md`, option f), and a
+  `--full` pass is what marks the code of core merges green. They matter once the hosted tests are left out.
 - `--rerun` narrows its unit tests by the same selection.
 - `--full` always runs everything, and `main-check.py` keeps using it.
 - `check-test-inventory.py` keeps failing for a test that `--full` does not run. The new self-test joins `--full` and
@@ -86,6 +90,13 @@ Move the `SimulationCoreTests` files that import neither `GamePresentation`, `In
 test target that depends only on `SimulationCore` and `GamePersistence`. No test is changed, dropped or renamed. This can be
 a second delivery if part 1 to 3 are ready first.
 
+### 5. `checks.sh --quick`
+
+The quick check of work in progress uses the same selection: only the unit test targets that the change can reach, and
+no script self-test whose files did not change. Today only two of its self-tests are left out that way. In 25 quick runs
+of the 8 days before 2026-12-30 the median was 1334 s, 576 s of it unit tests (figures from another session's log
+analysis, not rechecked). When the script is unsure, `--quick` runs what it runs today.
+
 ## Acceptance
 
 - Self-tests cover: a change in each library, a test-only change, a document, a document that a test reads, a scenario,
@@ -94,6 +105,8 @@ a second delivery if part 1 to 3 are ready first.
 - For the last 30 merges on `main`, a table of what the script would have left out, checked by hand against the diffs.
 - A deliberate break in each library makes a test fail that `--affected` runs. State which break and which test.
 - One `--affected` run on a presentation-only change with its time, beside a `--full` run on the same tree and load.
+- A core change gets `full` from `gate`, also when no script changed.
+- `--quick` on a presentation-only change: its time and test targets beside today's `--quick` on the same tree and load.
 - The number of tests run by `--full` is the same before and after.
 - The merge script's `checks_take affected` finds the new mode: show it.
 - Docs that describe the gate (`AGENTS.md`, `README.md`, `docs/`) name the new mode.
@@ -102,4 +115,5 @@ a second delivery if part 1 to 3 are ready first.
 
 - Choosing single tests inside a target, or by past failures or coverage.
 - A shorter gate for changes to the simulation core.
+- Moving the ThreadSanitizer replay out of the merge gate for changes that reach it: the project owner decides that.
 - Splitting the app or the core library into more libraries.

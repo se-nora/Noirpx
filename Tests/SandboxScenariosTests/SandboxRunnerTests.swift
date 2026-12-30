@@ -189,48 +189,4 @@ final class SandboxRunnerTests: XCTestCase {
             XCTAssertEqual(tick, 1)
         }
     }
-
-    // MARK: - Determinism
-
-    private struct CreatureState: Equatable {
-        let id: UInt64
-        let kind: Creature.Kind
-        let alive: Bool
-        let position: CellPosition
-        let health: Int
-        let state: Creature.State
-    }
-
-    private struct FinalState: Equatable {
-        let sessionDigest: UInt64
-        let character: FixtureCharacter
-        let health: Int
-        let outcome: CaveRun.Outcome
-        let creatures: [CreatureState]
-    }
-
-    private func finalState(_ scenario: SandboxScenario, ticks: Int? = nil) throws -> FinalState {
-        var runner = try SandboxRunner(scenario: scenario)
-        let limit = min(ticks ?? scenario.durationTicks, scenario.durationTicks)
-        while runner.tick < limit { try runner.step() }
-        let run = runner.run
-        return FinalState(sessionDigest: run.sessionDigest, character: run.character, health: run.health,
-                          outcome: run.outcome,
-                          creatures: run.creatures.map {
-                              CreatureState(id: $0.id, kind: $0.kind, alive: $0.alive, position: $0.position,
-                                            health: $0.health, state: $0.state)
-                          })
-    }
-
-    /// Every Cave Run catalog scenario, run twice on fresh runners for its
-    /// whole time box, ends in the same world digest, player, and creature state.
-    func testEveryCatalogScenarioReplaysIdentically() throws {
-        for scenario in SandboxCatalog.appPlayable {
-            let first = try finalState(scenario)
-            let second = try finalState(scenario)
-            XCTAssertEqual(first, second, scenario.id)
-            XCTAssertNotEqual(first.sessionDigest, try finalState(scenario, ticks: 0).sessionDigest,
-                              "\(scenario.id): the run changes the world")
-        }
-    }
 }

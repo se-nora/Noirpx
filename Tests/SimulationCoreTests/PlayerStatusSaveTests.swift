@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 
@@ -6,7 +7,7 @@ final class PlayerStatusSaveTests: XCTestCase {
     private let codec = SaveCodec()
 
     private func makeRun() throws -> CaveRun {
-        try CaveRun(seed: 42, width: 128, height: 64)
+        try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
     }
 
     private func saveState(_ run: CaveRun) throws -> RunSaveState {

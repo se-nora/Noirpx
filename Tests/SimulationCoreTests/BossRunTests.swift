@@ -1,4 +1,5 @@
 @testable import SimulationCore
+import WorldTestSupport
 import XCTest
 
 /// The boss encounter inside a run: the door, the exit, summons, the reward,
@@ -334,7 +335,7 @@ final class BossRunTests: XCTestCase {
     }
 
     func testAttachBossMeasuresTheArenaFromAGeneratedWorldsExtents() throws {
-        var run = try CaveRun(seed: 1)
+        var run = try CaveRun(seed: DailyWorld.seed)
         let extents = run.world.extents
         XCTAssertLessThan(extents.minY, 0)
         let bandOriginY = extents.height / CaveRun.completionBandFraction - BossArena.wallThickness
@@ -637,15 +638,13 @@ final class BossRunTests: XCTestCase {
 
     // MARK: - Generated levels
 
-    private static let seeds: [UInt64] = [1, 42, 0xDEAD_BEEF]
-
-    private func makeLevel(_ level: Int = CaveRun.bossLevel, seed: UInt64 = 1, modifiers: RunModifiers = .none,
+    private func makeLevel(_ level: Int = CaveRun.bossLevel, seed: UInt64 = DailyWorld.seed, modifiers: RunModifiers = .none,
                            schedule: SimulationSchedule = .singleWorker) throws -> CaveRun {
         try CaveRun(seed: seed, level: level, modifiers: modifiers, schedule: schedule)
     }
 
     func testTheBossLevelHasAnOpenArenaWithoutCreatures() throws {
-        for seed in Self.seeds {
+        for seed in DailyWorld.seeds {
             let run = try makeLevel(seed: seed)
             let boss = try XCTUnwrap(run.boss)
             XCTAssertEqual(boss, BossEncounter(arena: try XCTUnwrap(run.world.arena)))
@@ -758,7 +757,7 @@ final class BossRunTests: XCTestCase {
     // MARK: - Placement failure
 
     func testFailedPlacementThrows() throws {
-        XCTAssertThrowsError(try CaveRun(seed: 1, width: 1024, height: 512, level: CaveRun.bossLevel, biomeConfig: nil,
+        XCTAssertThrowsError(try CaveRun(seed: DailyWorld.seed, width: 1024, height: 512, level: CaveRun.bossLevel, biomeConfig: nil,
                                          modifiers: .none, progressCallback: nil, schedule: .singleWorker,
                                          forcesArenaPlacementFailure: true)) {
             XCTAssertEqual($0 as? SimulationError, .bossArenaPlacementFailed)

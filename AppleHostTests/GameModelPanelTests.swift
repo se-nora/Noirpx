@@ -93,7 +93,7 @@ final class GameModelPanelTests: XCTestCase {
         model.toggleMaterialPicker()
         model.toggleDebugPanel()
         model.toggleWorldMap()
-        model.newRun(seed: 7)
+        model.newRun(seed: DailyWorld.seed)
         XCTAssertFalse(model.inventoryOpen)
         XCTAssertFalse(model.materialPickerOpen)
         XCTAssertFalse(model.debugPanelOpen)

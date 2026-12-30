@@ -1,4 +1,5 @@
 @testable import SimulationCore
+import WorldTestSupport
 import XCTest
 
 /// Melee immunity, spell efficiency, quick hands, levitation master, blood
@@ -29,7 +30,7 @@ final class PerkExpansionTests: XCTestCase {
     }
 
     private func generatedRun(perks: [PerkType], modifiers: RunModifiers = .none) throws -> CaveRun {
-        var run = try CaveRun(seed: 42, width: 128, height: 64, modifiers: modifiers)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64, modifiers: modifiers)
         select(perks, in: &run)
         return run
     }
@@ -442,13 +443,13 @@ final class PerkExpansionTests: XCTestCase {
     }
 
     func testFellBelowLimitIgnoresGlassCannon() throws {
-        let generator = CaveWorldGenerator(seed: 42, width: 128, height: 64)
+        let generator = CaveWorldGenerator(seed: DailyWorld.seed, width: 128, height: 64)
         let world = generator.generate()
         var simulation = Simulation(seed: 42)
         try generator.stamp(into: &simulation, tick: 1)
         try simulation.advance()
         let fallLimit = world.extents.minY - 4
-        var run = CaveRun(seed: 42, size: CaveWorldSize(width: 128, height: 64), world: world,
+        var run = CaveRun(seed: DailyWorld.seed, size: CaveWorldSize(width: 128, height: 64), world: world,
                           character: FixtureCharacter(position: CellPosition(x: world.spawn.x, y: fallLimit)),
                           outcome: .playing, simulation: simulation, fallLimit: fallLimit)
         select([.glassCannon], in: &run)

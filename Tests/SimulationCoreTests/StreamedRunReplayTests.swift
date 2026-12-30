@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 import GamePresentation
 @testable import SimulationCore
@@ -14,7 +15,8 @@ import GamePresentation
 /// living along the way and the same number living on every tick.
 final class StreamedRunReplayTests: XCTestCase {
     /// The `StreamedRunTests` fixture seed: its spawn room has a pad.
-    static let seed: UInt64 = StreamedRunTests.seed
+    /// Kept for the stored digest below, which belongs to this world.
+    static let seed: UInt64 = 0x5717_EA3D_0000_0011
     static let ticks = 400
     static let strokeTick = 10
     static let jumpTicks: Set<Int> = [30, 31, 90, 200, 333]

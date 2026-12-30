@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 import GamePresentation
 @testable import SimulationCore
@@ -177,7 +178,7 @@ final class StreamedPregenerationTests: XCTestCase {
         XCTAssertEqual(core.maxWorkers, StreamedWorld.pregenerationWorkerCount)
 
         var camera = StreamedRunCamera()
-        let run = try StreamedRun(seed: 7) { camera.residency(focus: $0) }
+        let run = try StreamedRun(seed: DailyWorld.seed) { camera.residency(focus: $0) }
         XCTAssertNotNil(run.world.pregenerator)
         XCTAssertTrue(run.world.pregenerationStats.enabled)
 

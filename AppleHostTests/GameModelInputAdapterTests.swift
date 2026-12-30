@@ -98,7 +98,7 @@ final class GameModelInputAdapterTests: XCTestCase {
     /// with no run start pending.
     private func startPlaying(_ model: GameModel, modifiers: RunModifiers = .none) {
         model.pendingRunModifiers = modifiers
-        model.startTitleRun(seed: 7)
+        model.startTitleRun(seed: DailyWorld.seed)
         pumpRunStart(model)
         XCTAssertEqual(model.appScreen, .playing)
     }
@@ -320,11 +320,11 @@ final class GameModelInputAdapterTests: XCTestCase {
     func testRunControlDuringPendingRunStartIsDropped() {
         let stub = RecordingInputAdapter(bindings: .defaults)
         let model = makeModel(adapter: stub)
-        model.startTitleRun(seed: 7)
+        model.startTitleRun(seed: DailyWorld.seeds[0])
         XCTAssertEqual(model.appScreen, .playing)
         XCTAssertEqual(model.simulationWorker.runStartsEnqueuedCount(), 1)
 
-        stub.script = [InputSnapshot(runControl: .newRun(seed: 9, modifiers: .none)),
+        stub.script = [InputSnapshot(runControl: .newRun(seed: DailyWorld.seeds[1], modifiers: .none)),
                        InputSnapshot(runControl: .restart(newSeed: true))]
         frame(model)
         frame(model)
@@ -344,7 +344,7 @@ final class GameModelInputAdapterTests: XCTestCase {
         let enqueued = model.simulationWorker.runStartsEnqueuedCount()
         let base = stub.tickCount
 
-        stub.script = [InputSnapshot(runControl: .newRun(seed: 9, modifiers: .none)),
+        stub.script = [InputSnapshot(runControl: .newRun(seed: DailyWorld.seed, modifiers: .none)),
                        InputSnapshot(runControl: .nextLevel)]
         frame(model)
         frame(model)
@@ -373,7 +373,7 @@ final class GameModelInputAdapterTests: XCTestCase {
         startPlaying(model)
         let enqueued = model.simulationWorker.runStartsEnqueuedCount()
 
-        stub.script = [InputSnapshot(runControl: .newRun(seed: 9, modifiers: .none))]
+        stub.script = [InputSnapshot(runControl: .newRun(seed: DailyWorld.seed, modifiers: .none))]
         frame(model)
 
         XCTAssertEqual(model.simulationWorker.runStartsEnqueuedCount(), enqueued + 1)

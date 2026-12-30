@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import GamePresentation
 import SimulationCore
@@ -1017,7 +1018,7 @@ final class StandardHUDTests: XCTestCase {
     /// After the perk is picked, the panel's number is the one the live wand
     /// recharges for.
     func testInventoryRechargeMatchesTheLiveWandAfterThePick() throws {
-        var run = try CaveRun(seed: 42, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         XCTAssertTrue(run.selectPerk(.quickHands))
         let wand = run.wands[0]
         var controller = WandController(

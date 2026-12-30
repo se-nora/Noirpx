@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 
@@ -34,7 +35,7 @@ final class PlayerDamageTypeTests: XCTestCase {
     /// Floor whose top surface is y = -2 (standing y = -1), spanning x -30...30,
     /// with the character starting at `characterY` (PlayerHealthFallDamageTests).
     private func floorRun(characterY: Int) throws -> CaveRun {
-        let seed: UInt64 = 42
+        let seed: UInt64 = DailyWorld.seed
         let generator = CaveWorldGenerator(seed: seed, width: 128, height: 64)
         let world = generator.generate()
         var simulation = Simulation(seed: seed)
@@ -128,7 +129,7 @@ final class PlayerDamageTypeTests: XCTestCase {
     }
 
     func testLastDamageTypeIsNilOnFreshRun() throws {
-        let run = try CaveRun(seed: 42, width: 128, height: 64)
+        let run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         XCTAssertNil(run.lastDamageCause)
         XCTAssertNil(run.lastDamageType)
     }
@@ -136,7 +137,7 @@ final class PlayerDamageTypeTests: XCTestCase {
     // MARK: - Damage sink
 
     func testFiveHitPointsCostFiveForEveryCauseAndRecordTheType() throws {
-        let base = try CaveRun(seed: 42, width: 128, height: 64)
+        let base = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         for cause in CaveRun.DamageCause.allCases {
             var run = base
             run.damagePlayer(thousandths: 5_000, cause: cause)
@@ -149,7 +150,7 @@ final class PlayerDamageTypeTests: XCTestCase {
     }
 
     func testLaterDifferentCauseHitOverwritesLastDamageType() throws {
-        var run = try CaveRun(seed: 42, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         run.damagePlayer(thousandths: 5_000, cause: .fire)
         XCTAssertEqual(run.lastDamageType, .fire)
         run.damagePlayer(thousandths: 5_000, cause: .explosion)
@@ -161,7 +162,7 @@ final class PlayerDamageTypeTests: XCTestCase {
     }
 
     func testLethalHitClampsAtZeroAndRecordsCauseAndType() throws {
-        let base = try CaveRun(seed: 42, width: 128, height: 64)
+        let base = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         for cause in CaveRun.DamageCause.allCases {
             var run = base
             run.damagePlayer(thousandths: 1_000_000, cause: cause)
@@ -173,7 +174,7 @@ final class PlayerDamageTypeTests: XCTestCase {
     }
 
     func testZeroAmountAndDamageAfterDeathLeaveTheTypeUnchanged() throws {
-        var run = try CaveRun(seed: 42, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         run.damagePlayer(thousandths: 0, cause: .acid)
         XCTAssertNil(run.lastDamageType)
 
@@ -187,7 +188,7 @@ final class PlayerDamageTypeTests: XCTestCase {
 
     func testTheTypeAddsNothingToTheSessionDigest() throws {
         // Same health loss, different causes and types: the digest holds health, not the cause.
-        let base = try CaveRun(seed: 42, width: 128, height: 64)
+        let base = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         var fire = base
         var acid = base
         fire.damagePlayer(thousandths: 5_000, cause: .fire)
@@ -199,7 +200,7 @@ final class PlayerDamageTypeTests: XCTestCase {
     // MARK: - Real call sites through advance
 
     func testFellBelowLimitDeathReportsPhysical() throws {
-        let seed: UInt64 = 42
+        let seed: UInt64 = DailyWorld.seed
         let generator = CaveWorldGenerator(seed: seed, width: 128, height: 64)
         let world = generator.generate()
         var simulation = Simulation(seed: seed)
@@ -221,7 +222,7 @@ final class PlayerDamageTypeTests: XCTestCase {
     func testBurningMaterialsReportFireType() throws {
         // Burning's loss follows the raw damage of the same tick and carries `.fire`.
         for material in [Material.fire, .lava] {
-            var run = try CaveRun(seed: 42, width: 128, height: 64, modifiers: .pacifist)
+            var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64, modifiers: .pacifist)
             try paintBody(material, of: &run)
             try run.advance(horizontal: 0, jump: false)
             XCTAssertLessThan(run.healthThousandths, run.maxHealth * 1000, "\(material)")
@@ -232,14 +233,14 @@ final class PlayerDamageTypeTests: XCTestCase {
 
     func testAcidReportsPoisonTypeAfterTheTickAndAcidTypeOnALethalHit() throws {
         // Poison's loss follows the raw damage of the same tick and carries `.poison`.
-        var run = try CaveRun(seed: 42, width: 128, height: 64, modifiers: .pacifist)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64, modifiers: .pacifist)
         try paintBody(.acid, of: &run)
         try run.advance(horizontal: 0, jump: false)
         XCTAssertEqual(run.lastDamageCause, .poison)
         XCTAssertEqual(run.lastDamageType, .poison)
 
         // At 1 HP the raw acid step kills before any status loss.
-        var lethal = try CaveRun(seed: 42, width: 128, height: 64, modifiers: .pacifist)
+        var lethal = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64, modifiers: .pacifist)
         lethal.testSetHealth(1)
         try paintBody(.acid, of: &lethal)
         try lethal.advance(horizontal: 0, jump: false)
@@ -249,7 +250,7 @@ final class PlayerDamageTypeTests: XCTestCase {
     }
 
     func testLavaReportsFireTypeOnALethalHit() throws {
-        var run = try CaveRun(seed: 42, width: 128, height: 64, modifiers: .pacifist)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64, modifiers: .pacifist)
         run.testSetHealth(1)
         try paintBody(.lava, of: &run)
         try run.advance(horizontal: 0, jump: false)
@@ -313,7 +314,7 @@ final class PlayerDamageTypeTests: XCTestCase {
 
     func testFireImmunityInFireLavaAcidLeavesLastDamageTypeNil() throws {
         for material in [Material.fire, .lava, .acid] {
-            var run = try CaveRun(seed: 42, width: 128, height: 64, modifiers: .pacifist)
+            var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64, modifiers: .pacifist)
             XCTAssertTrue(run.selectPerk(.fireImmunity))
             try paintBody(material, of: &run)
             try run.advance(horizontal: 0, jump: false)
@@ -352,7 +353,7 @@ final class PlayerDamageTypeTests: XCTestCase {
     func testLastDamageTypeCarriesAcrossLevelsAndTheSanctuary() throws {
         // Health, causes and perks follow the run into the next level, with or
         // without a sanctuary in between.
-        var direct = try CaveRun(seed: 42, width: 128, height: 64, modifiers: [.pacifist, .noSanctuary])
+        var direct = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64, modifiers: [.pacifist, .noSanctuary])
         direct.damagePlayer(thousandths: 5_000, cause: .fire)
         direct.levelComplete = true
         let next = try XCTUnwrap(direct.nextLevel(unlockedSpellIds: []))
@@ -360,7 +361,7 @@ final class PlayerDamageTypeTests: XCTestCase {
         XCTAssertEqual(next.lastDamageType, .fire)
         XCTAssertEqual(next.health, direct.health)
 
-        var run = try CaveRun(seed: 42, width: 128, height: 64, modifiers: .pacifist)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64, modifiers: .pacifist)
         run.damagePlayer(thousandths: 5_000, cause: .acid)
         run.levelComplete = true
         var sanctuary = try XCTUnwrap(run.nextLevel(unlockedSpellIds: []))
@@ -381,7 +382,7 @@ final class PlayerDamageTypeTests: XCTestCase {
     private let schedule: [Int: CaveRun.DamageCause] = [0: .fire, 31: .acid, 62: .explosion, 93: .contact]
 
     private func scriptedRun() throws -> CaveRun {
-        try CaveRun(seed: 42, width: 128, height: 64, modifiers: .pacifist)
+        try CaveRun(seed: DailyWorld.seed, width: 128, height: 64, modifiers: .pacifist)
     }
 
     private func step(_ run: inout CaveRun, _ i: Int) throws -> Sample {

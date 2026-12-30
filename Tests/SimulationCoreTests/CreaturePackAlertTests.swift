@@ -2,6 +2,7 @@
 /// the living mates of its pack within the alert radius, one hop per tick;
 /// generated runs and scenario packs get their pack ids from the leader.
 @testable import SimulationCore
+import WorldTestSupport
 import XCTest
 
 final class CreaturePackAlertTests: XCTestCase {
@@ -456,33 +457,31 @@ final class CreaturePackAlertTests: XCTestCase {
     // MARK: - Generated run
 
     /// On levels 1 to 8 the flyers and swimmers form packs (emberwing,
-    /// slimeskimmer, spitling and burstback; up to 2 members); seed 5 on
-    /// level 7 spawns one such pack.
+    /// slimeskimmer, spitling and burstback; up to 2 members). About one world
+    /// in five has none on level 7, so the five daily worlds count together.
     func testGeneratedPackNamesItsLeader() throws {
-        let run = try CaveRun(seed: 5, width: 512, height: 256, level: 7)
-        let ids = Set(run.creatures.map(\.id))
-        for creature in run.creatures {
-            if let packId = creature.packId {
-                XCTAssertTrue(ids.contains(packId), "pack id \(packId) of creature \(creature.id) is a creature id")
+        var packs = 0
+        for seed in DailyWorld.seeds {
+            let run = try CaveRun(seed: seed, width: 512, height: 256, level: 7)
+            var membersByPack: [UInt64: [Creature]] = [:]
+            for creature in run.creatures {
+                if let packId = creature.packId { membersByPack[packId, default: []].append(creature) }
+            }
+            packs += membersByPack.count
+            for (packId, members) in membersByPack {
+                XCTAssertGreaterThanOrEqual(members.count, 2, "seed \(seed): pack \(packId) has a leader and a member")
+                let leader = try XCTUnwrap(run.creature(id: packId), "seed \(seed): pack \(packId) names a creature")
+                XCTAssertEqual(leader.packId, packId, "seed \(seed): the leader names itself")
+                XCTAssertTrue(members.allSatisfy { $0.kind == leader.kind }, "seed \(seed): a pack is one species")
             }
         }
-        var membersByPack: [UInt64: [Creature]] = [:]
-        for creature in run.creatures {
-            if let packId = creature.packId { membersByPack[packId, default: []].append(creature) }
-        }
-        XCTAssertGreaterThanOrEqual(membersByPack.count, 1, "seed 5 on level 7 spawns at least one pack")
-        for (packId, members) in membersByPack {
-            XCTAssertGreaterThanOrEqual(members.count, 2, "pack \(packId) has a leader and a member")
-            let leader = try XCTUnwrap(run.creature(id: packId))
-            XCTAssertEqual(leader.packId, packId, "the leader names itself")
-            XCTAssertTrue(members.allSatisfy { $0.kind == leader.kind }, "a pack is one species")
-        }
+        XCTAssertGreaterThanOrEqual(packs, 1, "no daily world has a pack on level 7")
     }
 
     func testGeneratedRunRepeatsToEqualDigests() throws {
         var digests: [[UInt64]] = []
         for _ in 0..<2 {
-            var run = try CaveRun(seed: 5, width: 512, height: 256, level: 7)
+            var run = try CaveRun(seed: DailyWorld.seed, width: 512, height: 256, level: 7)
             var trace = [run.sessionDigest]
             for _ in 0..<120 {
                 try run.advance(horizontal: 0, jump: false)

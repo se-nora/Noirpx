@@ -1,10 +1,11 @@
 /// Integration test: hold jump → rise until energy depleted → fall → land → recharge → repeat.
 @testable import SimulationCore
+import WorldTestSupport
 import XCTest
 
 final class CaveRunLevitationIntegrationTests: XCTestCase {
     func testHoldJumpRiseFallRechargeCycle() throws {
-        var run = try CaveRun(seed: 1, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
 
         // Spawn is airborne (falls to ground); full energy.
         XCTAssertEqual(run.character.levitationEnergy, FixtureCharacter.maxLevitationEnergy)
@@ -44,7 +45,7 @@ final class CaveRunLevitationIntegrationTests: XCTestCase {
     }
 
     func testNoLevitationAtZeroEnergy() throws {
-        var run = try CaveRun(seed: 2, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
 
         // Deplete energy by holding jump
         try run.advance(horizontal: 0, jump: true, heldJump: true)

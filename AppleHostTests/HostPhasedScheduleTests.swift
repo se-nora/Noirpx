@@ -10,7 +10,7 @@ import SimulationCore
 /// snapshots of the same seed and inputs do not depend on the worker count.
 final class HostPhasedScheduleTests: XCTestCase {
 
-    private static let seed: UInt64 = 42
+    private static let seed: UInt64 = DailyWorld.seed
 
     /// A worker on the host worker count with a new run of `modifiers` applied.
     private func startedWorker(modifiers: RunModifiers = .none) -> SimulationWorker {
@@ -114,7 +114,7 @@ final class HostPhasedScheduleTests: XCTestCase {
         for count in [4, 1] {
             let worker = SimulationWorker(phasedWorkerCount: count)
             XCTAssertNil(worker.streamedRunForTesting)
-            worker.enqueueRunStart(.newStreamedRun(seed: 7, start: .spawnPad))
+            worker.enqueueRunStart(.newStreamedRun(seed: DailyWorld.seed, start: .spawnPad))
             worker.pump(steps: 0)
             XCTAssertEqual(worker.streamedRunForTesting?.workerCount, count)
 

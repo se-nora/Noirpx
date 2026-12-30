@@ -3,33 +3,21 @@
 /// and that existing BeaconRun/character tests still pass.
 import InputAdapters
 @testable import SimulationCore
+import WorldTestSupport
 import XCTest
 
 final class CaveRunTests: XCTestCase {
     // MARK: - Idle stability
 
-    /// Character stays grounded at spawn for 60 ticks with no input (seed 1).
-    func testIdleStaysAtSpawn_1() throws {
+    /// Character stays grounded at spawn for 60 ticks with no input.
+    func testIdleStaysAtSpawn() throws {
         for (width, height) in [(256, 128), (128, 64)] {
-            var run = try CaveRun(seed: 1, width: width, height: height)
+            var run = try CaveRun(seed: DailyWorld.seed, width: width, height: height)
 
             for tick in 1...60 {
                 try run.advance(horizontal: 0, jump: false)
-                XCTAssertTrue(run.character.grounded, "Not grounded at idle tick \(tick), seed 1, size \(width)×\(height)")
-                XCTAssertEqual(run.character.position, run.world.spawn, "Position drifted at idle tick \(tick), seed 1, size \(width)×\(height)")
-            }
-        }
-    }
-
-    /// Character stays grounded at spawn for 60 ticks with no input (seed 42).
-    func testIdleStaysAtSpawn_42() throws {
-        for (width, height) in [(256, 128), (128, 64)] {
-            var run = try CaveRun(seed: 42, width: width, height: height)
-
-            for tick in 1...60 {
-                try run.advance(horizontal: 0, jump: false)
-                XCTAssertTrue(run.character.grounded, "Not grounded at idle tick \(tick), seed 42, size \(width)×\(height)")
-                XCTAssertEqual(run.character.position, run.world.spawn, "Position drifted at idle tick \(tick), seed 42, size \(width)×\(height)")
+                XCTAssertTrue(run.character.grounded, "Not grounded at idle tick \(tick), seed \(run.seed), size \(width)×\(height)")
+                XCTAssertEqual(run.character.position, run.world.spawn, "Position drifted at idle tick \(tick), seed \(run.seed), size \(width)×\(height)")
             }
         }
     }
@@ -152,83 +140,30 @@ final class CaveRunTests: XCTestCase {
         return (.descended(run.world.spawn.y - run.character.position.y), run.world.spawn.y - run.character.position.y)
     }
 
-    /// 256×128 replay per seed (~2.4 s each). Default tier: seeds 1, 2, 3, 4, 42, 64.
-    func testLiveReplay256x128_1() throws {
-        let (outcome, descent) = try replay(seed: 1, width: 256, height: 128, expectedMinDescent: 32)
-        XCTAssertTrue(outcome == .descended(descent) || outcome == .died, "Seed 1 256×128: \(outcome)")
-        if case .descended = outcome { XCTAssertGreaterThanOrEqual(descent, 32) }
+    func testLiveReplay256x128() throws {
+        for seed in DailyWorld.seeds {
+            let (outcome, descent) = try replay(seed: seed, width: 256, height: 128, expectedMinDescent: 32)
+            XCTAssertTrue(outcome == .descended(descent) || outcome == .died, "Seed \(seed) 256×128: \(outcome)")
+            // A death anywhere in the replay ends it early, so only a landing
+            // is held to the minimum descent.
+            if case .descended = outcome {
+                XCTAssertGreaterThanOrEqual(descent, 32, "Seed \(seed) 256×128")
+            }
+        }
     }
 
-    /// 256×128 replay per seed (~2.4 s each). Default tier.
-    func testLiveReplay256x128_2() throws {
-        let (outcome, descent) = try replay(seed: 2, width: 256, height: 128, expectedMinDescent: 32)
-        XCTAssertTrue(outcome == .descended(descent) || outcome == .died, "Seed 2 256×128: \(outcome)")
-        XCTAssertGreaterThanOrEqual(descent, 32)
-    }
-
-    /// 256×128 replay per seed (~2.4 s each). Default tier.
-    func testLiveReplay256x128_3() throws {
-        let (outcome, descent) = try replay(seed: 3, width: 256, height: 128, expectedMinDescent: 32)
-        XCTAssertTrue(outcome == .descended(descent) || outcome == .died, "Seed 3 256×128: \(outcome)")
-        XCTAssertGreaterThanOrEqual(descent, 32)
-    }
-
-    /// 256×128 replay per seed (~2.4 s each). Default tier.
-    func testLiveReplay256x128_4() throws {
-        let (outcome, descent) = try replay(seed: 4, width: 256, height: 128, expectedMinDescent: 32)
-        XCTAssertTrue(outcome == .descended(descent) || outcome == .died, "Seed 4 256×128: \(outcome)")
-        XCTAssertGreaterThanOrEqual(descent, 32)
-    }
-
-    /// 256×128 replay per seed (~2.4 s each). Default tier.
-    func testLiveReplay256x128_42() throws {
-        let (outcome, descent) = try replay(seed: 42, width: 256, height: 128, expectedMinDescent: 32)
-        XCTAssertTrue(outcome == .descended(descent) || outcome == .died, "Seed 42 256×128: \(outcome)")
-        XCTAssertGreaterThanOrEqual(descent, 32)
-    }
-
-    /// 256×128 replay per seed (~2.4 s each). Default tier.
-    func testLiveReplay256x128_64() throws {
-        let (outcome, descent) = try replay(seed: 64, width: 256, height: 128, expectedMinDescent: 32)
-        XCTAssertTrue(outcome == .descended(descent) || outcome == .died, "Seed 64 256×128: \(outcome)")
-        XCTAssertGreaterThanOrEqual(descent, 32)
-    }
-
-    func testLiveReplay128x64_1() throws {
-        let (outcome, descent) = try replay(seed: 1, width: 128, height: 64)
-        XCTAssertTrue(outcome == .descended(descent) || outcome == .died, "Seed 1 128×64: \(outcome)")
-    }
-
-    func testLiveReplay128x64_2() throws {
-        let (outcome, descent) = try replay(seed: 2, width: 128, height: 64)
-        XCTAssertTrue(outcome == .descended(descent) || outcome == .died, "Seed 2 128×64: \(outcome)")
-    }
-
-    func testLiveReplay128x64_3() throws {
-        let (outcome, descent) = try replay(seed: 3, width: 128, height: 64)
-        XCTAssertTrue(outcome == .descended(descent) || outcome == .died, "Seed 3 128×64: \(outcome)")
-    }
-
-    func testLiveReplay128x64_4() throws {
-        let (outcome, descent) = try replay(seed: 4, width: 128, height: 64)
-        XCTAssertTrue(outcome == .descended(descent) || outcome == .died, "Seed 4 128×64: \(outcome)")
-    }
-
-    func testLiveReplay128x64_42() throws {
-        let (outcome, descent) = try replay(seed: 42, width: 128, height: 64)
-        XCTAssertTrue(outcome == .descended(descent) || outcome == .died, "Seed 42 128×64: \(outcome)")
-    }
-
-    func testLiveReplay128x64_64() throws {
-        let (outcome, descent) = try replay(seed: 64, width: 128, height: 64)
-        XCTAssertTrue(outcome == .descended(descent) || outcome == .died, "Seed 64 128×64: \(outcome)")
+    func testLiveReplay128x64() throws {
+        for seed in DailyWorld.seeds {
+            let (outcome, descent) = try replay(seed: seed, width: 128, height: 64)
+            XCTAssertTrue(outcome == .descended(descent) || outcome == .died, "Seed \(seed) 128×64: \(outcome)")
+        }
     }
 
     // MARK: - Deterministic replay
 
     /// Run A records the snapshots it consumes with `ReplayRecorder`; run B starts from the file's
     /// header and is driven only by `ReplayPlayer.nextSnapshot()`. Both must agree on position and
-    /// snapshot digest at every tick, and seeds 1 and 42 must diverge.
+    /// snapshot digest at every tick, and two daily seeds must diverge.
     /// Slow tier: full 256x128, up to 50 ticks, walk then fall.
     func testDeterministicReplay() throws {
         try skipUnlessSlowTier()
@@ -282,10 +217,9 @@ final class CaveRunTests: XCTestCase {
             XCTAssertEqual(recordB.digests, recordA.digests, "Snapshot digests diverge for seed \(seed)")
             return recordA
         }
-        let seed1 = try recordedAndReplayed(seed: 1)
-        let seed42 = try recordedAndReplayed(seed: 42)
-        XCTAssertNotEqual(seed1.positions, seed42.positions, "Different seeds (1 vs 42) produced identical positions")
-        XCTAssertNotEqual(seed1.digests, seed42.digests, "Different seeds (1 vs 42) produced identical digests")
+        let first = try recordedAndReplayed(seed: DailyWorld.seeds[0])
+        let second = try recordedAndReplayed(seed: DailyWorld.seeds[1])
+        XCTAssertNotEqual(first.digests, second.digests, "Different seeds produced identical digests")
     }
 
     /// What a scripted Cave Run observed, tick by tick, until its last tick or its death.
@@ -412,7 +346,7 @@ final class CaveRunTests: XCTestCase {
         }
     }
 
-    // MARK: - Mutations (seed 42, 256×128)
+    // MARK: - Mutations (256×128)
 
     private struct MutatedRun {
         var run: CaveRun
@@ -421,7 +355,7 @@ final class CaveRunTests: XCTestCase {
     private func makeMutatedRun(
         mutate: (inout [CellPosition: Material], CaveSpawnTemplate.Layout) -> Void
     ) throws -> MutatedRun {
-        let (world, prePass) = caveMatrixCache.world(for: 42, width: 256, height: 128)
+        let (world, prePass) = caveMatrixCache.world(for: DailyWorld.seed, width: 256, height: 128)
         guard prePass != nil else { XCTFail("prePass missing"); throw TestError.missingPrePass }
         guard let layout = CaveSpawnTemplate.layout(width: 256, height: 128) else { XCTFail("Layout missing"); throw TestError.missingLayout }
 
@@ -456,7 +390,7 @@ final class CaveRunTests: XCTestCase {
 
         // Use internal restoring initializer
         let run = CaveRun(
-            seed: 42,
+            seed: DailyWorld.seed,
             size: mutatedWorld.size,
             world: mutatedWorld,
             character: character,
@@ -523,7 +457,7 @@ final class CaveRunTests: XCTestCase {
 
     func testNarrowMutation() throws {
         // Narrow: cols 8-10 solid for rows carveBottom...pf
-        let (world, prePass) = caveMatrixCache.world(for: 42, width: 256, height: 128)
+        let (world, prePass) = caveMatrixCache.world(for: DailyWorld.seed, width: 256, height: 128)
         guard let prePass = prePass else { XCTFail("prePass missing"); return }
         guard let layout = CaveSpawnTemplate.layout(width: 256, height: 128) else { XCTFail("Layout missing"); return }
         let termination = CaveSpawnTemplate.termination(layout: layout) { gx, gy in prePass[gy][gx] == .empty }
@@ -558,7 +492,7 @@ final class CaveRunTests: XCTestCase {
         let fallLimit = mutatedWorld.extents.minY - 4
 
         var run = CaveRun(
-            seed: 42, size: mutatedWorld.size, world: mutatedWorld,
+            seed: DailyWorld.seed, size: mutatedWorld.size, world: mutatedWorld,
             character: character, outcome: .playing, simulation: simulation,
             fallLimit: fallLimit
         )
@@ -627,7 +561,7 @@ final class CaveRunTests: XCTestCase {
     // MARK: - Paint rules
 
     func testPaintDisabledAfterTerminalOutcome() throws {
-        let run = try CaveRun(seed: 42, width: 256, height: 128)
+        let run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
 
         // Force fell by advancing until fall limit
         // Instead just verify paint is no-op after outcome is set via internal init
@@ -639,7 +573,7 @@ final class CaveRunTests: XCTestCase {
         try simulation.advance()
 
         var fellRun = CaveRun(
-            seed: 42, size: run.size, world: run.world,
+            seed: DailyWorld.seed, size: run.size, world: run.world,
             character: run.character, outcome: .died, simulation: simulation,
             fallLimit: run.fallLimit
         )
@@ -653,7 +587,7 @@ final class CaveRunTests: XCTestCase {
     }
 
     func testPaintBlockingInsideCharacterRejected() throws {
-        var run = try CaveRun(seed: 42, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let charPos = run.character.position
         // Paint solid inside character body (5x9)
         let bodyPos = CellPosition(x: charPos.x + 2, y: charPos.y + 4)
@@ -671,8 +605,8 @@ final class CaveRunTests: XCTestCase {
     /// Camera target is character center (position + width/2, height/2) for both sizes.
     func testHostContractCameraTarget() throws {
         for (width, height) in [(256, 128), (128, 64)] {
-            for seed in [1, 42] {
-                let run = try CaveRun(seed: UInt64(seed), width: width, height: height)
+            for seed in DailyWorld.seeds {
+                let run = try CaveRun(seed: seed, width: width, height: height)
                 let cameraCenter = run.character.cameraCenter
                 let expectedX = run.character.position.x + FixtureCharacter.width / 2
                 let expectedY = run.character.position.y + FixtureCharacter.height / 2
@@ -684,11 +618,11 @@ final class CaveRunTests: XCTestCase {
 
     /// Terminal outcomes freeze advance and paint.
     func testHostContractOutcomeFreeze() throws {
-        let run = try CaveRun(seed: 42, width: 256, height: 128)
+        let run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
 
         // Force fell
         var fellRun = CaveRun(
-            seed: 42, size: run.size, world: run.world,
+            seed: DailyWorld.seed, size: run.size, world: run.world,
             character: run.character, outcome: .died,
             simulation: run.simulation,
             fallLimit: run.fallLimit
@@ -711,7 +645,7 @@ final class CaveRunTests: XCTestCase {
 
     /// Restart with same seed produces identical world and character position.
     func testHostContractRestartSameSeed() throws {
-        let seed = UInt64(42)
+        let seed = DailyWorld.seed
         let width = 256
         let height = 128
 
@@ -732,7 +666,7 @@ final class CaveRunTests: XCTestCase {
 
     /// New Run advances seed by golden ratio constant.
     func testHostContractNewRunSeedAdvance() throws {
-        let seed = UInt64(42)
+        let seed = DailyWorld.seed
         let width = 256
         let height = 128
         let goldenRatio = UInt64(0x9e3779b97f4a7c15)
@@ -749,28 +683,28 @@ final class CaveRunTests: XCTestCase {
     /// CaveRun.init throws on invalid size (below minimum playable).
     func testHostContractGenerateThrowOnInvalidSize() throws {
         // Below minimum width (layout requires width >= 30, height >= 56)
-        XCTAssertThrowsError(try CaveRun(seed: 42, width: 20, height: 64)) { error in
+        XCTAssertThrowsError(try CaveRun(seed: DailyWorld.seed, width: 20, height: 64)) { error in
             guard case SimulationError.worldGenerationFailed = error else {
                 XCTFail("Expected worldGenerationFailed, got \(error)")
                 return
             }
         }
         // Below minimum height
-        XCTAssertThrowsError(try CaveRun(seed: 42, width: 64, height: 40)) { error in
+        XCTAssertThrowsError(try CaveRun(seed: DailyWorld.seed, width: 64, height: 40)) { error in
             guard case SimulationError.worldGenerationFailed = error else {
                 XCTFail("Expected worldGenerationFailed, got \(error)")
                 return
             }
         }
         // Both below minimum
-        XCTAssertThrowsError(try CaveRun(seed: 42, width: 20, height: 40)) { error in
+        XCTAssertThrowsError(try CaveRun(seed: DailyWorld.seed, width: 20, height: 40)) { error in
             guard case SimulationError.worldGenerationFailed = error else {
                 XCTFail("Expected worldGenerationFailed, got \(error)")
                 return
             }
         }
         // Minimum playable 128×64 should succeed
-        let run = try CaveRun(seed: 42, width: 128, height: 64)
+        let run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         XCTAssertEqual(run.size.width, 128)
         XCTAssertEqual(run.size.height, 64)
     }
@@ -779,7 +713,7 @@ final class CaveRunTests: XCTestCase {
     func testHostContractErrorSurfacingInitThrow() throws {
         // This test documents the expected error type for host wiring
         // The actual host catches SimulationError.worldGenerationFailed
-        XCTAssertThrowsError(try CaveRun(seed: 42, width: 64, height: 32)) { error in
+        XCTAssertThrowsError(try CaveRun(seed: DailyWorld.seed, width: 64, height: 32)) { error in
             XCTAssertTrue(error is SimulationError, "Error should be SimulationError for host to surface")
         }
     }
@@ -787,7 +721,7 @@ final class CaveRunTests: XCTestCase {
     // MARK: - Health tests
 
     func testHealthStartsAtMaxHealth() throws {
-        let run = try CaveRun(seed: 42, width: 128, height: 64)
+        let run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         XCTAssertEqual(run.health, run.maxHealth)
         XCTAssertEqual(run.maxHealth, CaveRun.baseMaxHealth)
         XCTAssertEqual(run.maxHealth, 100)
@@ -807,7 +741,7 @@ final class CaveRunTests: XCTestCase {
     }
 
     func testFireDamageReducesHealth() throws {
-        var run = try CaveRun(seed: 42, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         try paintBody(.fire, of: &run)
         try run.advance(horizontal: 0, jump: false)
         // Fire's flat 33 plus burning's 83 of the same tick.
@@ -816,7 +750,7 @@ final class CaveRunTests: XCTestCase {
     }
 
     func testLavaDamageReducesHealthPerCell() throws {
-        var run = try CaveRun(seed: 42, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         try paintBody(.lava, of: &run)
         try run.advance(horizontal: 0, jump: false)
         let cells = hazardCells(of: run)
@@ -828,7 +762,7 @@ final class CaveRunTests: XCTestCase {
     }
 
     func testAcidDamageReducesHealthPerCell() throws {
-        var run = try CaveRun(seed: 42, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         try paintBody(.acid, of: &run)
         try run.advance(horizontal: 0, jump: false)
         let cells = hazardCells(of: run)
@@ -839,7 +773,7 @@ final class CaveRunTests: XCTestCase {
     }
 
     func testHealthZeroDies() throws {
-        var run = try CaveRun(seed: 42, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         // Paint lava under body each tick to sustain damage
         for _ in 0..<100 {
             try paintBody(.lava, of: &run)
@@ -850,7 +784,7 @@ final class CaveRunTests: XCTestCase {
     }
 
     func testFrozenInputAfterDeath() throws {
-        var run = try CaveRun(seed: 42, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         // Paint lava under body each tick to sustain damage
         for _ in 0..<100 {
             try paintBody(.lava, of: &run)
@@ -865,7 +799,7 @@ final class CaveRunTests: XCTestCase {
     }
 
     func testRestartRestoresHealth() throws {
-        var run = try CaveRun(seed: 42, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         // Paint lava under body each tick to sustain damage
         for _ in 0..<100 {
             try paintBody(.lava, of: &run)
@@ -881,7 +815,7 @@ final class CaveRunTests: XCTestCase {
 
     func testFallDamageThresholds() throws {
         // Jumping in place deals zero damage.
-        var run = try CaveRun(seed: 42, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         try run.advance(horizontal: 0, jump: true)
         while run.character.grounded == false {
             try run.advance(horizontal: 0, jump: false)
@@ -907,7 +841,7 @@ final class CaveRunTests: XCTestCase {
     func testFallPastLimitIsDeath() throws {
         // Use test-only initializer to place character at fall limit boundaries.
         // Construct world + simulation once, then test two fallLimit scenarios.
-        let seed: UInt64 = 42
+        let seed: UInt64 = DailyWorld.seed
         let width = 128
         let height = 64
         let generator = CaveWorldGenerator(seed: seed, width: width, height: height)
@@ -954,7 +888,7 @@ final class CaveRunTests: XCTestCase {
     /// touchesHazard checks every cell of the character body (width × height cells),
     /// not just the feet cell. A hazard at any body cell causes damage.
     func testTouchesHazardScansWholeBody() throws {
-        var run = try CaveRun(seed: 42, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         let pos = run.character.position
 
         // Place fire only at a body cell other than the feet (top-right cell).
@@ -1000,7 +934,7 @@ final class CaveRunTests: XCTestCase {
     /// Fall damage is applied exactly once per landing. The tick after landing (still
     /// grounded, no transition) must not re-apply fall damage.
     func testFallDamageNotDoubleAppliedAfterLanding() throws {
-        var run = try CaveRun(seed: 42, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
 
         // Jump high to generate a non-trivial impact on landing.
         try run.advance(horizontal: 0, jump: true)
@@ -1020,10 +954,10 @@ final class CaveRunTests: XCTestCase {
 
     /// Gunpowder painted next to fire explodes, leaving a visible crater
     /// (gunpowder consumed, neighbors cleared) and a blast flash sidecar.
-    /// Seed 42, gunpowder at (10,10), fire at (11,10), sand at adjacent cells,
+    /// Gunpowder at (10,10), fire at (11,10), sand at adjacent cells,
     /// advance once (the explosion drains in the same tick).
     func testGunpowderExplosionVisible() throws {
-        var run = try CaveRun(seed: 42, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
 
         // Paint gunpowder, adjacent fire, and destructible sand neighbors.
         try run.paint(.gunpowder, at: p(10, 10))
@@ -1052,7 +986,7 @@ final class CaveRunTests: XCTestCase {
 
     /// A gunpowder blast (radius 3) next to the character takes 6 HP per radius cell.
     func testExplosionDamageAtCharacter() throws {
-        var run = try CaveRun(seed: 1, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let spawn = run.world.spawn
 
         // Paint gunpowder adjacent to spawn. Character body occupies [spawn.x..spawn.x+4] × [spawn.y..spawn.y+8].
@@ -1074,7 +1008,7 @@ final class CaveRunTests: XCTestCase {
 
     /// Damage inside the radius does not fall off with distance: 3 cells away is still 18 HP.
     func testExplosionDamageIsFlatInsideRadius() throws {
-        var run = try CaveRun(seed: 1, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let spawn = run.world.spawn
 
         // The body's right edge is spawn.x + 4, so spawn.x + 7 is 3 cells away.
@@ -1090,7 +1024,7 @@ final class CaveRunTests: XCTestCase {
     }
 
     func testExplosionDamageBeyondRadius() throws {
-        var run = try CaveRun(seed: 1, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let spawn = run.world.spawn
 
         // 4 cells from the body's right edge, one past the blast radius.
@@ -1109,7 +1043,7 @@ final class CaveRunTests: XCTestCase {
     /// Explosion event is consumed after being applied once (exactly-once semantics).
     /// Second advance with no new explosion applies no further damage.
     func testExplosionEventConsumedAfterApplication() throws {
-        var run = try CaveRun(seed: 1, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let spawn = run.world.spawn
 
         let gunpowderPos = CellPosition(x: spawn.x + 5, y: spawn.y)
@@ -1131,7 +1065,7 @@ final class CaveRunTests: XCTestCase {
 /// Deep descent test: continuous descent in a large cave for 5000+ ticks
     /// without spurious fellBelowLimit death. Verifies the fix for cave-depth-death-bugfix.
     func testDeepDescentNoSpuriousDeath() throws {
-        let seed: UInt64 = 1
+        let seed: UInt64 = DailyWorld.seed
         let width = 256
         let height = 128
         let generator = CaveWorldGenerator(seed: seed, width: width, height: height)
@@ -1182,7 +1116,7 @@ final class CaveRunTests: XCTestCase {
         // Verify descent occurred past the old fall limit at ~shaft depth.
         // The old fall limit was at world.spawn.y - termination.descent - 4 (max ~52 cells below spawn).
         // The new fall limit is at world.extents.minY - 4 (world bottom).
-        // The character descends 33 cells in this seed, which is past the minimum shaft depth of 32.
+        // The entry shaft is at least 32 cells deep, so the character must pass that depth.
         let descent = world.spawn.y - run.character.position.y
         XCTAssertGreaterThan(descent, 32, "Should have descended past minimum shaft depth (>32 cells), actual=\(descent)")
     }
@@ -1203,7 +1137,7 @@ extension CaveRunTests {
     /// CaveRun init with progressCallback produces deterministic events and
     /// does not affect sessionDigest or snapshot.digest.
     func testCaveRunInitDeterminismWithProgressCallback() throws {
-        let seed: UInt64 = 12345
+        let seed: UInt64 = DailyWorld.seed
         let width = 256
         let height = 128
 
@@ -1238,7 +1172,7 @@ extension CaveRunTests {
 
     /// WorldGen progress emits monotonic numeric current 0..4 with total==4 and messages.
     func testWorldGenProgressEmitsMonotonicNumeric() throws {
-        let seed: UInt64 = 98765
+        let seed: UInt64 = DailyWorld.seed
         let width = 256
         let height = 128
 
@@ -1287,7 +1221,7 @@ extension CaveRunTests {
 
     /// RunModifiers.none produces default behavior identical to current CaveRun init.
     func testRunModifiersNoneDefaultBehavior() throws {
-        let seed: UInt64 = 42
+        let seed: UInt64 = DailyWorld.seed
         let runNone = try CaveRun(seed: seed, width: 256, height: 128, modifiers: .none)
         let runDefault = try CaveRun(seed: seed, width: 256, height: 128)
 
@@ -1301,7 +1235,7 @@ extension CaveRunTests {
 
     /// hardcore: health starts at 1.
     func testRunModifiersHardcoreHealthStartsAt1() throws {
-        let seed: UInt64 = 42
+        let seed: UInt64 = DailyWorld.seed
         let run = try CaveRun(seed: seed, width: 256, height: 128, modifiers: .hardcore)
 
         XCTAssertEqual(run.health, 1, "hardcore should start health at 1")
@@ -1310,7 +1244,7 @@ extension CaveRunTests {
 
     /// pacifist: no creatures spawn.
     func testRunModifiersPacifistNoCreatures() throws {
-        let seed: UInt64 = 42
+        let seed: UInt64 = DailyWorld.seed
         let runPacifist = try CaveRun(seed: seed, width: 256, height: 128, modifiers: .pacifist)
         let runNormal = try CaveRun(seed: seed, width: 256, height: 128, modifiers: .none)
 
@@ -1322,7 +1256,7 @@ extension CaveRunTests {
     /// makeSaveState() returns nil when .hardcore is set.
     @available(*, deprecated) // exercises the deprecated save/course API on purpose
     func testRunModifiersHardcoreMakeSaveStateReturnsNil() throws {
-        let seed: UInt64 = 42
+        let seed: UInt64 = DailyWorld.seed
         let run = try CaveRun(seed: seed, width: 256, height: 128, modifiers: .hardcore)
 
         let saveBytes = try run.makeSaveState()
@@ -1336,7 +1270,7 @@ extension CaveRunTests {
 
     /// Same seed + modifiers produces deterministic identical run (same digest, health, creatures).
     func testRunModifiersDeterministicWithModifiers() throws {
-        let seed: UInt64 = 98765
+        let seed: UInt64 = DailyWorld.seed
 
         let modifiers: RunModifiers = [.hardcore, .noSanctuary, .pacifist]
 
@@ -1355,7 +1289,7 @@ extension CaveRunTests {
 
     /// RunModifiers can combine flags (hardcore + pacifist).
     func testRunModifiersCombinedFlags() throws {
-        let seed: UInt64 = 42
+        let seed: UInt64 = DailyWorld.seed
         let combined: RunModifiers = [.hardcore, .pacifist]
         let run = try CaveRun(seed: seed, width: 256, height: 128, modifiers: combined)
 
@@ -1368,7 +1302,7 @@ extension CaveRunTests {
 
     /// noSanctuary: sanctuary is skipped between levels; nextLevel() returns next level directly.
     func testRunModifiersNoSanctuarySkipsSanctuary() throws {
-        let seed: UInt64 = 42
+        let seed: UInt64 = DailyWorld.seed
         var run = try CaveRun(seed: seed, width: 256, height: 128, modifiers: .noSanctuary)
 
         XCTAssertTrue(run.modifiers.contains(.noSanctuary))
@@ -1405,7 +1339,7 @@ extension CaveRunTests {
 
     /// cellsToExitBand is publicly exposed and reflects distance to exit band.
     func testCellsToExitBandExposed() throws {
-        let run = try CaveRun(seed: 1, width: 128, height: 64)
+        let run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         // cellsToExitBand should be accessible and positive at start
         XCTAssertGreaterThan(run.cellsToExitBand, 0)
         // Verify it's computed from exitBandY

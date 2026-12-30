@@ -2,6 +2,7 @@
 /// (header flag bit 5).
 import GamePresentation
 @testable import SimulationCore
+import WorldTestSupport
 import XCTest
 
 final class BossSaveTests: XCTestCase {
@@ -23,7 +24,7 @@ final class BossSaveTests: XCTestCase {
     }
 
     private func makeLevel(_ level: Int = CaveRun.bossLevel) throws -> CaveRun {
-        try CaveRun(seed: 1, level: level)
+        try CaveRun(seed: DailyWorld.seed, level: level)
     }
 
     private func arena(of run: CaveRun) throws -> BossArena {

@@ -2,6 +2,7 @@
 /// their refusals, and their survival across sanctuary exit, level change,
 /// shop purchase and save round trip.
 @testable import SimulationCore
+import WorldTestSupport
 import XCTest
 
 final class CaveRunActiveWandTests: XCTestCase {
@@ -9,7 +10,7 @@ final class CaveRunActiveWandTests: XCTestCase {
     // MARK: - Helpers
 
     private func makeRun(modifiers: RunModifiers = .none) throws -> CaveRun {
-        try CaveRun(seed: 42, width: 256, height: 128, modifiers: modifiers)
+        try CaveRun(seed: DailyWorld.seed, width: 256, height: 128, modifiers: modifiers)
     }
 
     private func makeSanctuaryRun() throws -> CaveRun {

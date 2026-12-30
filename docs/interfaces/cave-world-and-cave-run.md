@@ -17,8 +17,8 @@ Connectivity repair is described as natural-pipeline behavior only.
 **Pad and shaft contract.** When the template fits (`width >= 30 && height >= 56`),
 a fixed pad and shaft are stamped after the material passes and connectivity
 repair. The safety margin, `sealHazards`, structures, support removal and the
-boss arena follow, and lava containment (`containLava`) runs last. Geometry (grid
-coordinates, row increasing upward):
+boss arena follow, and lava containment (`containLava`) and `AcidContainment` run
+last. Geometry (grid coordinates, row increasing upward):
 
 - `padFloorRow = h - 23`.
 - Body: cols 17–21, rows `padFloorRow+1...padFloorRow+9`.
@@ -35,7 +35,8 @@ coordinates, row increasing upward):
   cave end; otherwise a solid cap is placed at `capRow`. Descent is at least 32
   cells at 256×128.
 
-**Verified sizes.** 256×128, 128×64, 512×256, and 1024×512, seeds 1...64 (64 seeds at 256×128/128×64; 8 seeds at 512×256/1024×512 for slow-tier matrices).
+**Verified sizes.** 256×128, 128×64 and 1024×512, on the five daily seeds of the
+slow-tier matrices (`DailyWorld.seeds`).
 The 32-cell shaft descent claim is for 256×128 only. No promise for other sizes.
 
 **Stated limits.**
@@ -444,12 +445,14 @@ CaveRun.init(seed: UInt64, width: Int = 1024, height: Int = 512, biomeConfig: Ca
   damage kills from a 74-cell drop, so landing on it costs health but not the
   run, and the character can walk away. Every material between the opening and
   the floor turns to rock; vaults keep their cells
-- Lava stays in its pool: the last generation pass, after the boss arena, leaves
-  no lava with an open or loose cell beside or below it, or with gunpowder in any
-  of its 8 neighbours. Only static material that neither burns nor melts holds
-  lava; powders, other liquids, pitch, wood and ice do not. A leaking neighbour
-  becomes rock. Beside a cell that must stay open (the spawn and its shaft,
-  vaults, the arena, the goal) the lava becomes rock instead. Where the new
+- Lava stays in its pool: `containLava`, which runs after the boss arena and which
+  only `AcidContainment` follows (it adds nothing but rock), leaves no lava with
+  an open or loose cell beside or below it, or with gunpowder or permafrost that
+  touches it or the flames in the open cells around it. Only
+  static material that neither burns nor melts holds lava; powders, other
+  liquids, pitch, wood and ice do not. A leaking or touched cell becomes rock.
+  Beside a cell that must stay open (the spawn and its shaft, vaults, the arena,
+  the goal) the lava becomes rock instead. Where the new
   walls would close the way from the spawn to the goal (open cells, or a
   character body) or to the arena door, every leaking lava cell of the world
   becomes rock and no wall is added. Fire that lava starts on its surface can
@@ -520,15 +523,17 @@ outside the cave generator has no structures.
 **Pipeline position.** The pass runs after `sealHazards` and before
 `enforceBorders`; the later passes touch only the border, the spawn and goal
 cells, cells over open space, the boss arena (which keeps clear of structures)
-and the neighbours of lava (which a room keeps at a distance), so a stamped
-footprint survives them. A world with the pass equals the same world without it
-except at the non-solid interior cells the pass writes.
+the neighbours of lava (which a room keeps at a distance) and acid (which becomes
+rock, see below), so a stamped footprint survives them. The pass itself writes only
+the non-solid interior cells and, where a room replaces hazards, the rock in their
+place.
 
 **Placement.** A footprint is the interior plus its one-cell ring. Bands are
 visited round-robin from a hashed start (salt `0x57C700`). Per band the search
 tries 400 hashed centers inside the band's rows, then scans the rows in raster
 order from a hashed offset, and takes the first center that fits; a band where
-none fits places nothing. A center fits when:
+none fits is searched once more with hazards counted as rock (last rule below), and
+a band where that fails too places nothing. A center fits when:
 
 - every footprint cell is `solid` in the grid at that point, and in no earlier
   footprint;
@@ -537,21 +542,23 @@ none fits places nothing. A center fits when:
 - the footprint keeps at least 6 Chebyshev cells from the final spawn and the
   final goal (the vaults keep 16);
 - the footprint grown by one cell (clamped to the grid) holds no material of
-  `CaveWorldGenerator.dangerous` (lava, acid, gunpowder, magicLiquid, fire).
+  `CaveWorldGenerator.dangerous` (lava, acid, gunpowder, magicLiquid, fire). In the
+  second search such cells outside the shaft, tunnel, vault, spawn-template and
+  landing cells count as rock, and the pass turns them into rock.
 
 Worlds under 24 cells in either dimension place nothing.
 
-**Sealed rooms.** The ring and every `solid` interior cell were rock before the
-pass, and the room is reachable only by digging. The solid interior parts stay
-inert, and the interior materials stay put. `CaveStructureTemplateTests` checks
-that no structure cell changes over the whole matrix (seeds 42 and 1-8 at every
-roster level, 216 structures) for 120 ticks, and for 600 ticks in the five worlds
-in which acid or magic liquid ate a ring before the margin existed. A one-off
-600-tick census over the whole matrix found no change at margin 1 (5 structures
-changed at margin 0); it is not kept in the repository. The one-cell hazard
-margin is the smallest tested margin under which that held; no margin width can
-be proven safe, since flowing acid and magic liquid and chained gunpowder blasts
-can travel past any fixed margin, and seeds outside the matrix were not tested.
+**Sealed rooms.** The ring and every `solid` interior cell are rock, and the room is
+reachable only by digging. The solid interior parts stay inert, and the interior
+materials stay put. The one-cell hazard margin keeps contact hazards off the ring,
+but flowing acid eats through any fixed margin. `AcidContainment` therefore runs on
+the finished grid, after the boss arena, and turns every acid body that could reach a
+structure cell into rock. Its bound follows from the acid rule: a cell of acid is
+used up by each cell it dissolves, so a body of N cells opens at most N cells of
+rock, and acid moves down and sideways, never up. Bodies whose reaches overlap count
+as one. A world without structures is untouched. `CaveStructureTemplateTests` checks
+on the daily seeds, at every roster level, that no structure cell changes, and
+`AcidContainmentTests` checks the bound on small grids.
 
 ### Digest version
 
@@ -808,8 +815,10 @@ every column with both mirrors. A candidate keeps clear of vaults, structure
 rooms, the spawn pad's room, the spawn shaft and its walls, the landing cells
 and the goal. When a character body cannot reach the door from the spawn, or
 the goal is no longer connected to the spawn, the placer carves a connector that
-avoids protected cells and the
-neighbours of dangerous materials. The world's bottom border row becomes
+avoids protected cells and the neighbours of dangerous materials. When those
+seal the spawn off from every candidate, the ones around the space a body can
+reach become rock first, so that a level does not fail to start over a pool
+beside the landing. The world's bottom border row becomes
 `.sanctuaryWall`, so the floor of the exit band cannot be dug out. Extents and
 spawn are those of the same level without an arena, and with the flag off the
 output does not depend on the feature.

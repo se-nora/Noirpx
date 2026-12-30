@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 
@@ -103,7 +104,7 @@ final class MaterialVelocityMotionTests: XCTestCase {
     }
 
     func testReactionOnDisplacedWaterNeverYieldsUnsavableMotion() throws {
-        var run = try BeaconRun(seed: 42)
+        var run = try BeaconRun(seed: DailyWorld.seed)
         for x in 0...8 {
             try run.paint(.water, at: .init(x: x, y: 30))
             try run.paint(.lava, at: .init(x: x, y: 31))

@@ -1,5 +1,6 @@
 @testable import SimulationCore
 import Darwin
+import WorldTestSupport
 import XCTest
 
 /// A tile-addressed cell grid. Cells outside it read as rock.
@@ -705,7 +706,7 @@ final class PathfinderTests: XCTestCase {
 
     func testSlowTierTimingOnGeneratedCave() throws {
         try skipUnlessSlowTier()
-        let run = try CaveRun(seed: 1)
+        let run = try CaveRun(seed: DailyWorld.seed)
         let simulation = run.simulation
         let extents = run.world.extents
         for value in [extents.minX, extents.minY, extents.width, extents.height] {

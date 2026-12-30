@@ -1,6 +1,7 @@
 import Foundation
 import InputAdapters
 import SimulationCore
+import WorldTestSupport
 import XCTest
 
 final class ReplayRecorderTests: XCTestCase {
@@ -79,7 +80,7 @@ final class ReplayRecorderTests: XCTestCase {
 
     private let otherRunControls: [RunControlRequest] = [
         .restart(newSeed: false),
-        .newRun(seed: 0xDEAD_BEEF_CAFE_F00D, modifiers: [.hardcore, .pacifist]),
+        .newRun(seed: DailyWorld.seed, modifiers: [.hardcore, .pacifist]),
         .newRun(seed: nil, modifiers: []),
         .nextLevel,
         .exitSanctuary,

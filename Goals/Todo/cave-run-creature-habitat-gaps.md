@@ -40,7 +40,7 @@ The streamed plan reads the same roster and `satisfiesRules`, so streamed target
 Pins a roster edit can move: CreatureDefenses, CreaturePathfinding, StreamedRunReplay, CaveRun phased replays, SnapshotDigestPinTests cave pins, BiomeRegistryTests, CreatureRelationsSaveTests, SanctuarySaveFixtureTests, StreamedCreatureSpawnPlanTests, territory scenario values, streamed scenario fingerprints. Run the phased pins with `NOIRPX_SLOW_TESTS=1` (`--quick` skips them). A new app-playable scenario also goes in the catalog list in `GameModelSandboxTests`.
 
 ## Acceptance
-- Over seeds 42 and 1-8, every roster row places at least once, except exactly bounder level 1 and skitter level 2 (`caveRunRowGaps` in `testCaveRunSamplePlacesEveryRosteredSpeciesButTheListedGaps`).
+- Over seeds 42 and 1-8, every roster row places at least once, except exactly bounder level 1 and skitter level 2 (`CreatureRosterBreadthTests.caveRunRowGaps`). No committed test samples those nine seeds: measure them once and record the counts. `testCaveRunsPlaceABroadRosterAtEveryLevel` prints the rows its five daily seeds leave empty.
 - If slimeskimmer still finds no site on level 4 or 6, or crystalstalker none on level 5 or 8, the pass ends blocked with the site counts; it edits no terrain and removes no further row.
 - A unit test accepts a floor site with slime 2 cells away and rejects 3 cells away, a slime floor cell, and no slime.
 - `testLevelOneAddsOnlyHarmlessCreaturesToMain` passes unchanged.

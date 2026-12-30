@@ -2,6 +2,7 @@
 /// the optional creature-relations block of the run save (header flag bit 3).
 import GamePresentation
 @testable import SimulationCore
+import WorldTestSupport
 import XCTest
 
 final class CreatureRelationsSaveTests: XCTestCase {
@@ -37,12 +38,12 @@ final class CreatureRelationsSaveTests: XCTestCase {
         creature.state != .dead && creature.health > 0
     }
 
-    /// Seed 42 after a short walk, with a crawler, a pack member, a broodmite
+    /// The day's world after a short walk, with a crawler, a pack member, a broodmite
     /// and a skitter next to the character. The skitter is provoked, the
     /// member follows the crawler, and the crawler holds a lock on the
     /// broodmite. Returns the run and the four ids in that order.
     private func makeFightRun() throws -> (run: CaveRun, ids: [UInt64]) {
-        var run = try CaveRun(seed: 42, width: 512, height: 256, level: 1)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 512, height: 256, level: 1)
         try walk(&run, ticks: 120)
         let origin = run.character.position
         func add(_ kind: Creature.Kind, dx: Int, packId: UInt64? = nil) throws -> UInt64 {
@@ -67,7 +68,7 @@ final class CreatureRelationsSaveTests: XCTestCase {
     /// A state with several living creatures and no relation state, the base
     /// the hand-built blocks attach to, with the ids of three living ones.
     private func makePlainState() throws -> (state: RunSaveState, ids: [UInt64]) {
-        var run = try CaveRun(seed: 42, width: 512, height: 256, level: 1)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 512, height: 256, level: 1)
         try walk(&run, ticks: 120)
         let origin = run.character.position
         for (kind, dx) in [(Creature.Kind.crawler, 8), (.broodmite, 12), (.skitter, 16)] {
@@ -304,6 +305,7 @@ final class CreatureRelationsSaveTests: XCTestCase {
 
     func testRunWithoutRelationStateKeepsItsPreChangeBytes() throws {
         // The same fixture as SanctuarySaveFixtureTests: gold pickups, then a walk.
+        // Both worlds keep their own seed: the hashes below belong to them.
         var fixture = try CaveRun(seed: 7, width: 512, height: 256, level: 1)
         let extents = fixture.world.extents
         fixture.testAppendPickup(.gold(amount: 11), at: fixture.character.position)
@@ -444,7 +446,7 @@ final class CreatureRelationsSaveTests: XCTestCase {
     }
 
     func testAcceptsPackIdOfADeadLeaderButNotALockOnADeadCreature() throws {
-        var run = try CaveRun(seed: 42, width: 512, height: 256, level: 1)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 512, height: 256, level: 1)
         try walk(&run, ticks: 120)
         let origin = run.character.position
         let leader = try XCTUnwrap(run.addCreature(kind: .crawler, at: CellPosition(x: origin.x + 8, y: origin.y)))

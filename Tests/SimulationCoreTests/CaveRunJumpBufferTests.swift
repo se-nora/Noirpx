@@ -1,4 +1,5 @@
 import GamePresentation
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 
@@ -143,7 +144,7 @@ final class CaveRunJumpBufferTests: XCTestCase {
     /// A generated run whose character has jumped and then pressed jump again in
     /// the air: one press waits in the buffer.
     private func primedRun(modifiers: RunModifiers = .none) throws -> CaveRun {
-        var run = try CaveRun(seed: 1, width: 128, height: 64, modifiers: modifiers)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64, modifiers: modifiers)
         try prime(&run)
         return run
     }
@@ -205,7 +206,7 @@ final class CaveRunJumpBufferTests: XCTestCase {
     // MARK: - Where the buffer starts and ends
 
     func testNewRunStartsEmpty() throws {
-        XCTAssertTrue(try CaveRun(seed: 1, width: 128, height: 64).character.jumpBuffer.isEmpty)
+        XCTAssertTrue(try CaveRun(seed: DailyWorld.seed, width: 128, height: 64).character.jumpBuffer.isEmpty)
         XCTAssertTrue(try makeCaveFall().character.jumpBuffer.isEmpty)
         var camera = StreamedRunCamera()
         let streamed = try makeStreamedFall(camera: &camera)

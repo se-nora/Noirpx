@@ -12,7 +12,7 @@ final class StreamedRunGoldTests: XCTestCase {
     // MARK: - Fixtures
 
     /// A run on a three-row solid floor with open air around the spawn and in
-    /// a band above it, one tick after painting.
+    /// a walled band above it with its own floor, one tick after painting.
     private func makePadRun(workers: Int = 1, camera: inout StreamedRunCamera) throws -> StreamedRun {
         var run = try StreamedRun(seed: seed, workers: workers) { camera.residency(focus: $0) }
         for x in (run.spawn.x - 24)...(run.spawn.x + 24) {
@@ -26,9 +26,10 @@ final class StreamedRunGoldTests: XCTestCase {
                 }
             }
         }
-        for x in (run.spawn.x - 60)...(run.spawn.x + 60) {
-            for y in (run.spawn.y + 20)...(run.spawn.y + 31) {
-                XCTAssertTrue(try run.paint(.empty, at: CellPosition(x: x, y: y)))
+        for x in (run.spawn.x - 62)...(run.spawn.x + 62) {
+            for y in (run.spawn.y + 17)...(run.spawn.y + 31) {
+                let isOpen = y >= run.spawn.y + 20 && abs(x - run.spawn.x) <= 60
+                XCTAssertTrue(try run.paint(isOpen ? .empty : .solid, at: CellPosition(x: x, y: y)))
             }
         }
         try step(&run, camera: &camera)

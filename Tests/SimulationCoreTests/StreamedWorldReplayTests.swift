@@ -13,6 +13,7 @@ import XCTest
 /// `phasedReplayWorkerCounts`; the slow tier (`StreamedWorldSlowTests`)
 /// compares the digest every tick.
 final class StreamedWorldReplayTests: XCTestCase {
+    /// Kept for the stored digest below, which belongs to this world.
     static let seed: UInt64 = 0x5717_EA3D_0000_0042
     static let start = CellPosition(x: 2_024, y: -4_072)
 

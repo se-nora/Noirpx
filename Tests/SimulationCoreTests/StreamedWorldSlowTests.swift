@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import SimBenchmark
 @testable import SimulationCore
@@ -8,7 +9,7 @@ import XCTest
 /// every tick, and the generator's seams over full-width strips of every
 /// band. A failure here is answered with a change, not a rerun.
 final class StreamedWorldSlowTests: XCTestCase {
-    private let seed: UInt64 = 0x5717_EA3D_0000_0001
+    private let seed: UInt64 = DailyWorld.seed
 
     /// Per band, 4 full-width 512-row strips starting at the band's nominal
     /// top `bandSpacing * band` and 1,024, 2,048 and 3,072 rows below it; the

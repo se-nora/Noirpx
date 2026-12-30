@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 
@@ -179,7 +180,7 @@ final class CorpseBehaviorTests: XCTestCase {
     // MARK: - Persistence
 
     func testWorldWithEveryMaterialRoundTrips() throws {
-        var run = try CaveRun(seed: 19, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         for (index, material) in Material.allCases.enumerated() {
             try run.paint(material, at: p(20 + 3 * index, 30))
         }

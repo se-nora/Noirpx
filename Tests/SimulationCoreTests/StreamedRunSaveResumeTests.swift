@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 import GamePresentation
 @testable import SimulationCore
@@ -33,20 +34,20 @@ final class StreamedRunSaveResumeTests: XCTestCase {
         }
     }
 
-    /// The S7 script: paint P under the gallery ceiling and R one chunk left
-    /// of the focus, walk right until P is evicted, walk left until P comes
-    /// back from the store, then keep walking left with the jump held until
-    /// the save point holds every kind of saved state at once. At the save
-    /// point a paint, a brush stroke and a painted blast are queued. The run
-    /// decoded on four workers with a fresh camera and the uninterrupted run
-    /// on one worker then advance with the same inputs and end equal.
+    /// The S7 script: paint P under the gallery ceiling and one cell in each
+    /// of the chunks left of the focus, walk right until P is evicted, walk
+    /// left until P comes back from the store, then keep walking left, flying
+    /// up every other second, until the save point holds every kind of saved
+    /// state at once. At the save point a paint, a brush stroke and a painted
+    /// blast are queued. The run decoded on four workers with a fresh camera
+    /// and the uninterrupted run on one worker then advance with the same
+    /// inputs and end equal.
     ///
-    /// R sits one chunk (not six) left of the start focus: the gallery
-    /// descends on the walk right, and the climb back is beyond 600 ticks.
-    /// Its column comes within the load gap of the view on the very crossing
-    /// that leaves priority installs pending, after the rows below it, so
-    /// chunk(R) is still stored when the run is saved and comes back from
-    /// the store a few ticks after resume.
+    /// Chunk(R) is the nearest of the marked chunks that is still stored at
+    /// the save point, so the walk left brings it back from the store soon
+    /// after resume. Which one that is depends on the world: a gallery that
+    /// descends to the right makes the way back slower, and the chunks of a
+    /// column come back one after another.
     func testResumeMatchesUninterruptedRun() throws {
         try skipUnlessSlowTier()
         var driver = CameraDriver()
@@ -67,17 +68,22 @@ final class StreamedRunSaveResumeTests: XCTestCase {
         let pChunk = ChunkPosition(cell: p)
         XCTAssertTrue(try run.paint(.sand, at: p))
         let focusChunk = ChunkPosition(cell: run.focus)
-        let rChunk = ChunkPosition(x: focusChunk.x - 1, y: focusChunk.y)
-        XCTAssertTrue(run.residentChunks.contains(rChunk))
         let size = SimulationGrid.chunkSize
-        let r = CellPosition(x: rChunk.x * size + size / 2, y: rChunk.y * size + size / 2)
-        let rMaterial: Material = try run.snapshot.material(at: r) == .empty ? .solid : .empty
-        XCTAssertTrue(try run.paint(rMaterial, at: r))
+        // Nearest first.
+        let marked = try (1...5).map { ChunkPosition(x: focusChunk.x - $0, y: focusChunk.y) }
+            .filter { run.residentChunks.contains($0) }
+            .map { chunk -> (chunk: ChunkPosition, cell: CellPosition, material: Material) in
+                let cell = CellPosition(x: chunk.x * size + size / 2, y: chunk.y * size + size / 2)
+                return (chunk, cell, try run.snapshot.material(at: cell) == .solid ? .empty : .solid)
+            }
+        for mark in marked { XCTAssertTrue(try run.paint(mark.material, at: mark.cell)) }
         try run.advance(horizontal: 0, jump: false) { driver.residency(focus: $0) }
         XCTAssertEqual(try run.snapshot.material(at: p), .sand)
-        XCTAssertEqual(try run.snapshot.material(at: r), rMaterial)
+        for mark in marked {
+            XCTAssertEqual(try run.snapshot.material(at: mark.cell), mark.material, "\(mark.chunk)")
+        }
 
-        var right = GalleryController(direction: 1)
+        var right = GalleryController(direction: 1, band: 0, generator: run.world.generator)
         var pEvicted = false
         for _ in 0..<Self.legTickLimit {
             let input = right.input(for: run.character)
@@ -91,9 +97,11 @@ final class StreamedRunSaveResumeTests: XCTestCase {
         }
         XCTAssertTrue(pEvicted, "the walk right evicts chunk(P)")
         XCTAssertNotNil(run.world.store.chunk(at: pChunk))
-        XCTAssertNotNil(run.world.store.chunk(at: rChunk), "chunk(R) was evicted into the store before chunk(P)")
+        for mark in marked {
+            XCTAssertNotNil(run.world.store.chunk(at: mark.chunk), "\(mark.chunk) left the view before chunk(P)")
+        }
 
-        var left = GalleryController(direction: -1)
+        var left = GalleryController(direction: -1, band: 0, generator: run.world.generator)
         var pBack = false
         for _ in 0..<Self.legTickLimit {
             let input = left.input(for: run.character)
@@ -114,11 +122,13 @@ final class StreamedRunSaveResumeTests: XCTestCase {
         // and no liquid carry (a save keeps neither, so a restored run would
         // diverge).
         var unflaggedChanged: ChunkPosition?
-        for _ in 0..<Self.legTickLimit {
+        for tick in 0..<Self.legTickLimit {
             let input = left.input(for: run.character)
-            try run.advance(horizontal: input.horizontal, jump: input.jump || run.character.grounded,
-                            heldJump: true) { driver.residency(focus: $0) }
-            guard run.world.store.chunk(at: rChunk) != nil,
+            let isFlying = tick % 120 < 60
+            try run.advance(horizontal: input.horizontal,
+                            jump: input.jump || isFlying && run.character.grounded,
+                            heldJump: input.heldJump || isFlying) { driver.residency(focus: $0) }
+            guard marked.contains(where: { run.world.store.chunk(at: $0.chunk) != nil }),
                   run.residentChunks.contains(pChunk), run.world.isExternallyModified(pChunk),
                   priorityInstallsPending(run, driver.last),
                   !run.character.grounded, run.character.jumpBuffer.isEmpty,
@@ -129,6 +139,8 @@ final class StreamedRunSaveResumeTests: XCTestCase {
         }
         let changed = try XCTUnwrap(unflaggedChanged,
                                     "the walk left reaches the save point within \(Self.legTickLimit) ticks")
+
+        let r = try XCTUnwrap(marked.first { run.world.store.chunk(at: $0.chunk) != nil })
 
         // The edits queued at the save point, on disjoint cells.
         let q = try XCTUnwrap(try enclosedRock(in: run, above: run.character),
@@ -147,7 +159,7 @@ final class StreamedRunSaveResumeTests: XCTestCase {
         XCTAssertTrue(try run.enqueuePaintedBlast(center: blastCenter, radius: Self.blastRadius))
 
         // Every condition at the save point, asserted together.
-        XCTAssertNotNil(run.world.store.chunk(at: rChunk), "a stored chunk: chunk(R)")
+        XCTAssertNotNil(run.world.store.chunk(at: r.chunk), "a stored chunk: chunk(R)")
         XCTAssertTrue(run.residentChunks.contains(pChunk) && run.world.isExternallyModified(pChunk),
                       "a flagged resident chunk: chunk(P)")
         XCTAssertTrue(run.residentChunks.contains(changed) && !run.world.isExternallyModified(changed),
@@ -184,13 +196,10 @@ final class StreamedRunSaveResumeTests: XCTestCase {
         var rReinstalled = false
         for tick in 1...Self.resumeTicks {
             let input = left.input(for: uninterrupted.character)
-            let jump = input.jump || uninterrupted.character.grounded
-            let expected = try uninterrupted.advance(horizontal: input.horizontal, jump: jump, heldJump: true) {
-                driver.residency(focus: $0)
-            }
-            let report = try restored.advance(horizontal: input.horizontal, jump: jump, heldJump: true) {
-                restoredDriver.residency(focus: $0)
-            }
+            let expected = try uninterrupted.advance(horizontal: input.horizontal, jump: input.jump,
+                                                     heldJump: input.heldJump) { driver.residency(focus: $0) }
+            let report = try restored.advance(horizontal: input.horizontal, jump: input.jump,
+                                              heldJump: input.heldJump) { restoredDriver.residency(focus: $0) }
             XCTAssertEqual(report.installed, expected.installed, "tick \(tick)")
             XCTAssertEqual(report.installedFromStore, expected.installedFromStore, "tick \(tick)")
             XCTAssertEqual(report.evicted, expected.evicted, "tick \(tick)")
@@ -209,9 +218,9 @@ final class StreamedRunSaveResumeTests: XCTestCase {
                 XCTAssertNotEqual(try restored.snapshot.material(at: blastCenter), .solid,
                                   "the painted blast applies after resume")
             }
-            if report.installedFromStore.contains(rChunk) {
+            if report.installedFromStore.contains(r.chunk) {
                 rReinstalled = true
-                XCTAssertEqual(try restored.snapshot.material(at: r), rMaterial)
+                XCTAssertEqual(try restored.snapshot.material(at: r.cell), r.material)
             }
         }
         XCTAssertTrue(rReinstalled, "chunk(R) reinstalls from the store after resume")

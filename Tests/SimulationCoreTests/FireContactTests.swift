@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 
@@ -33,7 +34,7 @@ final class FireContactTests: XCTestCase {
     }
 
     func testQueuedFireQuenchedOrErasedBeforeSamplingNeverHits() throws {
-        var run = try BeaconRun()
+        var run = try BeaconRun(seed: DailyWorld.seed)
         for _ in 0..<30 { try run.advance(horizontal: 0, jump: false) }
         // Character body after 30 advances: x: -2..2, y: -1..7 (standing on ground at y=-2)
         // Place fire and water above character body
@@ -52,14 +53,14 @@ final class FireContactTests: XCTestCase {
     }
 
     func testMovementAwayAndFireExpirationBeforeSampling() throws {
-        var run = try BeaconRun()
+        var run = try BeaconRun(seed: DailyWorld.seed)
         for _ in 0..<30 { try run.advance(horizontal: 0, jump: false) }
         try run.paint(.fire, at: .init(x: 0, y: 0))
         try run.advance(horizontal: 0, jump: true)
         XCTAssertEqual(run.character.position.y, 2)
         XCTAssertEqual(run.health, 3)
 
-        run = try BeaconRun()
+        run = try BeaconRun(seed: DailyWorld.seed)
         for _ in 0..<30 { try run.advance(horizontal: 0, jump: false) }
         let fire = CellPosition(x: 3, y: 0)
         try run.paint(.fire, at: fire)
@@ -74,7 +75,7 @@ final class FireContactTests: XCTestCase {
 
     func testBurningOilMovesIntoBodyAndQuenchesBeforeContact() throws {
         func setup() throws -> BeaconRun {
-            var run = try BeaconRun()
+            var run = try BeaconRun(seed: DailyWorld.seed)
             for _ in 0..<30 { try run.advance(horizontal: 0, jump: false) }
             for p in [CellPosition(x: 0, y: 11), .init(x: 1, y: 12)] {
                 try run.paint(.solid, at: p)
@@ -112,7 +113,7 @@ final class FireContactTests: XCTestCase {
     }
 
     func testRealBurningPitchEdgeAndWaterQuench() throws {
-        var run = try BeaconRun()
+        var run = try BeaconRun(seed: DailyWorld.seed)
         for _ in 0..<30 { try run.advance(horizontal: 0, jump: false) }
         // Build a burning pitch cell just beyond the player's right edge.
         let pitch = CellPosition(x: 3, y: 2)
@@ -143,7 +144,7 @@ final class FireContactTests: XCTestCase {
     }
 
     func testWaterPreventsAdjacentPitchIgnitionDamage() throws {
-        var run = try BeaconRun()
+        var run = try BeaconRun(seed: DailyWorld.seed)
         for _ in 0..<30 { try run.advance(horizontal: 0, jump: false) }
         let pitch = CellPosition(x: 3, y: 2)
         try run.paint(.pitch, at: pitch)
@@ -163,7 +164,7 @@ final class FireContactTests: XCTestCase {
     }
 
     func testFallPrecedesFireAndRestartClearsHitAndEdits() throws {
-        let session = BeaconRunSession(seed: 42)
+        let session = BeaconRunSession(seed: DailyWorld.seed)
         var run = try session.restart()
         while run.outcome == .playing && run.character.position.y > -17 {
             try run.advance(horizontal: 1, jump: false)
@@ -185,7 +186,7 @@ final class FireContactTests: XCTestCase {
 
     func testFireReplayIncludesHitState() throws {
         func play() throws -> BeaconRun {
-            var run = try BeaconRun(seed: 42)
+            var run = try BeaconRun(seed: DailyWorld.seed)
             try run.paint(.fire, at: run.character.position)
             for _ in 0..<45 { try run.advance(horizontal: 0, jump: false, activeChunks: frozen) }
             return run

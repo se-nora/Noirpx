@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 import GamePresentation
 @testable import GamePersistence
@@ -6,7 +7,7 @@ import GamePresentation
 /// The save-slot sidecar of a streamed run, and the store constants that
 /// GamePersistence writes as literals because it cannot import this module.
 final class StreamedSaveSlotMetadataTests: XCTestCase {
-    private static let seed: UInt64 = 0x5717_EA3D_0000_00C4
+    private static let seed: UInt64 = DailyWorld.seed
 
     func testStoreStreamedCapEqualsLargestCodecSave() {
         XCTAssertEqual(SaveStore.maximumStreamedDataFileBytes, UInt64(StreamedRunCodec.maximumEncodedByteCount))

@@ -10,7 +10,7 @@ import XCTest
 @MainActor
 final class GameModelStingerTests: XCTestCase {
 
-    private static let runSeed: UInt64 = 4_242
+    private static let runSeed = DailyWorld.seed
     private static let runStart = "sting/run_start"
     private static let death = "sting/death"
     private static let newBest = "sting/new_best"
@@ -282,7 +282,7 @@ final class GameModelStingerTests: XCTestCase {
         model.update(at: ProcessInfo.processInfo.systemUptime)
         XCTAssertEqual(model.appScreen, .title)
 
-        startCaveRun(model, seed: Self.runSeed + 1)
+        startCaveRun(model, seed: DailyWorld.seeds[1])
         pumpRounds(model, 5)
         XCTAssertEqual(playedKeys(engine: engine, lines: lines), [Self.runStart, Self.runStart])
     }

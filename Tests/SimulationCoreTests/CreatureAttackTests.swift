@@ -1,6 +1,7 @@
 /// Tests for creature attack archetypes: wind-up telegraphs, cooldowns,
 /// line-of-sight, projectile/explosion spawning, healing, and fleeing.
 @testable import SimulationCore
+import WorldTestSupport
 import XCTest
 
 final class CreatureAttackTests: XCTestCase {
@@ -369,7 +370,7 @@ final class CreatureAttackTests: XCTestCase {
     // MARK: - Deterministic replay
 
     func testDeterministicReplay() throws {
-        let base = try CaveRun(seed: 12345, width: 256, height: 128)
+        let base = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let playerPos = CellPosition(x: base.world.spawn.x + 200, y: base.world.spawn.y - 200)
 
         let spitling = Creature(id: 1, kind: .spitling, position: CellPosition(x: 0, y: 0))

@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import GamePresentation
 import SimulationCore
@@ -10,7 +11,7 @@ final class RenderFrameContractTests: XCTestCase {
 
     /// Same seed → identical RenderFrame sequence for N ticks.
     func testDeterministicRenderFrameSequence() throws {
-        let seed: UInt64 = 0x1234_5678_9ABC_DEF0
+        let seed: UInt64 = DailyWorld.seed
         var frames: [RenderFrame] = []
         var previousSnapshot: SimulationSnapshot? = nil
         var animationTracking = CreatureAnimationTracking()
@@ -64,7 +65,7 @@ final class RenderFrameContractTests: XCTestCase {
     /// materialDirtyRects covers exactly cells + thermal that changed.
     func testMaterialDirtyRectsMatchChanges() throws {
         let config = CaveBiomeRoster.config(forLevel: 1, height: 256)
-        var run = try CaveRun(seed: 42, width: 512, height: 256, level: 1, biomeConfig: config)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 512, height: 256, level: 1, biomeConfig: config)
         var animationTracking = CreatureAnimationTracking()
 
         // First frame - all visible chunks should be dirty
@@ -116,7 +117,7 @@ final class RenderFrameContractTests: XCTestCase {
     /// Creatures match simulation state (count, positions, kinds, states, facing, hitFlash, animationPhase).
     func testCreaturesMatchSimulation() throws {
         let config = CaveBiomeRoster.config(forLevel: 1, height: 256)
-        var run = try CaveRun(seed: 42, width: 512, height: 256, level: 1, biomeConfig: config)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 512, height: 256, level: 1, biomeConfig: config)
         var animationTracking = CreatureAnimationTracking()
 
         try run.advance(horizontal: 0, jump: false, heldJump: false, activeChunks: nil)
@@ -161,7 +162,7 @@ final class RenderFrameContractTests: XCTestCase {
     /// Lights match emissive materials in active chunks + player light + ambient.
     func testLightsMatchEmissiveMaterials() throws {
         let config = CaveBiomeRoster.config(forLevel: 1, height: 256)
-        var run = try CaveRun(seed: 42, width: 512, height: 256, level: 1, biomeConfig: config)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 512, height: 256, level: 1, biomeConfig: config)
         let character = FixtureCharacter(position: run.world.spawn)
         var animationTracking = CreatureAnimationTracking()
 
@@ -212,7 +213,7 @@ final class RenderFrameContractTests: XCTestCase {
     /// Camera target follows character.
     func testCameraTargetFollowsCharacter() throws {
         let config = CaveBiomeRoster.config(forLevel: 1, height: 256)
-        var run = try CaveRun(seed: 42, width: 512, height: 256, level: 1, biomeConfig: config)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 512, height: 256, level: 1, biomeConfig: config)
 
         // First frame
         try run.advance(horizontal: 0, jump: false, heldJump: false, activeChunks: nil)
@@ -265,7 +266,7 @@ final class RenderFrameContractTests: XCTestCase {
     /// No simulation mutation from renderer side (digest unchanged after rasterizeFromRenderFrame).
     func testNoSimulationMutation() throws {
         let config = CaveBiomeRoster.config(forLevel: 1, height: 256)
-        var run = try CaveRun(seed: 42, width: 512, height: 256, level: 1, biomeConfig: config)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 512, height: 256, level: 1, biomeConfig: config)
         let character = FixtureCharacter(position: run.world.spawn)
         var animationTracking = CreatureAnimationTracking()
 
@@ -321,7 +322,7 @@ final class RenderFrameContractTests: XCTestCase {
     /// Thermal-only changes (burning pitch/oil) produce dirty rects.
     func testThermalChangesProduceDirtyRects() throws {
         let config = CaveBiomeRoster.config(forLevel: 1, height: 256)
-        var run = try CaveRun(seed: 42, width: 512, height: 256, level: 1, biomeConfig: config)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 512, height: 256, level: 1, biomeConfig: config)
         var animationTracking = CreatureAnimationTracking()
 
         // Advance until we find some pitch or oil to ignite
@@ -374,7 +375,7 @@ final class RenderFrameContractTests: XCTestCase {
     /// Particle emitters include blast flash, projectile impacts, debris, and creature death blood.
     func testParticleEmittersComplete() throws {
         let config = CaveBiomeRoster.config(forLevel: 1, height: 256)
-        var run = try CaveRun(seed: 42, width: 512, height: 256, level: 1, biomeConfig: config)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 512, height: 256, level: 1, biomeConfig: config)
         var animationTracking = CreatureAnimationTracking()
 
         try run.advance(horizontal: 0, jump: false, heldJump: false, activeChunks: nil)
@@ -420,7 +421,7 @@ final class RenderFrameContractTests: XCTestCase {
     /// Dirty rects are sorted chunk-order (y then x).
     func testDirtyRectsSortedChunkOrder() throws {
         let config = CaveBiomeRoster.config(forLevel: 1, height: 256)
-        var run = try CaveRun(seed: 42, width: 512, height: 256, level: 1, biomeConfig: config)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 512, height: 256, level: 1, biomeConfig: config)
         var animationTracking = CreatureAnimationTracking()
 
         try run.advance(horizontal: 0, jump: false, heldJump: false, activeChunks: nil)

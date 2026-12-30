@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 
@@ -243,7 +244,7 @@ final class ModifierSpellTests: XCTestCase {
     // MARK: - DamageBonus plumbing (spawn → entity → creature damage)
 
     func testDamageBonusPlumbingThroughCreatureDamage() throws {
-        let base = try CaveRun(seed: 1, width: 256, height: 128)
+        let base = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let spawn = base.world.spawn
         let crawler = Creature(id: 1, kind: .crawler, position: spawn)
 
@@ -272,7 +273,7 @@ final class ModifierSpellTests: XCTestCase {
     }
 
     func testDamagePlusPlumbingThroughCreatureDamage() throws {
-        let base = try CaveRun(seed: 2, width: 256, height: 128)
+        let base = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let spawn = base.world.spawn
         let crawler = Creature(id: 1, kind: .crawler, position: spawn)
 
@@ -301,7 +302,7 @@ final class ModifierSpellTests: XCTestCase {
     }
 
     func testDamageBonusDoesNotApplyWhenNoProjectileHits() throws {
-        let base = try CaveRun(seed: 3, width: 256, height: 128)
+        let base = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let spawn = base.world.spawn
         let crawler = Creature(id: 1, kind: .crawler, position: spawn)
 
@@ -339,8 +340,8 @@ final class ModifierSpellTests: XCTestCase {
             return run
         }
 
-        let first = try replay(seed: 42)
-        let second = try replay(seed: 42)
+        let first = try replay(seed: DailyWorld.seed)
+        let second = try replay(seed: DailyWorld.seed)
         XCTAssertEqual(first.simulation.snapshot, second.simulation.snapshot)
     }
 
@@ -388,7 +389,7 @@ final class ModifierSpellTests: XCTestCase {
         // Single hit: (1 + 10) * 1 = 11 → dead
         // Two hits: (1 + 10) * 2 = 22 → dead
         // Small bonus 1: (1 + 1) * 1 = 2 → health = 1, alive
-        let base = try CaveRun(seed: 1, width: 256, height: 128)
+        let base = try CaveRun(seed: DailyWorld.seeds[0], width: 256, height: 128)
         let spawn = base.world.spawn
         let crawler = Creature(id: 1, kind: .crawler, position: spawn)
 
@@ -413,7 +414,7 @@ final class ModifierSpellTests: XCTestCase {
         XCTAssertEqual(run.creatures[0].health, 0)
 
         // Multi-hit: two hits with damageBonus=10 each
-        let base2 = try CaveRun(seed: 2, width: 256, height: 128)
+        let base2 = try CaveRun(seed: DailyWorld.seeds[1], width: 256, height: 128)
         let spawn2 = base2.world.spawn
         let crawler2 = Creature(id: 1, kind: .crawler, position: spawn2)
 
@@ -444,7 +445,7 @@ final class ModifierSpellTests: XCTestCase {
         XCTAssertEqual(run2.creatures[0].health, 0)
 
         // Partial damage: crawler with single hit damageBonus=1
-        let base3 = try CaveRun(seed: 3, width: 256, height: 128)
+        let base3 = try CaveRun(seed: DailyWorld.seeds[2], width: 256, height: 128)
         let spawn3 = base3.world.spawn
         let crawler3 = Creature(id: 1, kind: .crawler, position: spawn3)
 
@@ -475,7 +476,7 @@ final class ModifierSpellTests: XCTestCase {
         // Single hit: (1 + 5) * 1 = 6 → dead
         // Two hits: (1 + 5) * 2 = 12 → dead
         // Small bonus 1: (1 + 1) * 1 = 2 → health = 1, alive
-        let base = try CaveRun(seed: 4, width: 256, height: 128)
+        let base = try CaveRun(seed: DailyWorld.seeds[0], width: 256, height: 128)
         let spawn = base.world.spawn
         let crawler = Creature(id: 1, kind: .crawler, position: spawn)
 
@@ -500,7 +501,7 @@ final class ModifierSpellTests: XCTestCase {
         XCTAssertEqual(run.creatures[0].health, 0)
 
         // Multi-hit: two hits with damageBonus=5 each
-        let base2 = try CaveRun(seed: 5, width: 256, height: 128)
+        let base2 = try CaveRun(seed: DailyWorld.seeds[1], width: 256, height: 128)
         let spawn2 = base2.world.spawn
         let crawler2 = Creature(id: 1, kind: .crawler, position: spawn2)
 
@@ -531,7 +532,7 @@ final class ModifierSpellTests: XCTestCase {
         XCTAssertEqual(run2.creatures[0].health, 0)
 
         // Partial damage: single hit damageBonus=1
-        let base3 = try CaveRun(seed: 6, width: 256, height: 128)
+        let base3 = try CaveRun(seed: DailyWorld.seeds[2], width: 256, height: 128)
         let spawn3 = base3.world.spawn
         let crawler3 = Creature(id: 1, kind: .crawler, position: spawn3)
 
@@ -564,7 +565,7 @@ final class ModifierSpellTests: XCTestCase {
         let modifiedBp = controller.applyModifierForTest(RecipeRegistry.blueprintById["heavy_shot"]!, to: [baseBp])[0]
         XCTAssertEqual(modifiedBp.damageBonus, 10, "heavy_shot sets damageBonus=10")
 
-        let base = try CaveRun(seed: 1, width: 256, height: 128)
+        let base = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let spawn = base.world.spawn
         // Crawler 1 cell to the right of spawn
         let crawlerPos = CellPosition(x: spawn.x + 1, y: spawn.y)
@@ -596,7 +597,7 @@ final class ModifierSpellTests: XCTestCase {
         let modifiedBp = controller.applyModifierForTest(RecipeRegistry.blueprintById["damage_plus"]!, to: [baseBp])[0]
         XCTAssertEqual(modifiedBp.damageBonus, 5, "damage_plus sets damageBonus=5")
 
-        let base = try CaveRun(seed: 2, width: 256, height: 128)
+        let base = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let spawn = base.world.spawn
         let crawlerPos = CellPosition(x: spawn.x + 1, y: spawn.y)
         let crawler = Creature(id: 1, kind: .crawler, position: crawlerPos)
@@ -623,7 +624,7 @@ final class ModifierSpellTests: XCTestCase {
         let baseBp = RecipeRegistry.blueprintById["firebolt"]!
         XCTAssertEqual(baseBp.damageBonus, 0)
 
-        let base = try CaveRun(seed: 3, width: 256, height: 128)
+        let base = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let spawn = base.world.spawn
         let crawlerPos = CellPosition(x: spawn.x + 1, y: spawn.y)
         let crawler = Creature(id: 1, kind: .crawler, position: crawlerPos)

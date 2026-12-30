@@ -1,4 +1,5 @@
 import GamePresentation
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 
@@ -9,25 +10,25 @@ final class StreamedWorkerCountTests: XCTestCase {
     /// A spawn-pad run on `workers` workers with a fresh camera's residency.
     private func run(workers: Int) throws -> StreamedRun {
         var camera = StreamedRunCamera()
-        return try StreamedRun(seed: 7, workers: workers) { camera.residency(focus: $0) }
+        return try StreamedRun(seed: DailyWorld.seed, workers: workers) { camera.residency(focus: $0) }
     }
 
     func testWorldAndRunReportTheirWorkerCount() throws {
         for workers in [1, 2, 4] {
-            XCTAssertEqual(try StreamedWorld(seed: 7, workers: workers).workerCount, workers)
+            XCTAssertEqual(try StreamedWorld(seed: DailyWorld.seed, workers: workers).workerCount, workers)
             XCTAssertEqual(try run(workers: workers).workerCount, workers)
         }
     }
 
     func testDefaultWorkerCountIsOne() throws {
         var camera = StreamedRunCamera()
-        XCTAssertEqual(try StreamedWorld(seed: 7).workerCount, 1)
-        XCTAssertEqual(try StreamedRun(seed: 7) { camera.residency(focus: $0) }.workerCount, 1)
+        XCTAssertEqual(try StreamedWorld(seed: DailyWorld.seed).workerCount, 1)
+        XCTAssertEqual(try StreamedRun(seed: DailyWorld.seed) { camera.residency(focus: $0) }.workerCount, 1)
     }
 
     func testOutOfRangeWorkerCountThrowsInvalidWorkerCount() {
         for workers in [0, SimulationSchedule.maximumWorkerCount + 1] {
-            XCTAssertThrowsError(try StreamedWorld(seed: 7, workers: workers)) { error in
+            XCTAssertThrowsError(try StreamedWorld(seed: DailyWorld.seed, workers: workers)) { error in
                 guard case .invalidWorkerCount(let count)? = error as? SimulationError else {
                     return XCTFail("StreamedWorld, workers \(workers): unexpected error \(error)")
                 }
@@ -43,7 +44,7 @@ final class StreamedWorkerCountTests: XCTestCase {
     }
 
     func testInstallBudgetIsCheckedBeforeWorkerCount() {
-        XCTAssertThrowsError(try StreamedWorld(seed: 7, installBudgetPerTick: 0, workers: 0)) { error in
+        XCTAssertThrowsError(try StreamedWorld(seed: DailyWorld.seed, installBudgetPerTick: 0, workers: 0)) { error in
             guard case .invalidInstallBudget(let budget)? = error as? StreamedWorldError else {
                 return XCTFail("unexpected error \(error)")
             }

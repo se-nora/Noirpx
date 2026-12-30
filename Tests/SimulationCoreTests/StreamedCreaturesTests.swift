@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 import GamePresentation
 @testable import SimulationCore
@@ -103,7 +104,7 @@ final class StreamedCreaturesTests: XCTestCase {
         var sawCreature = false
         for tick in 1...300 {
             let input = controller.input(for: run.character)
-            try run.advance(horizontal: input.horizontal, jump: input.jump) { camera.residency(focus: $0) }
+            try run.advance(horizontal: input.horizontal, jump: input.jump, heldJump: input.heldJump) { camera.residency(focus: $0) }
             let eligible = StreamedCreatures.eligibleChunks(of: run.world)
             regions.insert(eligible)
             XCTAssertEqual(run.creaturePopulation.populatedChunks, Set(eligible), "tick \(tick)")
@@ -121,24 +122,35 @@ final class StreamedCreaturesTests: XCTestCase {
     /// id and identity while its plan chunk leaves and returns, and is not
     /// spawned a second time.
     func testWanderedCreatureKeepsIdentityAndIsNotRespawned() throws {
+        // The first home focus east of `baseFocus` that lists a planned
+        // creature with a simulated chunk east of its plan chunk.
         var population = StreamedCreatures()
         var world = try makeWorld(population: &population)
-        let focusChunk = ChunkPosition(cell: baseFocus)
-        let creature = try XCTUnwrap(population.creatures.first {
-            (population.identity(of: $0.id)?.chunk.x ?? .max) < focusChunk.x + StreamedWorld.simulatedRadius
-        }, "a planned creature with a simulated chunk east of its plan chunk")
+        var homeShift = 0
+        func wanderer() -> Creature? {
+            population.creatures.first {
+                (population.identity(of: $0.id)?.chunk.x ?? .max)
+                    < ChunkPosition(cell: focus(shiftedBy: homeShift)).x + StreamedWorld.simulatedRadius
+            }
+        }
+        while wanderer() == nil, homeShift < 100 {
+            homeShift += 10
+            population = StreamedCreatures()
+            world = try makeWorld(population: &population, focus: focus(shiftedBy: homeShift))
+        }
+        let creature = try XCTUnwrap(wanderer(), "no home focus lists such a creature")
         let identity = try XCTUnwrap(population.identity(of: creature.id))
         population.testMove(id: creature.id, to: CellPosition(x: creature.position.x + SimulationGrid.chunkSize,
                                                               y: creature.position.y))
 
         // The plan chunk leaves the simulated chunks; the creature's anchor,
         // one chunk east of it, stays.
-        try jump(&world, &population, to: focus(shiftedBy: identity.chunk.x + 5 - focusChunk.x))
+        try jump(&world, &population, to: focus(shiftedBy: identity.chunk.x + 5 - ChunkPosition(cell: baseFocus).x))
         XCTAssertFalse(StreamedCreatures.eligibleChunks(of: world).contains(identity.chunk))
         XCTAssertEqual(holders(of: identity, in: population).map(\.id), [creature.id])
 
         // The plan chunk returns and is populated without a second copy.
-        try jump(&world, &population, to: baseFocus)
+        try jump(&world, &population, to: focus(shiftedBy: homeShift))
         XCTAssertTrue(population.populatedChunks.contains(identity.chunk))
         XCTAssertEqual(holders(of: identity, in: population).map(\.id), [creature.id])
         let listed = listedIdentities(population)
@@ -173,13 +185,23 @@ final class StreamedCreaturesTests: XCTestCase {
 
     // MARK: - Killed spawns
 
-    /// The killed-spawn tests' home focus, whose simulated chunks plan
-    /// several creatures; `baseFocus` serves as the away focus.
-    private var killedHome: CellPosition { focus(shiftedBy: 10) }
+    /// The killed-spawn tests' home focus: the first one east of `baseFocus`
+    /// whose simulated chunks hold at least three planned creatures, one of
+    /// them in a territory. `baseFocus` serves as the away focus.
+    private func killedHome() throws -> CellPosition {
+        for shift in stride(from: 10, through: 100, by: 10) {
+            var population = StreamedCreatures()
+            let home = focus(shiftedBy: shift)
+            _ = try makeWorld(population: &population, focus: home)
+            if population.creatures.count >= 3, !population.territoryMemberIds.isEmpty { return home }
+        }
+        return try XCTUnwrap(nil, "seed \(seed) has no home focus with three creatures and a territory")
+    }
 
     func testKilledSpawnDoesNotReturn() throws {
         var population = StreamedCreatures()
-        var world = try makeWorld(population: &population, focus: killedHome)
+        let home = try killedHome()
+        var world = try makeWorld(population: &population, focus: home)
         XCTAssertGreaterThanOrEqual(population.creatures.count, 2, "the home chunks plan several creatures")
         let creature = try XCTUnwrap(population.creatures.first)
         let identity = try XCTUnwrap(population.identity(of: creature.id))
@@ -192,7 +214,7 @@ final class StreamedCreaturesTests: XCTestCase {
 
         try jump(&world, &population, to: baseFocus)
         XCTAssertTrue(holders(of: identity, in: population).isEmpty)
-        try jump(&world, &population, to: killedHome)
+        try jump(&world, &population, to: home)
         XCTAssertTrue(holders(of: identity, in: population).isEmpty)
         XCTAssertTrue(population.isKilled(identity))
         XCTAssertFalse(population.creatures.isEmpty, "the other planned creatures return")
@@ -203,7 +225,8 @@ final class StreamedCreaturesTests: XCTestCase {
     /// the first, which then returns.
     func testKilledRecordForgetsOldestKill() throws {
         var population = StreamedCreatures(maxLive: 1, maxKilled: 2)
-        var world = try makeWorld(population: &population, focus: killedHome)
+        let home = try killedHome()
+        var world = try makeWorld(population: &population, focus: home)
         XCTAssertGreaterThanOrEqual(plan(of: world).count, 3, "the home chunks plan three creatures")
         func living() -> [Creature] { population.creatures.filter(\.alive) }
 
@@ -220,7 +243,7 @@ final class StreamedCreaturesTests: XCTestCase {
             XCTAssertLessThanOrEqual(living().count, 1, "round \(round)")
             try jump(&world, &population, to: baseFocus)
             XCTAssertLessThanOrEqual(living().count, 1, "round \(round)")
-            try jump(&world, &population, to: killedHome)
+            try jump(&world, &population, to: home)
         }
         XCTAssertEqual(spawned.count, 4)
         XCTAssertEqual(Set(spawned.prefix(3)).count, 3, "each kill makes way for another planned creature")
@@ -231,14 +254,18 @@ final class StreamedCreaturesTests: XCTestCase {
 
     // MARK: - Run fixtures
 
-    /// A spawn-pad run whose spawn room has a solid floor row and empty rows
-    /// above it 24 cells either side of the character, and an empty band 20
-    /// to 31 rows above the pad 60 cells either side, after one tick.
+    /// A spawn-pad run whose spawn room has a solid floor and empty rows above
+    /// it 24 cells either side of the character, and an empty band 20 to 35
+    /// rows above the pad 60 cells either side, after one tick. The floor is
+    /// deeper than a grub's blast, which would throw the world's own materials
+    /// into a crawler's way.
     private func makePadRun(hitPoints: Int, camera: inout StreamedRunCamera) throws -> StreamedRun {
         var run = try StreamedRun(seed: seed) { camera.residency(focus: $0) }
         run.testSetHealth(hitPoints)
         for x in (run.spawn.x - 24)...(run.spawn.x + 24) {
-            XCTAssertTrue(try run.paint(.solid, at: CellPosition(x: x, y: run.spawn.y - 1)))
+            for y in (run.spawn.y - 6)..<run.spawn.y {
+                XCTAssertTrue(try run.paint(.solid, at: CellPosition(x: x, y: y)))
+            }
             for y in run.spawn.y..<(run.spawn.y + 12) {
                 let cell = CellPosition(x: x, y: y)
                 if !run.character.contains(cell) {
@@ -247,7 +274,7 @@ final class StreamedCreaturesTests: XCTestCase {
             }
         }
         for x in (run.spawn.x - 60)...(run.spawn.x + 60) {
-            for y in (run.spawn.y + 20)...(run.spawn.y + 31) {
+            for y in (run.spawn.y + 20)...(run.spawn.y + 35) {
                 XCTAssertTrue(try run.paint(.empty, at: CellPosition(x: x, y: y)))
             }
         }
@@ -262,12 +289,12 @@ final class StreamedCreaturesTests: XCTestCase {
 
     /// Adds a crawler in the pad run's open-air band, kills it and returns
     /// its body cells; the next step queues its remains. Slots 0 to 23 sit 5
-    /// columns apart on the band's floor, slots 24 to 47 7 rows higher, so
-    /// no helper lands where earlier remains lie.
+    /// columns apart, clear of the world's own creatures on the band's floor,
+    /// slots 24 to 47 7 rows higher, so no helper lands where earlier remains lie.
     @discardableResult
     private func killHelper(in run: inout StreamedRun, slot: Int) -> [CellPosition] {
         XCTAssertLessThan(slot, 48, "the band holds 48 helpers")
-        let origin = CellPosition(x: run.spawn.x - 60 + 5 * (slot % 24), y: run.spawn.y + 20 + 7 * (slot / 24))
+        let origin = CellPosition(x: run.spawn.x - 60 + 5 * (slot % 24), y: run.spawn.y + 24 + 7 * (slot / 24))
         let id = run.testAddCreature(kind: .crawler, position: origin)
         XCTAssertNotEqual(id, 0, "helper \(slot) spawns")
         run.testKillCreature(id: id)
@@ -642,7 +669,7 @@ final class StreamedCreaturesTests: XCTestCase {
         func isListed(_ id: UInt64) -> Bool { population.creatures.contains { $0.id == id } }
 
         // Without a focus no chunk is simulated, so every creature goes.
-        let home = killedHome
+        let home = try killedHome()
         XCTAssertNotEqual(population.testAdd(kind: .crawler, position: home, character: farCharacter), 0)
         step(true)
         XCTAssertTrue(population.creatures.isEmpty)
@@ -663,14 +690,18 @@ final class StreamedCreaturesTests: XCTestCase {
 
         // A pack of three and a worm step beside the planned creatures, in a
         // walled empty room so that no hazard of the cave reaches them.
-        for y in (home.y - 4)...(home.y + 24) {
-            for x in (home.x - 60)...(home.x + 60) {
-                let isRoom = (home.y..<(home.y + 20)).contains(y) && abs(x - home.x) < 56
-                try world.enqueue(SimulationCommand(tick: world.currentTick + 1, position: CellPosition(x: x, y: y),
-                                                    material: isRoom ? .empty : .solid))
-            }
+        // Strokes, because a tick applies at most
+        // `Simulation.maxSpellCommandsPerTick` single cells.
+        for (radius, material) in [(15, Material.solid), (11, .empty)] {
+            try world.enqueuePaintStroke(from: CellPosition(x: home.x - 48, y: home.y + 10),
+                                         to: CellPosition(x: home.x + 48, y: home.y + 10),
+                                         radius: radius, material: material, tick: world.currentTick + 1)
         }
         try advance(true)
+        for x in (home.x - 48)...(home.x + 48) {
+            XCTAssertEqual(world.simulation.material(at: CellPosition(x: x, y: home.y - 1)), .solid, "floor at \(x)")
+            XCTAssertEqual(world.simulation.material(at: CellPosition(x: x, y: home.y)), .empty, "room at \(x)")
+        }
         let leader = population.testAdd(kind: .scuttler, position: home, character: farCharacter)
         XCTAssertNotEqual(leader, 0)
         for offset in 1...2 {
@@ -704,7 +735,14 @@ final class StreamedCreaturesTests: XCTestCase {
 
         // A creature falls out of the lowest simulated row during a step.
         let bottom = region.y.lowerBound * SimulationGrid.chunkSize
-        for y in (bottom - 24)...(bottom + 12) {
+        // The shaft is walled and roofed so that nothing loose slides into it.
+        // Strokes write only the simulated rows; commands dig the rows below.
+        for (radius, material) in [(8, Material.solid), (6, .empty)] {
+            try world.enqueuePaintStroke(from: CellPosition(x: home.x + 3, y: bottom + 12),
+                                         to: CellPosition(x: home.x + 3, y: bottom),
+                                         radius: radius, material: material, tick: world.currentTick + 1)
+        }
+        for y in (bottom - 10)..<bottom {
             for x in (home.x - 2)...(home.x + 8) {
                 try world.enqueue(SimulationCommand(tick: world.currentTick + 1, position: CellPosition(x: x, y: y),
                                                     material: .empty))
@@ -788,7 +826,10 @@ final class StreamedCreaturesTests: XCTestCase {
         }
 
         XCTAssertNotEqual(run.testAddCreature(kind: .suicidegrub, position: rightOfCharacter(run, gap: 1)), 0)
-        let target = run.testAddCreature(kind: .crawler, position: CellPosition(x: run.spawn.x - 12, y: run.spawn.y))
+        // Beside the character: one grain of the grub's remains would stop a
+        // crawler that still had to walk up.
+        let target = run.testAddCreature(kind: .crawler, position: CellPosition(
+            x: run.spawn.x - species(for: .crawler).width, y: run.spawn.y))
         XCTAssertNotEqual(target, 0)
         var bitten = false
         var largestLoss = 0

@@ -359,17 +359,16 @@ rounded down to a multiple of 256; the generator's pocket thresholds keep each r
 that `StreamedWorldContentBudgetTests` samples (6 per band) within 3/4 of it
 once each band's generated count is scaled by its charged reaction factor, the rounded-up ratio of live to generated acting-cell
 peak that `STREAMING_GROWTH` measures on the moving camera path (phased,
-WORKERS=2) or a higher inherited floor: 1 in bands 0 and 2 to 5 (ratio 1.000),
-9 in the lava-primary bands 1 and 6 (path ratios 2.972 and 1.654, below the
-floor), and 3 in band 7 (path ratio 0.958, dwell ratio 1.778, magic liquid
-turning its rock walls into acting products; the floor is the ratio of a window
-of small pockets). A region outside that sample can exceed 3/4: one
-`--streaming` band 6 region generated 352 acting cells, 3,168 at the charged
-factor of 9, above 2,496 and under the 3,328 budget, while the test's band 6
-regions reach 188 generated. The band's measured live peak, 582, is a separate
-maximum over the band's samples, not necessarily that region's.
+WORKERS=2), or the growth of the band's densest regions where that is higher:
+1 in bands 0 and 2 to 5 (ratio 1.000), 6 and 5 in the lava-primary bands 1 and
+6 (path ratios 2.972 and 1.654, densest regions 5.28 and 4.93), and 2 in band 7
+(path ratio 0.958, dwell ratio 1.778, densest regions 1.72, magic liquid turning
+its rock walls into acting products). Over 60 worlds and 2,400 regions per band
+the densest generate 234, 430 and 1,007 acting cells in bands 1, 6 and 7, so
+1,404, 2,150 and 2,014 at their factors, all within 2,496; the highest count
+those regions reached in 1,200 ticks, every pocket opened and lit, was 1,804.
 Bands 1 and 6 have the highest pocket thresholds (61,500 and
-60,750) for that factor, and the run's acting-cell peak is 945 of 3,328, in
+60,750) for their growth, and the run's acting-cell peak is 945 of 3,328, in
 band 0. A camera held still for 3,600 ticks on the densest of 28 windows per
 band measured the dwell factors 1, 2, 1, 1, 1, 1, 2, 2 (bands 0 to 7; highest
 live peak 1,269, in band 7), so no band is over budget at its dwell factor; that
@@ -2272,15 +2271,14 @@ it is merged into `main`; delivery moves its file to
   boundaries and seams of rock between materials. Each band's two pocket
   materials come from a rule over the roster's placement data, not from a
   hand-written list, so terrain follows the roster and the pocket threshold is
-  the only per-band knob. It is bounded on both sides: from above by the view at each gallery
-  start, which must show the band's pockets, and from below by the acting-cell
+  the only per-band knob. It is bounded on both sides: from above by the views along each
+  gallery, most of which must show the band's pockets, and from below by the acting-cell
   budget. Rejected: every material scoring at least 3/4 of the top one (a
   cutoff that flips on small data changes and varies the palette size) and
   every placed material (bands stop being distinct). Tradeoff: the lava-primary
-  bands 1 and 6 are charged an inherited reaction factor of 9 although they
-  measure 3 and 2 on the camera path and 2 each held still, so their pockets are
-  sparser than the measurement alone requires; only a higher measurement
-  replaces the floor. See
+  bands 1 and 6 are charged reaction factors of 6 and 5, the growth of their
+  densest regions, although they measure 3 and 2 on the camera path and 2 each
+  held still, so their pockets are sparser than a typical view requires. See
   [world streaming](docs/interfaces/world-streaming.md#generator).
 - **Streamed band boundaries blend over 128 rows:** each boundary is the middle
   of a zone 128 rows tall (64 above to 63 below) in which pocket ownership
@@ -2582,7 +2580,7 @@ it is merged into `main`; delivery moves its file to
   about 0.7 ms and decoded in about 30 ms on an Apple silicon development
   machine; this is not iPhone evidence. See
   [save format](docs/interfaces/save-format.md#measured-size).
-- **Lava containment is the last generation pass:** carving, support removal
+- **Lava containment runs after all carving:** carving, support removal
   and the boss arena can each open the side or floor of a placed pool, and a
   pool can sit beside loose material that runs away, so walling at placement or
   in `sealHazards` cannot keep it in. One pass over the finished grid, after the
@@ -2594,10 +2592,11 @@ it is merged into `main`; delivery moves its file to
 - **Biome structure rooms are a late stamping pass:** each roster biome stamps
   one sealed room (a patterned interior inside a one-cell solid ring, in
   `solid` rock only) through `StructureGenerator`, after `sealHazards` and
-  before `enforceBorders`. A late pass keeps the acceptance property that a
-  world with the pass equals the same world without it except at the non-solid
-  interior cells; a pass that carved or shaped terrain earlier would move every
-  later pass's input. Materials: no timber, glass, basalt, mycelium or vine
+  before `enforceBorders`. A late pass leaves the rest of the world alone: it
+  writes only the non-solid interior cells and, in a band with no free rock, rock
+  in place of the hazards under and beside the room; a pass that carved or shaped
+  terrain earlier would move every later pass's input. Materials: no timber,
+  glass, basalt, mycelium or vine
   material exists, so the eight motifs use `solid`, `crystal`, `ice` and
   `pitch`; the kinds name the motif and a later material addition changes only
   the templates. Rooms are sealed and need digging; open-access variants (a
@@ -2609,13 +2608,14 @@ it is merged into `main`; delivery moves its file to
   The footprint grown by one cell holds none of `CaveWorldGenerator.dangerous`
   (lava, acid, gunpowder, magic liquid, fire), because acid dissolves rock,
   magic liquid transmutes it, gunpowder blasts break it and fire and lava ignite
-  pitch and melt ice. Evidence: the committed tests check all 216 structures
-  (seeds 42 and 1-8, levels 1-8) for 120 ticks and five formerly eaten worlds
-  for 600 ticks; a one-off 600-tick census over all 216 found no change at
-  margin 1 (5 changed at margin 0) and is not kept in the repository. No margin
-  width can be proven safe, since flowing and chained hazards can travel past
-  any fixed distance, and other seeds were not tested; the census is the
-  evidence, not a proof. The rooms are generated content, not a material
+  pitch and melt ice. A margin alone is not enough, since acid flows past any
+  fixed distance, so `AcidContainment` turns every acid body that could eat its
+  way to a room into rock. A wider margin was rejected because it cannot be shown
+  to be safe, and an acid-proof ring because it changes how rooms look and dig.
+  Tradeoff: a world with a room can hold less acid. Like lava containment, it
+  bumps no rules or digest version: only generated cells change. The tests check
+  the rooms on the daily seeds at every roster level.
+  The rooms are generated content, not a material
   behavior or rule, so they count toward the digest version, which every digest
   hashes as a word, and not toward `rulesVersion`. Way back: drop the pass and
   the `structureKind` fields and bump the digest version. See
@@ -2767,22 +2767,11 @@ it is merged into `main`; delivery moves its file to
   while the column collapses). The slow tier holds a baseline ratchet of 15%
   for dirty/active because marking alone cannot reach 5%
   (snapshot-dirty-precision).
-- cave_run is driven by one repeating 600-tick input script for every seed, so
-  only a seed whose character stays alive for the whole incremental measurement
-  (1000 ticks at 256x128, single-worker schedule) is supported: a run that ends early
-  measures a different workload. `CaveRunScene.supportedIncrementalSeeds` is
-  the list. The default tier fails with the seed number when a listed seed
-  dies, and the slow-tier precision gate runs cave_run on the list. A listed
-  seed that stops surviving is investigated, not swapped. Measured candidates:
-
-  | Seed | Result | Cause of death |
-  |------|--------|----------------|
-  | 999  | survives | |
-  | 42   | survives | |
-  | 123  | survives | |
-  | 7    | survives | |
-  | 2026 | dies at tick 981 at (-47, -45), measured against the removed scan pass | creature contact (crawler) |
-
+- cave_run is driven by one repeating 600-tick input script for every seed, so on
+  some seeds the character dies within the incremental measurement (1000 ticks at
+  256x128, single-worker schedule). The benchmark keeps seed 42, which survives,
+  and treats an early end as an error; the precision tests run on the daily seeds
+  and measure each run up to the tick its character dies.
 - Fixed-tick scheduling alone does not ensure determinism; rule ordering, RNG
   consumption, numeric behavior, and inputs all matter. The phased schedule
   keys its draws by cell and merges chunk metadata serially so thread timing

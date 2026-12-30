@@ -1,6 +1,7 @@
 /// Tests for gold pickup and creature gold drops in CaveRun.
 /// Covers collection on character contact, enemy drops, and replay determinism.
 @testable import SimulationCore
+import WorldTestSupport
 import XCTest
 
 final class GoldPickupTests: XCTestCase {
@@ -17,7 +18,7 @@ final class GoldPickupTests: XCTestCase {
 
     private func makeRun(creatures: [Creature] = [],
                          character: FixtureCharacter? = nil,
-                         seed: UInt64 = 42) throws -> CaveRun {
+                         seed: UInt64 = DailyWorld.seed) throws -> CaveRun {
         let base = try CaveRun(seed: seed, width: 256, height: 128)  // Pin to 256×128: test scenario sized for small world; default is now 1024×512
         let distant = character ?? FixtureCharacter(position: CellPosition(x: base.world.spawn.x + 200,
                                                                           y: base.world.spawn.y - 200))
@@ -106,7 +107,7 @@ final class GoldPickupTests: XCTestCase {
     // MARK: - Creature gold drops
 
     func testCrawlerDropsGoldOnDeath() throws {
-        let base = try CaveRun(seed: 42, width: 256, height: 128)  // Pin to 256×128: test scenario sized for small world; default is now 1024×512
+        let base = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)  // Pin to 256×128: test scenario sized for small world; default is now 1024×512
         let spawn = base.world.spawn
         let crawler = Creature(id: 1, kind: .crawler, position: spawn)
         var run = try makeRun(creatures: [crawler])
@@ -125,7 +126,7 @@ final class GoldPickupTests: XCTestCase {
     }
 
     func testCrawlerGoldDropCount() throws {
-        let base = try CaveRun(seed: 42, width: 256, height: 128)  // Pin to 256×128: test scenario sized for small world; default is now 1024×512
+        let base = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)  // Pin to 256×128: test scenario sized for small world; default is now 1024×512
         let spawn = base.world.spawn
         let crawler = Creature(id: 1, kind: .crawler, position: spawn)
         var run = try makeRun(creatures: [crawler])
@@ -144,7 +145,7 @@ final class GoldPickupTests: XCTestCase {
     }
 
     func testGoldDropsDoNotOverwriteBlood() throws {
-        let base = try CaveRun(seed: 42, width: 256, height: 128)  // Pin to 256×128: test scenario sized for small world; default is now 1024×512
+        let base = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)  // Pin to 256×128: test scenario sized for small world; default is now 1024×512
         let spawn = base.world.spawn
         let crawler = Creature(id: 1, kind: .crawler, position: spawn)
         var run = try makeRun(creatures: [crawler])
@@ -189,13 +190,13 @@ final class GoldPickupTests: XCTestCase {
             return (run.runGold, run.simulation.snapshot.digest)
         }
 
-        let (goldA, digestA) = try runWithGold(seed: 42)
-        let (goldB, digestB) = try runWithGold(seed: 42)
+        let (goldA, digestA) = try runWithGold(seed: DailyWorld.seeds[0])
+        let (goldB, digestB) = try runWithGold(seed: DailyWorld.seeds[0])
         XCTAssertEqual(goldA, goldB, "Gold collected must be deterministic for same seed")
         XCTAssertEqual(digestA, digestB, "Snapshot digest must be deterministic")
         XCTAssertGreaterThan(goldA, 0, "Should collect adjacent gold")
 
-        let (_, digestC) = try runWithGold(seed: 1)
+        let (_, digestC) = try runWithGold(seed: DailyWorld.seeds[1])
         XCTAssertNotEqual(digestA, digestC, "Different seeds produce different digests")
     }
 
@@ -211,8 +212,8 @@ final class GoldPickupTests: XCTestCase {
             return (run.runGold, run.simulation.snapshot.digest)
         }
 
-        let (goldA, digestA) = try runWithCrawler(seed: 42)
-        let (goldB, digestB) = try runWithCrawler(seed: 42)
+        let (goldA, digestA) = try runWithCrawler(seed: DailyWorld.seed)
+        let (goldB, digestB) = try runWithCrawler(seed: DailyWorld.seed)
         XCTAssertEqual(goldA, goldB, "Creature gold drops must be deterministic")
         XCTAssertEqual(digestA, digestB, "Snapshot digest must be deterministic with gold drops")
     }

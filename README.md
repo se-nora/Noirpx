@@ -182,11 +182,24 @@ exhaustive coverage:
 ```sh
 NOIRPX_SLOW_TESTS=1 python3 scripts/run-unit-tests.py
 ```
-- Runs all exhaustive matrices (64 seeds × 2 sizes for cave generation, 4096
-  seeds for beacon courses, 4096 warden seeds, 4096 bounded-generation
-  iterations, full deterministic-replay cross-seed divergence)
+- Runs the world sweeps (five daily seeds at each size or level for cave
+  generation) and the longer replays and measurements
 - Completes in several minutes
-- Every previously tested seed/size combination still executes
+
+**Daily seeds**: every test that generates a world starts from the same seed,
+the one of the current UTC day (`DailyWorld.seed`). A test of several worlds uses
+`DailyWorld.seeds`: that seed and four drawn from it. The log and every XCTest
+failure in a process with daily worlds name the starting seed. A failure is a
+defect, in the game or in what the test assumes, and not a reason to choose
+another seed. Two kinds of test keep their own seeds: comparisons with a stored
+result (recorded digests, saves and world fingerprints, benchmark scenes) and the
+showcase scenarios behind the comparison videos. To run the worlds of another
+day again:
+```sh
+NOIRPX_WORLD_SEED=<starting seed> NOIRPX_SLOW_TESTS=1 python3 scripts/run-unit-tests.py
+```
+`xcodebuild` hands a variable to the hosted tests only with the prefix
+`TEST_RUNNER_`: set `TEST_RUNNER_NOIRPX_WORLD_SEED` there.
 
 The `scripts/test-timings.sh` script prints a per-test timing table and total
 wall time for either tier:
@@ -760,12 +773,10 @@ set equals `allKeys`; a mismatch exits 1 after printing both lines:
 .build/release/SimBenchmark --incremental
 ```
 
-`--incremental` runs `cave_run` on its default seed, 42. The input script is the
-same for every seed, so a seed is supported for this measurement only when its
-character stays alive for all 1000 ticks:
-`CaveRunScene.supportedIncrementalSeeds` (42, 123, 999, 7). The tests check that
-each listed seed survives, and the slow-tier precision gate runs `cave_run` on
-the list.
+`--incremental` runs `cave_run` on its default seed, 42, whose character stays
+alive for all 1000 ticks; a run that ends early is an error. The precision tests
+run `cave_run` on the daily seeds and measure each for as long as its character
+lives.
 
 `--phased` combines only with `--audio-sink`. It runs the three dense scenes
 (sand_avalanche, water_oil_pool, fire_oil_burn) and the sparse idle_cave and

@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 import SimulationCore
 
@@ -16,7 +17,7 @@ final class BeaconLegacyAPITests: XCTestCase {
         XCTAssertEqual(defaultCourse.goal, goal)
         XCTAssertEqual(defaultCourse.ventX, vent)
 
-        let differentSeed = try XCTUnwrap((0..<1000).map(UInt64.init).first {
+        let differentSeed = try XCTUnwrap((0..<1000 as Range<UInt64>).lazy.map { DailyWorld.seed &+ $0 }.first {
             let course = BeaconCourse(seed: $0)
             return course.beacons != beacons && course.goal != goal && course.ventX != vent
         })

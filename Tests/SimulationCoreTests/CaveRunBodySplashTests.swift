@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 
@@ -353,7 +354,9 @@ final class CaveRunBodySplashTests: DebrisSaveTestCase {
     /// never been saved.
     func testReplayMatchesAfterSaveBetweenQueueAndApply() throws {
         for material in [Material.water, .sand] {
-            var run = try CaveRun(seed: 12345, width: 128, height: 64)
+            var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
+            run.creatures.removeAll()
+            run.biomeHazards.removeAll()
             let extents = run.world.extents
             // The room's lowest rows lie below the generated world.
             let room = BodySplashRoom(bed: material, depth: 8, height: 92)

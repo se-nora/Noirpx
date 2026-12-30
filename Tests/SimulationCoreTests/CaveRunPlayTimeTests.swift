@@ -2,6 +2,7 @@
 /// simulation tick, so `runStartTick` is rebased to keep elapsed play time.
 @testable import SimulationCore
 import GamePersistence
+import WorldTestSupport
 import XCTest
 
 final class CaveRunPlayTimeTests: XCTestCase {
@@ -13,7 +14,7 @@ final class CaveRunPlayTimeTests: XCTestCase {
     }
 
     private func makeRun(modifiers: RunModifiers = .none) throws -> CaveRun {
-        try CaveRun(seed: 1, width: 128, height: 64, modifiers: modifiers)
+        try CaveRun(seed: DailyWorld.seed, width: 128, height: 64, modifiers: modifiers)
     }
 
     /// A run that played 30 ticks of level 1 and passed through the sanctuary into level 2.

@@ -1,6 +1,7 @@
 /// Tests for loot pickups in a Cave Run: spawning on death, collection by the
 /// character, the live cap, expiry, falling, and the sanctuary clear.
 @testable import SimulationCore
+import WorldTestSupport
 import XCTest
 
 final class PickupCollectionTests: XCTestCase {
@@ -169,7 +170,7 @@ final class PickupCollectionTests: XCTestCase {
     }
 
     func testSanctuaryClearsPickups() throws {
-        var run = try CaveRun(seed: 42, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         run.testAppendPickup(.gold(amount: 2), at: run.world.spawn)
         XCTAssertEqual(run.pickups.count, 1)
         run.enterSanctuary(unlockedSpellIds: [])
@@ -362,7 +363,7 @@ final class PickupCollectionTests: XCTestCase {
     }
 
     func testSanctuaryClearsPartPickups() throws {
-        var run = try CaveRun(seed: 42, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         run.testAppendPickup(.wandPart(part("left-behind")), at: run.world.spawn)
         run.enterSanctuary(unlockedSpellIds: [])
         XCTAssertTrue(run.pickups.isEmpty)

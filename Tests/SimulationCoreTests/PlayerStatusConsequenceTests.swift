@@ -1,5 +1,6 @@
 /// What the player's statuses do: frozen and stunned block movement (frozen also
 /// attacks) through the table creatures use, and water makes the player wet.
+import WorldTestSupport
 import XCTest
 @testable import SimBenchmark
 @testable import SimulationCore
@@ -353,7 +354,7 @@ final class PlayerStatusConsequenceTests: XCTestCase {
     /// A run on a hand-placed floor with a sealed basin of water over the body's
     /// two bottom rows.
     private func makeBasinRun() throws -> CaveRun {
-        let seed: UInt64 = 42
+        let seed: UInt64 = DailyWorld.seed
         let world = CaveWorldGenerator(seed: seed, width: 128, height: 64).generate()
         var simulation = Simulation(seed: seed)
         for x in -30...30 {

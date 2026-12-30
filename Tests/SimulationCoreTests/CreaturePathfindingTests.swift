@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 
@@ -438,7 +439,7 @@ final class CreaturePathfindingTests: XCTestCase {
     }
 
     /// The `testDeterministicReplayGoldenDigest` script with pathing off ends on
-    /// the digest it had before path following.
+    /// the digest it had before path following. The digest belongs to seed 12345.
     func testPathingOffReproducesPreChangeGolden() throws {
         var run = try CaveRun(seed: 12345, width: 256, height: 128)
         run.creaturePathing = nil
@@ -567,25 +568,22 @@ final class CreaturePathfindingTests: XCTestCase {
     /// A generated, so restorable, run with the tunnel layout painted into its
     /// corner, ticked until its scuttler holds a path inside the tunnel.
     private func runHoldingPath() throws -> CaveRun {
-        let base = try CaveRun(seed: 7, width: 256, height: 128)
+        let base = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         var run = CaveRun(seed: base.seed, size: base.size, world: base.world,
                           character: FixtureCharacter(position: cell(85, 24)), outcome: .playing,
                           simulation: base.simulation, fallLimit: base.fallLimit, wands: base.wands,
                           biomeName: base.biomeName)
         let layout = tunnelCells()
-        // A row a tick, under the per-tick command cap, from the top so nothing
-        // falls into a painted row; the water goes in once its bed is there.
-        for y in (0...55).reversed() {
-            for x in 0...127 {
-                let material = layout[cell(x, y)] ?? .empty
-                // Saves reject sanctuary walls outside a sanctuary.
-                let painted: Material = material == .sanctuaryWall ? .solid : material == .water ? .empty : material
-                try run.testEnqueueMaterial(painted, at: cell(x, y))
+        // Set at once: painted a row a tick, the player drops into whatever the
+        // generated world holds there before the floor is in place.
+        run.mutateSimulation { simulation in
+            for y in 0...55 {
+                for x in 0...127 {
+                    let material = layout[cell(x, y)] ?? .empty
+                    // Saves reject sanctuary walls outside a sanctuary.
+                    simulation.set(material == .sanctuaryWall ? .solid : material, at: cell(x, y))
+                }
             }
-            try run.advance(horizontal: 0, jump: false)
-        }
-        for (position, material) in layout where material == .water {
-            try run.testEnqueueMaterial(material, at: position)
         }
         try run.advance(horizontal: 0, jump: false)
         XCTAssertNotNil(run.addCreature(kind: .scuttler, at: cell(57, 21)))

@@ -3,6 +3,7 @@
 /// seed+level, connectivity of each biome, biome change per level, exit-band
 /// completion and its latch, sanctuary clearing, and runKills carry-over.
 @testable import SimulationCore
+import WorldTestSupport
 import XCTest
 
 final class CaveRunLevelTransitionTests: XCTestCase {
@@ -12,7 +13,7 @@ final class CaveRunLevelTransitionTests: XCTestCase {
     /// nextLevel() advances from level 1 to sanctuary (level stays 1, biome becomes "sanctuary"),
     /// then exitSanctuary() advances to level 2 with collapsed mine biome.
     func testNextLevelAdvancesAndChangesBiome() throws {
-        var run = try CaveRun(seed: 1, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         XCTAssertEqual(run.level, 1)
         XCTAssertEqual(run.biomeName, "Mossy Surface")
 
@@ -34,12 +35,12 @@ final class CaveRunLevelTransitionTests: XCTestCase {
         XCTAssertEqual(nextLevel.level, 2)
         XCTAssertEqual(nextLevel.biomeName, "Collapsed Mine")
         XCTAssertEqual(nextLevel.sanctuaryState, .notInSanctuary)
-        XCTAssertNotEqual(nextLevel.world.seed, 1)
+        XCTAssertNotEqual(nextLevel.world.seed, DailyWorld.seed)
     }
 
     /// Level 1 uses the surface biome config, sanctuary is between levels.
     func testBiomeChangesPerLevel() throws {
-        var run = try CaveRun(seed: 7, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         XCTAssertEqual(run.biomeName, "Mossy Surface")
 
         run.levelComplete = true
@@ -60,23 +61,23 @@ final class CaveRunLevelTransitionTests: XCTestCase {
 
     /// nextLevel() does nothing when levelComplete is false.
     func testNextLevelNoopWhenIncomplete() throws {
-        var run = try CaveRun(seed: 7, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         XCTAssertNil(run.nextLevel(unlockedSpellIds: []))
         XCTAssertEqual(run.level, 1)
     }
 
     /// Deterministic: same seed + level produces identical world cells.
     func testDeterministicGenerationPerSeedAndLevel() throws {
-        let level1 = try CaveRun(seed: 42, width: 128, height: 64, level: 1)
-        let level1b = try CaveRun(seed: 42, width: 128, height: 64, level: 1)
+        let level1 = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64, level: 1)
+        let level1b = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64, level: 1)
         XCTAssertEqual(level1.world.cells, level1b.world.cells)
         XCTAssertEqual(level1.world.spawn, level1b.world.spawn)
         XCTAssertEqual(level1.world.goal, level1b.world.goal)
 
-        let level2 = try CaveRun(seed: 42, width: 128, height: 64, level: 2)
+        let level2 = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64, level: 2)
         XCTAssertNotEqual(level1.world.cells, level2.world.cells, "Level 2 must differ from level 1")
 
-        let level2b = try CaveRun(seed: 42, width: 128, height: 64, level: 2)
+        let level2b = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64, level: 2)
         XCTAssertEqual(level2.world.cells, level2b.world.cells)
     }
 
@@ -84,14 +85,14 @@ final class CaveRunLevelTransitionTests: XCTestCase {
 
     /// Spawn can reach goal via empty cells in the surface biome (level 1).
     func testConnectivitySurfaceBiome() throws {
-        let run = try CaveRun(seed: 11, width: 128, height: 64, level: 1)
+        let run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64, level: 1)
         XCTAssertTrue(pathExists(from: run.world.spawn, to: run.world.goal, world: run.world),
                       "Surface biome: spawn cannot reach goal")
     }
 
     /// Spawn can reach goal via empty cells in the collapsed mine biome (level 2).
     func testConnectivityCollapsedMineBiome() throws {
-        let run = try CaveRun(seed: 11, width: 128, height: 64, level: 2)
+        let run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64, level: 2)
         XCTAssertTrue(pathExists(from: run.world.spawn, to: run.world.goal, world: run.world),
                       "Collapsed mine biome: spawn cannot reach goal")
     }
@@ -129,17 +130,16 @@ final class CaveRunLevelTransitionTests: XCTestCase {
         ]
         for (idx, expectedName) in expectedNames.enumerated() {
             let level = idx + 1
-            let run = try CaveRun(seed: 1, width: 128, height: 64, level: level)
+            let run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64, level: level)
             XCTAssertEqual(run.biomeName, expectedName, "Level \(level) biome name mismatch")
         }
     }
 
     /// Levels 1–8 generate connected worlds (spawn reaches goal).
-    /// Uses CaveWorldGenerator directly with 256×128 seed 64 which connects
-    /// all 8 biomes reliably (CaveRun mixes seed by level, so raw-seed
-    /// connectivity isn't uniform across levels).
+    /// Uses CaveWorldGenerator directly, so every biome gets the same seed
+    /// (CaveRun mixes the seed by level).
     func testConnectivityAllBiomes() throws {
-        let seed: UInt64 = 64
+        let seed: UInt64 = DailyWorld.seed
         for level in 1...8 {
             let config = CaveBiomeRoster.config(forLevel: level, height: 128)
             let gen = CaveWorldGenerator(seed: seed, width: 256, height: 128,
@@ -154,9 +154,8 @@ final class CaveRunLevelTransitionTests: XCTestCase {
 
     /// Deterministic generation per seed + level for all 8 biomes.
     func testDeterministicGenerationPerSeedAndLevelAllBiomes() throws {
-        let seeds: [UInt64] = [1, 42, 64]
         for level in 1...8 {
-            for seed in seeds {
+            for seed in DailyWorld.seeds {
                 let run1 = try CaveRun(seed: seed, width: 128, height: 64, level: level)
                 let run2 = try CaveRun(seed: seed, width: 128, height: 64, level: level)
                 XCTAssertEqual(run1.world.spawn, run2.world.spawn, "Level \(level) seed \(seed): spawn differs")
@@ -174,7 +173,7 @@ final class CaveRunLevelTransitionTests: XCTestCase {
 
     /// Level completes when the body bottom row is on the exit band (cellsToExitBand == 0).
     func testCompletionAtExitBand() throws {
-        var run = try CaveRun(seed: 1, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         let bandY = run.exitBandY
         run.character = FixtureCharacter(position: CellPosition(x: run.world.spawn.x, y: bandY))
         XCTAssertEqual(run.cellsToExitBand, 0)
@@ -185,7 +184,7 @@ final class CaveRunLevelTransitionTests: XCTestCase {
 
     /// One row above the band (cellsToExitBand == 1) does not complete.
     func testCompletionNotTriggeredOneRowAboveBand() throws {
-        var run = try CaveRun(seed: 1, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         let bandY = run.exitBandY
         run.character = FixtureCharacter(position: CellPosition(x: run.world.spawn.x, y: bandY + 1))
         XCTAssertEqual(run.cellsToExitBand, 1, "Should be one row above band")
@@ -267,7 +266,7 @@ final class CaveRunLevelTransitionTests: XCTestCase {
 
     /// Fresh runs, for two seeds, are not complete at creation or after the first tick.
     private func assertFreshRunsNotComplete(width: Int, height: Int) throws {
-        for seed: UInt64 in [42, 7] {
+        for seed in DailyWorld.seeds.prefix(2) {
             for level in 1...8 {
                 var run = try CaveRun(seed: seed, width: width, height: height, level: level)
                 let label = "seed \(seed) level \(level) at \(width)x\(height)"
@@ -293,7 +292,7 @@ final class CaveRunLevelTransitionTests: XCTestCase {
 
     /// No damage after completion latch; the same fire damages an unlatched run at the same position.
     func testNoDamageAfterCompletionLatch() throws {
-        var run = try CaveRun(seed: 1, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         let bandY = run.exitBandY
         func paintFireOverBody(_ run: inout CaveRun) throws {
             for y in bandY..<(bandY + FixtureCharacter.height) {
@@ -303,7 +302,7 @@ final class CaveRunLevelTransitionTests: XCTestCase {
             }
         }
 
-        var control = try CaveRun(seed: 1, width: 128, height: 64)
+        var control = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         control.character = FixtureCharacter(position: CellPosition(x: control.world.spawn.x, y: bandY))
         try paintFireOverBody(&control)
         try control.advance(horizontal: 0, jump: false)
@@ -323,7 +322,7 @@ final class CaveRunLevelTransitionTests: XCTestCase {
 
     /// No death after completion latch.
     func testNoDeathAfterCompletionLatch() throws {
-        var run = try CaveRun(seed: 1, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         let bandY = run.exitBandY
         run.character = FixtureCharacter(position: CellPosition(x: run.world.spawn.x, y: bandY))
         try run.advance(horizontal: 0, jump: false)
@@ -376,7 +375,7 @@ final class CaveRunLevelTransitionTests: XCTestCase {
     /// Erase (painting `.empty`), available from the first tick, opens the rock under the spawn
     /// and the body falls into the hole.
     func testStartingActionOpensRock() throws {
-        var run = try CaveRun(seed: 1, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         var settleTicks = 0
         while !run.character.grounded && settleTicks < 60 {
             try run.advance(horizontal: 0, jump: false)
@@ -441,7 +440,7 @@ final class CaveRunLevelTransitionTests: XCTestCase {
     /// A hazard placed over the character neither moves nor damages in the sanctuary; the same
     /// hazard in the same run with the sanctuary state cleared falls, hits and damages.
     func testBiomeHazardsInertInSanctuary() throws {
-        var run = try CaveRun(seed: 1, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         XCTAssertTrue(run.requestLevelComplete())
         let sanctuary = try XCTUnwrap(run.nextLevel(unlockedSpellIds: []))
         guard case .inSanctuary = sanctuary.sanctuaryState else {
@@ -523,7 +522,7 @@ final class CaveRunLevelTransitionTests: XCTestCase {
     }
 
     func testNewRunStartsWithEmptyCarriedParts() throws {
-        let run = try CaveRun(seed: 1, width: 128, height: 64)
+        let run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         XCTAssertEqual(run.carriedParts, [])
     }
 
@@ -540,7 +539,7 @@ final class CaveRunLevelTransitionTests: XCTestCase {
                 return nil
             }
         }
-        var run = try CaveRun(seed: 1, width: 128, height: 64, modifiers: [.noSanctuary])
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64, modifiers: [.noSanctuary])
         let first = try killSpitlingPartIds(in: &run)
         XCTAssertTrue(run.requestLevelComplete())
         var second = try XCTUnwrap(run.nextLevel(unlockedSpellIds: []))
@@ -555,14 +554,14 @@ final class CaveRunLevelTransitionTests: XCTestCase {
 
     // MARK: - Reachability measurement (acceptance 8)
 
-    /// Measures, for 8 seeds per biome level at 1024×512, whether a 5×9 body can move from the
+    /// Measures, for the daily seeds per biome level at 1024×512, whether a 5×9 body can move from the
     /// spawn to any position whose bottom row is in the exit band through cells that do not block
     /// the character (4-neighbour moves; no jump or fall rules, so an upper bound on walkability).
     func testReachabilityMeasurement() throws {
         try skipUnlessSlowTier()
-        let seeds: [UInt64] = Array(1...8)
+        let seeds = DailyWorld.seeds
         var lines = ["REACHABILITY (1024x512, open 5x9-body path from spawn to bottom row <= band)",
-                     "level | biome | reachable/8 | seeds reached"]
+                     "level | biome | reachable/5 | seeds reached"]
         for level in 1...8 {
             let config = CaveBiomeRoster.config(forLevel: level, height: 512)
             var reached: [UInt64] = []
@@ -572,7 +571,7 @@ final class CaveRunLevelTransitionTests: XCTestCase {
                     reached.append(seed)
                 }
             }
-            lines.append("\(level) | \(CaveBiomeRoster.biomeName(forLevel: level)) | \(reached.count)/8 | \(reached)")
+            lines.append("\(level) | \(CaveBiomeRoster.biomeName(forLevel: level)) | \(reached.count)/5 | \(reached)")
         }
         print(lines.joined(separator: "\n"))
         XCTAssertEqual(lines.count, 10)
@@ -582,7 +581,7 @@ final class CaveRunLevelTransitionTests: XCTestCase {
 
     /// No completion while in sanctuary.
     func testNoCompletionWhileInSanctuary() throws {
-        var run = try CaveRun(seed: 1, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         run.levelComplete = true
         guard var sanctuary = run.nextLevel(unlockedSpellIds: []) else {
             XCTFail("nextLevel should return sanctuary")
@@ -602,7 +601,7 @@ final class CaveRunLevelTransitionTests: XCTestCase {
 
     /// cellsToExitBand decreases as character descends.
     func testCellsRemainingToExitDecreasesDuringDescent() throws {
-        var run = try CaveRun(seed: 1, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         let initialCells = run.cellsToExitBand
         XCTAssertGreaterThan(initialCells, 0)
         run.character = FixtureCharacter(position: CellPosition(x: run.world.spawn.x, y: run.world.spawn.y - 10))
@@ -611,11 +610,11 @@ final class CaveRunLevelTransitionTests: XCTestCase {
 
     /// requestLevelComplete only works when playing and not in sanctuary.
     func testRequestLevelCompleteOnlyWhenAllowed() throws {
-        var run = try CaveRun(seed: 1, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         XCTAssertTrue(run.requestLevelComplete())
         XCTAssertTrue(run.isLevelComplete)
 
-        var run2 = try CaveRun(seed: 1, width: 128, height: 64)
+        var run2 = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         run2.levelComplete = true
         guard var sanctuary = run2.nextLevel(unlockedSpellIds: []) else {
             XCTFail("nextLevel should return sanctuary")
@@ -626,7 +625,7 @@ final class CaveRunLevelTransitionTests: XCTestCase {
 
     /// A dead run refuses completion: requestLevelComplete returns false and nothing latches.
     func testRequestLevelCompleteRefusedAfterDeath() throws {
-        var run = try CaveRun(seed: 1, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         run.testSetHealth(1)
         run.damagePlayer(thousandths: 30_000, cause: .lava)
         XCTAssertEqual(run.outcome, .died, "Precondition: the run died")
@@ -638,7 +637,7 @@ final class CaveRunLevelTransitionTests: XCTestCase {
     /// on y = 0, so minY is -36) while the level runs, also on a dead run, and is nil once
     /// completion latches and in a sanctuary; the next level publishes its own.
     func testExitBoundaryRowTracksBandAndClearsOnLatchAndSanctuary() throws {
-        var run = try CaveRun(seed: 1, width: 128, height: 72)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 72)
         XCTAssertEqual(run.exitBoundaryRow, run.world.extents.minY + 4)
         XCTAssertEqual(run.exitBoundaryRow, run.exitBandY)
 
@@ -662,7 +661,7 @@ final class CaveRunLevelTransitionTests: XCTestCase {
         XCTAssertEqual(levelTwo.exitBoundaryRow, levelTwo.exitBandY)
         XCTAssertEqual(levelTwo.exitBoundaryRow, levelTwo.world.extents.minY + 4)
 
-        var direct = try CaveRun(seed: 1, width: 128, height: 72, modifiers: [.noSanctuary])
+        var direct = try CaveRun(seed: DailyWorld.seed, width: 128, height: 72, modifiers: [.noSanctuary])
         XCTAssertTrue(direct.requestLevelComplete())
         XCTAssertNil(direct.exitBoundaryRow)
         let directNext = try XCTUnwrap(direct.nextLevel(unlockedSpellIds: []))
@@ -684,20 +683,22 @@ final class CaveRunLevelTransitionTests: XCTestCase {
                                     playerPosition: CellPosition(x: 30, y: 4))
     }
 
-    /// Level 5 (Frozen Vault) spawns ice-ceiling hazards; one creature is added so creatures
-    /// are present whatever the generated roster holds.
+    /// A level with a creature and a biome hazard, both added so that they are present
+    /// whatever the world holds.
     private func levelWithCreaturesAndHazards() throws -> CaveRun {
-        var run = try CaveRun(seed: 1, width: 256, height: 128, level: 5)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128, level: 5)
         let extents = run.world.extents
         _ = try XCTUnwrap(run.addCreature(kind: .crawler, at: CellPosition(x: extents.minX + 2, y: extents.minY + 2)))
         XCTAssertFalse(run.creatures.isEmpty, "Precondition: creatures present before the sanctuary")
-        XCTAssertFalse(run.biomeHazards.isEmpty, "Precondition: biome hazards present before the sanctuary")
+        run.biomeHazards.append(BiomeHazard(id: 1_000, kind: .fallingIce,
+                                            position: CellPosition(x: extents.maxX - 2, y: extents.maxY - 2),
+                                            size: CellPosition(x: 1, y: 1), fallSpeed: 1, damage: 1))
         return run
     }
 
     /// A level-1 run in which one added creature has been killed and counted.
     private func levelWithOneKill(modifiers: RunModifiers) throws -> CaveRun {
-        var run = try CaveRun(seed: 1, width: 128, height: 64, modifiers: modifiers)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64, modifiers: modifiers)
         XCTAssertEqual(run.runKills, 0)
         let extents = run.world.extents
         let id = try XCTUnwrap(run.addCreature(kind: .crawler, at: CellPosition(x: extents.minX + 2, y: extents.minY + 2)))

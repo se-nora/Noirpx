@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 
@@ -175,7 +176,7 @@ final class PaintedBlastTests: XCTestCase {
     /// `radius - 2` cells to one side of the character. Its floor survives the
     /// blast: a ground walker that loses support dies before it takes damage.
     private func blastSite(radius: Int) throws -> BlastSite {
-        var run = try CaveRun(seed: 1)
+        var run = try CaveRun(seed: DailyWorld.seed)
         let body = run.character.bodyRect
         let distance = radius - 2
         let side = body.maxX + distance + 16 <= run.world.extents.maxX ? 1 : -1

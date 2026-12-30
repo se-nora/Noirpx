@@ -2,6 +2,7 @@
 /// Covers the full resistance matrix, status interactions, armor absorption,
 /// deterministic replay via sessionDigest, and digest encoding.
 @testable import SimulationCore
+import WorldTestSupport
 import XCTest
 
 final class CreatureDefensesTests: XCTestCase {
@@ -42,7 +43,7 @@ final class CreatureDefensesTests: XCTestCase {
 
     private func makeRun(creatures: [Creature] = [],
                          character: FixtureCharacter? = nil,
-                         seed: UInt64 = 42) throws -> (run: CaveRun, ground: CellPosition) {
+                         seed: UInt64 = DailyWorld.seed) throws -> (run: CaveRun, ground: CellPosition) {
         let base = try CaveRun(seed: seed, width: 256, height: 128)
         let distant = character ?? FixtureCharacter(position: CellPosition(x: base.world.spawn.x + 200,
                                                                           y: base.world.spawn.y - 200))
@@ -111,7 +112,7 @@ final class CreatureDefensesTests: XCTestCase {
 
     func testEmberwingFireImmuneLavaContact() throws {
         // Emberwing (elemental) is fire-immune and should survive lava indefinitely.
-        let base = try CaveRun(seed: 42, width: 256, height: 128)
+        let base = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let ground = findSolidGround(in: base.world, near: base.world.spawn) ?? base.world.spawn
         let emberwing = Creature(id: 1, kind: .emberwing, position: ground)
         var run = CaveRun(
@@ -146,7 +147,7 @@ final class CreatureDefensesTests: XCTestCase {
 
     func testCrystalstalkerMechanicalProfile() throws {
         // Mechanical: poison 0.0 (immune), electric 2.0, physical 0.75
-        let base = try CaveRun(seed: 42, width: 256, height: 128)
+        let base = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let ground = findSolidGround(in: base.world, near: base.world.spawn) ?? base.world.spawn
         let crystalstalker = Creature(id: 1, kind: .crystalstalker, position: ground)
         var run = CaveRun(
@@ -184,7 +185,7 @@ final class CreatureDefensesTests: XCTestCase {
 
     func testBasherArmorAbsorbsPhysical() throws {
         // Armored: physical 0.5, explosive 0.5; base armor 4
-        let base = try CaveRun(seed: 42, width: 256, height: 128)
+        let base = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let ground = findSolidGround(in: base.world, near: base.world.spawn) ?? base.world.spawn
         let basher = Creature(id: 1, kind: .basher, position: ground)
         var run = CaveRun(
@@ -226,7 +227,7 @@ final class CreatureDefensesTests: XCTestCase {
     // MARK: - Status interactions
 
     func testWetElectricStuns() throws {
-        let base = try CaveRun(seed: 42, width: 256, height: 128)
+        let base = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let ground = findSolidGround(in: base.world, near: base.world.spawn) ?? base.world.spawn
         let crawler = Creature(id: 1, kind: .crawler, position: ground)
         var run = CaveRun(
@@ -256,7 +257,7 @@ final class CreatureDefensesTests: XCTestCase {
     }
 
     func testWaterClearsBurning() throws {
-        let base = try CaveRun(seed: 42, width: 256, height: 128)
+        let base = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let ground = findSolidGround(in: base.world, near: base.world.spawn) ?? base.world.spawn
         let crawler = Creature(id: 1, kind: .crawler, position: ground)
         var run = CaveRun(
@@ -289,7 +290,7 @@ final class CreatureDefensesTests: XCTestCase {
     }
 
     func testFrostOnWetFreezes() throws {
-        let base = try CaveRun(seed: 42, width: 256, height: 128)
+        let base = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let ground = findSolidGround(in: base.world, near: base.world.spawn) ?? base.world.spawn
         let crawler = Creature(id: 1, kind: .crawler, position: ground)
         var run = CaveRun(
@@ -319,7 +320,7 @@ final class CreatureDefensesTests: XCTestCase {
     }
 
     func testFireThawsFrozen() throws {
-        let base = try CaveRun(seed: 42, width: 256, height: 128)
+        let base = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let ground = findSolidGround(in: base.world, near: base.world.spawn) ?? base.world.spawn
         let crawler = Creature(id: 1, kind: .crawler, position: ground)
         var run = CaveRun(
@@ -349,7 +350,7 @@ final class CreatureDefensesTests: XCTestCase {
     }
 
     func testFrozenBlocksMovementAndAttack() throws {
-        let base = try CaveRun(seed: 42, width: 256, height: 128)
+        let base = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let ground = findSolidGround(in: base.world, near: base.world.spawn) ?? base.world.spawn
         let crawler = Creature(id: 1, kind: .crawler, position: ground)
         var run = CaveRun(
@@ -474,7 +475,7 @@ final class CreatureDefensesTests: XCTestCase {
     // MARK: - Armor edge cases
 
     func testArmorOnlyAbsorbsPhysical() throws {
-        let base = try CaveRun(seed: 42, width: 256, height: 128)
+        let base = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let ground = findSolidGround(in: base.world, near: base.world.spawn) ?? base.world.spawn
         let basher = Creature(id: 1, kind: .basher, position: ground)
         var run = CaveRun(
@@ -517,7 +518,7 @@ final class CreatureDefensesTests: XCTestCase {
     }
 
     func testImmunityShortCircuitsBeforeArmor() throws {
-        let base = try CaveRun(seed: 42, width: 256, height: 128)
+        let base = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let ground = findSolidGround(in: base.world, near: base.world.spawn) ?? base.world.spawn
         let crystalstalker = Creature(id: 1, kind: .crystalstalker, position: ground)
         var run = CaveRun(
@@ -544,7 +545,7 @@ final class CreatureDefensesTests: XCTestCase {
     // MARK: - Status refresh rule
 
     func testStatusRefreshNeverStacks() throws {
-        let base = try CaveRun(seed: 42, width: 256, height: 128)
+        let base = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let ground = findSolidGround(in: base.world, near: base.world.spawn) ?? base.world.spawn
         let crawler = Creature(id: 1, kind: .crawler, position: ground)
         var run = CaveRun(
@@ -579,7 +580,7 @@ final class CreatureDefensesTests: XCTestCase {
     // MARK: - Frozen blocks contact damage (review: frozen should not attack)
 
     func testFrozenBlocksContactDamage() throws {
-        let base = try CaveRun(seed: 42, width: 256, height: 128)
+        let base = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let ground = findSolidGround(in: base.world, near: base.world.spawn) ?? base.world.spawn
         let crawler = Creature(id: 1, kind: .crawler, position: ground)
         var run = CaveRun(
@@ -617,7 +618,7 @@ final class CreatureDefensesTests: XCTestCase {
     // MARK: - Burning/Poison expiry without self-refresh (review: periodic damage must not re-apply status)
 
     func testBurningAndPoisonExpire() throws {
-        let base = try CaveRun(seed: 42, width: 256, height: 128)
+        let base = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let ground = findSolidGround(in: base.world, near: base.world.spawn) ?? base.world.spawn
         let crawler = Creature(id: 1, kind: .crawler, position: ground)
         // Character on solid ground, far enough from the creature to avoid contact,
@@ -671,7 +672,7 @@ final class CreatureDefensesTests: XCTestCase {
         // Poison potency 1 -> 1 damage/tick -> survives 5 ticks with 1 health left.
         // Status expires on tick 5 (remaining 1->0).
         // Use a fresh CaveRun to avoid sharing simulation state with the first run.
-        let base2 = try CaveRun(seed: 42, width: 256, height: 128)
+        let base2 = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let ground2 = findSolidGround(in: base2.world, near: base2.world.spawn) ?? base2.world.spawn
         let basher = Creature(id: 1, kind: .basher, position: ground2)
         var run2 = CaveRun(
@@ -705,7 +706,7 @@ final class CreatureDefensesTests: XCTestCase {
     // MARK: - Mixed-type projectile hits (review: projectile type overwrite bug)
 
     func testMixedTypeProjectileHits() throws {
-        let base = try CaveRun(seed: 42, width: 256, height: 128)
+        let base = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let ground = findSolidGround(in: base.world, near: base.world.spawn) ?? base.world.spawn
         let crawler = Creature(id: 1, kind: .crawler, position: ground)
         var run = CaveRun(
@@ -766,7 +767,7 @@ final class CreatureDefensesTests: XCTestCase {
     // MARK: - Emberwing positive control (review: verify lava actually contacts)
 
     func testEmberwingLavaPositiveControl() throws {
-        let base = try CaveRun(seed: 42, width: 256, height: 128)
+        let base = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let ground = findSolidGround(in: base.world, near: base.world.spawn) ?? base.world.spawn
         let crawler = Creature(id: 1, kind: .crawler, position: ground)
         var run = CaveRun(

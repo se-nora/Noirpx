@@ -1,12 +1,13 @@
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 
 final class MagicLiquidGenerationTest: XCTestCase {
-    /// Verifies that a generated cave at seed 42 contains magic liquid cells.
+    /// Verifies that a generated cave contains magic liquid cells.
     /// Root cause: placeMagicLiquid doses were placed before the spawn template
     /// pass; the template purge converted them to solid. Fix: skip footprint cells.
-    func testMagicLiquidGeneratedAtSeed42() {
-        let gen = CaveWorldGenerator(seed: 42, width: 256, height: 128)
+    func testMagicLiquidGenerated() {
+        let gen = CaveWorldGenerator(seed: DailyWorld.seed, width: 256, height: 128)
         let result = gen.generateInspected(stampSpawnTemplate: true, capturePrePass: true)
         let world = result.world
 
@@ -23,7 +24,7 @@ final class MagicLiquidGenerationTest: XCTestCase {
             }
         }
 
-        print("MAGICLIQUID count at seed 42: \(count), firstY: \(firstY ?? -1)")
+        print("MAGICLIQUID count at seed \(gen.seed): \(count), firstY: \(firstY ?? -1)")
         print("Spawn cell: \(world.spawn), Goal cell: \(world.goal)")
 
         if let prePass = result.prePass {
@@ -36,13 +37,13 @@ final class MagicLiquidGenerationTest: XCTestCase {
             print("MAGICLIQUID in prePass: \(prePassCount)")
         }
 
-        XCTAssertGreaterThan(count, 0, "Expected magic liquid to be generated at seed 42; count=\(count) firstY=\(firstY ?? -1)")
+        XCTAssertGreaterThan(count, 0, "Expected magic liquid to be generated at seed \(gen.seed); count=\(count) firstY=\(firstY ?? -1)")
     }
 
     /// Verifies that no other material drops out of the palette. All drawable
-    /// materials should still be generatable at seed 42.
-    func testNoOtherMaterialMissingAtSeed42() {
-        let gen = CaveWorldGenerator(seed: 42, width: 256, height: 128)
+    /// materials should still be generatable.
+    func testNoOtherMaterialMissing() {
+        let gen = CaveWorldGenerator(seed: DailyWorld.seed, width: 256, height: 128)
         let result = gen.generateInspected(stampSpawnTemplate: true, capturePrePass: true)
         let counts = result.world.materialCounts
         let drawable = Set(Material.allCases).subtracting([.empty])
@@ -53,8 +54,8 @@ final class MagicLiquidGenerationTest: XCTestCase {
                 missing.append(m)
             }
         }
-        print("Missing drawable materials at seed 42: \(missing.map { $0.rawValue })")
+        print("Missing drawable materials at seed \(gen.seed): \(missing.map { $0.rawValue })")
         // Magic liquid should NOT be missing
-        XCTAssertFalse(missing.contains(.magicLiquid), "Magic liquid should be present at seed 42")
+        XCTAssertFalse(missing.contains(.magicLiquid), "Magic liquid should be present at seed \(gen.seed)")
     }
 }

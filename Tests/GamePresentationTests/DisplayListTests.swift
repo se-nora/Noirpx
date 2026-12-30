@@ -1,6 +1,7 @@
 import XCTest
 @testable import GamePresentation
 import SimulationCore
+import WorldTestSupport
 import Foundation
 
 /// Tests for the platform-independent game-UI display list built by the
@@ -216,9 +217,9 @@ final class DisplayListTests: XCTestCase {
     // MARK: - 9. Capture parity (HUDRender path == CaptureComparison path)
 
     func testCaptureParityOverlayBytes() {
-        // Build the same state both paths construct for seed 12345, tick 10, 480x270.
-        let stateA = caveState(seed: 12345, tick: 10)
-        let stateB = caveState(seed: 12345, tick: 10)
+        // Build the same state both paths construct for the daily seed, tick 10, 480x270.
+        let stateA = caveState(seed: DailyWorld.seed, tick: 10)
+        let stateB = caveState(seed: DailyWorld.seed, tick: 10)
         XCTAssertEqual(stateA, stateB)
 
         let overlayA = DisplayListRaster.overlay(standardHUDList(width: 480, height: 270, state: stateA))

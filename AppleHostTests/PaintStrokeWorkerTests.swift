@@ -9,7 +9,7 @@ import SimulationCore
 /// explosion tap does not outlive a pause or a run start.
 final class PaintStrokeWorkerTests: XCTestCase {
 
-    private static let seed: UInt64 = 7
+    private static let seed: UInt64 = DailyWorld.seed
     private static let radius = 32
 
     /// A started run with a solid stroke painted below the character.

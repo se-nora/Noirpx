@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 
@@ -128,7 +129,7 @@ final class SaveFormatValidationTests: XCTestCase {
 
     func testChunkTableValidation() throws {
         // Test with a run that has a known chunk structure
-        var run = try BeaconRun(seed: 42)
+        var run = try BeaconRun(seed: DailyWorld.seed)
         // Add a known cell to ensure we have a chunk
         try run.paint(.sand, at: .init(x: 100, y: 100))
         let bytes = try codec.encode(run)
@@ -402,9 +403,9 @@ final class SaveFormatValidationTests: XCTestCase {
 
         let gp = gameplayOffset
 
-        // runSeed != seed (seed is 42 in buildSaveWithChunks)
+        // runSeed != seed (seed is the daily seed in buildSaveWithChunks)
         var badSeed = bytes
-        badSeed = replaced64(999, at: gp, in: badSeed)
+        badSeed = replaced64(DailyWorld.seed ^ 1, at: gp, in: badSeed)
         assertThrowsGameplay(badSeed, .runSeed)
 
         // course ranges not ordered (gap lower > upper)
@@ -619,7 +620,7 @@ final class SaveFormatValidationTests: XCTestCase {
         encoder.writeBytes([UInt8](repeating: 0, count: 24))
 
         // World header
-        let seed: UInt64 = 42
+        let seed = DailyWorld.seed
         let tick: UInt64 = 0
         let randomState: UInt64 = 0
         encoder.writeU64(seed)
@@ -667,7 +668,7 @@ final class SaveFormatValidationTests: XCTestCase {
         encoder.writeU32(0)
 
         // Gameplay block - use a valid BeaconRun's gameplay data
-        let gameplayRun = try! BeaconRun(seed: 42)
+        let gameplayRun = try! BeaconRun(seed: DailyWorld.seed)
         let gameplayBytes = encodeGameplayBlock(gameplayRun)
         encoder.writeBytes(gameplayBytes)
 
@@ -794,7 +795,7 @@ final class SaveFormatValidationTests: XCTestCase {
     // MARK: Helpers
 
     private func encode() throws -> [UInt8] {
-        try codec.encode(try BeaconRun(seed: 42))
+        try codec.encode(try BeaconRun(seed: DailyWorld.seed))
     }
 
     private func assertThrows<T: Error & Equatable>(

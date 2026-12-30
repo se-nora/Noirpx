@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 
@@ -10,7 +11,7 @@ final class SaveDecodeHardeningTests: XCTestCase {
 
     /// Creates a valid RunSaveState by running a minimal CaveRun.
     private func makeValidRunSaveState() throws -> RunSaveState {
-        var run = try CaveRun(seed: 0xDEADBEEF, width: 256, height: 128)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         for _ in 0..<10 {
             try run.advance(horizontal: 0, jump: false)
         }
@@ -1545,6 +1546,7 @@ func withModifiedState(
         characterVerticalVelocity: state.characterVerticalVelocity,
         characterVerticalRemainder: state.characterVerticalRemainder,
         characterLastLandingImpactVelocity: state.characterLastLandingImpactVelocity,
+        characterFallStartY: state.characterFallStartY,
         healthThousandths: healthThousandths ?? state.healthThousandths,
         runGold: state.runGold,
         runKills: state.runKills,

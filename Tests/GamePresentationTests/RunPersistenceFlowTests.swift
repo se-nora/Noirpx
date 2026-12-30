@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 import GamePersistence
 @testable import GamePresentation
@@ -181,7 +182,7 @@ final class RunPersistenceFlowTests: XCTestCase {
     // MARK: - Save preparation
 
     private func smallRun(modifiers: RunModifiers = .none) throws -> CaveRun {
-        try CaveRun(seed: 1, width: 128, height: 64, modifiers: modifiers)
+        try CaveRun(seed: DailyWorld.seed, width: 128, height: 64, modifiers: modifiers)
     }
 
     func testHardcoreRefused() throws {
@@ -207,7 +208,7 @@ final class RunPersistenceFlowTests: XCTestCase {
     }
 
     func testSanctuaryRunPreparesSaveState() throws {
-        var run = try CaveRun(seed: 42, width: 256, height: 128, level: 1)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128, level: 1)
         run.levelComplete = true
         let sanctuary = try XCTUnwrap(run.nextLevel(unlockedSpellIds: RecipeRegistry.standard.recipes.map { $0.id }))
         guard case .inSanctuary(let visit) = sanctuary.sanctuaryState else {
@@ -274,7 +275,7 @@ final class RunPersistenceFlowTests: XCTestCase {
         let emitter = WandPart(partType: .emitter, tier: 0, partId: "emitter")
         let spares = [WandPart(partType: .grip, tier: 2, partId: "spare"),
                       WandPart(partType: .core, tier: 0, partId: "spare")]
-        var run = try CaveRun(seed: 42, width: 256, height: 128, level: 1)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128, level: 1)
         run.levelComplete = true
         var sanctuary = try XCTUnwrap(run.nextLevel(unlockedSpellIds: []))
         sanctuary.testSetCarriedParts(spares + [core, grip, emitter])
@@ -299,7 +300,7 @@ final class RunPersistenceFlowTests: XCTestCase {
         func spell(_ id: String) throws -> Spell {
             Spell(blueprint: try XCTUnwrap(RecipeRegistry.blueprintById[id], id))
         }
-        var run = try CaveRun(seed: 42, width: 256, height: 128, level: 1)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128, level: 1)
         XCTAssertTrue(run.selectPerk(.maxHealth))
         run.testSetHealth(73)
         run.wands[0] = Wand(slots: [nil, try spell("firebolt"), try spell("waterjet"), try spell("ice_shard")])
@@ -333,16 +334,19 @@ final class RunPersistenceFlowTests: XCTestCase {
         let waterjet = try XCTUnwrap(RecipeRegistry.blueprintById["waterjet"])
         let firebolt = try XCTUnwrap(RecipeRegistry.blueprintById["firebolt"])
         var edit = [Spell?](repeating: nil, count: run.wands[0].slots.count)
-        edit[0] = Spell(blueprint: waterjet)
-        edit[1] = Spell(blueprint: firebolt)
+        // The world decides the starting wand; the edit leads with a spell it does not.
+        let (first, second) = run.wands[0].slots[0]?.blueprint.id == waterjet.id
+            ? (firebolt, waterjet) : (waterjet, firebolt)
+        edit[0] = Spell(blueprint: first)
+        edit[1] = Spell(blueprint: second)
         XCTAssertEqual(run.commitActiveWandSlots(edit), .applied)
 
         let controller = WandController(wand: run.activeWand, manaPool: ManaPool())
         let state = try RunSavePreparation.saveState(run: run, wandController: controller)
-        XCTAssertEqual(state.wands[0].slots[0]?.blueprintId, "waterjet")
+        XCTAssertEqual(state.wands[0].slots[0]?.blueprintId, first.id)
         let summary = SaveSlotMetadataExtraction()
             .metadata(from: run, slot: 1, date: Date(), fileSize: 0).wandSummary
-        XCTAssertEqual(summary, "\(waterjet.name) +1")
+        XCTAssertEqual(summary, "\(first.name) +1")
         XCTAssertNotEqual(summary, preEditSummary)
     }
 

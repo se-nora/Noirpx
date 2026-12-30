@@ -1,6 +1,7 @@
 /// Creature-shot damage to the player: gating, ownership, ordering against
 /// other damage, persistence, and replay.
 @testable import SimulationCore
+import WorldTestSupport
 import XCTest
 
 final class CreatureShotPlayerDamageTests: XCTestCase {
@@ -216,7 +217,7 @@ final class CreatureShotPlayerDamageTests: XCTestCase {
 
     func testSaveFromThePreviousRulesVersionIsRejected() throws {
         let codec = SaveCodec()
-        var bytes = try codec.encodeRun(try CaveRun(seed: 1, width: 128, height: 64))
+        var bytes = try codec.encodeRun(try CaveRun(seed: DailyWorld.seed, width: 128, height: 64))
         bytes[8] = 20
         bytes[9] = 0
 
@@ -288,7 +289,7 @@ final class CreatureShotPlayerDamageTests: XCTestCase {
     }
 
     func testCreatureShotDeathSurvivesSaveAndRestore() throws {
-        var run = try CaveRun(seed: 1, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         run.damagePlayer(thousandths: 120_000, cause: .creatureProjectile)
         let codec = SaveCodec()
 
@@ -315,7 +316,7 @@ final class CreatureShotPlayerDamageTests: XCTestCase {
         }
 
         let codec = SaveCodec()
-        let base = try CaveRun(seed: 1, width: 128, height: 64)
+        let base = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         for cause in CaveRun.DamageCause.allCases {
             var run = base
             run.damagePlayer(thousandths: 30_000, cause: cause)

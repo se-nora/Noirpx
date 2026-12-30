@@ -1,4 +1,5 @@
 import GamePresentation
+import WorldTestSupport
 import XCTest
 @testable import SimBenchmark
 @testable import SimulationCore
@@ -101,9 +102,11 @@ final class IncrementalSnapshotTests: XCTestCase {
     }
 
     func testDirtyChunkPrecisionCaveRun() throws {
-        let run = try runIncrementalScene(try CaveRunScene(), ticks: incrementalMeasuredTicks,
+        let seed = DailyWorld.seed
+        let ticks = try playingTicks(seed: seed)
+        let run = try runIncrementalScene(try CaveRunScene(seed: seed), ticks: ticks,
                                           verifiesDigests: false, measuresDrawProxy: false)
-        try assertIncrementalGates(run, seed: 42, ticks: incrementalMeasuredTicks,
+        try assertIncrementalGates(run, seed: seed, ticks: ticks,
                                    limitPercent: caveRunSpuriousLimitPercent, activeRatioLimit: activeRatioTripwire)
     }
 
@@ -295,7 +298,7 @@ final class IncrementalSnapshotTests: XCTestCase {
     /// Uses cave_run: 30 sand_avalanche ticks with digests measured 5.4 s in Release,
     /// over the 3 s default-tier budget.
     func testIncrementalBenchmarkJSONLineHasExactlyTheGoalAndPrecisionKeys() throws {
-        let run = try runIncrementalScene(try CaveRunScene(), ticks: 30,
+        let run = try runIncrementalScene(try CaveRunScene(seed: DailyWorld.seed), ticks: 30,
                                           verifiesDigests: true, measuresDrawProxy: true)
         let line = try run.result().jsonLine()
         XCTAssertFalse(line.contains("\n"), "JSON line must be a single line")
@@ -335,7 +338,7 @@ final class IncrementalSnapshotTests: XCTestCase {
     }
 
     func testCaveRunSceneInputScriptWraps() throws {
-        let scene = try CaveRunScene()
+        let scene = try CaveRunScene(seed: DailyWorld.seed)
         let segments: [(indices: Range<Int>, horizontal: Int, jump: Bool)] = [
             (0..<120, 1, false),
             (120..<240, -1, false),
@@ -353,20 +356,6 @@ final class IncrementalSnapshotTests: XCTestCase {
                 let wrapped = scene.input(for: 600 + index)
                 XCTAssertEqual(wrapped.horizontal, input.horizontal, "index \(600 + index)")
                 XCTAssertEqual(wrapped.jump, input.jump, "index \(600 + index)")
-            }
-        }
-    }
-
-    /// Every supported seed keeps its character alive for the whole incremental
-    /// measurement; `runIncrementalScene` throws on the tick a run stops playing.
-    func testCaveRunSupportedSeedsSurviveIncrementalMeasurement() throws {
-        XCTAssertGreaterThanOrEqual(CaveRunScene.supportedIncrementalSeeds.count, 3)
-        for seed in CaveRunScene.supportedIncrementalSeeds {
-            do {
-                _ = try runIncrementalScene(try CaveRunScene(seed: seed), ticks: incrementalMeasuredTicks,
-                                            verifiesDigests: false, measuresDrawProxy: false)
-            } catch {
-                XCTFail("cave_run seed \(seed): \(error)")
             }
         }
     }
@@ -410,7 +399,7 @@ final class IncrementalSnapshotTests: XCTestCase {
     // MARK: - Fail-closed branches of runIncrementalScene / IncrementalRun.result()
 
     func testResultThrowsDigestsNotVerifiedWhenDigestsWereNotChecked() throws {
-        let run = try runIncrementalScene(try CaveRunScene(), ticks: 5,
+        let run = try runIncrementalScene(try CaveRunScene(seed: DailyWorld.seed), ticks: 5,
                                           verifiesDigests: false, measuresDrawProxy: true)
         XCTAssertTrue(run.digestSamples.isEmpty)
         XCTAssertThrowsError(try run.result()) { error in
@@ -422,7 +411,7 @@ final class IncrementalSnapshotTests: XCTestCase {
     }
 
     func testResultThrowsDrawProxyNotMeasuredWhenDrawProxyWasSkipped() throws {
-        let run = try runIncrementalScene(try CaveRunScene(), ticks: 5,
+        let run = try runIncrementalScene(try CaveRunScene(seed: DailyWorld.seed), ticks: 5,
                                           verifiesDigests: true, measuresDrawProxy: false)
         XCTAssertFalse(run.digestSamples.isEmpty)
         XCTAssertTrue(run.drawProxyMicroseconds.isEmpty)
@@ -435,7 +424,7 @@ final class IncrementalSnapshotTests: XCTestCase {
     }
 
     func testResultReportsDigestsNotVerifiedBeforeDrawProxyNotMeasured() throws {
-        let run = try runIncrementalScene(try CaveRunScene(), ticks: 5,
+        let run = try runIncrementalScene(try CaveRunScene(seed: DailyWorld.seed), ticks: 5,
                                           verifiesDigests: false, measuresDrawProxy: false)
         XCTAssertThrowsError(try run.result()) { error in
             guard case IncrementalBenchmarkError.digestsNotVerified = error else {
@@ -511,14 +500,13 @@ final class IncrementalSnapshotTests: XCTestCase {
     // MARK: - Slow tier
 
     /// Digest, dirty-precision and dirty/active-ratio gates for sand_avalanche
-    /// and for cave_run on `CaveRunScene.supportedIncrementalSeeds`. A run that
-    /// throws, a character death included, fails as a FINDING; seeds are never
-    /// swapped to pass.
+    /// and for cave_run on the daily seeds, each for as long as its character
+    /// lives. A run that throws fails as a FINDING.
     func testDirtyChunkPrecisionSlowTier() throws {
         try skipUnlessSlowTier()
         let scenes: [(name: String, seeds: [UInt64], limitPercent: Int, activeRatioLimit: Double,
                       make: (UInt64) throws -> any IncrementalPublishingScene)] = [
-            ("cave_run", CaveRunScene.supportedIncrementalSeeds, caveRunSpuriousLimitPercent, activeRatioTripwire,
+            ("cave_run", DailyWorld.seeds, caveRunSpuriousLimitPercent, activeRatioTripwire,
              { try CaveRunScene(seed: $0) }),
             ("sand_avalanche", [1001, 42, 123, 999], sandAvalancheSpuriousLimitPercent,
              sandAvalancheActiveRatioBaselineRatchet, { try SandAvalancheScene(seed: $0) }),
@@ -526,15 +514,16 @@ final class IncrementalSnapshotTests: XCTestCase {
         for scene in scenes {
             for seed in scene.seeds {
                 do {
-                    let run = try runIncrementalScene(try scene.make(seed), ticks: incrementalMeasuredTicks,
+                    let ticks = scene.name == "cave_run" ? try playingTicks(seed: seed) : incrementalMeasuredTicks
+                    let run = try runIncrementalScene(try scene.make(seed), ticks: ticks,
                                                       verifiesDigests: true, measuresDrawProxy: false)
-                    try assertIncrementalGates(run, seed: seed, ticks: incrementalMeasuredTicks,
+                    try assertIncrementalGates(run, seed: seed, ticks: ticks,
                                                limitPercent: scene.limitPercent,
                                                activeRatioLimit: scene.activeRatioLimit)
                     assertDigestSamplesMatch(run.digestSamples, context: "\(scene.name) seed=\(seed)")
                 } catch {
                     let finding = "[IncrementalSnapshot] \(scene.name) seed=\(seed) FINDING "
-                        + "error=\(error) (PO-routed, no seed swap)"
+                        + "error=\(error)"
                     print(finding)
                     XCTFail(finding)
                 }
@@ -558,9 +547,10 @@ final class IncrementalSnapshotTests: XCTestCase {
         let sandAvalanche = try runIncrementalScene(try SandAvalancheScene(seed: 1001), ticks: incrementalMeasuredTicks,
                                                     verifiesDigests: false, measuresDrawProxy: false)
         print(publishProxyLine(sandAvalanche, seed: 1001))
-        let caveRun = try runIncrementalScene(try CaveRunScene(seed: 42), ticks: incrementalMeasuredTicks,
+        let seed = DailyWorld.seed
+        let caveRun = try runIncrementalScene(try CaveRunScene(seed: seed), ticks: try playingTicks(seed: seed),
                                               verifiesDigests: false, measuresDrawProxy: false)
-        print(publishProxyLine(caveRun, seed: 42))
+        print(publishProxyLine(caveRun, seed: seed))
         #endif
     }
 
@@ -569,9 +559,10 @@ final class IncrementalSnapshotTests: XCTestCase {
         #if DEBUG
         throw XCTSkip("timing proxies need an optimized build")
         #else
-        let caveRun = try runIncrementalScene(try CaveRunScene(seed: 42), ticks: incrementalMeasuredTicks,
+        let seed = DailyWorld.seed
+        let caveRun = try runIncrementalScene(try CaveRunScene(seed: seed), ticks: try playingTicks(seed: seed),
                                               verifiesDigests: false, measuresDrawProxy: true)
-        print(drawProxyLine(caveRun, seed: 42))
+        print(drawProxyLine(caveRun, seed: seed))
         #endif
     }
 }
@@ -695,6 +686,28 @@ extension IncrementalSnapshotTests {
 }
 
 // MARK: - Gates and report lines
+
+/// The number of ticks the scripted cave run of `seed` can be measured for:
+/// `incrementalMeasuredTicks`, or fewer when its character dies earlier, since
+/// `runIncrementalScene` rejects a run that stops playing.
+private func playingTicks(seed: UInt64, file: StaticString = #filePath, line: UInt = #line) throws -> Int {
+    let scene = try CaveRunScene(seed: seed)
+    try scene.prepare()
+    var ticks = 0
+    while ticks < incrementalMeasuredTicks {
+        let input = scene.input(for: ticks)
+        do {
+            try scene.advanceTick(horizontal: input.horizontal, jump: input.jump,
+                                  activeChunks: scene.activeChunks(for: try scene.currentViewport()))
+        } catch BenchmarkError.sceneNotPlaying {
+            break
+        }
+        ticks += 1
+    }
+    print("[IncrementalSnapshot] cave_run seed=\(seed) plays \(ticks) of \(incrementalMeasuredTicks) ticks")
+    XCTAssertGreaterThanOrEqual(ticks, 60, "seed \(seed): the character dies too early to measure", file: file, line: line)
+    return ticks
+}
 
 /// Prints the ratio and precision lines, then asserts the incremental gates with distinct messages.
 /// `activeRatioLimit` nil reports the active-region ratio without asserting it.
@@ -879,7 +892,7 @@ private final class TamperingIncrementalScene: IncrementalPublishingScene {
     private let tamper: (IncrementalSnapshot) -> IncrementalSnapshot
 
     init(tamper: @escaping (IncrementalSnapshot) -> IncrementalSnapshot) throws {
-        inner = try CaveRunScene()
+        inner = try CaveRunScene(seed: DailyWorld.seed)
         self.tamper = tamper
     }
 

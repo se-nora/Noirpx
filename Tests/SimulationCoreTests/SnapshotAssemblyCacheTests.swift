@@ -1,4 +1,5 @@
 import Foundation
+import WorldTestSupport
 import XCTest
 @testable import SimBenchmark
 @testable import SimulationCore
@@ -143,7 +144,7 @@ final class SnapshotAssemblyCacheTests: XCTestCase {
 
     func testInstallingEvictingAndReinstallingResidentChunks() throws {
         var simulation = try Simulation(seed: 5, streamingWorldRect: ChunkRegion(x: 0...3, y: -4 ... -1), workers: 1)
-        let generator = StreamedWorldGenerator(seed: 5)
+        let generator = StreamedWorldGenerator(seed: DailyWorld.seed)
         let positions = [ChunkPosition(x: 0, y: -1), ChunkPosition(x: 3, y: -4), ChunkPosition(x: 1, y: -2)]
         var installed: Set<ChunkPosition> = []
         for position in positions {

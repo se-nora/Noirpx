@@ -1,6 +1,7 @@
 /// Acceptance tests for the biome structure pass: placement rules, template
 /// stamping, determinism, isolation from the earlier passes, and static cells.
 @testable import SimulationCore
+import WorldTestSupport
 import XCTest
 
 // MARK: - World cache
@@ -157,16 +158,64 @@ private func spawnReachesGoal(_ world: CaveWorld) -> Bool {
 
 private func hex(_ value: UInt64) -> String { "0x" + String(value, radix: 16) }
 
+/// The documented placement rules, checked cell by cell: the reference for the
+/// generator's search.
+private struct NaivePlacement {
+    static let clearance = 6
+    /// Cells around a footprint that hold none of `hazards` after the pass.
+    static let hazardMargin = 1
+    static let hazards: Set<Material> = [.lava, .acid, .gunpowder, .magicLiquid, .fire]
+
+    let grid: [[Material]]
+    let anchors: [(Int, Int)]
+    /// Excluded cells and the cells of footprints already placed.
+    let excluded: Set<Int>
+
+    private var width: Int { grid[0].count }
+    private var height: Int { grid.count }
+
+    /// Every center whose ring stays inside `rows` and off the border.
+    func centers(of template: CaveStructureTemplate, rows: ClosedRange<Int>)
+        -> (columns: ClosedRange<Int>, rows: ClosedRange<Int>)? {
+        let firstRow = max(rows.lowerBound, 1) + template.halfHeight + 1
+        let lastRow = min(rows.upperBound, height - 2) - template.halfHeight - 1
+        let firstColumn = template.halfWidth + 2
+        let lastColumn = width - 3 - template.halfWidth
+        guard firstRow <= lastRow, firstColumn <= lastColumn else { return nil }
+        return (firstColumn...lastColumn, firstRow...lastRow)
+    }
+
+    /// With `fillsHazards` a hazard outside the excluded cells counts as rock.
+    func fits(_ template: CaveStructureTemplate, _ cx: Int, _ cy: Int, fillsHazards: Bool) -> Bool {
+        let reachX = template.halfWidth + 1
+        let reachY = template.halfHeight + 1
+        func countsAsRock(_ gx: Int, _ gy: Int) -> Bool {
+            fillsHazards && Self.hazards.contains(grid[gy][gx]) && !excluded.contains(gy * width + gx)
+        }
+        for gy in (cy - reachY)...(cy + reachY) {
+            for gx in (cx - reachX)...(cx + reachX) {
+                if grid[gy][gx] != .solid && !countsAsRock(gx, gy) { return false }
+                if excluded.contains(gy * width + gx) { return false }
+                for (ax, ay) in anchors where max(abs(ax - gx), abs(ay - gy)) < Self.clearance {
+                    return false
+                }
+            }
+        }
+        let margin = Self.hazardMargin
+        for gy in max(0, cy - reachY - margin)...min(height - 1, cy + reachY + margin) {
+            for gx in max(0, cx - reachX - margin)...min(width - 1, cx + reachX + margin)
+            where Self.hazards.contains(grid[gy][gx]) && !countsAsRock(gx, gy) {
+                return false
+            }
+        }
+        return true
+    }
+}
+
 // MARK: - Tests
 
 final class CaveStructureTemplateTests: XCTestCase {
     private static let levels = 1...8
-    /// The placement matrix: seed 42 plus seeds 1-8.
-    private static let matrixSeeds: [UInt64] = [42, 1, 2, 3, 4, 5, 6, 7, 8]
-    private static let clearance = 6
-    /// Cells around a footprint that held none of `hazards` before the pass.
-    private static let hazardMargin = 1
-    private static let hazards: Set<Material> = [.lava, .acid, .gunpowder, .magicLiquid, .fire]
 
     private func expectedKind(level: Int) -> CaveStructureKind? {
         CaveBiomeRoster.config(forLevel: level, height: structureWorldHeight).bands.first?.structureKind
@@ -175,28 +224,29 @@ final class CaveStructureTemplateTests: XCTestCase {
     func testEveryBiomePlacesItsKind() {
         var levelKinds: [CaveStructureKind] = []
         for level in Self.levels {
-            let world = structureWorldCache.entry(level: level, seed: 42).world
+            let seed = DailyWorld.seed
+            let world = structureWorldCache.entry(level: level, seed: seed).world
             let bands = CaveBiomeRoster.config(forLevel: level, height: structureWorldHeight).bands
             guard let kind = expectedKind(level: level) else {
-                XCTFail("Level \(level) seed 42: biome has no structure kind"); continue
+                XCTFail("Level \(level) seed \(seed): biome has no structure kind"); continue
             }
             levelKinds.append(kind)
-            XCTAssertGreaterThanOrEqual(world.structures.count, 1, "Level \(level) seed 42: no structure placed")
+            XCTAssertGreaterThanOrEqual(world.structures.count, 1, "Level \(level) seed \(seed): no structure placed")
             for structure in world.structures {
                 let row = structure.center.y + structureWorldHeight / 2
                 let band = bands.first { $0.rowRange.contains(row) }
                 XCTAssertEqual(structure.kind, kind,
-                               "Level \(level) seed 42: structure at \(structure.center) is not the biome kind")
+                               "Level \(level) seed \(seed): structure at \(structure.center) is not the biome kind")
                 XCTAssertEqual(band?.structureKind, structure.kind,
-                               "Level \(level) seed 42: structure at \(structure.center) differs from its band's kind")
+                               "Level \(level) seed \(seed): structure at \(structure.center) differs from its band's kind")
             }
         }
         XCTAssertEqual(Set(levelKinds).count, 8, "Biome structure kinds are not distinct: \(levelKinds)")
     }
 
-    func testFootprintsWereSolidAndDisjoint() throws {
+    func testFootprintsReplaceRockOrHazardsAndAreDisjoint() throws {
         let layout = try XCTUnwrap(CaveSpawnTemplate.layout(width: structureWorldWidth, height: structureWorldHeight))
-        for seed in Self.matrixSeeds {
+        for seed in DailyWorld.seeds {
             for level in Self.levels {
                 let entry = structureWorldCache.entry(level: level, seed: seed)
                 let vaultCells = entry.world.vaults.reduce(into: Set<Int>()) {
@@ -210,7 +260,9 @@ final class CaveStructureTemplateTests: XCTestCase {
                         let gx = key % structureWorldWidth
                         let gy = key / structureWorldWidth
                         let context = "Level \(level) seed \(seed) \(structure.kind) \(describe(key: key))"
-                        XCTAssertEqual(entry.preStructureGrid[gy][gx], .solid, "\(context): footprint was not solid rock")
+                        let before = entry.preStructureGrid[gy][gx]
+                        XCTAssertTrue(before == .solid || NaivePlacement.hazards.contains(before),
+                                      "\(context): footprint replaced \(before)")
                         XCTAssertFalse(entry.excludedCells.contains(key), "\(context): footprint in an excluded cell")
                         XCTAssertFalse(vaultCells.contains(key), "\(context): footprint overlaps a vault")
                         XCTAssertFalse(layout.maximalFootprint.contains(key),
@@ -224,7 +276,7 @@ final class CaveStructureTemplateTests: XCTestCase {
     }
 
     func testClearanceFromSpawnAndGoal() {
-        for seed in Self.matrixSeeds {
+        for seed in DailyWorld.seeds {
             for level in Self.levels {
                 let world = structureWorldCache.entry(level: level, seed: seed).world
                 for structure in world.structures {
@@ -233,7 +285,7 @@ final class CaveStructureTemplateTests: XCTestCase {
                         for (name, anchor) in [("spawn", world.spawn), ("goal", world.goal)] {
                             let distance = max(abs(position.x - anchor.x), abs(position.y - anchor.y))
                             XCTAssertGreaterThanOrEqual(
-                                distance, Self.clearance,
+                                distance, NaivePlacement.clearance,
                                 "Level \(level) seed \(seed) \(structure.kind) \(describe(key: key)): "
                                     + "\(distance) cells from \(name) \(anchor)")
                         }
@@ -250,18 +302,18 @@ final class CaveStructureTemplateTests: XCTestCase {
                 CaveWorldGenerator(seed: seed, width: structureWorldWidth, height: structureWorldHeight,
                                    biomeConfig: config).generate()
             }
-            let first = fresh(42)
-            let second = fresh(42)
-            let other = fresh(43)
-            XCTAssertEqual(first, second, "Level \(level) seed 42: same-seed worlds differ")
-            XCTAssertFalse(first.structures.isEmpty, "Level \(level) seed 42: no structure placed")
+            let first = fresh(DailyWorld.seeds[0])
+            let second = fresh(DailyWorld.seeds[0])
+            let other = fresh(DailyWorld.seeds[1])
+            XCTAssertEqual(first, second, "Level \(level): same-seed worlds differ")
+            XCTAssertFalse(first.structures.isEmpty, "Level \(level): no structure placed")
             XCTAssertNotEqual(first.structures, other.structures,
-                              "Level \(level): seeds 42 and 43 place the same structures")
+                              "Level \(level): two seeds place the same structures")
         }
     }
 
     func testFinalGridHoldsTemplate() {
-        for seed in Self.matrixSeeds {
+        for seed in DailyWorld.seeds {
             for level in Self.levels {
                 let world = structureWorldCache.entry(level: level, seed: seed).world
                 for structure in world.structures {
@@ -304,14 +356,15 @@ final class CaveStructureTemplateTests: XCTestCase {
 
     func testSpawnReachesGoal() {
         for level in Self.levels {
-            let world = structureWorldCache.entry(level: level, seed: 42).world
-            let stripped = structureWorldCache.stripped(level: level, seed: 42)
+            let seed = DailyWorld.seed
+            let world = structureWorldCache.entry(level: level, seed: seed).world
+            let stripped = structureWorldCache.stripped(level: level, seed: seed)
             let reaches = spawnReachesGoal(world)
             let strippedReaches = spawnReachesGoal(stripped)
-            XCTAssertTrue(reaches, "Level \(level) seed 42: spawn \(world.spawn) does not reach goal \(world.goal)")
+            XCTAssertTrue(reaches, "Level \(level) seed \(seed): spawn \(world.spawn) does not reach goal \(world.goal)")
             XCTAssertTrue(strippedReaches,
-                          "Level \(level) seed 42 stripped: spawn \(stripped.spawn) does not reach goal \(stripped.goal)")
-            XCTAssertEqual(reaches, strippedReaches, "Level \(level) seed 42: structures change reachability")
+                          "Level \(level) seed \(seed) stripped: spawn \(stripped.spawn) does not reach goal \(stripped.goal)")
+            XCTAssertEqual(reaches, strippedReaches, "Level \(level) seed \(seed): structures change reachability")
         }
     }
 
@@ -320,7 +373,7 @@ final class CaveStructureTemplateTests: XCTestCase {
             1: 0xa7b3411bc41d23ba,
             2: 0x62e2aebc2a15e65d,
             3: 0xeb062018ca2466a6,
-            4: 0xc51152360d64bf59,
+            4: 0x54b0ab54fb7a8221,
             5: 0x41e9429840deac96,
             6: 0xee0e32262e4e5352,
             7: 0x4636e8909f0f716d,
@@ -333,7 +386,7 @@ final class CaveStructureTemplateTests: XCTestCase {
         }
     }
 
-    func testPassOnlyChangesStructureCells() {
+    func testPassOnlyChangesStructureCellsAndHazards() {
         // Worlds without the structure pass, after lava containment, recorded
         // with the same fingerprint encoding.
         let prechange: [UInt64: [Int: UInt64]] = [
@@ -364,7 +417,11 @@ final class CaveStructureTemplateTests: XCTestCase {
                 let positions = Set(world.cells.keys).union(stripped.cells.keys)
                 let changed = Set(positions.filter { world.cells[$0] != stripped.cells[$0] })
                 let sort: (CellPosition, CellPosition) -> Bool = { ($0.y, $0.x) < ($1.y, $1.x) }
-                let unexpected = changed.subtracting(expected).sorted(by: sort)
+                // Hazards that touched a room or could reach one became rock.
+                let filled = changed.filter {
+                    NaivePlacement.hazards.contains(stripped.material(at: $0)) && world.material(at: $0) == .solid
+                }
+                let unexpected = changed.subtracting(expected).subtracting(filled).sorted(by: sort)
                 let missing = expected.subtracting(changed).sorted(by: sort)
                 XCTAssertTrue(unexpected.isEmpty, "\(label): cells changed outside the structures: \(unexpected.prefix(20))")
                 XCTAssertTrue(missing.isEmpty, "\(label): non-solid structure cells unchanged: \(missing.prefix(20))")
@@ -377,20 +434,18 @@ final class CaveStructureTemplateTests: XCTestCase {
         }
     }
 
-    /// Every matrix world, 120 ticks.
+    /// Every daily world, 120 ticks.
     func testStructuresAreStatic() throws {
-        for seed in Self.matrixSeeds {
+        for seed in DailyWorld.seeds {
             for level in Self.levels {
                 try assertStructuresStatic(level: level, seed: seed, ticks: 120)
             }
         }
     }
 
-    /// The five worlds in which acid or magic liquid ate a ring before
-    /// placement kept hazards out of the margin, 600 ticks.
-    func testFormerlyEatenStructuresAreStaticForLongRuns() throws {
-        for (level, seed) in [(3, 42), (7, 2), (2, 5), (6, 5), (8, 7)] as [(Int, UInt64)] {
-            try assertStructuresStatic(level: level, seed: seed, ticks: 600)
+    func testStructuresAreStaticForLongRuns() throws {
+        for level in Self.levels {
+            try assertStructuresStatic(level: level, seed: DailyWorld.seed, ticks: 600)
         }
     }
 
@@ -412,22 +467,23 @@ final class CaveStructureTemplateTests: XCTestCase {
     }
 
     func testMarginIsFreeOfHazards() {
-        for seed in Self.matrixSeeds {
+        for seed in DailyWorld.seeds {
             for level in Self.levels {
                 let entry = structureWorldCache.entry(level: level, seed: seed)
                 for structure in entry.world.structures {
                     let template = structure.kind.template
                     let cx = structure.center.x + structureWorldWidth / 2
                     let cy = structure.center.y + structureWorldHeight / 2
-                    let reachX = template.halfWidth + 1 + Self.hazardMargin
-                    let reachY = template.halfHeight + 1 + Self.hazardMargin
+                    let reachX = template.halfWidth + 1 + NaivePlacement.hazardMargin
+                    let reachY = template.halfHeight + 1 + NaivePlacement.hazardMargin
                     for gy in max(0, cy - reachY)...min(structureWorldHeight - 1, cy + reachY) {
                         for gx in max(0, cx - reachX)...min(structureWorldWidth - 1, cx + reachX) {
-                            let material = entry.preStructureGrid[gy][gx]
-                            XCTAssertFalse(Self.hazards.contains(material),
+                            let key = gy * structureWorldWidth + gx
+                            let material = entry.world.material(at: worldPosition(ofKey: key))
+                            XCTAssertFalse(NaivePlacement.hazards.contains(material),
                                            "Level \(level) seed \(seed) \(structure.kind) at \(structure.center) "
-                                               + "\(describe(key: gy * structureWorldWidth + gx)): \(material) "
-                                               + "within \(Self.hazardMargin) of the footprint")
+                                               + "\(describe(key: key)): \(material) "
+                                               + "within \(NaivePlacement.hazardMargin) of the footprint")
                         }
                     }
                 }
@@ -481,15 +537,33 @@ final class CaveStructureTemplateTests: XCTestCase {
                            + "then update copiedBandFieldCount")
     }
 
-    /// Every band that carries a kind gets its structure, in every matrix world.
-    func testEveryBandPlacesAStructure() {
-        for seed in Self.matrixSeeds {
+    /// A band that carries a kind goes without its structure only when no
+    /// center in it fits, in every daily world.
+    func testBandWithoutAStructureHasNoRoomForOne() throws {
+        for seed in DailyWorld.seeds {
             for level in Self.levels {
-                let world = structureWorldCache.entry(level: level, seed: seed).world
-                let bands = CaveBiomeRoster.config(forLevel: level, height: structureWorldHeight).bands
-                let candidates = bands.filter { $0.structureKind != nil }.count
-                XCTAssertEqual(world.structures.count, candidates,
-                               "Level \(level) seed \(seed): a band with a kind placed no structure")
+                let entry = structureWorldCache.entry(level: level, seed: seed)
+                let anchors = [entry.world.spawn, entry.world.goal].map {
+                    ($0.x + structureWorldWidth / 2, $0.y + structureWorldHeight / 2)
+                }
+                let placement = NaivePlacement(
+                    grid: entry.preStructureGrid, anchors: anchors,
+                    excluded: entry.world.structures.reduce(into: entry.excludedCells) { $0.formUnion(footprintKeys($1)) })
+                for band in CaveBiomeRoster.config(forLevel: level, height: structureWorldHeight).bands {
+                    guard let template = band.structureKind?.template else { continue }
+                    let placed = entry.world.structures.filter {
+                        band.rowRange.contains($0.center.y + structureWorldHeight / 2)
+                    }
+                    let label = "Level \(level) seed \(seed) band \(band.name)"
+                    XCTAssertLessThanOrEqual(placed.count, 1, "\(label): more than one structure")
+                    guard placed.isEmpty else { continue }
+                    let centers = try XCTUnwrap(placement.centers(of: template, rows: band.rowRange), label)
+                    for cy in centers.rows {
+                        for cx in centers.columns where placement.fits(template, cx, cy, fillsHazards: true) {
+                            XCTFail("\(label): no structure, but one fits at grid (\(cx), \(cy))")
+                        }
+                    }
+                }
             }
         }
     }
@@ -504,7 +578,7 @@ final class CaveStructureTemplateTests: XCTestCase {
     /// The default config names no structure kind, so a world generated from
     /// it holds no structure.
     func testDefaultConfigPlacesNoStructures() {
-        for seed in [42, 1] as [UInt64] {
+        for seed in DailyWorld.seeds {
             let world = CaveWorldGenerator(seed: seed, width: 128, height: 64).generate()
             XCTAssertTrue(world.structures.isEmpty, "seed \(seed): default config placed a structure")
         }
@@ -533,23 +607,27 @@ final class CaveStructureTemplateTests: XCTestCase {
                 .place(grid: &grid, bands: [band], anchors: [], excluded: [[]])
             XCTAssertEqual(structures.count, 1, "\(kind): a 24 x 24 grid is at the minimum and places")
         }
-        let narrow = CaveWorldGenerator(seed: 42, width: 23, height: 64,
+        let narrow = CaveWorldGenerator(seed: DailyWorld.seed, width: 23, height: 64,
                                         biomeConfig: CaveBiomeRoster.config(forLevel: 1, height: 64)).generate()
         XCTAssertTrue(narrow.structures.isEmpty)
         XCTAssertFalse(narrow.cells.isEmpty, "the narrow world generated no terrain")
     }
 
-    // MARK: - Fallback raster scan
+    // MARK: - Search order
 
-    /// The generator's fallback scan against a naive first-fit scan in the same
-    /// order with the same feasibility rules, on synthetic grids with scattered
-    /// hazards, holes, excluded cells and anchors: the skip-ahead never jumps
-    /// over a feasible center, and finds none only where none exists.
-    func testFallbackScanMatchesNaiveFirstFit() {
+    /// The generator's search against `NaivePlacement` in the same order, on
+    /// synthetic grids with scattered hazards, holes, excluded cells and
+    /// anchors: first over untouched rock, then with hazards counting as rock,
+    /// each time the hashed attempts before the raster scan. The skip-ahead
+    /// never jumps over a fitting center, and finds none only where none exists.
+    func testSearchMatchesNaiveFirstFit() {
         let width = 64
         let height = 48
-        var found = 0
+        var inRock = 0
+        var byFilling = 0
         var none = 0
+        // Per mille of cells that are a hazard, and that are a hole.
+        let mixes = [(hazards: 8, holes: 8), (hazards: 60, holes: 8), (hazards: 60, holes: 300)]
         for (kindIndex, kind) in CaveStructureKind.allCases.enumerated() {
             for scenario in 0..<6 {
                 var state = UInt64(scenario + 1) &* 0x9E37_79B9_7F4A_7C15 &+ UInt64(kindIndex)
@@ -558,67 +636,54 @@ final class CaveStructureTemplateTests: XCTestCase {
                     return Int((state >> 33) % UInt64(bound))
                 }
                 let template = kind.template
-                let reachX = template.halfWidth + 1
-                let reachY = template.halfHeight + 1
-                let loX = template.halfWidth + 2
-                let hiX = width - 3 - template.halfWidth
-                let loY = 1 + template.halfHeight + 1
-                let hiY = height - 2 - template.halfHeight - 1
-                let spanX = hiX - loX + 1
-                let spanY = hiY - loY + 1
-
                 var grid = [[Material]](repeating: [Material](repeating: .solid, count: width), count: height)
-                let hazardList = Array(Self.hazards).sorted { $0.rawValue < $1.rawValue }
-                // Per mille of cells that are a hazard, and that are a hole: sparse
-                // grids have feasible centers, dense ones none.
-                let blockedPerMille = scenario.isMultiple(of: 2) ? 8 : 60
+                let hazardList = Array(NaivePlacement.hazards).sorted { $0.rawValue < $1.rawValue }
+                let mix = mixes[scenario % mixes.count]
                 for gy in 0..<height {
                     for gx in 0..<width {
                         switch next(1000) {
-                        case 0..<blockedPerMille: grid[gy][gx] = hazardList[next(hazardList.count)]
-                        case blockedPerMille..<(2 * blockedPerMille): grid[gy][gx] = .empty
+                        case 0..<mix.hazards: grid[gy][gx] = hazardList[next(hazardList.count)]
+                        case mix.hazards..<(mix.hazards + mix.holes): grid[gy][gx] = .empty
                         default: break
                         }
                     }
                 }
                 let excluded = Set((0..<4).map { _ in next(width * height) })
                 let anchors = [(next(width), next(height)), (next(width), next(height))]
+                let label = "\(kind) scenario \(scenario)"
+                guard let centers = NaivePlacement(grid: grid, anchors: anchors, excluded: excluded)
+                    .centers(of: template, rows: 0...(height - 1)) else {
+                    XCTFail("\(label): the grid has no center"); continue
+                }
+                let spanX = centers.columns.count
+                let spanY = centers.rows.count
 
-                // Every hashed attempt lands on one center; a hazard there fails it.
+                // Every hashed attempt lands on one center; a hazard there fails
+                // it until hazards count as rock.
                 let attemptPosition = UInt64(next(1 << 20)) | UInt64(next(1 << 20)) << 24
-                let attemptX = loX + Int(attemptPosition % UInt64(spanX))
-                let attemptY = loY + Int((attemptPosition >> 24) % UInt64(spanY))
+                let attemptX = centers.columns.lowerBound + Int(attemptPosition % UInt64(spanX))
+                let attemptY = centers.rows.lowerBound + Int((attemptPosition >> 24) % UInt64(spanY))
                 grid[attemptY][attemptX] = .lava
                 let offset = UInt64(next(1 << 20)) | UInt64(next(1 << 20)) << 24
                 let startRow = Int(offset % UInt64(spanY))
-                let startColumn = loX + Int((offset >> 24) % UInt64(spanX))
+                let startColumn = Int((offset >> 24) % UInt64(spanX))
 
-                func feasible(_ cx: Int, _ cy: Int) -> Bool {
-                    for gy in (cy - reachY)...(cy + reachY) {
-                        for gx in (cx - reachX)...(cx + reachX) {
-                            if grid[gy][gx] != .solid || excluded.contains(gy * width + gx) { return false }
-                            for (ax, ay) in anchors where max(abs(ax - gx), abs(ay - gy)) < Self.clearance {
-                                return false
-                            }
+                let placement = NaivePlacement(grid: grid, anchors: anchors, excluded: excluded)
+                func firstFit(fillsHazards: Bool) -> (Int, Int)? {
+                    if placement.fits(template, attemptX, attemptY, fillsHazards: fillsHazards) {
+                        return (attemptX, attemptY)
+                    }
+                    for rowStep in 0..<spanY {
+                        let cy = centers.rows.lowerBound + (startRow + rowStep) % spanY
+                        for columnStep in 0..<spanX {
+                            let cx = centers.columns.lowerBound + (startColumn + columnStep) % spanX
+                            if placement.fits(template, cx, cy, fillsHazards: fillsHazards) { return (cx, cy) }
                         }
                     }
-                    let margin = Self.hazardMargin
-                    for gy in max(0, cy - reachY - margin)...min(height - 1, cy + reachY + margin) {
-                        for gx in max(0, cx - reachX - margin)...min(width - 1, cx + reachX + margin)
-                        where Self.hazards.contains(grid[gy][gx]) {
-                            return false
-                        }
-                    }
-                    return true
+                    return nil
                 }
-                var expected: (Int, Int)?
-                scan: for rowStep in 0..<spanY {
-                    let cy = loY + (startRow + rowStep) % spanY
-                    for cx in Array(startColumn...hiX) + Array(loX..<startColumn) where feasible(cx, cy) {
-                        expected = (cx, cy)
-                        break scan
-                    }
-                }
+                let rockFit = firstFit(fillsHazards: false)
+                let expected = rockFit ?? firstFit(fillsHazards: true)
 
                 let hash: (Int, Int) -> UInt64 = { _, attempt in
                     attempt == StructureGenerator.randomAttempts ? offset : attemptPosition
@@ -626,18 +691,18 @@ final class CaveStructureTemplateTests: XCTestCase {
                 let band = CaveBiomeBand(name: "synthetic", rowRange: 0...(height - 1), structureKind: kind)
                 let structures = StructureGenerator(width: width, height: height, hash: hash)
                     .place(grid: &grid, bands: [band], anchors: anchors, excluded: [excluded])
-                let label = "\(kind) scenario \(scenario)"
                 guard let (cx, cy) = expected else {
-                    XCTAssertTrue(structures.isEmpty, "\(label): placed where the naive scan finds no center")
+                    XCTAssertTrue(structures.isEmpty, "\(label): placed where the naive search finds no center")
                     none += 1
                     continue
                 }
-                found += 1
+                if rockFit == nil { byFilling += 1 } else { inRock += 1 }
                 XCTAssertEqual(structures.first?.center, CellPosition(x: cx - width / 2, y: cy - height / 2),
-                               "\(label): scan skipped the first feasible center (\(cx), \(cy))")
+                               "\(label): the search skipped the first fitting center (\(cx), \(cy))")
             }
         }
-        XCTAssertGreaterThan(found, 0, "no scenario had a feasible center")
-        XCTAssertGreaterThan(none, 0, "no scenario was without a feasible center")
+        XCTAssertGreaterThan(inRock, 0, "no scenario had a center in untouched rock")
+        XCTAssertGreaterThan(byFilling, 0, "no scenario had a center only with hazards turned to rock")
+        XCTAssertGreaterThan(none, 0, "no scenario was without a fitting center")
     }
 }

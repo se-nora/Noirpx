@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 import GamePresentation
 @testable import SimulationCore
@@ -117,7 +118,7 @@ final class StreamedTerritoryAssignmentTests: XCTestCase {
         let ticks = 600
         for _ in 1...ticks {
             let input = controller.input(for: run.character)
-            try run.advance(horizontal: input.horizontal, jump: input.jump) { camera.residency(focus: $0) }
+            try run.advance(horizontal: input.horizontal, jump: input.jump, heldJump: input.heldJump) { camera.residency(focus: $0) }
             assertMembershipConsistent(run.creaturePopulation, generator)
             listed.formUnion(run.creatures.map(\.id))
             assigned.formUnion(run.creaturePopulation.territoryMemberIds)

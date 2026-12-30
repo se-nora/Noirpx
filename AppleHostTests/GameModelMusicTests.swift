@@ -11,9 +11,15 @@ final class GameModelMusicTests: XCTestCase {
     private static let title = "title/main_theme"
     private static let loading = "loading/descent_hum"
     /// Level-1 variants differ between these seeds, so a frame of one run is
-    /// visible in the other's log.
-    private static let alternateSeed: UInt64 = 1
-    private static let primarySeed: UInt64 = 2
+    /// visible in the other's log. One of the two is the day's seed.
+    private static let alternateSeed = firstSeed(alternateOnLevel1: true)
+    private static let primarySeed = firstSeed(alternateOnLevel1: false)
+
+    private static func firstSeed(alternateOnLevel1: Bool) -> UInt64 {
+        var seed = DailyWorld.seed
+        while MusicVariant.usesAlternate(seed: seed, level: 1) != alternateOnLevel1 { seed &+= 1 }
+        return seed
+    }
 
     override func setUp() async throws {
         let directory = FileManager.default.temporaryDirectory
@@ -140,7 +146,12 @@ final class GameModelMusicTests: XCTestCase {
     // MARK: - Screens and run frames
 
     func testSanctuaryEntryAndExitCrossfade() {
-        let seed: UInt64 = 0x5EED
+        let seed: UInt64 = DailyWorld.seed
+        func explore(_ slug: String, level: Int) -> String {
+            "biome/\(slug)/explore_" + (MusicVariant.usesAlternate(seed: seed, level: level) ? "b" : "a")
+        }
+        let surface = explore("surface", level: 1)
+        let mine = explore("mine", level: 2)
         let (model, engine) = makeModel()
         assertCrossfades(engine, to: Self.title)
 
@@ -149,16 +160,15 @@ final class GameModelMusicTests: XCTestCase {
 
         model.acceptRunFrameForTesting(input(seed: seed, level: 1))
         XCTAssertNil(model.loadingProgress)
-        assertCrossfades(engine, to: "biome/surface/explore_a")
+        assertCrossfades(engine, to: surface)
 
         model.acceptRunFrameForTesting(input(seed: seed, level: 1, inSanctuary: true))
         assertCrossfades(engine, to: "sanctuary/hearth")
 
         model.acceptRunFrameForTesting(input(seed: seed, level: 2))
-        assertCrossfades(engine, to: "biome/mine/explore_b")
+        assertCrossfades(engine, to: mine)
 
-        XCTAssertEqual(log(engine), [Self.title, Self.loading, "biome/surface/explore_a",
-                                     "sanctuary/hearth", "biome/mine/explore_b"])
+        XCTAssertEqual(log(engine), [Self.title, Self.loading, surface, "sanctuary/hearth", mine])
     }
 
     func testPauseResumeKeepsCue() {
@@ -198,7 +208,7 @@ final class GameModelMusicTests: XCTestCase {
     // MARK: - Ambience bed
 
     func testBedFollowsTheBiomeAndStopsOutsideARun() {
-        let seed: UInt64 = 0x5EED
+        let seed: UInt64 = DailyWorld.seed
         let (model, engine) = makeModel()
         func bedKey() -> String? { engine.ambienceBedStateForTesting.key }
         XCTAssertNil(bedKey(), "title")

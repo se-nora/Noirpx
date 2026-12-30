@@ -11,7 +11,9 @@ import SandboxScenarios
 /// that installs it for one tick at a time.
 final class AudioOcclusionLiveWiringTests: XCTestCase {
 
-    private static let seed: UInt64 = 7
+    private static let seed: UInt64 = DailyWorld.seed
+    /// The run that replaces it, on another seed so its world is told apart.
+    private static let replacementSeed = DailyWorld.seeds[1]
 
     /// A provider a test assigns directly, to tell it from one the sink installs.
     private final class DirectProvider: WorldProvider {
@@ -199,12 +201,12 @@ final class AudioOcclusionLiveWiringTests: XCTestCase {
         XCTAssertEqual(worker.readFront().snapshot.tick, tick)
 
         sink.reset()
-        worker.enqueueRunStart(.newRun(seed: 9, modifiers: .none))
+        worker.enqueueRunStart(.newRun(seed: Self.replacementSeed, modifiers: .none))
         worker.pump(steps: 2)
         XCTAssertEqual(sink.events, [.install(seed: Self.seed, tick: tick),
-                                     .install(seed: 9, tick: worker.readFront().snapshot.tick), .clear],
+                                     .install(seed: Self.replacementSeed, tick: worker.readFront().snapshot.tick), .clear],
                        "a run start in a paused pump hands over to the new run's world")
-        XCTAssertEqual(worker.readFront().snapshot.seed, 9)
+        XCTAssertEqual(worker.readFront().snapshot.seed, Self.replacementSeed)
         XCTAssertNil(sink.installedWorld)
     }
 
@@ -252,14 +254,14 @@ final class AudioOcclusionLiveWiringTests: XCTestCase {
         let tick = worker.readFront().snapshot.tick
 
         sink.reset()
-        worker.enqueueRunStart(.newRun(seed: 9, modifiers: .none))
+        worker.enqueueRunStart(.newRun(seed: Self.replacementSeed, modifiers: .none))
         worker.pump(steps: 2)
         let baseline = worker.readFront().snapshot.tick - 2
-        XCTAssertEqual(worker.readFront().snapshot.seed, 9)
+        XCTAssertEqual(worker.readFront().snapshot.seed, Self.replacementSeed)
         XCTAssertEqual(sink.events, [.install(seed: Self.seed, tick: tick),
-                                     .install(seed: 9, tick: baseline),
-                                     .install(seed: 9, tick: baseline), .clear,
-                                     .install(seed: 9, tick: baseline + 1), .clear],
+                                     .install(seed: Self.replacementSeed, tick: baseline),
+                                     .install(seed: Self.replacementSeed, tick: baseline), .clear,
+                                     .install(seed: Self.replacementSeed, tick: baseline + 1), .clear],
                        "after the replacement no world of the old run is installed")
         XCTAssertNil(sink.installedWorld)
     }

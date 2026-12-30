@@ -79,7 +79,7 @@ final class WorkerTimingTelemetryTests: XCTestCase {
     // MARK: - Helpers
 
     /// The `StreamedRunHostTests` residency seed.
-    private static let streamedSeed: UInt64 = 0x5717_EA3D_0000_0011
+    private static let streamedSeed: UInt64 = DailyWorld.seed
 
     /// Small valid scenario on a 32x32 world (floor at y 1...5, player at 10,6).
     private func fixture(id: String = "fixture", durationTicks: Int = 10,
@@ -146,7 +146,7 @@ final class WorkerTimingTelemetryTests: XCTestCase {
     func testCaveRunRecordsOneSamplePerTickAndPublish() {
         let clock = SteppingClock()
         let worker = makeWorker(clock)
-        worker.enqueueRunStart(.newRun(seed: 7, modifiers: .none))
+        worker.enqueueRunStart(.newRun(seed: DailyWorld.seed, modifiers: .none))
         worker.pump(steps: 0)
         assertDrain(worker, ticks: [], publishes: [], "the run-start baseline is not timed")
 
@@ -161,7 +161,7 @@ final class WorkerTimingTelemetryTests: XCTestCase {
     func testCaveRunAdvanceErrorRecordsItsOwnSamples() {
         let clock = SteppingClock()
         let worker = makeWorker(clock)
-        worker.enqueueRunStart(.newRun(seed: 7, modifiers: .none))
+        worker.enqueueRunStart(.newRun(seed: DailyWorld.seed, modifiers: .none))
         worker.pump(steps: 0)
         var publishes = 0
         let production = worker.onBundlePublished
@@ -275,7 +275,7 @@ final class WorkerTimingTelemetryTests: XCTestCase {
     func testCaveRunPublishSampleIncludesTheBundleBuild() {
         let clock = SteppingClock()
         let worker = makeSlowBuildWorker(clock)
-        worker.enqueueRunStart(.newRun(seed: 7, modifiers: .none))
+        worker.enqueueRunStart(.newRun(seed: DailyWorld.seed, modifiers: .none))
         worker.pump(steps: 0)
         _ = drain(worker)
 
@@ -287,7 +287,7 @@ final class WorkerTimingTelemetryTests: XCTestCase {
     func testCaveRunAdvanceErrorPublishSampleIncludesTheBundleBuild() {
         let clock = SteppingClock()
         let worker = makeSlowBuildWorker(clock)
-        worker.enqueueRunStart(.newRun(seed: 7, modifiers: .none))
+        worker.enqueueRunStart(.newRun(seed: DailyWorld.seed, modifiers: .none))
         worker.pump(steps: 0)
         _ = drain(worker)
 
@@ -347,7 +347,7 @@ final class WorkerTimingTelemetryTests: XCTestCase {
 
     func testCaveRunBaselineAddsNoSamples() {
         let model = makeModel(catalog: [fixture()])
-        model.newRun(seed: 7)
+        model.newRun(seed: DailyWorld.seed)
         model.simulationWorker.pump(steps: 0)
         model.update(at: 0)
         XCTAssertEqual(model.appScreen, .playing)

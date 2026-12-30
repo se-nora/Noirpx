@@ -1,10 +1,11 @@
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 import Foundation
 
 final class DebugInit2: XCTestCase {
     func testInit() throws {
-        let run = try CaveRun(seed: 1, width: 256, height: 128)
+        let run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         fputs("DEBUG: spawn=\(run.world.spawn) goal=\(run.world.goal) charPos=\(run.character.position) charGrounded=\(run.character.grounded)\n", stderr)
         
         // Check material below character

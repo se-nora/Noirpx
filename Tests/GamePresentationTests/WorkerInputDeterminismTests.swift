@@ -1,6 +1,7 @@
+import WorldTestSupport
 import XCTest
 import GamePresentation
-import SimulationCore
+@testable import SimulationCore
 
 /// Determinism tests for the worker input path that are expressible without
 /// AppleHost (which is an Xcode-app-only target and cannot be imported by
@@ -116,7 +117,7 @@ final class WorkerInputDeterminismTests: XCTestCase {
     }
 
     func testWorkerInputDeterminism() throws {
-        let seed: UInt64 = 42
+        let seed: UInt64 = DailyWorld.seed
         let width = 256
         let height = 128
         let totalTicks = 200
@@ -177,7 +178,7 @@ final class WorkerInputDeterminismTests: XCTestCase {
     }
 
     func testDeterminismSensitivity() throws {
-        let seed: UInt64 = 12345
+        let seed: UInt64 = DailyWorld.seed
         let width = 128
         let height = 64
         let totalTicks = 50
@@ -223,11 +224,23 @@ final class WorkerInputDeterminismTests: XCTestCase {
 
     // MARK: - Starting wand cast path (regression: cast initiation → spawn)
 
+    /// Ticks `controller` until its sequence ends in the recharge and returns the
+    /// casts of the slots still to fire; a starting wand holds one to three spells.
+    private func finishSequence(_ controller: inout WandController) -> [WandController.PendingCast] {
+        var casts: [WandController.PendingCast] = []
+        for _ in 0..<200 {
+            guard case .casting = controller.castState else { return casts }
+            casts += controller.tick()
+        }
+        XCTFail("the sequence never ended: \(controller.castState)")
+        return casts
+    }
+
     /// Exercises the full cast initiation path with the seed-derived starting wand:
     /// held cast → tryStartCast → tick → pending casts → castSpell → spawn.
     /// Verifies projectile spawns, recharge applies, and multiple casts work.
     func testStartingWandCastSpawnsProjectileWithCooldown() throws {
-        let seed: UInt64 = 42
+        let seed: UInt64 = DailyWorld.seed
         let run = try CaveRun(seed: seed, width: 256, height: 128, level: 1)
         let wand = run.activeWand
 
@@ -276,18 +289,23 @@ final class WorkerInputDeterminismTests: XCTestCase {
             XCTAssertNotEqual(projectileId, 0, "Projectile should spawn when aim differs from origin")
         }
 
-        // After first spell fires, wand should be recharging (wand's rechargeTimeTicks).
+        // Mana should be deducted (spell's mana cost). Regen happens at start of tick but mana was at max,
+        // so no regen occurs on first tick. Mana = manaMax - spellManaCost.
+        let expectedManaAfterFirstCast = wand.manaMax &- spellManaCost
+        XCTAssertEqual(wandController.manaPool.current, expectedManaAfterFirstCast, "Mana should be deducted by \(spellBlueprint.id) cost (\(spellManaCost)); no regen on first tick (was at max)")
+
+        for pending in finishSequence(&wandController) {
+            let projectileId = runCopy.castSpell(blueprint: pending.blueprint, origin: origin, toward: aim)
+            XCTAssertNotEqual(projectileId, 0, "Every spell of the sequence should spawn")
+        }
+
+        // After the last spell fires, wand should be recharging (wand's rechargeTimeTicks).
         if case .recharging(let remaining) = wandController.castState {
             let remainingInt = Int(remaining)
             XCTAssertEqual(remainingInt, wandRechargeTime, "Recharge should be \(wandRechargeTime) ticks (wand recharge)")
         } else {
             XCTFail("Expected recharging state after cast, got \(wandController.castState)")
         }
-
-        // Mana should be deducted (spell's mana cost). Regen happens at start of tick but mana was at max,
-        // so no regen occurs on first tick. Mana = manaMax - spellManaCost.
-        let expectedManaAfterFirstCast = wand.manaMax &- spellManaCost
-        XCTAssertEqual(wandController.manaPool.current, expectedManaAfterFirstCast, "Mana should be deducted by \(spellBlueprint.id) cost (\(spellManaCost)); no regen on first tick (was at max)")
 
         // --- Second cast attempt while on cooldown ---
         heldInput.setCastHeld(true)
@@ -306,6 +324,10 @@ final class WorkerInputDeterminismTests: XCTestCase {
             _ = wandController.tick()
         }
         XCTAssertTrue(wandController.isIdle, "Should be idle after wand recharge expires")
+        // A spell's own cooldown can outlast the recharge.
+        for _ in 0..<(wand.slots.compactMap { $0?.blueprint.cooldownTicks }.max() ?? 0) {
+            _ = wandController.tick()
+        }
 
         // Third cast: should work again (multiple casts work).
         heldInput.setCastHeld(true)
@@ -326,7 +348,7 @@ final class WorkerInputDeterminismTests: XCTestCase {
 
     /// Cast aim equal to origin must not spawn (distance == 0 guard in spawnProjectile).
     func testFireboltCastSameOriginAndAimDoesNotSpawn() throws {
-        let seed: UInt64 = 42
+        let seed: UInt64 = DailyWorld.seed
         let run = try CaveRun(seed: seed, width: 256, height: 128, level: 1)
         let wand = run.activeWand
 
@@ -361,7 +383,7 @@ final class WorkerInputDeterminismTests: XCTestCase {
     /// A fresh run-control swap (restart/newRun) must start at tick 1 (after
     /// the init advance) and reproduce the same initial digest for the same seed.
     func testRunControlProducesBaseline() throws {
-        let seed: UInt64 = 999
+        let seed: UInt64 = DailyWorld.seed
 
         var run = try CaveRun(seed: seed, width: 256, height: 128, level: 1)
         let initialDigest = run.simulation.snapshot.digest
@@ -384,7 +406,7 @@ final class WorkerInputDeterminismTests: XCTestCase {
     /// the wand controller state machine fires. This mirrors the worker's
     /// advanceRun flow: tryStartCast → tick → pendingCasts → castSpell.
     func testHeldCastSpawnsProjectileSameTick() throws {
-        let seed: UInt64 = 42
+        let seed: UInt64 = DailyWorld.seed
         var run = try CaveRun(seed: seed, width: 256, height: 128, level: 1)
         let wand = run.activeWand
 
@@ -432,7 +454,7 @@ final class WorkerInputDeterminismTests: XCTestCase {
     /// advance) flies well clear of the character in an app-sized world for
     /// every starting wand seed, instead of expiring beside the body.
     func testWorkerCastFliesClearOfCharacter() throws {
-        for seed: UInt64 in [1, 2, 3, 4] {
+        for seed in DailyWorld.seeds {
             var run = try CaveRun(seed: seed, width: 1024, height: 512, level: 1)
             let wand = run.activeWand
             var wandController = WandController(
@@ -445,8 +467,10 @@ final class WorkerInputDeterminismTests: XCTestCase {
             let origin = CellPosition(
                 x: run.character.position.x + FixtureCharacter.width / 2,
                 y: run.character.position.y + FixtureCharacter.height / 2)
-            for dx in 1...60 {
-                for dy in -12...6 { try run.paint(.empty, at: CellPosition(x: origin.x + dx, y: origin.y + dy)) }
+            run.mutateSimulation { simulation in
+                for dx in 1...60 {
+                    for dy in -12...6 { simulation.set(.empty, at: CellPosition(x: origin.x + dx, y: origin.y + dy)) }
+                }
             }
             try run.advance(horizontal: 0, jump: false)
 
@@ -470,9 +494,9 @@ final class WorkerInputDeterminismTests: XCTestCase {
 
     /// Verifies that held cast state persists across consumeTransient()-style
     /// input reads: two frames with castHeld=true and one tick between them
-    /// yields exactly one projectile (no double-spawn), and recharge matches the generated wand.
+    /// yields exactly one projectile per slot (no double-spawn), and recharge matches the generated wand.
     func testHeldCastPersistsAcrossConsumeTransient() throws {
-        let seed: UInt64 = 123
+        let seed: UInt64 = DailyWorld.seed
         var run = try CaveRun(seed: seed, width: 256, height: 128, level: 1)
         let wand = run.activeWand
 
@@ -513,7 +537,13 @@ final class WorkerInputDeterminismTests: XCTestCase {
             _ = run.castSpell(blueprint: pending.blueprint, origin: origin, toward: aim)
         }
 
-        // Frame 2: held still true, now casting (recharging) → should NOT attempt
+        // Held through the rest of the sequence: the later slots fire once each.
+        let laterCasts = finishSequence(&wandController)
+        for pending in laterCasts {
+            _ = run.castSpell(blueprint: pending.blueprint, origin: origin, toward: aim)
+        }
+
+        // Next frame: held still true, now recharging → should NOT attempt
         isCasting = !wandController.isIdle
         XCTAssertFalse(heldInput.shouldAttemptCast(isCasting: isCasting))
         let startResult = wandController.tryStartCast()
@@ -523,12 +553,16 @@ final class WorkerInputDeterminismTests: XCTestCase {
             XCTFail("Expected onCooldown, got \(startResult)")
         }
 
-        // Tick 2 (worker processes second frame's input): no new pending casts
+        // The tick for that frame: no new pending casts
         let pendingCasts2 = wandController.tick()
-        XCTAssertTrue(pendingCasts2.isEmpty, "No new projectiles on second tick while recharging")
+        XCTAssertTrue(pendingCasts2.isEmpty, "No new projectiles while recharging")
 
-        // Total projectiles = 1
-        XCTAssertEqual(run.simulation.snapshot.projectiles.count, 1, "Exactly one projectile total (no double-spawn)")
+        // One projectile per slot that fired
+        let spellCount = wand.slots.compactMap { $0 }.count
+        XCTAssertEqual(pendingCasts1.count, 1)
+        XCTAssertLessThanOrEqual(1 + laterCasts.count, spellCount)
+        XCTAssertEqual(run.simulation.snapshot.projectiles.count, 1 + laterCasts.count,
+                       "Exactly one projectile per fired slot (no double-spawn)")
 
         // Wand state is recharging(wandRechargeTime - 1) — first tick after sequence end shows wandRechargeTime,
         // then tick() decrements to wandRechargeTime - 1.

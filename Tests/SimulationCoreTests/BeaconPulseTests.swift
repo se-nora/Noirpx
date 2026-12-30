@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 
@@ -17,7 +18,7 @@ final class BeaconPulseTests: XCTestCase {
     }
 
     private func readyRun() throws -> BeaconRun {
-        var run = try BeaconRun(seed: 123)
+        var run = try BeaconRun(seed: DailyWorld.seed)
         for _ in 0..<20 {
             try run.advance(horizontal: 0, jump: false, activeChunks: frozen)
         }
@@ -98,12 +99,12 @@ final class BeaconPulseTests: XCTestCase {
     }
 
     func testPulseClearsCourseSandWithoutChangingRockStep() throws {
-        var run = try BeaconRun()
+        var run = try BeaconRun(seed: DailyWorld.seed)
         var jumped = false
         var pulseUsed = false
         for _ in 0..<260 where run.outcome == .playing && run.character.position.x < 82 {
             let x = run.character.position.x
-            let gap = !jumped && x >= 31 && run.character.grounded
+            let gap = !jumped && x >= run.course.gap.lowerBound - 5 && run.character.grounded
             if gap { jumped = true }
             let firing = x >= 50
             try run.advance(horizontal: 1, jump: gap, pulse: firing)
@@ -112,12 +113,12 @@ final class BeaconPulseTests: XCTestCase {
         XCTAssertTrue(jumped)
         XCTAssertTrue(pulseUsed)
         XCTAssertGreaterThanOrEqual(run.character.position.x, 82)
-        XCTAssertEqual(try run.simulation.snapshot.material(at: .init(x: 14, y: 1)), .solid)
+        XCTAssertEqual(try run.simulation.snapshot.material(at: .init(x: run.course.step.lowerBound, y: 1)), .solid)
     }
 
     func testReplayRestartAndFallFreeze() throws {
         func replay() throws -> BeaconRun {
-            var run = try BeaconRun(seed: 12)
+            var run = try BeaconRun(seed: DailyWorld.seed)
             for tick in 0..<100 where run.outcome == .playing {
                 try run.advance(horizontal: 1, jump: false, pulse: tick % 3 != 0)
             }
@@ -138,7 +139,7 @@ final class BeaconPulseTests: XCTestCase {
         XCTAssertEqual(run.simulation.snapshot, snapshot)
         XCTAssertEqual(run.pulseFlash, flash)
         XCTAssertEqual(run.pulseCooldown, cooldown)
-        run = try BeaconRun(seed: 12)
+        run = try BeaconRun(seed: DailyWorld.seed)
         XCTAssertEqual(run.facing, 1)
         XCTAssertEqual(run.pulseCooldown, 0)
         XCTAssertTrue(run.pulseFlash.isEmpty)
@@ -146,7 +147,7 @@ final class BeaconPulseTests: XCTestCase {
     }
 
     func testFallingTickSuppressesReadyPulse() throws {
-        var run = try BeaconRun()
+        var run = try BeaconRun(seed: DailyWorld.seed)
         while run.outcome == .playing {
             var next = run
             try next.advance(horizontal: 1, jump: false)

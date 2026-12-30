@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 import GamePresentation
 @testable import SimulationCore
@@ -54,7 +55,7 @@ final class DebrisSaveTests: DebrisSaveTestCase {
     /// and waiting.
     func testBossLevelResumeMatchesUninterrupted() throws {
         try skipUnlessSlowTier()
-        var run = try CaveRun(seed: 1, level: CaveRun.bossLevel)
+        var run = try CaveRun(seed: DailyWorld.seed, level: CaveRun.bossLevel)
         XCTAssertTrue(run.placeCharacterInBossArena())
         run.testSetHealth(100)
         try run.advance(horizontal: 0, jump: false)
@@ -106,14 +107,22 @@ final class DebrisSaveTests: DebrisSaveTestCase {
         var run = try galleryRun(camera: &camera)
         let homeCell = bodyCenter(of: run.character)
         let homeChunk = ChunkPosition(cell: homeCell)
-        var right = GalleryController(direction: 1)
+        var right = GalleryController(direction: 1, band: Self.streamedBand, generator: run.world.generator)
         var isHomeEvicted = false
-        for _ in 0..<Self.legTickLimit where !isHomeEvicted {
-            let input = right.input(for: run.character)
-            isHomeEvicted = try run.advance(horizontal: input.horizontal, jump: input.jump,
-                                            heldJump: input.heldJump) { camera.residency(focus: $0) }
-                .evicted.contains(homeChunk)
+        // A body resting over a cavern would fall out of the gallery.
+        func standsInGallery() -> Bool {
+            let position = run.character.position
+            let floor = run.world.generator.galleryCenterY(band: Self.streamedBand, atX: position.x)
+                - StreamedWorldGenerator.galleryHalfHeight
+            return run.character.grounded && position.y >= floor - 8
         }
+        for _ in 0..<Self.legTickLimit where !isHomeEvicted || !standsInGallery() {
+            let input = right.input(for: run.character)
+            let report = try run.advance(horizontal: input.horizontal, jump: input.jump,
+                                         heldJump: input.heldJump) { camera.residency(focus: $0) }
+            isHomeEvicted = isHomeEvicted || report.evicted.contains(homeChunk)
+        }
+        XCTAssertTrue(standsInGallery(), "the walk right ends on the gallery floor")
         XCTAssertTrue(isHomeEvicted, "the walk right evicts the start chunk")
         try settle(&run, camera: &camera)
 
@@ -147,7 +156,7 @@ final class DebrisSaveTests: DebrisSaveTestCase {
         XCTAssertEqual(restored.stateDigest, run.stateDigest)
 
         var restoredCamera = StreamedRunCamera()
-        var left = GalleryController(direction: -1)
+        var left = GalleryController(direction: -1, band: Self.streamedBand, generator: run.world.generator)
         for tick in 1...Self.legTickLimit where !run.world.simulation.debrisState.particles.isEmpty {
             if tick == 5 {
                 XCTAssertTrue(try run.paint(.empty, at: pocket))
@@ -266,7 +275,7 @@ final class DebrisSaveTests: DebrisSaveTestCase {
             state(particle(3, .sand, at: cell, velocityX: 5, velocityY: 6, origin: .thrown)),
         ] + Self.queuedThrowStates
 
-        var cave = try CaveRun(seed: 12345, width: 128, height: 64)
+        var cave = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         let caveWorldDigest = cave.simulation.snapshot.digest
         var caveDigests: Set<UInt64> = []
         var streamedDigests: Set<UInt64> = []
@@ -419,7 +428,7 @@ final class DebrisSaveTests: DebrisSaveTestCase {
             $0.removeSubrange(cave.block)
             $0.replaceSubrange(4..<6, with: littleEndian(UInt16(8)))
         }
-        let beacon = try caveCodec.encode(try BeaconRun(seed: 42))
+        let beacon = try caveCodec.encode(try BeaconRun(seed: DailyWorld.seed))
         func relabelled(_ bytes: [UInt8], _ version: UInt16, at offset: Int) -> [UInt8] {
             var copy = bytes
             copy.replaceSubrange(offset..<(offset + 2), with: littleEndian(version))
@@ -461,7 +470,7 @@ final class DebrisSaveTests: DebrisSaveTestCase {
                        limits)
         XCTAssertEqual(try streamedCodec.encode(try streamedRun(debris: limits), wands: Self.wand),
                        replacing(streamed, with: limits), "both sides write the documented layout")
-        var limitsCave = try CaveRun(seed: 12345, width: 128, height: 64)
+        var limitsCave = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         limitsCave.mutateSimulation { $0.restoreDebris(limits) }
         XCTAssertEqual(try caveCodec.encodeRun(saveState(of: limitsCave)), replacing(cave, with: limits),
                        "both sides write the documented layout")
@@ -634,13 +643,20 @@ final class DebrisSaveTests: DebrisSaveTestCase {
         XCTAssertTrue(isSettled(), "the character settles within 120 ticks")
     }
 
-    /// The lowest enclosed rock cell over the character that is simulated.
+    /// The simulated enclosed rock cell over the character's head that is
+    /// nearest to its centre column, the lowest one of that column.
     private func enclosedRock(above run: StreamedRun) throws -> CellPosition? {
         let region = try XCTUnwrap(run.world.simulatedRegion)
         let start = lid(over: run.character)
-        for y in start.y..<(start.y + 200) {
-            let cell = CellPosition(x: start.x, y: y)
-            if region.contains(ChunkPosition(cell: cell)), try isEnclosedRock(cell, in: run.snapshot) { return cell }
+        for distance in 0...200 {
+            for x in Set([start.x - distance, start.x + distance]).sorted() {
+                for y in start.y..<(start.y + 200) {
+                    let cell = CellPosition(x: x, y: y)
+                    if region.contains(ChunkPosition(cell: cell)), try isEnclosedRock(cell, in: run.snapshot) {
+                        return cell
+                    }
+                }
+            }
         }
         return nil
     }

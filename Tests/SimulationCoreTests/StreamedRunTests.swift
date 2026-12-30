@@ -1,108 +1,14 @@
+import WorldTestSupport
 import XCTest
 import GamePresentation
 @testable import SimulationCore
 
-/// Walks toward the guide corridor's center one row below the character and
-/// falls down it; jumps when a sideways move has been blocked for four ticks.
-/// In a sanctuary it walks to the exit hole while its feet are in hall rows
-/// (through the hall floor) and to the undercroft floor's opening below them.
-struct DescentController {
-    let generator: StreamedWorldGenerator
-    private var lastX: Int?
-    private var lastHorizontal = 0
-    private var blockedTicks = 0
-
-    init(generator: StreamedWorldGenerator) {
-        self.generator = generator
-    }
-
-    mutating func input(for character: FixtureCharacter) -> (horizontal: Int, jump: Bool) {
-        let position = character.position
-        blockedTicks = lastHorizontal != 0 && position.x == lastX ? blockedTicks + 1 : 0
-        let offset = targetX(below: position) - FixtureCharacter.width / 2 - position.x
-        let horizontal = abs(offset) <= 1 ? 0 : offset.signum()
-        lastX = position.x
-        lastHorizontal = horizontal
-        return (horizontal, character.grounded && horizontal != 0 && blockedTicks >= 4)
-    }
-
-    /// The column the body center steers to from its bottom row `position.y`.
-    private func targetX(below position: CellPosition) -> Int {
-        let depth = -1 - position.y
-        if let room = generator.sanctuaries.first(where: {
-            ($0.crossingDepth - 30)...($0.crossingDepth + 33) ~= depth
-        }) {
-            return depth <= room.crossingDepth + 13 ? room.exitX : room.undercroftExitX
-        }
-        return generator.corridorCenterX(atY: position.y - 1)
-    }
-}
-
-/// Walks one way along a gallery; jumps after four blocked ticks and holds
-/// the jump (levitates) after twelve. Still grounded after eight blocked
-/// ticks means the jump hit an overhang at the foot of the wall: it backs
-/// off 8, 12, 16 or 4 ticks, then takes a running jump held until it lands.
-struct GalleryController {
-    private enum Phase {
-        case walk
-        case retreat(ticks: Int)
-        case leap(jumped: Bool)
-    }
-
-    let direction: Int
-    private var lastX: Int?
-    private var blockedTicks = 0
-    private var phase = Phase.walk
-    private var retreats = 0
-
-    init(direction: Int) {
-        self.direction = direction
-    }
-
-    mutating func input(for character: FixtureCharacter) -> (horizontal: Int, jump: Bool, heldJump: Bool) {
-        blockedTicks = character.position.x == lastX ? blockedTicks + 1 : 0
-        lastX = character.position.x
-        switch phase {
-        case .retreat(let ticks):
-            phase = ticks > 1 ? .retreat(ticks: ticks - 1) : .leap(jumped: false)
-            return (-direction, false, false)
-        case .leap(let jumped):
-            if !jumped {
-                phase = .leap(jumped: true)
-                return (direction, character.grounded, true)
-            }
-            if !character.grounded {
-                return (direction, false, true)
-            }
-            phase = .walk
-            blockedTicks = 0
-        case .walk:
-            break
-        }
-        if character.grounded && blockedTicks >= 8 {
-            retreats += 1
-            phase = .retreat(ticks: 4 * (1 + retreats % 4))
-            blockedTicks = 0
-            return (-direction, false, false)
-        }
-        return (direction, character.grounded && blockedTicks >= 4, blockedTicks >= 12)
-    }
-}
-
 /// `StreamedRun`: the start, the focus that follows the character, residency
 /// around the character every tick, and the writers' resident-only rule.
 final class StreamedRunTests: XCTestCase {
-    /// Fixture seed for every run in this file (starts `.spawnPad`,
-    /// `.corridor(depth:)` 1,000, 2,000, 2,048, 4,000 and 32,000, and
-    /// `.gallery(band:)`). Chosen from the 0x5717_EA3D_0000_00xx family
-    /// because its spawn room has a pad (0x…26 and 0x…2f have none and spawn
-    /// airborne) and `GalleryController` walks its band-0 gallery 1,372 cells
-    /// right from `galleryStartX` in 1,400 ticks without a back-off; 53 of
-    /// the seeds 0x…00 to 0x…3f hold a breach or drop that stops a walker
-    /// without one within 600 cells. The store round trip's walk back left,
-    /// from about x 9,790 to chunk(P)'s reinstall near x 9,660, needs no
-    /// back-off either.
-    static let seed: UInt64 = 0x5717_EA3D_0000_0011
+    /// The seed of every run in this file and of the streamed run suites that
+    /// share it.
+    static let seed: UInt64 = DailyWorld.seed
 
     private func assertWindowResident(_ resident: Set<ChunkPosition>, around center: CellPosition, radius: Int,
                                       _ message: String, file: StaticString = #filePath, line: UInt = #line) {
@@ -192,7 +98,7 @@ final class StreamedRunTests: XCTestCase {
         XCTAssertEqual(run.biomeName, "Mossy Surface")
         while run.biomeName == "Mossy Surface", run.currentTick < 1_200 {
             let input = controller.input(for: run.character)
-            try run.advance(horizontal: input.horizontal, jump: input.jump) { camera.residency(focus: $0) }
+            try run.advance(horizontal: input.horizontal, jump: input.jump, heldJump: input.heldJump) { camera.residency(focus: $0) }
         }
         XCTAssertEqual(run.vitals.outcome, .playing)
         XCTAssertEqual(run.biomeName, "Collapsed Mine",
@@ -215,7 +121,7 @@ final class StreamedRunTests: XCTestCase {
         var reachedAt: Int?
         for tick in 1...2_400 {
             let input = controller.input(for: run.character)
-            try run.advance(horizontal: input.horizontal, jump: input.jump) { camera.residency(focus: $0) }
+            try run.advance(horizontal: input.horizontal, jump: input.jump, heldJump: input.heldJump) { camera.residency(focus: $0) }
             let resident = run.residentChunks
             let center = run.character.cameraCenter
             assertWindowResident(resident, around: center, radius: StreamedWorld.visibleRadius, "tick \(tick) character")
@@ -236,7 +142,7 @@ final class StreamedRunTests: XCTestCase {
         var camera = StreamedRunCamera()
         var run = try StreamedRun(seed: Self.seed, start: .gallery(band: 0)) { camera.residency(focus: $0) }
         run.testSetHealth(100_000) // measures streaming, not survival
-        var controller = GalleryController(direction: 1)
+        var controller = GalleryController(direction: 1, band: 0, generator: run.world.generator)
         let startX = run.character.position.x
         var reachedAt: Int?
         for tick in 1...1_400 {
@@ -432,7 +338,7 @@ final class StreamedRunTests: XCTestCase {
                 }
             }
             let input = controller.input(for: run.character)
-            try run.advance(horizontal: input.horizontal, jump: input.jump) { camera.residency(focus: $0) }
+            try run.advance(horizontal: input.horizontal, jump: input.jump, heldJump: input.heldJump) { camera.residency(focus: $0) }
             let fullKeys = run.snapshot.chunks.fullKeys
             XCTAssertTrue(fullKeys.isSubset(of: run.residentChunks),
                           "tick \(run.currentTick): \(fullKeys.subtracting(run.residentChunks)) not resident")
@@ -482,7 +388,7 @@ final class StreamedRunTests: XCTestCase {
         try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
         XCTAssertEqual(try run.snapshot.material(at: p), .sand)
 
-        var right = GalleryController(direction: 1)
+        var right = GalleryController(direction: 1, band: 0, generator: run.world.generator)
         var stored: ChunkSnapshot?
         for _ in 0..<2_000 {
             let input = right.input(for: run.character)
@@ -504,7 +410,7 @@ final class StreamedRunTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(run.world.store.count, 1)
         XCTAssertEqual(storedP.cells[cellIndex(p, in: pChunk)], .sand)
 
-        var left = GalleryController(direction: -1)
+        var left = GalleryController(direction: -1, band: 0, generator: run.world.generator)
         var back: StreamedWorld.StepReport?
         for _ in 0..<2_000 {
             let input = left.input(for: run.character)
@@ -542,6 +448,8 @@ final class StreamedRunTests: XCTestCase {
     func testResidencyMaskSemantics() throws {
         var camera = StreamedRunCamera()
         var run = try StreamedRun(seed: Self.seed, start: .gallery(band: 1)) { camera.residency(focus: $0) }
+        // A creature's shot or blood would refill the emptied chunk.
+        run.testDisableCreatures()
         let generator = run.world.generator
         for _ in 0..<8 {
             try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
@@ -618,7 +526,7 @@ final class StreamedRunTests: XCTestCase {
     }
 
     /// The input of a `ResidencyScript`: `DescentController` or
-    /// `GalleryController(direction: 1)`.
+    /// a `GalleryController` walking right through band 0.
     private struct ScriptDriver {
         private var descent: DescentController?
         private var gallery: GalleryController?
@@ -626,7 +534,7 @@ final class StreamedRunTests: XCTestCase {
         init(_ script: ResidencyScript, generator: StreamedWorldGenerator) {
             switch script {
             case .descent: descent = DescentController(generator: generator)
-            case .traverse: gallery = GalleryController(direction: 1)
+            case .traverse: gallery = GalleryController(direction: 1, band: 0, generator: generator)
             }
         }
 
@@ -634,7 +542,7 @@ final class StreamedRunTests: XCTestCase {
             if var controller = descent {
                 let input = controller.input(for: character)
                 descent = controller
-                return (input.horizontal, input.jump, false)
+                return input
             }
             guard var controller = gallery else { preconditionFailure("a driver has one controller") }
             let input = controller.input(for: character)
@@ -837,7 +745,7 @@ final class StreamedRunTests: XCTestCase {
         var reachedEdge = false
         for tick in 1...300 {
             let input = controller.input(for: run.character)
-            try run.advance(horizontal: input.horizontal, jump: input.jump) { camera.residency(focus: $0) }
+            try run.advance(horizontal: input.horizontal, jump: input.jump, heldJump: input.heldJump) { camera.residency(focus: $0) }
             let outside = run.residentChunks.filter { !StreamedWorld.worldChunks.contains($0) }
             XCTAssertTrue(outside.isEmpty, "tick \(tick): resident outside the world \(outside.prefix(1))")
             let resident = run.residentChunks

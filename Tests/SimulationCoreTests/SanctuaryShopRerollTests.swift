@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 
@@ -77,7 +78,7 @@ final class SanctuaryShopRerollTests: XCTestCase {
         }
     }
 
-    private func enterSanctuary(seed: UInt64 = 42, level: Int = 1, gold: Int = 1_000) throws -> CaveRun {
+    private func enterSanctuary(seed: UInt64 = DailyWorld.seed, level: Int = 1, gold: Int = 1_000) throws -> CaveRun {
         var run = try CaveRun(seed: seed, width: 256, height: 128, level: level)
         run.levelComplete = true
         var sanctuaryRun = try XCTUnwrap(run.nextLevel(unlockedSpellIds: standardIds))
@@ -107,7 +108,7 @@ final class SanctuaryShopRerollTests: XCTestCase {
     }
 
     /// The reroll candidates the run at `level` draws at `rerollIndex`.
-    private func candidates(of run: CaveRun, seed: UInt64 = 42, level: Int = 1, rerollIndex: Int = 1) throws
+    private func candidates(of run: CaveRun, seed: UInt64 = DailyWorld.seed, level: Int = 1, rerollIndex: Int = 1) throws
         -> SanctuaryShopInventory {
         SanctuaryShopGenerator.generate(
             seed: seed, level: level, rerollIndex: rerollIndex, unlockedSpellIds: standardIds,
@@ -150,7 +151,7 @@ final class SanctuaryShopRerollTests: XCTestCase {
     // MARK: - CaveRun.rerollSanctuaryShop
 
     func testRerollDeductsPriceKeepsCountsPerKindAndPricesInRange() throws {
-        for seed in UInt64(1) ... 30 {
+        for seed in DailyWorld.seeds {
             var run = try enterSanctuary(seed: seed, gold: 100)
             let before = try visit(of: run).shopInventory
 
@@ -215,7 +216,7 @@ final class SanctuaryShopRerollTests: XCTestCase {
     }
 
     func testOutsideSanctuaryIsRefused() throws {
-        var run = try CaveRun(seed: 42, width: 256, height: 128, level: 1)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128, level: 1)
         run.testSetRunGold(100)
         let before = RunState(run)
 
@@ -235,13 +236,13 @@ final class SanctuaryShopRerollTests: XCTestCase {
 
         XCTAssertEqual(RunState(run), before)
 
-        var outside = try CaveRun(seed: 42, width: 256, height: 128, level: 1)
+        var outside = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128, level: 1)
         outside.testSetRunGold(0)
         XCTAssertEqual(outside.rerollSanctuaryShop(unlockedSpellIds: standardIds), .notInSanctuary)
     }
 
     func testBuyingOneWandLeavesTwoRerolledWands() throws {
-        var run = try enterSanctuary(seed: 42, level: 1)
+        var run = try enterSanctuary(seed: DailyWorld.seed, level: 1)
         let bought = try XCTUnwrap(offers(of: .wand, in: try visit(of: run).shopInventory).first)
         XCTAssertEqual(bought.id, "wand:0")
         XCTAssertEqual(run.purchaseSanctuaryOffer(bought.id), .success(offer: bought))
@@ -255,7 +256,7 @@ final class SanctuaryShopRerollTests: XCTestCase {
     }
 
     func testRerollDoesNotDependOnNonPerkPurchases() throws {
-        for seed in UInt64(1) ... 30 {
+        for seed in DailyWorld.seeds {
             var buyer = try enterSanctuary(seed: seed)
             var other = try enterSanctuary(seed: seed)
             let shop = try visit(of: buyer).shopInventory
@@ -283,14 +284,14 @@ final class SanctuaryShopRerollTests: XCTestCase {
 
     func testRerolledPerksExcludeHeldFreeChoiceAndCraftAnywhere() throws {
         var rerolledPerkCount = 0
-        for seed in UInt64(1) ... 100 {
+        for (seed, buysPerk) in DailyWorld.seeds.flatMap({ [($0, false), ($0, true)] }) {
             var run = try enterSanctuary(seed: seed)
             let freeChoice = try visit(of: run).perkChoice.offers
             if let free = freeChoice.first {
                 XCTAssertEqual(run.takeSanctuaryPerk(free), .taken(free), "seed \(seed)")
             }
             let shopPerk = offers(of: .perk, in: try visit(of: run).shopInventory).first
-            if let shopPerk {
+            if buysPerk, let shopPerk {
                 XCTAssertEqual(run.purchaseSanctuaryOffer(shopPerk.id), .success(offer: shopPerk), "seed \(seed)")
             }
             let perkCountBefore = offers(of: .perk, in: try visit(of: run).shopInventory).count
@@ -313,7 +314,7 @@ final class SanctuaryShopRerollTests: XCTestCase {
     }
 
     func testRerolledIdsAreUniqueAndOrdinalsInsideCounts() throws {
-        for seed in UInt64(1) ... 50 {
+        for seed in DailyWorld.seeds {
             for purchases in [[], ["wand:0"], ["wand:1", "flask:0"]] {
                 var run = try enterSanctuary(seed: seed)
                 for id in purchases {

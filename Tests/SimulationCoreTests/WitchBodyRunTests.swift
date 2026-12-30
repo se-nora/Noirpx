@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 
@@ -10,7 +11,7 @@ final class WitchBodyRunTests: XCTestCase {
 
     /// A run that has walked left, so its body is not in the idle pose.
     private func makeWalkedRun(modifiers: RunModifiers = .none) throws -> CaveRun {
-        var run = try CaveRun(seed: 42, width: 256, height: 128, modifiers: modifiers)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128, modifiers: modifiers)
         try walkLeft(&run)
         return run
     }
@@ -79,7 +80,7 @@ final class WitchBodyRunTests: XCTestCase {
     // MARK: - Resets
 
     func testANewRunShowsTheIdlePose() throws {
-        let run = try CaveRun(seed: 42, width: 256, height: 128)
+        let run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         run.witchBody.assertIsPlaced(at: run.character.position)
         XCTAssertEqual(run.witchBody.discontinuityCount, 1)
     }
@@ -129,7 +130,7 @@ final class WitchBodyRunTests: XCTestCase {
     }
 
     func testPlacingTheCharacterInTheBossArenaPlacesTheBody() throws {
-        var run = try CaveRun(seed: 1, level: CaveRun.bossLevel)
+        var run = try CaveRun(seed: DailyWorld.seed, level: CaveRun.bossLevel)
         try walkLeft(&run)
         let count = run.witchBody.discontinuityCount
 

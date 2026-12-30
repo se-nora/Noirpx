@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 
@@ -49,7 +50,7 @@ final class SaveResumeTests: XCTestCase {
     }
 
     private func assertCommandsResume() throws {
-        var run = try BeaconRun(seed: 42)
+        var run = try BeaconRun(seed: DailyWorld.seed)
         for _ in 0..<3 { try run.advance(horizontal: 0, jump: false) }
         try run.paint(.sand, at: .init(x: 80, y: 8))
         try run.paint(.empty, at: .init(x: 80, y: 8))
@@ -74,7 +75,7 @@ final class SaveResumeTests: XCTestCase {
 
     private func assertTerminal(_ outcome: BeaconRun.Outcome, file: StaticString = #filePath,
                                 line: UInt = #line) throws {
-        var run = try BeaconRun(seed: 42)
+        var run = try BeaconRun(seed: DailyWorld.seed)
         switch outcome {
         case .won:
             var jumpedGap = false
@@ -118,8 +119,8 @@ final class SaveResumeTests: XCTestCase {
     }
 
     func testResumeMatchesControlAcrossSixtyTicksWithoutRegion() throws {
-        var run = try BeaconRun(seed: 42)
-        var control = try BeaconRun(seed: 42)
+        var run = try BeaconRun(seed: DailyWorld.seed)
+        var control = try BeaconRun(seed: DailyWorld.seed)
         var jumpedGap = false
         for tick in 0..<40 {
             let x = run.character.position.x
@@ -143,8 +144,8 @@ final class SaveResumeTests: XCTestCase {
     }
 
     func testResumeMatchesControlWithNonNilActiveChunks() throws {
-        var run = try BeaconRun(seed: 123)
-        var control = try BeaconRun(seed: 123)
+        var run = try BeaconRun(seed: DailyWorld.seed)
+        var control = try BeaconRun(seed: DailyWorld.seed)
         var jumpedGap = false
         for tick in 0..<40 {
             let x = run.character.position.x
@@ -310,7 +311,7 @@ final class SaveResumeTests: XCTestCase {
     /// restore, advance 200 more with identical inputs, assert sessionDigest equals control
     /// at every tick 202..401.
     func testFullRunResumeDeterministic() throws {
-        let seed: UInt64 = 42
+        let seed: UInt64 = DailyWorld.seed
         var control = try CaveRun(seed: seed)
         var decoded: CaveRun!
         let controllers: [WandController] = control.wands.indices.map { makeWandController(for: control, wandIndex: $0) }
@@ -378,7 +379,7 @@ final class SaveResumeTests: XCTestCase {
     /// transition both to level 2 via nextLevel, and assert post-transition determinism.
     /// A level-2 save restored directly is covered by `testLevelTwoSaveRestoresSameWorld`.
     func testResumeAfterLevelTransition() throws {
-        let seed: UInt64 = 7
+        let seed: UInt64 = DailyWorld.seed
         var control = try CaveRun(seed: seed, modifiers: .noSanctuary)
         var controllers = control.wands.indices.map { makeWandController(for: control, wandIndex: $0) }
 
@@ -444,7 +445,7 @@ final class SaveResumeTests: XCTestCase {
     /// `CaveRun.init` mixes the seed with the level index for level >= 2, so `restore`
     /// must apply the identical mix or the restored world diverges.
     func testLevelTwoSaveRestoresSameWorld() throws {
-        let seed: UInt64 = 7
+        let seed: UInt64 = DailyWorld.seed
         // Reach level 2 without the sanctuary detour.
         var level1 = try CaveRun(seed: seed, modifiers: .noSanctuary)
         level1.levelComplete = true
@@ -492,7 +493,7 @@ final class SaveResumeTests: XCTestCase {
     /// Save mid-cooldown on active wand + secondary wand, load, verify cooldowns tick down
     /// identically, wand RNG state matches.
     func testResumeWithWandCooldowns() throws {
-        let seed: UInt64 = 99
+        let seed: UInt64 = DailyWorld.seed
         var control = try CaveRun(seed: seed)
         var controllers = control.wands.indices.map { makeWandController(for: control, wandIndex: $0) }
 
@@ -539,7 +540,7 @@ final class SaveResumeTests: XCTestCase {
     /// Save with alive creatures, biome hazards, worm excavation totals; load; verify all
     /// fields match and creatures continue deterministically.
     func testResumeWithCreaturesAndHazards() throws {
-        let seed: UInt64 = 2024
+        let seed: UInt64 = DailyWorld.seed
         var control = try CaveRun(seed: seed)
         var controllers = control.wands.indices.map { makeWandController(for: control, wandIndex: $0) }
 
@@ -604,7 +605,7 @@ final class SaveResumeTests: XCTestCase {
     }
 
     func testBitePauseSurvivesRestore() throws {
-        var control = try CaveRun(seed: 42)
+        var control = try CaveRun(seed: DailyWorld.seed)
         _ = control.addCreature(kind: .crawler, at: control.character.position)
         try control.advance(horizontal: 0, jump: false)
         XCTAssertEqual(control.creatures.last?.bitePauseRemaining, 20)
@@ -630,7 +631,7 @@ final class SaveResumeTests: XCTestCase {
     }
 
     func testHazardHealthSurvivesRestore() throws {
-        var control = try CaveRun(seed: 42)
+        var control = try CaveRun(seed: DailyWorld.seed)
         let origin = control.character.position
         for offset in 0..<FixtureCharacter.width {
             try control.paint(.lava, at: CellPosition(x: origin.x + offset, y: origin.y + 1))
@@ -661,7 +662,7 @@ final class SaveResumeTests: XCTestCase {
     /// Save a .died run, load, verify outcome stays .died, advance() early-returns, no mutation.
     /// Fire is painted under the character body each tick to force death reliably.
     func testTerminalOutcomeResume() throws {
-        let seed: UInt64 = 55
+        let seed: UInt64 = DailyWorld.seed
         var control = try CaveRun(seed: seed)
         var controllers = control.wands.indices.map { makeWandController(for: control, wandIndex: $0) }
 
@@ -721,7 +722,7 @@ final class SaveResumeTests: XCTestCase {
     func testRunSaveRestoreReplayIsDeterministic() throws {
         // Create a save blob using the run encoder path (non-deprecated API)
         let codec = SaveCodec()
-        var run = try CaveRun(seed: 123)
+        var run = try CaveRun(seed: DailyWorld.seed)
         var controllers = run.wands.indices.map { makeWandController(for: run, wandIndex: $0) }
         for _ in 0..<10 {
             try run.advance(horizontal: 0, jump: false)

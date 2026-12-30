@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 
@@ -10,7 +11,7 @@ final class PlayerHealthFallDamageTests: XCTestCase {
     /// hazards), so fall geometry is exact. World metadata comes from a small
     /// generated cave; only the simulation is custom.
     private func run(solids: [CellPosition], character: FixtureCharacter) throws -> CaveRun {
-        let seed: UInt64 = 42
+        let seed: UInt64 = DailyWorld.seed
         let generator = CaveWorldGenerator(seed: seed, width: 128, height: 64)
         let world = generator.generate()
         var simulation = Simulation(seed: seed)
@@ -47,20 +48,20 @@ final class PlayerHealthFallDamageTests: XCTestCase {
     // MARK: - Health pool
 
     func testNewRunStartsWithOneHundredHitPoints() throws {
-        let run = try CaveRun(seed: 42, width: 128, height: 64)
+        let run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         XCTAssertEqual(run.health, 100)
         XCTAssertEqual(run.maxHealth, 100)
         XCTAssertEqual(CaveRun.baseMaxHealth, 100)
     }
 
     func testHardcoreRunStartsWithOneHitPoint() throws {
-        let run = try CaveRun(seed: 42, width: 128, height: 64, modifiers: .hardcore)
+        let run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64, modifiers: .hardcore)
         XCTAssertEqual(run.health, 1)
         XCTAssertEqual(run.maxHealth, 100)
     }
 
     func testDamagePlayerSubtractsThousandths() throws {
-        var run = try CaveRun(seed: 42, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         run.damagePlayer(thousandths: 33, cause: .fire)
         XCTAssertEqual(run.healthThousandths, 99_967)
         XCTAssertEqual(run.health, 100)
@@ -69,7 +70,7 @@ final class PlayerHealthFallDamageTests: XCTestCase {
     }
 
     func testDamagePlayerClampsAtZeroAndRecordsDeath() throws {
-        var run = try CaveRun(seed: 42, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         run.damagePlayer(thousandths: 180_000, cause: .explosion)
         XCTAssertEqual(run.health, 0)
         XCTAssertEqual(run.outcome, .died)
@@ -78,7 +79,7 @@ final class PlayerHealthFallDamageTests: XCTestCase {
     }
 
     func testDamagePlayerIgnoresNonPositiveDamage() throws {
-        var run = try CaveRun(seed: 42, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         run.damagePlayer(thousandths: 0, cause: .fallDamage)
         run.damagePlayer(thousandths: -5, cause: .fallDamage)
         XCTAssertEqual(run.health, 100)
@@ -95,7 +96,7 @@ final class PlayerHealthFallDamageTests: XCTestCase {
     // MARK: - Max-health perk
 
     func testMaxHealthPerkAddsOneDamageUnitAndHealsItOnce() throws {
-        var run = try CaveRun(seed: 42, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         run.testSetHealth(50)
         XCTAssertTrue(run.selectPerk(.maxHealth))
         XCTAssertEqual(run.perkMaxHealthBonus, 30)
@@ -107,11 +108,11 @@ final class PlayerHealthFallDamageTests: XCTestCase {
     }
 
     func testMaxHealthPerkHealIsCappedAtNewMax() throws {
-        var run = try CaveRun(seed: 42, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         XCTAssertTrue(run.selectPerk(.maxHealth))
         XCTAssertEqual(run.health, 130, "full health + 30 = new max 130")
 
-        var hurt = try CaveRun(seed: 42, width: 128, height: 64)
+        var hurt = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         hurt.testSetHealth(99)
         XCTAssertTrue(hurt.selectPerk(.maxHealth))
         XCTAssertEqual(hurt.health, 129)
@@ -163,7 +164,7 @@ final class PlayerHealthFallDamageTests: XCTestCase {
         // A run saved while descending must charge the whole fall after restore,
         // identical to the uninterrupted run (no savescum through the fall origin).
         var run = try run(solids: floor, character: FixtureCharacter(position: CellPosition(x: 0, y: 60)))
-        run.wands = try CaveRun(seed: 42, width: 128, height: 64).wands // restore requires a wand
+        run.wands = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64).wands // restore requires a wand
         for _ in 0..<20 { try run.advance(horizontal: 0, jump: false) }
         XCTAssertFalse(run.character.grounded)
         XCTAssertEqual(run.character.fallStartY, 58)

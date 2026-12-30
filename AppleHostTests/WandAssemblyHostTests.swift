@@ -9,8 +9,7 @@ import XCTest
 @MainActor
 final class WandAssemblyHostTests: XCTestCase {
 
-    /// The cave on this seed can be dug through to its exit band alive.
-    private static let seed: UInt64 = 1
+    private static let seed: UInt64 = DailyWorld.seed
     private static let assemblyTags: [DisplayActionTag] =
         WandPartType.allCases.map { .cycleWandAssemblyPart($0) } + [.confirmWandAssembly, .cancelWandAssembly]
 

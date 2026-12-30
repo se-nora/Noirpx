@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import GamePresentation
 import SimulationCore
@@ -607,7 +608,7 @@ final class RenderGraphTests: XCTestCase {
     /// alternate palette index every 4 ticks (period 8, half-period 4).
     func testShimmerAtTickBoundary() throws {
         // Test at tick where tick % 8 < 4 (no shimmer offset)
-        var run1 = try CaveRun(seed: 0xC0FFEE_C0FFEE_C0FF, width: 512, height: 256, level: 1, biomeConfig: CaveBiomeRoster.config(forLevel: 1, height: 256))
+        var run1 = try CaveRun(seed: DailyWorld.seed, width: 512, height: 256, level: 1, biomeConfig: CaveBiomeRoster.config(forLevel: 1, height: 256))
         let character1 = FixtureCharacter(position: run1.world.spawn)
         var animationTracking1 = CreatureAnimationTracking()
         for _ in 0..<4 { try run1.advance(horizontal: 0, jump: false, heldJump: false, activeChunks: nil) }
@@ -634,7 +635,7 @@ final class RenderGraphTests: XCTestCase {
         let camera1 = makeCamera(viewport: viewport1, character: character1)
 
         // Test at tick where tick % 8 >= 4 (shimmer offset = 1)
-        var run2 = try CaveRun(seed: 0xC0FFEE_C0FFEE_C0FF, width: 512, height: 256, level: 1, biomeConfig: CaveBiomeRoster.config(forLevel: 1, height: 256))
+        var run2 = try CaveRun(seed: DailyWorld.seed, width: 512, height: 256, level: 1, biomeConfig: CaveBiomeRoster.config(forLevel: 1, height: 256))
         let character2 = FixtureCharacter(position: run2.world.spawn)
         var animationTracking2 = CreatureAnimationTracking()
         for _ in 0..<5 { try run2.advance(horizontal: 0, jump: false, heldJump: false, activeChunks: nil) }
@@ -716,7 +717,7 @@ final class RenderGraphTests: XCTestCase {
     // MARK: - Determinism
 
     func testDeterministic() throws {
-        let seed: UInt64 = 0x1234_5678_9ABC_DEF0
+        let seed: UInt64 = DailyWorld.seed
 
         var run1 = try CaveRun(seed: seed, width: 512, height: 256, level: 1, biomeConfig: CaveBiomeRoster.config(forLevel: 1, height: 256))
         let character1 = FixtureCharacter(position: run1.world.spawn)

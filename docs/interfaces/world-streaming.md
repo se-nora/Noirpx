@@ -158,14 +158,15 @@ Pocket cells are the only cells the generator produces that act every tick
 (empty and rock never act), so `pocketAbove` sets the streamed world's tick
 cost. It is sized between two bounds. From below, the acting-cell budget
 ([Budget](#budget)): a lower threshold makes more pocket cells. From above, what
-the player sees: the 509 × 318 view centred on the start position of every
-band's gallery holds at least min(64, 96 / charged factor) cells of the band's
-two pocket materials, which is 64, 10, 64, 64, 64, 64, 10 and 32 cells for bands
-0 to 7 (`testEveryGalleryStartViewShowsItsBandsPockets`, four seeds). Bands 2 to
-5 share one threshold, because the deeper palette's share must rise with the
-owner's across their boundaries. Pitch is a pocket material of bands 1 and 2,
-so the blend zones charge it band 1's factor, and that sets the shared
-threshold's lower bound.
+the player sees: at least two thirds of the 509 × 318 views along every band's
+gallery hold 64, 10, 64, 64, 64, 64, 10 and 32 or more cells of the band's two
+pocket materials for bands 0 to 7 (`testGalleryViewsShowTheirBandsPockets`);
+bands 1, 6 and 7 show fewer because their acting cells multiply. Pockets come in clumps, so a single
+view, a gallery's start included, can show fewer. Bands 2 to 5 share one
+threshold, because the deeper palette's share must rise with the owner's across
+their boundaries. The blend zones charge each pocket material the smallest
+factor of the bands that hold it, so pitch, shared by bands 1 and 2, is charged
+band 2's factor.
 
 ### Sanctuary rooms
 
@@ -1344,14 +1345,10 @@ times under that load, and the largest sample would give a budget of 1,536.
 The generator keeps every 9 × 9-chunk region that
 `StreamedWorldContentBudgetTests` samples (6 per band, one case per band) within
 3/4 of the budget, 2,496 cells, after multiplying its generated acting cells by
-the band's charged reaction factor. The limit holds for those samples only: one
-`--streaming` band 6 region generated 352 acting cells, 352 × 9 = 3,168, above
-2,496 and under the 3,328 budget, while the test's band 6 samples reach 188
-generated. The band's measured live peak, 582, is a separate maximum over the
-band's samples, not necessarily that region's.
+the band's charged reaction factor.
 A band's charged factor is the larger of its path `FACTOR` from
-`SimBenchmark --streaming` (moving camera path, phased, WORKERS=2) or a higher
-inherited floor, and its dwell `FACTOR` (camera held still), where the band
+`SimBenchmark --streaming` (moving camera path, phased, WORKERS=2) or the higher
+growth of its densest regions, and its dwell `FACTOR` (camera held still), where the band
 still fits the budget at its dwell factor; a band that does not keeps its path
 factor and is named by a planning goal. The figures are from a release build on
 terrain version 4:
@@ -1359,34 +1356,47 @@ terrain version 4:
 | Band | Biome | `SAMPLE_TICKS` | `GENERATED_PEAK` | `LIVE_PEAK` | `FACTOR` | Dwell `FOCUS` | `DWELL_TICKS` | Dwell `GENERATED` | Dwell `LIVE_PEAK` | Dwell `FACTOR` | Charged | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 0 | Mossy Surface | 448 | 945 | 945 | 1 | 1150,-2387 | 3,600 | 1,013 | 1,013 | 1 | 1 | measured |
-| 1 | Collapsed Mine | 400 | 106 | 315 | 3 | 574,-6256 | 3,600 | 123 | 213 | 2 | 9 | inherited floor |
+| 1 | Collapsed Mine | 400 | 106 | 315 | 3 | 574,-6256 | 3,600 | 123 | 213 | 2 | 6 | densest regions |
 | 2 | Coal Works | 400 | 594 | 594 | 1 | 5758,-10574 | 3,600 | 916 | 916 | 1 | 1 | measured |
 | 3 | Flooded Galleries | 400 | 734 | 734 | 1 | 9214,-14328 | 3,600 | 913 | 913 | 1 | 1 | measured |
 | 4 | Frozen Vault | 400 | 756 | 756 | 1 | 14974,-19045 | 3,600 | 786 | 786 | 1 | 1 | measured |
 | 5 | Fungal Hollow | 400 | 804 | 804 | 1 | 574,-22407 | 3,600 | 644 | 644 | 1 | 1 | measured |
-| 6 | Ember Shafts | 400 | 352 | 582 | 2 | 7486,-26776 | 3,600 | 261 | 332 | 2 | 9 | inherited floor |
-| 7 | Crystal Lab | 3,442 | 535 | 512 | 1 | 14974,-30818 | 3,600 | 714 | 1,269 | 2 | 3 | inherited floor |
+| 6 | Ember Shafts | 400 | 352 | 582 | 2 | 7486,-26776 | 3,600 | 261 | 332 | 2 | 5 | densest regions |
+| 7 | Crystal Lab | 3,442 | 535 | 512 | 1 | 14974,-30818 | 3,600 | 714 | 1,269 | 2 | 2 | densest regions |
 
 Status `measured` means the charged factor is the path factor and the dwell
-factor does not exceed it, `inherited floor` that a higher inherited factor is
-charged, `dwell` that the charged factor comes from the dwell, and
+factor does not exceed it, `densest regions` that the growth of the band's
+densest regions is charged, `dwell` that the charged factor comes from the dwell, and
 `over budget at dwell (<planning id>)` (planning ids of the form
 `streamed-band-<n>-dwell-budget-shortfall`) that the band's sampled maximum
 times its dwell factor exceeds 2,496. No band is over budget at its dwell
-factor. The largest sampled maximum times its charged factor is band 1's
-232 × 9 = 2,088, then band 6's 188 × 9 = 1,692 and band 7's 400 × 3 = 1,200.
+factor.
+
+The test samples the day's world, so the limit has to hold in any world. Over 60
+worlds and 40 regions per band in each, the densest regions of the bands whose
+acting cells multiply were:
+
+| Band | Densest region, generated | Highest growth of the densest regions | Highest live count | Charged | Generated × charged |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 234 | 5.28 | 744 | 6 | 1,404 |
+| 6 | 430 | 4.93 | 1,804 | 5 | 2,150 |
+| 7 | 1,007 | 1.72 | 1,273 | 2 | 2,014 |
+
+Growth is the live peak over 1,200 ticks divided by the generated count, the
+highest of three runs per region: untouched, with every pocket opened, and with
+every pocket opened and lit. The live count of each run stays under 2,496 too.
 
 Lava sets fire to every empty neighbor each turn and cools only over about
 120,000 processed turns, so its live acting cells can outgrow the generated
 count. Bands 1 and 6 (lava primary) measure 3 and 2 on the descent and 2 each
 in their densest dwell window. How far they grow depends on the open cells
-around each pocket, so they are charged 9, the ratio measured for a lava band on
-a full-width traverse (generated 12, live 108), and have the highest thresholds
-(`pocketAbove` 61,500 and 60,750) to fit. Band 7 grows because magic liquid turns
+around each pocket, so they are charged the growth of their densest regions, 6
+and 5, and have the highest thresholds (`pocketAbove` 61,500 and 60,750) to fit. Band 7 grows because magic liquid turns
 its own rock walls into acting products: held still it peaks at tick 2 (1,269
 live from 714 generated) and falls back to 428 by tick 3,599. A small pocket has
-more wall per cell, so band 7 is charged 3, the ratio of a window of small
-pockets (generated 49, live 108), above the 2 this terrain measures. The live
+more surface per cell and can grow more (generated 12, live 108 for lava;
+generated 49, live 108 for magic liquid), but from counts far below the limit.
+The live
 count includes chunks the tick's streaming step has just installed, which have
 not been ticked yet.
 

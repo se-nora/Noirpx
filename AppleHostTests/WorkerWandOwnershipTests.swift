@@ -42,7 +42,7 @@ final class WorkerWandOwnershipTests: XCTestCase {
         if craftAnywhere {
             worker.grantCraftAnywhere()
         }
-        worker.enqueueRunStart(.newRun(seed: 7, modifiers: .none))
+        worker.enqueueRunStart(.newRun(seed: DailyWorld.seed, modifiers: .none))
         worker.pump(steps: 1)
         return worker
     }

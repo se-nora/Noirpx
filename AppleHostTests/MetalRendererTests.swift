@@ -23,7 +23,7 @@ final class MetalRendererTests: XCTestCase {
     func testRendererDrawsLitFrameWithoutErrors() async throws {
         let device = try XCTUnwrap(MTLCreateSystemDefaultDevice(), "No Metal device")
         let gameModel = GameModel(settingsStorage: InMemorySettingsStorage())
-        gameModel.newRun(seed: 42)
+        gameModel.newRun(seed: DailyWorld.seed)
         // Drive the model the way the app's frame loop does (HostView wires
         // `onUpdate` to `update(at:)`): only `update` sees the run's first frame
         // and dismisses the loading screen. Without it, `draw(in:)` correctly
@@ -49,7 +49,7 @@ final class MetalRendererTests: XCTestCase {
             onFrameTime: { _ in },
             onUpdate: { gameModel.update(at: $0) }
         )
-        renderer.setGameModel(gameModel, seed: 42)
+        renderer.setGameModel(gameModel, seed: DailyWorld.seed)
 
         renderer.draw(in: makeView(device: device))
 
@@ -67,7 +67,7 @@ final class MetalRendererTests: XCTestCase {
     func testSettingsAfterQuitToMenuDrawsNoWorldFrame() async throws {
         let device = try XCTUnwrap(MTLCreateSystemDefaultDevice(), "No Metal device")
         let gameModel = GameModel(settingsStorage: InMemorySettingsStorage())
-        gameModel.newRun(seed: 42)
+        gameModel.newRun(seed: DailyWorld.seed)
         let deadline = Date(timeIntervalSinceNow: hostTestHangLimit)
         while gameModel.loadingProgress != nil || gameModel.currentBundle?.renderFrame == nil,
               Date() < deadline {
@@ -88,7 +88,7 @@ final class MetalRendererTests: XCTestCase {
             onFrameTime: { _ in },
             onUpdate: { gameModel.update(at: $0) }
         )
-        renderer.setGameModel(gameModel, seed: 42)
+        renderer.setGameModel(gameModel, seed: DailyWorld.seed)
         let view = makeView(device: device)
         renderer.draw(in: view)
         XCTAssertEqual(litFrames, 1, "The run frame did not reach the lighting pass")
@@ -444,7 +444,7 @@ final class MetalRendererTests: XCTestCase {
         view.autoResizeDrawable = false
         view.drawableSize = CGSize(width: 640, height: 400)
 
-        model.startTitleRun(seed: 42)
+        model.startTitleRun(seed: DailyWorld.seed)
         model.simulationWorker.pump(steps: 0)
         model.update(at: 0)
         let start = try XCTUnwrap(model.currentBundle)
@@ -607,7 +607,7 @@ final class MetalRendererTests: XCTestCase {
 
         // Leave the sandbox and start a normal run; its first drawn frame reports the size.
         model.handleActionTag(.sandboxToTitle)
-        model.newRun(seed: 42)
+        model.newRun(seed: DailyWorld.seed)
         let deadline = Date(timeIntervalSinceNow: hostTestHangLimit)
         while (model.loadingProgress != nil || model.currentBundle?.sandbox != nil
                || model.currentBundle?.renderFrame == nil), Date() < deadline {
@@ -806,7 +806,7 @@ final class MetalRendererTests: XCTestCase {
         /// A model whose cave run has published its first frame and left the loading screen.
         func startedModel() throws -> (model: GameModel, bundle: SnapshotBundle, frame: RenderFrame) {
             let model = GameModel(settingsStorage: InMemorySettingsStorage(), startsSimulationThread: false)
-            model.startTitleRun(seed: 42)
+            model.startTitleRun(seed: DailyWorld.seed)
             model.simulationWorker.pump(steps: 0)
             model.update(at: 0)
             XCTAssertNil(model.loadingProgress)
@@ -880,7 +880,7 @@ final class MetalRendererTests: XCTestCase {
         let view = makeView(device: device)
 
         let model = GameModel(settingsStorage: InMemorySettingsStorage(), startsSimulationThread: false)
-        model.startTitleRun(seed: 42)
+        model.startTitleRun(seed: DailyWorld.seed)
         model.simulationWorker.pump(steps: 0)
         model.update(at: 0)
         XCTAssertNil(model.loadingProgress)
@@ -957,7 +957,7 @@ final class MetalRendererTests: XCTestCase {
         let view = makeView(device: device)
 
         let model = GameModel(settingsStorage: InMemorySettingsStorage(), startsSimulationThread: false)
-        model.startTitleRun(seed: 42)
+        model.startTitleRun(seed: DailyWorld.seed)
         model.simulationWorker.pump(steps: 0)
         model.update(at: 0)
         XCTAssertNil(model.loadingProgress)
@@ -1155,7 +1155,7 @@ final class MetalRendererTests: XCTestCase {
         )
         renderer.setGameModel(model, seed: 1)
 
-        model.startTitleRun(seed: 1)
+        model.startTitleRun(seed: DailyWorld.seed)
         
         // Pump the worker to process the command and start the streamed run
         model.simulationWorker.pump(steps: 0)
@@ -1185,7 +1185,7 @@ final class MetalRendererTests: XCTestCase {
     /// bundle and on the steady-state (incremental) ones.
     func testCaveRunBundleCarriesItsBiomeBackground() throws {
         let model = GameModel(settingsStorage: InMemorySettingsStorage(), startsSimulationThread: false)
-        model.startTitleRun(seed: 1)
+        model.startTitleRun(seed: DailyWorld.seed)
         model.simulationWorker.pump(steps: 0)
         model.update(at: 0)
         XCTAssertNil(model.loadingProgress)
@@ -1232,7 +1232,7 @@ final class MetalRendererTests: XCTestCase {
             })
         }
 
-        model.startTitleRun(seed: 1)
+        model.startTitleRun(seed: DailyWorld.seed)
         model.simulationWorker.pump(steps: 0)
         model.update(at: 0)
         XCTAssertNil(model.loadingProgress)
@@ -1318,7 +1318,7 @@ final class MetalRendererTests: XCTestCase {
             })
         }
 
-        model.startTitleRun(seed: 1)
+        model.startTitleRun(seed: DailyWorld.seed)
         model.simulationWorker.pump(steps: 0)
         let loadingDeadline = Date(timeIntervalSinceNow: hostTestHangLimit)
         while model.loadingProgress != nil && Date() < loadingDeadline {

@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 import GamePresentation
 @testable import SimulationCore
@@ -19,9 +20,17 @@ final class PaintStrokeTests: XCTestCase {
 
     func testLargeDabsAreWholeAfterOneTickInACaveRun() throws {
         for radius in [32, 128] {
-            var run = try CaveRun(seed: 1)
+            var run = try CaveRun(seed: DailyWorld.seed)
             let extents = run.world.extents
             let center = p((extents.minX + extents.maxX) / 2, (extents.minY + extents.maxY) / 2)
+            // Rock around the disk, so nothing outside it (acid, magic liquid)
+            // reacts with its rim in the tick that paints it.
+            run.mutateSimulation { sim in
+                for cell in disk(center: center, radius: radius + 3) {
+                    let dx = cell.x - center.x, dy = cell.y - center.y
+                    if dx * dx + dy * dy >= radius * radius { sim.set(.solid, at: cell, thermal: .zero) }
+                }
+            }
             try run.enqueuePaintStroke(from: center, to: center, radius: radius, material: .solid)
             try run.advance(horizontal: 0, jump: false)
             let body = run.character.bodyRect
@@ -38,7 +47,7 @@ final class PaintStrokeTests: XCTestCase {
     func testLargeDabsAreWholeAfterOneTickInAStreamedRun() throws {
         for radius in [32, 128] {
             var camera = StreamedRunCamera()
-            var run = try StreamedRun(seed: 1) { camera.residency(focus: $0) }
+            var run = try StreamedRun(seed: DailyWorld.seed) { camera.residency(focus: $0) }
             // Low enough that the largest disk stays under the top of the world.
             let center = p(run.character.position.x, run.character.position.y - 88)
             try run.enqueuePaintStroke(from: center, to: center, radius: radius, material: .solid)
@@ -113,7 +122,7 @@ final class PaintStrokeTests: XCTestCase {
 
     func testACompleteLevelQueuesNoBrushWork() throws {
         for modifiers: RunModifiers in [.none, .noSanctuary] {
-            var run = try CaveRun(seed: 1, modifiers: modifiers)
+            var run = try CaveRun(seed: DailyWorld.seed, modifiers: modifiers)
             XCTAssertTrue(run.requestLevelComplete())
             let center = run.character.position
             try run.enqueuePaintStroke(from: center, to: center, radius: 8, material: .solid)
@@ -134,7 +143,7 @@ final class PaintStrokeTests: XCTestCase {
     private let focus = CellPosition(x: 4_000, y: -3_000)
 
     private func streamedWorld() throws -> StreamedWorld {
-        var world = try StreamedWorld(seed: 7)
+        var world = try StreamedWorld(seed: DailyWorld.seed)
         _ = try world.recenter(on: focus)
         return world
     }
@@ -166,7 +175,7 @@ final class PaintStrokeTests: XCTestCase {
         XCTAssertThrowsError(try world.enqueuePaintedBlast(center: far, radius: 4, tick: 1)) { error in
             XCTAssertEqual(error as? StreamedWorldError, .positionNotResident(far))
         }
-        var fresh = try StreamedWorld(seed: 7)
+        var fresh = try StreamedWorld(seed: DailyWorld.seed)
         XCTAssertThrowsError(try fresh.enqueuePaintStroke(from: focus, to: focus, radius: 4,
                                                           material: .solid, tick: 1)) { error in
             XCTAssertEqual(error as? StreamedWorldError, .notStarted)
@@ -176,7 +185,7 @@ final class PaintStrokeTests: XCTestCase {
 
     func testStreamedRunReportsABlastItCannotPlace() throws {
         var camera = StreamedRunCamera()
-        var run = try StreamedRun(seed: 1) { camera.residency(focus: $0) }
+        var run = try StreamedRun(seed: DailyWorld.seed) { camera.residency(focus: $0) }
         let far = p(run.character.position.x + 8_000, run.character.position.y)
         XCTAssertFalse(try run.enqueuePaintedBlast(center: far, radius: 4))
         XCTAssertTrue(try run.enqueuePaintedBlast(center: run.character.position, radius: 4))

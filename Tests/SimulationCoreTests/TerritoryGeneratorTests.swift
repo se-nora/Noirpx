@@ -1,12 +1,13 @@
 import XCTest
 @testable import SimulationCore
+import WorldTestSupport
 
 /// Territories of the streamed world: a pure function of seed and chunk, in
 /// non-overlapping squares with waypoints, clear of the spawn pad room and the
 /// sanctuary rooms.
 final class TerritoryGeneratorTests: XCTestCase {
     private let seedA = StreamedRunTests.seed
-    private let seedB: UInt64 = 0x5717_EA3D_0000_0001
+    private let seedB = DailyWorld.seeds[1]
 
     /// Four rows of every band's 64 chunk rows at the world's edges and middle
     /// columns.
@@ -108,8 +109,9 @@ final class TerritoryGeneratorTests: XCTestCase {
         XCTAssertTrue(pairs.contains { $0.0.waypoints != $0.1.waypoints })
     }
 
+    /// The pinned territory belongs to this seed.
     func testPinnedTerritoryForSeedAndChunk() throws {
-        let generator = generator(seed: seedA)
+        let generator = generator(seed: 0x5717_EA3D_0000_0011)
         let chunk = ChunkPosition(x: 1, y: -1)
         XCTAssertEqual(samples.first { generator.territory(containing: $0) != nil }, chunk)
         let territory = try XCTUnwrap(generator.territory(containing: chunk))

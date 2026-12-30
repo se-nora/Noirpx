@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 import GamePresentation
 import SimulationCore
@@ -36,7 +37,7 @@ final class StreamedViewportTests: XCTestCase {
 
     func testSpawnRowClampsToTopEdge() throws {
         var camera = StreamedRunCamera()
-        let run = try StreamedRun(seed: 7) { camera.residency(focus: $0) }
+        let run = try StreamedRun(seed: DailyWorld.seed) { camera.residency(focus: $0) }
         let view = try viewport(1920, 1080, center: run.character.cameraCenter)
         XCTAssertEqual(view.rows, 286)
         XCTAssertEqual(view.center.y, -143)
@@ -49,7 +50,7 @@ final class StreamedViewportTests: XCTestCase {
 
     func testDepthCentersOnCharacter() throws {
         var camera = StreamedRunCamera()
-        let run = try StreamedRun(seed: 7, start: .corridor(depth: 2_048)) { camera.residency(focus: $0) }
+        let run = try StreamedRun(seed: DailyWorld.seed, start: .corridor(depth: 2_048)) { camera.residency(focus: $0) }
         let center = run.character.cameraCenter
         let view = try viewport(1920, 1080, center: center)
         XCTAssertEqual(view.center, center)

@@ -12,7 +12,7 @@ final class PlayerStatusFlagsProductionTests: XCTestCase {
 
     /// Verifies that SnapshotBundle.from propagates playerStatuses from CaveRun.
     func testSnapshotBundleFromPropagatesPlayerStatuses() throws {
-        var run = try CaveRun(seed: 42, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         let burningEffect = StatusEffect(status: .burning, remainingTicks: 10, source: .spell, potency: 5)
         XCTAssertTrue(run.applyPlayerStatus(burningEffect))
 
@@ -38,7 +38,7 @@ final class PlayerStatusFlagsProductionTests: XCTestCase {
 
     /// Verifies that SnapshotBundle.fromIncremental propagates playerStatuses from CaveRun.
     func testSnapshotBundleFromIncrementalPropagatesPlayerStatuses() throws {
-        var run = try CaveRun(seed: 42, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         let poisonedEffect = StatusEffect(status: .poisoned, remainingTicks: 10, source: .contact, potency: 3)
         XCTAssertTrue(run.applyPlayerStatus(poisonedEffect))
 
@@ -77,7 +77,7 @@ final class PlayerStatusFlagsProductionTests: XCTestCase {
     /// Verifies that SnapshotBundle.from(streamed:) has empty playerStatuses.
     func testSnapshotBundleFromStreamedHasNoPlayerStatuses() throws {
         var camera = StreamedRunCamera()
-        let run = try StreamedRun(seed: 42, start: .spawnPad, workers: 1, residency: { camera.residency(focus: $0) })
+        let run = try StreamedRun(seed: DailyWorld.seed, start: .spawnPad, workers: 1, residency: { camera.residency(focus: $0) })
         let wandController = WandController()
 
         var animationTracking = CreatureAnimationTracking()
@@ -124,7 +124,7 @@ final class PlayerStatusFlagsProductionTests: XCTestCase {
         let model = GameModel(startsSimulationThread: false)
         
         // Start a cave run
-        model.newRun(seed: 42)
+        model.newRun(seed: DailyWorld.seed)
         
         // Wait for the run-start command to be processed
         guard pumpUntilRunStartApplied(model) else { return }
@@ -181,7 +181,7 @@ final class PlayerStatusFlagsProductionTests: XCTestCase {
         let model = GameModel(startsSimulationThread: false)
         
         // Start a cave run
-        model.newRun(seed: 42)
+        model.newRun(seed: DailyWorld.seed)
         
         // Wait for the run-start command to be processed
         guard pumpUntilRunStartApplied(model) else { return }

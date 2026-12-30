@@ -1,4 +1,5 @@
 import GamePresentation
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 
@@ -80,7 +81,7 @@ final class WandPartFlagTests: XCTestCase {
     /// A sanctuary run that assembled a flagged wand around a firebolt and a
     /// waterjet, then left for the next level.
     private func runWithFlaggedWand() throws -> (sanctuary: CaveRun, next: CaveRun) {
-        var run = try CaveRun(seed: 1, width: 128, height: 64)
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         XCTAssertTrue(run.requestLevelComplete())
         var sanctuary = try XCTUnwrap(run.nextLevel(unlockedSpellIds: []))
         sanctuary.testSetCarriedParts(parts(core: .alwaysCast, grip: .manaFree,
@@ -128,7 +129,7 @@ final class WandPartFlagTests: XCTestCase {
 
     func testStreamedRunCodecDropsFlagsButKeepsStatsAndSpells() throws {
         var camera = StreamedRunCamera()
-        let run = try StreamedRun(seed: 0x5717_EA3D_0000_00C5, start: .corridor(depth: 2_000)) {
+        let run = try StreamedRun(seed: DailyWorld.seed, start: .corridor(depth: 2_000)) {
             camera.residency(focus: $0)
         }
         let controller = makeController(["firebolt", nil, "waterjet"], flags: allFlags,

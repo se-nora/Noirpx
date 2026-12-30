@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import GamePresentation
 @testable import SimulationCore
@@ -295,7 +296,7 @@ final class WandAssemblyPanelLayoutTests: XCTestCase {
     }
 
     func testPreviewEqualsPlannedWand() throws {
-        var first = try CaveRun(seed: 7, width: 128, height: 64)
+        var first = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         XCTAssertTrue(first.selectPerk(.fasterManaRegen))
         XCTAssertTrue(first.requestLevelComplete())
         var run = try XCTUnwrap(first.nextLevel(unlockedSpellIds: []))
@@ -409,7 +410,7 @@ final class WandAssemblyPanelLayoutTests: XCTestCase {
     }
 
     func testAssembledWandKeepsBaseRechargeAndTheLiveWandWaitsTheShownOne() throws {
-        var first = try CaveRun(seed: 7, width: 128, height: 64)
+        var first = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         XCTAssertTrue(first.selectPerk(.quickHands))
         XCTAssertTrue(first.requestLevelComplete())
         var run = try XCTUnwrap(first.nextLevel(unlockedSpellIds: []))

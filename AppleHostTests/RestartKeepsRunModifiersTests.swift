@@ -10,13 +10,13 @@ import InputAdapters
 /// replaces them; a streamed run clears them.
 final class RestartKeepsRunModifiersTests: XCTestCase {
 
-    private static let seed: UInt64 = 42
+    private static let seed: UInt64 = DailyWorld.seed
 
     private func makeWorker() -> SimulationWorker {
         SimulationWorker()
     }
 
-    private func startNewRun(_ worker: SimulationWorker, seed: UInt64 = 42, modifiers: RunModifiers = RunModifiers.none) {
+    private func startNewRun(_ worker: SimulationWorker, seed: UInt64 = DailyWorld.seed, modifiers: RunModifiers = RunModifiers.none) {
         worker.enqueueRunStart(.newRun(seed: seed, modifiers: modifiers))
         worker.pump(steps: 0)
     }
@@ -84,7 +84,7 @@ final class RestartKeepsRunModifiersTests: XCTestCase {
         startNewRun(worker, modifiers: .pacifist)
         XCTAssertEqual(worker.caveRunForTesting?.modifiers, .pacifist)
 
-        startNewRun(worker, seed: 999, modifiers: RunModifiers.none)
+        startNewRun(worker, seed: DailyWorld.seeds[1], modifiers: RunModifiers.none)
         XCTAssertEqual(worker.caveRunForTesting?.modifiers, RunModifiers.none, "newRun with RunModifiers.none replaces modifiers")
 
         restart(worker, newSeed: false)
@@ -224,7 +224,7 @@ final class RestartKeepsRunModifiersTests: XCTestCase {
         startNewRun(worker, modifiers: .pacifist)
         worker.pump(steps: 2)
 
-        startNewRun(worker, seed: 777, modifiers: RunModifiers.none)
+        startNewRun(worker, seed: DailyWorld.seeds[1], modifiers: RunModifiers.none)
         worker.pump(steps: 2)
 
         let files = try replayFiles(in: directory)

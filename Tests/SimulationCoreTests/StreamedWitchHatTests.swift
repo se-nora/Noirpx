@@ -1,3 +1,4 @@
+import WorldTestSupport
 import GamePresentation
 import XCTest
 @testable import SimulationCore
@@ -240,7 +241,7 @@ final class StreamedWitchHatTests: XCTestCase {
             forceHatOff(&run, at: run.character.position)
             outside = run.character
             let input = controller.input(for: run.character)
-            try run.advance(horizontal: input.horizontal, jump: input.jump) { camera.residency(focus: $0) }
+            try run.advance(horizontal: input.horizontal, jump: input.jump, heldJump: input.heldJump) { camera.residency(focus: $0) }
             XCTAssertEqual(run.witchBody.isHatWorn, run.sanctuaryIndex != nil, "tick \(run.currentTick)")
         }
         XCTAssertEqual(run.sanctuaryIndex, 0)

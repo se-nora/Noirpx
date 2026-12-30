@@ -1,10 +1,11 @@
+import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 
 /// Every `StreamedWorldError` case is thrown where documented, and every throw
 /// leaves the world or simulation exactly as it was.
 final class StreamedWorldErrorTests: XCTestCase {
-    private let seed: UInt64 = 0x5717_EA3D_0000_0007
+    private let seed: UInt64 = DailyWorld.seed
     /// A focus in band 0, away from the world edges.
     private let focus = CellPosition(x: 4_000, y: -3_000)
 
@@ -133,7 +134,7 @@ final class StreamedWorldErrorTests: XCTestCase {
 
     func testLoadRunSaveStateThrowsUnsupportedForStreamedWorld() throws {
         let codec = SaveCodec()
-        let state = try codec.decodeRun(try codec.encodeRun(try CaveRun(seed: 1, width: 128, height: 64)))
+        let state = try codec.decodeRun(try codec.encodeRun(try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)))
         var simulation = try startedWorld().simulation
         assertSimulationThrows(.unsupportedForStreamedWorld, &simulation) { try $0.loadRunSaveState(state) }
     }

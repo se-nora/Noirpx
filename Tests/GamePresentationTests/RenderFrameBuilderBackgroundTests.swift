@@ -1,3 +1,4 @@
+import WorldTestSupport
 import XCTest
 @testable import GamePresentation
 @testable import SimulationCore
@@ -50,7 +51,7 @@ final class RenderFrameBuilderBackgroundTests: XCTestCase {
     }
 
     func testLevelOneCaveRunShowsTheMossySurfaceBackground() throws {
-        let run = try CaveRun(seed: 42, width: 512, height: 256, level: 1)
+        let run = try CaveRun(seed: DailyWorld.seed, width: 512, height: 256, level: 1)
         XCTAssertEqual(run.biomeName, "Mossy Surface")
         let mossy = try XCTUnwrap(BackgroundPattern.styleIndex(forBiome: "Mossy Surface"))
         XCTAssertEqual(BackgroundBiomeSource.cave(run.biomeName), .uniform(style: mossy))

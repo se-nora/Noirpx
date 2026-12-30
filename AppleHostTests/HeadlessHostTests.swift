@@ -643,18 +643,6 @@ final class HeadlessHostTests: XCTestCase {
 
     // MARK: brush outline
 
-    /// The `cave-run` route up to its capture: a settled run from seed 42.
-    private func startCaveRun() async throws {
-        try await startOnTitle()
-        let route = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("scripts/headless-states/cave-run.script")
-        for line in try String(contentsOf: route, encoding: .utf8).split(separator: "\n").map(String.init)
-        where !HeadlessCommand.isIgnorable(line) && !line.hasPrefix("capture ") {
-            await run(line)
-        }
-        await host.step(frames: 2)
-    }
-
     private var viewCentre: CGPoint {
         CGPoint(x: HeadlessOptions.defaultWidth / 2, y: HeadlessOptions.defaultHeight / 2)
     }
@@ -690,7 +678,8 @@ final class HeadlessHostTests: XCTestCase {
     }
 
     func testMoveDrivesBrushPointer() async throws {
-        try await startCaveRun()
+        try await startRun()
+        await host.step(frames: 2)
         host.mouseMove(x: viewCentre.x, y: viewCentre.y)
         await host.step(frames: 1)
         let sample = try assertBrushPointer(at: viewCentre).sample
@@ -743,7 +732,8 @@ final class HeadlessHostTests: XCTestCase {
     }
 
     func testPaintHoldFeedsCenter() async throws {
-        try await startCaveRun()
+        try await startRun()
+        await host.step(frames: 2)
         host.mouseDown(x: viewCentre.x, y: viewCentre.y)
         await host.step(frames: 1)
         var pointer = try assertBrushPointer(at: viewCentre)
@@ -765,7 +755,8 @@ final class HeadlessHostTests: XCTestCase {
     }
 
     func testPauseAndExitHideOutline() async throws {
-        try await startCaveRun()
+        try await startRun()
+        await host.step(frames: 2)
         host.mouseMove(x: viewCentre.x, y: viewCentre.y)
         await host.step(frames: 1)
         XCTAssertTrue(try drawsOutline())
@@ -793,7 +784,8 @@ final class HeadlessHostTests: XCTestCase {
     }
 
     func testLoadingTransitionHidesOutline() async throws {
-        try await startCaveRun()
+        try await startRun()
+        await host.step(frames: 2)
         host.mouseMove(x: viewCentre.x, y: viewCentre.y)
         await host.step(frames: 1)
         XCTAssertNotNil(try XCTUnwrap(host.model.displayState).brushPointer)

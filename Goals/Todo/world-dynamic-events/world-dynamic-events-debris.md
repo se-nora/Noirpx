@@ -5,7 +5,7 @@ status: todo
 priority: 51
 complexity: 6
 track: noita
-depends: [world-dynamic-events-scheduler, boss-arena-daily-seeds, draw-rigid-bodies]
+depends: [world-dynamic-events-scheduler, boss-arena-daily-seeds, draw-rigid-bodies, rigid-body-blast-impulse-scale]
 blocked-by: []
 areas: [sim-rules, sim-engine]
 runner: claude
@@ -147,9 +147,9 @@ All criteria run in the default fast tier (`swift test --parallel -c release`,
    commands are enqueued for `currentTick + 1` with the computed size,
    velocity, mass, restitution, lifetime, and sequential IDs; count matches
    `8 * intensity` or fewer when columns lack a ceiling.
-5. **Physics**: 60 ticks after spawn, every surviving body has
-   `velocity.y < 0`, at least one body has `hasImpacted == true`, and the
-   published `rigidBodies` snapshot is non-empty.
+5. **Physics**: 60 ticks after spawn, at least one body rests on terrain
+   (velocity (0, 0) with a blocking cell directly under it) and the published
+   `rigidBodies` snapshot is non-empty.
 6. **Despawn**: `lifetimeTicks + 5` ticks after spawn, all shower bodies are
    gone and the body count returns to its pre-event level.
 7. **Deterministic digest**: two independent `CaveRun(seed: 42)` runs produce

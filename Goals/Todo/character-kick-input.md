@@ -5,7 +5,7 @@ status: todo
 priority: 45
 complexity: 5
 track: noita
-depends: [character-kick]
+depends: [character-kick, rigid-body-blast-impulse-scale]
 blocked-by: []
 areas: [app-host, simulation-worker, input-adapters]
 runner: claude

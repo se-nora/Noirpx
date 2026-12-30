@@ -55,8 +55,8 @@ silently regress them.
 6. `testDebrisShowerCeilingGeometry` — for every spawned body, its AABB lies
    entirely in previously empty space and its top edge sits directly under a
    `blocksCharacter` cell (i.e. origin `y == ceilingY - height`).
-7. `testDebrisShowerFallAndCollide` — 60 ticks after spawn: every surviving
-   body has `velocity.y < 0`, at least one body has `hasImpacted == true`, and
+7. `testDebrisShowerFallAndCollide` — 60 ticks after spawn: at least one body
+   rests on terrain (velocity (0, 0) with a blocking cell directly under it) and
    the published `rigidBodies` snapshot is non-empty while the event is live.
 8. `testDebrisShowerDespawnAtLifetime` — `lifetimeTicks + 5` ticks after
    spawn: no shower body remains and the body count returns to its pre-event

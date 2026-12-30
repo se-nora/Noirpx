@@ -5,7 +5,7 @@ status: todo
 priority: 35
 complexity: 6
 track: perf
-depends: [snapshot-incremental-5-renderer-atlas, render-material-color-exhaustive, material-chunk-pixel-cache]
+depends: [snapshot-incremental-5-renderer-atlas, render-material-color-exhaustive, material-chunk-pixel-cache, snapshot-publisher]
 blocked-by: []
 areas: [renderer, rendering, app-host, tests-infra]
 group: renderer-atlas-effective-incremental
@@ -61,8 +61,9 @@ The change is a frame-cost change. The picture on screen must not change.
   `MaterialAtlas.bytesPerRow` if still unused, and the matching
   `project.pbxproj` entries.
 - Stop building and publishing `SnapshotBundle.incrementalSnapshot`, which
-  then has no consumer. The worker still drains the dirty and removed sets so
-  they do not grow. `StreamedRunHostTests` follows.
+  then has no consumer. `SnapshotPublisher` builds it. The dirty and removed
+  sets need no drain: `Simulation.advance` clears them at the start of every
+  tick. `StreamedRunHostTests` follows.
 - PLAN.md (M3 "atlas uploads are live", Rendering, and that the
   dirty-precision gates guard a core API the app does not consume) and README
   describe the cache as the app's material path.

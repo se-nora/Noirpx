@@ -5,7 +5,7 @@ status: todo
 priority: 40
 complexity: 5
 track: perf
-depends: [snapshot-incremental-6-perf-tests, renderer-atlas-effective-incremental]
+depends: [snapshot-incremental-6-perf-tests, renderer-atlas-effective-incremental, snapshot-publisher]
 blocked-by: []
 areas: [renderer, app-host, tests-infra]
 runner: claude
@@ -22,7 +22,7 @@ reports only proxies: a `SimulationCore` publish proxy and a CPU rasterization
 proxy that leaves out texture upload, the viewport composite, the render
 graph, lighting, Metal encoding and the GPU. The Apple host is not a SwiftPM
 target, so the benchmark cannot reach `MetalRenderer.draw` or
-`SnapshotBundle.from`. Decisions about render work (PLAN.md pillar 7, M3) rest
+`SnapshotPublisher.publish`. Decisions about render work (PLAN.md pillar 7, M3) rest
 on numbers that do not include the real frame.
 
 It follows `renderer-atlas-effective-incremental` because that goal replaces
@@ -39,7 +39,7 @@ away.
   and viewport, at least 300 measured frames after warm-up, driven tick by
   tick so every frame draws a new snapshot.
 - Reported per run, as P50, P95 and maximum:
-  - `SnapshotBundle.from` on the worker's thread (publish);
+  - `SnapshotPublisher.publish` on the worker's thread (publish);
   - `MetalRenderer.draw` CPU time (entry to commit);
   - GPU time of the frame's command buffer (`gpuStartTime` to `gpuEndTime`);
   - the `SimBenchmark --incremental` proxies from the same session, so PLAN.md
@@ -60,7 +60,7 @@ timing (covered by `LightingBenchmarkTests`).
   `## Result` and their P50 values agree within the run-to-run spread that
   `## Result` states.
 - The harness measures the code the app runs: it calls `MetalRenderer.draw`
-  and `SnapshotBundle.from` themselves, not copies, and `## Result` cites the
+  and `SnapshotPublisher.publish` themselves, not copies, and `## Result` cites the
   call sites.
 - The default `scripts/checks.sh --quick` and `--full` runs do not execute the
   measurement and pass.

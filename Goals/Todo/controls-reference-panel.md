@@ -9,6 +9,10 @@ depends: [keyboard-mouse-host-wiring]
 blocked-by: []
 areas: [hud, app-host, input-adapters]
 runner: claude
+refinement-costs: 7.62
+refinement-costs-architect: 2.95
+refinement-costs-manager: 4.07
+refinement-costs-po: 0.60
 ---
 
 ## Why

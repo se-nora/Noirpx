@@ -1,7 +1,7 @@
 ---
 id: starting-run-cache-hosted
 title: Reuse freshly generated starting runs in the hosted tests
-status: todo
+status: inprogress
 priority: 5
 epic: performance
 depends: [starting-run-cache]

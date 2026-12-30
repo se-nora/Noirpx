@@ -6,7 +6,7 @@ priority: 45
 complexity: 4
 track: noita
 depends: []
-blocked-by: [nora-decision-footprint-permission]
+blocked-by: []
 areas: [audio, host]
 group: audio
 runner: claude

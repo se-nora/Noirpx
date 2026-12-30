@@ -27,7 +27,7 @@ final class CreatureWindUpProgressTests: XCTestCase {
             })
             return creature.advance(bounds: Simulation.coordinateBounds, materialAt: { [wallColumn] cell in
                 cell.y == -1 || cell.x == wallColumn ? .solid : .empty
-            }, characterPosition: player, characterBody: body, territory: nil, targetMode: targetMode)
+            }, aim: CreatureAim(characterPosition: player), characterBody: body, territory: nil, targetMode: targetMode)
         }
 
         /// Ticks up to and including the first one of the wind-up.

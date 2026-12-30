@@ -33,11 +33,11 @@ extension GroundWalkerStepper: CreatureMovementStepper {
 
     public func step(into position: CellPosition, direction: inout Int, movementPhase: inout Int,
                      bounds: ClosedRange<Int>, materialAt: (CellPosition) -> Material,
-                     characterPosition: CellPosition, state: Creature.State) -> CellPosition {
+                     aim: CreatureAim, state: Creature.State) -> CellPosition {
         _ = movementPhase
         var moveDirection = direction
         if state == .chase {
-            let dx = characterCenter(characterPosition).x - center(position).x
+            let dx = aim.center.x - center(position).x
             moveDirection = dx == 0 ? 0 : (dx > 0 ? 1 : -1)
             if moveDirection != 0 { direction = moveDirection }
         }
@@ -52,11 +52,6 @@ extension GroundWalkerStepper: CreatureMovementStepper {
             direction = -direction
         }
         return position
-    }
-
-    private func characterCenter(_ position: CellPosition) -> CellPosition {
-        CellPosition(x: position.x + FixtureCharacter.width / 2,
-                     y: position.y + FixtureCharacter.height / 2)
     }
 
     private func center(_ position: CellPosition) -> CellPosition {

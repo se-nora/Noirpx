@@ -33,11 +33,11 @@ extension BurrowerStepper: CreatureMovementStepper {
 
     public func step(into position: CellPosition, direction: inout Int, movementPhase: inout Int,
                      bounds: ClosedRange<Int>, materialAt: (CellPosition) -> Material,
-                     characterPosition: CellPosition, state: Creature.State) -> CellPosition {
+                     aim: CreatureAim, state: Creature.State) -> CellPosition {
         _ = movementPhase
         var moveDirection = direction
         if state == .chase {
-            let dx = characterPosition.x - position.x
+            let dx = aim.anchor.x - position.x
             moveDirection = dx == 0 ? 0 : (dx > 0 ? 1 : -1)
             if moveDirection != 0 { direction = moveDirection }
         }

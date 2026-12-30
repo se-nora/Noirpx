@@ -52,9 +52,9 @@ extension HopperStepper: CreatureMovementStepper {
 
     public func step(into position: CellPosition, direction: inout Int, movementPhase: inout Int,
                      bounds: ClosedRange<Int>, materialAt: (CellPosition) -> Material,
-                     characterPosition: CellPosition, state: Creature.State) -> CellPosition {
+                     aim: CreatureAim, state: Creature.State) -> CellPosition {
         var pos = position
-        _ = characterPosition
+        _ = aim
         _ = state
 
         if movementPhase < 0 {

@@ -423,17 +423,17 @@ extension Creature {
                                  characterPosition: CellPosition,
                                  characterBody: Set<CellPosition>,
                                  territory: TerritoryComponent? = nil) -> TickResult {
-        advance(bounds: bounds, materialAt: materialAt, characterPosition: characterPosition,
+        advance(bounds: bounds, materialAt: materialAt, aim: CreatureAim(characterPosition: characterPosition),
                 characterBody: characterBody, territory: territory, targetMode: .player)
     }
 
     /// Advances the creature one gameplay tick against `targetMode`: the
-    /// player, or a creature passed as `characterPosition` and
-    /// `characterBody` (`CreatureTargetMode`).
+    /// player, or a creature, at `aim` and with the cells `characterBody`
+    /// (`CreatureTargetMode`).
     @discardableResult
     mutating func advance(bounds: ClosedRange<Int>,
                           materialAt: (CellPosition) -> Material,
-                          characterPosition: CellPosition,
+                          aim: CreatureAim,
                           characterBody: Set<CellPosition>,
                           territory: TerritoryComponent?,
                           targetMode: CreatureTargetMode) -> TickResult {
@@ -486,7 +486,7 @@ extension Creature {
 
         // 4. AI state update (unchanged logic; skipped transitions if attackBlocked).
         if !statusResult.attackBlocked {
-            updateState(cells: cells, characterPosition: characterPosition, characterBody: characterBody,
+            updateState(cells: cells, aim: aim, characterBody: characterBody,
                         territory: territory, targetMode: targetMode)
         }
 
@@ -494,9 +494,9 @@ extension Creature {
         // A caster runs every tick so its wand's mana and cooldowns keep running.
         if spec.attackMode == .caster {
             updateCaster(spec: spec, canAct: !statusResult.attackBlocked && targetMode != .none,
-                         characterPosition: characterPosition, materialAt: materialAt, result: &result)
+                         aim: aim, materialAt: materialAt, result: &result)
         } else if !statusResult.attackBlocked, targetMode != .none {
-            updateAttackState(cells: cells, characterPosition: characterPosition, characterBody: characterBody,
+            updateAttackState(cells: cells, aim: aim, characterBody: characterBody,
                               materialAt: materialAt, bounds: bounds, result: &result)
         }
 
@@ -511,13 +511,13 @@ extension Creature {
            phase % moveInterval == 0 {
             // Flee away from player; stepper handles support/death rules.
             if state == .fleeing {
-                direction = position.x < characterPosition.x ? -1 : 1
+                direction = position.x < aim.anchor.x ? -1 : 1
             }
             // A patrolling member that stands within a column of its target
             // takes the next waypoint, then faces the target's column.
             var patrolling = false
             var patrolAdvanced = false
-            if let territory, var target = patrolTarget(territory: territory, characterPosition: characterPosition) {
+            if let territory, var target = patrolTarget(territory: territory, aim: aim) {
                 patrolling = true
                 if abs(center.x - target.x) <= 1 {
                     patrolStep += 1
@@ -534,7 +534,7 @@ extension Creature {
             // moves along its path; otherwise the per-mode stepper moves it.
             let oldPosition = position
             if casterEngaged {
-                position = casterMove(spec: spec, characterPosition: characterPosition,
+                position = casterMove(spec: spec, aim: aim,
                                       bounds: bounds, materialAt: materialAt) ?? position
             } else if state == .chase, let next = advanceAlongPath(bounds: bounds, materialAt: materialAt) {
                 position = next
@@ -542,7 +542,7 @@ extension Creature {
                 position = movementStepper.step(into: position, direction: &direction,
                                                movementPhase: &movementPhase,
                                                bounds: bounds, materialAt: materialAt,
-                                               characterPosition: characterPosition, state: state)
+                                               aim: aim, state: state)
             }
             // A patrolling member blocked by a wall or a ledge skips to the
             // next waypoint, so it never sticks on an unreachable one.
@@ -627,9 +627,9 @@ extension Creature {
     /// patrol: only a live, wandering member of `territory` with waypoints,
     /// of a kind that follows paths, farther than `patrolMinPlayerDistance`
     /// from the character's center patrols.
-    func patrolTarget(territory: TerritoryComponent?, characterPosition: CellPosition) -> CellPosition? {
+    func patrolTarget(territory: TerritoryComponent?, aim: CreatureAim) -> CellPosition? {
         guard alive, state == .wander, let territory, !territory.waypoints.isEmpty, Self.followsPaths(kind),
-              chebyshev(center, characterCenter(characterPosition)) > Self.patrolMinPlayerDistance else {
+              chebyshev(center, aim.center) > Self.patrolMinPlayerDistance else {
             return nil
         }
         return territory.waypoints[Self.patrolWaypointIndex(id: id, step: patrolStep,
@@ -797,16 +797,15 @@ extension Creature {
     // MARK: - Caster
 
     /// One tick of a caster: its telegraph, its wand and the shots the wand
-    /// releases, all aimed at the player's center. The wand ticks exactly once
+    /// releases, all aimed at its target's center. The wand ticks exactly once
     /// here, whether or not the caster can cast.
     private mutating func updateCaster(spec: CreatureSpecies, canAct: Bool,
-                                       characterPosition: CellPosition,
+                                       aim: CreatureAim,
                                        materialAt: (CellPosition) -> Material,
                                        result: inout TickResult) {
         let origin = center
-        let aim = characterCenter(characterPosition)
-        let eligible = canAct && chebyshev(origin, aim) <= spec.detectionRadius
-            && hasLineOfSight(to: aim, materialAt: materialAt)
+        let eligible = canAct && chebyshev(origin, aim.center) <= spec.detectionRadius
+            && hasLineOfSight(to: aim.center, materialAt: materialAt)
 
         if !eligible {
             // An interrupted volley ends; the next one telegraphs afresh.
@@ -833,31 +832,30 @@ extension Creature {
         _ = wandController?.drainCastEvents()
         for cast in casts {
             result.projectileSpawns.append(ProjectileSpawn(blueprintId: cast.blueprint.id, origin: origin,
-                                                           target: aim, owner: .creature(id: id, kind: kind)))
+                                                           target: aim.center, owner: .creature(id: id, kind: kind)))
         }
 
         // Telegraph only a volley the wand can start: tried on a copy.
         guard eligible, windUpRemaining == 0, attackCooldownRemaining == 0,
               var trial = wandController, trial.castState == .idle,
               trial.tryStartCast() == .started else { return }
-        startWindUp(spec: spec, target: aim)
+        startWindUp(spec: spec, target: aim.center)
     }
 
     /// An engaged caster's step: away from a player closer than
     /// `preferredMinimumDistance`, toward one further off that it cannot cast
     /// at, else nil (hold). Only onto safe footing.
-    private mutating func casterMove(spec: CreatureSpecies, characterPosition: CellPosition,
+    private mutating func casterMove(spec: CreatureSpecies, aim: CreatureAim,
                                      bounds: ClosedRange<Int>,
                                      materialAt: (CellPosition) -> Material) -> CellPosition? {
-        let aim = characterCenter(characterPosition)
-        let toward = center.x < aim.x ? 1 : -1
+        let toward = center.x < aim.center.x ? 1 : -1
         direction = toward
-        let distance = chebyshev(center, aim)
+        let distance = chebyshev(center, aim.center)
         if distance < spec.preferredMinimumDistance {
             return pathMove(step: -toward, climbing: false, bounds: bounds, materialAt: materialAt)
         }
         guard distance > spec.preferredMinimumDistance,
-              distance > spec.detectionRadius || !hasLineOfSight(to: aim, materialAt: materialAt) else {
+              distance > spec.detectionRadius || !hasLineOfSight(to: aim.center, materialAt: materialAt) else {
             return nil
         }
         return pathMove(step: toward, climbing: false, bounds: bounds, materialAt: materialAt)
@@ -866,13 +864,13 @@ extension Creature {
     // MARK: - Attack state machine
 
     private mutating func updateAttackState(cells: [CellPosition],
-                                            characterPosition: CellPosition,
+                                            aim: CreatureAim,
                                             characterBody: Set<CellPosition>,
                                             materialAt: (CellPosition) -> Material,
                                             bounds: ClosedRange<Int>,
                                             result: inout TickResult) {
         let spec = species(for: kind)
-        let distance = chebyshev(center, characterCenter(characterPosition))
+        let distance = chebyshev(center, aim.center)
 
         // Count down wind-up.
         if windUpRemaining > 0 {
@@ -881,7 +879,7 @@ extension Creature {
             stateTicks += 1
             if windUpRemaining == 0 {
                 // Wind-up complete: execute attack.
-                executeAttack(spec: spec, characterPosition: characterPosition,
+                executeAttack(spec: spec, aim: aim,
                               characterBody: characterBody, materialAt: materialAt,
                               bounds: bounds, result: &result)
                 if alive {
@@ -920,18 +918,15 @@ extension Creature {
 
             case .aimedBolt, .burst, .stationaryTurret:
                 // Requires LOS and in range. Wind up before firing.
-                // Aim at character center (not lower-left corner).
-                let characterCenter = CellPosition(x: characterPosition.x + FixtureCharacter.width / 2,
-                                                   y: characterPosition.y + FixtureCharacter.height / 2)
-                guard hasLineOfSight(to: characterCenter, materialAt: materialAt) else { return }
+                guard hasLineOfSight(to: aim.center, materialAt: materialAt) else { return }
                 guard distance <= spec.detectionRadius else { return }
-                startWindUp(spec: spec, target: characterPosition)
+                startWindUp(spec: spec, target: aim.anchor)
 
             case .chargeDash:
                 // Requires rough alignment (same Y ±1) and distance.
-                guard abs(position.y - characterPosition.y) <= 1 else { return }
+                guard abs(position.y - aim.anchor.y) <= 1 else { return }
                 guard distance >= 3 && distance <= 20 else { return }
-                startWindUp(spec: spec, target: characterPosition)
+                startWindUp(spec: spec, target: aim.anchor)
 
             case .suicideBlast:
                 // Trigger when player is close.
@@ -969,7 +964,7 @@ extension Creature {
     }
 
     private mutating func executeAttack(spec: CreatureSpecies,
-                                        characterPosition: CellPosition,
+                                        aim: CreatureAim,
                                         characterBody: Set<CellPosition>,
                                         materialAt: (CellPosition) -> Material,
                                         bounds: ClosedRange<Int>,
@@ -979,15 +974,15 @@ extension Creature {
         switch spec.attackMode {
         case .aimedBolt:
             if let blueprintId = spec.projectileBlueprintId {
-                result.projectileSpawns.append(ProjectileSpawn(blueprintId: blueprintId, origin: origin, target: characterPosition, owner: .creature(id: id, kind: kind)))
+                result.projectileSpawns.append(ProjectileSpawn(blueprintId: blueprintId, origin: origin, target: aim.anchor, owner: .creature(id: id, kind: kind)))
             }
 
         case .burst:
             if let blueprintId = spec.projectileBlueprintId {
                 // Three projectiles: center, left, right spread.
                 // Deterministic integer math (no floating-point trig).
-                let dx = characterPosition.x - origin.x
-                let dy = characterPosition.y - origin.y
+                let dx = aim.anchor.x - origin.x
+                let dy = aim.anchor.y - origin.y
                 let len = max(abs(dx), abs(dy), 1)
                 let dirX = dx / len
                 let dirY = dy / len
@@ -1029,8 +1024,8 @@ extension Creature {
 
         case .stationaryTurret:
             if let blueprintId = spec.projectileBlueprintId {
-                // Turret doesn't move; aims at player.
-                result.projectileSpawns.append(ProjectileSpawn(blueprintId: blueprintId, origin: origin, target: characterPosition, owner: .creature(id: id, kind: kind)))
+                // Turret doesn't move; aims at its target.
+                result.projectileSpawns.append(ProjectileSpawn(blueprintId: blueprintId, origin: origin, target: aim.anchor, owner: .creature(id: id, kind: kind)))
             }
 
         case .allyHealer:
@@ -1282,7 +1277,7 @@ extension Creature {
     // MARK: - Internals
 
     private mutating func updateState(cells: [CellPosition],
-                                      characterPosition: CellPosition,
+                                      aim: CreatureAim,
                                       characterBody: Set<CellPosition>,
                                       territory: TerritoryComponent?,
                                       targetMode: CreatureTargetMode) {
@@ -1303,9 +1298,9 @@ extension Creature {
             }
         }
 
-        let playerCenter = characterCenter(characterPosition)
-        let distance = chebyshev(center, playerCenter)
-        let playerInTerritory = targetMode == .player && (territory?.cells.contains(playerCenter) ?? false)
+        let targetCenter = aim.center
+        let distance = chebyshev(center, targetCenter)
+        let playerInTerritory = targetMode == .player && (territory?.cells.contains(targetCenter) ?? false)
         let noticesPlayer = targetMode != .none && (distance <= detectionRadius || playerInTerritory)
         let melee = targetMode != .none && cells.contains { characterBody.contains($0) }
 
@@ -1361,11 +1356,6 @@ extension Creature {
 
     private func chebyshev(_ a: CellPosition, _ b: CellPosition) -> Int {
         max(abs(a.x - b.x), abs(a.y - b.y))
-    }
-
-    private func characterCenter(_ position: CellPosition) -> CellPosition {
-        CellPosition(x: position.x + FixtureCharacter.width / 2,
-                     y: position.y + FixtureCharacter.height / 2)
     }
 
 }

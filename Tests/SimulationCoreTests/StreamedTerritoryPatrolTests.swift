@@ -105,7 +105,7 @@ final class StreamedTerritoryPatrolTests: XCTestCase {
     }
 
     private func patrolTarget(_ creature: Creature, distance: Int, territory: TerritoryComponent?) -> CellPosition? {
-        creature.patrolTarget(territory: territory, characterPosition: character(above: creature, distance: distance))
+        creature.patrolTarget(territory: territory, aim: CreatureAim(characterPosition: character(above: creature, distance: distance)))
     }
 
     // MARK: - Constants
@@ -499,7 +499,7 @@ final class StreamedTerritoryPatrolTests: XCTestCase {
                            characterBody: [], territory: territory)
             XCTAssertTrue(member.state == .chase || member.state == .attack, "tick \(tick): \(member.state)")
             XCTAssertEqual(member.patrolStep, 0, "tick \(tick)")
-            XCTAssertNil(member.patrolTarget(territory: territory, characterPosition: characterPosition), "tick \(tick)")
+            XCTAssertNil(member.patrolTarget(territory: territory, aim: CreatureAim(characterPosition: characterPosition)), "tick \(tick)")
         }
     }
 

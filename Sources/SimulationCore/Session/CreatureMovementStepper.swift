@@ -28,10 +28,10 @@ public protocol CreatureMovementStepper: Sendable {
     ///   - movementPhase: In/out cadence/hop state owned by the creature.
     ///   - bounds: Valid x coordinates for the creature's body.
     ///   - materialAt: Material lookup for the completed tick.
-    ///   - characterPosition: The character's lower-left cell.
+    ///   - aim: Where the target is.
     ///   - state: AI state (idle/wander/chase/attack).
     /// - Returns: The proposed next cell (the caller assigns it to position).
     func step(into position: CellPosition, direction: inout Int, movementPhase: inout Int,
               bounds: ClosedRange<Int>, materialAt: (CellPosition) -> Material,
-              characterPosition: CellPosition, state: Creature.State) -> CellPosition
+              aim: CreatureAim, state: Creature.State) -> CellPosition
 }

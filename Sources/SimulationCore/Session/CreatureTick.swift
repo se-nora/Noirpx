@@ -250,20 +250,16 @@ enum CreatureTick {
                 }
                 let result: Creature.TickResult
                 if case .creature(let targetIndex) = target {
-                    // The target stands in for the character: its center sits
-                    // where the character's would.
                     let targetCreature = creatures[targetIndex]
-                    let pseudoPosition = CellPosition(x: targetCreature.center.x - FixtureCharacter.width / 2,
-                                                      y: targetCreature.center.y - FixtureCharacter.height / 2)
                     targetBody.removeAll(keepingCapacity: true)
                     targetBody.formUnion(targetCreature.bodyCells)
                     result = creature.advance(bounds: bounds, materialAt: materialAt,
-                                              characterPosition: pseudoPosition, characterBody: targetBody,
+                                              aim: CreatureAim(creature: targetCreature), characterBody: targetBody,
                                               territory: territories[creature.id], targetMode: .creature)
                 } else {
                     result = creature.advance(bounds: bounds, materialAt: materialAt,
-                                              characterPosition: character.position, characterBody: characterBody,
-                                              territory: territories[creature.id],
+                                              aim: CreatureAim(characterPosition: character.position),
+                                              characterBody: characterBody, territory: territories[creature.id],
                                               targetMode: target == .player ? .player : .none)
                 }
                 // A creature that stopped hunting lets go of its target.

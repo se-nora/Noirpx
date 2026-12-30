@@ -638,7 +638,7 @@ final class MaterialExpansionTests: XCTestCase {
             let next = BurrowerStepper(digPower: power).step(
                 into: p(0), direction: &direction, movementPhase: &phase, bounds: -10...10,
                 materialAt: { $0 == p(1) ? material : .empty },
-                characterPosition: p(0), state: .wander)
+                aim: CreatureAim(characterPosition: p(0)), state: .wander)
             XCTAssertEqual(direction, next == p(1) ? 1 : -1, "\(material), power \(power)")
             return next == p(1)
         }

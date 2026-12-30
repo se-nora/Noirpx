@@ -4,7 +4,7 @@ title: A real run has no free paint, erase or explosion brush
 status: planning
 priority: 24
 track: noita
-depends: [run-brush-no-gold]
+depends: []
 blocked-by: []
 areas: [app-host, game-presentation, hud, tooling, tests-infra]
 runner: claude
@@ -21,19 +21,21 @@ PLAN.md pillar 5 (player survival kit): in Cave Run and the Streamed Run, the mo
 brush paints materials, erases rock and sets off explosions anywhere on screen with no
 reach, cost or limit (`GameModel.paintStroke` in `AppleHost/GameModel.swift`, the held
 brush in `AppleHost/SimulationWorker.swift`, the picker in
-`Sources/GamePresentation/InGameComponents.swift`). Painted gold is handled by
-`run-brush-no-gold`.
+`Sources/GamePresentation/InGameComponents.swift`).
 
 ## Owner question (this goal waits for it)
-In Cave Run and the Streamed Run you can paint materials, erase rock and set off
-explosions anywhere on screen, at no cost. Should real runs keep that? (Painting gold is
-removed either way.)
-- A (recommended): no. It stays only behind a developer launch switch, `--free-brush`;
-  the material list stays for choosing crafting ingredients. Hand digging has no key yet
+The project owner, 2026-12-30: "the brush is a dev tool for me to test various things, it
+will not end up in the end-game game mode, all materials should be drawable always from
+this brush tool". So the finished game has no brush, and until then nothing limits what it
+paints, gold included (`brush-offers-every-material`). Open is only when it leaves the
+runs that players get:
+- A: now. It works only with the developer launch switch `--free-brush`; the material list
+  stays for choosing crafting ingredients. Hand digging has no key yet
   (`character-dig-input`, Cave Run only), so until then rock is cleared by spells and
   bombs.
-- B: yes, keep painting, erasing and explosions. This goal is then dropped;
-  `run-brush-no-gold` already delivers what B needs.
+- B (recommended): later. The brush stays on in every run, with no switch, while the game
+  is in development. This goal is then dropped, and removing the brush becomes a goal when
+  the end-game mode is built.
 
 ## Scope (answer A)
 Refine the rest of this section into Todo once the answer is in.

@@ -42,8 +42,8 @@ module puts it.
 ### 2. What is revealed
 
 A recipe appears once every material in its shape has been discovered
-(`MaterialDiscovery`), which is the set the brush can place. The rule sits in one
-place, so showing all recipes is a one-line change. The view says how many
+(`MaterialDiscovery`). The brush offers every material and does not follow this set
+(`brush-offers-every-material`). The rule sits in one place, so showing all recipes is a one-line change. The view says how many
 recipes are still hidden.
 
 Two facts the Result records, without changing them here:
@@ -52,8 +52,7 @@ Two facts the Result records, without changing them here:
   launches.
 - In a Cave Run the discovery scan reads every chunk of the level, not only the
   visible ones (`GameModel.scanAndDiscover`), so most recipes may be revealed at
-  once. A streamed run scans around the camera. The scan also feeds the brush
-  palette, so changing it is a separate goal.
+  once. A streamed run scans around the camera. Changing the scan is a separate goal.
 
 All 14 ingredient materials are drawable. World generation places twelve; fire
 and steam come from reactions.

@@ -501,19 +501,6 @@ final class HeadlessHostTests: XCTestCase {
         XCTAssertEqual(watch.verdict(watchedBundle(generation: 3, outcome: .died)), .died("unknown"))
     }
 
-    func testDigToExitBlocksUntilTheSanctuary() async throws {
-        try await startRun()
-        XCTAssertEqual(host.model.sanctuaryState, .notInSanctuary)
-        let reply = await run("dig-to-exit")
-        XCTAssertNotNil(reply.fields["elapsedMs"] as? Int)
-        guard case .inSanctuary = host.model.sanctuaryState else {
-            return XCTFail("dig-to-exit returned outside the sanctuary: \(host.model.sanctuaryState)")
-        }
-        let state = await run("state")
-        XCTAssertEqual(state.fields["screen"] as? String, "playing")
-        XCTAssertEqual(state.fields["health"] as? Int, host.model.currentBundle?.maxHealth)
-    }
-
     func testCaptureRecordsItsFrameAndNeverOverwrites() async throws {
         try await startOnTitle()
         await run("capture title")

@@ -131,10 +131,14 @@ final class HeadlessStateRouteTests: XCTestCase {
                 XCTAssertTrue(reply.ok, "\(route.name): \(line): \(reply.json); "
                               + runSummary(host.model.currentBundle, typedSeed: route.typedSeed))
                 if !reply.ok { break }
+                if line == "dig-to-exit" {
+                    assertInSanctuaryUnhurt(reply.fields, host, route)
+                }
             }
             let summary = "\(route.name): \(runSummary(host.model.currentBundle, typedSeed: route.typedSeed))"
             XCTAssertEqual(host.model.appScreen, route.screen, summary)
             let state = await session.execute("state").fields
+            XCTAssertEqual(state["screen"] as? String, route.screen.rawValue, summary)
             let inRun = [AppScreen.playing, .paused, .died].contains(route.screen)
             XCTAssertEqual(state["position"] is [String: Any], inRun, "\(summary): position")
             let streamed = route.streamedRun != nil
@@ -204,6 +208,17 @@ final class HeadlessStateRouteTests: XCTestCase {
         } catch {
             XCTFail("\(route.name): \(error)")
         }
+    }
+
+    /// `dig-to-exit` blocks until the run is in the sanctuary, and the fall
+    /// there takes no health.
+    private func assertInSanctuaryUnhurt(_ reply: [String: Any], _ host: HeadlessHost, _ route: Route) {
+        XCTAssertNotNil(reply["elapsedMs"] as? Int, route.name)
+        guard case .inSanctuary = host.model.sanctuaryState else {
+            return XCTFail("\(route.name): dig-to-exit returned outside the sanctuary: \(host.model.sanctuaryState)")
+        }
+        XCTAssertEqual(host.model.appScreen, .playing, route.name)
+        XCTAssertEqual(host.model.currentBundle?.health, host.model.currentBundle?.maxHealth, route.name)
     }
 
     /// The boss level with the boss fighting and its bar shown; its exit is

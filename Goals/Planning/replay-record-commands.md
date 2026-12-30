@@ -10,6 +10,8 @@ blocked-by: []
 areas: [replay, simulation-worker]
 runner: claude
 group: input-controls-core
+refinement-costs: 2.02
+refinement-costs-manager: 2.02
 ---
 
 ## Why

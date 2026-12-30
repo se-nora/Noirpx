@@ -1,7 +1,7 @@
 ---
 id: merge-gate-without-tsan-replay
 title: Run the ThreadSanitizer replay in the full check of main, not in every merge
-status: todo
+status: inprogress
 priority: 5
 track: tooling
 depends: [test-suite-profile-and-prune]

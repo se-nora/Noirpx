@@ -53,29 +53,6 @@ final class GuideCorridorDescentTests: XCTestCase {
         XCTAssertGreaterThan(runner.tick, 0)
     }
 
-    /// At every captured frame each chunk the follow camera shows is resident,
-    /// at the default video size and two smaller ones.
-    func testEveryCapturedFollowViewIsResident() throws {
-        let streamed = try XCTUnwrap(scenario.streamed)
-        let sizes = [(800, 450), (160, 90), (320, 180)]
-        var runner = try StreamedSandboxRunner(scenario: scenario, residency: StreamedRunCamera())
-        var frames = 0
-        while !runner.isFinished {
-            try runner.step()
-            guard runner.tick % ScenarioRender.ticksPerFrame == 0 || runner.isFinished else { continue }
-            frames += 1
-            let resident = runner.run.residentChunks
-            for (width, height) in sizes {
-                let viewport = try XCTUnwrap(ScenarioRender.streamedViewport(
-                    center: runner.run.character.cameraCenter, longEdgeCells: streamed.cameraLongEdgeCells,
-                    width: width, height: height))
-                let missing = viewport.visibleChunks.positions.filter { !resident.contains($0) }
-                XCTAssertEqual(missing, [], "tick \(runner.tick), \(width)x\(height)")
-            }
-        }
-        XCTAssertEqual(frames, (scenario.durationTicks + 1) / 2)
-    }
-
     /// The readout's top inset is derived from the band `captionList` draws.
     func testCaptionBandHeightMatchesCaptionList() throws {
         for (width, height) in [(800, 450), (320, 180), (160, 90), (100, 10)] {

@@ -9,6 +9,9 @@ blocked-by: []
 areas: [sim-rules, entities, creature-ai, streaming, persistence-core, rendering]
 complexity: 5
 runner: claude
+refinement-costs: 6.76
+refinement-costs-architect: 2.12
+refinement-costs-manager: 4.64
 ---
 
 ## Why

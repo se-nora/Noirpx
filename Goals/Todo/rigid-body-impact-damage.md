@@ -9,6 +9,9 @@ depends: [draw-rigid-bodies, rigid-body-blast-impulse-scale]
 blocked-by: []
 areas: [entities, sim-rules, sim-engine, sandbox-scenarios, persistence-core]
 runner: claude
+refinement-costs: 3.31
+refinement-costs-architect: 1.43
+refinement-costs-manager: 1.88
 ---
 
 ## Why

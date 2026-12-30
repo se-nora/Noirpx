@@ -13,8 +13,8 @@ group: run-free-brush-gate
 ---
 
 ## Why
-PLAN.md pillar 4 (run structure): gold is what a run spends in a sanctuary, so it has to
-be found. Today the free mouse brush can paint gold in Cave Run and the Streamed Run,
+PLAN.md pillar 4 (run structure): gold is what a run spends in a sanctuary, so the brush
+must not hand it out for free. Today the free mouse brush can paint gold in Cave Run and the Streamed Run,
 and `CaveRun.collectGold` (`Sources/SimulationCore/Session/CaveRun.swift`) and
 `StreamedRun.goldCellsInReach` (`StreamedRun.swift`) credit any gold cell near the
 character without knowing where it came from. That is unlimited shop money. This was
@@ -44,7 +44,8 @@ does not wait for it.
 - Say in `docs/interfaces/host-and-input.md` and `docs/interfaces/hud.md` that the brush
   places no gold.
 - Non-goals: the rest of the free brush (`run-free-brush-gate`), a "gold cannot be
-  painted" hint, gold made by spells (`golden-touch-money`), replays.
+  painted" hint, gold made by spells (it stays real money: project owner, 2026-12-30),
+  replays.
 
 ## Acceptance
 - [ ] In both run kinds, neither a held press nor a drag with gold selected changes any

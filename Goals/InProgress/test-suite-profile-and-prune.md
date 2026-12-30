@@ -184,11 +184,23 @@ reached, the classes under 5 s and all 23 deferred verdicts.
 
 One speed change was reverted because it saved nothing: the three tests of `WandLightDarkCaveTests` sharing one play.
 The unit runner puts them in separate processes, so each still played the scenario. Their verdict is deferred. The
-after run (e4b3a9179) still had the change.
+after run still had the change.
 
-The `--full` run is on e4b3a9179. After it the only code changes are the revert of the shared dark-cave play (1b55cde9b,
-one test file, suite run focused) and a comment in `scripts/checks.sh`; `merge-goal.sh`'s `--full` is the gate proof for
-the final tree.
+The after run was on e4b3a9179, the tree before the branch was rebased onto a newer `main`; that commit is now
+c2fc1243e. The run did not see the changes the rebase brought in from `main`. The branch's own code changes after that
+commit are the revert of the shared dark-cave play (e57d5bd18, one test file, suite run focused), a comment in
+`scripts/checks.sh` and the `kill_trees` fix below.
+
+A delivery `checks.sh --full` (load average about 405) then failed in the gate self-test: R1, R2, C1 and S1 reported
+"processes still alive". The fix followed: `kill_trees` now reads the process table through libproc when `ps` fails or
+times out. The old code, on `main`, silently left a grandchild alive in that case and reported the tree killed. That `ps`
+stalled in the failing run is inferred: the survival was reproduced with a stuck `ps`, not observed in the failing log.
+S1 is the weakest of the four, inferred from the shared code.
+
+Run on the fix when it was committed: one `sh scripts/test-checks-build-gate.sh` pass (exit 0) in which `ps` did not
+stall, narrow stuck-`ps` reproductions, and the `kill_trees` section of the watchdog self-test alone (5 cases ok). The
+full watchdog self-test and `--full` had not run on it at commit time. The delivery `--full` that merges it is the run
+that covers it, and `merge-goal.sh`'s `--full` is the gate proof for the final tree.
 
 Original criteria not met:
 
@@ -202,7 +214,7 @@ Original criteria not met:
   `swiftpm-run-world-grouping` carries the note.
 
 Times (loaded, indicative only, and not comparable): 3575 s before (baseline run on 0.474.0, 2026-12-29, serial, load
-not recorded); 4192 s after (e4b3a9179, load 81.87 before the command and 50.84 after it). The after time is 1373 s of
+not recorded); 4192 s after (the after-run tree, load 81.87 before the command and 50.84 after it). The after time is 1373 s of
 builds, 1000 s of unit tests, 1621 s of lanes and 198 s of other steps. What would cut it:
 `test-suite-overlapping-builds` (builds), `test-suite-fable-verdicts` and `swiftpm-run-world-grouping` (unit tests),
 `starting-run-cache-hosted` and `test-suite-hosted-shards` (hosted tests, the longest lane).
@@ -222,7 +234,8 @@ Known gaps:
 - "No process survives a signal" does not hold. It was observed on the `--scripts` lanes: SIGTERM to the whole process
   group under load left three fake processes alive. `--full` uses the same lane and stop code, and
   `scripts/stop-lanes.py` documents the limit for every mode ("Not covered"). The self-test runs that case only on
-  `--full`'s lanes. `test-suite-quiet-timing` carries it.
+  `--full`'s lanes. `test-suite-quiet-timing` carries it. The `kill_trees` fix removes one demonstrated way a process
+  survives, a `ps` that fails or stalls. It does not show that this sighting had that cause, so the limit stands.
 - `README.md` is out of date on the lanes, the separate ThreadSanitizer build, `NOIRPX_BENCHMARK_GATE` and what
   `--rerun` builds. `boss-arena-daily-seeds` holds the file; `test-suite-fable-verdicts` carries the fix.
 

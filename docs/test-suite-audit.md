@@ -38,19 +38,31 @@ quiet machine. Summed per-test seconds are not step wall time, because the unit 
 | baseline | `.goal/baseline/run-1.log` | 0.474.0 | 2026-12-29 09:21 | not recorded | complete, serial, no CPU lines, 3575 s |
 | before, call 1 | `.goal/before/call-1/` | ec1edacb0 | 2026-12-30 00:32 | load1 43 to 219, median 124 | waited 2943 s for a heavy slot; cut at the two-hour limit during the run-unit-tests self-test |
 | before, call 2 | `.goal/before/` | ec1edacb0 | 2026-12-30 | | got no heavy slot, measured nothing |
-| after | `.goal/after/full.log` | e4b3a9179 | 2026-12-30 | 81.87 before the command, 50.84 after it | `--full`, exit 0, 4192 s |
+| after | `.goal/after/full.log` | c2fc1243e before the rebase (e4b3a9179) | 2026-12-30 | 81.87 before the command, 50.84 after it | `--full`, exit 0, 4192 s |
 
 The `.goal/` paths are scratch files of the goal's worktree and are not committed; the TSV files hold what was taken
 from them.
 
 The after run: 5352 XCTest tests passed and 7 skipped, 67 Swift Testing tests, 1151 hosted tests, no failing step.
 The command started at about 9:29 and its first step at 10:50:05, so about 81 minutes were queueing for a heavy slot
-(the log prints no queue time for this run). e4b3a9179 still had the shared play of `WandLightDarkCaveTests`, which
-was reverted later (see "Speed changes"), so every after figure includes it.
+(the log prints no queue time for this run). The after-run tree still had the shared play of `WandLightDarkCaveTests`,
+which was reverted later (see "Speed changes"), so every after figure includes it.
 
-The `--full` run is on e4b3a9179. After it the only code changes are the revert of the shared dark-cave play (1b55cde9b,
-one test file, suite run focused) and a comment in `scripts/checks.sh`; `merge-goal.sh`'s `--full` is the gate proof for
-the final tree.
+The after run was on e4b3a9179, the tree before the branch was rebased onto a newer `main`; that commit is now
+c2fc1243e. The run did not see the changes the rebase brought in from `main`. The branch's own code changes after that
+commit are the revert of the shared dark-cave play (e57d5bd18, one test file, suite run focused), a comment in
+`scripts/checks.sh` and the `kill_trees` fix below.
+
+A delivery `checks.sh --full` (load average about 405) then failed in the gate self-test: R1, R2, C1 and S1 reported
+"processes still alive". The fix followed: `kill_trees` now reads the process table through libproc when `ps` fails or
+times out. The old code, on `main`, silently left a grandchild alive in that case and reported the tree killed. That `ps`
+stalled in the failing run is inferred: the survival was reproduced with a stuck `ps`, not observed in the failing log.
+S1 is the weakest of the four, inferred from the shared code.
+
+Run on the fix when it was committed: one `sh scripts/test-checks-build-gate.sh` pass (exit 0) in which `ps` did not
+stall, narrow stuck-`ps` reproductions, and the `kill_trees` section of the watchdog self-test alone (5 cases ok). The
+full watchdog self-test and `--full` had not run on it at commit time. The delivery `--full` that merges it is the run
+that covers it, and `merge-goal.sh`'s `--full` is the gate proof for the final tree.
 
 The goal asked for measuring on a quiet machine and not to start while it was loaded. That was not kept: every figure
 here was taken under load. The quiet measurement is the goal `test-suite-quiet-timing`.
@@ -266,7 +278,9 @@ measured. The memory headroom gate still asks for 3072 MB.
 Known gap: the case that sends SIGTERM to the whole process group, moved to the `--scripts` lanes under load, left three
 fake processes alive. That breaks "no process survives a signal". In the self-test the case runs only on `--full`'s
 lanes. A likely explanation, not proved: a child that ignores SIGTERM and starts after the last record of the lane's
-processes survives the group signal. The gap is part of the goal `test-suite-quiet-timing`.
+processes survives the group signal. The gap is part of the goal `test-suite-quiet-timing`. The later `kill_trees` fix
+(see the after run above) removes one demonstrated way a process survives, a `ps` that fails or stalls. It does not show
+that this sighting had that cause, so the limit stands.
 
 ThreadSanitizer: same flags and the same tests as before. The baseline and after logs both print "8 replay tests, 24
 trace lines, PhasedSchedule and StreamedPregeneration suites passed, 0 ThreadSanitizer warnings". After the separate
@@ -324,7 +338,7 @@ Per-test figures are baseline to after, in summed per-test seconds. The whole su
 | db5c5d7bf | one sample per case in the gate's lighting benchmarks | 22.9 to 3.9 s and 10.5 to 4.7 s | per test |
 | 425fef745 | patrol and gold digests compared after the run | 15.7 to 3.3 s and 11.1 to 2.2 s | per test |
 | 5a3fbaf2f | lava lighting compared on sampled frames | 9.1 to 6.3 s | per test |
-| f24931547 | lit-frame test stops after frame 20 (its other part, one play per class, was reverted in 1b55cde9b) | lit-frame test 2.1 to 1.5 s | per test |
+| 22f55d554 | lit-frame test stops after frame 20 (its other part, one play per class, was reverted in e57d5bd18) | lit-frame test 2.1 to 1.5 s | per test |
 | 51fd94cb5 | lower lava-band seeds no longer replayed | 1.1 to 0.5 s | per test |
 | 76bbd1034 | UI catalog built once in one test | 1 `UICatalog.entries()` build instead of 2 (one per entry name). No time saving shown: 6.6 to 8.6 s | builds counted from the test source; per test |
 | edb10274e | CaptureComparison launched once | 2.0 to 1.6 s | per test |
@@ -332,8 +346,8 @@ Per-test figures are baseline to after, in summed per-test seconds. The whole su
 | b3d2e5317 | fixed 1500 ms wait dropped from the pointer test | about 1.5 s; per test 2.4 to 0.9 s | estimate and per test |
 | 579502fdb | four brush outline tests start without the cave-run settle | about 6 s; per test 3.9 to 3.0, 3.4 to 2.1, 3.2 to 2.0, 3.1 to 1.9 s | estimate and per test |
 
-About f24931547: it also made the three tests of the moments share one play through a static property. That part saved
-nothing and was reverted in 1b55cde9b. A static lives in one test process, and the unit runner packs tests into
+About 22f55d554: it also made the three tests of the moments share one play through a static property. That part saved
+nothing and was reverted in e57d5bd18. A static lives in one test process, and the unit runner packs tests into
 processes of at most 3 s of estimated time: replaying its packing over the whole test list, with the timings of either
 run, puts the three in three different processes, in quick and full runs alike (the class has no run tiers). Each took
 3.3 to 3.7 s in the after run, and a focused run before the revert, with the after-run timings, ran the four tests of
@@ -367,7 +381,8 @@ method names and renames 2 of them:
 
 ## Script self-tests: assertions moved or changed
 
-All self-tests still run in `--full` and pass. No time limit was raised.
+All self-tests still run in `--full` and passed in the after run; what ran on the later `kill_trees` fix is stated with
+the runs above. No time limit was raised.
 
 - `test-diagnose-goal-queue.sh`, Tests 2 to 7: one broken tree and one run. One "diagnostic should exit 0 always
   (broken tree)" replaces six. The same messages are asserted ("unknown dependency", "does not match folder",
@@ -376,6 +391,13 @@ All self-tests still run in `--full` and pass. No time limit was raised.
 - `test-hosted-test-watchdog.sh`: `no_post_mortem()` moved up; `no_post_mortem profile-killed` added; the run
   `expect_rc post-mortem-killed 65 --first-test-bound 90` with its `no_post_mortem` and `no_survivors` removed (the
   profile-killed run already asserts exit 65 and no survivors).
+- `test-hosted-test-watchdog.sh`, with the `kill_trees` fix: `kill-trees-missing-ps` asserted the group-only fallback
+  (returns within 5 s, the root in the result, the root's process group gone). It now asserts that the whole tree is
+  killed without `ps`: within 5 s, root, child and grandchild in the result, child and grandchild gone, and a `note:`
+  line. Its three old assertions moved to the new case `kill-trees-no-table` (neither reader works), which also requires
+  the `error:` line. `kill-trees-stuck-ps` is new: a `ps` that never answers, with the same tree and `note:` assertions,
+  within `KILL_TREES_SECONDS` plus 3 s. The checks common to all `kill_trees` cases (root killed, no survivors) are
+  unchanged.
 - `test-memory-headroom-gate.sh`, wiring check: "gate directly follows hosted tests macOS Release build" is now "gate
   directly follows the last build step (--tsan-build)" and "gate follows the hosted build step". "Gate runs exactly
   once", "directly precedes hosted tests" and "not in quick, scripts or ios" stay.
@@ -389,10 +411,10 @@ All self-tests still run in `--full` and pass. No time limit was raised.
 
 ## Verdicts
 
-Every touched suite passes on e4b3a9179 (the after run; one opt-in test, `testEmitterMergePictures`, is skipped), and
-`WandLightDarkCaveTests` passes in a focused run after its shared play was reverted. That revert (1b55cde9b, one test
-file) and a comment in `scripts/checks.sh` are the only code changes after e4b3a9179; `merge-goal.sh`'s `--full` is the
-gate proof for the final tree.
+Every suite touched up to the after run passes in it (one opt-in test, `testEmitterMergePictures`, is skipped), and
+`WandLightDarkCaveTests` passes in a focused run after its shared play was reverted. The code changes since then are
+that revert (e57d5bd18), a comment in `scripts/checks.sh` and the `kill_trees` fix; what ran on the fix, and what did
+not, is stated with the runs above. `merge-goal.sh`'s `--full` is the gate proof for the final tree.
 Every verdict is a Fable subagent's, given on evidence without the pass's opinion. The pass adds no opinion of its own
 on any test. Statuses: **kept**, **done** (carried out), **deferred** (with why). The reports, with their exact actions
 and proofs, are in `test-suite-audit/verdicts/`; `verdicts/worldgen-1.md` is a trial batch whose classes are all held.

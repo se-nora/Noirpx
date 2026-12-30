@@ -12,7 +12,9 @@
 # alone. kill_trees, which scripts/build-limit.py loads, kills a grandchild in
 # its own process group when each process-table read takes 6 s, and when a
 # later read never ends it returns within about KILL_TREES_SECONDS with the stopped
-# tree and the root's process group killed. The host probes (ps, stat, id) return
+# tree and the root's process group killed. It kills that grandchild also when ps
+# never answers or is missing, and says when no reader of the process table works.
+# The host probes (ps, stat, id) return
 # within their timeouts with their timeout reading, and leave nothing alive, when
 # a probe's child holds the output pipe. It also checks that every hosted
 # `xcodebuild test` in scripts/checks.sh runs under the watchdog.
@@ -467,7 +469,7 @@ echo "ok   never-ps-slow"
 # is slow or unreadable. Each shim delays only the table read
 # (`ps -axo pid=,ppid=,pgid=`) and is the real ps otherwise; $work/bin/ps stays
 # untouched.
-mkdir -p "$work/ps-slow" "$work/ps-slow-then-stuck" "$work/empty-dir"
+mkdir -p "$work/ps-slow" "$work/ps-slow-then-stuck" "$work/ps-stuck" "$work/empty-dir"
 cat > "$work/ps-slow/ps" <<'EOF'
 #!/bin/sh
 if [ "$*" = "-axo pid=,ppid=,pgid=" ]; then
@@ -491,7 +493,14 @@ if [ "$*" = "-axo pid=,ppid=,pgid=" ]; then
 fi
 exec /bin/ps "$@"
 EOF
-chmod +x "$work/ps-slow/ps" "$work/ps-slow-then-stuck/ps"
+cat > "$work/ps-stuck/ps" <<'EOF'
+#!/bin/sh
+if [ "$*" = "-axo pid=,ppid=,pgid=" ]; then
+    exec "$FAKE_WORK/bin/sleeper" 3600
+fi
+exec /bin/ps "$@"
+EOF
+chmod +x "$work/ps-slow/ps" "$work/ps-slow-then-stuck/ps" "$work/ps-stuck/ps"
 
 # kill-trees-case.py CASE WATCHDOG WORK: builds a root (own session), its child
 # (the root's group) and a grandchild in a group of its own, all running the
@@ -570,6 +579,8 @@ try:
             time.sleep(0.1)
         return False
 
+    if case == "kill-trees-no-table":
+        watchdog.proc_listallpids = None
     started = time.monotonic()
     try:
         result = watchdog.kill_trees({root})
@@ -608,9 +619,21 @@ try:
         if not gone(grandchild):
             raise SystemExit("grandchild %d survived (stopped by the first read)" % grandchild)
         print("returned in %.1f s, bound %d s" % (elapsed, bound))
-    elif case == "kill-trees-missing-ps":
-        # The table cannot be read, so the grandchild in its own process group
-        # is never seen: the stated limit of the fallback. The finally below
+    elif case in ("kill-trees-stuck-ps", "kill-trees-missing-ps"):
+        # No ps read ever shows the tree: the read in the process itself does.
+        bound = watchdog.KILL_TREES_SECONDS + 3 if case == "kill-trees-stuck-ps" else 5
+        if elapsed > bound:
+            raise SystemExit("took %.1f s, bound %d s" % (elapsed, bound))
+        if not {root, child, grandchild} <= result:
+            raise SystemExit("result %r lacks part of the tree" % sorted(result))
+        if not gone(child):
+            raise SystemExit("child %d survived" % child)
+        if not gone(grandchild):
+            raise SystemExit("grandchild %d survived (own process group)" % grandchild)
+        print("tree killed without ps in %.1f s" % elapsed)
+    elif case == "kill-trees-no-table":
+        # Neither reader works, so the grandchild in its own process group is
+        # never seen: the stated limit of the fallback. The finally below
         # kills it.
         if elapsed >= 5:
             raise SystemExit("took %.1f s without a process table" % elapsed)
@@ -655,7 +678,19 @@ kill_case kill-trees-slow-then-stuck "$work/ps-slow-then-stuck:$PATH"
 echo "ok   kill-trees-slow-then-stuck ($(cat "$work/stdout-kill-trees-slow-then-stuck"))"
 
 kill_case kill-trees-missing-ps "$work/empty-dir"
+grep -q "^note: process table read without ps" "$work/stderr-kill-trees-missing-ps" \
+    || fail kill-trees-missing-ps "no note that ps could not be used"
 echo "ok   kill-trees-missing-ps ($(cat "$work/stdout-kill-trees-missing-ps"))"
+
+kill_case kill-trees-stuck-ps "$work/ps-stuck:$PATH"
+grep -q "^note: process table read without ps" "$work/stderr-kill-trees-stuck-ps" \
+    || fail kill-trees-stuck-ps "no note that ps could not be used"
+echo "ok   kill-trees-stuck-ps ($(cat "$work/stdout-kill-trees-stuck-ps"))"
+
+kill_case kill-trees-no-table "$work/empty-dir"
+grep -q "^error: process table unreadable .* may survive (ps: .*; libproc: " \
+    "$work/stderr-kill-trees-no-table" || fail kill-trees-no-table "no error that a process may survive"
+echo "ok   kill-trees-no-table ($(cat "$work/stdout-kill-trees-no-table"))"
 
 # The host probes (ps, stat, id) against a tool whose child holds the output
 # pipe: each shim starts a background sleeper (its command line names $work) that

@@ -73,10 +73,11 @@ versions and constants, but the runner keeps its own copy: it also reads the
 three-column read. Neither script imports the other. The kill reads the process
 table for at most KILL_TREES_SECONDS in all; when ps hangs or fails it kills the
 processes already stopped and each child's process group, so a descendant in a
-group of its own that no read saw survives. A CPU sample whose read fails or
-passes CPU_SAMPLE_PS_SECONDS is skipped, with one `note:` line per run_limited
-call (one build, batch or Swift Testing pass); until a sample succeeds only the
-wall-clock limit applies.
+group of its own that no read saw survives. It lacks the watchdog's libproc
+fallback (goal run-unit-tests-kill-fallback-survivor covers that). A CPU sample
+whose read fails or passes CPU_SAMPLE_PS_SECONDS is skipped, with one `note:`
+line per run_limited call (one build, batch or Swift Testing pass); until a
+sample succeeds only the wall-clock limit applies.
 """
 import argparse
 import concurrent.futures

@@ -5,7 +5,7 @@ status: todo
 priority: 46
 complexity: 6
 track: core
-depends: [gamemodel-adapter, run-casts-held-input]
+depends: [gamemodel-adapter, run-casts-held-input, editing-session]
 blocked-by: []
 areas: [simulation-worker, app-host, input-adapters]
 runner: claude
@@ -33,8 +33,8 @@ pillar 2 (spellcraft) and pillar 5 (player survival kit).
   where the command drain applies them today, in one documented order across
   action kinds.
 - `CraftingAction.tryCraft` carries the recipe id and request id. A craft that a
-  pause or a run start discards is settled as not delivered, so `pendingCraft`
-  cannot block later crafting.
+  pause or a run start discards is settled as not delivered, so the waiting
+  craft in `EditingSession` cannot block later crafting.
 - The queue drains while paused but snapshots are not consumed then: list the
   actions that can be sent while paused and keep their behaviour.
 - Summed `wandSlotDelta` over several inputs gives the same slot as applying the
@@ -42,9 +42,9 @@ pillar 2 (spellcraft) and pillar 5 (player survival kit).
 - The tick that installs a run steps and records `.empty` input, so input
   consumed before the run existed is not part of its recording. That tick already
   passes no cast input to the new run (`run-casts-held-input`).
-- Delete the replaced commands, the commands the worker ignores (cast aim, grid
-  toggle, place in grid, clear grid slot) and the host's duplicate
-  `FluidAction`.
+- Delete the replaced commands, the command the worker ignores (cast aim) and the
+  host's duplicate `FluidAction`. `editing-session` already deleted the three
+  ignored crafting grid commands.
 - Document `runControl` as host-only: GameModel dispatches it and it never
   reaches the worker.
 - Non-goals: wiring new input adapters, the replay file format, sanctuary

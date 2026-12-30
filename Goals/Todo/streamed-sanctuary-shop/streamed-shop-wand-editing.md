@@ -6,7 +6,7 @@ priority: 23
 complexity: 5
 runner: claude
 track: noita
-depends: [streamed-shop-panel]
+depends: [streamed-shop-panel, wand-edit-sends-rearrangement, editing-session]
 blocked-by: []
 areas: [sim-rules, app-host, simulation-worker, hud]
 group: streamed-sanctuary-shop
@@ -17,13 +17,16 @@ PLAN.md pillar 2 (spellcraft). Cave Run's sanctuary lets the player rearrange th
 wand after shopping; in a streamed run a bought spell stays where it lands.
 
 ## Scope
-- Open the existing wand edit panel from the streamed shop panel. The worker
-  already handles the edit commands; the host gate (`AppleHost/GameModel.swift`)
-  keeps them shut outside a Cave Run sanctuary.
-- The world is live, unlike Cave Run's sanctuary, so an edit must not undo what
-  happens during it: committing must not write back stale cooldowns, discarding
-  must not restore an older wand, purchases are refused while editing, and
-  leaving the zone or the run ending closes the edit.
+- Open the existing wand edit panel from the streamed shop panel. Two places
+  refuse it in a streamed run today: the fact that wand editing is allowed, which
+  `GameModel` gives to `EditingSession`, and the run, which refuses every
+  rearrangement. Both allow it while the player is in the counter zone and alive,
+  from one shared rule.
+- The world is live, unlike Cave Run's sanctuary. The earlier goals cover most of
+  that: a commit sends only the new order, so it cannot write back old cooldowns;
+  a discard sends nothing; and the session closes the edit once it is no longer
+  allowed. Write no second copy of these rules here.
+- Purchases are refused while the edit is open.
 - Non-goals: editing outside the counter zone, assembling wands from parts, new
   edit features, Cave Run behaviour.
 

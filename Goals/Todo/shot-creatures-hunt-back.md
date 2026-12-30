@@ -8,6 +8,10 @@ track: noita
 depends: [creature-flee-when-hurt]
 blocked-by: []
 areas: [entities, creature-ai, persistence-core]
+refinement-costs: 7.01
+refinement-costs-architect: 2.60
+refinement-costs-manager: 3.93
+refinement-costs-po: 0.48
 ---
 
 ## Why

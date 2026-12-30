@@ -106,9 +106,10 @@
 # from where the branch left main (committed, uncommitted or untracked), or
 # when git cannot tell.
 # --rerun is the short gate for a branch that passed --full before main moved:
-# the static checks, the test inventory, every build --full does (the hosted
-# test bundle included, not run) with the warning gate, and all unit tests with
-# the slow tier. No hosted tests, ThreadSanitizer replay or script self-tests.
+# the static checks, the test inventory, every build --full does but the
+# ThreadSanitizer one (the hosted test bundle included, not run) with the
+# warning gate, and all unit tests with the slow tier. No hosted tests,
+# ThreadSanitizer replay or script self-tests.
 # --scripts is the gate for a branch that changes only files directly in
 # scripts/, which no build and no Swift test reads (a subfolder may hold test
 # input: hosted tests drive scripts/headless-states/). It runs the static checks,

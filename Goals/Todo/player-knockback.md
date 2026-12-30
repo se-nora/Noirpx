@@ -9,6 +9,10 @@ depends: [streamed-run-harm-rules]
 blocked-by: []
 areas: [character, sim-rules, streaming, persistence-core]
 runner: claude
+refinement-costs: 6.78
+refinement-costs-architect: 2.04
+refinement-costs-manager: 3.75
+refinement-costs-po: 0.99
 ---
 
 ## Why

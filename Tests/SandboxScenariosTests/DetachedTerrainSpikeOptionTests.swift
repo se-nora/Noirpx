@@ -409,4 +409,33 @@ final class DetachedTerrainSpikeOptionTests: XCTestCase {
         XCTAssertEqual(secondSnapshots.map { $0 > 0 }, [false, true, false, false])
         XCTAssertEqual(session.pieces.map(\.offsetY), [-3])
     }
+
+    // MARK: - Drawing
+
+    func testAPieceInFlightIsDrawnAsItLookedInTheGrid() {
+        for scene in [SpikeScene.ledge, .beam] {
+            var simulation = scene.makeSimulation(schedule: .singleWorker)
+            let inTheGrid = SpikeImage(snapshot: simulation.snapshot, pieces: [])
+            for position in scene.pieceCells { simulation.set(.empty, at: position) }
+            var piece = SpikeFallingPiece(id: 0, cells: scene.pieceCells.map {
+                SpikePieceCell(position: $0, material: scene.pieceMaterial, thermal: .zero)
+            })
+            XCTAssertNotEqual(SpikeImage(snapshot: simulation.snapshot, pieces: []), inTheGrid, scene.id)
+            XCTAssertEqual(SpikeImage(snapshot: simulation.snapshot, pieces: [piece]), inTheGrid, scene.id)
+
+            piece.offsetY = -3
+            let lowered = SpikeImage(snapshot: simulation.snapshot, pieces: [piece])
+            let texture = scene.pieceCells.map { pixel(of: inTheGrid, at: $0) }
+            let loweredTexture = scene.pieceCells.map { pixel(of: lowered, at: cell($0.x, $0.y - 3)) }
+            XCTAssertEqual(loweredTexture, texture, scene.id)
+        }
+    }
+
+    /// The colour a scene's picture has at a world position; its rows run from the top.
+    private func pixel(of image: SpikeImage, at position: CellPosition) -> [UInt8] {
+        let column = position.x - SpikeScene.viewportCenter.x + image.width / 2
+        let row = image.height / 2 - 1 - position.y + SpikeScene.viewportCenter.y
+        let start = (row * image.width + column) * 4
+        return Array(image.pixels[start..<start + 4])
+    }
 }

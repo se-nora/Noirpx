@@ -1,7 +1,7 @@
 @testable import SimulationCore
 
 /// Bounds of one tick's search for detached terrain.
-struct SpikeSearchLimits: Equatable {
+struct SpikeSearchLimits: Equatable, Encodable {
     /// The largest piece that can come free; a larger one counts as attached.
     var maximumPieceCells: Int
     /// Cells all searches of one tick may discover together.

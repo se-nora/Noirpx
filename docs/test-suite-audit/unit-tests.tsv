@@ -201,7 +201,6 @@ rank	test	before_wall_s	baseline_wall_s	after_wall_s	cpu_s	sampled_cause	fable_v
 197	SimulationCoreTests.MaterialThrowSaveTests/testStatesBeyondThrowLimitsAreRejectedByBothCodecs	9.954	2.250	7.098	not measured	not sampled	not judged	
 198	SimulationCoreTests.TickPassHookTests/testTickPassRunMatchesRunScene	9.640	2.941	7.065	not measured	not sampled	not judged	
 199	SimulationCoreTests.SanctuaryPerkChoiceTests/testActivePerkIsNeverOffered	9.629	2.635	8.313	not measured	not sampled	not judged	
-200	GamePresentationTests.RenderFrameContractTests/testThermalChangesProduceDirtyRects	9.613	1.953	4.581	not measured	not sampled	not judged	
 201	SimulationCoreTests.BossSaveTests/testDormantSaveRestoresTheBoss	9.577	5.478	11.682	not measured	not sampled	not judged	
 202	SimulationCoreTests.StreamedRunBodySplashTests/testJumpShortDropAndLongFallSplashWaterAndOil	9.507	1.562	2.719	not measured	not sampled	keep, kept	
 203	SimulationCoreTests.WitchHatRunTests/testTheBossArenaReturnsTheHat	9.476	1.763	7.162	not measured	not sampled	not judged	
@@ -457,7 +456,6 @@ rank	test	before_wall_s	baseline_wall_s	after_wall_s	cpu_s	sampled_cause	fable_v
 453	SimulationCoreTests.StreamedRunTests/testGalleryStartNamesItsBand	2.185	0.888	0.955	not measured	not sampled	keep, kept	
 454	SimulationCoreTests.PickupSaveTests/testPickupsRoundTripThroughBytes	2.179	0.502	1.069	not measured	not sampled	not judged	
 455	SimulationCoreTests.StreamedWorldContentBudgetTests/testEveryGalleryStartViewShowsItsBandsPockets	2.179	0.270	0.708	not measured	not sampled	not judged	
-456	GamePresentationTests.RenderFrameContractTests/testMaterialDirtyRectsMatchChanges	2.172	0.412	1.310	not measured	not sampled	not judged	
 457	SimulationCoreTests.StreamedRunDecodeMutationTests/testSaveNearTheLastTickAdvancesToItAndStops	2.168	0.426	0.751	not measured	not sampled	not judged	
 458	GamePresentationTests.EmitterLightReductionTests/testBlockVariantsPreserveTotalIntensityPerKind	2.167	0.936	2.126	not measured	not sampled	not judged	
 459	SimulationCoreTests.StreamedRunGoldSaveTests/testRoundTripKeepsTotalPickupsNextIdAndSidecar	2.160	0.390	0.682	not measured	not sampled	not judged	
@@ -516,7 +514,6 @@ rank	test	before_wall_s	baseline_wall_s	after_wall_s	cpu_s	sampled_cause	fable_v
 512	SimulationCoreTests.PerkTests/testRuleOnlyPerksChangeNoStatOnApplyOrRevert	1.867	0.539	0.575	not measured	not sampled	not judged	
 513	SimulationCoreTests.StreamedRunCodecTests/testEncodeRefusesInvalidFlows	1.859	0.603	0.968	not measured	not sampled	not judged	
 514	SimulationCoreTests.PickupSaveTests/testRejectsRemainingTicksOutOfRange	1.856	0.726	0.785	not measured	not sampled	not judged	
-515	GamePresentationTests.RenderFrameContractTests/testDirtyRectsSortedChunkOrder	1.850	0.342	1.783	not measured	not sampled	not judged	
 516	GamePresentationTests.RenderFrameContractTests/testParticleEmittersComplete	1.847	0.400	1.300	not measured	not sampled	not judged	
 517	SimulationCoreTests.WitchCollapseTests/testABlastEventChangesNothing	1.842	0.580	0.513	not measured	not sampled	not judged	
 518	SimulationCoreTests.CreatureSummonTests/testUndisturbedSummonerNeverHasMoreThanFourLivingMinions	1.837	not measured	0.992	not measured	not sampled	not judged	

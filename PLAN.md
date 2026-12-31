@@ -1625,10 +1625,14 @@ are the same without the floor.
   `LightingPass` and the tile size from `LightTileLists`) is compiled by the
   app and by the parity test, which runs that kernel against the CPU map.
 - **Snapshot ownership (host-side):** The simulation worker thread owns the
-  authoritative `CaveRun` and advances it at fixed ticks. Each tick produces
+  authoritative run and advances it at fixed ticks. Each tick produces
   an immutable `SnapshotBundle` (containing `SimulationSnapshot`,
   session-only state, and worker telemetry) published via a lock-protected
-  double buffer (`DoubleBuffer<SnapshotBundle>`). The main thread copies the
+  double buffer (`DoubleBuffer<SnapshotBundle>`). `SnapshotPublisher`
+  (`AppleHost/SnapshotPublisher.swift`) is the one place that builds and
+  publishes these bundles, for a Cave Run, a streamed run and the sandbox. The
+  worker calls it on its own thread; it takes the run by value, leaves it
+  unchanged and keeps no copy of it. The main thread copies the
   front buffer under a briefly shared lock and never waits for a tick to
   complete; the renderer consumes that snapshot copy to drive `MetalRenderer`
   draw calls. **The renderer never mutates the authoritative grid** —
@@ -2734,10 +2738,11 @@ it is merged into `main`; delivery moves its file to
   the app; full snapshots and per-frame texture rebuilds will not scale to a
   Noita-sized world. Streaming is measured by `SimBenchmark --streaming` and
   `--streaming-priority` and in the headless app (local Mac, not device).
-  `SimulationWorker` times every published tick on all three paths (Cave Run,
-  streamed run, sandbox) with an injectable microsecond clock: one tick sample
-  (the advance; for a streamed run with the camera step) and one publish sample
-  (bundle build and double-buffer write) per tick, into a bounded store
+  Every published tick is timed on all three paths (Cave Run, streamed run,
+  sandbox) with one injectable microsecond clock. `SimulationWorker` times the
+  tick (the advance; for a streamed run with the camera step) and
+  `SnapshotPublisher` times the publish (bundle build and double-buffer write).
+  The publisher records one sample of each per tick in a bounded store
   (`AppleHost/WorkerTimingLog.swift`, 600 of each, oldest overwritten). The
   sandbox reset bundle is a publish sample without a tick; run-start baselines
   and `.empty` writes are not timed, and each run generation drops the

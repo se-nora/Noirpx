@@ -150,7 +150,7 @@ Blocking material paint inside the character body is rejected by `CaveRun.paint`
 - **Background:** `RenderFrame.background` (a `BackgroundBiomeSource`, passed
   as `RenderFrameBuilder.make(..., background:)`) names the biome background
   that `.empty` cells show; every other material keeps its colour.
-  `SnapshotBundle` sets `.cave(run.biomeName)` for a Cave Run (a roster
+  `SnapshotPublisher` sets `.cave(run.biomeName)` for a Cave Run (a roster
   biome's `.uniform(style:)`; `.none`, the legacy `0xff1f140f`, for the
   sanctuary and any name without a style) and
   `.streamed(generator:residentChunks:)` for a streamed run: `.uniform` when
@@ -234,7 +234,8 @@ the running app cover is in that section's "Verification status" paragraph.
   before calling it, so those effects are not rolled back. A throw is treated
   as an invariant violation: it is logged once per run and nothing is
   published.
-- **Bundle:** `SnapshotBundle.from(streamed:)` fills the snapshot, character,
+- **Bundle:** `SnapshotPublisher` builds a streamed run's bundle
+  (`AppleHost/SnapshotPublisher.swift`). It fills the snapshot, character,
   incremental snapshot and `residentChunks` from the run, `worldBounds` with
   `StreamedWorld.worldCells` (negative y), `worldSize` 16,384 × 32,768,
   `worldSpawnY` -1, `worldSpawn` the character's start, `cellsToExit` nil,
@@ -542,16 +543,20 @@ decides whether the worker is unpaused.
 - **Stepping.** While a runner is installed, `pump(steps:)` drains commands and
   then, unless paused, calls only `SandboxRunner.step()`, up to `steps` times
   and never past `durationTicks`. A step that throws holds the run at that
-  tick and calls `onSandboxFailed(scenarioId, message)`; a runner that fails
-  to build publishes `.empty` and calls it too. Input, the viewport, active
-  chunks, and audio are not read. After `durationTicks` the last bundle stays
-  the front buffer and no more bundles are published (hold, not loop).
+  tick, publishes nothing and calls `onSandboxFailed(scenarioId, message)`; a
+  runner that fails to build publishes `.empty`
+  (`SnapshotPublisher.publishEmpty()`) and calls it too. Input, the viewport,
+  active chunks, and audio are not read. After `durationTicks` the last bundle
+  stays the front buffer and no more bundles are published (hold, not loop).
   `GameModel` ignores gameplay input commands, paint, cast, flasks, wand and
   crafting actions, save, load, and new run on the sandbox screens, so none
   reaches the worker.
 - **`runGeneration` and `SnapshotBundle.sandbox`.** The worker bumps a
   `UInt64` run counter at every run start (restart, new run, load, next level,
-  sanctuary exit, scenario start) and every bundle carries it as
+  sanctuary exit, scenario start) and calls
+  `SnapshotPublisher.beginRunGeneration()`, which drops the previous run's
+  undrained timing samples and creature animation tracking and publishes
+  nothing. Every bundle of a run carries the counter as
   `SnapshotBundle.runGeneration`, so the renderer can tell two runs with equal
   seed and level apart. A load bumps it only once the save is accepted. Next
   level and sanctuary exit bump it only once the
@@ -1426,9 +1431,9 @@ The renderer consumes one immutable `RenderFrame` per display cycle, published
 through `SnapshotBundle.renderFrame` → `DoubleBuffer` → `MetalRenderer`, with
 GPU completion gating slot reuse in `FrameInFlightGate`/`LightingFrameRing`
 (AppleHost only). This section describes the contract as implemented by
-`RenderFrame.swift`, `SnapshotBundle.swift`, `DoubleBuffer.swift`,
-`LightingFrameRing.swift` and `MetalRenderer.swift`; it documents existing
-behavior and introduces no new runtime behavior.
+`RenderFrame.swift`, `SnapshotBundle.swift`, `SnapshotPublisher.swift`,
+`DoubleBuffer.swift`, `LightingFrameRing.swift` and `MetalRenderer.swift`; it
+documents existing behavior and introduces no new runtime behavior.
 
 ### RenderFrame (actual fields)
 
@@ -1436,15 +1441,13 @@ behavior and introduces no new runtime behavior.
 completed simulation tick by `RenderFrameBuilder.make`. The renderer receives a
 read-only copy and cannot mutate simulation state:
 
-- `materialDirtyRects: [CellRect]` — changed material/thermal regions since the
-  previous frame, in world cell coordinates.
 - `creatures: [RenderCreature]` (`internal(set) var`) — creatures to render
   this frame: the living ones, and a dead one for the 6 ticks from the start of
   its death. `animationEntryTick` is the tick at which the creature's
   `animationState` began; the attack and death animations play once from it, one
   frame per tick, and hold their last frame. It comes from
   `CreatureAnimationTracking`, which the caller passes `inout` to `make` and
-  keeps between frames. `SimulationWorker` owns the game's tracking and resets
+  keeps between frames. `SnapshotPublisher` owns the game's tracking and resets
   it to `.runStart` with each run generation, so creatures already dead when a
   run starts are never drawn.
 - `particleEmitters: [RenderParticleEmitter]` — active emitters (explosions,
@@ -1504,9 +1507,10 @@ outside the grid.
 ### Ownership
 
 The renderer owns the frame for one display cycle: read-only and immutable
-outside `GamePresentation`. The worker owns publishing; `GameModel` owns the
-front-buffer read and its `@Published renderFrame` for UI/HUD; the gate and
-ring own GPU-completion bookkeeping.
+outside `GamePresentation`. `SnapshotPublisher` owns building and publishing,
+on the worker thread; `GameModel` owns the front-buffer read and its
+`@Published renderFrame` for UI/HUD; the gate and ring own GPU-completion
+bookkeeping.
 
 ### Lifetime
 

@@ -37,12 +37,12 @@ digest, saves and replays are unaffected.
   while the character moves near one. The director holds the current streamed
   biome and takes the published one only when the character is in the nominal
   rows of its own band (`StreamedWorldGenerator.nominalDepths(band:)`), or when
-  it holds none. `SnapshotBundle.from(streamed:)` publishes that fact as one
-  Bool, taken at the same cell as `biomeName`. The hold is cleared by a
-  sanctuary frame, loading, the title, death, the sandbox and a new or loaded
-  run; pause and settings keep it. A player who bypasses a sanctuary room can
-  therefore hear the previous biome for up to 384 rows after the HUD names the
-  next one; this is accepted.
+  it holds none. The streamed builder in `AppleHost/SnapshotPublisher.swift`
+  publishes that fact as one Bool, taken at the same cell as `biomeName`. The
+  hold is cleared by a sanctuary frame, loading, the title, death, the sandbox
+  and a new or loaded run; pause and settings keep it. A player who bypasses a
+  sanctuary room can therefore hear the previous biome for up to 384 rows after
+  the HUD names the next one; this is accepted.
 - **Sanctuary rooms** (used or not) play `sanctuary/hearth` with no bed and
   clear the low-health state, as in the Cave Run. The director reads
   `inStreamedSanctuary`; `sanctuaryState` is not changed for streamed runs.

@@ -482,10 +482,10 @@ final class LevelCompleteTransitionTests: XCTestCase {
         XCTAssertNotNil(model.currentBundle?.cellsToExit)
     }
 
-    /// Both Cave Run publish paths put the run's exit boundary row (4 in a
-    /// 72-row authored world) on the render frame and drop it once completion
+    /// A published Cave Run bundle puts the run's exit boundary row (4 in a
+    /// 72-row authored world) on the render frame and drops it once completion
     /// latches; a streamed run's frame has none.
-    func testRenderFrameCarriesExitBoundaryRowOnFullAndIncrementalPaths() throws {
+    func testRenderFrameCarriesExitBoundaryRow() throws {
         var floor: [CellPosition: Material] = [:]
         for x in 1...126 {
             for y in 1...10 { floor[CellPosition(x: x, y: y)] = .solid }
@@ -502,56 +502,23 @@ final class LevelCompleteTransitionTests: XCTestCase {
             wandIndex: 0
         )
 
-        /// The exit rows of the incremental and the full bundle, in that order.
-        func publishedRows(_ run: inout CaveRun) throws -> (incremental: Int?, full: Int?) {
-            var animationTracking = CreatureAnimationTracking()
-            let incremental = SnapshotBundle.fromIncremental(
-                run,
-                wandController: wandController,
-                snapshot: run.simulation.snapshot,
-                incrementalSnapshot: run.incrementalSnapshot,
-                totalSteps: 0,
-                simulatedToWallRatio: 1.0,
-                worldBounds: nil,
-                previousSnapshot: nil,
-                animationTracking: &animationTracking
-            )
-            let full = SnapshotBundle.from(
-                &run,
-                wandController: wandController,
-                totalSteps: 0,
-                simulatedToWallRatio: 1.0,
-                worldBounds: nil,
-                previousSnapshot: nil,
-                animationTracking: &animationTracking,
-                runGeneration: 0
-            )
-            return (try XCTUnwrap(incremental.renderFrame).exitBoundaryRow,
-                    try XCTUnwrap(full.renderFrame).exitBoundaryRow)
+        func publishedRow(_ run: SnapshotPublisher.Run) throws -> Int? {
+            let bundle = SnapshotPublisher.publishedBundle(of: run, totalSteps: 0, runGeneration: 0)
+            return try XCTUnwrap(bundle.renderFrame).exitBoundaryRow
         }
 
         XCTAssertEqual(run.exitBoundaryRow, 4)
-        let playing = try publishedRows(&run)
-        XCTAssertEqual(playing.incremental, run.exitBoundaryRow)
-        XCTAssertEqual(playing.full, run.exitBoundaryRow)
+        XCTAssertEqual(try publishedRow(.cave(run, wandController: wandController, worldBounds: nil)),
+                       run.exitBoundaryRow)
 
         XCTAssertTrue(run.requestLevelComplete())
         XCTAssertNil(run.exitBoundaryRow)
-        let latched = try publishedRows(&run)
-        XCTAssertNil(latched.incremental, "no exit row once completion latched")
-        XCTAssertNil(latched.full, "no exit row once completion latched")
+        XCTAssertNil(try publishedRow(.cave(run, wandController: wandController, worldBounds: nil)),
+                     "no exit row once completion latched")
 
         var camera = StreamedRunCamera()
-        var animationTracking = CreatureAnimationTracking()
-        let streamed = SnapshotBundle.from(
-            streamed: try StreamedRun(seed: Self.seed) { camera.residency(focus: $0) },
-            wandController: wandController,
-            totalSteps: 0,
-            simulatedToWallRatio: 1.0,
-            animationTracking: &animationTracking,
-            runGeneration: 0
-        )
-        XCTAssertNil(try XCTUnwrap(streamed.renderFrame).exitBoundaryRow)
+        let streamed = try StreamedRun(seed: Self.seed) { camera.residency(focus: $0) }
+        XCTAssertNil(try publishedRow(.streamed(streamed, wandController: wandController, grantedPerks: [])))
     }
 
     func testPausedLatchSendsNothingUntilResume() throws {

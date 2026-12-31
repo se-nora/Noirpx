@@ -28,13 +28,9 @@ final class StreamedRunHostTests: XCTestCase {
         }
         run.testSetHealth(37)
         let wandController = makeWandController(seed: Self.seed)
-        var animationTracking = CreatureAnimationTracking()
-        let bundle = SnapshotBundle.from(
-            streamed: run,
-            wandController: wandController,
+        let bundle = SnapshotPublisher.publishedBundle(
+            of: .streamed(run, wandController: wandController, grantedPerks: []),
             totalSteps: 3,
-            simulatedToWallRatio: 1.0,
-            animationTracking: &animationTracking,
             runGeneration: 0
         )
 
@@ -100,13 +96,17 @@ final class StreamedRunHostTests: XCTestCase {
     }
 
     private func bundle(of run: StreamedRun) -> SnapshotBundle {
-        var animationTracking = CreatureAnimationTracking()
-        return SnapshotBundle.from(
-            streamed: run,
-            wandController: makeWandController(seed: run.seed),
+        SnapshotPublisher.publishedBundle(
+            of: .streamed(run, wandController: makeWandController(seed: run.seed), grantedPerks: []),
             totalSteps: run.currentTick,
-            simulatedToWallRatio: 1.0,
-            animationTracking: &animationTracking,
+            runGeneration: 0
+        )
+    }
+
+    private func bundle(of run: CaveRun, totalSteps: UInt64) -> SnapshotBundle {
+        SnapshotPublisher.publishedBundle(
+            of: .cave(run, wandController: makeWandController(seed: run.seed), worldBounds: nil),
+            totalSteps: totalSteps,
             runGeneration: 0
         )
     }
@@ -217,83 +217,26 @@ final class StreamedRunHostTests: XCTestCase {
         for _ in 0..<3 {
             try run.advance(horizontal: 0, jump: false)
         }
-        let wandController = makeWandController(seed: run.seed)
-        let snapshot = run.simulation.snapshot
-        let incremental = run.incrementalSnapshot
-        var animationTracking = CreatureAnimationTracking()
-        let steady = SnapshotBundle.fromIncremental(
-            run,
-            wandController: wandController,
-            snapshot: snapshot,
-            incrementalSnapshot: incremental,
-            totalSteps: 3,
-            simulatedToWallRatio: 1.0,
-            worldBounds: nil,
-            previousSnapshot: nil,
-            animationTracking: &animationTracking
-        )
-        XCTAssertNil(steady.residentChunks)
-
-        let baseline = SnapshotBundle.from(
-            &run,
-            wandController: wandController,
-            totalSteps: 3,
-            simulatedToWallRatio: 1.0,
-            worldBounds: nil,
-            previousSnapshot: nil,
-            animationTracking: &animationTracking,
-            runGeneration: 0
-        )
-        XCTAssertNil(baseline.residentChunks)
+        XCTAssertNil(bundle(of: run, totalSteps: 3).residentChunks)
         XCTAssertNil(SnapshotBundle.empty.residentChunks)
     }
 
-    /// Both cave bundle builders publish the witch of the run, dead or alive.
-    func testCaveBundlesCarryTheWitch() throws {
+    /// A Cave Run's bundle carries the witch of the run, dead or alive.
+    func testCaveBundleCarriesTheWitch() throws {
         var run = try CaveRun(seed: Self.seed, width: 256, height: 128, level: 1)
         for _ in 0..<5 {
             try run.advance(horizontal: -1, jump: false)
         }
         let walked = RenderWitch(run.witchBody)
         XCTAssertNotEqual(walked, RenderWitch(WitchBody(at: run.character.position)), "she has walked")
-        try assertCaveBundles(of: run, carry: walked)
+        XCTAssertEqual(try XCTUnwrap(bundle(of: run, totalSteps: 5).renderFrame).witch, walked)
 
         run.damagePlayer(thousandths: 1_000_000, cause: .explosion)
         XCTAssertEqual(run.outcome, .died)
         try run.advance(horizontal: 1, jump: false)
         let collapsing = RenderWitch(run.witchBody)
         XCTAssertNotEqual(collapsing, walked, "she has started to collapse")
-        try assertCaveBundles(of: run, carry: collapsing)
-    }
-
-    private func assertCaveBundles(of run: CaveRun, carry witch: RenderWitch) throws {
-        var run = run
-        let wandController = makeWandController(seed: run.seed)
-        var animationTracking = CreatureAnimationTracking()
-        let steady = SnapshotBundle.fromIncremental(
-            run,
-            wandController: wandController,
-            snapshot: run.simulation.snapshot,
-            incrementalSnapshot: run.incrementalSnapshot,
-            totalSteps: 5,
-            simulatedToWallRatio: 1.0,
-            worldBounds: nil,
-            previousSnapshot: nil,
-            animationTracking: &animationTracking
-        )
-        XCTAssertEqual(try XCTUnwrap(steady.renderFrame).witch, witch)
-
-        let baseline = SnapshotBundle.from(
-            &run,
-            wandController: wandController,
-            totalSteps: 5,
-            simulatedToWallRatio: 1.0,
-            worldBounds: nil,
-            previousSnapshot: nil,
-            animationTracking: &animationTracking,
-            runGeneration: 0
-        )
-        XCTAssertEqual(try XCTUnwrap(baseline.renderFrame).witch, witch)
+        XCTAssertEqual(try XCTUnwrap(bundle(of: run, totalSteps: 5).renderFrame).witch, collapsing)
     }
 
     // MARK: - Worker and entry setting
@@ -650,16 +593,10 @@ final class StreamedRunHostTests: XCTestCase {
         XCTAssertNotNil(model.streamedWorldMap)
 
         // A Cave Run frame alone drops the streamed map.
-        var cave = try CaveRun(seed: Self.seed, width: 256, height: 128, level: 1)
-        var animationTracking = CreatureAnimationTracking()
-        let caveBundle = SnapshotBundle.from(
-            &cave,
-            wandController: makeWandController(seed: Self.seed),
+        let cave = try CaveRun(seed: Self.seed, width: 256, height: 128, level: 1)
+        let caveBundle = SnapshotPublisher.publishedBundle(
+            of: .cave(cave, wandController: makeWandController(seed: Self.seed), worldBounds: nil),
             totalSteps: 0,
-            simulatedToWallRatio: 1.0,
-            worldBounds: nil,
-            previousSnapshot: nil,
-            animationTracking: &animationTracking,
             runGeneration: try XCTUnwrap(model.currentBundle).runGeneration
         )
         model.simulationWorker.publishForTesting(caveBundle)

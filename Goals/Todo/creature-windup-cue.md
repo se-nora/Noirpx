@@ -6,6 +6,7 @@ priority: 38
 complexity: 4
 epic: creatures
 depends: [creature-figures]
+delivered-with: creature-figures
 blocked-by: []
 areas: [rendering, renderer]
 runner: claude
@@ -32,7 +33,7 @@ that a shot or strike is coming. PLAN.md pillars 3 and 6.
   their own lengths); derive it in one place.
 - Every path that draws creatures shows it, Metal and CPU. `creature-figures`
   replaces the sprite drawing and draws the wind-up pose; build on that.
-  `creature-windup-raster-parity` owns making the raster paths agree.
+  `captures-draw-composed-frame` owns making the raster paths agree.
 
 Non-goals: sound (`boss-audio-cues`), danger-area marks, longer wind-ups (that
 changes gameplay), per-kind art, any simulation or digest change. Wind-ups of 3
@@ -55,4 +56,15 @@ or 4 ticks show for only 1 or 2 video frames; that is accepted here.
 
 ## Result
 
-Not started.
+`RenderCreature.windUpProgress` runs over the length of the current wind-up and
+drives one warm yellow outline and tint, for every species with a wind-up. It
+starts on the first wind-up tick, ends with the attack or its cancellation, and
+stays apart from the hit flash and the frozen tint. `CreatureFigureLayer` draws
+it, so Metal, `FixturePixels` and the captures show the same cue.
+
+- Tests: `CreatureWindUpCueTests`, `CreatureWindUpProgressTests`, and
+  `CreatureFigureMetalTests` for Metal against CPU (within 2/255).
+- Showcase: `hexmage-volley` (`.goal/showcase/hexmage-volley.mp4`); the cue also
+  shows in `creature-species-gallery`.
+- Seen in the app in the gallery and in a Cave Run.
+- Unverified: the cue on screen in a streamed run, and any physical iPhone.

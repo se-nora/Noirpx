@@ -359,17 +359,30 @@ On the final code, before the last assertions in
 - `scripts/phased-replay-gate.sh --tsan` passes with 0 ThreadSanitizer warnings,
   the cache's concurrency tests included.
 
-Before the layout and memory limit changes, `scripts/checks.sh --ios` built macOS and iOS with no new warning and then stopped at its Debug unit
-tests. Three fail, and fail the same way on `e1af4fd8b`, the commit this branch
-starts from: `HeadlessWatchdogTests.testFiveThousandTicksIdleCaveCompletes`,
-`PlayerStatusAllocationTests.testAdvancePlayerStatusesDoesNotAllocate` and
-`PlayerStatusConsequenceTests.testWaterContactStepDoesNotAllocate`.
+Before the layout and memory limit changes, `scripts/checks.sh --ios` built macOS
+and iOS with no new warning and then stopped at its Debug unit tests. Three fail.
+Run alone in Debug on `e1af4fd8b`, the commit this branch starts from, the same
+three fail too (also named in
+`Goals/Merged/0.401.0.audio-route-change-recovery.md`):
+
+- `HeadlessWatchdogTests.testFiveThousandTicksIdleCaveCompletes`: 5480 ms here,
+  4355 ms there, limit 4000.
+- `PlayerStatusAllocationTests.testAdvancePlayerStatusesDoesNotAllocate` and
+  `PlayerStatusConsequenceTests.testWaterContactStepDoesNotAllocate`: 600
+  allocations in both, expected 0.
 
 On the final code:
 
 - `scripts/checks.sh --quick` passes in Release: 5301 XCTest passed, 54 skipped,
   0 failed; 67 Swift Testing passed; no new warning.
 - `StartingRunCacheHostTests` passes in Release: 3 tests, 0 failures.
+- The Release macOS app launches muted to its title, starts a cave run on seed 42
+  through the title's buttons, and walks right and left on held keys, driven in
+  headless mode. A muted windowed launch stayed open for 8 s.
+
+Not verified: that the muted app is silent (no audio was measured), what the
+windowed launch drew, and "as before" against a build of the old code; the screens
+were compared with `docs/game-states.md`.
 
 ### Open until delivery
 

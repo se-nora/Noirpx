@@ -44,10 +44,11 @@ and runs in the periodic full check of `main`, knowing that a data race can then
 `checks.sh --merge` is `--full` without the ThreadSanitizer build and replay of the phased schedule, both named as
 skipped. `--full` is unchanged, and the periodic full check of `main` still uses it. `merge-goal.sh` picks `--merge`
 up by itself; `main-red-*` fix goals still get `--full`. To replay by hand:
-`sh scripts/phased-replay-gate.sh <worktree> --tsan`. A data race can now be on `main` until the next full check of it.
+`sh scripts/phased-replay-gate.sh <worktree> --tsan`. A data race in the phased schedule, chunk pregeneration or the
+starting run cache can now be on `main` until the next full check of it.
 
-Short chain: complexity 3, no hard area. Code review APPROVE; `scripts/checks.sh --quick` passed (5308 XCTest passed,
-62 skipped; 67 Swift Testing passed; checks build gate self-test included).
+Short chain: complexity 3, no hard area. Code review APPROVE; `scripts/checks.sh --quick` passed (5604 XCTest passed,
+68 skipped; 67 Swift Testing passed; checks build gate self-test included).
 QA skipped: no visual area or path, and the review plus the checks give evidence for every criterion.
 No showcase scenario: tooling only.
 

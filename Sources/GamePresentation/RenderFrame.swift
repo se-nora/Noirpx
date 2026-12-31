@@ -4,11 +4,6 @@ import SimulationCore
 /// Immutable, renderer-facing frame produced once per completed simulation tick.
 /// Contains only what the renderer needs — no world mutation capability.
 public struct RenderFrame: Equatable, Sendable {
-    /// Changed material/thermal regions since the previous frame (for incremental GPU upload).
-    /// In world cell coordinates (chunk-aligned, expanded to cover changed cells + thermal).
-    /// Renderer projects through viewport to pixel space at draw time.
-    public let materialDirtyRects: [CellRect]
-
     /// Creatures to render this frame.
     public internal(set) var creatures: [RenderCreature]
 
@@ -61,7 +56,6 @@ public struct RenderFrame: Equatable, Sendable {
 
     /// A nil `playerPosition` places the player where the camera target says.
     public init(
-        materialDirtyRects: [CellRect],
         creatures: [RenderCreature],
         particleEmitters: [RenderParticleEmitter],
         lightSources: [RenderLightSource],
@@ -77,7 +71,6 @@ public struct RenderFrame: Equatable, Sendable {
         witch: RenderWitch? = nil,
         playerPosition: CellPosition? = nil
     ) {
-        self.materialDirtyRects = materialDirtyRects
         self.creatures = creatures
         self.particleEmitters = particleEmitters
         self.lightSources = lightSources
@@ -348,8 +341,8 @@ public struct CellRect: Equatable, Sendable {
     }
 }
 
-/// Pixel rectangle (top-left origin) — kept for HUD/DisplayList compatibility.
-/// Renderer-facing dirty rects use `CellRect` (world coords).
+/// Pixel rectangle (top-left origin) for the HUD and `DisplayList`.
+/// World areas use `CellRect`.
 public struct DisplayRect: Equatable, Sendable {
     public var x: Int
     public var y: Int

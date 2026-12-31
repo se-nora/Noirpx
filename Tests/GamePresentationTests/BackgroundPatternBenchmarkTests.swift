@@ -59,7 +59,7 @@ final class BackgroundPatternBenchmarkTests: XCTestCase {
             for offset in 0..<sources.count {
                 let (name, source) = sources[(round + offset) % sources.count]
                 let frame = RenderFrame(
-                    materialDirtyRects: [], creatures: [], particleEmitters: [], lightSources: [],
+                    creatures: [], particleEmitters: [], lightSources: [],
                     camera: CameraData(targetCenter: SIMD2<Float>(-100_000, -100_000)),
                     tick: UInt64(round), background: source
                 )

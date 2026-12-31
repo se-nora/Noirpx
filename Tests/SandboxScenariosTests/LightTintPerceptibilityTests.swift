@@ -189,7 +189,6 @@ final class LightTintPerceptibilityTests: XCTestCase {
         var animationTracking = CreatureAnimationTracking()
         let frame = RenderFrameBuilder.make(
             snapshot: snapshot,
-            previousSnapshot: nil,
             character: run.character,
             witch: nil,
             creatures: run.creatures,

@@ -19,7 +19,6 @@ final class RenderGraphTests: XCTestCase {
         let snapshot = run.simulation.snapshot
         let frame = RenderFrameBuilder.make(
             snapshot: snapshot,
-            previousSnapshot: nil,
             character: run.character,
             witch: nil,
             // The graph and the monolithic raster shade a creature that is
@@ -216,7 +215,6 @@ final class RenderGraphTests: XCTestCase {
         let background = BackgroundBiomeSource.cave(CaveBiomeRoster.biomeName(forLevel: 1))
         guard case .uniform = background else { return XCTFail("level 1 has a background style") }
         let frame = RenderFrame(
-            materialDirtyRects: legacyFrame.materialDirtyRects,
             creatures: legacyFrame.creatures,
             particleEmitters: legacyFrame.particleEmitters,
             lightSources: legacyFrame.lightSources,
@@ -293,7 +291,6 @@ final class RenderGraphTests: XCTestCase {
             LayerOutput(pixels: uiPixels)
         ]
         let frame = RenderFrame(
-            materialDirtyRects: [],
             creatures: [],
             particleEmitters: [],
             lightSources: [],
@@ -355,7 +352,6 @@ final class RenderGraphTests: XCTestCase {
             materials: [(CellPosition, Material)]
         ) throws -> (layers: [LayerOutput], composite: [UInt8]) {
             let frame = RenderFrame(
-                materialDirtyRects: [],
                 creatures: [crawler],
                 particleEmitters: [],
                 lightSources: lights,
@@ -457,7 +453,6 @@ final class RenderGraphTests: XCTestCase {
 
         var modifiedFrame = frame
         modifiedFrame = RenderFrame(
-            materialDirtyRects: [],
             creatures: [renderCreature],
             particleEmitters: [],
             lightSources: frame.lightSources,
@@ -558,7 +553,6 @@ final class RenderGraphTests: XCTestCase {
         let blastFlash = BlastFlash(cells: flashCells, tick: frame.tick)
         var modifiedFrame = frame
         modifiedFrame = RenderFrame(
-            materialDirtyRects: [],
             creatures: frame.creatures,
             particleEmitters: [],
             lightSources: frame.lightSources,
@@ -615,7 +609,6 @@ final class RenderGraphTests: XCTestCase {
         let snapshot1 = run1.simulation.snapshot
         let frame1 = RenderFrameBuilder.make(
             snapshot: snapshot1,
-            previousSnapshot: nil,
             character: run1.character,
             witch: nil,
             creatures: run1.creatures,
@@ -642,7 +635,6 @@ final class RenderGraphTests: XCTestCase {
         let snapshot2 = run2.simulation.snapshot
         let frame2 = RenderFrameBuilder.make(
             snapshot: snapshot2,
-            previousSnapshot: nil,
             character: run2.character,
             witch: nil,
             creatures: run2.creatures,
@@ -726,7 +718,6 @@ final class RenderGraphTests: XCTestCase {
         let snapshot1 = run1.simulation.snapshot
         let frame1 = RenderFrameBuilder.make(
             snapshot: snapshot1,
-            previousSnapshot: nil,
             character: run1.character,
             witch: nil,
             creatures: run1.creatures,
@@ -752,7 +743,6 @@ final class RenderGraphTests: XCTestCase {
         let snapshot2 = run2.simulation.snapshot
         let frame2 = RenderFrameBuilder.make(
             snapshot: snapshot2,
-            previousSnapshot: nil,
             character: run2.character,
             witch: nil,
             creatures: run2.creatures,

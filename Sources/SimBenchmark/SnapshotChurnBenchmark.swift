@@ -3,7 +3,8 @@
 ///
 /// Two scenes run the app's way of stepping and publishing, each with a closed
 /// solid basin that takes one water cell a tick: a phased cave run, and a
-/// streamed run with a stationary character. Each scene runs under two
+/// streamed run with a stationary character. The cave scene also drains the
+/// dirty and removed sets, which the app does not. Each scene runs under two
 /// retention models of the published values:
 /// - `app`: the newest and the previous publish (`DoubleBuffer`'s front and
 ///   back) plus the main thread's copy, one tick behind. It is budgeted.

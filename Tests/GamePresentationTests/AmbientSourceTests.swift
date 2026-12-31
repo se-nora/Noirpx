@@ -120,7 +120,6 @@ private func builtFrame() -> RenderFrame {
     var tracking = CreatureAnimationTracking()
     return RenderFrameBuilder.make(
         snapshot: Simulation(seed: 1).snapshot,
-        previousSnapshot: nil,
         character: FixtureCharacter(position: CellPosition(x: 0, y: 0)),
         witch: nil,
         creatures: [],
@@ -135,7 +134,6 @@ private func builtFrame() -> RenderFrame {
 /// A hand-built frame carrying only `lightSources`.
 private func makeFrame(lightSources: [RenderLightSource]) -> RenderFrame {
     RenderFrame(
-        materialDirtyRects: [],
         creatures: [],
         particleEmitters: [],
         lightSources: lightSources,

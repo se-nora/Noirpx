@@ -42,7 +42,6 @@ final class ExitBandMarkerTests: XCTestCase {
 
     private func makeFrame(tick: UInt64, row: Int?, flash: [CellPosition] = []) -> RenderFrame {
         RenderFrame(
-            materialDirtyRects: [],
             creatures: [],
             particleEmitters: [],
             lightSources: [],

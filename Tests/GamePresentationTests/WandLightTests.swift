@@ -233,7 +233,7 @@ final class WandLightTests: XCTestCase {
 
         func frame(_ witch: WitchBody?, animationTracking: inout CreatureAnimationTracking) -> RenderFrame {
             RenderFrameBuilder.make(
-                snapshot: snapshot, previousSnapshot: nil, character: character, witch: witch, creatures: [],
+                snapshot: snapshot, character: character, witch: witch, creatures: [],
                 blastFlash: nil, projectileSnapshots: [], debrisSnapshots: [], rigidBodySnapshots: [],
                 animationTracking: &animationTracking
             )
@@ -286,7 +286,7 @@ final class WandLightTests: XCTestCase {
     }
 
     private static func frame(_ witch: RenderWitch, tick: UInt64, lights: [RenderLightSource]? = nil) -> RenderFrame {
-        RenderFrame(materialDirtyRects: [], creatures: [], particleEmitters: [],
+        RenderFrame(creatures: [], particleEmitters: [],
                     lightSources: lights ?? RenderLightSource.wandLight(of: witch).map { [$0] } ?? [],
                     camera: CameraData(targetCenter: .zero), tick: tick, witch: witch)
     }

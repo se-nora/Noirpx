@@ -13,7 +13,6 @@ final class RenderFrameContractTests: XCTestCase {
     func testDeterministicRenderFrameSequence() throws {
         let seed: UInt64 = DailyWorld.seed
         var frames: [RenderFrame] = []
-        var previousSnapshot: SimulationSnapshot? = nil
         var animationTracking = CreatureAnimationTracking()
 
         let config = CaveBiomeRoster.config(forLevel: 1, height: 512)
@@ -24,7 +23,6 @@ final class RenderFrameContractTests: XCTestCase {
             let snapshot = run.simulation.snapshot
             let frame = RenderFrameBuilder.make(
                 snapshot: snapshot,
-                previousSnapshot: previousSnapshot,
                 character: run.character,
                 witch: nil,
                 creatures: run.creatures,
@@ -35,19 +33,16 @@ final class RenderFrameContractTests: XCTestCase {
                 animationTracking: &animationTracking
             )
             frames.append(frame)
-            previousSnapshot = snapshot
         }
 
         // Re-run with same seed, verify frame-by-frame equality
         var run2 = try CaveRun(seed: seed, width: 1024, height: 512, level: 1, biomeConfig: config)
-        previousSnapshot = nil
         var animationTracking2 = CreatureAnimationTracking()
         for tick in 0..<100 {
             try run2.advance(horizontal: 0, jump: false, heldJump: false, activeChunks: nil)
             let snapshot = run2.simulation.snapshot
             let frame = RenderFrameBuilder.make(
                 snapshot: snapshot,
-                previousSnapshot: previousSnapshot,
                 character: run2.character,
                 witch: nil,
                 creatures: run2.creatures,
@@ -58,60 +53,7 @@ final class RenderFrameContractTests: XCTestCase {
                 animationTracking: &animationTracking2
             )
             XCTAssertEqual(frame, frames[tick], "Frame \(tick) differs for same seed")
-            previousSnapshot = snapshot
         }
-    }
-
-    /// materialDirtyRects covers exactly cells + thermal that changed.
-    func testMaterialDirtyRectsMatchChanges() throws {
-        let config = CaveBiomeRoster.config(forLevel: 1, height: 256)
-        var run = try CaveRun(seed: DailyWorld.seed, width: 512, height: 256, level: 1, biomeConfig: config)
-        var animationTracking = CreatureAnimationTracking()
-
-        // First frame - all visible chunks should be dirty
-        try run.advance(horizontal: 0, jump: false, heldJump: false, activeChunks: nil)
-        var snapshot = run.simulation.snapshot
-        var frame = RenderFrameBuilder.make(
-            snapshot: snapshot,
-            previousSnapshot: nil,
-            character: run.character,
-            witch: nil,
-            creatures: run.creatures,
-            blastFlash: snapshot.blastFlash,
-            projectileSnapshots: snapshot.projectiles,
-            debrisSnapshots: snapshot.debris,
-            rigidBodySnapshots: snapshot.rigidBodies,
-            animationTracking: &animationTracking
-        )
-
-        // First frame should have dirty rects for all visible chunks
-        XCTAssertFalse(frame.materialDirtyRects.isEmpty, "First frame should have dirty rects")
-
-        // Second frame with no changes - should have fewer or no dirty rects
-        let previousSnapshot = snapshot
-        try run.advance(horizontal: 0, jump: false, heldJump: false, activeChunks: nil)
-        snapshot = run.simulation.snapshot
-        frame = RenderFrameBuilder.make(
-            snapshot: snapshot,
-            previousSnapshot: previousSnapshot,
-            character: run.character,
-            witch: nil,
-            creatures: run.creatures,
-            blastFlash: snapshot.blastFlash,
-            projectileSnapshots: snapshot.projectiles,
-            debrisSnapshots: snapshot.debris,
-            rigidBodySnapshots: snapshot.rigidBodies,
-            animationTracking: &animationTracking
-        )
-
-        // When nothing changes, dirty rects should be empty (or only camera movement)
-        // Note: camera target change doesn't affect materialDirtyRects
-        // In a static cave with no simulation changes, we expect minimal dirty rects
-        // (thermal changes from cooling pitch/oil might still produce some)
-        // This is a sanity check - dirty rects should not be the full world
-        let fullWorldChunkCount = snapshot.fullChunks.count
-        XCTAssertLessThanOrEqual(frame.materialDirtyRects.count, fullWorldChunkCount,
-                                 "Dirty rects should not exceed total chunks when no major changes")
     }
 
     /// Creatures match simulation state (count, positions, kinds, states, facing, hitFlash, animationPhase).
@@ -124,7 +66,6 @@ final class RenderFrameContractTests: XCTestCase {
         let snapshot = run.simulation.snapshot
         let frame = RenderFrameBuilder.make(
             snapshot: snapshot,
-            previousSnapshot: nil,
             character: run.character,
             witch: nil,
             creatures: run.creatures,
@@ -170,7 +111,6 @@ final class RenderFrameContractTests: XCTestCase {
         let snapshot = run.simulation.snapshot
         let frame = RenderFrameBuilder.make(
             snapshot: snapshot,
-            previousSnapshot: nil,
             character: run.character,
             witch: nil,
             creatures: run.creatures,
@@ -221,7 +161,6 @@ final class RenderFrameContractTests: XCTestCase {
         var animationTracking = CreatureAnimationTracking()
         var frame = RenderFrameBuilder.make(
             snapshot: snapshot,
-            previousSnapshot: nil,
             character: run.character,
             witch: nil,
             creatures: run.creatures,
@@ -240,12 +179,10 @@ final class RenderFrameContractTests: XCTestCase {
         XCTAssertEqual(frameCameraTarget, run.character.cameraCenter, "Camera target should match character.cameraCenter")
 
         // Move character and verify camera target updates
-        let previousSnapshot = snapshot
         try run.advance(horizontal: 1, jump: false, heldJump: false, activeChunks: nil)
         snapshot = run.simulation.snapshot
         frame = RenderFrameBuilder.make(
             snapshot: snapshot,
-            previousSnapshot: previousSnapshot,
             character: run.character,
             witch: nil,
             creatures: run.creatures,
@@ -274,7 +211,6 @@ final class RenderFrameContractTests: XCTestCase {
         let snapshot = run.simulation.snapshot
         let frame = RenderFrameBuilder.make(
             snapshot: snapshot,
-            previousSnapshot: nil,
             character: run.character,
             witch: nil,
             creatures: run.creatures,
@@ -319,59 +255,6 @@ final class RenderFrameContractTests: XCTestCase {
         XCTAssertEqual(digestBefore, digestAfter, "Simulation snapshot digest must not change after rendering")
     }
 
-    /// Thermal-only changes (burning pitch/oil) produce dirty rects.
-    func testThermalChangesProduceDirtyRects() throws {
-        let config = CaveBiomeRoster.config(forLevel: 1, height: 256)
-        var run = try CaveRun(seed: DailyWorld.seed, width: 512, height: 256, level: 1, biomeConfig: config)
-        var animationTracking = CreatureAnimationTracking()
-
-        // Advance until we find some pitch or oil to ignite
-        var snapshot: SimulationSnapshot
-        var previousSnapshot: SimulationSnapshot?
-        var foundBurning = false
-        var thermalDirtyRectsFound = false
-
-        for _ in 0..<200 {
-            try run.advance(horizontal: 0, jump: false, heldJump: false, activeChunks: nil)
-            snapshot = run.simulation.snapshot
-            let frame = RenderFrameBuilder.make(
-                snapshot: snapshot,
-                previousSnapshot: previousSnapshot,
-                character: run.character,
-                witch: nil,
-                creatures: run.creatures,
-                blastFlash: snapshot.blastFlash,
-                projectileSnapshots: snapshot.projectiles,
-                debrisSnapshots: snapshot.debris,
-                rigidBodySnapshots: snapshot.rigidBodies,
-                animationTracking: &animationTracking
-            )
-
-            // Check if any dirty rects were generated due to thermal changes
-            if !frame.materialDirtyRects.isEmpty {
-                // Verify that at least some dirty rects correspond to burning pitch/oil
-                for chunk in snapshot.fullChunks {
-                    for (index, material) in chunk.cells.enumerated() {
-                        let thermal = chunk.thermalStates[index]
-                        if (material == .pitch || material == .oil) && thermal.isBurning {
-                            foundBurning = true
-                            thermalDirtyRectsFound = true
-                            break
-                        }
-                    }
-                    if foundBurning { break }
-                }
-            }
-            previousSnapshot = snapshot
-        }
-
-        // If we found burning pitch/oil, thermal dirty rects must have been produced
-        if foundBurning {
-            XCTAssertTrue(thermalDirtyRectsFound, "Burning pitch/oil must produce material dirty rects")
-        }
-        // If no burning found, test passes as a sanity check (world may not have pitch/oil near spawn)
-    }
-
     /// Particle emitters include blast flash, projectile impacts, debris, and creature death blood.
     func testParticleEmittersComplete() throws {
         let config = CaveBiomeRoster.config(forLevel: 1, height: 256)
@@ -380,11 +263,9 @@ final class RenderFrameContractTests: XCTestCase {
 
         try run.advance(horizontal: 0, jump: false, heldJump: false, activeChunks: nil)
         let snapshot = run.simulation.snapshot
-        let previousSnapshot: SimulationSnapshot? = nil
         
         let frame = RenderFrameBuilder.make(
             snapshot: snapshot,
-            previousSnapshot: previousSnapshot,
             character: run.character,
             witch: nil,
             creatures: run.creatures,
@@ -415,36 +296,6 @@ final class RenderFrameContractTests: XCTestCase {
                 validTypes.contains(emitter.type),
                 "Emitter type \(emitter.type) should be a known type"
             )
-        }
-    }
-
-    /// Dirty rects are sorted chunk-order (y then x).
-    func testDirtyRectsSortedChunkOrder() throws {
-        let config = CaveBiomeRoster.config(forLevel: 1, height: 256)
-        var run = try CaveRun(seed: DailyWorld.seed, width: 512, height: 256, level: 1, biomeConfig: config)
-        var animationTracking = CreatureAnimationTracking()
-
-        try run.advance(horizontal: 0, jump: false, heldJump: false, activeChunks: nil)
-        let snapshot = run.simulation.snapshot
-        let frame = RenderFrameBuilder.make(
-            snapshot: snapshot,
-            previousSnapshot: nil,
-            character: run.character,
-            witch: nil,
-            creatures: run.creatures,
-            blastFlash: snapshot.blastFlash,
-            projectileSnapshots: snapshot.projectiles,
-            debrisSnapshots: snapshot.debris,
-            rigidBodySnapshots: snapshot.rigidBodies,
-            animationTracking: &animationTracking
-        )
-
-        // Verify dirty rects are sorted by minY then minX (chunk order)
-        for i in 1..<frame.materialDirtyRects.count {
-            let prev = frame.materialDirtyRects[i-1]
-            let curr = frame.materialDirtyRects[i]
-            XCTAssertTrue(prev.minY < curr.minY || (prev.minY == curr.minY && prev.minX <= curr.minX),
-                          "Dirty rects should be sorted by minY then minX")
         }
     }
 }

@@ -14,7 +14,7 @@ final class RenderFrameBuilderBackgroundTests: XCTestCase {
         let character = FixtureCharacter(position: CellPosition(x: -2, y: 6))
         XCTAssertEqual(makeFrame(snapshot: snapshot, character: character, background: style).background, style)
         var tracking = CreatureAnimationTracking()
-        let defaulted = RenderFrameBuilder.make(snapshot: snapshot, previousSnapshot: nil, character: character, witch: nil,
+        let defaulted = RenderFrameBuilder.make(snapshot: snapshot, character: character, witch: nil,
                                                 creatures: [], blastFlash: nil, projectileSnapshots: [],
                                                 debrisSnapshots: [], rigidBodySnapshots: [],
                                                 animationTracking: &tracking)
@@ -22,14 +22,14 @@ final class RenderFrameBuilderBackgroundTests: XCTestCase {
     }
 
     func testRenderFrameDefaultsToNoBackground() {
-        let frame = RenderFrame(materialDirtyRects: [], creatures: [], particleEmitters: [], lightSources: [],
+        let frame = RenderFrame(creatures: [], particleEmitters: [], lightSources: [],
                                 camera: CameraData(targetCenter: .zero), tick: 0)
         XCTAssertEqual(frame.background, .none)
     }
 
     func testReplacingEntitiesAndBlendKeepTheBackground() {
         func frame(tick: UInt64) -> RenderFrame {
-            RenderFrame(materialDirtyRects: [], creatures: [], particleEmitters: [], lightSources: [],
+            RenderFrame(creatures: [], particleEmitters: [], lightSources: [],
                         camera: CameraData(targetCenter: .zero), tick: tick, background: style)
         }
         XCTAssertEqual(frame(tick: 1).replacingEntities(creatures: [], projectiles: [], witch: nil).background, style)
@@ -126,7 +126,7 @@ final class RenderFrameBuilderBackgroundTests: XCTestCase {
     private func makeFrame(snapshot: SimulationSnapshot, character: FixtureCharacter,
                            background: BackgroundBiomeSource) -> RenderFrame {
         var tracking = CreatureAnimationTracking()
-        return RenderFrameBuilder.make(snapshot: snapshot, previousSnapshot: nil, character: character, witch: nil,
+        return RenderFrameBuilder.make(snapshot: snapshot, character: character, witch: nil,
                                        creatures: [], blastFlash: nil, projectileSnapshots: [],
                                        debrisSnapshots: [], rigidBodySnapshots: [],
                                        animationTracking: &tracking, background: background)

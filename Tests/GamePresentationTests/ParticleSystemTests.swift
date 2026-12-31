@@ -52,7 +52,6 @@ final class ParticleSystemTests: XCTestCase {
         tick: UInt64 = 0
     ) -> RenderFrame {
         RenderFrame(
-            materialDirtyRects: [],
             creatures: [],
             particleEmitters: emitters,
             lightSources: [],

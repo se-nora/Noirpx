@@ -1042,7 +1042,6 @@ final class GamePresentationTests: XCTestCase {
         var animationTracking = CreatureAnimationTracking()
         let frame = RenderFrameBuilder.make(
             snapshot: snapshot,
-            previousSnapshot: nil,
             character: character,
             witch: nil,
             creatures: [],
@@ -1159,7 +1158,6 @@ final class GamePresentationTests: XCTestCase {
         var animationTracking = CreatureAnimationTracking()
         let frame = RenderFrameBuilder.make(
             snapshot: snapshot,
-            previousSnapshot: nil,
             character: character,
             witch: nil,
             creatures: [],

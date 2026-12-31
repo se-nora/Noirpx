@@ -51,7 +51,7 @@ final class RenderWitchTests: XCTestCase {
 
     private func makeFrame(character: FixtureCharacter, witch: WitchBody?) -> RenderFrame {
         var tracking = CreatureAnimationTracking()
-        return RenderFrameBuilder.make(snapshot: Simulation(seed: 7).snapshot, previousSnapshot: nil,
+        return RenderFrameBuilder.make(snapshot: Simulation(seed: 7).snapshot,
                                        character: character, witch: witch, creatures: [], blastFlash: nil,
                                        projectileSnapshots: [], debrisSnapshots: [], rigidBodySnapshots: [],
                                        animationTracking: &tracking)

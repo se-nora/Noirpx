@@ -49,7 +49,6 @@ final class ExplosionCameraEventTests: XCTestCase {
 
         let frame = RenderFrameBuilder.make(
             snapshot: snapshot,
-            previousSnapshot: nil,
             character: makeCharacter(at: CellPosition(x: 11, y: 11)),
             witch: nil,
             creatures: [],
@@ -90,7 +89,6 @@ final class ExplosionCameraEventTests: XCTestCase {
 
         let frame = RenderFrameBuilder.make(
             snapshot: snapshotWithOldFlash,
-            previousSnapshot: nil,
             character: makeCharacter(),
             witch: nil,
             creatures: [],
@@ -120,7 +118,6 @@ final class ExplosionCameraEventTests: XCTestCase {
 
         let frame = RenderFrameBuilder.make(
             snapshot: snapshot,
-            previousSnapshot: nil,
             character: makeCharacter(),
             witch: nil,
             creatures: [],
@@ -139,7 +136,6 @@ final class ExplosionCameraEventTests: XCTestCase {
 
         let frame = RenderFrameBuilder.make(
             snapshot: snapshot,
-            previousSnapshot: nil,
             character: makeCharacter(),
             witch: nil,
             creatures: [],
@@ -159,7 +155,6 @@ final class ExplosionCameraEventTests: XCTestCase {
 
         let frame = RenderFrameBuilder.make(
             snapshot: snapshot,
-            previousSnapshot: nil,
             character: makeCharacter(),
             witch: nil,
             creatures: [],
@@ -184,7 +179,6 @@ final class ExplosionCameraEventTests: XCTestCase {
 
         let frame = RenderFrameBuilder.make(
             snapshot: snapshot,
-            previousSnapshot: nil,
             character: makeCharacter(),
             witch: nil,
             creatures: [],
@@ -209,7 +203,6 @@ final class ExplosionCameraEventTests: XCTestCase {
 
         let frame = RenderFrameBuilder.make(
             snapshot: snapshot,
-            previousSnapshot: nil,
             character: makeCharacter(),
             witch: nil,
             creatures: [],
@@ -235,7 +228,6 @@ final class ExplosionCameraEventTests: XCTestCase {
 
         let frame = RenderFrameBuilder.make(
             snapshot: snapshot,
-            previousSnapshot: nil,
             character: makeCharacter(),
             witch: nil,
             creatures: [],
@@ -276,7 +268,6 @@ final class ExplosionCameraEventTests: XCTestCase {
 
         let frame = RenderFrameBuilder.make(
             snapshot: mutableSnapshot,
-            previousSnapshot: nil,
             character: makeCharacter(),
             witch: nil,
             creatures: [],
@@ -299,7 +290,6 @@ final class ExplosionCameraEventTests: XCTestCase {
 
         let frame = RenderFrameBuilder.make(
             snapshot: snapshot,
-            previousSnapshot: nil,
             character: makeCharacter(),
             witch: nil,
             creatures: [],

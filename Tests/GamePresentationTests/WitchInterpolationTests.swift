@@ -161,7 +161,7 @@ final class WitchInterpolationTests: XCTestCase {
     }
 
     private func frame(_ witch: RenderWitch?, tick: UInt64) -> RenderFrame {
-        RenderFrame(materialDirtyRects: [], creatures: [], particleEmitters: [], lightSources: [],
+        RenderFrame(creatures: [], particleEmitters: [], lightSources: [],
                     camera: CameraData(targetCenter: .zero), tick: tick, witch: witch)
     }
 

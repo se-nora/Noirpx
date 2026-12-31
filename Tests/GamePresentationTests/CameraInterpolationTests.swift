@@ -675,7 +675,6 @@ final class CameraInterpolationTests: XCTestCase {
         var animationTracking = CreatureAnimationTracking()
         return RenderFrameBuilder.make(
             snapshot: snapshot,
-            previousSnapshot: nil,
             character: makeTestCharacter(at: characterCenter),
             witch: nil,
             creatures: [],
@@ -887,7 +886,6 @@ final class CameraInterpolationTests: XCTestCase {
             events: events
         )
         return RenderFrame(
-            materialDirtyRects: [],
             creatures: [],
             particleEmitters: [],
             lightSources: [],

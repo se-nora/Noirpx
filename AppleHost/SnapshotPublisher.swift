@@ -350,7 +350,6 @@ final class SnapshotPublisher {
     ) -> RenderFrame {
         RenderFrameBuilder.make(
             snapshot: snapshot,
-            previousSnapshot: nil,
             character: character,
             witch: witch,
             creatures: creatures,

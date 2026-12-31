@@ -46,7 +46,6 @@ final class BackgroundCompositionTests: XCTestCase {
     private func makeFrame(background: BackgroundBiomeSource, tick: UInt64 = 0,
                            lights: [RenderLightSource] = []) -> RenderFrame {
         RenderFrame(
-            materialDirtyRects: [],
             creatures: [],
             particleEmitters: [],
             lightSources: lights,

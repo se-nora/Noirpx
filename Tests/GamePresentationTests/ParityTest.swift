@@ -24,7 +24,6 @@ final class ParityTest: XCTestCase {
         
         let frame = RenderFrameBuilder.make(
             snapshot: snapshot,
-            previousSnapshot: nil,
             character: run.character,
             witch: nil,
             creatures: parityCreatures(run),
@@ -84,7 +83,6 @@ final class ParityTest: XCTestCase {
         let config = CaveBiomeRoster.config(forLevel: 1, height: 256)
         var run = try CaveRun(seed: seed, width: 512, height: 256, level: 1, biomeConfig: config)
         _ = FixtureCharacter(position: run.world.spawn)
-        var previousSnapshot: SimulationSnapshot? = nil
         var animationTracking = CreatureAnimationTracking()
         
         for tick in 0..<50 {
@@ -96,7 +94,6 @@ final class ParityTest: XCTestCase {
             let snapshot = run.simulation.snapshot
             let frame = RenderFrameBuilder.make(
                 snapshot: snapshot,
-                previousSnapshot: previousSnapshot,
                 character: run.character,
                 witch: nil,
                 creatures: parityCreatures(run),
@@ -156,7 +153,6 @@ final class ParityTest: XCTestCase {
                     break
                 }
             }
-            previousSnapshot = snapshot
         }
         print("Parity multi-tick: PASS")
     }
@@ -172,7 +168,6 @@ final class ParityTest: XCTestCase {
         let snapshot = run.simulation.snapshot
         let frame = RenderFrameBuilder.make(
             snapshot: snapshot,
-            previousSnapshot: nil,
             character: run.character,
             witch: nil,
             creatures: run.creatures,
@@ -223,7 +218,6 @@ final class ParityTest: XCTestCase {
         let config = CaveBiomeRoster.config(forLevel: 1, height: 256)
         var run = try CaveRun(seed: seed, width: 512, height: 256, level: 1, biomeConfig: config)
         _ = FixtureCharacter(position: run.world.spawn)
-        var previousSnapshot: SimulationSnapshot? = nil
         var animationTracking = CreatureAnimationTracking()
         
         for tick in 0..<20 {
@@ -234,7 +228,6 @@ final class ParityTest: XCTestCase {
             let snapshot = run.simulation.snapshot
             let frame = RenderFrameBuilder.make(
                 snapshot: snapshot,
-                previousSnapshot: previousSnapshot,
                 character: run.character,
                 witch: nil,
                 creatures: run.creatures,
@@ -244,7 +237,6 @@ final class ParityTest: XCTestCase {
                 rigidBodySnapshots: snapshot.rigidBodies,
                 animationTracking: &animationTracking
             )
-            previousSnapshot = snapshot
 
             let viewport = FixtureViewport(
                 drawableWidth: Double(FixtureViewport.longEdgeCells),
@@ -337,7 +329,6 @@ final class ParityTest: XCTestCase {
         }
         let frame = RenderFrameBuilder.make(
             snapshot: snapshot,
-            previousSnapshot: nil,
             character: run.character,
             witch: nil,
             creatures: parityCreatures(run),

@@ -163,7 +163,6 @@ enum InterpolationScene {
         cameraTarget: SIMD2<Float> = SIMD2<Float>(20, 10)
     ) -> RenderFrame {
         RenderFrame(
-            materialDirtyRects: [CellRect(minX: 0, minY: 0, maxX: 31, maxY: 31)],
             creatures: creatures,
             particleEmitters: [emitter],
             lightSources: lights,
@@ -196,7 +195,6 @@ enum InterpolationScene {
             )
         }
         return RenderFrame(
-            materialDirtyRects: frame.materialDirtyRects,
             creatures: creatures,
             particleEmitters: frame.particleEmitters,
             lightSources: frame.lightSources,

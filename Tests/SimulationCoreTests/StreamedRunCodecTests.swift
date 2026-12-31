@@ -186,13 +186,12 @@ final class StreamedRunCodecTests: XCTestCase {
     /// sanctuary byte) and version 3 saves (no flows section), none of them
     /// with a wand section, version 5 saves (no debris section, like all
     /// before them), version 6 saves (no gold section), version 7 saves (no
-    /// material throws), version 8 saves (residency of a wider view) and
-    /// version 9 saves (shorter thermal entries) are rejected, not migrated.
+    /// material throws), version 8 saves (residency of a wider view),
+    /// version 9 saves (shorter thermal entries) and version 10 saves (a 5 × 9
+    /// character) are rejected, not migrated.
     func testRejectsUnknownFormatVersion() throws {
         let encoded = try baseEncoding()
-        XCTAssertEqual(Array(encoded.bytes[4..<6]), u16(10))
-        assertDecodeThrows(patched(encoded, .header, at: 4, u16(8)), .unknownFormatVersion(8))
-        assertDecodeThrows(patched(encoded, .header, at: 4, u16(9)), .unknownFormatVersion(9))
+        XCTAssertEqual(Array(encoded.bytes[4..<6]), u16(11))
         assertDecodeThrows(patched(encoded, .header, at: 4, u16(1)), .unknownFormatVersion(1))
         var versionOne = replacing(encoded, [.vitals: [], .wand: [], .debris: [], .gold: []])
         versionOne.replaceSubrange(4..<6, with: u16(1))
@@ -211,8 +210,9 @@ final class StreamedRunCodecTests: XCTestCase {
         var versionSix = replacing(encoded, .gold, with: [])
         versionSix.replaceSubrange(4..<6, with: u16(6))
         assertDecodeThrows(versionSix, .unknownFormatVersion(6), "a version 6 layout")
-        assertDecodeThrows(patched(encoded, .header, at: 4, u16(7)), .unknownFormatVersion(7))
-        assertDecodeThrows(patched(encoded, .header, at: 4, u16(11)), .unknownFormatVersion(11))
+        for version: UInt16 in [7, 8, 9, 10, 12] {
+            assertDecodeThrows(patched(encoded, .header, at: 4, u16(version)), .unknownFormatVersion(version))
+        }
     }
 
     func testRejectsOtherTerrainVersion() throws {
@@ -229,6 +229,8 @@ final class StreamedRunCodecTests: XCTestCase {
                            "a terrain version 5 save, whose generated cells had no temperature")
         assertDecodeThrows(patched(encoded, .header, at: 6, u16(6)), .terrainVersionMismatch(6),
                            "a terrain version 6 save, from before the spawn pad")
+        assertDecodeThrows(patched(encoded, .header, at: 6, u16(7)), .terrainVersionMismatch(7),
+                           "a terrain version 7 save, with a spawn pad for the 5 × 9 character")
     }
 
     func testRejectsCaveRunBytes() throws {

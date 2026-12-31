@@ -935,8 +935,11 @@ extension Creature {
                 startWindUp(spec: spec, target: aim.anchor)
 
             case .suicideBlast:
-                // Trigger when player is close.
-                guard distance <= 4 else { return }
+                // Trigger when a cell of the target's body is within 2 cells of the center.
+                let isTargetInReach = (-2...2).contains { dy in
+                    (-2...2).contains { dx in characterBody.contains(CellPosition(x: center.x + dx, y: center.y + dy)) }
+                }
+                guard isTargetInReach else { return }
                 startWindUp(spec: spec, target: center)
 
             case .cowardFlee:

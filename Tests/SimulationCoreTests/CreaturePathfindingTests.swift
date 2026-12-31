@@ -516,7 +516,8 @@ final class CreaturePathfindingTests: XCTestCase {
     }
 
     func testPlayerAboveDoesNotCausePacing() throws {
-        for (pillarHeight, worldHeight) in [(8, 48), (30, 64)] {
+        // On the high pillar her centre is still within the scuttler's detection radius.
+        for (pillarHeight, worldHeight) in [(8, 48), (26, 64)] {
             var cells = flatFloor()
             fill(&cells, x: 70...77, y: 16...(15 + pillarHeight))
             var run = try authoredRun(height: worldHeight, cells: cells,
@@ -649,7 +650,7 @@ final class CreaturePathfindingTests: XCTestCase {
         run.enterSanctuary(unlockedSpellIds: [])
         let player = run.character.position
         let x = player.x - 12
-        let floor = try XCTUnwrap((0..<player.y + 4).reversed().first {
+        let floor = try XCTUnwrap((0..<run.character.cameraCenter.y).reversed().first {
             run.simulation.materialForGameplay(at: cell(x, $0)) != .empty
         })
         XCTAssertNotNil(run.addCreature(kind: .crawler, at: cell(x, floor + 1)))

@@ -4,6 +4,11 @@
 import Foundation
 import XCTest
 
+extension CaveSpawnTemplate {
+    /// Steps left from the spawn until the whole body is over the shaft, clear of the pad.
+    static let walkOffSteps = bodyLeft + bodyWidth - (shaftLeft + shaftWidth)
+}
+
 /// Per-tick observations of one replay: one row of words per advanced tick, in order.
 typealias ReplayTrace = [[UInt64]]
 

@@ -1,4 +1,5 @@
-/// The witch's two-bone chains, solved with integer inverse kinematics.
+/// The witch's two-bone chains, solved with integer inverse kinematics in the
+/// units of the pose tables (`WitchRig.referenceHeight`).
 enum WitchLimb {
     case legNear, legFar, armNear, armFar
     /// From the near elbow to the near hand, with the wand tip as middle joint.
@@ -11,7 +12,7 @@ enum WitchLimb {
         case .legFar: 201_546
         case .armNear: 84_800
         case .armFar: 83_200
-        case .wand: 288_320
+        case .wand: 240_041
         }
     }
 
@@ -22,7 +23,7 @@ enum WitchLimb {
         case .legFar: 200_458
         case .armNear: 65_344
         case .armFar: 65_600
-        case .wand: 86_528
+        case .wand: 86_489
         }
     }
 

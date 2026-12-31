@@ -102,7 +102,7 @@ final class WitchMotionCharacterTests: XCTestCase {
                 input = try walk.tick(snapshot, horizontal: 1)
             }
             XCTAssertEqual(input.stepUpCells, cells)
-            XCTAssertEqual(walk.motion.impulseDip, 220)
+            XCTAssertEqual(walk.motion.impulseDip, cells == 1 ? 144 : 220)
             for _ in 0..<6 {
                 try walk.tick(snapshot, horizontal: 1)
             }

@@ -588,16 +588,32 @@ final class StreamedRunSaveSlotHostTests: XCTestCase {
 
     // MARK: - Vitals: a hurt run keeps its health, a dead run is not saved
 
-    /// Paints, for the worker's next tick, lava into the character's 5 × 9 body
-    /// and a solid ring around it (77 cells, as `StreamedRunVitalsTests` does):
-    /// 45 lava cells cost 45 × 142 thousandths a tick.
+    /// Paints, for the worker's next tick, lava into the character's 7 × 16 body
+    /// (112 cells, 112 × 142 thousandths a tick) and a solid ring around it. The
+    /// 162 cells exceed the `Simulation.maxSpellCommandsPerTick` that every tick
+    /// after the first applies, so there the ring stays partly open; a test that
+    /// measures the damage paints the ring a tick ahead.
     private func paintLavaPocket(_ worker: SimulationWorker, around character: FixtureCharacter) {
+        paintLavaBody(worker, of: character)
+        paintSolidRing(worker, around: character)
+    }
+
+    private func paintLavaBody(_ worker: SimulationWorker, of character: FixtureCharacter) {
+        let origin = character.position
+        for y in origin.y..<(origin.y + FixtureCharacter.height) {
+            for x in origin.x..<(origin.x + FixtureCharacter.width) {
+                worker.enqueueCommand(.paint(at: CellPosition(x: x, y: y), material: .lava), targetTick: 0)
+            }
+        }
+    }
+
+    private func paintSolidRing(_ worker: SimulationWorker, around character: FixtureCharacter) {
         let origin = character.position
         for y in (origin.y - 1)...(origin.y + FixtureCharacter.height) {
             for x in (origin.x - 1)...(origin.x + FixtureCharacter.width) {
                 let cell = CellPosition(x: x, y: y)
-                let material: Material = character.contains(cell) ? .lava : .solid
-                worker.enqueueCommand(.paint(at: cell, material: material), targetTick: 0)
+                guard !character.contains(cell) else { continue }
+                worker.enqueueCommand(.paint(at: cell, material: .solid), targetTick: 0)
             }
         }
     }
@@ -620,10 +636,12 @@ final class StreamedRunSaveSlotHostTests: XCTestCase {
         let worker = model.simulationWorker
         let run = try XCTUnwrap(worker.streamedRunForTesting)
         XCTAssertEqual(run.seed, seed)
-        paintLavaPocket(worker, around: run.character)
+        paintSolidRing(worker, around: run.character)
+        worker.pump(steps: 1)
+        paintLavaBody(worker, of: run.character)
         worker.pump(steps: 1)
         let hurt = try XCTUnwrap(worker.streamedRunForTesting)
-        XCTAssertEqual(hurt.vitals.healthThousandths, PlayerVitals.baseMaxHealth * 1_000 - 45 * 142)
+        XCTAssertEqual(hurt.vitals.healthThousandths, PlayerVitals.baseMaxHealth * 1_000 - 112 * 142)
         XCTAssertEqual(hurt.vitals.outcome, .playing)
         XCTAssertEqual(hurt.vitals.lastDamageCause, .lava)
 

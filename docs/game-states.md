@@ -8,7 +8,7 @@ state under test, so never infer the state from the command you ran: read
 
 A 2D side-view cave game in which every pixel is a material. The character is a
 small witch in a dark purple robe and pointed hat who holds a wand with a
-glowing tip; her hit box is 5 x 9 cells. The app opens on the title menu; launch
+glowing tip; her hit box is 7 x 16 cells. The app opens on the title menu; launch
 options and settings never start a run by themselves.
 
 - **Cave Run** (New Run, then a seed; or Daily Run): the real game, with

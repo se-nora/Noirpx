@@ -187,7 +187,7 @@ Header, 24 bytes:
 | 0 | 4 | magic, ASCII `NRSV` = `0x4E 0x52 0x53 0x56` |
 | 4 | 2 | format version, `1` |
 | 6 | 2 | flags, defined per format version: format 1 defines none (`0`; nonzero is rejected), run format 11 defines bit 0 (a sanctuary block follows the pickup block), bit 1 (a perk block ends the sanctuary block), bit 2 (the sanctuary shop is one typed offer list), bit 3 (a creature-relations block follows the pickup and sanctuary blocks), bit 4 (the sanctuary shop was rerolled, one reroll byte ends the sanctuary block), bit 5 (a boss encounter block follows the creature-relations block) and bit 6 (a wand parts block ends the content); bits 1, 2 and 4 are valid only with the bits below them (bit 4 needs bits 0, 1 and 2), bits 3 and 6 with any of them and bit 5 with none of the sanctuary bits, so the accepted values are `0x0000`, `0x0001`, `0x0003`, `0x0007` and `0x0017`, each with or without `0x0008` and `0x0040`, plus `0x0020`, `0x0028`, `0x0060` and `0x0068`, and the encoder writes `0x0000`, `0x0007` or `0x0017`, with or without `0x0008` and `0x0040`, or `0x0020`, `0x0028`, `0x0060` or `0x0068` |
-| 8 | 2 | rules version, `39` |
+| 8 | 2 | rules version, `40` |
 | 10 | 2 | digest version, `24` |
 | 12 | 4 | payload byte count u32, excluding the header |
 | 16 | 8 | material digest u64 of the saved world (digest version 24) |
@@ -360,7 +360,7 @@ Three independent numbers appear in the header:
   rejected. Trailing bytes and unknown flags are rejected rather than skipped,
   so v1 is deliberately not forward-compatible. Flags are defined per format
   version; a bit the version does not define is rejected as `unsupportedFlags`.
-- **Rules version** (39): the deterministic ruleset. It must be bumped whenever
+- **Rules version** (40): the deterministic ruleset. It must be bumped whenever
   the same seed, commands, and active region could produce a different state
   than under the previous rules (movement order, reaction order, thermal
   constants, RNG, material identifier reuse, character/course/warden behavior).
@@ -405,7 +405,7 @@ log; it records no input history.
 public struct SaveCodec: Sendable {
     public static let headerByteCount = 24
     public static let formatVersion: UInt16 = 1
-    public static let rulesVersion: UInt16 = 39
+    public static let rulesVersion: UInt16 = 40
     public static let digestVersion = UInt16(SimulationSnapshot.digestVersion)  // 24
 
     public static let maximumPayloadBytes = 16 * 1024 * 1024
@@ -474,7 +474,7 @@ command-enqueueing API other than validated restoration.
 ## Version 11: canonical run format
 
 The canonical `encodeRun`/`decodeRun` format is v11 (`SaveCodec.runFormatVersion`)
-with `rulesVersion = 39` and `digestVersion = 24`. A file is the 24-byte header,
+with `rulesVersion = 40` and `digestVersion = 24`. A file is the 24-byte header,
 the content (the blocks below) and an 8-byte checksum:
 
 | Part | Size | Holds |
@@ -562,7 +562,7 @@ omitted and therefore have zero motion on restore. The arrays are part of the
 chunk snapshot and the saved-world digest.
 
 The Beacon Run v1 layout appends the same two motion fields after `turnCount`
-(23 bytes per nonempty cell) and shares `rulesVersion = 39` with the canonical
+(23 bytes per nonempty cell) and shares `rulesVersion = 40` with the canonical
 run format. The legacy Cave Run v3 encoder does not carry motion.
 
 ### Liquid flow block
@@ -592,7 +592,7 @@ component beyond `FlowVelocity.maximumMagnitudeQ8` (2,048) throw
 The change adds no rules, so it leaves `rulesVersion` as it was; the exact
 `digestVersion` check (24) rejects every file of another digest version with
 `SaveError.unsupportedDigestVersion`, and no migration exists. The streamed run
-format (NRSW version 10) stores the same field as its flows section, see
+format (NRSW version 11) stores the same field as its flows section, see
 below.
 
 The player's status block follows the u16 modifiers: seven
@@ -648,7 +648,7 @@ restored run starts with an empty palette.
 
 Decode rejects other canonical run formats and rules rather than migrating
 them: a format 10 save fails with `SaveError.unknownFormatVersion(10)`, and a save
-at `rulesVersion` 38 or earlier (Beacon Run v1 included) fails with
+at `rulesVersion` 39 or earlier (Beacon Run v1 included) fails with
 `SaveError.unsupportedRulesVersion`. Version 30 is the creature relations:
 creature factions, packs, provocation and target locks decide whom a creature
 attacks, so the same seed, commands and region no longer reproduce a run
@@ -668,13 +668,16 @@ run that was saved.
 Version 36 is where the nine terrain tier materials (IDs 21 to 29) and their
 rules exist: the default biome bands generate them, so the same seed, commands
 and region no longer reproduce a run recorded under 35.
-Version 38 is where Cave Run caves have room for the planned 7x16 body: the same
+Version 38 is where Cave Run caves have room for a 7x16 body: the same
 seed generates another cave, so a run saved before it could not resume in the
 world it was saved in.
 Version 39 is where heat is energy: each cell stores a temperature and latent
 heat, the heat exchange pass runs in every tick, reactions pay for what they
 heat, and slime and magic liquid count their turns in `turnCount`, so the same
 seed, commands and region no longer reproduce a run recorded under 38.
+Version 40 is where the character is 7x16 cells: the body of an earlier save can
+stand where the larger one does not fit, and the same inputs no longer reproduce
+a run recorded under 39.
 Motion is validated, never clamped:
 empty/non-profile cells require zeroes; sand velocity is [-512, 0], water
 [-768, 0], Steam [0, 1024], and remainders [-255, 255]. Invalid entries throw
@@ -1068,18 +1071,18 @@ terrain has no sanctuary rooms), a version-3 file (it has no flows
 section), a version-4 file (it has no wand section), a version-5 file (it
 has no debris section), a version-6 file (it has no gold section), a
 version-7 file (its debris section has no origins and no queued throws), a
-version-8 file (its focus is clamped for a wider view) and a version-9 file
+version-8 file (its focus is clamped for a wider view), a version-9 file
 (its thermal entries hold the old heat number and no temperature, latent heat
-or turn count); such a
+or turn count) and a version-10 file (its character is 5 × 9 cells); such a
 slot keeps its files and is not marked damaged. Any other
 decode error, `invalidVitals` among them, reads as "save is damaged".
 
 ### Layout
 
-Little-endian, version 10:
+Little-endian, version 11:
 
-1. **header** (8 B): magic `4E 52 53 57`, `formatVersion` u16 = 10,
-   `StreamedWorldGenerator.terrainVersion` u16 = 7.
+1. **header** (8 B): magic `4E 52 53 57`, `formatVersion` u16 = 11,
+   `StreamedWorldGenerator.terrainVersion` u16 = 8.
 2. **run** (37 B): seed u64, completed tick u64, random state u64, start tag
    u8 (0 spawn pad with parameter 0, 1 corridor with its depth, 2 gallery with
    its band) and parameter i32, focus x and y i32.
@@ -1187,10 +1190,10 @@ its limit and the remaining bytes before anything is allocated).
 | Workers | `1...SimulationSchedule.maximumWorkerCount` contains `decode(_:workers:)`'s `workers`, checked before any byte | `SimulationError.invalidWorkerCount` |
 | Input length | `maximumEncodedByteCount` = 316,478,429 (every section at its limit) | `oversizedInput` |
 | Any read past the end | | `truncated(section)` |
-| Magic, version, terrain | NRSW, 10, `terrainVersion` | `badMagic`, `unknownFormatVersion`, `terrainVersionMismatch` |
+| Magic, version, terrain | NRSW, 11, `terrainVersion` | `badMagic`, `unknownFormatVersion`, `terrainVersionMismatch` |
 | Start | known tag, start position computable | `invalidStart` |
 | Focus | inside `StreamedWorld.worldCells`; equal to `StreamedRun.focus(forCameraCenter:)` of the character | `focusOutsideWorld`, `focusMismatch` |
-| Character body | every cell of the 5 × 9 body within `Simulation.coordinateBounds` (±1,000,000) | `characterOutOfBounds` |
+| Character body | every cell of the 7 × 16 body within `Simulation.coordinateBounds` (±1,000,000) | `characterOutOfBounds` |
 | Character fields | bools 0/1; velocity −12…12; remainder −3…3; impact 0…12; fall distance 0…2 × coordinate limit; levitation 0…max; fall start only while airborne, within coordinate bounds | `invalidCharacterField(field)` |
 | Vitals | outcome 0/1 and known cause codes; health 0…100,000; causes among the run's (`StreamedRun.damageCauses`: lava, acid, fire, fall damage, contact, explosion, creature projectile); died exactly at health 0; a cause of death only when dead, equal to the last damage cause; a last damage cause exactly when below full health; used sanctuaries only in bits 0…6 (one per room) | `invalidVitals(field)` |
 | Wand | capacity `1...8`; slot count equal to capacity; active slot below capacity; cast delay, recharge and spread `0...Int32.max`; slot and modifier flags 0/1; reserved byte 0; blueprint id length `1...15` and the id in `RecipeRegistry`; cooldown at most the blueprint's; current mana at most the maximum | `invalidWand(field)` (`capacity`, `slotCount`, `activeSlot`, `stats`, `slotFlag`, `blueprintId`, `reservedByte`, `modifierFlag`, `cooldown`, `manaCurrent`), `unknownBlueprintId` |

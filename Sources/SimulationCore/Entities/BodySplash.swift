@@ -1,8 +1,8 @@
 /// The material a character's body throws up when it falls into a liquid or
 /// lands hard on sand.
 enum BodySplash {
-    /// Liquid cells inside the body from which on it counts as immersed.
-    private static let immersedCellCount = 5
+    /// Liquid cells inside the body from which on it counts as immersed: one row of it.
+    private static let immersedCellCount = FixtureCharacter.width
     /// The character's terminal speed. A faster entry, which only an edited
     /// save can hold, throws as much as this one.
     private static let maximumEntrySpeed = 12
@@ -40,7 +40,8 @@ enum BodySplash {
         let excess = min(speed, maximumEntrySpeed) - FixtureCharacter.safeLandingSpeed - 1
         let margin = 2 + excess / 3
         let body = after.bodyRect
-        return sideThrows(left: body.minX - margin...body.minX + 1, right: body.minX + 3...body.maxX + margin,
+        let middleX = body.minX + FixtureCharacter.width / 2
+        return sideThrows(left: body.minX - margin...middleX - 1, right: middleX + 1...body.maxX + margin,
                           rows: body.minY...body.maxY, rise: baseRise + 40 * Int32(excess),
                           cellLimit: margin + 2, matter: .liquid)
     }

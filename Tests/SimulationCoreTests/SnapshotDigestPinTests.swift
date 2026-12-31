@@ -18,7 +18,7 @@ import XCTest
 /// (only the cave pins moved); lava containment, which turns the leaking edges
 /// of generated pools to rock (only the cave pins moved); the 427-cell default
 /// view, which keeps fewer chunks resident around the focus (only the streamed
-/// pins moved); rulesVersion 38, caves with room for `PlannedBody` (only
+/// pins moved); rulesVersion 38, caves with room for a 7 x 16 body (only
 /// the cave pins moved); and digest version 24, which replaced the heat of
 /// every cell with its temperature, latent heat and turn count and set the heat
 /// pass running (all pins moved).

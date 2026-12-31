@@ -126,7 +126,8 @@ final class PickupSaveTests: XCTestCase {
         XCTAssertEqual(control.creatures.first { $0.id == crawlerId }?.alive, true)
 
         let characterX = control.character.position.x
-        let fallingStart = try fallingCell(in: control, fromX: characterX + 6)
+        // 2 cells right of her body: outside the collect radius of 1, so it cannot fall into her.
+        let fallingStart = try fallingCell(in: control, fromX: characterX + FixtureCharacter.width + 1)
         let restingStart = try restingCell(in: control, fromX: characterX + 12)
         control.testAppendPickup(.flask(FlaskFill(material: .water, cells: 6)), at: control.character.position)
         control.testAppendPickup(.gold(amount: 11), at: control.character.position)
@@ -553,10 +554,16 @@ final class PickupSaveTests: XCTestCase {
         assertThrows(.unsupportedRulesVersion(38), "decode") { _ = try codec.decodeRun(bytes) }
     }
 
-    func testSavesStampRulesVersion39() throws {
+    func testRejectsRulesVersion39() throws {
+        var bytes = try codec.encodeRun(try baseState(pickups: []))
+        patch(&bytes, at: 8, 39, width: 2)
+        assertThrows(.unsupportedRulesVersion(39), "decode") { _ = try codec.decodeRun(bytes) }
+    }
+
+    func testSavesStampRulesVersion40() throws {
         let bytes = try codec.encodeRun(try baseState(pickups: []))
-        XCTAssertEqual(SaveCodec.rulesVersion, 39)
-        XCTAssertEqual(Array(bytes[8..<10]), [39, 0])
+        XCTAssertEqual(SaveCodec.rulesVersion, 40)
+        XCTAssertEqual(Array(bytes[8..<10]), [40, 0])
     }
 
     // MARK: - Wand part pickups

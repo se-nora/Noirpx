@@ -23,8 +23,8 @@ public struct BossArena: Equatable, Sendable {
     private static let stepFloorRow = 6
     private static let stepColumn = 83
     private static let exitWellColumn = 89
-    /// The planned body and 3 rows of headroom.
-    static let doorHeight = PlannedBody.height + 3
+    /// The body and 3 rows of headroom.
+    static let doorHeight = FixtureCharacter.height + 3
     private static let interiorColumns = wallThickness..<(width - wallThickness)
     private static let interiorRows = wallThickness..<(height - wallThickness)
 
@@ -84,9 +84,12 @@ public struct BossArena: Equatable, Sendable {
         }
     }
 
-    /// Bottom-left cell of the boss body at rest.
+    /// Bottom-left cell of the boss body at rest: right above the head of a
+    /// character standing on the main floor, without a gap. A higher boss leaves
+    /// too little room under the roof, where the fire of a firebolt fight builds
+    /// up by about a row per shot and then stops the later shots.
     public var bossHome: CellPosition {
-        bodyOrigin(column: 43, row: 22, bodyWidth: Self.bossBodyWidth)
+        bodyOrigin(column: 43, row: Self.mainFloorRow + FixtureCharacter.height, bodyWidth: Self.bossBodyWidth)
     }
 
     /// Bottom-left cells of the summoned bodies, in the order they are used.

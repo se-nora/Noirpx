@@ -8,27 +8,27 @@ final class CharacterDigTests: XCTestCase {
 
     // MARK: - Helpers
 
-    /// Player body spans x 50...54, y 5...13 on a solid floor at y = 4. The
-    /// camera center is (52, 9), so reach spans x 49...55, y 6...12.
+    /// Player body spans x 50...56, y 5...20 on a solid floor at y = 4. The
+    /// camera center is (53, 13), so reach spans x 49...57, y 9...17.
     private let playerPosition = CellPosition(x: 50, y: 5)
-    /// Rock within reach: the middle of the right edge and its lowest corner.
-    private let rockNear = CellPosition(x: 55, y: 9)
-    private let rockCorner = CellPosition(x: 55, y: 12)
+    /// Rock within reach: the middle of the right edge and its top corner.
+    private let rockNear = CellPosition(x: 57, y: 13)
+    private let rockCorner = CellPosition(x: 57, y: 17)
     /// Rock one column and one row beyond reach.
-    private let rockFar = CellPosition(x: 56, y: 9)
-    private let rockAbove = CellPosition(x: 55, y: 13)
+    private let rockFar = CellPosition(x: 58, y: 13)
+    private let rockAbove = CellPosition(x: 57, y: 18)
     /// Empty cell within reach.
-    private let airCell = CellPosition(x: 49, y: 7)
+    private let airCell = CellPosition(x: 49, y: 11)
     /// Indestructible cell within reach.
-    private let wallCell = CellPosition(x: 49, y: 9)
+    private let wallCell = CellPosition(x: 49, y: 13)
 
     private func makeRun(seed: UInt64 = 7, extra: [CellPosition: Material] = [:]) throws -> CaveRun {
         var cells: [CellPosition: Material] = [:]
         for x in 0..<64 {
             cells[CellPosition(x: x, y: 4)] = .solid
         }
-        for x in 55...57 {
-            for y in 5...13 {
+        for x in 57...59 {
+            for y in 5...20 {
                 cells[CellPosition(x: x, y: y)] = .solid
             }
         }
@@ -92,7 +92,7 @@ final class CharacterDigTests: XCTestCase {
         XCTAssertNotEqual(run.simulation.snapshot.digest, control.simulation.snapshot.digest)
     }
 
-    func testDigReachIsChebyshevThree() throws {
+    func testDigReachIsChebyshevFlaskReach() throws {
         var run = try makeRun()
         XCTAssertEqual(material(run, at: rockNear), .solid)
         XCTAssertEqual(material(run, at: rockCorner), .solid)
@@ -112,31 +112,31 @@ final class CharacterDigTests: XCTestCase {
 
     func testDigRejectsOutOfCoordinateBounds() throws {
         let edge = Simulation.coordinateBounds
-        // Each target is within Chebyshev 3 of the camera center and outside the
+        // Each target is within `flaskReach` of the camera center and outside the
         // body, so only the bounds check rejects it.
-        try assertDigRejected(at: CellPosition(x: edge.upperBound + 1, y: 9)) { run in
-            run.character = FixtureCharacter(position: CellPosition(x: edge.upperBound - 4, y: 5))
+        try assertDigRejected(at: CellPosition(x: edge.upperBound + 1, y: 13)) { run in
+            run.character = FixtureCharacter(position: CellPosition(x: edge.upperBound - FixtureCharacter.width + 1, y: 5))
         }
-        try assertDigRejected(at: CellPosition(x: edge.lowerBound - 1, y: 9)) { run in
+        try assertDigRejected(at: CellPosition(x: edge.lowerBound - 1, y: 13)) { run in
             run.character = FixtureCharacter(position: CellPosition(x: edge.lowerBound, y: 5))
         }
-        try assertDigRejected(at: CellPosition(x: 5, y: edge.upperBound + 1)) { run in
-            run.character = FixtureCharacter(position: CellPosition(x: 0, y: edge.upperBound - 6))
+        try assertDigRejected(at: CellPosition(x: FixtureCharacter.width, y: edge.upperBound + 1)) { run in
+            run.character = FixtureCharacter(position: CellPosition(x: 0, y: edge.upperBound - 11))
         }
-        try assertDigRejected(at: CellPosition(x: 5, y: edge.lowerBound - 1)) { run in
-            run.character = FixtureCharacter(position: CellPosition(x: 0, y: edge.lowerBound - 2))
+        try assertDigRejected(at: CellPosition(x: FixtureCharacter.width, y: edge.lowerBound - 1)) { run in
+            run.character = FixtureCharacter(position: CellPosition(x: 0, y: edge.lowerBound - 5))
         }
     }
 
     func testDigRejectsExtremeCoordinatesWithoutTrapping() throws {
-        try assertDigRejected(at: CellPosition(x: Int.max, y: 9))
-        try assertDigRejected(at: CellPosition(x: Int.min, y: 9))
-        try assertDigRejected(at: CellPosition(x: 52, y: Int.max))
-        try assertDigRejected(at: CellPosition(x: 52, y: Int.min))
+        try assertDigRejected(at: CellPosition(x: Int.max, y: 13))
+        try assertDigRejected(at: CellPosition(x: Int.min, y: 13))
+        try assertDigRejected(at: CellPosition(x: 53, y: Int.max))
+        try assertDigRejected(at: CellPosition(x: 53, y: Int.min))
     }
 
     func testDigRejectsCellInsideBody() throws {
-        let inside = CellPosition(x: 52, y: 9)
+        let inside = CellPosition(x: 53, y: 13)
         let extra: [CellPosition: Material] = [inside: .solid]
         XCTAssertEqual(material(try makeRun(extra: extra), at: inside), .solid)
         try assertDigRejected(at: inside, extra: extra)
@@ -199,10 +199,10 @@ final class CharacterDigTests: XCTestCase {
     }
 
     func testDugGoldIsNotCredited() throws {
-        let goldCell = CellPosition(x: 55, y: 11)
-        // (54, 10) is a body cell; it only stops the powder gold sliding
+        let goldCell = CellPosition(x: 57, y: 15)
+        // (56, 14) is a body cell; it only stops the powder gold sliding
         // diagonally, as a fixture detail.
-        var run = try makeRun(extra: [goldCell: .gold, CellPosition(x: 54, y: 10): .solid])
+        var run = try makeRun(extra: [goldCell: .gold, CellPosition(x: 56, y: 14): .solid])
         XCTAssertEqual(material(run, at: goldCell), .gold)
 
         XCTAssertTrue(run.dig(at: goldCell))
@@ -232,8 +232,8 @@ final class CharacterDigTests: XCTestCase {
     // MARK: - Determinism
 
     func testScriptedDigReplayIsDeterministic() throws {
-        let targets: [Int: CellPosition] = [0: rockNear, 2: CellPosition(x: 55, y: 10),
-                                            4: CellPosition(x: 55, y: 8), 6: rockCorner]
+        let targets: [Int: CellPosition] = [0: rockNear, 2: CellPosition(x: 57, y: 14),
+                                            4: CellPosition(x: 57, y: 12), 6: rockCorner]
         func play(_ run: inout CaveRun, skipping skipped: Int? = nil) throws {
             for tick in 0..<12 {
                 if let target = targets[tick], tick != skipped {

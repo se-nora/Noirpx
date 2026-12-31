@@ -295,10 +295,10 @@ final class PitchTests: XCTestCase {
     }
 
     func testPulseStillTreatsPitchAsBlocking() {
-        let obstacle = p(6, 2)
+        let obstacle = p(FixtureCharacter.width + 1, 2)
         let trace = BeaconRun.tracePulse(from: p(0), facing: 1) { $0 == obstacle ? .pitch : .empty }
         XCTAssertTrue(trace.cells.contains(obstacle))
-        XCTAssertFalse(trace.cells.contains(p(7, 2)))
+        XCTAssertFalse(trace.cells.contains(p(FixtureCharacter.width + 2, 2)))
         XCTAssertTrue(trace.sand.isEmpty)
     }
 }

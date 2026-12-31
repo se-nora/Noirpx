@@ -25,20 +25,20 @@ final class FixtureCharacterTests: XCTestCase {
     }
 
     func testFallLandWalkAndWallCollision() throws {
-        let wall = (0..<9).map { (CellPosition(x: 6, y: -1 + $0), Material.solid) }
+        let wall = (0..<FixtureCharacter.height).map { (CellPosition(x: 6, y: -1 + $0), Material.solid) }
         let snapshot = try world(extra: wall)
         var character = try landed(in: snapshot)
         for _ in 0..<20 {
             try character.advance(snapshot: snapshot, horizontal: 1, jump: false)
         }
-        XCTAssertEqual(character.position, CellPosition(x: 1, y: -1))
+        XCTAssertEqual(character.position, CellPosition(x: -1, y: -1))
         XCTAssertTrue(character.grounded)
         try character.advance(snapshot: snapshot, horizontal: -1, jump: false)
-        XCTAssertEqual(character.position.x, 0)
+        XCTAssertEqual(character.position.x, -2)
     }
 
     func testJumpHitsCeilingAndLandsWithoutTunneling() throws {
-        let ceiling = (-2...2).map { (CellPosition(x: $0, y: 12), Material.solid) }
+        let ceiling = (-2...2).map { (CellPosition(x: $0, y: 19), Material.solid) }
         let snapshot = try world(extra: ceiling)
         var character = try landed(in: snapshot)
         try character.advance(snapshot: snapshot, horizontal: 0, jump: true)
@@ -70,24 +70,24 @@ final class FixtureCharacterTests: XCTestCase {
         XCTAssertTrue(Material.solid.blocksCharacter)
         XCTAssertTrue(Material.sand.blocksCharacter)
         for material in [Material.water, .fire] {
-            let snapshot = try world(extra: [(CellPosition(x: 3, y: 0), material)])
+            let snapshot = try world(extra: [(CellPosition(x: 5, y: 0), material)])
             var character = try landed(in: snapshot)
             XCTAssertTrue(character.contains(CellPosition(x: -2, y: -1)))
-            XCTAssertTrue(character.contains(CellPosition(x: 2, y: 7)))
-            XCTAssertFalse(character.contains(CellPosition(x: 3, y: 7)))
+            XCTAssertTrue(character.contains(CellPosition(x: 4, y: 14)))
+            XCTAssertFalse(character.contains(CellPosition(x: 5, y: 14)))
             try character.advance(snapshot: snapshot, horizontal: 1, jump: false)
             XCTAssertEqual(character.position.x, -1)
         }
     }
 
     func testSandBlocksWallsCeilingsAndGround() throws {
-        let wall = (0..<4).map { (CellPosition(x: 3, y: -1 + $0), Material.sand) }
+        let wall = (0..<4).map { (CellPosition(x: 5, y: -1 + $0), Material.sand) }
         let wallSnapshot = try world(extra: wall)
         var wallCharacter = try landed(in: wallSnapshot)
         try wallCharacter.advance(snapshot: wallSnapshot, horizontal: 1, jump: false)
         XCTAssertEqual(wallCharacter.position.x, -2)
 
-        let ceiling = (-2...2).map { (CellPosition(x: $0, y: 12), Material.sand) }
+        let ceiling = (-2...2).map { (CellPosition(x: $0, y: 19), Material.sand) }
         let ceilingSnapshot = try world(extra: ceiling)
         var jumper = try landed(in: ceilingSnapshot)
         try jumper.advance(snapshot: ceilingSnapshot, horizontal: 0, jump: true)
@@ -140,7 +140,7 @@ final class FixtureCharacterTests: XCTestCase {
     func testClimbsStepsUpToThreeCellsInEitherDirection() throws {
         for direction in [-1, 1] {
             for height in 1...4 {
-                let wallX = direction == 1 ? 3 : -3
+                let wallX = direction == 1 ? 5 : -3
                 let wall = (0..<height).map {
                     (CellPosition(x: wallX, y: -1 + $0), Material.sand)
                 }
@@ -158,8 +158,8 @@ final class FixtureCharacterTests: XCTestCase {
     }
 
     func testStepUpRequiresHeadroom() throws {
-        let step = (CellPosition(x: 3, y: -1), Material.solid)
-        let ceiling = (CellPosition(x: 0, y: 8), Material.solid)
+        let step = (CellPosition(x: 5, y: -1), Material.solid)
+        let ceiling = (CellPosition(x: 0, y: 15), Material.solid)
         let snapshot = try world(extra: [step, ceiling])
         var character = try landed(in: snapshot)
         try character.advance(snapshot: snapshot, horizontal: 1, jump: false)
@@ -167,7 +167,7 @@ final class FixtureCharacterTests: XCTestCase {
     }
 
     func testStepUpDoesNotOccurWhileAirborne() throws {
-        let snapshot = try world(extra: [(CellPosition(x: 3, y: 6), .solid)])
+        let snapshot = try world(extra: [(CellPosition(x: 5, y: 6), .solid)])
         var character = FixtureCharacter()
         try character.advance(snapshot: snapshot, horizontal: 1, jump: false)
         XCTAssertEqual(character.position.x, -2)
@@ -178,7 +178,7 @@ final class FixtureCharacterTests: XCTestCase {
         var stairs: [(CellPosition, Material)] = []
         for height in 1...3 {
             for offset in 0..<height {
-                stairs.append((CellPosition(x: 2 + height, y: -1 + offset), .solid))
+                stairs.append((CellPosition(x: 4 + height, y: -1 + offset), .solid))
             }
         }
         let snapshot = try world(extra: stairs)

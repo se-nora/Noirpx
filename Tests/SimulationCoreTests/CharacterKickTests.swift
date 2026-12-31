@@ -8,15 +8,15 @@ final class CharacterKickTests: XCTestCase {
 
     // MARK: - Helpers
 
-    /// Player body spans x 50...54, y 5...13 on a solid floor at y = 4 (x 50...54 only).
-    /// Its center is (52, 9), so the facing-right kick rectangle is x 55...59 and the
-    /// facing-left one x 45...49, both y 5...13.
+    /// Player body spans x 50...56, y 5...20 on a solid floor at y = 4 (x 50...56 only).
+    /// Its center is (53, 13), so the facing-right kick rectangle is x 57...63 and the
+    /// facing-left one x 43...49, both y 5...20.
     private let playerPosition = CellPosition(x: 50, y: 5)
 
     private func makeRun(seed: UInt64 = 7, grounded: Bool = true,
                          bodies: [RigidBodyEntity] = []) throws -> CaveRun {
         var cells: [CellPosition: Material] = [:]
-        for x in 50...54 {
+        for x in 50...56 {
             cells[CellPosition(x: x, y: 4)] = .solid
         }
         var run = try CaveRun.authored(seed: seed, width: 64, height: 32, cells: cells,
@@ -74,7 +74,7 @@ final class CharacterKickTests: XCTestCase {
     private func assertKickRejected(facing: Int = 1,
                                     prepare: (inout CaveRun) throws -> Void = { _ in },
                                     file: StaticString = #filePath, line: UInt = #line) throws {
-        let target = unitBody(1, x: 55, y: 6)
+        let target = unitBody(1, x: 57, y: 6)
         var run = try makeRun(bodies: [target])
         var control = try makeRun(bodies: [target])
         try prepare(&run)
@@ -95,13 +95,13 @@ final class CharacterKickTests: XCTestCase {
     // MARK: - Grounded kick
 
     func testGroundedKickRightPushesBodyHorizontallyOnly() throws {
-        let target = body(1, 3, 3, x: 55, y: 6)
+        let target = body(1, 3, 3, x: 57, y: 6)
         var run = try makeRun(bodies: [target])
         var control = try makeRun(bodies: [target])
 
         XCTAssertTrue(run.kick(facing: 1))
         XCTAssertEqual(queued(run), [
-            .applyImpulse(id: 1, impulse: FixedPoint(x: 512, y: 0), worldPoint: FixedPoint(x: 14464, y: 1920))
+            .applyImpulse(id: 1, impulse: FixedPoint(x: 512, y: 0), worldPoint: FixedPoint(x: 14976, y: 1920))
         ])
 
         try advance(&run)
@@ -134,12 +134,12 @@ final class CharacterKickTests: XCTestCase {
 
     func testKickRectangleBoundariesFacingRight() throws {
         let kicked = [
-            unitBody(1, x: 55, y: 9), unitBody(2, x: 59, y: 9),
-            unitBody(3, x: 56, y: 5), unitBody(4, x: 56, y: 13)
+            unitBody(1, x: 57, y: 9), unitBody(2, x: 63, y: 9),
+            unitBody(3, x: 58, y: 5), unitBody(4, x: 58, y: 20)
         ]
         let missed = [
-            unitBody(5, x: 60, y: 9), unitBody(6, x: 54, y: 9), unitBody(7, x: 45, y: 9),
-            unitBody(8, x: 56, y: 4), unitBody(9, x: 56, y: 14)
+            unitBody(5, x: 64, y: 9), unitBody(6, x: 56, y: 9), unitBody(7, x: 45, y: 9),
+            unitBody(8, x: 58, y: 4), unitBody(9, x: 58, y: 21)
         ]
         var run = try makeRun(bodies: kicked + missed)
 
@@ -148,8 +148,8 @@ final class CharacterKickTests: XCTestCase {
     }
 
     func testKickRectangleBoundariesFacingLeft() throws {
-        let kicked = [unitBody(1, x: 49, y: 9), unitBody(2, x: 45, y: 9)]
-        let missed = [unitBody(3, x: 44, y: 9), unitBody(4, x: 50, y: 9), unitBody(5, x: 55, y: 9)]
+        let kicked = [unitBody(1, x: 49, y: 9), unitBody(2, x: 43, y: 9)]
+        let missed = [unitBody(3, x: 42, y: 9), unitBody(4, x: 50, y: 9), unitBody(5, x: 57, y: 9)]
         var run = try makeRun(bodies: kicked + missed)
 
         XCTAssertTrue(run.kick(facing: -1))
@@ -176,7 +176,7 @@ final class CharacterKickTests: XCTestCase {
     }
 
     func testBodyTouchingCharacterAndKickRectangleGetsContactPlusKick() throws {
-        let target = body(1, 3, 3, x: 53, y: 10)
+        let target = body(1, 3, 3, x: 55, y: 10)
         var run = try makeRun(bodies: [target])
         var control = try makeRun(bodies: [target])
         try advance(&run)
@@ -201,27 +201,27 @@ final class CharacterKickTests: XCTestCase {
     // MARK: - Airborne kick
 
     func testAirborneKickPushesDownwardOffsetBodyUpwardTowardTheFloor() throws {
-        // Body center is (14336, 1536): dx 1024, dy -768 from the character center (13312, 2304).
-        var run = try makeRun(grounded: false, bodies: [body(1, 2, 2, x: 55, y: 5)])
+        // Body center is (14848, 2560): dx 1280, dy -768 from the character center (13568, 3328).
+        var run = try makeRun(grounded: false, bodies: [body(1, 2, 2, x: 57, y: 9)])
 
         XCTAssertTrue(run.kick(facing: 1))
         XCTAssertEqual(queued(run), [
-            .applyImpulse(id: 1, impulse: FixedPoint(x: 512, y: -383), worldPoint: FixedPoint(x: 14336, y: 1536))
+            .applyImpulse(id: 1, impulse: FixedPoint(x: 512, y: -306), worldPoint: FixedPoint(x: 14848, y: 2560))
         ])
     }
 
     func testAirborneKickPushesBodyAboveCenterUpward() throws {
-        // Body center is (14336, 3072): dx 1024, dy 768, so dist 1024 and y = (768 * 512 + 512) / 1024.
-        var run = try makeRun(grounded: false, bodies: [body(1, 2, 2, x: 55, y: 11)])
+        // Body center is (14848, 4096): dx 1280, dy 768, so dist 1280 and y = (768 * 512 + 640) / 1280.
+        var run = try makeRun(grounded: false, bodies: [body(1, 2, 2, x: 57, y: 15)])
 
         XCTAssertTrue(run.kick(facing: 1))
         XCTAssertEqual(queued(run), [
-            .applyImpulse(id: 1, impulse: FixedPoint(x: 512, y: 384), worldPoint: FixedPoint(x: 14336, y: 3072))
+            .applyImpulse(id: 1, impulse: FixedPoint(x: 512, y: 307), worldPoint: FixedPoint(x: 14848, y: 4096))
         ])
     }
 
     func testAirborneKickFacingLeftNeverExceedsTheMagnitude() throws {
-        let corner = unitBody(1, x: 47, y: 13)
+        let corner = unitBody(1, x: 47, y: 18)
         let low = unitBody(2, x: 49, y: 5)
         var run = try makeRun(grounded: false, bodies: [corner, low])
 
@@ -238,10 +238,10 @@ final class CharacterKickTests: XCTestCase {
     }
 
     func testAirborneKickAtTheCharacterCenterPushesHorizontallyOnly() throws {
-        // Position 47.5 cells wide 9: the body center is exactly the character center (13312, 2304).
+        // Position 48.5 cells wide 9: the body center is exactly the character center (13568, 3328).
         let centered = RigidBodyEntity(id: 1, width: 9, height: 1,
-                                       position: FixedPoint(x: 12160, y: 2176), restitution: 0)
-        XCTAssertEqual(centered.centerOfMass, FixedPoint(x: 13312, y: 2304))
+                                       position: FixedPoint(x: 12416, y: 3200), restitution: 0)
+        XCTAssertEqual(centered.centerOfMass, FixedPoint(x: 13568, y: 3328))
         var run = try makeRun(grounded: false, bodies: [centered])
 
         XCTAssertTrue(run.kick(facing: 1))
@@ -258,19 +258,19 @@ final class CharacterKickTests: XCTestCase {
         XCTAssertEqual(run.kickReadyTick, start + 15)
 
         try advance(&run)
-        run.testInsertRigidBody(unitBody(10, x: 56, y: 9))
+        run.testInsertRigidBody(unitBody(10, x: 58, y: 9))
         XCTAssertFalse(run.kick(facing: 1))
         XCTAssertNil(queued(run))
 
         try advance(&run, ticks: 13)
         XCTAssertEqual(run.simulation.currentTick, start + 14)
-        run.testInsertRigidBody(unitBody(11, x: 56, y: 9))
+        run.testInsertRigidBody(unitBody(11, x: 58, y: 9))
         XCTAssertFalse(run.kick(facing: 1))
         XCTAssertNil(queued(run))
 
         try advance(&run)
         XCTAssertEqual(run.simulation.currentTick, start + 15)
-        let fresh = unitBody(12, x: 56, y: 9)
+        let fresh = unitBody(12, x: 58, y: 9)
         run.testInsertRigidBody(fresh)
         XCTAssertTrue(run.kick(facing: 1))
         XCTAssertTrue(try XCTUnwrap(queued(run)).contains(impulse(fresh, x: 512, y: 0)))
@@ -313,7 +313,7 @@ final class CharacterKickTests: XCTestCase {
     func testKickRejectsFacingZero() throws {
         try assertKickRejected(facing: 0)
 
-        var run = try makeRun(bodies: [unitBody(1, x: 55, y: 6)])
+        var run = try makeRun(bodies: [unitBody(1, x: 57, y: 6)])
         XCTAssertFalse(run.kick(facing: 0))
         XCTAssertTrue(run.kick(facing: 1))
     }
@@ -333,9 +333,9 @@ final class CharacterKickTests: XCTestCase {
     }
 
     func testKickAcceptsExtremeFacingValuesWithoutTrapping() throws {
-        var right = try makeRun(bodies: [unitBody(1, x: 55, y: 6)])
+        var right = try makeRun(bodies: [unitBody(1, x: 57, y: 6)])
         XCTAssertTrue(right.kick(facing: Int.max))
-        XCTAssertEqual(queued(right), [impulse(unitBody(1, x: 55, y: 6), x: 512, y: 0)])
+        XCTAssertEqual(queued(right), [impulse(unitBody(1, x: 57, y: 6), x: 512, y: 0)])
 
         var left = try makeRun(bodies: [unitBody(1, x: 47, y: 6)])
         XCTAssertTrue(left.kick(facing: Int.min))
@@ -344,8 +344,8 @@ final class CharacterKickTests: XCTestCase {
 
     func testKickRectangleOutsideCoordinateBoundsQueuesNothing() throws {
         let edge = Simulation.coordinateBounds
-        var right = try makeRun(bodies: [unitBody(1, x: 55, y: 6)])
-        right.character = FixtureCharacter(position: CellPosition(x: edge.upperBound - 4, y: 5),
+        var right = try makeRun(bodies: [unitBody(1, x: 57, y: 6)])
+        right.character = FixtureCharacter(position: CellPosition(x: edge.upperBound - FixtureCharacter.width + 1, y: 5),
                                            grounded: true, verticalVelocity: 0, verticalRemainder: 0)
         XCTAssertTrue(right.kick(facing: 1))
         XCTAssertNil(queued(right))
@@ -369,7 +369,7 @@ final class CharacterKickTests: XCTestCase {
     /// 15 (left) and 30 (right); the tick-0 kick is skipped when `kickFirst` is false.
     private func scriptedTrace(kickFirst: Bool) throws -> (trace: [TickTrace], results: [Int: Bool]) {
         var run = try makeRun(bodies: [
-            unitBody(1, x: 55, y: 6), unitBody(2, x: 56, y: 10), unitBody(3, x: 47, y: 6)
+            unitBody(1, x: 57, y: 6), unitBody(2, x: 58, y: 10), unitBody(3, x: 47, y: 6)
         ])
         let script: [Int: Int] = [0: 1, 5: 1, 15: -1, 30: 1]
         var results: [Int: Bool] = [:]
@@ -414,7 +414,7 @@ final class CharacterKickTests: XCTestCase {
     }
 
     func testKickChangesNoPlayerStateBesidesTheBodies() throws {
-        let target = unitBody(1, x: 55, y: 6)
+        let target = unitBody(1, x: 57, y: 6)
         var run = try makeRun(bodies: [target])
         var control = try makeRun(bodies: [target])
         let runAudio = MockAudioPlayback()

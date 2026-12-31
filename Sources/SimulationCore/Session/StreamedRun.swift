@@ -210,8 +210,9 @@ public struct StreamedRun {
     ///
     /// `.spawnPad`: standing on the generator's planned `spawnPad`, under the
     /// spawn room.
-    /// `.corridor(depth:)`: centered on the guide corridor at that depth; a
-    /// body that would meet a sanctuary room's `outer` stands on the room's
+    /// `.corridor(depth:)`: lowest row at that depth, centered on the guide
+    /// corridor at the body's center row (`corridorCenterX(forBodyAt:generator:)`);
+    /// a body that would meet a sanctuary room's `outer` stands on the room's
     /// hall floor instead, centered on the corridor column of the hall's top
     /// row.
     /// `.gallery(band:)`: at `galleryStartX`, 8 cells below the gallery's
@@ -224,7 +225,8 @@ public struct StreamedRun {
         case .corridor(let depth):
             guard corridorStartDepths.contains(depth) else { throw StreamedRunError.invalidStart(start) }
             let y = -1 - depth
-            let position = CellPosition(x: generator.corridorCenterX(atY: y) - FixtureCharacter.width / 2, y: y)
+            let centerX = corridorCenterX(forBodyAt: y, generator: generator)
+            let position = CellPosition(x: centerX - FixtureCharacter.width / 2, y: y)
             let body = CellRect(minX: position.x, minY: y, maxX: position.x + FixtureCharacter.width - 1,
                                 maxY: y + FixtureCharacter.height - 1)
             guard let room = generator.sanctuaries.first(where: { StartExclusion.gap(body, $0.outer) < 0 }) else {
@@ -239,6 +241,16 @@ public struct StreamedRun {
             let centerY = generator.galleryCenterY(band: band, atX: galleryStartX + FixtureCharacter.width / 2)
             return CellPosition(x: galleryStartX, y: centerY - 8)
         }
+    }
+
+    /// The guide corridor's center column at the center row of a body whose
+    /// lowest row is `y`. Centered there the whole body is inside the corridor:
+    /// its center moves at most 1,281 × 1.5 / 2,048 = 0.94 columns per row, so
+    /// at most 8 over the 8 rows to either end of the body, and a 7-wide body in
+    /// the 25-wide corridor has 9 to spare on each side. Centered at its lowest
+    /// row the body could meet rock, 15 rows and up to 15 columns away.
+    static func corridorCenterX(forBodyAt y: Int, generator: StreamedWorldGenerator) -> Int {
+        generator.corridorCenterX(atY: y + FixtureCharacter.height / 2)
     }
 
     /// The focus for a camera center: clamped so a `viewEdgeCells`-square
@@ -380,6 +392,7 @@ public struct StreamedRun {
     /// then her hat, which that tick's blasts can blow off. A hat that is off
     /// returns when she enters a sanctuary.
     mutating func stepWitchBody(before: FixtureCharacter, after: FixtureCharacter, horizontal: Int) {
+        let world = world   // one copy a tick; a closure over self copies it for every cell
         witchBody.advance(before: before, after: after, horizontal: horizontal,
                           isBlocked: { Self.blocksWitchBody($0, in: world) })
         if !witchBody.isHatWorn, let entered = world.generator.sanctuaryIndex(containing: after.cameraCenter),
@@ -400,6 +413,7 @@ public struct StreamedRun {
     /// death, so a host calls one of the two per tick, not both.
     public mutating func advanceCollapse() {
         guard vitals.outcome == .died else { return }
+        let world = world   // as in `stepWitchBody`
         witchBody.collapse(floorY: StreamedWorld.worldCells.minY,
                            isBlocked: { Self.blocksWitchBody($0, in: world) })
     }

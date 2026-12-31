@@ -72,14 +72,14 @@ extension WitchBody {
         return FixedPoint(x: hair.x - root.x, y: hair.y - root.y)
     }
 
-    /// The root is at the centre of the box and 0 to 320 Q8 below its standing height.
+    /// The root is at the centre of the box and 0 to 569 Q8 below its standing height.
     func assertRootFollows(_ character: FixtureCharacter, _ message: String = "",
                            file: StaticString = #filePath, line: UInt = #line) {
         let root = position(of: .root)
         let centerX = character.position.x * 256 + FixtureCharacter.width * 128
-        let standingY = character.position.y * 256 + 960
+        let standingY = character.position.y * 256 + 1707
         XCTAssertEqual(Int(root.x), centerX, message, file: file, line: line)
-        XCTAssertTrue((0...320).contains(standingY - Int(root.y)),
+        XCTAssertTrue((0...569).contains(standingY - Int(root.y)),
                       "root \(root.y), standing \(standingY) \(message)", file: file, line: line)
     }
 

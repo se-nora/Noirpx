@@ -102,8 +102,8 @@ final class SimulationStorageCopyCostTests: XCTestCase {
     private func pourTarget(in run: CaveRun) -> CellPosition? {
         let center = CellPosition(x: run.character.position.x + FixtureCharacter.width / 2,
                                   y: run.character.position.y + FixtureCharacter.height / 2)
-        for dy in -3...3 {
-            for dx in -3...3 {
+        for dy in -CaveRun.flaskReach...CaveRun.flaskReach {
+            for dx in -CaveRun.flaskReach...CaveRun.flaskReach {
                 let cell = CellPosition(x: center.x + dx, y: center.y + dy)
                 if run.simulation.material(at: cell) == .empty, !run.character.contains(cell) { return cell }
             }

@@ -6,7 +6,7 @@ final class WitchPoseTests: XCTestCase {
     private static let sentinel = FixedPoint(x: -9999, y: -9999)
     private static let stillStates: [WitchMotion.State] = [.idle, .rising, .falling, .levitating]
 
-    private static func pose(_ state: WitchMotion.State, phase: Int = 416, impulseDip: Int = 0,
+    private static func pose(_ state: WitchMotion.State, phase: Int = 400, impulseDip: Int = 0,
                              facing: RagdollFacing = .right) -> [FixedPoint] {
         var buffer = Array(repeating: sentinel, count: WitchRig.referencePose.count)
         WitchMotion.writePose(WitchMotion.targets(for: state, phase: phase), impulseDip: impulseDip,
@@ -31,7 +31,7 @@ final class WitchPoseTests: XCTestCase {
 
     func testEveryStateAndPhaseKeepsTheGeometry() {
         var targets = (0..<4096).map { (WitchMotion.State.run, $0) }
-        targets += Self.stillStates.map { ($0, 416) }
+        targets += Self.stillStates.map { ($0, 400) }
         var buffer = Array(repeating: Self.sentinel, count: WitchRig.referencePose.count)
         var violationCount = 0
         var firstViolation = ""
@@ -59,10 +59,10 @@ final class WitchPoseTests: XCTestCase {
         for (index, state) in Self.stillStates.enumerated() {
             let still = Self.pose(state)
             for other in Self.stillStates.dropFirst(index + 1) {
-                XCTAssertGreaterThanOrEqual(Self.difference(still, Self.pose(other)), 128, "\(state) \(other)")
+                XCTAssertGreaterThanOrEqual(Self.difference(still, Self.pose(other)), 228, "\(state) \(other)")
             }
             for phase in runPhases {
-                XCTAssertGreaterThanOrEqual(Self.difference(still, Self.pose(.run, phase: phase)), 128,
+                XCTAssertGreaterThanOrEqual(Self.difference(still, Self.pose(.run, phase: phase)), 228,
                                             "\(state) run \(phase)")
             }
         }
@@ -86,7 +86,7 @@ final class WitchPoseTests: XCTestCase {
 
     func testLeftMirrorsRight() {
         let targets = [(WitchMotion.State.run, 672), (.run, 1440), (.run, 3232)]
-            + Self.stillStates.map { ($0, 416) }
+            + Self.stillStates.map { ($0, 400) }
         for (state, phase) in targets {
             let right = Self.pose(state, phase: phase, impulseDip: 100)
             let left = Self.pose(state, phase: phase, impulseDip: 100, facing: .left)

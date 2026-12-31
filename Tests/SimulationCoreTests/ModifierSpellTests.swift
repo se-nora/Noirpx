@@ -335,7 +335,7 @@ final class ModifierSpellTests: XCTestCase {
         func replay(seed: UInt64) throws -> CaveRun {
             var run = try CaveRun(seed: seed, width: 256, height: 128)
             for tick in 1...60 {
-                try run.advance(horizontal: tick <= 7 ? -1 : 0, jump: false)
+                try run.advance(horizontal: tick <= CaveSpawnTemplate.walkOffSteps ? -1 : 0, jump: false)
             }
             return run
         }

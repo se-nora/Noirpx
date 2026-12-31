@@ -16,7 +16,7 @@ public struct SaveCodec: Sendable {
     /// blocks, then the whole-file checksum (`SaveChecksum`).
     public static let runFormatVersion: UInt16 = 11
     /// Rules version for the canonical save format.
-    public static let rulesVersion: UInt16 = 39
+    public static let rulesVersion: UInt16 = 40
     /// Rules version used by v3 format saves.
     public static let v3RulesVersion: UInt16 = 11
     public static let digestVersion = UInt16(SimulationSnapshot.digestVersion)

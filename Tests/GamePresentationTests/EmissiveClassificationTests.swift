@@ -88,10 +88,11 @@ final class EmissiveClassificationTests: XCTestCase {
     /// Player light stays at full intensity through its radius, then smoothly
     /// fades to zero at twice that radius.
     func testPlayerLightFalloffGradient() throws {
-        // cameraCenter == (0, 0) world when character is at (-2, -4). The viewport
-        // is centered 20 cells to the right of it, so the whole falloff, out to
-        // twice the light radius, is sampled rather than clipped by the frame edge.
-        let character = FixtureCharacter(position: .init(x: -2, y: -4))
+        // The body's centre cell is world (0, 0). The viewport is centered 20 cells
+        // to the right of it, so the whole falloff, out to twice the light radius,
+        // is sampled rather than clipped by the frame edge.
+        let character = FixtureCharacter(position: .init(x: -FixtureCharacter.width / 2,
+                                                         y: -FixtureCharacter.height / 2))
         let viewport = try XCTUnwrap(FixtureViewport(drawableWidth: 1200, drawableHeight: 720,
                                                      center: .init(x: 20, y: 0)))
         let snapshot = Simulation(seed: 0).snapshot

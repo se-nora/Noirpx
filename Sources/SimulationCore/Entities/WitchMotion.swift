@@ -2,25 +2,30 @@
 /// advanced once per tick from what the character did.
 ///
 /// The anchors (dip, feet, hands) are kept facing right and move toward the
-/// state's targets; knees, elbows and the wand tip are solved when posing.
+/// state's targets; knees, elbows and the wand tip are solved when posing. All
+/// of it is in the units of `WitchRig.referenceHeight`; only `put` scales.
 public struct WitchMotion: Equatable, Sendable {
     public enum State: CaseIterable, Sendable {
         case idle, run, rising, falling, levitating
     }
 
-    /// One gait cycle is 4096 Q8 of distance; the far leg is half of it ahead.
+    /// One walked cell, 256 Q8 of the world, in the units of the pose.
+    private static let referencePerCell = 256 * WitchRig.referenceHeight / FixtureCharacter.height
+    /// One gait cycle is 4096 of distance; the far leg is half of it ahead.
     private static let cycleMask = 4095
     private static let halfCycle = 2048
-    private static let stanceEnd = 1024
+    private static let stanceEnd = 992
+    /// How far ahead of the root a foot lands, and behind it leaves the ground.
+    private static let halfStride = stanceEnd / 2
     /// Where the near foot of the reference pose already is.
-    private static let startPhase = 416
+    private static let startPhase = 400
     private static let blendTicks = 4
     /// Airborne ticks that keep the gait, so walking down steps does not fall.
     private static let graceTicks = 4
     /// The farthest a blending foot moves per tick and axis.
     private static let footStepLimit: Int32 = 288
     private static let impulseDecay = 40
-    private static let impulsePerCell = 256
+    private static let impulsePerCell = referencePerCell
     private static let impulsePerImpactSpeed = 20
     private static let impulseCap = 220
     private static let maximumRootDip = 320
@@ -42,6 +47,7 @@ public struct WitchMotion: Equatable, Sendable {
 
     public var isBlending: Bool { blendRemaining > 0 }
 
+    /// How far the root is below its standing height, in the units of the pose.
     public var rootDip: Int { Self.rootDip(baseDip: shown.baseDip, impulseDip: impulseDip) }
 
     public init() {}
@@ -61,7 +67,7 @@ public struct WitchMotion: Equatable, Sendable {
             state = next
         }
         if state == .run && input.groundedAfter {
-            phase = (phase + 256 * min(abs(input.dx), 1)) & Self.cycleMask
+            phase = (phase + Self.referencePerCell * min(abs(input.dx), 1)) & Self.cycleMask
         }
         impulseDip = min(Self.impulseCap, max(0, impulseDip - Self.impulseDecay)
             + Self.impulsePerCell * input.stepUpCells + Self.impulsePerImpactSpeed * input.landingImpact)
@@ -185,26 +191,34 @@ public struct WitchMotion: Equatable, Sendable {
         let cyclePhase = legPhase & cycleMask
         if cyclePhase <= stanceEnd {
             // Planted: it moves back exactly as far as the body moves forward.
-            return FixedPoint(x: Int32(512 - cyclePhase), y: 128)
+            return FixedPoint(x: Int32(halfStride - cyclePhase), y: 128)
         }
-        // Swing: a smoothstep forward and a parabola up, over 3072 of distance.
+        // Swing: a smoothstep forward and a parabola up, over 3104 of distance.
         let swing = Int64(cyclePhase - stanceEnd)
-        let forward = IntegerMath.roundedDivide(1024 * swing * swing * (9216 - 2 * swing),
-                                                by: 28_991_029_248)
-        let lift = IntegerMath.roundedDivide(1408 * swing * (3072 - swing), by: 9_437_184)
-        return FixedPoint(x: Int32(forward - 512), y: Int32(128 + lift))
+        let forward = IntegerMath.roundedDivide(992 * swing * swing * (9312 - 2 * swing),
+                                                by: 29_906_468_864)
+        let lift = IntegerMath.roundedDivide(1408 * swing * (3104 - swing), by: 9_634_816)
+        return FixedPoint(x: Int32(forward) - Int32(halfStride), y: Int32(128 + lift))
     }
 
-    /// The root dip of the gait, linear between (0, 128), (512, 192),
-    /// (1024, 128), (1536, 0) and (2048, 128) in each half cycle.
+    /// The root dip of the gait, linear between (0, 128), (496, 192), (992, 128),
+    /// (1520, 0) and (2048, 128) in each half cycle: lowest halfway through the
+    /// stance, highest halfway from its end to the next one.
     private static func gaitDip(phase: Int) -> Int32 {
         let stepPhase = Int64(phase & (halfCycle - 1))
+        let midStance = Int64(stanceEnd / 2)
+        let toeOff = Int64(stanceEnd)
+        let midFlight = Int64((stanceEnd + halfCycle) / 2)
         let dip: Int64
         switch stepPhase {
-        case ...512: dip = 128 + IntegerMath.roundedDivide(64 * stepPhase, by: 512)
-        case ...1024: dip = 192 - IntegerMath.roundedDivide(64 * (stepPhase - 512), by: 512)
-        case ...1536: dip = 128 - IntegerMath.roundedDivide(128 * (stepPhase - 1024), by: 512)
-        default: dip = IntegerMath.roundedDivide(128 * (stepPhase - 1536), by: 512)
+        case ...midStance:
+            dip = 128 + IntegerMath.roundedDivide(64 * stepPhase, by: midStance)
+        case ...toeOff:
+            dip = 192 - IntegerMath.roundedDivide(64 * (stepPhase - midStance), by: toeOff - midStance)
+        case ...midFlight:
+            dip = 128 - IntegerMath.roundedDivide(128 * (stepPhase - toeOff), by: midFlight - toeOff)
+        default:
+            dip = IntegerMath.roundedDivide(128 * (stepPhase - midFlight), by: Int64(halfCycle) - midFlight)
         }
         return Int32(dip)
     }
@@ -232,6 +246,7 @@ public struct WitchMotion: Equatable, Sendable {
 
     private static func put(_ position: FixedPoint, at joint: WitchRig.Joint, facing: RagdollFacing,
                             into buffer: inout [FixedPoint]) {
-        buffer[joint.rawValue] = facing == .right ? position : FixedPoint(x: -position.x, y: position.y)
+        let x = WitchRig.scaled(position.x)
+        buffer[joint.rawValue] = FixedPoint(x: facing == .right ? x : -x, y: WitchRig.scaled(position.y))
     }
 }

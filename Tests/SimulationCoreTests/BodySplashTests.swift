@@ -4,7 +4,7 @@ import XCTest
 /// `BodySplash.materialThrows` as a pure function of two character states and
 /// the cells around them.
 final class BodySplashTests: XCTestCase {
-    /// A body that covers x 0...4 and, from `y` up, nine rows.
+    /// A body that covers x 0...6 and, from `y` up, sixteen rows.
     private func body(y: Int = 0, velocity: Int = 0, landing: (impact: Int, fall: Int)? = nil) -> FixtureCharacter {
         FixtureCharacter(position: CellPosition(x: 0, y: y), grounded: landing != nil, verticalVelocity: velocity,
                          verticalRemainder: 0, lastLandingImpactVelocity: landing?.impact ?? 0,
@@ -18,7 +18,7 @@ final class BodySplashTests: XCTestCase {
     }
 
     private func liquid(minX: Int, maxX: Int, limit: Int, impulseX: Int32, rise: Int32) -> MaterialThrow {
-        MaterialThrow(cells: CellRect(minX: minX, minY: 0, maxX: maxX, maxY: 8),
+        MaterialThrow(cells: CellRect(minX: minX, minY: 0, maxX: maxX, maxY: 15),
                       impulse: FixedPoint(x: impulseX, y: rise), cellLimit: limit, matter: .liquid)
     }
 
@@ -32,8 +32,8 @@ final class BodySplashTests: XCTestCase {
             (5, 2, 512), (6, 2, 552), (7, 2, 592), (8, 3, 632), (9, 3, 672), (10, 3, 712), (11, 4, 752), (12, 4, 792),
         ]
         for (speed, margin, rise) in table {
-            let expected = [liquid(minX: -margin, maxX: 1, limit: margin + 2, impulseX: -64, rise: rise),
-                            liquid(minX: 3, maxX: 4 + margin, limit: margin + 2, impulseX: 64, rise: rise)]
+            let expected = [liquid(minX: -margin, maxX: 2, limit: margin + 2, impulseX: -64, rise: rise),
+                            liquid(minX: 4, maxX: 6 + margin, limit: margin + 2, impulseX: 64, rise: rise)]
             for material in [Material.water, .oil] {
                 XCTAssertEqual(materialThrows(to: body(velocity: -speed)) { $0.y <= 0 ? material : .empty }, expected,
                                "\(material) at speed \(speed)")
@@ -54,15 +54,15 @@ final class BodySplashTests: XCTestCase {
             (1_215, 8, 800),
         ]
         for (fall, margin, rise) in table {
-            for sandColumn in 0...4 {
+            for sandColumn in 0...6 {
                 let thrown = materialThrows(to: body(landing: (impact: 12, fall: fall))) { cell in
                     if cell.y >= 0 { return .empty }
                     return cell.x == sandColumn ? .sand : .solid
                 }
                 XCTAssertEqual(thrown, [sand(minX: -margin, maxX: -1, impulseX: -64, rise: rise),
-                                        sand(minX: 5, maxX: 4 + margin, impulseX: 64, rise: rise)],
+                                        sand(minX: 7, maxX: 6 + margin, impulseX: 64, rise: rise)],
                                "fall \(fall), sand in column \(sandColumn)")
-                for x in 0...4 {
+                for x in 0...6 {
                     XCTAssertFalse(thrown.contains { $0.cells.contains(CellPosition(x: x, y: -1)) }, "fall \(fall)")
                 }
             }
@@ -84,8 +84,6 @@ final class BodySplashTests: XCTestCase {
         }
         XCTAssertEqual(thrown(body(landing: (impact: safeSpeed, fall: 0)), water), 0, "slow landing in a puddle")
 
-        XCTAssertEqual(thrown(body(velocity: -12)) { $0.y == 0 && $0.x < 4 ? .water : .empty }, 0, "four cells")
-        XCTAssertEqual(thrown(body(velocity: -12)) { $0.y == 0 ? .water : .empty }, 2, "five cells")
         XCTAssertEqual(thrown(body(velocity: -12)) { cell in
             if cell.y != 0 { return .empty }
             return cell.x < 2 ? .oil : .water
@@ -102,12 +100,23 @@ final class BodySplashTests: XCTestCase {
         XCTAssertEqual(thrown(body(landing: (impact: 12, fall: 100))) { $0.y < 0 ? .solid : .empty }, 0, "on rock")
         XCTAssertEqual(thrown(body(landing: (impact: 12, fall: 100))) { cell in
             if cell.y >= 0 { return .empty }
-            return (0...4).contains(cell.x) ? .solid : .sand
+            return (0...6).contains(cell.x) ? .solid : .sand
         }, 0, "sand only beside the body")
         let standing = FixtureCharacter(position: CellPosition(x: 0, y: 0), grounded: true, verticalVelocity: 0,
                                         verticalRemainder: 0, lastLandingImpactVelocity: 12,
                                         lastLandingFallDistance: 100)
         XCTAssertEqual(thrown(standing, sandBed), 0, "a landing of an earlier tick")
+    }
+
+    /// One row of the body is what counts as immersed; no liquid is thrown from
+    /// under her middle column.
+    func testSplashNeedsOneBodyRow() {
+        XCTAssertEqual(materialThrows(to: body(velocity: -12)) { $0.y == 0 && $0.x < 6 ? .water : .empty }, [])
+        let thrown = materialThrows(to: body(velocity: -12)) { $0.y == 0 ? .water : .empty }
+        XCTAssertEqual(thrown.count, 2)
+        for y in 0...15 {
+            XCTAssertFalse(thrown.contains { $0.cells.contains(CellPosition(x: 3, y: y)) }, "row \(y)")
+        }
     }
 
     /// The throw of an entry can empty the row the body is in, which is no

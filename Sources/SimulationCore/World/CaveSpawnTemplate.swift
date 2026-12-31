@@ -5,9 +5,9 @@ internal enum CaveSpawnTemplate {
     // MARK: - Constants
 
     /// Width of the body the room and shaft are built for (7 cells).
-    static let bodyWidth = PlannedBody.width
+    static let bodyWidth = FixtureCharacter.width
     /// Height of the body the room and shaft are built for (16 cells).
-    static let bodyHeight = PlannedBody.height
+    static let bodyHeight = FixtureCharacter.height
     /// Headroom above the body inside the room (5 cells; the room is one row taller).
     static let headroom = 5
     /// Wall thickness around the shaft (2 cells).

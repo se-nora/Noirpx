@@ -334,11 +334,12 @@ final class SimulationWorkerInputTests: XCTestCase {
             worker.caveRunForTesting = run
         }
         let air = try XCTUnwrap(airCell(in: worker))
-        // The flask reaches 3 cells from the body's center; the body is 5 wide.
+        // The flask reaches the column beside the body.
         // A streamed start may stand beside a wall: pour on an open side.
         let front = worker.readFront()
         let center = front.character.cameraCenter
-        let beside = try XCTUnwrap([3, -3].map { CellPosition(x: center.x + $0, y: center.y) }
+        let beside = try XCTUnwrap([CaveRun.flaskReach, -CaveRun.flaskReach]
+            .map { CellPosition(x: center.x + $0, y: center.y) }
             .first { try front.snapshot.material(at: $0) == .empty })
 
         if field { worker.writeInput(snapshot(oneShot, air: air, beside: beside)) }

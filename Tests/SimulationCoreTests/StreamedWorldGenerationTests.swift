@@ -195,8 +195,8 @@ final class StreamedWorldGenerationTests: XCTestCase {
         return true
     }
 
-    /// The 5 × 9 character fits the guide corridor every 8 rows from the
-    /// spawn pad (y = -17) to the bottom (y = -32,760), except where its body
+    /// The character fits the guide corridor every 8 rows from the top of
+    /// the spawn room (y = -24) to the bottom (y = -32,760), except where its body
     /// meets a sanctuary room's hall floor, which turns the way aside to the
     /// exit hole (`StreamedSanctuaryGenerationTests` covers that way).
     func testSpineFootprintIsEmptyTopToBottom() {
@@ -206,13 +206,16 @@ final class StreamedWorldGenerationTests: XCTestCase {
         }
         var steps = 0
         var hallFloorSteps = 0
-        for y in stride(from: -17, through: -32_760, by: -8) {
+        // The highest place at which the whole body is below the room's ceiling.
+        let top = -StreamedWorldGenerator.spawnRoomDepth.lowerBound - FixtureCharacter.height
+        for y in stride(from: top, through: -32_760, by: -8) {
             let body = y...(y + FixtureCharacter.height - 1)
             if hallFloors.contains(where: { $0.overlaps(body) }) {
                 hallFloorSteps += 1
                 continue
             }
-            let origin = CellPosition(x: generator.corridorCenterX(atY: y) - 2, y: y)
+            let centerX = StreamedRun.corridorCenterX(forBodyAt: y, generator: generator)
+            let origin = CellPosition(x: centerX - FixtureCharacter.width / 2, y: y)
             guard assertFootprintEmpty(generator, origin: origin, "spine blocked at y \(y)") else { return }
             steps += 1
         }
@@ -221,13 +224,14 @@ final class StreamedWorldGenerationTests: XCTestCase {
     }
 
     /// The character fits each band's gallery every 8 columns across the
-    /// interior (x = 8...16,371).
+    /// interior (x = 8...16,375).
     func testGalleryFootprintIsEmptyAcrossWidthInEveryBand() {
         let generator = StreamedWorldGenerator(seed: seed)
         for band in 0..<StreamedWorldGenerator.bandCount {
             var steps = 0
-            for x in stride(from: 8, through: 16_371, by: 8) {
-                let origin = CellPosition(x: x, y: generator.galleryCenterY(band: band, atX: x + 2) - 4)
+            for x in stride(from: 8, through: 16_375 - FixtureCharacter.width + 1, by: 8) {
+                let centerY = generator.galleryCenterY(band: band, atX: x + FixtureCharacter.width / 2)
+                let origin = CellPosition(x: x, y: centerY - FixtureCharacter.height / 2)
                 guard assertFootprintEmpty(generator, origin: origin, "band \(band) gallery blocked at x \(x)") else {
                     return
                 }

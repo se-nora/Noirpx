@@ -1,6 +1,6 @@
 # Character
 
-`FixtureCharacter` starts at (-2, 6), has a 5 × 9-cell body, and advances once
+`FixtureCharacter` starts at (-2, 6), has a 7 × 16-cell body, and advances once
 after each completed material tick using that tick's snapshot. One horizontal
 walking cell is attempted per tick (a liquid current can add one more, see
 "Liquid current"); vertical velocity uses quarter-cell integer units,
@@ -22,7 +22,7 @@ edge-only collision permits it to leave such an overlap.
 
 ### Character physics
 
-- Reuses `FixtureCharacter` exactly: 5 × 9 body, quarter-cell vertical units,
+- Reuses `FixtureCharacter` exactly: 7 × 16 body, quarter-cell vertical units,
   max step height 3, gravity and bounded fall speed, jump only while grounded,
   step-up when blocked horizontally.
 - Character advances *after* each material tick using that tick's snapshot.
@@ -53,15 +53,15 @@ beside the body as [material throws](debris-particles.md#material-throws).
 of one character move: the character before and after it, the cells of the
 snapshot the move read, and `previous`, the throws that were queued when the tick
 began. Each splash is two throws, one on each side, with outward speed 64 (Q8 per
-tick). Columns are relative to the 5 x 9 body box after the move.
+tick). Columns are relative to the 7 x 16 body box after the move.
 
 | | Liquid (water, oil) | Sand |
 | --- | --- | --- |
-| Trigger | The move immerses the body: fewer than 5 water and oil cells in the box before, at least 5 after | The move lands (`landedThisTick`) with sand in at least one of the 5 cells under the box |
+| Trigger | The move immerses the body: fewer than 7 water and oil cells in the box before, at least 7 after | The move lands (`landedThisTick`) with sand in at least one of the 7 cells under the box |
 | Threshold | Speed above `safeLandingSpeed` (4 quarter-cells per tick): the impact velocity when the move lands, otherwise the downward velocity | `lastLandingFallDistance` above `PlayerVitals.safeFallCells` (24) |
 | Excess | `speed - 5`, 0 to 7 | `min(fall distance - 24, 48)`, 1 to 48 |
 | Margin | `2 + excess / 3` | `4 + excess / 12` |
-| Columns | From `margin` cells outside the box to its two outer columns; the middle column is left out | The `margin` columns outside the box |
+| Columns | From `margin` cells outside the box to its three outer columns; the middle column is left out | The `margin` columns outside the box |
 | Rows | The rows of the box | 3 rows below the box to its third row |
 | Upward speed (Q8) | `512 + 40 * excess` | `512 + 6 * excess` |
 | Cells per side, at most | `margin + 2` | `margin` |

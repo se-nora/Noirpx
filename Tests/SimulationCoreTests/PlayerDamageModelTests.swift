@@ -4,7 +4,7 @@
 import XCTest
 
 final class PlayerDamageModelTests: XCTestCase {
-    /// Player position in the authored worlds; the body is x 20...24, y 10...18,
+    /// Player position in the authored worlds; the body is x 20...26, y 10...25,
     /// above the exit band so the level never completes.
     private let spawn = CellPosition(x: 20, y: 10)
 
@@ -25,8 +25,8 @@ final class PlayerDamageModelTests: XCTestCase {
         var cells: [CellPosition: Material] = [:]
         for y in spawn.y...35 {
             cells[CellPosition(x: 17, y: y)] = .sanctuaryWall
-            cells[CellPosition(x: 27, y: y)] = .sanctuaryWall
-            for x in 18...26 { cells[CellPosition(x: x, y: y)] = material }
+            cells[CellPosition(x: 29, y: y)] = .sanctuaryWall
+            for x in 18...28 { cells[CellPosition(x: x, y: y)] = material }
         }
         return try makeRun(cells)
     }
@@ -86,13 +86,14 @@ final class PlayerDamageModelTests: XCTestCase {
 
     // MARK: - Material contact
 
-    func testSubmergedLavaKillsOnTick16() throws {
+    func testSubmergedLavaKillsOnTick7() throws {
         var run = try makeTank(.lava)
 
-        // 15 ticks of 45 lava cells at 142 plus burning's 83 leave 2_905 thousandths,
-        // shown as 3; without the burning loss it would show 5.
-        try advance(&run, ticks: 15)
-        XCTAssertEqual(run.health, 3)
+        // 6 ticks of 112 lava cells at 142 plus burning's 83 leave 4_078 thousandths,
+        // shown as 5; without the burning loss they would leave 4_576.
+        try advance(&run, ticks: 6)
+        XCTAssertEqual(run.healthThousandths, 4_078)
+        XCTAssertEqual(run.health, 5)
         XCTAssertEqual(run.outcome, .playing)
         try advance(&run, ticks: 1)
 
@@ -100,13 +101,14 @@ final class PlayerDamageModelTests: XCTestCase {
         XCTAssertEqual(run.lastDamageCause, .lava)
     }
 
-    func testSubmergedAcidKillsOnTick10() throws {
+    func testSubmergedAcidKillsOnTick4() throws {
         var run = try makeTank(.acid)
 
-        // 9 ticks of 45 acid cells at 236 plus poison's 50 leave 3_970 thousandths,
-        // shown as 4; without the poison loss it would show 5.
-        try advance(&run, ticks: 9)
-        XCTAssertEqual(run.health, 4)
+        // 3 ticks of 112 acid cells at 236 plus poison's 50 leave 20_554 thousandths,
+        // shown as 21; without the poison loss they would leave 20_704.
+        try advance(&run, ticks: 3)
+        XCTAssertEqual(run.healthThousandths, 20_554)
+        XCTAssertEqual(run.health, 21)
         XCTAssertEqual(run.outcome, .playing)
         try advance(&run, ticks: 1)
 

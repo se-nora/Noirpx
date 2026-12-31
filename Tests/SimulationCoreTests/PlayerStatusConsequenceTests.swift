@@ -6,12 +6,12 @@ import XCTest
 @testable import SimulationCore
 
 final class PlayerStatusConsequenceTests: XCTestCase {
-    /// Player position in the authored worlds; the body is x 20...24, y 10...18,
+    /// Player position in the authored worlds; the body is x 20...26, y 10...25,
     /// standing on the floor at y 9, above the exit band so the level never completes.
     private let spawn = CellPosition(x: 20, y: 10)
 
     /// A body cell: the middle column, a few rows up.
-    private var bodyCell: CellPosition { CellPosition(x: spawn.x + 2, y: spawn.y + 1) }
+    private var bodyCell: CellPosition { CellPosition(x: spawn.x + FixtureCharacter.width / 2, y: spawn.y + 1) }
 
     /// Where a thrown flask lands, far from the body.
     private let impact = CellPosition(x: 50, y: 30)
@@ -32,8 +32,8 @@ final class PlayerStatusConsequenceTests: XCTestCase {
         var cells: [CellPosition: Material] = [:]
         for y in spawn.y...35 {
             cells[CellPosition(x: 17, y: y)] = .sanctuaryWall
-            cells[CellPosition(x: 27, y: y)] = .sanctuaryWall
-            for x in 18...26 { cells[CellPosition(x: x, y: y)] = .water }
+            cells[CellPosition(x: 29, y: y)] = .sanctuaryWall
+            for x in 18...28 { cells[CellPosition(x: x, y: y)] = .water }
         }
         return try makeRun(cells)
     }

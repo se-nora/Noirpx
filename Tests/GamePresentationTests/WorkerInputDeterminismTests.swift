@@ -267,7 +267,7 @@ final class WorkerInputDeterminismTests: XCTestCase {
             x: run.character.position.x + FixtureCharacter.width / 2,
             y: run.character.position.y + FixtureCharacter.height / 2
         )
-        let aim = CellPosition(x: origin.x + 6, y: origin.y)
+        let aim = CellPosition(x: origin.x + FixtureCharacter.width + 1, y: origin.y)
 
         // --- First cast: held=true, not casting ---
         var heldInput = HeldInput()
@@ -423,7 +423,7 @@ final class WorkerInputDeterminismTests: XCTestCase {
             x: run.character.position.x + FixtureCharacter.width / 2,
             y: run.character.position.y + FixtureCharacter.height / 2
         )
-        let aim = CellPosition(x: origin.x + 6, y: origin.y)
+        let aim = CellPosition(x: origin.x + FixtureCharacter.width + 1, y: origin.y)
 
         // held=true, not casting → tryStartCast should start sequence
         var heldInput = HeldInput()
@@ -520,7 +520,7 @@ final class WorkerInputDeterminismTests: XCTestCase {
             x: run.character.position.x + FixtureCharacter.width / 2,
             y: run.character.position.y + FixtureCharacter.height / 2
         )
-        let aim = CellPosition(x: origin.x + 6, y: origin.y)
+        let aim = CellPosition(x: origin.x + FixtureCharacter.width + 1, y: origin.y)
 
         var heldInput = HeldInput()
         heldInput.setCastHeld(true)

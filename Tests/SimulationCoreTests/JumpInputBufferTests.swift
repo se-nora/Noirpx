@@ -52,7 +52,7 @@ final class JumpInputBufferTests: XCTestCase {
             try simulation.enqueue(.init(tick: 1, position: .init(x: x, y: -2), material: .solid))
         }
         if let ceilingY {
-            for x in -3...3 {
+            for x in -3...(FixtureCharacter.width - 2) {
                 try simulation.enqueue(.init(tick: 1, position: .init(x: x, y: ceilingY), material: .solid))
             }
         }
@@ -152,7 +152,7 @@ final class JumpInputBufferTests: XCTestCase {
     // press). Consuming the newest first would spend the E press at E, leave the
     // E-4 press to expire, and give one jump.
     func testOldestPressFiresFirstAcrossCeilingBonk() throws {
-        let snapshot = try world(ceilingY: 9)
+        let snapshot = try world(ceilingY: FixtureCharacter.height)
         let firstGrounded = try firstGroundedTick(snapshot)
         let ticks = firstGrounded + 60
 

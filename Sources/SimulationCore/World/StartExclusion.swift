@@ -9,7 +9,8 @@ struct StartExclusion {
     /// distance of a body in the chunk: the pad first, then galleries 0...7.
     private let fixedStarts: [CellRect]
     /// Corridor start rows that can come within the safe distance of a body in
-    /// the chunk, and the corridor center at each, from the lowest row.
+    /// the chunk, and the corridor center of the body at each, from the lowest
+    /// row.
     private let corridorRows: ClosedRange<Int>?
     private let corridorCenters: [Int]
 
@@ -22,8 +23,8 @@ struct StartExclusion {
         let maxY = minY + size - 1
         let reach = distance + 1
         var starts: [CellRect] = []
-        // A pad start's body lies in x centerX - 48...centerX + 52 (the
-        // room's half width plus the body), y -72...-64.
+        // A pad start's body lies in x centerX - 48...centerX + 54 (the
+        // room's half width plus the body), y -72...-57.
         let padCenterX = generator.corridorCenterX(atY: StreamedRun.spawnCenterRowY)
         let padRowY = StreamedRun.spawnFloorY + 1
         if minX - reach <= padCenterX + StreamedRun.spawnRoomHalfWidth + FixtureCharacter.width - 1
@@ -45,7 +46,9 @@ struct StartExclusion {
             corridorCenters = []
         } else {
             corridorRows = lowestRow...highestRow
-            corridorCenters = (lowestRow...highestRow).map { generator.corridorCenterX(atY: $0) }
+            corridorCenters = (lowestRow...highestRow).map {
+                StreamedRun.corridorCenterX(forBodyAt: $0, generator: generator)
+            }
         }
     }
 
@@ -92,7 +95,7 @@ struct StartExclusion {
         max(a.minX - b.maxX, b.minX - a.maxX, a.minY - b.maxY, b.minY - a.maxY) - 1
     }
 
-    /// The character body (5 × 9 from the start cell) of `start`.
+    /// The character body (7 × 16 from the start cell) of `start`.
     private static func startBody(_ start: StreamedRun.Start, generator: StreamedWorldGenerator) -> CellRect {
         do {
             let cell = try StreamedRun.startPosition(start, generator: generator)

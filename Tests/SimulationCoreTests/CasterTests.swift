@@ -8,9 +8,9 @@ final class CasterTests: XCTestCase {
 
     private static let home = CellPosition(x: 36, y: 11)
     /// The player whose center is 24 cells right of a hexmage at `home`.
-    private static let farPlayer = CellPosition(x: 60, y: 11)
+    private static let farPlayer = CellPosition(x: 62 - FixtureCharacter.width / 2, y: 11)
     /// The player whose center is 8 cells right of a hexmage at `home`.
-    private static let nearPlayer = CellPosition(x: 44, y: 11)
+    private static let nearPlayer = CellPosition(x: 46 - FixtureCharacter.width / 2, y: 11)
     private static let wall = Set((11...30).map { CellPosition(x: 50, y: $0) })
 
     /// A hexmage advanced on its own over a solid floor, so a test can change
@@ -23,12 +23,12 @@ final class CasterTests: XCTestCase {
 
         var distance: Int {
             let center = creature.center
-            return max(abs(player.x + 2 - center.x), abs(player.y + 4 - center.y))
+            return max(abs(player.x + FixtureCharacter.width / 2 - center.x),
+                       abs(player.y + FixtureCharacter.height / 2 - center.y))
         }
 
         mutating func tick() -> Creature.TickResult {
-            let body = BodyShape.box(CellRect(minX: player.x, minY: player.y,
-                                              maxX: player.x + 4, maxY: player.y + 8))
+            let body = BodyShape.box(FixtureCharacter(position: player).bodyRect)
             return creature.advance(bounds: 0...95, materialAt: { cell in
                 if cell.y <= 10 { return floor(cell) }
                 return walls.contains(cell) ? .solid : .empty
@@ -66,7 +66,7 @@ final class CasterTests: XCTestCase {
 
     private func centerDistance(in run: CaveRun) throws -> Int {
         let center = try XCTUnwrap(run.creatures.first).center
-        return max(abs(run.character.position.x + 2 - center.x), abs(run.character.position.y + 4 - center.y))
+        return max(abs(run.character.cameraCenter.x - center.x), abs(run.character.cameraCenter.y - center.y))
     }
 
     // MARK: - Catalog
@@ -115,7 +115,7 @@ final class CasterTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(windUps, 3)
         XCTAssertEqual(bolt.spawn, Creature.ProjectileSpawn(
             blueprintId: "firebolt", origin: stage.creature.center,
-            target: CellPosition(x: 62, y: 15), owner: .creature(id: 1, kind: .hexmage)))
+            target: CellPosition(x: 62, y: 11 + FixtureCharacter.height / 2), owner: .creature(id: 1, kind: .hexmage)))
     }
 
     func testVolleyLowersPlayerHealth() throws {
@@ -260,7 +260,7 @@ final class CasterTests: XCTestCase {
         // Noticed within the detection radius first; a chase then holds out to 60.
         _ = stage.tick()
         XCTAssertEqual(stage.creature.state, .windingUp)
-        stage.player = CellPosition(x: 86, y: 11)
+        stage.player = CellPosition(x: 88 - FixtureCharacter.width / 2, y: 11)
         XCTAssertEqual(stage.distance, 50)
 
         var firstBoltDistance: Int?

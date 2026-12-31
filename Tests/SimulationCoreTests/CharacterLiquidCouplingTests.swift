@@ -113,7 +113,7 @@ final class CharacterLiquidCouplingTests: XCTestCase {
     /// The centre cell alone holds the material, in an otherwise empty chunk
     /// with a full-push flow entry: no push, except for the water control.
     func testSteamFirePitchAndEmptyDoNotPush() throws {
-        let centre = CellPosition(x: 12, y: 24)
+        let centre = hop.cameraCenter
         let flow = FlowVelocity(dx: Self.fullPush, dy: Self.fullPush)
         func pushed(_ material: Material, flow: FlowVelocity?) throws -> FixtureCharacter {
             var cells = liquidCells(overrides: [:]).filter { $0.value == .solid }
@@ -135,15 +135,16 @@ final class CharacterLiquidCouplingTests: XCTestCase {
     }
 
     func testCentreNotLiquidGivesNoPushEvenWhenBodyCellsAreLiquid() throws {
+        let centre = hop.cameraCenter
         var dryColumn: [CellPosition: Material] = [:]
         for y in 1...63 {
-            dryColumn[CellPosition(x: 12, y: y)] = .empty
+            dryColumn[CellPosition(x: centre.x, y: y)] = .empty
         }
         let flow = FlowVelocity(dx: Self.fullPush, dy: Self.fullPush)
         let flowing = try liquidWorld(flow: flow, overrides: dryColumn)
         let still = try liquidWorld(flow: nil, overrides: dryColumn)
-        XCTAssertEqual(flowing.liquidVelocity(at: CellPosition(x: 12, y: 24)), .zero)
-        XCTAssertEqual(flowing.liquidVelocity(at: CellPosition(x: 11, y: 24)), flow)
+        XCTAssertEqual(flowing.liquidVelocity(at: centre), .zero)
+        XCTAssertEqual(flowing.liquidVelocity(at: CellPosition(x: centre.x - 1, y: centre.y)), flow)
         var character = hop
         var twin = hop
         for tick in 1...22 {
@@ -242,7 +243,7 @@ final class CharacterLiquidCouplingTests: XCTestCase {
     func testPushStopsAtRockWithoutClipping() throws {
         var rockColumn: [CellPosition: Material] = [:]
         for y in 1...63 {
-            rockColumn[CellPosition(x: 16, y: y)] = .solid
+            rockColumn[CellPosition(x: hop.position.x + FixtureCharacter.width + 1, y: y)] = .solid
         }
         // dx 1020: drag 255, just under one cell per tick.
         let world = try liquidWorld(flow: FlowVelocity(dx: 1020, dy: 0), overrides: rockColumn)
@@ -299,7 +300,7 @@ final class CharacterLiquidCouplingTests: XCTestCase {
     /// A walk into a one-cell step climbs it; the push on a jump tick against
     /// the same step does not.
     func testPushNeverStepsUp() throws {
-        let step = [CellPosition(x: 15, y: 1): Material.solid]
+        let step = [CellPosition(x: standing.position.x + FixtureCharacter.width, y: 1): Material.solid]
         let flowing = try liquidWorld(flow: FlowVelocity(dx: Self.fullPush, dy: 0), overrides: step)
         let still = try liquidWorld(flow: nil, overrides: step)
         var walker = standing
@@ -409,9 +410,11 @@ final class CharacterLiquidCouplingTests: XCTestCase {
     }
 
     func testVerticalBlockResetsLiquidRemainderY() throws {
+        // The ceiling lies on her head after the first tick, which lifts her to y 22.
+        let ceilingY = 22 + FixtureCharacter.height
         var ceiling: [CellPosition: Material] = [:]
         for x in 8...16 {
-            ceiling[CellPosition(x: x, y: 31)] = .solid
+            ceiling[CellPosition(x: x, y: ceilingY)] = .solid
         }
         let world = try liquidWorld(flow: FlowVelocity(dx: 0, dy: 12), overrides: ceiling)
         var character = hop
@@ -419,7 +422,7 @@ final class CharacterLiquidCouplingTests: XCTestCase {
         XCTAssertEqual(character.position.y, 22)
         XCTAssertEqual(character.liquidRemainderYQ8, 3)
         try advance(&character, on: world, ticks: 1)
-        XCTAssertEqual(character.position.y, 22, "the ceiling at y 31 stops the rise")
+        XCTAssertEqual(character.position.y, 22, "the ceiling stops the rise")
         XCTAssertEqual(character.verticalVelocity, 0)
         XCTAssertEqual(character.liquidRemainderYQ8, 0)
     }

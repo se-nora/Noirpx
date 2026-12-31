@@ -33,9 +33,9 @@ final class StreamedWitchCollapseTests: XCTestCase {
         var run = try StreamedRun(seed: StreamedRunTests.seed, start: .spawnPad, residency: residency(focus:))
         if !hasCreatures { run.testDisableCreatures() }
         let spawn = run.character.position
-        let lane = (spawn.x - 30)...(spawn.x + 34)
+        let lane = (spawn.x - 30)...(spawn.x + FixtureCharacter.width + 29)
         try paint(.solid, lane.map { CellPosition(x: $0, y: spawn.y - 1) }, in: &run)
-        try paint(.empty, lane.flatMap { x in (spawn.y..<(spawn.y + 18)).map { CellPosition(x: x, y: $0) } }, in: &run)
+        try paint(.empty, lane.flatMap { x in (spawn.y..<(spawn.y + FixtureCharacter.height + 9)).map { CellPosition(x: x, y: $0) } }, in: &run)
         XCTAssertEqual(run.character.position, spawn)
         return run
     }
@@ -83,7 +83,7 @@ final class StreamedWitchCollapseTests: XCTestCase {
             var run = try makeFlatRun()
             let position = run.character.position
             try paint(.sand, (8..<18).flatMap { y in
-                (6..<9).map { CellPosition(x: position.x + $0, y: position.y + y) }
+                (1..<4).map { CellPosition(x: position.x + FixtureCharacter.width + $0, y: position.y + y) }
             }, in: &run)
             kill(&run)
             return run
@@ -237,14 +237,14 @@ final class StreamedWitchCollapseTests: XCTestCase {
         let walkY = (window.y.lowerBound + 1) * size + size / 2
         let fallX = window.x.lowerBound * size + size / 2
         try paint(.empty, ((rightEdge - 20)..<rightEdge).flatMap { x in
-            ((walkY - 2)...(walkY + 14)).map { CellPosition(x: x, y: $0) }
-        } + ((fallX - 4)...(fallX + 12)).flatMap { x in
-            (lowerEdge...(lowerEdge + 24)).map { CellPosition(x: x, y: $0) }
+            ((walkY - 2)...(walkY + FixtureCharacter.height + 5)).map { CellPosition(x: x, y: $0) }
+        } + ((fallX - 4)...(fallX + FixtureCharacter.width + 7)).flatMap { x in
+            (lowerEdge...(lowerEdge + FixtureCharacter.height + 15)).map { CellPosition(x: x, y: $0) }
         }, in: &run)
         XCTAssertEqual(run.residentChunks, Set(window.positions))
 
         // Until the box is a cell away from the edge, at a cell a tick.
-        assertCollapseStaysResident(along: (0...8).map { CellPosition(x: rightEdge - 14 + $0, y: walkY) },
+        assertCollapseStaysResident(along: (0...8).map { CellPosition(x: rightEdge - FixtureCharacter.width - 9 + $0, y: walkY) },
                                     horizontal: 1, in: run)
         assertCollapseStaysResident(along: (0...5).map { CellPosition(x: fallX, y: lowerEdge + 12 - 2 * $0) },
                                     horizontal: 0, in: run)

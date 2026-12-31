@@ -35,6 +35,26 @@ final class WitchSizeSaveFixtureTests: XCTestCase {
         print("WITCH_SIZE_FIXTURE streamed bytes=\(streamedRun.bytes.count) position=\(streamedRun.position)")
     }
 
+    func testOldCaveRunSaveIsRefused() throws {
+        let bytes = try read(Self.caveRunName)
+        XCTAssertThrowsError(try SaveCodec().decodeRun(bytes)) {
+            XCTAssertEqual($0 as? SaveError, .unsupportedRulesVersion(39))
+        }
+    }
+
+    /// The format is refused before the terrain is looked at.
+    func testOldStreamedSaveIsRefused() throws {
+        let bytes = try read(Self.streamedRunName)
+        XCTAssertThrowsError(try StreamedRunCodec().decode(bytes)) {
+            XCTAssertEqual($0 as? StreamedRunSaveError, .unknownFormatVersion(10))
+        }
+    }
+
+    private func read(_ name: String) throws -> [UInt8] {
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/\(name)")
+        return [UInt8](try (Data(contentsOf: file) as NSData).decompressed(using: .lzfse) as Data)
+    }
+
     private func makeCaveRunSave() throws -> (bytes: [UInt8], position: CellPosition) {
         var run = try CaveRun(seed: Self.seed, width: 256, height: 128)
         for tick in 0..<Self.ticks {

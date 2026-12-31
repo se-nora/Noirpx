@@ -144,9 +144,9 @@ final class HostPhasedScheduleTests: XCTestCase {
         let startTick = try XCTUnwrap(worker.caveRunForTesting?.currentTick)
         let spawn = try XCTUnwrap(worker.caveRunForTesting?.character.position)
         let cell = CellPosition(x: spawn.x + 10, y: spawn.y + FixtureCharacter.height + 8)
-        // The flask reaches 3 cells from the body's center; the body is 5 wide.
+        // The flask reaches the column beside the body.
         let center = worker.readFront().character.cameraCenter
-        let beside = CellPosition(x: center.x + 3, y: center.y)
+        let beside = CellPosition(x: center.x + CaveRun.flaskReach, y: center.y)
         XCTAssertEqual(try worker.readFront().snapshot.material(at: beside), .empty)
 
         worker.enqueueCommand(.paint(at: cell, material: .sand), targetTick: 1)

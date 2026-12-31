@@ -139,8 +139,8 @@ final class FlaskTests: XCTestCase {
         )
         let snapshot = run.simulation.snapshot
         var emptyCell: CellPosition?
-        for cx in -3...3 {
-            for cy in -3...3 {
+        for cx in -CaveRun.flaskReach...CaveRun.flaskReach {
+            for cy in -CaveRun.flaskReach...CaveRun.flaskReach {
                 let pos = CellPosition(x: charCenter.x + cx, y: charCenter.y + cy)
                 do {
                     if try snapshot.material(at: pos) == .empty, !run.character.contains(pos) {
@@ -169,9 +169,14 @@ final class FlaskTests: XCTestCase {
 
     func testPourFluidEmptyFlask() throws {
         var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
-        let target = CellPosition(x: run.world.spawn.x + 5, y: run.world.spawn.y + 5)
-        let poured = run.pourFluid(at: target)
-        XCTAssertFalse(poured)
+        // The column beside her body, cleared: a flask with water would pour there.
+        let target = CellPosition(x: run.world.spawn.x + FixtureCharacter.width, y: run.world.spawn.y + 5)
+        run.simulation.set(.empty, at: target)
+        var filled = run
+        _ = filled.flask.collect(material: .water, cells: 1)
+        XCTAssertTrue(filled.pourFluid(at: target))
+
+        XCTAssertFalse(run.pourFluid(at: target))
     }
 
     func testThrowFlaskSpillsContents() throws {
@@ -191,6 +196,47 @@ final class FlaskTests: XCTestCase {
         let impact = CellPosition(x: run.world.spawn.x + 5, y: run.world.spawn.y + 5)
         run.throwFlask(at: impact)
         XCTAssertTrue(run.flask.isEmpty)
+    }
+
+    // MARK: - Reach
+
+    /// The column directly beside the body is in reach on both sides, the next
+    /// one out is not. A cell inside the body takes no pour, paint or dig.
+    func testReachIsOneColumnBesideTheBody() throws {
+        let position = CellPosition(x: 50, y: 5)
+        let left = position.x - 1
+        let right = position.x + FixtureCharacter.width
+        let y = position.y + FixtureCharacter.height / 2
+        func makeRun(_ material: Material? = nil, at target: CellPosition) throws -> CaveRun {
+            var cells: [CellPosition: Material] = [:]
+            for x in 0..<96 { cells[CellPosition(x: x, y: position.y - 1)] = .solid }
+            if let material { cells[target] = material }
+            var run = try CaveRun.authored(seed: 7, width: 96, height: 48, cells: cells, playerPosition: position)
+            _ = run.flask.collect(material: .water, cells: 2)
+            run.testSetPaletteCount(2, for: .water)
+            return run
+        }
+        let cases = [(left - 1, false), (left, true), (right, true), (right + 1, false)]
+        for (x, isInReach) in cases {
+            let target = CellPosition(x: x, y: y)
+            var collecting = try makeRun(.water, at: target)
+            XCTAssertEqual(collecting.collectFluid(at: target), isInReach, "collect at x \(x)")
+            var pouring = try makeRun(at: target)
+            XCTAssertEqual(pouring.pourFluid(at: target), isInReach, "pour at x \(x)")
+            var painting = try makeRun(at: target)
+            XCTAssertEqual(painting.paintFromPalette(material: .water, at: target), isInReach, "paint at x \(x)")
+            var digging = try makeRun(.solid, at: target)
+            XCTAssertEqual(digging.dig(at: target), isInReach, "dig at x \(x)")
+        }
+        for x in [position.x, right - 1] {
+            let inside = CellPosition(x: x, y: y)
+            var empty = try makeRun(at: inside)
+            XCTAssertTrue(empty.character.contains(inside))
+            XCTAssertFalse(empty.pourFluid(at: inside), "pour inside the body at x \(x)")
+            XCTAssertFalse(empty.paintFromPalette(material: .water, at: inside), "paint inside the body at x \(x)")
+            var rock = try makeRun(.solid, at: inside)
+            XCTAssertFalse(rock.dig(at: inside), "dig inside the body at x \(x)")
+        }
     }
 
     // MARK: - Determinism

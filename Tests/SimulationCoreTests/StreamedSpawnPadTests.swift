@@ -9,7 +9,7 @@ final class StreamedSpawnPadTests: XCTestCase {
     private typealias Generator = StreamedWorldGenerator
     private typealias CellRect = SimulationCore.CellRect
 
-    /// Seeds tried for a world that needs the pad. About one in sixteen does,
+    /// Seeds tried for a world that needs the pad. About one in fourteen does,
     /// so a search that finds none points at the generator, not at the day.
     private static let mostSeedsTried = 500
 

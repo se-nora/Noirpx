@@ -354,7 +354,8 @@ final class StreamingBenchmarkTests: XCTestCase {
             XCTAssertEqual(candidates.map(\.x), shifts.map { StreamedRun.galleryStartX + 576 * $0 }, "band \(band)")
             var columns = Set<Int>()
             for candidate in candidates {
-                XCTAssertEqual(candidate.y, generator.galleryCenterY(band: band, atX: candidate.x + 2) - 8)
+                let centerX = candidate.x + FixtureCharacter.width / 2
+                XCTAssertEqual(candidate.y, generator.galleryCenterY(band: band, atX: centerX) - 8)
                 let window = StreamedWorld.chunkWindow(around: candidate, radius: radius)
                 let center = ChunkPosition(cell: candidate)
                 XCTAssertEqual(window, ChunkRegion(x: (center.x - radius)...(center.x + radius),

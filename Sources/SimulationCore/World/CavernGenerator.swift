@@ -2,7 +2,7 @@
 /// cellular-automata smoothing, joined only where needed by character-sized
 /// connectors. Every open cell it produces lies inside at least one
 /// `clearanceWidth` × `clearanceHeight` empty rectangle, and those rectangles
-/// form one component under one-cell steps, so the planned body fits everywhere
+/// form one component under one-cell steps, so the body fits everywhere
 /// with a cell of side room and jump headroom, and can get from any cavern to
 /// any other. A world under 20 × 38 cells may be too small for one rectangle.
 ///
@@ -10,9 +10,9 @@
 /// by `CaveWorldGenerator`. Materials are placed by the caller afterwards.
 struct CavernGenerator {
     /// Minimum horizontal clearance: the body and 1 cell on each side.
-    static let clearanceWidth = PlannedBody.width + 2
+    static let clearanceWidth = FixtureCharacter.width + 2
     /// Minimum vertical clearance: the body and 2 cells of headroom.
-    static let clearanceHeight = PlannedBody.height + 2
+    static let clearanceHeight = FixtureCharacter.height + 2
     /// Open fraction the layout aims for before materials are placed.
     static let targetOpenness = 0.68
 

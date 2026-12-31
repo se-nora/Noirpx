@@ -79,9 +79,10 @@ final class CaveRunAuthoredTests: XCTestCase {
     }
 
     func testPlayerBodyOutsideWorldThrows() {
-        // Body is 5 wide and 9 tall from the position.
-        let outside = [CellPosition(x: -1, y: 4), CellPosition(x: 60, y: 4), CellPosition(x: 10, y: -1),
-                       CellPosition(x: 10, y: 24), CellPosition(x: Int.max, y: Int.max)]
+        // The top right position at which the whole body is still inside.
+        let last = CellPosition(x: 64 - FixtureCharacter.width, y: 32 - FixtureCharacter.height)
+        let outside = [CellPosition(x: -1, y: 4), CellPosition(x: last.x + 1, y: 4), CellPosition(x: 10, y: -1),
+                       CellPosition(x: 10, y: last.y + 1), CellPosition(x: Int.max, y: Int.max)]
         for position in outside {
             XCTAssertThrowsError(try CaveRun.authored(seed: 1, width: 64, height: 32, cells: [:],
                                                       playerPosition: position)) { error in
@@ -89,7 +90,7 @@ final class CaveRunAuthoredTests: XCTestCase {
             }
         }
         XCTAssertNoThrow(try CaveRun.authored(seed: 1, width: 64, height: 32, cells: [:],
-                                              playerPosition: CellPosition(x: 59, y: 23)))
+                                              playerPosition: last))
     }
 
     func testSameInputSameDigest() throws {

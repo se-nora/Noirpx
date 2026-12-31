@@ -32,9 +32,9 @@ final class StreamedWitchHatTests: XCTestCase {
     private func makeFlatRun(hasCreatures: Bool = false) throws -> StreamedRun {
         var run = try makeRun(hasCreatures: hasCreatures)
         let spawn = run.character.position
-        let lane = (spawn.x - 30)...(spawn.x + 34)
+        let lane = (spawn.x - 30)...(spawn.x + FixtureCharacter.width + 29)
         try paint(.solid, lane.map { CellPosition(x: $0, y: spawn.y - 1) }, in: &run)
-        try paint(.empty, lane.flatMap { x in (spawn.y..<(spawn.y + 18)).map { CellPosition(x: x, y: $0) } }, in: &run)
+        try paint(.empty, lane.flatMap { x in (spawn.y..<(spawn.y + FixtureCharacter.height + 9)).map { CellPosition(x: x, y: $0) } }, in: &run)
         XCTAssertEqual(run.character.position, spawn)
         XCTAssertTrue(run.witchBody.isHatWorn)
         return run
@@ -208,7 +208,7 @@ final class StreamedWitchHatTests: XCTestCase {
         let start = CellPosition(x: edge - 12, y: (region.y.upperBound - 1) * size + size / 2)
         var lane: [CellPosition] = []
         for x in (edge - 16)..<edge {
-            for y in (start.y - 2)...(start.y + 18) { lane.append(CellPosition(x: x, y: y)) }
+            for y in (start.y - 2)...(start.y + FixtureCharacter.height + 9) { lane.append(CellPosition(x: x, y: y)) }
         }
         try paint(.empty, lane, in: &run)
         XCTAssertEqual(run.world.simulatedRegion, region)

@@ -22,8 +22,8 @@ final class StreamedRunVitalsTests: XCTestCase {
         return (cell.y - chunk.y * size) * size + (cell.x - chunk.x * size)
     }
 
-    /// Paints, for the next tick, `material` into the character's 5 × 9 body and
-    /// a solid ring around it (77 cells). The ring keeps lava from flowing or
+    /// Paints, for the next tick, `material` into the character's 7 × 16 body and
+    /// a solid ring around it (162 cells). The ring keeps lava from flowing or
     /// throwing fire.
     private func paintPocket(_ material: Material, into run: inout StreamedRun) throws {
         let origin = run.character.position
@@ -54,7 +54,7 @@ final class StreamedRunVitalsTests: XCTestCase {
     }
 
     /// A `.corridor(depth: 1_000)` run at `hitPoints` with a painted shaft
-    /// under the spawn (empty inside, solid walls, an 11-cell solid slab
+    /// under the spawn (empty inside, solid walls, a 13-cell solid slab
     /// `slabDepth` rows down), advanced until the character lands on the slab.
     /// The fall distance is `slabDepth - 3` (the fall starts counting 2 rows
     /// below an airborne spawn). The corridor floor is 27 rows down; the
@@ -139,7 +139,7 @@ final class StreamedRunVitalsTests: XCTestCase {
         let caveCells = CaveRun.hazardCellCounts(origin: cave.character.position) {
             cave.simulation.materialForGameplay(at: $0)
         }
-        XCTAssertEqual(streamedCells.lava, 45)
+        XCTAssertEqual(streamedCells.lava, 112)
         XCTAssertEqual(caveCells.lava, streamedCells.lava)
         XCTAssertEqual(caveCells.acid, streamedCells.acid)
         XCTAssertEqual(caveCells.fire, streamedCells.fire)
@@ -157,7 +157,7 @@ final class StreamedRunVitalsTests: XCTestCase {
         try livingCave.advance(horizontal: 0, jump: false)
         let streamedDelta = 100_000 - living.vitals.healthThousandths
         let caveDelta = 100_000 - livingCave.healthThousandths
-        XCTAssertEqual(streamedDelta, 45 * 142)
+        XCTAssertEqual(streamedDelta, 112 * 142)
         XCTAssertEqual(caveDelta,
                        streamedDelta + CaveRun.statusDamageThousandths(potency: CaveRun.materialBurningPotency))
         XCTAssertEqual(living.vitals.lastDamageCause, .lava)
@@ -172,9 +172,9 @@ final class StreamedRunVitalsTests: XCTestCase {
         for tick in 1...2 {
             try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
             let cells = hazardCells(of: run)
-            XCTAssertEqual(cells.lava, 45, "tick \(tick)")
+            XCTAssertEqual(cells.lava, 112, "tick \(tick)")
             XCTAssertEqual(cells.acid + cells.fire, 0, "tick \(tick)")
-            XCTAssertEqual(run.vitals.healthThousandths, 100_000 - tick * 6_390, "tick \(tick)")
+            XCTAssertEqual(run.vitals.healthThousandths, 100_000 - tick * 15_904, "tick \(tick)")
             XCTAssertEqual(run.vitals.lastDamageCause, .lava)
         }
 
@@ -183,7 +183,7 @@ final class StreamedRunVitalsTests: XCTestCase {
         }
         try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
         let health = run.vitals.healthThousandths
-        XCTAssertEqual(health, 100_000 - 2 * 6_390, "the removal tick deals nothing")
+        XCTAssertEqual(health, 100_000 - 2 * 15_904, "the removal tick deals nothing")
         for tick in 1...3 {
             try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
             let cells = hazardCells(of: run)
@@ -527,7 +527,7 @@ final class StreamedRunVitalsTests: XCTestCase {
         try paintPocket(.lava, into: &pocket)
         assertStaleStepChangesNothing(&pocket, camera: pocketCamera, "lava pocket")
         try pocket.advance(horizontal: 0, jump: false) { pocketCamera.residency(focus: $0) }
-        XCTAssertEqual(pocket.vitals.healthThousandths, 100_000 - 6_390, "the step costs lava damage")
+        XCTAssertEqual(pocket.vitals.healthThousandths, 100_000 - 15_904, "the step costs lava damage")
         XCTAssertEqual(pocket.vitals.lastDamageCause, .lava)
     }
 

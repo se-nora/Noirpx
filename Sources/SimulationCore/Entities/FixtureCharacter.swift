@@ -1,7 +1,7 @@
 /// A small, fixed-tick character that collides with rock and sand.
 public struct FixtureCharacter: Equatable, Sendable {
-    public static let width = 5
-    public static let height = 9
+    public static let width = 7
+    public static let height = 16
     public static let maximumStepHeight = 3
 
     /// Maximum levitation energy in ticks (0...maxLevitationEnergy).

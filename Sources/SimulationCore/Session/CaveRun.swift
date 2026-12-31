@@ -157,8 +157,9 @@ public struct CaveRun {
     /// hurts once. Not saved or digested.
     private var playerHitProjectileIds: [UInt64] = []
 
-    /// Chebyshev reach, in cells from the character center, for fluid interaction.
-    public static let flaskReach = 3
+    /// Chebyshev reach, in cells from the character's center cell, for collecting, pouring,
+    /// painting and digging: one column beside the body on each side.
+    public static let flaskReach = FixtureCharacter.width / 2 + 1
     /// Most distinct materials the palette holds; a new material beyond this is not stored.
     public static let paletteMaxDistinctMaterials = 8
     /// Most cells the palette stores for one material.
@@ -1126,6 +1127,7 @@ public struct CaveRun {
     /// Steps the witch rig after the character's move, against the cells of the completed material tick,
     /// and then her hat, which that tick's blasts can blow off.
     mutating func stepWitchBody(before: FixtureCharacter, after: FixtureCharacter, horizontal: Int) {
+        let simulation = simulation   // one copy a tick; a closure over self copies it for every cell
         witchBody.advance(before: before, after: after, horizontal: horizontal,
                           isBlocked: { simulation.materialForGameplay(at: $0).blocksCharacter })
         let cells = worldCells   // reads self, so it cannot be read in the closure
@@ -1141,6 +1143,7 @@ public struct CaveRun {
     public mutating func advanceCollapse() {
         guard outcome == .died else { return }
         let floorY = world.extents.minY
+        let simulation = simulation   // as in `stepWitchBody`
         witchBody.collapse(floorY: floorY,
                            isBlocked: { simulation.materialForGameplay(at: $0).blocksCharacter })
     }
@@ -2139,7 +2142,7 @@ public struct CaveRun {
     /// Its surroundings have the temperature `ambientCelsius` everywhere.
     /// - Throws: `SimulationError.worldGenerationFailed` when width or height is
     ///   outside 8...1024 (never clamped); `SimulationError.positionOutOfBounds`
-    ///   for a non-empty cell outside the world or a player body (5×9 from
+    ///   for a non-empty cell outside the world or a player body (7×16 from
     ///   `playerPosition`) that does not fit inside it.
     public static func authored(seed: UInt64, width: Int, height: Int,
                                 cells: [CellPosition: Material],

@@ -8,15 +8,15 @@ final class MaterialPaletteTests: XCTestCase {
 
     // MARK: - Helpers
 
-    /// Player body spans x 50...54, y 5...13 on a solid floor at y = 4. The
-    /// camera center is (52, 9), so reach spans x 49...55, y 6...12.
+    /// Player body spans x 50...56, y 5...20 on a solid floor at y = 4. The
+    /// camera center is (53, 13), so reach spans x 49...57, y 9...17.
     private let playerPosition = CellPosition(x: 50, y: 5)
     /// One-cell cups; the first two are within reach, `cupFar` is not.
-    private let cupRight = CellPosition(x: 55, y: 8)
-    private let cupLeft = CellPosition(x: 49, y: 8)
-    private let cupFar = CellPosition(x: 59, y: 8)
+    private let cupRight = CellPosition(x: 57, y: 10)
+    private let cupLeft = CellPosition(x: 49, y: 10)
+    private let cupFar = CellPosition(x: 61, y: 10)
     /// Indestructible cell within reach.
-    private let wallCell = CellPosition(x: 55, y: 11)
+    private let wallCell = CellPosition(x: 57, y: 13)
 
     private func makeRun(liquids: [CellPosition: Material] = [:]) throws -> CaveRun {
         var cells: [CellPosition: Material] = [:]
@@ -214,7 +214,7 @@ final class MaterialPaletteTests: XCTestCase {
     func testPaintRejectsCharacterBody() throws {
         var run = try makeRun()
         run.testSetPaletteCount(3, for: .water)
-        try assertPaintRejected(&run, .water, at: CellPosition(x: 52, y: 9))
+        try assertPaintRejected(&run, .water, at: CellPosition(x: 53, y: 13))
     }
 
     func testPaintRejectsEmptyAndIndestructibleMaterials() throws {

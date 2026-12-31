@@ -6,7 +6,7 @@ priority: 25
 complexity: 4
 epic: graphics
 depends: [ragdoll-witch-cutover, witch-silhouette-spike]
-blocked-by: [nora-decision-witch-look]
+blocked-by: []
 areas: [rendering, renderer]
 group: witch-silhouette-readability
 runner: claude

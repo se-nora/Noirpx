@@ -39,6 +39,7 @@ should wait for this answer.
   `overview*.png` stills beside it (see AGENTS.md, "Spike comparison pages").
 - It gives a measured pocket-to-rock contrast per band and option.
 - It reports, per option, the share of 427 x 267 views at those floors and band 1's share of views without a pocket.
+- It counts the shipping look again first: the shares above were taken in terrain version 4, before the roomier caves.
 - Every clearance option reports its acting-cell budget figures.
 - The Result ends with one question for the owner.
 

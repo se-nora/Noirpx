@@ -94,7 +94,7 @@ Stills of all eight levels (seed 42, 1024 x 512) before and after at the 427-cel
 its colours and patterns and has a visibly larger start room. Six levels keep their large rock masses nearly unchanged;
 in the mine (2) and the coal level (3) they are reshaped into broader blocks and corridors. Lava pools and items moved,
 and some levels show fewer lava pools near the start. Some thin slots remain, for example beside the start shaft on
-levels 1 and 6; the way down does not lead through them.
+levels 1 and 6; on level 1 the way down does not lead through it, on level 6 that was not traced.
 
 Acid: the amount left after containment stays between 0.89 and 1.11 of the amount before, per level. Containment now also
 counts rock that one body of acid opens for another.
@@ -111,9 +111,11 @@ Showcase: `generated-shaft-descent`, a fall down a generated shaft and a walk th
 Also changed: the headless `died` route holds a wide lava brush until the witch dies. The larger start room let a timed
 pour run off, and on a busy machine she survived it.
 
-Tests: `NOIRPX_WARNING_GATE=1 scripts/checks.sh --quick` passes (5313 XCTest, 54 skipped, 67 Swift Testing; no new
-warning). The slow tier of the touched, streamed, replay, save and scenario classes passes, and so do the hosted tests
-with `NOIRPX_SLOW_TESTS=1` (1152 passed, none skipped).
+Tests, before the last move onto 0.485.0 (same two commits): `NOIRPX_WARNING_GATE=1 scripts/checks.sh --quick` passed
+(5313 XCTest, 54 skipped, 67 Swift Testing; no new warning), and so did the hosted tests with `NOIRPX_SLOW_TESTS=1`
+(1152, none skipped). The slow tier of the cave, acid and streamed generation classes passed with three starting seeds.
+The slow tier of the replay, save and scenario classes ran on an earlier tip; its four failures passed afterwards. The
+merge gate repeats all of it, slow tier included, on the delivered state.
 
 QA skipped: no goal area is a QA area, the diff touches no app, project, presentation or shader source, and code review and
 the tester's tests, captures and launch cover every criterion except the generation time, which QA could not measure on
@@ -125,21 +127,25 @@ Not verified:
   it by. It needs a machine load below 8, and the load stayed above that while the work ran. A rough look at processor
   time only, on the busy machine, gave 1.12 (level 1), 1.13 (level 4) and 1.18 (level 8) times `main`.
 - Any performance on an iPhone.
-- Play in a live window: the final code was launched and showed the title screen, the level pictures come from the headless
-  Release app.
+- Play in a live window: the app was launched before the last move (as 0.483.1) and showed the title screen; the level
+  pictures come from the headless Release app.
 
 Decided while building:
 
 - The way out is checked, and carved where needed, a second time on every finished cave: sealing off hazards could wall in
   the start room after the first check had found the way open.
 - A world without a route for the 7 x 16 body is still a legal world: the generator reports `.noRoute` instead of failing.
-  None was found in the measurements above.
+  None was found in the measurements above. An earlier probe, on a previous version of the generator, found four in 3600
+  worlds: 256 x 128 level 2 seed 73, level 4 seed 76 and level 5 seed 40, and 512 x 256 level 7 seed 98. The 5 x 9 body
+  gets out in the level 4 and level 5 worlds, but not in the other two. They were not measured again.
 
 Known limits:
 
-- A boss fight resumed from a save can go differently from the same fight played on without a break: in 12 of 20 test
-  worlds, 0 of 20 before. Creature paths and the jump buffer are not in the save; two runs that both start without
-  creature paths stay the same.
+- A fight with ordinary creatures resumed from a save can go differently from the same fight played on: in 12 of 20 test
+  worlds, 0 of 20 before, measured on an earlier version of this change. Creature paths are not in the save. A waiting
+  jump press is not either: a resumed walk differed in 2 of 40 worlds at 1024 x 512 (0 of 40 before) and in 1 of 60 at
+  512 x 256 (1 of 60 before). Two resume tests now clear the creature paths or the waiting jump in the run played on, so
+  they do not cover this. Boss fights were not measured.
 - 3 of 480 small worlds (256 x 128: level 2 seed 6, level 7 seed 31, level 8 seed 31) hold two structures instead of
   three: in the empty band every possible place overlaps open cave or the spots kept free for the other structures, the
   arena and the way out. None of 80 worlds at 1024 x 512 is affected.

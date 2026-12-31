@@ -2361,6 +2361,12 @@ it is merged into `main`; delivery moves its file to
   because of where the player stands. A sanctuary's shell stays indestructible;
   its openings let things in. Cave Run's sanctuary is a paused menu over a room,
   so nothing acts there until `sanctuary-gameplay-space` makes it walkable.
+- **No light, no visibility (project owner):** a creature in the dark may go
+  unseen. That is wanted, not a bug to file. Figures take their brightness from
+  the light map, and no light rim, lighter tone or marker sets them off from a dark
+  background. A part that glows shows in the dark: a flame, a spark, a glowing eye,
+  the wind-up outline. So a kind that should be seen there gets a glowing part. How
+  the witch herself stands out is a separate choice (`witch-silhouette-spike`).
 - **Streamed sanctuaries are terrain:** a streamed run's sanctuary at each band
   boundary is a generator layer, a pure function of the seed, with an
   indestructible shell that the guide corridor enters from above and leaves from

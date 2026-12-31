@@ -189,6 +189,12 @@ are renamed to the published bundle.
 No open goal naming the old builder was claimed, so all were updated. No
 showcase scenario (pure refactor).
 
+No stage ran `checks.sh --full` before delivery; the delivery run is the one
+that has to run it.
+
 Not verified: publish time and frame rate (not measured, no speedup claimed),
-iOS on a device (simulator build only), and frame-exact equality of the manual
-before/after captures.
+iOS on a device (simulator build only), the windowed app (the before/after
+captures come from the headless host, without audio), creature appearance in the
+sandbox captures, and frame-exact equality of the captures apart from the
+finished sandbox frame. One streamed capture shows a small glowing orange object
+that the baseline capture, 33 ticks earlier, does not; it was not traced.

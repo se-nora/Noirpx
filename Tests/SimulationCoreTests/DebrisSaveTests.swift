@@ -101,18 +101,28 @@ final class DebrisSaveTests: DebrisSaveTestCase {
     /// The run is saved a chunk ring away from its start with debris flying
     /// beside the character, waiting in a sealed pocket above it and held in
     /// the evicted start chunk, then walks back until all of it has landed.
+    /// The script plays in the first band whose gallery carries it.
     func testStreamedRunResumeMatchesUninterrupted() throws {
         try skipUnlessSlowTier()
+        try GalleryBandTestSupport.inFirstCarryingBand("STREAMED-DEBRIS-RESUME", seed: StreamedRunTests.seed) { band in
+            try resumeWithDebris(band: band)
+        }
+    }
+
+    /// Plays that script in `band`'s gallery. Throws
+    /// `GalleryBandTestSupport.Unwalkable` where the gallery's shape stops it.
+    private func resumeWithDebris(band: Int) throws {
         var camera = StreamedRunCamera()
-        var run = try galleryRun(camera: &camera)
+        var run = try galleryRun(band: band, camera: &camera)
+        GalleryBandTestSupport.keepAlive(&run)
         let homeCell = bodyCenter(of: run.character)
         let homeChunk = ChunkPosition(cell: homeCell)
-        var right = GalleryController(direction: 1, band: Self.streamedBand, generator: run.world.generator)
+        var right = GalleryController(direction: 1, band: band, generator: run.world.generator)
         var isHomeEvicted = false
         // A body resting over a cavern would fall out of the gallery.
         func standsInGallery() -> Bool {
             let position = run.character.position
-            let floor = run.world.generator.galleryCenterY(band: Self.streamedBand, atX: position.x)
+            let floor = run.world.generator.galleryCenterY(band: band, atX: position.x)
                 - StreamedWorldGenerator.galleryHalfHeight
             return run.character.grounded && position.y >= floor - 8
         }
@@ -122,11 +132,23 @@ final class DebrisSaveTests: DebrisSaveTestCase {
                                          heldJump: input.heldJump) { camera.residency(focus: $0) }
             isHomeEvicted = isHomeEvicted || report.evicted.contains(homeChunk)
         }
-        XCTAssertTrue(standsInGallery(), "the walk right ends on the gallery floor")
-        XCTAssertTrue(isHomeEvicted, "the walk right evicts the start chunk")
+        guard standsInGallery(), isHomeEvicted else {
+            // Staying resident past the keep gap is a failure, not the gallery's shape.
+            let visible = camera.residency(focus: run.focus).visible
+            XCTAssertTrue(isHomeEvicted
+                          || StreamedWorld.chunkGap(homeChunk, to: visible) <= StreamedWorld.priorityKeepGap,
+                          "the start chunk is evicted past the keep gap")
+            throw GalleryBandTestSupport.Unwalkable(reason: "the walk right stops at \(run.character.position), "
+                                                    + (isHomeEvicted ? "off the gallery floor"
+                                                                     : "the start chunk resident"), in: run)
+        }
         try settle(&run, camera: &camera)
+        GalleryBandTestSupport.restoreSavableHealth(&run)
 
-        let pocket = try XCTUnwrap(try enclosedRock(above: run), "a rock ceiling above the character")
+        guard let pocket = try enclosedRock(above: run) else {
+            throw GalleryBandTestSupport.Unwalkable(reason: "no rock ceiling above \(run.character.position)",
+                                                    in: run)
+        }
         XCTAssertTrue(try run.paint(.water, at: pocket))
         try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
         let center = bodyCenter(of: run.character)
@@ -156,7 +178,8 @@ final class DebrisSaveTests: DebrisSaveTestCase {
         XCTAssertEqual(restored.stateDigest, run.stateDigest)
 
         var restoredCamera = StreamedRunCamera()
-        var left = GalleryController(direction: -1, band: Self.streamedBand, generator: run.world.generator)
+        var left = GalleryController(direction: -1, band: band, generator: run.world.generator)
+        var hasHomeReturned = false
         for tick in 1...Self.legTickLimit where !run.world.simulation.debrisState.particles.isEmpty {
             if tick == 5 {
                 XCTAssertTrue(try run.paint(.empty, at: pocket))
@@ -170,8 +193,22 @@ final class DebrisSaveTests: DebrisSaveTestCase {
             XCTAssertEqual(report.installed, expected.installed, "tick \(tick)")
             XCTAssertEqual(report.evicted, expected.evicted, "tick \(tick)")
             XCTAssertEqual(restored.stateDigest, run.stateDigest, "tick \(tick)")
+            hasHomeReturned = hasHomeReturned || run.residentChunks.contains(homeChunk)
+            if !hasHomeReturned {
+                XCTAssertTrue(run.world.simulation.debrisState.particles.contains(held),
+                              "held debris waits for its chunk: tick \(tick)")
+            }
         }
-        XCTAssertTrue(run.residentChunks.contains(homeChunk), "the focus returned to the start chunk")
+        // Only a start chunk that never came back, its debris still held, can
+        // be the gallery's shape.
+        if !hasHomeReturned && run.world.simulation.debrisState.particles.contains(held) {
+            let gap = StreamedWorld.chunkGap(homeChunk, to: camera.residency(focus: run.focus).visible)
+            XCTAssertGreaterThan(gap, StreamedWorld.priorityLoadGap, "the start chunk is missing inside the load range")
+            throw GalleryBandTestSupport.Unwalkable(
+                reason: "the walk left stops at \(run.character.position), the start chunk \(gap) chunks out of view",
+                in: run)
+        }
+        XCTAssertTrue(hasHomeReturned, "the start chunk came back")
         XCTAssertEqual(run.world.simulation.debrisState, DebrisState(nextId: 10), "all debris has landed")
         XCTAssertEqual(restored.world.simulation.debrisState, run.world.simulation.debrisState)
     }
@@ -209,7 +246,7 @@ final class DebrisSaveTests: DebrisSaveTestCase {
         XCTAssertEqual(try restoredCave.simulation.snapshot.material(at: caveLid), .solid)
 
         var camera = StreamedRunCamera()
-        var streamed = try galleryRun(camera: &camera)
+        var streamed = try galleryRun(band: Self.streamedBand, camera: &camera)
         for cell in ring(around: streamed.character) { XCTAssertTrue(try streamed.paint(.solid, at: cell)) }
         try streamed.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
         for cell in streamed.character.bodyCells {
@@ -619,10 +656,10 @@ final class DebrisSaveTests: DebrisSaveTestCase {
         return nil
     }
 
-    /// A streamed run without creatures (a save drops them), standing on its
-    /// gallery floor.
-    private func galleryRun(camera: inout StreamedRunCamera) throws -> StreamedRun {
-        var run = try StreamedRun(seed: StreamedRunTests.seed, start: Self.streamedStart, workers: 1) {
+    /// A streamed run without creatures (a save drops them), standing on the
+    /// floor of `band`'s gallery.
+    private func galleryRun(band: Int, camera: inout StreamedRunCamera) throws -> StreamedRun {
+        var run = try StreamedRun(seed: StreamedRunTests.seed, start: .gallery(band: band), workers: 1) {
             camera.residency(focus: $0)
         }
         run.testDisableCreatures()
@@ -631,7 +668,8 @@ final class DebrisSaveTests: DebrisSaveTestCase {
     }
 
     /// Advances without input until the character stands with no buffered jump
-    /// press and no liquid carry (a save keeps neither).
+    /// press and no liquid carry (a save keeps neither). Throws
+    /// `GalleryBandTestSupport.Unwalkable` when it has not after 120 ticks.
     private func settle(_ run: inout StreamedRun, camera: inout StreamedRunCamera) throws {
         func isSettled() -> Bool {
             run.character.grounded && run.character.jumpBuffer.isEmpty
@@ -640,7 +678,10 @@ final class DebrisSaveTests: DebrisSaveTestCase {
         for _ in 0..<120 where !isSettled() {
             try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
         }
-        XCTAssertTrue(isSettled(), "the character settles within 120 ticks")
+        guard isSettled() else {
+            throw GalleryBandTestSupport.Unwalkable(
+                reason: "the character has not settled at \(run.character.position) after 120 ticks", in: run)
+        }
     }
 
     /// The simulated enclosed rock cell over the character's head that is

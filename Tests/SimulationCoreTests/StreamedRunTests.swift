@@ -352,78 +352,62 @@ final class StreamedRunTests: XCTestCase {
 
     /// A painted chunk is stored when the walk evicts it, leaving residency
     /// and the published chunks on the same tick, and comes back from the
-    /// store on the walk back; an unpainted chunk comes back regenerated.
+    /// store on the walk back; an unpainted chunk comes back regenerated. The
+    /// script plays in the first band whose gallery carries it.
     func testStoreRoundTripThroughSession() throws {
-        var camera = StreamedRunCamera()
-        var run = try StreamedRun(seed: Self.seed, start: .gallery(band: 0)) { camera.residency(focus: $0) }
+        try GalleryBandTestSupport.inFirstCarryingBand("STREAMED-STORE-ROUND-TRIP", seed: Self.seed) { band in
+            try storeRoundTrip(band: band)
+        }
+    }
+
+    /// Plays the round trip in `band`'s gallery. Throws
+    /// `GalleryBandTestSupport.Unwalkable` where the gallery's shape stops it.
+    private func storeRoundTrip(band: Int) throws {
+        var driver = GalleryBandTestSupport.CameraDriver()
+        var run = try StreamedRun(seed: Self.seed, start: .gallery(band: band)) { driver.residency(focus: $0) }
         run.testSetHealth(100_000) // measures streaming, not survival
         let generator = run.world.generator
-        var settleTicks = 0
-        while !run.character.grounded, settleTicks < 60 {
-            try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
-            settleTicks += 1
-        }
-        XCTAssertTrue(run.character.grounded, "the gallery start lands within 60 ticks")
 
-        // P: the lowest ceiling rock cell over the character whose eight
-        // neighbours are rock, so the painted sand cannot move.
-        let column = run.character.position.x + FixtureCharacter.width / 2
-        func isEnclosedRock(_ cell: CellPosition) throws -> Bool {
-            for dy in -1...1 {
-                for dx in -1...1 {
-                    if try run.snapshot.material(at: CellPosition(x: cell.x + dx, y: cell.y + dy)) != .solid {
-                        return false
-                    }
-                }
-            }
-            return true
-        }
-        var candidate = CellPosition(x: column, y: run.character.position.y + FixtureCharacter.height)
-        while try !isEnclosedRock(candidate), candidate.y < run.character.position.y + 200 {
-            candidate = CellPosition(x: column, y: candidate.y + 1)
-        }
-        let p = candidate
-        XCTAssertTrue(try isEnclosedRock(p), "a rock ceiling within 200 rows above the gallery floor")
+        // P: a ceiling rock cell over the character that painted sand cannot
+        // move from.
+        let p = try GalleryBandTestSupport.landUnderCeiling(&run, driver: &driver)
         let pChunk = ChunkPosition(cell: p)
         XCTAssertTrue(try run.paint(.sand, at: p))
-        try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
+        try run.advance(horizontal: 0, jump: false) { driver.residency(focus: $0) }
         XCTAssertEqual(try run.snapshot.material(at: p), .sand)
 
-        var right = GalleryController(direction: 1, band: 0, generator: run.world.generator)
-        var stored: ChunkSnapshot?
-        for _ in 0..<2_000 {
-            let input = right.input(for: run.character)
-            let report = try run.advance(horizontal: input.horizontal, jump: input.jump, heldJump: input.heldJump) {
-                camera.residency(focus: $0)
-            }
+        var right = GalleryController(direction: 1, band: band, generator: generator)
+        let eviction = try GalleryBandTestSupport.walk(&run, driver: &driver, controller: &right,
+                                                       painted: [pChunk]) { run, report in
             let resident = run.residentChunks.contains(pChunk)
             let isPublished = run.snapshot.chunks.fullKeys.contains(pChunk)
             XCTAssertEqual(resident, isPublished, "tick \(run.currentTick): residency and fullKeys agree on chunk(P)")
-            if report.evicted.contains(pChunk) {
-                XCTAssertFalse(resident)
-                XCTAssertTrue(report.stored.contains(pChunk))
-                stored = run.world.store.chunk(at: pChunk)
-                break
+            guard report.evicted.contains(pChunk) else {
+                XCTAssertTrue(resident)
+                return false
             }
-            XCTAssertTrue(resident)
+            XCTAssertFalse(resident)
+            XCTAssertTrue(report.stored.contains(pChunk))
+            return true
         }
-        let storedP = try XCTUnwrap(stored, "the walk right evicts chunk(P) into the store")
+        guard eviction != nil else {
+            throw GalleryBandTestSupport.Unwalkable(
+                reason: "the walk right stops at \(run.character.position), chunk(P) resident", in: run)
+        }
+        let storedP = try XCTUnwrap(run.world.store.chunk(at: pChunk), "the walk right evicts chunk(P) into the store")
         XCTAssertGreaterThanOrEqual(run.world.store.count, 1)
         XCTAssertEqual(storedP.cells[cellIndex(p, in: pChunk)], .sand)
 
-        var left = GalleryController(direction: -1, band: 0, generator: run.world.generator)
-        var back: StreamedWorld.StepReport?
-        for _ in 0..<2_000 {
-            let input = left.input(for: run.character)
-            let report = try run.advance(horizontal: input.horizontal, jump: input.jump, heldJump: input.heldJump) {
-                camera.residency(focus: $0)
-            }
-            if report.installedFromStore.contains(pChunk) {
-                back = report
-                break
-            }
+        // The walk back ends on any reinstall of chunk(P): a regenerated one
+        // is a failure, not the gallery's shape.
+        var left = GalleryController(direction: -1, band: band, generator: generator)
+        guard let reload = try GalleryBandTestSupport.walk(&run, driver: &driver, controller: &left,
+                                                           painted: [pChunk],
+                                                           until: { $1.installed.contains(pChunk) }) else {
+            throw GalleryBandTestSupport.Unwalkable(
+                reason: "the walk left stops at \(run.character.position), chunk(P) stored", in: run)
         }
-        let reload = try XCTUnwrap(back, "the walk left reinstalls chunk(P) from the store")
+        XCTAssertTrue(reload.installedFromStore.contains(pChunk), "the walk left reinstalls chunk(P) from the store")
         XCTAssertEqual(try run.snapshot.material(at: p), .sand)
         let reloaded = published(run, pChunk)
         XCTAssertTrue(reloaded.cells == storedP.cells, "chunk(P) cells equal the stored content")

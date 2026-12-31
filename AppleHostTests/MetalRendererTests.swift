@@ -452,22 +452,8 @@ final class MetalRendererTests: XCTestCase {
         let bandY = bounds.y.lowerBound + start.worldSize.height / CaveRun.completionBandFraction
 
         // Drop the character down a dug shaft and hold it above the band, unlatched.
-        let position = start.character.position
-        var cells: [CellPosition] = []
-        for y in stride(from: position.y - 1, through: bandY - 4, by: -1) {
-            for x in (position.x - 1)...(position.x + FixtureCharacter.width) {
-                cells.append(CellPosition(x: x, y: y))
-            }
-        }
-        let batch = Simulation.maxSpellCommandsPerTick
-        for first in stride(from: 0, to: cells.count, by: batch) {
-            for cell in cells[first..<min(first + batch, cells.count)] {
-                model.simulationWorker.enqueueCommand(.paint(at: cell, material: .empty), targetTick: 0)
-            }
-            model.simulationWorker.pump(steps: 1)
-        }
         for _ in 0..<600 where (model.currentBundle?.character.position.y ?? 0) > bandY + 60 {
-            model.simulationWorker.pump(steps: 1)
+            try fallOneTick(model)
         }
         model.update(at: 0)
         let held = try XCTUnwrap(model.currentBundle)

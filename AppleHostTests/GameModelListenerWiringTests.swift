@@ -85,30 +85,13 @@ final class GameModelListenerWiringTests: XCTestCase {
         model.simulationWorker.pump(steps: 0)
         update(model)
 
-        // Dig a shaft under the character so completion latches mid-fall.
         let start = try XCTUnwrap(model.currentBundle)
-        let bounds = try XCTUnwrap(start.worldBounds)
-        let bandY = bounds.y.lowerBound + start.worldSize.height / CaveRun.completionBandFraction
-        let position = start.character.position
-        var cells: [CellPosition] = []
-        for y in stride(from: position.y - 1, through: bandY - 4, by: -1) {
-            for x in (position.x - 1)...(position.x + FixtureCharacter.width) {
-                cells.append(CellPosition(x: x, y: y))
-            }
-        }
-        let perTick = Simulation.maxSpellCommandsPerTick
-        for first in stride(from: 0, to: cells.count, by: perTick) {
-            for cell in cells[first..<min(first + perTick, cells.count)] {
-                model.simulationWorker.enqueueCommand(.paint(at: cell, material: .empty), targetTick: 0)
-            }
-            model.simulationWorker.pump(steps: 1)
-        }
         // No model frame runs while the worker falls, so the listener's last
         // tick stays at the start of level 1 and the level-2 tick (which
         // restarts at 1) is forward of it.
         for _ in 0..<600 {
             if model.currentBundle?.isLevelComplete == true { break }
-            model.simulationWorker.pump(steps: 1)
+            try fallOneTick(model)
         }
         let latched = try XCTUnwrap(model.currentBundle)
         XCTAssertTrue(latched.isLevelComplete, "the exit band was not reached")

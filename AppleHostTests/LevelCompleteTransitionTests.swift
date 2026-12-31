@@ -13,8 +13,6 @@ final class LevelCompleteTransitionTests: XCTestCase {
     /// The day's seed: every cave of one day is the same. Nothing may kill the
     /// character on the way down the dug shaft, which `reachLatch` asserts.
     private static let seed: UInt64 = DailyWorld.seed
-    /// The core drops commands past this many in one tick.
-    private static let paintsPerTick = Simulation.maxSpellCommandsPerTick
 
     override func setUp() async throws {
         let directory = FileManager.default.temporaryDirectory
@@ -40,22 +38,6 @@ final class LevelCompleteTransitionTests: XCTestCase {
     private func step(_ model: GameModel, _ steps: Int) {
         model.simulationWorker.pump(steps: steps)
         model.update(at: 0)
-    }
-
-    /// Runs one tick with the rows under the character's body emptied, and one
-    /// column either side, as the worker's exit-shaft job does: the character
-    /// falls through whatever lies there on that tick. A shaft emptied in advance
-    /// does not stay empty, since a creature can die in it and leave its remains.
-    private func fallOneTick(_ model: GameModel) throws {
-        // `position` is the body's lowest, leftmost cell.
-        let position = try XCTUnwrap(model.currentBundle).character.position
-        for y in (position.y - SimulationWorker.exitShaftRowsPerTick)..<position.y {
-            for x in (position.x - 1)...(position.x + FixtureCharacter.width) {
-                model.simulationWorker.enqueueCommand(.paint(at: CellPosition(x: x, y: y), material: .empty),
-                                                      targetTick: 0)
-            }
-        }
-        model.simulationWorker.pump(steps: 1)
     }
 
     /// Falls until the worker publishes the completion latch. The model has not

@@ -14,8 +14,6 @@ final class LevelBuildFailureTests: XCTestCase {
     /// The day's seed: every cave of one day is the same. Nothing may kill the
     /// character on the way down the dug shaft, which `reachLatch` asserts.
     private static let seed: UInt64 = DailyWorld.seeds[0]
-    /// The core drops commands past this many in one tick.
-    private static let paintsPerTick = Simulation.maxSpellCommandsPerTick
     private static let failureMessage = "Next level failed. Start a new run."
     /// The seed of the Cave Run save the load tests write; not `seed`.
     private static let savedSeed: UInt64 = DailyWorld.seeds[1]
@@ -100,38 +98,14 @@ final class LevelBuildFailureTests: XCTestCase {
         }
     }
 
-    /// Empties a shaft from under the character to a few rows below the exit
-    /// band, so completion latches mid-fall and no landing can kill first.
-    private func digShaft(_ model: GameModel) throws {
-        let bundle = try XCTUnwrap(model.currentBundle)
-        let bounds = try XCTUnwrap(bundle.worldBounds)
-        let bandY = bounds.y.lowerBound + bundle.worldSize.height / CaveRun.completionBandFraction
-        // `position` is the body's lowest, leftmost cell.
-        let position = bundle.character.position
-        var cells: [CellPosition] = []
-        for y in stride(from: position.y - 1, through: bandY - 4, by: -1) {
-            for x in (position.x - 1)...(position.x + FixtureCharacter.width) {
-                cells.append(CellPosition(x: x, y: y))
-            }
-        }
-        XCTAssertFalse(cells.isEmpty, "the character must start above the exit band")
-        for start in stride(from: 0, to: cells.count, by: Self.paintsPerTick) {
-            for cell in cells[start..<min(start + Self.paintsPerTick, cells.count)] {
-                model.simulationWorker.enqueueCommand(.paint(at: cell, material: .empty), targetTick: 0)
-            }
-            model.simulationWorker.pump(steps: 1)
-        }
-    }
-
     /// Falls until the worker publishes the completion latch. The model has not
     /// updated on that frame yet.
     @discardableResult
     private func reachLatch(_ model: GameModel,
                             file: StaticString = #filePath, line: UInt = #line) throws -> SnapshotBundle {
-        try digShaft(model)
         for _ in 0..<600 {
             if model.currentBundle?.isLevelComplete == true { break }
-            model.simulationWorker.pump(steps: 1)
+            try fallOneTick(model)
             if model.currentBundle?.isLevelComplete != true { model.update(at: 0) }
         }
         let bundle = try XCTUnwrap(model.currentBundle, file: file, line: line)

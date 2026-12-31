@@ -634,15 +634,25 @@ expect busy-scratch-path 0 "3 passed, 1 skipped in" "swift-testing: 1 tests pass
 PATH="$real_path"
 [ "$(cut -d ' ' -f 1 "$work/busy-swift/calls" | tr '\n' ' ')" = "test build test " ] \
     || { echo "FAIL busy-scratch-path: the runner did not call the shim for each step"; cat "$work/busy-swift/calls"; exit 1; }
-# The fake wrapper records its request and execs the command.
-mkdir -p "$work/slot wrapper"
+# The fake wrapper records its request and execs the command. It takes no slot,
+# so a loop's `swift` on PATH, seeing the variable set, would queue for a real one
+# on every call below it. The wrapper therefore puts a `swift` first that empties
+# the variable for that call alone: the runner still sees the fake wrapper.
+mkdir -p "$work/slot wrapper/bin"
+cat > "$work/slot wrapper/bin/swift" <<EOF
+#!/bin/sh
+export NOIRPX_SLOT_WRAPPER=
+PATH="$PATH"
+exec swift "\$@"
+EOF
 cat > "$work/slot wrapper/with-slot" <<'EOF'
 #!/bin/sh
 echo "$1 $2" >> "$SLOT_CALLS"
 shift 2
+PATH="$(dirname "$0")/bin:$PATH"
 exec "$@"
 EOF
-chmod +x "$work/slot wrapper/with-slot"
+chmod +x "$work/slot wrapper/with-slot" "$work/slot wrapper/bin/swift"
 export SLOT_CALLS="$work/slot-calls"
 export NOIRPX_SLOT_WRAPPER="$work/slot wrapper/with-slot"
 args="--filter swiftTestingCase"

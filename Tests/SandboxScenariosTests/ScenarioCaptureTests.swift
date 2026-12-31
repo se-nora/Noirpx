@@ -487,6 +487,8 @@ final class ScenarioCaptureTests: XCTestCase {
                                            toWidth: width, toHeight: height)
         scene.witch.composite(onto: &expectedFrame, width: width, height: height, lightMap: light,
                               ambient: ScenarioRender.ambientLevel)
+        scene.figures.composite(onto: &expectedFrame, width: width, height: height, lightMap: light,
+                                ambient: ScenarioRender.ambientLevel)
         DisplayListRaster.composite(onto: &expectedFrame, ScenarioRender.captionList(title: scenario.title, width: width, height: height))
         var frames: [[UInt8]] = []
         _ = try ScenarioRender.render(scenario, width: width, height: height) { frames.append($0) }
@@ -528,6 +530,8 @@ final class ScenarioCaptureTests: XCTestCase {
                                           toWidth: width, toHeight: height)
             scene.witch.composite(onto: &expected, width: width, height: height, lightMap: scene.lightMap,
                                   ambient: ScenarioRender.ambientLevel)
+            scene.figures.composite(onto: &expected, width: width, height: height, lightMap: scene.lightMap,
+                                    ambient: ScenarioRender.ambientLevel)
             let title = ScenarioRender.captionTitle(scenario, health: run.health)
             DisplayListRaster.composite(onto: &expected, ScenarioRender.captionList(title: title, width: width, height: height))
             if let statusState = ScenarioRender.caveStatusState(run: run, canvas: canvas, topInset: topInset) {

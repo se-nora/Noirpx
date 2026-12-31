@@ -6,7 +6,7 @@ extension SandboxScenario {
     static let hexmageVolley = SandboxScenario(
         id: "hexmage-volley",
         title: "Hexmage firebolt volley",
-        summary: "A hexmage winds up and casts four firebolts from its wand, each taking health from the idle player.",
+        summary: "A hexmage glows yellow while it winds up, then casts four firebolts from its wand, each taking health from the idle player.",
         durationTicks: 64,
         durationRationale: "The four bolts leave at ticks 9 to 12 and hit at ticks 41 to 44; 20 ticks show the aftermath and the second volley leaving at ticks 47 to 50, ending before it hits at tick 79.",
         worldWidth: 128,
@@ -22,7 +22,7 @@ extension SandboxScenario {
             ]
         ),
         inputs: [],
-        camera: SandboxCamera(center: CellPosition(x: 64, y: 20), longEdgeCells: 128),
+        camera: SandboxCamera(center: CellPosition(x: 64, y: 20), longEdgeCells: 72),
         showsPlayerHealth: true
     )
 }

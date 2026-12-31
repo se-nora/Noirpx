@@ -32,7 +32,7 @@ final class RenderFrameBuilderBackgroundTests: XCTestCase {
             RenderFrame(creatures: [], particleEmitters: [], lightSources: [],
                         camera: CameraData(targetCenter: .zero), tick: tick, background: style)
         }
-        XCTAssertEqual(frame(tick: 1).replacingEntities(creatures: [], projectiles: [], witch: nil).background, style)
+        XCTAssertEqual(frame(tick: 1).replacingEntities(projectiles: [], witch: nil).background, style)
         XCTAssertEqual(EntityInterpolation.blend(previous: frame(tick: 1), current: frame(tick: 2),
                                                  alpha: 0.5).background, style)
     }

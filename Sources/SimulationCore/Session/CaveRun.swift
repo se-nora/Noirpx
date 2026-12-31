@@ -64,6 +64,18 @@ public struct CaveRun {
             && 0...Int(Int32.max) ~= effect.potency
     }
 
+    /// Whether `creature` holds the segments its species can have. A worm, dead
+    /// or alive, keeps at least its head; no other creature has a segmented body.
+    private static func hasValidSegments(_ creature: CreatureSaveState) -> Bool {
+        let spec = species(for: creature.kind)
+        guard spec.movementMode == .burrower else { return creature.segmentedBody == nil }
+        guard let segments = creature.segmentedBody?.segments, !segments.isEmpty,
+              segments.count <= spec.segmentCount else { return false }
+        return segments.allSatisfy {
+            Simulation.coordinateBounds.contains($0.position.x) && Simulation.coordinateBounds.contains($0.position.y)
+        }
+    }
+
     public let maxHealth: Int = CaveRun.baseMaxHealth
     /// Player health in thousandths of a hit point, so damage below 1 HP
     /// accumulates exactly. The run ends exactly when it reaches 0.
@@ -2295,6 +2307,17 @@ public struct CaveRun {
             (0...species(for: $0.kind).bitePauseTicks).contains($0.bitePauseRemaining)
         }) else {
             throw SaveError.invalidGameplayField(.creatureBitePause)
+        }
+        guard state.creatures.allSatisfy(CaveRun.hasValidSegments) else {
+            throw SaveError.invalidGameplayField(.creatureSegments)
+        }
+        // A velocity is the difference of one move.
+        guard state.creatures.allSatisfy({
+            let longest = Creature.longestMove(of: $0.kind)
+            return $0.velocityX.magnitude <= longest.columns.magnitude
+                && $0.velocityY.magnitude <= longest.rows.magnitude
+        }) else {
+            throw SaveError.invalidGameplayField(.creatureVelocity)
         }
         // A creature wand is not saved, so no save holds a living caster.
         guard state.creatures.allSatisfy({

@@ -224,7 +224,7 @@ final class PlayerOverlayTests: XCTestCase {
         let witch = try XCTUnwrap(direct.witch)
         let graph = RenderGraph.witchLayer(layers, viewport: viewport, frame: frame, camera: camera,
                                            snapshot: snapshot, flash: nil)
-        for (name, other) in [("framed", framed.witch), ("graph", graph)] {
+        for (name, other) in [("framed", try XCTUnwrap(framed.witch)), ("graph", graph)] {
             XCTAssertTrue(witch.pixels == other.pixels, "\(name), offset \(cameraOffset)")
             XCTAssertEqual([witch.column, witch.row], [other.column, other.row], "\(name), offset \(cameraOffset)")
         }

@@ -3,7 +3,6 @@ struct CreatureManner: Equatable, Sendable {
     let boxWidth: Int32
     let boxHeight: Int32
     let moveInterval: Int
-    let windUpTicks: Int
     let attackCooldown: Int
     let isClimber: Bool
     let isCaster: Bool

@@ -284,21 +284,50 @@ public enum CreatureMotion {
 
 It writes world Q8 positions in the order of `CreatureAnatomy.joints` into a
 buffer with one element per joint, in integers only, and does not allocate. A
-buffer of another size stops the program. Every segment keeps its reference
-length within 3 Q8. No joint is more than two cells outside the collision box,
-once that box is moved back by the glide.
+buffer of another size stops the program. In every body plan but the worm's,
+each segment keeps its reference length within 3 Q8, and no joint is more than
+two cells outside the collision box, once that box is moved back by the glide.
 
 ### States
 
 Each body plan has its own posture for each state: chasing leans after the prey
 with an open mouth, fleeing is low and stretched, winding up draws back further
-with every tick until the attack, and attacking is thrown forward. `idle` and
+with every tick until the attack, while the [figure](#figure) lights up, and
+attacking is thrown forward. `idle` and
 `wander` share the upright posture and differ by the gait. A hit adds a recoil
 that fades with `hitFlashTicksRemaining`. A dead creature gets its reference
 pose. An attack starts and ends at once, because it should read as a strike: the
 body moves by up to 0.75 cells, the tip of a limb by up to 3.25. Only casters glide
 while attacking, so for any other kind a strike out of an unfinished step also
-covers the rest of that step at once.
+covers the rest of that step at once. Hits use this pose.
+
+`RenderCreature.joints` publishes the pose for drawing and eases it into an
+attack, so that the figure does not jump. On the tick a creature enters
+`Creature.State.attack`, `CreatureAnimationTracking` keeps the offset of every
+joint, the root included, from the new pose to the last published one, and adds
+3/4 of it to that tick's pose, then 2/4 and 1/4 to the next two. The rest of an
+unfinished step is part of that offset. The tick decides the share, so building
+the same tick again changes nothing. There is no ease for a worm, for a creature
+that turned around, or when the root is further away than `width + 1 + height`
+cells in x or `2 + height` in y. Leaving the state or turning ends it.
+`RenderFrame.drawnCreatures(previous:alpha:)` blends the published joints of two
+frames; across a turn, for any plan but the worm's, and across a jump of more
+than 32 cells it takes the current ones.
+
+### Ground
+
+Crouching, bowing, breathing and flinching each lower or tilt the body, and
+together they would push it into the floor. `CreatureMotion` therefore raises a
+posed body until no joint but the feet, with the flesh around it, is below the
+collision box; the knees are checked after the rest. Feet that stand limit the
+lift to what the legs can span, so they keep their places. A hop, an attack, a
+hit and a grub curling up take them off their places anyway and lift the body in
+full. A hopper tilts
+its trunk towards its prey or away from a threat but keeps its hips where they are,
+because hips ahead of standing feet would fold its thighs into the ground. No
+standing figure paints body more than one picture pixel below the box, outline not
+counted. Worms lie along the ground without this lift, and the jaw of a large one
+dips two pixels into it.
 
 ### Glide
 
@@ -328,5 +357,56 @@ at most one step.
 ### Worms
 
 A worm's joints are the centres of its segment cells, whatever its state. One
-that lost segments keeps the spare joints on its last segment. A worm without
-any segment, or with more than its species has, stops the program.
+that lost segments keeps the spare joints on its last segment. A worm always has
+at least one segment and never more than its species has: `CaveRun.restore`
+rejects a save that says otherwise with
+`SaveError.invalidGameplayField(.creatureSegments)`.
+
+## Figure
+
+Every renderer draws a creature as shapes that hang on its published joints, with
+4 pixels to a cell. It is presentation only: no simulation code reads it.
+
+- `CreatureFigurePlan` holds the look of a kind: its capsules, polygons, spots and
+  marks from back to front, and its colours. A part turns and mirrors with the bone
+  it belongs to, so a new kind adds a row of shapes and no pictures.
+- `CreatureFigureRasterizer` paints one `RenderCreature` in integers only, with an
+  outline of one pixel. Alpha is the class mark of the
+  [witch picture](ragdoll.md#witch-picture): 0 is empty, 128 glows and 255 is lit.
+- A hit turns every colour white while `hitFlashTicks` is above 0. A frozen creature
+  is tinted toward ice and does not glow. A hit flash covers ice, and a dying
+  creature does not flash.
+- A creature that winds up warns of its strike: its outline glows in warm yellow and
+  its body is tinted toward it, both more with every tick. `Creature.windUpProgress`
+  is the measure, in Q8 of `Creature.windUpLength`: 256 on the last tick before the
+  strike and 0 on the tick it strikes, dies or gives up. The body shows a hit flash,
+  else ice, else this tint, but the outline shows the cue over a flash and ice too.
+  A creature that is frozen, stunned or without a target in its wind-up keeps the
+  progress it has and goes on later; a caster breaks its wind-up off instead.
+
+`CreatureFigureLayer` holds the figures as the camera sees them. A figure can be
+larger than a picture, so the visible cells it reaches are cut into tiles of 14 by
+14 cells. A tile with a painted pixel gets a window: a picture of 16 by 16 cells,
+one of them a margin on each side in which the outline finds its neighbours. At most
+`maximumWindowCount` (1024) windows are kept; `droppedCount` tells how many were
+left out.
+
+- **Draw order:** by ascending id, over the terrain, the hazard marks, the witch, her
+  hat, projectiles and particles. Those never cut a figure. The boss, pickups, the
+  blast flash, the exit marker and the HUD are in front of it.
+- **Resolving what is in front:** as for the witch. An opaque cell in front empties
+  its 16 pixels, and the blast flash is blended onto their colour.
+- **Call order:** `draw`, `hideOpaqueCells` of the boss and pickup layer (or `hide`
+  for each of their cells), `applyFlash`, `hideExitDashes`, `hideOpaqueCells` of the
+  UI layer, then `composite`.
+- **Light:** each pixel is lit from the light map read bilinearly. A glowing one gets
+  at least `LightingPass.selfLightFloor`.
+- **Paths:** `MetalRenderer` uploads the windows
+  ([host-and-input.md](host-and-input.md#renderframe-actual-fields)).
+  `FixturePixels.rasterize` with a character and `rasterizeFromRenderFrame` return the
+  resolved layer in `CellRaster.figures`, `RenderGraph.image` returns the finished
+  picture, and the capture tool composites the layer after the witch. Cell-sized
+  pictures (`RenderGraph.composite`, `FixturePixels.rasterize` without a character)
+  hold no creatures.
+- **Allocation:** the buffers are reused. Keep one `var`: a copy of the layer, or of a
+  picture's pixels, alive during the next `draw` makes it allocate.

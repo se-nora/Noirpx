@@ -83,13 +83,14 @@ final class FramePermit {
 /// The per-frame Metal resources of the lit draw path.
 enum LightingFrameResource: CaseIterable {
     case materialTexture, witchTexture, hatTexture, lightTexture, hudTexture, attenuationTexture, glintTexture
-    case lightBuffer, tileOffsetsBuffer, tileIndicesBuffer
+    case figureAtlasTexture
+    case lightBuffer, tileOffsetsBuffer, tileIndicesBuffer, figureInstanceBuffer
 
     var isTexture: Bool {
         switch self {
         case .materialTexture, .witchTexture, .hatTexture, .lightTexture, .hudTexture, .attenuationTexture,
-             .glintTexture: true
-        case .lightBuffer, .tileOffsetsBuffer, .tileIndicesBuffer: false
+             .glintTexture, .figureAtlasTexture: true
+        case .lightBuffer, .tileOffsetsBuffer, .tileIndicesBuffer, .figureInstanceBuffer: false
         }
     }
 }

@@ -1070,12 +1070,12 @@ final class GamePresentationTests: XCTestCase {
         )
 
         // Run FixturePixels.rasterizeFromRenderFrame for comparison
-        let (fixturePixels, _, _) = FixturePixels.rasterizeFromRenderFrame(
+        let fixturePixels = FixturePixels.rasterizeFromRenderFrame(
             renderFrame: frame,
             viewport: viewport,
             camera: camera,
             snapshot: snapshot
-        )
+        ).pixels
 
         XCTAssertTrue(cpuPixels == fixturePixels, "MaterialPassCPU and FixturePixels differ")
     }

@@ -1,6 +1,6 @@
 import XCTest
 import MetalKit
-import GamePresentation
+@testable import GamePresentation
 import SandboxScenarios
 import SimulationCore
 @testable import Noirpx
@@ -1455,15 +1455,30 @@ final class MetalRendererTests: XCTestCase {
         var gameUI = GameUI.standard(canvas: canvas)
         let hud = DisplayListRaster.overlay(gameUI.displayList(state: try XCTUnwrap(model.displayState)))
 
-        /// Whether a projectile, particle or creature pixel lies within two
+        // The creatures are in no layer: these are the cells with a texel of their figures.
+        var figures = CreatureFigureLayer()
+        figures.draw(frame.drawnCreatures(previous: nil, alpha: 1), cameraX: cameraX, cameraY: cameraY,
+                     columns: viewport.columns, rows: viewport.rows)
+        var hasCreature = [Bool](repeating: false, count: viewport.columns * viewport.rows)
+        for (slot, window) in figures.windows.enumerated() {
+            let pixels = figures.pixels(slot: slot)
+            for texel in 0..<pixels.count / 4 where pixels[texel * 4 + 3] != 0 {
+                let column = window.column + texel % FigureCanvas.width / FigureCanvas.pixelsPerCell
+                let row = window.row + texel / FigureCanvas.width / FigureCanvas.pixelsPerCell
+                guard (0..<viewport.columns).contains(column), (0..<viewport.rows).contains(row) else { continue }
+                hasCreature[row * viewport.columns + column] = true
+            }
+        }
+
+        /// Whether a projectile, particle, pickup, boss or creature pixel lies within two
         /// cells: entities may be drawn interpolated, so their edges are not compared.
         func entityNear(column: Int, row: Int) -> Bool {
-            for layer in layers[2..<min(layers.count, 5)] {
-                for nearRow in max(0, row - 2)...min(viewport.rows - 1, row + 2) {
-                    for nearColumn in max(0, column - 2)...min(viewport.columns - 1, column + 2)
-                    where layer.pixels[(nearRow * viewport.columns + nearColumn) * 4 + 3] != 0 {
-                        return true
-                    }
+            for nearRow in max(0, row - 2)...min(viewport.rows - 1, row + 2) {
+                for nearColumn in max(0, column - 2)...min(viewport.columns - 1, column + 2) {
+                    let cell = nearRow * viewport.columns + nearColumn
+                    if hasCreature[cell] || layers[2..<min(layers.count, 5)].contains(where: {
+                        $0.pixels[cell * 4 + 3] != 0
+                    }) { return true }
                 }
             }
             return false

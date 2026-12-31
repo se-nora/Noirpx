@@ -55,7 +55,8 @@ extension CreaturePosture {
         case .crawler, .grub:
             (posture.shiftX, posture.pitch, posture.head, posture.tail) = (unit, -4, 10, -10)
         case .hopper:
-            (posture.shiftX, posture.pitch, posture.head) = (unit, -8, 10)
+            // Its feet stand still: hips ahead of them would fold the thighs into the ground.
+            (posture.pitch, posture.head) = (-8, 10)
         case .winged, .finned:
             (posture.shiftX, posture.pitch, posture.head) = (unit, -12, 8)
         case .upright:
@@ -77,12 +78,12 @@ extension CreaturePosture {
         case .grub:
             (posture.shiftY, posture.pitch, posture.head) = (0, -4, -20)
         case .hopper:
-            (posture.shiftY, posture.pitch, posture.head) = (-unit, -10, 6)
+            (posture.shiftX, posture.shiftY, posture.pitch, posture.head) = (0, -unit, -6, 6)
         case .winged, .finned:
             (posture.pitch, posture.head, posture.wingLift, posture.tail) = (-14, 6, -12, 10)
         case .upright:
             (posture.shiftY, posture.pitch, posture.head) = (-unit, -18, 6)
-            (posture.armLift, posture.elbowLift) = manner.holdsArmsUp ? (-40, -20) : (-34, -8)
+            (posture.armLift, posture.elbowLift) = manner.holdsArmsUp ? (-24, -20) : (-46, -8)
         case .worm:
             break
         }

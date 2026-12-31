@@ -31,7 +31,7 @@ enum CreatureGlide {
         case .chase:
             guard manner.attackCooldown > 0, creature.attackCooldownRemaining > 0 else { return true }
             let sinceAttack = manner.attackCooldown - creature.attackCooldownRemaining
-            return age <= sinceAttack || age > sinceAttack + manner.windUpTicks
+            return age <= sinceAttack || age > sinceAttack + creature.windUpLength
         case .fleeing:
             return true
         case .attack:

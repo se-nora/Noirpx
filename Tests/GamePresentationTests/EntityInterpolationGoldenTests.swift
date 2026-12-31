@@ -38,7 +38,6 @@ enum InterpolationScene {
         id: UInt64 = crawlerId,
         at position: CellPosition = crawlerPosition,
         kind: Creature.Kind = .crawler,
-        velocity: SIMD2<Int32> = .zero,
         animationState: CreatureAnimationState = .idle,
         facing: Int = 1,
         hitFlashTicks: UInt8 = 0
@@ -47,11 +46,12 @@ enum InterpolationScene {
             id: id,
             position: position,
             kind: kind,
-            velocity: velocity,
             animationState: animationState,
-            animationEntryTick: 0,
             facing: facing,
-            hitFlashTicks: hitFlashTicks
+            hitFlashTicks: hitFlashTicks,
+            joints: CreatureFigureFixture.restingJoints(of: kind, at: position, facing: facing),
+            isFrozen: false,
+            windUpProgress: 0
         )
     }
 
@@ -59,11 +59,12 @@ enum InterpolationScene {
         id: basherId,
         position: basherPosition,
         kind: .basher,
-        velocity: .zero,
         animationState: .hurt,
-        animationEntryTick: 0,
         facing: -1,
-        hitFlashTicks: UInt8(Creature.hitFlashDurationTicks)
+        hitFlashTicks: UInt8(Creature.hitFlashDurationTicks),
+        joints: CreatureFigureFixture.restingJoints(of: .basher, at: basherPosition, facing: -1),
+        isFrozen: false,
+        windUpProgress: 0
     )
 
     static func projectile(
@@ -179,7 +180,17 @@ enum InterpolationScene {
     /// `frame` with every creature and projectile moved by (dx, dy) cells, at `tick`.
     static func shifted(_ frame: RenderFrame, dx: Int, dy: Int, tick: UInt64) -> RenderFrame {
         let creatures = frame.creatures.map {
-            $0.moved(to: CellPosition(x: $0.position.x + dx, y: $0.position.y + dy))
+            RenderCreature(
+                id: $0.id,
+                position: CellPosition(x: $0.position.x + dx, y: $0.position.y + dy),
+                kind: $0.kind,
+                animationState: $0.animationState,
+                facing: $0.facing,
+                hitFlashTicks: $0.hitFlashTicks,
+                joints: $0.joints.map { $0 + FixedPoint(x: Int32(dx * 256), y: Int32(dy * 256)) },
+                isFrozen: $0.isFrozen,
+                windUpProgress: $0.windUpProgress
+            )
         }
         let projectiles = frame.projectiles.map {
             ProjectileSnapshot(
@@ -208,12 +219,17 @@ enum InterpolationScene {
         )
     }
 
-    /// The seven layers and both composites of `frame` drawn by `RenderGraph.defaultGraph`.
+    /// What `render` returns: the seven layers and both composites, at one pixel
+    /// per cell, and the whole lit picture with the figures, at
+    /// `FigureCanvas.pixelsPerCell` pixels per cell.
+    typealias Drawing = (layers: [[UInt8]], unlit: [UInt8], lit: [UInt8], image: [UInt8])
+
+    /// `frame` drawn by `RenderGraph.defaultGraph`.
     static func render(
         _ frame: RenderFrame,
         previous: RenderFrame? = nil,
         alpha: Float = 1
-    ) -> (layers: [[UInt8]], unlit: [UInt8], lit: [UInt8]) {
+    ) -> Drawing {
         let layers = RenderGraph.defaultGraph.execute(
             frame: frame,
             viewport: viewport,
@@ -221,8 +237,13 @@ enum InterpolationScene {
             previousFrame: previous,
             interpolationAlpha: alpha
         )
+        let image = RenderGraph.image(
+            layers, viewport: viewport, frame: frame, camera: camera, snapshot: nil, ambient: frame.ambientLevel,
+            width: viewport.columns * FigureCanvas.pixelsPerCell, height: viewport.rows * FigureCanvas.pixelsPerCell,
+            previousFrame: previous, interpolationAlpha: alpha
+        )
         return (layers.map(\.pixels), composite(layers, frame: frame, lighting: .unlit),
-                composite(layers, frame: frame, lighting: .lit(ambient: frame.ambientLevel)))
+                composite(layers, frame: frame, lighting: .lit(ambient: frame.ambientLevel)), image)
     }
 
     static func composite(_ layers: [LayerOutput], frame: RenderFrame, lighting: CompositeLighting) -> [UInt8] {
@@ -242,11 +263,11 @@ enum InterpolationScene {
 
 final class EntityInterpolationGoldenTests: XCTestCase {
 
-    /// Hashes of layer 2 (projectiles), layer 4 (creatures) and the `.unlit`
-    /// composite of `InterpolationScene.frame()`, captured before entity
-    /// interpolation existed. A deliberate tripwire: the pass-level oracle test
-    /// is the primary proof that the default path draws exactly as before.
-    static let golden: [UInt64] = [0xc66be8ef732036ce, 0x0d5190f1b1b36c55, 0x8c83881f5393ce2d]
+    /// Hashes of layer 2 (projectiles), layer 4 (boss and pickups), the `.unlit`
+    /// composite and the figures of `InterpolationScene.frame()`. A deliberate
+    /// tripwire: the pass-level oracle test is the primary proof that a frame
+    /// without a previous one is drawn as published.
+    static let golden: [UInt64] = [0xc66be8ef732036ce, 0x6fe818876b70c4b5, 0x3beb7da30f851ffd, 0xbd99557faf12467f]
 
     func testTripwireHashes() {
         let frame = InterpolationScene.frame()
@@ -262,7 +283,10 @@ final class EntityInterpolationGoldenTests: XCTestCase {
             camera: InterpolationScene.camera,
             lighting: .unlit
         )
-        let actual = [layers[2].pixels, layers[4].pixels, composite].map(InterpolationScene.fnv1a64)
+        let figures = RenderGraph.figureLayer(
+            layers, viewport: InterpolationScene.viewport, frame: frame, camera: InterpolationScene.camera, flash: nil)
+        let figurePixels = figures.windows.indices.flatMap { figures.pixels(slot: $0) }
+        let actual = [layers[2].pixels, layers[4].pixels, composite, figurePixels].map(InterpolationScene.fnv1a64)
         if actual != Self.golden {
             let literal = actual.map { String(format: "0x%016llx", $0) }.joined(separator: ", ")
             XCTFail("tripwire hashes changed; actual: [\(literal)]")

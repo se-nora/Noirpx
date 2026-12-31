@@ -71,7 +71,7 @@ enum CreatureAnatomyBuilder {
         }
         let unfitted = CreatureManner(
             boxWidth: boxWidth, boxHeight: boxHeight, moveInterval: species.moveInterval,
-            windUpTicks: species.windUpTicks, attackCooldown: species.attackCooldown,
+            attackCooldown: species.attackCooldown,
             isClimber: species.movementMode == .climber, isCaster: species.attackMode == .caster,
             stride: Int(16 * figure.stride), beatRate: figure.beatRate, beatReach: figure.beatReach,
             holdsArmsUp: holdsArmsUp)

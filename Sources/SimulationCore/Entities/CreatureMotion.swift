@@ -23,10 +23,18 @@ public enum CreatureMotion {
         }
         let gait = CreatureGait(of: creature, plan: anatomy.plan, manner: manner,
                                 travelled: travelled(origin, facing, manner))
-        let posture = posture(of: creature, plan: anatomy.plan, manner: manner, gait: gait)
-        for index in buffer.indices {
-            place(index, anatomy: anatomy, posture: posture, gait: gait, phase: creature.phase, into: &buffer)
-        }
+        var posture = posture(of: creature, plan: anatomy.plan, manner: manner, gait: gait)
+        placeAll(anatomy, posture, gait, phase: creature.phase, into: &buffer)
+        // Crouching, bowing and flinching add up: a body comes to rest on the ground, not in it.
+        // The knees come second, because those of a body still in the ground point anywhere.
+        // Feet that stand hold it back. A hop, a lunge, a hit and a grub curling up take them off their places anyway.
+        let isCurlingUp = anatomy.plan == .grub && creature.state == .windingUp
+        let isHeldByFeet = posture.hopHeight == nil && creature.state != .attack && !isCurlingUp
+            && creature.hitFlashTicksRemaining == 0
+        settle(&posture, anatomy, gait, onKnees: false, isHeldByFeet: isHeldByFeet, phase: creature.phase,
+               into: &buffer)
+        settle(&posture, anatomy, gait, onKnees: true, isHeldByFeet: isHeldByFeet, phase: creature.phase,
+               into: &buffer)
         for index in buffer.indices {
             buffer[index] = origin + FixedPoint(x: facing * buffer[index].x, y: buffer[index].y)
         }
@@ -65,9 +73,7 @@ public enum CreatureMotion {
         case .fleeing:
             posture = .fleeing(plan, manner, unit: unit)
         case .windingUp:
-            let ticks = manner.windUpTicks
-            let done = min(max(ticks - creature.windUpRemaining + 1, 0), ticks)
-            posture.add(.woundUp(plan, manner, unit: unit), share: ticks == 0 ? 256 : 256 * done / ticks)
+            posture.add(.woundUp(plan, manner, unit: unit), share: creature.windUpProgress)
         case .attack:
             posture = .attacking(plan, manner, unit: unit)
             // Contact lasts for as long as it lasts, so the bites keep coming.
@@ -154,6 +160,53 @@ public enum CreatureMotion {
     }
 
     // MARK: - Joints
+
+    /// Q8 thickness of the flesh round a joint beyond its radius: half a picture pixel.
+    private static let fleshMargin: Int32 = 32
+
+    /// Raises the body until nothing of it is below the box: with `onKnees` the
+    /// knees, without it every other joint. The feet do not count: they stand on the
+    /// ground, and the legs bend to keep them there.
+    private static func settle(_ posture: inout CreaturePosture, _ anatomy: CreatureAnatomy, _ gait: CreatureGait,
+                               onKnees: Bool, isHeldByFeet: Bool, phase: Int, into buffer: inout [FixedPoint]) {
+        var lowest: Int32 = 0
+        for index in buffer.indices {
+            let isKnee: Bool
+            switch anatomy.poseRules[index] {
+            case .foot: continue
+            case .knee: isKnee = true
+            default: isKnee = false
+            }
+            guard isKnee == onKnees else { continue }
+            lowest = min(lowest, buffer[index].y - anatomy.joints[index].radius - fleshMargin)
+        }
+        guard lowest < 0 else { return }
+        let depth = Int(-lowest)
+        let lift = isHeldByFeet ? min(depth, legRoom(buffer, anatomy: anatomy, posture: posture, gait: gait)) : depth
+        guard lift > 0 else { return }
+        posture.shiftY += lift
+        placeAll(anatomy, posture, gait, phase: phase, into: &buffer)
+    }
+
+    /// How far the body can rise before a foot comes off its place.
+    private static func legRoom(_ pose: [FixedPoint], anatomy: CreatureAnatomy, posture: CreaturePosture,
+                                gait: CreatureGait) -> Int {
+        var room = Int.max
+        for index in pose.indices {
+            guard case .knee(let leg) = anatomy.poseRules[index],
+                  let hip = anatomy.joints[index].parent else { continue }
+            room = min(room, leg.limb.room(above: pose[hip], target: gait.foot(of: leg, posture: posture)))
+        }
+        return room
+    }
+
+    /// Writes every joint relative to the box origin and facing right.
+    private static func placeAll(_ anatomy: CreatureAnatomy, _ posture: CreaturePosture, _ gait: CreatureGait,
+                                 phase: Int, into buffer: inout [FixedPoint]) {
+        for index in buffer.indices {
+            place(index, anatomy: anatomy, posture: posture, gait: gait, phase: phase, into: &buffer)
+        }
+    }
 
     /// Writes joint `index`, and the foot beyond a knee, relative to the box
     /// origin and facing right. Its parent is already written.

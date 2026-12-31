@@ -99,9 +99,9 @@ final class OverlayColorTests: XCTestCase {
         }
         func fixturePathsRGB(_ snapshot: SimulationSnapshot) -> (rasterize: [UInt8], fromRenderFrame: [UInt8]) {
             let monolithic = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport, character: character)
-            let (fromFrame, _, _) = FixturePixels.rasterizeFromRenderFrame(
+            let fromFrame = FixturePixels.rasterizeFromRenderFrame(
                 renderFrame: renderFrame(for: snapshot), viewport: viewport, camera: camera, snapshot: snapshot
-            )
+            ).pixels
             return (centerRGB(monolithic.pixels), centerRGB(fromFrame))
         }
         let blueprints = RecipeRegistry.blueprintById.sorted { $0.key < $1.key }
@@ -302,9 +302,9 @@ final class OverlayColorTests: XCTestCase {
                 animationTracking: &animationTracking
             )
             let monolithic = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport, character: character).pixels
-            let (fromFrame, _, _) = FixturePixels.rasterizeFromRenderFrame(
+            let fromFrame = FixturePixels.rasterizeFromRenderFrame(
                 renderFrame: frame, viewport: viewport, camera: camera, snapshot: snapshot
-            )
+            ).pixels
             XCTAssertEqual(monolithic, fromFrame, "rasterize and rasterizeFromRenderFrame agree at age \(age)")
             return monolithic
         }

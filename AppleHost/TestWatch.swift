@@ -133,7 +133,10 @@ enum TestWatch {
                                              longEdgeCells: 320, worldBounds: bundle.worldBounds)
         else { return nil }
         var pixels = FixturePixels.rasterize(snapshot: bundle.snapshot, viewport: viewport,
-                                             creatures: bundle.creatures, frame: bundle.tick).pixels
+                                             frame: bundle.tick).pixels
+        for creature in bundle.creatures {
+            markCreature(creature, in: &pixels, viewport: viewport)
+        }
         markCharacter(bundle.character, in: &pixels, viewport: viewport)
         guard let provider = CGDataProvider(data: Data(pixels) as CFData) else { return nil }
         return CGImage(width: viewport.columns, height: viewport.rows, bitsPerComponent: 8,
@@ -143,8 +146,22 @@ enum TestWatch {
                        provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
     }
 
-    /// The character as a solid magenta body box: compositing the witch sprite
-    /// needs a four times larger image, which a Debug build draws too slowly.
+    /// A creature as its body cells in the color of its kind: compositing the
+    /// figures needs a four times larger image, which a Debug build draws too slowly.
+    private static func markCreature(_ creature: Creature, in pixels: inout [UInt8], viewport: FixtureViewport) {
+        let color = FixturePixels.creatureColor(kind: creature.kind)
+        let bytes = [UInt8(truncatingIfNeeded: color), UInt8(truncatingIfNeeded: color >> 8),
+                     UInt8(truncatingIfNeeded: color >> 16), 255]
+        for cell in creature.bodyCells {
+            let x = cell.x - viewport.center.x + viewport.columns / 2
+            let y = viewport.rows / 2 - 1 - cell.y + viewport.center.y
+            guard (0..<viewport.columns).contains(x), (0..<viewport.rows).contains(y) else { continue }
+            let offset = (y * viewport.columns + x) * 4
+            pixels.replaceSubrange(offset..<(offset + 4), with: bytes)
+        }
+    }
+
+    /// The character as a solid magenta body box, for the same reason.
     private static func markCharacter(_ character: FixtureCharacter, in pixels: inout [UInt8],
                                       viewport: FixtureViewport) {
         let left = character.position.x - viewport.center.x + viewport.columns / 2

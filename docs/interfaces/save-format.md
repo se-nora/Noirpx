@@ -522,7 +522,13 @@ a caster, so play never reaches the refusal. Each
 creature record holds an i32 `bitePauseRemaining` after
 `attackCooldownRemaining`; `CaveRun.restore` rejects values outside
 `0...bitePauseTicks` of the species with
-`SaveError.invalidGameplayField(.creatureBitePause)`. Worm segments and
+`SaveError.invalidGameplayField(.creatureBitePause)`. It also rejects, with
+`SaveError.invalidGameplayField(.creatureSegments)`, a worm (movement mode
+`burrower`), dead or alive, that does not hold 1 to `segmentCount` segments, all
+inside `Simulation.coordinateBounds`, and any other creature that holds a
+segmented body; and, with `SaveError.invalidGameplayField(.creatureVelocity)`, a
+velocity beyond `Creature.longestMove(of:)`, the body width in x and one cell in
+y. Worm segments and
 segmented bodies hold no damage value: bite and shot damage come from the
 species catalog. The creature shots that have already hit the player and the
 hurt-sound spacing are not saved (projectiles are not saved either), so both

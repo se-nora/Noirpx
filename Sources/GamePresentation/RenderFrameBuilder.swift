@@ -43,7 +43,7 @@ public struct RenderFrameBuilder {
         animationTracking.update(creatures: creatures, tick: snapshot.tick)
 
         // 2. Creatures: map alive + recently dead creatures to RenderCreature
-        let renderCreatures = computeRenderCreatures(creatures: creatures, currentTick: snapshot.tick, tracking: animationTracking)
+        let renderCreatures = computeRenderCreatures(creatures: creatures, tracking: animationTracking)
 
         // 3. Particle emitters
         let particleEmitters = computeParticleEmitters(
@@ -104,42 +104,40 @@ public struct RenderFrameBuilder {
 
     // MARK: - Private computation helpers
 
-    /// Maps alive + recently dead simulation creatures to RenderCreature,
-    /// sorted by ID for deterministic order.
+    /// Maps the creatures `tracking` has a figure for, the living and recently dead
+    /// ones, to RenderCreature, sorted by ID for deterministic order.
     private static func computeRenderCreatures(
         creatures: [Creature],
-        currentTick: UInt64,
         tracking: CreatureAnimationTracking
     ) -> [RenderCreature] {
         creatures.compactMap { creature in
-            tracking.drawnEntryTick(id: creature.id, tick: currentTick).map {
-                makeRenderCreature(creature: creature, animationEntryTick: $0)
-            }
+            tracking.figures[creature.id].map { makeRenderCreature(creature: creature, figure: $0) }
         }
         .sorted { $0.id < $1.id }
     }
 
-    /// Creates a RenderCreature from a simulation Creature.
-    private static func makeRenderCreature(creature: Creature, animationEntryTick: UInt64) -> RenderCreature {
-        // Facing: derived from velocity.x sign, or direction for attack
-        let facing: Int
-        if creature.velocity.x != 0 {
-            facing = creature.velocity.x > 0 ? 1 : -1
-        } else if creature.state == .attack || creature.state == .windingUp {
-            facing = creature.direction
-        } else {
-            facing = creature.direction
+    /// The living `creatures` as a first frame at `tick` publishes them: in the
+    /// pose of this tick, with no earlier figure to ease out of.
+    static func livingCreatures(_ creatures: [Creature], tick: UInt64) -> [RenderCreature] {
+        creatures.filter(\.alive).map { creature in
+            makeRenderCreature(creature: creature,
+                               figure: CreatureAnimationTracking.figure(of: creature, tick: tick, after: nil))
         }
+    }
 
-        return RenderCreature(
+    /// Creates a RenderCreature from a simulation Creature.
+    private static func makeRenderCreature(creature: Creature,
+                                           figure: CreatureAnimationTracking.Figure) -> RenderCreature {
+        RenderCreature(
             id: creature.id,
             position: creature.position,
             kind: creature.kind,
-            velocity: creature.velocity,
             animationState: CreatureAnimationState(creature),
-            animationEntryTick: animationEntryTick,
-            facing: facing,
-            hitFlashTicks: UInt8(clamping: creature.hitFlashTicksRemaining)
+            facing: figure.facing,
+            hitFlashTicks: UInt8(clamping: creature.hitFlashTicksRemaining),
+            joints: figure.joints,
+            isFrozen: creature.statuses[.frozen] != nil,
+            windUpProgress: creature.windUpProgress
         )
     }
 

@@ -225,8 +225,8 @@ func runTickPassScene(_ scene: any TickPassTimedScene, measuredTicks: Int, hooke
         publication.append(publicationEnd - publicationStart)
 
         workTicks.count(snapshot)
-        let (pixels, _, _) = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport!,
-                                                  character: scene.character)
+        let pixels = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport!,
+                                             character: scene.character).pixels
         _ = pixels // keep rasterization work live, as runScene does
     }
 

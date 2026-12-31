@@ -5,7 +5,8 @@ import SandboxScenarios
 import XCTest
 
 /// Every capture entry point shows the witch, once: the cells hold no player,
-/// and the picture is the upscaled cells with one `WitchLayer.composite`.
+/// and the picture is the upscaled cells with one `WitchLayer.composite` and
+/// the creatures' figures over it.
 /// Drawing her twice in the same place changes no pixel, so the cells are
 /// checked for a second figure as well.
 final class WitchCaptureTests: XCTestCase {
@@ -40,8 +41,7 @@ final class WitchCaptureTests: XCTestCase {
             let image = scene.image(width: width, height: height)
             let cells = upscaleNearest(scene.cells, fromWidth: viewport.columns, fromHeight: viewport.rows,
                                        toWidth: width, toHeight: height)
-            XCTAssertEqual(image, composited(scene.witch, over: cells, light: scene.lightMap,
-                                             ambient: ScenarioRender.ambientLevel), "tick \(runner.tick)")
+            XCTAssertEqual(image, composited(scene, over: cells), "tick \(runner.tick)")
             if showsHat(image, over: cells, layer: scene.witch, width: width, height: height) { framesWithHat += 1 }
 
             let marks = PlayerOverlay.hazardMarks(in: snapshot, player: run.character.position,
@@ -49,7 +49,7 @@ final class WitchCaptureTests: XCTestCase {
                                                   columns: viewport.columns, rows: viewport.rows)
             if marks.isEmpty {
                 framesWithoutMarks += 1
-                var bare = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport, creatures: run.creatures,
+                var bare = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport,
                                                    pickups: run.pickups, boss: run.boss, frame: frame,
                                                    background: background).pixels
                 FixturePixels.applyLightMap(to: &bare, lightMap: scene.lightMap, width: viewport.columns,
@@ -109,8 +109,7 @@ final class WitchCaptureTests: XCTestCase {
             let image = scene.image(width: width, height: height)
             let cells = upscaleNearest(scene.cells, fromWidth: viewport.columns, fromHeight: viewport.rows,
                                        toWidth: width, toHeight: height)
-            XCTAssertEqual(image, composited(scene.witch, over: cells, light: scene.lightMap,
-                                             ambient: ScenarioRender.ambientLevel), "tick \(runner.tick)")
+            XCTAssertEqual(image, composited(scene, over: cells), "tick \(runner.tick)")
             if showsHat(image, over: cells, layer: scene.witch, width: width, height: height) { framesWithHat += 1 }
 
             let marks = PlayerOverlay.hazardMarks(in: run.snapshot, player: run.character.position,
@@ -118,7 +117,7 @@ final class WitchCaptureTests: XCTestCase {
                                                   columns: viewport.columns, rows: viewport.rows)
             guard marks.isEmpty else { continue }
             framesWithoutMarks += 1
-            var bare = FixturePixels.rasterize(snapshot: run.snapshot, viewport: viewport, creatures: run.creatures,
+            var bare = FixturePixels.rasterize(snapshot: run.snapshot, viewport: viewport,
                                                pickups: run.pickups, frame: frame, background: background).pixels
             FixturePixels.applyLightMap(to: &bare, lightMap: scene.lightMap, width: viewport.columns,
                                         height: viewport.rows, ambient: ScenarioRender.ambientLevel)
@@ -151,7 +150,7 @@ final class WitchCaptureTests: XCTestCase {
             let viewport = capture.viewport
             let run = capture.caveRun
             let snapshot = run.simulation.snapshot
-            func raster(_ witch: RenderWitch?) -> (pixels: [UInt8], renderedChunks: Int, witch: WitchLayer?) {
+            func raster(_ witch: RenderWitch?) -> CellRaster {
                 FixturePixels.rasterize(snapshot: snapshot, viewport: viewport, character: run.character, witch: witch,
                                         pickups: run.pickups, boss: run.boss, frame: capture.frameCount,
                                         background: .cave(run.biomeName))
@@ -219,9 +218,12 @@ final class WitchCaptureTests: XCTestCase {
         XCTAssertEqual(layer.hatPixels, expected.hatPixels, message, line: line)
     }
 
-    private func composited(_ witch: WitchLayer, over cells: [UInt8], light: [UInt8], ambient: Float) -> [UInt8] {
+    private func composited(_ scene: LitScene, over cells: [UInt8]) -> [UInt8] {
         var image = cells
-        witch.composite(onto: &image, width: width, height: height, lightMap: light, ambient: ambient)
+        scene.witch.composite(onto: &image, width: width, height: height, lightMap: scene.lightMap,
+                              ambient: ScenarioRender.ambientLevel)
+        scene.figures.composite(onto: &image, width: width, height: height, lightMap: scene.lightMap,
+                                ambient: ScenarioRender.ambientLevel)
         return image
     }
 

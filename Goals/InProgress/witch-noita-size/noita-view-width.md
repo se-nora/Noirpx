@@ -61,7 +61,8 @@ Evidence:
 
 - Pointer and aim: viewport tests at the centre and four corners, for 1920 x 1080, 2048 x 1536, 2560 x 1600 and
   1170 x 2532 drawables.
-- Streaming: the priority benchmark falls at full speed at 427 x 240 with 0 missing visible or simulated ticks.
+- Streaming: the priority benchmark falls at full speed at 427 x 240 with 0 missing visible or simulated ticks,
+  also after the rebase onto 0.483.1.
 - Captures of Cave Run (seed 42), Streamed Run (seed 7), the sanctuary (seed 1) and a sandbox scene before and after,
   plus Cave Run at 600 x 1000, 844 x 390 and 3440 x 1440: no bars, cut-off HUD or missing terrain. The before pictures
   are from 0.476.4 and the after pictures from 0.480.1, so other changes from `main` are in them too, and some Cave Run
@@ -71,6 +72,12 @@ Evidence:
   `guide-corridor-descent`. No authored cave scenario moved.
 - Showcase: `streamed-biome-transition`. Its claim is narrower, matching what the smaller view can show
   (`upperBiomeHiddenTicks = 73...122`).
+- Daily worlds: the streamed world, presentation and hosted run and renderer tests ran with the start seeds of four
+  days, 2026-12-31 to 2027-01-03. The first three are green. In 3643178617114598178 (2027-01-03)
+  `testSpawnOnPadInsideSpawnRoomAndResident` and `testExitBandMarkerInFollowCameraRunLiesUnderTheHUD` fail, on `main`
+  too and with the same messages. `testSecondRunStartGetsFreshTracker` failed there only at 427 cells: that world has no
+  start pad, so she falls after the start and the camera was still moving when the test's fixed 60 ticks ended. The test
+  now waits until the camera is still, and passes.
 
 Frame time, lighting pass only (509 x 286 against 427 x 240, five alternating pairs, load 100 to 114 on 8 cores, bundles
 built before the last rebase): consecutive GPU medians went from 5.23 to 4.21 ms in the cave and from 15.88 to 15.24 ms
@@ -87,13 +94,16 @@ Not verified:
 - Touch input on an iOS device or simulator, and pointer and aim in a live window.
 - A windowed launch of the final code; the captures come from the headless Release app.
 - Window shapes wider than about 3.3 to 1.
+- The captures, showcase video and lighting timings on the current code: they were made before the rebase onto 0.483.1,
+  which changed cave and streamed world generation.
 
 Known limits:
 
 - Fewer views along a gallery show their band's pockets, because a view covers less ground. Share of 427 x 267 views at
   the floors 64, 10, 64, 64, 64, 64, 10, 32 for bands 0 to 7, over 200 worlds of 38 views per band: 97, 73, 86, 86, 86,
   86, 91 and 88 %. The same worlds give 100, 88, 98, 98, 98, 98, 98 and 98 % for the 509 x 318 view. In band 1, 49 of the
-  200 worlds have fewer than two thirds of their views at 10 cells, and 5 % of its views show no pocket at all.
+  200 worlds have fewer than two thirds of their views at 10 cells, and 5.1 % of its views show no pocket at all (1.3 %
+  at 509 x 318), never more than two in a row.
   `testGalleryViewsShowTheirBandsPockets` therefore asks for at least half of the views in every world, with 7 cells
   instead of 10 in band 1 (the same density in the smaller view); all 200 worlds meet that, the lowest at 63 %.
   `streamed-pocket-readability-spike` should use the 427-cell counts.

@@ -7,9 +7,9 @@ import XCTest
 final class StreamedFallDeathTests: XCTestCase {
     private let scenario = SandboxScenario.streamedFallDeath
     /// The completed tick on which the character lands and dies, as measured.
-    private let deathTick = 412
+    private let deathTick = 408
     /// The fall distance of that landing in cells, as measured.
-    private let fallDistance = 1_215
+    private let fallDistance = 1_205
 
     /// Health is untouched until the landing, which kills on the measured
     /// tick; the time box ends 30 ticks later.

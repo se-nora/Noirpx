@@ -15,7 +15,7 @@ final class WitchDeathCollapseTests: XCTestCase {
     }
 
     /// The events the duration rationale names.
-    private static let measured = Events(death: 122, lastMotion: 207, finish: 208)
+    private static let measured = Events(death: 91, lastMotion: 167, finish: 168)
     private let scenario = SandboxScenario.witchDeathCollapse
 
     /// Plays the scenario and calls `body` with the run after every tick.

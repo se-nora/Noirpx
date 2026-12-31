@@ -803,12 +803,12 @@ final class SandboxShowcaseTests: XCTestCase {
         let final = runner.run.simulation.snapshot
         XCTAssertTrue(final.projectiles.isEmpty, "nothing is left in flight")
         XCTAssertTrue(final.blastFlash.cells.isEmpty, "the flash is gone at the end of the time box")
-        // Measured: the carrier is last in flight at tick 84 and the flash
-        // (created at tick 77, 12 ticks long) last shows at tick 88.
+        // Measured: the carrier is last in flight at tick 83 and the flash
+        // (created at tick 78, 12 ticks long) last shows at tick 89.
         XCTAssertEqual(scenario.durationTicks, max(lastInFlightTick, lastFlashTick) + 1,
                        "the time box ends on the first tick with nothing in flight and no flash")
         XCTAssertEqual(release, 71)
-        XCTAssertEqual(explosion, 77)
+        XCTAssertEqual(explosion, 78)
     }
 
     // MARK: - nested-payload-chain
@@ -1541,14 +1541,14 @@ final class SandboxShowcaseTests: XCTestCase {
 
         let poisonedTick = try XCTUnwrap(firstPoisonedTick)
         let freeTick = try XCTUnwrap(firstFreeTick)
-        XCTAssertEqual(contactTicks, 12, "the player walks 12 ticks through the acid")
+        XCTAssertEqual(contactTicks, 10, "the player walks 10 ticks through the acid")
         XCTAssertEqual(poisonedTick, 1, "acid poisons the player on the first contact tick")
-        XCTAssertEqual(freeTick, 13, "the step-up leaves the acid on tick 13")
+        XCTAssertEqual(freeTick, 11, "the step-up leaves the acid on tick 11")
         XCTAssertTrue(poisonedAtFreeTick, "poison outlasts the contact")
         for tick in poisonedTick...lastDropTick {
             XCTAssertGreaterThan(drops[tick] ?? 0, 0,"health falls on tick \(tick)")
         }
-        XCTAssertEqual(lastDropTick, 251, "poison drains health until tick 251")
+        XCTAssertEqual(lastDropTick, 249, "poison drains health until tick 249")
         XCTAssertEqual(slotClearedTick, lastDropTick, "the slot empties on the last drop tick")
         for tick in (lastDropTick + 1)...scenario.durationTicks {
             XCTAssertEqual(drops[tick], 0, "health is constant after the poison ends, tick \(tick)")
@@ -1587,7 +1587,7 @@ final class SandboxShowcaseTests: XCTestCase {
         let stunned = try XCTUnwrap(stunTick, "the blast stuns the wet player")
         XCTAssertLessThan(burningTick, wetTick)
         XCTAssertFalse(burningAtFirstWet, "water puts the fire out on the tick it wets the player")
-        XCTAssertEqual(burningTick, 8, "tick the rationale names")
+        XCTAssertEqual(burningTick, 6, "tick the rationale names")
         XCTAssertEqual(wetTick, 30, "tick the rationale names")
         XCTAssertEqual(stunned, 41, "tick the rationale names")
 
@@ -1782,9 +1782,9 @@ final class SandboxShowcaseTests: XCTestCase {
         let final = runner.run.simulation.snapshot
         XCTAssertTrue(final.projectiles.isEmpty, "nothing is left in flight")
         XCTAssertEqual(materialCounts(final)[.fire, default: 0], 0, "the fire is out at the end of the time box")
-        // Measured: the last projectile (the firebolt) is in flight at tick 46
-        // and the fire it lights is last alight at tick 78.
-        XCTAssertEqual(lastInFlightTick, 46)
+        // Measured: the last projectile (the firebolt) is in flight at tick 45
+        // and the fire it lights is last alight at tick 77.
+        XCTAssertEqual(lastInFlightTick, 45)
         XCTAssertEqual(scenario.durationTicks, max(lastInFlightTick, lastFireTick) + 1,
                        "the time box ends on the first tick with nothing in flight and no fire")
     }
@@ -1891,9 +1891,9 @@ final class SandboxShowcaseTests: XCTestCase {
         let final = runner.run.simulation.snapshot
         XCTAssertTrue(final.projectiles.isEmpty, "nothing is left in flight")
         XCTAssertEqual(materialCounts(final)[.fire, default: 0], 0, "the fire is out at the end of the time box")
-        // Measured: the second group's firebolts are in flight until tick 67 and
-        // the fire they light is last alight at tick 99.
-        XCTAssertEqual(lastInFlightTick, 67)
+        // Measured: the second group's firebolts are in flight until tick 66 and
+        // the fire they light is last alight at tick 98.
+        XCTAssertEqual(lastInFlightTick, 66)
         XCTAssertEqual(scenario.durationTicks, max(lastInFlightTick, lastFireTick) + 1,
                        "the time box ends on the first tick with nothing in flight and no fire")
     }

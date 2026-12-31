@@ -41,7 +41,7 @@ final class WandLightDarkCaveTests: XCTestCase {
     /// The events the duration rationale names.
     private static let measured = Events(start: 9, turn: 59, stop: 99, settled: 102)
     /// The lowest row of the ceiling.
-    private static let ceilingFace = 26
+    private static let ceilingFace = 33
 
     private func play() throws -> [Moment] {
         let scenario = SandboxScenario.wandLightDarkCave

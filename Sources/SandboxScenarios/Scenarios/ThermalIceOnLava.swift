@@ -16,7 +16,7 @@ extension SandboxScenario {
         layout: SandboxLayout(
             shapes: [
                 SandboxShape(.solid, SandboxRect(x: 1, y: 1, width: 30, height: 2)),
-                SandboxShape(.solid, SandboxRect(x: 7, y: 3, width: 2, height: 6)),
+                SandboxShape(.solid, SandboxRect(x: 8, y: 3, width: 1, height: 6)),
                 SandboxShape(.solid, SandboxRect(x: 15, y: 3, width: 2, height: 6)),
                 SandboxShape(.solid, SandboxRect(x: 17, y: 3, width: 2, height: 6)),
                 SandboxShape(.solid, SandboxRect(x: 26, y: 3, width: 2, height: 6)),
@@ -29,9 +29,9 @@ extension SandboxScenario {
                 SandboxShape(.lava, SandboxRect(x: 22, y: 3, width: 1, height: 1)),
                 SandboxShape(.lava, SandboxRect(x: 24, y: 3, width: 1, height: 1)),
             ],
-            player: CellPosition(x: 2, y: 3)
+            player: CellPosition(x: 1, y: 3)
         ),
         inputs: [],
-        camera: SandboxCamera(center: CellPosition(x: 17, y: 9), longEdgeCells: 32)
+        camera: SandboxCamera(center: CellPosition(x: 17, y: 10), longEdgeCells: 36)
     )
 }

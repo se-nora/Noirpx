@@ -15,17 +15,17 @@ final class StreamedBiomeTransitionTests: XCTestCase {
     private let zoneOffsets = -64..<63
     /// The first completed tick at which the character's center lies inside
     /// the blend zone of boundary 4 at its column, as measured.
-    private let zoneEntryTick = 22
+    private let zoneEntryTick = 24
     /// The first completed tick at which the character's center lies below
     /// the zone again, as measured.
     private let zoneExitTick = 169
     /// The first completed tick at which the follow camera, at the default
     /// video size, holds a band-3 and a band-4 pocket material in the zone's
     /// rows, as measured.
-    private let bothBiomesShownTick = 22
+    private let bothBiomesShownTick = 24
     /// The completed ticks at which that view holds no band-3 pocket material
     /// in the zone's rows, the character being deep in the room, as measured.
-    private let upperBiomeHiddenTicks = 73...122
+    private let upperBiomeHiddenTicks = 73...120
 
     /// The offset in rows of `cell` from boundary 4 at its column.
     private func offset(of cell: CellPosition, in run: StreamedRun) -> Int {

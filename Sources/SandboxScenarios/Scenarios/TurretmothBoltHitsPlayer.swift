@@ -7,8 +7,8 @@ extension SandboxScenario {
         id: "turretmoth-bolt-hits-player",
         title: "Turretmoth bolt hits the player",
         summary: "A turretmoth in a shallow pit fires one bolt that takes health from the idle player.",
-        durationTicks: 73,
-        durationRationale: "The bolt is fired at tick 5 from near the edge of the turret's detection range and hits at tick 53; 20 ticks show the aftermath, ending before a second bolt hits at tick 92.",
+        durationTicks: 72,
+        durationRationale: "The bolt is fired at tick 5 from near the edge of the turret's detection range and hits at tick 52; 20 ticks show the aftermath, ending before a second bolt hits at tick 91.",
         worldWidth: 128,
         worldHeight: 72,
         seed: 1,
@@ -17,7 +17,7 @@ extension SandboxScenario {
                 SandboxShape(.solid, SandboxRect(x: 1, y: 1, width: 126, height: 10)),
                 SandboxShape(.empty, SandboxRect(x: 40, y: 9, width: 4, height: 2)),
             ],
-            player: CellPosition(x: 90, y: 11),
+            player: CellPosition(x: 89, y: 11),
             creatures: [
                 SandboxCreature(kind: .turretmoth, position: CellPosition(x: 40, y: 9), direction: 1),
             ]

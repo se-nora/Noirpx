@@ -6,9 +6,9 @@ extension SandboxScenario {
     static let generatedShaftDescent = SandboxScenario(
         id: "generated-shaft-descent",
         title: "Down a generated shaft",
-        summary: "The player drops from the spawn pad through the shaft and walks out through a tunnel a larger body also fits.",
+        summary: "The player drops from the spawn pad through the shaft and walks out through a tunnel.",
         durationTicks: 178,
-        durationRationale: "The body enters the shaft at tick 10, is in a carved tunnel from tick 136 and has walked out of it at tick 148; 30 more ticks show it carrying on through the cavern.",
+        durationRationale: "The body enters the shaft at tick 12, is in a carved tunnel from tick 133 and has walked out of it at tick 148; 30 more ticks show it carrying on through the cavern.",
         worldWidth: generatedShaftWorld.size.width,
         // The rows above the cave stay open air: the in-app playback panel sits there.
         worldHeight: generatedShaftWorld.size.height + 18,

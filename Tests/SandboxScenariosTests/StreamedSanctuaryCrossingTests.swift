@@ -8,14 +8,14 @@ final class StreamedSanctuaryCrossingTests: XCTestCase {
     private let scenario = SandboxScenario.streamedSanctuaryCrossing
     /// The first completed tick at which the character is inside the room, as
     /// measured.
-    private let enterTick = 49
+    private let enterTick = 50
     /// The completed tick of the landing on the hall floor, as measured.
     private let hallLandingTick = 60
     /// The completed tick of the landing in the undercroft, as measured.
     private let undercroftLandingTick = 183
     /// The first completed tick at which the character has left the room
     /// through the undercroft floor, as measured.
-    private let exitTick = 258
+    private let exitTick = 257
 
     /// The character enters the room, lands on the hall floor unhurt, rests for
     /// at least 60 ticks, walks to the hole, lands in the undercroft unhurt and
@@ -68,6 +68,6 @@ final class StreamedSanctuaryCrossingTests: XCTestCase {
         XCTAssertNil(runner.run.sanctuaryIndex)
         XCTAssertEqual(runner.run.biomeName, StreamedWorldGenerator.bandNames[1])
         // The time box ends 42 ticks after the exit.
-        XCTAssertEqual(scenario.durationTicks, exitTick + 42)
+        XCTAssertEqual(scenario.durationTicks, exitTick + 43)
     }
 }

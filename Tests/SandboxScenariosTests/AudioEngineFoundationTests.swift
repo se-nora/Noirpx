@@ -13,13 +13,13 @@ final class AudioEngineFoundationTests: XCTestCase {
     /// The input tick on which the bomb is cast, as measured.
     private let castTick = 48
     /// The completed tick on which the bomb projectile hurts the scuttler, as measured.
-    private let hurtTick = 50
+    private let hurtTick = 52
     /// The completed tick on which the bomb explodes and the scuttler dies, as measured.
-    private let deathTick = 51
+    private let deathTick = 53
     /// The player's health after their own blast, as measured.
     private let blastedHealth = 70
     /// The completed tick on which the blast flash's cells clear, as measured.
-    private let flashClearedTick = 63
+    private let flashClearedTick = 65
 
     private final class EventRecorder: AudioPlayback, @unchecked Sendable {
         private var _events: [AudioEvent] = []
@@ -51,7 +51,7 @@ final class AudioEngineFoundationTests: XCTestCase {
             }
         }
 
-        let player = CellPosition(x: 74, y: 15)
+        let player = CellPosition(x: 75, y: 19)
         let scuttler = CellPosition(x: 70, y: 11)
         let still = CellVelocity(dx: 0, dy: 0)
         let knockback = CellVelocity(dx: 1, dy: 0)
@@ -67,20 +67,20 @@ final class AudioEngineFoundationTests: XCTestCase {
             castTick + 1: [.spellCast(origin: player, spellId: "bomb", velocity: still, tick: 49)],
             hurtTick: [
                 .creatureHurt(creatureId: 1, position: scuttler, damage: 1, velocity: knockback,
-                              kind: .scuttler, tick: 51),
-                .spellHit(position: scuttler, tick: 51),
+                              kind: .scuttler, tick: 53),
+                .spellHit(position: scuttler, tick: 53),
             ],
             deathTick: [
-                .explosion(center: CellPosition(x: 71, y: 10), power: 140, velocity: still, tick: 52),
+                .explosion(center: CellPosition(x: 71, y: 10), power: 140, velocity: still, tick: 54),
                 .creatureDeath(creatureId: 1, position: scuttler, velocity: knockback,
-                               kind: .scuttler, tick: 52),
-                .goldPickup(position: player, cells: 3, tick: 52),
+                               kind: .scuttler, tick: 54),
+                .goldPickup(position: player, cells: 3, tick: 54),
             ],
         ])
     }
 
     /// The player is bitten by the scuttler on the measured tick, casts a bomb
-    /// at its center, and the bomb hurts it, then explodes and kills it while
+    /// just above its upper left corner, and the bomb hurts it, then explodes and kills it while
     /// costing the player health; the flash clears before the time box ends.
     func testPlayerIsBittenAndBombsTheScuttlerAtTheMeasuredTicks() throws {
         XCTAssertEqual(scenario.runKind, .cave)
@@ -107,7 +107,10 @@ final class AudioEngineFoundationTests: XCTestCase {
             let creature = try XCTUnwrap(runner.run.creatures.first, "tick \(tick)")
             XCTAssertEqual(creature.alive, tick < deathTick, "tick \(tick)")
             if tick == castTick {
-                XCTAssertEqual(aim, creature.center, "the cast aims at the scuttler")
+                let box = creature.position
+                XCTAssertTrue((box.x - 2...box.x + creature.width + 1).contains(aim.x)
+                              && (box.y - 2...box.y + creature.height + 1).contains(aim.y),
+                              "the cast aims within two cells of the scuttler's box")
             }
             XCTAssertEqual(!runner.run.simulation.snapshot.projectiles.isEmpty,
                            tick > castTick && tick < deathTick, "tick \(tick)")

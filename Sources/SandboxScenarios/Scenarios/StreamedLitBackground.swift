@@ -15,7 +15,7 @@ extension SandboxScenario {
         title: "Streamed lit background",
         summary: "The character drops into the sanctuary on the boundary between two biomes and walks right; its light sweeps over both biome backgrounds and their shadows.",
         durationTicks: 130,
-        durationRationale: "Both biome backgrounds are in the 160-cell camera view from tick 28, when the first background cell also turns from shadowed to lit; the character lands on the hall floor at tick 45, walks right from tick 50 and stops at tick 100, the last tick a background cell turns from shadowed to lit; 30 more ticks show the lit, still room.",
+        durationRationale: "Both biome backgrounds are in the 160-cell camera view from tick 30, when the first background cell also turns from shadowed to lit; the character lands on the hall floor at tick 45, walks right from tick 50 and stops at tick 100, the last tick a background cell turns from shadowed to lit; 30 more ticks show the lit, still room.",
         seed: 1,
         start: .corridor(depth: 16_500),
         cameraLongEdgeCells: 160,

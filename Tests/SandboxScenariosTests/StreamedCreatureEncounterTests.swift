@@ -7,14 +7,14 @@ import XCTest
 final class StreamedCreatureEncounterTests: XCTestCase {
     private let scenario = SandboxScenario.streamedCreatureEncounter
     /// The completed tick on which the scuttler bites the character, as measured.
-    private let biteTick = 56
+    private let biteTick = 58
     /// The character's health after that bite, as measured.
     private let bittenHealth = 94
     /// The tick the firebolt is cast on.
-    private let castTick = 58
+    private let castTick = 60
     /// The completed ticks on which the scuttler loses a hit point and dies, as measured.
-    private let hurtTick = 63
-    private let deathTick = 64
+    private let hurtTick = 69
+    private let deathTick = 70
 
     /// The planned scuttler is in the follow camera's view from the first
     /// tick; it bites the character on the measured tick, and the firebolt

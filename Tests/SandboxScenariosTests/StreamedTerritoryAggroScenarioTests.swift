@@ -11,7 +11,7 @@ final class StreamedTerritoryAggroScenarioTests: XCTestCase {
     /// The completed tick on which it starts chasing, and its Chebyshev
     /// distance from the character's center then, as measured.
     private let chaseTick = 1
-    private let chaseGap = 55
+    private let chaseGap = 56
     /// The first completed tick on which it is 20 cells closer, as measured.
     private let closedTick = 80
     private let closing = 20

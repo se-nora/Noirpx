@@ -14,6 +14,9 @@ final class WitchPoseEvidenceTests: XCTestCase {
     private static let videoHeight = 540
     /// 16 px per cell.
     private static let unitsPerPixel: CGFloat = 16
+    /// Her box in pixels.
+    private static let boxSize = CGSize(width: CGFloat(FixtureCharacter.width) * unitsPerPixel,
+                                        height: CGFloat(FixtureCharacter.height) * unitsPerPixel)
     /// The height of cell row 0 in a video frame.
     private static let videoBaseline: CGFloat = 64
 
@@ -75,8 +78,8 @@ final class WitchPoseEvidenceTests: XCTestCase {
             rows.append(Array(phases[8..<16]))
         }
 
-        let panelWidth = 128
-        let panelHeight = 224
+        let panelWidth = 176
+        let panelHeight = 352
         let canvas = try Canvas(width: 8 * panelWidth, height: rows.count * panelHeight + 64)
         canvas.text("witch pose: orange near limbs, blue far limbs, white torso, purple hat, yellow wand, "
                     + "green free joints. 16 px per cell; last row 1 px per cell", x: 8,
@@ -86,12 +89,13 @@ final class WitchPoseEvidenceTests: XCTestCase {
             for (column, figure) in row.enumerated() {
                 let left = CGFloat(column * panelWidth)
                 let boxBottom = bottom + 56
-                canvas.outline(CGRect(x: left + 24, y: boxBottom, width: 80, height: 144), Palette.box)
+                canvas.outline(CGRect(origin: CGPoint(x: left + (CGFloat(panelWidth) - Self.boxSize.width) / 2, y: boxBottom),
+                                      size: Self.boxSize), Palette.box)
                 canvas.fill(CGRect(x: left + 4, y: boxBottom - CGFloat(figure.groundDrop * 16) - 2,
                                    width: CGFloat(panelWidth - 8), height: 2), Palette.ground)
                 canvas.text(figure.label, x: left + 4, y: bottom + 6)
                 draw(figure.joints, on: canvas) { point in
-                    CGPoint(x: left + 64 + CGFloat(point.x - figure.origin.x) / Self.unitsPerPixel,
+                    CGPoint(x: left + CGFloat(panelWidth / 2) + CGFloat(point.x - figure.origin.x) / Self.unitsPerPixel,
                             y: boxBottom + CGFloat(point.y - figure.origin.y) / Self.unitsPerPixel)
                 }
             }
@@ -226,7 +230,8 @@ final class WitchPoseEvidenceTests: XCTestCase {
                     y: Self.videoBaseline + CGFloat(point.y) / Self.unitsPerPixel)
         }
         let boxBottom = screen(witch.origin)
-        canvas.outline(CGRect(x: boxBottom.x - 40, y: boxBottom.y, width: 80, height: 144), Palette.box)
+        canvas.outline(CGRect(origin: CGPoint(x: boxBottom.x - Self.boxSize.width / 2, y: boxBottom.y),
+                              size: Self.boxSize), Palette.box)
         draw(witch.body.positions, on: canvas, screen)
         canvas.text("\(caption) | \(witch.motion.state) phase \(witch.motion.phase)", x: 8,
                     y: CGFloat(Self.videoHeight - 16))
@@ -324,13 +329,13 @@ final class WitchPoseEvidenceTests: XCTestCase {
 
     /// The figure at 1 px per cell: each stroke as a line of cells.
     private func drawCells(_ figure: Figure, on canvas: Canvas, left: Int, bottom: Int) {
-        canvas.fill(CGRect(x: left, y: bottom, width: 5, height: 9), Palette.box)
-        canvas.fill(CGRect(x: left - 1, y: bottom - figure.groundDrop - 1, width: 7, height: 1),
+        canvas.fill(CGRect(x: left, y: bottom, width: FixtureCharacter.width, height: FixtureCharacter.height), Palette.box)
+        canvas.fill(CGRect(x: left - 1, y: bottom - figure.groundDrop - 1, width: FixtureCharacter.width + 2, height: 1),
                     Palette.ground)
         for stroke in Self.strokes {
             let cells = stroke.joints.map { joint -> (x: Int, y: Int) in
                 let point = figure.joints[joint.rawValue]
-                return (Int(point.x - figure.origin.x + 640) >> 8, Int(point.y - figure.origin.y) >> 8)
+                return ((Int(point.x - figure.origin.x) + FixtureCharacter.width * 128) >> 8, Int(point.y - figure.origin.y) >> 8)
             }
             for (start, end) in zip(cells, cells.dropFirst()) {
                 let length = max(abs(end.x - start.x), abs(end.y - start.y), 1)

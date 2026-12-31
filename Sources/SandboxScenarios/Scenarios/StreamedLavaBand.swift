@@ -7,13 +7,13 @@ extension SandboxScenario {
     /// shows lava in a 427-cell view and leaves the character unhurt: seeds 1
     /// and 2 also show it from the first tick, but a fall hurts seed 1's
     /// character at tick 40 and a generated spitling's shot hurts seed 2's at
-    /// tick 47. A 160-cell long edge shows it first at tick 142.
+    /// tick 47. A 160-cell long edge shows it first at tick 144.
     static let streamedLavaBand = SandboxScenario(
         id: "streamed-lava-band",
         title: "Streamed lava band",
         summary: "The character walks east along band 6's gallery (Ember Shafts) in the streamed world until a lava pocket comes into view.",
-        durationTicks: 172,
-        durationRationale: "Lava first enters the 160-cell camera view at tick 142 of the walk east; 30 more ticks keep the lava on screen.",
+        durationTicks: 174,
+        durationRationale: "Lava first enters the 160-cell camera view at tick 144 of the walk east; 30 more ticks keep the lava on screen.",
         seed: 3,
         start: .gallery(band: 6),
         cameraLongEdgeCells: 160,

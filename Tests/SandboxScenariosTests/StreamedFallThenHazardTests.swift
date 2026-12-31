@@ -6,11 +6,11 @@ import XCTest
 final class StreamedFallThenHazardTests: XCTestCase {
     private let scenario = SandboxScenario.streamedFallThenHazard
     /// The completed tick of the landing, as measured.
-    private let landingTick = 185
+    private let landingTick = 187
     /// The fall distance of that landing in cells, as measured.
     private let fallDistance = 47
     /// The completed tick of the creature bite, as measured.
-    private let biteTick = 358
+    private let biteTick = 357
     /// Hit points the bite takes.
     private let biteDamage = 6
 

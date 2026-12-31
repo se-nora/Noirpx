@@ -157,7 +157,7 @@ public struct SandboxScenario: Equatable, Sendable {
 public struct SandboxLayout: Equatable, Sendable {
     /// Stamped in order; a later shape overwrites an earlier one, `.empty` clears.
     public let shapes: [SandboxShape]
-    /// Bottom-left cell of the 5x9 player body.
+    /// Bottom-left cell of the 7x16 player body.
     public let player: CellPosition
     /// Added in order after the world is stamped.
     public let creatures: [SandboxCreature]

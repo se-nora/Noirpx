@@ -15,7 +15,7 @@ extension SandboxScenario {
         title: "Streamed biome transition",
         summary: "The character crosses a band boundary inside its blend zone: on the way in and on the way out the default view shows pockets of the Flooded Galleries and of the Frozen Vault in the same rows.",
         durationTicks: 177,
-        durationRationale: "The character's center enters the 128-row blend zone at tick 22, the view holds pockets of both bands inside the zone's rows from that tick until tick 72 and again from tick 123 until the character leaves (in between, deep in the room, only the Frozen Vault's), and the center leaves the zone at tick 169 after the hall floor, the exit hole and the undercroft floor, which three move inputs cross without idle time; 8 more ticks show the fall continuing into the Frozen Vault.",
+        durationRationale: "The character's center enters the 128-row blend zone at tick 24, the view holds pockets of both bands inside the zone's rows from that tick until tick 72 and again from tick 121 until the character leaves (in between, deep in the room, only the Frozen Vault's), and the center leaves the zone at tick 169 after the hall floor, the exit hole and the undercroft floor, which three move inputs cross without idle time; 8 more ticks show the fall continuing into the Frozen Vault.",
         seed: 20_581,
         start: .corridor(depth: 16_700),
         cameraLongEdgeCells: StreamedRun.viewEdgeCells,

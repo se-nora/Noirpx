@@ -10,10 +10,10 @@ final class StreamedLitBackgroundTests: XCTestCase {
     private let scenario = SandboxScenario.streamedLitBackground
     /// The first captured tick at which empty resident cells in the view show
     /// both biome styles, as measured.
-    private let bothStylesTick = 28
+    private let bothStylesTick = 30
     /// The first captured tick at which an empty cell in the view turns from
     /// shadowed (light 0) to lit while both styles are shown, as measured.
-    private let firstTransitionTick = 28
+    private let firstTransitionTick = 30
     /// The last tick at which the character's center moves vertically: it
     /// stands on the hall floor from here on, as measured.
     private let landedTick = 45

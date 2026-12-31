@@ -9,8 +9,8 @@ extension SandboxScenario {
         title: "Blast takes the witch's hat off",
         summary: "A blast beside the witch blows her hat off; it lands, and she walks over it to wear it again.",
         durationTicks: 117,
-        durationRationale: "Measured in completed ticks: the hat comes off at 15, lands at 30 and lies still from 36. "
-            + "She walks at 91, after her stun, wears it again at 97, stops at 106, and her feet come to rest at 109. "
+        durationRationale: "Measured in completed ticks: the hat comes off at 15, lands at 33 and lies still from 38. "
+            + "She walks at 91, after her stun, wears it again at 95, stops at 106, and her feet come to rest at 109. "
             + "Eight more ticks (four video frames) show her standing with it.",
         worldWidth: 120,
         worldHeight: 68,

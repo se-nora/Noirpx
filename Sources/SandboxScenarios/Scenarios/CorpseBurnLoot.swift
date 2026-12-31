@@ -29,6 +29,6 @@ extension SandboxScenario {
             SandboxInput(tick: 154, action: .move(1)),
             SandboxInput(tick: 159, action: .move(0)),
         ],
-        camera: SandboxCamera(center: CellPosition(x: 32, y: 20), longEdgeCells: 64)
+        camera: SandboxCamera(center: CellPosition(x: 42, y: 25), longEdgeCells: 84)
     )
 }

@@ -7,9 +7,9 @@ import XCTest
 final class StreamedRangedCreatureShotTests: XCTestCase {
     private let scenario = SandboxScenario.streamedRangedCreatureShot
     /// The first completed tick with a creature shot in the world, as measured.
-    private let firstShotTick = 23
+    private let firstShotTick = 26
     /// The completed tick on which the shot hits the character, as measured.
-    private let hitTick = 41
+    private let hitTick = 78
     private let fullHealth = PlayerVitals.baseMaxHealth * 1000
     private let rangedKinds: Set<Creature.Kind> = [.spitling, .burstback, .turretmoth]
 

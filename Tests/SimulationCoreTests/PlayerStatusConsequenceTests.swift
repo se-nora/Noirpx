@@ -387,14 +387,17 @@ final class PlayerStatusConsequenceTests: XCTestCase {
         XCTAssertTrue(CaveRun.bodyTouchesWater(origin: run.character.position) { run.simulation.materialForGameplay(at: $0) })
         var slots = StatusSlots()
 
+        // Counted code uses `while`, never `for`-in (see `CalibrationSink.fill`).
         let count = try meter.count {
-            for _ in 0..<600 {
+            var step = 0
+            while step < 600 {
                 if CaveRun.bodyTouchesWater(origin: run.character.position,
                                             materialAt: { run.simulation.materialForGameplay(at: $0) }) {
                     slots.applyWaterContact()
                 }
                 _ = slots.movementBlocked
                 _ = slots.attackBlocked
+                step += 1
             }
         }
 

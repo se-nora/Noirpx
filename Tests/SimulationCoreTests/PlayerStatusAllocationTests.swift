@@ -62,9 +62,12 @@ final class PlayerStatusAllocationTests: XCTestCase {
         var run = try makeRun()
         applyDamagingStatuses(to: &run)
 
+        // Counted code uses `while`, never `for`-in (see `CalibrationSink.fill`).
         let count = try meter.count {
-            for _ in 0..<600 {
+            var tick = 0
+            while tick < 600 {
                 run.advancePlayerStatuses()
+                tick += 1
             }
         }
 

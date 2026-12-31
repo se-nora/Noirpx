@@ -340,6 +340,9 @@ final class HeadlessWatchdogTests: XCTestCase {
     /// Checkpoints at advances 1000, 2000, 3000, 4000, 5000.
     ///
     /// Measured locally (Release, M1): ~1.7 s total, max per-tick ~0.7 ms.
+    /// The budget is asserted in release only: a debug build has no
+    /// whole-module optimization and needs far more CPU time for the same
+    /// ticks. Debug builds still check the outcome and the tick count.
     /// Budget: max per-tick ≤ 2 ms (catches runaway tick), total ≤ 4 s (internal CPU guard with CI margin; PLAN.md defines default-tier cap as 3 s).
     func testFiveThousandTicksIdleCaveCompletes() throws {
         let (results, maxTickMs, totalMs) = try runIdleCaveScene(
@@ -360,11 +363,15 @@ final class HeadlessWatchdogTests: XCTestCase {
         let final = try XCTUnwrap(results.first(where: { $0.tick == 5_000 }), "final checkpoint at advance 5000 missing")
         XCTAssertEqual(final.currentTick, 5001, "simulation tick after 5,000 advances")
 
+        #if DEBUG
+        print("IdleCaveShort: CPU budget not asserted: it is calibrated in release, this is a debug build")
+        #else
         // Per-tick budget: every timed tick must be ≤ 2 ms.
         XCTAssertLessThanOrEqual(maxTickMs, 2, "max per-tick CPU ≤ 2 ms")
 
         // Total budget for 5,000 ticks: ≤ 4,000 ms (default-tier cap with CI variance margin).
         XCTAssertLessThanOrEqual(totalMs, 4_000, "total CPU (5,000 ticks) ≤ 4 s")
+        #endif
 
         // Print summary.
         print("IdleCaveShort: outcome=\(final.outcome) tick=\(final.currentTick) maxTick=\(maxTickMs) ms total=\(totalMs) ms")

@@ -2,7 +2,7 @@
 id: run-unit-tests-signal-no-reader-flake
 title: Find and fix why the runner self-test's signal-no-reader case failed a delivery
 status: todo
-priority: 8
+priority: 2
 epic: testing
 depends: []
 areas: [tests-infra]

@@ -261,8 +261,7 @@ def read_back(handle):
     return handle.read().decode(errors="replace")
 
 
-def run_limited(args, cwd, describe, wall_limit, cpu_limit=None, progress=None,
-                merge_stderr=True):
+def run_limited(args, cwd, describe, wall_limit, cpu_limit=None, progress=None):
     """Run args in a new process group and return a CompletedProcess.
 
     The runner aborts when the run passes wall_limit seconds, or its process
@@ -282,8 +281,7 @@ def run_limited(args, cwd, describe, wall_limit, cpu_limit=None, progress=None,
             return os.pread(handle.fileno(), os.fstat(handle.fileno()).st_size - offset, offset)
 
         with children_lock:
-            child = subprocess.Popen(args, cwd=cwd, stdout=out,
-                                     stderr=subprocess.STDOUT if merge_stderr else err,
+            child = subprocess.Popen(args, cwd=cwd, stdout=out, stderr=err,
                                      env={**os.environ, "NOIRPX_SLOT_WAIT_MARK": wait_mark.name},
                                      start_new_session=True)
             children.add(child)
@@ -344,11 +342,20 @@ def run_limited(args, cwd, describe, wall_limit, cpu_limit=None, progress=None,
         with children_lock:
             children.discard(child)
         return subprocess.CompletedProcess(args, child.returncode, read_back(out),
-                                           None if merge_stderr else read_back(err))
+                                           read_back(err))
 
 
 def run_capture(args, cwd, limit=BUILD_LIMIT):
+    """Run a command whose stdout holds a value. Read the value from stdout only:
+    SwiftPM's message that it waits for another process goes to stderr without a
+    newline, so in merged output it would become part of the value."""
     return run_limited(args, cwd, lambda *_: " ".join(args), limit)
+
+
+def fail(result, message):
+    """Exit with message after everything the command of result printed."""
+    sys.stdout.write(result.stdout + result.stderr)
+    sys.exit(message)
 
 
 def list_tests(root, configuration, scratch, limit):
@@ -356,8 +363,7 @@ def list_tests(root, configuration, scratch, limit):
     result = run_capture(["swift", "test", "list", "-c", configuration,
                           "--scratch-path", scratch], root, limit)
     if result.returncode != 0:
-        sys.stdout.write(result.stdout)
-        sys.exit("error: swift test list failed (exit %d)" % result.returncode)
+        fail(result, "error: swift test list failed (exit %d)" % result.returncode)
     xctests, swift_testing = [], []
     for line in result.stdout.splitlines():
         line = line.strip()
@@ -368,8 +374,7 @@ def list_tests(root, configuration, scratch, limit):
         elif TEST_ID_LIKE.match(line):
             sys.exit("error: unrecognized test id from swift test list: %s" % line)
     if not xctests and not swift_testing:
-        sys.stdout.write(result.stdout)
-        sys.exit("error: swift test list reported no tests")
+        fail(result, "error: swift test list reported no tests")
     return xctests, swift_testing
 
 
@@ -377,8 +382,7 @@ def bin_path(root, configuration, scratch, limit):
     result = run_capture(["swift", "build", "-c", configuration,
                           "--scratch-path", scratch, "--show-bin-path"], root, limit)
     if result.returncode != 0:
-        sys.stdout.write(result.stdout)
-        sys.exit("error: swift build --show-bin-path failed")
+        fail(result, "error: swift build --show-bin-path failed")
     return result.stdout.strip().splitlines()[-1]
 
 
@@ -463,7 +467,7 @@ def run_batch(xctest, bundles, root, module, tests, limits):
     """Run one batch; return ({test: (status, seconds)}, output, exit code)."""
     result = run_limited([xctest, "-XCTest", ",".join(tests), bundles[module]], root,
                          lambda stderr, _: running_in_batch(module, tests, stderr),
-                         *limits, progress=CASE_LINE, merge_stderr=False)
+                         *limits, progress=CASE_LINE)
     outcomes, started = {}, set()
     for line in result.stderr.splitlines():
         match = CASE_LINE.match(line)
@@ -494,14 +498,16 @@ def run_swift_testing(root, configuration, scratch, expected, name_filter, limit
             "-c", configuration, "--scratch-path", scratch]
     if name_filter:
         args += ["--filter", name_filter]
-    result = run_limited(args, root, lambda _, stdout: running_in_swift_testing(stdout),
+    result = run_limited(args, root,
+                         lambda stderr, stdout: running_in_swift_testing(stdout + stderr),
                          *limits)
+    output = result.stdout + result.stderr
     # SwiftPM runs the pass once per test bundle and prints one summary each.
-    summaries = SWIFT_TESTING_SUMMARY.findall(result.stdout)
+    summaries = SWIFT_TESTING_SUMMARY.findall(output)
     counted = sum(int(count) for count, _ in summaries) if summaries else -1
     ok = (result.returncode == 0 and counted == expected
           and all(outcome == "passed" for _, outcome in summaries))
-    return ok, counted, result.stdout
+    return ok, counted, output
 
 
 def take_heavy_slot():
@@ -576,9 +582,10 @@ def main():
         if not os.path.isdir(bundle):
             sys.exit("error: test bundle not found: %s" % bundle)
         bundles[module] = bundle
-    xctest = run_capture(["xcrun", "--find", "xctest"], root).stdout.strip()
+    found = run_capture(["xcrun", "--find", "xctest"], root)
+    xctest = found.stdout.strip()
     if not os.path.isfile(xctest):
-        sys.exit("error: xcrun could not find xctest")
+        fail(found, "error: xcrun could not find xctest")
 
     recorded, recorded_skips = read_timings(timings_path)
     estimate = lambda test: recorded.get(test, UNKNOWN_ESTIMATE)

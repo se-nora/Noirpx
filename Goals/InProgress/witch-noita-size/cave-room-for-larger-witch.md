@@ -100,8 +100,9 @@ each other level (median processor milliseconds; the limit is 1.2 times `main`):
 The goal asked for a quiet machine; the load was 13 to 43. Within a pair, level 1 took 0.96 to 1.15 times as long as
 `main`. Its wall time was longer, 4450 against 3625 ms (medians); wall time depends on what else the machine runs, so
 processor time decides. The gains come from acid containment: on level 6 it took 81 percent of the generation time on
-`main` and takes 14 percent now (one profile of each). It searched a body of acid again after every single join; now one
-search joins a body with every other body it meets and resolves the rock they open for each other.
+`main` and takes 14 percent now (one profile of each). It searched a grown body of acid again as soon as it had joined;
+now every body is searched once first, so one later search covers many joins, and that search resolves the rock they open
+for each other.
 
 Stills of all eight levels (seed 42, 1024 x 512) before and after at the 427-cell view were looked at: every level keeps
 its colours and patterns and has a visibly larger start room. Six levels keep their large rock masses nearly unchanged;

@@ -1,7 +1,7 @@
 ---
 id: run-unit-tests-busy-scratch-path
 title: The unit test runner finds the test bundles while another SwiftPM process holds the scratch path
-status: todo
+status: inprogress
 priority: 5
 epic: tooling
 depends: []

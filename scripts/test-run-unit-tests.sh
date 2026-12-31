@@ -10,7 +10,9 @@
 # leave a process behind, a test's own child process included. A SIGTERM must also
 # end a runner whose output nobody reads any more. --filter runs only the matching
 # tests. A test whose last outcome was skipped keeps its mark in the timings file
-# until it runs, and then runs alone, before every other batch.
+# until it runs, and then runs alone, before every other batch. The message SwiftPM
+# prints while another process holds the scratch path must not become part of the
+# products path or a test id, and a failing build must show its compiler error.
 # With NOIRPX_SLOT_WRAPPER set the runner takes one heavy slot, arguments and
 # exit status unchanged.
 # The process-table cases (they run first) check that the runner's kill_trees and
@@ -613,6 +615,25 @@ args="--filter swiftTestingCase"
 expect filter-swift 0 "swift-testing: 1 tests passed"
 args="--filter NoSuchTest"
 expect filter-none 1 "matches no test"
+# A shim `swift` on PATH prints SwiftPM's waiting message as SwiftPM does, on
+# stderr without a newline, and then is the real swift. It drops itself from PATH:
+# a wrapper that looks up the next `swift` there would call it again, forever.
+mkdir -p "$work/busy-swift"
+cat > "$work/busy-swift/swift" <<EOF
+#!/bin/sh
+echo "\$1 \$2" >> "$work/busy-swift/calls"
+printf "Another instance of SwiftPM (PID: 1) is already running using '.build', waiting until that process has finished execution..." >&2
+PATH="$PATH"
+exec swift "\$@"
+EOF
+chmod +x "$work/busy-swift/swift"
+real_path="$PATH"
+PATH="$work/busy-swift:$PATH"
+args="--filter AlphaTests|swiftTestingCase"
+expect busy-scratch-path 0 "3 passed, 1 skipped in" "swift-testing: 1 tests passed"
+PATH="$real_path"
+[ "$(cut -d ' ' -f 1 "$work/busy-swift/calls" | tr '\n' ' ')" = "test build test " ] \
+    || { echo "FAIL busy-scratch-path: the runner did not call the shim for each step"; cat "$work/busy-swift/calls"; exit 1; }
 # The fake wrapper records its request and execs the command.
 mkdir -p "$work/slot wrapper"
 cat > "$work/slot wrapper/with-slot" <<'EOF'
@@ -679,5 +700,10 @@ echo "ok   slot-wait-silent"
 rc=0; slot_wait 'i=0; while [ $i -lt 4 ]; do : > "$NOIRPX_SLOT_WAIT_MARK"; sleep 0.5; i=$((i+1)); done; sleep 30' > "$work/out-after.txt" 2>&1 || rc=$?
 [ "$rc" = 124 ] || { echo "FAIL slot-wait: a child silent after waiting was not stopped (exit $rc)"; cat "$work/out-after.txt"; exit 1; }
 echo "ok   slot-wait-then-silent"
+
+# Last, because it breaks the fixture.
+echo 'let broken = undefinedName' >> "$pkg/Sources/Fixture/Fixture.swift"
+args=""
+expect build-error 1 "cannot find 'undefinedName' in scope" "error: swift test list failed"
 
 echo "all run-unit-tests self-tests passed"

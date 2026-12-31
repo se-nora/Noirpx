@@ -400,7 +400,8 @@ left out.
   for each of their cells), `applyFlash`, `hideExitDashes`, `hideOpaqueCells` of the
   UI layer, then `composite`.
 - **Light:** each pixel is lit from the light map read bilinearly. A glowing one gets
-  at least `LightingPass.selfLightFloor`.
+  at least `LightingPass.selfLightFloor`. Nothing else lifts a figure out of the
+  dark: without light a creature may go unseen, and that is wanted.
 - **Paths:** `MetalRenderer` uploads the windows
   ([host-and-input.md](host-and-input.md#renderframe-actual-fields)).
   `FixturePixels.rasterize` with a character and `rasterizeFromRenderFrame` return the

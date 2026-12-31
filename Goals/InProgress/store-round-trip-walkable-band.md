@@ -117,3 +117,14 @@ Debris that never lands after its chunk returns (particle 4 stays held for good)
 ```
 DebrisSaveTests.swift:212: XCTAssertEqual failed: ("DebrisState(particles: [SimulationCore.DebrisParticle(id: 4, material: SimulationCore.Material.sand, ..., lifetimeTicks: 120, age: 0, ...)], nextId: 10, queuedThrows: [])") is not equal to ("DebrisState(particles: [], nextId: 10, queuedThrows: [])") - all debris has landed
 ```
+
+Not verified: none of the eight seeds moves the debris resume test to another band on its walk back, so that
+`Unwalkable` branch has only been read. No app files changed, so the app was not built or launched here.
+
+Left as is: after the save point the debris resume and save and resume tests walk on with full or nearly full health,
+as before this change, so a deadly drop there in another day's world would fail them without a product fault.
+
+Short chain: complexity 3, tests only, no hard area. The review's APPROVE with its acceptance map is the acceptance.
+
+QA skipped: tests only (area `tests-infra`, no app, rendering or `Sources/` change); the review's APPROVE and the
+`scripts/checks.sh --quick` run cover every acceptance criterion with command results.

@@ -568,16 +568,50 @@ args="--test-cpu-limit 2"
 expect slow-wait 0 "9 passed, 3 skipped"
 args=""
 
+# The cases on a runner in the background: $pid is that runner until it exits,
+# and out-<case>.txt is its output. The shell may reap an exited runner by itself,
+# which frees its pid for any process: signal $pid only while own_child holds.
+own_child() {  # own_child <pid>: whether it is a child of this shell
+    ps -o ppid= -p "$1" | grep -qw "$$"
+}
+end_tree() {  # end_tree <pid>: prints and SIGKILLs it and its descendants
+    # Stopped before its children are listed, so it starts none unseen.
+    kill -STOP "$1" 2>/dev/null || return 0
+    ps -ww -o pid=,args= -p "$1" || true
+    for below in $(pgrep -P "$1"); do end_tree "$below"; done
+    kill -KILL "$1" 2>/dev/null || true
+}
+give_up() {  # give_up <case> <reason>: ends the run, says what it was doing, exit 1
+    echo "FAIL $1: $2"
+    echo "--- processes of the runner, now killed"
+    if [ -n "$pid" ] && own_child "$pid"; then end_tree "$pid"; fi
+    sleep 1  # a `cat` on the output pipe copies what the dead runner had written
+    pkill -9 -f "$work" || true  # reparented processes, and that `cat` if it stayed
+    echo "--- runner output"
+    if [ -s "$work/out-$1.txt" ]; then cat "$work/out-$1.txt"; else echo "(it printed nothing)"; fi
+    exit 1
+}
+await_hang() {  # await_hang <case>: returns once the fixture hang has started
+    since=$(date +%s)
+    polls=0
+    while own_child "$pid"; do
+        ! pgrep -f "$child" > /dev/null || return 0
+        [ "$polls" -lt 600 ] \
+            || give_up "$1" "the hang never started, waited $(($(date +%s) - since)) s"
+        sleep 1; polls=$((polls + 1))
+    done
+    rc=0; wait "$pid" || rc=$?
+    pid=
+    give_up "$1" "the hang never started, the runner exited $rc after $(($(date +%s) - since)) s"
+}
+
 (run signal) > "$work/out-signal.txt" 2>&1 &
 pid=$!
-waited=0
-until pgrep -f "$child" > /dev/null; do
-    [ "$waited" -lt 600 ] || { echo "FAIL signal: the hang never started"; exit 1; }
-    sleep 1; waited=$((waited + 1))
-done
+await_hang signal
 kill -TERM "$pid"
 rc=0; wait "$pid" || rc=$?
-[ "$rc" = 143 ] || { echo "FAIL signal: exit $rc, expected 143"; cat "$work/out-signal.txt"; exit 1; }
+pid=
+[ "$rc" = 143 ] || give_up signal "exit $rc, expected 143"
 no_survivors signal
 echo "ok   signal"
 
@@ -588,24 +622,20 @@ cat "$work/output-pipe" > "$work/out-signal-no-reader.txt" &
 reader=$!
 (run signal) > "$work/output-pipe" 2>&1 &
 pid=$!
-waited=0
-until pgrep -f "$child" > /dev/null; do
-    [ "$waited" -lt 600 ] || { echo "FAIL signal-no-reader: the hang never started"; exit 1; }
-    sleep 1; waited=$((waited + 1))
-done
+await_hang signal-no-reader
 kill -KILL "$reader"
 wait "$reader" 2>/dev/null || true
 kill -TERM "$pid"
-waited=0
-while kill -0 "$pid" 2>/dev/null; do
-    if [ "$waited" -ge 60 ]; then
-        echo "FAIL signal-no-reader: still running 60 s after SIGTERM"
-        kill -KILL "$pid"; pkill -9 -f "$work" || true; exit 1
-    fi
-    sleep 1; waited=$((waited + 1))
+since=$(date +%s)
+polls=0
+while own_child "$pid"; do
+    [ "$polls" -lt 60 ] \
+        || give_up signal-no-reader "still running $(($(date +%s) - since)) s after SIGTERM"
+    sleep 1; polls=$((polls + 1))
 done
 rc=0; wait "$pid" || rc=$?
-[ "$rc" = 143 ] || { echo "FAIL signal-no-reader: exit $rc, expected 143"; exit 1; }
+pid=
+[ "$rc" = 143 ] || give_up signal-no-reader "exit $rc, expected 143"
 no_survivors signal-no-reader
 echo "ok   signal-no-reader"
 
@@ -634,15 +664,25 @@ expect busy-scratch-path 0 "3 passed, 1 skipped in" "swift-testing: 1 tests pass
 PATH="$real_path"
 [ "$(cut -d ' ' -f 1 "$work/busy-swift/calls" | tr '\n' ' ')" = "test build test " ] \
     || { echo "FAIL busy-scratch-path: the runner did not call the shim for each step"; cat "$work/busy-swift/calls"; exit 1; }
-# The fake wrapper records its request and execs the command.
-mkdir -p "$work/slot wrapper"
+# The fake wrapper records its request and execs the command. It takes no slot,
+# so a loop's `swift` on PATH, seeing the variable set, would queue for a real one
+# on every call below it. The wrapper therefore puts a `swift` first that empties
+# the variable for that call alone: the runner still sees the fake wrapper.
+mkdir -p "$work/slot wrapper/bin"
+cat > "$work/slot wrapper/bin/swift" <<EOF
+#!/bin/sh
+export NOIRPX_SLOT_WRAPPER=
+PATH="$PATH"
+exec swift "\$@"
+EOF
 cat > "$work/slot wrapper/with-slot" <<'EOF'
 #!/bin/sh
 echo "$1 $2" >> "$SLOT_CALLS"
 shift 2
+PATH="$(dirname "$0")/bin:$PATH"
 exec "$@"
 EOF
-chmod +x "$work/slot wrapper/with-slot"
+chmod +x "$work/slot wrapper/with-slot" "$work/slot wrapper/bin/swift"
 export SLOT_CALLS="$work/slot-calls"
 export NOIRPX_SLOT_WRAPPER="$work/slot wrapper/with-slot"
 args="--filter swiftTestingCase"

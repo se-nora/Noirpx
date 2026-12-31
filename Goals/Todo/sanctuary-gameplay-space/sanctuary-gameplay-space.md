@@ -1,6 +1,6 @@
 ---
 id: sanctuary-gameplay-space
-title: Sanctuary is a walkable safe room with heal, shop, wand and perk stations
+title: Sanctuary is a walkable room with heal, shop, wand and perk stations
 status: todo
 priority: 22
 complexity: 8
@@ -46,8 +46,10 @@ interaction prompt), `Sources/HUDRender/UICatalog.swift`,
    normally. Wand fire works; the room's walls, floor and stations cannot be
    destroyed, moved or covered permanently (cells written inside the room by
    spells or the flask are cleared when the player leaves).
-3. **Safe.** No creature, nest or hazard spawns in the room, the player takes no
-   damage there, and the death rule cannot trigger.
+3. **Safer, not immune.** No creature, nest or hazard spawns in the room, but
+   damage and death work there as anywhere else, so what the player brings in
+   (her own blasts, fire, spilled acid) can hurt her (`PLAN.md`, "Protected areas
+   are safer, not absolutely safe").
 4. **Stations.** Each station has an interaction radius. Inside it the HUD shows
    a prompt and the interact input opens that station's panel:
    - heal pedestal: health rises to maximum over 180 ticks while the player
@@ -84,8 +86,8 @@ Assumptions:
   `sanctuary-run-save` also assumes.
 - Heal takes 180 ticks and needs the player to stay at the pedestal; leaving
   pauses it.
-- Wand fire is allowed in the room so a bought wand can be tried; kills,
-  damage and terrain changes are impossible there.
+- Wand fire is allowed in the room so a bought wand can be tried, at the
+  player's own risk. The room's own cells cannot be changed.
 
 ## Acceptance
 
@@ -104,8 +106,9 @@ Assumptions:
   typed result when the player is outside the station radius and succeed
   inside.
 - SimulationCore test: after 600 ticks of wand fire at walls, floor and
-  stations, every wall, floor and station cell equals the generated room and
-  the player's health never dropped.
+  stations, every wall, floor and station cell equals the generated room.
+- SimulationCore test: the player's own blast and a spilled acid cell each cost
+  her in the room the same health as in a cave.
 - SimulationCore test: no creature exists in the sanctuary at any tick of a
   1000-tick stay.
 - SimulationCore test: walking into the exit yields the next level with perks,

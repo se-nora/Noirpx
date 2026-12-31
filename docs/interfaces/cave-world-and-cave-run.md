@@ -574,8 +574,10 @@ Worlds under 24 cells in either dimension place nothing.
 reachable only by digging. The solid interior parts stay inert, and the interior
 materials stay put. The one-cell hazard margin keeps contact hazards off the ring,
 but flowing acid eats through any fixed margin. `AcidContainment` therefore runs on
-the finished grid, after the boss arena, and turns every acid body that could reach a
-structure cell into rock. Its bound follows from the acid rule: a cell of acid is
+the finished grid, after the boss arena, and turns the acid bodies it finds able to
+reach a structure cell into rock. It makes a breach rare, not impossible: a connected
+body can still get in when one of its cells opens column-gated rock and another flows
+in from the side, which is accepted. Its bound follows from the acid rule: a cell of acid is
 used up by each cell it dissolves, so a body of N cells opens at most N cells of
 rock, and acid moves down and sideways, never up. Bodies whose reaches overlap count
 as one, and so do bodies of which one can flow into rock the other opens: acid

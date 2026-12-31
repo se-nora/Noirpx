@@ -40,8 +40,9 @@ Rules:
 - Add `.poison` to `StreamedRun.damageCauses` so a poison death can be saved and
   named.
 - Entering a sanctuary room clears every status, on each visit, as entering Cave
-  Run's sanctuary does. None is gained inside, because nothing harms there
-  (`streamed-run-harm-rules`). The heal stays once per room.
+  Run's sanctuary does. It clears on entry only: what gets into the room can
+  give her a status there as anywhere else (`streamed-run-harm-rules`). The heal
+  stays once per room.
 - If `streamed-perks-core` has landed, Fire Immunity prevents burning as in Cave
   Run.
 - If `cloudburst-perk` has landed, add the test that a streamed burst puts her
@@ -94,7 +95,7 @@ temperature.
   and can kill.
 - Entering an unused sanctuary room restores health and clears every status; an
   already used one clears the statuses and heals nothing. A frozen witch who
-  falls into a room can move there.
+  falls into a room can move there. Fire touched inside a room sets her burning.
 - A run saved with active statuses loads with equal slots and reaches the same
   digest as the unsaved run. An older version, an unknown status and an
   out-of-range duration are each refused with a typed error.

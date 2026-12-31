@@ -2343,6 +2343,16 @@ it is merged into `main`; delivery moves its file to
   hide whether a level 1 or 2 golden moved. See [world streaming](docs/interfaces/world-streaming.md#creatures)
   and [save format](docs/interfaces/save-format.md). Way back: delete the
   appended roster entries and restore the safe distance 48.
+- **Protected areas are safer, not absolutely safe (project owner):** sanctuaries,
+  biome structure rooms, vaults, the spawn and the way down are generated without
+  danger in or next to them, but nothing makes them immune afterwards. Acid, lava,
+  fire, creatures, shots and blasts that find a way in act and hurt there as
+  anywhere else, as in Noita, where the Holy Mountain can be breached. So
+  generation passes such as `AcidContainment` lower the chance and need no proof
+  that it is zero, a rare leak is not a bug to file, and no rule switches harm off
+  because of where the player stands. A sanctuary's shell stays indestructible;
+  its openings let things in. Cave Run's sanctuary is a paused menu over a room,
+  so nothing acts there until `sanctuary-gameplay-space` makes it walkable.
 - **Streamed sanctuaries are terrain:** a streamed run's sanctuary at each band
   boundary is a generator layer, a pure function of the seed, with an
   indestructible shell that the guide corridor enters from above and leaves from
@@ -2627,9 +2637,12 @@ it is merged into `main`; delivery moves its file to
   (lava, acid, gunpowder, magic liquid, fire), because acid dissolves rock,
   magic liquid transmutes it, gunpowder blasts break it and fire and lava ignite
   pitch and melt ice. A margin alone is not enough, since acid flows past any
-  fixed distance, so `AcidContainment` turns every acid body that could eat its
-  way to a room into rock. A wider margin was rejected because it cannot be shown
-  to be safe, and an acid-proof ring because it changes how rooms look and dig.
+  fixed distance, so `AcidContainment` turns the acid bodies it finds able to eat
+  their way to a room into rock. Its estimate misses a rare case, a body of which
+  one cell opens column-gated rock and another flows in from the side; that is
+  accepted (see "Protected areas are safer, not absolutely safe"). A wider margin
+  was rejected because acid flows past it, and an acid-proof ring because it
+  changes how rooms look and dig.
   Tradeoff: a world with a room can hold less acid. Like lava containment, it
   bumps no rules or digest version: only generated cells change. The tests check
   the rooms on the daily seeds at every roster level.

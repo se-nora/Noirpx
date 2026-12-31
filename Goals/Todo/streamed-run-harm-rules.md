@@ -18,11 +18,12 @@ included. In the Streamed Run only blasts a creature queued do, so she can stand
 in her own explosions unharmed. The run keeps a list of creature blasts and
 matches it against the tick's explosions only to make that exception.
 
-The other difference is the sanctuary. In a Cave Run it is safe. In the Streamed
-Run bites, blasts, shots and burning materials still hurt inside one; only falls
-do not.
-
 The project owner decided that the Streamed Run has the same rules.
+
+The sanctuary is not such a difference. Cave Run's is a paused menu, so nothing
+can act there. The project owner decided that protected areas are never
+absolutely protected (`PLAN.md`, "Protected areas are safer, not absolutely
+safe"), so a streamed sanctuary room keeps hurting her when danger gets in.
 
 ## Scope
 
@@ -33,9 +34,9 @@ The project owner decided that the Streamed Run has the same rules.
   `queuedBlastCount` and `discardPendingBlasts`. Creature blasts leave the
   population digest with them. A queued explosion still blocks a save for its
   tick through `Simulation.pendingExplosions`.
-- **Sanctuary:** while the character is in a sanctuary room (`sanctuaryIndex`),
-  nothing hurts her: no hit, no material contact, no fall. The one-time heal
-  stays as it is. Creatures and explosions keep acting on everything else there.
+- **Sanctuary:** no immunity. In a sanctuary room (`sanctuaryIndex`) hits,
+  blasts and material contact hurt as outside. Falls there stay free and the
+  one-time heal stays as it is.
 - **Known limits:** remove the entry about explosions of creature projectiles
   from `docs/interfaces/world-streaming.md`, and correct its "Player damage"
   section and the decision "Vitals after the world tick" in `PLAN.md`.
@@ -58,8 +59,8 @@ sanctuaries.
 - Two explosions in one tick each hurt once. One out of reach does nothing.
 - A death by her own blast reports an explosion as the cause and survives save
   and load of the dead run as other deaths do.
-- In a sanctuary room, a bite, a shot, a blast, lava and a long fall each cost
-  nothing; one step outside, the same hit costs health. An unused room still
+- In a used sanctuary room, a bite, a shot, a blast and lava each cost the same
+  health as one step outside, and a long fall costs nothing. An unused room still
   heals once, and a used one does not.
 - `grep -rn 'pendingBlasts\|queuedBlastCount' Sources Tests` finds nothing.
 - The state digest is equal on one and on several workers.

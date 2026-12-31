@@ -45,10 +45,10 @@ Breath rule:
 - Own damage cause `drowning` (display name "drowning", physical type, its own
   save code), at the normal damage scale, so glass cannon takes 7.5 per hit.
   No other perk or immunity affects it.
-- Sanctuary: entering the Cave Run sanctuary gives full breath. In a streamed
-  sanctuary room the head counts as out of liquid (breath refills, no damage);
-  if `streamed-run-harm-rules` skips the whole step there, the refill still
-  runs. A new level starts with full breath.
+- Sanctuary: entering the Cave Run sanctuary gives full breath. A streamed
+  sanctuary room has no rule of its own: if liquid floods it, breath drains there
+  as anywhere else (`PLAN.md`, "Protected areas are safer, not absolutely
+  safe"). A new level starts with full breath.
 - Death by drowning uses the existing death screen and run end.
 
 HUD:
@@ -103,8 +103,7 @@ contact damage, showing the meter in in-app scenario playback.
 - [ ] In each run a test drains breath, takes drowning damage and dies of it.
       Glass cannon takes 7.5 health per hit.
 - [ ] Entering the Cave Run sanctuary or a new level gives full breath. In a
-      streamed sanctuary room under liquid, breath refills and health does not
-      drop.
+      flooded streamed sanctuary room breath drains as outside it.
 - [ ] In both runs, a save made with breath partly used, and one made mid-timer
       at breath 0, resume with the same next damage tick and digest as the run
       that was not saved. A run dead by drowning round-trips.

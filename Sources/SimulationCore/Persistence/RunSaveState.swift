@@ -22,7 +22,6 @@ public struct RunSaveState: Equatable, Sendable {
         public static let minFlaskCount = 0
         public static let maxFlaskCount = 16 // Flask.defaultCapacity
         public static let minNextSlotIndex = 0
-        public static let maxNextSlotIndex = SaveCodec.maximumSpellSlots - 1
         
         // Hazard size capped at chunk size (64) — game only spawns 1x1 hazards
         public static let minHazardSize = 1
@@ -104,6 +103,17 @@ public struct RunSaveState: Equatable, Sendable {
         }
         guard activeSlotIndex < capacity else {
             throw SaveError.wandActiveSlotIndexOutOfRange(index: activeSlotIndex, capacity: capacity)
+        }
+    }
+
+    /// Fails closed on a next slot no live wand can have. While the last slot
+    /// casts, and through the recharge after it, the next slot is the capacity;
+    /// an idle wand casts from its next slot, so there it must name one.
+    /// Shared by `SaveCodec.decodeRun` and `CaveRun.restore`.
+    static func validateNextSlotIndex(_ index: Int, castState: WandController.CastState, capacity: Int) throws {
+        let limit = castState == .idle ? capacity - 1 : capacity
+        guard index >= ValidationBounds.minNextSlotIndex && index <= limit else {
+            throw SaveError.wandNextSlotIndexOutOfRange(index: index, capacity: capacity)
         }
     }
 

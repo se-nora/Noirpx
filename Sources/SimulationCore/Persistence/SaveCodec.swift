@@ -194,15 +194,6 @@ public struct SaveCodec: Sendable {
         }
     }
 
-    /// Validates wand nextSlotIndex is within [0, capacity-1].
-    private func validateNextSlotIndex(_ index: Int, capacity: Int) throws {
-        let min = RunSaveState.ValidationBounds.minNextSlotIndex
-        let max = capacity - 1
-        guard index >= min && index <= max else {
-            throw SaveError.wandNextSlotIndexOutOfRange(index: index, capacity: capacity)
-        }
-    }
-
     /// Validates biome hazard size is within allowed bounds.
     private func validateHazardSize(_ size: Int) throws {
         let min = RunSaveState.ValidationBounds.minHazardSize
@@ -2692,7 +2683,7 @@ public struct SaveCodec: Sendable {
                 throw SaveError.invalidGameplayField(.wandCastState)
             }
             let nextSlotIndex = Int(try payloadU32())
-            try validateNextSlotIndex(nextSlotIndex, capacity: wandCapacity)
+            try RunSaveState.validateNextSlotIndex(nextSlotIndex, castState: castState, capacity: wandCapacity)
             let rngState = try payloadU64()
             let modifierQueueCount = Int(try payloadU32())
             var modifierQueue: [String] = []

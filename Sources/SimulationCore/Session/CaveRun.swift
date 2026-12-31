@@ -2344,15 +2344,13 @@ public struct CaveRun {
             }
         }
         try RunSaveState.validateWandParts(carried: state.carriedParts, wands: state.wands)
-        // Each wand's runtime nextSlotIndex must be < capacity
+        // Each wand's runtime nextSlotIndex must fit its capacity and cast state
         guard state.wandRuntimes.count == state.wands.count else {
             throw SaveError.wandCountOutOfRange(count: state.wandRuntimes.count, min: bounds.minWandCount, max: bounds.maxWandCount)
         }
         for (wandIndex, wandRuntime) in state.wandRuntimes.enumerated() {
-            let capacity = Int(state.wands[wandIndex].capacity)
-            guard wandRuntime.nextSlotIndex >= bounds.minNextSlotIndex && wandRuntime.nextSlotIndex < capacity else {
-                throw SaveError.wandNextSlotIndexOutOfRange(index: wandRuntime.nextSlotIndex, capacity: capacity)
-            }
+            try RunSaveState.validateNextSlotIndex(wandRuntime.nextSlotIndex, castState: wandRuntime.castState,
+                                                   capacity: Int(state.wands[wandIndex].capacity))
         }
         // Flask capacity and contents
         guard state.flaskCapacity >= bounds.minFlaskCount && state.flaskCapacity <= bounds.maxFlaskCount else {

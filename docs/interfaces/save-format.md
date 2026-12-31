@@ -516,7 +516,10 @@ with the chunks. The damage-cause codes (u8) are 0 none, 1 contact, 2 explosion,
 Player health is `healthThousandths`, a u32 in thousandths of a hit point, the
 first field of the progression block: decode and `CaveRun.restore` reject values
 above `CaveRun.maxHealthCeiling * 1000` (the `baseMaxHealth` pool plus the
-max-health perk bonus) with `SaveError.invalidGameplayField(.health)`. Each
+max-health perk bonus) with `SaveError.invalidGameplayField(.health)`. A wand's
+next slot is at most its capacity, and below it when the wand is idle: decode
+and `CaveRun.restore` reject any other value with
+`SaveError.wandNextSlotIndexOutOfRange`. Each
 creature record holds no wand state, so a living creature with a wand (the
 `hexmage`) cannot be saved: every encoder of a `CaveRun` (`makeSaveState`,
 `encodedCaveRun`, `encodeRun`) throws

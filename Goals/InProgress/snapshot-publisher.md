@@ -1,7 +1,7 @@
 ---
 id: snapshot-publisher
 title: One module publishes every snapshot bundle
-status: todo
+status: inprogress
 priority: 6
 complexity: 6
 epic: engine

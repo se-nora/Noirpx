@@ -1,6 +1,6 @@
 ---
 id: run-unit-tests-signal-no-reader-flake
-title: Find and fix why the runner self-test's signal-no-reader case failed a delivery
+title: Make the runner self-test say why a hang never started, and never queue for a build slot
 status: todo
 priority: 2
 epic: testing
@@ -27,19 +27,29 @@ What is known:
   the work directory that the exit trap removes.
 - By reading: this failure path exits without ending the runner it started in the background.
 
-The cause is not known. A starved machine is the first guess and is unconfirmed.
+The second delivery attempt failed the same way on 2026-12-31 (19438 s of wall time, 251 s of CPU).
+
+Likely cause, found on 2026-12-31: the self-test sets `NOIRPX_SLOT_WRAPPER` to nothing so that its small fixture builds
+do not queue for a heavy build slot, but the loop's `swift` wrapper ignored that. Each build queued behind full checks,
+and the 600 polls ran out while it waited. The logs count 23305 s and 19148 s of queueing in the two attempts.
+
+- With both slots of a private slot directory taken, the old wrapper queued the self-test's first
+  `swift test list`. With the wrapper of noirpx-loop-v2 commit `018db74` all cases before `slot`, `signal-no-reader`
+  included, passed while both slots stayed taken.
+- Not shown: `signal-no-reader` itself failing under the old wrapper. That run was stopped at its first queued build.
+- Still queueing: the cases `slot` and `slot-args`. They set the variable to a stand-in wrapper that takes no slot, so
+  the `swift` calls below it queue. They passed once a slot was free, after more than half an hour.
 
 ## Scope
 
-- `scripts/test-run-unit-tests.sh`, and `scripts/run-unit-tests.py` if the runner is at fault.
+- `scripts/test-run-unit-tests.sh`: what a case prints and cleans up when it gives up, and the stand-in wrapper of the
+  `slot` cases. `scripts/run-unit-tests.py` only if the runner is at fault.
 - Non-goals: dropping, skipping or retrying the case; other changes to how the merge gate picks or runs self-tests.
 
 ## Acceptance
 
-- `## Result` names why the hang had not started when the case gave up, with the command and output that show it. If it
-  cannot be reproduced, it says so and lists what was tried.
+- With every heavy slot taken, the whole self-test passes and no `swift` call of it queues.
 - When a case gives up waiting for the fixture hang, the output shows the wall time it waited and what the runner had
   printed, and no process of the run is left; shown by a run in which the hang is made never to start.
-- If a cause was reproduced, the same reproduction passes after the change.
 - The case still fails for a runner that does not exit after SIGTERM with its output reader gone.
 - `sh scripts/test-run-unit-tests.sh` passes.

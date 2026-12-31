@@ -7,6 +7,9 @@ epic: tooling
 depends: []
 blocked-by: []
 areas: [tests-infra]
+refinement-costs: 8.39
+refinement-costs-architect: 3.38
+refinement-costs-manager: 5.01
 ---
 
 ## Why

@@ -1,7 +1,7 @@
 ---
 id: ios-check-debug-tests
 title: Make checks.sh --ios able to pass again
-status: todo
+status: inprogress
 priority: 5
 epic: tooling
 depends: []

@@ -88,19 +88,20 @@ Open share of the cave (the limit was a move of 0.08; the largest is 0.017):
 | before, 1024 x 512 | 0.699 | 0.699 | 0.699 | 0.699 | 0.699 | 0.699 | 0.699 | 0.699 |
 | now, 1024 x 512 | 0.715 | 0.712 | 0.712 | 0.703 | 0.711 | 0.711 | 0.708 | 0.715 |
 
-Generation time, four worlds of 1024 x 512 per run, median of five runs each, `main` and new taken in turn (processor
-milliseconds; the limit is 1.2 times `main`):
+Generation time, four worlds of 1024 x 512 per run, `main` and new taken in turn, 20 pairs of runs on level 1 and five on
+each other level (median processor milliseconds; the limit is 1.2 times `main`):
 
 | Level | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `main` (e1af4fd8b) | 1557 | 5198 | 3945 | 6299 | 3560 | 15888 | 13726 | 8733 |
-| now | 1800 | 2024 | 2220 | 2784 | 2443 | 4042 | 4231 | 4101 |
-| ratio, processor time | 1.16 | 0.39 | 0.56 | 0.44 | 0.69 | 0.25 | 0.31 | 0.47 |
-| ratio, wall time | 1.09 | 0.39 | 0.61 | 0.44 | 0.66 | 0.40 | 0.31 | 0.47 |
+| `main` (e1af4fd8b) | 1877 | 8760 | 6246 | 8440 | 4224 | 19639 | 15398 | 10396 |
+| now | 1913 | 2215 | 2269 | 2260 | 2088 | 2769 | 2596 | 2754 |
+| ratio | 1.02 | 0.25 | 0.36 | 0.27 | 0.49 | 0.14 | 0.17 | 0.26 |
 
-The goal asked for a quiet machine; the load was 7 to 19, so these are rough. Level 1 is the only one near the limit. The
-large gains most likely come from acid containment, which no longer searches every joined body again. Between the timed
-build and this delivery the generator changed in one comment only.
+The goal asked for a quiet machine; the load was 13 to 43. Within a pair, level 1 took 0.96 to 1.15 times as long as
+`main`. Its wall time was longer, 4450 against 3625 ms (medians); wall time depends on what else the machine runs, so
+processor time decides. The gains come from acid containment: on level 6 it took 81 percent of the generation time on
+`main` and takes 14 percent now (one profile of each). It searched a body of acid again after every single join; now one
+search joins a body with every other body it meets and resolves the rock they open for each other.
 
 Stills of all eight levels (seed 42, 1024 x 512) before and after at the 427-cell view were looked at: every level keeps
 its colours and patterns and has a visibly larger start room. Six levels keep their large rock masses nearly unchanged;
@@ -126,16 +127,19 @@ pour run off, and on a busy machine she survived it.
 Tests, before the last move onto 0.485.0 (same two commits): `NOIRPX_WARNING_GATE=1 scripts/checks.sh --quick` passed
 (5313 XCTest, 54 skipped, 67 Swift Testing; no new warning), and so did the hosted tests with `NOIRPX_SLOW_TESTS=1`
 (1152, none skipped). The slow tier of the cave, acid and streamed generation classes passed with three starting seeds.
-The slow tier of the replay, save and scenario classes ran on an earlier tip; its four failures passed afterwards. The
-merge gate repeats all of it, slow tier included, on the delivered state. After the move onto 0.485.0 the tests of the
-changed code passed again (274, 8 skipped).
+The slow tier of the replay, save and scenario classes ran on an earlier tip; its four failures passed afterwards. After
+the move onto 0.485.0 the tests of the changed code passed again (274, 8 skipped). Acid containment was then made faster:
+520 generated worlds and 20 more with a boss arena are identical before and after, no recorded value moved, and the slow
+tier of the containment, cave, arena, streamed generation and scenario classes passed (147). The quick checks and the
+hosted tests did not run again after that. The merge gate runs the unit tests with the slow tier and the hosted tests
+again.
 
 QA skipped: no goal area is a QA area, the diff touches no app, project, presentation or shader source, and code review and
 the tester's tests, captures, timing and launch cover every criterion with results.
 
 Not verified:
 
-- Generation time on a quiet machine (load below 8): the figures above were taken at a load of 7 to 19.
+- Generation time on a quiet machine (load below 8): the figures above were taken at a load of 13 to 43.
 - Any performance on an iPhone.
 - Play in a live window: the app was launched before the last move (as 0.483.1) and showed the title screen; the level
   pictures come from the headless Release app.

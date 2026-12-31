@@ -1,7 +1,7 @@
 ---
 id: store-round-trip-walkable-band
 title: Make the store round trip test pass in every daily world
-status: todo
+status: inprogress
 priority: 2
 epic: testing
 depends: [noita-view-width]

@@ -24,6 +24,7 @@ PLAN.md pillar 5 (responsive input). A jump pressed a few ticks after the witch 
 - One jump per window: jumping closes it. It composes with the jump buffer in `FixtureCharacter.advance`.
 - A movement-blocking status closes the window, as it clears the buffer. Lifecycle changes and a loaded save start with it closed. It does not count down while the run is paused.
 - State lives in `FixtureCharacter` and is part of its equality, not of the snapshot, digest, `RunSaveState` or the streamed save, like the buffer. `StreamedRunSaveLimits.validateCharacter` accepts a character saved inside the window.
+- If `resumed-run-keeps-jump-press` has merged, the jump buffer is saved: then save the window the same way in both formats, and a save made inside it resumes with the coyote jump (this replaces "a loaded save starts with it closed" and the matching acceptance line).
 - Bump `SaveCodec.rulesVersion` to the next value; re-record the save fixtures and scenario fingerprints that move.
 - Record the rule in `docs/interfaces/character.md` and beside "Jump input buffer" in PLAN.md.
 - Add a scenario: walk off a ledge, press jump a few ticks later, reach the far side.

@@ -23,6 +23,10 @@ failed a delivery run with "Expected failure ... none recorded" after 2.887 s,
 less than its 5 s stall limit. SIGKILL sent to its ffmpeg stub by hand gives the
 same log, so the hypothesis is that something outside the test killed the stub.
 
+It happened again on 2026-12-31 at 15:35:50 (local time) in a `--quick` run in
+the worktree `daily-world-january-3-failures`: the stub ended with status 9 after
+4.4 s. The same check passed on the next run. The sender is unknown again.
+
 The sender is unknown and cannot be established from what that run left: a
 process is not told who sent SIGKILL, and tracing the sender needs root. Two
 things are in reach: a recurrence explains itself, and the repository's check

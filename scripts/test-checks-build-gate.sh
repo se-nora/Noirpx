@@ -10,7 +10,8 @@
 # with ENABLE_TESTABILITY=YES. A run with NOIRPX_SLOT_WRAPPER set takes the slot
 # once, before its first step. --quick runs the static checks first and the
 # hosted-test-watchdog and footprint-run self-tests only when scripts/ changed,
-# and --full, --rerun and --scripts run exactly their steps, --scripts without a
+# and --full, --merge, --rerun and --scripts run exactly their steps, --merge
+# those of --full without the ThreadSanitizer replay, --scripts without a
 # slot except for the build that a changed showcase-videos.sh needs, and every
 # self-test step of --full is one of --scripts too. A failing, killed or
 # signalled run of --full's or --scripts' lanes ends with the right exit code and
@@ -929,7 +930,7 @@ text = open(sys.argv[1], encoding="utf-8").read()
 def steps_of(lane):
     return re.search(r"^%s\(\) \{\n(.*?)^\}$" % lane[1], text, re.M | re.S)[1]
 def self_tests(mode):
-    body = re.search(r"^  %s\)\n(.*?)^    ;;$" % mode, text, re.M | re.S)[1]
+    body = re.search(r"^  %s(?:\|--merge)?\)\n(.*?)^    ;;$" % mode, text, re.M | re.S)[1]
     body = re.sub(r"^ *lane \S+ (\w+)\n", steps_of, body, flags=re.M)
     return set(re.findall(r'^ *run_step "([^"]*self-test)"', body, re.M))
 full, scripts = self_tests("--full"), self_tests("--scripts")
@@ -940,7 +941,7 @@ PYTHON
 
 case_N4() {
     want "--scripts lacks a self-test of --full" scripts_has_every_self_test "$here/checks.sh"
-    awk '{ print } /^  --full\)$/ { print "    run_step \"new self-test\" sh scripts/test-new.sh" }' \
+    awk '{ print } /^  --full\|--merge\)$/ { print "    run_step \"new self-test\" sh scripts/test-new.sh" }' \
         "$here/checks.sh" > "$work/full-only.sh"
     want "a self-test in --full alone was not noticed" lacks_parity "$work/full-only.sh"
     awk '/^  --scripts\)$/ { inside = 1 } inside && /^    lane / { inside = 0; next } { print }' \
@@ -966,14 +967,17 @@ for lane in lanes:
 PYTHON
 }
 
-# --full from start to end: its steps in their order, all builds first.
-case_L1() {
+# whole_run <mode>: --full or --merge from start to end: its steps in their order,
+# all builds first. --merge names the two ThreadSanitizer steps as skipped.
+whole_run() {
+    whole_mode="$1"; skipped=""
+    [ "$whole_mode" = --full ] || skipped="skipped "
     cat > "$wt/scripts/run-unit-tests.py" <<'EOF'
 import os
 with open(os.path.join(os.environ["FAKE_WORK"], "benchmark-gate"), "w") as out:
     out.write(os.environ.get("NOIRPX_BENCHMARK_GATE", "unset") + "\n")
 EOF
-    start --full
+    start "$whole_mode"
     if await 60; then
         want "the unit tests did not get NOIRPX_BENCHMARK_GATE=1" \
             has 1 "$work/benchmark-gate"
@@ -985,7 +989,7 @@ EOF
             called 'xcodebuild release-host-tests mark=host-slot-'
         want "the hosted tests did not run testable from DerivedData/mac-release-testable" \
             built_in 'release-host-tests DerivedData/mac-release-testable testable'
-        want "not exactly the --full steps" steps_are \
+        want "not exactly the $whole_mode steps" steps_are \
             'warning gate self-test' 'checks build gate self-test' \
             'build mac-debug' 'warning gate mac-debug' \
             'build ios-simulator' 'warning gate ios-simulator' \
@@ -994,9 +998,9 @@ EOF
             'unit tests, default and slow tier' 'snapshot churn guard' \
             'showcase-videos self-test' \
             'hosted tests macOS Release build' 'headless smoke app build' \
-            'phased replay gate build, ThreadSanitizer' 'memory headroom gate' \
+            "${skipped}phased replay gate build, ThreadSanitizer" 'memory headroom gate' \
             'hosted tests macOS Release (all AppleHostTests)' \
-            'phased replay gate, ThreadSanitizer' \
+            "${skipped}phased replay gate, ThreadSanitizer" \
             'run-unit-tests self-test' 'diagnose-goal-queue self-test' \
             'hosted-test-watchdog self-test' 'memory-headroom-gate self-test' \
             'footprint-run self-test' 'measure-audio-sink-cost self-test' \
@@ -1006,7 +1010,7 @@ EOF
             simcore-layout edit-convention legacy-input 'test counts'
         want "a lane's output is missing or broken up" \
             lanes_whole hosted runner-self-test script-self-tests
-        want "the TSan replay did not run after the hosted tests in their lane" \
+        [ -n "$skipped" ] || want "the TSan replay did not run after the hosted tests in their lane" \
             awk '/^=== hosted tests macOS Release \(all AppleHostTests\) ===$/ { hosted = 1 }
                 hosted && /^=== phased replay gate, ThreadSanitizer ===$/ { replay = 1 }
                 END { exit !replay }' "$logs/lane-hosted.log"
@@ -1301,7 +1305,8 @@ spawn_and_wait 28 "N2 --scripts runs the self-tests with no build and no slot" c
 spawn_and_wait 29 "N3 --scripts builds for a changed showcase script, in a slot" case_N3
 spawn_and_wait 30 "N4 --scripts has every self-test of --full" case_N4
 spawn_and_wait 40 "N5 --tsan-build builds what --tsan of the replay gate tests" case_N5
-spawn_and_wait 31 "L1 --full runs its steps and no others" case_L1
+spawn_and_wait 31 "L1 --full runs its steps and no others" whole_run --full
+spawn_and_wait 41 "L1 --merge runs them without the ThreadSanitizer replay" whole_run --merge
 spawn_and_wait 32 "L2 a failing lane stops the others" case_L2
 spawn_and_wait 33 "L3 SIGTERM of checks.sh alone stops the lanes" signalled_lanes TERM "" 143
 spawn_and_wait 34 "L3 SIGINT of checks.sh alone stops the lanes" signalled_scripts_lanes INT "" 130

@@ -209,10 +209,10 @@ wall time for either tier:
 ./scripts/test-timings.sh --slow    # slow tier
 ```
 
-`scripts/checks.sh <worktree> --quick|--full|--rerun|--scripts|--ios` runs the same checks for a
+`scripts/checks.sh <worktree> --quick|--full|--merge|--rerun|--scripts|--ios` runs the same checks for a
 goal worktree, reusing that worktree's `.build` directory (SwiftPM's default
 scratch path), `DerivedData/mac` and `DerivedData/ios-simulator` (the Debug app
-builds above) and, for `--full` and `--rerun`, `DerivedData/mac-release-testable` (the
+builds above) and, for `--full`, `--merge` and `--rerun`, `DerivedData/mac-release-testable` (the
 testable Release build the host tests run against) and `DerivedData/mac-release`
 (the plain Release app the headless smoke test drives), so a second run with no
 source change is incremental. Each step prints its start time and elapsed
@@ -349,7 +349,7 @@ compare the two runs (both would be copies of one generation) or when it watches
 a build in flight on a running simulation thread (a stored run is there at once).
 The game and the package tests use no cache.
 
-`scripts/checks.sh <worktree> --full` is the merge gate and runs every
+`scripts/checks.sh <worktree> --full` runs every
 automated test: the warning gate, the test inventory, the unit tests with the
 slow tier and the env-gated tests (`NOIRPX_SLOW_TESTS` and `NOIRPX_BENCHMARK`
 are set by the step), the script self-tests, all of `AppleHostTests`, the audio
@@ -361,9 +361,17 @@ Release build (`ENABLE_TESTABILITY=YES`, into
 time, and a Release-only break is the one a Debug run misses. The headless smoke
 test drives a plain Release build in `DerivedData/mac-release`; the two have
 separate folders because a build of one kind leaves modules the other cannot
-reuse. `iOSDeviceTests` (physical iPhone) is the only suite outside the gate.
+reuse. `iOSDeviceTests` (physical iPhone) is the only suite outside it.
+
+`--merge` is the merge gate: `--full` without the ThreadSanitizer build and
+replay, which it names as skipped. The loop's periodic full check of `main` runs
+`--full`, so a data race in the phased schedule can be on `main` until that check
+finds it. The replay costs a build of its own and a slow run, and only a change to
+code that several threads share can make it fail; run it by hand for such a
+change (`docs/interfaces/core-grid-commands.md`).
+
 `--quick` is the faster check for work in progress; `merge-goal.sh` runs
-`--full` for `--checks quick` and `--checks full` alike (`--checks none` is for
+`--merge` for `--checks quick` and `--checks full` alike (`--checks none` is for
 docs-only deliveries), and `--scripts` for a branch that changes only scripts.
 `--quick` runs the static checks (`simcore-layout`, `edit-convention`,
 `legacy-input`) and the test inventory first, and runs the
@@ -371,8 +379,8 @@ docs-only deliveries), and `--scripts` for a branch that changes only scripts.
 differs from where the branch left `main` (committed, uncommitted or untracked)
 or git cannot tell; otherwise it prints a `skipped` line for each.
 
-`--rerun` is the short gate for a branch that passed `--full` before `main`
-moved. It runs the static checks, the test inventory, every build `--full` does
+`--rerun` is the short gate for a branch that passed `--merge` before `main`
+moved. It runs the static checks, the test inventory, every build `--merge` does
 (the hosted test bundle included, not run) with the warning gate, and all unit
 tests with the slow tier and the env-gated tests. It runs no hosted tests,
 ThreadSanitizer replay, script self-tests or other `--full` step, so it is not
@@ -380,7 +388,7 @@ the merge gate on its own.
 
 `--scripts` is the merge gate for a branch that changes only files directly in
 `scripts/` (and docs or goal files): no build and no Swift test reads those. A
-change in a subfolder gets `--full`, because the hosted tests drive
+change in a subfolder gets `--merge`, because the hosted tests drive
 `scripts/headless-states/`. It runs the static checks, the test inventory and
 every script self-test, and does not queue for a heavy slot. It builds this
 package only when `showcase-videos.sh` or its self-test changed, which needs

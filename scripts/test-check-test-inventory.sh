@@ -120,6 +120,12 @@ printf 'case "$mode" in\n  --full)\n    # scripts/test-three.sh is only named in
     > "$work/repo/scripts/checks.sh"
 expect "a script only named in a comment fails" "scripts/test-three.sh is a test or gate script"
 
+fresh
+: > "$work/repo/scripts/test-two.sh"
+printf 'case "$mode" in\n  --full|--merge)\n    run_step x sh scripts/test-one.sh\n    ;;\nesac\n' \
+    > "$work/repo/scripts/checks.sh"
+expect "a script the shared --full|--merge case never calls fails" "scripts/test-two.sh is a test or gate script"
+
 if [ "$failures" -ne 0 ]; then
     echo "test-check-test-inventory: $failures failure(s)"
     exit 1

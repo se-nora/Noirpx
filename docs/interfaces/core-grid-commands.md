@@ -157,7 +157,8 @@ steps after entity commands follow the pass.
   ThreadSanitizer in `.build/tsan`, together with `StreamedPregenerationTests`
   and `StartingRunCacheConcurrencyTests`.
 - **When the TSan gate is required.** `sh scripts/checks.sh <wt> --full` runs
-  it, so every merge passes it. Run it by hand (`sh scripts/phased-replay-gate.sh
+  it, which the loop does for `main` periodically. The merge gate, `--merge`,
+  leaves it out, so run it by hand (`sh scripts/phased-replay-gate.sh
   <wt> --tsan`) before handing over any change that touches what units of one
   phase share across threads: `PhasedWorker.swift`, `PhasedChunkTable.swift`,
   `COWArray.swift`, the phased pass in `Simulation.swift` and

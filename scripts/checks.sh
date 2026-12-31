@@ -25,6 +25,10 @@
 # per-test durations it records in .build/noirpx-test-timings.tsv) instead of
 # `swift test --parallel`'s one process per test. It stops a hung test (see
 # its --test-cpu-limit); the one xcodebuild test step has a per-test allowance.
+# --ios runs the unit tests in Debug, the other modes in Release: it is the one
+# mode in which the `assert` and `#if DEBUG` checks in Sources/ run under the
+# tests. Limits on CPU time or instructions are calibrated in Release; a test
+# whose limit a Debug build cannot meet asserts it in Release only.
 # Hosted test steps run as build-for-testing, then test-without-building under
 # scripts/hosted-test-watchdog.py, which stops the step with "test host never
 # connected" when no test starts within its bound. It writes the test host's

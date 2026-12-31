@@ -1540,7 +1540,8 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     // top left cell, then the grid size.
     static float4 pictureTexel(texture2d<float> picture, float4 placement, float2 uv) {
         float2 texel = floor((uv * placement.zw - placement.xy) * 4.0 + \(WitchLayer.texelBias));
-        if (any(texel < 0.0) || any(texel >= 64.0)) { return float4(0.0); }
+        float2 size = float2(picture.get_width(), picture.get_height());
+        if (any(texel < 0.0) || any(texel >= size)) { return float4(0.0); }
         return picture.read(uint2(texel));
     }
     fragment float4 fragmentMain(VertexOut in [[stage_in]],

@@ -14,6 +14,8 @@ final class WitchRasterizerTests: XCTestCase {
 
     private static let hatJoints: [WitchRig.Joint] = [.hatBase, .hatFront, .hatBack, .hatTip]
     private static let limits: [Int32] = [.min, .max]
+    /// The cells from the picture's lower left cell to the one it is centered on.
+    private static let middle = WitchRasterizer.width / WitchRasterizer.pixelsPerCell / 2
 
     // MARK: - Arguments decide the picture
 
@@ -47,7 +49,7 @@ final class WitchRasterizerTests: XCTestCase {
                 for start in [0, -1] {
                     let position = CellPosition(x: zero.x + start, y: zero.y + start)
                     let still = Fixtures.draw(Fixtures.worldJoints(pose, facing: facing, at: position), facing: facing)
-                    XCTAssertEqual(still.origin, CellPosition(x: start - 8, y: start - 8), pose.name)
+                    XCTAssertEqual(still.origin, CellPosition(x: start - Self.middle, y: start - Self.middle), pose.name)
                     for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
                         let moved = Fixtures.draw(
                             Fixtures.worldJoints(pose, facing: facing,
@@ -86,7 +88,7 @@ final class WitchRasterizerTests: XCTestCase {
     func testOnlyAHeldWandGlows() {
         for facing in Fixtures.facings {
             let joints = Fixtures.worldJoints(Fixtures.reference, facing: facing)
-            XCTAssertEqual(Self.glow(in: Fixtures.draw(joints, facing: facing)).count, 9)
+            XCTAssertEqual(Self.glow(in: Fixtures.draw(joints, facing: facing)).count, 25)
             XCTAssertEqual(Self.glow(in: Fixtures.draw(joints, facing: facing, isWandHeld: false)), [:])
         }
     }
@@ -101,7 +103,7 @@ final class WitchRasterizerTests: XCTestCase {
             let picture = Self.referenceWithWandTip(at: center, heightInPixel: 32)
             XCTAssertEqual(Self.glow(in: picture), Self.expectedGlow(around: center), "\(center)")
         }
-        // Relative height 0 is the lower edge of row 63, not row 64.
+        // Relative height 0 is the lower edge of the last row, not a row below it.
         let bottomEdge = Pixel(column: 20, row: last)
         XCTAssertEqual(Self.glow(in: Self.referenceWithWandTip(at: bottomEdge, heightInPixel: 0)),
                        Self.expectedGlow(around: bottomEdge))
@@ -115,9 +117,14 @@ final class WitchRasterizerTests: XCTestCase {
                 let cell = CellPosition(x: Int(root.x >> 8) + dx, y: Int(root.y >> 8) + dy)
                 joints[WitchRig.Joint.wandTip.rawValue] = .fromCells(x: cell.x, y: cell.y)
                 let picture = Fixtures.draw(joints)
-                let centers = Self.glow(in: picture).filter { $0.value == Fixtures.glowColors[2].rgba }.keys
-                XCTAssertEqual(centers.count, 1)
-                XCTAssertEqual(centers.first.map { Self.cell(of: $0, in: picture) }, cell)
+                let bright = Set(Self.glow(in: picture).filter { $0.value == Fixtures.glowColors[2].rgba }.keys)
+                XCTAssertEqual(bright.count, 5)
+                let centers = bright.filter { center in
+                    [(1, 0), (-1, 0), (0, 1), (0, -1)].allSatisfy {
+                        bright.contains(Pixel(column: center.column + $0.0, row: center.row + $0.1))
+                    }
+                }
+                XCTAssertEqual(centers.map { Self.cell(of: $0, in: picture) }, [cell])
             }
         }
     }
@@ -171,32 +178,35 @@ final class WitchRasterizerTests: XCTestCase {
     func testHatAndFaceDetailsPointForwardInBothFacings() throws {
         let buckle = try XCTUnwrap(Fixtures.litColors.first { $0.character == "B" }).rgba
         let nose = try XCTUnwrap(Fixtures.litColors.first { $0.character == "c" }).rgba
+        var buckleColumns: [Set<Int>] = []
         for facing in Fixtures.facings {
             let joints = Fixtures.worldJoints(Fixtures.reference, facing: facing)
             let picture = Fixtures.draw(joints, facing: facing)
             func joint(_ name: WitchRig.Joint) -> (x: Int, y: Int) {
                 (Int(joints[name.rawValue].x), Int(joints[name.rawValue].y))
             }
-            let headRow = 63 - (joint(.head).y - picture.origin.y * 256) >> 6
+            let headRow = WitchRasterizer.height - 1 - (joint(.head).y - picture.origin.y * 256) >> 6
 
             let buckles = Self.allPixels.filter {
                 $0.row < headRow && picture.rgba(column: $0.column, row: $0.row) == buckle
             }
-            XCTAssertEqual(buckles.count, 1, "\(facing)")
-            let center = Self.worldCenter(of: try XCTUnwrap(buckles.first), in: picture)
+            XCTAssertEqual(buckles.count, 4, "\(facing)")
+            let center = try XCTUnwrap(Self.worldCenter(of: buckles, in: picture))
             let brim = (x: joint(.hatFront).x - joint(.hatBack).x, y: joint(.hatFront).y - joint(.hatBack).y)
             let forward = (center.x - joint(.hatBase).x) * brim.x + (center.y - joint(.hatBase).y) * brim.y
             XCTAssertGreaterThan(forward, 0, "\(facing)")
-            XCTAssertEqual(buckles.first?.column, facing == .right ? 34 : 33)
+            buckleColumns.append(Set(buckles.map(\.column)))
 
             // Only the face: the near hand holds the same tone further down.
             let noses = Self.allPixels.filter {
-                abs($0.row - headRow) <= 4 && picture.rgba(column: $0.column, row: $0.row) == nose
+                abs($0.row - headRow) <= 8 && picture.rgba(column: $0.column, row: $0.row) == nose
             }
-            XCTAssertEqual(noses.count, 1, "\(facing)")
-            let ahead = Self.worldCenter(of: try XCTUnwrap(noses.first), in: picture).x - joint(.head).x
+            XCTAssertEqual(noses.count, 4, "\(facing)")
+            let ahead = try XCTUnwrap(Self.worldCenter(of: noses, in: picture)).x - joint(.head).x
             XCTAssertGreaterThan(facing == .right ? ahead : -ahead, 0, "\(facing)")
         }
+        // Her center line runs between columns 49 and 50.
+        XCTAssertEqual(buckleColumns[1], Set(buckleColumns[0].map { 99 - $0 }))
     }
 
     func testATipBelowTheBrimTurnsTheBandAndBuckleOver() throws {
@@ -208,7 +218,7 @@ final class WitchRasterizerTests: XCTestCase {
             XCTAssertFalse(bands.isEmpty, "\(facing)")
             XCTAssertTrue(bands.allSatisfy { $0 < brimY }, "\(facing)")
             let buckles = Self.worldHeights(of: buckle, besideTheBodyFacing: facing, in: picture)
-            XCTAssertEqual(buckles.count, 1, "\(facing)")
+            XCTAssertEqual(buckles.count, 4, "\(facing)")
             XCTAssertTrue(buckles.allSatisfy { $0 < brimY }, "\(facing)")
         }
     }
@@ -218,7 +228,7 @@ final class WitchRasterizerTests: XCTestCase {
         for facing in Fixtures.facings {
             let (picture, brimY) = Self.hatBesideTheBody(facing: facing, tipAhead: -300, tipUp: 0)
             let buckles = Self.worldHeights(of: buckle, besideTheBodyFacing: facing, in: picture)
-            XCTAssertEqual(buckles.count, 1, "\(facing)")
+            XCTAssertEqual(buckles.count, 4, "\(facing)")
             XCTAssertTrue(buckles.allSatisfy { $0 > brimY }, "\(facing)")
         }
     }
@@ -233,9 +243,9 @@ final class WitchRasterizerTests: XCTestCase {
                 let hat = Self.hatAlone(Fixtures.worldJoints(pose, facing: facing), facing: facing)
                 let drawn = Self.allPixels.filter { !Self.isEmpty($0, in: hat) }
                     .map { hat.rgba(column: $0.column, row: $0.row) }
-                XCTAssertGreaterThan(drawn.count, 50, "\(pose.name) \(facing)")
+                XCTAssertGreaterThan(drawn.count, 150, "\(pose.name) \(facing)")
                 XCTAssertTrue(drawn.allSatisfy(listed.contains), "\(pose.name) \(facing)")
-                XCTAssertEqual(drawn.filter { $0 == buckle }.count, 1, "\(pose.name) \(facing)")
+                XCTAssertEqual(drawn.filter { $0 == buckle }.count, 4, "\(pose.name) \(facing)")
             }
         }
     }
@@ -265,7 +275,8 @@ final class WitchRasterizerTests: XCTestCase {
                 let joints = Fixtures.worldJoints(Fixtures.reference, facing: facing, at: position)
                 let base = joints[WitchRig.Joint.hatBase.rawValue]
                 let hat = Self.hatAlone(joints, facing: facing)
-                XCTAssertEqual(hat.origin, CellPosition(x: Int(base.x >> 8) - 8, y: Int(base.y >> 8) - 8))
+                XCTAssertEqual(hat.origin, CellPosition(x: Int(base.x >> 8) - Self.middle,
+                                                        y: Int(base.y >> 8) - Self.middle))
                 for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
                     let moved = Self.hatAlone(
                         Fixtures.worldJoints(Fixtures.reference, facing: facing,
@@ -283,9 +294,24 @@ final class WitchRasterizerTests: XCTestCase {
     func testSolesStandOnTheBoxBottom() {
         for facing in Fixtures.facings {
             let picture = Fixtures.draw(Fixtures.worldJoints(Fixtures.reference, facing: facing), facing: facing)
-            XCTAssertEqual(picture.origin.y, -5)
-            // The box bottom, y 0, is the upper edge of row 44.
-            XCTAssertEqual(Self.lowestRow(of: picture), 43, "\(facing)")
+            XCTAssertEqual(picture.origin.y, -6)
+            // The box bottom, y 0, is the upper edge of row 72.
+            XCTAssertEqual(Self.lowestRow(of: picture), 71, "\(facing)")
+        }
+    }
+
+    /// From her soles to the tip of her hat she is as tall as her box and, but
+    /// for the wand she holds out, no wider.
+    func testStandingWitchMeasuresSixteenCells() throws {
+        for facing in Fixtures.facings {
+            let picture = Fixtures.draw(Fixtures.worldJoints(Fixtures.reference, facing: facing), facing: facing,
+                                        isWandHeld: false)
+            let drawn = Self.allPixels.filter { !Self.isEmpty($0, in: picture) }
+            let rows = Set(drawn.map(\.row)), columns = Set(drawn.map(\.column))
+            XCTAssertEqual([rows.min(), rows.max()], [8, 71], "\(facing)")
+            XCTAssertEqual(rows.count, 4 * FixtureCharacter.height, "\(facing)")
+            XCTAssertGreaterThanOrEqual(try XCTUnwrap(columns.min()), 36, "\(facing)")
+            XCTAssertLessThanOrEqual(try XCTUnwrap(columns.max()), 63, "\(facing)")
         }
     }
 
@@ -306,12 +332,12 @@ final class WitchRasterizerTests: XCTestCase {
             let picture = Fixtures.draw(figure.joints, facing: figure.facing)
             let box = figure.position
             let firstColumn = 4 * (box.x - picture.origin.x)
-            XCTAssertEqual(firstColumn...(firstColumn + 4 * FixtureCharacter.width - 1), 24...43, figure.name)
+            XCTAssertEqual(firstColumn...(firstColumn + 4 * FixtureCharacter.width - 1), 36...63, figure.name)
             let rows = picture.firstRow(below: box.y + FixtureCharacter.height)...(picture.firstRow(below: box.y) - 1)
-            XCTAssertEqual(rows, 8...43, figure.name)
+            XCTAssertEqual(rows, 8...71, figure.name)
 
-            XCTAssertEqual(Self.lowestRow(of: picture), 43, figure.name)
-            XCTAssertTrue((0..<WitchRasterizer.width).allSatisfy { picture.isEmpty(column: $0, row: 44) }, figure.name)
+            XCTAssertEqual(Self.lowestRow(of: picture), 71, figure.name)
+            XCTAssertTrue((0..<WitchRasterizer.width).allSatisfy { picture.isEmpty(column: $0, row: 72) }, figure.name)
 
             // Below the chest these are the torso and legs, not the hat, hair or hand.
             let chest = Int(figure.joints[WitchRig.Joint.chest.rawValue].y)
@@ -320,8 +346,10 @@ final class WitchRasterizerTests: XCTestCase {
                     && bodyColors.contains(picture.rgba(column: $0.column, row: $0.row))
             }.map(\.column)
             let first = try XCTUnwrap(columns.min()), last = try XCTUnwrap(columns.max())
-            // Twice the way from the line between columns 33 and 34 to the middle of the span.
-            XCTAssertLessThanOrEqual(abs(first + last + 1 - 2 * 34), 2, "\(figure.name) \(first)...\(last)")
+            // Twice the way from the line between columns 49 and 50 to the middle of the span. The
+            // skirt leans forward by 1 sub-pixel on the 9 cell figure the drawing is written for;
+            // at 16/9 that is 1.78, in whole sub-pixels 2.
+            XCTAssertLessThanOrEqual(abs(first + last + 1 - 2 * 50), 2 * 2, "\(figure.name) \(first)...\(last)")
         }
     }
 
@@ -345,13 +373,14 @@ final class WitchRasterizerTests: XCTestCase {
         for facing in Fixtures.facings {
             let cycle = try WitchWalk.runCycle(facing)
             XCTAssertEqual(cycle.count, 16)
+            let planted = Int(WitchRig.referencePose[WitchRig.Joint.footNear.rawValue].y)
             for (phase, figure) in cycle {
                 let picture = Fixtures.draw(figure.joints, facing: facing)
                 let ankles = [WitchRig.Joint.footNear, .footFar].map {
                     Int(figure.joints[$0.rawValue].y) - 256 * figure.position.y
                 }
-                // A planted ankle is 128 Q8 above the ground, a sub-pixel is 64 Q8.
-                let lift = try XCTUnwrap(ankles.min()) - 128
+                // A sub-pixel is 64 Q8.
+                let lift = try XCTUnwrap(ankles.min()) - planted
                 let gap = picture.firstRow(below: figure.position.y) - 1
                     - (try XCTUnwrap(Self.lowestRow(of: picture)))
                 let message = "\(facing) phase \(phase) ankles \(ankles) gap \(gap)"
@@ -366,12 +395,23 @@ final class WitchRasterizerTests: XCTestCase {
         }
     }
 
-    func testLyingReachesTwoSubPixelsIntoTheFloor() {
+    /// The pouch under her reaches deepest: 1.05 sub-pixels on the 9 cell figure the drawing
+    /// is written for, 1.86 at 16/9, so 2 rows of it and the outline, which does not scale.
+    func testLyingOnHerPouchReachesThreeSubPixelsIntoTheFloor() {
         for facing in Fixtures.facings {
             let picture = Fixtures.draw(Fixtures.worldJoints(Fixtures.lying, facing: facing), facing: facing)
-            XCTAssertEqual(picture.origin.y, -8)
-            // The floor, y 0, is the upper edge of row 32.
-            XCTAssertEqual(Self.lowestRow(of: picture), 33, "\(facing)")
+            XCTAssertEqual(picture.origin.y, -11)
+            // The floor, y 0, is the upper edge of row 52.
+            XCTAssertEqual(Self.lowestRow(of: picture), 54, "\(facing)")
+        }
+    }
+
+    func testRestingAfterACollapseReachesAtMostTwoSubPixelsIntoTheFloor() throws {
+        for facing in Fixtures.facings {
+            let figure = try WitchWalk.lying(facing)
+            let picture = Fixtures.draw(figure.joints, facing: facing)
+            let floorRow = picture.firstRow(below: figure.position.y)
+            XCTAssertLessThanOrEqual(try XCTUnwrap(Self.lowestRow(of: picture)) - floorRow + 1, 2, "\(facing)")
         }
     }
 
@@ -388,14 +428,43 @@ final class WitchRasterizerTests: XCTestCase {
         }
     }
 
+    /// Stretched out from the root, the most a body can reach: her torso, hat and
+    /// wand arm along one direction and her legs along the opposite one.
+    func testFullLengthFitsInEightDirections() {
+        let last = WitchRasterizer.width - 1
+        for eighth in 0..<8 {
+            for facing in Fixtures.facings {
+                let joints = Self.stretched(along: Double(eighth) * .pi / 4)
+                let picture = Fixtures.draw(joints, facing: facing)
+                let touching = Self.allPixels.filter {
+                    ([0, last].contains($0.column) || [0, last].contains($0.row)) && !Self.isEmpty($0, in: picture)
+                }
+                XCTAssertEqual(touching, [], "\(45 * eighth) degrees \(facing)")
+            }
+        }
+    }
+
     // MARK: - Broken bodies
+
+    /// The outline beyond the right edge must not appear on the left one.
+    func testAFigureCutByTheRightEdgeLeavesTheLeftOneEmpty() {
+        var joints = Fixtures.worldJoints(Fixtures.reference)
+        let root = joints[WitchRig.Joint.root.rawValue]
+        for joint in [WitchRig.Joint.elbowNear, .handNear, .wandTip] {
+            joints[joint.rawValue] = FixedPoint(x: root.x + 40 * 256, y: joints[joint.rawValue].y)
+        }
+        let picture = Fixtures.draw(joints)
+        let last = WitchRasterizer.width - 1
+        XCTAssertTrue((0..<WitchRasterizer.height).contains { !picture.isEmpty(column: last, row: $0) })
+        XCTAssertTrue((0..<WitchRasterizer.height).allSatisfy { picture.isEmpty(column: 0, row: $0) })
+    }
 
     func testFarJointsAreClipped() {
         let joints = Fixtures.worldJoints(Fixtures.reference)
         let origin = Fixtures.draw(joints).origin
         let others = WitchRig.Joint.allCases.filter { $0 != .root }
         for moved in others.map({ [$0] }) + [others] {
-            for distance in [9 * 256, -9 * 256, 1000 * 256, -1000 * 256] as [Int32] {
+            for distance in [13 * 256, -13 * 256, 1000 * 256, -1000 * 256] as [Int32] {
                 for offset in [FixedPoint(x: distance, y: 0), FixedPoint(x: 0, y: distance),
                                FixedPoint(x: distance, y: distance)] {
                     var far = joints
@@ -417,7 +486,7 @@ final class WitchRasterizerTests: XCTestCase {
         for x in Self.limits {
             for y in Self.limits {
                 var joints = Fixtures.worldJoints(Fixtures.reference)
-                let origin = CellPosition(x: Int(x >> 8) - 8, y: Int(y >> 8) - 8)
+                let origin = CellPosition(x: Int(x >> 8) - Self.middle, y: Int(y >> 8) - Self.middle)
                 joints[WitchRig.Joint.root.rawValue] = FixedPoint(x: x, y: y)
                 checkBothFacings(joints, origin: origin)
                 checkBothFacings(joints.map { _ in FixedPoint(x: x, y: y) }, origin: origin)
@@ -482,11 +551,11 @@ final class WitchRasterizerTests: XCTestCase {
     }
 
     private static func expectedGlow(around center: Pixel) -> [Pixel: [UInt8]] {
-        let tones = [[0, 1, 0], [1, 2, 1], [0, 1, 0]]
+        let tones = [[0, 0, 1, 0, 0], [0, 1, 2, 1, 0], [1, 2, 2, 2, 1], [0, 1, 2, 1, 0], [0, 0, 1, 0, 0]]
         var glow: [Pixel: [UInt8]] = [:]
         for (rowOffset, row) in tones.enumerated() {
             for (columnOffset, tone) in row.enumerated() {
-                let pixel = Pixel(column: center.column + columnOffset - 1, row: center.row + rowOffset - 1)
+                let pixel = Pixel(column: center.column + columnOffset - 2, row: center.row + rowOffset - 2)
                 guard (0..<WitchRasterizer.width).contains(pixel.column),
                       (0..<WitchRasterizer.height).contains(pixel.row) else { continue }
                 glow[pixel] = Fixtures.glowColors[tone].rgba
@@ -502,29 +571,32 @@ final class WitchRasterizerTests: XCTestCase {
         let origin = Fixtures.draw(joints).origin
         joints[WitchRig.Joint.wandTip.rawValue] = FixedPoint(
             x: Int32(origin.x * 256 + pixel.column * 64 + 32),
-            y: Int32(origin.y * 256 + (63 - pixel.row) * 64 + heightInPixel))
+            y: Int32(origin.y * 256 + (WitchRasterizer.height - 1 - pixel.row) * 64 + heightInPixel))
         return Fixtures.draw(joints)
     }
 
-    /// The reference pose with a level brim 1200 Q8 behind the root, clear of
-    /// the body. The tip is placed from the hat's base, forward and up.
+    /// The reference pose with a level brim well behind the root, clear of the
+    /// body. The tip is placed from the hat's base, forward and up, in the units
+    /// of `WitchRig.referenceHeight`.
     private static func hatBesideTheBody(facing: RagdollFacing, tipAhead: Int32,
                                          tipUp: Int32) -> (picture: Fixtures.Picture, brimY: Int) {
         var joints = Fixtures.worldJoints(Fixtures.reference, facing: facing)
         let ahead: Int32 = facing == .right ? 1 : -1
         let root = joints[WitchRig.Joint.root.rawValue]
-        let base = FixedPoint(x: root.x - 1200 * ahead, y: root.y)
+        let base = FixedPoint(x: root.x - WitchRig.scaled(1200) * ahead, y: root.y)
+        let brim = WitchRig.scaled(200)
         joints[WitchRig.Joint.hatBase.rawValue] = base
-        joints[WitchRig.Joint.hatFront.rawValue] = FixedPoint(x: base.x + 200 * ahead, y: base.y)
-        joints[WitchRig.Joint.hatBack.rawValue] = FixedPoint(x: base.x - 200 * ahead, y: base.y)
-        joints[WitchRig.Joint.hatTip.rawValue] = FixedPoint(x: base.x + tipAhead * ahead, y: base.y + tipUp)
+        joints[WitchRig.Joint.hatFront.rawValue] = FixedPoint(x: base.x + brim * ahead, y: base.y)
+        joints[WitchRig.Joint.hatBack.rawValue] = FixedPoint(x: base.x - brim * ahead, y: base.y)
+        joints[WitchRig.Joint.hatTip.rawValue] = FixedPoint(x: base.x + WitchRig.scaled(tipAhead) * ahead,
+                                                                y: base.y + WitchRig.scaled(tipUp))
         return (Fixtures.draw(joints, facing: facing, isWandHeld: false), Int(base.y))
     }
 
     /// The world heights of the pixels of one colour around that hat.
     private static func worldHeights(of rgba: [UInt8], besideTheBodyFacing facing: RagdollFacing,
                                      in picture: Fixtures.Picture) -> [Int] {
-        let columns = facing == .right ? 0..<20 : 44..<WitchRasterizer.width
+        let columns = facing == .right ? 0..<27 : 69..<WitchRasterizer.width
         return allPixels.filter {
             columns.contains($0.column) && picture.rgba(column: $0.column, row: $0.row) == rgba
         }.map { worldCenter(of: $0, in: picture).y }
@@ -532,11 +604,50 @@ final class WitchRasterizerTests: XCTestCase {
 
     /// Q8 world position of a pixel's centre.
     private static func worldCenter(of pixel: Pixel, in picture: Fixtures.Picture) -> (x: Int, y: Int) {
-        (picture.origin.x * 256 + pixel.column * 64 + 32, picture.origin.y * 256 + (63 - pixel.row) * 64 + 32)
+        (picture.origin.x * 256 + pixel.column * 64 + 32,
+         picture.origin.y * 256 + (WitchRasterizer.height - 1 - pixel.row) * 64 + 32)
+    }
+
+    /// The mean of the world positions of `pixels`' centres, or nil without any.
+    private static func worldCenter(of pixels: [Pixel], in picture: Fixtures.Picture) -> (x: Int, y: Int)? {
+        guard !pixels.isEmpty else { return nil }
+        let centers = pixels.map { worldCenter(of: $0, in: picture) }
+        return (centers.map(\.x).reduce(0, +) / pixels.count, centers.map(\.y).reduce(0, +) / pixels.count)
+    }
+
+    /// Her joints on one line through the root at rod length from each other.
+    /// `angle` is the direction of her hat, counterclockwise from the right.
+    private static func stretched(along angle: Double) -> [FixedPoint] {
+        var joints = Fixtures.worldJoints(Fixtures.reference)
+        func place(_ joint: WitchRig.Joint, from start: WitchRig.Joint, forward: Double = 1) {
+            let first = WitchRig.referencePose[start.rawValue], second = WitchRig.referencePose[joint.rawValue]
+            let length = forward * hypot(Double(second.x - first.x), Double(second.y - first.y))
+            joints[joint.rawValue] = joints[start.rawValue]
+                + FixedPoint(x: Int32((length * cos(angle)).rounded()), y: Int32((length * sin(angle)).rounded()))
+        }
+        for (start, joint) in [(.root, .chest), (.chest, .head), (.head, .hatBase), (.hatBase, .hatTip),
+                               (.chest, .elbowNear), (.elbowNear, .handNear), (.handNear, .wandTip),
+                               (.chest, .elbowFar), (.elbowFar, .handFar)] as [(WitchRig.Joint, WitchRig.Joint)] {
+            place(joint, from: start)
+        }
+        for (start, joint) in [(.root, .kneeNear), (.kneeNear, .footNear), (.root, .kneeFar), (.kneeFar, .footFar),
+                               (.root, .hemFront), (.root, .hemBack), (.head, .hairTip)]
+            as [(WitchRig.Joint, WitchRig.Joint)] {
+            place(joint, from: start, forward: -1)
+        }
+        // The brim stays square to her.
+        let brim = Double(WitchRig.scaled(272))
+        for (joint, side) in [(WitchRig.Joint.hatFront, -1.0), (.hatBack, 1.0)] {
+            joints[joint.rawValue] = joints[WitchRig.Joint.hatBase.rawValue]
+                + FixedPoint(x: Int32((-side * brim * sin(angle)).rounded()),
+                             y: Int32((side * brim * cos(angle)).rounded()))
+        }
+        return joints
     }
 
     private static func cell(of pixel: Pixel, in picture: Fixtures.Picture) -> CellPosition {
-        CellPosition(x: picture.origin.x + pixel.column / 4, y: picture.origin.y + (63 - pixel.row) / 4)
+        CellPosition(x: picture.origin.x + pixel.column / 4,
+                     y: picture.origin.y + (WitchRasterizer.height - 1 - pixel.row) / 4)
     }
 
     /// Copies of `joints` with the named ones moved a little, to the root and to

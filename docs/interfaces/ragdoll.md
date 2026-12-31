@@ -425,7 +425,7 @@ The collapse is as cosmetic as the living body: it changes no rule, tick result,
 
 ```swift
 public struct WitchRasterizer: Sendable {
-    public static let width = 64, height = 64, pixelsPerCell = 4
+    public static let width = 96, height = 96, pixelsPerCell = 4
     public static let byteCount = width * height * 4
     public static let emptyAlpha: UInt8 = 0, glowAlpha: UInt8 = 128, litAlpha: UInt8 = 255
     public init()
@@ -440,11 +440,11 @@ public struct WitchRasterizer: Sendable {
 - **Input:** one world position per `WitchRig.Joint`, already mirrored for the facing, as `RenderWitch.joints` holds them. The hat joints are ignored without the hat, `wandTip` without the wand. The call stops the program when `joints` or `pixels` has another size.
 - **Hat alone:** `rasterizeHat` draws the hat that is off her head, from its joints in `WitchRig.hatJoints` order, with the shape, colours and outline it has on her. Buffer, origin, alpha, clipping and allocation are as below, with the cell of `hatBase` in place of the root's; joints that lie on each other fall back to upright.
 - **Buffer:** RGBA, row by row, row 0 on top. Every byte is overwritten; an empty pixel is four zeros.
-- **Origin:** the returned cell is the lower left of the 16 by 16 cells the picture covers, 8 cells left of and below the root's cell. Pixel (column, row) covers a quarter cell from x `origin.x + column / 4` and y `origin.y + (63 - row) / 4`. Moving every joint by whole cells changes only the origin.
+- **Origin:** the returned cell is the lower left of the 24 by 24 cells the picture covers, 12 cells left of and below the root's cell. Pixel (column, row) covers a quarter cell from x `origin.x + column / 4` and y `origin.y + (95 - row) / 4`. Moving every joint by whole cells changes only the origin.
 - **Alpha is a class mark, not opacity:** 0 is empty, 128 is glow and 255 is lit. A glow pixel is drawn fully opaque with its RGB as stored. Never blend with this alpha.
-- **Glow:** a held wand puts a block of 3 by 3 glow pixels, and no others, around the pixel of `wandTip`. That pixel lies in the floored cell of the joint.
+- **Glow:** a held wand puts a block of 5 by 5 glow pixels, and no others, around the pixel of `wandTip`. That pixel lies in the floored cell of the joint.
 - **Clipping:** every unstretched pose fits. Parts outside the picture are cut off, joints anywhere in `Int32` are accepted, and joints that lie on each other fall back to the direction of the torso, or to upright.
-- **Floor:** the figure has an outline of 1 sub-pixel. Standing, its lowest row is the one directly above the box bottom. When she lies, the picture reaches into the floor: 2 sub-pixels, outline included, in the tested pose on her back. This overlap is accepted: a raised picture would not sit on her joints.
+- **Floor:** the figure has an outline of 1 sub-pixel. Standing, its lowest row is the one directly above the box bottom. When she lies, the picture reaches into the floor, outline included: 3 sub-pixels in the hand-written pose on her back, at most 2 where she rests after a collapse. This overlap is accepted: a raised picture would not sit on her joints.
 - **Allocation:** a call allocates nothing while the rasteriser and the pixel array are each uniquely held. Copying the `WitchRasterizer`, or keeping a copy of the pixel array, makes the next call allocate through copy-on-write. Keep one `var` of each and pass the array `inout`.
 
 ## Witch layer

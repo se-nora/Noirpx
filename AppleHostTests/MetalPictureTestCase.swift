@@ -18,7 +18,7 @@ class MetalPictureTestCase: XCTestCase {
 
     let player = CellPosition(x: -37, y: -90)
     let camera = CellPosition(x: -30, y: -85)
-    var playerCenter: CellPosition { CellPosition(x: player.x + 2, y: player.y + 4) }
+    var playerCenter: CellPosition { FixtureCharacter(position: player).cameraCenter }
 
     // MARK: - Scenes
 

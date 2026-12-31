@@ -32,6 +32,8 @@ final class WitchLayerTests: XCTestCase {
     }
 
     private static let side = WitchRasterizer.pixelsPerCell
+    /// Cells per side of a picture.
+    private static let span = WitchRasterizer.width / WitchRasterizer.pixelsPerCell
     private static let columns = 40
     private static let rows = 30
     private let player = CellPosition(x: -37, y: -90)
@@ -95,14 +97,14 @@ final class WitchLayerTests: XCTestCase {
 
     func testPictureIsPlacedOnTheGridAtNegativeCoordinates() {
         let layer = drawn()
-        XCTAssertEqual(layer.column, 7)
-        XCTAssertEqual(layer.row, 9)
+        XCTAssertEqual(layer.column, 4)
+        XCTAssertEqual(layer.row, 2)
         let picture = WitchRasterizerFixtures.draw(RenderWitch(WitchBody(at: player)).joints)
-        XCTAssertEqual(picture.origin, CellPosition(x: -43, y: -95))
+        XCTAssertEqual(picture.origin, CellPosition(x: -46, y: -96))
         XCTAssertEqual(layer.pixels, picture.pixels)
 
-        XCTAssertEqual(drawn(camera: CellPosition(x: -20, y: -85)).column, -3)
-        XCTAssertEqual(drawn(camera: CellPosition(x: -30, y: -96)).row, -2)
+        XCTAssertEqual(drawn(camera: CellPosition(x: -20, y: -85)).column, -6)
+        XCTAssertEqual(drawn(camera: CellPosition(x: -30, y: -96)).row, -9)
     }
 
     /// After standing for two seconds her picture is as tall as her box.
@@ -169,7 +171,7 @@ final class WitchLayerTests: XCTestCase {
             XCTAssertNotEqual(covered.pixels, layer.pixels, "\(cell)")
         }
         var untouched = layer
-        for (column, row) in [(6, 9), (23, 9), (7, 8), (7, 25), (-100, -100), (Int(Int32.max), 9)] {
+        for (column, row) in [(3, 2), (28, 2), (4, 1), (4, 26), (-100, -100), (Int(Int32.max), 2)] {
             untouched.hide(column: column, row: row)
         }
         XCTAssertEqual(untouched.pixels, layer.pixels)
@@ -404,18 +406,19 @@ final class WitchLayerTests: XCTestCase {
     // MARK: - Hazard marks
 
     func testHazardMarksMatchTheChunkWalk() {
-        // The box spans four chunks: columns -66...-62, rows -68...-60.
+        // The box spans four chunks: columns -66...-60, rows -68...-53.
         let corner = CellPosition(x: -66, y: -68)
         let limit = CellPosition(x: SimulationGrid.coordinateLimit - 2, y: SimulationGrid.coordinateLimit - 3)
         let missing = ChunkPosition(x: -1, y: -2)
         let filled: [(name: String, material: Material, isBurning: Bool, marks: Int)] = [
-            ("fire", .fire, false, 45), ("burning oil", .oil, true, 45), ("cold oil", .oil, false, 0),
-            ("burning pitch", .pitch, true, 73), ("cold pitch", .pitch, false, 0), ("water", .water, false, 0),
+            ("fire", .fire, false, 112), ("burning oil", .oil, true, 112), ("cold oil", .oil, false, 0),
+            ("burning pitch", .pitch, true, 158), ("cold pitch", .pitch, false, 0), ("water", .water, false, 0),
         ]
         for fill in filled {
             for position in [player, corner, CellPosition(x: 20, y: 30)] {
                 let world = snapshot(around(position).map { ($0, fill.material, fill.isBurning) })
-                let marks = assertMarks(in: world, player: position, camera: position, fill.name)
+                let camera = FixtureCharacter(position: position).cameraCenter
+                let marks = assertMarks(in: world, player: position, camera: camera, fill.name)
                 XCTAssertEqual(marks.count, fill.marks, fill.name)
                 assertMarks(in: world, player: position, camera: CellPosition(x: position.x + 20, y: position.y + 17),
                             "\(fill.name), clipped")
@@ -431,7 +434,8 @@ final class WitchLayerTests: XCTestCase {
         XCTAssertFalse(assertMarks(in: snapshot(mixed), player: corner, camera: corner, "mixed").isEmpty)
         let pitch = around(corner).map { ($0, Material.pitch, true) }
         let partial = snapshot(pitch, without: missing)
-        XCTAssertLessThan(assertMarks(in: partial, player: corner, camera: corner, "a missing chunk").count, 73)
+        let cornerCamera = FixtureCharacter(position: corner).cameraCenter
+        XCTAssertLessThan(assertMarks(in: partial, player: corner, camera: cornerCamera, "a missing chunk").count, 158)
 
         let valid = around(limit).filter { (try? SimulationGrid.validate($0)) != nil }
         let atLimit = assertMarks(in: snapshot(valid.map { ($0, .fire, false) }), player: limit, camera: limit,
@@ -516,7 +520,7 @@ final class WitchLayerTests: XCTestCase {
         }
 
         // The middle of her box is in the last column, the only one lit.
-        let edge = drawn(player: CellPosition(x: camera.x + 17, y: camera.y))
+        let edge = drawn(player: CellPosition(x: camera.x + 16, y: camera.y))
         map = light(0)
         for row in 0..<Self.rows { for byte in 0..<4 { map[4 * (row * Self.columns + Self.columns - 1) + byte] = 255 } }
         let edgeImage = composited(edge, light: map, ambient: 0)
@@ -532,7 +536,7 @@ final class WitchLayerTests: XCTestCase {
 
     func testEveryOutlineTexelIsDrawnFromScaleFour() {
         let columns = 500, rows = 280
-        for player in [CellPosition(x: -2, y: -4), CellPosition(x: 235, y: -130), CellPosition(x: -240, y: 125)] {
+        for player in [CellPosition(x: -2, y: -4), CellPosition(x: 235, y: -130), CellPosition(x: -240, y: 120)] {
             let layer = drawn(player: player, camera: CellPosition(x: 0, y: 0), columns: columns, rows: rows)
             let outline = (0..<(WitchRasterizer.byteCount / 4)).filter {
                 Array(layer.pixels[(4 * $0)..<(4 * $0 + 4)]) == [12, 9, 17, 255]
@@ -565,8 +569,8 @@ final class WitchLayerTests: XCTestCase {
                     return (0..<WitchRasterizer.width).contains(texel) ? texel : nil
                 }
                 let width = columns * scale, height = rows * scale
-                let middleX = min(max((layer.column + 8) * scale, 0), width - 1)
-                let middleY = min(max((layer.row + 8) * scale, 0), height - 1)
+                let middleX = min(max((layer.column + Self.span / 2) * scale, 0), width - 1)
+                let middleY = min(max((layer.row + Self.span / 2) * scale, 0), height - 1)
                 for x in 0..<width {
                     XCTAssertEqual(layer.texel(atX: x, y: middleY, width: width, height: height)
                         .map { $0 % WitchRasterizer.width }, exact(x, origin: layer.column), "scale \(scale), x \(x)")
@@ -599,8 +603,8 @@ final class WitchLayerTests: XCTestCase {
     func testAFreeHatIsDrawnInItsPlace() {
         let layer = drawnWithHat(at: hatCell)
         XCTAssertTrue(layer.isHatDrawn)
-        XCTAssertEqual(layer.hatColumn, 23)
-        XCTAssertEqual(layer.hatRow, 7)
+        XCTAssertEqual(layer.hatColumn, 19)
+        XCTAssertEqual(layer.hatRow, 3)
         let free = witch(hatAt: hatCell)
         var rasterizer = WitchRasterizer()
         var hat = [UInt8](repeating: 0, count: WitchRasterizer.byteCount)
@@ -662,7 +666,7 @@ final class WitchLayerTests: XCTestCase {
     func testWhatIsInFrontOfHerIsInFrontOfTheHat() throws {
         let layer = drawnWithHat(at: hatCell)
         let hat = HatPicture(layer)
-        // The hat is about three cells wide and high.
+        // The hat is about five cells wide and high.
         let hatCells = try bodyCells(of: hat, atLeast: 6)
         let mixed = try mixedCell(of: hat, atLeast: 6)
         let front: Set<Cell> = [hatCells[0], mixed, try bodyCells(of: layer)[0], Cell(column: 0, row: 0)]
@@ -719,7 +723,7 @@ final class WitchLayerTests: XCTestCase {
     func testAReturnedHatIsNotDrawn() {
         var layer = drawnWithHat(at: hatCell)
         let width = Self.columns * Self.side, height = Self.rows * Self.side
-        let x = (layer.hatColumn + 8) * Self.side, y = (layer.hatRow + 8) * Self.side
+        let x = (layer.hatColumn + Self.span / 2) * Self.side, y = (layer.hatRow + Self.span / 2) * Self.side
         XCTAssertNotNil(layer.hatTexel(atX: x, y: y, width: width, height: height))
         layer.draw(RenderWitch(WitchBody(at: player)), cameraX: camera.x, cameraY: camera.y,
                    columns: Self.columns, rows: Self.rows)
@@ -732,7 +736,8 @@ final class WitchLayerTests: XCTestCase {
     func testTheHatsBufferIsReused() {
         var layer = drawnWithHat(at: hatCell)
         let world = snapshot(around(player).map { ($0, .pitch, true) })
-        let front = layers([3: ([Cell(column: layer.hatColumn + 8, row: layer.hatRow + 7)], [200, 100, 50, 128])])
+        let front = layers([3: ([Cell(column: layer.hatColumn + Self.span / 2,
+                                      row: layer.hatRow + Self.span / 2 - 1)], [200, 100, 50, 128])])
         let address = layer.hatPixels.withUnsafeBufferPointer { $0.baseAddress }
         for step in 0..<100 {
             layer.draw(witch(hatAt: CellPosition(x: hatCell.x - step % 7, y: hatCell.y)),
@@ -783,7 +788,7 @@ final class WitchLayerTests: XCTestCase {
         return layer
     }
 
-    /// The base of a free hat whose picture lies beside hers.
+    /// The base of a free hat that is drawn beside her.
     private var hatCell: CellPosition { CellPosition(x: camera.x + 11, y: camera.y) }
 
     /// The idle witch of `player`, with her hat's base in the middle of `cell`.
@@ -835,8 +840,8 @@ final class WitchLayerTests: XCTestCase {
 
     /// The grid cells she, or her hat, draws in, row by row.
     private func bodyCells(of layer: some PlacedPicture, atLeast count: Int = 20) throws -> [Cell] {
-        let cells = (layer.row..<(layer.row + 16)).flatMap { row in
-            (layer.column..<(layer.column + 16)).map { Cell(column: $0, row: row) }
+        let cells = (layer.row..<(layer.row + Self.span)).flatMap { row in
+            (layer.column..<(layer.column + Self.span)).map { Cell(column: $0, row: row) }
         }.filter { cell in texels(of: cell, in: layer).contains { layer.pixels[4 * $0 + 3] != 0 } }
         return try XCTUnwrap(cells.count >= count ? cells : nil)
     }
@@ -924,7 +929,8 @@ final class WitchLayerTests: XCTestCase {
     private func droppedTexels(_ layer: WitchLayer, scale: Double, columns: Int,
                                rows: Int) -> (columns: [Int], rows: [Int]) {
         let width = Int((Double(columns) * scale).rounded()), height = Int((Double(rows) * scale).rounded())
-        let middleX = Int(Double(layer.column + 8) * scale), middleY = Int(Double(layer.row + 8) * scale)
+        let middleX = Int(Double(layer.column + Self.span / 2) * scale)
+        let middleY = Int(Double(layer.row + Self.span / 2) * scale)
         let drawnColumns = Set((0..<width).compactMap {
             layer.texel(atX: $0, y: middleY, width: width, height: height).map { $0 % WitchRasterizer.width }
         })

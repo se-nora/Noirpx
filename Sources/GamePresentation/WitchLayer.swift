@@ -23,8 +23,8 @@ public struct WitchLayer: Sendable {
     public static let texelBias: Float = 1.0 / 128
 
     private var rasterizer = WitchRasterizer()
-    private var witch = FigurePicture()
-    private var hat = FigurePicture()
+    private var witch = FigurePicture(side: WitchRasterizer.width)
+    private var hat = FigurePicture(side: WitchRasterizer.width)
 
     /// Whether the last `draw` had a hat off her head. Otherwise the `hat...`
     /// members mean nothing, and no call changes or shows that picture.

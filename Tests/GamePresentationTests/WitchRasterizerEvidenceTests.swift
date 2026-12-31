@@ -20,11 +20,11 @@ final class WitchRasterizerEvidenceTests: XCTestCase {
         let floor: [UInt8]
     }
 
-    private static let tileWidth = 320
-    private static let tileHeight = 256
+    private static let enlargement = 4
+    private static let tileWidth = (1 + enlargement) * WitchRasterizer.width
+    private static let tileHeight = enlargement * WitchRasterizer.height
     private static let sheetWidth = 4 * tileWidth
     private static let sheetHeight = 6 * tileHeight
-    private static let enlargement = 4
 
     /// NOIRPX_WITCH_RASTER_SHEET=<absolute dir> writes `lit.png`, over a stone
     /// colour, and `dark.png`, over a dark cave colour. The poses come from

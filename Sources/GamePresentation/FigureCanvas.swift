@@ -1,6 +1,6 @@
 import SimulationCore
 
-/// A 64 by 64 picture that shapes are painted into, 4 sub-pixels per cell: the
+/// A square picture that shapes are painted into, 4 sub-pixels per cell: the
 /// part of drawing a figure that does not depend on whose figure it is.
 ///
 /// A shape is built with `addCapsule`, `addPolygon` and `clipShape`, then
@@ -10,11 +10,13 @@ import SimulationCore
 /// The arithmetic is integer, so every build and machine gives the same bytes.
 /// Nothing here allocates while the canvas is uniquely held.
 struct FigureCanvas: Sendable {
-    /// Sub-pixels per side: 16 cells.
+    /// Sub-pixels per side of a creature's picture: 16 cells. The witch's is
+    /// larger (`WitchRasterizer.width`).
     static let width = 64
-    static let height = 64
-    static let pixelsPerCell = 4
+    static let height = width
+    /// The size of a creature's picture as RGBA.
     static let byteCount = width * height * 4
+    static let pixelsPerCell = 4
     static let unitsPerPixel = 64
     /// Above every height inside the picture, for `clipShape`.
     static let unlimited = 1 << 20
@@ -107,20 +109,27 @@ struct FigureCanvas: Sendable {
         let dark, mid, light: UInt8
     }
 
+    /// One bit per column. The bits from `side` up stay clear.
+    private typealias PixelRow = UInt128
+
+    /// Sub-pixels per side.
+    let side: Int
     /// The corners `addPolygon` reads, in canvas units.
     var polygon: [Point]
     /// One ink index per pixel.
     private var inks: [UInt8]
     /// The shape being built and everything painted so far: one word per row,
     /// bit = column.
-    private var shape: [UInt64]
-    private var occupied: [UInt64]
+    private var shape: [PixelRow]
+    private var occupied: [PixelRow]
 
-    init() {
+    init(side: Int = FigureCanvas.width) {
+        precondition(side > 0 && side <= PixelRow.bitWidth && side.isMultiple(of: Self.pixelsPerCell))
+        self.side = side
         polygon = Array(repeating: Point(x: 0, y: 0), count: 8)
-        inks = Array(repeating: Self.emptyInk, count: Self.width * Self.height)
-        shape = Array(repeating: 0, count: Self.height)
-        occupied = Array(repeating: 0, count: Self.height)
+        inks = Array(repeating: Self.emptyInk, count: side * side)
+        shape = Array(repeating: 0, count: side)
+        occupied = Array(repeating: 0, count: side)
     }
 
     // MARK: - Setup and output
@@ -132,7 +141,7 @@ struct FigureCanvas: Sendable {
             index += 1
         }
         var row = 0
-        while row < Self.height {
+        while row < side {
             shape[row] = 0
             occupied[row] = 0
             row += 1
@@ -141,9 +150,9 @@ struct FigureCanvas: Sendable {
 
     /// A world position in canvas units (64 per sub-pixel, y down), where `origin`
     /// is the lower left cell of the picture.
-    static func point(_ position: FixedPoint, origin: CellPosition) -> Point {
-        Point(x: clamp(Int(position.x) - origin.x * 256),
-              y: height * unitsPerPixel - clamp(Int(position.y) - origin.y * 256))
+    func point(_ position: FixedPoint, origin: CellPosition) -> Point {
+        Point(x: Self.clamp(Int(position.x) - origin.x * 256),
+              y: side * Self.unitsPerPixel - Self.clamp(Int(position.y) - origin.y * 256))
     }
 
     /// 128 cells to each side, which keeps every product within 64 bits.
@@ -151,7 +160,7 @@ struct FigureCanvas: Sendable {
         min(max(value, -32768), 32768)
     }
 
-    /// Overwrites `pixels` (RGBA, row 0 on top, `byteCount` bytes). `palette` holds
+    /// Overwrites `pixels` (RGBA, row 0 on top, 4 bytes per pixel). `palette` holds
     /// one colour per ink index.
     func writePixels(palette: [SIMD4<UInt8>], into pixels: inout [UInt8]) {
         var index = 0
@@ -176,8 +185,8 @@ struct FigureCanvas: Sendable {
 
     /// The first and last pixel index whose centre lies in `lower...upper`,
     /// clipped to the canvas. First is above last when there is none.
-    private static func pixelSpan(_ lower: Int, _ upper: Int) -> (first: Int, last: Int) {
-        (max((lower + 31) >> 6, 0), min((upper - 32) >> 6, width - 1))
+    private func pixelSpan(_ lower: Int, _ upper: Int) -> (first: Int, last: Int) {
+        (max((lower + 31) >> 6, 0), min((upper - 32) >> 6, side - 1))
     }
 
     /// Adds a capsule whose radius runs from `startRadius` to `endRadius`. Equal
@@ -185,13 +194,13 @@ struct FigureCanvas: Sendable {
     mutating func addCapsule(_ start: Point, _ end: Point, _ startRadius: Int, _ endRadius: Int) {
         let along = end - start
         let squaredLength = along.dot(along)
-        let columns = Self.pixelSpan(min(start.x - startRadius, end.x - endRadius),
-                                     max(start.x + startRadius, end.x + endRadius))
-        let rows = Self.pixelSpan(min(start.y - startRadius, end.y - endRadius),
-                                  max(start.y + startRadius, end.y + endRadius))
+        let columns = pixelSpan(min(start.x - startRadius, end.x - endRadius),
+                                max(start.x + startRadius, end.x + endRadius))
+        let rows = pixelSpan(min(start.y - startRadius, end.y - endRadius),
+                             max(start.y + startRadius, end.y + endRadius))
         var row = rows.first
         while row <= rows.last {
-            var bits: UInt64 = 0
+            var bits: PixelRow = 0
             var column = columns.first
             while column <= columns.last {
                 let offset = Point.pixelCenter(column: column, row: row) - start
@@ -199,7 +208,7 @@ struct FigureCanvas: Sendable {
                     ? 0 : min(max((offset.dot(along) << 16) / squaredLength, 0), 65536)
                 let distance = offset - Point(x: (along.x * fraction) >> 16, y: (along.y * fraction) >> 16)
                 let radius = startRadius + (((endRadius - startRadius) * fraction) >> 16)
-                if distance.dot(distance) <= radius * radius { bits |= 1 << UInt64(column) }
+                if distance.dot(distance) <= radius * radius { bits |= 1 << PixelRow(column) }
                 column += 1
             }
             shape[row] |= bits
@@ -217,14 +226,14 @@ struct FigureCanvas: Sendable {
             upper = Point(x: max(upper.x, polygon[index].x), y: max(upper.y, polygon[index].y))
             index += 1
         }
-        let columns = Self.pixelSpan(lower.x, upper.x)
-        let rows = Self.pixelSpan(lower.y, upper.y)
+        let columns = pixelSpan(lower.x, upper.x)
+        let rows = pixelSpan(lower.y, upper.y)
         var row = rows.first
         while row <= rows.last {
             var column = columns.first
             while column <= columns.last {
                 if winding(around: Point.pixelCenter(column: column, row: row), cornerCount: cornerCount) != 0 {
-                    shape[row] |= 1 << UInt64(column)
+                    shape[row] |= 1 << PixelRow(column)
                 }
                 column += 1
             }
@@ -254,14 +263,14 @@ struct FigureCanvas: Sendable {
     /// in `up`.
     mutating func clipShape(from origin: Point, _ frame: Frame, up: ClosedRange<Int>) {
         var row = 0
-        while row < Self.height {
+        while row < side {
             var rest = shape[row]
             while rest != 0 {
                 let column = rest.trailingZeroBitCount
                 rest &= rest - 1
                 let height = (Point.pixelCenter(column: column, row: row) - origin).dot(frame.up)
                 if height < up.lowerBound * Point.one || height > up.upperBound * Point.one {
-                    shape[row] &= ~(1 << UInt64(column))
+                    shape[row] &= ~(1 << PixelRow(column))
                 }
             }
             row += 1
@@ -272,10 +281,10 @@ struct FigureCanvas: Sendable {
     /// it for the next one.
     mutating func paint(_ tones: Tones) {
         var row = 0
-        var above: UInt64 = 0
-        while row < Self.height {
+        var above: PixelRow = 0
+        while row < side {
             let current = shape[row]
-            let below = row + 1 < Self.height ? shape[row + 1] : 0
+            let below = row + 1 < side ? shape[row + 1] : 0
             let lowerRight = below >> 1, upperLeft = above << 1
             let dark = current & ~lowerRight
             let light = current & ~upperLeft & lowerRight
@@ -299,12 +308,14 @@ struct FigureCanvas: Sendable {
     /// Puts the outline ink on every empty neighbour of what was painted and
     /// stamped so far.
     mutating func drawOutline() {
+        // The shift left would carry the last column out of the picture.
+        let columns = ~(0 as PixelRow) >> PixelRow(PixelRow.bitWidth - side)
         var row = 0
-        while row < Self.height {
+        while row < side {
             let above = row > 0 ? occupied[row - 1] : 0
-            let below = row + 1 < Self.height ? occupied[row + 1] : 0
+            let below = row + 1 < side ? occupied[row + 1] : 0
             let sides = occupied[row] << 1 | occupied[row] >> 1
-            setInk(Self.outlineInk, columns: (above | below | sides) & ~occupied[row], row: row)
+            setInk(Self.outlineInk, columns: (above | below | sides) & ~occupied[row] & columns, row: row)
             row += 1
         }
     }
@@ -312,15 +323,15 @@ struct FigureCanvas: Sendable {
     /// Returns whether the pixel is in the canvas.
     @discardableResult
     private mutating func setInk(_ ink: UInt8, column: Int, row: Int) -> Bool {
-        guard column >= 0, column < Self.width, row >= 0, row < Self.height else { return false }
-        inks[row * Self.width + column] = ink
+        guard column >= 0, column < side, row >= 0, row < side else { return false }
+        inks[row * side + column] = ink
         return true
     }
 
-    private mutating func setInk(_ ink: UInt8, columns: UInt64, row: Int) {
+    private mutating func setInk(_ ink: UInt8, columns: PixelRow, row: Int) {
         var rest = columns
         while rest != 0 {
-            inks[row * Self.width + rest.trailingZeroBitCount] = ink
+            inks[row * side + rest.trailingZeroBitCount] = ink
             rest &= rest - 1
         }
     }

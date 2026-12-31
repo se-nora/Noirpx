@@ -34,7 +34,7 @@ public enum WitchRig {
     static let referenceHeight = 9
 
     /// A length of the tables in Q8 of the world.
-    static func scaled(_ reference: Int32) -> Int32 {
+    public static func scaled(_ reference: Int32) -> Int32 {
         Int32(IntegerMath.roundedDivide(Int64(reference) * Int64(FixtureCharacter.height),
                                         by: Int64(referenceHeight)))
     }

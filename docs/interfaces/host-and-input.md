@@ -1498,7 +1498,7 @@ read-only copy and cannot mutate simulation state:
   this tick, from the run's character; never interpolated. An initialiser
   argument of `nil` derives it from the camera target.
 
-`MetalRenderer` draws the witch from her own 64 x 64 `rgba8Unorm` picture
+`MetalRenderer` draws the witch from her own 96 x 96 `rgba8Unorm` picture
 (`WitchLayer`, [ragdoll.md](ragdoll.md#witch-layer)), one per frame of the
 lighting ring, at fragment texture 3. Fragment `buffer(1)` is a `float4`: the
 grid cell of the picture's top left corner in `xy`, the grid size (columns,

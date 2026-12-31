@@ -32,7 +32,7 @@ struct CreatureFigureRasterizer: Sendable {
         points.removeAll(keepingCapacity: true)
         var index = 0
         while index < joints.count {
-            points.append(FigureCanvas.point(joints[index], origin: origin))
+            points.append(canvas.point(joints[index], origin: origin))
             index += 1
         }
         canvas.clear()

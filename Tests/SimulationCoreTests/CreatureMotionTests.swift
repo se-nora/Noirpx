@@ -158,8 +158,8 @@ final class CreatureMotionTests: XCTestCase {
                      ground: (CellPosition) -> Material = Support.flatGround,
                      visit: (_ before: Creature, _ after: Creature) -> Void) {
         var creature = Creature(id: 1, kind: kind, position: CellPosition(x: 0, y: 0))
-        var body: Set<CellPosition> = []
-        for x in 0..<5 { for y in 0..<9 { body.insert(CellPosition(x: target.x + x, y: target.y + y)) } }
+        let body = BodyShape.box(CellRect(minX: target.x, minY: target.y,
+                                          maxX: target.x + 4, maxY: target.y + 8))
         for _ in 0..<ticks {
             let before = creature
             creature.advance(bounds: -500...500, materialAt: ground, characterPosition: target,
@@ -257,7 +257,7 @@ final class CreatureMotionTests: XCTestCase {
             let before = creature
             creature.advance(bounds: -500...500, materialAt: Self.ledge,
                              characterPosition: CellPosition(x: creature.position.x + lead, y: creature.position.y),
-                             characterBody: [])
+                             characterBody: .empty)
             if creature.position.y != before.position.y {
                 hopWidth = abs(creature.position.x - before.position.x)
                 ticksLeft = 2 * creature.moveInterval

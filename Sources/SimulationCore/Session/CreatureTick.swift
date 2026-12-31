@@ -122,7 +122,7 @@ enum CreatureTick {
                                               territories: [UInt64: TerritoryComponent] = [:]) -> Outcome {
         var outcome = Outcome()
         func materialAt(_ pos: CellPosition) -> Material { cells.material(at: pos, in: simulation) }
-        let characterBody = creatures.isEmpty ? [] : character.bodyCells
+        let characterBody = BodyShape.box(character.bodyRect)
         let relations = rules.relations
         let creatureFriendlyFire = rules.creatureFriendlyFire
 
@@ -144,7 +144,7 @@ enum CreatureTick {
         var shooterIdsByType: [UInt64: [DamageType: [UInt64]]] = [:]
         let glassCannon = rules.glassCannon
         // Player damage from creature shots that newly crossed the character body.
-        let playerBody = simulation.ownerBodyCells
+        let playerBody = simulation.ownerBody
         for path in simulation.lastProjectilePaths {
             var shooterId: UInt64? = nil
             var shooterKind: Creature.Kind? = nil
@@ -152,7 +152,7 @@ enum CreatureTick {
                 shooterId = id
                 shooterKind = kind
                 if !state.playerHitProjectileIds.contains(path.projectileId),
-                   path.cells.contains(where: playerBody.contains) {
+                   path.cells.contains(where: { playerBody?.contains($0) == true }) {
                     outcome.shotThousandths += species(for: kind).shotHitPoints * 1000
                     state.playerHitProjectileIds.append(path.projectileId)
                 }
@@ -193,9 +193,6 @@ enum CreatureTick {
         pendingBites.reserveCapacity(creatures.count)
         // Summoners that attempt a call this tick, by index, ascending.
         var summonerIndices: [Int] = []
-        // Body of a creature target, passed in place of the character's.
-        var targetBody: Set<CellPosition> = []
-        targetBody.reserveCapacity(creatures.count)
         // Creatures the player hurt this tick, by index.
         var playerHurtIndices: [Int] = []
         // Who hurt each creature of the list at the start of the tick; split
@@ -251,10 +248,9 @@ enum CreatureTick {
                 let result: Creature.TickResult
                 if case .creature(let targetIndex) = target {
                     let targetCreature = creatures[targetIndex]
-                    targetBody.removeAll(keepingCapacity: true)
-                    targetBody.formUnion(targetCreature.bodyCells)
                     result = creature.advance(bounds: bounds, materialAt: materialAt,
-                                              aim: CreatureAim(creature: targetCreature), characterBody: targetBody,
+                                              aim: CreatureAim(creature: targetCreature),
+                                              characterBody: targetCreature.bodyShape,
                                               territory: territories[creature.id], targetMode: .creature)
                 } else {
                     result = creature.advance(bounds: bounds, materialAt: materialAt,
@@ -505,7 +501,6 @@ enum CreatureTick {
         // body and stay within the dead body's height, so the pile is too low
         // to topple into the killer; cells that do not fit are dropped. Every
         // other death's remains are laid out as they always were.
-        let characterCells = character.bodyCells
         var claimed: Set<CellPosition> = []
         for index in deathIndices.sorted(by: { creatures[$0].id < creatures[$1].id }) {
             let dead = creatures[index]
@@ -519,7 +514,7 @@ enum CreatureTick {
                       cell.y >= extents.minY, cell.y <= extents.maxY, cell.y < rowLimit else { return false }
                 let material = cells.material(at: cell, in: simulation)
                 guard material == .empty || Material.isPassThrough(material) else { return false }
-                guard !characterCells.contains(cell), !claimed.contains(cell) else { return false }
+                guard !characterBody.contains(cell), !claimed.contains(cell) else { return false }
                 return !creatures.contains { bodyReaches($0, cell, clearance: clearance) }
             }
             for cell in remains {
@@ -784,13 +779,9 @@ enum CreatureTick {
         }
 
         // Exclude character body overlap
-        let characterBody = character.bodyCells
-        for dy in 0..<speciesEntry.height {
-            for dx in 0..<speciesEntry.width {
-                let cell = CellPosition(x: position.x + dx, y: position.y + dy)
-                if characterBody.contains(cell) { return nil }
-            }
-        }
+        let body = CellRect(minX: position.x, minY: position.y,
+                            maxX: position.x + speciesEntry.width - 1, maxY: position.y + speciesEntry.height - 1)
+        if body.intersects(character.bodyRect) { return nil }
 
         // Exclude overlap with existing alive creatures
         for existing in creatures where existing.alive {

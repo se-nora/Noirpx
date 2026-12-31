@@ -569,11 +569,32 @@ final class DebrisConservationTests: XCTestCase {
         }
     }
 
+    /// A body across the corner of four chunks covers its cells in each of
+    /// them. Rock, because sand would fall on after it landed.
+    func testWaitingDebrisStaysOutOfABodyAcrossChunks() throws {
+        let rooms: [(label: String, body: CellRect, free: [CellPosition])] = [
+            ("whole room", CellRect(minX: -2, minY: -2, maxX: 1, maxY: 1), []),
+            ("left column free", CellRect(minX: -1, minY: -2, maxX: 1, maxY: 1), cells(x: -2...(-2), y: -2...1)),
+            ("right column free", CellRect(minX: -2, minY: -2, maxX: 0, maxY: 1), cells(x: 1...1, y: -2...1)),
+            ("bottom row free", CellRect(minX: -2, minY: -1, maxX: 1, maxY: 1), cells(x: -2...1, y: -2...(-2))),
+            ("top row free", CellRect(minX: -2, minY: -2, maxX: 1, maxY: 0), cells(x: -2...1, y: 1...1))
+        ]
+        for room in rooms {
+            var sim = Simulation(seed: 1)
+            wall(&sim, x: -2...1, y: -2...1)
+            sim.ownerBody = room.body
+            restore(waiting(.solid, at: cells(x: -1...0, y: -1...0)), in: &sim)
+            _ = try advance(&sim, ticks: 3, conserving: .solid)
+            XCTAssertEqual(Set(gridCells(of: .solid, in: sim)), Set(room.free), room.label)
+            XCTAssertEqual(sim.debrisState.particles.count, 4 - room.free.count, room.label)
+        }
+    }
+
     func testBlockingDebrisNeverRestsInOwnerBody() throws {
         func room(_ particle: DebrisParticle, bodyHeight: Int) -> Simulation {
             var sim = Simulation(seed: 1)
             wall(&sim, x: 0...2, y: 0...9)
-            sim.ownerBodyCells = Set(cells(x: 0...2, y: 0...(bodyHeight - 1)))
+            sim.ownerBody = CellRect(minX: 0, minY: 0, maxX: 2, maxY: bodyHeight - 1)
             restore([particle], in: &sim)
             return sim
         }
@@ -594,7 +615,7 @@ final class DebrisConservationTests: XCTestCase {
             var sim = room(flying(1, material, at: p(1, 0), lifetime: 0), bodyHeight: 10)
             try advance(&sim, ticks: 5, conserving: material)
             XCTAssertEqual(sim.debrisState.particles.count, 1, "\(material)")
-            sim.ownerBodyCells = []
+            sim.ownerBody = nil
             try advance(&sim, ticks: 1, conserving: material)
             XCTAssertEqual(gridCells(of: material, in: sim), [p(1, 0)], "\(material)")
         }

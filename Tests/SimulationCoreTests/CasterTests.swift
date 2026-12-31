@@ -27,12 +27,8 @@ final class CasterTests: XCTestCase {
         }
 
         mutating func tick() -> Creature.TickResult {
-            var body: Set<CellPosition> = []
-            for dy in 0..<9 {
-                for dx in 0..<5 {
-                    body.insert(CellPosition(x: player.x + dx, y: player.y + dy))
-                }
-            }
+            let body = BodyShape.box(CellRect(minX: player.x, minY: player.y,
+                                              maxX: player.x + 4, maxY: player.y + 8))
             return creature.advance(bounds: 0...95, materialAt: { cell in
                 if cell.y <= 10 { return floor(cell) }
                 return walls.contains(cell) ? .solid : .empty

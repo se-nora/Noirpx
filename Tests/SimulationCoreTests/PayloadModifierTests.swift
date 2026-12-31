@@ -542,7 +542,7 @@ final class PayloadModifierTests: XCTestCase {
             var sim = Simulation(seed: 1)
             sim.set(.solid, at: CellPosition(x: 10, y: 0))
             sim.set(.solid, at: CellPosition(x: 14, y: 0))
-            sim.ownerBodyCells = [CellPosition(x: 14, y: 0)]
+            sim.ownerBody = CellRect(minX: 14, minY: 0, maxX: 14, maxY: 0)
             _ = sim.spawnProjectile(blueprint: carrier(trigger: .onImpact), origin: CellPosition(x: 0, y: 0),
                                     target: CellPosition(x: 20, y: 0), owner: owner)
             for _ in 1...10 {

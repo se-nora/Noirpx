@@ -188,8 +188,8 @@ public struct StreamedRun {
     /// A run restored from a streamed run save: `world`, `character`,
     /// `vitals`, `usedSanctuaries` and `gold` as saved, the spawn recomputed
     /// from `start`, and an empty last report with the world's stats. No tick
-    /// runs. The world's `ownerBodyCells` are not restored: the next step sets
-    /// them before the world ticks.
+    /// runs. The world's `ownerBody` is not restored: the next step sets
+    /// it before the world ticks.
     init(restoring start: Start, world: StreamedWorld, character: FixtureCharacter, vitals: PlayerVitals,
          usedSanctuaries: UInt8, gold: StreamedGold) throws {
         self.gold = gold
@@ -256,7 +256,7 @@ public struct StreamedRun {
     }
 
     /// One tick: the character moves against the previous snapshot (not once
-    /// dead), its body becomes the world's `ownerBodyCells`, the gold cells
+    /// dead), its body becomes the world's `ownerBody`, the gold cells
     /// within reach of the body before the move are queued as removals, the
     /// world ticks and streams by `residency` of the focus of the new camera
     /// center, those cells are paid, the cosmetic witch rig steps (its collapse
@@ -292,8 +292,8 @@ public struct StreamedRun {
         }
         let focus = Self.focus(forCameraCenter: next.cameraCenter)
         let requested = residency(focus)
-        let previousBody = world.ownerBodyCells
-        world.ownerBodyCells = next.bodyCells
+        let previousBody = world.ownerBody
+        world.ownerBody = next.bodyRect
         let (tick, overflow) = currentTick.addingReportingOverflow(1)
         var queuedGold = 0
         let report: StreamedWorld.StepReport
@@ -313,7 +313,7 @@ public struct StreamedRun {
             report = try world.advance(focus: focus, visible: requested.visible, priorities: requested.priorities)
         } catch {
             world.discardNewestCommands(queuedGold, at: tick)
-            world.ownerBodyCells = previousBody
+            world.ownerBody = previousBody
             throw error
         }
         let characterBefore = character

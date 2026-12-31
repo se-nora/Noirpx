@@ -2858,7 +2858,7 @@ public struct SaveCodec: Sendable {
             let sizeX = Int(try payloadI32())
             let sizeY = Int(try payloadI32())
             // Validate both dimensions independently (not just max) to prevent
-            // negative/zero bounds from trapping in BiomeHazard.bodyCells loops.
+            // a hazard without cells (negative/zero size).
             try validateHazardSizeXY(sizeX, sizeY)
             let fallSpeed = Int(try payloadI32())
             let landed = try payloadU8() == 1

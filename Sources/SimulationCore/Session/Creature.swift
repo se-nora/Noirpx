@@ -264,10 +264,16 @@ public struct Creature: Sendable {
 
     /// Returns `true` if `cell` lies inside this creature's body.
     public func contains(_ cell: CellPosition) -> Bool {
-        guard alive else { return false }
-        if let body = segmentedBody { return body.allCells.contains(cell) }
-        return cell.x >= position.x && cell.x < position.x + width
-            && cell.y >= position.y && cell.y < position.y + height
+        bodyShape.contains(cell)
+    }
+
+    /// The creature's body as the rules test it (the segments of a worm);
+    /// empty once dead.
+    public var bodyShape: BodyShape {
+        guard alive else { return .empty }
+        if let body = segmentedBody { return .segments(body.segments) }
+        return .box(CellRect(minX: position.x, minY: position.y,
+                             maxX: position.x + width - 1, maxY: position.y + height - 1))
     }
 
     /// All cells occupied by the creature's body (head + segments for worms).
@@ -421,7 +427,7 @@ extension Creature {
     public mutating func advance(bounds: ClosedRange<Int>,
                                  materialAt: (CellPosition) -> Material,
                                  characterPosition: CellPosition,
-                                 characterBody: Set<CellPosition>,
+                                 characterBody: BodyShape,
                                  territory: TerritoryComponent? = nil) -> TickResult {
         advance(bounds: bounds, materialAt: materialAt, aim: CreatureAim(characterPosition: characterPosition),
                 characterBody: characterBody, territory: territory, targetMode: .player)
@@ -434,7 +440,7 @@ extension Creature {
     mutating func advance(bounds: ClosedRange<Int>,
                           materialAt: (CellPosition) -> Material,
                           aim: CreatureAim,
-                          characterBody: Set<CellPosition>,
+                          characterBody: BodyShape,
                           territory: TerritoryComponent?,
                           targetMode: CreatureTargetMode) -> TickResult {
         var result = TickResult()
@@ -865,7 +871,7 @@ extension Creature {
 
     private mutating func updateAttackState(cells: [CellPosition],
                                             aim: CreatureAim,
-                                            characterBody: Set<CellPosition>,
+                                            characterBody: BodyShape,
                                             materialAt: (CellPosition) -> Material,
                                             bounds: ClosedRange<Int>,
                                             result: inout TickResult) {
@@ -965,7 +971,7 @@ extension Creature {
 
     private mutating func executeAttack(spec: CreatureSpecies,
                                         aim: CreatureAim,
-                                        characterBody: Set<CellPosition>,
+                                        characterBody: BodyShape,
                                         materialAt: (CellPosition) -> Material,
                                         bounds: ClosedRange<Int>,
                                         result: inout TickResult) {
@@ -1278,7 +1284,7 @@ extension Creature {
 
     private mutating func updateState(cells: [CellPosition],
                                       aim: CreatureAim,
-                                      characterBody: Set<CellPosition>,
+                                      characterBody: BodyShape,
                                       territory: TerritoryComponent?,
                                       targetMode: CreatureTargetMode) {
         // Stationary turrets do not move or chase; they stay in place and attack.

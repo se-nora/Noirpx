@@ -12,11 +12,8 @@ final class CreatureAttackTests: XCTestCase {
         cell.y == -1 ? .solid : .empty
     }
 
-    private func playerBody() -> Set<CellPosition> {
-        let p = CellPosition(x: 10, y: 0)
-        return Set((0..<2).flatMap { dy in
-            (0..<2).map { dx in CellPosition(x: p.x + dx, y: p.y + dy) }
-        })
+    private func playerBody() -> BodyShape {
+        .box(CellRect(minX: 10, minY: 0, maxX: 11, maxY: 1))
     }
 
     private func spawnCreature(_ kind: Creature.Kind, at position: CellPosition) -> Creature {

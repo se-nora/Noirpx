@@ -105,7 +105,8 @@ public struct FixtureCharacter: Equatable, Sendable {
                  maxX: position.x + Self.width - 1, maxY: position.y + Self.height - 1)
     }
 
-    /// All cells occupied by the character body.
+    /// All cells occupied by the character body. Builds a set on every call:
+    /// code that runs every tick asks `bodyRect`.
     public var bodyCells: Set<CellPosition> {
         var cells: Set<CellPosition> = []
         for x in position.x..<position.x + Self.width {

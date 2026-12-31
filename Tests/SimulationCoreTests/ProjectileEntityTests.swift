@@ -612,7 +612,7 @@ final class ProjectileEntityTests: XCTestCase {
         _ = sim.spawnProjectile(blueprint: blueprint, origin: origin, target: target, owner: .player)
 
         // Simulate owner body at x=5
-        sim.ownerBodyCells = [CellPosition(x: 5, y: 0)]
+        sim.ownerBody = CellRect(minX: 5, minY: 0, maxX: 5, maxY: 0)
 
         // Tick 1: projectile moves to x=1
         try sim.advance()
@@ -656,7 +656,7 @@ final class ProjectileEntityTests: XCTestCase {
         _ = sim.spawnProjectile(blueprint: blueprint, origin: origin, target: target, owner: .player)
 
         // Simulate owner body at x=5
-        sim.ownerBodyCells = [CellPosition(x: 5, y: 0)]
+        sim.ownerBody = CellRect(minX: 5, minY: 0, maxX: 5, maxY: 0)
 
         // Tick 1-4: projectile moves toward owner
         try sim.advance()
@@ -698,7 +698,7 @@ final class ProjectileEntityTests: XCTestCase {
         _ = sim.spawnProjectile(blueprint: bp, origin: origin, target: target, owner: .player)
 
         // Owner body cell
-        sim.ownerBodyCells = [CellPosition(x: 4, y: 0)]
+        sim.ownerBody = CellRect(minX: 4, minY: 0, maxX: 4, maxY: 0)
 
         // Projectile should stop at owner body (blocksCharacter = true for character cells)
         try sim.advance() // tick 1: x=1
@@ -719,7 +719,7 @@ final class ProjectileEntityTests: XCTestCase {
         _ = sim.spawnProjectile(blueprint: blueprint, origin: origin, target: target, owner: .player)
 
         // Owner body cell
-        sim.ownerBodyCells = [CellPosition(x: 4, y: 0)]
+        sim.ownerBody = CellRect(minX: 4, minY: 0, maxX: 4, maxY: 0)
 
         // Projectile should pass through owner body
         try sim.advance() // tick 1: x=1
@@ -761,7 +761,7 @@ final class ProjectileEntityTests: XCTestCase {
         _ = sim.spawnProjectile(blueprint: blueprint, origin: origin, target: target, owner: .world)
 
         // Body cell set, but a world shot has no owner body
-        sim.ownerBodyCells = [CellPosition(x: 5, y: 0)]
+        sim.ownerBody = CellRect(minX: 5, minY: 0, maxX: 5, maxY: 0)
 
         // Should pass through (no owner to be friendly to)
         try sim.advance()
@@ -870,7 +870,7 @@ final class ProjectileEntityTests: XCTestCase {
             let origin = CellPosition(x: 0, y: 0)
             let target = CellPosition(x: 10, y: 0)
             _ = sim.spawnProjectile(blueprint: blueprint, origin: origin, target: target, owner: .player)
-            sim.ownerBodyCells = [CellPosition(x: 4, y: 0)]
+            sim.ownerBody = CellRect(minX: 4, minY: 0, maxX: 4, maxY: 0)
 
             var positions: [CellPosition] = []
             for _ in 0..<10 {

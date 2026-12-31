@@ -97,7 +97,7 @@ final class CreatureShotPlayerDamageTests: XCTestCase {
                 var sim = Simulation(seed: 10)
                 _ = sim.spawnProjectile(blueprint: blueprint, origin: CellPosition(x: 0, y: 0),
                                         target: CellPosition(x: 10, y: 0), owner: owner)
-                sim.ownerBodyCells = [body]
+                sim.ownerBody = CellRect(minX: body.x, minY: body.y, maxX: body.x, maxY: body.y)
                 try sim.enqueue(SimulationCommand(tick: 1, position: body, material: .solid))
 
                 for _ in 0..<5 { try sim.advance() }
@@ -352,8 +352,8 @@ final class CreatureShotPlayerDamageTests: XCTestCase {
     private func resolve(_ paths: [ShotPath], explosions: [ExplosionDamageEvent] = [],
                          in scene: CaveRun) -> CaveRun {
         var run = scene
-        let body = Set(run.character.bodyCells)
-        run.mutateSimulation { $0.ownerBodyCells = body }
+        let body = run.character.bodyRect
+        run.mutateSimulation { $0.ownerBody = body }
         run.testInjectDamage(projectilePaths: paths, explosions: explosions)
         run.advanceCreatures()
         return run

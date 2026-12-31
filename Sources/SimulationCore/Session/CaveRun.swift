@@ -914,39 +914,32 @@ public struct CaveRun {
     /// Collected cells are removed (enqueued as `.empty` for the next tick)
     /// and `runGold` is incremented once per cell.
     private mutating func collectGold() {
-        func materialAt(_ pos: CellPosition) -> Material {
-            simulation.materialForGameplay(at: pos)
-        }
-        let body = character.bodyCells
-        var goldToCollect: [CellPosition] = []
+        let gold = goldCellsInReach()
+        guard !gold.isEmpty else { return }
 
-        let magnetRadius = goldCollectRadius
-        // Collect within Chebyshev distance `magnetRadius`
-        for cell in body {
-            for dx in -magnetRadius...magnetRadius {
-                for dy in -magnetRadius...magnetRadius {
-                    if dx == 0 && dy == 0 { continue }
-                    let neighbor = CellPosition(x: cell.x + dx, y: cell.y + dy)
-                    guard Simulation.coordinateBounds.contains(neighbor.x),
-                          Simulation.coordinateBounds.contains(neighbor.y) else { continue }
-                    if materialAt(neighbor) == .gold {
-                        goldToCollect.append(neighbor)
-                    }
-                }
-            }
-        }
-
-        let uniqueGold = Set(goldToCollect)
-        guard !uniqueGold.isEmpty else { return }
-
-        runGold += uniqueGold.count
-        pendingPlayerAudio.goldCells += uniqueGold.count
+        runGold += gold.count
+        pendingPlayerAudio.goldCells += gold.count
 
         let (tick, overflow) = simulation.currentTick.addingReportingOverflow(1)
         guard !overflow else { return }
-        for cell in uniqueGold {
+        for cell in gold {
             try? simulation.enqueue(SimulationCommand(tick: tick, position: cell, material: .empty))
         }
+    }
+
+    /// The gold cells within Chebyshev distance `goldCollectRadius` of the
+    /// character's body, row-major (y, then x ascending).
+    private func goldCellsInReach() -> [CellPosition] {
+        let radius = goldCollectRadius
+        let body = character.bodyRect
+        var cells: [CellPosition] = []
+        for y in (body.minY - radius)...(body.maxY + radius) where Simulation.coordinateBounds.contains(y) {
+            for x in (body.minX - radius)...(body.maxX + radius) where Simulation.coordinateBounds.contains(x) {
+                let cell = CellPosition(x: x, y: y)
+                if simulation.materialForGameplay(at: cell) == .gold { cells.append(cell) }
+            }
+        }
+        return cells
     }
 
     /// Advances one tick. Order: collect gold on current snapshot → material tick →
@@ -984,11 +977,11 @@ public struct CaveRun {
         //     before material physics can move gold cells (e.g. falling).
         collectGold()
 
-        // 2. Material tick — set owner body cells for friendly fire gating before
+        // 2. Material tick — set the owner body for friendly fire gating before
         //     the projectile pass runs inside Simulation.advance, which also
         //     applies the throws of the last move.
         let previousSplash = simulation.debrisState.queuedThrows
-        simulation.ownerBodyCells = Set(character.bodyCells)
+        simulation.ownerBody = character.bodyRect
         simulation.tickPassHook?(.runLogic)
         try simulation.advance(activeChunks: activeChunks, characterPosition: character.position)
 
@@ -998,7 +991,7 @@ public struct CaveRun {
             let hazardResult = advanceBiomeHazards(
                 hazards: &biomeHazards,
                 materialAt: { simulation.materialForGameplay(at: $0) },
-                characterBody: character.bodyCells,
+                characterBody: character.bodyRect,
                 worldBounds: Simulation.coordinateBounds
             )
             biomeHazards.removeAll { hazardResult.landedRemovalIDs.contains($0.id) }
@@ -2367,7 +2360,7 @@ public struct CaveRun {
             throw SaveError.flaskTotalCountOutOfRange(total: totalFlaskCount, capacity: state.flaskCapacity)
         }
         // Biome hazard sizes: validate both dimensions independently to prevent
-        // negative/zero bounds from trapping in BiomeHazard.bodyCells loops.
+        // a hazard without cells (negative/zero size).
         for hazardState in state.biomeHazards {
             let sizeX = hazardState.size.x
             let sizeY = hazardState.size.y

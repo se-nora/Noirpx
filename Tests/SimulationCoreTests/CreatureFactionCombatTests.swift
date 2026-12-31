@@ -418,7 +418,7 @@ final class CreatureFactionCombatTests: XCTestCase {
     private func advance(_ attacker: inout Creature, at target: Creature, in simulation: Simulation) -> Creature.TickResult {
         attacker.advance(bounds: Simulation.coordinateBounds,
                          materialAt: { CaveCreatureCells().material(at: $0, in: simulation) },
-                         aim: CreatureAim(creature: target), characterBody: Set(target.bodyCells),
+                         aim: CreatureAim(creature: target), characterBody: target.bodyShape,
                          territory: nil, targetMode: .creature)
     }
 
@@ -476,7 +476,7 @@ final class CreatureFactionCombatTests: XCTestCase {
         let result = probe.advance(bounds: Simulation.coordinateBounds,
                                    materialAt: { CaveCreatureCells().material(at: $0, in: simulation) },
                                    aim: CreatureAim(characterPosition: pass.character.position),
-                                   characterBody: Set(pass.character.bodyCells), territory: nil, targetMode: .none)
+                                   characterBody: .box(pass.character.bodyRect), territory: nil, targetMode: .none)
         XCTAssertFalse(result.contact)
         XCTAssertEqual(probe.state, .wander)
     }

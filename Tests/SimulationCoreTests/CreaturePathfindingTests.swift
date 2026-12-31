@@ -65,7 +65,7 @@ final class CreaturePathfindingTests: XCTestCase {
     private func advance(_ creature: inout Creature, _ cells: Cells, player: CellPosition) {
         creature.phase = creature.moveInterval - 1
         creature.advance(bounds: bounds, materialAt: { cells[$0] ?? .empty },
-                         characterPosition: player, characterBody: [])
+                         characterPosition: player, characterBody: .empty)
     }
 
     func testWaypointPathIsSessionOnly() {

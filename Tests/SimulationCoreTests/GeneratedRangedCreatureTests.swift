@@ -76,9 +76,10 @@ final class GeneratedRangedCreatureTests: XCTestCase {
         XCTAssertEqual(run.lastDamageCause, .creatureProjectile)
         XCTAssertTrue(run.activePerks.isEmpty)
 
+        let body = try XCTUnwrap(run.simulation.ownerBody)
         let hitters = run.simulation.projectiles.filter { entity in
             guard case .creature(_, let kind) = entity.owner, kind == .burstback else { return false }
-            return entity.lastPath.contains(where: run.simulation.ownerBodyCells.contains)
+            return entity.lastPath.contains(where: body.contains)
         }
         XCTAssertEqual(hitters.count, 1, "exactly one burstback projectile crossed the body at tick \(hitTick)")
         XCTAssertEqual(healthBefore - run.healthThousandths, species(for: .burstback).shotHitPoints * 1000)

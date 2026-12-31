@@ -1270,7 +1270,7 @@ input plus the 168 MiB store it rebuilds.
   and dirty rects (every restored chunk starts fully dirty); each stroke's
   clip and character body and the blast's power, rebuilt by the brush API;
   the published snapshot and an empty last step report; character id 1 and
-  default perks; the world's `ownerBodyCells` (the character's body), which
+  default perks; the world's `ownerBody` (the character's body), which
   the next step sets before the world ticks; each wand spell's blueprint,
 resolved from `RecipeRegistry` by its saved id; an empty creature population:
   the first step populates every eligible chunk from the plan, so kills

@@ -22,9 +22,8 @@ final class CreatureWindUpProgressTests: XCTestCase {
 
         @discardableResult
         mutating func tick(targetMode: CreatureTargetMode = .player) -> Creature.TickResult {
-            let body = Set((0..<2).flatMap { dy in
-                (0..<2).map { CellPosition(x: player.x + $0, y: player.y + dy) }
-            })
+            let body = BodyShape.box(CellRect(minX: player.x, minY: player.y,
+                                              maxX: player.x + 1, maxY: player.y + 1))
             return creature.advance(bounds: Simulation.coordinateBounds, materialAt: { [wallColumn] cell in
                 cell.y == -1 || cell.x == wallColumn ? .solid : .empty
             }, aim: CreatureAim(characterPosition: player), characterBody: body, territory: nil, targetMode: targetMode)

@@ -187,10 +187,10 @@ final class StreamedTerritoryPatrolRunTests: XCTestCase {
             for tick in 1...600 {
                 stepped.advance(bounds: StreamedWorld.worldCells.minX...StreamedWorld.worldCells.maxX,
                                 materialAt: { $0.y == row - 1 ? .solid : .empty },
-                                characterPosition: character, characterBody: [], territory: memberTerritory)
+                                characterPosition: character, characterBody: .empty, territory: memberTerritory)
                 twin.advance(bounds: StreamedWorld.worldCells.minX...StreamedWorld.worldCells.maxX,
                              materialAt: { $0.y == row - 1 ? .solid : .empty },
-                             characterPosition: character, characterBody: [], territory: nil)
+                             characterPosition: character, characterBody: .empty, territory: nil)
                 guard index == 4 else { continue }
                 XCTAssertEqual(stepped, twin, "tick \(tick)")
                 XCTAssertEqual(stepped.patrolStep, 0, "tick \(tick)")

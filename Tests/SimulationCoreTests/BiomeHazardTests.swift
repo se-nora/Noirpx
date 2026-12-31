@@ -17,7 +17,7 @@ final class BiomeHazardTests: XCTestCase {
             // Floor at y = 0
             return pos.y <= 0 ? .solid : .empty
         }
-        let characterBody: Set<CellPosition> = []
+        let characterBody: CellRect? = nil
         let bounds = -100...100
 
         let r1 = advanceBiomeHazards(hazards: &h1, materialAt: materialAt, characterBody: characterBody, worldBounds: bounds)
@@ -41,7 +41,7 @@ final class BiomeHazardTests: XCTestCase {
         let materialAt: (CellPosition) -> Material = { pos in
             pos.y <= 0 ? .solid : .empty
         }
-        let characterBody: Set<CellPosition> = [CellPosition(x: 10, y: 1)]
+        let characterBody = CellRect(minX: 10, minY: 1, maxX: 10, maxY: 1)
         let bounds = -100...100
 
         let result = advanceBiomeHazards(hazards: &hazards, materialAt: materialAt, characterBody: characterBody, worldBounds: bounds)
@@ -60,7 +60,7 @@ final class BiomeHazardTests: XCTestCase {
         let materialAt: (CellPosition) -> Material = { pos in
             pos.y <= 0 ? .solid : .empty
         }
-        let characterBody: Set<CellPosition> = [CellPosition(x: 50, y: 1)]
+        let characterBody = CellRect(minX: 50, minY: 1, maxX: 50, maxY: 1)
         let bounds = -100...100
 
         // Advance 5 ticks: starts at y=5, falls to y=0 (floor at y=0, checks floor at y=-1)
@@ -83,7 +83,7 @@ final class BiomeHazardTests: XCTestCase {
         ]
 
         let materialAt: (CellPosition) -> Material = { _ in .empty }
-        let characterBody: Set<CellPosition> = []
+        let characterBody: CellRect? = nil
         let bounds = -100...100
 
         let result = advanceBiomeHazards(hazards: &hazards, materialAt: materialAt, characterBody: characterBody, worldBounds: bounds)
@@ -101,7 +101,7 @@ final class BiomeHazardTests: XCTestCase {
         let materialAt: (CellPosition) -> Material = { pos in
             pos.y <= 0 ? .solid : .empty
         }
-        let characterBody: Set<CellPosition> = []
+        let characterBody: CellRect? = nil
         let bounds = -100...100
 
         // First tick: 10 -> 7

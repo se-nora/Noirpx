@@ -106,7 +106,7 @@ final class StreamedTerritoryPatrolScenarioTests: XCTestCase {
         for _ in wanderTick...walkTick {
             _ = plain.advance(bounds: Simulation.coordinateBounds,
                               materialAt: { run.contactMaterial(at: $0) },
-                              characterPosition: run.character.position, characterBody: [])
+                              characterPosition: run.character.position, characterBody: .empty)
         }
         XCTAssertEqual(patroller.position.x - start.position.x, patrolOffset)
         XCTAssertEqual(plain.position.x - start.position.x, plainWanderOffset, "without its territory it walks left")

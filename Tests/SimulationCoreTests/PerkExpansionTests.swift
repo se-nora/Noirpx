@@ -481,8 +481,8 @@ final class PerkExpansionTests: XCTestCase {
         let target = try XCTUnwrap(run.creatures.first)
         let audio = MockAudioPlayback()
         run.setAudioPlayback(audio)
-        let body = Set(run.character.bodyCells)
-        run.mutateSimulation { $0.ownerBodyCells = body }
+        let body = run.character.bodyRect
+        run.mutateSimulation { $0.ownerBody = body }
         let explosion = explosionPower.map {
             ExplosionDamageEvent(center: target.center, power: $0, radius: 3, tick: run.currentTick)
         }

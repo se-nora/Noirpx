@@ -25,7 +25,7 @@ final class StreamedTerritoryAggroTests: XCTestCase {
         return creature.advance(bounds: -512...511, materialAt: flatFloor,
                                 characterPosition: CellPosition(x: centerX - FixtureCharacter.width / 2,
                                                                 y: y - FixtureCharacter.height / 2),
-                                characterBody: [], territory: territory)
+                                characterBody: .empty, territory: territory)
     }
 
     private func distance(_ creature: Creature, toCenterX centerX: Int) -> Int {

@@ -720,7 +720,7 @@ Cave Run does the opposite (it ticks the material world, then moves the
 character), because it has no focus. The streamed world needs the post-move
 camera center to pick the next focus, so the character must move first; the
 character still reads a complete snapshot, the one the last step published.
-The character's body becomes the world's `ownerBodyCells` before the world
+The character's body becomes the world's `ownerBody` before the world
 ticks. After the commit a living character takes Cave Run's material contact
 damage on the new state (lava 142 and acid 236 thousandths per body cell once
 lava, acid and fire together reach 2 cells; fire a flat 33 per tick from one
@@ -734,7 +734,7 @@ whatever the generator or the store holds there. Cave Run's burning and poison
 statuses have no streamed counterpart. A dead character no longer moves;
 `residency` is still called once per step and the world keeps ticking and
 streaming around the last focus. The step is transactional: a throw leaves
-the run, its vitals and `ownerBodyCells` unchanged, and `residency` is not
+the run, its vitals and `ownerBody` unchanged, and `residency` is not
 called when the character's move throws. Per-tick displacement is at most 1
 cell across and 6 cells up or down (a 3-cell step-up plus a 3-cell velocity
 step), within `maxFocusStepPerTick` (8).
@@ -826,7 +826,7 @@ tick that already has one). Once the character is dead every writer refuses:
 stroke queues nothing. The
 run never drains the dirty or removed sets: the next tick clears them, and the
 host reads `incrementalSnapshot` from the run after each step. As in Cave Run,
-`ownerBodyCells` is the character's body each tick, so a shot with an owner
+`ownerBody` is the character's body each tick, so a shot with an owner
 (player or creature) passes through it unless it has friendly fire.
 
 **Residency mask.** The host's `SnapshotBundle.residentChunks` is

@@ -18,6 +18,11 @@ public struct CellRect: Equatable, Sendable {
         cell.x >= minX && cell.x <= maxX && cell.y >= minY && cell.y <= maxY
     }
 
+    /// Whether the two rects share a cell.
+    public func intersects(_ other: CellRect) -> Bool {
+        penetrationX(with: other) > 0 && penetrationY(with: other) > 0
+    }
+
     /// Returns the penetration depth on X axis with another rect (0 if no overlap).
     public func penetrationX(with other: CellRect) -> Int {
         let overlapX = min(maxX, other.maxX) - max(minX, other.minX) + 1

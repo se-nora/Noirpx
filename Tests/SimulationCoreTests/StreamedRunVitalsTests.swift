@@ -6,7 +6,7 @@ import GamePresentation
 /// `StreamedRun` vitals: Cave Run's contact and fall rules after the world
 /// tick, only resident cells hurt, a dead character neither moves nor
 /// writes, a throwing step changes nothing, and the character's body is the
-/// world's `ownerBodyCells`. Every run streams through its own
+/// world's `ownerBody`. Every run streams through its own
 /// `StreamedRunCamera`.
 final class StreamedRunVitalsTests: XCTestCase {
     private let seed = StreamedRunTests.seed
@@ -482,7 +482,7 @@ final class StreamedRunVitalsTests: XCTestCase {
         let tick = run.currentTick
         let digest = run.snapshot.digest
         let stateDigest = run.stateDigest
-        let ownerBody = run.world.ownerBodyCells
+        let ownerBody = run.world.ownerBody
         var stale: ChunkRegion?
         XCTAssertThrowsError(try run.advance(horizontal: 0, jump: false) { focus in
             var probe = camera
@@ -501,11 +501,11 @@ final class StreamedRunVitalsTests: XCTestCase {
         XCTAssertEqual(run.currentTick, tick, message, file: file, line: line)
         XCTAssertEqual(run.snapshot.digest, digest, message, file: file, line: line)
         XCTAssertEqual(run.stateDigest, stateDigest, message, file: file, line: line)
-        XCTAssertEqual(run.world.ownerBodyCells, ownerBody, message, file: file, line: line)
+        XCTAssertEqual(run.world.ownerBody, ownerBody, message, file: file, line: line)
     }
 
     /// A step whose streaming throws (here a stale visible region) leaves the
-    /// character, vitals, tick, snapshot, state digest and `ownerBodyCells` as
+    /// character, vitals, tick, snapshot, state digest and `ownerBody` as
     /// they were, while the same step with the camera's residency then moves
     /// a falling character or costs health in a lava pocket.
     func testThrowingStepChangesNoVitalsOrOwnerBody() throws {
@@ -516,11 +516,11 @@ final class StreamedRunVitalsTests: XCTestCase {
         }
         let fallingCharacter = falling.character
         assertStaleStepChangesNothing(&falling, camera: camera, "falling")
-        XCTAssertEqual(falling.world.ownerBodyCells, fallingCharacter.bodyCells)
+        XCTAssertEqual(falling.world.ownerBody, fallingCharacter.bodyRect)
         try falling.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
         XCTAssertNotEqual(falling.character, fallingCharacter, "the step moves the character")
-        XCTAssertEqual(falling.world.ownerBodyCells, falling.character.bodyCells)
-        XCTAssertNotEqual(falling.world.ownerBodyCells, fallingCharacter.bodyCells)
+        XCTAssertEqual(falling.world.ownerBody, falling.character.bodyRect)
+        XCTAssertNotEqual(falling.world.ownerBody, fallingCharacter.bodyRect)
 
         var pocketCamera = StreamedRunCamera()
         var pocket = try StreamedRun(seed: seed) { pocketCamera.residency(focus: $0) }
@@ -531,17 +531,17 @@ final class StreamedRunVitalsTests: XCTestCase {
         XCTAssertEqual(pocket.vitals.lastDamageCause, .lava)
     }
 
-    func testOwnerBodyCellsFollowCharacter() throws {
+    func testOwnerBodyFollowsCharacter() throws {
         var camera = StreamedRunCamera()
         var run = try StreamedRun(seed: seed, start: .corridor(depth: 1_000)) { camera.residency(focus: $0) }
         run.testSetHealth(100_000)
-        XCTAssertTrue(run.world.simulation.ownerBodyCells.isEmpty, "no tick has run")
+        XCTAssertNil(run.world.simulation.ownerBody, "no tick has run")
         var controller = DescentController(generator: run.world.generator)
         var positions: Set<CellPosition> = []
         for tick in 1...60 {
             let input = controller.input(for: run.character)
             try run.advance(horizontal: input.horizontal, jump: input.jump, heldJump: input.heldJump) { camera.residency(focus: $0) }
-            XCTAssertEqual(run.world.simulation.ownerBodyCells, run.character.bodyCells, "tick \(tick)")
+            XCTAssertEqual(run.world.simulation.ownerBody, run.character.bodyRect, "tick \(tick)")
             positions.insert(run.character.position)
         }
         XCTAssertGreaterThan(positions.count, 1, "the character moved")

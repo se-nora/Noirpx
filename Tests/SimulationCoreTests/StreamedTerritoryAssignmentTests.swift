@@ -387,7 +387,7 @@ extension StreamedTerritoryAssignmentTests {
             XCTAssertGreaterThan(abs(creature.center.x - farEdge), creature.detectionRadius, "index \(index)")
             stepped.advance(bounds: StreamedWorld.worldCells.minX...StreamedWorld.worldCells.maxX,
                             materialAt: { $0.y == row - 1 ? .solid : .empty },
-                            characterPosition: character, characterBody: [],
+                            characterPosition: character, characterBody: .empty,
                             territory: population.territory(of: creature.id))
             XCTAssertEqual(stepped.state, index < 4 ? .chase : .idle, "index \(index)")
         }
@@ -425,7 +425,7 @@ extension StreamedTerritoryAssignmentTests {
                                  stepped.detectionRadius, "child \(child.id)")
             stepped.advance(bounds: StreamedWorld.worldCells.minX...StreamedWorld.worldCells.maxX,
                             materialAt: { $0.y == child.position.y - 1 ? .solid : .empty },
-                            characterPosition: character.position, characterBody: [],
+                            characterPosition: character.position, characterBody: .empty,
                             territory: population.territory(of: child.id))
             XCTAssertTrue(stepped.alive, "child \(child.id)")
             XCTAssertEqual(stepped.state, .idle, "child \(child.id)")

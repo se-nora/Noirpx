@@ -197,7 +197,7 @@ Decisions for the streamed run in the app:
   keeps Cave Run's contact and fall rules in a shared `PlayerVitals` and
   applies them after the world tick, to the committed state; a cell in a chunk
   that is not resident never hurts, so the generator and the store are never
-  read for damage. The character's body is the world's `ownerBodyCells` each
+  read for damage. The character's body is the world's `ownerBody` each
   tick, as in Cave Run, so owned shots pass through it. Cave Run's statuses
   (burning, poison) stay Cave Run only. A dead character stops moving and the
   writers refuse while the world keeps ticking.

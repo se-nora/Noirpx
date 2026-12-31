@@ -52,8 +52,9 @@ guards the rule that liquid costs more. PLAN.md pillar 3 (Hostile caves).
 - [ ] The test asserts that at least one early replan happened.
 - [ ] In both arrangements the crawler takes the dry route and touches no liquid
       cell. With the dry route closed it takes the wet one and arrives.
-- [ ] A save taken mid-chase with a walking player resumes to the same per-tick
-      `sessionDigest`, and two equal runs match.
+- [ ] Two equal runs give the same per-tick `sessionDigest`. (Resuming a save
+      mid-chase belongs to `resumed-run-keeps-creature-paths`: a save holds no
+      path state until that goal.)
 - [ ] `testChaseCrossesUnderWallThroughFloodedTunnel`,
       `testFlatChaseMatchesPathingOff` and `testPlayerAboveDoesNotCausePacing`
       pass unmodified. No new test takes over 3 seconds.

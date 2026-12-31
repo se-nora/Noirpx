@@ -57,26 +57,36 @@ final class SimulationWorkerInputTests: XCTestCase {
         return cell
     }
 
-    private func moved(_ horizontal: Int8, streamed: Bool) -> SnapshotBundle {
+    /// The character and the world before and after each of four ticks with
+    /// `horizontal`, on a new worker that first walked four ticks the other way.
+    /// A start may stand beside a wall: she then has room on the side she turns
+    /// to, and four cells do not take her off the start's floor.
+    private func walk(_ horizontal: Int8, streamed: Bool) -> [(character: FixtureCharacter, digest: UInt64)] {
         // No starting run cache: the callers compare two runs of the same inputs.
         let worker = startedWorker(streamed: streamed, startingRunCache: nil)
+        worker.writeInput(raw(horizontal > 0 ? -1 : 1))
+        worker.pump(steps: 4)
         worker.writeInput(raw(horizontal))
-        worker.pump(steps: 12)
-        return worker.readFront()
+        return (0...4).map { tick in
+            if tick > 0 { worker.pump(steps: 1) }
+            let front = worker.readFront()
+            return (front.character, front.snapshot.digest)
+        }
     }
 
-    /// A start may stand beside a wall, so only the two runs together show that
-    /// the input moves the character.
+    /// Each direction has to move the character by itself: beside a wall, two
+    /// runs that both stand still are equal too.
     private func assertOutOfRangeHorizontalMovesAsUnitStep(streamed: Bool) {
-        var unitEnds: [Int8: Int] = [:]
         for (outOfRange, unit) in [(Int8(5), Int8(1)), (Int8(-5), Int8(-1))] {
-            let rawRun = moved(outOfRange, streamed: streamed)
-            let unitRun = moved(unit, streamed: streamed)
-            XCTAssertEqual(rawRun.character, unitRun.character, "horizontal \(outOfRange)")
-            XCTAssertEqual(rawRun.snapshot.digest, unitRun.snapshot.digest, "horizontal \(outOfRange)")
-            unitEnds[unit] = unitRun.character.position.x
+            let rawWalk = walk(outOfRange, streamed: streamed)
+            let unitWalk = walk(unit, streamed: streamed)
+            for (tick, (rawState, unitState)) in zip(rawWalk, unitWalk).enumerated() {
+                XCTAssertEqual(rawState.character, unitState.character, "horizontal \(outOfRange), tick \(tick)")
+                XCTAssertEqual(rawState.digest, unitState.digest, "horizontal \(outOfRange), tick \(tick)")
+            }
+            let distance = unitWalk[4].character.position.x - unitWalk[0].character.position.x
+            XCTAssertEqual(distance.signum(), Int(unit), "horizontal \(unit) moved her \(distance) cells")
         }
-        XCTAssertLessThan(unitEnds[-1]!, unitEnds[1]!, "left ends left of right")
     }
 
     func testInputSlotKeepsRawHorizontal() {

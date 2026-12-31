@@ -68,6 +68,9 @@ Evidence:
   are from 0.476.4 and the after pictures from 0.480.1, so other changes from `main` are in them too, and some Cave Run
   flames differ. The default-width
   sandbox comparison uses the streamed biome-transition scenario.
+- After the rebase onto 0.483.1 the title, Cave Run (seed 42, also at 600 x 1000 and 3440 x 1440), Streamed Run (seed
+  7), the sanctuary (seed 1) and a sandbox scene were captured again: the world fills every frame and the HUD is
+  complete.
 - 13 end-state fingerprints moved because the narrower view loads fewer chunks: 12 `streamed-*` and
   `guide-corridor-descent`. No authored cave scenario moved.
 - Showcase: `streamed-biome-transition`. Its claim is narrower, matching what the smaller view can show
@@ -99,8 +102,8 @@ Not verified:
 - Touch input on an iOS device or simulator, and pointer and aim in a live window.
 - A windowed launch of the final code; the captures come from the headless Release app.
 - Window shapes wider than about 3.3 to 1.
-- The captures, showcase video and lighting timings on the current code: they were made before the rebase onto 0.483.1,
-  which changed cave and streamed world generation.
+- The showcase video and lighting timings on the current code: they were made before the rebase onto 0.483.1, which
+  changed cave and streamed world generation.
 
 Known limits:
 

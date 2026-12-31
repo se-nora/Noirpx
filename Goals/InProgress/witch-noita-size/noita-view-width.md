@@ -72,12 +72,17 @@ Evidence:
   `guide-corridor-descent`. No authored cave scenario moved.
 - Showcase: `streamed-biome-transition`. Its claim is narrower, matching what the smaller view can show
   (`upperBiomeHiddenTicks = 73...122`).
-- Daily worlds: the streamed world, presentation and hosted run and renderer tests ran with the start seeds of four
-  days, 2026-12-31 to 2027-01-03. The first three are green. In 3643178617114598178 (2027-01-03)
-  `testSpawnOnPadInsideSpawnRoomAndResident` and `testExitBandMarkerInFollowCameraRunLiesUnderTheHUD` fail, on `main`
-  too and with the same messages. `testSecondRunStartGetsFreshTracker` failed there only at 427 cells: that world has no
-  start pad, so she falls after the start and the camera was still moving when the test's fixed 60 ticks ended. The test
-  now waits until the camera is still, and passes.
+- Daily worlds: the streamed world, presentation, hosted run and renderer tests ran with the start seeds of four days,
+  2026-12-31 to 2027-01-03. The first three are green. The world of 2027-01-03 (seed 3643178617114598178) has two
+  failures that `main` has too, with the same messages. In the Streamed Run it has no floor under the start, so the witch
+  falls when the run begins (`testSpawnOnPadInsideSpawnRoomAndResident`). In Cave Run
+  `testExitBandMarkerInFollowCameraRunLiesUnderTheHUD` fails; the cause is not known yet.
+  `daily-world-january-3-failures` is to fix both. A third test, `testSecondRunStartGetsFreshTracker`, failed there only
+  at 427 cells: its fixed 60 ticks ran on into her fall, when the camera had started to move. The test now restarts the
+  run as soon as the camera has been still for 31 ticks, and passes.
+- `StreamedRunSaveResumeTests` plays its script in the first band whose gallery can carry it, because some worlds' band 0
+  gallery cannot. It now also fails if a painted chunk is lost or regenerated on the way. It passes in 11 worlds, among
+  them the six that failed before the change.
 
 Frame time, lighting pass only (509 x 286 against 427 x 240, five alternating pairs, load 100 to 114 on 8 cores, bundles
 built before the last rebase): consecutive GPU medians went from 5.23 to 4.21 ms in the cave and from 15.88 to 15.24 ms
